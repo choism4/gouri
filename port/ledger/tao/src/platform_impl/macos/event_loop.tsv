@@ -1,0 +1,34 @@
+line	os	kind	id	status	evidence	go	note
+53	macos	impl	<PanicInfo as UnwindSafe>	unreviewed			
+54	macos	impl	<PanicInfo as RefUnwindSafe>	unreviewed			
+56	macos	method	PanicInfo::is_panicking	unreviewed			
+63	macos	method	PanicInfo::set_panic	unreviewed			
+68	macos	method	PanicInfo::take	unreviewed			
+79	macos	impl	<EventLoopWindowTarget as Default>	unreviewed			
+80	macos	method	<EventLoopWindowTarget as Default>::default	unreviewed			
+88	macos	method	EventLoopWindowTarget::available_monitors	unreviewed			
+93	macos	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
+98	macos	method	EventLoopWindowTarget::primary_monitor	unreviewed			
+105	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
+111	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
+117	macos	method	EventLoopWindowTarget::cursor_position	unreviewed			
+122	macos	method	EventLoopWindowTarget::set_progress_bar	unreviewed			
+127	macos	method	EventLoopWindowTarget::set_badge_count	unreviewed			
+132	macos	method	EventLoopWindowTarget::set_badge_label	unreviewed			
+137	macos	method	EventLoopWindowTarget::set_theme	unreviewed			
+161	macos	method	EventLoop::new	unreviewed			
+192	macos	method	EventLoop::window_target	unreviewed			
+196	macos	method	EventLoop::run	unreviewed			
+204	macos	method	EventLoop::run_return	unreviewed			
+246	macos	method	EventLoop::create_proxy	unreviewed			
+252	macos	fn	post_dummy_event	unreviewed			
+272	macos	fn	stop_app_on_panic	unreviewed			
+306	macos	impl	<Proxy as Send>	unreviewed			
+307	macos	impl	<Proxy as Sync>	unreviewed			
+309	macos	impl	<Proxy as Drop>	unreviewed			
+310	macos	method	<Proxy as Drop>::drop	unreviewed			
+317	macos	impl	<Proxy as Clone>	unreviewed			
+318	macos	method	<Proxy as Clone>::clone	unreviewed			
+324	macos	method	Proxy::new	unreviewed			
+327	macos	fn	Proxy::new::event_loop_proxy_handler	unreviewed			
+342	macos	method	Proxy::send_event	unreviewed			

@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+67	ios	macro	assert_main_thread!	unreviewed			
+108	ios	method	DeviceId::dummy	unreviewed			
+115	ios	impl	<DeviceId as Send>	unreviewed			
+116	ios	impl	<DeviceId as Sync>	unreviewed			
+122	ios	impl	<OsError as fmt::Display>	unreviewed			
+123	ios	method	<OsError as fmt::Display>::fmt	unreviewed			

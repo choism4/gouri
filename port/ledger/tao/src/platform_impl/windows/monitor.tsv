@@ -1,0 +1,30 @@
+line	os	kind	id	status	evidence	go	note
+38	windows	impl	<VideoMode as PartialEq>	unreviewed			
+39	windows	method	<VideoMode as PartialEq>::eq	unreviewed			
+47	windows	impl	<VideoMode as Eq>	unreviewed			
+49	windows	impl	<VideoMode as std::hash::Hash>	unreviewed			
+50	windows	method	<VideoMode as std::hash::Hash>::hash	unreviewed			
+58	windows	impl	<VideoMode as std::fmt::Debug>	unreviewed			
+59	windows	method	<VideoMode as std::fmt::Debug>::fmt	unreviewed			
+70	windows	method	VideoMode::size	unreviewed			
+74	windows	method	VideoMode::bit_depth	unreviewed			
+78	windows	method	VideoMode::refresh_rate	unreviewed			
+82	windows	method	VideoMode::monitor	unreviewed			
+92	windows	fn	monitor_enum_proc	unreviewed			
+103	windows	fn	available_monitors	unreviewed			
+116	windows	fn	primary_monitor	unreviewed			
+122	windows	fn	current_monitor	unreviewed			
+127	windows	fn	from_point	unreviewed			
+145	windows	method	Window::available_monitors	unreviewed			
+149	windows	method	Window::primary_monitor	unreviewed			
+154	windows	method	Window::monitor_from_point	unreviewed			
+159	windows	fn	get_monitor_info	unreviewed			
+176	windows	method	MonitorHandle::new	unreviewed			
+181	windows	method	MonitorHandle::name	unreviewed			
+189	windows	method	MonitorHandle::native_identifier	unreviewed			
+194	windows	method	MonitorHandle::hmonitor	unreviewed			
+199	windows	method	MonitorHandle::size	unreviewed			
+215	windows	method	MonitorHandle::position	unreviewed			
+226	windows	method	MonitorHandle::scale_factor	unreviewed			
+230	windows	method	MonitorHandle::dpi	unreviewed			
+235	windows	method	MonitorHandle::video_modes	unreviewed			

@@ -1,0 +1,9 @@
+line	os	kind	id	status	evidence	go	note
+15	ios	impl	<PluginMessageCallback as SwiftArg>	unreviewed			
+18	ios	method	<PluginMessageCallback as SwiftArg>::as_arg	unreviewed			
+26	ios	impl	<ChannelSendDataCallback as SwiftArg>	unreviewed			
+29	ios	method	<ChannelSendDataCallback as SwiftArg>::as_arg	unreviewed			
+34	ios	fn	run_plugin_command	unreviewed			
+42	ios	fn	register_plugin	unreviewed			
+48	ios	fn	on_webview_created	unreviewed			
+49	ios	fn	log_stdout	unreviewed			

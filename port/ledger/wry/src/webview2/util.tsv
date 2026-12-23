@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+24	windows	fn	get_function_impl	unreviewed			
+37	windows	fn	get_instance_handle	unreviewed			
+47	windows	macro	get_function!	unreviewed			
+68	windows	fn	dpi_to_scale_factor	unreviewed			
+73	windows	fn	hwnd_dpi	unreviewed			

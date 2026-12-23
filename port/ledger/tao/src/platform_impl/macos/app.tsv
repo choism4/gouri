@@ -1,0 +1,13 @@
+line	os	kind	id	status	evidence	go	note
+25	macos	selector	TaoApp::[sendEvent:]	unreviewed			
+49	macos	fn	maybe_dispatch_device_event	unreviewed			
+52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	unreviewed			
+53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	unreviewed			
+54	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDragged	unreviewed			
+55	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDragged	unreviewed			
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDown	unreviewed			
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDown	unreviewed			
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDown	unreviewed			
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseUp	unreviewed			
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseUp	unreviewed			
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseUp	unreviewed			

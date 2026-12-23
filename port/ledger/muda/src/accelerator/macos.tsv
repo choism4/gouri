@@ -1,0 +1,13 @@
+line	os	kind	id	status	evidence	go	note
+12	macos	method	MenuAccelerator::key_equivalent	unreviewed			
+20	macos	method	MenuAccelerator::modifier_mask	unreviewed			
+29	macos	method	Accelerator::key_equivalent	unreviewed			
+33	macos	method	Accelerator::modifier_mask	unreviewed			
+43	macos	method	KeyAccelerator::key_equivalent	unreviewed			
+47	macos	method	KeyAccelerator::modifier_mask	unreviewed			
+52	macos	fn	modifiers_to_mask	unreviewed			
+70	macos	fn	code_key_equivalent	unreviewed			
+193	macos	fn	key_key_equivalent	unreviewed			
+200	macos	fn	named_key_key_equivalent	unreviewed			
+268	macos	fn	character_key_equivalent	unreviewed			
+276	macos	fn	code_is_numpad	unreviewed			

@@ -1,0 +1,4 @@
+line	os	kind	id	status	evidence	go	note
+45	macos	method	DeviceId::dummy	unreviewed			
+59	macos	impl	<OsError as fmt::Display>	unreviewed			
+60	macos	method	<OsError as fmt::Display>::fmt	unreviewed			

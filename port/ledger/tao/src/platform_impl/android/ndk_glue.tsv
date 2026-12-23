@@ -1,0 +1,30 @@
+line	os	kind	id	status	evidence	go	note
+77	android	macro	android_binding!	unreviewed			
+84	android	fn	android_binding!::_____tao_store_package_name__	unreviewed			
+130	android	fn	android_log	unreviewed			
+143	android	fn	find_class	unreviewed			
+169	android	method	AndroidContext::create_activity	unreviewed			
+206	android	impl	<AndroidContext as Send>	unreviewed			
+207	android	impl	<AndroidContext as Sync>	unreviewed			
+225	android	fn	main_window_manager	unreviewed			
+229	android	fn	activity_window_manager	unreviewed			
+233	android	fn	window_manager	unreviewed			
+237	android	fn	input_queue	unreviewed			
+241	android	fn	content_rect	unreviewed			
+245	android	fn	activity_id	unreviewed			
+253	android	fn	main_android_context	unreviewed			
+257	android	fn	next_available_activity	unreviewed			
+273	android	fn	poll_events	unreviewed			
+287	android	fn	take_intent_urls	unreviewed			
+291	android	fn	wake	unreviewed			
+331	android	fn	onFirstActivityCreate	unreviewed			
+390	android	fn	onCreate	unreviewed			
+476	android	fn	onResume	unreviewed			
+489	android	fn	onPause	unreviewed			
+497	android	fn	onWindowFocusChanged	unreviewed			
+516	android	fn	onNewIntent	unreviewed			
+520	android	fn	handle_intent	unreviewed			
+708	android	fn	onStart	unreviewed			
+717	android	fn	onStop	unreviewed			
+726	android	fn	onDestroy	unreviewed			
+754	android	fn	onLowMemory	unreviewed			

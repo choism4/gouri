@@ -1,0 +1,14 @@
+line	os	kind	id	status	evidence	go	note
+40	macos	impl	<NewWindow as Send>	unreviewed			
+43	macos	impl	<NewWindow as Drop>	unreviewed			
+44	macos	method	<NewWindow as Drop>::drop	unreviewed			
+61	macos	impl	<WryNSWindowDelegate as NSObjectProtocol>	unreviewed			
+63	macos	impl	<WryNSWindowDelegate as NSWindowDelegate>	unreviewed			
+65	macos	selector	<WryNSWindowDelegate as NSWindowDelegate>::[windowWillClose:]	unreviewed			
+74	macos	method	WryNSWindowDelegate::new	unreviewed			
+96	macos,ios	impl	<WryWebViewUIDelegate as NSObjectProtocol>	unreviewed			
+98	macos,ios	impl	<WryWebViewUIDelegate as WKUIDelegate>	unreviewed			
+101	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:]	unreviewed			
+139	macos,ios	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:]	unreviewed			
+181	macos	selector	<WryWebViewUIDelegate as WKUIDelegate>::[webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]	unreviewed			
+306	macos,ios	method	WryWebViewUIDelegate::new	unreviewed			

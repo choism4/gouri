@@ -1,0 +1,24 @@
+line	os	kind	id	status	evidence	go	note
+37	macos,windows,linux,ios,android	impl	<IconMenuItem as crate::sealed::Sealed>	unreviewed			
+38	macos,windows,linux,ios,android	impl	<IconMenuItem as IsMenuItem>	unreviewed			
+39	macos,windows,linux,ios,android	method	<IconMenuItem as IsMenuItem>::kind	unreviewed			
+43	macos,windows,linux,ios,android	method	<IconMenuItem as IsMenuItem>::id	unreviewed			
+47	macos,windows,linux,ios,android	method	<IconMenuItem as IsMenuItem>::into_id	unreviewed			
+54	macos,windows,linux,ios,android	method	IconMenuItem::builder	unreviewed			
+62	macos,windows,linux,ios,android	method	IconMenuItem::new	unreviewed			
+81	macos,windows,linux,ios,android	method	IconMenuItem::with_id	unreviewed			
+117	macos,windows,linux,ios,android	method	IconMenuItem::with_native_icon	unreviewed			
+152	macos,windows,linux,ios,android	method	IconMenuItem::with_id_and_native_icon	unreviewed			
+168	macos,windows,linux,ios,android	method	IconMenuItem::new_inner	unreviewed			
+196	macos,windows,linux,ios,android	method	IconMenuItem::id	unreviewed			
+201	macos,windows,linux,ios,android	method	IconMenuItem::text	unreviewed			
+209	macos,windows,linux,ios,android	method	IconMenuItem::set_text	unreviewed			
+223	macos,windows,linux,ios,android	method	IconMenuItem::set_styled_text	unreviewed			
+240	macos,windows,linux,ios,android	method	IconMenuItem::is_enabled	unreviewed			
+246	macos,windows,linux,ios,android	method	IconMenuItem::set_enabled	unreviewed			
+254	macos,windows,linux,ios,android	method	IconMenuItem::set_accelerator	unreviewed			
+261	macos,windows,linux,ios,android	method	IconMenuItem::set_key_accelerator	unreviewed			
+265	macos,windows,linux,ios,android	method	IconMenuItem::set_accelerator_inner	unreviewed			
+280	macos,windows,linux,ios,android	method	IconMenuItem::set_icon	unreviewed			
+309	macos,windows,linux,ios,android	method	IconMenuItem::set_native_icon	unreviewed			
+319	macos,windows,linux,ios,android	method	IconMenuItem::into_id	unreviewed			

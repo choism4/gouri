@@ -1,0 +1,46 @@
+line	os	kind	id	status	evidence	go	note
+246	macos,windows,linux,ios,android	impl	<TrayIconAttributes as Default>	unreviewed			
+247	macos,windows,linux,ios,android	method	<TrayIconAttributes as Default>::default	unreviewed			
+273	macos,windows,linux,ios,android	method	TrayIconBuilder::new	unreviewed			
+281	macos,windows,linux,ios,android	method	TrayIconBuilder::with_id	unreviewed			
+292	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu	unreviewed			
+303	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon	unreviewed			
+313	macos,windows,linux,ios,android	method	TrayIconBuilder::with_tooltip	unreviewed			
+328	macos,windows,linux,ios,android	method	TrayIconBuilder::with_title	unreviewed			
+337	macos,windows,linux,ios,android	method	TrayIconBuilder::with_temp_dir_path	unreviewed			
+343	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon_as_template	unreviewed			
+353	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_left_click	unreviewed			
+363	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_right_click	unreviewed			
+371	macos,windows,linux,ios,android	method	TrayIconBuilder::with_guid	unreviewed			
+378	macos,windows,linux,ios,android	method	TrayIconBuilder::id	unreviewed			
+383	macos,windows,linux,ios,android	method	TrayIconBuilder::build	unreviewed			
+404	macos,windows,linux,ios,android	method	TrayIcon::new	unreviewed			
+418	macos,windows,linux,ios,android	method	TrayIcon::with_id	unreviewed			
+430	macos,windows,linux,ios,android	method	TrayIcon::id	unreviewed			
+435	macos,windows,linux,ios,android	method	TrayIcon::set_icon	unreviewed			
+445	macos,windows,linux,ios,android	method	TrayIcon::set_menu	unreviewed			
+454	macos,windows,linux,ios,android	method	TrayIcon::set_tooltip	unreviewed			
+468	macos,windows,linux,ios,android	method	TrayIcon::set_title	unreviewed			
+473	macos,windows,linux,ios,android	method	TrayIcon::set_visible	unreviewed			
+481	macos,windows,linux,ios,android	method	TrayIcon::set_temp_dir_path	unreviewed			
+501	macos,windows,linux,ios,android	method	TrayIcon::set_icon_as_template	unreviewed			
+508	macos,windows,linux,ios,android	method	TrayIcon::set_icon_with_as_template	unreviewed			
+527	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_left_click	unreviewed			
+539	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_right_click	unreviewed			
+554	macos,windows,linux,ios,android	method	TrayIcon::show_menu	unreviewed			
+564	macos,windows,linux,ios,android	method	TrayIcon::rect	unreviewed			
+572	windows	method	TrayIcon::window_handle	unreviewed			
+580	macos	method	TrayIcon::ns_status_item	unreviewed			
+596	linux,ios,android	method	TrayIcon::app_indicator	unreviewed			
+698	macos,windows,linux,ios,android	impl	<Rect as Default>	unreviewed			
+699	macos,windows,linux,ios,android	method	<Rect as Default>::default	unreviewed			
+716	macos,windows,linux,ios,android	method	TrayIconEvent::id	unreviewed			
+718	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Click	unreviewed			
+719	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::DoubleClick	unreviewed			
+720	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Enter	unreviewed			
+721	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Move	unreviewed			
+722	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Leave	unreviewed			
+732	macos,windows,linux,ios,android	method	TrayIconEvent::receiver	unreviewed			
+742	macos,windows,linux,ios,android	method	TrayIconEvent::set_event_handler	unreviewed			
+751	macos,windows,linux,ios,android	method	TrayIconEvent::send	unreviewed			
+765	macos,windows,linux,ios,android	test	tests::it_serializes	unreviewed			

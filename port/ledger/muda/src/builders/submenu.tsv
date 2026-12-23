@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+19	macos,windows,linux,ios,android	impl	<SubmenuBuilder as Default>	unreviewed			
+20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	unreviewed			
+33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	unreviewed			
+34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	unreviewed			
+43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	unreviewed			
+48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	unreviewed			
+56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	unreviewed			
+62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	unreviewed			
+68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	unreviewed			
+74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	unreviewed			
+82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	unreviewed			
+108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	unreviewed			
+120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	unreviewed			
+134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	unreviewed			

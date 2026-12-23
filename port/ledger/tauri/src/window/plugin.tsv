@@ -1,0 +1,12 @@
+line	os	kind	id	status	evidence	go	note
+13	macos,windows,linux,ios,android	fn	get_window	unreviewed			
+22	macos,windows,linux,ios,android	macro	getter!	unreviewed			
+31	macos,windows,linux,ios,android	macro	setter!	unreviewed			
+61	macos,windows,linux,ios,android	fn	commands::get_all_windows	unreviewed			
+66	macos,windows,linux,ios,android	fn	commands::create	unreviewed			
+110	macos,windows,linux,ios,android	fn	commands::monitor_from_point	unreviewed			
+176	windows	fn	desktop_commands::set_overlay_icon	unreviewed			
+194	macos,windows,linux	fn	desktop_commands::set_icon	unreviewed			
+206	macos,windows,linux	fn	desktop_commands::toggle_maximize	unreviewed			
+220	macos,windows,linux	fn	desktop_commands::internal_toggle_maximize	unreviewed			
+237	macos,windows,linux,ios,android	fn	init	unreviewed			

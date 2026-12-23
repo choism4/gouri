@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+13	windows	impl	<tao::window::Window as super::WindowExt>	unreviewed			
+14	windows	method	<tao::window::Window as super::WindowExt>::set_enabled	unreviewed			
+18	windows	method	<tao::window::Window as super::WindowExt>::is_enabled	unreviewed			
+22	windows	method	<tao::window::Window as super::WindowExt>::center	unreviewed			
+46	windows	method	<tao::window::Window as super::WindowExt>::draw_surface	unreviewed			

@@ -1,0 +1,11 @@
+line	os	kind	id	status	evidence	go	note
+47	macos,ios	impl	<WryNavigationDelegate as NSObjectProtocol>	unreviewed			
+49	macos,ios	impl	<WryNavigationDelegate as WKNavigationDelegate>	unreviewed			
+51	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationAction:decisionHandler:]	unreviewed			
+61	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationResponse:decisionHandler:]	unreviewed			
+71	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didFinishNavigation:]	unreviewed			
+76	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didCommitNavigation:]	unreviewed			
+81	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationAction:didBecomeDownload:]	unreviewed			
+91	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationResponse:didBecomeDownload:]	unreviewed			
+101	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webViewWebContentProcessDidTerminate:]	unreviewed			
+109	macos,ios	method	WryNavigationDelegate::new	unreviewed			

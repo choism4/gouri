@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+21	android	impl	<EventLoop as EventLoopExtAndroid>	unreviewed			
+28	android	trait-fn	trait WindowExtAndroid::content_rect	unreviewed			
+30	android	trait-fn	trait WindowExtAndroid::config	unreviewed			
+32	android	trait-fn	trait WindowExtAndroid::activity_name	unreviewed			
+35	android	impl	<Window as WindowExtAndroid>	unreviewed			
+36	android	method	<Window as WindowExtAndroid>::content_rect	unreviewed			
+40	android	method	<Window as WindowExtAndroid>::config	unreviewed			
+44	android	method	<Window as WindowExtAndroid>::activity_name	unreviewed			
+49	android	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtAndroid>	unreviewed			
+54	android	trait-fn	trait WindowBuilderExtAndroid::with_activity_name	unreviewed			
+59	android	trait-fn	trait WindowBuilderExtAndroid::with_created_by_activity_name	unreviewed			
+62	android	impl	<WindowBuilder as WindowBuilderExtAndroid>	unreviewed			
+63	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_activity_name	unreviewed			
+68	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_created_by_activity_name	unreviewed			

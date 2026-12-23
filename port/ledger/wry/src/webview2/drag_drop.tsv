@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+55	windows	method	DragDropController::new	unreviewed			
+68	windows	fn	DragDropController::new::enumerate_callback	unreviewed			
+81	windows	method	DragDropController::inject_in_hwnd	unreviewed			
+94	windows	impl	<DragDropController as Drop>	unreviewed			
+101	windows	method	<DragDropController as Drop>::drop	unreviewed			
+130	windows	method	DragDropTarget::new	unreviewed			
+140	windows	method	DragDropTarget::emit	unreviewed			
+150	windows	method	DragDropTarget::iterate_filenames	unreviewed			
+220	windows	method	DragDropTarget::iterate_shell_items	unreviewed			
+255	windows	impl	<DragDropTarget_Impl as IDropTarget_Impl>	unreviewed			
+256	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragEnter	unreviewed			
+307	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragOver	unreviewed			
+325	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragLeave	unreviewed			
+332	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::Drop	unreviewed			

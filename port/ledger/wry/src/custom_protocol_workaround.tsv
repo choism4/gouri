@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+12	windows,android	fn	is_work_around_uri	unreviewed			
+22	windows,android	fn	apply_uri_work_around	unreviewed			
+30	windows,android	fn	revert_uri_work_around	unreviewed			
+37	windows,android	fn	original_uri_prefix	unreviewed			
+41	windows,android	fn	work_around_uri_prefix	unreviewed			
+50	windows,android	test	tests::checks_if_custom_protocol_uri	unreviewed			

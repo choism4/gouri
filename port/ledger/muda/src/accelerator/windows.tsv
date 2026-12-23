@@ -1,0 +1,20 @@
+line	os	kind	id	status	evidence	go	note
+23	windows	method	MenuAccelerator::to_accel	unreviewed			
+32	windows	method	Accelerator::to_accel	unreviewed			
+39	windows	method	KeyAccelerator::to_accel	unreviewed			
+45	windows	fn	accelerator_to_accel	unreviewed			
+92	windows	fn	code_to_vk	unreviewed			
+250	windows	fn	key_to_vk	unreviewed			
+257	windows	fn	named_key_to_vk	unreviewed			
+364	windows	fn	character_to_vk	unreviewed			
+381	windows	impl	<MenuAccelerator as fmt::Display>	unreviewed			
+382	windows	method	<MenuAccelerator as fmt::Display>::fmt	unreviewed			
+390	windows	impl	<Accelerator as fmt::Display>	unreviewed			
+391	windows	method	<Accelerator as fmt::Display>::fmt	unreviewed			
+401	windows	impl	<KeyAccelerator as fmt::Display>	unreviewed			
+402	windows	method	<KeyAccelerator as fmt::Display>::fmt	unreviewed			
+412	windows	fn	write_modifiers	unreviewed			
+436	windows	fn	code_display	unreviewed			
+573	windows	fn	key_display	unreviewed			
+580	windows	fn	named_key_display	unreviewed			
+685	windows	fn	character_display	unreviewed			

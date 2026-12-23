@@ -1,0 +1,19 @@
+line	os	kind	id	status	evidence	go	note
+30	macos	fn	has_flag	unreviewed			
+46	macos	method	IdRef::new	unreviewed			
+51	macos	method	IdRef::retain	unreviewed			
+59	macos	impl	<IdRef as Drop>	unreviewed			
+60	macos	method	<IdRef as Drop>::drop	unreviewed			
+70	macos	impl	<IdRef as Deref>	unreviewed			
+73	macos	method	<IdRef as Deref>::deref	unreviewed			
+78	macos	impl	<IdRef as Clone>	unreviewed			
+79	macos	method	<IdRef as Clone>::clone	unreviewed			
+87	macos	fn	bottom_left_to_top_left	unreviewed			
+94	macos	fn	window_position	unreviewed			
+101	macos	fn	cursor_position	unreviewed			
+108	macos	fn	create_input_context	unreviewed			
+115	macos	fn	open_emoji_picker	unreviewed			
+121	macos	fn	yes	unreviewed			
+125	macos	fn	toggle_style_mask	unreviewed			
+143	macos	fn	is_main_thread	unreviewed			
+147	macos	fn	restore_display_mode	unreviewed			

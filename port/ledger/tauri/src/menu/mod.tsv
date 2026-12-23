@@ -1,0 +1,66 @@
+line	os	kind	id	status	evidence	go	note
+26	macos,windows,linux	macro	run_item_main_thread!	unreviewed			
+53	macos,windows,linux	method	MenuEvent::id	unreviewed			
+58	macos,windows,linux	impl	<MenuEvent as From<muda::MenuEvent>>	unreviewed			
+59	macos,windows,linux	method	<MenuEvent as From<muda::MenuEvent>>::from	unreviewed			
+64	macos,windows,linux	macro	gen_wrappers!	unreviewed			
+82	macos,windows,linux	fn	gen_wrappers!::$inner::new	unreviewed			
+94	macos,windows,linux	impl	gen_wrappers!::<$inner as Sync>	unreviewed			
+95	macos,windows,linux	impl	gen_wrappers!::<$inner as Send>	unreviewed			
+97	macos,windows,linux	impl	gen_wrappers!::<$type as $crate::Resource>	unreviewed			
+99	macos,windows,linux	impl	gen_wrappers!::<$inner as Drop>	unreviewed			
+100	macos,windows,linux	method	gen_wrappers!::<$inner as Drop>::drop	unreviewed			
+112	macos,windows,linux	impl	gen_wrappers!::<$inner as AsRef<::muda::$type>>	unreviewed			
+113	macos,windows,linux	method	gen_wrappers!::<$inner as AsRef<::muda::$type>>::as_ref	unreviewed			
+121	macos,windows,linux	impl	gen_wrappers!::<$type as Clone>	unreviewed			
+122	macos,windows,linux	method	gen_wrappers!::<$type as Clone>::clone	unreviewed			
+129	macos,windows,linux	fn	gen_wrappers!::inner_muda	unreviewed			
+134	macos,windows,linux	impl	gen_wrappers!::<$type as $crate::menu::IsMenuItem<R>>	unreviewed			
+135	macos,windows,linux	method	gen_wrappers!::<$type as $crate::menu::IsMenuItem<R>>::kind	unreviewed			
+139	macos,windows,linux	method	gen_wrappers!::<$type as $crate::menu::IsMenuItem<R>>::id	unreviewed			
+242	macos,windows,linux	method	AboutMetadataBuilder::new	unreviewed			
+247	macos,windows,linux	method	AboutMetadataBuilder::name	unreviewed			
+252	macos,windows,linux	method	AboutMetadataBuilder::version	unreviewed			
+261	macos,windows,linux	method	AboutMetadataBuilder::short_version	unreviewed			
+270	macos,windows,linux	method	AboutMetadataBuilder::authors	unreviewed			
+279	macos,windows,linux	method	AboutMetadataBuilder::comments	unreviewed			
+284	macos,windows,linux	method	AboutMetadataBuilder::copyright	unreviewed			
+293	macos,windows,linux	method	AboutMetadataBuilder::license	unreviewed			
+302	macos,windows,linux	method	AboutMetadataBuilder::website	unreviewed			
+311	macos,windows,linux	method	AboutMetadataBuilder::website_label	unreviewed			
+320	macos,windows,linux	method	AboutMetadataBuilder::credits	unreviewed			
+329	macos,windows,linux	method	AboutMetadataBuilder::icon	unreviewed			
+335	macos,windows,linux	method	AboutMetadataBuilder::build	unreviewed			
+340	macos,windows,linux	impl	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>	unreviewed			
+343	macos,windows,linux	method	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>::try_from	unreviewed			
+486	macos,windows,linux	impl	<muda::NativeIcon as From<NativeIcon>>	unreviewed			
+487	macos,windows,linux	method	<muda::NativeIcon as From<NativeIcon>>::from	unreviewed			
+566	macos,windows,linux	method	MenuItemKind::id	unreviewed			
+576	macos,windows,linux	method	MenuItemKind::inner	unreviewed			
+587	macos,windows,linux	method	MenuItemKind::as_menuitem	unreviewed			
+595	macos,windows,linux	method	MenuItemKind::as_menuitem_unchecked	unreviewed			
+603	macos,windows,linux	method	MenuItemKind::as_submenu	unreviewed			
+611	macos,windows,linux	method	MenuItemKind::as_submenu_unchecked	unreviewed			
+619	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem	unreviewed			
+627	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem_unchecked	unreviewed			
+635	macos,windows,linux	method	MenuItemKind::as_check_menuitem	unreviewed			
+643	macos,windows,linux	method	MenuItemKind::as_check_menuitem_unchecked	unreviewed			
+651	macos,windows,linux	method	MenuItemKind::as_icon_menuitem	unreviewed			
+659	macos,windows,linux	method	MenuItemKind::as_icon_menuitem_unchecked	unreviewed			
+667	macos,windows,linux	impl	<MenuItemKind as Clone>	unreviewed			
+668	macos,windows,linux	method	<MenuItemKind as Clone>::clone	unreviewed			
+679	macos,windows,linux	impl	<MenuItemKind as sealed::IsMenuItemBase>	unreviewed			
+680	macos,windows,linux	method	<MenuItemKind as sealed::IsMenuItemBase>::inner_muda	unreviewed			
+685	macos,windows,linux	impl	<MenuItemKind as IsMenuItem<R>>	unreviewed			
+686	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::kind	unreviewed			
+690	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::id	unreviewed			
+702	macos,windows,linux	trait-fn	trait IsMenuItem::kind	unreviewed			
+705	macos,windows,linux	trait-fn	trait IsMenuItem::id	unreviewed			
+721	windows	trait-fn	trait ContextMenu::hpopupmenu	unreviewed			
+724	macos,windows,linux	trait-fn	trait ContextMenu::popup	unreviewed			
+729	macos,windows,linux	trait-fn	trait ContextMenu::popup_at	unreviewed			
+739	macos,windows,linux	trait-fn	sealed::trait IsMenuItemBase::inner_muda	unreviewed			
+743	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context	unreviewed			
+744	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context_owned	unreviewed			
+745	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::popup_inner	unreviewed			
+754	windows	fn	map_to_menu_theme	unreviewed			

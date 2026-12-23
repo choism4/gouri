@@ -1,0 +1,101 @@
+line	os	kind	id	status	evidence	go	note
+50	windows	impl	<Error as From<webview2_com::Error>>	unreviewed			
+51	windows	method	<Error as From<webview2_com::Error>>::from	unreviewed			
+56	windows	impl	<Error as From<windows::core::Error>>	unreviewed			
+57	windows	method	<Error as From<windows::core::Error>>::from	unreviewed			
+76	windows	impl	<InnerWebView as Drop>	unreviewed			
+77	windows	method	<InnerWebView as Drop>::drop	unreviewed			
+94	windows	method	InnerWebView::new	unreviewed			
+107	windows	method	InnerWebView::new_as_child	unreviewed			
+121	windows	method	InnerWebView::new_in_hwnd	unreviewed			
+203	windows	method	InnerWebView::create_container_hwnd	unreviewed			
+208	windows	fn	InnerWebView::create_container_hwnd::default_window_proc	unreviewed			
+215	windows	branch	InnerWebView::create_container_hwnd::default_window_proc::on WM_SETFOCUS	unreviewed			
+332	windows	method	InnerWebView::create_environment	unreviewed			
+399	windows	handler	InnerWebView::create_environment::CreateCoreWebView2EnvironmentCompletedHandler	unreviewed			
+416	windows	method	InnerWebView::create_controller	unreviewed			
+428	windows	handler	InnerWebView::create_controller::CreateCoreWebView2ControllerCompletedHandler	unreviewed			
+475	windows	method	InnerWebView::init_webview	unreviewed			
+558	windows	handler	InnerWebView::init_webview::add_PermissionRequested	unreviewed			
+578	windows	handler	InnerWebView::init_webview::add_PermissionRequested#2	unreviewed			
+675	windows	method	InnerWebView::set_webview_settings	unreviewed			
+721	windows	method	InnerWebView::attach_handlers	unreviewed			
+730	windows	handler	InnerWebView::attach_handlers::add_WindowCloseRequested	unreviewed			
+738	windows	handler	InnerWebView::attach_handlers::add_DocumentTitleChanged	unreviewed			
+762	windows	handler	InnerWebView::attach_handlers::add_ContentLoading	unreviewed			
+774	windows	handler	InnerWebView::attach_handlers::add_NavigationCompleted	unreviewed			
+790	windows	handler	InnerWebView::attach_handlers::add_NavigationStarting	unreviewed			
+817	windows	handler	InnerWebView::attach_handlers::add_NewWindowRequested	unreviewed			
+914	windows	handler	InnerWebView::attach_handlers::add_DownloadStarting	unreviewed			
+929	windows	handler	InnerWebView::attach_handlers::add_StateChanged	unreviewed			
+993	windows	method	InnerWebView::attach_ipc_handler	unreviewed			
+1006	windows	handler	InnerWebView::attach_ipc_handler::add_WebMessageReceived	unreviewed			
+1045	windows	method	InnerWebView::attach_custom_protocol_handler	unreviewed			
+1085	windows	handler	InnerWebView::attach_custom_protocol_handler::add_WebResourceRequested	unreviewed			
+1172	windows	method	InnerWebView::prepare_request	unreviewed			
+1239	windows	method	InnerWebView::prepare_web_request_response	unreviewed			
+1269	windows	method	InnerWebView::prepare_web_request_err	unreviewed			
+1290	windows	method	InnerWebView::dispatch_handler	unreviewed			
+1318	windows	method	InnerWebView::main_thread_dispatcher_proc	unreviewed			
+1327	windows	branch	InnerWebView::main_thread_dispatcher_proc::on EXEC_MSG_ID	unreviewed			
+1334	windows	branch	InnerWebView::main_thread_dispatcher_proc::on WM_DESTROY	unreviewed			
+1353	windows	method	InnerWebView::attach_main_thread_dispatcher	unreviewed			
+1364	windows	method	InnerWebView::parent_bounds	unreviewed			
+1373	windows	method	InnerWebView::parent_subclass_proc	unreviewed			
+1383	windows	branch	InnerWebView::parent_subclass_proc::on WM_SIZE	unreviewed			
+1411	windows	branch	InnerWebView::parent_subclass_proc::on WM_SETFOCUS	unreviewed			
+1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVE	unreviewed			
+1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVING	unreviewed			
+1421	windows	branch	InnerWebView::parent_subclass_proc::on WM_DESTROY	unreviewed			
+1438	windows	method	InnerWebView::attach_parent_subclass	unreviewed			
+1450	windows	method	InnerWebView::dettach_parent_subclass	unreviewed			
+1462	windows	method	InnerWebView::add_script_to_execute_on_document_created	unreviewed			
+1477	windows	method	InnerWebView::execute_script	unreviewed			
+1490	windows	handler	InnerWebView::execute_script::ExecuteScriptWithResultCompletedHandler	unreviewed			
+1524	windows	handler	InnerWebView::execute_script::ExecuteScriptCompletedHandler	unreviewed			
+1542	windows	method	InnerWebView::url_from_webview	unreviewed			
+1549	windows	method	InnerWebView::load_extensions	unreviewed			
+1560	windows	handler	InnerWebView::load_extensions::ProfileAddBrowserExtensionCompletedHandler	unreviewed			
+1572	windows	method	InnerWebView::id	unreviewed			
+1577	windows	method	InnerWebView::hwnd	unreviewed			
+1581	windows	method	InnerWebView::eval	unreviewed			
+1594	windows	method	InnerWebView::url	unreviewed			
+1598	windows	method	InnerWebView::zoom	unreviewed			
+1602	windows	method	InnerWebView::load_url	unreviewed			
+1607	windows	method	InnerWebView::load_url_with_headers	unreviewed			
+1611	windows	method	InnerWebView::load_html	unreviewed			
+1616	windows	method	InnerWebView::reload	unreviewed			
+1620	windows	method	InnerWebView::go_forward	unreviewed			
+1624	windows	method	InnerWebView::go_back	unreviewed			
+1628	windows	method	InnerWebView::can_go_forward	unreviewed			
+1634	windows	method	InnerWebView::can_go_back	unreviewed			
+1640	windows	method	InnerWebView::bounds	unreviewed			
+1662	windows	method	InnerWebView::set_bounds_inner	unreviewed			
+1689	windows	method	InnerWebView::set_bounds	unreviewed			
+1698	windows	method	InnerWebView::resize_to_parent	unreviewed			
+1703	windows	method	InnerWebView::set_visible	unreviewed			
+1719	windows	method	InnerWebView::focus	unreviewed			
+1728	windows	method	InnerWebView::focus_parent	unreviewed			
+1739	windows	method	InnerWebView::cookie_from_win32	unreviewed			
+1797	windows	method	InnerWebView::cookie_into_win32	unreviewed			
+1842	windows	method	InnerWebView::cookies_for_url	unreviewed			
+1847	windows	method	InnerWebView::cookies	unreviewed			
+1851	windows	method	InnerWebView::cookies_inner	unreviewed			
+1861	windows	handler	InnerWebView::cookies_inner::GetCookiesCompletedHandler	unreviewed			
+1895	windows	method	InnerWebView::set_cookie	unreviewed			
+1905	windows	method	InnerWebView::delete_cookie	unreviewed			
+1915	windows	method	InnerWebView::reparent	unreviewed			
+1932	windows	method	InnerWebView::print	unreviewed			
+1939	windows	method	InnerWebView::clear_all_browsing_data	unreviewed			
+1946	windows	handler	InnerWebView::clear_all_browsing_data::ClearBrowsingDataCompletedHandler	unreviewed			
+1953	windows	method	InnerWebView::set_theme	unreviewed			
+1957	windows	method	InnerWebView::set_background_color	unreviewed			
+1961	windows	method	InnerWebView::set_memory_usage_level	unreviewed			
+1973	windows	method	InnerWebView::open_devtools	unreviewed			
+1978	windows	method	InnerWebView::close_devtools	unreviewed			
+1981	windows	method	InnerWebView::is_devtools_open	unreviewed			
+1998	windows	fn	load_url_with_headers	unreviewed			
+2030	windows	fn	set_background_color	unreviewed			
+2053	windows	fn	set_theme	unreviewed			
+2067	windows	fn	platform_webview_version	unreviewed			
+2074	windows	fn	is_windows_7	unreviewed			

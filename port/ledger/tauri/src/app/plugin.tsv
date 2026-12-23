@@ -1,0 +1,16 @@
+line	os	kind	id	status	evidence	go	note
+13	macos,windows,linux,ios,android	fn	version	unreviewed			
+18	macos,windows,linux,ios,android	fn	name	unreviewed			
+23	macos,windows,linux,ios,android	fn	tauri_version	unreviewed			
+28	macos,windows,linux,ios,android	fn	identifier	unreviewed			
+34	macos,windows,linux,ios,android	fn	app_show	unreviewed			
+42	macos,windows,linux,ios,android	fn	app_hide	unreviewed			
+49	macos,windows,linux,ios,android	fn	exit	unreviewed			
+55	macos,windows,linux,ios,android	fn	fetch_data_store_identifiers	unreviewed			
+66	macos,windows,linux,ios,android	fn	remove_data_store	unreviewed			
+75	macos,windows,linux,ios,android	fn	default_window_icon	unreviewed			
+86	macos,windows,linux,ios,android	fn	set_app_theme	unreviewed			
+91	macos,windows,linux,ios,android	fn	set_dock_visibility	unreviewed			
+118	macos,windows,linux,ios,android	fn	bundle_type	unreviewed			
+123	macos,windows,linux,ios,android	fn	supports_multiple_windows	unreviewed			
+127	macos,windows,linux,ios,android	fn	init	unreviewed			

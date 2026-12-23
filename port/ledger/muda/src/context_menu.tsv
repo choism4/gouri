@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+18	windows	trait-fn	trait ContextMenu::hpopupmenu	unreviewed			
+30	windows	trait-fn	trait ContextMenu::show_context_menu_for_hwnd	unreviewed			
+45	windows	trait-fn	trait ContextMenu::attach_menu_subclass_for_hwnd	unreviewed			
+55	windows	trait-fn	trait ContextMenu::detach_menu_subclass_from_hwnd	unreviewed			
+74	linux	trait-fn	trait ContextMenu::show_context_menu_for_gtk_window	unreviewed			
+94	linux	trait-fn	trait ContextMenu::gtk_context_menu	unreviewed			
+109	linux	trait-fn	trait ContextMenu::gtk_context_menu#2	unreviewed			
+121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	unreviewed			
+132	macos	trait-fn	trait ContextMenu::ns_menu	unreviewed			
+135	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu	unreviewed			
+140	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu_unchecked	unreviewed			
+145	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu	unreviewed			
+150	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu_unchecked	unreviewed			
+156	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::snapshot_handle	unreviewed			

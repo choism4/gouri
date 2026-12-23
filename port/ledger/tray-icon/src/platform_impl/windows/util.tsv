@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+7	windows	fn	encode_wide	unreviewed			
+15	windows	fn	get_instance_handle	unreviewed			
+31	windows	fn	get_window_long	unreviewed			
+41	windows	fn	set_window_long	unreviewed			

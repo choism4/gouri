@@ -1,0 +1,14 @@
+line	os	kind	id	status	evidence	go	note
+38	macos,windows,linux	fn	new	unreviewed			
+98	macos,windows,linux	fn	get_by_id	unreviewed			
+103	macos,windows,linux	fn	remove_by_id	unreviewed			
+111	macos,windows,linux	fn	set_icon	unreviewed			
+128	macos,windows,linux	fn	set_menu	unreviewed			
+156	macos,windows,linux	fn	set_tooltip	unreviewed			
+167	macos,windows,linux	fn	set_title	unreviewed			
+178	macos,windows,linux	fn	set_visible	unreviewed			
+185	macos,windows,linux	fn	set_temp_dir_path	unreviewed			
+196	macos,windows,linux	fn	set_icon_as_template	unreviewed			
+207	macos,windows,linux	fn	set_icon_with_as_template	unreviewed			
+225	macos,windows,linux	fn	set_show_menu_on_left_click	unreviewed			
+235	macos,windows,linux	fn	init	unreviewed			

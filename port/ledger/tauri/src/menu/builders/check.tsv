@@ -1,0 +1,8 @@
+line	os	kind	id	status	evidence	go	note
+21	macos,windows,linux	method	CheckMenuItemBuilder::new	unreviewed			
+35	macos,windows,linux	method	CheckMenuItemBuilder::with_id	unreviewed			
+46	macos,windows,linux	method	CheckMenuItemBuilder::id	unreviewed			
+52	macos,windows,linux	method	CheckMenuItemBuilder::enabled	unreviewed			
+58	macos,windows,linux	method	CheckMenuItemBuilder::checked	unreviewed			
+64	macos,windows,linux	method	CheckMenuItemBuilder::accelerator	unreviewed			
+70	macos,windows,linux	method	CheckMenuItemBuilder::build	unreviewed			

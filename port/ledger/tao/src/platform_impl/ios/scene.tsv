@@ -1,0 +1,21 @@
+line	os	kind	id	status	evidence	go	note
+22	ios	fn	app_supports_multiple_scenes	unreviewed			
+35	ios	fn	scene_lifecycle_enabled	unreviewed			
+45	ios	fn	handle_scene_window_events	unreviewed			
+68	ios	impl	<TaoSceneDelegate as NSObjectProtocol>	unreviewed			
+71	ios	impl	<TaoSceneDelegate as UISceneDelegate>	unreviewed			
+73	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willConnectToSession:options:]	unreviewed			
+89	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidDisconnect:]	unreviewed			
+101	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidBecomeActive:]	unreviewed			
+108	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillResignActive:]	unreviewed			
+116	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillEnterForeground:]	unreviewed			
+123	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidEnterBackground:]	unreviewed			
+126	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:openURLContexts:]	unreviewed			
+150	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[stateRestorationActivityForScene:]	unreviewed			
+158	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:restoreInteractionStateWithUserActivity:]	unreviewed			
+166	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willContinueUserActivityWithType:]	unreviewed			
+174	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:continueUserActivity:]	unreviewed			
+190	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didFailToContinueUserActivityWithType:error:]	unreviewed			
+199	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didUpdateUserActivity:]	unreviewed			
+203	ios	impl	<TaoSceneDelegate as UIWindowSceneDelegate>	unreviewed			
+214	ios	selector	TaoSceneDelegate::[preferredWindowingControlStyleForScene:]	unreviewed			

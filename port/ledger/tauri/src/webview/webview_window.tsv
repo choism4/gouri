@@ -1,0 +1,227 @@
+line	os	kind	id	status	evidence	go	note
+101	macos,windows,linux,ios,android	method	WebviewWindowBuilder::new	unreviewed			
+150	macos,windows,linux,ios,android	method	WebviewWindowBuilder::from_config	unreviewed			
+191	macos,windows,linux	method	WebviewWindowBuilder::on_menu_event	unreviewed			
+235	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_web_resource_request	unreviewed			
+266	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_navigation	unreviewed			
+315	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_new_window	unreviewed			
+326	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_document_title_changed	unreviewed			
+384	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_download	unreviewed			
+421	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_page_load	unreviewed			
+475	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_permission_request	unreviewed			
+489	macos,windows,linux,ios,android	method	WebviewWindowBuilder::build	unreviewed			
+500	macos,windows,linux	method	WebviewWindowBuilder::menu	unreviewed			
+507	macos,windows,linux	method	WebviewWindowBuilder::center	unreviewed			
+521	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow	unreviewed			
+535	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow_with_margin	unreviewed			
+548	macos,windows,linux	method	WebviewWindowBuilder::maximizable	unreviewed			
+559	macos,windows,linux	method	WebviewWindowBuilder::minimizable	unreviewed			
+572	macos,windows,linux	method	WebviewWindowBuilder::closable	unreviewed			
+579	macos,windows,linux	method	WebviewWindowBuilder::fullscreen	unreviewed			
+586	macos,windows,linux	method	WebviewWindowBuilder::focused	unreviewed			
+594	macos,windows,linux	method	WebviewWindowBuilder::maximized	unreviewed			
+601	macos,windows,linux	method	WebviewWindowBuilder::decorations	unreviewed			
+608	macos,windows,linux	method	WebviewWindowBuilder::always_on_bottom	unreviewed			
+615	macos,windows,linux	method	WebviewWindowBuilder::always_on_top	unreviewed			
+622	macos,windows,linux	method	WebviewWindowBuilder::visible_on_all_workspaces	unreviewed			
+630	macos,windows,linux	method	WebviewWindowBuilder::icon	unreviewed			
+641	macos,windows,linux	method	WebviewWindowBuilder::skip_taskbar	unreviewed			
+648	macos,windows,linux	method	WebviewWindowBuilder::window_classname	unreviewed			
+658	macos,windows,linux	method	WebviewWindowBuilder::no_redirection_bitmap	unreviewed			
+673	macos,windows,linux	method	WebviewWindowBuilder::shadow	unreviewed			
+689	macos,windows,linux	method	WebviewWindowBuilder::parent	unreviewed			
+703	windows	method	WebviewWindowBuilder::owner	unreviewed			
+718	windows	method	WebviewWindowBuilder::owner_raw	unreviewed			
+730	windows	method	WebviewWindowBuilder::parent_raw	unreviewed			
+740	macos	method	WebviewWindowBuilder::parent_raw#2	unreviewed			
+755	linux	method	WebviewWindowBuilder::transient_for	unreviewed			
+771	linux	method	WebviewWindowBuilder::transient_for_raw	unreviewed			
+781	windows	method	WebviewWindowBuilder::drag_and_drop	unreviewed			
+789	macos	method	WebviewWindowBuilder::title_bar_style	unreviewed			
+799	macos	method	WebviewWindowBuilder::traffic_light_position	unreviewed			
+818	macos	method	WebviewWindowBuilder::allow_link_preview	unreviewed			
+826	macos	method	WebviewWindowBuilder::hidden_title	unreviewed			
+839	macos	method	WebviewWindowBuilder::tabbing_identifier	unreviewed			
+852	macos,windows,linux	method	WebviewWindowBuilder::effects	unreviewed			
+862	macos,windows,linux,ios,android	method	WebviewWindowBuilder::position	unreviewed			
+869	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size	unreviewed			
+876	macos,windows,linux,ios,android	method	WebviewWindowBuilder::min_inner_size	unreviewed			
+883	macos,windows,linux,ios,android	method	WebviewWindowBuilder::max_inner_size	unreviewed			
+890	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size_constraints	unreviewed			
+901	macos,windows,linux,ios,android	method	WebviewWindowBuilder::resizable	unreviewed			
+908	macos,windows,linux,ios,android	method	WebviewWindowBuilder::title	unreviewed			
+919	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focus	unreviewed			
+927	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focusable	unreviewed			
+934	macos,windows,linux,ios,android	method	WebviewWindowBuilder::visible	unreviewed			
+945	macos,windows,linux,ios,android	method	WebviewWindowBuilder::theme	unreviewed			
+952	macos,windows,linux,ios,android	method	WebviewWindowBuilder::content_protected	unreviewed			
+962	macos,windows,linux,ios,android	method	WebviewWindowBuilder::accept_first_mouse	unreviewed			
+1008	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script	unreviewed			
+1053	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script_for_all_frames	unreviewed			
+1062	macos,windows,linux,ios,android	method	WebviewWindowBuilder::user_agent	unreviewed			
+1080	macos,windows,linux,ios,android	method	WebviewWindowBuilder::additional_browser_args	unreviewed			
+1089	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_directory	unreviewed			
+1098	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_drag_drop_handler	unreviewed			
+1108	macos,windows,linux,ios,android	method	WebviewWindowBuilder::enable_clipboard_access	unreviewed			
+1119	macos,windows,linux,ios,android	method	WebviewWindowBuilder::incognito	unreviewed			
+1126	macos,windows,linux,ios,android	method	WebviewWindowBuilder::auto_resize	unreviewed			
+1135	macos,windows,linux,ios,android	method	WebviewWindowBuilder::proxy_url	unreviewed			
+1146	macos,windows,linux,ios,android	method	WebviewWindowBuilder::transparent	unreviewed			
+1165	macos,windows,linux,ios,android	method	WebviewWindowBuilder::zoom_hotkeys_enabled	unreviewed			
+1177	macos,windows,linux,ios,android	method	WebviewWindowBuilder::browser_extensions_enabled	unreviewed			
+1189	macos,windows,linux,ios,android	method	WebviewWindowBuilder::extensions_path	unreviewed			
+1200	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_store_identifier	unreviewed			
+1217	macos,windows,linux,ios,android	method	WebviewWindowBuilder::use_https_scheme	unreviewed			
+1232	macos,windows,linux,ios,android	method	WebviewWindowBuilder::devtools	unreviewed			
+1248	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_color	unreviewed			
+1269	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_throttling	unreviewed			
+1276	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_javascript	unreviewed			
+1295	macos,windows,linux,ios,android	method	WebviewWindowBuilder::scroll_bar_style	unreviewed			
+1318	macos,windows,linux,ios,android	method	WebviewWindowBuilder::general_autofill_enabled	unreviewed			
+1358	ios	method	WebviewWindowBuilder::with_input_accessory_view_builder	unreviewed			
+1422	macos,windows,linux,ios,android	method	WebviewWindowBuilder::limit_navigations_to_app_bound_domains	unreviewed			
+1432	windows	method	WebviewWindowBuilder::with_environment	unreviewed			
+1452	linux	method	WebviewWindowBuilder::with_related_view	unreviewed			
+1460	macos	method	WebviewWindowBuilder::with_webview_configuration	unreviewed			
+1481	macos,windows,linux	method	WebviewWindowBuilder::window_features	unreviewed			
+1527	android	method	WebviewWindowBuilder::activity_name	unreviewed			
+1535	android	method	WebviewWindowBuilder::created_by_activity_name	unreviewed			
+1549	ios	method	WebviewWindowBuilder::requested_by_scene_identifier	unreviewed			
+1565	macos,windows,linux,ios,android	impl	<WebviewWindow as AsRef<Webview<R>>>	unreviewed			
+1566	macos,windows,linux,ios,android	method	<WebviewWindow as AsRef<Webview<R>>>::as_ref	unreviewed			
+1571	macos,windows,linux,ios,android	impl	<WebviewWindow as Clone>	unreviewed			
+1572	macos,windows,linux,ios,android	method	<WebviewWindow as Clone>::clone	unreviewed			
+1580	macos,windows,linux,ios,android	impl	<WebviewWindow as Eq>	unreviewed			
+1581	macos,windows,linux,ios,android	impl	<WebviewWindow as PartialEq>	unreviewed			
+1583	macos,windows,linux,ios,android	method	<WebviewWindow as PartialEq>::eq	unreviewed			
+1588	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasWindowHandle>	unreviewed			
+1589	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasWindowHandle>::window_handle	unreviewed			
+1598	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasDisplayHandle>	unreviewed			
+1599	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasDisplayHandle>::display_handle	unreviewed			
+1606	macos,windows,linux,ios,android	impl	<WebviewWindow as CommandArg<,R>>	unreviewed			
+1608	macos,windows,linux,ios,android	method	<WebviewWindow as CommandArg<,R>>::from_command	unreviewed			
+1624	macos,windows,linux,ios,android	method	WebviewWindow::builder	unreviewed			
+1633	macos,windows,linux,ios,android	method	WebviewWindow::run_on_main_thread	unreviewed			
+1638	macos,windows,linux,ios,android	method	WebviewWindow::label	unreviewed			
+1643	macos,windows,linux,ios,android	method	WebviewWindow::on_window_event	unreviewed			
+1648	macos,windows,linux,ios,android	method	WebviewWindow::on_webview_event	unreviewed			
+1690	macos,windows,linux,ios,android	method	WebviewWindow::resolve_command_scope	unreviewed			
+1739	macos,windows,linux	method	WebviewWindow::on_menu_event	unreviewed			
+1747	macos,windows,linux	method	WebviewWindow::menu	unreviewed			
+1758	macos,windows,linux	method	WebviewWindow::set_menu	unreviewed			
+1768	macos,windows,linux	method	WebviewWindow::remove_menu	unreviewed			
+1777	macos,windows,linux	method	WebviewWindow::hide_menu	unreviewed			
+1786	macos,windows,linux	method	WebviewWindow::show_menu	unreviewed			
+1795	macos,windows,linux	method	WebviewWindow::is_menu_visible	unreviewed			
+1800	macos,windows,linux	method	WebviewWindow::popup_menu	unreviewed			
+1807	macos,windows,linux	method	WebviewWindow::popup_menu_at	unreviewed			
+1819	macos,windows,linux,ios,android	method	WebviewWindow::scale_factor	unreviewed			
+1824	macos,windows,linux,ios,android	method	WebviewWindow::inner_position	unreviewed			
+1829	macos,windows,linux,ios,android	method	WebviewWindow::outer_position	unreviewed			
+1836	macos,windows,linux,ios,android	method	WebviewWindow::inner_size	unreviewed			
+1843	macos,windows,linux,ios,android	method	WebviewWindow::outer_size	unreviewed			
+1848	macos,windows,linux,ios,android	method	WebviewWindow::is_fullscreen	unreviewed			
+1853	macos,windows,linux,ios,android	method	WebviewWindow::is_minimized	unreviewed			
+1858	macos,windows,linux,ios,android	method	WebviewWindow::is_maximized	unreviewed			
+1863	macos,windows,linux,ios,android	method	WebviewWindow::is_focused	unreviewed			
+1868	macos,windows,linux,ios,android	method	WebviewWindow::is_decorated	unreviewed			
+1873	macos,windows,linux,ios,android	method	WebviewWindow::is_resizable	unreviewed			
+1878	macos,windows,linux,ios,android	method	WebviewWindow::is_enabled	unreviewed			
+1887	macos,windows,linux,ios,android	method	WebviewWindow::is_always_on_top	unreviewed			
+1896	macos,windows,linux,ios,android	method	WebviewWindow::is_maximizable	unreviewed			
+1905	macos,windows,linux,ios,android	method	WebviewWindow::is_minimizable	unreviewed			
+1914	macos,windows,linux,ios,android	method	WebviewWindow::is_closable	unreviewed			
+1919	macos,windows,linux,ios,android	method	WebviewWindow::is_visible	unreviewed			
+1924	macos,windows,linux,ios,android	method	WebviewWindow::title	unreviewed			
+1931	macos,windows,linux,ios,android	method	WebviewWindow::current_monitor	unreviewed			
+1938	macos,windows,linux,ios,android	method	WebviewWindow::primary_monitor	unreviewed			
+1943	macos,windows,linux,ios,android	method	WebviewWindow::monitor_from_point	unreviewed			
+1948	macos,windows,linux,ios,android	method	WebviewWindow::available_monitors	unreviewed			
+1954	macos	method	WebviewWindow::ns_window	unreviewed			
+1960	macos	method	WebviewWindow::ns_view	unreviewed			
+1966	windows	method	WebviewWindow::hwnd	unreviewed			
+1980	linux	method	WebviewWindow::gtk_window	unreviewed			
+1994	linux	method	WebviewWindow::default_vbox	unreviewed			
+2000	android	method	WebviewWindow::activity_name	unreviewed			
+2009	macos,windows,linux,ios,android	method	WebviewWindow::theme	unreviewed			
+2025	macos,windows,linux	method	WebviewWindow::cursor_position	unreviewed			
+2034	macos,windows,linux	method	WebviewWindow::center	unreviewed			
+2049	macos,windows,linux	method	WebviewWindow::request_user_attention	unreviewed			
+2063	macos,windows,linux	method	WebviewWindow::set_maximizable	unreviewed			
+2072	macos,windows,linux	method	WebviewWindow::set_minimizable	unreviewed			
+2083	macos,windows,linux	method	WebviewWindow::set_closable	unreviewed			
+2088	macos,windows,linux	method	WebviewWindow::maximize	unreviewed			
+2093	macos,windows,linux	method	WebviewWindow::unmaximize	unreviewed			
+2098	macos,windows,linux	method	WebviewWindow::minimize	unreviewed			
+2103	macos,windows,linux	method	WebviewWindow::unminimize	unreviewed			
+2110	macos,windows,linux	method	WebviewWindow::set_decorations	unreviewed			
+2123	macos,windows,linux	method	WebviewWindow::set_shadow	unreviewed			
+2155	macos,windows,linux	method	WebviewWindow::set_effects	unreviewed			
+2163	macos,windows,linux	method	WebviewWindow::set_always_on_bottom	unreviewed			
+2168	macos,windows,linux	method	WebviewWindow::set_always_on_top	unreviewed			
+2173	macos,windows,linux	method	WebviewWindow::set_visible_on_all_workspaces	unreviewed			
+2183	macos,windows,linux	method	WebviewWindow::set_fullscreen	unreviewed			
+2191	macos,windows,linux	method	WebviewWindow::set_fullscreen_on_monitor	unreviewed			
+2205	macos,windows,linux	method	WebviewWindow::set_simple_fullscreen	unreviewed			
+2210	macos,windows,linux	method	WebviewWindow::set_icon	unreviewed			
+2219	macos,windows,linux	method	WebviewWindow::set_skip_taskbar	unreviewed			
+2232	macos,windows,linux	method	WebviewWindow::set_cursor_grab	unreviewed			
+2245	macos,windows,linux	method	WebviewWindow::set_cursor_visible	unreviewed			
+2250	macos,windows,linux	method	WebviewWindow::set_cursor_icon	unreviewed			
+2255	macos,windows,linux	method	WebviewWindow::set_cursor_position	unreviewed			
+2260	macos,windows,linux	method	WebviewWindow::set_ignore_cursor_events	unreviewed			
+2265	macos,windows,linux	method	WebviewWindow::start_dragging	unreviewed			
+2274	windows	method	WebviewWindow::set_overlay_icon	unreviewed			
+2284	macos,windows,linux	method	WebviewWindow::set_badge_count	unreviewed			
+2291	macos	method	WebviewWindow::set_badge_label	unreviewed			
+2302	macos,windows,linux	method	WebviewWindow::set_progress_bar	unreviewed			
+2310	macos,windows,linux	method	WebviewWindow::set_title_bar_style	unreviewed			
+2319	macos,windows,linux,ios,android	method	WebviewWindow::set_resizable	unreviewed			
+2324	macos,windows,linux,ios,android	method	WebviewWindow::set_enabled	unreviewed			
+2329	macos,windows,linux,ios,android	method	WebviewWindow::set_title	unreviewed			
+2334	macos,windows,linux,ios,android	method	WebviewWindow::show	unreviewed			
+2339	macos,windows,linux,ios,android	method	WebviewWindow::hide	unreviewed			
+2344	macos,windows,linux,ios,android	method	WebviewWindow::close	unreviewed			
+2349	macos,windows,linux,ios,android	method	WebviewWindow::destroy	unreviewed			
+2354	macos,windows,linux,ios,android	method	WebviewWindow::set_content_protected	unreviewed			
+2359	macos,windows,linux,ios,android	method	WebviewWindow::set_size	unreviewed			
+2364	macos,windows,linux,ios,android	method	WebviewWindow::set_min_size	unreviewed			
+2369	macos,windows,linux,ios,android	method	WebviewWindow::set_max_size	unreviewed			
+2374	macos,windows,linux,ios,android	method	WebviewWindow::set_size_constraints	unreviewed			
+2382	macos,windows,linux,ios,android	method	WebviewWindow::set_position	unreviewed			
+2387	macos,windows,linux,ios,android	method	WebviewWindow::set_focus	unreviewed			
+2397	macos,windows,linux,ios,android	method	WebviewWindow::set_focusable	unreviewed			
+2411	macos,windows,linux,ios,android	method	WebviewWindow::set_background_color	unreviewed			
+2422	macos,windows,linux,ios,android	method	WebviewWindow::set_theme	unreviewed			
+2433	macos,windows,linux	method	WebviewWindow::print	unreviewed			
+2498	macos,windows,linux,ios,android	method	WebviewWindow::with_webview	unreviewed			
+2506	macos,windows,linux,ios,android	method	WebviewWindow::url	unreviewed			
+2511	macos,windows,linux,ios,android	method	WebviewWindow::navigate	unreviewed			
+2516	macos,windows,linux,ios,android	method	WebviewWindow::reload	unreviewed			
+2558	macos,windows,linux,ios,android	method	WebviewWindow::convert_file_src	unreviewed			
+2567	macos,windows,linux,ios,android	method	WebviewWindow::on_message	unreviewed			
+2576	macos,windows,linux,ios,android	method	WebviewWindow::eval	unreviewed			
+2584	macos,windows,linux,ios,android	method	WebviewWindow::eval_with_callback	unreviewed			
+2613	macos,windows,linux,ios,android	method	WebviewWindow::open_devtools	unreviewed			
+2646	macos,windows,linux,ios,android	method	WebviewWindow::close_devtools	unreviewed			
+2677	macos,windows,linux,ios,android	method	WebviewWindow::is_devtools_open	unreviewed			
+2688	macos,windows,linux,ios,android	method	WebviewWindow::set_zoom	unreviewed			
+2693	macos,windows,linux,ios,android	method	WebviewWindow::clear_all_browsing_data	unreviewed			
+2710	macos,windows,linux,ios,android	method	WebviewWindow::cookies_for_url	unreviewed			
+2735	macos,windows,linux,ios,android	method	WebviewWindow::cookies	unreviewed			
+2744	macos,windows,linux,ios,android	method	WebviewWindow::set_cookie	unreviewed			
+2753	macos,windows,linux,ios,android	method	WebviewWindow::delete_cookie	unreviewed			
+2758	macos,windows,linux,ios,android	impl	<WebviewWindow as Listener<R>>	unreviewed			
+2776	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::listen	unreviewed			
+2793	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::once	unreviewed			
+2831	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::unlisten	unreviewed			
+2836	macos,windows,linux,ios,android	impl	<WebviewWindow as Emitter<R>>	unreviewed			
+2838	macos,windows,linux,ios,android	impl	<WebviewWindow as Manager<R>>	unreviewed			
+2839	macos,windows,linux,ios,android	method	<WebviewWindow as Manager<R>>::resources_table	unreviewed			
+2848	macos,windows,linux,ios,android	impl	<WebviewWindow as ManagerBase<R>>	unreviewed			
+2849	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager	unreviewed			
+2853	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager_owned	unreviewed			
+2857	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::runtime	unreviewed			
+2861	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::managed_app_handle	unreviewed			
+2866	android	method	<WebviewWindow as ManagerBase<R>>::activity_name	unreviewed			
+2871	ios	method	<WebviewWindow as ManagerBase<R>>::scene_identifier	unreviewed			

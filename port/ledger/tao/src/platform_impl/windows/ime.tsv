@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+20	windows	method	ImeContext::current	unreviewed			
+67	windows	method	ImeContext::get_composed_text	unreviewed			
+76	windows	method	ImeContext::get_composition_string	unreviewed			
+86	windows	method	ImeContext::get_composition_data	unreviewed			
+159	windows	impl	<ImeContext as Drop>	unreviewed			
+160	windows	method	<ImeContext as Drop>::drop	unreviewed			

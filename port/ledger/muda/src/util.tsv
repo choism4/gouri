@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+19	macos,windows,linux,ios,android	fn	next_id	unreviewed			
+27	macos,windows,linux,ios,android	method	Counter::new	unreviewed			
+32	macos,windows,linux,ios,android	method	Counter::new_with_start	unreviewed			
+36	macos,windows,linux,ios,android	method	Counter::next	unreviewed			

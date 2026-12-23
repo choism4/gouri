@@ -1,0 +1,24 @@
+line	os	kind	id	status	evidence	go	note
+52	macos,windows,linux,ios,android	impl	<WindowManager as fmt::Debug>	unreviewed			
+53	macos,windows,linux,ios,android	method	<WindowManager as fmt::Debug>::fmt	unreviewed			
+62	macos,windows,linux,ios,android	method	WindowManager::windows_lock	unreviewed			
+66	macos,windows,linux,ios,android	method	WindowManager::prepare_window	unreviewed			
+83	macos,windows,linux,ios,android	method	WindowManager::attach_window	unreviewed			
+135	macos,windows,linux,ios,android	method	WindowManager::labels	unreviewed			
+142	macos,windows,linux,ios,android	method	Window::emit_to_window	unreviewed			
+156	macos,windows,linux,ios,android	method	Window::has_js_listener	unreviewed			
+173	macos,windows,linux,ios,android	fn	on_window_event	unreviewed			
+175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	unreviewed			
+176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	unreviewed			
+177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	unreviewed			
+183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	unreviewed			
+186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	unreviewed			
+194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	unreviewed			
+205	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::DragDrop	unreviewed			
+206	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Enter	unreviewed			
+223	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Over	unreviewed			
+239	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Drop	unreviewed			
+264	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Leave	unreviewed			
+278	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ThemeChanged	unreviewed			
+280	ios,android	branch	on_window_event::on WindowEvent::Suspended	unreviewed			
+282	ios,android	branch	on_window_event::on WindowEvent::Resumed	unreviewed			

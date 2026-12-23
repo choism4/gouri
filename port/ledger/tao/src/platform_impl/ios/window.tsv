@@ -1,0 +1,102 @@
+line	os	kind	id	status	evidence	go	note
+48	ios	impl	<Inner as Drop>	unreviewed			
+49	ios	method	<Inner as Drop>::drop	unreviewed			
+78	ios	method	Inner::set_title	unreviewed			
+82	ios	method	Inner::title	unreviewed			
+85	ios	method	Inner::set_visible	unreviewed			
+96	ios	method	Inner::set_focus	unreviewed			
+107	ios	block	Inner::set_focus::RcBlock	unreviewed			
+133	ios	method	Inner::set_focusable	unreviewed			
+137	ios	method	Inner::is_focused	unreviewed			
+147	ios	method	Inner::is_always_on_top	unreviewed			
+152	ios	method	Inner::request_redraw	unreviewed			
+170	ios	method	Inner::inner_position	unreviewed			
+182	ios	method	Inner::outer_position	unreviewed			
+194	ios	method	Inner::set_outer_position	unreviewed			
+211	ios	method	Inner::inner_size	unreviewed			
+223	ios	method	Inner::outer_size	unreviewed			
+235	ios	method	Inner::set_inner_size	unreviewed			
+239	ios	method	Inner::set_min_inner_size	unreviewed			
+242	ios	method	Inner::set_max_inner_size	unreviewed			
+245	ios	method	Inner::set_inner_size_constraints	unreviewed			
+249	ios	method	Inner::set_resizable	unreviewed			
+253	ios	method	Inner::set_minimizable	unreviewed			
+257	ios	method	Inner::set_maximizable	unreviewed			
+261	ios	method	Inner::set_closable	unreviewed			
+265	ios	method	Inner::scale_factor	unreviewed			
+272	ios	method	Inner::set_cursor_icon	unreviewed			
+276	ios	method	Inner::set_cursor_position	unreviewed			
+280	ios	method	Inner::set_cursor_grab	unreviewed			
+284	ios	method	Inner::set_cursor_visible	unreviewed			
+288	ios	method	Inner::cursor_position	unreviewed			
+293	ios	method	Inner::drag_window	unreviewed			
+297	ios	method	Inner::drag_resize_window	unreviewed			
+301	ios	method	Inner::set_ignore_cursor_events	unreviewed			
+305	ios	method	Inner::set_minimized	unreviewed			
+309	ios	method	Inner::set_maximized	unreviewed			
+313	ios	method	Inner::is_maximized	unreviewed			
+318	ios	method	Inner::is_minimized	unreviewed			
+323	ios	method	Inner::is_visible	unreviewed			
+327	ios	method	Inner::is_resizable	unreviewed			
+332	ios	method	Inner::is_minimizable	unreviewed			
+337	ios	method	Inner::is_maximizable	unreviewed			
+342	ios	method	Inner::is_closable	unreviewed			
+347	ios	method	Inner::is_decorated	unreviewed			
+352	ios	method	Inner::set_fullscreen	unreviewed			
+388	ios	method	Inner::fullscreen	unreviewed			
+408	ios	method	Inner::set_decorations	unreviewed			
+412	ios	method	Inner::set_always_on_bottom	unreviewed			
+416	ios	method	Inner::set_always_on_top	unreviewed			
+420	ios	method	Inner::set_window_icon	unreviewed			
+424	ios	method	Inner::set_ime_position	unreviewed			
+428	ios	method	Inner::request_user_attention	unreviewed			
+432	ios	method	Inner::set_background_color	unreviewed			
+435	ios	method	Inner::current_monitor_inner	unreviewed			
+444	ios	method	Inner::current_monitor	unreviewed			
+448	ios	method	Inner::available_monitors	unreviewed			
+453	ios	method	Inner::monitor_from_point	unreviewed			
+458	ios	method	Inner::primary_monitor	unreviewed			
+463	ios	method	Inner::id	unreviewed			
+468	ios	method	Inner::raw_window_handle_rwh_04	unreviewed			
+477	ios	method	Inner::raw_window_handle_rwh_05	unreviewed			
+486	ios	method	Inner::raw_display_handle_rwh_05	unreviewed			
+491	ios	method	Inner::raw_window_handle_rwh_06	unreviewed			
+500	ios	method	Inner::raw_display_handle_rwh_06	unreviewed			
+506	ios	method	Inner::theme	unreviewed			
+511	ios	method	Inner::set_badge_count	unreviewed			
+517	ios	method	Inner::scene_identifier	unreviewed			
+532	ios	impl	<Window as Drop>	unreviewed			
+533	ios	method	<Window as Drop>::drop	unreviewed			
+540	ios	impl	<Window as Send>	unreviewed			
+541	ios	impl	<Window as Sync>	unreviewed			
+543	ios	impl	<Window as Deref>	unreviewed			
+546	ios	method	<Window as Deref>::deref	unreviewed			
+554	ios	impl	<Window as DerefMut>	unreviewed			
+555	ios	method	<Window as DerefMut>::deref_mut	unreviewed			
+564	ios	method	Window::new	unreviewed			
+665	ios	method	Inner::ui_window	unreviewed			
+668	ios	method	Inner::ui_view_controller	unreviewed			
+671	ios	method	Inner::ui_view	unreviewed			
+674	ios	method	Inner::window	unreviewed			
+678	ios	method	Inner::set_scale_factor	unreviewed			
+689	ios	method	Inner::set_valid_orientations	unreviewed			
+701	ios	method	Inner::set_prefers_home_indicator_hidden	unreviewed			
+711	ios	method	Inner::set_preferred_screen_edges_deferring_system_gestures	unreviewed			
+721	ios	method	Inner::set_prefers_status_bar_hidden	unreviewed			
+734	ios	method	Inner::screen_frame	unreviewed			
+739	ios	method	Inner::to_screen_space	unreviewed			
+750	ios	method	Inner::from_screen_space	unreviewed			
+761	ios	method	Inner::safe_area_screen_space	unreviewed			
+814	ios	method	WindowId::dummy	unreviewed			
+821	ios	impl	<WindowId as Send>	unreviewed			
+822	ios	impl	<WindowId as Sync>	unreviewed			
+824	ios	impl	<WindowId as From<&AnyObject>>	unreviewed			
+825	ios	method	<WindowId as From<&AnyObject>>::from	unreviewed			
+832	ios	impl	<WindowId as From<&mutAnyObject>>	unreviewed			
+833	ios	method	<WindowId as From<&mutAnyObject>>::from	unreviewed			
+840	ios	impl	<WindowId as From<id>>	unreviewed			
+841	ios	method	<WindowId as From<id>>::from	unreviewed			
+846	ios	impl	<WindowId as From<Retained<UIWindow>>>	unreviewed			
+847	ios	method	<WindowId as From<Retained<UIWindow>>>::from	unreviewed			
+865	ios	impl	<PlatformSpecificWindowBuilderAttributes as Default>	unreviewed			
+866	ios	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	unreviewed			

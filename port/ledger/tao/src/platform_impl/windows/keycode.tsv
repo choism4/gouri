@@ -1,0 +1,3 @@
+line	os	kind	id	status	evidence	go	note
+9	windows	fn	keycode_to_scancode	unreviewed			
+181	windows	fn	keycode_from_scancode	unreviewed			

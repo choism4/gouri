@@ -1,0 +1,20 @@
+line	os	kind	id	status	evidence	go	note
+31	linux	impl	<XConnection as Send>	unreviewed			
+32	linux	impl	<XConnection as Sync>	unreviewed			
+38	linux	method	XConnection::new	unreviewed			
+80	linux	method	XConnection::check_errors	unreviewed			
+91	linux	method	XConnection::ignore_error	unreviewed			
+96	linux	impl	<XConnection as fmt::Debug>	unreviewed			
+97	linux	method	<XConnection as fmt::Debug>::fmt	unreviewed			
+102	linux	impl	<XConnection as Drop>	unreviewed			
+104	linux	method	<XConnection as Drop>::drop	unreviewed			
+118	linux	impl	<XError as Error>	unreviewed			
+120	linux	impl	<XError as fmt::Display>	unreviewed			
+121	linux	method	<XError as fmt::Display>::fmt	unreviewed			
+139	linux	impl	<XNotSupported as From<ffi::OpenError>>	unreviewed			
+141	linux	method	<XNotSupported as From<ffi::OpenError>>::from	unreviewed			
+147	linux	method	XNotSupported::description	unreviewed			
+155	linux	impl	<XNotSupported as Error>	unreviewed			
+157	linux	method	<XNotSupported as Error>::source	unreviewed			
+165	linux	impl	<XNotSupported as fmt::Display>	unreviewed			
+166	linux	method	<XNotSupported as fmt::Display>::fmt	unreviewed			

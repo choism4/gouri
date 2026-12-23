@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+72	macos,windows,linux,ios,android	method	MenuItemKind::platform	unreviewed			
+95	macos,windows,linux,ios,android	method	MenuItemKind::platform_attach_args	unreviewed			
+161	macos,windows,linux,ios,android	method	MenuItemKind::click_action	unreviewed			
+174	macos,windows,linux,ios,android	method	MenuItemKind::items	unreviewed			

@@ -1,0 +1,37 @@
+line	os	kind	id	status	evidence	go	note
+41	android	impl	<ActivityProxy as Send>	unreviewed			
+44	android	method	ActivityProxy::new	unreviewed			
+57	android	fn	activity_proxy	unreviewed			
+61	android	fn	remove_activity_proxy	unreviewed			
+65	android	fn	register_activity_proxy	unreviewed			
+82	android	fn	activity_id_for_window_manager	unreviewed			
+102	android	fn	first_activity_id	unreviewed			
+106	android	fn	get_webview	unreviewed			
+121	android	method	MainPipe::send	unreviewed			
+134	android	method	MainPipe::recv	unreviewed			
+142	android	method	MainPipe::handle_message	unreviewed			
+149	android	branch	MainPipe::handle_message::on WebViewMessage::CreateWebView	unreviewed			
+336	android	branch	MainPipe::handle_message::on WebViewMessage::Eval	unreviewed			
+370	android	branch	MainPipe::handle_message::on WebViewMessage::SetBackgroundColor	unreviewed			
+375	android	branch	MainPipe::handle_message::on WebViewMessage::GetWebViewVersion	unreviewed			
+397	android	branch	MainPipe::handle_message::on WebViewMessage::GetUrl	unreviewed			
+415	android	branch	MainPipe::handle_message::on WebViewMessage::Jni	unreviewed			
+428	android	branch	MainPipe::handle_message::on WebViewMessage::LoadUrl	unreviewed			
+434	android	branch	MainPipe::handle_message::on WebViewMessage::ClearAllBrowsingData	unreviewed			
+441	android	branch	MainPipe::handle_message::on WebViewMessage::LoadHtml	unreviewed			
+447	android	branch	MainPipe::handle_message::on WebViewMessage::Reload	unreviewed			
+452	android	branch	MainPipe::handle_message::on WebViewMessage::GoForward	unreviewed			
+457	android	branch	MainPipe::handle_message::on WebViewMessage::GoBack	unreviewed			
+462	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoForward	unreviewed			
+468	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoBack	unreviewed			
+474	android	branch	MainPipe::handle_message::on WebViewMessage::GetCookies	unreviewed			
+504	android	branch	MainPipe::handle_message::on WebViewMessage::OnDestroy	unreviewed			
+521	android	fn	load_url	unreviewed			
+556	android	fn	load_html	unreviewed			
+566	android	fn	reload	unreviewed			
+571	android	fn	go_forward	unreviewed			
+576	android	fn	go_back	unreviewed			
+581	android	fn	can_go_forward	unreviewed			
+585	android	fn	can_go_back	unreviewed			
+589	android	fn	set_background_color	unreviewed			
+645	android	impl	<SendEnteredSpan as Send>	unreviewed			

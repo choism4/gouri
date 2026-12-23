@@ -1,0 +1,4 @@
+line	os	kind	id	status	evidence	go	note
+12	macos	method	PlatformIcon::from_rgba	unreviewed			
+16	macos	method	PlatformIcon::get_size	unreviewed			
+20	macos	method	PlatformIcon::to_png	unreviewed			

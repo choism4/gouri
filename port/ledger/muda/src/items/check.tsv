@@ -1,0 +1,22 @@
+line	os	kind	id	status	evidence	go	note
+37	macos,windows,linux,ios,android	impl	<CheckMenuItem as crate::sealed::Sealed>	unreviewed			
+38	macos,windows,linux,ios,android	impl	<CheckMenuItem as IsMenuItem>	unreviewed			
+39	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::kind	unreviewed			
+43	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::id	unreviewed			
+47	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::into_id	unreviewed			
+54	macos,windows,linux,ios,android	method	CheckMenuItem::builder	unreviewed			
+62	macos,windows,linux,ios,android	method	CheckMenuItem::new	unreviewed			
+81	macos,windows,linux,ios,android	method	CheckMenuItem::with_id	unreviewed			
+97	macos,windows,linux,ios,android	method	CheckMenuItem::new_inner	unreviewed			
+126	macos,windows,linux,ios,android	method	CheckMenuItem::id	unreviewed			
+131	macos,windows,linux,ios,android	method	CheckMenuItem::text	unreviewed			
+139	macos,windows,linux,ios,android	method	CheckMenuItem::set_text	unreviewed			
+153	macos,windows,linux,ios,android	method	CheckMenuItem::set_styled_text	unreviewed			
+170	macos,windows,linux,ios,android	method	CheckMenuItem::is_enabled	unreviewed			
+176	macos,windows,linux,ios,android	method	CheckMenuItem::set_enabled	unreviewed			
+184	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator	unreviewed			
+191	macos,windows,linux,ios,android	method	CheckMenuItem::set_key_accelerator	unreviewed			
+195	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator_inner	unreviewed			
+208	macos,windows,linux,ios,android	method	CheckMenuItem::is_checked	unreviewed			
+214	macos,windows,linux,ios,android	method	CheckMenuItem::set_checked	unreviewed			
+220	macos,windows,linux,ios,android	method	CheckMenuItem::into_id	unreviewed			

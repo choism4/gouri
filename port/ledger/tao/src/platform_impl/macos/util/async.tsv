@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+21	macos	impl	<MainThreadSafe as Send>	unreviewed			
+23	macos	impl	<MainThreadSafe as Deref>	unreviewed			
+25	macos	method	<MainThreadSafe as Deref>::deref	unreviewed			
+32	macos	fn	toggle_full_screen_async	unreviewed			
+58	macos	fn	set_maximized_async	unreviewed			

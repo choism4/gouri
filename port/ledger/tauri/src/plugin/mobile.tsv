@@ -1,0 +1,16 @@
+line	os	kind	id	status	evidence	go	note
+58	ios,android	fn	register_channel	unreviewed			
+68	android	fn	handle_android_plugin_response	unreviewed			
+113	android	fn	send_channel_data	unreviewed			
+147	ios,android	impl	<ErrorResponse as fmt::Display>	unreviewed			
+148	ios,android	method	<ErrorResponse as fmt::Display>::fmt	unreviewed			
+165	ios	method	PluginApi::register_ios_plugin	unreviewed			
+208	android	method	PluginApi::register_android_plugin	unreviewed			
+215	android	fn	PluginApi::register_android_plugin::initialize_plugin	unreviewed			
+293	ios,android	method	PluginHandle::run_mobile_plugin_async	unreviewed			
+332	ios,android	method	PluginHandle::run_mobile_plugin	unreviewed			
+362	ios	fn	run_command	unreviewed			
+382	ios	fn	run_command::plugin_command_response_handler	unreviewed			
+414	ios	fn	run_command::send_channel_data_handler	unreviewed			
+449	android	fn	run_command#2	unreviewed			
+462	android	fn	run_command::run	unreviewed			

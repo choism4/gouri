@@ -1,0 +1,28 @@
+line	os	kind	id	status	evidence	go	note
+70	windows	method	EventLoopRunner::new	unreviewed			
+84	windows	method	EventLoopRunner::set_event_handler	unreviewed			
+95	windows	method	EventLoopRunner::reset_runner	unreviewed			
+116	windows	method	EventLoopRunner::thread_msg_target	unreviewed			
+120	windows	method	EventLoopRunner::wait_thread_id	unreviewed			
+124	windows	method	EventLoopRunner::redrawing	unreviewed			
+128	windows	method	EventLoopRunner::take_panic_error	unreviewed			
+135	windows	method	EventLoopRunner::control_flow	unreviewed			
+139	windows	method	EventLoopRunner::handling_events	unreviewed			
+143	windows	method	EventLoopRunner::should_buffer	unreviewed			
+153	windows	method	EventLoopRunner::catch_unwind	unreviewed			
+179	windows	method	EventLoopRunner::register_window	unreviewed			
+185	windows	method	EventLoopRunner::remove_window	unreviewed			
+191	windows	method	EventLoopRunner::owned_windows	unreviewed			
+204	windows	method	EventLoopRunner::poll	unreviewed			
+208	windows	method	EventLoopRunner::send_event	unreviewed			
+230	windows	method	EventLoopRunner::main_events_cleared	unreviewed			
+234	windows	method	EventLoopRunner::redraw_events_cleared	unreviewed			
+238	windows	method	EventLoopRunner::loop_destroyed	unreviewed			
+242	windows	method	EventLoopRunner::call_event_handler	unreviewed			
+259	windows	method	EventLoopRunner::dispatch_buffered_events	unreviewed			
+296	windows	method	EventLoopRunner::move_state_to	unreviewed			
+375	windows	method	EventLoopRunner::call_new_events	unreviewed			
+404	windows	method	EventLoopRunner::call_redraw_events_cleared	unreviewed			
+411	windows	method	BufferedEvent::from_event	unreviewed			
+413	windows	branch	BufferedEvent::from_event::on Event::WindowEvent	unreviewed			
+425	windows	method	BufferedEvent::dispatch_event	unreviewed			

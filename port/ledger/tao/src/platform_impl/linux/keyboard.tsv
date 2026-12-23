@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+27	linux	fn	insert_or_get_key_str	unreviewed			
+38	linux	fn	raw_key_to_key	unreviewed			
+130	linux	fn	raw_key_to_location	unreviewed			
+155	linux	fn	get_modifiers	unreviewed			
+185	linux	fn	make_key_event	unreviewed			
+255	linux	fn	hardware_keycode_to_keyval	unreviewed			

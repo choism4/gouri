@@ -1,0 +1,3 @@
+line	os	kind	id	status	evidence	go	note
+7	macos,windows,linux,ios,android	fn	from_wry_permission_kind	unreviewed			
+29	macos,windows,linux,ios,android	fn	to_wry_permission_response	unreviewed			

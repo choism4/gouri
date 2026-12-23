@@ -1,0 +1,22 @@
+line	os	kind	id	status	evidence	go	note
+93	macos,windows,linux,ios,android	impl	<WebviewManager as fmt::Debug>	unreviewed			
+94	macos,windows,linux,ios,android	method	<WebviewManager as fmt::Debug>::fmt	unreviewed			
+106	macos,windows,linux,ios,android	method	WebviewManager::register_uri_scheme_protocol	unreviewed			
+120	macos,windows,linux,ios,android	method	WebviewManager::webviews_lock	unreviewed			
+124	macos,windows,linux,ios,android	method	WebviewManager::prepare_pending_webview	unreviewed			
+161	macos,windows,linux,ios,android	fn	WebviewManager::prepare_pending_webview::main_frame_script	unreviewed			
+398	macos,windows,linux,ios,android	method	WebviewManager::initialization_script	unreviewed			
+455	macos,windows,linux,ios,android	method	WebviewManager::prepare_webview	unreviewed			
+634	macos,windows,linux,ios,android	method	WebviewManager::attach_webview	unreviewed			
+691	macos,windows,linux,ios,android	method	WebviewManager::eval_script_all	unreviewed			
+699	macos,windows,linux,ios,android	method	WebviewManager::labels	unreviewed			
+703	macos,windows,linux,ios,android	method	WebviewManager::invoke_key	unreviewed			
+710	macos,windows,linux,ios,android	method	Webview::emit_to_webview	unreviewed			
+728	macos,windows,linux,ios,android	fn	on_webview_event	unreviewed			
+730	macos,windows,linux,ios,android	branch	on_webview_event::on WebviewEvent::DragDrop	unreviewed			
+731	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Enter	unreviewed			
+738	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Over	unreviewed			
+745	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Drop	unreviewed			
+760	macos,windows,linux,ios,android	branch	on_webview_event::on DragDropEvent::Leave	unreviewed			
+768	macos,windows,linux,ios,android	fn	is_local_network_url	unreviewed			
+781	macos,windows,linux,ios,android	test	tests::local_network_url	unreviewed			

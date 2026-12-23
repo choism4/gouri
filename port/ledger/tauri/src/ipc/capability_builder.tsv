@@ -1,0 +1,17 @@
+line	os	kind	id	status	evidence	go	note
+17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	unreviewed			
+20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	unreviewed			
+21	macos,windows,linux,ios,android	method	<T as RuntimeCapability>::build	unreviewed			
+31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	unreviewed			
+45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	unreviewed			
+56	macos,windows,linux,ios,android	method	CapabilityBuilder::local	unreviewed			
+62	macos,windows,linux,ios,android	method	CapabilityBuilder::window	unreviewed			
+68	macos,windows,linux,ios,android	method	CapabilityBuilder::windows	unreviewed			
+74	macos,windows,linux,ios,android	method	CapabilityBuilder::webview	unreviewed			
+80	macos,windows,linux,ios,android	method	CapabilityBuilder::webviews	unreviewed			
+89	macos,windows,linux,ios,android	method	CapabilityBuilder::permission	unreviewed			
+101	macos,windows,linux,ios,android	method	CapabilityBuilder::permission_scoped	unreviewed			
+144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	unreviewed			
+156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	unreviewed			
+166	macos,windows,linux,ios,android	impl	<CapabilityBuilder as RuntimeCapability>	unreviewed			
+167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	unreviewed			

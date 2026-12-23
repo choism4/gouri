@@ -1,0 +1,14 @@
+line	os	kind	id	status	evidence	go	note
+156	macos,windows,linux,ios,android	impl	<Event as Clone>	unreviewed			
+157	macos,windows,linux,ios,android	method	<Event as Clone>::clone	unreviewed			
+190	macos,windows,linux,ios,android	method	Event::map_nonuser_event	unreviewed			
+214	macos,windows,linux,ios,android	method	Event::to_static	unreviewed			
+472	macos,windows,linux,ios,android	impl	<WindowEvent as Clone>	unreviewed			
+473	macos,windows,linux,ios,android	method	<WindowEvent as Clone>::clone	unreviewed			
+569	macos,windows,linux,ios,android	method	WindowEvent::to_static	unreviewed			
+672	macos,windows,linux,ios,android	method	DeviceId::dummy	unreviewed			
+805	macos,windows,linux	method	KeyEvent::text_with_all_modifiers	unreviewed			
+819	macos,windows,linux	method	KeyEvent::key_without_modifiers	unreviewed			
+827	ios,android	method	KeyEvent::text_with_all_modifiers#2	unreviewed			
+832	ios,android	method	KeyEvent::key_without_modifiers#2	unreviewed			
+920	macos,windows,linux,ios,android	method	Force::normalized	unreviewed			

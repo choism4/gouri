@@ -1,0 +1,49 @@
+line	os	kind	id	status	evidence	go	note
+54	macos,windows,linux,ios,android	impl	<Submenu as Drop>	unreviewed			
+55	macos,windows,linux,ios,android	method	<Submenu as Drop>::drop	unreviewed			
+87	macos,windows,linux,ios,android	impl	<Submenu as crate::sealed::Sealed>	unreviewed			
+88	macos,windows,linux,ios,android	impl	<Submenu as IsMenuItem>	unreviewed			
+89	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::kind	unreviewed			
+93	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::id	unreviewed			
+97	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::into_id	unreviewed			
+104	macos,windows,linux,ios,android	method	Submenu::builder	unreviewed			
+112	macos,windows,linux,ios,android	method	Submenu::new	unreviewed			
+120	macos,windows,linux,ios,android	method	Submenu::with_id	unreviewed			
+124	macos,windows,linux,ios,android	method	Submenu::new_inner	unreviewed			
+145	macos,windows,linux,ios,android	method	Submenu::with_items	unreviewed			
+156	macos,windows,linux,ios,android	method	Submenu::with_id_and_items	unreviewed			
+168	macos,windows,linux,ios,android	method	Submenu::id	unreviewed			
+173	macos,windows,linux,ios,android	method	Submenu::append	unreviewed			
+178	macos,windows,linux,ios,android	method	Submenu::append_items	unreviewed			
+187	macos,windows,linux,ios,android	method	Submenu::prepend	unreviewed			
+194	macos,windows,linux,ios,android	method	Submenu::prepend_items	unreviewed			
+199	macos,windows,linux,ios,android	method	Submenu::insert	unreviewed			
+204	macos,windows,linux,ios,android	method	Submenu::insert_items	unreviewed			
+212	macos,windows,linux,ios,android	method	Submenu::add_menu_item	unreviewed			
+239	macos,windows,linux,ios,android	method	Submenu::remove	unreviewed			
+255	macos,windows,linux,ios,android	method	Submenu::remove_at	unreviewed			
+274	macos,windows,linux,ios,android	method	Submenu::items	unreviewed			
+288	macos,windows,linux,ios,android	method	Submenu::text	unreviewed			
+296	macos,windows,linux,ios,android	method	Submenu::set_text	unreviewed			
+306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	unreviewed			
+323	macos,windows,linux,ios,android	method	Submenu::is_enabled	unreviewed			
+329	macos,windows,linux,ios,android	method	Submenu::set_enabled	unreviewed			
+349	macos	method	Submenu::set_as_windows_menu_for_nsapp	unreviewed			
+369	macos	method	Submenu::set_as_help_menu_for_nsapp	unreviewed			
+374	macos,windows,linux,ios,android	method	Submenu::into_id	unreviewed			
+390	macos,windows,linux,ios,android	method	Submenu::set_icon	unreviewed			
+419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	unreviewed			
+429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	unreviewed			
+431	windows	method	<Submenu as ContextMenu>::hpopupmenu	unreviewed			
+436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	unreviewed			
+442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	unreviewed			
+447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	unreviewed			
+461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	unreviewed			
+483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	unreviewed			
+498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	unreviewed			
+504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	unreviewed			
+515	macos	method	<Submenu as ContextMenu>::ns_menu	unreviewed			
+519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	unreviewed			
+524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	unreviewed			
+531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	unreviewed			
+536	macos,windows,linux,ios,android	method	Submenu::contains	unreviewed			

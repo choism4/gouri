@@ -1,0 +1,22 @@
+line	os	kind	id	status	evidence	go	note
+12	macos,windows,linux,ios,android	method	TrayIconId::new	unreviewed			
+17	macos,windows,linux,ios,android	method	TrayIconId::new_unique	unreviewed			
+22	macos,windows,linux,ios,android	impl	<TrayIconId as AsRef<str>>	unreviewed			
+23	macos,windows,linux,ios,android	method	<TrayIconId as AsRef<str>>::as_ref	unreviewed			
+28	macos,windows,linux,ios,android	impl	<TrayIconId as From<T>>	unreviewed			
+29	macos,windows,linux,ios,android	method	<TrayIconId as From<T>>::from	unreviewed			
+34	macos,windows,linux,ios,android	impl	<TrayIconId as FromStr>	unreviewed			
+37	macos,windows,linux,ios,android	method	<TrayIconId as FromStr>::from_str	unreviewed			
+42	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&str>>	unreviewed			
+43	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&str>>::eq	unreviewed			
+48	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<&str>>	unreviewed			
+49	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<&str>>::eq	unreviewed			
+54	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<String>>	unreviewed			
+55	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<String>>::eq	unreviewed			
+60	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<String>>	unreviewed			
+61	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<String>>::eq	unreviewed			
+66	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&String>>	unreviewed			
+67	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&String>>::eq	unreviewed			
+72	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&TrayIconId>>	unreviewed			
+73	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&TrayIconId>>::eq	unreviewed			
+83	macos,windows,linux,ios,android	test	test::is_eq	unreviewed			

@@ -1,0 +1,41 @@
+line	os	kind	id	status	evidence	go	note
+109	macos,windows,linux,ios,android	method	Accelerator::new	unreviewed			
+115	macos,windows,linux,ios,android	method	Accelerator::generate_hash	unreviewed			
+142	macos,windows,linux,ios,android	method	Accelerator::id	unreviewed			
+147	macos,windows,linux,ios,android	method	Accelerator::modifiers	unreviewed			
+152	macos,windows,linux,ios,android	method	Accelerator::key	unreviewed			
+157	macos,windows,linux,ios,android	method	Accelerator::matches	unreviewed			
+171	macos,windows,linux,ios,android	impl	<Accelerator as FromStr>	unreviewed			
+173	macos,windows,linux,ios,android	method	<Accelerator as FromStr>::from_str	unreviewed			
+178	macos,windows,linux,ios,android	impl	<Accelerator as TryFrom<&str>>	unreviewed			
+181	macos,windows,linux,ios,android	method	<Accelerator as TryFrom<&str>>::try_from	unreviewed			
+186	macos,windows,linux,ios,android	impl	<Accelerator as TryFrom<String>>	unreviewed			
+189	macos,windows,linux,ios,android	method	<Accelerator as TryFrom<String>>::try_from	unreviewed			
+194	macos,windows,linux,ios,android	fn	parse_accelerator	unreviewed			
+202	macos,windows,linux,ios,android	fn	split_key_and_modifiers	unreviewed			
+228	macos,windows,linux,ios,android	fn	parse_modifiers	unreviewed			
+242	macos,windows,linux,ios,android	fn	parse_modifier	unreviewed			
+266	macos,windows,linux,ios,android	fn	parse_code	unreviewed			
+278	macos,windows,linux,ios,android	fn	parse_named_code	unreviewed			
+539	macos,windows,linux,ios,android	method	KeyAccelerator::new	unreviewed			
+545	macos,windows,linux,ios,android	method	KeyAccelerator::generate_hash	unreviewed			
+572	macos,windows,linux,ios,android	method	KeyAccelerator::id	unreviewed			
+577	macos,windows,linux,ios,android	method	KeyAccelerator::modifiers	unreviewed			
+582	macos,windows,linux,ios,android	method	KeyAccelerator::key	unreviewed			
+587	macos,windows,linux,ios,android	method	KeyAccelerator::matches	unreviewed			
+600	macos,windows,linux,ios,android	impl	<KeyAccelerator as FromStr>	unreviewed			
+602	macos,windows,linux,ios,android	method	<KeyAccelerator as FromStr>::from_str	unreviewed			
+607	macos,windows,linux,ios,android	impl	<KeyAccelerator as TryFrom<&str>>	unreviewed			
+610	macos,windows,linux,ios,android	method	<KeyAccelerator as TryFrom<&str>>::try_from	unreviewed			
+615	macos,windows,linux,ios,android	impl	<KeyAccelerator as TryFrom<String>>	unreviewed			
+618	macos,windows,linux,ios,android	method	<KeyAccelerator as TryFrom<String>>::try_from	unreviewed			
+623	macos,windows,linux,ios,android	fn	parse_key_accelerator	unreviewed			
+630	macos,windows,linux,ios,android	fn	parse_key	unreviewed			
+641	macos,windows,linux,ios,android	fn	parse_named_key	unreviewed			
+987	macos,windows,linux,ios,android	test	test_parse_accelerator	unreviewed			
+988	macos,windows,linux,ios,android	macro	test_parse_accelerator::assert_parse_accelerator!	unreviewed			
+1081	macos,windows,linux,ios,android	test	test_parse_accelerator_error	unreviewed			
+1103	macos,windows,linux,ios,android	test	test_parse_key_accelerator_error	unreviewed			
+1123	macos,windows,linux,ios,android	test	test_equality	unreviewed			
+1142	macos,windows,linux,ios,android	test	test_parse_key_accelerator	unreviewed			
+1190	macos,windows,linux,ios,android	test	test_key_accelerator_equality	unreviewed			

@@ -1,0 +1,21 @@
+line	os	kind	id	status	evidence	go	note
+39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	unreviewed			
+40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	unreviewed			
+60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	unreviewed			
+61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	unreviewed			
+82	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	unreviewed			
+107	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	unreviewed			
+123	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	unreviewed			
+124	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	unreviewed			
+134	macos,windows,linux,ios,android	method	Icon::from_rgba	unreviewed			
+160	windows	method	Icon::from_path	unreviewed			
+180	windows	method	Icon::from_resource	unreviewed			
+326	windows	method	NativeIcon::from_id	unreviewed			
+332	macos,linux,ios,android	method	NativeIcon::from_name	unreviewed			
+338	windows	impl	<NativeIcon as From<i32>>	unreviewed			
+339	windows	method	<NativeIcon as From<i32>>::from	unreviewed			
+345	macos,linux,ios,android	impl	<NativeIcon as From<String>>	unreviewed			
+346	macos,linux,ios,android	method	<NativeIcon as From<String>>::from	unreviewed			
+352	macos,linux,ios,android	impl	<NativeIcon as From<&str>>	unreviewed			
+353	macos,linux,ios,android	method	<NativeIcon as From<&str>>::from	unreviewed			
+360	macos,windows,linux,ios,android	fn	crate::NativeIcon::freedesktop_name	unreviewed			

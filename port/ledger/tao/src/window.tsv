@@ -1,0 +1,115 @@
+line	os	kind	id	status	evidence	go	note
+70	macos,windows,linux,ios,android	impl	<Window as fmt::Debug>	unreviewed			
+71	macos,windows,linux,ios,android	method	<Window as fmt::Debug>::fmt	unreviewed			
+76	macos,windows,linux,ios,android	impl	<Window as Drop>	unreviewed			
+77	macos,windows,linux,ios,android	method	<Window as Drop>::drop	unreviewed			
+109	macos,windows,linux,ios,android	method	WindowId::dummy	unreviewed			
+124	macos,windows,linux,ios,android	impl	<WindowBuilder as fmt::Debug>	unreviewed			
+125	macos,windows,linux,ios,android	method	<WindowBuilder as fmt::Debug>::fmt	unreviewed			
+294	macos,windows,linux,ios,android	impl	<WindowAttributes as Default>	unreviewed			
+296	macos,windows,linux,ios,android	method	<WindowAttributes as Default>::default	unreviewed			
+327	macos,windows,linux,ios,android	method	WindowBuilder::new	unreviewed			
+337	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size	unreviewed			
+348	macos,windows,linux,ios,android	method	WindowBuilder::with_min_inner_size	unreviewed			
+362	macos,windows,linux,ios,android	method	WindowBuilder::with_max_inner_size	unreviewed			
+376	macos,windows,linux,ios,android	method	WindowBuilder::with_inner_size_constraints	unreviewed			
+387	macos,windows,linux,ios,android	method	WindowBuilder::with_position	unreviewed			
+398	macos,windows,linux,ios,android	method	WindowBuilder::with_resizable	unreviewed			
+409	macos,windows,linux,ios,android	method	WindowBuilder::with_minimizable	unreviewed			
+420	macos,windows,linux,ios,android	method	WindowBuilder::with_maximizable	unreviewed			
+431	macos,windows,linux,ios,android	method	WindowBuilder::with_closable	unreviewed			
+442	macos,windows,linux,ios,android	method	WindowBuilder::with_title	unreviewed			
+453	macos,windows,linux,ios,android	method	WindowBuilder::with_fullscreen	unreviewed			
+464	macos,windows,linux,ios,android	method	WindowBuilder::with_maximized	unreviewed			
+475	macos,windows,linux,ios,android	method	WindowBuilder::with_visible	unreviewed			
+482	macos,windows,linux,ios,android	method	WindowBuilder::with_transparent	unreviewed			
+493	macos,windows,linux,ios,android	method	WindowBuilder::with_decorations	unreviewed			
+504	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_bottom	unreviewed			
+516	macos,windows,linux,ios,android	method	WindowBuilder::with_always_on_top	unreviewed			
+528	macos,windows,linux,ios,android	method	WindowBuilder::with_window_icon	unreviewed			
+546	macos,windows,linux,ios,android	method	WindowBuilder::with_theme	unreviewed			
+557	macos,windows,linux,ios,android	method	WindowBuilder::with_focused	unreviewed			
+567	macos,windows,linux,ios,android	method	WindowBuilder::with_focusable	unreviewed			
+578	macos,windows,linux,ios,android	method	WindowBuilder::with_content_protection	unreviewed			
+589	macos,windows,linux,ios,android	method	WindowBuilder::with_visible_on_all_workspaces	unreviewed			
+601	macos,windows,linux,ios,android	method	WindowBuilder::with_background_color	unreviewed			
+610	macos,windows,linux,ios,android	method	WindowBuilder::build	unreviewed			
+634	macos,windows,linux,ios,android	method	Window::new	unreviewed			
+641	macos,windows,linux,ios,android	method	Window::id	unreviewed			
+661	macos,windows,linux,ios,android	method	Window::scale_factor	unreviewed			
+682	macos,windows,linux,ios,android	method	Window::request_redraw	unreviewed			
+702	macos,windows,linux,ios,android	method	Window::inner_position	unreviewed			
+723	macos,windows,linux,ios,android	method	Window::outer_position	unreviewed			
+738	macos,windows,linux,ios,android	method	Window::set_outer_position	unreviewed			
+753	macos,windows,linux,ios,android	method	Window::inner_size	unreviewed			
+766	macos,windows,linux,ios,android	method	Window::set_inner_size	unreviewed			
+780	macos,windows,linux,ios,android	method	Window::outer_size	unreviewed			
+790	macos,windows,linux,ios,android	method	Window::set_min_inner_size	unreviewed			
+800	macos,windows,linux,ios,android	method	Window::set_max_inner_size	unreviewed			
+810	macos,windows,linux,ios,android	method	Window::set_inner_size_constraints	unreviewed			
+823	macos,windows,linux,ios,android	method	Window::set_title	unreviewed			
+833	macos,windows,linux,ios,android	method	Window::title	unreviewed			
+845	macos,windows,linux,ios,android	method	Window::set_visible	unreviewed			
+855	macos,windows,linux,ios,android	method	Window::set_focus	unreviewed			
+867	macos,windows,linux,ios,android	method	Window::set_focusable	unreviewed			
+877	macos,windows,linux,ios,android	method	Window::is_focused	unreviewed			
+887	macos,windows,linux,ios,android	method	Window::is_always_on_top	unreviewed			
+912	macos,windows,linux,ios,android	method	Window::set_resizable	unreviewed			
+922	macos,windows,linux,ios,android	method	Window::set_minimizable	unreviewed			
+933	macos,windows,linux,ios,android	method	Window::set_maximizable	unreviewed			
+945	macos,windows,linux,ios,android	method	Window::set_closable	unreviewed			
+955	macos,windows,linux,ios,android	method	Window::set_minimized	unreviewed			
+965	macos,windows,linux,ios,android	method	Window::set_maximized	unreviewed			
+975	macos,windows,linux,ios,android	method	Window::is_maximized	unreviewed			
+985	macos,windows,linux,ios,android	method	Window::is_minimized	unreviewed			
+995	macos,windows,linux,ios,android	method	Window::is_visible	unreviewed			
+1005	macos,windows,linux,ios,android	method	Window::is_resizable	unreviewed			
+1015	macos,windows,linux,ios,android	method	Window::is_minimizable	unreviewed			
+1025	macos,windows,linux,ios,android	method	Window::is_maximizable	unreviewed			
+1035	macos,windows,linux,ios,android	method	Window::is_closable	unreviewed			
+1044	macos,windows,linux,ios,android	method	Window::is_decorated	unreviewed			
+1069	macos,windows,linux,ios,android	method	Window::set_fullscreen	unreviewed			
+1080	macos,windows,linux,ios,android	method	Window::fullscreen	unreviewed			
+1092	macos,windows,linux,ios,android	method	Window::set_decorations	unreviewed			
+1105	macos,windows,linux,ios,android	method	Window::set_always_on_bottom	unreviewed			
+1117	macos,windows,linux,ios,android	method	Window::set_always_on_top	unreviewed			
+1131	macos,windows,linux,ios,android	method	Window::set_window_icon	unreviewed			
+1141	macos,windows,linux,ios,android	method	Window::set_ime_position	unreviewed			
+1152	macos,windows,linux,ios,android	method	Window::set_progress_bar	unreviewed			
+1178	macos,windows,linux,ios,android	method	Window::request_user_attention	unreviewed			
+1188	macos,windows,linux,ios,android	method	Window::theme	unreviewed			
+1199	macos,windows,linux,ios,android	method	Window::set_theme	unreviewed			
+1217	macos,windows,linux,ios,android	method	Window::set_content_protection	unreviewed			
+1227	macos,windows,linux,ios,android	method	Window::set_visible_on_all_workspaces	unreviewed			
+1239	macos,windows,linux,ios,android	method	Window::set_background_color	unreviewed			
+1252	macos,windows,linux,ios,android	method	Window::set_cursor_icon	unreviewed			
+1262	macos,windows,linux,ios,android	method	Window::set_cursor_position	unreviewed			
+1276	macos,windows,linux,ios,android	method	Window::set_cursor_grab	unreviewed			
+1291	macos,windows,linux,ios,android	method	Window::set_cursor_visible	unreviewed			
+1305	macos,windows,linux,ios,android	method	Window::drag_window	unreviewed			
+1318	macos,windows,linux,ios,android	method	Window::drag_resize_window	unreviewed			
+1331	macos,windows,linux,ios,android	method	Window::set_ignore_cursor_events	unreviewed			
+1341	macos,windows,linux,ios,android	method	Window::cursor_position	unreviewed			
+1356	macos,windows,linux,ios,android	method	Window::current_monitor	unreviewed			
+1366	macos,windows,linux,ios,android	method	Window::monitor_from_point	unreviewed			
+1378	macos,windows,linux,ios,android	method	Window::available_monitors	unreviewed			
+1396	macos,windows,linux,ios,android	method	Window::primary_monitor	unreviewed			
+1402	macos,windows,linux,ios,android	impl	<Window as rwh_04::HasRawWindowHandle>	unreviewed			
+1403	macos,windows,linux,ios,android	method	<Window as rwh_04::HasRawWindowHandle>::raw_window_handle	unreviewed			
+1409	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawWindowHandle>	unreviewed			
+1410	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawWindowHandle>::raw_window_handle	unreviewed			
+1416	macos,windows,linux,ios,android	impl	<Window as rwh_05::HasRawDisplayHandle>	unreviewed			
+1417	macos,windows,linux,ios,android	method	<Window as rwh_05::HasRawDisplayHandle>::raw_display_handle	unreviewed			
+1423	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasWindowHandle>	unreviewed			
+1424	macos,windows,linux,ios,android	method	<Window as rwh_06::HasWindowHandle>::window_handle	unreviewed			
+1432	macos,windows,linux,ios,android	impl	<Window as rwh_06::HasDisplayHandle>	unreviewed			
+1433	macos,windows,linux,ios,android	method	<Window as rwh_06::HasDisplayHandle>::display_handle	unreviewed			
+1557	macos,windows,linux,ios,android	method	WindowSizeConstraints::new	unreviewed			
+1572	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_min	unreviewed			
+1576	macos,windows,linux,ios,android	method	WindowSizeConstraints::has_max	unreviewed			
+1581	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_physical	unreviewed			
+1597	macos,windows,linux,ios,android	method	WindowSizeConstraints::min_size_logical	unreviewed			
+1613	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_physical	unreviewed			
+1629	macos,windows,linux,ios,android	method	WindowSizeConstraints::max_size_logical	unreviewed			
+1645	macos,windows,linux,ios,android	method	WindowSizeConstraints::clamp	unreviewed			
+1673	windows,linux	fn	hit_test	unreviewed			

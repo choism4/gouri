@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+20	macos	fn	collect_paths	unreviewed			
+69	macos	fn	dragging_entered	unreviewed			
+87	macos	fn	dragging_updated	unreviewed			
+114	macos	fn	perform_drag_operation	unreviewed			
+132	macos	fn	dragging_exited	unreviewed			

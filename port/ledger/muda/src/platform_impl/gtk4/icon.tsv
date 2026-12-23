@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+12	linux	impl	<PlatformIcon as Send>	unreviewed			
+13	linux	impl	<PlatformIcon as Sync>	unreviewed			
+20	linux	method	PlatformIcon::from_rgba	unreviewed			
+41	linux	method	PlatformIcon::texture	unreviewed			

@@ -1,0 +1,35 @@
+line	os	kind	id	status	evidence	go	note
+25	macos,windows,linux,ios,android	method	MenuChangeEvent::receiver	unreviewed			
+29	macos,windows,linux,ios,android	method	MenuChangeEvent::send	unreviewed			
+40	macos,windows,linux,ios,android	impl	<UnsafeSend as Send>	unreviewed			
+42	macos,windows,linux,ios,android	impl	<UnsafeSend as Sync>	unreviewed			
+44	macos,windows,linux,ios,android	impl	<UnsafeSendDrop as Send>	unreviewed			
+47	macos,windows,linux,ios,android	method	UnsafeSend::new	unreviewed			
+54	macos,windows,linux,ios,android	method	UnsafeSend::local	unreviewed			
+59	macos,windows,linux,ios,android	impl	<UnsafeSend as Drop>	unreviewed			
+60	macos,windows,linux,ios,android	method	<UnsafeSend as Drop>::drop	unreviewed			
+143	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_menu	unreviewed			
+149	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_submenu	unreviewed			
+156	macos,windows,linux,ios,android	method	MenuSnapshotHandle::items	unreviewed			
+162	macos,windows,linux,ios,android	method	MenuSnapshotSource::items	unreviewed			
+173	macos,windows,linux,ios,android	method	MenuItemSnapshot::text	unreviewed			
+178	macos,windows,linux,ios,android	method	MenuItemSnapshot::is_enabled	unreviewed			
+185	macos,windows,linux,ios,android	method	SubmenuSnapshot::text	unreviewed			
+190	macos,windows,linux,ios,android	method	SubmenuSnapshot::is_enabled	unreviewed			
+195	macos,windows,linux,ios,android	method	SubmenuSnapshot::icon	unreviewed			
+200	macos,windows,linux,ios,android	method	SubmenuSnapshot::items	unreviewed			
+212	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::text	unreviewed			
+217	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_enabled	unreviewed			
+222	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_separator	unreviewed			
+232	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::text	unreviewed			
+237	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_enabled	unreviewed			
+242	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_checked	unreviewed			
+249	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::text	unreviewed			
+254	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::is_enabled	unreviewed			
+259	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::icon	unreviewed			
+264	macos,windows,linux,ios,android	impl	<Option as From<&IconType>>	unreviewed			
+265	macos,windows,linux,ios,android	method	<Option as From<&IconType>>::from	unreviewed			
+286	macos,windows,linux,ios,android	impl	<MenuItemKindSnapshot as From<&MenuItemKind>>	unreviewed			
+287	macos,windows,linux,ios,android	method	<MenuItemKindSnapshot as From<&MenuItemKind>>::from	unreviewed			
+356	macos,windows,linux,ios,android	test	tests::unsafe_menu_item_kind_is_send	unreviewed			
+364	macos,windows,linux,ios,android	test	tests::shared_state_can_be_projected_off_thread_and_local_value_recovered	unreviewed			

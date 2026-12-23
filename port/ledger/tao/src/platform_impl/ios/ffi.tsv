@@ -1,0 +1,36 @@
+line	os	kind	id	status	evidence	go	note
+45	ios	impl	<NSOperatingSystemVersion as Encode>	unreviewed			
+63	ios	impl	<CGPoint as Encode>	unreviewed			
+75	ios	method	CGSize::new	unreviewed			
+83	ios	impl	<CGSize as Encode>	unreviewed			
+95	ios	method	CGRect::new	unreviewed			
+100	ios	impl	<CGRect as Encode>	unreviewed			
+115	ios	impl	<UITouchPhase as Encode>	unreviewed			
+128	ios	impl	<UIForceTouchCapability as Encode>	unreviewed			
+141	ios	impl	<UITouchType as Encode>	unreviewed			
+154	ios	impl	<UIEdgeInsets as Encode>	unreviewed			
+170	ios	impl	<UIUserInterfaceIdiom as Encode>	unreviewed			
+182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	unreviewed			
+183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	unreviewed			
+194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	unreviewed			
+195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	unreviewed			
+211	ios	impl	<UIInterfaceOrientationMask as Encode>	unreviewed			
+228	ios	impl	<UIInterfaceOrientationMask as BitOr>	unreviewed			
+231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	unreviewed			
+237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	unreviewed			
+259	ios	impl	<UIRectEdge as Encode>	unreviewed			
+263	ios	impl	<UIRectEdge as From<ScreenEdge>>	unreviewed			
+264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	unreviewed			
+274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	unreviewed			
+275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	unreviewed			
+285	ios	impl	<UIScreenOverscanCompensation as Encode>	unreviewed			
+409	ios	trait-fn	trait NSStringRust::alloc	unreviewed			
+413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	unreviewed			
+414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	unreviewed			
+415	ios	trait-fn	trait NSStringRust::init_str	unreviewed			
+416	ios	trait-fn	trait NSStringRust::UTF8String	unreviewed			
+419	ios	impl	<id as NSStringRust>	unreviewed			
+420	ios	method	<id as NSStringRust>::initWithUTF8String_	unreviewed			
+424	ios	method	<id as NSStringRust>::stringByAppendingString_	unreviewed			
+428	ios	method	<id as NSStringRust>::init_str	unreviewed			
+433	ios	method	<id as NSStringRust>::UTF8String	unreviewed			

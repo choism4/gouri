@@ -1,0 +1,18 @@
+line	os	kind	id	status	evidence	go	note
+66	macos,windows,linux,ios,android	method	AboutMetadata::full_version	unreviewed			
+90	macos,windows,linux,ios,android	macro	from_cargo_metadata!	unreviewed			
+118	windows,linux,ios,android	fn	from_cargo_metadata!::non_empty	unreviewed			
+142	macos,windows,linux,ios,android	method	AboutMetadataBuilder::new	unreviewed			
+147	macos,windows,linux,ios,android	method	AboutMetadataBuilder::name	unreviewed			
+152	macos,windows,linux,ios,android	method	AboutMetadataBuilder::version	unreviewed			
+161	macos,windows,linux,ios,android	method	AboutMetadataBuilder::short_version	unreviewed			
+170	macos,windows,linux,ios,android	method	AboutMetadataBuilder::authors	unreviewed			
+179	macos,windows,linux,ios,android	method	AboutMetadataBuilder::comments	unreviewed			
+184	macos,windows,linux,ios,android	method	AboutMetadataBuilder::copyright	unreviewed			
+193	macos,windows,linux,ios,android	method	AboutMetadataBuilder::license	unreviewed			
+202	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website	unreviewed			
+211	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website_label	unreviewed			
+220	macos,windows,linux,ios,android	method	AboutMetadataBuilder::credits	unreviewed			
+229	macos,windows,linux,ios,android	method	AboutMetadataBuilder::icon	unreviewed			
+235	macos,windows,linux,ios,android	method	AboutMetadataBuilder::build	unreviewed			
+244	macos,windows,linux,ios,android	test	tests::test_build_from_metadata	unreviewed			

@@ -1,0 +1,87 @@
+line	os	kind	id	status	evidence	go	note
+36	ios	impl	<WKMediaPlaybackState as Encode>	unreviewed			
+40	ios	impl	<WKMediaPlaybackState as RefEncode>	unreviewed			
+57	ios	impl	<WKMediaCaptureState as Encode>	unreviewed			
+61	ios	impl	<WKMediaCaptureState as RefEncode>	unreviewed			
+80	ios	impl	<WKFullscreenState as Encode>	unreviewed			
+84	ios	impl	<WKFullscreenState as RefEncode>	unreviewed			
+107	ios	impl	<WKWebView as NSCoding>	unreviewed			
+112	ios	impl	<WKWebView as NSObjectProtocol>	unreviewed			
+121	ios	selector	WKWebView::[configuration]	unreviewed			
+125	ios	selector	WKWebView::[navigationDelegate]	unreviewed			
+131	ios	selector	WKWebView::[setNavigationDelegate:]	unreviewed			
+138	ios	selector	WKWebView::[UIDelegate]	unreviewed			
+142	ios	selector	WKWebView::[setUIDelegate:]	unreviewed			
+151	ios	selector	WKWebView::[initWithFrame:configuration:]	unreviewed			
+158	ios	selector	WKWebView::[initWithCoder:]	unreviewed			
+162	ios	selector	WKWebView::[loadRequest:]	unreviewed			
+166	ios	selector	WKWebView::[loadFileURL:allowingReadAccessToURL:]	unreviewed			
+174	ios	selector	WKWebView::[loadHTMLString:baseURL:]	unreviewed			
+182	ios	selector	WKWebView::[loadData:MIMEType:characterEncodingName:baseURL:]	unreviewed			
+199	ios	selector	WKWebView::[title]	unreviewed			
+202	ios	selector	WKWebView::[URL]	unreviewed			
+205	ios	selector	WKWebView::[isLoading]	unreviewed			
+208	ios	selector	WKWebView::[estimatedProgress]	unreviewed			
+211	ios	selector	WKWebView::[hasOnlySecureContent]	unreviewed			
+214	ios	selector	WKWebView::[canGoBack]	unreviewed			
+217	ios	selector	WKWebView::[canGoForward]	unreviewed			
+221	ios	selector	WKWebView::[goBack]	unreviewed			
+225	ios	selector	WKWebView::[goForward]	unreviewed			
+229	ios	selector	WKWebView::[reload]	unreviewed			
+233	ios	selector	WKWebView::[reloadFromOrigin]	unreviewed			
+236	ios	selector	WKWebView::[stopLoading]	unreviewed			
+240	ios	selector	WKWebView::[evaluateJavaScript:completionHandler:]	unreviewed			
+279	ios	selector	WKWebView::[closeAllMediaPresentationsWithCompletionHandler:]	unreviewed			
+286	ios	selector	WKWebView::[closeAllMediaPresentations]	unreviewed			
+290	ios	selector	WKWebView::[pauseAllMediaPlaybackWithCompletionHandler:]	unreviewed			
+298	ios	selector	WKWebView::[pauseAllMediaPlayback:]	unreviewed			
+305	ios	selector	WKWebView::[setAllMediaPlaybackSuspended:completionHandler:]	unreviewed			
+314	ios	selector	WKWebView::[resumeAllMediaPlayback:]	unreviewed			
+322	ios	selector	WKWebView::[suspendAllMediaPlayback:]	unreviewed			
+329	ios	selector	WKWebView::[requestMediaPlaybackStateWithCompletionHandler:]	unreviewed			
+337	ios	selector	WKWebView::[requestMediaPlaybackState:]	unreviewed			
+343	ios	selector	WKWebView::[cameraCaptureState]	unreviewed			
+346	ios	selector	WKWebView::[microphoneCaptureState]	unreviewed			
+350	ios	selector	WKWebView::[setCameraCaptureState:completionHandler:]	unreviewed			
+358	ios	selector	WKWebView::[setMicrophoneCaptureState:completionHandler:]	unreviewed			
+384	ios	selector	WKWebView::[createWebArchiveDataWithCompletionHandler:]	unreviewed			
+390	ios	selector	WKWebView::[allowsBackForwardNavigationGestures]	unreviewed			
+393	ios	selector	WKWebView::[setAllowsBackForwardNavigationGestures:]	unreviewed			
+399	ios	selector	WKWebView::[customUserAgent]	unreviewed			
+402	ios	selector	WKWebView::[setCustomUserAgent:]	unreviewed			
+405	ios	selector	WKWebView::[allowsLinkPreview]	unreviewed			
+408	ios	selector	WKWebView::[setAllowsLinkPreview:]	unreviewed			
+411	ios	selector	WKWebView::[allowsMagnification]	unreviewed			
+414	ios	selector	WKWebView::[setAllowsMagnification:]	unreviewed			
+417	ios	selector	WKWebView::[magnification]	unreviewed			
+420	ios	selector	WKWebView::[setMagnification:]	unreviewed			
+423	ios	selector	WKWebView::[setMagnification:centeredAtPoint:]	unreviewed			
+426	ios	selector	WKWebView::[pageZoom]	unreviewed			
+429	ios	selector	WKWebView::[setPageZoom:]	unreviewed			
+446	ios	selector	WKWebView::[handlesURLScheme:]	unreviewed			
+450	ios	selector	WKWebView::[startDownloadUsingRequest:completionHandler:]	unreviewed			
+458	ios	selector	WKWebView::[resumeDownloadFromResumeData:completionHandler:]	unreviewed			
+465	ios	selector	WKWebView::[mediaType]	unreviewed			
+468	ios	selector	WKWebView::[setMediaType:]	unreviewed			
+471	ios	selector	WKWebView::[interactionState]	unreviewed			
+474	ios	selector	WKWebView::[setInteractionState:]	unreviewed			
+478	ios	selector	WKWebView::[loadSimulatedRequest:response:responseData:]	unreviewed			
+488	ios	selector	WKWebView::[loadSimulatedRequest:withResponse:responseData:]	unreviewed			
+497	ios	selector	WKWebView::[loadFileRequest:allowingReadAccessToURL:]	unreviewed			
+505	ios	selector	WKWebView::[loadSimulatedRequest:responseHTMLString:]	unreviewed			
+514	ios	selector	WKWebView::[loadSimulatedRequest:withResponseHTMLString:]	unreviewed			
+540	ios	selector	WKWebView::[fullscreenState]	unreviewed			
+543	ios	selector	WKWebView::[minimumViewportInset]	unreviewed			
+546	ios	selector	WKWebView::[maximumViewportInset]	unreviewed			
+549	ios	selector	WKWebView::[setMinimumViewportInset:maximumViewportInset:]	unreviewed			
+556	ios	selector	WKWebView::[isInspectable]	unreviewed			
+559	ios	selector	WKWebView::[setInspectable:]	unreviewed			
+567	ios	selector	WKWebView::[initWithFrame:]	unreviewed			
+575	ios	selector	WKWebView::[init]	unreviewed			
+583	ios	selector	WKWebView::[new]	unreviewed			
+591	ios	selector	WKWebView::[goBack:]	unreviewed			
+594	ios	selector	WKWebView::[goForward:]	unreviewed			
+597	ios	selector	WKWebView::[reload:]	unreviewed			
+600	ios	selector	WKWebView::[reloadFromOrigin:]	unreviewed			
+603	ios	selector	WKWebView::[stopLoading:]	unreviewed			
+623	ios	selector	WKWebView::[certificateChain]	unreviewed			

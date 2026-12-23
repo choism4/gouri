@@ -1,0 +1,10 @@
+line	os	kind	id	status	evidence	go	note
+38	windows	fn	allow_dark_mode_for_app	unreviewed			
+95	windows	fn	refresh_immersive_color_policy_state	unreviewed			
+118	windows	fn	try_window_theme	unreviewed			
+142	windows	fn	allow_dark_mode_for_window	unreviewed			
+165	windows	fn	refresh_titlebar_theme_color	unreviewed			
+203	windows	fn	should_use_dark_mode	unreviewed			
+207	windows	fn	should_apps_use_dark_mode	unreviewed			
+234	windows	fn	read_apps_use_light_theme	unreviewed			
+255	windows	fn	is_high_contrast	unreviewed			

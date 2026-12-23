@@ -1,0 +1,24 @@
+line	os	kind	id	status	evidence	go	note
+70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	unreviewed			
+74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	unreviewed			
+75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	unreviewed			
+87	macos,windows,linux,ios,android	macro	pass!	unreviewed			
+96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	unreviewed			
+125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	unreviewed			
+146	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_option	unreviewed			
+211	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::blocking_kind	unreviewed			
+216	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::async_kind	unreviewed			
+221	macos,windows,linux,ios,android	impl	private::<&T as ResponseKind>	unreviewed			
+225	macos,windows,linux,ios,android	method	private::ResponseTag::block	unreviewed			
+234	macos,windows,linux,ios,android	method	private::ResponseTag::future	unreviewed			
+248	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::blocking_kind	unreviewed			
+253	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::async_kind	unreviewed			
+258	macos,windows,linux,ios,android	impl	private::<Result as ResultKind>	unreviewed			
+262	macos,windows,linux,ios,android	method	private::ResultTag::block	unreviewed			
+272	macos,windows,linux,ios,android	method	private::ResultTag::future	unreviewed			
+287	macos,windows,linux,ios,android	trait-fn	private::trait FutureKind::async_kind	unreviewed			
+291	macos,windows,linux,ios,android	impl	private::<&F as FutureKind>	unreviewed			
+295	macos,windows,linux,ios,android	method	private::FutureTag::future	unreviewed			
+310	macos,windows,linux,ios,android	trait-fn	private::trait ResultFutureKind::async_kind	unreviewed			
+315	macos,windows,linux,ios,android	impl	private::<F as ResultFutureKind>	unreviewed			
+322	macos,windows,linux,ios,android	method	private::ResultFutureTag::future	unreviewed			

@@ -1,0 +1,45 @@
+line	os	kind	id	status	evidence	go	note
+72	windows	method	TrayUserData::set_tray_visible	unreviewed			
+96	windows	method	TrayIcon::new	unreviewed			
+177	windows	method	TrayIcon::set_icon	unreviewed			
+208	windows	method	TrayIcon::set_menu	unreviewed			
+230	windows	method	TrayIcon::set_tooltip	unreviewed			
+263	windows	method	TrayIcon::set_show_menu_on_left_click	unreviewed			
+274	windows	method	TrayIcon::set_show_menu_on_right_click	unreviewed			
+285	windows	method	TrayIcon::show_menu	unreviewed			
+295	windows	method	TrayIcon::set_title	unreviewed			
+297	windows	method	TrayIcon::set_visible	unreviewed			
+304	windows	method	TrayIcon::rect	unreviewed			
+308	windows	method	TrayIcon::hwnd	unreviewed			
+313	windows	impl	<TrayIcon as Drop>	unreviewed			
+314	windows	method	<TrayIcon as Drop>::drop	unreviewed			
+328	windows	fn	tray_proc	unreviewed			
+354	windows	branch	tray_proc::on WM_DESTROY	unreviewed			
+358	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYMENU	unreviewed			
+362	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYICON	unreviewed			
+366	windows	branch	tray_proc::on WM_USER_SHOW_TRAYICON	unreviewed			
+367	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYTOOLTIP	unreviewed			
+371	windows	branch	tray_proc::on S_U_TASKBAR_RESTART	unreviewed			
+382	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_LEFT_CLICK	unreviewed			
+385	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_RIGHT_CLICK	unreviewed			
+389	windows	branch	tray_proc::on WM_USER_TRAYICON	unreviewed			
+418	windows	branch	tray_proc::on WM_LBUTTONDOWN	unreviewed			
+425	windows	branch	tray_proc::on WM_RBUTTONDOWN	unreviewed			
+432	windows	branch	tray_proc::on WM_MBUTTONDOWN	unreviewed			
+439	windows	branch	tray_proc::on WM_LBUTTONUP	unreviewed			
+446	windows	branch	tray_proc::on WM_RBUTTONUP	unreviewed			
+453	windows	branch	tray_proc::on WM_MBUTTONUP	unreviewed			
+460	windows	branch	tray_proc::on WM_LBUTTONDBLCLK	unreviewed			
+466	windows	branch	tray_proc::on WM_RBUTTONDBLCLK	unreviewed			
+472	windows	branch	tray_proc::on WM_MBUTTONDBLCLK	unreviewed			
+478	windows	branch	tray_proc::on WM_MOUSEMOVE	unreviewed			
+482	windows	branch	tray_proc::on WM_MOUSEMOVE#2	unreviewed			
+510	windows	branch	tray_proc::on WM_TIMER	unreviewed			
+546	windows	fn	tray_timer_proc	unreviewed			
+551	windows	fn	show_tray_menu	unreviewed			
+571	windows	fn	register_tray_icon	unreviewed			
+623	windows	fn	remove_tray_icon	unreviewed			
+645	windows	fn	apply_guid	unreviewed			
+653	windows	fn	get_tray_rect	unreviewed			
+677	windows	impl	<Rect as From<RECT>>	unreviewed			
+678	windows	method	<Rect as From<RECT>>::from	unreviewed			

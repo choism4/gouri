@@ -1,0 +1,18 @@
+line	os	kind	id	status	evidence	go	note
+26	linux	impl	imp::<IconMenuItem as ObjectSubclass>	unreviewed			
+31	linux	method	imp::<IconMenuItem as ObjectSubclass>::class_init	unreviewed			
+37	linux	impl	imp::<IconMenuItem as ObjectImpl>	unreviewed			
+38	linux	impl	imp::<IconMenuItem as WidgetImpl>	unreviewed			
+39	linux	impl	imp::<IconMenuItem as ButtonImpl>	unreviewed			
+49	linux	method	IconMenuItem::new	unreviewed			
+105	linux	method	IconMenuItem::set_label	unreviewed			
+114	linux	method	IconMenuItem::set_icon	unreviewed			
+136	linux	method	IconMenuItem::set_accelerator	unreviewed			
+156	linux	method	IconMenuItem::add_menu_item_controllers	unreviewed			
+163	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter	unreviewed			
+171	linux	signal	IconMenuItem::add_menu_item_controllers::connect_leave	unreviewed			
+181	linux	signal	IconMenuItem::add_menu_item_controllers::connect_clicked	unreviewed			
+193	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter#2	unreviewed			
+221	linux	fn	find_sibling_popover_menu	unreviewed			
+236	linux	fn	find_child_popover_menu	unreviewed			
+249	linux	fn	clear_sibling_selected_visual_state	unreviewed			

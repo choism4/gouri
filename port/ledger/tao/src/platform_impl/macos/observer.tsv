@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+135	macos	fn	control_flow_handler	unreviewed			
+156	macos	fn	control_flow_begin_handler	unreviewed			
+179	macos	fn	control_flow_end_handler	unreviewed			
+203	macos	method	RunLoop::get	unreviewed			
+207	macos	method	RunLoop::add_observer	unreviewed			
+226	macos	fn	setup_control_flow_observers	unreviewed			
+255	macos	impl	<EventLoopWaker as Drop>	unreviewed			
+256	macos	method	<EventLoopWaker as Drop>::drop	unreviewed			
+264	macos	impl	<EventLoopWaker as Default>	unreviewed			
+265	macos	method	<EventLoopWaker as Default>::default	unreviewed			
+266	macos	fn	<EventLoopWaker as Default>::default::wakeup_main_loop	unreviewed			
+287	macos	method	EventLoopWaker::stop	unreviewed			
+291	macos	method	EventLoopWaker::start	unreviewed			
+295	macos	method	EventLoopWaker::start_at	unreviewed			

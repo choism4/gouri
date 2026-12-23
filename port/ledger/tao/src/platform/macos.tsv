@@ -1,0 +1,86 @@
+line	os	kind	id	status	evidence	go	note
+22	macos	trait-fn	trait WindowExtMacOS::ns_window	unreviewed			
+27	macos	trait-fn	trait WindowExtMacOS::ns_view	unreviewed			
+30	macos	trait-fn	trait WindowExtMacOS::simple_fullscreen	unreviewed			
+39	macos	trait-fn	trait WindowExtMacOS::set_simple_fullscreen	unreviewed			
+42	macos	trait-fn	trait WindowExtMacOS::has_shadow	unreviewed			
+45	macos	trait-fn	trait WindowExtMacOS::set_has_shadow	unreviewed			
+48	macos	trait-fn	trait WindowExtMacOS::set_traffic_light_inset	unreviewed			
+52	macos	trait-fn	trait WindowExtMacOS::set_is_document_edited	unreviewed			
+55	macos	trait-fn	trait WindowExtMacOS::is_document_edited	unreviewed			
+60	macos	trait-fn	trait WindowExtMacOS::set_allows_automatic_window_tabbing	unreviewed			
+63	macos	trait-fn	trait WindowExtMacOS::allows_automatic_window_tabbing	unreviewed			
+68	macos	trait-fn	trait WindowExtMacOS::set_tabbing_identifier	unreviewed			
+71	macos	trait-fn	trait WindowExtMacOS::tabbing_identifier	unreviewed			
+76	macos	trait-fn	trait WindowExtMacOS::set_fullsize_content_view	unreviewed			
+81	macos	trait-fn	trait WindowExtMacOS::set_titlebar_transparent	unreviewed			
+84	macos	trait-fn	trait WindowExtMacOS::set_badge_label	unreviewed			
+87	macos	impl	<Window as WindowExtMacOS>	unreviewed			
+89	macos	method	<Window as WindowExtMacOS>::ns_window	unreviewed			
+94	macos	method	<Window as WindowExtMacOS>::ns_view	unreviewed			
+99	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	unreviewed			
+104	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	unreviewed			
+109	macos	method	<Window as WindowExtMacOS>::has_shadow	unreviewed			
+114	macos	method	<Window as WindowExtMacOS>::set_has_shadow	unreviewed			
+119	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	unreviewed			
+124	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	unreviewed			
+129	macos	method	<Window as WindowExtMacOS>::is_document_edited	unreviewed			
+134	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	unreviewed			
+139	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	unreviewed			
+144	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	unreviewed			
+149	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	unreviewed			
+154	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	unreviewed			
+159	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	unreviewed			
+164	macos	method	<Window as WindowExtMacOS>::set_badge_label	unreviewed			
+194	macos	trait-fn	trait WindowBuilderExtMacOS::with_parent_window	unreviewed			
+196	macos	trait-fn	trait WindowBuilderExtMacOS::with_movable_by_window_background	unreviewed			
+198	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_transparent	unreviewed			
+200	macos	trait-fn	trait WindowBuilderExtMacOS::with_title_hidden	unreviewed			
+202	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_hidden	unreviewed			
+204	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_buttons_hidden	unreviewed			
+206	macos	trait-fn	trait WindowBuilderExtMacOS::with_fullsize_content_view	unreviewed			
+208	macos	trait-fn	trait WindowBuilderExtMacOS::with_resize_increments	unreviewed			
+209	macos	trait-fn	trait WindowBuilderExtMacOS::with_disallow_hidpi	unreviewed			
+211	macos	trait-fn	trait WindowBuilderExtMacOS::with_has_shadow	unreviewed			
+213	macos	trait-fn	trait WindowBuilderExtMacOS::with_traffic_light_inset	unreviewed			
+215	macos	trait-fn	trait WindowBuilderExtMacOS::with_automatic_window_tabbing	unreviewed			
+219	macos	trait-fn	trait WindowBuilderExtMacOS::with_tabbing_identifier	unreviewed			
+222	macos	impl	<WindowBuilder as WindowBuilderExtMacOS>	unreviewed			
+224	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_parent_window	unreviewed			
+230	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_movable_by_window_background	unreviewed			
+239	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_transparent	unreviewed			
+245	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_hidden	unreviewed			
+251	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_buttons_hidden	unreviewed			
+257	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_title_hidden	unreviewed			
+263	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_fullsize_content_view	unreviewed			
+269	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_resize_increments	unreviewed			
+275	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_disallow_hidpi	unreviewed			
+281	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_has_shadow	unreviewed			
+287	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_traffic_light_inset	unreviewed			
+293	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_automatic_window_tabbing	unreviewed			
+299	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_tabbing_identifier	unreviewed			
+317	macos	trait-fn	trait EventLoopExtMacOS::set_activation_policy	unreviewed			
+324	macos	trait-fn	trait EventLoopExtMacOS::set_dock_visibility	unreviewed			
+334	macos	trait-fn	trait EventLoopExtMacOS::set_activate_ignoring_other_apps	unreviewed			
+337	macos	impl	<EventLoop as EventLoopExtMacOS>	unreviewed			
+339	macos	method	<EventLoop as EventLoopExtMacOS>::set_activation_policy	unreviewed			
+346	macos	method	<EventLoop as EventLoopExtMacOS>::set_dock_visibility	unreviewed			
+353	macos	method	<EventLoop as EventLoopExtMacOS>::set_activate_ignoring_other_apps	unreviewed			
+363	macos	trait-fn	trait MonitorHandleExtMacOS::native_id	unreviewed			
+365	macos	trait-fn	trait MonitorHandleExtMacOS::ns_screen	unreviewed			
+368	macos	impl	<MonitorHandle as MonitorHandleExtMacOS>	unreviewed			
+370	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::native_id	unreviewed			
+374	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::ns_screen	unreviewed			
+385	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_application	unreviewed			
+387	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::show_application	unreviewed			
+389	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_other_applications	unreviewed			
+395	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_activation_policy_at_runtime	unreviewed			
+401	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_dock_visibility	unreviewed			
+404	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_badge_label	unreviewed			
+407	macos	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>	unreviewed			
+408	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_application	unreviewed			
+414	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::show_application	unreviewed			
+420	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_other_applications	unreviewed			
+426	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_activation_policy_at_runtime	unreviewed			
+440	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_dock_visibility	unreviewed			
+453	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_badge_label	unreviewed			

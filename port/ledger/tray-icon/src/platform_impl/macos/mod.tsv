@@ -1,0 +1,40 @@
+line	os	kind	id	status	evidence	go	note
+34	macos	method	TrayIcon::new	unreviewed			
+49	macos	method	TrayIcon::create	unreviewed			
+95	macos	method	TrayIcon::remove	unreviewed			
+106	macos	method	TrayIcon::set_icon	unreviewed			
+116	macos	method	TrayIcon::set_menu	unreviewed			
+130	macos	method	TrayIcon::set_tooltip	unreviewed			
+141	macos	method	TrayIcon::set_tooltip_inner	unreviewed			
+153	macos	method	TrayIcon::set_title	unreviewed			
+163	macos	method	TrayIcon::set_title_inner	unreviewed			
+176	macos	method	TrayIcon::set_visible	unreviewed			
+190	macos	method	TrayIcon::set_icon_as_template	unreviewed			
+201	macos	method	TrayIcon::set_icon_with_as_template	unreviewed			
+221	macos	method	TrayIcon::set_show_menu_on_left_click	unreviewed			
+228	macos	method	TrayIcon::set_show_menu_on_right_click	unreviewed			
+235	macos	method	TrayIcon::show_menu	unreviewed			
+250	macos	method	TrayIcon::rect	unreviewed			
+257	macos	method	TrayIcon::ns_status_item	unreviewed			
+262	macos	impl	<TrayIcon as Drop>	unreviewed			
+263	macos	method	<TrayIcon as Drop>::drop	unreviewed			
+268	macos	fn	set_icon_for_ns_status_item_button	unreviewed			
+320	macos	selector	TrayTarget::[mouseDown:]	unreviewed			
+334	macos	selector	TrayTarget::[mouseUp:]	unreviewed			
+350	macos	selector	TrayTarget::[rightMouseDown:]	unreviewed			
+364	macos	selector	TrayTarget::[rightMouseUp:]	unreviewed			
+377	macos	selector	TrayTarget::[otherMouseDown:]	unreviewed			
+393	macos	selector	TrayTarget::[otherMouseUp:]	unreviewed			
+409	macos	selector	TrayTarget::[mouseEntered:]	unreviewed			
+414	macos	selector	TrayTarget::[mouseExited:]	unreviewed			
+419	macos	selector	TrayTarget::[mouseMoved:]	unreviewed			
+427	macos	selector	TrayTarget::[updateTrackingAreas]	unreviewed			
+461	macos	method	TrayTarget::update_dimensions	unreviewed			
+468	macos	fn	on_tray_click	unreviewed			
+496	macos	fn	get_tray_rect	unreviewed			
+511	macos	fn	send_mouse_event	unreviewed			
+534	macos	branch	send_mouse_event::on MouseEventType::Click	unreviewed			
+544	macos	branch	send_mouse_event::on MouseEventType::Enter	unreviewed			
+549	macos	branch	send_mouse_event::on MouseEventType::Leave	unreviewed			
+554	macos	branch	send_mouse_event::on MouseEventType::Move	unreviewed			
+589	macos	fn	flip_window_screen_coordinates	unreviewed			

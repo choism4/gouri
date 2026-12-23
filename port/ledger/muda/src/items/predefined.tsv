@@ -1,0 +1,53 @@
+line	os	kind	id	status	evidence	go	note
+29	macos,windows,linux,ios,android	impl	<PredefinedMenuItem as crate::sealed::Sealed>	unreviewed			
+30	macos,windows,linux,ios,android	impl	<PredefinedMenuItem as IsMenuItem>	unreviewed			
+31	macos,windows,linux,ios,android	method	<PredefinedMenuItem as IsMenuItem>::kind	unreviewed			
+35	macos,windows,linux,ios,android	method	<PredefinedMenuItem as IsMenuItem>::id	unreviewed			
+39	macos,windows,linux,ios,android	method	<PredefinedMenuItem as IsMenuItem>::into_id	unreviewed			
+46	macos,windows,linux,ios,android	method	PredefinedMenuItem::separator	unreviewed			
+57	macos,windows,linux,ios,android	method	PredefinedMenuItem::section_header	unreviewed			
+67	macos,windows,linux,ios,android	method	PredefinedMenuItem::copy	unreviewed			
+77	macos,windows,linux,ios,android	method	PredefinedMenuItem::cut	unreviewed			
+87	macos,windows,linux,ios,android	method	PredefinedMenuItem::paste	unreviewed			
+96	macos,windows,linux,ios,android	method	PredefinedMenuItem::paste_and_match_style	unreviewed			
+105	macos,windows,linux,ios,android	method	PredefinedMenuItem::delete	unreviewed			
+115	macos,windows,linux,ios,android	method	PredefinedMenuItem::select_all	unreviewed			
+124	macos,windows,linux,ios,android	method	PredefinedMenuItem::undo	unreviewed			
+132	macos,windows,linux,ios,android	method	PredefinedMenuItem::redo	unreviewed			
+141	macos,windows,linux,ios,android	method	PredefinedMenuItem::minimize	unreviewed			
+150	macos,windows,linux,ios,android	method	PredefinedMenuItem::maximize	unreviewed			
+158	macos,windows,linux,ios,android	method	PredefinedMenuItem::zoom	unreviewed			
+167	macos,windows,linux,ios,android	method	PredefinedMenuItem::actual_size	unreviewed			
+176	macos,windows,linux,ios,android	method	PredefinedMenuItem::zoom_in	unreviewed			
+185	macos,windows,linux,ios,android	method	PredefinedMenuItem::zoom_out	unreviewed			
+194	macos,windows,linux,ios,android	method	PredefinedMenuItem::fullscreen	unreviewed			
+203	macos,windows,linux,ios,android	method	PredefinedMenuItem::hide	unreviewed			
+212	macos,windows,linux,ios,android	method	PredefinedMenuItem::hide_others	unreviewed			
+221	macos,windows,linux,ios,android	method	PredefinedMenuItem::show_all	unreviewed			
+230	macos,windows,linux,ios,android	method	PredefinedMenuItem::close_window	unreviewed			
+239	macos,windows,linux,ios,android	method	PredefinedMenuItem::quit	unreviewed			
+244	macos,windows,linux,ios,android	method	PredefinedMenuItem::about	unreviewed			
+253	macos,windows,linux,ios,android	method	PredefinedMenuItem::services	unreviewed			
+262	macos,windows,linux,ios,android	method	PredefinedMenuItem::bring_all_to_front	unreviewed			
+271	macos,windows,linux,ios,android	method	PredefinedMenuItem::start_speaking	unreviewed			
+280	macos,windows,linux,ios,android	method	PredefinedMenuItem::stop_speaking	unreviewed			
+289	macos,windows,linux,ios,android	method	PredefinedMenuItem::start_dictation	unreviewed			
+298	macos,windows,linux,ios,android	method	PredefinedMenuItem::emoji_and_symbols	unreviewed			
+302	macos,windows,linux,ios,android	method	PredefinedMenuItem::new	unreviewed			
+329	macos,windows,linux,ios,android	method	PredefinedMenuItem::id	unreviewed			
+334	macos,windows,linux,ios,android	method	PredefinedMenuItem::text	unreviewed			
+340	macos,windows,linux,ios,android	method	PredefinedMenuItem::set_text	unreviewed			
+353	macos,windows,linux,ios,android	method	PredefinedMenuItem::into_id	unreviewed			
+368	macos,windows,linux,ios,android	fn	app_name	unreviewed			
+414	macos,windows,linux,ios,android	method	PredefinedMenuItemType::text	unreviewed			
+464	macos,windows,linux,ios,android	method	PredefinedMenuItemType::default_text	unreviewed			
+494	windows	method	PredefinedMenuItemType::is_supported	unreviewed			
+523	linux	method	PredefinedMenuItemType::is_supported#2	unreviewed			
+538	linux	method	PredefinedMenuItemType::is_supported#3	unreviewed			
+560	linux	method	PredefinedMenuItemType::is_supported#4	unreviewed			
+575	macos	method	PredefinedMenuItemType::is_supported#5	unreviewed			
+613	macos,windows,linux,ios,android	method	PredefinedMenuItemType::is_enabled	unreviewed			
+617	macos,windows,linux,ios,android	method	PredefinedMenuItemType::accelerator	unreviewed			
+680	macos,windows,linux,ios,android	fn	physical_accelerator	unreviewed			
+690	macos	fn	escape_mnemonic	unreviewed			
+699	macos,windows,linux,ios,android	test	tests::test_about_metadata	unreviewed			

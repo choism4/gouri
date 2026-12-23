@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+15	linux	impl	<tao::window::Window as super::WindowExt>	unreviewed			
+16	linux	method	<tao::window::Window as super::WindowExt>::set_enabled	unreviewed			
+20	linux	method	<tao::window::Window as super::WindowExt>::is_enabled	unreviewed			
+24	linux	method	<tao::window::Window as super::WindowExt>::center	unreviewed			

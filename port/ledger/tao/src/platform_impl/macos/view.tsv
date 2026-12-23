@@ -1,0 +1,57 @@
+line	os	kind	id	status	evidence	go	note
+52	macos	impl	<CursorState as Default>	unreviewed			
+53	macos	method	<CursorState as Default>::default	unreviewed			
+85	macos	method	ViewState::get_scale_factor	unreviewed			
+90	macos	fn	new_view	unreviewed			
+111	macos	block	new_view::addObserver_selector_name_object	unreviewed			
+121	macos	fn	set_ime_position	unreviewed			
+133	macos	fn	is_arrow_key	unreviewed			
+150	macos	selector	TaoView::[viewDidMoveToWindow]	unreviewed			
+172	macos	selector	TaoView::[frameDidChange:]	unreviewed			
+193	macos	selector	TaoView::[drawRect:]	unreviewed			
+209	macos	selector	TaoView::[acceptsFirstResponder]	unreviewed			
+217	macos	selector	TaoView::[touchBar]	unreviewed			
+222	macos	selector	TaoView::[resetCursorRects]	unreviewed			
+241	macos	selector	TaoView::[keyDown:]	unreviewed			
+299	macos	selector	TaoView::[keyUp:]	unreviewed			
+322	macos	selector	TaoView::[flagsChanged:]	unreviewed			
+337	macos	macro	TaoView::[flagsChanged:]::process_event!	unreviewed			
+440	macos	selector	TaoView::[insertTab:]	unreviewed			
+450	macos	selector	TaoView::[insertBackTab:]	unreviewed			
+462	macos	selector	TaoView::[cancelOperation:]	unreviewed			
+489	macos	selector	TaoView::[mouseDown:]	unreviewed			
+495	macos	selector	TaoView::[mouseUp:]	unreviewed			
+501	macos	selector	TaoView::[rightMouseDown:]	unreviewed			
+507	macos	selector	TaoView::[rightMouseUp:]	unreviewed			
+513	macos	selector	TaoView::[otherMouseDown:]	unreviewed			
+524	macos	selector	TaoView::[otherMouseUp:]	unreviewed			
+535	macos	selector	TaoView::[mouseMoved:]	unreviewed			
+540	macos	selector	TaoView::[mouseDragged:]	unreviewed			
+545	macos	selector	TaoView::[rightMouseDragged:]	unreviewed			
+550	macos	selector	TaoView::[otherMouseDragged:]	unreviewed			
+555	macos	selector	TaoView::[mouseEntered:]	unreviewed			
+573	macos	selector	TaoView::[mouseExited:]	unreviewed			
+591	macos	selector	TaoView::[scrollWheel:]	unreviewed			
+641	macos	selector	TaoView::[pressureChangeWithEvent:]	unreviewed			
+670	macos	selector	TaoView::[_wantsKeyDownForEvent:]	unreviewed			
+675	macos	selector	TaoView::[acceptsFirstMouse:]	unreviewed			
+680	macos	impl	<TaoView as NSTextInputClient>	unreviewed			
+682	macos	selector	<TaoView as NSTextInputClient>::[hasMarkedText]	unreviewed			
+692	macos	selector	<TaoView as NSTextInputClient>::[markedRange]	unreviewed			
+707	macos	selector	<TaoView as NSTextInputClient>::[selectedRange]	unreviewed			
+717	macos	selector	<TaoView as NSTextInputClient>::[setMarkedText:selectedRange:replacementRange:]	unreviewed			
+748	macos	selector	<TaoView as NSTextInputClient>::[unmarkText]	unreviewed			
+759	macos	selector	<TaoView as NSTextInputClient>::[validAttributesForMarkedText]	unreviewed			
+766	macos	selector	<TaoView as NSTextInputClient>::[attributedSubstringForProposedRange:actualRange:]	unreviewed			
+777	macos	selector	<TaoView as NSTextInputClient>::[characterIndexForPoint:]	unreviewed			
+784	macos	selector	<TaoView as NSTextInputClient>::[firstRectForCharacterRange:actualRange:]	unreviewed			
+807	macos	selector	<TaoView as NSTextInputClient>::[insertText:replacementRange:]	unreviewed			
+847	macos	selector	<TaoView as NSTextInputClient>::[doCommandBySelector:]	unreviewed			
+891	macos	method	TaoView::window	unreviewed			
+916	macos	fn	is_corporate_character	unreviewed			
+956	macos	fn	update_potentially_stale_modifiers	unreviewed			
+970	macos	fn	other_mouse_button	unreviewed			
+977	macos	fn	mouse_click	unreviewed			
+997	macos	fn	mouse_motion	unreviewed			
+1036	macos	fn	inset_traffic_lights	unreviewed			
+1072	macos	fn	reapply_traffic_light_inset	unreviewed			

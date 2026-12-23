@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+23	windows	fn	get_agnostic_mods	unreviewed			
+27	windows	fn	key_pressed	unreviewed			
+83	windows	method	WindowsModifiers::active_modifiers	unreviewed			
+115	windows	method	WindowsModifiers::apply_to_kbd_state	unreviewed			
+147	windows	method	WindowsModifiers::remove_only_ctrl	unreviewed			
+186	windows	method	Layout::get_key	unreviewed			
+241	windows	method	LayoutCache::get_current_layout	unreviewed			
+252	windows	method	LayoutCache::get_agnostic_mods	unreviewed			
+272	windows	method	LayoutCache::prepare_layout	unreviewed			
+429	windows	method	LayoutCache::to_unicode_string	unreviewed			
+476	windows	fn	get_or_insert_str	unreviewed			
+499	windows	fn	is_numpad_specific	unreviewed			
+520	windows	fn	keycode_to_vkey	unreviewed			
+734	windows	fn	vkey_to_non_char_key	unreviewed			

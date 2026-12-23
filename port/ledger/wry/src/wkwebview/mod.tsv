@@ -1,0 +1,60 @@
+line	os	kind	id	status	evidence	go	note
+125	macos,ios	fn	retain_controller	unreviewed			
+135	macos,ios	fn	release_controller	unreviewed			
+158	macos,ios	impl	<WebViewState as Send>	unreviewed			
+159	macos,ios	impl	<WebViewState as Sync>	unreviewed			
+205	macos,ios	method	InnerWebView::new	unreviewed			
+221	macos,ios	method	InnerWebView::new_as_child	unreviewed			
+237	macos,ios	method	InnerWebView::new_ns_view	unreviewed			
+774	macos,ios	method	InnerWebView::id	unreviewed			
+778	macos,ios	method	InnerWebView::url	unreviewed			
+782	macos,ios	method	InnerWebView::eval	unreviewed			
+793	macos,ios	block	InnerWebView::eval::RcBlock	unreviewed			
+827	macos,ios	block	InnerWebView::eval::RcBlock#2	unreviewed			
+850	macos,ios	method	InnerWebView::init	unreviewed			
+864	macos,ios	method	InnerWebView::load_url	unreviewed			
+868	macos,ios	method	InnerWebView::load_url_with_headers	unreviewed			
+872	macos,ios	method	InnerWebView::load_html	unreviewed			
+878	macos,ios	method	InnerWebView::reload	unreviewed			
+884	macos,ios	method	InnerWebView::go_forward	unreviewed			
+889	macos,ios	method	InnerWebView::go_back	unreviewed			
+894	macos,ios	method	InnerWebView::can_go_forward	unreviewed			
+898	macos,ios	method	InnerWebView::can_go_back	unreviewed			
+902	macos,ios	method	InnerWebView::clear_all_browsing_data	unreviewed			
+908	macos,ios	block	InnerWebView::clear_all_browsing_data::RcBlock	unreviewed			
+914	macos,ios	method	InnerWebView::navigate_to_url	unreviewed			
+932	macos,ios	method	InnerWebView::navigate_to_string	unreviewed			
+941	macos,ios	method	InnerWebView::set_user_agent	unreviewed			
+949	macos,ios	method	InnerWebView::print	unreviewed			
+953	macos,ios	method	InnerWebView::print_with_options	unreviewed			
+992	macos,ios	method	InnerWebView::open_devtools	unreviewed			
+1002	macos,ios	method	InnerWebView::close_devtools	unreviewed			
+1012	macos,ios	method	InnerWebView::is_devtools_open	unreviewed			
+1024	macos,ios	method	InnerWebView::zoom	unreviewed			
+1034	macos,ios	method	InnerWebView::set_background_color	unreviewed			
+1083	macos,ios	method	InnerWebView::bounds	unreviewed			
+1109	macos,ios	method	InnerWebView::set_bounds	unreviewed			
+1130	macos,ios	method	InnerWebView::set_visible	unreviewed			
+1135	macos,ios	method	InnerWebView::focus	unreviewed			
+1144	macos,ios	method	InnerWebView::focus_parent	unreviewed			
+1157	macos,ios	method	InnerWebView::cookie_from_wkwebview	unreviewed			
+1205	macos,ios	method	InnerWebView::cookie_into_wkwebview	unreviewed			
+1278	macos,ios	method	InnerWebView::cookies_for_url	unreviewed			
+1302	macos,ios	method	InnerWebView::cookies	unreviewed			
+1312	macos,ios	block	InnerWebView::cookies::RcBlock	unreviewed			
+1328	macos,ios	method	InnerWebView::set_cookie	unreviewed			
+1341	macos,ios	block	InnerWebView::set_cookie::RcBlock	unreviewed			
+1349	macos,ios	method	InnerWebView::delete_cookie	unreviewed			
+1362	macos,ios	block	InnerWebView::delete_cookie::RcBlock	unreviewed			
+1371	macos	method	InnerWebView::reparent	unreviewed			
+1381	macos	method	InnerWebView::set_traffic_light_inset	unreviewed			
+1392	macos,ios	method	InnerWebView::fetch_data_store_identifiers	unreviewed			
+1397	macos,ios	block	InnerWebView::fetch_data_store_identifiers::RcBlock	unreviewed			
+1422	macos,ios	method	InnerWebView::remove_data_store	unreviewed			
+1431	macos,ios	block	InnerWebView::remove_data_store::RcBlock	unreviewed			
+1449	macos,ios	fn	url_from_webview	unreviewed			
+1476	macos,ios	fn	platform_webview_version	unreviewed			
+1506	macos,ios	impl	<InnerWebView as Drop>	unreviewed			
+1507	macos,ios	method	<InnerWebView as Drop>::drop	unreviewed			
+1538	macos,ios	fn	window_position	unreviewed			
+1559	macos,ios	fn	wait_for_blocking_operation	unreviewed			

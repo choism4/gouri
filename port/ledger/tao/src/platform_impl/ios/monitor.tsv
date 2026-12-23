@@ -1,0 +1,38 @@
+line	os	kind	id	status	evidence	go	note
+32	ios	impl	<NativeDisplayMode as Send>	unreviewed			
+34	ios	impl	<NativeDisplayMode as Drop>	unreviewed			
+35	ios	method	<NativeDisplayMode as Drop>::drop	unreviewed			
+42	ios	impl	<NativeDisplayMode as Clone>	unreviewed			
+43	ios	method	<NativeDisplayMode as Clone>::clone	unreviewed			
+51	ios	impl	<VideoMode as Clone>	unreviewed			
+52	ios	method	<VideoMode as Clone>::clone	unreviewed			
+64	ios	method	VideoMode::retained_new	unreviewed			
+95	ios	method	VideoMode::size	unreviewed			
+99	ios	method	VideoMode::bit_depth	unreviewed			
+103	ios	method	VideoMode::refresh_rate	unreviewed			
+107	ios	method	VideoMode::monitor	unreviewed			
+119	ios	impl	<Inner as Drop>	unreviewed			
+120	ios	method	<Inner as Drop>::drop	unreviewed			
+132	ios	impl	<MonitorHandle as Deref>	unreviewed			
+135	ios	method	<MonitorHandle as Deref>::deref	unreviewed			
+143	ios	impl	<MonitorHandle as DerefMut>	unreviewed			
+144	ios	method	<MonitorHandle as DerefMut>::deref_mut	unreviewed			
+152	ios	impl	<MonitorHandle as Send>	unreviewed			
+153	ios	impl	<MonitorHandle as Sync>	unreviewed			
+155	ios	impl	<MonitorHandle as Clone>	unreviewed			
+156	ios	method	<MonitorHandle as Clone>::clone	unreviewed			
+161	ios	impl	<MonitorHandle as Drop>	unreviewed			
+162	ios	method	<MonitorHandle as Drop>::drop	unreviewed			
+169	ios	impl	<MonitorHandle as fmt::Debug>	unreviewed			
+170	ios	method	<MonitorHandle as fmt::Debug>::fmt	unreviewed			
+192	ios	method	MonitorHandle::retained_new	unreviewed			
+204	ios	method	Inner::name	unreviewed			
+220	ios	method	Inner::size	unreviewed			
+227	ios	method	Inner::position	unreviewed			
+234	ios	method	Inner::scale_factor	unreviewed			
+241	ios	method	Inner::video_modes	unreviewed			
+261	ios	method	Inner::ui_screen	unreviewed			
+265	ios	method	Inner::preferred_video_mode	unreviewed			
+276	ios	fn	main_uiscreen	unreviewed			
+282	ios	fn	mirrored_uiscreen	unreviewed			
+288	ios	fn	uiscreens	unreviewed			

@@ -1,0 +1,14 @@
+line	os	kind	id	status	evidence	go	note
+18	linux	method	MonitorHandle::new	unreviewed			
+24	linux	method	MonitorHandle::name	unreviewed			
+29	linux	method	MonitorHandle::size	unreviewed			
+39	linux	method	MonitorHandle::position	unreviewed			
+49	linux	method	MonitorHandle::scale_factor	unreviewed			
+54	linux	method	MonitorHandle::video_modes	unreviewed			
+59	linux	impl	<MonitorHandle as Send>	unreviewed			
+60	linux	impl	<MonitorHandle as Sync>	unreviewed			
+67	linux	method	VideoMode::size	unreviewed			
+72	linux	method	VideoMode::bit_depth	unreviewed			
+77	linux	method	VideoMode::refresh_rate	unreviewed			
+82	linux	method	VideoMode::monitor	unreviewed			
+87	linux	fn	from_point	unreviewed			

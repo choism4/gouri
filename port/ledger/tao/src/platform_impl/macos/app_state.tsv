@@ -1,0 +1,43 @@
+line	os	kind	id	status	evidence	go	note
+47	macos	method	Event::userify	unreviewed			
+58	macos	trait-fn	trait EventHandler::handle_nonuser_event	unreviewed			
+59	macos	trait-fn	trait EventHandler::handle_user_events	unreviewed			
+68	macos	method	EventLoopHandler::with_callback	unreviewed			
+87	macos	impl	<EventLoopHandler as Debug>	unreviewed			
+88	macos	method	<EventLoopHandler as Debug>::fmt	unreviewed			
+96	macos	impl	<EventLoopHandler as EventHandler>	unreviewed			
+97	macos	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	unreviewed			
+108	macos	method	<EventLoopHandler as EventHandler>::handle_user_events	unreviewed			
+135	macos	impl	<Handler as Send>	unreviewed			
+136	macos	impl	<Handler as Sync>	unreviewed			
+139	macos	method	Handler::events	unreviewed			
+143	macos	method	Handler::redraw	unreviewed			
+147	macos	method	Handler::waker	unreviewed			
+151	macos	method	Handler::is_ready	unreviewed			
+155	macos	method	Handler::set_ready	unreviewed			
+159	macos	method	Handler::should_exit	unreviewed			
+166	macos	method	Handler::get_control_flow_and_update_prev	unreviewed			
+172	macos	method	Handler::get_old_and_new_control_flow	unreviewed			
+178	macos	method	Handler::get_start_time	unreviewed			
+182	macos	method	Handler::update_start_time	unreviewed			
+186	macos	method	Handler::take_events	unreviewed			
+190	macos	method	Handler::should_redraw	unreviewed			
+194	macos	method	Handler::get_in_callback	unreviewed			
+198	macos	method	Handler::set_in_callback	unreviewed			
+202	macos	method	Handler::handle_nonuser_event	unreviewed			
+213	macos	method	Handler::handle_user_events	unreviewed			
+219	macos	method	Handler::handle_scale_factor_changed_event	unreviewed			
+245	macos	method	Handler::handle_proxy	unreviewed			
+261	macos	method	AppState::set_callback	unreviewed			
+271	macos	method	AppState::exit	unreviewed			
+283	macos	method	AppState::launched	unreviewed			
+308	macos	method	AppState::open_urls	unreviewed			
+312	macos	method	AppState::reopen	unreviewed			
+318	macos	method	AppState::wakeup	unreviewed			
+354	macos	method	AppState::queue_redraw	unreviewed			
+365	macos	method	AppState::handle_redraw	unreviewed			
+378	macos	method	AppState::queue_event	unreviewed			
+385	macos	method	AppState::queue_events	unreviewed			
+392	macos	method	AppState::cleared	unreviewed			
+440	macos	fn	window_activation_hack	unreviewed			
+456	macos	fn	apply_activation_policy	unreviewed			

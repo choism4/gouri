@@ -1,0 +1,28 @@
+line	os	kind	id	status	evidence	go	note
+32	linux	method	WebContextImpl::new	unreviewed			
+54	linux	method	WebContextImpl::new_ephemeral	unreviewed			
+60	linux	method	WebContextImpl::create_context	unreviewed			
+86	linux	method	WebContextImpl::set_allows_automation	unreviewed			
+91	linux	method	WebContextImpl::set_web_extensions_directory	unreviewed			
+101	linux	trait-fn	trait WebContextExt::context	unreviewed			
+104	linux	trait-fn	trait WebContextExt::register_uri_scheme	unreviewed			
+109	linux	trait-fn	trait WebContextExt::load_uri	unreviewed			
+114	linux	trait-fn	trait WebContextExt::allows_automation	unreviewed			
+116	linux	trait-fn	trait WebContextExt::register_automation	unreviewed			
+118	linux	trait-fn	trait WebContextExt::register_download_handler	unreviewed			
+125	linux	impl	<super::WebContext as WebContextExt>	unreviewed			
+126	linux	method	<super::WebContext as WebContextExt>::context	unreviewed			
+130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	unreviewed			
+264	linux	method	<super::WebContext as WebContextExt>::load_uri	unreviewed			
+283	linux	method	<super::WebContext as WebContextExt>::allows_automation	unreviewed			
+287	linux	method	<super::WebContext as WebContextExt>::register_automation	unreviewed			
+289	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_automation_started	unreviewed			
+300	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_create_web_view	unreviewed			
+305	linux	method	<super::WebContext as WebContextExt>::register_download_handler	unreviewed			
+314	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_download_started	unreviewed			
+318	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_decide_destination	unreviewed			
+365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	unreviewed			
+373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	unreviewed			
+397	linux	method	MainThreadRequest::finish_with_response	unreviewed			
+402	linux	impl	<MainThreadRequest as Send>	unreviewed			
+403	linux	impl	<MainThreadRequest as Sync>	unreviewed			

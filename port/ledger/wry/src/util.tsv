@@ -1,0 +1,3 @@
+line	os	kind	id	status	evidence	go	note
+6	macos,ios,android	method	Counter::new	unreviewed			
+10	macos,ios,android	method	Counter::next	unreviewed			

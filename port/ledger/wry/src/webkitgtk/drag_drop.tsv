@@ -1,0 +1,16 @@
+line	os	kind	id	status	evidence	go	note
+31	linux	method	DragDropController::new	unreviewed			
+40	linux	method	DragDropController::store_paths	unreviewed			
+44	linux	method	DragDropController::take_paths	unreviewed			
+48	linux	method	DragDropController::store_position	unreviewed			
+52	linux	method	DragDropController::enter	unreviewed			
+56	linux	method	DragDropController::leaving	unreviewed			
+60	linux	method	DragDropController::leave	unreviewed			
+64	linux	method	DragDropController::state	unreviewed			
+68	linux	method	DragDropController::call	unreviewed			
+73	linux	fn	connect_drag_event	unreviewed			
+78	linux	signal	connect_drag_event::connect_drag_data_received	unreviewed			
+94	linux	signal	connect_drag_event::connect_drag_motion	unreviewed			
+106	linux	signal	connect_drag_event::connect_drag_drop	unreviewed			
+122	linux	signal	connect_drag_event::connect_drag_leave	unreviewed			
+136	linux	fn	path_buf_from_uri	unreviewed			

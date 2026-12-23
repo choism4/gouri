@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+105	macos,windows,linux,ios,android	impl	<PermissionKind as std::fmt::Display>	unreviewed			
+106	macos,windows,linux,ios,android	method	<PermissionKind as std::fmt::Display>::fmt	unreviewed			
+153	macos,windows,linux,ios,android	impl	<PermissionResponse as std::fmt::Display>	unreviewed			
+154	macos,windows,linux,ios,android	method	<PermissionResponse as std::fmt::Display>::fmt	unreviewed			

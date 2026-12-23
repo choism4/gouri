@@ -1,0 +1,77 @@
+line	os	kind	id	status	evidence	go	note
+45	windows	fn	dispatch_on_main_thread	unreviewed			
+61	windows	method	AcceleratorTable::insert	unreviewed			
+66	windows	method	AcceleratorTable::remove	unreviewed			
+72	windows	method	AcceleratorTable::rebuild	unreviewed			
+88	windows	impl	<AcceleratorTable as Drop>	unreviewed			
+89	windows	method	<AcceleratorTable as Drop>::drop	unreviewed			
+130	windows	impl	<PlatformMenu as Drop>	unreviewed			
+131	windows	method	<PlatformMenu as Drop>::drop	unreviewed			
+147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	unreviewed			
+199	windows	impl	<PlatformMenuItem as Drop>	unreviewed			
+200	windows	method	<PlatformMenuItem as Drop>::drop	unreviewed			
+241	windows	method	PlatformMenu::new	unreviewed			
+257	windows	method	PlatformMenu::haccel	unreviewed			
+261	windows	method	PlatformMenu::hpopupmenu	unreviewed			
+265	windows	method	PlatformMenu::init_for_hwnd_with_theme	unreviewed			
+286	windows	method	PlatformMenu::init_for_hwnd	unreviewed			
+290	windows	method	PlatformMenu::remove_for_hwnd	unreviewed			
+299	windows	method	PlatformMenu::remove_from_hwnd	unreviewed			
+305	windows	method	PlatformMenu::attach_menu_subclass_for_hwnd	unreviewed			
+318	windows	method	PlatformMenu::detach_menu_subclass_from_hwnd	unreviewed			
+324	windows	method	PlatformMenu::hide_for_hwnd	unreviewed			
+336	windows	method	PlatformMenu::show_for_hwnd	unreviewed			
+348	windows	method	PlatformMenu::is_visible_on_hwnd	unreviewed			
+354	windows	method	PlatformMenu::show_context_menu	unreviewed			
+362	windows	method	PlatformMenu::set_theme_for_hwnd	unreviewed			
+373	windows	method	PlatformMenu::attach	unreviewed			
+391	windows	method	PlatformMenu::remove_at	unreviewed			
+409	windows	method	PlatformMenu::accelerator_tables	unreviewed			
+419	windows	method	PlatformMenu::find_by_id	unreviewed			
+423	windows	method	PlatformMenu::redraw_menu_bars	unreviewed			
+431	windows	method	PlatformMenuItem::new	unreviewed			
+446	windows	method	PlatformMenuItem::new_submenu	unreviewed			
+465	windows	method	PlatformMenuItem::id	unreviewed			
+476	windows	method	PlatformMenuItem::text	unreviewed			
+502	windows	method	PlatformMenuItem::set_text	unreviewed			
+520	windows	method	PlatformMenuItem::set_styled_text	unreviewed			
+529	windows	method	PlatformMenuItem::state	unreviewed			
+543	windows	method	PlatformMenuItem::is_enabled	unreviewed			
+548	windows	method	PlatformMenuItem::set_enabled	unreviewed			
+558	windows	method	PlatformMenuItem::is_checked	unreviewed			
+563	windows	method	PlatformMenuItem::set_checked	unreviewed			
+575	windows	method	PlatformMenuItem::set_accelerator	unreviewed			
+601	windows	method	PlatformMenuItem::redraw_menu_bars	unreviewed			
+614	windows	method	PlatformMenuItem::set_icon	unreviewed			
+626	windows	method	PlatformMenuItem::create_hbitmap	unreviewed			
+638	windows	method	PlatformMenuItem::attach	unreviewed			
+658	windows	method	PlatformMenuItem::remove_at	unreviewed			
+678	windows	method	PlatformMenuItem::find_by_id	unreviewed			
+682	windows	method	PlatformMenuItem::hpopupmenu	unreviewed			
+686	windows	method	PlatformMenuItem::show_context_menu	unreviewed			
+694	windows	method	PlatformMenuItem::attach_menu_subclass_for_hwnd	unreviewed			
+707	windows	method	PlatformMenuItem::detach_menu_subclass_from_hwnd	unreviewed			
+714	windows	fn	attach_item	unreviewed			
+794	windows	fn	insert_into	unreviewed			
+811	windows	fn	register_accelerator_tables_for_subtree	unreviewed			
+841	windows	fn	unregister_accelerator_tables_from_subtree	unreviewed			
+866	windows	fn	forget_container	unreviewed			
+879	windows	fn	forget_one_parent	unreviewed			
+886	windows	fn	find_by_id	unreviewed			
+906	windows	fn	show_context_menu	unreviewed			
+938	windows	fn	create_icon_item_info	unreviewed			
+946	windows	fn	native_icon_hbitmap	unreviewed			
+968	windows	fn	stock_icon_id	unreviewed			
+1007	windows	fn	menu_subclass_proc	unreviewed			
+1016	windows	branch	menu_subclass_proc::on WM_NCDESTROY	unreviewed			
+1051	windows	branch	menu_subclass_proc::on WM_COMMAND	unreviewed			
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENUITEM	unreviewed			
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENU	unreviewed			
+1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	unreviewed			
+1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	unreviewed			
+1112	windows	fn	dispatch_selection	unreviewed			
+1125	windows	fn	handle_item_activate	unreviewed			
+1151	windows	fn	run_predefined	unreviewed			
+1182	windows	method	MenuTheme::should_use_dark	unreviewed			
+1201	windows	method	EditCommand::run	unreviewed			
+1234	windows	fn	show_about_dialog	unreviewed			

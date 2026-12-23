@@ -1,0 +1,13 @@
+line	os	kind	id	status	evidence	go	note
+19	windows	method	Pixel::to_bgra	unreviewed			
+25	windows	method	RgbaIcon::into_windows_icon	unreviewed			
+64	windows	impl	<WinIcon as Send>	unreviewed			
+67	windows	method	WinIcon::as_raw_handle	unreviewed			
+71	windows	method	WinIcon::from_path	unreviewed			
+94	windows	method	WinIcon::from_resource	unreviewed			
+111	windows	method	WinIcon::from_rgba	unreviewed			
+116	windows	method	WinIcon::set_for_window	unreviewed			
+127	windows	method	WinIcon::from_handle	unreviewed			
+134	windows	impl	<WinIcon as fmt::Debug>	unreviewed			
+135	windows	method	<WinIcon as fmt::Debug>::fmt	unreviewed			
+140	windows	fn	unset_for_window	unreviewed			

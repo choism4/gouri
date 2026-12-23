@@ -1,0 +1,34 @@
+line	os	kind	id	status	evidence	go	note
+61	ios	method	EventLoopWindowTarget::available_monitors	unreviewed			
+67	ios	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
+72	ios	method	EventLoopWindowTarget::primary_monitor	unreviewed			
+81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
+87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
+93	ios	method	EventLoopWindowTarget::cursor_position	unreviewed			
+99	ios	method	EventLoopWindowTarget::set_badge_count	unreviewed			
+112	ios	method	EventLoop::new	unreviewed			
+141	ios	method	EventLoop::run	unreviewed			
+169	ios	method	EventLoop::create_proxy	unreviewed			
+173	ios	method	EventLoop::window_target	unreviewed			
+180	ios	method	EventLoop::idiom	unreviewed			
+191	ios	impl	<EventLoopProxy as Send>	unreviewed			
+192	ios	impl	<EventLoopProxy as Sync>	unreviewed			
+194	ios	impl	<EventLoopProxy as Clone>	unreviewed			
+195	ios	method	<EventLoopProxy as Clone>::clone	unreviewed			
+200	ios	impl	<EventLoopProxy as Drop>	unreviewed			
+201	ios	method	<EventLoopProxy as Drop>::drop	unreviewed			
+210	ios	method	EventLoopProxy::new	unreviewed			
+213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	unreviewed			
+229	ios	method	EventLoopProxy::send_event	unreviewed			
+244	ios	fn	setup_control_flow_observers	unreviewed			
+247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	unreviewed			
+273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	unreviewed			
+289	ios	fn	setup_control_flow_observers::control_flow_end_handler	unreviewed			
+343	ios	trait-fn	trait EventHandler::handle_nonuser_event	unreviewed			
+344	ios	trait-fn	trait EventHandler::handle_user_events	unreviewed			
+352	ios	impl	<EventLoopHandler as Debug>	unreviewed			
+353	ios	method	<EventLoopHandler as Debug>::fmt	unreviewed			
+360	ios	impl	<EventLoopHandler as EventHandler>	unreviewed			
+365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	unreviewed			
+373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	unreviewed			
+381	ios	fn	get_idiom	unreviewed			

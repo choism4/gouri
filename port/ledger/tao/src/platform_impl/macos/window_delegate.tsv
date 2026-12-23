@@ -1,0 +1,130 @@
+line	os	kind	id	status	evidence	go	note
+93	macos	impl	<PlatformSpecificWindowBuilderAttributes as Default>	unreviewed			
+95	macos	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	unreviewed			
+114	macos	fn	create_view	unreviewed			
+143	macos	fn	create_window	unreviewed			
+316	macos	fn	screen_from_position	unreviewed			
+335	macos	fn	get_ns_theme	unreviewed			
+360	macos	fn	set_ns_theme	unreviewed			
+423	macos	method	WindowDelegate::new	unreviewed			
+536	macos	block	WindowDelegate::new::addObserver_selector_name_object	unreviewed			
+571	macos	method	WindowDelegate::window	unreviewed			
+575	macos	method	WindowDelegate::close	unreviewed			
+579	macos	method	WindowDelegate::set_style_mask	unreviewed			
+589	macos	method	WindowDelegate::id	unreviewed			
+593	macos	method	WindowDelegate::set_title	unreviewed			
+601	macos	method	WindowDelegate::title	unreviewed			
+605	macos	method	WindowDelegate::set_visible	unreviewed			
+614	macos	method	WindowDelegate::set_focus	unreviewed			
+628	macos	method	WindowDelegate::set_focusable	unreviewed			
+633	macos	method	WindowDelegate::is_focused	unreviewed			
+637	macos	method	WindowDelegate::request_redraw	unreviewed			
+641	macos	method	WindowDelegate::outer_position	unreviewed			
+651	macos	method	WindowDelegate::inner_position	unreviewed			
+662	macos	method	WindowDelegate::set_outer_position	unreviewed			
+673	macos	method	WindowDelegate::inner_size	unreviewed			
+682	macos	method	WindowDelegate::outer_size	unreviewed			
+690	macos	method	WindowDelegate::set_inner_size	unreviewed			
+700	macos	method	WindowDelegate::set_min_inner_size	unreviewed			
+711	macos	method	WindowDelegate::set_max_inner_size	unreviewed			
+722	macos	method	WindowDelegate::set_inner_size_constraints	unreviewed			
+733	macos	method	WindowDelegate::set_resizable	unreviewed			
+748	macos	method	WindowDelegate::set_minimizable	unreviewed			
+759	macos	method	WindowDelegate::set_maximizable	unreviewed			
+772	macos	method	WindowDelegate::set_closable	unreviewed			
+782	macos	method	WindowDelegate::set_cursor_icon	unreviewed			
+795	macos	method	WindowDelegate::set_cursor_grab	unreviewed			
+802	macos	method	WindowDelegate::set_cursor_visible	unreviewed			
+818	macos	method	WindowDelegate::cursor_position	unreviewed			
+823	macos	method	WindowDelegate::scale_factor	unreviewed			
+828	macos	method	WindowDelegate::set_cursor_position	unreviewed			
+846	macos	method	WindowDelegate::set_background_color	unreviewed			
+869	macos	method	WindowDelegate::drag_window	unreviewed			
+899	macos	method	WindowDelegate::drag_resize_window	unreviewed			
+904	macos	method	WindowDelegate::set_ignore_cursor_events	unreviewed			
+912	macos	method	WindowDelegate::is_zoomed	unreviewed			
+939	macos	method	WindowDelegate::saved_style	unreviewed			
+955	macos	method	WindowDelegate::restore_state_from_fullscreen	unreviewed			
+966	macos	method	WindowDelegate::set_minimized	unreviewed			
+984	macos	method	WindowDelegate::set_maximized	unreviewed			
+994	macos	method	WindowDelegate::fullscreen	unreviewed			
+999	macos	method	WindowDelegate::is_visible	unreviewed			
+1004	macos	method	WindowDelegate::is_always_on_top	unreviewed			
+1009	macos	method	WindowDelegate::is_maximized	unreviewed			
+1014	macos	method	WindowDelegate::is_minimized	unreviewed			
+1019	macos	method	WindowDelegate::is_resizable	unreviewed			
+1024	macos	method	WindowDelegate::is_minimizable	unreviewed			
+1029	macos	method	WindowDelegate::is_maximizable	unreviewed			
+1043	macos	method	WindowDelegate::is_closable	unreviewed			
+1048	macos	method	WindowDelegate::is_decorated	unreviewed			
+1053	macos	method	WindowDelegate::set_fullscreen	unreviewed			
+1246	macos	method	WindowDelegate::set_decorations	unreviewed			
+1278	macos	method	WindowDelegate::set_always_on_bottom	unreviewed			
+1288	macos	method	WindowDelegate::set_always_on_top	unreviewed			
+1298	macos	method	WindowDelegate::set_window_icon	unreviewed			
+1310	macos	method	WindowDelegate::set_ime_position	unreviewed			
+1325	macos	method	WindowDelegate::request_user_attention	unreviewed			
+1342	macos	method	WindowDelegate::current_monitor_inner	unreviewed			
+1356	macos	method	WindowDelegate::current_monitor	unreviewed			
+1360	macos	method	WindowDelegate::monitor_from_point	unreviewed			
+1365	macos	method	WindowDelegate::available_monitors	unreviewed			
+1370	macos	method	WindowDelegate::primary_monitor	unreviewed			
+1377	macos	method	WindowDelegate::raw_window_handle_rwh_06	unreviewed			
+1386	macos	method	WindowDelegate::theme	unreviewed			
+1390	macos	method	WindowDelegate::set_theme	unreviewed			
+1399	macos	method	WindowDelegate::set_content_protection	unreviewed			
+1409	macos	method	WindowDelegate::set_visible_on_all_workspaces	unreviewed			
+1421	macos	method	WindowDelegate::set_progress_bar	unreviewed			
+1425	macos	method	WindowDelegate::set_badge_label	unreviewed			
+1430	macos	impl	<WindowDelegate as WindowExtMacOS>	unreviewed			
+1432	macos	method	<WindowDelegate as WindowExtMacOS>::ns_window	unreviewed			
+1437	macos	method	<WindowDelegate as WindowExtMacOS>::ns_view	unreviewed			
+1442	macos	method	<WindowDelegate as WindowExtMacOS>::simple_fullscreen	unreviewed			
+1447	macos	method	<WindowDelegate as WindowExtMacOS>::set_simple_fullscreen	unreviewed			
+1543	macos	method	<WindowDelegate as WindowExtMacOS>::has_shadow	unreviewed			
+1548	macos	method	<WindowDelegate as WindowExtMacOS>::set_has_shadow	unreviewed			
+1553	macos	method	<WindowDelegate as WindowExtMacOS>::set_traffic_light_inset	unreviewed			
+1566	macos	method	<WindowDelegate as WindowExtMacOS>::set_is_document_edited	unreviewed			
+1571	macos	method	<WindowDelegate as WindowExtMacOS>::is_document_edited	unreviewed			
+1576	macos	method	<WindowDelegate as WindowExtMacOS>::set_allows_automatic_window_tabbing	unreviewed			
+1582	macos	method	<WindowDelegate as WindowExtMacOS>::allows_automatic_window_tabbing	unreviewed			
+1588	macos	method	<WindowDelegate as WindowExtMacOS>::set_tabbing_identifier	unreviewed			
+1597	macos	method	<WindowDelegate as WindowExtMacOS>::tabbing_identifier	unreviewed			
+1603	macos	method	<WindowDelegate as WindowExtMacOS>::set_fullsize_content_view	unreviewed			
+1614	macos	method	<WindowDelegate as WindowExtMacOS>::set_titlebar_transparent	unreviewed			
+1618	macos	method	<WindowDelegate as WindowExtMacOS>::set_badge_label	unreviewed			
+1624	macos	method	WindowDelegate::content_view	unreviewed			
+1627	macos	method	WindowDelegate::emit_event	unreviewed			
+1635	macos	method	WindowDelegate::emit_static_scale_factor_changed_event	unreviewed			
+1650	macos	method	WindowDelegate::emit_resize_event	unreviewed			
+1658	macos	method	WindowDelegate::emit_move_event	unreviewed			
+1671	macos	method	WindowDelegate::get_scale_factor	unreviewed			
+1675	macos	method	WindowDelegate::view_size	unreviewed			
+1682	macos	fn	collect_paths	unreviewed			
+1711	macos	impl	<WindowDelegate as NSObjectProtocol>	unreviewed			
+1713	macos	impl	<WindowDelegate as NSWindowDelegate>	unreviewed			
+1715	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowShouldClose:]	unreviewed			
+1723	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillClose:]	unreviewed			
+1733	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResize:]	unreviewed			
+1745	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidMove:]	unreviewed			
+1752	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidChangeBackingProperties:]	unreviewed			
+1759	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidBecomeKey:]	unreviewed			
+1768	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidResignKey:]	unreviewed			
+1793	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillEnterFullScreen:]	unreviewed			
+1821	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowWillExitFullScreen:]	unreviewed			
+1830	macos	selector	<WindowDelegate as NSWindowDelegate>::[window:willUseFullScreenPresentationOptions:]	unreviewed			
+1856	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidEnterFullScreen:]	unreviewed			
+1873	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidExitFullScreen:]	unreviewed			
+1910	macos	selector	<WindowDelegate as NSWindowDelegate>::[windowDidFailToEnterFullScreen:]	unreviewed			
+1930	macos	impl	<WindowDelegate as NSDraggingDestination>	unreviewed			
+1933	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingEntered:]	unreviewed			
+1946	macos	selector	<WindowDelegate as NSDraggingDestination>::[prepareForDragOperation:]	unreviewed			
+1954	macos	selector	<WindowDelegate as NSDraggingDestination>::[performDragOperation:]	unreviewed			
+1967	macos	selector	<WindowDelegate as NSDraggingDestination>::[concludeDragOperation:]	unreviewed			
+1974	macos	selector	<WindowDelegate as NSDraggingDestination>::[draggingExited:]	unreviewed			
+1983	macos	selector	WindowDelegate::[markIsCheckingZoomedIn]	unreviewed			
+1989	macos	selector	WindowDelegate::[clearIsCheckingZoomedIn]	unreviewed			
+1996	macos	selector	WindowDelegate::[effectiveAppearanceDidChange:]	unreviewed			
+2002	macos	selector	WindowDelegate::[effectiveAppearanceDidChangedOnMainThread:]	unreviewed			
+2014	macos	fn	set_min_inner_size	unreviewed			
+2038	macos	fn	set_max_inner_size	unreviewed			

@@ -1,0 +1,12 @@
+line	os	kind	id	status	evidence	go	note
+13	linux	method	MenuAccelerator::to_gtk	unreviewed			
+24	linux	method	Accelerator::to_gtk	unreviewed			
+34	linux	method	KeyAccelerator::to_gtk	unreviewed			
+41	linux	fn	modifiers_to_gtk	unreviewed			
+68	linux	fn	code_to_gtk	unreviewed			
+72	linux	fn	key_to_gtk	unreviewed			
+79	linux	fn	gdk_key_name_to_gtk	unreviewed			
+83	linux	fn	character_to_gtk	unreviewed			
+131	linux	fn	unicode_character_to_gtk	unreviewed			
+136	linux	fn	code_to_gdk_key_name	unreviewed			
+339	linux	fn	key_to_gdk_named_key_name	unreviewed			

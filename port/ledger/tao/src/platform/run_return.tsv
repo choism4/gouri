@@ -1,0 +1,4 @@
+line	os	kind	id	status	evidence	go	note
+36	macos,windows,linux,android	trait-fn	trait EventLoopExtRunReturn::run_return	unreviewed			
+41	macos,windows,linux,android	impl	<EventLoop as EventLoopExtRunReturn>	unreviewed			
+44	macos,windows,linux,android	method	<EventLoop as EventLoopExtRunReturn>::run_return	unreviewed			

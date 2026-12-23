@@ -1,0 +1,8 @@
+line	os	kind	id	status	evidence	go	note
+56	linux	impl	<PlatformSpecificWindowBuilderAttributes as Default>	unreviewed			
+57	linux	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	unreviewed			
+71	linux	impl	<PlatformSpecificWindowBuilderAttributes as Send>	unreviewed			
+72	linux	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	unreviewed			
+77	linux	impl	<OsError as std::fmt::Display>	unreviewed			
+78	linux	method	<OsError as std::fmt::Display>::fmt	unreviewed			
+87	linux	method	DeviceId::dummy	unreviewed			

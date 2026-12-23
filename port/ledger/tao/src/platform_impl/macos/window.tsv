@@ -1,0 +1,92 @@
+line	os	kind	id	status	evidence	go	note
+35	macos	method	Id::dummy	unreviewed			
+42	macos	fn	get_window_id	unreviewed			
+62	macos	selector	TaoWindow::[setStyleMask:]	unreviewed			
+72	macos	selector	TaoWindow::[canBecomeMainWindow]	unreviewed			
+77	macos	selector	TaoWindow::[canBecomeKeyWindow]	unreviewed			
+82	macos	selector	TaoWindow::[sendEvent:]	unreviewed			
+102	macos	method	Window::new	unreviewed			
+115	macos	method	Window::id	unreviewed			
+119	macos	method	Window::set_title	unreviewed			
+125	macos	method	Window::title	unreviewed			
+129	macos	method	Window::set_visible	unreviewed			
+135	macos	method	Window::set_focus	unreviewed			
+140	macos	method	Window::set_focusable	unreviewed			
+147	macos	method	Window::is_focused	unreviewed			
+151	macos	method	Window::request_redraw	unreviewed			
+157	macos	method	Window::outer_position	unreviewed			
+163	macos	method	Window::inner_position	unreviewed			
+169	macos	method	Window::set_outer_position	unreviewed			
+176	macos	method	Window::inner_size	unreviewed			
+181	macos	method	Window::outer_size	unreviewed			
+186	macos	method	Window::set_inner_size	unreviewed			
+192	macos	method	Window::set_min_inner_size	unreviewed			
+198	macos	method	Window::set_max_inner_size	unreviewed			
+204	macos	method	Window::set_inner_size_constraints	unreviewed			
+211	macos	method	Window::set_resizable	unreviewed			
+218	macos	method	Window::set_minimizable	unreviewed			
+225	macos	method	Window::set_maximizable	unreviewed			
+232	macos	method	Window::set_closable	unreviewed			
+238	macos	method	Window::set_cursor_icon	unreviewed			
+245	macos	method	Window::set_cursor_grab	unreviewed			
+252	macos	method	Window::set_cursor_visible	unreviewed			
+259	macos	method	Window::cursor_position	unreviewed			
+266	macos	method	Window::scale_factor	unreviewed			
+273	macos	method	Window::set_cursor_position	unreviewed			
+280	macos	method	Window::set_background_color	unreviewed			
+287	macos	method	Window::drag_window	unreviewed			
+291	macos	method	Window::drag_resize_window	unreviewed			
+298	macos	method	Window::set_ignore_cursor_events	unreviewed			
+305	macos	method	Window::set_minimized	unreviewed			
+312	macos	method	Window::set_maximized	unreviewed			
+319	macos	method	Window::fullscreen	unreviewed			
+324	macos	method	Window::is_visible	unreviewed			
+329	macos	method	Window::is_always_on_top	unreviewed			
+336	macos	method	Window::is_maximized	unreviewed			
+343	macos	method	Window::is_minimized	unreviewed			
+350	macos	method	Window::is_resizable	unreviewed			
+357	macos	method	Window::is_minimizable	unreviewed			
+364	macos	method	Window::is_maximizable	unreviewed			
+371	macos	method	Window::is_closable	unreviewed			
+376	macos	method	Window::is_decorated	unreviewed			
+383	macos	method	Window::set_fullscreen	unreviewed			
+390	macos	method	Window::set_decorations	unreviewed			
+397	macos	method	Window::set_always_on_bottom	unreviewed			
+404	macos	method	Window::set_always_on_top	unreviewed			
+411	macos	method	Window::set_window_icon	unreviewed			
+418	macos	method	Window::set_ime_position	unreviewed			
+425	macos	method	Window::request_user_attention	unreviewed			
+432	macos	method	Window::current_monitor	unreviewed			
+439	macos	method	Window::monitor_from_point	unreviewed			
+446	macos	method	Window::available_monitors	unreviewed			
+453	macos	method	Window::primary_monitor	unreviewed			
+461	macos	method	Window::raw_window_handle_rwh_04	unreviewed			
+470	macos	method	Window::raw_window_handle_rwh_05	unreviewed			
+479	macos	method	Window::raw_display_handle_rwh_05	unreviewed			
+485	macos	method	Window::raw_window_handle_rwh_06	unreviewed			
+495	macos	method	Window::raw_display_handle_rwh_06	unreviewed			
+502	macos	method	Window::theme	unreviewed			
+506	macos	method	Window::set_theme	unreviewed			
+512	macos	method	Window::set_content_protection	unreviewed			
+518	macos	method	Window::set_visible_on_all_workspaces	unreviewed			
+524	macos	method	Window::set_progress_bar	unreviewed			
+530	macos	method	Window::set_badge_label	unreviewed			
+537	macos	impl	<Window as WindowExtMacOS>	unreviewed			
+539	macos	method	<Window as WindowExtMacOS>::ns_window	unreviewed			
+546	macos	method	<Window as WindowExtMacOS>::ns_view	unreviewed			
+553	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	unreviewed			
+560	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	unreviewed			
+567	macos	method	<Window as WindowExtMacOS>::has_shadow	unreviewed			
+572	macos	method	<Window as WindowExtMacOS>::set_has_shadow	unreviewed			
+579	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	unreviewed			
+587	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	unreviewed			
+594	macos	method	<Window as WindowExtMacOS>::is_document_edited	unreviewed			
+601	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	unreviewed			
+608	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	unreviewed			
+615	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	unreviewed			
+622	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	unreviewed			
+629	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	unreviewed			
+636	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	unreviewed			
+642	macos	method	<Window as WindowExtMacOS>::set_badge_label	unreviewed			
+649	macos	impl	<Window as Drop>	unreviewed			
+650	macos	method	<Window as Drop>::drop	unreviewed			

@@ -1,0 +1,111 @@
+line	os	kind	id	status	evidence	go	note
+117	windows	method	WindowData::send_event	unreviewed			
+128	windows	method	ThreadMsgTargetData::send_event	unreviewed			
+152	windows	impl	<PlatformSpecificEventLoopAttributes as Default>	unreviewed			
+153	windows	method	<PlatformSpecificEventLoopAttributes as Default>::default	unreviewed			
+172	windows	method	EventLoop::new	unreviewed			
+217	windows	method	EventLoop::window_target	unreviewed			
+221	windows	method	EventLoop::run	unreviewed			
+229	windows	method	EventLoop::run_return	unreviewed			
+286	windows	method	EventLoop::create_proxy	unreviewed			
+296	windows	method	EventLoopWindowTarget::create_thread_executor	unreviewed			
+304	windows	method	EventLoopWindowTarget::available_monitors	unreviewed			
+308	windows	method	EventLoopWindowTarget::primary_monitor	unreviewed			
+313	windows	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
+318	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
+323	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
+329	windows	method	EventLoopWindowTarget::set_device_event_filter	unreviewed			
+334	windows	method	EventLoopWindowTarget::cursor_position	unreviewed			
+339	windows	method	EventLoopWindowTarget::set_theme	unreviewed			
+347	windows	fn	main_thread_id	unreviewed			
+353	windows	fn	main_thread_id::initer	unreviewed			
+362	windows	fn	get_wait_thread_id	unreviewed			
+380	windows	fn	wait_thread	unreviewed			
+453	windows	fn	dur2timeout	unreviewed			
+482	windows	impl	<EventLoop as Drop>	unreviewed			
+483	windows	method	<EventLoop as Drop>::drop	unreviewed			
+495	windows	impl	<EventLoopThreadExecutor as Send>	unreviewed			
+496	windows	impl	<EventLoopThreadExecutor as Sync>	unreviewed			
+500	windows	method	EventLoopThreadExecutor::in_event_loop_thread	unreviewed			
+518	windows	method	EventLoopThreadExecutor::execute_in_thread	unreviewed			
+557	windows	impl	<EventLoopProxy as Send>	unreviewed			
+558	windows	impl	<EventLoopProxy as Sync>	unreviewed			
+560	windows	impl	<EventLoopProxy as Clone>	unreviewed			
+561	windows	method	<EventLoopProxy as Clone>::clone	unreviewed			
+570	windows	method	EventLoopProxy::send_event	unreviewed			
+628	windows	fn	create_event_target_window	unreviewed			
+691	windows	fn	insert_event_target_window_data	unreviewed			
+710	windows	fn	capture_mouse	unreviewed			
+717	windows	fn	release_mouse	unreviewed			
+726	windows	fn	normalize_pointer_pressure	unreviewed			
+746	windows	fn	flush_paint_messages	unreviewed			
+779	windows	fn	process_control_flow	unreviewed			
+804	windows	fn	update_modifiers	unreviewed			
+825	windows	fn	gain_active_focus	unreviewed			
+835	windows	fn	lose_active_focus	unreviewed			
+857	windows	fn	public_window_callback	unreviewed			
+914	windows	fn	public_window_callback_inner	unreviewed			
+932	windows	branch	public_window_callback_inner::on WM_KEYDOWN	unreviewed			
+932	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN	unreviewed			
+932	windows	branch	public_window_callback_inner::on WM_KEYUP	unreviewed			
+932	windows	branch	public_window_callback_inner::on WM_SYSKEYUP	unreviewed			
+969	windows	branch	public_window_callback_inner::on WM_ENTERSIZEMOVE	unreviewed			
+977	windows	branch	public_window_callback_inner::on WM_EXITSIZEMOVE	unreviewed			
+987	windows	branch	public_window_callback_inner::on WM_NCLBUTTONDOWN	unreviewed			
+999	windows	branch	public_window_callback_inner::on WM_CLOSE	unreviewed			
+1008	windows	branch	public_window_callback_inner::on WM_DESTROY	unreviewed			
+1019	windows	branch	public_window_callback_inner::on WM_NCDESTROY	unreviewed			
+1025	windows	branch	public_window_callback_inner::on WM_PAINT	unreviewed			
+1042	windows	branch	public_window_callback_inner::on WM_ERASEBKGND	unreviewed			
+1061	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGING	unreviewed			
+1149	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGED	unreviewed			
+1165	windows	branch	public_window_callback_inner::on WM_SIZE	unreviewed			
+1194	windows	branch	public_window_callback_inner::on WM_IME_ENDCOMPOSITION	unreviewed			
+1205	windows	branch	public_window_callback_inner::on WM_SYSCOMMAND	unreviewed			
+1227	windows	branch	public_window_callback_inner::on WM_MOUSEMOVE	unreviewed			
+1283	windows	branch	public_window_callback_inner::on WM_MOUSELEAVE	unreviewed			
+1302	windows	branch	public_window_callback_inner::on WM_MOUSEWHEEL	unreviewed			
+1337	windows	branch	public_window_callback_inner::on WM_MOUSEHWHEEL	unreviewed			
+1367	windows	branch	public_window_callback_inner::on WM_KEYDOWN#2	unreviewed			
+1367	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#2	unreviewed			
+1368	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#3	unreviewed			
+1373	windows	branch	public_window_callback_inner::on WM_LBUTTONDOWN	unreviewed			
+1392	windows	branch	public_window_callback_inner::on WM_LBUTTONUP	unreviewed			
+1411	windows	branch	public_window_callback_inner::on WM_RBUTTONDOWN	unreviewed			
+1430	windows	branch	public_window_callback_inner::on WM_RBUTTONUP	unreviewed			
+1449	windows	branch	public_window_callback_inner::on WM_MBUTTONDOWN	unreviewed			
+1468	windows	branch	public_window_callback_inner::on WM_MBUTTONUP	unreviewed			
+1487	windows	branch	public_window_callback_inner::on WM_XBUTTONDOWN	unreviewed			
+1507	windows	branch	public_window_callback_inner::on WM_XBUTTONUP	unreviewed			
+1527	windows	branch	public_window_callback_inner::on WM_CAPTURECHANGED	unreviewed			
+1538	windows	branch	public_window_callback_inner::on WM_TOUCH	unreviewed			
+1591	windows	branch	public_window_callback_inner::on WM_POINTERDOWN	unreviewed			
+1591	windows	branch	public_window_callback_inner::on WM_POINTERUPDATE	unreviewed			
+1591	windows	branch	public_window_callback_inner::on WM_POINTERUP	unreviewed			
+1729	windows	branch	public_window_callback_inner::on WM_NCACTIVATE	unreviewed			
+1742	windows	branch	public_window_callback_inner::on WM_SETFOCUS	unreviewed			
+1750	windows	branch	public_window_callback_inner::on WM_KILLFOCUS	unreviewed			
+1758	windows	branch	public_window_callback_inner::on WM_SETCURSOR	unreviewed			
+1783	windows	branch	public_window_callback_inner::on WM_GETMINMAXINFO	unreviewed			
+1843	windows	branch	public_window_callback_inner::on WM_DPICHANGED	unreviewed			
+2076	windows	branch	public_window_callback_inner::on WM_SETTINGCHANGE	unreviewed			
+2080	windows	branch	public_window_callback_inner::on WM_NCCALCSIZE	unreviewed			
+2105	windows	fn	public_window_callback_inner::has_edge	unreviewed			
+2142	windows	branch	public_window_callback_inner::on WM_NCHITTEST	unreviewed			
+2196	windows	branch	public_window_callback_inner::on WM_SYSCHAR	unreviewed			
+2202	windows	branch	public_window_callback_inner::on DESTROY_MSG_ID	unreviewed			
+2205	windows	branch	public_window_callback_inner::on SET_RETAIN_STATE_ON_SIZE_MSG_ID	unreviewed			
+2211	windows	branch	public_window_callback_inner::on CHANGE_THEME_MSG_ID	unreviewed			
+2214	windows	branch	public_window_callback_inner::on S_U_TASKBAR_RESTART	unreviewed			
+2234	windows	fn	update_theme	unreviewed			
+2255	windows	fn	is_show_window_contents_while_dragging_enabled	unreviewed			
+2268	windows	fn	thread_event_target_callback	unreviewed			
+2288	windows	branch	thread_event_target_callback::on WM_NCDESTROY	unreviewed			
+2296	windows	branch	thread_event_target_callback::on WM_PAINT	unreviewed			
+2319	windows	branch	thread_event_target_callback::on WM_INPUT_DEVICE_CHANGE	unreviewed			
+2335	windows	branch	thread_event_target_callback::on WM_INPUT	unreviewed			
+2346	windows	branch	thread_event_target_callback::on WM_ENDSESSION	unreviewed			
+2362	windows	branch	thread_event_target_callback::on USER_EVENT_MSG_ID	unreviewed			
+2369	windows	branch	thread_event_target_callback::on EXEC_MSG_ID	unreviewed			
+2375	windows	branch	thread_event_target_callback::on PROCESS_NEW_EVENTS_MSG_ID	unreviewed			
+2425	windows	fn	handle_raw_input	unreviewed			

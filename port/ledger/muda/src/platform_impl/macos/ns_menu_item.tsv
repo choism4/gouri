@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+31	macos	selector	NsMenuItem::[customAction:]	unreviewed			
+36	macos	selector	NsMenuItem::[customShowAboutPanel:]	unreviewed			
+43	macos	method	NsMenuItem::new	unreviewed			
+55	macos	method	NsMenuItem::create	unreviewed			

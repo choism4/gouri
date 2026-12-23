@@ -1,0 +1,91 @@
+line	os	kind	id	status	evidence	go	note
+70	ios	macro	ios_plugin_binding!	unreviewed			
+141	android	macro	android_binding!	unreviewed			
+170	android	fn	android_binding!::handlePluginResponse	unreviewed			
+182	android	fn	android_binding!::sendChannelData	unreviewed			
+253	ios	fn	log_stdout	unreviewed			
+277	macos,windows,linux,ios,android	impl	<W as Runtime>	unreviewed			
+278	macos,windows,linux,ios,android	impl	<R as RuntimeHandle>	unreviewed			
+308	macos,windows,linux,ios,android	macro	tauri_build_context!	unreviewed			
+317	macos,windows,linux,ios,android	fn	is_dev	unreviewed			
+324	macos,windows,linux,ios,android	trait-fn	trait Assets::setup	unreviewed			
+329	macos,windows,linux,ios,android	trait-fn	trait Assets::get	unreviewed			
+332	macos,windows,linux,ios,android	trait-fn	trait Assets::iter	unreviewed			
+335	macos,windows,linux,ios,android	trait-fn	trait Assets::csp_hashes	unreviewed			
+338	macos,windows,linux,ios,android	impl	<EmbeddedAssets as Assets<R>>	unreviewed			
+339	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::get	unreviewed			
+343	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::iter	unreviewed			
+347	macos,windows,linux,ios,android	method	<EmbeddedAssets as Assets<R>>::csp_hashes	unreviewed			
+382	macos,windows,linux,ios,android	impl	<DebugAppIcon as std::fmt::Debug>	unreviewed			
+383	macos,windows,linux,ios,android	method	<DebugAppIcon as std::fmt::Debug>::fmt	unreviewed			
+394	macos,windows,linux,ios,android	impl	<Context as fmt::Debug>	unreviewed			
+395	macos,windows,linux,ios,android	method	<Context as fmt::Debug>::fmt	unreviewed			
+414	macos,windows,linux,ios,android	method	Context::config	unreviewed			
+438	macos,windows,linux,ios,android	method	Context::config_mut	unreviewed			
+444	macos,windows,linux,ios,android	method	Context::assets	unreviewed			
+450	macos,windows,linux,ios,android	method	Context::set_assets	unreviewed			
+456	macos,windows,linux,ios,android	method	Context::default_window_icon	unreviewed			
+462	macos,windows,linux,ios,android	method	Context::set_default_window_icon	unreviewed			
+470	macos,windows,linux	method	Context::tray_icon	unreviewed			
+478	macos,windows,linux	method	Context::set_tray_icon	unreviewed			
+484	macos,windows,linux,ios,android	method	Context::package_info	unreviewed			
+490	macos,windows,linux,ios,android	method	Context::package_info_mut	unreviewed			
+496	macos,windows,linux,ios,android	method	Context::pattern	unreviewed			
+507	macos,windows,linux,ios,android	method	Context::runtime_authority_mut	unreviewed			
+514	macos,windows,linux,ios,android	method	Context::new	unreviewed			
+542	macos,windows,linux,ios,android	method	Context::with_config_parent	unreviewed			
+553	macos,windows,linux,ios,android	trait-fn	trait Manager::app_handle	unreviewed			
+558	macos,windows,linux,ios,android	trait-fn	trait Manager::config	unreviewed			
+563	macos,windows,linux,ios,android	trait-fn	trait Manager::package_info	unreviewed			
+570	macos,windows,linux,ios,android	trait-fn	trait Manager::get_window	unreviewed			
+577	macos,windows,linux,ios,android	trait-fn	trait Manager::get_focused_window	unreviewed			
+584	macos,windows,linux,ios,android	trait-fn	trait Manager::windows	unreviewed			
+591	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview	unreviewed			
+598	macos,windows,linux,ios,android	trait-fn	trait Manager::webviews	unreviewed			
+603	macos,windows,linux,ios,android	trait-fn	trait Manager::get_webview_window	unreviewed			
+615	macos,windows,linux,ios,android	trait-fn	trait Manager::webview_windows	unreviewed			
+715	macos,windows,linux,ios,android	trait-fn	trait Manager::manage	unreviewed			
+742	macos,windows,linux,ios,android	trait-fn	trait Manager::unmanage	unreviewed			
+756	macos,windows,linux,ios,android	trait-fn	trait Manager::state	unreviewed			
+771	macos,windows,linux,ios,android	trait-fn	trait Manager::try_state	unreviewed			
+779	macos,windows,linux,ios,android	trait-fn	trait Manager::resources_table	unreviewed			
+782	macos,windows,linux,ios,android	trait-fn	trait Manager::env	unreviewed			
+789	macos,windows,linux,ios,android	trait-fn	trait Manager::asset_protocol_scope	unreviewed			
+794	macos,windows,linux,ios,android	trait-fn	trait Manager::path	unreviewed			
+841	macos,windows,linux,ios,android	trait-fn	trait Manager::add_capability	unreviewed			
+876	macos,windows,linux,ios,android	trait-fn	trait Listener::listen	unreviewed			
+885	macos,windows,linux,ios,android	trait-fn	trait Listener::once	unreviewed			
+913	macos,windows,linux,ios,android	trait-fn	trait Listener::unlisten	unreviewed			
+938	macos,windows,linux,ios,android	trait-fn	trait Listener::listen_any	unreviewed			
+951	macos,windows,linux,ios,android	trait-fn	trait Listener::once_any	unreviewed			
+974	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit	unreviewed			
+981	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str	unreviewed			
+1009	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_to	unreviewed			
+1020	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_to	unreviewed			
+1047	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_filter	unreviewed			
+1058	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_filter	unreviewed			
+1088	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager	unreviewed			
+1089	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager_owned	unreviewed			
+1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	unreviewed			
+1091	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::managed_app_handle	unreviewed			
+1093	android	trait-fn	sealed::trait ManagerBase::activity_name	unreviewed			
+1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	unreviewed			
+1102	macos,windows,linux	impl	<UnsafeSend as Send>	unreviewed			
+1106	macos,windows,linux	method	UnsafeSend::take	unreviewed			
+1112	macos,windows,linux	macro	run_main_thread!	unreviewed			
+1137	macos,windows,linux,ios,android	impl	<crate::State as FunctionArg>	unreviewed			
+1138	macos,windows,linux,ios,android	method	<crate::State as FunctionArg>::to_datatype	unreviewed			
+1143	macos,windows,linux,ios,android	impl	<crate::AppHandle as FunctionArg>	unreviewed			
+1144	macos,windows,linux,ios,android	method	<crate::AppHandle as FunctionArg>::to_datatype	unreviewed			
+1149	macos,windows,linux,ios,android	impl	<crate::Window as FunctionArg>	unreviewed			
+1150	macos,windows,linux,ios,android	method	<crate::Window as FunctionArg>::to_datatype	unreviewed			
+1155	macos,windows,linux,ios,android	impl	<crate::Webview as FunctionArg>	unreviewed			
+1156	macos,windows,linux,ios,android	method	<crate::Webview as FunctionArg>::to_datatype	unreviewed			
+1161	macos,windows,linux,ios,android	impl	<crate::WebviewWindow as FunctionArg>	unreviewed			
+1162	macos,windows,linux,ios,android	method	<crate::WebviewWindow as FunctionArg>::to_datatype	unreviewed			
+1184	macos,windows,linux,ios,android	test	tests::features_are_documented	unreviewed			
+1196	macos,windows,linux,ios,android	test	tests::aliased_features_exist	unreviewed			
+1227	macos,windows,linux,ios,android	test	test_utils::check_spawn_task	unreviewed			
+1248	macos,windows,linux,ios,android	fn	z85::encode	unreviewed			
+1269	macos,windows,linux,ios,android	test	z85::tests::encode	unreviewed			
+1281	macos,windows,linux,ios,android	fn	generate_invoke_key	unreviewed			

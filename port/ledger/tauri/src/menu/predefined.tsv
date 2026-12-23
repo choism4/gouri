@@ -1,0 +1,23 @@
+line	os	kind	id	status	evidence	go	note
+15	macos,windows,linux	method	PredefinedMenuItem::separator	unreviewed			
+28	macos,windows,linux	method	PredefinedMenuItem::copy	unreviewed			
+43	macos,windows,linux	method	PredefinedMenuItem::cut	unreviewed			
+58	macos,windows,linux	method	PredefinedMenuItem::paste	unreviewed			
+73	macos,windows,linux	method	PredefinedMenuItem::select_all	unreviewed			
+92	macos,windows,linux	method	PredefinedMenuItem::undo	unreviewed			
+110	macos,windows,linux	method	PredefinedMenuItem::redo	unreviewed			
+129	macos,windows,linux	method	PredefinedMenuItem::minimize	unreviewed			
+148	macos,windows,linux	method	PredefinedMenuItem::maximize	unreviewed			
+167	macos,windows,linux	method	PredefinedMenuItem::fullscreen	unreviewed			
+186	macos,windows,linux	method	PredefinedMenuItem::hide	unreviewed			
+205	macos,windows,linux	method	PredefinedMenuItem::hide_others	unreviewed			
+224	macos,windows,linux	method	PredefinedMenuItem::show_all	unreviewed			
+243	macos,windows,linux	method	PredefinedMenuItem::close_window	unreviewed			
+262	macos,windows,linux	method	PredefinedMenuItem::quit	unreviewed			
+277	macos,windows,linux	method	PredefinedMenuItem::about	unreviewed			
+305	macos,windows,linux	method	PredefinedMenuItem::services	unreviewed			
+324	macos,windows,linux	method	PredefinedMenuItem::bring_all_to_front	unreviewed			
+339	macos,windows,linux	method	PredefinedMenuItem::id	unreviewed			
+344	macos,windows,linux	method	PredefinedMenuItem::text	unreviewed			
+351	macos,windows,linux	method	PredefinedMenuItem::set_text	unreviewed			
+357	macos,windows,linux	method	PredefinedMenuItem::app_handle	unreviewed			

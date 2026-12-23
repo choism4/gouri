@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+20	windows	fn	become_dpi_aware	unreviewed			
+42	windows	fn	enable_non_client_dpi_scaling	unreviewed			
+50	windows	fn	get_monitor_dpi	unreviewed			
+67	windows	fn	dpi_to_scale_factor	unreviewed			
+71	windows	fn	hwnd_dpi	unreviewed			

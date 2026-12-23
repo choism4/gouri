@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+45	macos,ios	selector	WryWebView::[performKeyEquivalent:]	unreviewed			
+60	macos	selector	WryWebView::[acceptsFirstMouse:]	unreviewed			
+66	ios	selector	WryWebView::[inputAccessoryView]	unreviewed			
+74	macos,ios	impl	<WryWebView as NSObjectProtocol>	unreviewed			
+78	macos	impl	<WryWebView as NSDraggingDestination>	unreviewed			
+80	macos	selector	<WryWebView as NSDraggingDestination>::[draggingEntered:]	unreviewed			
+88	macos	selector	<WryWebView as NSDraggingDestination>::[draggingUpdated:]	unreviewed			
+96	macos	selector	<WryWebView as NSDraggingDestination>::[performDragOperation:]	unreviewed			
+104	macos	selector	<WryWebView as NSDraggingDestination>::[draggingExited:]	unreviewed			
+113	macos	selector	WryWebView::[otherMouseDown:]	unreviewed			
+118	macos	selector	WryWebView::[otherMouseUp:]	unreviewed			
+126	macos,ios	method	WryWebView::add_custom_task_key	unreviewed			
+136	macos,ios	method	WryWebView::remove_custom_task_key	unreviewed			
+144	macos,ios	method	WryWebView::get_custom_task_uuid	unreviewed			

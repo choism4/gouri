@@ -1,0 +1,21 @@
+line	os	kind	id	status	evidence	go	note
+46	macos,windows,linux,ios,android	impl	<StateCell as Clone>	unreviewed			
+47	macos,windows,linux,ios,android	method	<StateCell as Clone>::clone	unreviewed			
+54	macos,windows,linux,ios,android	impl	<WeakStateCell as Clone>	unreviewed			
+55	macos,windows,linux,ios,android	method	<WeakStateCell as Clone>::clone	unreviewed			
+63	macos,windows,linux,ios,android	method	StateCell::new	unreviewed			
+72	macos,windows,linux,ios,android	method	StateCell::borrow	unreviewed			
+81	macos,windows,linux,ios,android	method	StateCell::borrow_mut	unreviewed			
+90	macos,windows,linux,ios,android	method	StateCell::downgrade	unreviewed			
+99	macos,windows,linux,ios,android	method	StateCell::ptr_eq	unreviewed			
+112	macos,windows,linux,ios,android	method	WeakStateCell::upgrade	unreviewed			
+117	macos,windows,linux,ios,android	impl	<StateRef as Deref>	unreviewed			
+120	macos,windows,linux,ios,android	method	<StateRef as Deref>::deref	unreviewed			
+125	macos,windows,linux,ios,android	impl	<StateRefMut as Deref>	unreviewed			
+128	macos,windows,linux,ios,android	method	<StateRefMut as Deref>::deref	unreviewed			
+133	macos,windows,linux,ios,android	impl	<StateRefMut as DerefMut>	unreviewed			
+134	macos,windows,linux,ios,android	method	<StateRefMut as DerefMut>::deref_mut	unreviewed			
+140	macos,windows,linux,ios,android	impl	<StateRefMut as Drop>	unreviewed			
+141	macos,windows,linux,ios,android	method	<StateRefMut as Drop>::drop	unreviewed			
+151	macos,windows,linux,ios,android	test	tests::clones_and_weak_handles_share_state	unreviewed			
+163	macos,windows,linux,ios,android	test	tests::snapshot_state_is_send_and_sync	unreviewed			

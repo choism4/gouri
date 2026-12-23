@@ -1,0 +1,18 @@
+line	os	kind	id	status	evidence	go	note
+88	macos,windows,linux,ios,android	method	ModifiersState::shift_key	unreviewed			
+92	macos,windows,linux,ios,android	method	ModifiersState::control_key	unreviewed			
+96	macos,windows,linux,ios,android	method	ModifiersState::alt_key	unreviewed			
+100	macos,windows,linux,ios,android	method	ModifiersState::super_key	unreviewed			
+147	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Serialize>	unreviewed			
+148	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Serialize>::serialize	unreviewed			
+162	macos,windows,linux,ios,android	impl	modifiers_serde::<ModifiersState as Deserialize>	unreviewed			
+163	macos,windows,linux,ios,android	method	modifiers_serde::<ModifiersState as Deserialize>::deserialize	unreviewed			
+663	macos,windows,linux,ios,android	method	KeyCode::to_scancode	unreviewed			
+667	macos,windows,linux,ios,android	method	KeyCode::from_scancode	unreviewed			
+672	macos,windows,linux,ios,android	impl	<KeyCode as FromStr>	unreviewed			
+674	macos,windows,linux,ios,android	method	<KeyCode as FromStr>::from_str	unreviewed			
+824	macos,windows,linux,ios,android	impl	<KeyCode as fmt::Display>	unreviewed			
+825	macos,windows,linux,ios,android	method	<KeyCode as fmt::Display>::fmt	unreviewed			
+1568	macos,windows,linux,ios,android	method	Key::to_text	unreviewed			
+1581	macos,windows,linux,ios,android	impl	<Key as From<&str>>	unreviewed			
+1582	macos,windows,linux,ios,android	method	<Key as From<&str>>::from	unreviewed			

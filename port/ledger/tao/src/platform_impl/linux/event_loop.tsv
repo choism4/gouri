@@ -1,0 +1,79 @@
+line	os	kind	id	status	evidence	go	note
+70	linux	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
+74	linux	method	EventLoopWindowTarget::available_monitors	unreviewed			
+88	linux	method	EventLoopWindowTarget::primary_monitor	unreviewed			
+96	linux	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
+120	linux	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
+146	linux	method	EventLoopWindowTarget::is_wayland	unreviewed			
+151	linux	method	EventLoopWindowTarget::is_x11	unreviewed			
+156	linux	method	EventLoopWindowTarget::cursor_position	unreviewed			
+161	linux	method	EventLoopWindowTarget::set_progress_bar	unreviewed			
+171	linux	method	EventLoopWindowTarget::set_badge_count	unreviewed			
+181	linux	method	EventLoopWindowTarget::set_theme	unreviewed			
+211	linux	method	EventLoop::new	unreviewed			
+224	linux	method	EventLoop::new_gtk	unreviewed			
+237	linux	signal	EventLoop::new_gtk::connect_activate	unreviewed			
+302	linux	branch	EventLoop::new_gtk::on WindowRequest::Title	unreviewed			
+303	linux	branch	EventLoop::new_gtk::on WindowRequest::Position	unreviewed			
+304	linux	branch	EventLoop::new_gtk::on WindowRequest::Size	unreviewed			
+305	linux	branch	EventLoop::new_gtk::on WindowRequest::SizeConstraints	unreviewed			
+308	linux	branch	EventLoop::new_gtk::on WindowRequest::Visible	unreviewed			
+315	linux	branch	EventLoop::new_gtk::on WindowRequest::Focus	unreviewed			
+318	linux	branch	EventLoop::new_gtk::on WindowRequest::Resizable	unreviewed			
+319	linux	branch	EventLoop::new_gtk::on WindowRequest::Closable	unreviewed			
+320	linux	branch	EventLoop::new_gtk::on WindowRequest::Minimized	unreviewed			
+327	linux	branch	EventLoop::new_gtk::on WindowRequest::Maximized	unreviewed			
+338	linux	branch	EventLoop::new_gtk::on WindowRequest::DragWindow	unreviewed			
+348	linux	branch	EventLoop::new_gtk::on WindowRequest::DragResizeWindow	unreviewed			
+364	linux	branch	EventLoop::new_gtk::on WindowRequest::Fullscreen	unreviewed			
+385	linux	branch	EventLoop::new_gtk::on WindowRequest::Decorations	unreviewed			
+386	linux	branch	EventLoop::new_gtk::on WindowRequest::AlwaysOnBottom	unreviewed			
+389	linux	branch	EventLoop::new_gtk::on WindowRequest::AlwaysOnTop	unreviewed			
+390	linux	branch	EventLoop::new_gtk::on WindowRequest::WindowIcon	unreviewed			
+395	linux	branch	EventLoop::new_gtk::on WindowRequest::UserAttention	unreviewed			
+398	linux	branch	EventLoop::new_gtk::on WindowRequest::SetSkipTaskbar	unreviewed			
+402	linux	branch	EventLoop::new_gtk::on WindowRequest::BackgroundColor	unreviewed			
+424	linux	branch	EventLoop::new_gtk::on WindowRequest::SetVisibleOnAllWorkspaces	unreviewed			
+431	linux	branch	EventLoop::new_gtk::on WindowRequest::CursorIcon	unreviewed			
+443	linux	branch	EventLoop::new_gtk::on WindowRequest::CursorPosition	unreviewed			
+454	linux	branch	EventLoop::new_gtk::on WindowRequest::CursorIgnoreEvents	unreviewed			
+465	linux	branch	EventLoop::new_gtk::on WindowRequest::ProgressBarState	unreviewed			
+466	linux	branch	EventLoop::new_gtk::on WindowRequest::BadgeCount	unreviewed			
+467	linux	branch	EventLoop::new_gtk::on WindowRequest::SetTheme	unreviewed			
+468	linux	branch	EventLoop::new_gtk::on WindowRequest::WireUpEvents	unreviewed			
+485	linux	signal	EventLoop::new_gtk::connect_window_state_event	unreviewed			
+498	linux	signal	EventLoop::new_gtk::connect_motion_notify_event	unreviewed			
+523	linux	signal	EventLoop::new_gtk::connect_button_press_event	unreviewed			
+558	linux	signal	EventLoop::new_gtk::connect_touch_event	unreviewed			
+607	linux	signal	EventLoop::new_gtk::connect_delete_event	unreviewed			
+618	linux	signal	EventLoop::new_gtk::connect_configure_event	unreviewed			
+650	linux	signal	EventLoop::new_gtk::connect_focus_in_event	unreviewed			
+664	linux	signal	EventLoop::new_gtk::connect_focus_out_event	unreviewed			
+678	linux	signal	EventLoop::new_gtk::connect_destroy	unreviewed			
+691	linux	signal	EventLoop::new_gtk::connect_enter_notify_event	unreviewed			
+708	linux	signal	EventLoop::new_gtk::connect_motion_notify_event#2	unreviewed			
+731	linux	signal	EventLoop::new_gtk::connect_leave_notify_event	unreviewed			
+745	linux	signal	EventLoop::new_gtk::connect_button_press_event#2	unreviewed			
+775	linux	signal	EventLoop::new_gtk::connect_button_release_event	unreviewed			
+804	linux	signal	EventLoop::new_gtk::connect_scroll_event	unreviewed			
+871	linux	signal	EventLoop::new_gtk::connect_commit	unreviewed			
+884	linux	signal	EventLoop::new_gtk::connect_key_press_event	unreviewed			
+892	linux	signal	EventLoop::new_gtk::connect_key_release_event	unreviewed			
+898	linux	signal	EventLoop::new_gtk::connect_window_state_event#2	unreviewed			
+931	linux	signal	EventLoop::new_gtk::connect_draw	unreviewed			
+970	linux	branch	EventLoop::new_gtk::on WindowRequest::ProgressBarState#2	unreviewed			
+973	linux	branch	EventLoop::new_gtk::on WindowRequest::BadgeCount#2	unreviewed			
+976	linux	branch	EventLoop::new_gtk::on WindowRequest::SetTheme#2	unreviewed			
+1023	linux	method	EventLoop::run	unreviewed			
+1060	linux	method	EventLoop::run_return	unreviewed			
+1157	linux	branch	EventLoop::run_return::on Event::LoopDestroyed	unreviewed			
+1195	linux	method	EventLoop::window_target	unreviewed			
+1200	linux	method	EventLoop::create_proxy	unreviewed			
+1213	linux	impl	<EventLoopProxy as Clone>	unreviewed			
+1214	linux	method	<EventLoopProxy as Clone>::clone	unreviewed			
+1227	linux	method	EventLoopProxy::send_event	unreviewed			
+1246	linux	fn	assert_is_main_thread	unreviewed			
+1256	linux	fn	is_main_thread	unreviewed			
+1275	linux	method	CursorIcon::to_str	unreviewed			
+1317	linux	method	ResizeDirection::to_cursor_str	unreviewed			
+1330	linux	method	ResizeDirection::to_gtk_edge	unreviewed			

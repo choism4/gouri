@@ -1,0 +1,11 @@
+line	os	kind	id	status	evidence	go	note
+19	windows	fn	get_raw_input_device_list	unreviewed			
+53	windows	impl	<RawDeviceInfo as From<RID_DEVICE_INFO>>	unreviewed			
+54	windows	method	<RawDeviceInfo as From<RID_DEVICE_INFO>>::from	unreviewed			
+67	windows	fn	get_raw_input_device_info	unreviewed			
+92	windows	fn	get_raw_input_device_name	unreviewed			
+123	windows	fn	register_raw_input_devices	unreviewed			
+128	windows	fn	register_all_mice_and_keyboards_for_raw_input	unreviewed			
+162	windows	fn	get_raw_input_data	unreviewed			
+184	windows	fn	button_flags_to_element_state	unreviewed			
+199	windows	fn	get_raw_mouse_button_state	unreviewed			

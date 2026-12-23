@@ -1,0 +1,3 @@
+line	os	kind	id	status	evidence	go	note
+7	linux	fn	keycode_to_scancode	unreviewed			
+160	linux	fn	keycode_from_scancode	unreviewed			

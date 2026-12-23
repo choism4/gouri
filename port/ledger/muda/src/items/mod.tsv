@@ -1,0 +1,25 @@
+line	os	kind	id	status	evidence	go	note
+28	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::kind	unreviewed			
+30	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::id	unreviewed			
+32	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::into_id	unreviewed			
+89	macos,windows,linux,ios,android	impl	<UnsafeMenuItemKind as Send>	unreviewed			
+92	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::new	unreviewed			
+102	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::borrow	unreviewed			
+113	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::clone	unreviewed			
+124	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::unwrap	unreviewed			
+130	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::snapshot	unreviewed			
+141	macos,windows,linux,ios,android	method	MenuItemKind::snapshot	unreviewed			
+146	macos,windows,linux,ios,android	method	MenuItemKind::id	unreviewed			
+157	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem	unreviewed			
+165	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem_unchecked	unreviewed			
+173	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu	unreviewed			
+181	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu_unchecked	unreviewed			
+189	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem	unreviewed			
+197	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem_unchecked	unreviewed			
+205	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem	unreviewed			
+213	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem_unchecked	unreviewed			
+221	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem	unreviewed			
+229	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem_unchecked	unreviewed			
+237	macos,windows,linux,ios,android	method	MenuItemKind::into_id	unreviewed			
+279	macos,windows,linux,ios,android	test	tests::it_returns_same_id	unreviewed			
+307	macos,windows,linux,ios,android	test	tests::test_convert_from_id_and_into_id	unreviewed			

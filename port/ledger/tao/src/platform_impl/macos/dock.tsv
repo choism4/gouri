@@ -1,0 +1,4 @@
+line	os	kind	id	status	evidence	go	note
+35	macos	fn	set_dock_visibility	unreviewed			
+44	macos	fn	set_dock_hide	unreviewed			
+80	macos	fn	set_dock_show	unreviewed			

@@ -1,0 +1,31 @@
+line	os	kind	id	status	evidence	go	note
+49	windows,linux	fn	hit_test	unreviewed			
+92	windows	method	windows::HitTestResult::to_win32	unreviewed			
+117	windows	fn	windows::attach_resize_handler	unreviewed			
+198	windows	fn	windows::subclass_parent	unreviewed			
+208	windows	branch	windows::subclass_parent::on WM_SIZE	unreviewed			
+247	windows	branch	windows::subclass_parent::on WM_UPDATE_UNDECORATED_SHADOWS	unreviewed			
+253	windows	branch	windows::subclass_parent::on WM_NCDESTROY	unreviewed			
+265	windows	fn	windows::drag_resize_window_proc	unreviewed			
+273	windows	branch	windows::drag_resize_window_proc::on WM_CREATE	unreviewed			
+280	windows	branch	windows::drag_resize_window_proc::on WM_NCHITTEST	unreviewed			
+333	windows	branch	windows::drag_resize_window_proc::on WM_NCLBUTTONDOWN	unreviewed			
+394	windows	branch	windows::drag_resize_window_proc::on WM_UPDATE_UNDECORATED_SHADOWS	unreviewed			
+400	windows	branch	windows::drag_resize_window_proc::on WM_NCDESTROY	unreviewed			
+413	windows	fn	windows::detach_resize_handler	unreviewed			
+423	windows	fn	windows::set_drag_hwnd_rgn	unreviewed			
+455	windows	fn	windows::update_drag_hwnd_rgn_for_undecorated	unreviewed			
+490	windows	fn	windows::is_maximized	unreviewed			
+502	windows	fn	windows::GET_X_LPARAM	unreviewed			
+509	windows	fn	windows::GET_Y_LPARAM	unreviewed			
+557	windows	test	windows::tests::shadow_resize_hit_test_respects_the_window_region	unreviewed			
+595	windows	test	windows::tests::shadowless_resize_hit_test_keeps_edges_and_client_area	unreviewed			
+632	linux	method	gtk::HitTestResult::to_gtk_edge	unreviewed			
+646	linux	method	gtk::HitTestResult::to_cursor	unreviewed			
+665	linux	fn	gtk::resizable_window	unreviewed			
+671	linux	fn	gtk::hit_test_window	unreviewed			
+685	linux	fn	gtk::hit_test_window_root	unreviewed			
+690	linux	fn	gtk::attach_resize_handler	unreviewed			
+703	linux	signal	gtk::attach_resize_handler::connect_motion_notify_event	unreviewed			
+725	linux	signal	gtk::attach_resize_handler::connect_button_press_event	unreviewed			
+746	linux	signal	gtk::attach_resize_handler::connect_touch_event	unreviewed			

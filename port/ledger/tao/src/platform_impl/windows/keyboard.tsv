@@ -1,0 +1,36 @@
+line	os	kind	id	status	evidence	go	note
+75	windows	impl	<KeyEventBuilder as Default>	unreviewed			
+76	windows	method	<KeyEventBuilder as Default>::default	unreviewed			
+87	windows	method	KeyEventBuilder::process_message	unreviewed			
+103	windows	branch	KeyEventBuilder::process_message::on WM_SETFOCUS	unreviewed			
+109	windows	branch	KeyEventBuilder::process_message::on WM_KILLFOCUS	unreviewed			
+115	windows	branch	KeyEventBuilder::process_message::on WM_KEYDOWN	unreviewed			
+115	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYDOWN	unreviewed			
+172	windows	branch	KeyEventBuilder::process_message::on WM_DEADCHAR	unreviewed			
+172	windows	branch	KeyEventBuilder::process_message::on WM_SYSDEADCHAR	unreviewed			
+188	windows	branch	KeyEventBuilder::process_message::on WM_CHAR	unreviewed			
+188	windows	branch	KeyEventBuilder::process_message::on WM_SYSCHAR	unreviewed			
+285	windows	branch	KeyEventBuilder::process_message::on WM_KEYUP	unreviewed			
+285	windows	branch	KeyEventBuilder::process_message::on WM_SYSKEYUP	unreviewed			
+334	windows	method	KeyEventBuilder::synthesize_kbd_state	unreviewed			
+434	windows	method	KeyEventBuilder::create_synthetic	unreviewed			
+522	windows	method	PartialKeyEventInfo::from_message	unreviewed			
+622	windows	method	PartialKeyEventInfo::finalize	unreviewed			
+687	windows	fn	destructure_key_lparam	unreviewed			
+698	windows	fn	new_ex_scancode	unreviewed			
+703	windows	fn	ex_scancode_from_lparam	unreviewed			
+710	windows	fn	get_kbd_state	unreviewed			
+720	windows	fn	get_async_kbd_state	unreviewed			
+746	windows	fn	is_current_fake	unreviewed			
+791	windows	method	PendingEventQueue::add_pending	unreviewed			
+806	windows	method	PendingEventQueue::complete_pending	unreviewed			
+827	windows	method	PendingEventQueue::complete_multi	unreviewed			
+847	windows	method	PendingEventQueue::remove_pending	unreviewed			
+863	windows	method	PendingEventQueue::drain_pending	unreviewed			
+867	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Complete	unreviewed			
+868	windows	branch	PendingEventQueue::drain_pending::on PendingMessage::Incomplete	unreviewed			
+878	windows	method	PendingEventQueue::next_token	unreviewed			
+889	windows	impl	<PendingEventQueue as Default>	unreviewed			
+890	windows	method	<PendingEventQueue as Default>::default	unreviewed			
+906	windows	fn	next_kbd_msg	unreviewed			
+925	windows	fn	get_location	unreviewed			

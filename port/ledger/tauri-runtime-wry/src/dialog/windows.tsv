@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+15	windows	fn	error	unreviewed			
+19	windows	fn	dialog_inner	unreviewed			
+55	windows	fn	dialog_inner::task_dialog_callback	unreviewed			
+62	windows	branch	dialog_inner::task_dialog_callback::on TDN_HYPERLINK_CLICKED	unreviewed			
+95	windows	fn	remove_hyperlink	unreviewed			
+118	windows	test	tests::test_remove_hyperlink	unreviewed			

@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+31	macos,ios	selector	DocumentTitleChangedObserver::[observeValueForKeyPath:ofObject:change:context:]	unreviewed			
+52	macos,ios	impl	<DocumentTitleChangedObserver as NSObjectProtocol>	unreviewed			
+56	macos,ios	method	DocumentTitleChangedObserver::new	unreviewed			
+68	macos,ios	block	DocumentTitleChangedObserver::new::addObserver_forKeyPath_options_context	unreviewed			
+80	macos,ios	impl	<DocumentTitleChangedObserver as Drop>	unreviewed			
+81	macos,ios	method	<DocumentTitleChangedObserver as Drop>::drop	unreviewed			

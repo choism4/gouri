@@ -1,0 +1,11 @@
+line	os	kind	id	status	evidence	go	note
+32	macos,windows,linux,ios,android	fn	message_handler	unreviewed			
+38	macos,windows,linux,ios,android	fn	get	unreviewed			
+185	macos,windows,linux,ios,android	fn	handle_ipc_message	unreviewed			
+204	macos,windows,linux,ios,android	impl	handle_ipc_message::<HeaderMap as Deserialize>	unreviewed			
+205	macos,windows,linux,ios,android	fn	handle_ipc_message::<HeaderMap as Deserialize>::deserialize	unreviewed			
+326	macos,windows,linux,ios,android	fn	handle_ipc_message::responder_eval	unreviewed			
+434	macos,windows,linux,ios,android	fn	parse_invoke_request	unreviewed			
+563	macos,windows,linux,ios,android	test	tests::parse_invoke_request	unreviewed			
+647	macos,windows,linux,ios,android	test	tests::parse_invoke_request_empty_path	unreviewed			
+682	macos,windows,linux,ios,android	test	tests::parse_invoke_request_isolation	unreviewed			

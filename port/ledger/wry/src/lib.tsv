@@ -1,0 +1,182 @@
+line	os	kind	id	status	evidence	go	note
+427	macos,windows,linux,ios,android	impl	<Rect as Default>	unreviewed			
+428	macos,windows,linux,ios,android	method	<Rect as Default>::default	unreviewed			
+446	macos,windows,linux,ios,android	impl	<RequestAsyncResponder as Send>	unreviewed			
+450	macos,windows,linux,ios,android	method	RequestAsyncResponder::respond	unreviewed			
+851	macos,windows,linux,ios,android	impl	<WebViewAttributes as Default>	unreviewed			
+852	macos,windows,linux,ios,android	method	<WebViewAttributes as Default>::default	unreviewed			
+911	macos,windows,linux,ios,android	method	WebViewBuilder::new	unreviewed			
+921	macos,windows,linux,ios,android	method	WebViewBuilder::new_with_web_context	unreviewed			
+936	macos,windows,linux,ios,android	method	WebViewBuilder::with_id	unreviewed			
+946	macos,windows,linux,ios,android	method	WebViewBuilder::with_back_forward_navigation_gestures	unreviewed			
+956	macos,windows,linux,ios,android	method	WebViewBuilder::with_transparent	unreviewed			
+972	macos,windows,linux,ios,android	method	WebViewBuilder::with_background_color	unreviewed			
+978	macos,windows,linux,ios,android	method	WebViewBuilder::with_visible	unreviewed			
+984	macos,windows,linux,ios,android	method	WebViewBuilder::with_autoplay	unreviewed			
+1011	macos,windows,linux,ios,android	method	WebViewBuilder::with_initialization_script	unreviewed			
+1033	macos,windows,linux,ios,android	method	WebViewBuilder::with_initialization_script_for_main_only	unreviewed			
+1076	macos,windows,linux,ios,android	method	WebViewBuilder::with_custom_protocol	unreviewed			
+1140	macos,windows,linux,ios,android	method	WebViewBuilder::with_asynchronous_custom_protocol	unreviewed			
+1177	macos,windows,linux,ios,android	method	WebViewBuilder::with_ipc_handler	unreviewed			
+1200	macos,windows,linux,ios,android	method	WebViewBuilder::with_drag_drop_handler	unreviewed			
+1220	macos,windows,linux,ios,android	method	WebViewBuilder::with_url_and_headers	unreviewed			
+1238	macos,windows,linux,ios,android	method	WebViewBuilder::with_url	unreviewed			
+1245	macos,windows,linux,ios,android	method	WebViewBuilder::with_headers	unreviewed			
+1260	macos,windows,linux,ios,android	method	WebViewBuilder::with_html	unreviewed			
+1271	macos,windows,linux,ios,android	method	WebViewBuilder::with_user_agent	unreviewed			
+1287	macos,windows,linux,ios,android	method	WebViewBuilder::with_devtools	unreviewed			
+1300	macos,windows,linux,ios,android	method	WebViewBuilder::with_hotkeys_zoom	unreviewed			
+1309	macos,windows,linux,ios,android	method	WebViewBuilder::with_navigation_handler	unreviewed			
+1346	macos,windows,linux,ios,android	method	WebViewBuilder::with_permission_handler	unreviewed			
+1362	macos,windows,linux,ios,android	method	WebViewBuilder::with_download_started_handler	unreviewed			
+1383	macos,windows,linux,ios,android	method	WebViewBuilder::with_download_completed_handler	unreviewed			
+1395	macos,windows,linux,ios,android	method	WebViewBuilder::with_clipboard	unreviewed			
+1407	macos,windows,linux,ios,android	method	WebViewBuilder::with_new_window_req_handler	unreviewed			
+1420	macos,windows,linux,ios,android	method	WebViewBuilder::with_accept_first_mouse	unreviewed			
+1426	macos,windows,linux,ios,android	method	WebViewBuilder::with_document_title_changed_handler	unreviewed			
+1442	macos,windows,linux,ios,android	method	WebViewBuilder::with_incognito	unreviewed			
+1448	macos,windows,linux,ios,android	method	WebViewBuilder::with_on_page_load_handler	unreviewed			
+1460	macos,windows,linux,ios,android	method	WebViewBuilder::with_proxy_config	unreviewed			
+1470	macos,windows,linux,ios,android	method	WebViewBuilder::with_focused	unreviewed			
+1481	macos,windows,linux,ios,android	method	WebViewBuilder::with_bounds	unreviewed			
+1499	macos,windows,linux,ios,android	method	WebViewBuilder::with_background_throttling	unreviewed			
+1505	macos,windows,linux,ios,android	method	WebViewBuilder::with_javascript_disabled	unreviewed			
+1526	macos,windows,linux,ios,android	method	WebViewBuilder::with_general_autofill_enabled	unreviewed			
+1547	macos,windows,linux,ios,android	method	WebViewBuilder::build	unreviewed			
+1575	macos,windows,linux,ios,android	method	WebViewBuilder::build_as_child	unreviewed			
+1598	macos,ios	impl	<PlatformSpecificWebViewAttributes as Default>	unreviewed			
+1599	macos,ios	method	<PlatformSpecificWebViewAttributes as Default>::default	unreviewed			
+1624	macos,ios	trait-fn	trait WebViewBuilderExtDarwin::with_data_store_identifier	unreviewed			
+1630	macos,ios	trait-fn	trait WebViewBuilderExtDarwin::with_traffic_light_inset	unreviewed			
+1636	macos,ios	trait-fn	trait WebViewBuilderExtDarwin::with_allow_link_preview	unreviewed			
+1638	macos,ios	trait-fn	trait WebViewBuilderExtDarwin::with_on_web_content_process_terminate_handler	unreviewed			
+1642	macos,ios	impl	<WebViewBuilder as WebViewBuilderExtDarwin>	unreviewed			
+1643	macos,ios	method	<WebViewBuilder as WebViewBuilderExtDarwin>::with_data_store_identifier	unreviewed			
+1648	macos,ios	method	<WebViewBuilder as WebViewBuilderExtDarwin>::with_traffic_light_inset	unreviewed			
+1653	macos,ios	method	<WebViewBuilder as WebViewBuilderExtDarwin>::with_allow_link_preview	unreviewed			
+1658	macos,ios	method	<WebViewBuilder as WebViewBuilderExtDarwin>::with_on_web_content_process_terminate_handler	unreviewed			
+1669	macos	trait-fn	trait WebViewBuilderExtMacos::with_webview_configuration	unreviewed			
+1676	macos	impl	<WebViewBuilder as WebViewBuilderExtMacos>	unreviewed			
+1677	macos	method	<WebViewBuilder as WebViewBuilderExtMacos>::with_webview_configuration	unreviewed			
+1698	ios	trait-fn	trait WebViewBuilderExtIos::with_input_accessory_view_builder	unreviewed			
+1727	ios	trait-fn	trait WebViewBuilderExtIos::with_limit_navigations_to_app_bound_domains	unreviewed			
+1731	ios	impl	<WebViewBuilder as WebViewBuilderExtIos>	unreviewed			
+1732	ios	method	<WebViewBuilder as WebViewBuilderExtIos>::with_input_accessory_view_builder	unreviewed			
+1744	ios	method	<WebViewBuilder as WebViewBuilderExtIos>::with_limit_navigations_to_app_bound_domains	unreviewed			
+1768	windows	impl	<PlatformSpecificWebViewAttributes as Default>#2	unreviewed			
+1769	windows	method	<PlatformSpecificWebViewAttributes as Default>::default#2	unreviewed			
+1796	windows	trait-fn	trait WebViewBuilderExtWindows::with_additional_browser_args	unreviewed			
+1806	windows	trait-fn	trait WebViewBuilderExtWindows::with_browser_accelerator_keys	unreviewed			
+1814	windows	trait-fn	trait WebViewBuilderExtWindows::with_default_context_menus	unreviewed			
+1822	windows	trait-fn	trait WebViewBuilderExtWindows::with_theme	unreviewed			
+1830	windows	trait-fn	trait WebViewBuilderExtWindows::with_https_scheme	unreviewed			
+1843	windows	trait-fn	trait WebViewBuilderExtWindows::with_scroll_bar_style	unreviewed			
+1855	windows	trait-fn	trait WebViewBuilderExtWindows::with_browser_extensions_enabled	unreviewed			
+1860	windows	trait-fn	trait WebViewBuilderExtWindows::with_extensions_path	unreviewed			
+1864	windows	trait-fn	trait WebViewBuilderExtWindows::with_environment	unreviewed			
+1877	windows	trait-fn	trait WebViewBuilderExtWindows::with_profile_name	unreviewed			
+1881	windows	impl	<WebViewBuilder as WebViewBuilderExtWindows>	unreviewed			
+1882	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_additional_browser_args	unreviewed			
+1887	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_browser_accelerator_keys	unreviewed			
+1892	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_default_context_menus	unreviewed			
+1897	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_theme	unreviewed			
+1902	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_https_scheme	unreviewed			
+1907	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_scroll_bar_style	unreviewed			
+1912	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_browser_extensions_enabled	unreviewed			
+1917	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_extensions_path	unreviewed			
+1922	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_environment	unreviewed			
+1927	windows	method	<WebViewBuilder as WebViewBuilderExtWindows>::with_profile_name	unreviewed			
+1950	android	trait-fn	trait WebViewBuilderExtAndroid::on_webview_created	unreviewed			
+1966	android	trait-fn	trait WebViewBuilderExtAndroid::with_asset_loader	unreviewed			
+1974	android	trait-fn	trait WebViewBuilderExtAndroid::with_https_scheme	unreviewed			
+1978	android	impl	<WebViewBuilder as WebViewBuilderExtAndroid>	unreviewed			
+1979	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::on_webview_created	unreviewed			
+1992	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::with_asset_loader	unreviewed			
+2006	android	method	<WebViewBuilder as WebViewBuilderExtAndroid>::with_https_scheme	unreviewed			
+2043	linux	trait-fn	trait WebViewBuilderExtUnix::build_gtk	unreviewed			
+2048	linux	trait-fn	trait WebViewBuilderExtUnix::with_extensions_path	unreviewed			
+2052	linux	trait-fn	trait WebViewBuilderExtUnix::with_related_view	unreviewed			
+2062	linux	impl	<WebViewBuilder as WebViewBuilderExtUnix>	unreviewed			
+2063	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::build_gtk	unreviewed			
+2073	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::with_extensions_path	unreviewed			
+2078	linux	method	<WebViewBuilder as WebViewBuilderExtUnix>::with_related_view	unreviewed			
+2095	macos,windows,linux,ios,android	method	WebView::id	unreviewed			
+2100	macos,windows,linux,ios,android	method	WebView::url	unreviewed			
+2105	macos,windows,linux,ios,android	method	WebView::evaluate_script	unreviewed			
+2116	macos,windows,linux,ios,android	method	WebView::evaluate_script_with_callback	unreviewed			
+2125	macos,windows,linux,ios,android	method	WebView::print	unreviewed			
+2130	macos,windows,linux,ios,android	method	WebView::cookies_for_url	unreviewed			
+2139	macos,windows,linux,ios,android	method	WebView::cookies	unreviewed			
+2148	macos,windows,linux,ios,android	method	WebView::set_cookie	unreviewed			
+2157	macos,windows,linux,ios,android	method	WebView::delete_cookie	unreviewed			
+2167	macos,windows,linux,ios,android	method	WebView::open_devtools	unreviewed			
+2177	macos,windows,linux,ios,android	method	WebView::close_devtools	unreviewed			
+2187	macos,windows,linux,ios,android	method	WebView::is_devtools_open	unreviewed			
+2198	macos,windows,linux,ios,android	method	WebView::zoom	unreviewed			
+2213	macos,windows,linux,ios,android	method	WebView::set_background_color	unreviewed			
+2218	macos,windows,linux,ios,android	method	WebView::load_url	unreviewed			
+2223	macos,windows,linux,ios,android	method	WebView::reload	unreviewed			
+2228	macos,windows,linux,ios,android	method	WebView::go_forward	unreviewed			
+2233	macos,windows,linux,ios,android	method	WebView::go_back	unreviewed			
+2237	macos,windows,linux,ios,android	method	WebView::can_go_forward	unreviewed			
+2241	macos,windows,linux,ios,android	method	WebView::can_go_back	unreviewed			
+2246	macos,windows,linux,ios,android	method	WebView::load_url_with_headers	unreviewed			
+2251	macos,windows,linux,ios,android	method	WebView::load_html	unreviewed			
+2256	macos,windows,linux,ios,android	method	WebView::clear_all_browsing_data	unreviewed			
+2264	macos,windows,linux,ios,android	method	WebView::bounds	unreviewed			
+2288	macos,windows,linux,ios,android	method	WebView::set_bounds	unreviewed			
+2293	macos,windows,linux,ios,android	method	WebView::set_visible	unreviewed			
+2298	macos,windows,linux,ios,android	method	WebView::focus	unreviewed			
+2307	macos,windows,linux,ios,android	method	WebView::focus_parent	unreviewed			
+2342	macos,windows,linux,ios,android	fn	webview_version	unreviewed			
+2367	windows	trait-fn	trait WebViewExtWindows::controller	unreviewed			
+2370	windows	trait-fn	trait WebViewExtWindows::environment	unreviewed			
+2373	windows	trait-fn	trait WebViewExtWindows::webview	unreviewed			
+2379	windows	trait-fn	trait WebViewExtWindows::set_theme	unreviewed			
+2393	windows	trait-fn	trait WebViewExtWindows::set_memory_usage_level	unreviewed			
+2396	windows	trait-fn	trait WebViewExtWindows::reparent	unreviewed			
+2399	windows	trait-fn	trait WebViewExtWindows::hwnd	unreviewed			
+2403	windows	impl	<WebView as WebViewExtWindows>	unreviewed			
+2404	windows	method	<WebView as WebViewExtWindows>::controller	unreviewed			
+2408	windows	method	<WebView as WebViewExtWindows>::environment	unreviewed			
+2412	windows	method	<WebView as WebViewExtWindows>::webview	unreviewed			
+2416	windows	method	<WebView as WebViewExtWindows>::set_theme	unreviewed			
+2420	windows	method	<WebView as WebViewExtWindows>::set_memory_usage_level	unreviewed			
+2424	windows	method	<WebView as WebViewExtWindows>::reparent	unreviewed			
+2429	windows	method	<WebView as WebViewExtWindows>::hwnd	unreviewed			
+2447	linux	trait-fn	trait WebViewExtUnix::new_gtk	unreviewed			
+2452	linux	trait-fn	trait WebViewExtUnix::webview	unreviewed			
+2455	linux	trait-fn	trait WebViewExtUnix::reparent	unreviewed			
+2461	linux	impl	<WebView as WebViewExtUnix>	unreviewed			
+2462	linux	method	<WebView as WebViewExtUnix>::new_gtk	unreviewed			
+2469	linux	method	<WebView as WebViewExtUnix>::webview	unreviewed			
+2473	linux	method	<WebView as WebViewExtUnix>::reparent	unreviewed			
+2485	macos,ios	trait-fn	trait WebViewExtDarwin::print_with_options	unreviewed			
+2489	macos,ios	trait-fn	trait WebViewExtDarwin::fetch_data_store_identifiers	unreviewed			
+2495	macos,ios	trait-fn	trait WebViewExtDarwin::remove_data_store	unreviewed			
+2499	macos,ios	impl	<WebView as WebViewExtDarwin>	unreviewed			
+2500	macos,ios	method	<WebView as WebViewExtDarwin>::print_with_options	unreviewed			
+2504	macos,ios	method	<WebView as WebViewExtDarwin>::fetch_data_store_identifiers	unreviewed			
+2508	macos,ios	method	<WebView as WebViewExtDarwin>::remove_data_store	unreviewed			
+2517	macos	trait-fn	trait WebViewExtMacOS::webview	unreviewed			
+2519	macos	trait-fn	trait WebViewExtMacOS::manager	unreviewed			
+2521	macos	trait-fn	trait WebViewExtMacOS::ns_window	unreviewed			
+2523	macos	trait-fn	trait WebViewExtMacOS::reparent	unreviewed			
+2525	macos	trait-fn	trait WebViewExtMacOS::print_with_options	unreviewed			
+2531	macos	trait-fn	trait WebViewExtMacOS::set_traffic_light_inset	unreviewed			
+2535	macos	impl	<WebView as WebViewExtMacOS>	unreviewed			
+2536	macos	method	<WebView as WebViewExtMacOS>::webview	unreviewed			
+2540	macos	method	<WebView as WebViewExtMacOS>::manager	unreviewed			
+2544	macos	method	<WebView as WebViewExtMacOS>::ns_window	unreviewed			
+2548	macos	method	<WebView as WebViewExtMacOS>::reparent	unreviewed			
+2552	macos	method	<WebView as WebViewExtMacOS>::print_with_options	unreviewed			
+2556	macos	method	<WebView as WebViewExtMacOS>::set_traffic_light_inset	unreviewed			
+2565	ios	trait-fn	trait WebViewExtIOS::webview	unreviewed			
+2567	ios	trait-fn	trait WebViewExtIOS::manager	unreviewed			
+2571	ios	impl	<WebView as WebViewExtIOS>	unreviewed			
+2572	ios	method	<WebView as WebViewExtIOS>::webview	unreviewed			
+2576	ios	method	<WebView as WebViewExtIOS>::manager	unreviewed			
+2584	android	trait-fn	trait WebViewExtAndroid::handle	unreviewed			
+2588	android	impl	<WebView as WebViewExtAndroid>	unreviewed			
+2589	android	method	<WebView as WebViewExtAndroid>::handle	unreviewed			
+2656	macos,windows,linux,ios,android	test	tests::should_get_webview_version	unreviewed			

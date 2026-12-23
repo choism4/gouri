@@ -1,0 +1,18 @@
+line	os	kind	id	status	evidence	go	note
+32	macos,windows,linux,ios,android	impl	<VideoMode as std::fmt::Debug>	unreviewed			
+33	macos,windows,linux,ios,android	method	<VideoMode as std::fmt::Debug>::fmt	unreviewed			
+38	macos,windows,linux,ios,android	impl	<VideoMode as PartialOrd>	unreviewed			
+39	macos,windows,linux,ios,android	method	<VideoMode as PartialOrd>::partial_cmp	unreviewed			
+44	macos,windows,linux,ios,android	impl	<VideoMode as Ord>	unreviewed			
+45	macos,windows,linux,ios,android	method	<VideoMode as Ord>::cmp	unreviewed			
+67	macos,windows,linux,ios,android	method	VideoMode::size	unreviewed			
+78	macos,windows,linux,ios,android	method	VideoMode::bit_depth	unreviewed			
+86	macos,windows,linux,ios,android	method	VideoMode::refresh_rate	unreviewed			
+93	macos,windows,linux,ios,android	method	VideoMode::monitor	unreviewed			
+98	macos,windows,linux,ios,android	impl	<VideoMode as std::fmt::Display>	unreviewed			
+99	macos,windows,linux,ios,android	method	<VideoMode as std::fmt::Display>::fmt	unreviewed			
+126	macos,windows,linux,ios,android	method	MonitorHandle::name	unreviewed			
+132	macos,windows,linux,ios,android	method	MonitorHandle::size	unreviewed			
+139	macos,windows,linux,ios,android	method	MonitorHandle::position	unreviewed			
+151	macos,windows,linux,ios,android	method	MonitorHandle::scale_factor	unreviewed			
+160	macos,windows,linux,ios,android	method	MonitorHandle::video_modes	unreviewed			

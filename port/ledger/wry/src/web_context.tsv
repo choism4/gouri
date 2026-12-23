@@ -1,0 +1,11 @@
+line	os	kind	id	status	evidence	go	note
+45	macos,windows,linux,ios,android	method	WebContext::new	unreviewed			
+54	linux	method	WebContext::new_ephemeral	unreviewed			
+63	macos,windows,linux,ios,android	method	WebContext::data_directory	unreviewed			
+74	linux	method	WebContext::register_custom_protocol	unreviewed			
+83	macos,windows,linux,ios,android	method	WebContext::is_custom_protocol_registered	unreviewed			
+91	macos,windows,linux,ios,android	method	WebContext::set_allows_automation	unreviewed			
+96	macos,windows,linux,ios,android	impl	<WebContext as Default>	unreviewed			
+97	macos,windows,linux,ios,android	method	<WebContext as Default>::default	unreviewed			
+108	macos,windows,ios,android	method	WebContextImpl::new	unreviewed			
+112	macos,windows,ios,android	method	WebContextImpl::set_allows_automation	unreviewed			

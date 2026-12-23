@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+26	macos,ios	impl	<WryDownloadDelegate as NSObjectProtocol>	unreviewed			
+28	macos,ios	impl	<WryDownloadDelegate as WKDownloadDelegate>	unreviewed			
+30	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:decideDestinationUsingResponse:suggestedFilename:completionHandler:]	unreviewed			
+41	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[downloadDidFinish:]	unreviewed			
+46	macos,ios	selector	<WryDownloadDelegate as WKDownloadDelegate>::[download:didFailWithError:resumeData:]	unreviewed			
+53	macos,ios	method	WryDownloadDelegate::new	unreviewed			

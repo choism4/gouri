@@ -1,0 +1,6 @@
+line	os	kind	id	status	evidence	go	note
+25	windows	fn	imp::encode_wide	unreviewed			
+31	windows	fn	imp::get_function_impl	unreviewed			
+44	windows	macro	imp::get_function!	unreviewed			
+69	windows	fn	imp::hwnd_dpi	unreviewed			
+114	windows	fn	imp::get_system_metrics_for_dpi	unreviewed			

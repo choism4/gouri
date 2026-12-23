@@ -1,0 +1,10 @@
+line	os	kind	id	status	evidence	go	note
+19	android	fn	inject_scripts_into_html	unreviewed			
+78	android	fn	hash_script	unreviewed			
+91	android	test	tests::test_no_scripts_returns_original_response	unreviewed			
+100	android	test	tests::test_non_html_response_not_modified	unreviewed			
+110	android	test	tests::test_inject_single_script	unreviewed			
+123	android	test	tests::test_inject_multiple_scripts	unreviewed			
+141	android	test	tests::test_inject_script_creates_head_if_missing	unreviewed			
+154	android	test	tests::test_inject_script_creates_html_structure_if_missing	unreviewed			
+167	android	test	tests::test_csp_header_updated_with_script_hashes	unreviewed			

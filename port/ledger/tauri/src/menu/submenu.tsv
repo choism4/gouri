@@ -1,0 +1,38 @@
+line	os	kind	id	status	evidence	go	note
+16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	unreviewed			
+18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	unreviewed			
+22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	unreviewed			
+26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	unreviewed			
+35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	unreviewed			
+36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	unreviewed			
+76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	unreviewed			
+80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	unreviewed			
+87	macos,windows,linux	method	Submenu::new	unreviewed			
+106	macos,windows,linux	method	Submenu::new_with_icon	unreviewed			
+130	macos,windows,linux	method	Submenu::new_with_native_icon	unreviewed			
+150	macos,windows,linux	method	Submenu::with_id	unreviewed			
+171	macos,windows,linux	method	Submenu::with_id_and_icon	unreviewed			
+197	macos,windows,linux	method	Submenu::with_id_and_native_icon	unreviewed			
+219	macos,windows,linux	method	Submenu::with_items	unreviewed			
+232	macos,windows,linux	method	Submenu::with_id_and_items	unreviewed			
+244	macos,windows,linux	method	Submenu::inner	unreviewed			
+249	macos,windows,linux	method	Submenu::app_handle	unreviewed			
+254	macos,windows,linux	method	Submenu::id	unreviewed			
+259	macos,windows,linux	method	Submenu::append	unreviewed			
+270	macos,windows,linux	method	Submenu::append_items	unreviewed			
+279	macos,windows,linux	method	Submenu::prepend	unreviewed			
+290	macos,windows,linux	method	Submenu::prepend_items	unreviewed			
+295	macos,windows,linux	method	Submenu::insert	unreviewed			
+308	macos,windows,linux	method	Submenu::insert_items	unreviewed			
+317	macos,windows,linux	method	Submenu::remove	unreviewed			
+333	macos,windows,linux	method	Submenu::remove_at	unreviewed			
+341	macos,windows,linux	method	Submenu::get	unreviewed			
+357	macos,windows,linux	method	Submenu::items	unreviewed			
+362	macos,windows,linux	method	Submenu::text	unreviewed			
+369	macos,windows,linux	method	Submenu::set_text	unreviewed			
+375	macos,windows,linux	method	Submenu::is_enabled	unreviewed			
+380	macos,windows,linux	method	Submenu::set_enabled	unreviewed			
+389	macos	method	Submenu::set_as_windows_menu_for_nsapp	unreviewed			
+403	macos	method	Submenu::set_as_help_menu_for_nsapp	unreviewed			
+411	macos,windows,linux	method	Submenu::set_icon	unreviewed			
+424	macos,windows,linux	method	Submenu::set_native_icon	unreviewed			

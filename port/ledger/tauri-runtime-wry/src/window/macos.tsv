@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+9	macos	impl	<tao::window::Window as super::WindowExt>	unreviewed			
+12	macos	method	<tao::window::Window as super::WindowExt>::set_enabled	unreviewed			
+34	macos	method	<tao::window::Window as super::WindowExt>::is_enabled	unreviewed			
+39	macos	method	<tao::window::Window as super::WindowExt>::center	unreviewed			

@@ -1,0 +1,20 @@
+line	os	kind	id	status	evidence	go	note
+31	windows	trait-fn	trait Free::free	unreviewed			
+44	windows	method	Owned::new	unreviewed			
+49	windows	impl	<Owned as Drop>	unreviewed			
+50	windows	method	<Owned as Drop>::drop	unreviewed			
+55	windows	impl	<Owned as std::ops::Deref>	unreviewed			
+58	windows	method	<Owned as std::ops::Deref>::deref	unreviewed			
+63	windows	impl	<Owned as std::ops::DerefMut>	unreviewed			
+64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	unreviewed			
+69	windows	impl	<HBITMAP as Free>	unreviewed			
+70	windows	method	<HBITMAP as Free>::free	unreviewed			
+77	windows	fn	encode_wide	unreviewed			
+84	windows	fn	LOWORD	unreviewed			
+88	windows	fn	decode_wide	unreviewed			
+96	windows	fn	get_instance_handle	unreviewed			
+111	windows	fn	get_function_impl	unreviewed			
+124	windows	macro	get_function!	unreviewed			
+148	windows	fn	dpi_to_scale_factor	unreviewed			
+153	windows	fn	hwnd_dpi	unreviewed			
+196	windows	fn	cast_mut	unreviewed			

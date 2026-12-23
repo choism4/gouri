@@ -1,0 +1,16 @@
+line	os	kind	id	status	evidence	go	note
+28	android	macro	android_binding!	unreviewed			
+100	android	fn	handle_request	unreviewed			
+268	android	fn	onFirstActivityCreateWry	unreviewed			
+292	android	fn	onWebviewDestroy	unreviewed			
+322	android	fn	handleRequest	unreviewed			
+345	android	fn	shouldOverride	unreviewed			
+381	android	fn	onEval	unreviewed			
+400	android	fn	ipc	unreviewed			
+431	android	fn	handleReceivedTitle	unreviewed			
+448	android	fn	assetLoaderDomain	unreviewed			
+449	android	fn	assetLoaderDomain::asset_loader_domain_inner	unreviewed			
+460	android	fn	onPageLoading	unreviewed			
+477	android	fn	onPageLoaded	unreviewed			
+499	android	fn	onPermissionRequestNative	unreviewed			
+538	android	fn	onGeolocationPermissionRequestNative	unreviewed			

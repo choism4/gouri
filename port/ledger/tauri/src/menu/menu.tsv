@@ -1,0 +1,29 @@
+line	os	kind	id	status	evidence	go	note
+23	macos,windows,linux	impl	<Menu as super::ContextMenu>	unreviewed			
+25	windows	method	<Menu as super::ContextMenu>::hpopupmenu	unreviewed			
+29	macos,windows,linux	method	<Menu as super::ContextMenu>::popup	unreviewed			
+33	macos,windows,linux	method	<Menu as super::ContextMenu>::popup_at	unreviewed			
+42	macos,windows,linux	impl	<Menu as ContextMenuBase>	unreviewed			
+43	macos,windows,linux	method	<Menu as ContextMenuBase>::popup_inner	unreviewed			
+82	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context	unreviewed			
+86	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context_owned	unreviewed			
+93	macos,windows,linux	method	Menu::new	unreviewed			
+106	macos,windows,linux	method	Menu::with_id	unreviewed			
+120	macos,windows,linux	method	Menu::with_items	unreviewed			
+131	macos,windows,linux	method	Menu::with_id_and_items	unreviewed			
+142	macos,windows,linux	method	Menu::default	unreviewed			
+243	macos,windows,linux	method	Menu::inner	unreviewed			
+248	macos,windows,linux	method	Menu::app_handle	unreviewed			
+253	macos,windows,linux	method	Menu::id	unreviewed			
+264	macos,windows,linux	method	Menu::append	unreviewed			
+281	macos,windows,linux	method	Menu::append_items	unreviewed			
+296	macos,windows,linux	method	Menu::prepend	unreviewed			
+313	macos,windows,linux	method	Menu::prepend_items	unreviewed			
+324	macos,windows,linux	method	Menu::insert	unreviewed			
+343	macos,windows,linux	method	Menu::insert_items	unreviewed			
+352	macos,windows,linux	method	Menu::remove	unreviewed			
+368	macos,windows,linux	method	Menu::remove_at	unreviewed			
+376	macos,windows,linux	method	Menu::get	unreviewed			
+392	macos,windows,linux	method	Menu::items	unreviewed			
+399	macos,windows,linux	method	Menu::set_as_app_menu	unreviewed			
+406	macos,windows,linux	method	Menu::set_as_window_menu	unreviewed			

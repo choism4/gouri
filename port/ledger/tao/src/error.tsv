@@ -1,0 +1,15 @@
+line	os	kind	id	status	evidence	go	note
+37	macos,windows,linux,ios,android	method	NotSupportedError::new	unreviewed			
+44	macos,windows,linux,ios,android	method	OsError::new	unreviewed			
+50	macos,windows,linux,ios,android	macro	os_error!	unreviewed			
+56	macos,windows,linux,ios,android	impl	<OsError as fmt::Display>	unreviewed			
+57	macos,windows,linux,ios,android	method	<OsError as fmt::Display>::fmt	unreviewed			
+65	macos,windows,linux,ios,android	impl	<ExternalError as fmt::Display>	unreviewed			
+66	macos,windows,linux,ios,android	method	<ExternalError as fmt::Display>::fmt	unreviewed			
+74	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Debug>	unreviewed			
+75	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Debug>::fmt	unreviewed			
+80	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Display>	unreviewed			
+81	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Display>::fmt	unreviewed			
+86	macos,windows,linux,ios,android	impl	<OsError as error::Error>	unreviewed			
+87	macos,windows,linux,ios,android	impl	<ExternalError as error::Error>	unreviewed			
+88	macos,windows,linux,ios,android	impl	<NotSupportedError as error::Error>	unreviewed			

@@ -1,0 +1,7 @@
+line	os	kind	id	status	evidence	go	note
+32	macos,windows,linux	method	MenuManager::menu_lock	unreviewed			
+36	macos,windows,linux	method	MenuManager::menus_stash_lock	unreviewed			
+40	macos,windows,linux	method	MenuManager::is_menu_in_use	unreviewed			
+48	macos,windows,linux	method	MenuManager::insert_menu_into_stash	unreviewed			
+54	macos,windows,linux	method	MenuManager::prepare_window_menu_creation_handler	unreviewed			
+93	macos,windows,linux	method	MenuManager::on_menu_event	unreviewed			

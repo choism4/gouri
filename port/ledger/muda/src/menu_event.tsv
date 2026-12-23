@@ -1,0 +1,5 @@
+line	os	kind	id	status	evidence	go	note
+27	macos,windows,linux,ios,android	method	MenuEvent::id	unreviewed			
+37	macos,windows,linux,ios,android	method	MenuEvent::receiver	unreviewed			
+47	macos,windows,linux,ios,android	method	MenuEvent::set_event_handler	unreviewed			
+55	macos,windows,linux,ios,android	method	MenuEvent::send	unreviewed			

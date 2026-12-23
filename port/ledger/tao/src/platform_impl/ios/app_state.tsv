@@ -1,0 +1,55 @@
+line	os	kind	id	status	evidence	go	note
+37	ios	macro	bug!	unreviewed			
+43	ios	macro	bug_assert!	unreviewed			
+118	ios	impl	<AppState as Drop>	unreviewed			
+119	ios	method	<AppState as Drop>::drop	unreviewed			
+142	ios	method	AppState::get_mut	unreviewed			
+157	ios	fn	AppState::get_mut::init_guard	unreviewed			
+178	ios	method	AppState::state	unreviewed			
+185	ios	method	AppState::state_mut	unreviewed			
+192	ios	method	AppState::take_state	unreviewed			
+199	ios	method	AppState::set_state	unreviewed			
+208	ios	method	AppState::replace_state	unreviewed			
+215	ios	method	AppState::has_launched	unreviewed			
+222	ios	method	AppState::will_launch_transition	unreviewed			
+239	ios	method	AppState::did_finish_launching_transition	unreviewed			
+262	ios	method	AppState::wakeup_transition	unreviewed			
+324	ios	method	AppState::try_user_callback_transition	unreviewed			
+392	ios	method	AppState::main_events_cleared_transition	unreviewed			
+408	ios	method	AppState::events_cleared_transition	unreviewed			
+472	ios	method	AppState::terminated_transition	unreviewed			
+484	ios	fn	unitialized_scene	unreviewed			
+499	ios	fn	first_window_scene	unreviewed			
+508	ios	fn	scene_by_id	unreviewed			
+520	ios	fn	connect_scene	unreviewed			
+567	ios	fn	register_window_for_scene	unreviewed			
+574	ios	fn	register_scene_less_window	unreviewed			
+580	ios	fn	did_first_scene_connect	unreviewed			
+586	ios	fn	set_key_window	unreviewed			
+613	ios	fn	queue_gl_or_metal_redraw	unreviewed			
+647	ios	fn	will_launch	unreviewed			
+652	ios	fn	did_finish_launching	unreviewed			
+659	ios	fn	on_app_ready	unreviewed			
+733	ios	fn	handle_wakeup_transition	unreviewed			
+745	ios	fn	handle_nonuser_event	unreviewed			
+750	ios	fn	handle_nonuser_events	unreviewed			
+830	ios	fn	handle_user_events	unreviewed			
+893	ios	fn	handle_main_events_cleared	unreviewed			
+924	ios	fn	handle_events_cleared	unreviewed			
+929	ios	fn	is_terminated	unreviewed			
+934	ios	fn	terminated	unreviewed			
+943	ios	fn	handle_event_proxy	unreviewed			
+963	ios	fn	handle_hidpi_proxy	unreviewed			
+990	ios	fn	get_view_and_screen_frame	unreviewed			
+1007	ios	impl	<EventLoopWaker as Drop>	unreviewed			
+1008	ios	method	<EventLoopWaker as Drop>::drop	unreviewed			
+1017	ios	method	EventLoopWaker::new	unreviewed			
+1018	ios	fn	EventLoopWaker::new::wakeup_main_loop	unreviewed			
+1038	ios	method	EventLoopWaker::stop	unreviewed			
+1042	ios	method	EventLoopWaker::start	unreviewed			
+1046	ios	method	EventLoopWaker::start_at	unreviewed			
+1061	ios	macro	os_capabilities!	unreviewed			
+1079	ios	impl	os_capabilities!::<OSCapabilities as From<NSOperatingSystemVersion>>	unreviewed			
+1080	ios	method	os_capabilities!::<OSCapabilities as From<NSOperatingSystemVersion>>::from	unreviewed			
+1120	ios	method	NSOperatingSystemVersion::meets_requirements	unreviewed			
+1125	ios	fn	os_capabilities	unreviewed			

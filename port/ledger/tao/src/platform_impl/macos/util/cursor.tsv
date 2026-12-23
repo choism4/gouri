@@ -1,0 +1,9 @@
+line	os	kind	id	status	evidence	go	note
+17	macos	impl	<CustomCursor as Send>	unreviewed			
+18	macos	impl	<CustomCursor as Sync>	unreviewed			
+29	macos	impl	<Cursor as From<CursorIcon>>	unreviewed			
+30	macos	method	<Cursor as From<CursorIcon>>::from	unreviewed			
+85	macos	method	Cursor::load	unreviewed			
+112	macos	fn	load_webkit_cursor	unreviewed			
+148	macos	fn	invisible_cursor	unreviewed			
+159	macos	fn	invisible_cursor::new_invisible	unreviewed			

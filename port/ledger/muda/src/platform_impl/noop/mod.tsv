@@ -1,0 +1,18 @@
+line	os	kind	id	status	evidence	go	note
+16	linux	fn	dispatch_on_main_thread	unreviewed			
+26	linux	method	PlatformMenu::new	unreviewed			
+30	linux	method	PlatformMenu::attach	unreviewed			
+34	linux	method	PlatformMenu::remove_at	unreviewed			
+40	linux	method	PlatformMenuItem::new	unreviewed			
+44	linux	method	PlatformMenuItem::new_submenu	unreviewed			
+48	linux	method	PlatformMenuItem::text	unreviewed			
+52	linux	method	PlatformMenuItem::set_text	unreviewed			
+54	linux	method	PlatformMenuItem::set_styled_text	unreviewed			
+62	linux	method	PlatformMenuItem::is_enabled	unreviewed			
+66	linux	method	PlatformMenuItem::set_enabled	unreviewed			
+68	linux	method	PlatformMenuItem::set_accelerator	unreviewed			
+76	linux	method	PlatformMenuItem::is_checked	unreviewed			
+80	linux	method	PlatformMenuItem::set_checked	unreviewed			
+82	linux	method	PlatformMenuItem::set_icon	unreviewed			
+84	linux	method	PlatformMenuItem::attach	unreviewed			
+88	linux	method	PlatformMenuItem::remove_at	unreviewed			

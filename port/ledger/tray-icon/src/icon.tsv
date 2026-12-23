@@ -1,0 +1,14 @@
+line	os	kind	id	status	evidence	go	note
+39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	unreviewed			
+40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	unreviewed			
+60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	unreviewed			
+61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	unreviewed			
+85	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	unreviewed			
+110	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	unreviewed			
+124	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	unreviewed			
+125	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	unreviewed			
+135	macos,windows,linux,ios,android	method	Icon::from_rgba	unreviewed			
+149	windows	method	Icon::from_path	unreviewed			
+165	windows	method	Icon::from_resource	unreviewed			
+173	windows	method	Icon::from_resource_name	unreviewed			
+183	windows	method	Icon::from_handle	unreviewed			

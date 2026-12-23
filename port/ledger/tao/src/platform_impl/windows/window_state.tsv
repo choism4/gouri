@@ -1,0 +1,19 @@
+line	os	kind	id	status	evidence	go	note
+51	windows	impl	<WindowState as Send>	unreviewed			
+52	windows	impl	<WindowState as Sync>	unreviewed			
+125	windows	method	WindowState::new	unreviewed			
+165	windows	method	WindowState::window_flags	unreviewed			
+169	windows	method	WindowState::set_window_flags	unreviewed			
+181	windows	method	WindowState::set_window_flags_in_place	unreviewed			
+188	windows	method	WindowState::has_active_focus	unreviewed			
+193	windows	method	WindowState::set_active	unreviewed			
+200	windows	method	WindowState::set_focused	unreviewed			
+208	windows	method	MouseProperties::cursor_flags	unreviewed			
+212	windows	method	MouseProperties::set_cursor_flags	unreviewed			
+231	windows	method	WindowFlags::mask	unreviewed			
+239	windows	method	WindowFlags::to_window_styles	unreviewed			
+301	windows	method	WindowFlags::to_adjusted_window_styles	unreviewed			
+312	windows	method	WindowFlags::apply_diff	unreviewed			
+471	windows	method	WindowFlags::undecorated_with_shadows	unreviewed			
+476	windows	method	WindowFlags::contains_shadow	unreviewed			
+483	windows	method	CursorFlags::refresh_os_cursor	unreviewed			

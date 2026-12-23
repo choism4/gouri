@@ -1,0 +1,4 @@
+line	os	kind	id	status	evidence	go	note
+18	linux	impl	<Pixbuf as From<PlatformIcon>>	unreviewed			
+19	linux	method	<Pixbuf as From<PlatformIcon>>::from	unreviewed			
+37	linux	method	PlatformIcon::from_rgba	unreviewed			

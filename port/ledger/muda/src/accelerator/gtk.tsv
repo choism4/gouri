@@ -1,0 +1,12 @@
+line	os	kind	id	status	evidence	go	note
+11	linux	method	MenuAccelerator::to_gtk	unreviewed			
+20	linux	method	Accelerator::to_gtk	unreviewed			
+28	linux	method	KeyAccelerator::to_gtk	unreviewed			
+35	linux	fn	modifiers_to_gdk_modifier_type	unreviewed			
+68	linux	fn	code_to_gdk_key	unreviewed			
+72	linux	fn	key_to_gdk_key	unreviewed			
+79	linux	fn	character_to_gdk_key	unreviewed			
+84	linux	fn	gdk_key_from_name	unreviewed			
+93	linux	fn	single_character	unreviewed			
+104	linux	fn	code_to_gdk_key_name	unreviewed			
+307	linux	fn	key_to_gdk_named_key_name	unreviewed			

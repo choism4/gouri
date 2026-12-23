@@ -1,0 +1,12 @@
+line	os	kind	id	status	evidence	go	note
+39	macos	fn	get_aux_state_mut	unreviewed			
+48	macos	method	AppDelegate::new	unreviewed			
+66	macos	impl	<AppDelegate as NSObjectProtocol>	unreviewed			
+68	macos	impl	<AppDelegate as NSApplicationDelegate>	unreviewed			
+70	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationDidFinishLaunching:]	unreviewed			
+77	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationWillTerminate:]	unreviewed			
+84	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:openURLs:]	unreviewed			
+96	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:willContinueUserActivityWithType:]	unreviewed			
+108	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:continueUserActivity:restorationHandler:]	unreviewed			
+154	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationShouldHandleReopen:hasVisibleWindows:]	unreviewed			
+162	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationSupportsSecureRestorableState:]	unreviewed			

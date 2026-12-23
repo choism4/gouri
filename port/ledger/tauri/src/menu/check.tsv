@@ -1,0 +1,12 @@
+line	os	kind	id	status	evidence	go	note
+19	macos,windows,linux	method	CheckMenuItem::new	unreviewed			
+49	macos,windows,linux	method	CheckMenuItem::with_id	unreviewed			
+79	macos,windows,linux	method	CheckMenuItem::app_handle	unreviewed			
+84	macos,windows,linux	method	CheckMenuItem::id	unreviewed			
+89	macos,windows,linux	method	CheckMenuItem::text	unreviewed			
+96	macos,windows,linux	method	CheckMenuItem::set_text	unreviewed			
+102	macos,windows,linux	method	CheckMenuItem::is_enabled	unreviewed			
+107	macos,windows,linux	method	CheckMenuItem::set_enabled	unreviewed			
+112	macos,windows,linux	method	CheckMenuItem::set_accelerator	unreviewed			
+121	macos,windows,linux	method	CheckMenuItem::is_checked	unreviewed			
+126	macos,windows,linux	method	CheckMenuItem::set_checked	unreviewed			

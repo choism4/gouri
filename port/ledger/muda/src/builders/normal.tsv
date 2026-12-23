@@ -1,0 +1,11 @@
+line	os	kind	id	status	evidence	go	note
+20	macos,windows,linux,ios,android	impl	<MenuItemBuilder as Default>	unreviewed			
+21	macos,windows,linux,ios,android	method	<MenuItemBuilder as Default>::default	unreviewed			
+33	macos,windows,linux,ios,android	method	MenuItemBuilder::new	unreviewed			
+38	macos,windows,linux,ios,android	method	MenuItemBuilder::id	unreviewed			
+46	macos,windows,linux,ios,android	method	MenuItemBuilder::text	unreviewed			
+52	macos,windows,linux,ios,android	method	MenuItemBuilder::enabled	unreviewed			
+60	macos,windows,linux,ios,android	method	MenuItemBuilder::accelerator	unreviewed			
+76	macos,windows,linux,ios,android	method	MenuItemBuilder::key_accelerator	unreviewed			
+95	macos,windows,linux,ios,android	method	MenuItemBuilder::styled_text	unreviewed			
+109	macos,windows,linux,ios,android	method	MenuItemBuilder::build	unreviewed			

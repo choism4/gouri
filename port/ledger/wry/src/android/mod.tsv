@@ -1,0 +1,40 @@
+line	os	kind	id	status	evidence	go	note
+47	android	macro	define_static_handlers!	unreviewed			
+59	android	fn	define_static_handlers!::$type_name::new	unreviewed			
+65	android	impl	define_static_handlers!::<$type_name as Send>	unreviewed			
+66	android	impl	define_static_handlers!::<$type_name as Sync>	unreviewed			
+90	android	fn	destroy_webview	unreviewed			
+109	android	fn	android_setup	unreviewed			
+156	android	method	InnerWebView::new_as_child	unreviewed			
+164	android	method	InnerWebView::new	unreviewed			
+337	android	method	InnerWebView::print	unreviewed			
+341	android	method	InnerWebView::id	unreviewed			
+345	android	method	InnerWebView::url	unreviewed			
+351	android	method	InnerWebView::eval	unreviewed			
+363	android	method	InnerWebView::open_devtools	unreviewed			
+366	android	method	InnerWebView::close_devtools	unreviewed			
+369	android	method	InnerWebView::is_devtools_open	unreviewed			
+373	android	method	InnerWebView::zoom	unreviewed			
+377	android	method	InnerWebView::set_background_color	unreviewed			
+385	android	method	InnerWebView::load_url	unreviewed			
+393	android	method	InnerWebView::load_url_with_headers	unreviewed			
+401	android	method	InnerWebView::load_html	unreviewed			
+406	android	method	InnerWebView::reload	unreviewed			
+411	android	method	InnerWebView::go_forward	unreviewed			
+416	android	method	InnerWebView::go_back	unreviewed			
+421	android	method	InnerWebView::can_go_forward	unreviewed			
+427	android	method	InnerWebView::can_go_back	unreviewed			
+433	android	method	InnerWebView::clear_all_browsing_data	unreviewed			
+438	android	method	InnerWebView::cookies_for_url	unreviewed			
+447	android	method	InnerWebView::set_cookie	unreviewed			
+452	android	method	InnerWebView::delete_cookie	unreviewed			
+457	android	method	InnerWebView::cookies	unreviewed			
+461	android	method	InnerWebView::bounds	unreviewed			
+465	android	method	InnerWebView::set_bounds	unreviewed			
+470	android	method	InnerWebView::set_visible	unreviewed			
+475	android	method	InnerWebView::focus	unreviewed			
+480	android	method	InnerWebView::focus_parent	unreviewed			
+494	android	method	JniHandle::exec	unreviewed			
+502	android	fn	platform_webview_version	unreviewed			
+517	android	fn	find_class	unreviewed			
+538	android	fn	dispatch	unreviewed			
