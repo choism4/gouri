@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'internal/port/windowvibrancy/**'
+      - 'internal/port/tauri/vibrancy/**'
       - 'internal/port/wry/lib.go'
       - 'internal/port/wry/wkwebview/**'
       - 'internal/port/sys/objc/**'
@@ -65,9 +66,9 @@ jobs:
         run: |
           export GOURI_NATIVE_REFERENCE="$RUNNER_TEMP/out/upstream-1"
           for tags in '' macos_proxy; do
-            go test -tags "$tags" -count=1 -v -run 'NativeViews|NativeLiquidGlass|NativeVibrancy|NativeAssociation|Proxy' ./internal/port/windowvibrancy ./internal/port/wry/wkwebview | tee "$RUNNER_TEMP/out/go-$tags.txt"
+            go test -tags "$tags" -count=1 -v -run 'NativeViews|NativeLiquidGlass|NativeVibrancy|NativeAssociation|NativeEffects|Proxy' ./internal/port/windowvibrancy ./internal/port/tauri/vibrancy ./internal/port/wry/wkwebview | tee "$RUNNER_TEMP/out/go-$tags.txt"
           done
-          for name in TestNativeViews TestNativeLiquidGlassMatchesUpstream TestNativeVibrancyMatchesUpstream TestNativeProxyOfAStore TestE2EProxyMatchesUpstream; do
+          for name in TestNativeViews TestNativeLiquidGlassMatchesUpstream TestNativeVibrancyMatchesUpstream TestNativeEffects TestNativeProxyOfAStore TestE2EProxyMatchesUpstream; do
             grep -q -- "--- PASS: $name" "$RUNNER_TEMP/out/go-.txt"
           done
 

@@ -91,7 +91,11 @@ func winWebview(w *wry.WebView) webview2.InnerWebView {
 	return w.Inner().(webview2Webview).InnerWebView
 }
 
-func (systemWindows) WindowHandle(w *tao.Window) (any, error) { return winWindow(w).HWND(), nil }
+func (systemWindows) WindowHandle(w *tao.Window) (any, error) {
+	return win32Handle(winWindow(w).HWND()), nil
+}
+
+func win32Handle(hwnd windows.HWND) any { return hwnd }
 
 func (systemWindows) DisplayHandle(tao.EventLoopWindowTarget) (any, error) {
 	return WindowsDisplayHandle{}, nil

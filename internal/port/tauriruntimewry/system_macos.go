@@ -74,8 +74,10 @@ func macTarget(t tao.EventLoopWindowTarget) *macos.EventLoopWindowTarget {
 func macWebview(w *wry.WebView) wry.WebViewExtMacOS { return w.Inner().(wry.WebViewExtMacOS) }
 
 func (systemMacOS) WindowHandle(w *tao.Window) (any, error) {
-	return wkwebview.AppKitWindowHandle{NSView: wkwebview.ID(macWindow(w).NSView())}, nil
+	return appKitHandle(uintptr(macWindow(w).NSView())), nil
 }
+
+func appKitHandle(view uintptr) any { return wkwebview.AppKitWindowHandle{NSView: wkwebview.ID(view)} }
 
 func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) {
 	return macTarget(target).RawDisplayHandleRWH06()
