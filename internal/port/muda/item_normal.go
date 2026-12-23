@@ -91,29 +91,31 @@ func (m *MenuItem) Text() (out string) {
 }
 
 // SetText sets the text and drops styled text.
-func (m *MenuItem) SetText(text string) {
-	m.handle().with(func(i *item[MenuItemState]) {
+func (m *MenuItem) SetText(text string) error {
+	return change(m.handle(), func(i *item[MenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *MenuItemState) {
 			s.Text = text
 			s.StyledText = nil
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetText(text, acc)
+		p.SetText(text, acc)
+		return nil
 	})
 }
 
 // SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
-func (m *MenuItem) SetStyledText(parts []StyledTextPart) {
+func (m *MenuItem) SetStyledText(parts []StyledTextPart) error {
 	text, owned := styledText(parts)
-	m.handle().with(func(i *item[MenuItemState]) {
+	return change(m.handle(), func(i *item[MenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *MenuItemState) {
 			s.Text = text
 			s.StyledText = slices.Clone(owned)
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetStyledText(text, owned, acc)
+		p.SetStyledText(text, owned, acc)
+		return nil
 	})
 }
 
@@ -130,10 +132,11 @@ func (m *MenuItem) IsEnabled() (out bool) {
 }
 
 // SetEnabled enables or disables this item.
-func (m *MenuItem) SetEnabled(enabled bool) {
-	m.handle().with(func(i *item[MenuItemState]) {
+func (m *MenuItem) SetEnabled(enabled bool) error {
+	return change(m.handle(), func(i *item[MenuItemState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *MenuItemState) { s.Enabled = enabled })
-		i.platform.Item().SetEnabled(enabled)
+		p.SetEnabled(enabled)
+		return nil
 	})
 }
 
@@ -149,14 +152,12 @@ func (m *MenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
 }
 
 func (m *MenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
-	err := ErrClosed
-	m.handle().with(func(i *item[MenuItemState]) {
+	return change(m.handle(), func(i *item[MenuItemState], p PlatformMenuItem) error {
 		var text string
 		i.state.Mut(func(s *MenuItemState) {
 			s.Accelerator = accelerator.Clone()
 			text = s.Text
 		})
-		err = i.platform.Item().SetAccelerator(text, accelerator)
+		return p.SetAccelerator(text, accelerator)
 	})
-	return err
 }
