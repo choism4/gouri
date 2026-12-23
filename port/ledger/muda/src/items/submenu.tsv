@@ -1,49 +1,49 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-54	macos,windows,linux,ios,android	impl	<Submenu as Drop>	574e123fa594	unreviewed				
-55	macos,windows,linux,ios,android	method	<Submenu as Drop>::drop	2cbd474950f9	unreviewed				
-87	macos,windows,linux,ios,android	impl	<Submenu as crate::sealed::Sealed>	499dfa64ba2e	unreviewed				
-88	macos,windows,linux,ios,android	impl	<Submenu as IsMenuItem>	688e009b0675	unreviewed				
-89	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::kind	04e3b720a528	unreviewed				
-93	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
-97	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
-104	macos,windows,linux,ios,android	method	Submenu::builder	27def19f90e8	unreviewed				
-112	macos,windows,linux,ios,android	method	Submenu::new	cb605d49693e	unreviewed				
-120	macos,windows,linux,ios,android	method	Submenu::with_id	8727f055e66f	unreviewed				
-124	macos,windows,linux,ios,android	method	Submenu::new_inner	d53c6f295eff	unreviewed				
-145	macos,windows,linux,ios,android	method	Submenu::with_items	d1978c1ef50a	unreviewed				
-156	macos,windows,linux,ios,android	method	Submenu::with_id_and_items	6e005744958c	unreviewed				
-168	macos,windows,linux,ios,android	method	Submenu::id	62021c24fce0	unreviewed				
-173	macos,windows,linux,ios,android	method	Submenu::append	89d6b2c1bc8b	unreviewed				
-178	macos,windows,linux,ios,android	method	Submenu::append_items	f92e122d0395	unreviewed				
-187	macos,windows,linux,ios,android	method	Submenu::prepend	381f841cc6f7	unreviewed				
-194	macos,windows,linux,ios,android	method	Submenu::prepend_items	87ffd8508953	unreviewed				
-199	macos,windows,linux,ios,android	method	Submenu::insert	c579d40af0f7	unreviewed				
-204	macos,windows,linux,ios,android	method	Submenu::insert_items	883b8830cebd	unreviewed				
-212	macos,windows,linux,ios,android	method	Submenu::add_menu_item	62194c2faeef	unreviewed				
-239	macos,windows,linux,ios,android	method	Submenu::remove	caa70a6e3b3f	unreviewed				
-255	macos,windows,linux,ios,android	method	Submenu::remove_at	9faf8f1f8262	unreviewed				
-274	macos,windows,linux,ios,android	method	Submenu::items	4973b94c5bac	unreviewed				
-288	macos,windows,linux,ios,android	method	Submenu::text	2a3a2811382f	unreviewed				
-296	macos,windows,linux,ios,android	method	Submenu::set_text	b23f7d128be5	unreviewed				
-306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	34411acdb377	unreviewed				
-323	macos,windows,linux,ios,android	method	Submenu::is_enabled	e7f214001d2c	unreviewed				
-329	macos,windows,linux,ios,android	method	Submenu::set_enabled	3525efa1ea07	unreviewed				
+54	macos,windows,linux,ios,android	impl	<Submenu as Drop>	574e123fa594	not-applicable	read			Impl header or Rust marker trait.
+55	macos,windows,linux,ios,android	method	<Submenu as Drop>::drop	2cbd474950f9	translated	unit		internal/port/muda/menu.go#children.destroy	When the last handle is closed. Windows backends get Destroy too; upstream calls it on the other systems. Runtime does not use it yet.
+87	macos,windows,linux,ios,android	impl	<Submenu as crate::sealed::Sealed>	499dfa64ba2e	not-applicable	read			Impl header or Rust marker trait.
+88	macos,windows,linux,ios,android	impl	<Submenu as IsMenuItem>	688e009b0675	not-applicable	read			Impl header or Rust marker trait.
+89	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::kind	04e3b720a528	translated	unit		internal/port/muda/submenu.go#Submenu.Kind	The kind owns a clone of the item. Runtime does not use it yet.
+93	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::id	f2fbd3d2e314	translated	unit		internal/port/muda/submenu.go#Submenu.ID	Runtime does not use it yet.
+97	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::into_id	a2a35c6593a8	translated	unit		internal/port/muda/submenu.go#Submenu.IntoID	Runtime does not use it yet.
+104	macos,windows,linux,ios,android	method	Submenu::builder	27def19f90e8	translated	unit		internal/port/muda/builder_submenu.go#NewSubmenuBuilder	Runtime does not use it yet.
+112	macos,windows,linux,ios,android	method	Submenu::new	cb605d49693e	translated	unit		internal/port/muda/submenu.go#NewSubmenu	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+120	macos,windows,linux,ios,android	method	Submenu::with_id	8727f055e66f	translated	unit		internal/port/muda/submenu.go#NewSubmenuWithID	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+124	macos,windows,linux,ios,android	method	Submenu::new_inner	d53c6f295eff	translated	unit		internal/port/muda/submenu.go#newSubmenuInner	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+145	macos,windows,linux,ios,android	method	Submenu::with_items	d1978c1ef50a	translated	unit		internal/port/muda/submenu.go#NewSubmenuWithItems	Runtime does not use it yet.
+156	macos,windows,linux,ios,android	method	Submenu::with_id_and_items	6e005744958c	translated	unit		internal/port/muda/submenu.go#NewSubmenuWithIDAndItems	Runtime does not use it yet.
+168	macos,windows,linux,ios,android	method	Submenu::id	62021c24fce0	translated	unit		internal/port/muda/submenu.go#Submenu.ID	Runtime does not use it yet.
+173	macos,windows,linux,ios,android	method	Submenu::append	89d6b2c1bc8b	translated	unit		internal/port/muda/submenu.go#Submenu.Append	Runtime does not use it yet.
+178	macos,windows,linux,ios,android	method	Submenu::append_items	f92e122d0395	translated	unit		internal/port/muda/submenu.go#Submenu.AppendItems	Runtime does not use it yet.
+187	macos,windows,linux,ios,android	method	Submenu::prepend	381f841cc6f7	translated	unit		internal/port/muda/submenu.go#Submenu.Prepend	Runtime does not use it yet.
+194	macos,windows,linux,ios,android	method	Submenu::prepend_items	87ffd8508953	translated	unit		internal/port/muda/submenu.go#Submenu.PrependItems	Runtime does not use it yet.
+199	macos,windows,linux,ios,android	method	Submenu::insert	c579d40af0f7	translated	unit		internal/port/muda/submenu.go#Submenu.Insert	Runtime does not use it yet.
+204	macos,windows,linux,ios,android	method	Submenu::insert_items	883b8830cebd	translated	unit		internal/port/muda/submenu.go#Submenu.InsertItems	Runtime does not use it yet.
+212	macos,windows,linux,ios,android	method	Submenu::add_menu_item	62194c2faeef	translated	unit		internal/port/muda/submenu.go#Submenu.addMenuItem,internal/port/muda/menu.go#children.add	ErrBusy or ErrClosed where upstream panics or cannot be called; ErrInvalidPosition where it panics. Runtime does not use it yet.
+239	macos,windows,linux,ios,android	method	Submenu::remove	caa70a6e3b3f	translated	unit		internal/port/muda/submenu.go#Submenu.Remove,internal/port/muda/menu.go#children.remove	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+255	macos,windows,linux,ios,android	method	Submenu::remove_at	9faf8f1f8262	translated	unit		internal/port/muda/submenu.go#Submenu.RemoveAt,internal/port/muda/menu.go#children.removeAt	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+274	macos,windows,linux,ios,android	method	Submenu::items	4973b94c5bac	translated	unit		internal/port/muda/submenu.go#Submenu.Items	The caller closes the items. Runtime does not use it yet.
+288	macos,windows,linux,ios,android	method	Submenu::text	2a3a2811382f	translated	unit		internal/port/muda/submenu.go#Submenu.Text	Runtime does not use it yet.
+296	macos,windows,linux,ios,android	method	Submenu::set_text	b23f7d128be5	translated	unit		internal/port/muda/submenu.go#Submenu.SetText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	34411acdb377	translated	unit		internal/port/muda/submenu.go#Submenu.SetStyledText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+323	macos,windows,linux,ios,android	method	Submenu::is_enabled	e7f214001d2c	translated	unit		internal/port/muda/submenu.go#Submenu.IsEnabled	Runtime does not use it yet.
+329	macos,windows,linux,ios,android	method	Submenu::set_enabled	3525efa1ea07	translated	unit		internal/port/muda/submenu.go#Submenu.SetEnabled	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
 349	macos	method	Submenu::set_as_windows_menu_for_nsapp	15decf0f73a9	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#SetAsWindowsMenuForNSApp	Runtime does not use it yet. Not observed in a running application yet.
 369	macos	method	Submenu::set_as_help_menu_for_nsapp	53db6933aa03	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#SetAsHelpMenuForNSApp	Runtime does not use it yet. Not observed in a running application yet.
-374	macos,windows,linux,ios,android	method	Submenu::into_id	ce75e6b56eaf	unreviewed				
-390	macos,windows,linux,ios,android	method	Submenu::set_icon	163cbd8dbe00	unreviewed				
-419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	5759c3a3eba9	unreviewed				
-429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	c671ed0cc2a5	unreviewed				
+374	macos,windows,linux,ios,android	method	Submenu::into_id	ce75e6b56eaf	translated	unit		internal/port/muda/submenu.go#Submenu.IntoID	Closes the item. Runtime does not use it yet.
+390	macos,windows,linux,ios,android	method	Submenu::set_icon	163cbd8dbe00	translated	unit		internal/port/muda/submenu.go#Submenu.SetIcon	ErrBusy or ErrClosed where upstream panics or cannot be called. If the system refuses the icon, the old one stays and the error is returned. Runtime does not use it yet.
+419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	5759c3a3eba9	translated	unit		internal/port/muda/submenu.go#Submenu.SetNativeIcon	ErrBusy or ErrClosed where upstream panics or cannot be called. If the system refuses the icon, the old one stays and the error is returned. Runtime does not use it yet.
+429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	c671ed0cc2a5	not-applicable	read			Impl header or Rust marker trait.
 431	windows	method	<Submenu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
 436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	unreviewed				
 442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	unreviewed				
 447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	unreviewed				
-461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	753e2d071b78	unreviewed				
-483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
-498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
+461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	753e2d071b78	missing	read:linux			The menu plugin returns an error for menus that open at a position on Linux.
+483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	6c9407b73766	missing	read:linux			Nothing hands out a GTK menu.
+498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	missing	read:linux			Nothing hands out a GTK menu.
 504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
 515	macos	method	<Submenu as ContextMenu>::ns_menu	304ea9cec888	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
-519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	b507dfea4152	unreviewed				
-524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	d8b70d0618c7	unreviewed				
-531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	4d2355105a71	unreviewed				
-536	macos,windows,linux,ios,android	method	Submenu::contains	f4f6f2521bb2	unreviewed				
+519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	b507dfea4152	translated	unit		internal/port/muda/submenu.go#Submenu.AsSubmenu	Runtime does not use it yet.
+524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	d8b70d0618c7	translated	unit		internal/port/muda/submenu.go#Submenu.SnapshotHandle	Runtime does not use it yet.
+531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	4d2355105a71	translated	unit		internal/port/muda/submenu.go#Submenu.isEqualTo	Runtime does not use it yet.
+536	macos,windows,linux,ios,android	method	Submenu::contains	f4f6f2521bb2	translated	unit		internal/port/muda/submenu.go#Submenu.contains	Runtime does not use it yet.

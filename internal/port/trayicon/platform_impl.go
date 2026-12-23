@@ -29,10 +29,13 @@ type PlatformBackend interface {
 // PlatformTrayIcon is the platform_impl::TrayIcon interface expected by TrayIcon.
 //
 // Ownership and reentrancy contract:
-//   - Arguments passed to NewTrayIcon / SetIcon / SetMenu are borrowed for the call.
+//   - Arguments passed to NewTrayIcon and the setters are borrowed for the call, also what the string
+//     pointers point to. nil and an empty string are different.
 //     A backend that retains an Icon or ContextMenu must clone its own owner
 //     (icon.Clone(), menu.CloneContextMenu()) and close it on replacement or Close.
-//   - Close is Rust Drop: called once when the last TrayIcon owner closes.
+//   - A setter that returns an error has changed nothing. SetMenu returns muda.ErrBusy for a menu that is
+//     shown or changed at that moment, where upstream panics.
+//   - Close is Rust Drop: called once when the last TrayIcon owner closes, on the thread of that owner.
 //   - Calls that go through TrayIcon (ShowMenu, Rect, WithPlatform, WithPlatformMut,
 //     and setters) keep the PlatformTrayIcon alive until they return, so a Close
 //     inside them runs afterwards. By contrast, Close CAN run synchronously inside
@@ -45,7 +48,7 @@ type PlatformBackend interface {
 //     SetShowMenuOnRightClick / ShowMenu on Linux) are no-ops returning nil.
 type PlatformTrayIcon interface {
 	SetIcon(icon *Icon) error
-	SetMenu(menu muda.ContextMenu)
+	SetMenu(menu muda.ContextMenu) error
 	SetTooltip(tooltip *string) error
 	SetTitle(title *string)
 	SetVisible(visible bool) error
@@ -57,6 +60,14 @@ type PlatformTrayIcon interface {
 	ShowMenu()
 	Rect() (Rect, bool)
 	Close()
+}
+
+// ThreadChecker is implemented by a PlatformTrayIcon that works on one thread only. Rust has a type that is
+// not Send for that. TrayIcon asks before every call but Close, on the thread of the caller, and returns the
+// error without calling anything else. Close is not refused, because it is Drop: a platform tray icon brings
+// itself to its thread there.
+type ThreadChecker interface {
+	CheckThread() error
 }
 
 // platformBorrow enforces Rust RefCell borrow/borrow_mut rules on a PlatformTrayIcon:
