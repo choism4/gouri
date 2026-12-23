@@ -156,6 +156,9 @@ jobs:
               "HOME":                  os.Getenv("HOME"),
               "TMPDIR":                os.Getenv("TMPDIR"),
             }
+            if devDir, ok := os.LookupEnv("DEVELOPER_DIR"); ok {
+              env["DEVELOPER_DIR"] = devDir
+            }
             lines, err := tauri.LinkIOS("darwin", swiftrs.Deps{Env: env})
             if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
             for _, l := range lines { fmt.Println(l) }

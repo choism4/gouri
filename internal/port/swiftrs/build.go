@@ -40,15 +40,13 @@ type CmdResult struct {
 }
 
 // Env provides environment access without mutating process globals during tests.
+// Environ must return the complete KEY=VALUE snapshot for child processes so
+// PATH, HOME, DEVELOPER_DIR, and other variables are preserved without leaking
+// ambient host variables.
 type Env interface {
 	Lookup(key string) (string, bool)
 	Set(key, value string) error
 	Unset(key string) error
-}
-
-// Environer is an optional extension implemented by Env values that can expose
-// their full KEY=VALUE snapshot for child processes without leaking ambient vars.
-type Environer interface {
 	Environ() []string
 }
 
@@ -112,19 +110,13 @@ func envSlice(env Env) []string {
 	if env == nil {
 		return []string{}
 	}
-	if e, ok := env.(Environer); ok {
-		return e.Environ()
-	}
-	return []string{}
+	return env.Environ()
 }
 
-// JoinPath mirrors Rust PathBuf::join on POSIX/Windows without cleaning or
-// canonicalizing "." or ".." components or symlinks. If elem is absolute it
-// replaces base entirely.
+// JoinPath mirrors Rust Path::join on POSIX without cleaning or canonicalizing
+// "." or ".." components or symlinks. If elem is absolute it replaces base;
+// joining "" onto a non-empty path without a trailing separator appends one.
 func JoinPath(base, elem string) string {
-	if elem == "" {
-		return base
-	}
 	if filepath.IsAbs(elem) {
 		return elem
 	}
@@ -195,7 +187,7 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-func lookupInEnvPath(prog string, env []string) (string, error) {
+func lookupInEnvPath(prog string, env []string, dir string) (string, error) {
 	if strings.ContainsRune(prog, os.PathSeparator) || strings.ContainsRune(prog, '/') {
 		return prog, nil
 	}
@@ -208,12 +200,19 @@ func lookupInEnvPath(prog string, env []string) (string, error) {
 	if pathVal == "" {
 		return "", &exec.Error{Name: prog, Err: exec.ErrNotFound}
 	}
-	for _, dir := range filepath.SplitList(pathVal) {
-		if dir == "" {
-			dir = "."
+	for _, entry := range filepath.SplitList(pathVal) {
+		if entry == "" {
+			entry = "."
 		}
-		candidate := JoinPath(dir, prog)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+		candidate := JoinPath(entry, prog)
+		probe := candidate
+		if !filepath.IsAbs(entry) && dir != "" {
+			probe = JoinPath(dir, candidate)
+		}
+		if info, err := os.Stat(probe); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			if !filepath.IsAbs(entry) && filepath.IsAbs(dir) {
+				return probe, nil
+			}
 			return candidate, nil
 		}
 	}
@@ -224,7 +223,7 @@ func execRunner(spec CmdSpec) (CmdResult, error) {
 	prog := spec.Program
 	if spec.Env != nil {
 		var err error
-		prog, err = lookupInEnvPath(prog, spec.Env)
+		prog, err = lookupInEnvPath(prog, spec.Env, spec.Dir)
 		if err != nil {
 			return CmdResult{}, err
 		}
@@ -274,14 +273,59 @@ type swiftTargetInfo struct {
 	}
 }
 
+func hasLoneSurrogate(raw []byte) bool {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		if i+1 >= len(raw) {
+			break
+		}
+		if raw[i+1] != 'u' {
+			i++
+			continue
+		}
+		if i+5 >= len(raw) {
+			return true
+		}
+		hi, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+		if err != nil {
+			return true
+		}
+		if hi >= 0xDC00 && hi <= 0xDFFF {
+			return true
+		}
+		if hi >= 0xD800 && hi <= 0xDBFF {
+			if i+11 >= len(raw) || raw[i+6] != '\\' || raw[i+7] != 'u' {
+				return true
+			}
+			lo, err := strconv.ParseUint(string(raw[i+8:i+12]), 16, 16)
+			if err != nil || lo < 0xDC00 || lo > 0xDFFF {
+				return true
+			}
+			i += 11
+		} else {
+			i += 5
+		}
+	}
+	return false
+}
+
 func parseJSONString(dec *json.Decoder) (string, error) {
-	tok, err := dec.Token()
-	if err != nil {
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
 		return "", err
 	}
-	s, ok := tok.(string)
-	if !ok {
-		return "", fmt.Errorf("expected string, got %T", tok)
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) < 2 || trimmed[0] != '"' || trimmed[len(trimmed)-1] != '"' {
+		return "", fmt.Errorf("expected string, got %s", string(trimmed))
+	}
+	if hasLoneSurrogate(trimmed[1 : len(trimmed)-1]) {
+		return "", fmt.Errorf("invalid lone UTF-16 surrogate in string")
+	}
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err != nil {
+		return "", err
 	}
 	return s, nil
 }
@@ -325,53 +369,90 @@ func skipJSONValue(dec *json.Decoder) error {
 	return dec.Decode(&raw)
 }
 
-func parseObjectFields(dec *json.Decoder, label string, handle func(key string, dec *json.Decoder) error, required []string) error {
+// parseStructFields mirrors serde's Deserialize for structs: accepts both object
+// form (exact field names, duplicate check on known fields only, unknown extra
+// fields allowed and repeatable) and positional array form in field order.
+func parseStructFields(dec *json.Decoder, label string, required []string, handle func(key string, dec *json.Decoder) error) error {
 	tok, err := dec.Token()
 	if err != nil {
 		return err
 	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return fmt.Errorf("%s: expected object, got %v", label, tok)
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return fmt.Errorf("%s: expected object or array, got %v", label, tok)
 	}
-	seen := make(map[string]bool)
-	for dec.More() {
-		keyTok, err := dec.Token()
-		if err != nil {
+	switch delim {
+	case '{':
+		isKnown := make(map[string]bool, len(required))
+		for _, r := range required {
+			isKnown[r] = true
+		}
+		seen := make(map[string]bool, len(required))
+		for dec.More() {
+			keyTok, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyTok.(string)
+			if !ok {
+				return fmt.Errorf("%s: expected string key, got %T", label, keyTok)
+			}
+			if isKnown[key] {
+				if seen[key] {
+					return fmt.Errorf("%s: duplicate field %q", label, key)
+				}
+				seen[key] = true
+				if err := handle(key, dec); err != nil {
+					return err
+				}
+			} else {
+				if err := skipJSONValue(dec); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := dec.Token(); err != nil {
 			return err
 		}
-		key, ok := keyTok.(string)
-		if !ok {
-			return fmt.Errorf("%s: expected string key, got %T", label, keyTok)
+		for _, req := range required {
+			if !seen[req] {
+				return fmt.Errorf("%s: missing field `%s`", label, req)
+			}
 		}
-		if seen[key] {
-			return fmt.Errorf("%s: duplicate field %q", label, key)
+		return nil
+	case '[':
+		for _, req := range required {
+			if !dec.More() {
+				return fmt.Errorf("%s: missing field `%s` in sequence", label, req)
+			}
+			if err := handle(req, dec); err != nil {
+				return err
+			}
 		}
-		seen[key] = true
-		if err := handle(key, dec); err != nil {
+		if dec.More() {
+			return fmt.Errorf("%s: unexpected trailing element in sequence", label)
+		}
+		if _, err := dec.Token(); err != nil {
 			return err
 		}
+		return nil
+	default:
+		return fmt.Errorf("%s: expected object or array, got %v", label, delim)
 	}
-	if _, err := dec.Token(); err != nil {
-		return err
-	}
-	for _, req := range required {
-		if !seen[req] {
-			return fmt.Errorf("%s: missing field `%s`", label, req)
-		}
-	}
-	return nil
 }
 
 // parseSwiftTargetInfo strictly validates the schema expected by swift-rs 1.0.9
-// (src-rs/build.rs:6-29): exact case-sensitive field names, no nulls, no
-// duplicate keys, both objects and all 7 fields required, unknown extra fields allowed.
+// (src-rs/build.rs:6-29) following Serde rules: object or positional sequence
+// form, exact case-sensitive field names, no nulls, no lone surrogates in
+// consumed strings, duplicates forbidden on known fields, unknown extra fields
+// allowed and repeatable.
 func parseSwiftTargetInfo(data []byte) (swiftTargetInfo, error) {
 	var info swiftTargetInfo
 	dec := json.NewDecoder(bytes.NewReader(data))
-	err := parseObjectFields(dec, "swiftTargetInfo", func(key string, dec *json.Decoder) error {
+	err := parseStructFields(dec, "swiftTargetInfo", []string{"target", "paths"}, func(key string, dec *json.Decoder) error {
 		switch key {
 		case "target":
-			return parseObjectFields(dec, "target", func(k string, d *json.Decoder) error {
+			return parseStructFields(dec, "target", []string{"triple", "unversionedTriple", "moduleTriple", "librariesRequireRPath"}, func(k string, d *json.Decoder) error {
 				switch k {
 				case "triple":
 					v, err := parseJSONString(d)
@@ -397,13 +478,11 @@ func parseSwiftTargetInfo(data []byte) (swiftTargetInfo, error) {
 						return fmt.Errorf("target.librariesRequireRPath: %w", err)
 					}
 					info.Target.LibrariesRequireRPath = v
-				default:
-					return skipJSONValue(d)
 				}
 				return nil
-			}, []string{"triple", "unversionedTriple", "moduleTriple", "librariesRequireRPath"})
+			})
 		case "paths":
-			return parseObjectFields(dec, "paths", func(k string, d *json.Decoder) error {
+			return parseStructFields(dec, "paths", []string{"runtimeLibraryPaths", "runtimeLibraryImportPaths", "runtimeResourcePath"}, func(k string, d *json.Decoder) error {
 				switch k {
 				case "runtimeLibraryPaths":
 					v, err := parseJSONStringArray(d)
@@ -423,15 +502,12 @@ func parseSwiftTargetInfo(data []byte) (swiftTargetInfo, error) {
 						return fmt.Errorf("paths.runtimeResourcePath: %w", err)
 					}
 					info.Paths.RuntimeResourcePath = v
-				default:
-					return skipJSONValue(d)
 				}
 				return nil
-			}, []string{"runtimeLibraryPaths", "runtimeLibraryImportPaths", "runtimeResourcePath"})
-		default:
-			return skipJSONValue(dec)
+			})
 		}
-	}, []string{"target", "paths"})
+		return nil
+	})
 	if err != nil {
 		return swiftTargetInfo{}, err
 	}
@@ -721,6 +797,9 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 			Env:     childEnv,
 		})
 		if err != nil || sdkRes.ExitCode != 0 {
+			if err != nil {
+				return lines, fmt.Errorf("Failed to get SDK path with `xcrun --sdk %s --show-sdk-path`: %w%s", rustTgt.sdk.String(), err, formatCmdOutput(sdkRes.Stdout, sdkRes.Stderr))
+			}
 			return lines, fmt.Errorf("Failed to get SDK path with `xcrun --sdk %s --show-sdk-path`%s", rustTgt.sdk.String(), formatCmdOutput(sdkRes.Stdout, sdkRes.Stderr))
 		}
 		sdkPath := strings.TrimSpace(string(sdkRes.Stdout))
@@ -759,6 +838,9 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 			Env:     childEnv,
 		})
 		if err != nil || buildRes.ExitCode != 0 {
+			if err != nil {
+				return lines, fmt.Errorf("Failed to compile swift package %s: %w%s", pkg.name, err, formatCmdOutput(buildRes.Stdout, buildRes.Stderr))
+			}
 			return lines, fmt.Errorf("Failed to compile swift package %s%s", pkg.name, formatCmdOutput(buildRes.Stdout, buildRes.Stderr))
 		}
 
@@ -804,6 +886,9 @@ func clangLinkSearchPath(deps Deps, childEnv []string) (string, error) {
 		Env:     childEnv,
 	})
 	if err != nil || res.ExitCode != 0 {
+		if err != nil {
+			return "", fmt.Errorf("Can't get search paths from clang: %w%s", err, formatCmdOutput(res.Stdout, res.Stderr))
+		}
 		return "", fmt.Errorf("Can't get search paths from clang%s", formatCmdOutput(res.Stdout, res.Stderr))
 	}
 	for _, line := range strings.Split(string(res.Stdout), "\n") {

@@ -70,7 +70,9 @@ func TestJoinPath(t *testing.T) {
 		{"/repo", "/repo/mobile/ios-api", "/repo/mobile/ios-api"},
 		{"/repo", "/other/pkg", "/other/pkg"},
 		{"/repo/jump/..", "mobile/ios-api", "/repo/jump/../mobile/ios-api"},
-		{"/repo/a", "", "/repo/a"},
+		{"/repo/a", "", "/repo/a/"},
+		{"/repo/a/", "", "/repo/a/"},
+		{"", "", ""},
 		{"", "mobile/ios-api", "mobile/ios-api"},
 	}
 	for _, tc := range cases {
@@ -81,9 +83,27 @@ func TestJoinPath(t *testing.T) {
 }
 
 func TestParseSwiftTargetInfoStrict(t *testing.T) {
-	// Valid full object with unknown extra fields succeeds (librariesRequireRPath: false is valid).
+	// Valid full object with unknown extra fields (including repeated unknown keys) succeeds.
 	if _, err := parseSwiftTargetInfo(baseSwiftInfoJSON()); err != nil {
 		t.Fatalf("expected valid target info to parse: %v", err)
+	}
+	dupUnknown := `{"etc":1,"etc":2,"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false,"u":1,"u":2},"paths":{"runtimeLibraryPaths":["/swift"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"x","p":1,"p":2}}`
+	if _, err := parseSwiftTargetInfo([]byte(dupUnknown)); err != nil {
+		t.Fatalf("repeated unknown fields should succeed like serde: %v", err)
+	}
+	// Positional array (sequence) form accepted like serde.
+	seqJSON := `[["a","b","c",false],[["/swift"],[],"x"]]`
+	seqInfo, err := parseSwiftTargetInfo([]byte(seqJSON))
+	if err != nil {
+		t.Fatalf("sequence form should succeed like serde: %v", err)
+	}
+	if !slices.Equal(seqInfo.Paths.RuntimeLibraryPaths, []string{"/swift"}) || seqInfo.Target.Triple != "a" || seqInfo.Paths.RuntimeResourcePath != "x" {
+		t.Fatalf("sequence form decoded wrong values: %+v", seqInfo)
+	}
+	// Valid UTF-16 surrogate pair in string succeeds.
+	validPair := `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["/s/\ud83d\ude00"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"x"}}`
+	if _, err := parseSwiftTargetInfo([]byte(validPair)); err != nil {
+		t.Fatalf("valid surrogate pair should succeed: %v", err)
 	}
 
 	invalid := []struct {
@@ -91,6 +111,11 @@ func TestParseSwiftTargetInfoStrict(t *testing.T) {
 		json string
 	}{
 		{"empty_object", `{}`},
+		{"lone_high_surrogate", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["\ud800"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"x"}}`},
+		{"lone_low_surrogate", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["\udc00"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"x"}}`},
+		{"high_surrogate_followed_by_non_low", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["\ud800\u0041"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"x"}}`},
+		{"seq_trailing_element", `[["a","b","c",false],[["/swift"],[],"x"],"extra"]`},
+		{"seq_too_short", `[["a","b","c",false]]`},
 		{"missing_paths", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false}}`},
 		{"missing_target", `{"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
 		{"null_target", `{"target":null,"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
@@ -474,5 +499,117 @@ func TestLinkErrorPathsAndDiagnostics(t *testing.T) {
 	}
 	if _, ok := xcodeMajorVersion(Deps{Run: func(CmdSpec) (CmdResult, error) { return CmdResult{ExitCode: 1}, nil }}, nil); ok {
 		t.Fatal("expected !ok when xcodebuild fails")
+	}
+
+	// Launch error must be preserved in xcrun, swift build, and clang errors.
+	launchErr := fmt.Errorf("permission denied boom")
+	if _, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "p").Link(Deps{
+		Env: baseEnv(),
+		Run: func(spec CmdSpec) (CmdResult, error) {
+			if spec.Program == "swift" {
+				return CmdResult{Stdout: baseSwiftInfoJSON()}, nil
+			}
+			if spec.Program == "/usr/bin/clang" {
+				return CmdResult{Stdout: []byte("libraries: =/c\n")}, nil
+			}
+			return CmdResult{}, launchErr
+		},
+	}); err == nil || !strings.Contains(err.Error(), "permission denied boom") {
+		t.Fatalf("expected xcrun launch error preserved, got %v", err)
+	}
+	if _, err := clangLinkSearchPath(Deps{
+		Env: baseEnv(),
+		Run: func(CmdSpec) (CmdResult, error) { return CmdResult{}, launchErr },
+	}, nil); err == nil || !strings.Contains(err.Error(), "permission denied boom") {
+		t.Fatalf("expected clang launch error preserved, got %v", err)
+	}
+}
+
+func TestRelativePathLookupAndRelativePkgDir(t *testing.T) {
+	// Case 1: PATH=tools resolves executable inside pkgDir without double-applying pkgDir.
+	base := t.TempDir()
+	pkgDir := JoinPath(base, "pkg")
+	toolsDir := JoinPath(pkgDir, "tools")
+	fallbackDir := JoinPath(base, "fallback")
+	for _, d := range []string{toolsDir, fallbackDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	localTool := JoinPath(toolsDir, "mytool")
+	fallbackTool := JoinPath(fallbackDir, "mytool")
+	for _, f := range []string{localTool, fallbackTool} {
+		if err := os.WriteFile(f, []byte("#!/bin/sh\necho "+f+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Single relative PATH entry finds local tool relative to child dir.
+	res, err := execRunner(CmdSpec{
+		Program: "mytool",
+		Dir:     pkgDir,
+		Env:     []string{"PATH=tools"},
+	})
+	if err != nil {
+		t.Fatalf("execRunner with PATH=tools failed: %v", err)
+	}
+	if got := strings.TrimSpace(string(res.Stdout)); got != localTool {
+		t.Fatalf("expected local tool %q, got %q", localTool, got)
+	}
+
+	// Relative PATH entry before absolute fallback must prefer the local tool.
+	res2, err := execRunner(CmdSpec{
+		Program: "mytool",
+		Dir:     pkgDir,
+		Env:     []string{"PATH=tools" + string(os.PathListSeparator) + fallbackDir},
+	})
+	if err != nil {
+		t.Fatalf("execRunner with relative+fallback PATH failed: %v", err)
+	}
+	if got := strings.TrimSpace(string(res2.Stdout)); got != localTool {
+		t.Fatalf("expected local tool %q before fallback, got %q", localTool, got)
+	}
+
+	// Relative package path must pass raw pkg.path as cmd.Dir while emitting joined rerun-if-changed.
+	var gotBuildDir string
+	env := newFakeEnv(map[string]string{
+		"CARGO_CFG_TARGET_ARCH": "aarch64",
+		"CARGO_CFG_TARGET_OS":   "ios",
+		"TARGET":                "aarch64-apple-ios",
+		"DEBUG":                 "true",
+		"CARGO_MANIFEST_DIR":    "/repo/jump/..",
+		"OUT_DIR":               "/out",
+	})
+	lines, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "mobile/ios-api").Link(Deps{
+		Env:      env,
+		HostArch: "aarch64",
+		Run: func(spec CmdSpec) (CmdResult, error) {
+			switch spec.Program {
+			case "swift":
+				if slices.Contains(spec.Args, "-print-target-info") {
+					return CmdResult{Stdout: baseSwiftInfoJSON()}, nil
+				}
+				gotBuildDir = spec.Dir
+				return CmdResult{}, nil
+			case "/usr/bin/clang":
+				return CmdResult{Stdout: []byte("libraries: =/c\n")}, nil
+			case "xcrun":
+				if slices.Contains(spec.Args, "--show-sdk-path") {
+					return CmdResult{Stdout: []byte("/sdk/iphoneos\n")}, nil
+				}
+				return CmdResult{Stdout: []byte("Xcode 16.4\n")}, nil
+			}
+			return CmdResult{}, nil
+		},
+		Exists: func(string) bool { return false },
+	})
+	if err != nil {
+		t.Fatalf("Link relative pkg: %v", err)
+	}
+	if gotBuildDir != "mobile/ios-api" {
+		t.Fatalf("swift build Dir = %q, want relative %q", gotBuildDir, "mobile/ios-api")
+	}
+	if !slices.Contains(lines, "cargo:rerun-if-changed=/repo/jump/../mobile/ios-api") {
+		t.Fatalf("expected joined rerun-if-changed, got %v", lines)
 	}
 }
