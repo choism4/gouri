@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -319,15 +320,18 @@ func (p *FSPlugin) handleExists(ctx context.Context, payload json.RawMessage) (a
 	}
 
 	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
+	if isMissingPath(err) {
+		return false, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	_, err = os.Stat(resolved)
+	_, err = scopedfile.Lstat(resolved)
 	if err == nil {
 		return true, nil
 	}
-	if errors.Is(err, os.ErrNotExist) {
+	if isMissingPath(err) {
 		return false, nil
 	}
 	return nil, mapFSError("exists", args.Path, err)
@@ -359,11 +363,7 @@ func (p *FSPlugin) handleMkdir(ctx context.Context, payload json.RawMessage) (an
 	if args.Mode != nil {
 		perm = os.FileMode(*args.Mode) & fs.ModePerm
 	}
-	if args.Recursive {
-		err = os.MkdirAll(resolved, perm)
-	} else {
-		err = os.Mkdir(resolved, perm)
-	}
+	err = scopedfile.Mkdir(resolved, perm, args.Recursive)
 	if err != nil {
 		return nil, mapFSError("mkdir", args.Path, err)
 	}
@@ -405,11 +405,7 @@ func (p *FSPlugin) handleRemove(ctx context.Context, payload json.RawMessage) (a
 		}
 	}
 
-	if args.Recursive {
-		err = os.RemoveAll(resolved)
-	} else {
-		err = os.Remove(resolved)
-	}
+	err = scopedfile.Remove(resolved, args.Recursive)
 	if err != nil {
 		return nil, mapFSError("remove", args.Path, err)
 	}
@@ -426,13 +422,13 @@ func (p *FSPlugin) handleReadDir(ctx context.Context, payload json.RawMessage) (
 		return nil, err
 	}
 
-	dirEntries, err := os.ReadDir(resolved)
+	dirEntries, err := scopedfile.ReadDir(resolved)
 	if err != nil {
 		return nil, mapFSError("readDir", args.Path, err)
 	}
 	out := make([]FSDirEntry, 0, len(dirEntries))
 	for _, entry := range dirEntries {
-		isSymlink := entry.Type()&os.ModeSymlink != 0
+		isSymlink := isLinkMode(entry.Type())
 		isDir := entry.IsDir()
 		isFile := entry.Type().IsRegular()
 		out = append(out, FSDirEntry{
@@ -488,7 +484,7 @@ func (p *FSPlugin) handleCopyFile(ctx context.Context, payload json.RawMessage) 
 	if perm == 0 {
 		perm = defaultFileMode
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), defaultDirMode); err != nil {
+	if err := scopedfile.Mkdir(filepath.Dir(dst), defaultDirMode, true); err != nil {
 		return nil, mapFSError("copyFile", args.ToPath, err)
 	}
 	out, err := scopedfile.Open(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
@@ -561,7 +557,7 @@ func (p *FSPlugin) resolveScopedPath(ctx context.Context, rawPath string, baseDi
 
 	resolvedTarget, err := resolveFSPath(absTarget, followFinal)
 	if err != nil {
-		return "", codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", rawPath, err)
+		return "", fmt.Errorf("%s: resolve path %q: %w", ErrCodeInvalidArgs, rawPath, err)
 	}
 
 	// Capability scopes (Tauri ACL) are enforced whenever the IPC router
@@ -640,35 +636,7 @@ func writeTextFile(path, contents string, perm os.FileMode, opts writeTextFileAr
 }
 
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".gouri-fs-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpName)
-		}
-	}()
-
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return scopedfile.WriteAtomic(path, data, perm)
 }
 
 func mapFSError(op, rawPath string, err error) error {

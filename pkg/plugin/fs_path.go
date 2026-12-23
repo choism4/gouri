@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 )
 
 func resolvePathWithSymlinks(path string) (string, error) {
@@ -42,7 +44,7 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if info.Mode()&os.ModeSymlink != 0 && (followFinal || rest != "") {
+		if isLinkMode(info.Mode()) && (followFinal || rest != "") {
 			links++
 			if links > 40 {
 				return "", errors.New("too many symbolic links")
@@ -66,7 +68,7 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 			continue
 		}
 		if rest != "" && !info.IsDir() {
-			return "", errors.New("path component is not a directory")
+			return "", syscall.ENOTDIR
 		}
 		current, err = diskPath(next)
 		if err != nil {
@@ -80,4 +82,20 @@ func splitFSRoot(path string) (string, string) {
 	path = filepath.FromSlash(path)
 	n := len(filepath.VolumeName(path))
 	return path[:n] + string(filepath.Separator), strings.TrimLeft(path[n:], string(filepath.Separator))
+}
+
+// Go reports Windows junctions as irregular reparse points. Readlink
+// recognizes junctions and rejects unsupported tags.
+func isLinkMode(mode os.FileMode) bool {
+	return mode&os.ModeSymlink != 0 || runtime.GOOS == "windows" && mode&os.ModeIrregular != 0
+}
+
+func isMissingPath(err error) bool {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
+		return true
+	}
+	// Windows can report either error for an overlong component.
+	const invalidName = syscall.Errno(123)
+	const nameTooLong = syscall.Errno(206)
+	return runtime.GOOS == "windows" && (errors.Is(err, invalidName) || errors.Is(err, nameTooLong))
 }

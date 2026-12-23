@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix && !linux && !darwin
 
 // Package scopedfile opens previously resolved file names.
 package scopedfile
@@ -12,3 +12,5 @@ import (
 func Open(path string, flags int, mode os.FileMode) (*os.File, error) {
 	return os.OpenFile(path, flags|syscall.O_NOFOLLOW, mode)
 }
+
+const directoryFlag = syscall.O_DIRECTORY

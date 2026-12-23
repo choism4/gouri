@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package scopedfile
 
@@ -16,3 +16,5 @@ func Open(path string, flags int, mode os.FileMode) (*os.File, error) {
 	defer root.Close()
 	return root.OpenFile(filepath.Base(path), flags, mode)
 }
+
+const directoryFlag = 0

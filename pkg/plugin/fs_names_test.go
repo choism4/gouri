@@ -24,7 +24,7 @@ func TestScopeNameMatching(t *testing.T) {
 		}
 	}
 	scope := NewFSScope(core.FsScopeConfig{Allow: []string{filepath.Join(root, "*.txt")}, Deny: []string{filepath.Join(root, "draft*.txt")}}, nil)
-	if !scope.IsAllowed(filepath.Join(root, "Report.TXT")) || scope.IsAllowed(filepath.Join(root, "Draft.txt")) {
+	if scope.IsAllowed(filepath.Join(root, "Report.TXT")) != (runtime.GOOS != "linux") || scope.IsAllowed(filepath.Join(root, "Draft.txt")) {
 		t.Error("unexpected scope decision")
 	}
 }

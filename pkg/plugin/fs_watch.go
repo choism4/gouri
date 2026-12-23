@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io/fs"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -222,7 +221,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 		if err != nil {
 			return 0, err
 		}
-		if _, statErr := os.Stat(resolved); statErr != nil {
+		if _, statErr := scopedfile.Lstat(resolved); statErr != nil {
 			return 0, mapFSError("watch", rp, statErr)
 		}
 		resolvedRoots = append(resolvedRoots, resolved)
@@ -383,7 +382,7 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]fsSnapshotEntry {
 	snap := make(map[string]fsSnapshotEntry)
 	for _, root := range roots {
-		info, err := os.Stat(root)
+		info, err := scopedfile.Lstat(root)
 		if err != nil {
 			continue
 		}
@@ -396,55 +395,30 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 			continue
 		}
 
-		if !recursive {
-			entries, err := os.ReadDir(root)
-			if err != nil {
-				continue
-			}
-			for _, entry := range entries {
-				child := filepath.Join(root, entry.Name())
-				if !p.isWithinAllowedDirs(child) {
-					continue
-				}
-				fi, err := entry.Info()
-				if err != nil {
-					continue
-				}
-				snap[child] = fsSnapshotEntry{
-					isDir:   fi.IsDir(),
-					size:    fi.Size(),
-					modTime: fi.ModTime().UnixNano(),
-				}
-			}
-			continue
-		}
-
-		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			if path == root {
-				return nil
-			}
-			if !p.isWithinAllowedDirs(path) {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			fi, err := d.Info()
-			if err != nil {
-				return nil
-			}
-			snap[path] = fsSnapshotEntry{
-				isDir:   fi.IsDir(),
-				size:    fi.Size(),
-				modTime: fi.ModTime().UnixNano(),
-			}
-			return nil
-		})
+		p.snapshotDirectory(root, recursive, snap)
 	}
 	return snap
+}
+
+func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, snap map[string]fsSnapshotEntry) {
+	entries, err := scopedfile.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		child := filepath.Join(dir, entry.Name())
+		if !p.isWithinAllowedDirs(child) {
+			continue
+		}
+		info, err := scopedfile.Lstat(child)
+		if err != nil {
+			continue
+		}
+		snap[child] = fsSnapshotEntry{isDir: info.IsDir(), size: info.Size(), modTime: info.ModTime().UnixNano()}
+		if recursive && info.IsDir() && !isLinkMode(info.Mode()) {
+			p.snapshotDirectory(child, true, snap)
+		}
+	}
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {

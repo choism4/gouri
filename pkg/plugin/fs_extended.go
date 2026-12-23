@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -32,7 +33,7 @@ func fileInfoFromOS(info os.FileInfo) FSFileInfo {
 	return FSFileInfo{
 		IsFile:      mode.IsRegular(),
 		IsDirectory: info.IsDir(),
-		IsSymlink:   mode&os.ModeSymlink != 0,
+		IsSymlink:   isLinkMode(mode),
 		Size:        info.Size(),
 		Mtime:       &mtime,
 		Atime:       &mtime,
@@ -175,11 +176,30 @@ func (p *FSPlugin) handleRename(ctx context.Context, payload json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
+	// Authorize both the entry and its target, but move only the entry.
+	if _, err := p.resolveAndValidatePath(ctx, args.OldPath, args.OldPathBaseDir); err != nil {
+		return nil, err
+	}
 	newResolved, err := p.resolveScopedPath(ctx, args.NewPath, args.NewPathBaseDir, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Rename(oldResolved, newResolved); err != nil {
+	// Keep the requested final spelling for case-only and normalization-only
+	// changes. Both the existing entry and the requested name must be in scope.
+	leaf := filepath.Base(args.NewPath)
+	if leaf == "." || leaf == ".." || leaf == string(filepath.Separator) {
+		return nil, codedErr(ErrCodeInvalidArgs, "rename requires a destination name")
+	}
+	requested := filepath.Join(filepath.Dir(newResolved), leaf)
+	if requested != newResolved {
+		if _, err := p.resolveScopedPath(ctx, requested, nil, false); err != nil {
+			return nil, err
+		}
+		if err := p.enforceACLScope(ctx, args.NewPath, requested, requested); err != nil {
+			return nil, err
+		}
+	}
+	if err := scopedfile.Rename(oldResolved, requested); err != nil {
 		return nil, mapFSError("rename", args.OldPath, err)
 	}
 	return nil, nil
@@ -194,7 +214,7 @@ func (p *FSPlugin) handleStat(ctx context.Context, payload json.RawMessage) (any
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(resolved)
+	info, err := scopedfile.Lstat(resolved)
 	if err != nil {
 		return nil, mapFSError("stat", args.Path, err)
 	}
@@ -210,7 +230,7 @@ func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (an
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(resolved)
+	info, err := scopedfile.Lstat(resolved)
 	if err != nil {
 		return nil, mapFSError("lstat", args.Path, err)
 	}

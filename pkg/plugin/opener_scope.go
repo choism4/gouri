@@ -49,7 +49,7 @@ func (e openerScopeEntry) appMatches(with string) bool {
 
 func (e openerScopeEntry) urlMatches(rawURL, with string) bool {
 	// glob::Pattern with default MatchOptions: "*" also matches "/".
-	return e.URL != nil && matchGlobComponent(*e.URL, rawURL, false) && e.appMatches(with)
+	return e.URL != nil && (scopeGlob{}).matchGlobComponent(*e.URL, rawURL, false) && e.appMatches(with)
 }
 
 // normalizeScopeURL returns the URL with a lowercase scheme and host and
@@ -133,7 +133,7 @@ func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path,
 			continue
 		}
 		for _, pat := range scopePathPatterns(resolver, []json.RawMessage{raw}) {
-			if fsGlobMatch(pat, filepath.ToSlash(resolved), leadingDot) {
+			if (scopeGlob{allow: true}).match(pat, filepath.ToSlash(resolved), leadingDot) {
 				allowedPath, programOK = true, true
 			}
 		}

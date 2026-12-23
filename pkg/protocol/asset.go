@@ -104,6 +104,10 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 		return errorResponse(err)
 	}
 	defer f.Close()
+	return h.serveCheckedFile(f, info, method, reqHeaders)
+}
+
+func (h *AssetHandler) serveCheckedFile(f *os.File, info os.FileInfo, method string, reqHeaders map[string]string) *SchemeResponse {
 	opened, err := f.Stat()
 	if err != nil {
 		return errorResponse(err)

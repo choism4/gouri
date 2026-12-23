@@ -269,7 +269,11 @@ func TestOpenerScopePairsPathWithAppAndNormalizesURLs(t *testing.T) {
 
 func TestScopedFileConsumers(t *testing.T) {
 	root := t.TempDir()
-	file := filepath.Join(root, "Report.TXT")
+	name := "Report.TXT"
+	if runtime.GOOS == "linux" {
+		name = "Report.txt"
+	}
+	file := filepath.Join(root, name)
 	if err := os.WriteFile(file, []byte("data"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +289,31 @@ func TestScopedFileConsumers(t *testing.T) {
 			t.Errorf("%s: %+v", cmd, resp)
 		}
 	}
-	if len(backend.paths) != 1 || filepath.Base(backend.paths[0]) != "Report.TXT" {
+	if len(backend.paths) != 1 || filepath.Base(backend.paths[0]) != name {
+		t.Fatalf("opened %q", backend.paths)
+	}
+}
+
+func TestOpenerPassesResolvedName(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "note.txt")
+	link := filepath.Join(root, "shortcut")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	backend := &recordingOpener{}
+	pattern, _ := json.Marshal(filepath.ToSlash(file))
+	r := aclRouter(t, `{"identifier":"default","windows":["main"],"permissions":[{"identifier":"opener:allow-open-path","allow":[{"path":`+string(pattern)+`}]}]}`, plugin.NewOpenerPlugin(plugin.WithOpenerPluginBackend(backend)))
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_path", map[string]string{"path": link}); !ok {
+		t.Fatal(resp)
+	}
+	if len(backend.paths) != 1 || backend.paths[0] != file {
 		t.Fatalf("opened %q", backend.paths)
 	}
 }

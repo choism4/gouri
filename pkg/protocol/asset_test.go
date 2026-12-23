@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -116,7 +117,34 @@ func TestAssetScopeFileName(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp := handler.Handle(context.Background(), http.MethodGet, tauriConvertFileSrc(file), map[string]string{"Range": "bytes=1-3"}, nil)
+	if runtime.GOOS == "linux" {
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("Linux case-sensitive allow: %d", resp.StatusCode)
+		}
+		return
+	}
 	if resp.StatusCode != http.StatusPartialContent || string(resp.Data) != "bcd" {
 		t.Fatalf("range = %d %q", resp.StatusCode, resp.Data)
+	}
+}
+
+type resolvedAsset struct{ path string }
+
+func (s resolvedAsset) IsAllowed(string) bool                    { return true }
+func (s resolvedAsset) ResolveAllowedPath(string) (string, bool) { return s.path, true }
+
+func TestAssetUsesResolvedFile(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(file, []byte("checked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handler := protocol.NewAssetHandler(resolvedAsset{file})
+	resp := handler.Handle(context.Background(), http.MethodGet, tauriConvertFileSrc(filepath.Join(root, "alias.txt")), nil, nil)
+	if resp.StatusCode != http.StatusOK || string(resp.Data) != "checked" {
+		t.Fatalf("response %d %q", resp.StatusCode, resp.Data)
 	}
 }
