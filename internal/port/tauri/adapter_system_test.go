@@ -28,6 +28,7 @@ type memorySystem struct {
 	loopErr   error
 	windowErr map[int]error // by the number of the window
 	onExit    func()        // once the loop has decided to end
+	afterExit func()        // after the last event
 
 	mu      sync.Mutex
 	wake    *sync.Cond
@@ -146,6 +147,9 @@ func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int
 				s.onExit()
 			}
 			send(tao.EventLoopDestroyed{})
+			if s.afterExit != nil {
+				s.afterExit()
+			}
 			return exit.Code, nil
 		}
 		s.next(true)

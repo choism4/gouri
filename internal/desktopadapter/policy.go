@@ -65,7 +65,11 @@ func (a *App) IPCAccess(webview string) (IPCAccess, error) {
 		return IPCAccess{}, ErrWindowClosed
 	}
 	policy := a.opts.Policy
-	// A second webview in a window has a label of its own. Neither may be excluded.
-	blocked := w.disableIPC || a.converted.DisableIPC[webview] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(webview)
+	a.mu.Lock()
+	configured := a.converted.DisableIPC
+	a.mu.Unlock()
+	// A second webview in a window has a label of its own. Neither may be excluded. A late Configure
+	// can exclude the label of an open window; to let one in again takes a new window.
+	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(webview)
 	return IPCAccess{Window: w.label, Policy: policy, Blocked: blocked}, nil
 }

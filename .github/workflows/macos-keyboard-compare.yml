@@ -2,6 +2,7 @@ name: macOS keyboard compare
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'port/reference/macos-keyboard/**'
       - 'internal/port/tao/platform_impl/macos/**'
@@ -18,6 +19,7 @@ concurrency:
 jobs:
   compare:
     name: Compare unmodified tao 0.37.3 macOS keyboard with Go
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

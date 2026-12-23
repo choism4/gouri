@@ -2,13 +2,23 @@ name: Mobile iOS init
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauricli/mobile/ios/**'
-      - 'internal/port/tauricli/templates/**'
+      - 'internal/port/tauricli/templates/embed.go'
+      - 'internal/port/tauricli/templates/mobile/ios/**'
       - 'internal/port/handlebars/**'
-      - 'internal/port/cargomobile2/**'
+      - 'internal/port/cargomobile2/*.go'
+      - 'internal/port/cargomobile2/apple/**'
+      - 'internal/port/cargomobile2/bicycle/**'
+      - 'internal/port/cargomobile2/config/**'
+      - 'internal/port/cargomobile2/os/**'
+      - 'internal/port/cargomobile2/reserved_names/**'
+      - 'internal/port/cargomobile2/templating/**'
+      - 'internal/port/cargomobile2/util/**'
       - '.github/workflows/mobile-ios-init.yml'
       - 'mobile/native_ios.m'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -22,6 +32,7 @@ concurrency:
 jobs:
   xcodegen-sim-build:
     name: iOS init XcodeGen simulator and device build
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -35,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           WORK="$(mktemp -d)"
+          WORK_WITH_SRC="$(mktemp -d)"
           cat > internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go <<'EOF'
           package ios
 
@@ -84,7 +96,14 @@ jobs:
             if err != nil {
               t.Fatal(err)
             }
-            stubSrc := filepath.Join(root, "stub_start_app.m")
+            // Keep the standalone Objective-C test harness outside the Go
+            // package directory: Go rejects .m files in a package that has no
+            // active Go file with `import "C"` even when CGO_ENABLED=1.
+            stubDir := filepath.Join(root, "ci_stub")
+            if err := os.MkdirAll(stubDir, 0o755); err != nil {
+              t.Fatal(err)
+            }
+            stubSrc := filepath.Join(stubDir, "stub_start_app.m")
             stub := `
           #include "libapp.h"
           void log_stdout(void) {}
@@ -196,6 +215,13 @@ jobs:
               t.Fatal(err)
             }
             genDir := filepath.Join(root, "gen", "apple")
+            projYML, err := os.ReadFile(filepath.Join(genDir, "project.yml"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            if strings.Contains(string(projYML), "fileGroups:") || strings.Contains(string(projYML), "../../src") {
+              t.Fatalf("project.yml without src/ must omit fileGroups:\n%s", string(projYML))
+            }
             pbx, err := os.ReadFile(filepath.Join(genDir, "demo-app.xcodeproj", "project.pbxproj"))
             if err != nil {
               t.Fatal(err)
@@ -232,9 +258,83 @@ jobs:
               }
             }
           }
+
+          func TestCIGenerateWithSrcDir(t *testing.T) {
+            root := os.Getenv("IOS_INIT_CI_WITH_SRC_ROOT")
+            if root == "" {
+              t.Skip("IOS_INIT_CI_WITH_SRC_ROOT unset")
+            }
+            if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/iosinitcisrc\n\ngo 1.26\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            if err := os.WriteFile(filepath.Join(root, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            for _, rel := range []string{"src/keep.txt", "node_modules/pkg/index.js", "build/out.txt"} {
+              full := filepath.Join(root, rel)
+              if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+                t.Fatal(err)
+              }
+              if err := os.WriteFile(full, []byte("fixture\n"), 0o644); err != nil {
+                t.Fatal(err)
+              }
+            }
+            stylized := "Demo App"
+            a, err := app.FromRaw(root, app.Raw{
+              Name:         "demo-app",
+              StylizedName: &stylized,
+              Identifier:   "com.example.demo-app",
+            })
+            if err != nil {
+              t.Fatal(err)
+            }
+            ver := "1.0.0"
+            if err := Init(InitCommandOptions{
+              App:                a,
+              TauriConfig:        TauriConfig{Version: &ver},
+              TauriDir:           root,
+              Runner:             xcodegenRunner{},
+              Wrapper:            cmutil.DefaultTextWrapper(),
+              GOOS:               "darwin",
+              GOARCH:             "amd64",
+              DeviceCtlAvailable: true,
+              CI:                 true,
+              SkipTargetsInstall: true,
+              BuildPhaseMode:     BuildPhaseGoCArchive,
+            }); err != nil {
+              t.Fatal(err)
+            }
+            genDir := filepath.Join(root, "gen", "apple")
+            projYML, err := os.ReadFile(filepath.Join(genDir, "project.yml"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            if !strings.Contains(string(projYML), "fileGroups: [../../src]\n") {
+              t.Fatalf("project.yml with src/ missing fileGroups: [../../src]:\n%s", string(projYML))
+            }
+            pbx, err := os.ReadFile(filepath.Join(genDir, "demo-app.xcodeproj", "project.pbxproj"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            if !strings.Contains(string(pbx), "keep.txt") {
+              t.Fatalf("XcodeGen did not include src/keep.txt from fileGroups:\n%s", string(pbx))
+            }
+            for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+              raw, err := os.ReadFile(filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist"))
+              if err != nil {
+                t.Fatalf("missing %s go-sources.xcfilelist: %v", sdk, err)
+              }
+              list := string(raw)
+              for _, bad := range []string{"keep.txt", "node_modules", "build/out.txt"} {
+                if strings.Contains(list, bad) {
+                  t.Fatalf("%s go-sources.xcfilelist unexpectedly included %q:\n%s", sdk, bad, list)
+                }
+              }
+            }
+          }
           EOF
-          trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK"' EXIT
-          IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForDualSDK ./internal/port/tauricli/mobile/ios
+          trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK" "$WORK_WITH_SRC"' EXIT
+          IOS_INIT_CI_ROOT="$WORK" IOS_INIT_CI_WITH_SRC_ROOT="$WORK_WITH_SRC" CGO_ENABLED=0 go test -v -run 'TestCIGenerateForDualSDK|TestCIGenerateWithSrcDir' ./internal/port/tauricli/mobile/ios
           check_archive() {
             local archive="$1" header="$2" platform="$3" arch="$4"
             test -s "$archive"

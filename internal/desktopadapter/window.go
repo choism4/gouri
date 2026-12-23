@@ -207,11 +207,17 @@ func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
 
 func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 	a.mu.Lock()
+	a.making++
 	var cfg *core.Config
 	if a.configured {
 		cfg = &a.config
 	}
 	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.making--
+		a.mu.Unlock()
+	}()
 	// Before build, so that options which are refused leave nothing native behind.
 	config, err := ConvertWindow(cfg, o, a.opts.Settings)
 	if err != nil {
@@ -243,7 +249,7 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		}
 		return nil, LabelBusyError{label, gone}
 	}
-	// The configuration cannot change any more. The options of a call add to it.
+	// The options of a call add to the configuration and take nothing away.
 	config.DisableIPC = config.DisableIPC || a.converted.DisableIPC[label]
 	// In the list before it exists: its page can already ask while it is being made.
 	w := a.entry(label, config.DisableIPC)

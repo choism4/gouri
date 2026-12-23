@@ -32,6 +32,11 @@ type Settings struct {
 	EnvDev    string // GOURI_DEV
 }
 
+// readsDevURL says whether build.devUrl has an effect.
+func (s Settings) readsDevURL() bool {
+	return strings.TrimSpace(s.EnvDevURL) == "" && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev))
+}
+
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
@@ -52,6 +57,10 @@ type Window struct {
 	// NoFirstPage says that the window must not load anything on its own, as nothing can answer
 	// yet. Config.URL is about:blank then. The application loads a page itself later.
 	NoFirstPage bool
+
+	// What the configuration says at the time the window is made, for whoever makes it.
+	GlobalTauri     bool // app.withGlobalTauri
+	MacOSPrivateAPI bool // app.macOSPrivateApi
 }
 
 // InvalidLabelError is the refusal of a window label that the port does not know. The current
@@ -211,7 +220,11 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		agent = strings.TrimSpace(s.UserAgent)
 	}
 	w.UserAgent = optional(agent)
-	return Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}, nil
+	made := Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}
+	if cfg != nil {
+		made.GlobalTauri, made.MacOSPrivateAPI = cfg.App.WithGlobalTauri, cfg.App.MacOSPrivateApi
+	}
+	return made, nil
 }
 
 // vibrancy translates WindowOptions.Vibrancy, which only macOS has. The current backend shows the
@@ -247,7 +260,7 @@ func windowURL(cfg *core.Config, own string, s Settings) (address tauriutils.Web
 	base, page := appBaseURL, cfg != nil || s.AppScheme
 	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
 		base, page = dev, true
-	} else if cfg != nil && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev)) {
+	} else if cfg != nil && s.readsDevURL() {
 		if dev := strings.TrimSpace(cfg.Build.DevURL); dev != "" {
 			base = dev
 		}

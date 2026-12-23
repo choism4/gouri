@@ -206,6 +206,30 @@ func (p *signingPolicy) optionsEnv() []string {
 	return result
 }
 
+// publishedEnv is the environment for the options server: the public variables
+// of the host, then those the command has set for itself. Secret names are left out.
+func (p *signingPolicy) publishedEnv(scoped map[string]string) ([]string, error) {
+	environ := p.optionsEnv()
+	// A path component or heap setting can happen to contain a password.
+	// Refuse a verbatim copy in published options, without rewriting the
+	// environment of a hook or a build tool.
+	for key, v := range mobile.EnvVars(environ) {
+		if _, ok := p.names[v]; ok {
+			return nil, p.check("cli-options-server.json variable "+key, v)
+		}
+	}
+	for key, v := range scoped {
+		if signingKey(key) || mobile.IsSecretEnvVar(key) {
+			continue
+		}
+		if err := p.check("cli-options-server.json variable "+key, v); err != nil {
+			return nil, err
+		}
+		environ = append(environ, key+"="+v)
+	}
+	return environ, nil
+}
+
 func (p *signingPolicy) protect(ctx context.Context, runner u.Runner) u.Runner {
 	if runner == nil {
 		return nil

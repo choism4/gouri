@@ -3,6 +3,8 @@
 package tauri
 
 import (
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
@@ -23,7 +25,24 @@ func HeadlessWindow(h *AppHandle, c tauriutils.WindowConfig) (*WebviewWindow, er
 	if h.GetWindow(c.Label) != nil {
 		return nil, &Error{Kind: ErrKindWindowLabelAlreadyExists, Arg0: c.Label}
 	}
-	if _, _, err := fakePair(&App{managerRef: h.managerRef}, c.Label, c.Label); err != nil {
+	pending, err := rt.NewPendingWindow(h.app.RuntimeType().NewWindowBuilder(), c.Label)
+	if err != nil {
+		return nil, err
+	}
+	defer pending.Close()
+	view, err := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), c.Label)
+	if err != nil {
+		return nil, err
+	}
+	pending.SetWebview(view)
+	made, err := h.RuntimeHandle().CreateWindow(pending, nil)
+	if err != nil {
+		return nil, err
+	}
+	w := &Window{managerRef: managerRef{h.app, resources.NewTable(), event.TargetOfWindow(c.Label)}, detached: made}
+	h.manager().publishWindow(w)
+	v := &Webview{managerRef: managerRef{h.app, resources.NewTable(), event.TargetOfWebview(c.Label)}, window: w, detached: made.Webview.Webview}
+	if err := h.manager().publishWebview(v); err != nil {
 		return nil, err
 	}
 	return h.GetWebviewWindow(c.Label), nil
