@@ -36,13 +36,17 @@ func TestMatchesUpstream(t *testing.T) {
 	if reference == "" {
 		t.Skip("TRAY_REFERENCE is not set")
 	}
-	guitest.Require(t)
+	// Do not take guitest.LockDesktop here: the child TestScenarioProcess calls
+	// guitest.Require(t) and acquires the desktop lock for the scenario run.
+	if !guitest.Enabled() {
+		t.Skip("skipping GUI test: " + guitest.SkipReason("this test"))
+	}
 	want, err := os.ReadFile(reference)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := cmp.Or(os.Getenv("TRAY_GO_OUTPUT"), filepath.Join(t.TempDir(), "go.txt"))
-	run := exec.Command(os.Args[0], "-test.run=^TestScenarioProcess$")
+	run := exec.Command(os.Args[0], "-test.run=^TestScenarioProcess$", "-test.timeout=3m")
 	run.Env = append(os.Environ(), "TRAY_SCENARIO_OUTPUT="+out)
 	log, runErr := run.CombinedOutput()
 	got, err := os.ReadFile(out)

@@ -22,8 +22,8 @@ var desktop struct {
 // from the window of another one, and a key that a test holds down counts for all of them.
 //
 // The lock ends with the process that holds it, so a test that crashes blocks nobody.
-// There is no limit of its own for the wait: a test that hangs with the lock is ended by
-// the -timeout of its go test, and a waiting one reports why before it reaches its own.
+// A waiting test gives up just before its -test.timeout, or after a default limit when
+// the test binary runs without -test.timeout, and reports which process holds the lock.
 //
 // Only Windows has the lock; elsewhere this does nothing.
 func LockDesktop(t testing.TB) {
@@ -32,7 +32,7 @@ func LockDesktop(t testing.TB) {
 	desktop.mu.Lock()
 	defer desktop.mu.Unlock()
 	if desktop.holders == 0 {
-		release, err := acquireDesktop(deadline(t))
+		release, err := acquireDesktop(deadline(t), t.Name())
 		if err != nil {
 			t.Fatalf("desktop lock: %v", err)
 		}
