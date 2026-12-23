@@ -4,24 +4,16 @@
 //
 // Translated from tauri 2.12.7, src/window/mod.rs.
 //
-// Ownership and locking contract:
-//   - WindowBuilder holds its mutable state behind a shared *windowBuilderState
-//     pointer. Every consuming setter marks the previous wrapper used and
-//     returns a fresh *WindowBuilder; Build() takes ownership of the state and
-//     invalidates all copies even on failure. Close() releases any untransferred
-//     rt.WindowBuilder and clears the menu event closure once (idempotent).
-//   - WindowBuilder.FromConfig closes the newly allocated rt.WindowBuilder if
-//     parent lookup or Parent() fails.
-//   - WindowBuilder.buildInternal defers pending.Close() so failures in
-//     PrepareWindow or PrepareWindowMenuCreationHandler always release pending.
-//     CreateWindow consumes pending even on error. If AttachWindow fails after
-//     CreateWindow succeeded, detached.Dispatcher.Destroy() is called so no
-//     orphan runtime window leaks.
-//   - No lock (w.menuMu or m.Menu.mu) is ever held while entering a runtime
-//     dispatcher, RunOnMainThread, or a user closure.
-//   - Platform-specific window handles (HWND, NSWindow, NSView, GTKWindow,
-//     DefaultVBox) come through rt.WindowDispatch and follow the runtime
-//     ownership rules in port/ARCHITECTURE.md.
+// Ownership and locking:
+//   - A WindowBuilder is a handle that every setter and Build move on, see owned. A setter or a Build
+//     that fails closes the runtime builder, the menu and the callback.
+//   - A pending window and its webview are closed unless the runtime took them, and what fails after
+//     the window exists destroys it.
+//   - A window owns its menu until OnWindowClose. From then on it takes no other one. Upstream drops
+//     the menu and the listener with the last handle of the window, which Go cannot see.
+//   - Work for the main thread that owns a menu goes through AppManager.jobs, which releases it also
+//     if the event loop ends first.
+//   - No lock is held while the runtime, a menu's drop or a function of the user runs.
 
 package tauri
 
@@ -30,7 +22,6 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
-	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -125,12 +116,6 @@ type windowMenuHooks interface {
 	setThemeForWindowNative(w *Window, theme *tauriutils.Theme)
 }
 
-// appMenuProvider is the optional interface implemented by AppHandle once the
-// application/menu slice adds Menu() *Menu.
-type appMenuProvider interface {
-	Menu() *Menu
-}
-
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
@@ -164,12 +149,6 @@ var (
 // When nil (vibrancy not yet wired), applying effects is a documented no-op.
 var windowEffectsHook func(w *Window, effects *tauriutils.WindowEffectsConfig) error
 
-// windowRuntimeProvider is an optional interface on Manager/AppHandle when a
-// main-thread rt.Runtime is available instead of rt.RuntimeHandle.
-type windowRuntimeProvider interface {
-	Runtime() rt.Runtime
-}
-
 // rawWindowHandleProvider is an optional interface on rt.WindowDispatch values
 // that return a structured raw handle wrapper.
 type windowRawHandleWin32 interface {
@@ -197,6 +176,7 @@ type Window struct {
 	detached rt.DetachedWindow
 	menuMu   sync.Mutex
 	menu     *WindowMenu
+	closed   bool // under menuMu: the window is gone and owns no menu any more
 }
 
 // newWindow validates inputs before constructing a Window (src/window/mod.rs:1096-1110).
@@ -288,15 +268,47 @@ func (w *Window) isWebviewWindow() bool {
 
 // --- Menu APIs (src/window/mod.rs:1260-1565) ---
 
-// OnMenuEvent registers a global menu event listener keyed by this window's label.
+// OnMenuEvent registers a global menu event listener keyed by this window's label. A window that is
+// closed registers nothing: its label may belong to another one by now.
 func (w *Window) OnMenuEvent(f func(*Window, MenuEvent)) {
+	w.menuMu.Lock()
+	defer w.menuMu.Unlock()
+	if w.closed {
+		return
+	}
 	m := &w.manager().Menu
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.windows == nil {
 		m.windows = make(map[string]func(*Window, MenuEvent))
 	}
 	m.windows[w.Label()] = f
+}
+
+// releaseMenu is the drop of the menu and of the listener, when the window is closed.
+func (w *Window) releaseMenu() {
+	w.menuMu.Lock()
+	if w.closed {
+		w.menuMu.Unlock()
+		return
+	}
+	w.closed = true
+	old := w.menu
+	w.menu = nil
+	m := &w.manager().Menu
+	m.mu.Lock()
+	delete(m.windows, w.Label())
 	m.mu.Unlock()
+	w.menuMu.Unlock()
+	if old != nil {
+		closeMenu(old.Menu)
+	}
+}
+
+func (w *Window) isClosed() bool {
+	w.menuMu.Lock()
+	defer w.menuMu.Unlock()
+	return w.closed
 }
 
 func (w *Window) hasAppWideMenu() bool {
@@ -319,197 +331,119 @@ func (w *Window) isMenuInUse(id string) bool {
 	return w.menu != nil && w.menu.Menu != nil && w.menu.Menu.ID() == id
 }
 
-// windowMenuLifecycle is the optional interface implemented by Menu once
-// choism4/port-tauri-menu-tray lands (refcounted Clone/Close handles).
-type windowMenuLifecycle interface {
-	Clone() *Menu
-	Close()
-}
-
-func windowCloneMenu(m *Menu) *Menu {
-	if m == nil {
-		return nil
-	}
-	if lc, ok := any(m).(windowMenuLifecycle); ok {
-		return lc.Clone()
-	}
-	return m
-}
-
-func windowCloseMenu(m *Menu) {
-	if m == nil {
-		return
-	}
-	if lc, ok := any(m).(windowMenuLifecycle); ok {
-		lc.Close()
-	}
-}
-
-type mainThreadDropToken struct {
-	dropped chan struct{}
-	ran     atomic.Bool
-}
-
-// Menu returns a cloned handle for this window's current menu, or nil.
+// Menu returns a handle of its own for this window's current menu, or nil.
 func (w *Window) Menu() *Menu {
 	w.menuMu.Lock()
-	var m *Menu
-	if w.menu != nil {
-		m = windowCloneMenu(w.menu.Menu)
+	defer w.menuMu.Unlock()
+	if w.menu == nil {
+		return nil
 	}
-	w.menuMu.Unlock()
-	return m
+	return cloneMenu(w.menu.Menu)
 }
 
-func (w *Window) insertMenuIntoStash(menu *Menu) {
+// onMain runs f with the native part of menu on the main thread, and closes menu after that or if f
+// never runs.
+func (w *Window) onMain(menu *Menu, f func(windowMenuHooks)) error {
+	return wrapRuntimeErr(w.manager().jobs.run(w.detached.Dispatcher.RunOnMainThread, func() {
+		if hooks, ok := any(menu).(windowMenuHooks); ok {
+			f(hooks)
+		}
+	}, func() { closeMenu(menu) }))
+}
+
+// withMenu is onMain for the menu that the window has. macOS has no menus on windows.
+func (w *Window) withMenu(f func(windowMenuHooks)) error {
+	if windowGOOS == "darwin" {
+		return nil
+	}
+	menu := w.Menu()
 	if menu == nil {
-		return
+		return nil
 	}
-	cloned := windowCloneMenu(menu)
-	mm := &w.manager().Menu
-	mm.mu.Lock()
-	if mm.stash == nil {
-		mm.stash = make(map[string]*Menu)
-	}
-	prev := mm.stash[menu.ID()]
-	mm.stash[menu.ID()] = cloned
-	mm.mu.Unlock()
-	windowCloseMenu(prev)
+	return w.onMain(menu, f)
 }
 
-func (w *Window) removeMenuFromStashByID(id string) {
-	if id == "" {
-		return
-	}
-	mm := &w.manager().Menu
-	mm.mu.Lock()
-	prev := mm.stash[id]
-	delete(mm.stash, id)
-	mm.mu.Unlock()
-	windowCloseMenu(prev)
-}
-
-// SetMenu removes any previous menu, stashes a clone of menu, initializes it
-// on the main thread (non-macOS), and stores a clone as this window's menu.
-// menu is borrowed; the returned previous menu is owned by the caller.
-// No lock is held while calling RunOnMainThread or closing a menu.
+// SetMenu removes any previous menu and gives the window a handle of its own for menu, which the
+// caller keeps. The caller also owns the previous menu that it returns.
 func (w *Window) SetMenu(menu *Menu) (*Menu, error) {
 	prev, err := w.RemoveMenu()
-	if err != nil {
+	if err != nil || menu == nil {
+		return prev, err
+	}
+	w.manager().Menu.insert(menu)
+	if err := w.installMenu(menu); err != nil {
+		closeMenu(prev)
+		w.manager().RemoveMenuFromStashByID(menu.ID())
 		return nil, err
 	}
-	if menu == nil {
-		return prev, nil
-	}
-	w.insertMenuIntoStash(menu)
-
-	var theme *tauriutils.Theme
-	if windowGOOS == "windows" {
-		if th, err := w.Theme(); err == nil {
-			theme = &th
-		}
-	}
-	mainMenu := windowCloneMenu(menu)
-	if err := w.RunOnMainThread(func() {
-		defer windowCloseMenu(mainMenu)
-		if windowGOOS == "darwin" || mainMenu == nil {
-			return
-		}
-		if hooks, ok := any(mainMenu).(windowMenuHooks); ok {
-			hooks.initForWindowNative(w, theme)
-		}
-	}); err != nil {
-		windowCloseMenu(mainMenu)
-		w.removeMenuFromStashByID(menu.ID())
-		return nil, err
-	}
-
-	stored := windowCloneMenu(menu)
-	w.menuMu.Lock()
-	var replaced *Menu
-	if w.menu != nil {
-		replaced = w.menu.Menu
-	}
-	w.menu = &WindowMenu{Menu: stored, IsAppWide: false}
-	w.menuMu.Unlock()
-	windowCloseMenu(replaced)
 	return prev, nil
 }
 
-// RemoveMenu removes and returns this window's menu (owned by the caller).
-// No lock is held while calling RunOnMainThread or closing a menu.
-func (w *Window) RemoveMenu() (*Menu, error) {
-	w.menuMu.Lock()
-	var prev *Menu
-	if w.menu != nil {
-		prev = w.menu.Menu
-		w.menu = nil
-	}
-	w.menuMu.Unlock()
-
-	if windowGOOS != "darwin" && prev != nil {
-		m := windowCloneMenu(prev)
-		if err := w.RunOnMainThread(func() {
-			defer windowCloseMenu(m)
-			if hooks, ok := any(m).(windowMenuHooks); ok {
-				hooks.removeForWindowNative(w)
+func (w *Window) installMenu(menu *Menu) error {
+	if windowGOOS != "darwin" {
+		var theme *tauriutils.Theme
+		if windowGOOS == "windows" {
+			if th, err := w.Theme(); err == nil {
+				theme = &th
 			}
-		}); err != nil {
-			windowCloseMenu(m)
-			return nil, err
+		}
+		if err := w.onMain(cloneMenu(menu), func(h windowMenuHooks) { h.initForWindowNative(w, theme) }); err != nil {
+			return err
 		}
 	}
-	if prev != nil {
-		w.removeMenuFromStashByID(prev.ID())
+	// The window may have been closed on the main thread, or have got another menu there.
+	next := &WindowMenu{Menu: cloneMenu(menu)}
+	w.menuMu.Lock()
+	closed, old := w.closed, w.menu
+	if closed {
+		old = next
+	} else {
+		w.menu = next
 	}
-	return prev, nil
+	w.menuMu.Unlock()
+	if old != nil {
+		closeMenu(old.Menu)
+	}
+	if closed {
+		return &Error{Kind: ErrKindWindowNotFound}
+	}
+	return nil
+}
+
+// RemoveMenu removes and returns this window's menu, which the caller then owns.
+func (w *Window) RemoveMenu() (*Menu, error) {
+	w.menuMu.Lock()
+	old := w.menu
+	w.menu = nil
+	w.menuMu.Unlock()
+	if old == nil {
+		return nil, nil
+	}
+	var err error
+	if windowGOOS != "darwin" {
+		err = w.onMain(cloneMenu(old.Menu), func(h windowMenuHooks) { h.removeForWindowNative(w) })
+	}
+	// Another window or the application may use the same menu, and then it stays in the stash.
+	w.manager().RemoveMenuFromStashByID(old.Menu.ID())
+	if err != nil {
+		closeMenu(old.Menu)
+		return nil, err
+	}
+	return old.Menu, nil
 }
 
 // HideMenu hides this window's menu (no-op on macOS).
 func (w *Window) HideMenu() error {
-	if windowGOOS == "darwin" {
-		return nil
-	}
-	menu := w.Menu()
-	if menu == nil {
-		return nil
-	}
-	if err := w.RunOnMainThread(func() {
-		defer windowCloseMenu(menu)
-		if hooks, ok := any(menu).(windowMenuHooks); ok {
-			hooks.hideForWindowNative(w)
-		}
-	}); err != nil {
-		windowCloseMenu(menu)
-		return err
-	}
-	return nil
+	return w.withMenu(func(h windowMenuHooks) { h.hideForWindowNative(w) })
 }
 
 // ShowMenu shows this window's menu (no-op on macOS).
 func (w *Window) ShowMenu() error {
-	if windowGOOS == "darwin" {
-		return nil
-	}
-	menu := w.Menu()
-	if menu == nil {
-		return nil
-	}
-	if err := w.RunOnMainThread(func() {
-		defer windowCloseMenu(menu)
-		if hooks, ok := any(menu).(windowMenuHooks); ok {
-			hooks.showForWindowNative(w)
-		}
-	}); err != nil {
-		windowCloseMenu(menu)
-		return err
-	}
-	return nil
+	return w.withMenu(func(h windowMenuHooks) { h.showForWindowNative(w) })
 }
 
-// IsMenuVisible reports whether this window's menu is visible (false on macOS or when absent).
-// If the main-thread closure is dropped without running (e.g. loop ended while queued),
-// returns (false, nil) matching upstream rx.recv().unwrap_or(false) without hanging.
+// IsMenuVisible reports whether this window's menu is visible (false on macOS or when absent). It is
+// also false if the event loop ends before it could look, like rx.recv().unwrap_or(false).
 func (w *Window) IsMenuVisible() (bool, error) {
 	if windowGOOS == "darwin" {
 		return false, nil
@@ -518,34 +452,20 @@ func (w *Window) IsMenuVisible() (bool, error) {
 	if menu == nil {
 		return false, nil
 	}
-	ch := make(chan bool, 1)
-	tok := &mainThreadDropToken{dropped: make(chan struct{})}
-	runtime.SetFinalizer(tok, func(t *mainThreadDropToken) {
-		if !t.ran.Load() {
-			close(t.dropped)
-		}
-	})
-	if err := w.RunOnMainThread(func() {
-		defer windowCloseMenu(menu)
-		tok.ran.Store(true)
-		runtime.SetFinalizer(tok, nil)
+	visible := false
+	done := make(chan struct{})
+	if err := w.manager().jobs.run(w.detached.Dispatcher.RunOnMainThread, func() {
 		if hooks, ok := any(menu).(windowMenuHooks); ok {
-			ch <- hooks.isVisibleOnWindowNative(w)
-		} else {
-			ch <- false
+			visible = hooks.isVisibleOnWindowNative(w)
 		}
+	}, func() {
+		defer close(done)
+		closeMenu(menu)
 	}); err != nil {
-		tok.ran.Store(true)
-		runtime.SetFinalizer(tok, nil)
-		windowCloseMenu(menu)
-		return false, err
+		return false, wrapRuntimeErr(err)
 	}
-	select {
-	case v := <-ch:
-		return v, nil
-	case <-tok.dropped:
-		return false, nil
-	}
+	<-done
+	return visible, nil
 }
 
 // ContextMenu is implemented by Menu / Submenu once the menu slice provides popup.
@@ -809,18 +729,7 @@ func (w *Window) SetTheme(theme *tauriutils.Theme) error {
 		return wrapRuntimeErr(err)
 	}
 	if windowGOOS == "windows" {
-		if menu := w.Menu(); menu != nil {
-			th := theme
-			if err := w.RunOnMainThread(func() {
-				defer windowCloseMenu(menu)
-				if hooks, ok := any(menu).(windowMenuHooks); ok {
-					hooks.setThemeForWindowNative(w, th)
-				}
-			}); err != nil {
-				windowCloseMenu(menu)
-				return err
-			}
-		}
+		return w.withMenu(func(h windowMenuHooks) { h.setThemeForWindowNative(w, theme) })
 	}
 	return nil
 }
@@ -961,36 +870,53 @@ type windowBuilderState struct {
 	manager       Manager
 	label         string
 	rtBuilder     rt.WindowBuilder // owned until moved into PendingWindow or closed
-	menu          *Menu
+	menu          *Menu            // owned
 	onMenuEvent   func(*Window, MenuEvent)
 	windowEffects *tauriutils.WindowEffectsConfig
 	setterErr     error
-	used          atomic.Bool
 
 	createdByActivityNameSet bool
 	requestedBySceneIDSet    bool
 }
 
-// WindowBuilder is a consuming builder for a Tauri Window.
-// State lives behind *windowBuilderState so taking invalidates all copies.
+// discard is the drop of the builder.
+func (s *windowBuilderState) discard() {
+	b, m := s.rtBuilder, s.menu
+	s.rtBuilder, s.menu, s.onMenuEvent = nil, nil, nil
+	defer closeMenu(m)
+	if b != nil {
+		b.Close()
+	}
+}
+
+// ready says why the runtime builder cannot be used.
+func (s *windowBuilderState) ready() error {
+	if s.setterErr == nil && s.rtBuilder == nil {
+		return wrapRuntimeErr(rt.InvalidArgumentError{What: "runtime window builder is nil"})
+	}
+	return s.setterErr
+}
+
+// WindowBuilder is a consuming builder for a Tauri Window. Every setter returns the next handle and
+// leaves this one and its copies empty, also for Close.
 type WindowBuilder struct {
-	state *windowBuilderState
+	state owned[windowBuilderState]
 }
 
 // NewWindowBuilder mirrors WindowBuilder::new.
 func NewWindowBuilder(manager Manager, label string) *WindowBuilder {
 	if manager == nil || manager.AppHandle() == nil || manager.AppHandle().RuntimeType() == nil {
-		return &WindowBuilder{state: &windowBuilderState{
+		return &WindowBuilder{newOwned(&windowBuilderState{
 			manager:   manager,
 			label:     label,
 			setterErr: wrapRuntimeErr(rt.InvalidArgumentError{What: "manager runtime type is nil"}),
-		}}
+		})}
 	}
-	return &WindowBuilder{state: &windowBuilderState{
+	return &WindowBuilder{newOwned(&windowBuilderState{
 		manager:   manager,
 		label:     label,
 		rtBuilder: manager.AppHandle().RuntimeType().NewWindowBuilder(),
-	}}
+	})}
 }
 
 // WindowBuilderFromConfig mirrors WindowBuilder::from_config (src/window/mod.rs:249-280).
@@ -1002,25 +928,21 @@ func WindowBuilderFromConfig(manager Manager, config *tauriutils.WindowConfig) (
 		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "window config is nil"})
 	}
 	rtb := manager.AppHandle().RuntimeType().NewWindowBuilderWithConfig(config)
-	b := &WindowBuilder{state: &windowBuilderState{
+	b := &WindowBuilder{newOwned(&windowBuilderState{
 		manager:                  manager,
 		label:                    config.Label,
 		rtBuilder:                rtb,
 		windowEffects:            cloneWindowEffects(config.WindowEffects),
 		createdByActivityNameSet: config.CreatedByActivityName != nil,
 		requestedBySceneIDSet:    config.RequestedBySceneIdentifier != nil,
-	}}
+	})}
 	if isDesktopOS(windowGOOS) && config.Parent != nil {
 		parent := manager.GetWindow(*config.Parent)
 		if parent == nil {
 			b.Close()
 			return nil, &Error{Kind: ErrKindWindowNotFound}
 		}
-		b, err := b.Parent(parent)
-		if err != nil {
-			return nil, err
-		}
-		return b, nil
+		return b.Parent(parent)
 	}
 	return b, nil
 }
@@ -1037,41 +959,54 @@ func cloneWindowEffects(in *tauriutils.WindowEffectsConfig) *tauriutils.WindowEf
 }
 
 func (b *WindowBuilder) take() (*windowBuilderState, error) {
-	if b == nil || b.state == nil {
+	if b == nil || b.state.p == nil {
 		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "window builder is nil"})
 	}
-	if b.state.used.Swap(true) {
-		return nil, wrapRuntimeErr(rt.AlreadyUsedError{What: "window builder"})
+	if s := b.state.take(); s != nil {
+		return s, nil
 	}
-	return b.state, nil
+	return nil, wrapRuntimeErr(rt.AlreadyUsedError{What: "window builder"})
 }
 
-// mutate takes ownership of b's state, applies fn, and returns a fresh *WindowBuilder.
-func (b *WindowBuilder) mutate(fn func(s *windowBuilderState)) *WindowBuilder {
+// try moves the builder through fn, which may fail. The builder is dropped then, and if fn panics.
+func (b *WindowBuilder) try(fn func(s *windowBuilderState) error) (*WindowBuilder, error) {
 	s, err := b.take()
 	if err != nil {
-		return &WindowBuilder{state: &windowBuilderState{setterErr: err}}
+		return nil, err
 	}
-	if s.setterErr == nil && s.rtBuilder != nil {
-		fn(s)
+	kept := false
+	defer func() {
+		if !kept {
+			s.discard()
+		}
+	}()
+	if err := s.ready(); err != nil {
+		return nil, err
 	}
-	s.used.Store(false)
-	return &WindowBuilder{state: s}
+	if err := fn(s); err != nil {
+		return nil, err
+	}
+	kept = true
+	return &WindowBuilder{newOwned(s)}, nil
 }
 
-// Close releases any untransferred native WindowBuilder and clears callbacks once.
+// mutate is try for a setter that returns no error. The next one that can, or Build, returns it.
+func (b *WindowBuilder) mutate(fn func(s *windowBuilderState)) *WindowBuilder {
+	next, err := b.try(func(s *windowBuilderState) error { fn(s); return nil })
+	if err != nil {
+		return &WindowBuilder{newOwned(&windowBuilderState{setterErr: err})}
+	}
+	return next
+}
+
+// Close is the drop of a builder that is not built.
 func (b *WindowBuilder) Close() {
-	if b == nil || b.state == nil || b.state.used.Swap(true) {
+	if b == nil {
 		return
 	}
-	if b.state.rtBuilder != nil {
-		b.state.rtBuilder.Close()
-		b.state.rtBuilder = nil
+	if s := b.state.take(); s != nil {
+		s.discard()
 	}
-	m := b.state.menu
-	b.state.onMenuEvent = nil
-	b.state.menu = nil
-	windowCloseMenu(m)
 }
 
 // --- Consuming setters (exact upstream order) ---
@@ -1079,8 +1014,8 @@ func (b *WindowBuilder) Close() {
 func (b *WindowBuilder) Menu(menu *Menu) *WindowBuilder {
 	return b.mutate(func(s *windowBuilderState) {
 		prev := s.menu
-		s.menu = windowCloneMenu(menu)
-		windowCloseMenu(prev)
+		s.menu = cloneMenu(menu)
+		closeMenu(prev)
 	})
 }
 func (b *WindowBuilder) OnMenuEvent(f func(*Window, MenuEvent)) *WindowBuilder {
@@ -1160,29 +1095,17 @@ func (b *WindowBuilder) ContentProtected(protected bool) *WindowBuilder {
 	return b.mutate(func(s *windowBuilderState) { s.rtBuilder = s.rtBuilder.ContentProtected(protected) })
 }
 func (b *WindowBuilder) Icon(icon image.Image) (*WindowBuilder, error) {
-	s, err := b.take()
-	if err != nil {
-		return nil, err
-	}
-	if s.setterErr != nil {
-		if s.rtBuilder != nil {
-			s.rtBuilder.Close()
-		}
-		return nil, s.setterErr
-	}
-	if s.rtBuilder == nil {
-		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "runtime window builder is nil"})
-	}
-	next, err := s.rtBuilder.Icon(imageToRuntimeIcon(icon))
-	if err != nil {
-		// Contract: Icon closes the receiver on error.
+	return b.try(func(s *windowBuilderState) error {
+		// The runtime builder is moved, and closed if it returns an error.
+		rtb := s.rtBuilder
 		s.rtBuilder = nil
-		s.onMenuEvent = nil
-		return nil, wrapRuntimeErr(err)
-	}
-	s.rtBuilder = next
-	s.used.Store(false)
-	return &WindowBuilder{state: s}, nil
+		next, err := rtb.Icon(imageToRuntimeIcon(icon))
+		if err != nil {
+			return wrapRuntimeErr(err)
+		}
+		s.rtBuilder = next
+		return nil
+	})
 }
 func (b *WindowBuilder) SkipTaskbar(skip bool) *WindowBuilder {
 	return b.mutate(func(s *windowBuilderState) { s.rtBuilder = s.rtBuilder.SkipTaskbar(skip) })
@@ -1227,49 +1150,32 @@ func (b *WindowBuilder) TransientForRaw(parent any) *WindowBuilder {
 	return b.mutate(func(s *windowBuilderState) { s.rtBuilder = s.rtBuilder.TransientFor(parent) })
 }
 func (b *WindowBuilder) Parent(parent *Window) (*WindowBuilder, error) {
-	s, err := b.take()
-	if err != nil {
-		return nil, err
-	}
-	if s.setterErr != nil {
-		if s.rtBuilder != nil {
-			s.rtBuilder.Close()
+	return b.try(func(s *windowBuilderState) error {
+		if parent == nil {
+			return &Error{Kind: ErrKindWindowNotFound}
 		}
-		return nil, s.setterErr
-	}
-	if parent == nil {
-		s.rtBuilder.Close()
-		s.rtBuilder = nil
-		return nil, &Error{Kind: ErrKindWindowNotFound}
-	}
-	switch windowGOOS {
-	case "windows":
-		hwnd, err := parent.HWND()
-		if err != nil {
-			s.rtBuilder.Close()
-			s.rtBuilder = nil
-			return nil, err
+		switch windowGOOS {
+		case "windows":
+			hwnd, err := parent.HWND()
+			if err != nil {
+				return err
+			}
+			s.rtBuilder = s.rtBuilder.Owner(hwnd)
+		case "darwin":
+			nsWin, err := parent.NSWindow()
+			if err != nil {
+				return err
+			}
+			s.rtBuilder = s.rtBuilder.Parent(nsWin)
+		case "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
+			gtkWin, err := parent.GTKWindow()
+			if err != nil {
+				return err
+			}
+			s.rtBuilder = s.rtBuilder.TransientFor(gtkWin)
 		}
-		s.rtBuilder = s.rtBuilder.Owner(hwnd)
-	case "darwin":
-		nsWin, err := parent.NSWindow()
-		if err != nil {
-			s.rtBuilder.Close()
-			s.rtBuilder = nil
-			return nil, err
-		}
-		s.rtBuilder = s.rtBuilder.Parent(nsWin)
-	case "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
-		gtkWin, err := parent.GTKWindow()
-		if err != nil {
-			s.rtBuilder.Close()
-			s.rtBuilder = nil
-			return nil, err
-		}
-		s.rtBuilder = s.rtBuilder.TransientFor(gtkWin)
-	}
-	s.used.Store(false)
-	return &WindowBuilder{state: s}, nil
+		return nil
+	})
 }
 func (b *WindowBuilder) Owner(owner *Window) (*WindowBuilder, error) {
 	return b.Parent(owner)
@@ -1305,58 +1211,47 @@ func (b *WindowBuilder) buildInternal(webview *rt.PendingWebview) (*Window, erro
 
 // buildWithWebview mirrors WindowBuilder::build_internal while also returning
 // any DetachedWindowWebview produced by runtime CreateWindow so WebviewWindow
-// can attach it without editing manager_*.go. webview is always consumed
-// (closed on every error path via pending.Close).
+// can attach it without editing manager_*.go. It takes webview in all cases.
 func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *rt.DetachedWindowWebview, error) {
+	defer func() { webview.Close() }() // until the pending window has it
 	s, err := b.take()
 	if err != nil {
-		if webview != nil {
-			webview.Close()
-		}
 		return nil, nil, err
 	}
-	defer func() {
-		m := s.menu
-		s.onMenuEvent = nil
-		s.menu = nil
-		windowCloseMenu(m)
-	}()
-	if s.setterErr == nil && s.rtBuilder != nil {
-		s.setterErr = s.inheritMobileOwner(windowGOOS)
-	}
-	if s.setterErr != nil {
-		if s.rtBuilder != nil {
-			s.rtBuilder.Close()
-			s.rtBuilder = nil
-		}
-		if webview != nil {
-			webview.Close()
-		}
-		return nil, nil, s.setterErr
-	}
-	if s.rtBuilder == nil {
-		if webview != nil {
-			webview.Close()
-		}
-		return nil, nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "runtime window builder is nil"})
+	defer s.discard()
+	if err := s.ready(); err != nil {
+		return nil, nil, err
 	}
 
 	var theme *tauriutils.Theme
 	if isDesktopOS(windowGOOS) {
 		theme = s.rtBuilder.GetTheme()
 	}
-	pending, err := rt.NewPendingWindow(s.rtBuilder, s.label)
-	s.rtBuilder = nil // ownership transferred to NewPendingWindow (even on error)
-	if err != nil {
-		if webview != nil {
-			webview.Close()
+	if windowGOOS == "android" && !s.createdByActivityNameSet {
+		if name, ok, err := managerActivityName(s.manager); err != nil {
+			return nil, nil, wrapRuntimeErr(err)
+		} else if ok {
+			s.rtBuilder = s.rtBuilder.CreatedByActivityName(name)
 		}
+	}
+	if windowGOOS == "ios" && !s.requestedBySceneIDSet {
+		if id, ok, err := managerSceneIdentifier(s.manager); err != nil {
+			return nil, nil, wrapRuntimeErr(err)
+		} else if ok {
+			s.rtBuilder = s.rtBuilder.RequestedBySceneIdentifier(id)
+		}
+	}
+
+	rtBuilder := s.rtBuilder
+	s.rtBuilder = nil // NewPendingWindow takes it, also if it fails
+	pending, err := rt.NewPendingWindow(rtBuilder, s.label)
+	if err != nil {
 		return nil, nil, wrapRuntimeErr(err)
 	}
 	defer pending.Close()
-
 	if webview != nil {
 		pending.SetWebview(webview)
+		webview = nil // the runtime may take it from the pending window later than this function runs
 	}
 
 	appManager := s.manager.manager()
@@ -1364,63 +1259,50 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 		return nil, nil, err
 	}
 
-	var windowMenu *WindowMenu
-	if isDesktopOS(windowGOOS) {
-		if s.menu != nil {
-			windowMenu = &WindowMenu{Menu: windowCloneMenu(s.menu), IsAppWide: false}
-		} else if mp, ok := any(s.manager.AppHandle()).(appMenuProvider); ok {
-			if appMenu := mp.Menu(); appMenu != nil {
-				windowMenu = &WindowMenu{Menu: windowCloneMenu(appMenu), IsAppWide: true}
-			}
-		} else {
-			appManager.Menu.mu.Lock()
-			appMenu := windowCloneMenu(appManager.Menu.menu)
-			appManager.Menu.mu.Unlock()
-			if appMenu != nil {
-				windowMenu = &WindowMenu{Menu: appMenu, IsAppWide: true}
-			}
-		}
-	}
-	attachedMenu := false
-	defer func() {
-		if !attachedMenu && windowMenu != nil {
-			windowCloseMenu(windowMenu.Menu)
-		}
-	}()
-
+	var windowMenu *WindowMenu // owned until the window has it
 	var handler func(rt.RawWindow)
 	if isDesktopOS(windowGOOS) {
-		handler, err = prepareWindowMenuHandlerFn(&appManager.Menu, windowMenu, theme)
-		if err != nil {
+		if s.menu != nil {
+			windowMenu = &WindowMenu{Menu: s.menu}
+			s.menu = nil
+		} else if appMenu := s.manager.AppHandle().Menu(); appMenu != nil {
+			windowMenu = &WindowMenu{Menu: appMenu, IsAppWide: true}
+		}
+		attached := windowMenu
+		defer func() {
+			if windowMenu != nil {
+				id := attached.Menu.ID()
+				closeMenu(attached.Menu)
+				appManager.RemoveMenuFromStashByID(id)
+			}
+		}()
+		if handler, err = prepareWindowMenuHandlerFn(&appManager.Menu, windowMenu, theme); err != nil {
 			return nil, nil, err
 		}
 	}
 
-	var detached rt.DetachedWindow
-	if rp, ok := s.manager.(windowRuntimeProvider); ok && rp.Runtime() != nil {
-		detached, err = rp.Runtime().CreateWindow(pending, handler)
-	} else if d, ok := s.manager.(*Window); ok {
-		detached, err = d.detached.Dispatcher.CreateWindow(pending, handler)
-	} else {
-		detached, err = s.manager.AppHandle().RuntimeHandle().CreateWindow(pending, handler)
-	}
+	detached, err := managerRuntime(s.manager).createWindow(pending, handler)
 	if err != nil {
 		return nil, nil, wrapRuntimeErr(err)
 	}
-
 	win, err := attachWindowFn(appManager, s.manager.AppHandle(), detached, windowMenu)
 	if err != nil {
-		// Release the runtime-owned window if attachment fails so it cannot leak.
 		_ = detached.Dispatcher.Destroy()
 		return nil, nil, err
 	}
-	attachedMenu = true
+	windowMenu = nil
 
 	if detached.Webview != nil {
-		if _, err := attachWebviewFn(appManager, win, detached.Webview.Webview, detached.Webview.UseHTTPSScheme); err != nil {
+		wv, err := attachWebviewFn(appManager, win, detached.Webview.Webview, detached.Webview.UseHTTPSScheme)
+		if err != nil {
 			_ = detached.Dispatcher.Destroy()
-			appManager.OnWindowClose(win.Label())
+			appManager.closeWindow(win)
+			win.table.CloseAll() // the Destroyed event does it too, if it still comes
 			return nil, nil, err
+		}
+		// A callback may have destroyed the window before it had its webview.
+		if win.isClosed() {
+			appManager.closeWebview(wv)
 		}
 	}
 
@@ -1439,6 +1321,19 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 		}{Label: label})
 	})
 	return win, detached.Webview, nil
+}
+
+// createWindow is RuntimeOrDispatch::create_window: the runtime while the application is not running,
+// the window that is the manager, or else the handle.
+func (r runtimeOrDispatch) createWindow(p *rt.PendingWindow, handler func(rt.RawWindow)) (rt.DetachedWindow, error) {
+	switch {
+	case r.loop != nil:
+		return r.loop.CreateWindow(p, handler)
+	case r.dispatcher != nil:
+		return r.dispatcher.CreateWindow(p, handler)
+	default:
+		return r.handle.CreateWindow(p, handler)
+	}
 }
 
 // --- EffectsBuilder (src/window/mod.rs:2559-2611) ---
@@ -1496,36 +1391,4 @@ func (e *EffectsBuilder) Build() tauriutils.WindowEffectsConfig {
 		return *c
 	}
 	return tauriutils.WindowEffectsConfig{}
-}
-
-// App and AppHandle return None. A window-backed manager provides Some,
-// including an empty identifier and errors from its dispatcher.
-func (s *windowBuilderState) inheritMobileOwner(os string) error {
-	switch s.manager.(type) {
-	case *App, *AppHandle:
-		return nil
-	}
-	switch os {
-	case "android":
-		if !s.createdByActivityNameSet {
-			if owner, ok := s.manager.(interface{ ActivityName() (string, error) }); ok {
-				name, err := owner.ActivityName()
-				if err != nil {
-					return err
-				}
-				s.rtBuilder = s.rtBuilder.CreatedByActivityName(name)
-			}
-		}
-	case "ios":
-		if !s.requestedBySceneIDSet {
-			if owner, ok := s.manager.(interface{ SceneIdentifier() (string, error) }); ok {
-				id, err := owner.SceneIdentifier()
-				if err != nil {
-					return err
-				}
-				s.rtBuilder = s.rtBuilder.RequestedBySceneIdentifier(id)
-			}
-		}
-	}
-	return nil
 }

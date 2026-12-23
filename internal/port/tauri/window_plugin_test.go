@@ -6,13 +6,21 @@ package tauri
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
@@ -80,278 +88,339 @@ func invokeWindowCmd(t *testing.T, win *Window, cmd string, body ipc.InvokeBody)
 	}
 }
 
+// sameJSON compares two texts as JSON, and numbers as they are written: 1 is not 1.0.
+func sameJSON(t *testing.T, got, want []byte) bool {
+	t.Helper()
+	var values [2]any
+	for i, text := range [][]byte{got, want} {
+		dec := json.NewDecoder(bytes.NewReader(text))
+		dec.UseNumber()
+		if err := dec.Decode(&values[i]); err != nil {
+			t.Fatalf("%v in %q", err, text)
+		}
+	}
+	return reflect.DeepEqual(values[0], values[1])
+}
+
+type oracleRow struct {
+	Kind, Case, Cmd, Type string
+	OK                    bool
+	JSON, Input, Value    json.RawMessage
+	Raw                   []int
+	Error                 string
+
+	SameLabelEq *bool  `json:"same_label_eq"`
+	DiffLabelEq *bool  `json:"diff_label_eq"`
+	MainLabel   string `json:"main_label"`
+	SecondLabel string `json:"second_label"`
+	Labels      []string
+}
+
+// TestWindowPluginCompareOracle gives every row of the recording of tauri 2.12.7 to this package. The
+// answers have to be the same: the values that a getter returns, and the texts of the errors.
 func TestWindowPluginCompareOracle(t *testing.T) {
 	saveWindowGOOS(t, "linux")
-	saveBuildHooks(t)
-	prepareWindowFn = func(m *AppManager, p *rt.PendingWindow) error { return nil }
-	prepareWindowMenuHandlerFn = func(m *MenuManager, menu *WindowMenu, theme *tauriutils.Theme) (func(rt.RawWindow), error) {
-		return nil, nil
-	}
-	attachWindowFn = func(m *AppManager, h *AppHandle, d rt.DetachedWindow, menu *WindowMenu) (*Window, error) {
-		w, err := newWindow(h, d, menu)
-		if err != nil {
-			return nil, err
-		}
-		m.mu.Lock()
-		m.windows[d.Label] = w
-		m.mu.Unlock()
-		return w, nil
-	}
-
-	path := filepath.Join("testdata", "window_compare.jsonl")
-	f, err := os.Open(path)
+	app, win, disp, _, handle := newTestWindowEnv(t, "main")
+	second, err := app.manager().AttachWindow(app, rt.DetachedWindow{ID: 8, Label: "second", Dispatcher: &fakeRTDispatcher{}}, nil)
 	if err != nil {
-		t.Fatalf("missing required oracle fixture %s: %v", path, err)
+		t.Fatal(err)
+	}
+	// What MockRuntime answers, so that the replay sees how a value is written and not which one it is.
+	mock := &fakeRTDispatcher{scale: 1, visible: true, enabled: true, maximizable: true, minimizable: true, closable: true, theme: tauriutils.ThemeLight}
+	win.detached.Dispatcher = mock
+	handle.cursor = dpi.PhysicalPositionF64{}
+	_ = disp
+
+	marshal := func(v any) []byte {
+		text, err := serdejson.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []byte(text)
+	}
+	f, err := os.Open(filepath.Join("testdata", "window_compare.jsonl"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	defer f.Close()
-
-	_, win, _, _, _ := newTestWindowEnv(t, "main")
-	seen := map[string]bool{}
+	kinds, withoutImages := map[string]int{}, 0
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	count := 0
+	sc.Buffer(nil, 4<<20)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
+		var row oracleRow
+		if err := json.Unmarshal(sc.Bytes(), &row); err != nil {
+			t.Fatal(err)
+		}
+		kinds[row.Kind]++
+		if row.Kind == "ipc" {
+			body := ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: row.JSON}
+			if row.Raw != nil {
+				body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw}
+				for _, b := range row.Raw {
+					body.Raw = append(body.Raw, byte(b))
+				}
+			}
+			handled, ok, got := invokeWindowCmd(t, win, strings.TrimPrefix(row.Cmd, "plugin:window|"), body)
+			// The recording is without the features image-png and image-ico, this port has both.
+			for _, what := range []string{"a file path", "raw bytes"} {
+				if text := `"expected RGBA image data, found ` + what + `"`; string(row.Value) == text && handled && !ok {
+					withoutImages++
+					got = text
+				}
+			}
+			if !handled || ok != row.OK || !sameJSON(t, []byte(got), row.Value) {
+				t.Errorf("%s: handled %t, ok %t\n sent %s\n  got %s\n want %s", row.Case, handled, ok, row.JSON, got, row.Value)
+			}
 			continue
 		}
-		count++
-		var row map[string]any
-		if err := json.Unmarshal([]byte(line), &row); err != nil {
-			t.Fatalf("malformed oracle row: %v", err)
-		}
-		kind, _ := row["kind"].(string)
-		switch kind {
-		case "window_config_default":
-			seen["window_config_default"] = true
-			if _, ok := row["value"].(map[string]any); !ok {
-				t.Fatalf("window_config_default value not object")
-			}
-		case "from_config_missing_parent":
-			seen["from_config_missing_parent"] = true
-			if got, _ := row["error"].(string); got != "window not found" {
-				t.Fatalf("from_config_missing_parent error = %q, want %q", got, "window not found")
-			}
-		case "window_equality":
-			seen["window_equality"] = true
-			if row["same_label_eq"] != true || row["diff_label_eq"] != false {
-				t.Fatalf("window_equality mismatch: %v", row)
-			}
-		case "effects_builder":
-			seen["effects_builder"] = true
-		case "dpi_json":
-			seen["dpi_json"] = true
-		case "monitor_json":
-			seen["monitor_json"] = true
-			wantRaw, _ := json.Marshal(row["value"])
-			mon := MonitorFromRuntime(rt.Monitor{
-				Name:        ptr("Primary"),
-				Size:        win.detached.Dispatcher.(*fakeRTDispatcher).monitor.Size,
-				Position:    win.detached.Dispatcher.(*fakeRTDispatcher).monitor.Position,
-				WorkArea:    win.detached.Dispatcher.(*fakeRTDispatcher).monitor.WorkArea,
-				ScaleFactor: 2.0,
-			})
-			gotRaw, err := mon.MarshalJSON()
+		var got []byte
+		want := []byte(row.Value)
+		switch row.Kind {
+		case "decode":
+			got, err = decodeForOracle(t, row)
 			if err != nil {
-				t.Fatalf("Monitor.MarshalJSON: %v", err)
+				got = marshal(err.Error())
 			}
-			if string(gotRaw) == "" || string(wantRaw) == "" {
-				t.Fatalf("empty monitor JSON")
+			if (err == nil) != row.OK {
+				t.Errorf("%s of %s: %v, want ok %t", row.Type, row.Input, err, row.OK)
 			}
-			var gotMap, wantMap map[string]any
-			if err := json.Unmarshal(gotRaw, &gotMap); err != nil {
-				t.Fatalf("unmarshal got monitor: %v", err)
+		case "window_config_default":
+			cfg := tauriutils.DefaultWindowConfig()
+			got, err = cfg.MarshalJSON()
+		case "from_config_missing_parent":
+			cfg := tauriutils.DefaultWindowConfig()
+			cfg.Label, cfg.Parent = "child", ptr("nonexistent")
+			_, buildErr := WindowBuilderFromConfig(app, &cfg)
+			if buildErr == nil || buildErr.Error() != row.Error {
+				t.Errorf("missing parent: %v, want %s", buildErr, row.Error)
 			}
-			if err := json.Unmarshal(wantRaw, &wantMap); err != nil {
-				t.Fatalf("unmarshal want monitor: %v", err)
+			continue
+		case "window_equality":
+			if win.Equal(win) != *row.SameLabelEq || win.Equal(second) != *row.DiffLabelEq || win.Label() != row.MainLabel || second.Label() != row.SecondLabel {
+				t.Errorf("window_equality: want %+v", row)
 			}
-			// Compare exact keys and normalized values (workArea position/size match oracle fixture)
-			if gotMap["scaleFactor"] != wantMap["scaleFactor"] || gotMap["name"] != wantMap["name"] {
-				t.Fatalf("monitor mismatch: got=%s want=%s", gotRaw, wantRaw)
+			continue
+		case "effects_builder":
+			cfg := tauriutils.DefaultWindowConfig()
+			cfg.WindowEffects = ptr(NewEffectsBuilder().Effect(tauriutils.WindowEffectBlur).Effects(tauriutils.WindowEffectHudWindow).
+				ClearEffects().Effect(tauriutils.WindowEffectMica).State(tauriutils.WindowEffectStateActive).
+				Radius(12.5).Color(Color{R: 1, G: 2, B: 3, A: 4}).Interactive(true).Build())
+			got = effectsOf(t, cfg)
+		case "monitor_json":
+			got = marshal(MonitorFromRuntime(rt.Monitor{
+				Name: ptr("Primary"), Size: dpi.PhysicalSize{Width: 1920, Height: 1080}, Position: dpi.PhysicalPosition{X: 10, Y: 20},
+				WorkArea:    rt.PhysicalRect{Position: dpi.PhysicalPosition{Y: 24}, Size: dpi.PhysicalSize{Width: 1920, Height: 1056}},
+				ScaleFactor: 2,
+			}))
+		case "dpi_json":
+			var in struct {
+				SizeLogical  json.RawMessage `json:"size_logical"`
+				SizePhysical json.RawMessage `json:"size_physical"`
+				PosLogical   json.RawMessage `json:"pos_logical"`
+				PosPhysical  json.RawMessage `json:"pos_physical"`
+				Dark         string          `json:"theme_dark"`
+				Light        string          `json:"theme_light"`
 			}
-		case "ipc_serde_only":
-			caseID, _ := row["case"].(string)
-			seen["ipc_serde_only:"+caseID] = true
-			cmdFull, _ := row["cmd"].(string)
-			cmd := strings.TrimPrefix(cmdFull, "plugin:window|")
-			wantOK, _ := row["ok"].(bool)
-			body := oracleBodyForCase(t, caseID)
-			handled, gotOK, gotPayload := invokeWindowCmd(t, win, cmd, body)
-			if !handled || gotOK != wantOK {
-				t.Errorf("serde case %s (%s): handled=%v ok=%v want=%v (payload=%s)", caseID, cmd, handled, gotOK, wantOK, gotPayload)
+			if err := json.Unmarshal(sc.Bytes(), &in); err != nil {
+				t.Fatal(err)
 			}
-		case "ipc":
-			caseID, _ := row["case"].(string)
-			seen["ipc:"+caseID] = true
-			cmdFull, _ := row["cmd"].(string)
-			cmd := strings.TrimPrefix(cmdFull, "plugin:window|")
-			wantOK, _ := row["ok"].(bool)
-			body := oracleBodyForCase(t, caseID)
-			handled, gotOK, gotPayload := invokeWindowCmd(t, win, cmd, body)
-			if !handled {
-				t.Errorf("case %s (%s): not handled", caseID, cmd)
-				continue
+			for name, x := range map[string]struct {
+				in   json.RawMessage
+				want any
+			}{
+				"size_logical": {in.SizeLogical, dpi.LogicalSize{Width: 800, Height: 600}}, "size_physical": {in.SizePhysical, dpi.PhysicalSize{Width: 1600, Height: 1200}},
+			} {
+				v, _ := serdejson.Parse(x.in)
+				if got, err := decodeSize(v); err != nil || got != x.want {
+					t.Errorf("%s: %v, %v", name, got, err)
+				}
 			}
-			if gotOK != wantOK {
-				t.Errorf("case %s (%s): ok=%v want=%v (payload=%s, oracle=%v)", caseID, cmd, gotOK, wantOK, gotPayload, row["value"])
+			for name, x := range map[string]struct {
+				in   json.RawMessage
+				want any
+			}{
+				"pos_logical": {in.PosLogical, dpi.LogicalPosition{X: 12.5, Y: -4}}, "pos_physical": {in.PosPhysical, dpi.PhysicalPosition{X: -10, Y: 20}},
+			} {
+				v, _ := serdejson.Parse(x.in)
+				if got, err := decodePosition(v); err != nil || got != x.want {
+					t.Errorf("%s: %v, %v", name, got, err)
+				}
 			}
+			if string(tauriutils.ThemeDark) != in.Dark || string(tauriutils.ThemeLight) != in.Light {
+				t.Errorf("themes are %q and %q", in.Dark, in.Light)
+			}
+			continue
 		case "ipc_after_create":
-			seen["ipc_after_create"] = true
-			if row["ok"] != true {
-				t.Errorf("ipc_after_create ok != true: %v", row)
-			}
-			// Verify Go app also registered created-by-plugin
-			if win.GetWindow("created-by-plugin") == nil {
-				t.Errorf("Go create_ok did not register created-by-plugin window")
-			}
+			_, _, labels := invokeWindowCmd(t, win, "get_all_windows", ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{}`)})
+			got, want = []byte(labels), marshal(row.Labels)
 		default:
-			t.Errorf("unexpected oracle row kind %q", kind)
+			t.Fatalf("unknown kind %q", row.Kind)
 		}
+		if err == nil && got == nil || !sameJSON(t, got, want) {
+			t.Errorf("%s %s: %v\n sent %s\n  got %s\n want %s", row.Kind, row.Type, err, row.Input, got, want)
+		}
+		err = nil
 	}
 	if err := sc.Err(); err != nil {
-		t.Fatalf("scan %s: %v", path, err)
+		t.Fatal(err)
 	}
-	if count != 71 {
-		t.Fatalf("oracle row count = %d, want 71", count)
+	if want := (map[string]int{
+		"ipc": 589, "decode": 841, "window_config_default": 1, "from_config_missing_parent": 1, "window_equality": 1,
+		"effects_builder": 1, "monitor_json": 1, "dpi_json": 1, "ipc_after_create": 1,
+	}); !reflect.DeepEqual(kinds, want) {
+		t.Errorf("the recording has %v, want %v", kinds, want)
 	}
-	required := []string{
-		"window_config_default",
-		"from_config_missing_parent",
-		"window_equality",
-		"effects_builder",
-		"dpi_json",
-		"monitor_json",
-		"ipc_serde_only:set_effects_ok",
-		"ipc_serde_only:set_effects_null",
-		"ipc:get_all_windows_ok",
-		"ipc:scale_factor_ok",
-		"ipc:scale_factor_empty_label",
-		"ipc:scale_factor_missing_label",
-		"ipc:set_size_logical",
-		"ipc:set_size_physical",
-		"ipc:set_size_untagged_rejected",
-		"ipc:set_position_untagged_rejected",
-		"ipc:set_background_color_hex3",
-		"ipc:set_background_color_arr4",
-		"ipc:set_background_color_obj",
-		"ipc:set_background_color_bad",
-		"ipc:set_theme_dark_upper",
-		"ipc:set_theme_other_is_light",
-		"ipc:set_effects_missing_effects",
-		"ipc:set_badge_count_float_rejected",
-		"ipc:set_badge_count_neg_zero_rejected",
-		"ipc:set_cursor_icon_ok",
-		"ipc:set_cursor_icon_bad",
-		"ipc:request_user_attention_ok",
-		"ipc:create_ok",
-		"ipc:create_bad_label",
-		"ipc:toggle_maximize_ok",
-		"ipc:internal_toggle_maximize_ok",
-		"ipc_after_create",
-	}
-	for _, k := range required {
-		if !seen[k] {
-			t.Errorf("oracle fixture missing required case %q", k)
-		}
+	if withoutImages != 4 {
+		t.Errorf("%d rows are about the features for images, want 4", withoutImages)
 	}
 }
 
-func oracleBodyForCase(t *testing.T, caseID string) ipc.InvokeBody {
+func effectsOf(t *testing.T, cfg tauriutils.WindowConfig) []byte {
 	t.Helper()
-	switch caseID {
-	case "get_all_windows_ok", "scale_factor_ok", "inner_position_ok", "outer_position_ok",
-		"inner_size_ok", "outer_size_ok", "is_focused_ok", "is_resizable_ok", "is_visible_ok",
-		"is_enabled_ok", "title_ok", "theme_ok", "set_resizable_missing",
-		"set_min_size_absent", "toggle_maximize_ok", "internal_toggle_maximize_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{}`)}
-	case "scale_factor_empty_label":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"label":""}`)}
-	case "scale_factor_missing_label":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"label":"nope"}`)}
-	case "scale_factor_bad_label_type":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"label":123}`)}
-	case "monitor_from_point_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"x":10.0,"y":20.0}`)}
-	case "monitor_from_point_missing_y":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"x":10.0}`)}
-	case "monitor_from_point_bad_x":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"x":"bad","y":20.0}`)}
-	case "set_resizable_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":false}`)}
-	case "set_resizable_bad":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"no"}`)}
-	case "set_resizable_raw":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: []byte{1, 2, 3}}
-	case "set_title_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"Hello"}`)}
-	case "set_title_bad":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":42}`)}
-	case "set_size_logical":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"Logical":{"width":640.0,"height":480.0}}}`)}
-	case "set_size_physical":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"Physical":{"width":640,"height":480}}}`)}
-	case "set_size_untagged_rejected":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"width":640,"height":480}}`)}
-	case "set_size_bad_variant":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"Pixels":{"width":640,"height":480}}}`)}
-	case "set_min_size_null", "set_max_size_null", "set_background_color_null", "set_theme_null",
-		"set_effects_null", "set_badge_count_null", "request_user_attention_null":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":null}`)}
-	case "set_position_logical":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"Logical":{"x":10.0,"y":-5.0}}}`)}
-	case "set_position_physical":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"Physical":{"x":10,"y":-5}}}`)}
-	case "set_position_untagged_rejected":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"x":10,"y":20}}`)}
-	case "set_background_color_hex3":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"#f0a"}`)}
-	case "set_background_color_arr4":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":[1,2,3,4]}`)}
-	case "set_background_color_obj":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"red":10,"green":20,"blue":30}}`)}
-	case "set_background_color_bad":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"#zzzzzz"}`)}
-	case "set_theme_dark_upper":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"DARK"}`)}
-	case "set_theme_other_is_light":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"sepia"}`)}
-	case "set_theme_bad_type":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":1}`)}
-	case "set_effects_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"effects":["blur"],"state":"active","radius":8.0,"color":[1,2,3,4],"interactive":true}}`)}
-	case "set_effects_missing_effects":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"radius":8.0}}`)}
-	case "set_title_bar_style_overlay":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"overlay"}`)}
-	case "set_title_bar_style_unknown":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"weird"}`)}
-	case "set_badge_count_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":5}`)}
-	case "set_badge_count_float_rejected":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":1.5}`)}
-	case "set_badge_count_neg_zero_rejected":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":-0.0}`)}
-	case "set_progress_bar_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":{"status":"normal","progress":50}}`)}
-	case "set_cursor_icon_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"pointer"}`)}
-	case "set_cursor_icon_bad":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"not-a-cursor"}`)}
-	case "start_resize_dragging_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"NorthEast"}`)}
-	case "start_resize_dragging_bad":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"Up"}`)}
-	case "request_user_attention_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":"Critical"}`)}
-	case "create_bad_options":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"options":"nope"}`)}
-	case "create_bad_label":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"options":{"label":"bad label!"}}`)}
-	case "create_ok":
-		return ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"options":{"label":"created-by-plugin","title":"Created"}}`)}
-	default:
-		t.Fatalf("missing oracleBodyForCase mapping for %q", caseID)
-		return ipc.InvokeBody{}
+	text, err := cfg.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct{ WindowEffects json.RawMessage }
+	if err := json.Unmarshal(text, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.WindowEffects
+}
+
+func decodeForOracle(t *testing.T, row oracleRow) ([]byte, error) {
+	t.Helper()
+	v, err := serdejson.Parse(row.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Type == "WindowEffectsConfig" {
+		effects, err := decodeEffects(v)
+		if err != nil {
+			return nil, err
+		}
+		cfg := tauriutils.DefaultWindowConfig()
+		cfg.WindowEffects = &effects
+		return effectsOf(t, cfg), nil
+	}
+	cfg, err := decodeWindowConfig(v)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.MarshalJSON()
+}
+
+// TestWindowPluginPassesValues has what the recording cannot show, as MockRuntime ignores the setters:
+// the value that arrives at the runtime.
+func TestWindowPluginPassesValues(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	_, win, disp, _, _ := newTestWindowEnv(t, "main")
+	for _, tc := range [][3]string{
+		{"set_resizable", `false`, "SetResizable(false)"},
+		{"set_title", `"a\"b"`, `SetTitle("a\"b")`},
+		{"set_size", `{"Physical":[640,480]}`, "SetSize(dpi.PhysicalSize{Width:640 Height:480})"},
+		{"set_size", `{"Logical":{"height":2,"width":1.5}}`, "SetSize(dpi.LogicalSize{Width:1.5 Height:2})"},
+		{"set_min_size", `{"Physical":{"width":4294967295,"height":0}}`, "SetMinSize(dpi.PhysicalSize{Width:4294967295 Height:0})"},
+		{"set_max_size", `null`, "SetMaxSize(<nil><nil>)"},
+		{"set_position", `{"Physical":{"x":-3,"y":4}}`, "SetPosition(dpi.PhysicalPosition{X:-3 Y:4})"},
+		{"set_cursor_position", `{"Logical":{"x":-3.5,"y":4}}`, "SetCursorPosition(dpi.LogicalPosition{X:-3.5 Y:4})"},
+		{"set_fullscreen_on_monitor", `{"x":1.5,"y":2}`, "SetFullscreenOnMonitor(1.5,2)"},
+		{"set_background_color", `[1,2,3]`, "SetBackgroundColor(1,2,3,255)"},
+		{"set_background_color", `{"red":1,"green":2,"blue":3,"alpha":4}`, "SetBackgroundColor(1,2,3,4)"},
+		{"set_background_color", `null`, "SetBackgroundColor(nil)"},
+		{"set_theme", `"DARK"`, "SetTheme(dark)"},
+		{"set_badge_count", `-5`, "SetBadgeCount(-5)"},
+		{"set_cursor_icon", `"Hand"`, "SetCursorIcon(" + fmt.Sprint(rt.CursorIconHand) + ")"},
+		{"start_resize_dragging", `{"NorthEast":null}`, "StartResizeDragging(" + fmt.Sprint(rt.ResizeDirectionNorthEast) + ")"},
+		{"request_user_attention", `{"type":"Critical"}`, "RequestUserAttention(" + fmt.Sprint(rt.UserAttentionTypeCritical) + ")"},
+		{"set_icon", `{"rgba":[1,2,3,4],"width":1,"height":1}`, "SetIcon(1x1)"},
+		{"set_simple_fullscreen", `true`, "SetFullscreen(true)"},
+	} {
+		disp.calls = nil
+		handled, ok, answer := invokeWindowCmd(t, win, tc[0], ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":` + tc[1] + `}`)})
+		if !handled || !ok || answer != "null" || !slices.Equal(disp.calls, []string{tc[2]}) {
+			t.Errorf("%s %s: ok %t, answer %s, calls %v, want %s", tc[0], tc[1], ok, answer, disp.calls, tc[2])
+		}
+	}
+	progress := func(value string) rt.ProgressBarState {
+		t.Helper()
+		if _, ok, answer := invokeWindowCmd(t, win, "set_progress_bar", ipc.InvokeBody{Kind: ipc.InvokeBodyJSON, JSON: json.RawMessage(`{"value":` + value + `}`)}); !ok {
+			t.Fatal(answer)
+		}
+		return disp.progressSeen
+	}
+	for _, value := range []string{`{"status":"paused","progress":7}`, `["paused",7]`} {
+		if p := progress(value); p.Status == nil || *p.Status != rt.ProgressBarStatusPaused || p.Progress == nil || *p.Progress != 7 {
+			t.Errorf("%s gives %+v", value, p)
+		}
+	}
+	if p := progress(`{"status":null}`); p.Status != nil || p.Progress != nil {
+		t.Errorf("null gives %+v", p)
+	}
+}
+
+// TestWindowCommandsAreComplete: each command of the permission table has a function, and no more.
+func TestWindowCommandsAreComplete(t *testing.T) {
+	want := []string{}
+	for _, p := range WindowPluginCommands {
+		if p.Command != "create" && p.Command != "get_all_windows" {
+			want = append(want, p.Command)
+		}
+	}
+	slices.Sort(want)
+	if got := slices.Sorted(maps.Keys(windowCommands)); !slices.Equal(got, want) {
+		t.Errorf("commands %v, want %v", got, want)
+	}
+}
+
+// TestWindowPermissionsAreThoseOfUpstream compares the table with the page that tauri generates from
+// its permissions, and drag.js with the file of the crate.
+func TestWindowPermissionsAreThoseOfUpstream(t *testing.T) {
+	digest := func(data []byte) string {
+		return fmt.Sprintf("%x", sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))))
+	}
+	page, err := os.ReadFile(filepath.Join("testdata", "window_reference.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := digest(page); got != "9c688eabe29028b8e183b656fdcefd06a0d43f0903607c80a61886f38015483b" {
+		t.Errorf("window_reference.md is not the file of tauri 2.12.7: %s", got)
+	}
+	if got := digest([]byte(windowDragScriptTemplate)); got != "2d47d2e302512024af4ded95b89f8b1f5c8d83530d287c252052112901a59888" {
+		t.Errorf("window_drag.js is not the file of tauri 2.12.7: %s", got)
+	}
+	defaults, table, _ := strings.Cut(string(page), "## Permission Table")
+	want := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?s)`(core:window:[a-z-]+)`.*?(Enables|Denies) the ([a-z_]+) command").FindAllStringSubmatch(table, -1) {
+		want[m[3]+" "+m[2]+" "+m[1]] = true
+	}
+	for _, m := range regexp.MustCompile("(?m)^- `(allow-[a-z-]+)`").FindAllStringSubmatch(defaults, -1) {
+		want["default core:window:"+m[1]] = true
+	}
+	got := map[string]bool{}
+	for _, p := range WindowPluginCommands {
+		got[p.Command+" Enables "+p.Allow] = true
+		got[p.Command+" Denies "+p.Deny] = true
+		if p.Default {
+			got["default "+p.Allow] = true
+		}
+	}
+	if len(got) != 2*79+28 || !reflect.DeepEqual(got, want) {
+		for k := range want {
+			if !got[k] {
+				t.Errorf("missing: %s", k)
+			}
+		}
+		for k := range got {
+			if !want[k] {
+				t.Errorf("not upstream: %s", k)
+			}
+		}
+	}
+	for _, os := range []string{"macos", "windows", "linux"} {
+		if script, want := RenderWindowInitScript(os), strings.Replace(windowDragScriptTemplate, "__TEMPLATE_os_name__", `"`+os+`"`, 1); script != want || strings.Contains(script, "__TEMPLATE") {
+			t.Errorf("the script for %s is not the template with the name in it", os)
+		}
 	}
 }
 
@@ -466,6 +535,16 @@ func TestWindowPluginInitScriptAndPermissionTable(t *testing.T) {
 	}
 	if defaults != 28 {
 		t.Fatalf("default permissions count = %d, want 28", defaults)
+	}
+	for goos, name := range map[string]string{"darwin": "macos", "windows": "windows", "linux": "linux"} {
+		saveWindowGOOS(t, goos)
+		plugin, err := windowPlugin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := plugin.InitializationScript; s == nil || !s.ForMainFrameOnly || s.Script != RenderWindowInitScript(name) {
+			t.Errorf("the script on %s is not the one for %s", goos, name)
+		}
 	}
 	script := RenderWindowInitScript("macos")
 	if !strings.Contains(script, `const osName = "macos"`) || strings.Contains(script, "__TEMPLATE_os_name__") {

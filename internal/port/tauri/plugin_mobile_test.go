@@ -334,28 +334,14 @@ func TestMobileOwner(t *testing.T) {
 	app, w, d, _, _ := newTestWindowEnv(t, "source")
 	d.activityName = "Main"
 	d.sceneID = "scene"
-	b := &fakeRTBuilder{}
-	s := windowBuilderState{manager: w, rtBuilder: b}
-	for _, os := range []string{"android", "ios"} {
-		if err := s.inheritMobileOwner(os); err != nil {
-			t.Fatal(err)
+	for _, m := range []Manager{app, w} {
+		want := m == w
+		if id, ok, err := managerActivityName(m); err != nil || ok != want || want && id != "Main" {
+			t.Fatal(id, ok, err)
 		}
-	}
-	s.createdByActivityNameSet = true
-	s.requestedBySceneIDSet = true
-	for _, os := range []string{"android", "ios"} {
-		if err := s.inheritMobileOwner(os); err != nil {
-			t.Fatal(err)
+		if id, ok, err := managerSceneIdentifier(m); err != nil || ok != want || want && id != "scene" {
+			t.Fatal(id, ok, err)
 		}
-	}
-	s = windowBuilderState{manager: app, rtBuilder: b}
-	for _, os := range []string{"android", "ios"} {
-		if err := s.inheritMobileOwner(os); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if strings.Join(b.calls, ",") != `CreatedByActivityName("Main"),RequestedBySceneIdentifier("scene")` {
-		t.Fatal(b.calls)
 	}
 }
 
