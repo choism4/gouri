@@ -97,7 +97,7 @@ jobs:
           out="$(cygpath -u "$RUNNER_TEMP")/out"; cd "$PACKAGE"
           timeout 180 "$(cygpath -u "$RUNNER_TEMP")/reference.exe" testdata/explorer.txt explorer > "$out/explorer-upstream.txt"
           cat "$out/explorer-upstream.txt"
-          export TRAY_REFERENCE="$RUNNER_TEMP\\out\\explorer-upstream.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\explorer-go.txt" TRAY_SCENARIOS=explorer.txt,explorer
+          export TRAY_REFERENCE="$RUNNER_TEMP\\out\\explorer-upstream.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\explorer-go.txt" TRAY_SCENARIOS=explorer.txt,explorer GOURI_GUI_TESTS=1
           "$out/tray.test.exe" -test.v -test.run TestMatchesUpstream
 
       - name: The other tests, without a desktop

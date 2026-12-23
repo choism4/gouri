@@ -1,5 +1,8 @@
 # Run in the same way as scenarios.txt, but with the taskbar of Windows and a mouse. README.md has the
 # words.
+#
+# The taskbar repeats a move when it draws. When the cursor jumps away right after one, that is a leave, and
+# otherwise not. So the cursor leaves the icon when it was quiet for a while, or inside a move.
 
 scenario the mouse on an icon
 icon i rgba:16x16:1
@@ -14,8 +17,8 @@ hover 0 -300
 wait 400
 hover 0 0
 wait 400
+on move cursor 100 100
 hover 4 4
-hover 0 -300
 wait 400
 
 scenario clicks
@@ -49,7 +52,7 @@ wait 1500
 keys down down enter
 press left
 wait 1500
-keys "cursor 100 100" "press left"
+keys wait "cursor 100 100" "press left"
 press right
 wait 1500
 

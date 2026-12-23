@@ -9,14 +9,17 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
+	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
 // These run on real windows, with the taskbar of the test.
 
 func newNativeBench(t *testing.T) (*scenarioRunner, *strings.Builder) {
-	needDesktop(t)
+	guitest.Require(t)
 	runtime.LockOSThread()
 	out := &strings.Builder{}
 	r := newNativeRunner(out)
@@ -50,6 +53,71 @@ func TestNativeCloseInsideAClick(t *testing.T) {
 	}
 }
 
+// firstThread is that of the program, which a goroutine does not end.
+var firstThread = System.GetCurrentThreadId()
+
+// onEndingThread runs f on a thread that ends after it.
+func onEndingThread(f func()) {
+	go func() {
+		runtime.LockOSThread()
+		if System.GetCurrentThreadId() != firstThread {
+			f()
+			return // without UnlockOSThread
+		}
+		other := make(chan struct{}) // so that the next goroutine is not on this thread
+		onEndingThread(func() { close(other); f() })
+		<-other
+		runtime.UnlockOSThread()
+	}()
+}
+
+// A window ends with its thread. Close does the rest on the thread of the caller then, and nothing is left.
+func TestNativeCloseAfterTheThreadEnded(t *testing.T) {
+	r, out := newNativeBench(t)
+	runLines(r, "icon i rgba:16x16:1")
+	icon := r.icons["i"]
+	trays := make(chan *TrayIcon)
+	threads := make(chan uintptr, 1)
+	onEndingThread(func() {
+		tray, err := newTrayIcon(System, trayicon.NewTrayIconId("gone"), trayicon.TrayIconAttributes{Icon: &icon})
+		if err != nil {
+			t.Error(err)
+		}
+		const synchronize = 0x100000
+		threads <- win32Call("OpenThread", synchronize, 0, uintptr(System.GetCurrentThreadId()))
+		trays <- tray
+	})
+	var tray *TrayIcon
+	for tray == nil { // the taskbar is of this thread
+		select {
+		case tray = <-trays:
+		default:
+			nativeRunner.pump(5)
+		}
+	}
+	thread := <-threads
+	defer win32Call("CloseHandle", thread)
+	for end := time.Now().Add(10 * time.Second); win32Call("WaitForSingleObject", thread, 0) != 0; nativeRunner.pump(5) {
+		if time.Now().After(end) {
+			t.Fatal("the thread did not end")
+		}
+	}
+	if win32Call("IsWindow", tray.hwnd) != 0 {
+		t.Fatal("the window did not end with its thread")
+	}
+	if tray.userData.gone.Load() {
+		t.Error("Windows sent WM_DESTROY; the comment at lost says it does not")
+	}
+	out.Reset()
+	tray.Close()
+	if log := out.String(); strings.Count(log, "shell delete") != 1 {
+		t.Error(log)
+	}
+	if n := len(given.values); n != 0 {
+		t.Errorf("%d numbers are still given", n)
+	}
+}
+
 // An ordinary panic does not leave the window procedure, and the icon goes on.
 func TestNativePanicInAMessage(t *testing.T) {
 	r, out := newNativeBench(t)
@@ -63,7 +131,7 @@ func TestNativePanicInAMessage(t *testing.T) {
 
 // The class exists after the first icon, and the icon of a program file or DLL can be loaded.
 func TestNativeIconFromResource(t *testing.T) {
-	needDesktop(t)
+	guitest.Require(t)
 	text := encodeWide("shell32.dll")
 	withShell := system{fromModule{menus.System, win32Call("GetModuleHandleW", ptr(text))}}
 	if withShell.GetInstanceHandle() == 0 {

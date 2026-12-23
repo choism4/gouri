@@ -136,7 +136,9 @@ type TrayIcon struct {
 	guid       *GUID
 	// userData says if the window is still there.
 	userData *trayUserData
-	thread   uint32
+	// number is what the window has for userData.
+	number uintptr
+	thread uint32
 }
 
 func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttributes) (*TrayIcon, error) {
@@ -201,7 +203,7 @@ func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttribu
 	// keep the window alive and wait for TaskbarCreated to re-register.
 	registerTrayIcon(sys, hwnd, internalID, guid, attrs.Icon, attrs.Tooltip, true)
 
-	t := &TrayIcon{sys: sys, hwnd: hwnd, menu: menu, internalID: internalID, guid: guid, userData: userData, thread: sys.GetCurrentThreadId()}
+	t := &TrayIcon{sys: sys, hwnd: hwnd, menu: menu, internalID: internalID, guid: guid, userData: userData, number: number, thread: sys.GetCurrentThreadId()}
 	if menu != nil {
 		if err := withPopup(menu, t.attach); err != nil { // upstream panics
 			t.Close()
@@ -395,17 +397,36 @@ func (t *TrayIcon) Close() {
 	}
 	u.pending.Store(t)
 	switch {
-	case u.gone.Load(): // so WM_DESTROY may have come too early for this
+	case t.lost(): // and WM_DESTROY may have come too early for this
 		u.settle()
 	case t.sys.PostMessageW(t.hwnd, WM_USER_CLOSE, 0, 0):
 	// The queue for posted messages can be full. Those that are sent do not go through it.
 	case t.sys.SendNotifyMessageW(t.hwnd, WM_USER_CLOSE, 0, 0):
+	case t.lost(): // since the first look
+		u.settle()
 	default:
 		wait(t)
 	}
 }
 
-// finish is the work of Close, on the thread of the window or when there is no window any more.
+// lost says if the window is gone, and does the rest of WM_DESTROY if Windows did not send it: a window ends
+// with its thread without that message. The number of the window can be that of another one by then, so the
+// thread and the data have to be the right ones too.
+func (t *TrayIcon) lost() bool {
+	if t.userData.gone.Load() {
+		return true
+	}
+	if t.sys.GetWindowThreadProcessId(t.hwnd) == t.thread && t.sys.GetWindowLongPtrW(t.hwnd, GWL_USERDATA) == t.number {
+		return false
+	}
+	if userData, ok := take[*trayUserData](t.number); ok {
+		userData.drop()
+	}
+	return true
+}
+
+// finish is the work of Close, on the thread of the window or, when there is no window any more, on any. The
+// shell takes NIM_DELETE from every thread.
 func (t *TrayIcon) finish() {
 	// The shell and DestroyWindow let messages in. The owner is gone, so none becomes an event or adds the
 	// icon again.

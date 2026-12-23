@@ -131,6 +131,7 @@ func settleWaiting(sys Sys) {
 	delete(waiting.icons, key)
 	waiting.Unlock()
 	for _, t := range icons {
+		t.lost() // if this thread has the number of one that ended
 		t.userData.settle()
 	}
 }

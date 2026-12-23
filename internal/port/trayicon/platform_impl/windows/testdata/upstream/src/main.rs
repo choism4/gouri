@@ -48,6 +48,7 @@ mod imp {
         on: Vec<(String, Vec<String>)>,
         // What to do in the next menu, one per tick of a timer.
         keys: VecDeque<String>,
+        event_at: Option<Instant>,
         helper: isize,
         shell: isize,
         shell_rect: (i16, i16, i16, i16),
@@ -223,6 +224,12 @@ mod imp {
             "esc" => {
                 PostMessageW(menu, WM_KEYDOWN, VK_ESCAPE as _, 0);
             }
+            // The timer comes again.
+            "wait" => with(|s| {
+                if s.event_at.is_some_and(|at| at.elapsed() < Duration::from_millis(400)) {
+                    s.keys.push_front(key);
+                }
+            }),
             command => run(&words(command)),
         }
     }
@@ -319,6 +326,7 @@ mod imp {
     }
 
     fn event(e: TrayIconEvent) {
+        with(|s| s.event_at = Some(Instant::now()));
         let button = |b: MouseButton| match b {
             MouseButton::Left => " left",
             MouseButton::Right => " right",
@@ -498,14 +506,14 @@ mod imp {
             "send" => println!("  result {}", SendMessageW(hwnd_of(arg(1)), arg(2).parse().unwrap(), arg(3).parse().unwrap(), arg(4).parse().unwrap())),
             "destroy" => println!("  destroyed {}", DestroyWindow(hwnd_of(arg(1)))),
             "cursor" => {
-                SetCursorPos(arg(1).parse().unwrap(), arg(2).parse().unwrap());
+                set_cursor(arg(1).parse().unwrap(), arg(2).parse().unwrap());
             }
             // Moves the cursor to the middle of the icon and dx,dy from there. After "rect".
             "hover" => {
                 let r = with(|s| s.last.clone()).unwrap();
                 let x = r.position.x as i32 + r.size.width as i32 / 2 + arg(1).parse::<i32>().unwrap();
                 let y = r.position.y as i32 + r.size.height as i32 / 2 + arg(2).parse::<i32>().unwrap();
-                SetCursorPos(x, y);
+                set_cursor(x, y);
             }
             "press" => {
                 let (down, up) = match arg(1) {
@@ -541,6 +549,19 @@ mod imp {
             "wait" => pump(arg(1).parse().unwrap()),
             other => panic!("command {other}"),
         }
+    }
+
+    /// A runner sometimes loses the first call.
+    unsafe fn set_cursor(x: i32, y: i32) {
+        for _ in 0..100 {
+            let mut now = POINT { x: 0, y: 0 };
+            SetCursorPos(x, y);
+            if GetCursorPos(&mut now) != 0 && (now.x, now.y) == (x, y) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the cursor does not go to {x},{y}");
     }
 
     unsafe fn register(class: &str, proc: WNDPROC) {
@@ -581,7 +602,7 @@ mod imp {
         if missing {
             create_shell();
         }
-        SetCursorPos(10, 10);
+        set_cursor(10, 10);
         pump(30);
     }
 
