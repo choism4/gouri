@@ -20,6 +20,7 @@ import (
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // ErrWindowClosed is returned when operating on a closed Window.
@@ -132,8 +133,8 @@ func (w *Window) WebViewHWND() uintptr {
 	}
 	var child uintptr
 	_ = w.app.dispatchMainSync(func() {
-		cls := utf16Ptr("Chrome_WidgetWin_0")
-		child, _, _ = procFindWindowExW.Call(hwnd, 0, uintptr(unsafe.Pointer(cls)), 0)
+		cls := syswin32.UTF16Ptr("Chrome_WidgetWin_0")
+		child, _, _ = syswin32.ProcFindWindowExW.Call(hwnd, 0, uintptr(unsafe.Pointer(cls)), 0)
 		runtime.KeepAlive(cls)
 	})
 	if child != 0 {
@@ -153,16 +154,16 @@ func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) er
 		return ErrWindowClosed
 	}
 	return w.app.dispatchMainSync(func() {
-		style := getWindowLongStyle(childHWND)
+		style := syswin32.GetWindowLongStyle(childHWND)
 		if style&WS_CLIPSIBLINGS == 0 {
-			setWindowLongStyle(childHWND, style|WS_CLIPSIBLINGS)
+			syswin32.SetWindowLongStyle(childHWND, style|WS_CLIPSIBLINGS)
 		}
-		_, _, _ = procSetParent.Call(childHWND, hwnd)
+		_, _, _ = syswin32.ProcSetParent.Call(childHWND, hwnd)
 		insertAfter := HWND_TOP
 		if zOrder == core.NativeZOrderBelow {
 			insertAfter = HWND_BOTTOM
 		}
-		_, _, _ = procSetWindowPos.Call(childHWND, insertAfter, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+		_, _, _ = syswin32.ProcSetWindowPos.Call(childHWND, insertAfter, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 	})
 }
 
@@ -175,7 +176,7 @@ func (w *Window) DetachChildView(childHWND uintptr) error {
 		return ErrWindowClosed
 	}
 	return w.app.dispatchMainSync(func() {
-		_, _, _ = procSetParent.Call(childHWND, 0)
+		_, _, _ = syswin32.ProcSetParent.Call(childHWND, 0)
 	})
 }
 
@@ -288,7 +289,7 @@ func (w *Window) SetTitle(title string) {
 	w.mu.Unlock()
 
 	_ = w.app.dispatchMainAsync(func() {
-		_, _, _ = procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(utf16Ptr(title))))
+		_, _, _ = syswin32.ProcSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))))
 	})
 }
 
@@ -314,8 +315,8 @@ func (w *Window) SetSize(width, height int) {
 		style, exStyle := w.native.State().WindowFlags().ToWindowStyles()
 		decorated := w.native.IsDecorated()
 		// width/height are the physical client size (tao set_inner_size semantics).
-		outerW, outerH := computeWindowOuterSize(width, height, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, getWindowDPI(hwnd))
-		_, _, _ = procSetWindowPos.Call(
+		outerW, outerH := syswin32.ComputeWindowOuterSize(width, height, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, syswin32.GetWindowDPI(hwnd))
+		_, _, _ = syswin32.ProcSetWindowPos.Call(
 			hwnd,
 			0,
 			0, 0,
@@ -341,7 +342,7 @@ func (w *Window) SetPosition(x, y int) error {
 		if w.native.IsMaximized() {
 			w.native.SetMaximized(false)
 		}
-		_, _, _ = procSetWindowPos.Call(
+		_, _, _ = syswin32.ProcSetWindowPos.Call(
 			hwnd,
 			0,
 			uintptr(int32(x)), uintptr(int32(y)),
@@ -381,7 +382,7 @@ func (w *Window) showOnMain(hwnd uintptr) {
 	w.mu.Unlock()
 
 	w.native.SetVisible(true)
-	_, _, _ = procUpdateWindow.Call(hwnd)
+	_, _, _ = syswin32.ProcUpdateWindow.Call(hwnd)
 	w.resizeWebViewToClient()
 }
 
@@ -425,7 +426,7 @@ func (w *Window) IsVisible() bool {
 
 	var visible bool
 	_ = w.app.dispatchMainSync(func() {
-		r1, _, _ := procIsWindowVisible.Call(hwnd)
+		r1, _, _ := syswin32.ProcIsWindowVisible.Call(hwnd)
 		visible = r1 != 0
 	})
 	return visible
@@ -448,9 +449,9 @@ func (w *Window) StartDragging() error {
 		// (WebView2 reentrancy) and block the caller until the mouse is released.
 		// tao's drag_window posts the message with the cursor position too.
 		var pt POINT
-		_, _, _ = procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-		_, _, _ = procReleaseCapture.Call()
-		_, _, _ = procPostMessageW.Call(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MakePointsLParam(pt.X, pt.Y))
+		_, _, _ = syswin32.ProcGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+		_, _, _ = syswin32.ProcReleaseCapture.Call()
+		_, _, _ = syswin32.ProcPostMessageW.Call(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MakePointsLParam(pt.X, pt.Y))
 	})
 }
 
@@ -550,7 +551,7 @@ func (w *Window) IsFocused() bool {
 
 	var focused bool
 	_ = w.app.dispatchMainSync(func() {
-		fg, _, _ := procGetForegroundWindow.Call()
+		fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 		focused = fg == hwnd
 	})
 	return focused
@@ -569,7 +570,7 @@ func (w *Window) InnerSize() (int, int) {
 	var width, height int
 	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
-		if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+		if ok, _, _ := syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			width = int(rc.Right - rc.Left)
 			height = int(rc.Bottom - rc.Top)
 		}
@@ -590,7 +591,7 @@ func (w *Window) OuterSize() (int, int) {
 	var width, height int
 	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
-		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+		if ok, _, _ := syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			width = int(rc.Right - rc.Left)
 			height = int(rc.Bottom - rc.Top)
 		}
@@ -612,7 +613,7 @@ func (w *Window) InnerPosition() (int, int) {
 	var x, y int
 	_ = w.app.dispatchMainSync(func() {
 		pt := POINT{X: 0, Y: 0}
-		if ok, _, _ := procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok != 0 {
+		if ok, _, _ := syswin32.ProcClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok != 0 {
 			x = int(pt.X)
 			y = int(pt.Y)
 		}
@@ -634,7 +635,7 @@ func (w *Window) OuterPosition() (int, int) {
 	var x, y int
 	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
-		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+		if ok, _, _ := syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			x = int(rc.Left)
 			y = int(rc.Top)
 		}
@@ -654,7 +655,7 @@ func (w *Window) ScaleFactor() float64 {
 
 	var scale float64
 	_ = w.app.dispatchMainSync(func() {
-		scale = ScaleFactorFromDPI(getWindowDPI(hwnd))
+		scale = ScaleFactorFromDPI(syswin32.GetWindowDPI(hwnd))
 	})
 	if scale <= 0 {
 		return 1.0
@@ -674,20 +675,20 @@ func (w *Window) Center() error {
 
 	return w.app.dispatchMainSync(func() {
 		var winRC RECT
-		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&winRC))); ok == 0 {
+		if ok, _, _ := syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&winRC))); ok == 0 {
 			return
 		}
 		winW := winRC.Right - winRC.Left
 		winH := winRC.Bottom - winRC.Top
 		var x, y int32
-		if mi, ok := getWindowMonitorInfo(hwnd); ok {
+		if mi, ok := syswin32.GetWindowMonitorInfo(hwnd); ok {
 			x, y = ComputeCenteredPosition(mi.RcWork.Left, mi.RcWork.Top, mi.RcWork.Right, mi.RcWork.Bottom, winW, winH)
 		} else {
-			cx, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
-			cy, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
+			cx, _, _ := syswin32.ProcGetSystemMetrics.Call(SM_CXSCREEN)
+			cy, _, _ := syswin32.ProcGetSystemMetrics.Call(SM_CYSCREEN)
 			x, y = ComputeCenteredPosition(0, 0, int32(cx), int32(cy), winW, winH)
 		}
-		_, _, _ = procSetWindowPos.Call(
+		_, _, _ = syswin32.ProcSetWindowPos.Call(
 			hwnd,
 			0,
 			uintptr(x), uintptr(y),
@@ -750,9 +751,9 @@ func (w *Window) SetTheme(theme string) error {
 	w.mu.Unlock()
 
 	return w.app.dispatchMainSync(func() {
-		setDwmDarkMode(hwnd, darkVal)
+		syswin32.SetDwmDarkMode(hwnd, darkVal)
 		if redrawBG {
-			_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
+			_, _, _ = syswin32.ProcInvalidateRect.Call(hwnd, 0, 1)
 		}
 	})
 }
@@ -776,13 +777,13 @@ func (w *Window) refreshAutoThemeOnMain(hwnd uintptr) {
 	if dark {
 		darkVal = 1
 	}
-	setDwmDarkMode(hwnd, darkVal)
+	syswin32.SetDwmDarkMode(hwnd, darkVal)
 	if redrawBG {
-		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
+		_, _, _ = syswin32.ProcInvalidateRect.Call(hwnd, 0, 1)
 	}
 	if changed {
 		if decorated {
-			_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+			_, _, _ = syswin32.ProcSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 		}
 		themeName := "light"
 		if dark {
@@ -811,8 +812,8 @@ func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
 
 	return w.app.dispatchMainSync(func() {
 		w.withController(w.applyController2BackgroundColorOnMain)
-		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
-		_, _, _ = procUpdateWindow.Call(hwnd)
+		_, _, _ = syswin32.ProcInvalidateRect.Call(hwnd, 0, 1)
+		_, _, _ = syswin32.ProcUpdateWindow.Call(hwnd)
 	})
 }
 
@@ -881,12 +882,12 @@ func (w *Window) applyIconRGBAOnMain(rgba []byte, width, height int) error {
 	if closed {
 		return ErrWindowClosed
 	}
-	hIcon, err := createHICONFromRGBA(rgba, width, height)
+	hIcon, err := syswin32.CreateHICONFromRGBA(rgba, width, height)
 	if err != nil {
 		return err
 	}
 	if err := w.applyIconHandleOnMain(hIcon); err != nil {
-		destroyHICON(hIcon)
+		syswin32.DestroyHICON(hIcon)
 		return err
 	}
 	return nil
@@ -903,9 +904,9 @@ func (w *Window) applyIconHandleOnMain(hIcon uintptr) error {
 	w.customIcon = hIcon
 	w.mu.Unlock()
 
-	setWindowIconHandlesOnMain(hwnd, hIcon)
+	syswin32.SetWindowIconHandlesOnMain(hwnd, hIcon)
 	if oldIcon != 0 && oldIcon != hIcon {
-		destroyHICON(oldIcon)
+		syswin32.DestroyHICON(oldIcon)
 	}
 	return nil
 }
@@ -919,19 +920,19 @@ func (w *Window) applyDwmChromeOnMain(hwnd uintptr) {
 	}
 	switch {
 	case w.native.Fullscreen() != nil:
-		setDwmFrameMargins(hwnd, MARGINS{})
-		setDwmCornerPreference(hwnd, DWMWCP_DONOTROUND)
+		syswin32.SetDwmFrameMargins(hwnd, MARGINS{})
+		syswin32.SetDwmCornerPreference(hwnd, DWMWCP_DONOTROUND)
 	case !w.native.IsDecorated():
 		noBitmap := w.native.State().WindowFlags().Contains(taowin.NoBackBuffer)
 		if w.shadow && !w.transparent && !noBitmap {
-			setDwmFrameMargins(hwnd, MARGINS{CyBottomHeight: 1})
+			syswin32.SetDwmFrameMargins(hwnd, MARGINS{CyBottomHeight: 1})
 		} else {
-			setDwmFrameMargins(hwnd, MARGINS{})
+			syswin32.SetDwmFrameMargins(hwnd, MARGINS{})
 		}
-		setDwmCornerPreference(hwnd, DWMWCP_ROUND)
+		syswin32.SetDwmCornerPreference(hwnd, DWMWCP_ROUND)
 	default:
-		setDwmFrameMargins(hwnd, MARGINS{})
-		setDwmCornerPreference(hwnd, DWMWCP_DEFAULT)
+		syswin32.SetDwmFrameMargins(hwnd, MARGINS{})
+		syswin32.SetDwmCornerPreference(hwnd, DWMWCP_DEFAULT)
 	}
 }
 
@@ -1307,31 +1308,31 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		res.wv.Release()
 	}
 	if res.msgH != 0 {
-		comRelease(ptrFromUintptr(res.msgH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.msgH))
 	}
 	if res.resH != 0 {
-		comRelease(ptrFromUintptr(res.resH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.resH))
 	}
 	if res.navH != 0 {
-		comRelease(ptrFromUintptr(res.navH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.navH))
 	}
 	if res.navStartH != 0 {
-		comRelease(ptrFromUintptr(res.navStartH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.navStartH))
 	}
 	if res.newWinH != 0 {
-		comRelease(ptrFromUintptr(res.newWinH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.newWinH))
 	}
 	if res.dlStartH != 0 {
-		comRelease(ptrFromUintptr(res.dlStartH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.dlStartH))
 	}
 	if res.procFailedH != 0 {
-		comRelease(ptrFromUintptr(res.procFailedH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.procFailedH))
 	}
 	if res.closeReqH != 0 {
-		comRelease(ptrFromUintptr(res.closeReqH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.closeReqH))
 	}
 	if res.fullScreenH != 0 {
-		comRelease(ptrFromUintptr(res.fullScreenH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.fullScreenH))
 	}
 	if res.compCtrl != nil {
 		if res.cursorTok.Value != 0 {
@@ -1341,7 +1342,7 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		res.compCtrl.Release()
 	}
 	if res.cursorH != 0 {
-		comRelease(ptrFromUintptr(res.cursorH))
+		syswin32.ComRelease(syswin32.PtrFromUintptr(res.cursorH))
 	}
 	if res.ctrl != nil {
 		_ = res.ctrl.Close()
@@ -1364,11 +1365,11 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		delete(hwndWindows, res.hwnd)
 		hwndRegistryMu.Unlock()
 		if destroyHWND {
-			_, _, _ = procDestroyWindow.Call(res.hwnd)
+			_, _, _ = syswin32.ProcDestroyWindow.Call(res.hwnd)
 		}
 	}
 	if res.customIcon != 0 {
-		destroyHICON(res.customIcon)
+		syswin32.DestroyHICON(res.customIcon)
 	}
 }
 
@@ -1390,15 +1391,15 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	const extraStyle = uint32(WS_CLIPCHILDREN)
 	style, exStyle := flags.ToWindowStyles()
 	style |= extraStyle
-	screenW, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
-	screenH, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
+	screenW, _, _ := syswin32.ProcGetSystemMetrics.Call(SM_CXSCREEN)
+	screenH, _, _ := syswin32.ProcGetSystemMetrics.Call(SM_CYSCREEN)
 	// The process is per-monitor DPI aware, so CreateWindowExW takes physical pixels.
 	// Window options are logical; scale them by the DPI the window will open on.
 	// The menu bar is attached after creation, which grows the frame to match.
-	createDPI := getSystemDPI()
+	createDPI := syswin32.GetSystemDPI()
 	physW := LogicalToPhysical(opts.Width, createDPI)
 	physH := LogicalToPhysical(opts.Height, createDPI)
-	outerW, outerH := computeWindowOuterSize(physW, physH, style, exStyle, decorated, false, createDPI)
+	outerW, outerH := syswin32.ComputeWindowOuterSize(physW, physH, style, exStyle, decorated, false, createDPI)
 	if outerW <= 0 {
 		outerW = int32(physW)
 	}
@@ -1407,10 +1408,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	_, x, y := ComputeCreateWindowParams(a.smokeTest, int(outerW), int(outerH), int(screenW), int(screenH))
 
-	hInst := getModuleHandle()
-	classNamePtr := utf16Ptr(gouriWindowClassName)
-	titlePtr := utf16Ptr(opts.Title)
-	hwnd, _, lastErr := procCreateWindowExW.Call(
+	hInst := syswin32.GetModuleHandle()
+	classNamePtr := syswin32.UTF16Ptr(gouriWindowClassName)
+	titlePtr := syswin32.UTF16Ptr(opts.Title)
+	hwnd, _, lastErr := syswin32.ProcCreateWindowExW.Call(
 		uintptr(exStyle),
 		uintptr(unsafe.Pointer(classNamePtr)),
 		uintptr(unsafe.Pointer(titlePtr)),
@@ -1426,7 +1427,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	)
 	runtime.KeepAlive(classNamePtr)
 	runtime.KeepAlive(titlePtr)
-	if hwnd == 0 || !isValidWindow(hwnd) {
+	if hwnd == 0 || !syswin32.IsValidWindow(hwnd) {
 		return nil, fmt.Errorf("windows: CreateWindowExW failed (hwnd=0x%x): %v", hwnd, lastErr)
 	}
 
@@ -1479,7 +1480,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	taowin.NewWindow(hwnd, flags, extraStyle, taowin.Hooks{
 		ExecuteInThread:       func(f func()) { _ = a.dispatchMainSync(f) },
 		ForceWindowActive:     forceWindowActive,
-		TaskbarMarkFullscreen: markTaskbarFullscreenWindow,
+		TaskbarMarkFullscreen: syswin32.MarkTaskbarFullscreenWindow,
 	}, func(native *taowin.Window) {
 		w.native = native
 		hwndRegistryMu.Lock()
@@ -1487,7 +1488,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		hwndRegistryMu.Unlock()
 	})
 
-	setDwmDarkMode(hwnd, darkVal)
+	syswin32.SetDwmDarkMode(hwnd, darkVal)
 	a.mu.RLock()
 	defaultIcon := append([]byte(nil), a.defaultIcon...)
 	a.mu.RUnlock()
@@ -1498,32 +1499,32 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	if !decorated {
 		w.applyDwmChromeOnMain(hwnd)
-		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
+		_, _, _ = syswin32.ProcSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 	}
 
 	// GetDpiForSystem can be stale (scale changed since sign-in) or differ from the
 	// monitor the window landed on; re-apply the logical size at the window's DPI.
-	if winDPI := getWindowDPI(hwnd); winDPI != createDPI {
-		ow, oh := computeWindowOuterSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, decorated, false, winDPI)
-		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+	if winDPI := syswin32.GetWindowDPI(hwnd); winDPI != createDPI {
+		ow, oh := syswin32.ComputeWindowOuterSize(LogicalToPhysical(opts.Width, winDPI), LogicalToPhysical(opts.Height, winDPI), style, exStyle, decorated, false, winDPI)
+		_, _, _ = syswin32.ProcSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(ow), uintptr(oh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
 	// Menu bars (App.SetMenu and plugin menus attached by the created hook) take
 	// their height out of the client area; grow the frame so the requested client
 	// size still holds, as AdjustWindowRectEx(bMenu=TRUE) would.
 	var before RECT
-	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&before)))
+	_, _, _ = syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&before)))
 	a.applyCoreMenuOnMain(w)
 	notifyWindowCreated(hwnd, w.id)
 	if _, err := w.open(); err != nil {
 		return nil, errClosedDuringCreation
 	}
 	var after RECT
-	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&after)))
+	_, _, _ = syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&after)))
 	if dh := (before.Bottom - before.Top) - (after.Bottom - after.Top); dh > 0 {
 		var wr RECT
-		_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
-		_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+		_, _, _ = syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+		_, _, _ = syswin32.ProcSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(wr.Right-wr.Left), uintptr(wr.Bottom-wr.Top+dh), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 
 	if opts.SkipTaskbar {
@@ -1575,7 +1576,7 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 	wantVis := w.wantVis
 	w.mu.Unlock()
 
-	if !isValidWindow(hwnd) {
+	if !syswin32.IsValidWindow(hwnd) {
 		err := fmt.Errorf("windows: parent HWND 0x%x is not a valid window before CreateCoreWebView2Controller", hwnd)
 		w.app.logger.Error("webview2_invalid_hwnd", "window", w.id, "hwnd", fmt.Sprintf("0x%x", hwnd))
 		if w.app.smokeTest {
@@ -1585,8 +1586,8 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 		return
 	}
 
-	if (wantVis || w.app.smokeTest) && !isWindowVisible(hwnd) {
-		_, _, _ = procSetWindowPos.Call(
+	if (wantVis || w.app.smokeTest) && !syswin32.IsWindowVisible(hwnd) {
+		_, _, _ = syswin32.ProcSetWindowPos.Call(
 			hwnd,
 			0,
 			0, 0, 0, 0,
@@ -1608,17 +1609,17 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 			if IsHarmlessControllerAbort(hr, closed) {
 				return
 			}
-			sessID, hasSess := getCurrentSessionID()
+			sessID, hasSess := syswin32.GetCurrentSessionID()
 			err := fmt.Errorf("windows: CreateCoreWebView2Controller callback failed: HRESULT 0x%08x (hwnd=0x%x isWindow=%v isVisible=%v hwndTid=%d curTid=%d session=%d)",
-				uint32(hr), hwnd, isValidWindow(hwnd), isWindowVisible(hwnd), getWindowThreadID(hwnd), getCurrentThreadID(), sessID)
+				uint32(hr), hwnd, syswin32.IsValidWindow(hwnd), syswin32.IsWindowVisible(hwnd), syswin32.GetWindowThreadID(hwnd), syswin32.GetCurrentThreadID(), sessID)
 			w.app.logger.Error("webview2_controller_failed",
 				"window", w.id,
 				"error", err.Error(),
 				"hwnd", fmt.Sprintf("0x%x", hwnd),
-				"isWindow", isValidWindow(hwnd),
-				"isVisible", isWindowVisible(hwnd),
-				"hwndThreadId", getWindowThreadID(hwnd),
-				"curThreadId", getCurrentThreadID(),
+				"isWindow", syswin32.IsValidWindow(hwnd),
+				"isVisible", syswin32.IsWindowVisible(hwnd),
+				"hwndThreadId", syswin32.GetWindowThreadID(hwnd),
+				"curThreadId", syswin32.GetCurrentThreadID(),
 				"sessionId", sessID,
 				"hasSessionId", hasSess,
 			)
@@ -1631,13 +1632,13 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 		ctrl.AddRef()
 		w.attachControllerOnMain(env, ctrl)
 	})
-	defer comRelease(ptrFromUintptr(handler))
+	defer syswin32.ComRelease(syswin32.PtrFromUintptr(handler))
 
 	if err := env.CreateCoreWebView2Controller(hwnd, handler); err != nil {
 		w.app.logger.Error("webview2_create_controller_failed",
 			"window", w.id,
 			"hwnd", fmt.Sprintf("0x%x", hwnd),
-			"isWindow", isValidWindow(hwnd),
+			"isWindow", syswin32.IsValidWindow(hwnd),
 			"error", err.Error(),
 		)
 		if w.app.smokeTest {
@@ -1746,7 +1747,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 		})
 		cursorTok, curErr := compCtrl.AddCursorChanged(cursorHandlerPtr)
 		if curErr != nil {
-			comRelease(ptrFromUintptr(cursorHandlerPtr))
+			syswin32.ComRelease(syswin32.PtrFromUintptr(cursorHandlerPtr))
 			cursorHandlerPtr = 0
 			cursorTok = EventRegistrationToken{}
 		}
@@ -1758,7 +1759,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 				compCtrl.RemoveCursorChanged(cursorTok)
 			}
 			if cursorHandlerPtr != 0 {
-				comRelease(ptrFromUintptr(cursorHandlerPtr))
+				syswin32.ComRelease(syswin32.PtrFromUintptr(cursorHandlerPtr))
 			}
 			_ = compCtrl.PutRootVisualTarget(0)
 			compCtrl.Release()
@@ -1780,7 +1781,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 		w.mu.Unlock()
 		w.attachControllerOnMain(env, ctrl)
 	})
-	defer comRelease(ptrFromUintptr(handler))
+	defer syswin32.ComRelease(syswin32.PtrFromUintptr(handler))
 
 	if err := env3.CreateCoreWebView2CompositionController(hwnd, handler); err != nil {
 		wvVis.Release()
@@ -1822,7 +1823,7 @@ func (w *Window) handleCompositionMouseMessage(hwnd, msg, wParam, lParam uintptr
 				DwFlags:   TME_LEAVE,
 				HwndTrack: hwnd,
 			}
-			_, _, _ = procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+			_, _, _ = syswin32.ProcTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 		}
 	} else if ev.IsMouseLeave {
 		w.mu.Lock()
@@ -1833,12 +1834,12 @@ func (w *Window) handleCompositionMouseMessage(hwnd, msg, wParam, lParam uintptr
 		_, _, _ = procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&ev.Point)))
 	}
 	if ev.IsButtonDown {
-		_, _, _ = procSetCapture.Call(hwnd)
+		_, _, _ = syswin32.ProcSetCapture.Call(hwnd)
 	}
 	_ = compCtrl.SendMouseInput(ev.Kind, ev.VirtualKeys, ev.MouseData, ev.Point)
 	if ev.IsButtonUp && ev.VirtualKeys&coreWebView2MouseButtonsMask == 0 {
-		if captured, _, _ := procGetCapture.Call(); captured == hwnd {
-			_, _, _ = procReleaseCapture.Call()
+		if captured, _, _ := syswin32.ProcGetCapture.Call(); captured == hwnd {
+			_, _, _ = syswin32.ProcReleaseCapture.Call()
 		}
 	}
 	return ev.RetVal, true
@@ -1857,7 +1858,7 @@ func (w *Window) handleCompositionSetCursor(hwnd, lParam uintptr) bool {
 	if err != nil || hCursor == 0 {
 		return false
 	}
-	_, _, _ = procSetCursor.Call(hCursor)
+	_, _, _ = syswin32.ProcSetCursor.Call(hCursor)
 	return true
 }
 
@@ -1877,18 +1878,18 @@ func (w *Window) syncCompositionCursorOnMain() {
 		return
 	}
 	var pt POINT
-	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
+	if ok, _, _ := syswin32.ProcGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
 		return
 	}
 	if ok, _, _ := procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok == 0 {
 		return
 	}
 	var rc RECT
-	if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok == 0 {
+	if ok, _, _ := syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok == 0 {
 		return
 	}
 	if pt.X >= rc.Left && pt.X < rc.Right && pt.Y >= rc.Top && pt.Y < rc.Bottom {
-		_, _, _ = procSetCursor.Call(hCursor)
+		_, _, _ = syswin32.ProcSetCursor.Call(hCursor)
 	}
 }
 
@@ -2023,7 +2024,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	navStartHandlerPtr := newCOMHandler(IIDCoreWebView2NavigationStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 		if argsPtr != 0 {
-			args := (*ICoreWebView2NavigationStartingEventArgs)(ptrFromUintptr(argsPtr))
+			args := (*ICoreWebView2NavigationStartingEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 			w.onNavigationStarting(args)
 		}
 		return HRESULT_S_OK
@@ -2035,7 +2036,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 
 	newWinHandlerPtr := newCOMHandler(IIDCoreWebView2NewWindowRequestedEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 		if argsPtr != 0 {
-			args := (*ICoreWebView2NewWindowRequestedEventArgs)(ptrFromUintptr(argsPtr))
+			args := (*ICoreWebView2NewWindowRequestedEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 			w.onNewWindowRequested(args)
 		}
 		return HRESULT_S_OK
@@ -2052,7 +2053,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if wv4, qErr := wv.QueryInterface4(); qErr == nil && wv4 != nil {
 		dlStartHandlerPtr = newCOMHandler(IIDCoreWebView2DownloadStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 			if argsPtr != 0 {
-				args := (*ICoreWebView2DownloadStartingEventArgs)(ptrFromUintptr(argsPtr))
+				args := (*ICoreWebView2DownloadStartingEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 				w.onDownloadStarting(args)
 			}
 			return HRESULT_S_OK
@@ -2127,7 +2128,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	// it runs the close-requested flow like the close button (wry does the same).
 	closeReqHandlerPtr := newWindowCloseRequestedHandler(func() {
 		if hwnd := w.HWND(); hwnd != 0 {
-			_, _, _ = procPostMessageW.Call(hwnd, WM_CLOSE, 0, 0)
+			_, _, _ = syswin32.ProcPostMessageW.Call(hwnd, WM_CLOSE, 0, 0)
 		}
 	})
 	closeReqTok, crErr := wv.AddWindowCloseRequested(closeReqHandlerPtr)
@@ -2312,7 +2313,7 @@ func (w *Window) resizeWebViewToClient() {
 	}
 	defer ctrl.Release()
 	var rc RECT
-	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+	_, _, _ = syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
 	if rc.Right <= rc.Left {
 		rc.Right = rc.Left + 1
 	}
@@ -2495,7 +2496,7 @@ func (w *Window) onDownloadStarting(args *ICoreWebView2DownloadStartingEventArgs
 		reason := op.GetInterruptReason()
 		op.Release()
 		if stateH != 0 {
-			comRelease(ptrFromUintptr(stateH))
+			syswin32.ComRelease(syswin32.PtrFromUintptr(stateH))
 		}
 		ev := core.DownloadEvent{
 			Kind:              core.DownloadFinished,
@@ -2520,7 +2521,7 @@ func (w *Window) onDownloadStarting(args *ICoreWebView2DownloadStartingEventArgs
 	if sErr != nil {
 		op.Release()
 		if stateH != 0 {
-			comRelease(ptrFromUintptr(stateH))
+			syswin32.ComRelease(syswin32.PtrFromUintptr(stateH))
 		}
 	}
 }
@@ -2990,7 +2991,7 @@ func (t *webView2SchemeTask) respond(statusCode int, headers map[string]string, 
 
 		var stream *IStream
 		if len(payload) > 0 {
-			stream = shCreateMemStream(payload)
+			stream = syswin32.SHCreateMemStream(payload)
 		}
 		if stream != nil {
 			defer stream.Release()

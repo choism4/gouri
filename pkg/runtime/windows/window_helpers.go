@@ -46,13 +46,6 @@ func ParseWMMove(lParam uintptr) (x, y int) {
 	return x, y
 }
 
-// AutoHideTaskbarEdges reports which monitor edges currently host an auto-hide taskbar.
-type AutoHideTaskbarEdges struct {
-	Left   bool
-	Top    bool
-	Right  bool
-	Bottom bool
-}
 
 // AdjustMaximizedUndecoratedRect clamps a maximized undecorated window's client
 // rectangle to workArea (preventing overlap with the taskbar) and reserves a
@@ -282,54 +275,6 @@ func MakePointsLParam(x, y int32) uintptr {
 	return uintptr(uint32(uint16(int16(x))) | uint32(uint16(int16(y)))<<16)
 }
 
-// NormalizeAppUserModelID trims whitespace from an application identifier before
-// passing it to SetCurrentProcessExplicitAppUserModelID. Returns "" when unset.
-func NormalizeAppUserModelID(identifier string) string {
-	return strings.TrimSpace(identifier)
-}
-
-// ValidateIconRGBA checks that (rgba, width, height) describes a valid tightly-packed
-// 32-bit RGBA bitmap buffer (4 bytes per pixel).
-func ValidateIconRGBA(rgba []byte, width, height int) error {
-	if width <= 0 || height <= 0 {
-		return fmt.Errorf("windows: icon dimensions must be positive (got %dx%d)", width, height)
-	}
-	pixelCount := int64(width) * int64(height)
-	if pixelCount <= 0 || pixelCount > (1<<24) {
-		return fmt.Errorf("windows: icon dimensions out of range (%dx%d)", width, height)
-	}
-	wantBytes := pixelCount * 4
-	if int64(len(rgba)) != wantBytes {
-		return fmt.Errorf("windows: icon RGBA buffer length %d does not match %dx%d*4 (%d)", len(rgba), width, height, wantBytes)
-	}
-	return nil
-}
-
-// BuildWin32IconBuffers converts tightly-packed top-down RGBA bytes into Win32
-// 32-bpp top-down color bytes (B, G, R, A byte order) and a 1-bpp WORD-aligned
-// AND mask marking fully transparent pixels (alpha == 0).
-func BuildWin32IconBuffers(rgba []byte, width, height int) (colorBits []byte, andMask []byte, err error) {
-	if err := ValidateIconRGBA(rgba, width, height); err != nil {
-		return nil, nil, err
-	}
-	colorBits = make([]byte, len(rgba))
-	stride := ((width + 15) / 16) * 2
-	andMask = make([]byte, stride*height)
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			off := (y*width + x) * 4
-			r, g, b, a := rgba[off], rgba[off+1], rgba[off+2], rgba[off+3]
-			colorBits[off] = b
-			colorBits[off+1] = g
-			colorBits[off+2] = r
-			colorBits[off+3] = a
-			if a == 0 {
-				andMask[y*stride+x/8] |= 0x80 >> uint(x%8)
-			}
-		}
-	}
-	return colorBits, andMask, nil
-}
 
 // DecodeIconRGBA decodes PNG (or PNG-payload ICO) bytes into tightly-packed
 // top-down straight-alpha RGBA bytes and pixel dimensions.
@@ -397,12 +342,3 @@ func extractLargestPNGFromICO(data []byte) ([]byte, bool) {
 	return best, len(best) > 0
 }
 
-// WMSetIconArgs returns the (wParam, lParam) pairs sent to WM_SETICON for a
-// window icon handle (hIcon == 0 clears the per-window override so Win32 falls
-// back to the registered window class icon).
-func WMSetIconArgs(hIcon uintptr) [2][2]uintptr {
-	return [2][2]uintptr{
-		{ICON_BIG, hIcon},
-		{ICON_SMALL, hIcon},
-	}
-}

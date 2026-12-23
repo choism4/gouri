@@ -21,6 +21,7 @@ import (
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var (
@@ -194,7 +195,7 @@ func (a *App) applyAppUserModelID() {
 	a.appliedAUMID = id
 	a.mu.Unlock()
 
-	setProcessAppUserModelID(id)
+	syswin32.SetProcessAppUserModelID(id)
 }
 
 // Bind registers an IPC invoke handler for command.
@@ -393,7 +394,7 @@ func (a *App) Run() error {
 	// windows were created on another thread, this loop would never see their
 	// input, timers or WM_QUIT and the app would freeze silently.
 	if tid := a.mainThreadID.Load(); tid != 0 && !a.isMainThread() {
-		return fmt.Errorf("windows: Run must be called on the OS thread that created the app's windows (thread %d, Run is on thread %d); call CreateWindow and Run from the main goroutine", tid, getCurrentThreadID())
+		return fmt.Errorf("windows: Run must be called on the OS thread that created the app's windows (thread %d, Run is on thread %d); call CreateWindow and Run from the main goroutine", tid, syswin32.GetCurrentThreadID())
 	}
 
 	if err := a.ensureMainThreadInit(); err != nil {
@@ -439,7 +440,7 @@ func (a *App) Run() error {
 
 	var msg MSG
 	for {
-		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		ret, _, _ := syswin32.ProcGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		switch int32(ret) {
 		case 0:
 			// WM_QUIT received.
@@ -451,8 +452,8 @@ func (a *App) Run() error {
 			if translateAccelerator(&msg) {
 				continue
 			}
-			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
-			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+			_, _, _ = syswin32.ProcTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
+			_, _, _ = syswin32.ProcDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 		}
 	}
 
@@ -470,7 +471,7 @@ func (a *App) Quit() {
 	a.quitOnce.Do(func() {
 		close(a.quitCh)
 		_ = a.dispatchMainAsync(func() {
-			_, _, _ = procPostQuitMessage.Call(0)
+			_, _, _ = syswin32.ProcPostQuitMessage.Call(0)
 		})
 	})
 }
@@ -492,7 +493,7 @@ func (a *App) getRunErr() error {
 
 func (a *App) isMainThread() bool {
 	tid := a.mainThreadID.Load()
-	return tid != 0 && tid == getCurrentThreadID()
+	return tid != 0 && tid == syswin32.GetCurrentThreadID()
 }
 
 func (a *App) postDispatchWakeup() {
@@ -500,7 +501,7 @@ func (a *App) postDispatchWakeup() {
 	hwnd := a.dispatchHWND
 	a.initMu.Unlock()
 	if hwnd != 0 {
-		_, _, _ = procPostMessageW.Call(hwnd, WM_APP_DISPATCH, 0, 0)
+		_, _, _ = syswin32.ProcPostMessageW.Call(hwnd, WM_APP_DISPATCH, 0, 0)
 	}
 }
 
@@ -568,13 +569,13 @@ func (a *App) ensureMainThreadInit() error {
 	if a.mainInited {
 		return nil
 	}
-	a.mainThreadID.Store(getCurrentThreadID())
+	a.mainThreadID.Store(syswin32.GetCurrentThreadID())
 
 	// Must precede the first HWND: awareness and AUMID are fixed once UI is created.
-	enableProcessDPIAwareness()
+	syswin32.EnableProcessDPIAwareness()
 	a.applyAppUserModelID()
 
-	comInited, err := coInitializeSTA()
+	comInited, err := syswin32.CoInitializeSTA()
 	if err != nil {
 		return err
 	}
@@ -587,16 +588,16 @@ func (a *App) ensureMainThreadInit() error {
 		return err
 	}
 
-	hInst := getModuleHandle()
+	hInst := syswin32.GetModuleHandle()
 	// The same window as tao's create_event_target_window: not message-only but
 	// top-level and WS_VISIBLE, which nobody sees because a layered window is not
 	// drawn before it is given its attributes. Windows then treats the program as one
 	// that still has a window on the desktop while its real windows are hidden, and
 	// lets it bring one to the front by showing it. WS_EX_TOOLWINDOW keeps it off the
 	// taskbar also after Explorer restarts.
-	dispatchHWND, _, lastErr := procCreateWindowExW.Call(
+	dispatchHWND, _, lastErr := syswin32.ProcCreateWindowExW.Call(
 		WS_EX_NOACTIVATE|wsExTransparent|wsExLayered|WS_EX_TOOLWINDOW,
-		uintptr(unsafe.Pointer(utf16Ptr(gouriDispatchClassName))),
+		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(gouriDispatchClassName))),
 		0,
 		0, // WS_OVERLAPPED
 		0, 0, 0, 0,
@@ -608,7 +609,7 @@ func (a *App) ensureMainThreadInit() error {
 	if dispatchHWND == 0 {
 		return fmt.Errorf("windows: create dispatch window: %v", lastErr)
 	}
-	setWindowLongStyle(dispatchHWND, WS_VISIBLE|WS_POPUP)
+	syswin32.SetWindowLongStyle(dispatchHWND, WS_VISIBLE|WS_POPUP)
 
 	hwndRegistryMu.Lock()
 	hwndDispatch[dispatchHWND] = a
@@ -678,7 +679,7 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 
 	envOpts := newEnvOptionsCOM(schemes, DefaultWebView2BrowserArguments, loader.targetCompatibleVersion())
 	envOptsEntry := lookupEnvOptionsPrimary(envOpts)
-	defer comRelease(ptrFromUintptr(envOpts))
+	defer syswin32.ComRelease(syswin32.PtrFromUintptr(envOpts))
 
 	handler := newEnvCompletedHandler(func(hr uintptr, env *ICoreWebView2Environment) {
 		if !SucceededHRESULT(hr) || env == nil {
@@ -708,7 +709,7 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 		env.AddRef()
 		a.finishWebView2Environment(env, nil)
 	})
-	defer comRelease(ptrFromUintptr(handler))
+	defer syswin32.ComRelease(syswin32.PtrFromUintptr(handler))
 
 	if err := loader.CreateEnvironmentWithOptions(browserDir, userDataDir, envOpts, handler); err != nil {
 		a.finishWebView2Environment(nil, err)
@@ -833,11 +834,11 @@ func (a *App) cleanupOnExit() {
 		hwndRegistryMu.Lock()
 		delete(hwndDispatch, dHWND)
 		hwndRegistryMu.Unlock()
-		_, _, _ = procDestroyWindow.Call(dHWND)
+		_, _, _ = syswin32.ProcDestroyWindow.Call(dHWND)
 	}
 
 	if comInited {
-		coUninitialize()
+		syswin32.CoUninitialize()
 	}
 
 	if tempDir != "" {
@@ -1379,7 +1380,7 @@ func (a *App) CloseWindow(label string) error {
 	if hwnd == 0 {
 		return ErrWindowClosed
 	}
-	if r, _, err := procPostMessageW.Call(hwnd, WM_CLOSE, 0, 0); r == 0 {
+	if r, _, err := syswin32.ProcPostMessageW.Call(hwnd, WM_CLOSE, 0, 0); r == 0 {
 		return fmt.Errorf("windows: PostMessage(WM_CLOSE) to %q: %v", label, err)
 	}
 	return nil
@@ -1919,11 +1920,11 @@ func (a *App) handleBuiltinWindowCommand(sender *Window, req core.InvokeRequest)
 
 func registerWin32WindowClasses() error {
 	winClassesOnce.Do(func() {
-		hInst := getModuleHandle()
-		cursor, _, _ := procLoadCursorW.Call(0, IDC_ARROW)
-		iconLarge, iconSmall := loadAppIcons(hInst)
+		hInst := syswin32.GetModuleHandle()
+		cursor, _, _ := syswin32.ProcLoadCursorW.Call(0, IDC_ARROW)
+		iconLarge, iconSmall := syswin32.LoadAppIcons(hInst)
 
-		mainClassName := utf16Ptr(gouriWindowClassName)
+		mainClassName := syswin32.UTF16Ptr(gouriWindowClassName)
 		mainCls := WNDCLASSEXW{
 			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
 			Style:         CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
@@ -1935,21 +1936,21 @@ func registerWin32WindowClasses() error {
 			LpszClassName: mainClassName,
 			HIconSm:       iconSmall,
 		}
-		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
+		if atom, _, err := syswin32.ProcRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
 			runtime.KeepAlive(mainClassName)
 			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriWindowClassName, err)
 			return
 		}
 		runtime.KeepAlive(mainClassName)
 
-		dispatchClassName := utf16Ptr(gouriDispatchClassName)
+		dispatchClassName := syswin32.UTF16Ptr(gouriDispatchClassName)
 		dispatchCls := WNDCLASSEXW{
 			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
 			LpfnWndProc:   syscall.NewCallback(gouriDispatchProc),
 			HInstance:     hInst,
 			LpszClassName: dispatchClassName,
 		}
-		if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&dispatchCls))); atom == 0 {
+		if atom, _, err := syswin32.ProcRegisterClassExW.Call(uintptr(unsafe.Pointer(&dispatchCls))); atom == 0 {
 			runtime.KeepAlive(dispatchClassName)
 			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriDispatchClassName, err)
 			return
@@ -1969,7 +1970,7 @@ func gouriDispatchProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 		return 0
 	}
-	r1, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+	r1, _, _ := syswin32.ProcDefWindowProcW.Call(hwnd, msg, wParam, lParam)
 	return r1
 }
 
@@ -2047,8 +2048,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			// to a monitor with a different scale, it suggests a rect and expects the
 			// window to apply it (tao event_loop.rs WM_DPICHANGED).
 			if lParam != 0 {
-				rc := *(*RECT)(ptrFromUintptr(lParam))
-				_, _, _ = procSetWindowPos.Call(
+				rc := *(*RECT)(syswin32.PtrFromUintptr(lParam))
+				_, _, _ = syswin32.ProcSetWindowPos.Call(
 					hwnd,
 					0,
 					uintptr(rc.Left), uintptr(rc.Top),
@@ -2083,14 +2084,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			// activation, a click into the page) is not a blur; leaving the window
 			// is reported by WM_ACTIVATE(WA_INACTIVE).
 			if wParam != 0 {
-				if r, _, _ := procIsChild.Call(hwnd, wParam); r != 0 {
+				if r, _, _ := syswin32.ProcIsChild.Call(hwnd, wParam); r != 0 {
 					break
 				}
 			}
 			win.handleFocusChanged(false)
 		case wmWindowPosChanging:
 			if lParam != 0 {
-				win.native.OnWindowPosChanging((*taowin.WINDOWPOS)(ptrFromUintptr(lParam)))
+				win.native.OnWindowPosChanging((*taowin.WINDOWPOS)(syswin32.PtrFromUintptr(lParam)))
 				return 0
 			}
 		case wmSysCommand:
@@ -2119,13 +2120,13 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				}
 				var clientRect *RECT
 				if wParam == 0 {
-					clientRect = (*RECT)(ptrFromUintptr(lParam))
+					clientRect = (*RECT)(syswin32.PtrFromUintptr(lParam))
 				} else {
-					clientRect = &(*NCCALCSIZE_PARAMS)(ptrFromUintptr(lParam)).Rgrc[0]
+					clientRect = &(*NCCALCSIZE_PARAMS)(syswin32.PtrFromUintptr(lParam)).Rgrc[0]
 				}
-				if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed != 0 {
-					if mi, ok := getMonitorInfoForRectOrWindow(clientRect, hwnd); ok {
-						*clientRect = AdjustMaximizedUndecoratedRect(mi.RcWork, queryAutoHideTaskbarEdges())
+				if zoomed, _, _ := syswin32.ProcIsZoomed.Call(hwnd); zoomed != 0 {
+					if mi, ok := syswin32.GetMonitorInfoForRectOrWindow(clientRect, hwnd); ok {
+						*clientRect = AdjustMaximizedUndecoratedRect(mi.RcWork, syswin32.QueryAutoHideTaskbarEdges())
 					}
 				}
 				return 0
@@ -2135,14 +2136,14 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			resizable := win.native.IsResizable()
 			fullscreen := win.native.Fullscreen() != nil
 			if !decorated && resizable && !fullscreen {
-				if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed == 0 {
+				if zoomed, _, _ := syswin32.ProcIsZoomed.Call(hwnd); zoomed == 0 {
 					var rc RECT
-					if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+					if ok, _, _ := syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 						cx, cy := ParseWMMove(lParam)
-						dpi := getWindowDPI(hwnd)
-						pad := getSystemMetricsForDPI(SM_CXPADDEDBORDER, dpi)
-						borderX := getSystemMetricsForDPI(SM_CXFRAME, dpi) + pad
-						borderY := getSystemMetricsForDPI(SM_CYFRAME, dpi) + pad
+						dpi := syswin32.GetWindowDPI(hwnd)
+						pad := syswin32.GetSystemMetricsForDPI(SM_CXPADDEDBORDER, dpi)
+						borderX := syswin32.GetSystemMetricsForDPI(SM_CXFRAME, dpi) + pad
+						borderY := syswin32.GetSystemMetricsForDPI(SM_CYFRAME, dpi) + pad
 						if hit, matched := HitTestUndecoratedBorder(rc, int32(cx), int32(cy), borderX, borderY); matched {
 							return hit
 						}
@@ -2158,28 +2159,28 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			win.mu.Unlock()
 			if colorRef, paint := ResolveEraseBackground(transparent, hasCustomBG, customBG, darkMode); paint && wParam != 0 {
 				var rc RECT
-				if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
-					brush, _, _ := procCreateSolidBrush.Call(uintptr(colorRef))
+				if ok, _, _ := syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
+					brush, _, _ := syswin32.ProcCreateSolidBrush.Call(uintptr(colorRef))
 					if brush != 0 {
-						_, _, _ = procFillRect.Call(wParam, uintptr(unsafe.Pointer(&rc)), brush)
-						_, _, _ = procDeleteObject.Call(brush)
+						_, _, _ = syswin32.ProcFillRect.Call(wParam, uintptr(unsafe.Pointer(&rc)), brush)
+						_, _, _ = syswin32.ProcDeleteObject.Call(brush)
 					}
 				}
 			}
 			return 1
 		case WM_SETTINGCHANGE:
-			if lParam == 0 || IsThemeSettingChange(utf16PtrToString((*uint16)(ptrFromUintptr(lParam)))) {
+			if lParam == 0 || IsThemeSettingChange(syswin32.UTF16PtrToString((*uint16)(syswin32.PtrFromUintptr(lParam)))) {
 				win.refreshAutoThemeOnMain(hwnd)
 			}
 		case WM_GETMINMAXINFO:
-			dpi := getWindowDPI(hwnd)
+			dpi := syswin32.GetWindowDPI(hwnd)
 			minW, minH := win.minInnerSizeAt(dpi)
 			style, exStyle := win.native.State().WindowFlags().ToWindowStyles()
 			decorated := win.native.IsDecorated()
 			if lParam != 0 && (minW > 0 || minH > 0) {
 				// MinTrackSize is the physical outer size for the window's current DPI.
-				outerW, outerH := computeWindowOuterSize(minW, minH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
-				mmi := (*MINMAXINFO)(ptrFromUintptr(lParam))
+				outerW, outerH := syswin32.ComputeWindowOuterSize(minW, minH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
+				mmi := (*MINMAXINFO)(syswin32.PtrFromUintptr(lParam))
 				if minW > 0 {
 					mmi.MinTrackSize.X = outerW
 				}
@@ -2214,6 +2215,6 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 	}
 
-	r1, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+	r1, _, _ := syswin32.ProcDefWindowProcW.Call(hwnd, msg, wParam, lParam)
 	return r1
 }
