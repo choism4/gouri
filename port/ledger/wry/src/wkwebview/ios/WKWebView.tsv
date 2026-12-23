@@ -7,30 +7,30 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 84	ios	impl	<WKFullscreenState as RefEncode>	bc733380eeab	not-applicable	read			Rust objc2 encoding or protocol marker. The SDK provides the ABI.
 107	ios	impl	<WKWebView as NSCoding>	1946eed8fcaa	not-applicable	read			Rust objc2 encoding or protocol marker. The SDK provides the ABI.
 112	ios	impl	<WKWebView as NSObjectProtocol>	9c63ce9229ae	not-applicable	read			Rust objc2 encoding or protocol marker. The SDK provides the ABI.
-121	ios	selector	WKWebView::[configuration]	f6fa64d10930	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+121	ios	selector	WKWebView::[configuration]	f6fa64d10930	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 125	ios	selector	WKWebView::[navigationDelegate]	802e2804c07a	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-131	ios	selector	WKWebView::[setNavigationDelegate:]	e38a9e5fae77	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+131	ios	selector	WKWebView::[setNavigationDelegate:]	e38a9e5fae77	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 138	ios	selector	WKWebView::[UIDelegate]	d336790900a8	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-142	ios	selector	WKWebView::[setUIDelegate:]	3d80fe88dd5e	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-151	ios	selector	WKWebView::[initWithFrame:configuration:]	6d5cea031a23	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+142	ios	selector	WKWebView::[setUIDelegate:]	3d80fe88dd5e	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+151	ios	selector	WKWebView::[initWithFrame:configuration:]	6d5cea031a23	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 158	ios	selector	WKWebView::[initWithCoder:]	132e2503794c	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-162	ios	selector	WKWebView::[loadRequest:]	63a74edc9be1	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+162	ios	selector	WKWebView::[loadRequest:]	63a74edc9be1	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 166	ios	selector	WKWebView::[loadFileURL:allowingReadAccessToURL:]	9bb5bbfbe333	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-174	ios	selector	WKWebView::[loadHTMLString:baseURL:]	648f31eb8b3c	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+174	ios	selector	WKWebView::[loadHTMLString:baseURL:]	648f31eb8b3c	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 182	ios	selector	WKWebView::[loadData:MIMEType:characterEncodingName:baseURL:]	37b6d278300f	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-199	ios	selector	WKWebView::[title]	d664815c1752	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-202	ios	selector	WKWebView::[URL]	7aceda354324	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+199	ios	selector	WKWebView::[title]	d664815c1752	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+202	ios	selector	WKWebView::[URL]	7aceda354324	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 205	ios	selector	WKWebView::[isLoading]	bfafb157e5ec	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 208	ios	selector	WKWebView::[estimatedProgress]	9e715e663356	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 211	ios	selector	WKWebView::[hasOnlySecureContent]	2d3aee9a711c	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-214	ios	selector	WKWebView::[canGoBack]	9cfc43a9cb2e	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-217	ios	selector	WKWebView::[canGoForward]	e67e2fbdd2dd	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-221	ios	selector	WKWebView::[goBack]	3c711344a7d5	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-225	ios	selector	WKWebView::[goForward]	d4ccab7f6705	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-229	ios	selector	WKWebView::[reload]	84adadd6b74b	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+214	ios	selector	WKWebView::[canGoBack]	9cfc43a9cb2e	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+217	ios	selector	WKWebView::[canGoForward]	e67e2fbdd2dd	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+221	ios	selector	WKWebView::[goBack]	3c711344a7d5	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+225	ios	selector	WKWebView::[goForward]	d4ccab7f6705	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+229	ios	selector	WKWebView::[reload]	84adadd6b74b	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 233	ios	selector	WKWebView::[reloadFromOrigin]	1a9f72e4294e	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 236	ios	selector	WKWebView::[stopLoading]	61a01bd1d677	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-240	ios	selector	WKWebView::[evaluateJavaScript:completionHandler:]	8d0a74ec22f2	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+240	ios	selector	WKWebView::[evaluateJavaScript:completionHandler:]	8d0a74ec22f2	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 279	ios	selector	WKWebView::[closeAllMediaPresentationsWithCompletionHandler:]	2abf3333b2b6	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 286	ios	selector	WKWebView::[closeAllMediaPresentations]	25b1a11f0ca6	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 290	ios	selector	WKWebView::[pauseAllMediaPlaybackWithCompletionHandler:]	4371a545b83f	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
@@ -48,17 +48,17 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 390	ios	selector	WKWebView::[allowsBackForwardNavigationGestures]	b1d5100e603d	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 393	ios	selector	WKWebView::[setAllowsBackForwardNavigationGestures:]	a8f0def9d1a0	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 399	ios	selector	WKWebView::[customUserAgent]	ac62139e2a1d	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-402	ios	selector	WKWebView::[setCustomUserAgent:]	303b06bf7b15	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+402	ios	selector	WKWebView::[setCustomUserAgent:]	303b06bf7b15	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 405	ios	selector	WKWebView::[allowsLinkPreview]	64120049671a	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-408	ios	selector	WKWebView::[setAllowsLinkPreview:]	cc4e43582203	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+408	ios	selector	WKWebView::[setAllowsLinkPreview:]	cc4e43582203	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 411	ios	selector	WKWebView::[allowsMagnification]	2daa54c5b588	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 414	ios	selector	WKWebView::[setAllowsMagnification:]	277356a8a38c	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 417	ios	selector	WKWebView::[magnification]	026465484d08	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 420	ios	selector	WKWebView::[setMagnification:]	8f9e58c88d27	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 423	ios	selector	WKWebView::[setMagnification:centeredAtPoint:]	38f339bb5c3d	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 426	ios	selector	WKWebView::[pageZoom]	155056a6a42a	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-429	ios	selector	WKWebView::[setPageZoom:]	7c7e9ae12612	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
-446	ios	selector	WKWebView::[handlesURLScheme:]	740c9e16c3cd	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+429	ios	selector	WKWebView::[setPageZoom:]	7c7e9ae12612	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
+446	ios	selector	WKWebView::[handlesURLScheme:]	740c9e16c3cd	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 450	ios	selector	WKWebView::[startDownloadUsingRequest:completionHandler:]	3a5092d69b57	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 458	ios	selector	WKWebView::[resumeDownloadFromResumeData:completionHandler:]	d9f7eb96c62d	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 465	ios	selector	WKWebView::[mediaType]	ce97e368bc39	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
@@ -75,7 +75,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 546	ios	selector	WKWebView::[maximumViewportInset]	ee0bb3e275ec	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 549	ios	selector	WKWebView::[setMinimumViewportInset:maximumViewportInset:]	bf04b161648d	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 556	ios	selector	WKWebView::[isInspectable]	aeeaf9e6628e	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
-559	ios	selector	WKWebView::[setInspectable:]	59e18f92578d	not-applicable	read			External declaration only. The typed SDK call is in mobile/webkit_ios.m.
+559	ios	selector	WKWebView::[setInspectable:]	59e18f92578d	not-applicable	read			External declaration only. The message is sent in internal/port/wry/wkwebview/webkit_darwin.go, which macOS and iOS share.
 567	ios	selector	WKWebView::[initWithFrame:]	4f754b1c95ca	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 575	ios	selector	WKWebView::[init]	6bbaa6a5dfb2	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.
 583	ios	selector	WKWebView::[new]	c521cf2bc0ab	not-applicable	read			External SDK declaration with no Rust body. The iOS branches of wry do not call this selector.

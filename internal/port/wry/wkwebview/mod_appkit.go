@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Translated from wry 0.57.4, src/wkwebview/mod.rs: what is behind cfg(target_os = "macos"), or
-// written twice, for macOS and for iOS.
+// Translated from wry 0.57.4, src/wkwebview/mod.rs: what is behind cfg(target_os = "macos"). The other
+// systems build it for the tests.
+
+//go:build !ios
 
 package wkwebview
 
@@ -15,33 +17,14 @@ import (
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
-// platformHalf is the part of new_ns_view and of the methods that macOS and iOS do not share.
-type platformHalf interface {
-	// firstWithDataStores is the major version that brought custom data stores and
-	// inactiveSchedulingPolicy: macOS 14, iOS 17.
-	firstWithDataStores() int
-	hasElementFullscreen(major, minor int) bool
-	// configure is what only iOS sets on the configuration.
-	configure(c *creation)
-	// newWebView initializes the web view, with creation.initWebView, and sets its background. The caller
-	// owns it.
-	newWebView(c *creation) (ID, error)
-	arrange(c *creation, webview, preferences ID)
-	prepareWindow(c *creation) error
-	inject(c *creation, w *InnerWebView) error
-	setBackgroundColor(w *InnerWebView, webview ID, color wry.RGBA)
-	isFlipped(view ID) bool
-	setBounds(w *InnerWebView, webview ID, bounds wry.Rect) error
-	focus(webview ID) error
-	focusParent(window, nsView ID)
-	print(webview ID, options *wry.PrintOptions) error
-	inspector(webview ID, use func(ID))
-}
-
-// half is replaced on iOS by slice I4.
-var half platformHalf = macOS{}
+func nativeHalf() platformHalf { return macOS{} }
 
 type macOS struct{}
+
+func (macOS) viewOf(handle any) ID {
+	h, _ := handle.(AppKitWindowHandle)
+	return h.NSView
+}
 
 func (macOS) firstWithDataStores() int { return 14 }
 
@@ -49,7 +32,8 @@ func (macOS) hasElementFullscreen(major, minor int) bool {
 	return major > 12 || (major == 12 && minor >= 3)
 }
 
-func (macOS) configure(*creation) {}
+func (macOS) configure(*creation)       {}
+func (macOS) afterJavaScript(*creation) {}
 
 func (macOS) newWebView(c *creation) (ID, error) {
 	window, err := c.nsWindow()

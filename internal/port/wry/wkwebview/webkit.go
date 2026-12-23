@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Not in upstream: the system calls the translated files make, behind two interfaces.
+// Not in upstream: the system calls the translated files make, behind three interfaces.
 
 package wkwebview
 
@@ -71,6 +71,12 @@ type webkit interface {
 	FetchAllDataStoreIdentifiers(done func([][16]byte))
 	RemoveDataStoreForIdentifier(uuid [16]byte, done func(failed bool))
 
+	// These are for macOS 14 and iOS 17. NewNetworkEndpoint is nw_endpoint_create_host. NewProxyConfig is
+	// nw_proxy_config_create_socksv5, or nw_proxy_config_create_http_connect without TLS to the proxy.
+	NewNetworkEndpoint(host, port string) ID
+	NewProxyConfig(endpoint ID, socks5 bool) ID
+	DataStoreSetProxyConfiguration(store, proxy ID)
+
 	// The cookie functions call done on the main thread, from the run loop.
 	StoreGetAllCookies(store ID, done func([]nativeCookie))
 	StoreSetCookie(store, cookie ID, done func())
@@ -109,6 +115,8 @@ type webkit interface {
 	// WebViewObserveTitle does not retain the observer.
 	WebViewObserveTitle(webview, observer ID)
 	WebViewRemoveTitleObserver(webview, observer ID)
+	// WebViewSuperPerformKeyEquivalent is the call to super. UIKit never asks for it.
+	WebViewSuperPerformKeyEquivalent(webview, event ID) bool
 
 	ViewAddSubview(view, subview ID) // retains subview
 	ViewRemoveFromSuperview(view ID)
@@ -135,6 +143,8 @@ type webkit interface {
 	StreamClose(stream ID)
 
 	TaskRequest(task ID) ID
+	// TaskFrame is the frame that asks. Private API; 0 if this WebKit does not have it.
+	TaskFrame(task ID) ID
 	// The three messages that answer a task. They are false if WebKit raises an exception, as it
 	// does if the task has been stopped or they come in another order.
 	TaskDidReceiveResponse(task, response ID) bool
@@ -145,8 +155,11 @@ type webkit interface {
 
 	// MessageBody is false if the body is no string, or one without a form in UTF-8.
 	MessageBody(message ID) (string, bool)
-	// MessageFrameURL is the URL of the request of the frame that sent the message.
-	MessageFrameURL(message ID) (string, bool)
+	MessageFrame(message ID) ID
+	// FrameURL is the URL of the request of the frame: the document that it shows.
+	FrameURL(frame ID) (string, bool)
+	FrameIsMain(frame ID) bool
+	FrameWebView(frame ID) ID
 	// JSON is false for a value that has no form in JSON, such as a date.
 	JSON(value ID) (string, bool)
 
@@ -187,8 +200,6 @@ type appkit interface {
 
 	WebViewSetAllowsBackForwardNavigationGestures(webview ID, on bool)
 	WebViewSetUnderPageBackgroundColor(webview ID, r, g, b, a float64)
-	// WebViewSuperPerformKeyEquivalent is the call to super.
-	WebViewSuperPerformKeyEquivalent(webview, event ID) bool
 	WebViewRespondsToPrintOperation(webview ID) bool
 	// SharedPrintInfoSetMargins changes the print settings of the whole application.
 	SharedPrintInfoSetMargins(top, right, bottom, left float64)
@@ -256,8 +267,23 @@ type appkit interface {
 	MainMenuPerformKeyEquivalent(event ID)
 }
 
-// sys and mac are replaced in tests. mac is nil on iOS.
+// uikit is what only iOS has.
+type uikit interface {
+	ConfigurationSetLimitsNavigationsToAppBoundDomains(config ID, on bool)
+	ColorWithRGBA(r, g, b, a float64) ID
+	SystemBackgroundColor() ID
+	ViewSetOpaque(view ID, on bool)
+	ViewSetBackgroundColor(view, color ID)
+	WebViewScrollView(webview ID) ID
+	ScrollViewSetBounces(scrollView ID, on bool)
+	WindowBecomeFirstResponder(window ID)
+	// WebViewSuperInputAccessoryView is the call to super.
+	WebViewSuperInputAccessoryView(webview ID) ID
+}
+
+// sys, mac and ui are replaced in tests. mac is nil on iOS and ui on macOS; all are nil on the other systems.
 var (
 	sys webkit = nativeWebKit()
 	mac appkit = nativeAppKit()
+	ui  uikit  = nativeUIKit()
 )

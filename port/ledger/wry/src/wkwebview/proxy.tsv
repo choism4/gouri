@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 27	macos,ios	impl	<nw_endpoint_t as TryFrom<ProxyEndpoint>>	96e62bac6629	not-applicable	read			Impl header.
-29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	754b7763c41f	missing	read			No proxy configuration.
+29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	754b7763c41f	translated	unit		internal/port/wry/wkwebview/proxy.go#newNWEndpoint	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Upstream has it only with the feature mac-proxy; here the version of the system decides.

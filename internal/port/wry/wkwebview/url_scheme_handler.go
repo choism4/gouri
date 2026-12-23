@@ -145,11 +145,18 @@ func startTask(self, webview, task ID) {
 			t.url = sys.Retain(url)
 		}
 
+		// Before the body is read, in which time the frame can go on to another page.
+		frame := sys.TaskFrame(task)
+		sender := senderOf(frame, state.webview)
+		sys.Release(frame)
 		httpRequest, err := readRequest(request, url)
 		if err != nil {
 			slog.Warn("wry: custom protocol request refused", "err", err)
 			t.respondWith404()
 			return
+		}
+		if sender != nil {
+			httpRequest.Extensions.Insert(*sender)
 		}
 		function(h.webviewID, httpRequest, wry.NewRequestAsyncResponder(t.respond))
 	})

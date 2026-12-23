@@ -3,10 +3,9 @@
 // SPDX-License-Identifier: MIT
 //
 // Not in upstream, where the objc2 crates do this: the real system calls that macOS and iOS
-// share. No decision is made here, so that everything else runs in tests. Only macOS builds
-// it until slice I4, as the Objective-C bindings do not build for iOS.
+// share. No decision is made here, so that everything else runs in tests.
 
-//go:build darwin && !ios
+//go:build darwin
 
 package wkwebview
 
@@ -22,7 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
-// cocoa is the real webkit and appkit. Nothing is loaded before its first use.
+// cocoa is the real webkit, and appkit or uikit. Nothing is loaded before its first use.
 type cocoa struct{}
 
 func nativeWebKit() webkit { return cocoa{} }
@@ -113,53 +112,47 @@ func (cocoa) OperatingSystemVersion() (major, minor, patch int) {
 	return v.Major, v.Minor, v.Patch
 }
 
+func method(name string, fn any) pureobjc.MethodDef {
+	return pureobjc.MethodDef{Cmd: objc.Sel(name), Fn: fn}
+}
+
+// registerClass adds dealloc, which drops the ivars.
+func registerClass(name, super string, protocols []string, methods ...pureobjc.MethodDef) (pureobjc.Class, error) {
+	superclass := objc.Class(super)
+	methods = append(methods, pureobjc.MethodDef{Cmd: objc.Sel("dealloc"), Fn: func(self objcID, cmd selector) {
+		deallocObject(ID(self))
+		objc.SendSuperVoid(self, superclass, cmd)
+	}})
+	var adopted []*pureobjc.Protocol
+	for _, p := range protocols {
+		if protocol := pureobjc.GetProtocol(p); protocol != nil {
+			adopted = append(adopted, protocol)
+		}
+	}
+	return pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
+}
+
 // classes are registered once, with the first object.
 var classes = sync.OnceValue(func() (c struct {
 	webview, parent, message, title, scheme pureobjc.Class
-	navigation, download, ui, window        pureobjc.Class
+	navigation, download, ui                pureobjc.Class
 	err                                     error
 }) {
 	if c.err = objc.LoadFrameworks(); c.err != nil {
 		return c
 	}
 	register := func(name, super string, protocols []string, methods ...pureobjc.MethodDef) pureobjc.Class {
-		superclass := objc.Class(super)
-		methods = append(methods, pureobjc.MethodDef{Cmd: objc.Sel("dealloc"), Fn: func(self objcID, cmd selector) {
-			deallocObject(ID(self))
-			objc.SendSuperVoid(self, superclass, cmd)
-		}})
-		var adopted []*pureobjc.Protocol
-		for _, p := range protocols {
-			if protocol := pureobjc.GetProtocol(p); protocol != nil {
-				adopted = append(adopted, protocol)
-			}
-		}
-		cls, err := pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
+		cls, err := registerClass(name, super, protocols, methods...)
 		c.err = errors.Join(c.err, err)
 		return cls
 	}
-	method := func(name string, fn any) pureobjc.MethodDef {
-		return pureobjc.MethodDef{Cmd: objc.Sel(name), Fn: fn}
-	}
 
-	c.webview = register("WryWebView", "WKWebView", nil,
+	c.webview = register("WryWebView", "WKWebView", nil, append([]pureobjc.MethodDef{
 		method("performKeyEquivalent:", func(self objcID, _ selector, event objcID) bool {
 			return webviewPerformKeyEquivalent(ID(self), ID(event))
 		}),
-		method("acceptsFirstMouse:", func(self objcID, _ selector, _ objcID) bool { return webviewAcceptsFirstMouse(ID(self)) }),
-		method("draggingEntered:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingEntered(ID(self), ID(info)) }),
-		method("draggingUpdated:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingUpdated(ID(self), ID(info)) }),
-		method("performDragOperation:", func(self objcID, _ selector, info objcID) bool {
-			return webviewPerformDragOperation(ID(self), ID(info))
-		}),
-		method("draggingExited:", func(self objcID, _ selector, info objcID) { webviewDraggingExited(ID(self), ID(info)) }),
-		method("otherMouseDown:", func(self objcID, _ selector, event objcID) { webviewOtherMouseDown(ID(self), ID(event)) }),
-		method("otherMouseUp:", func(self objcID, _ selector, event objcID) { webviewOtherMouseUp(ID(self), ID(event)) }),
-	)
-	c.parent = register("WryWebViewParent", "NSView", nil,
-		method("keyDown:", func(self objcID, _ selector, event objcID) { parentKeyDown(ID(self), ID(event)) }),
-		method("drawRect:", func(self objcID, _ selector, _ objc.NSRect) { parentDrawRect(ID(self)) }),
-	)
+	}, webviewMethods()...)...)
+	c.parent = register("WryWebViewParent", parentSuperclass, nil, parentMethods()...)
 	c.message = register("WryWebViewDelegate", "NSObject", []string{"WKScriptMessageHandler"},
 		method("userContentController:didReceiveScriptMessage:", func(self objcID, _ selector, _, message objcID) {
 			messageDidReceive(ID(self), ID(message))
@@ -203,25 +196,12 @@ var classes = sync.OnceValue(func() (c struct {
 			downloadFailed(ID(self), ID(download), text(send(ID(err), "localizedDescription")))
 		}),
 	)
-	c.ui = register("WryWebViewUIDelegate", "NSObject", []string{"WKUIDelegate"},
-		method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
-			func(self objcID, _ selector, _, params, _, handler objcID) {
-				uiRunOpenPanel(ID(self), ID(params), ID(handler))
-			}),
+	c.ui = register("WryWebViewUIDelegate", "NSObject", []string{"WKUIDelegate"}, append([]pureobjc.MethodDef{
 		method("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
 			func(self objcID, _ selector, _, _, _ objcID, captureType int, handler objcID) {
 				uiRequestMediaCapturePermission(ID(self), captureType, ID(handler))
 			}),
-		method("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
-			func(self objcID, _ selector, webview, config, action, features objcID) objcID {
-				return obj(uiCreateWebView(ID(self), ID(webview), ID(config), ID(action), ID(features)))
-			}),
-	)
-	c.window = register("WryNSWindowDelegate", "NSObject", []string{"NSWindowDelegate"},
-		method("windowWillClose:", func(self objcID, _ selector, notification objcID) {
-			popupWillClose(ID(self), ID(send(ID(notification), "object")))
-		}),
-	)
+	}, uiMethods()...)...)
 	return c
 })
 
@@ -338,6 +318,48 @@ func (cocoa) RemoveDataStoreForIdentifier(uuid [16]byte, done func(failed bool))
 	withBlock(func(_ pureobjc.Block, err objcID) { done(err != 0) }, func(block pureobjc.Block) {
 		send(class("WKWebsiteDataStore"), "removeDataStoreForIdentifier:completionHandler:", obj(identifier), block)
 	})
+}
+
+// network has the functions of Network.framework, or nil without them.
+var network = sync.OnceValue(func() (n struct {
+	endpointCreateHost func(host, port string) objcID
+	socks5             func(endpoint objcID) objcID
+	httpConnect        func(endpoint, tls objcID) objcID
+}) {
+	library, err := purego.Dlopen("/System/Library/Frameworks/Network.framework/Network", purego.RTLD_LAZY)
+	if err != nil {
+		slog.Error("wry: Network.framework cannot be loaded", "err", err)
+		return n
+	}
+	for name, fn := range map[string]any{
+		"nw_endpoint_create_host": &n.endpointCreateHost, "nw_proxy_config_create_socksv5": &n.socks5,
+		"nw_proxy_config_create_http_connect": &n.httpConnect,
+	} {
+		if address, err := purego.Dlsym(library, name); err == nil {
+			purego.RegisterFunc(fn, address)
+		}
+	}
+	return n
+})
+
+func (cocoa) NewNetworkEndpoint(host, port string) ID {
+	if network().endpointCreateHost == nil {
+		return 0
+	}
+	return ID(network().endpointCreateHost(host, port))
+}
+func (cocoa) NewProxyConfig(endpoint ID, socks5 bool) ID {
+	n := network()
+	switch {
+	case socks5 && n.socks5 != nil:
+		return ID(n.socks5(obj(endpoint)))
+	case !socks5 && n.httpConnect != nil:
+		return ID(n.httpConnect(obj(endpoint), 0))
+	}
+	return 0
+}
+func (cocoa) DataStoreSetProxyConfiguration(store, proxy ID) {
+	send(store, "setValue:forKey:", send(class("NSArray"), "arrayWithObject:", obj(proxy)), objc.NSString("proxyConfigurations"))
 }
 
 func elements(array objcID) []objcID {
@@ -478,6 +500,10 @@ func (cocoa) WebViewRemoveTitleObserver(webview, observer ID) {
 	send(webview, "removeObserver:forKeyPath:", obj(observer), objc.NSString("title"))
 }
 
+func (cocoa) WebViewSuperPerformKeyEquivalent(webview, event ID) bool {
+	return objc.SendSuperBoolWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("performKeyEquivalent:"), obj(event))
+}
+
 func (cocoa) ViewAddSubview(view, subview ID) { send(view, "addSubview:", obj(subview)) }
 func (cocoa) ViewRemoveFromSuperview(view ID) { send(view, "removeFromSuperview") }
 func (cocoa) ViewSuperview(view ID) ID        { return retained(send(view, "superview")) }
@@ -522,6 +548,12 @@ func (cocoa) StreamRead(stream ID, buf []byte) int {
 func (cocoa) StreamClose(stream ID) { send(stream, "close") }
 
 func (cocoa) TaskRequest(task ID) ID { return retained(send(task, "request")) }
+func (cocoa) TaskFrame(task ID) ID {
+	if !responds(task, "_frame") {
+		return 0
+	}
+	return retained(send(task, "_frame"))
+}
 func (cocoa) TaskDidReceiveResponse(task, response ID) bool {
 	return try(task, "didReceiveResponse:", obj(response))
 }
@@ -590,10 +622,12 @@ func (cocoa) MessageBody(message ID) (string, bool) {
 	}
 	return str(body)
 }
-func (cocoa) MessageFrameURL(message ID) (string, bool) {
-	request := ID(send(ID(send(message, "frameInfo")), "request"))
-	return str(send(ID(send(request, "URL")), "absoluteString"))
+func (cocoa) MessageFrame(message ID) ID { return retained(send(message, "frameInfo")) }
+func (cocoa) FrameURL(frame ID) (string, bool) {
+	return str(send(ID(send(ID(send(frame, "request")), "URL")), "absoluteString"))
 }
+func (cocoa) FrameIsMain(frame ID) bool { return get[bool](frame, "isMainFrame") }
+func (cocoa) FrameWebView(frame ID) ID  { return retained(send(frame, "webView")) }
 func (cocoa) JSON(value ID) (string, bool) {
 	const NSJSONWritingFragmentsAllowed = uint(1 << 2)
 	serialization := class("NSJSONSerialization")

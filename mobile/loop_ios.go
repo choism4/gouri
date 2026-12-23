@@ -19,7 +19,6 @@ import (
 var loop *ios.EventLoop
 
 func runSample(h appleHost, api ios.Frameworks) {
-	installWebKit()
 	loop = ios.NewEventLoop(h, api, ios.Callbacks{
 		Begin: uintptr(C.gouri_callback(0)), MainEnd: uintptr(C.gouri_callback(1)), End: uintptr(C.gouri_callback(2)),
 		Timer: uintptr(C.gouri_callback(3)), Perform: uintptr(C.gouri_callback(4)),
@@ -55,7 +54,7 @@ func attachSample(requester *string) {
 	}
 	root := w.(*ios.Window).UIView()
 	C.gouri_sample(C.uintptr_t(root), 0)
-	exerciseWebKit(t.NewWindowId(w.Id()), webID(root))
+	exerciseWebKit(t.NewWindowId(w.Id()), root)
 }
 
 func (h appleHost) Version() ios.NSOperatingSystemVersion {

@@ -5,44 +5,35 @@ package main
 
 /*
 #include <stdlib.h>
-#include "webkit_ios.h"
+#include <stdint.h>
 void wkRecord(const char *);
+void gouri_sample(uintptr_t, int);
 */
 import "C"
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"unsafe"
 
+	"github.com/ebitengine/purego"
+
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/wry"
 	wk "github.com/choism4/gouri/internal/port/wry/wkwebview"
 )
 
-type sampleRoot webID
+type sampleRoot wk.ID
 
 func (root sampleRoot) WindowHandle() (any, error) {
-	return wk.UIKitWindowHandle{UIView: webID(root)}, nil
-}
-
-// The fixture has no navigation, download, drag or UI policy. I5 supplies
-// the delegates. The first IPC message proves that the page has committed.
-type fixtureDelegates struct {
-	wk.Delegates
-	pending *wk.PendingScripts
-}
-
-func (d *fixtureDelegates) NewNavigationDelegate(p wk.NavigationDelegateParams) (webID, error) {
-	d.pending = p.PendingScripts
-	return 0, nil
-}
-func (*fixtureDelegates) NewUIDelegate(func(string, wry.NewWindowFeatures) wry.NewWindowResponse, func(wry.PermissionKind) wry.PermissionResponse) (webID, error) {
-	return 0, nil
+	return wk.UIKitWindowHandle{UIView: wk.ID(root)}, nil
 }
 
 var sampleViews = map[tao.WindowId]wry.InnerWebView{}
 
-func installWebKit() { wk.InstallUIKit(webHost{}) }
 func closeSample(id tao.WindowId) {
 	if view := sampleViews[id]; view != nil {
 		delete(sampleViews, id)
@@ -52,75 +43,128 @@ func closeSample(id tao.WindowId) {
 	}
 }
 
-func exerciseWebKit(id tao.WindowId, root webID) {
-	d := &fixtureDelegates{}
-	backend := wk.UIKitBackend{Backend: wk.Backend{Delegates: d}}
-	a := wry.DefaultWebViewAttributes()
-	a.DownloadStartedHandler = nil
-	p := wry.DefaultPlatformSpecificWebViewAttributes()
-	a.DocumentTitleChangedHandler = func(string) {}
-	a.CustomProtocols["tauri"] = func(_ string, request wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
-		if request.URI.String() != "tauri://localhost/" {
-			panic("unexpected sample URL")
-		}
-		reply := wry.DefaultResponse([]byte(page))
-		reply.Headers.Insert(wry.MustParseHeaderName("content-type"), wry.MustHeaderValue("text/html"))
-		responder.Respond(reply)
+// weakObject is a zeroing weak reference. The runtime clears it when the object is deallocated.
+type weakObject struct{ slot *uintptr }
+
+var (
+	storeWeak   func(slot *uintptr, object uintptr) uintptr
+	loadWeak    func(slot *uintptr) uintptr // retained
+	releaseWeak func(object uintptr)
+)
+
+func weak(o wk.Owned) weakObject {
+	if storeWeak == nil {
+		purego.RegisterLibFunc(&storeWeak, purego.RTLD_DEFAULT, "objc_storeWeak")
+		purego.RegisterLibFunc(&loadWeak, purego.RTLD_DEFAULT, "objc_loadWeakRetained")
+		purego.RegisterLibFunc(&releaseWeak, purego.RTLD_DEFAULT, "objc_release")
 	}
-	a.IPCHandler = func(request wry.Request[string]) {
-		view := sampleViews[id]
-		if view == nil {
-			return
-		}
-		reply := invoke(request.Body)
-		if strings.HasPrefix(reply, "{") {
-			scripts := d.pending.Take()
-			for _, frame := range strings.Split(reply, "\n") {
-				scripts = append(scripts, "receive("+frame+")")
-			}
-			for _, script := range scripts {
-				if err := view.Eval(script, nil); err != nil {
-					panic(err)
-				}
-			}
-		} else {
-			text := C.CString(reply)
-			defer C.free(unsafe.Pointer(text))
-			C.wkRecord(text)
-		}
+	// The runtime writes to the slot later, so it is C memory.
+	slot := (*uintptr)(C.calloc(1, C.size_t(unsafe.Sizeof(uintptr(0)))))
+	storeWeak(slot, uintptr(o.Get()))
+	return weakObject{slot}
+}
+
+func (w weakObject) alive() bool {
+	object := loadWeak(w.slot)
+	if object != 0 {
+		releaseWeak(object)
+	}
+	return object != 0
+}
+
+// page is served from tauri, and calls its commands with a POST to ipc, as a page of Tauri does.
+const (
+	sampleOrigin = "tauri://localhost"
+	sampleInit   = `window.gouriPost = (body) => fetch("ipc://localhost/invoke", {method: "POST", body});`
+)
+
+func exerciseWebKit(id tao.WindowId, root uintptr) {
+	attributes := func() (wry.WebViewAttributes, wry.PlatformSpecificWebViewAttributes) {
+		return wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
 	}
 
-	// Exercise the exception boundary without relying on a private SDK key.
-	if C.wkSetBoolForKey(C.uintptr_t(root), strID("gouriMissingProperty"), 1) != 0 {
-		panic("unexpected KVC success")
+	// WebKit raises an exception for a scheme of its own. It must arrive as an error.
+	a, p := attributes()
+	a.CustomProtocols["https"] = func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) {}
+	if _, err := (wk.Backend{}).New(sampleRoot(root), &a, &p); !errors.As(err, new(wry.URLSchemeRegisterError)) {
+		panic("https was not refused")
 	}
-	before := C.wkLiveHandlers()
-	first, err := backend.New(sampleRoot(root), &a, &p)
+	C.gouri_sample(0, 6)
+
+	// A web view that is closed leaves its parent, and WebKit has nothing left that keeps it or its handlers.
+	a, p = attributes()
+	a.IPCHandler = func(wry.Request[string]) {}
+	a.DocumentTitleChangedHandler = func(string) {}
+	first, err := (wk.Backend{}).New(sampleRoot(root), &a, &p)
 	if err != nil {
 		panic(err)
 	}
-	if C.wkLiveHandlers() != before+2 {
-		panic("missing IPC or title handler")
-	}
 	raw := first.(*wk.InnerWebView).RawWebView().(wk.Owned)
-	defer raw.Release()
+	manager := first.(*wk.InnerWebView).Manager().(wk.Owned)
+	closed := []weakObject{weak(raw), weak(manager)}
+	raw.Release()
+	manager.Release()
 	if err := first.Close(); err != nil {
 		panic(err)
 	}
-	if parent := (webHost{}).ViewSuperview(raw.Get()); parent != 0 {
-		webHost{}.Release(parent)
-		panic("closed web view still attached")
-	}
-	raw.Release()
-	if C.wkLiveHandlers() != before {
-		panic("detached handler still retained")
-	}
-	C.gouri_sample(0, 5)
-	url := "tauri://localhost/"
+
+	a, p = attributes()
+	url := sampleOrigin + "/"
 	a.URL = &url
-	view, err := backend.New(sampleRoot(root), &a, &p)
+	a.InitializationScripts = append(a.InitializationScripts, wry.InitializationScript{Script: sampleInit})
+	respond := func(responder *wry.RequestAsyncResponder, kind, body string) {
+		reply := wry.DefaultResponse([]byte(body))
+		reply.Headers.Insert(wry.MustParseHeaderName("content-type"), wry.MustHeaderValue(kind))
+		reply.Headers.Insert(wry.MustParseHeaderName("access-control-allow-origin"), wry.MustHeaderValue(sampleOrigin))
+		responder.Respond(reply)
+	}
+	a.CustomProtocols["tauri"] = func(_ string, request wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
+		if request.URI.String() != url {
+			panic("unexpected sample URL")
+		}
+		respond(responder, "text/html", page)
+	}
+	run := func(raw string) (result string) {
+		view := sampleViews[id]
+		if view == nil {
+			return "" // the window is gone
+		}
+		for _, frame := range strings.Split(invoke(raw), "\n") {
+			switch {
+			case strings.HasPrefix(frame, `{"event"`):
+				if err := view.Eval("receive("+frame+")", nil); err != nil {
+					panic(err)
+				}
+			case strings.HasPrefix(frame, "{"):
+				result = frame
+			default:
+				record(frame) // a report of the page, each second
+				if closed != nil && !slices.ContainsFunc(closed, weakObject.alive) {
+					closed = nil
+					C.gouri_sample(0, 5)
+				}
+			}
+		}
+		return result
+	}
+	a.CustomProtocols["ipc"] = func(_ string, request wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
+		origin, _ := request.Headers.GetStr("origin")
+		sender, _ := http.GetExtension[wry.RequestSender](request.Extensions)
+		if string(origin.Bytes()) != sampleOrigin || request.Method.String() != "POST" || sender != (wry.RequestSender{URL: url, MainFrame: true}) {
+			record(fmt.Sprintf("wrong-sender %s %s %+v", request.Method, origin.Bytes(), sender))
+		}
+		respond(responder, "application/json", run(string(request.Body)))
+	}
+	a.IPCHandler = func(request wry.Request[string]) { record("unexpected message " + request.Body) }
+	view, err := (wk.Backend{}).New(sampleRoot(root), &a, &p)
 	if err != nil {
 		panic(err)
 	}
 	sampleViews[id] = view
+}
+
+func record(line string) {
+	text := C.CString(line)
+	defer C.free(unsafe.Pointer(text))
+	C.wkRecord(text)
 }

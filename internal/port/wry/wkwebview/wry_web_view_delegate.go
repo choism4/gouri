@@ -17,6 +17,7 @@ const ipcMessageHandlerName = "ipc"
 
 type wryWebViewDelegateIvars struct {
 	controller ID // retained
+	webview    ID // only to compare
 	ipcHandler func(wry.Request[string])
 }
 
@@ -30,7 +31,9 @@ func messageDidReceive(self, message ID) {
 			slog.Warn("wry: WebView received invalid IPC call.")
 			return
 		}
-		url, ok := sys.MessageFrameURL(message)
+		frame := sys.MessageFrame(message)
+		defer sys.Release(frame)
+		url, ok := sys.FrameURL(frame)
 		if !ok {
 			slog.Warn("wry: WebView received an IPC call from a frame without a URL.")
 			return
@@ -39,6 +42,9 @@ func messageDidReceive(self, message ID) {
 		if err != nil {
 			slog.Warn("wry: WebView received invalid IPC request", "err", err)
 			return
+		}
+		if sender := senderOf(frame, d.webview); sender != nil {
+			request.Extensions.Insert(*sender)
 		}
 		d.ipcHandler(request)
 	})
@@ -56,8 +62,8 @@ func cString(s string) string {
 
 // newWryWebViewDelegate returns an owned object, or 0. If the controller has a message handler
 // already, the new one is made but gets no messages, as upstream.
-func newWryWebViewDelegate(controller ID, ipcHandler func(wry.Request[string])) ID {
-	ivars := &wryWebViewDelegateIvars{controller: sys.Retain(controller), ipcHandler: ipcHandler}
+func newWryWebViewDelegate(controller, webview ID, ipcHandler func(wry.Request[string])) ID {
+	ivars := &wryWebViewDelegateIvars{controller: sys.Retain(controller), webview: webview, ipcHandler: ipcHandler}
 	delegate := newObject(messageDelegates, ivars, sys.AllocWryWebViewDelegate, sys.InitObject,
 		func() { sys.Release(controller) })
 	// this will increase the retain count of the delegate

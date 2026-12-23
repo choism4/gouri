@@ -30,7 +30,8 @@ func wkRecord(_ text: UnsafePointer<CChar>) {
 
 @_cdecl("gouri_sample")
 func sample(_ raw: UInt, _ event: Int32) {
-    if event == 5 { record("detached", fileName: "entry.log"); return }
+    if event == 5 { record("released", fileName: "entry.log"); return }
+    if event == 6 { record("refused", fileName: "entry.log"); return }
     if event == 4 { record("callback-failed", fileName: "entry.log"); return }
     if event == 3 { record("connected", fileName: "entry.log"); return }
     if event == 1 { record(probe("pause")); return }

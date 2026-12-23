@@ -46,6 +46,9 @@ type fake struct {
 	// created allows to focus something in a closed window, which only a constructor can notice, and which does
 	// nothing.
 	created bool
+	phone   bool // UIKit, see startPhone
+	// changeFrame changes the frame of the next messages and tasks.
+	changeFrame func(*object)
 
 	os           [3]int
 	fail         map[string]bool // calls that return 0
@@ -104,6 +107,9 @@ type object struct {
 	gestures, inspectable      bool
 	zoom                       float64
 	under                      [4]float64
+	background                 ID // UIView
+	opaque, bounces, appBound  bool
+	rgba                       []float64 // of a color; nil is the one of the system
 	tasks                      []ID
 	// window
 	closed    bool
@@ -112,6 +118,8 @@ type object struct {
 	buttons   map[NSWindowButton]ID
 	// task and request
 	handler        ID
+	frameInfo      ID // also of a message
+	main           bool
 	state          string // "", "response", "data", "finished", "stopped"
 	request        ID
 	method         string
@@ -167,7 +175,7 @@ func startFake(t testing.TB) *fake {
 	f.defaultStore = f.object("store")
 	f.objects[f.defaultStore].permanent = true
 	slog.SetDefault(slog.New(logHandler{f}))
-	sys, mac = f, f
+	sys, mac, ui, half = f, f, nil, macOS{}
 	return f
 }
 
@@ -193,7 +201,7 @@ func (f *fake) end() []string {
 		f.errorf("%d entries are left: ids %v, controllers %v, tasks %v", n, webviewStates, controllerRefCount, schemeTasks)
 	}
 	slog.SetDefault(oldLog)
-	sys, mac = nativeWebKit(), nativeAppKit()
+	sys, mac, ui, half = nativeWebKit(), nativeAppKit(), nativeUIKit(), nativeHalf()
 	clear(webviews)
 	clear(parents)
 	clear(messageDelegates)
@@ -389,7 +397,7 @@ func (f *fake) dealloc(id ID, o *object) {
 	for _, owned := range o.owns {
 		f.drop(owned)
 	}
-	for _, owned := range []ID{o.store, o.controller, o.preferences, o.config, o.content, o.request, o.stream} {
+	for _, owned := range []ID{o.store, o.controller, o.preferences, o.config, o.content, o.request, o.stream, o.background, o.frameInfo} {
 		f.drop(owned)
 	}
 	for _, m := range []map[string]ID{o.handlers, o.messages} {
@@ -609,14 +617,14 @@ func (f *fake) PreferencesSetElementFullscreenEnabled(p ID, on bool) {
 var knownKeys = map[string][]string{
 	"preferences": {"allowsPictureInPictureMediaPlayback", "fullScreenEnabled", "tabFocusesLinks", "developerExtrasEnabled",
 		"inactiveSchedulingPolicy"},
-	"configuration": {"drawsBackground"},
+	"configuration": {"drawsBackground", "allowsInlineMediaPlayback"},
 	"webview":       {"drawsBackground"},
 }
 
 func (f *fake) setKey(id ID, key string, value any) {
 	defer f.on("setValue:forKey:", id, key, value)()
 	o := f.live(id, key)
-	if !slices.Contains(knownKeys[o.kind], key) {
+	if !slices.Contains(knownKeys[o.kind], key) || key == "allowsInlineMediaPlayback" && !f.phone || key == "tabFocusesLinks" && f.phone {
 		f.exception("a %s has no key %q", o.kind, key)
 		return
 	}
@@ -642,6 +650,20 @@ func (f *fake) FetchAllDataStoreIdentifiers(done func([][16]byte)) {
 }
 func (f *fake) RemoveDataStoreForIdentifier(_ [16]byte, done func(bool)) {
 	f.enqueue(func() { done(f.storeInUse); done(f.storeInUse) })
+}
+
+func (f *fake) NewNetworkEndpoint(host, port string) ID {
+	return f.made("NewNetworkEndpoint", "endpoint "+host+" "+port)
+}
+func (f *fake) NewProxyConfig(endpoint ID, socks5 bool) ID {
+	defer f.on("NewProxyConfig", endpoint, socks5)()
+	if f.fail["NewProxyConfig"] {
+		return 0
+	}
+	return f.object("proxy")
+}
+func (f *fake) DataStoreSetProxyConfiguration(store, proxy ID) {
+	defer f.on("DataStoreSetProxyConfiguration", store, proxy)()
 }
 
 func (f *fake) enqueue(fn func()) {
@@ -945,7 +967,7 @@ func (f *fake) start(webview ID, url string, change ...func(*object)) ID {
 		fn(f.objects[request])
 	}
 	o := f.objects[task]
-	o.request, o.handler = request, handler
+	o.request, o.handler, o.frameInfo = request, handler, f.sender(webview, "tauri://localhost/page")
 	f.objects[webview].tasks = append(f.objects[webview].tasks, f.keep(task))
 	if f.loose {
 		f.drop(task)
@@ -969,9 +991,30 @@ func (f *fake) MessageBody(m ID) (string, bool) {
 	o := f.live(m, "body")
 	return string(o.body), o.hasBody
 }
-func (f *fake) MessageFrameURL(m ID) (string, bool) {
-	o := f.live(m, "frame")
+func (f *fake) MessageFrame(m ID) ID {
+	return f.getter("MessageFrame", m, func(o *object) ID { return o.frameInfo })
+}
+func (f *fake) TaskFrame(task ID) ID {
+	return f.getter("TaskFrame", task, func(o *object) ID { return o.frameInfo })
+}
+func (f *fake) FrameURL(frame ID) (string, bool) {
+	o := f.live(frame, "FrameURL")
 	return o.url, o.url != ""
+}
+func (f *fake) FrameIsMain(frame ID) bool { return f.live(frame, "FrameIsMain").main }
+func (f *fake) FrameWebView(frame ID) ID {
+	return f.getter("FrameWebView", frame, func(o *object) ID { return o.from })
+}
+
+// sender makes the WKFrameInfo of a page.
+func (f *fake) sender(webview ID, url string) ID {
+	id := f.object("frame")
+	o := f.objects[id]
+	o.url, o.from, o.main = url, webview, true
+	if f.changeFrame != nil {
+		f.changeFrame(o)
+	}
+	return id
 }
 
 // post is a page that calls window.ipc.postMessage. It reports whether somebody listens.
@@ -983,7 +1026,7 @@ func (f *fake) post(webview ID, body, url string, text bool) bool {
 	}
 	m := f.object("message")
 	o := f.objects[m]
-	o.body, o.url, o.hasBody = []byte(body), url, text
+	o.body, o.frameInfo, o.hasBody = []byte(body), f.sender(webview, url), text
 	messageDidReceive(handler, m)
 	f.drop(m)
 	return true
@@ -1108,6 +1151,9 @@ func (f *fake) window() *window {
 func (w *window) WindowHandle() (any, error) {
 	if w.closed {
 		return nil, errors.New("the window is closed")
+	}
+	if w.f.phone {
+		return UIKitWindowHandle{UIView: w.view}, nil
 	}
 	return AppKitWindowHandle{NSView: w.view}, nil
 }
