@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+22	macos,windows,linux,ios,android	method	StartingBinary::new	d88ef23db6c9	missing	read			Omitted from config slice; OS process/binary lookup
+47	macos,windows,linux,ios,android	method	StartingBinary::cloned	837929842974	missing	read			Omitted from config slice; OS process/binary lookup
+62	macos,windows,linux,ios,android	method	StartingBinary::has_symlink	4736a238de29	missing	read			Omitted from config slice; OS process/binary lookup
+71	macos	method	StartingBinary::has_symlink#2	c7ef1c229745	missing	read			Omitted from config slice; OS process/binary lookup

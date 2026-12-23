@@ -15,7 +15,9 @@ The rules here were tried on one slice first: tao's Windows window state, in
   request says so as a breaking change.
 - An application behaves as it does on Tauri, also where we would have designed it differently. A
   defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
-  only reasons to depart are a crash, memory unsafety or a security problem.
+  only reasons to depart are a crash, memory unsafety or a security problem, and one more case: work
+  queued for a window that is closed by the time it runs is dropped if it would bring back a window that
+  neither the application nor the user can close. See [Departures](#departures-from-upstream).
 
 ## Package layout
 
@@ -260,10 +262,13 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Source" means it was read in the pinned source only.
+it. "Muda" means a program with the published crate did the same, recorded in or run from
+[platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
+that package are compared with. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
@@ -273,6 +278,13 @@ it. "Source" means it was read in the pinned source only.
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| macOS: window levels are the keys of the levels, so a window on top is on level 5, where AppKit's floating windows are on 3 | source | `TestQuirkWindowLevels` |
+| macOS: going from exclusive fullscreen on one display to exclusive fullscreen on another leaves the first captured | source | `TestQuirkFirstDisplayStaysCaptured` |
+| macOS: closing a window that is in exclusive fullscreen leaves the display captured (one that is closed on the way in gives it back), and in simple fullscreen the Dock and the menu bar hidden | source | `TestQuirkClosingDoesNotRestoreTheScreen` |
+| macOS: of two windows in simple fullscreen, the first to enter shows the Dock and the menu bar again when it leaves, though the other still covers the screen; that one then leaves them hidden | source | `TestQuirkTwoWindowsInSimpleFullscreen` |
+| macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
+| macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
+| macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
 | macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
 | macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
 | macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
@@ -302,9 +314,25 @@ it. "Source" means it was read in the pinned source only.
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
+| macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
+| macOS: when a child of a submenu cannot be created, the instances of the children before it are never freed, and setters go on changing them | muda | `TestQuirkFailedChildLeaks`, scripts |
+| macOS: a submenu that left the menu bar while it was the Windows or Help menu stays that menu of the application | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
+| macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
+| macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
+
+## Departures from upstream
+
+Behaviour that differs from Tauri on purpose. Everything else that differs is a bug.
+
+| Departure | What Tauri does, and how it was seen | Test |
+|---|---|---|
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 
 ## What stays and what goes
 
@@ -349,8 +377,8 @@ Copy it into the pull request and answer every line.
       loop, what is held across it and what is checked after it; the test that closes the window there.
 - [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
       releases it. New callbacks, one per behaviour.
-- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
-      memory unsafety or security.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures listed
+      with their reason and a test.
 - [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
       what stays unproven.
 - [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed
@@ -415,10 +443,10 @@ macOS shared files and owning lanes after slice 2:
 
 | File / symbol | Owner | Why it is shared |
 |---|---|---|
-| `window.go` (`type Window`, `ID`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `emitEvent`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers serve both lanes; `emitEvent` calls `Window.Eval` (`webview.go`); `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go`) |
-| `window_native.go` (`App.createWindowOnMain`) | Lane C (window) | Creates both `NSWindow` and `WKWebView`, calling `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView` |
+| `window.go` (`type Window`, `ID`, `ErrWindowClosed`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `noteEffectiveAppearanceOnMain`, `emitEvent`, `SetBackgroundColor`, `SetTrafficLightPosition`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers and `ErrWindowClosed` serve both lanes; `noteEffectiveAppearanceOnMain` is called by `GouriWKWebView` (`dragdrop.go`); `emitEvent` calls `Window.Eval` (`webview.go`); `SetBackgroundColor` and `SetTrafficLightPosition` appear in both wry and tao ledger rows; `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go` and emptying `msgHandlerWindows`, `navDelegateWindows`, `uiDelegateWindows`, and `delegateWindows`) |
+| `window_native.go` (`App.createWindowOnMain`, `applyTrafficLightPositionOnMain`, `computeTrafficLightLayout`, `reapplyTrafficLightPositionOnMain`) | Lane C (window) | `createWindowOnMain` creates both `NSWindow` and `WKWebView`, builds `ipcResponseSchemeHandler`, fills `msgHandlerWindows`/`navDelegateWindows`/`uiDelegateWindows`, and calls `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView`; the three traffic-light helpers appear in both wry and tao ledger rows |
 | `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
-| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:` |
+| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`; `extractPasteboardFilePaths`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:`; `extractPasteboardFilePaths` appears in both wry and tao ledger rows |
 | `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
 | `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
 | `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
