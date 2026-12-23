@@ -1,74 +1,74 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-81	linux	impl	<X11Data as Drop>	998c74790ea2	unreviewed				
-82	linux	method	<X11Data as Drop>::drop	bf51429323f0	unreviewed				
-100	linux	impl	<InnerWebView as Drop>	fe170aaaf130	unreviewed				
-101	linux	method	<InnerWebView as Drop>::drop	98c18a2bf9d4	unreviewed				
-107	linux	method	InnerWebView::new	1e56a3433357	unreviewed				
-125	linux	method	InnerWebView::new_as_child	9bf07125197b	unreviewed				
-144	linux	method	InnerWebView::new_x11	8a7b538374ad	unreviewed				
-196	linux	method	InnerWebView::create_container_x11_window	077e968e30ed	unreviewed				
-228	linux	method	InnerWebView::create_gtk_window	e65a59b2ab1d	unreviewed				
-238	linux	signal	InnerWebView::create_gtk_window::connect_realize	3d3ab2e05c98	unreviewed				
-249	linux	method	InnerWebView::new_gtk	11f06c149011	unreviewed				
-362	linux	signal	InnerWebView::new_gtk::connect_load_changed	d7dca56e4083	unreviewed				
-402	linux	method	InnerWebView::create_webview	9c02464421eb	unreviewed				
-428	linux	method	InnerWebView::set_webview_settings	31a579f6c435	unreviewed				
-468	linux	method	InnerWebView::attach_handlers	ec859377d9f3	unreviewed				
-474	linux	signal	InnerWebView::attach_handlers::connect_close	70ede6793c33	unreviewed				
-481	linux	signal	InnerWebView::attach_handlers::connect_title_notify	0c34211b3201	unreviewed				
-489	linux	signal	InnerWebView::attach_handlers::connect_load_changed	ff8bceec8bd0	unreviewed				
-490	linux	branch	InnerWebView::attach_handlers::on LoadEvent::Committed	5a594954434d	unreviewed				
-493	linux	branch	InnerWebView::attach_handlers::on LoadEvent::Finished	31bac8aecfaa	unreviewed				
-503	linux	signal	InnerWebView::attach_handlers::connect_create	e776ee5802b1	unreviewed				
-533	linux	signal	InnerWebView::attach_handlers::connect_destroy	a56e85703277	unreviewed				
-563	linux	signal	InnerWebView::attach_handlers::connect_decide_policy	d1b6b25f6b3b	unreviewed				
-595	linux	signal	InnerWebView::attach_handlers::connect_permission_request	4372e2cf2752	unreviewed				
-691	linux	method	InnerWebView::add_to_container	484d04fa0b33	unreviewed				
-731	linux	method	InnerWebView::attach_ipc_handler	2be9dd5f6ab2	unreviewed				
-740	linux	signal	InnerWebView::attach_ipc_handler::connect_script_message_received	b984d0cc9f4f	unreviewed				
-761	linux	method	InnerWebView::attach_inspector_handlers	56c88475047b	unreviewed				
-765	linux	signal	InnerWebView::attach_inspector_handlers::connect_bring_to_front	2ef2bd8aa1ec	unreviewed				
-770	linux	signal	InnerWebView::attach_inspector_handlers::connect_closed	240dba1e4979	unreviewed				
-777	linux	method	InnerWebView::id	8eca782335bb	unreviewed				
-781	linux	method	InnerWebView::print	8f3b2e7d274c	unreviewed				
-787	linux	method	InnerWebView::url	f0f264a52447	unreviewed				
-791	linux	method	InnerWebView::eval	a836fb9a55f1	unreviewed				
-828	linux	method	InnerWebView::init	03567d7e714a	unreviewed				
-849	linux	method	InnerWebView::open_devtools	b176c2a60aaa	unreviewed				
-858	linux	method	InnerWebView::close_devtools	814fdbfbdda1	unreviewed				
-865	linux	method	InnerWebView::is_devtools_open	b0dc5f9728d4	unreviewed				
-869	linux	method	InnerWebView::zoom	03c2c89d5e4f	unreviewed				
-874	linux	method	InnerWebView::set_background_color	51bef298e0a1	unreviewed				
-884	linux	method	InnerWebView::load_url	af13af924686	unreviewed				
-889	linux	method	InnerWebView::load_url_with_headers	4ab8a2595656	unreviewed				
-906	linux	method	InnerWebView::load_html	82050f532b89	unreviewed				
-911	linux	method	InnerWebView::reload	ef7f2f05fd17	unreviewed				
-916	linux	method	InnerWebView::go_forward	36bad405674b	unreviewed				
-921	linux	method	InnerWebView::go_back	e1481fb9f706	unreviewed				
-926	linux	method	InnerWebView::can_go_forward	74d8f8e1b927	unreviewed				
-930	linux	method	InnerWebView::can_go_back	e37c4c916996	unreviewed				
-934	linux	method	InnerWebView::clear_all_browsing_data	9064d0751f74	unreviewed				
-949	linux	method	InnerWebView::bounds	829d968e6efe	unreviewed				
-978	linux	method	InnerWebView::set_bounds	905c59eb6eb0	unreviewed				
-1003	linux	method	InnerWebView::set_visible_x11	02749470c1a1	unreviewed				
-1016	linux	method	InnerWebView::set_visible_gtk	9bafd776323d	unreviewed				
-1028	linux	method	InnerWebView::set_visible	45c55ddb78b1	unreviewed				
-1044	linux	method	InnerWebView::focus	9c694c64ed3a	unreviewed				
-1049	linux	method	InnerWebView::focus_parent	4e90a2bbe430	unreviewed				
-1057	linux	method	InnerWebView::cookie_from_soup_cookie	7bb210080b49	unreviewed				
-1100	linux	method	InnerWebView::cookie_into_soup_cookie	8bf3d4740c54	unreviewed				
-1135	linux	method	InnerWebView::cookies_for_url	3ae4896765f1	unreviewed				
-1142	linux	handler	InnerWebView::cookies_for_url::cookies	3e026c6de041	unreviewed				
-1162	linux	method	InnerWebView::cookies	ccbde014b5b5	unreviewed				
-1169	linux	handler	InnerWebView::cookies::all_cookies	4d1267185ffc	unreviewed				
-1189	linux	method	InnerWebView::set_cookie	d57beaf43149	unreviewed				
-1197	linux	handler	InnerWebView::set_cookie::add_cookie	2b8e7897e32d	unreviewed				
-1211	linux	method	InnerWebView::delete_cookie	5ff62275d6d5	unreviewed				
-1219	linux	handler	InnerWebView::delete_cookie::delete_cookie	15f97bb42f0a	unreviewed				
-1233	linux	method	InnerWebView::reparent	b8e0731442d3	unreviewed				
-1264	linux	fn	platform_webview_version	bb914c735218	unreviewed				
-1280	linux	impl	<SendEnteredSpan as Send>	5d4a1461090a	unreviewed				
-1283	linux	fn	scale_factor_from_x11	993723bdd18b	unreviewed				
-1308	linux	trait-fn	ffi::trait CookieManageExt::all_cookies	caaab68ee6dd	unreviewed				
-1325	linux	fn	ffi::trait CookieManageExt::all_cookies::cookies_trampoline	69bd3f3071ee	unreviewed				
-1360	linux	impl	ffi::<CookieManager as CookieManageExt>	08b37fe99e4d	unreviewed				
+81	linux	impl	<X11Data as Drop>	998c74790ea2	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#x11Data.close	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+82	linux	method	<X11Data as Drop>::drop	bf51429323f0	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#x11Data.close	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Upstream quirk kept: it destroys the window of the application, if the web view is not a child.
+100	linux	impl	<InnerWebView as Drop>	fe170aaaf130	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Close	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+101	linux	method	<InnerWebView as Drop>::drop	98c18a2bf9d4	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Close	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Also gives back the scheme requests that nobody has answered.
+107	linux	method	InnerWebView::new	1e56a3433357	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#New	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+125	linux	method	InnerWebView::new_as_child	9bf07125197b	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#NewAsChild	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+144	linux	method	InnerWebView::new_x11	8a7b538374ad	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#newX11	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A display that is not one of X11 is X11DisplayNotFoundError, where upstream panics. After an error the windows it made are destroyed; upstream leaves them.
+196	linux	method	InnerWebView::create_container_x11_window	077e968e30ed	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#createContainerX11Window	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A width or height of 0 becomes 1: X11 refuses such a window, and GDK ends the program for it.
+228	linux	method	InnerWebView::create_gtk_window	e65a59b2ab1d	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#createGTKWindow	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. An X11 window that does not exist is ErrNoWindow; upstream goes on with a null pointer.
+238	linux	signal	InnerWebView::create_gtk_window::connect_realize	3d3ab2e05c98	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#createGTKWindow@OnRealize	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+249	linux	method	InnerWebView::new_gtk	11f06c149011	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#newGTK	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+362	linux	signal	InnerWebView::new_gtk::connect_load_changed	d7dca56e4083	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#newGTK@OnLoadChanged	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+402	linux	method	InnerWebView::create_webview	9c02464421eb	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#createWebView	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+428	linux	method	InnerWebView::set_webview_settings	31a579f6c435	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#setWebViewSettings	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+468	linux	method	InnerWebView::attach_handlers	ec859377d9f3	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A handler that panics is logged and answers with a refusal.
+474	linux	signal	InnerWebView::attach_handlers::connect_close	70ede6793c33	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@OnClose	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+481	linux	signal	InnerWebView::attach_handlers::connect_title_notify	0c34211b3201	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@OnTitle	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+489	linux	signal	InnerWebView::attach_handlers::connect_load_changed	ff8bceec8bd0	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@OnLoadChanged	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Without an address the handler gets an empty one, where upstream panics.
+490	linux	branch	InnerWebView::attach_handlers::on LoadEvent::Committed	5a594954434d	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@LoadCommitted	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+493	linux	branch	InnerWebView::attach_handlers::on LoadEvent::Finished	31bac8aecfaa	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@LoadFinished	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+503	linux	signal	InnerWebView::attach_handlers::connect_create	e776ee5802b1	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#openWindow	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. Allow without a GtkApplicationWindow or an application opens nothing and is logged, where upstream panics.
+533	linux	signal	InnerWebView::attach_handlers::connect_destroy	a56e85703277	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#openWindow@OnDestroy	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+563	linux	signal	InnerWebView::attach_handlers::connect_decide_policy	d1b6b25f6b3b	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@OnDecidePolicy	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+595	linux	signal	InnerWebView::attach_handlers::connect_permission_request	4372e2cf2752	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachHandlers@OnPermissionRequest	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. permissionResponse has the questions. The feature v2_42 is not on in Tauri, so its branch is left out.
+691	linux	method	InnerWebView::add_to_container	484d04fa0b33	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#addToContainer	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+731	linux	method	InnerWebView::attach_ipc_handler	2be9dd5f6ab2	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachIPCHandler	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A web view without a content manager is ErrNoContentManager, where upstream panics.
+740	linux	signal	InnerWebView::attach_ipc_handler::connect_script_message_received	b984d0cc9f4f	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachIPCHandler@OnScriptMessage	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. The request also has CommittedPage as an extension.
+761	linux	method	InnerWebView::attach_inspector_handlers	56c88475047b	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachInspectorHandlers	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+765	linux	signal	InnerWebView::attach_inspector_handlers::connect_bring_to_front	2ef2bd8aa1ec	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachInspectorHandlers@OnInspectorBringToFront	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+770	linux	signal	InnerWebView::attach_inspector_handlers::connect_closed	240dba1e4979	translated	unit:linux		internal/port/wry/webkitgtk/mod_create.go#attachInspectorHandlers@OnInspectorClosed	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+777	linux	method	InnerWebView::id	8eca782335bb	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.ID	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+781	linux	method	InnerWebView::print	8f3b2e7d274c	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Print	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+787	linux	method	InnerWebView::url	f0f264a52447	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.URL	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+791	linux	method	InnerWebView::eval	a836fb9a55f1	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Eval	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+828	linux	method	InnerWebView::init	03567d7e714a	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#innerWebView.init	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+849	linux	method	InnerWebView::open_devtools	b176c2a60aaa	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.OpenDevtools	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+858	linux	method	InnerWebView::close_devtools	814fdbfbdda1	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.CloseDevtools	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+865	linux	method	InnerWebView::is_devtools_open	b0dc5f9728d4	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.IsDevtoolsOpen	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+869	linux	method	InnerWebView::zoom	03c2c89d5e4f	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Zoom	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+874	linux	method	InnerWebView::set_background_color	51bef298e0a1	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.SetBackgroundColor	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+884	linux	method	InnerWebView::load_url	af13af924686	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.LoadURL	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+889	linux	method	InnerWebView::load_url_with_headers	4ab8a2595656	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.LoadURLWithHeaders	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+906	linux	method	InnerWebView::load_html	82050f532b89	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.LoadHTML	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+911	linux	method	InnerWebView::reload	ef7f2f05fd17	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Reload	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+916	linux	method	InnerWebView::go_forward	36bad405674b	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.GoForward	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+921	linux	method	InnerWebView::go_back	e1481fb9f706	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.GoBack	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+926	linux	method	InnerWebView::can_go_forward	74d8f8e1b927	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.CanGoForward	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+930	linux	method	InnerWebView::can_go_back	e37c4c916996	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.CanGoBack	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+934	linux	method	InnerWebView::clear_all_browsing_data	9064d0751f74	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.ClearAllBrowsingData	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+949	linux	method	InnerWebView::bounds	829d968e6efe	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Bounds	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+978	linux	method	InnerWebView::set_bounds	905c59eb6eb0	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.SetBounds	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1003	linux	method	InnerWebView::set_visible_x11	02749470c1a1	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#innerWebView.setVisibleX11	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1016	linux	method	InnerWebView::set_visible_gtk	9bafd776323d	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#innerWebView.setVisibleGTK	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1028	linux	method	InnerWebView::set_visible	45c55ddb78b1	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.SetVisible	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1044	linux	method	InnerWebView::focus	9c694c64ed3a	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.Focus	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1049	linux	method	InnerWebView::focus_parent	4e90a2bbe430	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.FocusParent	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1057	linux	method	InnerWebView::cookie_from_soup_cookie	7bb210080b49	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#cookieFromSoupCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1100	linux	method	InnerWebView::cookie_into_soup_cookie	8bf3d4740c54	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#cookieIntoSoupCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A date outside of the years 1 to 9999 is ErrCookieDateNotValid, where upstream panics.
+1135	linux	method	InnerWebView::cookies_for_url	3ae4896765f1	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.CookiesForURL	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1142	linux	handler	InnerWebView::cookies_for_url::cookies	3e026c6de041	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.CookiesForURL@CookiesForURL	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1162	linux	method	InnerWebView::cookies	ccbde014b5b5	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.Cookies	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1169	linux	handler	InnerWebView::cookies::all_cookies	4d1267185ffc	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.Cookies@AllCookies	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1189	linux	method	InnerWebView::set_cookie	d57beaf43149	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.SetCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1197	linux	handler	InnerWebView::set_cookie::add_cookie	2b8e7897e32d	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.SetCookie@AddCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1211	linux	method	InnerWebView::delete_cookie	5ff62275d6d5	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.DeleteCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1219	linux	handler	InnerWebView::delete_cookie::delete_cookie	15f97bb42f0a	translated	unit:linux		internal/port/wry/webkitgtk/mod_cookie.go#InnerWebView.DeleteCookie@DeleteCookie	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1233	linux	method	InnerWebView::reparent	b8e0731442d3	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#InnerWebView.ReparentWidget	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1264	linux	fn	platform_webview_version	bb914c735218	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#platformWebViewVersion	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+1280	linux	impl	<SendEnteredSpan as Send>	5d4a1461090a	not-applicable	read			Only compiled with the tracing feature.
+1283	linux	fn	scale_factor_from_x11	993723bdd18b	translated	unit:linux		internal/port/wry/webkitgtk/mod.go#scaleFactorFromX11	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A window that does not exist is ErrNoWindow; upstream reads the attributes that were never filled.
+1308	linux	trait-fn	ffi::trait CookieManageExt::all_cookies	caaab68ee6dd	not-applicable	read			Interop with the webkit2gtk crate; webkit_cookie_manager_get_all_cookies is bound in internal/port/sys/webkitgtk.
+1325	linux	fn	ffi::trait CookieManageExt::all_cookies::cookies_trampoline	69bd3f3071ee	not-applicable	read			Interop with the webkit2gtk crate; the callback is in internal/port/sys/webkitgtk.
+1360	linux	impl	ffi::<CookieManager as CookieManageExt>	08b37fe99e4d	not-applicable	read			Interop with the webkit2gtk crate; webkit_cookie_manager_get_all_cookies is bound in internal/port/sys/webkitgtk.

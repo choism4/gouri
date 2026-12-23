@@ -516,6 +516,22 @@ the pinned source only.
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Linux: the callback of a script that waits for the first page is never called | wry | `TestEvalWaitsForThePage`, scenario `eval` |
+| Linux: the download handlers of a web view belong to its web context. They get the downloads of every web view of it, also after their own was closed; the first one decides where a file goes, and all are told that it is done | wry | `TestDownloads`, `TestRecordedDownloads`, scenario `download` |
+| Linux: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` | wry | `TestDownloadDestination`, scenario `download` |
+| Linux: a scheme belongs to the web context. Its handler serves every web view of it, with the id of the one that asked, and goes on after the web view that brought it was closed | wry | `TestSharedContext`, `TestRecordedIDs`, scenario `shared` |
+| Linux: of several request headers with one name only the last reaches the scheme handler | source | `TestSchemeRequest` |
+| Linux: a second window that a page opens with `Allow` takes the place of the first: the first loses its web view and stays open empty, and closing it drops the web view of the second | wry | `TestNewWindow`, `TestRecordedWindows`, scenario `window` |
+| Linux: a web view with a related one shares its settings, so the settings of a popup change those of the opener | source | `TestNewWindow` |
+| Linux: closing a web view that fills an X11 window destroys the window of the application | source | `TestX11` |
+| Linux: in an X11 window the bounds are physical pixels that are called logical. In a container the position is always 0, 0 | wry | `TestX11`, `TestBounds`, scenarios `x11` and `bounds` |
+| Linux: in a `GtkFixed`, `set_bounds` lasts until GTK lays the window out again. After hiding and showing, the web view has the place and size it was made with | wry | scenario `bounds` |
+| Linux: a child web view in an X11 window is 200 by 200 at first, whatever bounds it was made with, because GTK resizes the window. `set_bounds` works | wry | scenario `x11` |
+| Linux: `set_bounds` does nothing for a web view that did not begin in a `GtkFixed`, and goes on working for one that has left it | source | `TestReparent`, `TestBounds` |
+| Linux: `clear_all_browsing_data` clears the data of the whole web context | source | `TestCloseInsideOfEveryOperation` |
+| Linux: when a page asks for microphone and camera, the answer for the camera decides. A microphone that is left to WebKit is allowed together with the camera | source | `TestPermissions` |
+| Linux: what a drag handler returns counts for a drop only, so it cannot refuse a drag. The host of a `file:` address stays in front of the path | source | `TestDragAndDrop` |
+| Linux: a drag that has just left is reported also when the web view was closed in between | source | `TestDragLeaveAfterClose` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
 | The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
@@ -565,6 +581,14 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
+| Linux: the web view that WebKit gets for an automation session has a reference of its own | The webkit2gtk crate hands out an address without one, and WebKit gives back a reference that nobody added. Read in the source | `TestAutomation` |
+| Linux: a child web view in an X11 window is at least 1 by 1 | A width or height of 0 is refused by the X server, and GDK ends the process for that. Read in the source | `TestX11` |
+| Linux: an X11 window that does not exist is `ErrNoWindow` | The attributes of the window are read though they were never filled, or a null pointer is used. Read in the source | `TestX11Errors` |
+| Linux: `Allow` for a new window opens nothing and is logged, if the web view is not in a `GtkApplicationWindow` of an application, for instance because the handler has closed it | It panics in the callback and the process ends. Read in the source | `TestNewWindow`, `TestCloseInHandlers` |
+| Linux: the page load handler gets an empty address if WebKit has none | It panics in the callback and the process ends. Read in the source | `TestHandlerAnswers` |
+| Linux: a scheme request that nobody has answered is given back when its web view is closed, and an answer after that does nothing | The responder owns the request and gives it back when it is dropped, which Go does not see. An answer goes to a request that nobody waits for. Read in the source | `TestSchemeAnswers`, scenario `scheme` |
+| Linux: a cookie that expires outside of the years 1 to 9999 is `ErrCookieDateNotValid`, and a web view without a cookie manager `ErrNoCookieManager` | It panics for the first and waits for ever for the second. Read in the source | `TestCookies` |
+| Linux: a handler of a web view that panics is logged and answered with a refusal: no navigation, no permission, no new window, no download, an error for a scheme request | The panic ends the process at the C boundary | `TestPanicIsARefusal`, `TestCloseInHandlers`, `TestSchemeHandlerPanics`, `TestDownloads` |
 
 ## What stays and what goes
 
