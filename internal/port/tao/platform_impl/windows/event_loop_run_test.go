@@ -712,8 +712,8 @@ func TestCloseDuringARun(t *testing.T) {
 			t.Error("closed under the run")
 		}
 	})
-	if !l.closed || f.take()[0] == "" {
-		t.Error("not closed after the run")
+	if calls := f.take(); !l.closed || !slices.Contains(calls, "DestroyWindow(0x900)") {
+		t.Errorf("not closed after the run: %v", calls)
 	}
 	l.Close()
 	wantCalls(t, "second close", f.take())
