@@ -27,6 +27,25 @@ import (
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/internal/testchild"
 )
 
+func TestAppFromProductName(t *testing.T) {
+	a, err := AppFromProductName("/proj", "My Sample App", "com.example.sample")
+	if err != nil {
+		t.Fatalf("AppFromProductName: %v", err)
+	}
+	if a.Name() != "my-sample-app" {
+		t.Fatalf("Name() = %q, want %q", a.Name(), "my-sample-app")
+	}
+	if a.StylizedName() != "My Sample App" {
+		t.Fatalf("StylizedName() = %q, want %q", a.StylizedName(), "My Sample App")
+	}
+	if a.Identifier() != "com.example.sample" {
+		t.Fatalf("Identifier() = %q, want %q", a.Identifier(), "com.example.sample")
+	}
+	if a.RootDir() != "/proj" {
+		t.Fatalf("RootDir() = %q, want %q", a.RootDir(), "/proj")
+	}
+}
+
 func TestDetectsLocalhostDevURLs(t *testing.T) {
 	for _, raw := range []string{
 		"http://localhost:1420",

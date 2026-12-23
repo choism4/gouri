@@ -161,7 +161,7 @@ func runAndroid(ctx context.Context, subcmd string, args []string, root string, 
 		if _, _, err = hooks.validateEnv(opts.ci, base, android.EnvOpts{}); err != nil {
 			return err
 		}
-		return p.initAndroid(out)
+		return p.initAndroid(out, diagnostics)
 	case "build":
 		return runAndroidBuild(ctx, args, root, noise, out, diagnostics, hooks)
 	case "dev":
@@ -173,7 +173,7 @@ func runAndroid(ctx context.Context, subcmd string, args []string, root string, 
 	case "open":
 		return runAndroidOpen(ctx, args, root, hooks)
 	default:
-		return fmt.Errorf("unknown android command %q", subcmd)
+		return usageErrorf("unknown android command %q", subcmd)
 	}
 }
 
@@ -195,7 +195,7 @@ func runAndroidBuild(ctx context.Context, args []string, root string, noise cm.N
 	}
 	opts, err := android.ParseBuildArgs(args, hooks.envLookup)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -221,7 +221,7 @@ func runAndroidBuild(ctx context.Context, args []string, root string, noise cm.N
 		ParseExtra:        extraConfig,
 		WriteOptions:      androidWriteOptionsFn(hooks.environ),
 		LogFinished: func(outputs []string, kind string) {
-			fmt.Fprintln(out, android.FormatFinished(outputs, kind))
+			fmt.Fprint(out, android.FormatFinished(outputs, kind))
 		},
 		Info:  func(msg string) { fmt.Fprintln(out, msg) },
 		Warn:  func(msg string) { fmt.Fprintln(diagnostics, msg) },
@@ -237,7 +237,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 	}
 	opts, err := android.ParseDevArgs(args, hooks.envLookup)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -263,11 +263,13 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 			return fmt.Errorf("parse build.devUrl %q: %w", p.Build.DevURL, err)
 		}
 	}
-	var aenv *cmandroid.Env
-	if base, berr := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS); berr == nil {
-		if validated, _, verr := hooks.validateEnv(false, base, android.EnvOpts{LookupEnv: hooks.envLookup}); verr == nil {
-			aenv = validated
-		}
+	base, err := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS)
+	if err != nil {
+		return err
+	}
+	aenv, _, err := hooks.validateEnv(false, base, android.EnvOpts{LookupEnv: hooks.envLookup})
+	if err != nil {
+		return err
 	}
 	var (
 		hookMu     sync.Mutex
@@ -296,7 +298,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		ResourceResolver:  tauriResourceResolver{},
 		OpenAndroidStudio: hooks.openStudio,
 		EnsureInit: func() error {
-			return p.initAndroid(out)
+			return p.initAndroid(out, diagnostics)
 		},
 		ReloadConfig: func(overlays []string) (*android.TauriConfig, []byte, error) {
 			reloaded, err := loadResolved(p.root, "android", overlays)
@@ -400,7 +402,7 @@ func runAndroidRun(ctx context.Context, args []string, root string, noise cm.Noi
 	}
 	opts, err := android.ParseRunArgs(args)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	resolved, err := resolveOverlays(invokingDir(root), opts.Config)
 	if err != nil {
@@ -410,11 +412,16 @@ func runAndroidRun(ctx context.Context, args []string, root string, noise cm.Noi
 	if _, err := loadResolved(root, "android", resolved); err != nil {
 		return err
 	}
-	var aenv *cmandroid.Env
-	if base, berr := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS); berr == nil {
-		if validated, _, verr := hooks.validateEnv(false, base, android.EnvOpts{LookupEnv: hooks.envLookup}); verr == nil {
-			aenv = validated
-		}
+	if !opts.Open && !opts.NoWatch && hooks.watchRun == nil {
+		return errors.New("android run cannot start, not connected: Watch (file watcher)")
+	}
+	base, err := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS)
+	if err != nil {
+		return err
+	}
+	aenv, _, err := hooks.validateEnv(false, base, android.EnvOpts{LookupEnv: hooks.envLookup})
+	if err != nil {
+		return err
 	}
 	startWithBundle := androidStartAppFn(hooks.runner, out)
 	deps := android.RunCommandDeps{
@@ -439,7 +446,7 @@ func runAndroidRun(ctx context.Context, args []string, root string, noise cm.Noi
 				PlatformVersion:   helpers.HostVersion(),
 				ParseExtra:        extraConfig,
 				WriteOptions:      androidWriteOptionsFn(hooks.environ),
-				LogFinished:       func(outputs []string, kind string) { fmt.Fprintln(out, android.FormatFinished(outputs, kind)) },
+				LogFinished:       func(outputs []string, kind string) { fmt.Fprint(out, android.FormatFinished(outputs, kind)) },
 				Info:              func(msg string) { fmt.Fprintln(out, msg) },
 				Warn:              func(msg string) { fmt.Fprintln(diagnostics, msg) },
 				Error:             func(msg string) { fmt.Fprintln(diagnostics, msg) },
@@ -468,7 +475,7 @@ func runAndroidStudioScript(ctx context.Context, args []string, root string, out
 	}
 	opts, err := android.ParseAndroidStudioScriptArgs(args)
 	if err != nil {
-		return err
+		return argError{err: err}
 	}
 	tauriDir := resolveScriptRoot(root, "gen/android")
 	p, err := loadResolved(tauriDir, "android", nil)
@@ -488,11 +495,13 @@ func runAndroidStudioScript(ctx context.Context, args []string, root string, out
 		}
 	}
 	ciVal, _ := hooks.envLookup("CI")
-	var aenv *cmandroid.Env
-	if base, berr := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS); berr == nil {
-		if validated, _, verr := hooks.validateEnv(ciVal == "true", base, android.EnvOpts{LookupEnv: hooks.envLookup}); verr == nil {
-			aenv = validated
-		}
+	base, err := cm.NewEnvForOS(hooks.envLookup, runtime.GOOS)
+	if err != nil {
+		return err
+	}
+	aenv, _, err := hooks.validateEnv(ciVal == "true", base, android.EnvOpts{LookupEnv: hooks.envLookup})
+	if err != nil {
+		return err
 	}
 	deps := android.AndroidStudioScriptDeps{
 		Environ:     hooks.environ,
