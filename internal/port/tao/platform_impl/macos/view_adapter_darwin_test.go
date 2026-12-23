@@ -256,16 +256,19 @@ func TestViewAdapterPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var (
-		mouse  func(source uintptr, kind uint32, at NSPoint, button uint32) uintptr
+		create func(source uintptr) uintptr
+		kind   func(event uintptr, kind uint32)
 		scroll func(source uintptr, units, wheels uint32, y, x, z int32) uintptr
 		set    func(event uintptr, field uint32, value int64)
 		drop   func(uintptr)
 	)
-	purego.RegisterLibFunc(&mouse, lib, "CGEventCreateMouseEvent")
+	purego.RegisterLibFunc(&create, lib, "CGEventCreate")
+	purego.RegisterLibFunc(&kind, lib, "CGEventSetType")
 	purego.RegisterLibFunc(&scroll, lib, "CGEventCreateScrollWheelEvent2")
 	purego.RegisterLibFunc(&set, lib, "CGEventSetIntegerValueField")
 	purego.RegisterLibFunc(&drop, lib, "CFRelease")
-	// An event without a window has the coordinates of the screen, and this one is about the rest.
+	// These events are only made, never posted. One without a window has the coordinates of the screen,
+	// and this test is about the rest.
 	fromCG := func(make func() uintptr) func() ID {
 		return func() ID {
 			event := make()
@@ -292,7 +295,12 @@ func TestViewAdapterPointer(t *testing.T) {
 	for button, want := range map[uint32]string{2: "button tao.MouseButtonMiddle{} state=0", 4: "button tao.MouseButtonOther{4} state=0"} {
 		p.events = nil
 		objc.AutoreleasePool(func() {
-			send(p.view, "otherMouseDown:", obj(fromCG(func() uintptr { return mouse(0, 25, NSPoint{}, button) })()))
+			send(p.view, "otherMouseDown:", obj(fromCG(func() uintptr {
+				event := create(0)
+				kind(event, 25)
+				set(event, 3, int64(button)) // kCGMouseEventButtonNumber
+				return event
+			})()))
 		})
 		if got := strings.Join(withoutMoves(p.events), "; "); !strings.HasSuffix(got, want) {
 			t.Errorf("button %d: %q, want %q", button, got, want)
