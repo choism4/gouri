@@ -12,7 +12,6 @@
 package event
 
 import (
-	"encoding/json"
 	"errors"
 	"sort"
 
@@ -71,10 +70,11 @@ func (e EventName) String() string {
 	return string(e)
 }
 
-// UnmarshalJSON mirrors Deserialize for EventName.
+// UnmarshalJSON mirrors Deserialize for EventName. Rejects null and non-strings
+// (keeping empty string "" valid and distinct from null).
 func (e *EventName) UnmarshalJSON(data []byte) error {
-	var s string
-	if err := json.Unmarshal(data, &s); err != nil {
+	s, err := tauri.DecodeStrictString(data)
+	if err != nil {
 		return err
 	}
 	if !IsEventNameValid(s) {
@@ -84,7 +84,8 @@ func (e *EventName) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON serializes EventName as a JSON string.
+// MarshalJSON serializes EventName as a JSON string without HTML escaping.
 func (e EventName) MarshalJSON() ([]byte, error) {
-	return json.Marshal(string(e))
+	s, err := tauri.MarshalSerdeJSON(string(e))
+	return []byte(s), err
 }

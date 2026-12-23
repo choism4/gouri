@@ -313,32 +313,41 @@ func (l *Listeners) HasJSListener(event EventName, filter func(EventTarget) bool
 }
 
 // EmitJSFilter mirrors Listeners::emit_js_filter.
-// Releases jsMu before invoking WebviewEmitter.EmitJS so blocking eval cannot deadlock.
+// Releases jsMu via defer when collecting deliveries (including on panic inside
+// filter or WebviewEmitter.Label), and before invoking WebviewEmitter.EmitJS so
+// blocking eval cannot deadlock.
+//
+// Inherited restriction (matching upstream src/event/listener.rs:309-339):
+// jsMu is held while filter runs, so a filter must NOT call back into the same
+// Listeners methods that lock jsMu (e.g. UnlistenJS, ListenJS, EmitJSFilter)
+// or it will deadlock. Go also invokes WebviewEmitter.Label() under jsMu.
 func (l *Listeners) EmitJSFilter(webviews []WebviewEmitter, emitArgs EmitArgs, filter func(EventTarget) bool) error {
 	type delivery struct {
 		wv  WebviewEmitter
 		ids []EventId
 	}
-	l.jsMu.Lock()
 	var targets []delivery
-	for _, wv := range webviews {
-		byEvent := l.jsListeners[wv.Label()]
-		if byEvent == nil {
-			continue
-		}
-		set := byEvent[emitArgs.Event]
-		if set == nil {
-			continue
-		}
-		ids := make([]EventId, 0, len(set))
-		for h := range set {
-			if matchAnyOrFilter(h.target, filter) {
-				ids = append(ids, h.id)
+	func() {
+		l.jsMu.Lock()
+		defer l.jsMu.Unlock()
+		for _, wv := range webviews {
+			byEvent := l.jsListeners[wv.Label()]
+			if byEvent == nil {
+				continue
 			}
+			set := byEvent[emitArgs.Event]
+			if set == nil {
+				continue
+			}
+			ids := make([]EventId, 0, len(set))
+			for h := range set {
+				if matchAnyOrFilter(h.target, filter) {
+					ids = append(ids, h.id)
+				}
+			}
+			targets = append(targets, delivery{wv: wv, ids: ids})
 		}
-		targets = append(targets, delivery{wv: wv, ids: ids})
-	}
-	l.jsMu.Unlock()
+	}()
 
 	for _, d := range targets {
 		if err := d.wv.EmitJS(emitArgs, d.ids); err != nil {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Unit tests for internal/port/tauri/error.go and internal/port/tauri/state.go,
+// Unit tests for internal/port/tauri/error.go, state.go, and serde_compat.go,
 // including upstream tests ported from tauri 2.12.7, src/state.rs.
 
 package tauri_test
@@ -10,6 +10,7 @@ package tauri_test
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -66,6 +67,7 @@ func TestErrorDisplayAndJSON(t *testing.T) {
 		{&tauri.Error{Kind: tauri.ErrKindInvokeKey}, "bad __TAURI_INVOKE_KEY__ value received in ipc message"},
 		{tauri.NewIllegalEventNameError("some\r illegal event name"), `only alphanumeric, '-', '/', ':', '_' permitted for event names: "some\r illegal event name"`},
 		{tauri.NewIllegalEventNameError("a\x00b\x7fc'd\"e\\f\u0085g🚀"), "only alphanumeric, '-', '/', ':', '_' permitted for event names: \"a\\0b\\u{7f}c'd\\\"e\\\\f\\u{85}g🚀\""},
+		{tauri.NewIllegalEventNameError("\u0378\uE000a\u0301"), `only alphanumeric, '-', '/', ':', '_' permitted for event names: "\u{378}\u{e000}a\u{301}"`},
 		{&tauri.Error{Kind: tauri.ErrKindTokioOneshotRecv, Cause: cause}, "boom"},
 		{&tauri.Error{Kind: tauri.ErrKindUnexpectedMenuKind}, "Unexpected menu kind"},
 		{&tauri.Error{Kind: tauri.ErrKindImageFromResource, Cause: cause}, "Can not load Image from icon resources: boom"},
@@ -112,8 +114,35 @@ func TestStateManagerUpstream(t *testing.T) {
 	if !tauri.SetState[uint32](sm, 1) {
 		t.Fatal("first SetState should return true")
 	}
-	if got := tauri.GetState[uint32](sm); got.Inner() != 1 || got.Deref() != 1 || got.Clone().Inner() != 1 {
+	if got := tauri.GetState[uint32](sm); *got.Inner() != 1 || *got.Deref() != 1 || *got.Get() != 1 || *got.Clone().Inner() != 1 {
 		t.Fatalf("unexpected GetState: %+v", got)
+	}
+
+	// Shared cell: mutating a struct via Get() persists (never copies T).
+	type counter struct {
+		mu sync.Mutex
+		n  int
+	}
+	if !tauri.SetState(sm, counter{n: 1}) {
+		t.Fatal("SetState[counter] failed")
+	}
+	c1 := tauri.GetState[counter](sm).Get()
+	c1.mu.Lock()
+	c1.n = 5
+	c1.mu.Unlock()
+	if got := tauri.GetState[counter](sm).Get().n; got != 5 {
+		t.Fatalf("shared cell mutation lost: got %d want 5", got)
+	}
+
+	// Nil interface value is stored, read, and unmanaged without panicking.
+	if !tauri.SetState[any](sm, nil) {
+		t.Fatal("SetState[any](nil) failed")
+	}
+	if st, ok := tauri.TryGetState[any](sm); !ok || st.Get() == nil || *st.Get() != nil {
+		t.Fatalf("TryGetState[any](nil) got (%v, %v)", st, ok)
+	}
+	if v, ok := tauri.UnmanageState[any](sm); !ok || v != nil {
+		t.Fatalf("UnmanageState[any](nil) got (%v, %v)", v, ok)
 	}
 
 	// two_put_get (refuses replacement, keeps first value)
@@ -124,8 +153,8 @@ func TestStateManagerUpstream(t *testing.T) {
 	if tauri.SetState[string](sm, "Bye bye!") {
 		t.Fatal("second string SetState must return false")
 	}
-	if got := tauri.GetState[string](sm).Inner(); got != "Hello, world!" || old.Inner() != "Hello, world!" {
-		t.Fatalf("value was replaced: %q / %q", got, old.Inner())
+	if got := *tauri.GetState[string](sm).Inner(); got != "Hello, world!" || *old.Inner() != "Hello, world!" {
+		t.Fatalf("value was replaced: %q / %q", got, *old.Inner())
 	}
 
 	// simple_set_get_unmanage (and Go GC safety: previously held State stays valid)
@@ -139,22 +168,22 @@ func TestStateManagerUpstream(t *testing.T) {
 	if _, ok := tauri.TryGetState[uint32](sm); ok {
 		t.Fatal("TryGetState after unmanage should return false")
 	}
-	if !tauri.SetState[uint32](sm, 2) || tauri.GetState[uint32](sm).Inner() != 2 {
+	if !tauri.SetState[uint32](sm, 2) || *tauri.GetState[uint32](sm).Inner() != 2 {
 		t.Fatal("SetState after unmanage failed")
 	}
 	// Caller holding previous string State still reads old value safely after unmanage.
 	if _, ok := tauri.UnmanageState[string](sm); !ok {
 		t.Fatal("expected string unmanage to succeed")
 	}
-	if old.Inner() != "Hello, world!" {
-		t.Fatalf("held State changed after unmanage: %q", old.Inner())
+	if *old.Inner() != "Hello, world!" {
+		t.Fatalf("held State changed after unmanage: %q", *old.Inner())
 	}
 
 	// dst_set_get
 	if !tauri.SetState[[4]uint32](sm, [4]uint32{1, 2, 3, 4}) {
 		t.Fatal("array SetState failed")
 	}
-	if got := tauri.GetState[[4]uint32](sm).Inner(); got != [4]uint32{1, 2, 3, 4} {
+	if got := *tauri.GetState[[4]uint32](sm).Inner(); got != [4]uint32{1, 2, 3, 4} {
 		t.Fatalf("array GetState = %v", got)
 	}
 
@@ -175,12 +204,44 @@ func TestStateManagerUpstream(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if wins != 1 || tauri.GetState[int64](sm2).Inner() != 10 {
+	if wins != 1 || *tauri.GetState[int64](sm2).Inner() != 10 {
 		t.Fatalf("expected exactly 1 win, got %d", wins)
 	}
 
-	// StateFromCommandError matches upstream InvokeError text.
-	if msg := tauri.StateFromCommandError("my_state", "my_cmd").Error(); msg != "state not found for field `my_state` on command `my_cmd`. You must call `.manage()` before using this command" {
+	// Zero State returns nil pointer.
+	var zero tauri.State[int]
+	if zero.Get() != nil || zero.Inner() != nil || zero.Deref() != nil {
+		t.Fatal("zero State must return nil pointer")
+	}
+
+	// StateFromCommandError matches upstream InvokeError text (src/state.rs:64).
+	if msg := tauri.StateFromCommandError("my_state", "my_cmd").Error(); msg != "state not managed for field `my_state` on command `my_cmd`. You must call `.manage()` before using this command" {
 		t.Fatalf("StateFromCommandError = %q", msg)
+	}
+}
+
+func TestMarshalSerdeJSON(t *testing.T) {
+	cases := []struct {
+		in   any
+		want string
+	}{
+		{[]byte{1, 2, 255}, `[1,2,255]`},
+		{[]byte(nil), `[]`},
+		{float64(1.0), `1.0`},
+		{math.Copysign(0, -1), `-0.0`},
+		{float64(0), `0.0`},
+		{float64(1e20), `1e20`},
+		{float64(1e-5), `1e-5`},
+		{math.NaN(), `null`},
+		{"<b>&amp;</script>\u2028\u2029", "\"<b>&amp;</script>\u2028\u2029\""},
+	}
+	for i, c := range cases {
+		got, err := tauri.MarshalSerdeJSON(c.in)
+		if err != nil {
+			t.Fatalf("case %d err: %v", i, err)
+		}
+		if got != c.want {
+			t.Fatalf("case %d got %q want %q", i, got, c.want)
+		}
 	}
 }

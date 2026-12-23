@@ -56,5 +56,6 @@ Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
   value: {
     unregisterListener: ` + unregisterFn + `
   }
-})`
+})
+`
 }

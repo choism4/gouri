@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 )
 
@@ -185,10 +186,18 @@ func TestEventPluginInterfacesAndInitScript(t *testing.T) {
 		t.Fatalf("EmitJS log = %+v", jlog)
 	}
 	script := event.PluginInitScript(l)
-	if !strings.Contains(script, "__TAURI_EVENT_PLUGIN_INTERNALS__") ||
-		!strings.Contains(script, l.ListenersObjectName()) ||
-		!strings.Contains(script, "unregisterCallback(listener.handlerId)") {
-		t.Fatalf("unexpected PluginInitScript:\n%s", script)
+	wantScript := "// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n" +
+		"// SPDX-License-Identifier: Apache-2.0\n" +
+		"// SPDX-License-Identifier: MIT\n\n" +
+		"// eslint-disable-next-line\n" +
+		"Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {\n" +
+		"  value: {\n" +
+		"    unregisterListener: (event, eventId) => " +
+		event.UnlistenJSScript(l.ListenersObjectName(), "event", "eventId") + "\n" +
+		"  }\n" +
+		"})\n"
+	if script != wantScript {
+		t.Fatalf("PluginInitScript mismatch:\ngot:  %q\nwant: %q", script, wantScript)
 	}
 	wv := &fakePluginWV{}
 	app := &fakePluginApp{}
@@ -305,3 +314,138 @@ func openGZ(t *testing.T, path string) (*bufio.Scanner, func()) {
 
 var _ = gzip.NewReader
 var _ = sort.Slice
+var _ = strings.Contains
+
+func TestStrictEventTargetAndNameDecoding(t *testing.T) {
+	// Valid EventTarget object & sequence forms
+	validCases := []struct {
+		raw  string
+		want event.EventTarget
+	}{
+		{`{"kind":"Any"}`, event.TargetOfAny()},
+		{`{"kind":"Any","label":5}`, event.TargetOfAny()},
+		{`{"kind":"App","extra":true}`, event.TargetOfApp()},
+		{`{"kind":"Window","label":"y","LABEL":"x"}`, event.TargetOfWindow("y")},
+		{`{"kind":"Webview","label":"wv"}`, event.TargetOfWebview("wv")},
+		{`{"kind":"AnyLabel","label":"lbl"}`, event.TargetOfLabeled("lbl")},
+		{`{"kind":"WebviewWindow","label":"ww"}`, event.TargetOfWebviewWindow("ww")},
+		{`["Any"]`, event.TargetOfAny()},
+		{`["App"]`, event.TargetOfApp()},
+		{`["Window","x"]`, event.TargetOfWindow("x")},
+		{`["Webview","w"]`, event.TargetOfWebview("w")},
+		{`["AnyLabel","a"]`, event.TargetOfLabeled("a")},
+		{`["WebviewWindow","ww"]`, event.TargetOfWebviewWindow("ww")},
+	}
+	for _, c := range validCases {
+		var got event.EventTarget
+		if err := json.Unmarshal([]byte(c.raw), &got); err != nil {
+			t.Fatalf("EventTarget(%s) unexpected error: %v", c.raw, err)
+		}
+		if got != c.want {
+			t.Fatalf("EventTarget(%s) = %+v, want %+v", c.raw, got, c.want)
+		}
+	}
+
+	// Rejected EventTarget forms (wrong casing, duplicate keys, missing label, bad seq)
+	invalidCases := []string{
+		`{"Kind":"Any"}`,
+		`{"KIND":"Any"}`,
+		`{"kind":"Window","Label":"x"}`,
+		`{"kind":"Any","kind":"App"}`,
+		`{"kind":"Window","label":"a","label":"b"}`,
+		`{"kind":"Window","label":null}`,
+		`{"kind":"Unknown"}`,
+		`["Any","extra"]`,
+		`["Window"]`,
+		`["Window",123]`,
+		`null`,
+		`{}`,
+		`[]`,
+	}
+	for _, raw := range invalidCases {
+		var got event.EventTarget
+		if err := json.Unmarshal([]byte(raw), &got); err == nil {
+			t.Fatalf("EventTarget(%s) expected error, got %+v", raw, got)
+		}
+	}
+
+	// EventName rejects null and non-strings; empty string remains valid.
+	var en event.EventName
+	if err := json.Unmarshal([]byte(`""`), &en); err != nil || en != "" {
+		t.Fatalf("EventName empty string got (%q, %v)", en, err)
+	}
+	for _, raw := range []string{`null`, `123`, `true`, `{}`, `[]`} {
+		if err := json.Unmarshal([]byte(raw), &en); err == nil {
+			t.Fatalf("EventName(%s) expected error, got %q", raw, en)
+		}
+	}
+
+	// EventTarget.MarshalJSON & tauri.MarshalSerdeJSON avoid HTML / U+2028 / U+2029 escaping.
+	// Note: Go's stdlib json.Marshal re-escapes MarshalJSON output, so callers
+	// (e.g. ListenJSScript) must use tauri.MarshalSerdeJSON or MarshalJSON directly.
+	tgtStr, err := tauri.MarshalSerdeJSON(event.TargetOfWebview("<b>&amp;</script>\u2028\u2029"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTgt := "{\"kind\":\"Webview\",\"label\":\"<b>&amp;</script>\u2028\u2029\"}"
+	if tgtStr != wantTgt {
+		t.Fatalf("MarshalSerdeJSON(EventTarget) got %q want %q", tgtStr, wantTgt)
+	}
+	rawTgt, err := event.TargetOfWebview("<b>&amp;</script>\u2028\u2029").MarshalJSON()
+	if err != nil || string(rawTgt) != wantTgt {
+		t.Fatalf("EventTarget.MarshalJSON got (%q, %v) want %q", string(rawTgt), err, wantTgt)
+	}
+
+	ev := event.EventNameFromStatic("p")
+	argsBytes, err := event.NewEmitArgs(ev, []byte{1, 2, 255})
+	if err != nil || argsBytes.Payload != `[1,2,255]` {
+		t.Fatalf("[]byte EmitArgs got (%q, %v) want [1,2,255]", argsBytes.Payload, err)
+	}
+	argsF, err := event.NewEmitArgs(ev, 1.0)
+	if err != nil || argsF.Payload != `1.0` {
+		t.Fatalf("float64(1.0) EmitArgs got (%q, %v) want 1.0", argsF.Payload, err)
+	}
+}
+
+type panickingWV struct {
+	panicLabel bool
+	label      string
+}
+
+func (p panickingWV) Label() string {
+	if p.panicLabel {
+		panic("label boom")
+	}
+	return p.label
+}
+func (p panickingWV) EmitJS(event.EmitArgs, []event.EventId) error { return nil }
+
+func TestEmitJSFilterUnlocksOnPanic(t *testing.T) {
+	ev := event.EventNameFromStatic("e")
+	// 1. Panicking filter releases jsMu.
+	l1 := event.NewListeners()
+	l1.ListenJS(ev, "w", event.TargetOfApp(), 1)
+	func() {
+		defer func() { _ = recover() }()
+		_ = l1.EmitJSFilter([]event.WebviewEmitter{panickingWV{label: "w"}}, event.NewEmitArgsStr(ev, "null"), func(event.EventTarget) bool {
+			panic("filter boom")
+		})
+	}()
+	// Must not deadlock:
+	if !l1.HasJSListener(ev, func(event.EventTarget) bool { return true }) {
+		t.Fatal("expected listener still present after recovered panic")
+	}
+	l1.UnlistenJS(ev, 1)
+
+	// 2. Panicking Label() releases jsMu.
+	l2 := event.NewListeners()
+	l2.ListenJS(ev, "w", event.TargetOfApp(), 2)
+	func() {
+		defer func() { _ = recover() }()
+		_ = l2.EmitJSFilter([]event.WebviewEmitter{panickingWV{panicLabel: true}}, event.NewEmitArgsStr(ev, "null"), nil)
+	}()
+	l2.UnlistenJS(ev, 2)
+	if l2.HasJSListener(ev, func(event.EventTarget) bool { return true }) {
+		t.Fatal("expected UnlistenJS to succeed after recovered Label panic")
+	}
+}

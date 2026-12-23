@@ -8,13 +8,16 @@
 // - EmitJSScript interpolates emitArgs.Payload directly as raw JS (no U+2028/U+2029 escaping).
 // - EventInitializationScript uses `|| []` fallback and mutates `eventData.id = id` in place.
 // - UnlistenJSScript calls unregisterCallback(listener.handlerId) without deleting the entry.
+// - EventTarget uses serde's internally tagged enum rules via tauri.DecodeInternallyTagged
+//   (exact field casing, duplicate key rejection, extra fields ignored on unit variants,
+//   and sequence forms ["Any"] / ["Window","x"]).
 
 package event
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
+
+	"github.com/choism4/gouri/internal/port/tauri"
 )
 
 // EventId mirrors tauri::EventId (u32).
@@ -57,44 +60,64 @@ func ParseEventTarget(s string) EventTarget {
 	return TargetOfLabeled(s)
 }
 
-// MarshalJSON matches #[serde(tag = "kind")].
+// MarshalJSON matches #[serde(tag = "kind")] using the shared serde_json-compatible
+// serializer (no HTML escaping of <, >, &, literal U+2028/U+2029).
 func (t EventTarget) MarshalJSON() ([]byte, error) {
 	switch t.Kind {
 	case TargetAny, TargetApp:
-		return json.Marshal(struct {
+		s, err := tauri.MarshalSerdeJSON(struct {
 			Kind EventTargetKind `json:"kind"`
 		}{Kind: t.Kind})
+		return []byte(s), err
 	case TargetAnyLabel, TargetWindow, TargetWebview, TargetWebviewWindow:
-		return json.Marshal(struct {
+		s, err := tauri.MarshalSerdeJSON(struct {
 			Kind  EventTargetKind `json:"kind"`
 			Label string          `json:"label"`
 		}{Kind: t.Kind, Label: t.Label})
+		return []byte(s), err
 	default:
 		return nil, fmt.Errorf("unknown EventTarget kind %q", t.Kind)
 	}
 }
 
-// UnmarshalJSON matches #[serde(tag = "kind")].
+// UnmarshalJSON matches #[serde(tag = "kind")] via tauri.DecodeInternallyTagged.
 func (t *EventTarget) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		Kind  EventTargetKind `json:"kind"`
-		Label *string         `json:"label"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	tag, fields, seqRest, err := tauri.DecodeInternallyTagged(data, "kind")
+	if err != nil {
 		return err
 	}
-	switch raw.Kind {
+	kind := EventTargetKind(tag)
+	switch kind {
 	case TargetAny, TargetApp:
-		*t = EventTarget{Kind: raw.Kind}
+		if fields == nil && len(seqRest) != 0 {
+			return fmt.Errorf("invalid length %d for EventTarget variant %q, expected 0 elements", len(seqRest), kind)
+		}
+		*t = EventTarget{Kind: kind}
 		return nil
 	case TargetAnyLabel, TargetWindow, TargetWebview, TargetWebviewWindow:
-		if raw.Label == nil {
-			return fmt.Errorf("missing field `label` for EventTarget kind %q", raw.Kind)
+		if fields != nil {
+			rawLabel, ok := fields["label"]
+			if !ok {
+				return fmt.Errorf("missing field `label` for EventTarget kind %q", kind)
+			}
+			label, err := tauri.DecodeStrictString(rawLabel)
+			if err != nil {
+				return fmt.Errorf("invalid field `label`: %w", err)
+			}
+			*t = EventTarget{Kind: kind, Label: label}
+			return nil
 		}
-		*t = EventTarget{Kind: raw.Kind, Label: *raw.Label}
+		if len(seqRest) != 1 {
+			return fmt.Errorf("invalid length %d for EventTarget variant %q, expected 1 element", len(seqRest), kind)
+		}
+		label, err := tauri.DecodeStrictString(seqRest[0])
+		if err != nil {
+			return fmt.Errorf("invalid label element: %w", err)
+		}
+		*t = EventTarget{Kind: kind, Label: label}
 		return nil
 	default:
-		return fmt.Errorf("unknown variant `%s` for EventTarget", raw.Kind)
+		return fmt.Errorf("unknown variant `%s` for EventTarget", tag)
 	}
 }
 
@@ -104,50 +127,15 @@ type EmitArgs struct {
 	Payload string
 }
 
-// NewEmitArgs mirrors EmitArgs::new using serde_json-compatible serialization
-// (no HTML escaping of <, >, &, no trailing newline).
+// NewEmitArgs mirrors EmitArgs::new using the shared serde_json-compatible
+// serializer (no HTML escaping of <, >, &, literal U+2028/U+2029, []byte as
+// number array like Vec<u8>, floats formatted as 1.0 / -0.0 / exponents).
 func NewEmitArgs(event EventName, payload any) (EmitArgs, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(payload); err != nil {
+	s, err := tauri.MarshalSerdeJSON(payload)
+	if err != nil {
 		return EmitArgs{}, err
 	}
-	raw := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
-	raw = unescapeLineSeparators(raw)
-	return EmitArgs{Event: event, Payload: string(raw)}, nil
-}
-
-func unescapeLineSeparators(in []byte) []byte {
-	if !bytes.Contains(in, []byte(`\u202`)) {
-		return in
-	}
-	var out bytes.Buffer
-	out.Grow(len(in))
-	for i := 0; i < len(in); i++ {
-		if in[i] == '\\' && i+1 < len(in) {
-			if in[i+1] == '\\' {
-				out.WriteByte('\\')
-				out.WriteByte('\\')
-				i++
-				continue
-			}
-			if i+5 < len(in) && in[i+1] == 'u' && in[i+2] == '2' && in[i+3] == '0' && in[i+4] == '2' {
-				switch in[i+5] {
-				case '8':
-					out.WriteString("\u2028")
-					i += 5
-					continue
-				case '9':
-					out.WriteString("\u2029")
-					i += 5
-					continue
-				}
-			}
-		}
-		out.WriteByte(in[i])
-	}
-	return out.Bytes()
+	return EmitArgs{Event: event, Payload: s}, nil
 }
 
 // NewEmitArgsStr mirrors EmitArgs::new_str.

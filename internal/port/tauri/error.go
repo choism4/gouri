@@ -13,8 +13,9 @@ package tauri
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
-	"unicode"
+	"unicode/utf8"
 )
 
 // SetupError mirrors tauri::SetupError.
@@ -204,14 +205,15 @@ func NewIllegalEventNameError(name string) *Error {
 	return &Error{Kind: ErrKindIllegalEventName, Arg0: name}
 }
 
-// rustDebugString formats s matching Rust's `Debug` impl for `str` (`{s:?}`).
+// rustDebugString formats s matching Rust's `Debug` impl for `str` (`{s:?}`),
+// using the rustc-generated rustDebugEscapeRanges table across all 1,112,064
+// Unicode scalar values.
 func rustDebugString(s string) string {
 	var b []byte
 	b = append(b, '"')
-	first := true
 	for i := 0; i < len(s); {
-		r := rune(s[i])
-		if r < 0x80 {
+		if s[i] < 0x80 {
+			r := s[i]
 			switch r {
 			case 0:
 				b = append(b, '\\', '0')
@@ -233,54 +235,34 @@ func rustDebugString(s string) string {
 					b = strconv.AppendUint(b, uint64(r), 16)
 					b = append(b, '}')
 				} else {
-					b = append(b, byte(r))
+					b = append(b, r)
 				}
 			}
-			first = false
 			i++
 			continue
 		}
-		rr, sz := decodeRuneStrict(s[i:])
-		if sz == 1 && rr == 0xFFFD {
+		rr, sz := utf8.DecodeRuneInString(s[i:])
+		if sz == 1 && rr == utf8.RuneError {
 			b = append(b, '\\', 'u', '{', 'f', 'f', 'f', 'd', '}')
-			first = false
 			i++
 			continue
 		}
-		// Rust escapes non-printable chars (control, separators, format, combining mark at start).
-		escape := unicode.IsControl(rr) || unicode.Is(unicode.Zs, rr) ||
-			unicode.Is(unicode.Zl, rr) || unicode.Is(unicode.Zp, rr) ||
-			unicode.Is(unicode.Cf, rr) || (first && unicode.Is(unicode.Mn, rr))
-		if escape {
+		if isRustDebugEscaped(rr) {
 			b = append(b, '\\', 'u', '{')
 			b = strconv.AppendUint(b, uint64(rr), 16)
 			b = append(b, '}')
 		} else {
 			b = append(b, s[i:i+sz]...)
 		}
-		first = false
 		i += sz
 	}
 	b = append(b, '"')
 	return string(b)
 }
 
-func decodeRuneStrict(s string) (rune, int) {
-	if len(s) == 0 {
-		return 0, 0
-	}
-	for _, r := range s {
-		sz := 1
-		if r >= 0x80 {
-			if r <= 0x7ff {
-				sz = 2
-			} else if r <= 0xffff {
-				sz = 3
-			} else {
-				sz = 4
-			}
-		}
-		return r, sz
-	}
-	return 0, 0
+func isRustDebugEscaped(r rune) bool {
+	idx := sort.Search(len(rustDebugEscapeRanges), func(i int) bool {
+		return rustDebugEscapeRanges[i][1] >= r
+	})
+	return idx < len(rustDebugEscapeRanges) && r >= rustDebugEscapeRanges[idx][0]
 }

@@ -125,6 +125,11 @@ func (v Value) Equal(other Value) bool {
 	}
 }
 
+// FormatRustFloat formats f matching serde_json/ryu rules (1.0, -0.0, exponents).
+func FormatRustFloat(f float64) string {
+	return formatRustFloat(f)
+}
+
 func formatRustFloat(f float64) string {
 	if f == 0 {
 		if math.Signbit(f) {
