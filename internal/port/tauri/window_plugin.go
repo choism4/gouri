@@ -551,21 +551,27 @@ func hasWindowCommand(cmd string) bool {
 	}
 }
 
+// handleWindowPluginInvoke only looks at the name before it returns. Every command is an async fn
+// upstream, whose macro puts the decoding of the arguments, the lookup of the window and the body into
+// a task. So a command never runs inside the callback of the webview, and what it does on the main
+// thread goes through the event loop.
 func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 	cmd := inv.Message.Command()
 	if !hasWindowCommand(cmd) {
 		return false
 	}
-	value, err := runWindowCommand(inv, cmd)
-	var body ipc.InvokeResponseBody
-	if err == nil {
-		body, err = ipc.MarshalIpcResponse(value)
-	}
-	if err != nil {
-		_ = inv.Resolver.Reject(ipc.InvokeErrorFromError(err))
-	} else {
-		_ = inv.Resolver.Resolve(ipc.NewResponse(body))
-	}
+	inv.Resolver.RespondAsyncSerialized(func() (ipc.InvokeResponseBody, *ipc.InvokeError) {
+		value, err := runWindowCommand(inv, cmd)
+		var body ipc.InvokeResponseBody
+		if err == nil {
+			body, err = ipc.MarshalIpcResponse(value)
+		}
+		if err != nil {
+			failed := ipc.InvokeErrorFromError(err)
+			return ipc.InvokeResponseBody{}, &failed
+		}
+		return body, nil
+	})
 	return true
 }
 
