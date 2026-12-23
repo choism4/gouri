@@ -162,6 +162,9 @@ type monitorHandleAdapter struct {
 	m MonitorHandle
 }
 
+// Hmonitor is MonitorHandleExtWindows::hmonitor.
+func (a monitorHandleAdapter) Hmonitor() uintptr { return a.m.Hmonitor() }
+
 func (a monitorHandleAdapter) String() string       { return a.m.String() }
 func (a monitorHandleAdapter) Name() (string, bool) { return a.m.NameOK() }
 func (a monitorHandleAdapter) Size() dpi.PhysicalSize {

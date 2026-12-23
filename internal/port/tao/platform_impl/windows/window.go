@@ -1340,3 +1340,77 @@ func (w *Window) ResetDeadKeys() {
 	scancode := sys.MapVirtualKey(uint32(VK_SPACE), MAPVK_VK_TO_VSC)
 	sys.ToUnicode(uint32(VK_SPACE), scancode, &kbdState, charBuff[:], 0)
 }
+
+// taskbarList is an apartment-bound ITaskbarList4. As in tao window.rs
+// 1003-1046, acquire it for one update on the event loop thread. There is no
+// HrInit, TaskbarButtonCreated listener or replay when Explorer recreates a
+// button. Setter failures are ignored. Report activation errors instead of
+// unwinding through a window callback.
+type taskbarList interface {
+	state(HWND, uint32)
+	value(HWND, uint64, uint64)
+	overlay(HWND, HICON)
+	release()
+}
+type Taskbar struct{ open func() (taskbarList, error) }
+
+// SetProgressBar sends state before value. Activation or a setter can pump
+// messages and destroy this HWND. Never continue with a recycled handle.
+func (t Taskbar) SetProgressBar(w *Window, p tao.ProgressBarState) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+	list, err := t.open()
+	if err != nil {
+		return err
+	}
+	defer list.release()
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	if p.State != nil {
+		flag := map[tao.ProgressState]uint32{tao.ProgressStateNone: 0, tao.ProgressStateIndeterminate: 1, tao.ProgressStateNormal: 2, tao.ProgressStateError: 4, tao.ProgressStatePaused: 8}[*p.State]
+		list.state(w.hwnd, flag)
+	}
+	if p.Progress != nil {
+		if w.isClosed() {
+			return ErrWindowClosed
+		}
+		list.value(w.hwnd, min(*p.Progress, 100), 100)
+	}
+	return nil
+}
+
+// SetOverlayIcon lends the handle to the shell until SetOverlayIcon returns.
+func (t Taskbar) SetOverlayIcon(w *Window, icon *tao.Icon) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+	held, h, err := cloneIcon(icon)
+	if err != nil {
+		return err
+	}
+	defer held.Close()
+	list, err := t.open()
+	if err != nil {
+		return err
+	}
+	defer list.release()
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	list.overlay(w.hwnd, h)
+	return nil
+}
+
+// WithLiveWindow keeps the window's state until a paint operation returns.
+// The callback checks live again after calls that can dispatch messages.
+func (w *Window) WithLiveWindow(fn func(HWND, func() bool) error) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+	return fn(w.hwnd, func() bool { return !w.isClosed() })
+}
