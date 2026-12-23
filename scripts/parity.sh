@@ -4,11 +4,16 @@
 #
 #   scripts/parity.sh tauri  <out>   build the sample app with Tauri (needs Rust and Node)
 #   scripts/parity.sh gouri  <out>   build it with Gouri, plus the runner and its helpers
+#   scripts/parity.sh manifest <out> write <out>/builds.json: which binaries were built from which commit
 #   scripts/parity.sh record <out>   drive both apps (only with GOURI_GUI_TESTS=1 on a hosted runner)
-#   scripts/parity.sh report <out>   compare the traces below <out>/traces
+#   scripts/parity.sh report <out>   compare the traces below <out>/traces; the exit
+#                                    code adds up: 1 new or stale differences,
+#                                    4 inconclusive, 8 blocked (2: no report)
 #
 # Environment: PARITY_RUNS (default 3), PARITY_SHARD (index/count), PARITY_ONLY
-# (scenario name pattern), PARITY_OS (report: OS of the traces). For the broken
+# (scenario name pattern), PARITY_COMMIT (manifest, report: the commit the apps
+# are built from, default HEAD), PARITY_OS (report: OS of the traces),
+# PARITY_SHARDS (report: number of shards that were recorded). For the broken
 # build of e2e/parity/ci/build-mutant.sh: PARITY_SUBJECT=mutant, PARITY_TRACES
 # (trace directory name), PARITY_EXPECT (keys that must be reported as new).
 #
@@ -17,7 +22,7 @@
 # unless PARITY_DRIVE_THIS_DESKTOP=yes is set as well.
 set -euo pipefail
 
-CMD="${1:?usage: parity.sh tauri|gouri|record|report <out>}"
+CMD="${1:?usage: parity.sh tauri|gouri|manifest|record|report <out>}"
 mkdir -p "${2:?usage: parity.sh $CMD <out>}"
 OUT="$(cd "$2" && pwd)"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,6 +38,13 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe; OUT="$(cygpath -m "$OUT")" ;;
   *) OS=other ;;
 esac
+
+COMMIT="${PARITY_COMMIT:-$(git rev-parse HEAD)}"
+
+# The apps' one executable each: inside the .app on macOS, next to nothing on Windows.
+find_bin() {
+  if [ "$OS" = darwin ]; then find "$OUT/$1" -path '*.app/Contents/MacOS/*' -type f | head -1; else find "$OUT/$1" -maxdepth 1 -name '*.exe' | head -1; fi
+}
 
 case "$CMD" in
   tauri)
@@ -57,15 +69,16 @@ case "$CMD" in
         -o "$OUT/probe.dylib" e2e/parity/probe/probe_darwin.m
     fi
     ;;
+  manifest)
+    ARGS=("tauri=$(find_bin tauri)" "gouri=$(find_bin gouri)")
+    if [ -d "$OUT/mutant" ]; then ARGS+=("mutant=$(find_bin mutant)"); fi
+    "$OUT/runner$EXE" manifest -commit "$COMMIT" -os "$OS" -out "$OUT/builds.json" "${ARGS[@]}"
+    ;;
   record)
     if [ "${GOURI_GUI_TESTS:-}" != "1" ]; then
       echo "SKIP: the parity runner opens windows and sends OS input; set GOURI_GUI_TESTS=1 to run it (only CI does)."
       exit 0
     fi
-    # The apps' one executable each: inside the .app on macOS, next to nothing on Windows.
-    find_bin() {
-      if [ "$OS" = darwin ]; then find "$OUT/$1" -path '*.app/Contents/MacOS/*' -type f | head -1; else find "$OUT/$1" -maxdepth 1 -name '*.exe' | head -1; fi
-    }
     ARGS=(-tauri "$(find_bin tauri)" -gouri "$(find_bin "${PARITY_SUBJECT:-gouri}")" -dragsource "$OUT/dragsource$EXE" -out "$OUT/${PARITY_TRACES:-traces}"
       -runs "${PARITY_RUNS:-3}" -shard "${PARITY_SHARD:-1/1}" -only "${PARITY_ONLY:-}")
     if [ "$OS" = darwin ]; then
@@ -74,9 +87,11 @@ case "$CMD" in
     "$OUT/runner$EXE" record "${ARGS[@]}"
     ;;
   report)
-    RUNNER=("$OUT/runner$EXE")
-    [ -x "${RUNNER[0]}" ] || RUNNER=(go run ./e2e/parity/runner)
-    "${RUNNER[@]}" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
+    RUNNER="$OUT/runner$EXE"
+    # Not `go run`, which turns every exit code into 1.
+    [ -x "$RUNNER" ] || { RUNNER="$OUT/report$EXE"; go build -o "$RUNNER" ./e2e/parity/runner; }
+    "$RUNNER" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
+      -builds "$OUT/builds.json" -commit "$COMMIT" -subject "${PARITY_SUBJECT:-gouri}" -shards "${PARITY_SHARDS:-1}" \
       ${PARITY_OS:+-os "$PARITY_OS"} ${PARITY_EXPECT:+-expect "$PARITY_EXPECT"}
     ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;

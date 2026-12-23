@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -50,6 +52,10 @@ type app struct {
 	messages []message
 	native   []nativeEvent
 	nextID   int
+	// promised is how many observations each page said it had made; damaged says
+	// what of the app's output could not be read. Both only grow.
+	promised map[document]int
+	damaged  []string
 	// Everything below these marks already belongs to a recorded step.
 	cutMessages, cutNative int
 	closed                 bool // after the last cut; what follows is the runner's doing
@@ -91,15 +97,11 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 		for sc.Scan() {
-			var m message
-			if json.Unmarshal(sc.Bytes(), &m) != nil {
-				continue
-			}
-			a.mu.Lock()
-			if !a.closed {
-				a.messages = append(a.messages, m)
-			}
-			a.mu.Unlock()
+			a.receive(sc.Bytes())
+		}
+		if err := sc.Err(); err != nil {
+			a.damage("the output of the app could not be read to its end: " + err.Error())
+			_, _ = io.Copy(io.Discard, stdout) // or the app would block on it
 		}
 	}()
 	go func() {
@@ -119,6 +121,31 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// receive takes one line of the app's output. Libraries may print lines of their
+// own; one that begins like a message and is none was cut off or mixed up.
+func (a *app) receive(line []byte) {
+	var m message
+	if err := json.Unmarshal(line, &m); err != nil {
+		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("{")) {
+			a.damage(fmt.Sprintf("a message of the app is unreadable: %.80q", line))
+		}
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.closed {
+		a.messages = append(a.messages, m)
+	}
+}
+
+func (a *app) damage(what string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.closed {
+		a.damaged = append(a.damaged, what)
+	}
 }
 
 func (a *app) pid() int { return a.cmd.Process.Pid }
@@ -210,7 +237,7 @@ func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error
 					return nil, findingf("%s rejected: %s", op, m.Data)
 				}
 				var v any
-				if err := json.Unmarshal(m.Data, &v); err != nil {
+				if err := oracle.Decode(m.Data, &v); err != nil {
 					return nil, findingf("%s answered with invalid JSON: %v", op, err)
 				}
 				return v, nil
@@ -247,13 +274,14 @@ func (a *app) waitPage(label, event string, timeout time.Duration) error {
 
 // cut ends a step: it returns what every observer reported since the cut
 // before, so no event falls between two steps. Page messages may overtake each
-// other; the cut waits until the numbering has no gap and otherwise says so.
+// other; the cut waits until the numbering has no gap up to what the page said
+// it observed, and otherwise says so.
 // The last cut also closes the record, before the runner ends the app.
 func (a *app) cut(last bool) (streams map[string][]oracle.Event, order map[string][]string, problem string) {
 	deadline := time.Now().Add(gapLimit)
 	for {
 		a.mu.Lock()
-		problem = pageGaps(a.messages)
+		problem = pageGaps(a.messages, a.promised)
 		if problem == "" || time.Now().After(deadline) {
 			break
 		}
@@ -263,18 +291,44 @@ func (a *app) cut(last bool) (streams map[string][]oracle.Event, order map[strin
 	defer a.mu.Unlock()
 	var clash string
 	streams, order, clash = a.streams(a.messages[:a.cutMessages], a.messages[a.cutMessages:], a.native[a.cutNative:])
-	if clash != "" {
-		problem = strings.TrimPrefix(problem+"; "+clash, "; ")
-	}
+	list := slices.DeleteFunc(append([]string{problem, clash}, a.damaged...), func(s string) bool { return s == "" })
+	problem = strings.Join(list, "; ")
+	a.damaged = nil
 	a.cutMessages, a.cutNative, a.closed = len(a.messages), len(a.native), last
 	return streams, order, problem
 }
 
-// pageGaps reports page observations that were numbered but never arrived.
-func pageGaps(messages []message) string {
-	type document struct{ label, doc string }
+// document is one page load in the window label.
+type document struct{ label, doc string }
+
+// promise takes the count out of an answer of the page: an observation that was
+// sent last and got lost leaves no gap in the numbering.
+func (a *app) promise(label string, answer any) error {
+	m, _ := answer.(map[string]any)
+	o, _ := m["observed"].(map[string]any)
+	doc, _ := o["doc"].(string)
+	n, ok := o["seq"].(float64)
+	if !ok || doc == "" {
+		return fmt.Errorf("page %q did not say what it had observed", label)
+	}
+	delete(m, "observed")
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.promised == nil {
+		a.promised = map[document]int{}
+	}
+	a.promised[document{label, doc}] = int(n)
+	return nil
+}
+
+// pageGaps reports page observations that were numbered or promised but never
+// arrived.
+func pageGaps(messages []message, promised map[document]int) string {
 	seen := map[document]map[int]bool{}
-	most := map[document]int{}
+	most := maps.Clone(promised)
+	if most == nil {
+		most = map[document]int{}
+	}
 	for _, m := range messages {
 		if m.Kind != "page" {
 			continue
@@ -304,7 +358,7 @@ func (a *app) streams(before, messages []message, native []nativeEvent) (out map
 		flat := map[string]any{}
 		var v any
 		if len(data) > 0 {
-			if err := json.Unmarshal(data, &v); err != nil {
+			if err := oracle.Decode(data, &v); err != nil {
 				v = "invalid JSON: " + string(data)
 			}
 			v = a.tidy(v)
@@ -321,6 +375,25 @@ func (a *app) streams(before, messages []message, native []nativeEvent) (out map
 		messages []message
 	}
 	pages := map[string][]*page{} // by label, documents in the order they appeared
+	type number struct {
+		document
+		seq int
+	}
+	seen := map[number]message{}
+	// repeated says whether m was here before. A page that is going away sends an
+	// invoke again over its fallback channel when the first one is cut off: one
+	// observation, two messages, perhaps in two steps. Anything else with the
+	// same number is no repetition.
+	repeated := func(m message, now bool) bool {
+		n := number{document{m.Label, m.Doc}, m.Seq}
+		first, ok := seen[n]
+		if !ok {
+			seen[n] = m
+		} else if now && (m.Event != first.Event || !bytes.Equal(m.Data, first.Data)) {
+			problem = fmt.Sprintf("page %q numbered two observations %d", m.Label, m.Seq)
+		}
+		return ok
+	}
 	add := func(m message, now bool) {
 		var p *page
 		for _, q := range pages[m.Label] {
@@ -332,7 +405,7 @@ func (a *app) streams(before, messages []message, native []nativeEvent) (out map
 			p = &page{doc: m.Doc}
 			pages[m.Label] = append(pages[m.Label], p)
 		}
-		if now {
+		if !repeated(m, now) && now {
 			p.messages = append(p.messages, m)
 		}
 	}
@@ -372,16 +445,7 @@ func (a *app) streams(before, messages []message, native []nativeEvent) (out map
 			}
 			ms := p.messages
 			sort.SliceStable(ms, func(i, j int) bool { return ms[i].Seq < ms[j].Seq })
-			for i, m := range ms {
-				if i > 0 && m.Seq == ms[i-1].Seq {
-					// A page that is going away sends an invoke again over its fallback
-					// channel when the first one is cut off: one observation, two
-					// messages. Anything else with the same number is no repetition.
-					if m.Event != ms[i-1].Event || !bytes.Equal(m.Data, ms[i-1].Data) {
-						problem = fmt.Sprintf("page %q numbered two observations %d", label, m.Seq)
-					}
-					continue
-				}
+			for _, m := range ms {
 				order[label] = append(order[label], m.Event)
 				// DOM events come from the web engine, runtime events are pushed and
 				// replies resolve a promise. Their relative order varies between runs of

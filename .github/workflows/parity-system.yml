@@ -13,6 +13,7 @@ permissions:
 env:
   GOURI_GUI_TESTS: "1"
   CGO_ENABLED: "0"
+  PARITY_COMMIT: ${{ github.sha }}
 
 jobs:
   build:
@@ -49,6 +50,15 @@ jobs:
       - name: Build a deliberately broken Gouri
         shell: bash
         run: bash e2e/parity/ci/build-mutant.sh parity-out
+      # The report trusts this file, not the recordings, about what was compared.
+      - name: Name the builds
+        shell: bash
+        run: bash scripts/parity.sh manifest parity-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-builds-${{ inputs.goos }}
+          path: parity-out/builds.json
+          retention-days: 14
       # tar keeps the executable bits that upload-artifact drops.
       - name: Pack
         shell: bash
@@ -121,15 +131,23 @@ jobs:
           pattern: parity-traces-${{ inputs.os }}-*
           path: parity-out/traces
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-builds-${{ inputs.goos }}
+          path: parity-out
       - name: Compare
         shell: bash
         env:
           PARITY_OS: ${{ inputs.goos }}
+          PARITY_SHARDS: 3
+        # Also red if a scenario could not be compared, for example because a macOS
+        # runner has one display: see "Reading a result" in e2e/parity/README.md.
         run: |
           set +e
           bash scripts/parity.sh report parity-out
           status=$?
-          cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f parity-out/report.md ]; then cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "Exit code $status (1 new or stale differences, 2 no report, 4 inconclusive, 8 blocked; they add up)" >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()

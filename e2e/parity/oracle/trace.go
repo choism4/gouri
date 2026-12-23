@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -124,6 +126,12 @@ func Flatten(prefix string, v any, out map[string]any) {
 	}
 }
 
+// ScreenshotName is the file of the screenshot of step i. It names the run, so
+// that the image of another run is not taken for it.
+func (t *Trace) ScreenshotName(i int, step string) string {
+	return fmt.Sprintf("%s.%s.%d.%02d-%s.png", t.Scenario, t.Runtime, t.Run, i, step)
+}
+
 // Path is the file a trace is stored in below dir.
 func (t *Trace) Path(dir string) string {
 	return filepath.Join(dir, fmt.Sprintf("%s.%s.%d.json", t.Scenario, t.Runtime, t.Run))
@@ -156,8 +164,16 @@ func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 			return nil, err
 		}
 		var t Trace
-		if err := json.Unmarshal(data, &t); err != nil {
+		if err := Decode(data, &t); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(f), err)
+		}
+		for i := range t.Steps {
+			numbers(t.Steps[i].Facts)
+			for _, events := range t.Steps[i].Streams {
+				for _, e := range events {
+					numbers(e.Data)
+				}
+			}
 		}
 		if t.Format != FormatVersion || t.Scenario == "" || (t.Runtime != "tauri" && t.Runtime != "gouri") {
 			return nil, fmt.Errorf("%s is not a trace of format %d", filepath.Base(f), FormatVersion)
@@ -173,6 +189,51 @@ func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 		}
 	}
 	return out, nil
+}
+
+// Decode is json.Unmarshal without loss: numbers stay as written until numbers
+// has looked at them, which it already did if v is an *any.
+func Decode(data []byte, v any) error {
+	return decode(data, v, false)
+}
+
+func decode(data []byte, v any, strict bool) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return fmt.Errorf("something follows the JSON value")
+	}
+	if p, ok := v.(*any); ok {
+		*p = numbers(*p)
+	}
+	return nil
+}
+
+// numbers replaces, below v and in place, each number by a float64 if that is
+// exact enough to compare. A larger one stays the text it was written as: a
+// float64 cannot tell 2^53 from 2^53+1.
+func numbers(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if f, err := t.Float64(); err == nil && math.Abs(f) < 1<<53 {
+			return f
+		}
+	case map[string]any:
+		for k := range t {
+			t[k] = numbers(t[k])
+		}
+	case []any:
+		for i := range t {
+			t[i] = numbers(t[i])
+		}
+	}
+	return v
 }
 
 // render writes a value so that equal text means equal type and equal value:

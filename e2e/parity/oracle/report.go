@@ -34,8 +34,6 @@ type Result struct {
 	// values (a wrong style flag shows in every scenario).
 	Repeated int `json:"repeated"`
 	New      int `json:"new"`
-
-	mayBlock bool
 }
 
 // Report is the whole comparison for one OS.
@@ -48,16 +46,29 @@ type Report struct {
 	known   knownList
 }
 
-// Build compares every scenario in order. traces is what LoadTraces returns and
-// runs the number of runs each runtime was asked for.
-func Build(goos string, runs int, order []Info, traces map[string]map[string][]*Trace, rules *Rules, known knownList) *Report {
-	rep := &Report{OS: goos, known: known, Counts: map[string]int{}}
+// Build compares every scenario in order. traces is what LoadTraces returns.
+func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, rules *Rules, known knownList) (*Report, error) {
+	if err := ex.check(); err != nil {
+		return nil, err
+	}
+	if len(order) == 0 {
+		return nil, fmt.Errorf("no scenario was selected")
+	}
+	if len(traces) == 0 {
+		return nil, fmt.Errorf("there are no traces")
+	}
+	rep := &Report{OS: ex.OS, known: known, Counts: map[string]int{}}
 	shown := map[string]bool{}
 	compared := map[string]bool{}
+	var places []string
+	mixed := recordings(order, traces)
 	for _, info := range order {
 		tauri, gouri := traces[info.Name]["tauri"], traces[info.Name]["gouri"]
-		res := Result{Name: info.Name, Title: info.Title, TauriRuns: len(tauri), GouriRuns: len(gouri), mayBlock: info.MayBlock}
-		blocked, problems := evidence(goos, runs, info, tauri, gouri)
+		res := Result{Name: info.Name, Title: info.Title, TauriRuns: len(tauri), GouriRuns: len(gouri)}
+		blocked, problems := evidence(ex, info, tauri, gouri)
+		if p := mixed[info.Shard]; p != "" {
+			problems = append(problems, p)
+		}
 		res.Reasons = problems
 		switch {
 		case len(problems) > 0:
@@ -67,14 +78,17 @@ func Build(goos string, runs int, order []Info, traces map[string]map[string][]*
 			res.Reasons = []string{blocked}
 		default:
 			compared[info.Name] = true
+			for _, p := range info.Plan {
+				places = append(places, info.Name+"/"+p.Name)
+			}
 			res.compare(rules, known, tauri, gouri, shown)
 		}
 		rep.Counts[res.Status]++
 		rep.Results = append(rep.Results, res)
 	}
-	rep.Stale = known.stale(compared, len(compared) == len(order))
-	rep.Unused = rules.Unused()
-	return rep
+	rep.Stale = known.stale(compared, ex.Everything && len(compared) == len(order))
+	rep.Unused = rules.Unused(places)
+	return rep, nil
 }
 
 func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
@@ -110,23 +124,30 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	}
 }
 
-// Problems lists why the comparison must fail CI. Tracked differences are not
-// among them, but they still show as "different" in the table.
-func (r *Report) Problems() []string {
+// Findings lists what the comparison found and the lists do not say: new
+// differences, and listed ones that are gone. Tracked differences are not among
+// them, but they still show as "different" in the table.
+func (r *Report) Findings() []string {
 	var out []string
 	for _, res := range r.Results {
 		if res.New > 0 {
 			out = append(out, fmt.Sprintf("%s: %d difference(s) not in known_differences.json", res.Name, res.New))
 		}
-		if res.Status == Blocked && res.mayBlock {
-			continue
-		}
-		for _, reason := range res.Reasons {
-			out = append(out, fmt.Sprintf("%s: %s: %s", res.Name, res.Status, reason))
-		}
 	}
 	for _, s := range r.Stale {
 		out = append(out, fmt.Sprintf("%s no longer shows; remove it from known_differences.json", s))
+	}
+	return out
+}
+
+// Gaps lists what the comparison could not find out, whether that was to be
+// expected or not.
+func (r *Report) Gaps() []string {
+	var out []string
+	for _, res := range r.Results {
+		for _, reason := range res.Reasons {
+			out = append(out, fmt.Sprintf("%s: %s: %s", res.Name, res.Status, reason))
+		}
 	}
 	return out
 }

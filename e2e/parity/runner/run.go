@@ -28,7 +28,8 @@ type run struct {
 	halted bool
 	// planning collects the step names instead of performing the steps.
 	planning bool
-	plan     []string
+	plan     []oracle.Planned
+	expected []string // windows, see expect
 }
 
 // finding is something the app under test did not do. In Gouri it is a
@@ -51,8 +52,11 @@ var (
 // plan lists the steps of a scenario on the OS that mac and win select. The
 // report requires exactly these, so do must not decide on steps by what it
 // sees, and must do nothing outside a step.
-func plan(s scenario) []string {
+func plan(s scenario) []oracle.Planned {
 	r := &run{planning: true, undo: &undo{}}
+	for _, w := range s.configured() {
+		r.expected = append(r.expected, fmt.Sprint(w["label"]))
+	}
 	r.step(oracle.LaunchStep, nil)
 	s.do(r)
 	r.step(oracle.EndStep, nil)
@@ -63,12 +67,17 @@ func plan(s scenario) []string {
 // happened since the end of the step before.
 func (r *run) step(name string, do func() error) { r.record(name, false, do) }
 
+// expect says which windows Tauri has from the next step on; none means that
+// this step ends the app. It only matters to the plan: the recorder takes what
+// it finds.
+func (r *run) expect(windows ...string) { r.expected = windows }
+
 // silentStep is a step after which a native loop keeps the page from answering.
 func (r *run) silentStep(name string, do func() error) { r.record(name, true, do) }
 
 func (r *run) record(name string, silent bool, do func() error) {
 	if r.planning {
-		r.plan = append(r.plan, name)
+		r.plan = append(r.plan, oracle.Planned{Name: name, Silent: silent, Windows: r.expected})
 		return
 	}
 	if r.halted {
@@ -178,6 +187,11 @@ func (r *run) collect(s *oracle.Step, state *nativeState, last bool) string {
 				s.Facts[oracle.Unanswered(query)] = err.Error()
 				continue
 			}
+			if op == "api" {
+				if err := r.app.promise(label, v); err != nil {
+					return err.Error()
+				}
+			}
 			oracle.Flatten(query, r.app.tidy(v), s.Facts)
 		}
 	}
@@ -191,7 +205,7 @@ func decoded(v any) any {
 		return "unencodable: " + err.Error()
 	}
 	var out any
-	_ = json.Unmarshal(data, &out)
+	_ = oracle.Decode(data, &out)
 	return out
 }
 
@@ -199,7 +213,7 @@ func decoded(v any) any {
 // brightness grid: enough to catch a missing title bar, a blank page or a wrong
 // backdrop, too coarse to depend on text rendering.
 func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
-	name := fmt.Sprintf("%s.%s.%d.%02d-%s.png", r.trace.Scenario, r.trace.Runtime, r.trace.Run, len(r.trace.Steps), s.Name)
+	name := r.trace.ScreenshotName(len(r.trace.Steps), s.Name)
 	img, err := r.app.capture(filepath.Join(r.dir, name))
 	if err != nil {
 		return "the screen could not be captured: " + err.Error()

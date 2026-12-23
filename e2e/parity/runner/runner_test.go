@@ -56,7 +56,14 @@ func TestScenarioNamesAreUniqueOnEveryOS(t *testing.T) {
 func TestEveryScenarioHasAPlan(t *testing.T) {
 	onEveryOS(func(goos string) {
 		for _, s := range scenarios() {
-			p := plan(s)
+			var p []string
+			for i, step := range plan(s) {
+				p = append(p, step.Name)
+				// A window that opens or an app that ends is said before the step.
+				if i == 0 && len(step.Windows) != len(s.configured()) || step.Name == oracle.LaunchStep && step.Silent {
+					t.Errorf("%s/%s: launches with %+v", goos, s.name, step)
+				}
+			}
 			if p[0] != oracle.LaunchStep || p[len(p)-1] != oracle.EndStep {
 				t.Errorf("%s/%s: %v", goos, s.name, p)
 			}
@@ -103,7 +110,7 @@ func TestTheListsNameRealSteps(t *testing.T) {
 		var real []string
 		for _, s := range scenarios() {
 			for _, step := range plan(s) {
-				real = append(real, s.name+"/"+step)
+				real = append(real, s.name+"/"+step.Name)
 			}
 		}
 		for i := range places {
@@ -112,7 +119,7 @@ func TestTheListsNameRealSteps(t *testing.T) {
 				if at == "*" || !slices.Contains(systems, goos) {
 					continue
 				}
-				re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(at), `\*`, ".*") + "$")
+				re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(at), `\*`, "[^/]*") + "$")
 				if !slices.ContainsFunc(real, re.MatchString) {
 					t.Errorf("%s: no step for %s", goos, key)
 				}
@@ -127,11 +134,18 @@ func TestTheListsNameRealSteps(t *testing.T) {
 type fakePage struct{ app *app }
 
 func (f fakePage) Write(line []byte) (int, error) {
-	var c struct{ ID int }
+	var c struct {
+		ID int
+		Op string
+	}
 	if err := json.Unmarshal(line, &c); err != nil {
 		return 0, err
 	}
-	f.app.add(message{Kind: "reply", ID: c.ID, OK: true, Data: json.RawMessage(`{}`)})
+	answer := `{}`
+	if c.Op == "api" {
+		answer = `{"observed":{"doc":"a","seq":0}}`
+	}
+	f.app.add(message{Kind: "reply", ID: c.ID, OK: true, Data: json.RawMessage(answer)})
 	return len(line), nil
 }
 func (fakePage) Close() error { return nil }
@@ -398,6 +412,84 @@ func TestOnlyATrueRepetitionIsDropped(t *testing.T) {
 	a = &app{messages: []message{pageEvent("a", 1, "dom:keyup", `{"key":"a"}`), pageEvent("a", 1, "dom:keyup", `{"key":"b"}`)}}
 	if _, _, problem := a.cut(false); problem == "" {
 		t.Error("two different observations with one number were taken for one")
+	}
+}
+
+// TestARepetitionInALaterStepIsDropped: the page sent an observation again
+// after the step that already has it.
+func TestARepetitionInALaterStepIsDropped(t *testing.T) {
+	first := pageEvent("a", 1, "dom:keyup", `{"key":"a"}`)
+	a := &app{messages: []message{first}}
+	if got, _, _ := a.cut(false); len(got["dom:main"]) != 1 {
+		t.Fatalf("got %v", got)
+	}
+	a.add(first)
+	if got, order, problem := a.cut(false); len(got) != 0 || len(order) != 0 || problem != "" {
+		t.Errorf("shown a second time: %v %v (%s)", got, order, problem)
+	}
+	a.add(pageEvent("a", 1, "dom:keyup", `{"key":"b"}`))
+	if _, _, problem := a.cut(false); problem == "" {
+		t.Error("another observation with an old number was dropped without a word")
+	}
+	a.add(pageEvent("b", 1, "dom:keyup", `{"key":"a"}`))
+	if got, _, problem := a.cut(true); len(got["dom:main"]) != 2 || problem != "" {
+		t.Errorf("the same number in a new document: %v (%s)", got, problem)
+	}
+}
+
+// TestALostLastEventIsNoticed: it leaves no gap in the numbering, so the page
+// has to say how far it had counted.
+func TestALostLastEventIsNoticed(t *testing.T) {
+	a := &app{messages: []message{pageEvent("a", 1, "ready", `{}`)}}
+	if err := a.promise("main", map[string]any{"observed": map[string]any{"doc": "a", "seq": 2.0}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, problem := a.cut(false); !strings.Contains(problem, "1 observation(s)") {
+		t.Errorf("problem %q", problem)
+	}
+	a.add(pageEvent("a", 2, "late", `{}`))
+	if got, _, problem := a.cut(false); problem != "" || len(got["runtime:main"]) != 1 {
+		t.Errorf("after it came: %v (%s)", got, problem)
+	}
+	if err := a.promise("main", map[string]any{}); err == nil {
+		t.Error("a page that says nothing was accepted")
+	}
+	// The count is for the harness and must not reach the trace.
+	r := fakeRun(&fakeHands{})
+	r.step("launch", nil)
+	for k := range r.trace.Steps[0].Facts {
+		if strings.Contains(k, "observed") {
+			t.Errorf("the trace has %s", k)
+		}
+	}
+}
+
+func TestDamagedOutputIsNoEvidence(t *testing.T) {
+	a := &app{}
+	a.receive([]byte("a line some library prints"))
+	a.receive([]byte(`{"kind":"page","label":"main","doc":"a","seq":1,"event":"ready"}`))
+	if _, _, problem := a.cut(false); problem != "" {
+		t.Errorf("problem %q", problem)
+	}
+	a.receive([]byte(`{"kind":"page","label":"main","doc":"a","se`))
+	if _, _, problem := a.cut(false); !strings.Contains(problem, "unreadable") {
+		t.Errorf("a message that was cut off: %q", problem)
+	}
+	if _, _, problem := a.cut(true); problem != "" {
+		t.Errorf("reported twice: %q", problem)
+	}
+}
+
+func TestLargeIntegersReachTheTrace(t *testing.T) {
+	a := &app{messages: []message{pageEvent("a", 1, "one", `{"v":9007199254740993}`)}, native: []nativeEvent{{Name: "n", Data: map[string]any{"v": int64(9007199254740993)}}}}
+	got, _, _ := a.cut(false)
+	for _, stream := range []string{"runtime:main", "native"} {
+		if v := got[stream][0].Data["v"]; v != json.Number("9007199254740993") {
+			t.Errorf("%s: %v", stream, v)
+		}
+	}
+	if v := decoded(map[string]any{"v": uint64(1<<64 - 1)}).(map[string]any)["v"]; v != json.Number("18446744073709551615") {
+		t.Errorf("a fact: %v", v)
 	}
 }
 

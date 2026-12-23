@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/choism4/gouri/e2e/parity/oracle"
 )
 
 // The macOS ruler is probe/probe_darwin.m, inserted into the app under test.
@@ -62,10 +64,11 @@ func (a *app) snapshot() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out map[string]any
-	if err := json.Unmarshal(line, &out); err != nil {
+	var v any
+	if err := oracle.Decode(line, &v); err != nil {
 		return nil, err
 	}
+	out, _ := v.(map[string]any)
 	if msg, ok := out["error"].(string); ok {
 		return nil, errors.New("probe: " + msg)
 	}
@@ -280,7 +283,8 @@ func (a *app) watchNative(add func(nativeEvent)) (func(), error) {
 func parseNote(line []byte) (nativeEvent, bool) {
 	var m map[string]any
 	if json.Unmarshal(line, &m) != nil {
-		return nativeEvent{}, false
+		// Not left out: it would be an event nobody misses.
+		return nativeEvent{Name: "(unreadable) " + string(line)}, len(line) > 0
 	}
 	name := strings.TrimSuffix(fmt.Sprint(m["event"]), "Notification")
 	if title, ok := m["window"].(string); ok {

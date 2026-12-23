@@ -1,8 +1,15 @@
 // Command runner records what the parity sample app does under real OS input,
 // once built with Tauri and once with Gouri, and compares the two.
 //
+//	runner manifest -commit <sha> -os <goos> -out <file> tauri=<bin> gouri=<bin>
+//	                                                     name the builds, where they are made
 //	runner record -tauri <bin> -gouri <bin> -out <dir>   drive both apps
-//	runner report -in <dir> -md <file>                   compare; exit 1 on an untracked difference
+//	runner report -in <dir> -builds <file> -commit <sha> compare
+//
+// The exit code of report adds up: 1 for a difference that is not tracked, a
+// tracked one that is gone or a broken build that was not caught, 4 for scenarios
+// that are inconclusive and 8 for blocked ones. 2 means that there is no report.
+// Only 0 says that every scenario was compared.
 //
 // record moves the real pointer, types on the real keyboard and changes the
 // clipboard and the display scale. It needs GOURI_GUI_TESTS=1 and either a
@@ -12,12 +19,10 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -41,21 +46,24 @@ type options struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: runner record|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: runner manifest|record|report [flags]")
 		os.Exit(2)
 	}
 	var err error
+	code := 1
 	switch os.Args[1] {
 	case "record":
 		err = recordAll(os.Args[2:])
 	case "report":
-		err = report(os.Args[2:])
+		code, err = report(os.Args[2:])
+	case "manifest":
+		err = writeManifest(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "parity:", err)
-		os.Exit(1)
+		os.Exit(code)
 	}
 }
 
@@ -260,87 +268,4 @@ func park(in osinput.Injector) error {
 	err := in.Move(4, 400)
 	time.Sleep(200 * time.Millisecond)
 	return err
-}
-
-func report(args []string) error {
-	fs := flag.NewFlagSet("report", flag.ExitOnError)
-	dir := fs.String("in", "", "directory written by record")
-	lists := fs.String("lists", "e2e/parity", "directory of allowed.json and known_differences.json")
-	md := fs.String("md", "", "write the Markdown report here (default: stdout)")
-	goos := fs.String("os", runtime.GOOS, "OS the traces were recorded on")
-	only := fs.String("only", "", "regular expression of scenario names")
-	runs := fs.Int("runs", 3, "runs per scenario and runtime that record was asked for")
-	expect := fs.String("expect", "", "comma-separated keys: succeed only if each is reported as an untracked difference")
-	_ = fs.Parse(args)
-	mac, win = *goos == "darwin", *goos == "windows"
-	onlyRe, err := regexp.Compile(*only)
-	if err != nil {
-		return err
-	}
-	rules, err := oracle.LoadRules(filepath.Join(*lists, "allowed.json"), *goos)
-	if err != nil {
-		return err
-	}
-	data, err := os.ReadFile(filepath.Join(*lists, "known_differences.json"))
-	if err != nil {
-		return err
-	}
-	known, err := oracle.ParseKnown(data, *goos)
-	if err != nil {
-		return err
-	}
-	traces, err := oracle.LoadTraces(*dir)
-	if err != nil {
-		return err
-	}
-	var order []oracle.Info
-	for _, s := range scenarios() {
-		if onlyRe.MatchString(s.name) {
-			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), MayBlock: s.mayBlock})
-		}
-	}
-	rep := oracle.Build(*goos, *runs, order, traces, rules, known)
-	full, err := json.MarshalIndent(rep, "", " ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(*dir, "report.json"), full, 0o644); err != nil {
-		return err
-	}
-	if *md == "" {
-		fmt.Println(rep.Markdown())
-	} else if err := os.WriteFile(*md, []byte(rep.Markdown()), 0o644); err != nil {
-		return err
-	}
-	if *expect != "" {
-		return caught(rep, strings.Split(*expect, ","))
-	}
-	if problems := rep.Problems(); len(problems) > 0 {
-		return fmt.Errorf("%d problem(s):\n  %s", len(problems), strings.Join(problems, "\n  "))
-	}
-	return nil
-}
-
-// caught checks a run against a deliberately broken Gouri: every expected key
-// must be reported, and as a new difference rather than a tracked one.
-func caught(rep *oracle.Report, keys []string) error {
-	var missed []string
-	for _, key := range keys {
-		found := false
-		for _, res := range rep.Results {
-			for _, d := range res.Diffs {
-				if d.Key == key && d.Known == "" {
-					fmt.Println("caught:", d)
-					found = true
-				}
-			}
-		}
-		if !found {
-			missed = append(missed, key)
-		}
-	}
-	if len(missed) > 0 {
-		return fmt.Errorf("the broken build was not caught: no new difference for %s", strings.Join(missed, ", "))
-	}
-	return nil
 }

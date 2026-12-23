@@ -24,9 +24,7 @@ type scenario struct {
 	// It is asked once, of a separate Tauri process: only Tauri decides what the
 	// machine can do, so a Gouri failure is always a finding.
 	blocked func(*run) error
-	// mayBlock says the hosted runners of this OS are known to lack the hardware.
-	mayBlock bool
-	do       func(*run)
+	do      func(*run)
 }
 
 // constraint is a property of the machine that rules a scenario out. Any other
@@ -51,12 +49,16 @@ func mainWindow(extra map[string]any) map[string]any {
 	return w
 }
 
-func (s *scenario) config() string {
-	list := s.windows
-	if list == nil {
-		list = []map[string]any{mainWindow(nil)}
+// configured are the windows the app opens at launch.
+func (s *scenario) configured() []map[string]any {
+	if s.windows == nil {
+		return []map[string]any{mainWindow(nil)}
 	}
-	data, _ := json.Marshal(list)
+	return s.windows
+}
+
+func (s *scenario) config() string {
+	data, _ := json.Marshal(s.configured())
 	return string(data)
 }
 
@@ -209,6 +211,7 @@ func scenarios() []scenario {
 				}
 				return r.clickAt(p, 1)
 			}
+			r.expect("main", "second")
 			r.step("open-second", r.page("main", "open", map[string]any{"label": "second", "width": 420, "height": 420, "x": 30, "y": 60}))
 			r.step("click-second", r.click("second", "#drop-zone"))
 			r.step("click-main", corner)
@@ -221,7 +224,9 @@ func scenarios() []scenario {
 		{name: "second-window", title: "A second window: open, inspect, close", do: func(r *run) {
 			r.activate()
 			r.step("watch", r.page("main", "watchClose", map[string]any{"window": "second"}))
+			r.expect("main", "second")
 			r.step("open", r.click("main", "#btn-second"))
+			r.expect("main")
 			r.step("close-button", r.button("second", closeButton))
 			r.step("click-main", r.click("main", "#btn-noop"))
 		}},
@@ -231,10 +236,12 @@ func scenarios() []scenario {
 			r.step("vetoed-button", r.button("main", closeButton))
 			r.step("vetoed-api", r.click("main", "#btn-close"))
 			r.step("unguard", r.page("main", "guardClose", map[string]any{"veto": false}))
+			r.expect()
 			r.step("allowed-button", r.button("main", closeButton))
 		}},
 		{name: "last-close", title: "Closing the last window and process exit", do: func(r *run) {
 			r.activate()
+			r.expect()
 			r.step("close-button", r.button("main", closeButton))
 		}},
 		{name: "hidden-window", title: "A hidden pre-created window",
@@ -243,6 +250,7 @@ func scenarios() []scenario {
 				r.activate()
 				r.step("show", r.windowCall("hidden", "show"))
 				r.step("hide", r.windowCall("hidden", "hide"))
+				r.expect("hidden")
 				r.step("close-main", r.button("main", closeButton))
 			}},
 		{name: "drag-region", title: "Dragging and double-clicking a drag region", do: func(r *run) {
@@ -261,15 +269,15 @@ func scenarios() []scenario {
 		}},
 		{name: "file-drop", title: "Dropping a file from another app", do: fileDrop},
 		{name: "tray", title: "Tray icon click and menu", blocked: noTray, do: tray},
-		{name: "dpi", title: "Moving across a DPI change", blocked: noDPIChange, mayBlock: mac, do: dpi},
+		{name: "dpi", title: "Moving across a DPI change", blocked: noDPIChange, do: dpi},
 	}
 	if mac {
 		list = append(list,
-			scenario{name: "menu-minimize", title: "Menu accelerator Cmd+M", do: accelerator('m', osinput.Meta)},
-			scenario{name: "menu-hide", title: "Menu accelerator Cmd+H", do: accelerator('h', osinput.Meta)},
-			scenario{name: "menu-fullscreen", title: "Menu accelerator Ctrl+Cmd+F", do: accelerator('f', osinput.Meta|osinput.Ctrl)},
-			scenario{name: "menu-close", title: "Menu accelerator Cmd+W", do: accelerator('w', osinput.Meta)},
-			scenario{name: "menu-quit", title: "Menu accelerator Cmd+Q", do: accelerator('q', osinput.Meta)},
+			scenario{name: "menu-minimize", title: "Menu accelerator Cmd+M", do: accelerator('m', osinput.Meta, false)},
+			scenario{name: "menu-hide", title: "Menu accelerator Cmd+H", do: accelerator('h', osinput.Meta, false)},
+			scenario{name: "menu-fullscreen", title: "Menu accelerator Ctrl+Cmd+F", do: accelerator('f', osinput.Meta|osinput.Ctrl, false)},
+			scenario{name: "menu-close", title: "Menu accelerator Cmd+W", do: accelerator('w', osinput.Meta, true)},
+			scenario{name: "menu-quit", title: "Menu accelerator Cmd+Q", do: accelerator('q', osinput.Meta, true)},
 		)
 	}
 	if win {
@@ -284,20 +292,25 @@ func scenarios() []scenario {
 			}},
 			scenario{name: "alt-f4", title: "Alt+F4", do: func(r *run) {
 				r.activate()
+				r.expect()
 				r.step("press", r.press1(osinput.KeyF4, osinput.Alt))
 			}},
-			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl)},
+			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl, false)},
 		)
 	}
 	return append(list,
-		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary())},
-		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary())},
+		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
+		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
 	)
 }
 
-func accelerator(ch rune, m osinput.Mod) func(*run) {
+// accelerator presses a shortcut twice; ends says that it ends the app.
+func accelerator(ch rune, m osinput.Mod, ends bool) func(*run) {
 	return func(r *run) {
 		r.activate()
+		if ends {
+			r.expect()
+		}
 		r.step("press", r.chord(ch, m))
 		r.step("press-again", r.chord(ch, m))
 	}
@@ -422,6 +435,7 @@ func tray(r *run) {
 	r.step("escape", r.press1(osinput.KeyEscape, 0))
 	// A killed process leaves its icon behind until the pointer crosses it,
 	// which would move the next run's icon.
+	r.expect()
 	r.step("quit", r.tell("main", "win", map[string]any{"window": "main", "method": "destroy"}))
 }
 

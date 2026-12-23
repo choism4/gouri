@@ -25,18 +25,33 @@ The job summary has one row per scenario:
   failing CI a second time.
 * **inconclusive**: the evidence does not allow a verdict, and the job fails.
 * **blocked**: the machine cannot perform the gesture (decided by asking the
-  Tauri app, never the Gouri app). It says nothing about Gouri. A scenario that
-  is blocked without `mayBlock` in `runner/scenarios.go` fails the job.
+  Tauri app, never the Gouri app). It says nothing about Gouri, and the job
+  fails, also where that was to be expected. On the hosted macOS runners this is
+  always so for `dpi`, because they have one display.
+
+The exit code of `report` adds up: 1 if there are differences that are not
+tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
+a scenario is inconclusive or Tauri varied too much; 8 if one is blocked. 2 means
+that there is no report, for example because no scenario was selected or the
+builds are of another commit. Only 0 says that everything was compared and
+nothing is new.
 
 These make a scenario inconclusive:
 
-* a run is missing, repeated, from another OS, another recording or another
-  build, or did not go through exactly the planned steps in order. The plan
-  comes from the scenario in the source, not from a trace. If Gouri alone stops
+* a run is missing, repeated, from another OS or of another build than the job
+  that built the apps wrote down (`builds.json`), or parts of the recording are
+  mixed up;
+* a run did not go through exactly the planned steps in order. The plan comes
+  from the scenario in the source, not from a trace. If Gouri alone stops
   because the app did not react, that is a difference;
+* Tauri was not in the state the plan says: which windows exist after a step,
+  and whether the step ends the app. A Gouri that dies beside a healthy Tauri is
+  different; two apps that die are not the same;
+* something is missing in a Tauri run that every recording contains: the events
+  of the launch, or one of the values in `required.json`;
 * an action or a page query failed on Tauri;
 * the app did not come to rest in time, a native reading or a screenshot
-  failed, or page messages were lost;
+  failed, the image file is missing, or messages of the app were lost;
 * Gouri matches Tauri only as a mix of several runs. Values that belong together
   must come from one run;
 * two or more Tauri runs deviate from the others in the same step. A single run
@@ -47,8 +62,15 @@ recorded values differed in any of the runs. It does not cover other OS
 versions, architectures, DPI settings, or anything the trace does not record.
 In particular:
 
-* the screenshot is reduced to 24 mean brightness values; a small control or
-  another hue can change without a trace;
+* the screenshots are not compared as images. Each is reduced to 24 mean
+  brightness values with a tolerance of 3 out of 255, so a small control, a
+  text or another hue can change and the scenario is still "same". The files are
+  there to be looked at;
+* which app a window belongs to is what the recorder says. It asks for the
+  windows of the process it started (Windows) or from inside it (macOS); the
+  report has no way to check that;
+* an event the page sends after it was last asked for its state, and that gets
+  lost, leaves no gap. This concerns the last step and pages that are closing;
 * the order of events between two observers (page and OS, or the `tauri://` and
   DOM events of one page) is not compared. `order` in the trace keeps the order
   each page itself saw;
@@ -91,6 +113,7 @@ them:
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
 | `known_differences.json` | Real differences already found. |
+| `required.json` | What a recording of Tauri always contains, per system. |
 
 Reused from Gate 4: `osinput`, `dragsource`, `ci/macos-grant-input.sh` and the
 `GOURI_GUI_TESTS` guard.
@@ -142,11 +165,15 @@ event or a value altogether:
 | `burst` | a gesture reported more or fewer values on the way from the first to the last one |
 | `settled` | an animation passed through other values before the last one |
 
-An event rule is only used where the streams are not equal as recorded.
+An event rule is only used where the streams are not equal as recorded. A burst
+keeps its first and its last payload (the first as fields that begin with
+`~first.`). A `*` in a key stands for one name and does not reach into the
+members of that name.
 
 `known_differences.json` is for real differences. CI fails on a difference that
 is not listed, and on a listed one that no longer shows, so the change that
-fixes one also removes its lines. Each line has the places, one exact key and
+fixes one also removes its lines. That a line no longer shows is only said about
+scenarios that were compared. Each line has the places, one exact key and
 the exact values, written as the report shows them; another value or another key
 is new. `flaky` marks a line that does not show in every run. Entries with
 `compatibility` are differences by design that an app can still notice, such as
@@ -157,16 +184,19 @@ the origin of the page; the report lists them in a section of their own.
 ```
 bash scripts/parity.sh tauri  out    # build with Tauri (Rust and Node)
 bash scripts/parity.sh gouri  out    # build with Gouri, plus runner and probe
+bash scripts/parity.sh manifest out  # name the builds
 bash scripts/parity.sh record out    # CI only
-PARITY_OS=darwin bash scripts/parity.sh report out   # compare downloaded traces
+PARITY_OS=darwin PARITY_SHARDS=3 PARITY_COMMIT=<sha> bash scripts/parity.sh report out   # compare downloaded traces
 ```
 
 To study a CI run locally, download its `parity-traces-*` artifacts into
-`out/traces` and run `report`. That opens no windows.
+`out/traces` and `parity-builds-*` into `out`, and run `report`. That opens no
+windows. The commit of a pull request run is the merge commit GitHub made for it.
 
 ## Adding a scenario
 
 Add an entry to `scenarios()` in `runner/scenarios.go`. It must not branch on
 the runtime under test or on what it observes, and must do nothing outside its
-steps: the report runs it without an app to learn the plan. Then run CI, look at both screenshots, and give every
+steps: the report runs it without an app to learn the plan. Where a step opens or
+closes a window or ends the app, say so with `r.expect` before it. Then run CI, look at both screenshots, and give every
 new difference an entry in one of the two lists.
