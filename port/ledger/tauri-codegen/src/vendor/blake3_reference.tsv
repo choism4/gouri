@@ -1,0 +1,25 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+52	macos,windows,linux,ios,android	fn	g	9282fdcc5e47	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#g	not called by runtime yet
+63	macos,windows,linux,ios,android	fn	round	1ff492054bdf	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#round	not called by runtime yet
+76	macos,windows,linux,ios,android	fn	permute	c89b6218bbae	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#permute	not called by runtime yet
+84	macos,windows,linux,ios,android	fn	compress	f98feaa60995	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#compress	not called by runtime yet
+132	macos,windows,linux,ios,android	fn	first_8_words	9798c0c90fc7	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#first8Words	not called by runtime yet
+136	macos,windows,linux,ios,android	fn	words_from_little_endian_bytes	c539b39b79c0	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#wordsFromLittleEndianBytes	not called by runtime yet
+155	macos,windows,linux,ios,android	method	Output::chaining_value	ea545e305c2d	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#output.chainingValue	not called by runtime yet
+165	macos,windows,linux,ios,android	method	Output::root_output_bytes	d7090968e449	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#output.rootOutputBytes	not called by runtime yet
+192	macos,windows,linux,ios,android	method	ChunkState::new	4e6759f4f963	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#newChunkState	not called by runtime yet
+203	macos,windows,linux,ios,android	method	ChunkState::len	3b8e929fcd9a	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#chunkState.len	not called by runtime yet
+207	macos,windows,linux,ios,android	method	ChunkState::start_flag	8c636499c613	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#chunkState.startFlag	not called by runtime yet
+215	macos,windows,linux,ios,android	method	ChunkState::update	65cff6dd7c27	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#chunkState.update	not called by runtime yet
+243	macos,windows,linux,ios,android	method	ChunkState::output	8686bb362049	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#chunkState.output	not called by runtime yet
+256	macos,windows,linux,ios,android	fn	parent_output	0a7f52572fdb	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#parentOutput	not called by runtime yet
+274	macos,windows,linux,ios,android	fn	parent_cv	b4d67887669b	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#parentCV	not called by runtime yet
+293	macos,windows,linux,ios,android	method	Hasher::new_internal	f90a2f1abe89	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#newInternalHasher	not called by runtime yet
+304	macos,windows,linux,ios,android	method	Hasher::new	6cababe693e4	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#NewHasher	not called by runtime yet
+308	macos,windows,linux,ios,android	method	Hasher::push_stack	ad5e41eae93e	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#Hasher.pushStack	not called by runtime yet
+313	macos,windows,linux,ios,android	method	Hasher::pop_stack	c537e82bbb8d	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#Hasher.popStack	not called by runtime yet
+319	macos,windows,linux,ios,android	method	Hasher::add_chunk_chaining_value	b1d5c64259e8	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#Hasher.addChunkChainingValue	not called by runtime yet
+335	macos,windows,linux,ios,android	method	Hasher::update	f6f65bd29c47	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#Hasher.Update	not called by runtime yet
+355	macos,windows,linux,ios,android	method	Hasher::finalize	22d8a61ecffa	translated	unit		internal/port/tauricodegen/vendor/blake3_reference.go#Hasher.Finalize	not called by runtime yet
+374	macos,windows,linux,ios,android	impl	<Hasher as Default>	66dc2bab8545	not-applicable	read			Go uses NewHasher constructor instead of Rust Default trait
+375	macos,windows,linux,ios,android	method	<Hasher as Default>::default	20ab362c3aae	not-applicable	read			Go uses NewHasher constructor instead of Rust Default trait
