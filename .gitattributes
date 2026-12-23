@@ -10,6 +10,7 @@
 *.rb text eol=lf
 internal/port/handlebars/testdata/** -text
 internal/port/tauricli/templates/mobile/** -text
+internal/port/tauricli/templates/plugin/** -text
 internal/port/tauricli/testdata/fixtures/** -text
 internal/port/tauricli/testdata/real_cli/** -text
 internal/port/wry/src/android/kotlin/** -text

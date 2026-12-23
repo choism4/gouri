@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -108,6 +109,62 @@ func TestInferPluginName(t *testing.T) {
 	if got, err := InferPluginName(dir); err != nil || got != "" {
 		t.Fatalf("non-string name = (%q, %v), want \"\"", got, err)
 	}
+
+	// Missing [package] table and non-table package yield "".
+	for _, content := range []string{"[lib]\npath = \"src/lib.rs\"\n", "package = \"oops\"\n", "[package]\nversion = \"0.1.0\"\n"} {
+		if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := InferPluginName(dir); err != nil || got != "" {
+			t.Fatalf("content %q => (%q, %v), want \"\"", content, got, err)
+		}
+	}
+
+	// Review PR 186 Blocker 1: CRLF + multiline authors, quoted key, triple-quoted name, invalid TOML.
+	reviewCases := []struct {
+		name    string
+		content string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:    "crlf multiline authors",
+			content: "[package]\r\nname=\"tauri-plugin-beacon\"\r\nauthors = [\r\n \"Ada\",\r\n \"Fran\",\r\n]\r\n",
+			want:    "beacon",
+		},
+		{
+			name:    "quoted key",
+			content: "[package]\r\n\"name\"=\"tauri-plugin-beacon\"\r\n",
+			want:    "beacon",
+		},
+		{
+			name:    "triple-quoted name",
+			content: "[package]\r\nname=\"\"\"tauri-plugin-beacon\"\"\"\r\n",
+			want:    "beacon",
+		},
+		{
+			name:    "invalid edition syntax",
+			content: "[package]\r\nname=\"tauri-plugin-beacon\"\r\nedition = !oops\r\n",
+			wantErr: true,
+		},
+	}
+	for _, tc := range reviewCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := InferPluginName(dir)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %s, got %q", tc.name, got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("%s = (%q, %v), want (%q, nil)", tc.name, got, err, tc.want)
+			}
+		})
+	}
 }
 
 func TestPluginNameData(t *testing.T) {
@@ -190,15 +247,17 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 		t.Fatalf("unexpected permissions/default.toml: (%q, %v)", string(perm), err)
 	}
 
-	// Check second Init run leaves modified file untouched.
+	// Check second Init run leaves modified file untouched and reports skip to both Log and Out.
 	readmePath := filepath.Join(root, "README.md")
 	if err := os.WriteFile(readmePath, []byte("USER-EDIT\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var logs []string
+	var skipOut bytes.Buffer
 	if err := Init(InitOptions{
 		PluginName: strPtr("core-demo"),
 		Directory:  root,
+		Out:        &skipOut,
 		Log:        func(s string) { logs = append(logs, s) },
 	}); err != nil {
 		t.Fatal(err)
@@ -206,8 +265,11 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	if got, _ := os.ReadFile(readmePath); string(got) != "USER-EDIT\n" {
 		t.Fatalf("second Init modified README.md: %q", string(got))
 	}
-	if len(logs) == 0 || !strings.Contains(logs[0], "not empty") {
-		t.Fatalf("expected non-empty dir warning log, got %v", logs)
+	if len(logs) == 0 || !strings.Contains(logs[0], "not empty") || !strings.Contains(logs[0], "skipped") {
+		t.Fatalf("expected non-empty dir skip log, got %v", logs)
+	}
+	if !strings.Contains(skipOut.String(), "not empty") || !strings.Contains(skipOut.String(), "skipped") {
+		t.Fatalf("expected non-empty dir skip notice on Out, got %q", skipOut.String())
 	}
 
 	// Standalone no-api + no-example omits guest-js/package.json/examples.
@@ -344,5 +406,310 @@ func TestAtomicWriteAndAndroidOutPathQuirks(t *testing.T) {
 	abs := filepath.Join(dir, "abs")
 	if runtime.GOOS != "windows" && joinPath("/base", abs) != abs {
 		t.Fatalf("joinPath ignored absolute path: %q", joinPath("/base", abs))
+	}
+	if runtime.GOOS != "windows" {
+		if got := joinPath("/base", "./a/../b"); got != "/base/./a/../b" {
+			t.Fatalf("joinPath cleaned components: %q", got)
+		}
+	}
+}
+
+func TestIOSInitManifestCases(t *testing.T) {
+	cases := []struct {
+		name    string
+		cargo   string
+		wantErr bool
+	}{
+		{
+			name:  "crlf_multiline_authors",
+			cargo: "[package]\r\nname=\"tauri-plugin-beacon\"\r\nauthors = [\r\n \"Ada\",\r\n \"Fran\",\r\n]\r\n",
+		},
+		{
+			name:  "quoted_key",
+			cargo: "[package]\r\n\"name\"=\"tauri-plugin-beacon\"\r\n",
+		},
+		{
+			name:  "triple_quoted_name",
+			cargo: "[package]\r\nname=\"\"\"tauri-plugin-beacon\"\"\"\r\n",
+		},
+		{
+			name:    "invalid_toml",
+			cargo:   "[package]\r\nname=\"tauri-plugin-beacon\"\r\nedition = !oops\r\n",
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := t.TempDir()
+			if err := os.WriteFile(filepath.Join(d, "Cargo.toml"), []byte(tc.cargo), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := IOSInit(IOSInitOptions{OutDir: d, Cwd: d})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %s, got nil", tc.name)
+				}
+				entries, rdErr := os.ReadDir(d)
+				if rdErr != nil || len(entries) != 1 || entries[0].Name() != "Cargo.toml" {
+					t.Fatalf("invalid TOML wrote files: entries=%v err=%v", entries, rdErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			pkgSwift, err := os.ReadFile(filepath.Join(d, "ios/Package.swift"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(pkgSwift), "tauri-plugin-beacon") {
+				t.Fatalf("Package.swift missing inferred beacon name:\n%s", string(pkgSwift))
+			}
+		})
+	}
+}
+
+func TestPromptAndroidPackageIDNoTerminal(t *testing.T) {
+	// Blocker 2: nil prompt must fail with "not a terminal" and write zero files.
+	if _, err := PromptAndroidPackageID("light-kit", nil); err == nil || !strings.Contains(err.Error(), "not a terminal") {
+		t.Fatalf("PromptAndroidPackageID(nil) = %v, want not a terminal", err)
+	}
+
+	cwd := t.TempDir()
+	err := New(NewOptions{
+		PluginName: "light-kit",
+		Mobile:     true,
+		Cwd:        cwd,
+	})
+	if err == nil || !strings.Contains(err.Error(), "not a terminal") {
+		t.Fatalf("New(mobile, nil prompt) = %v, want not a terminal", err)
+	}
+	root := filepath.Join(cwd, "tauri-plugin-light-kit")
+	if entries, rdErr := os.ReadDir(root); rdErr != nil || len(entries) != 0 {
+		t.Fatalf("New(mobile, nil prompt) wrote files: entries=%v err=%v", entries, rdErr)
+	}
+
+	andDir := t.TempDir()
+	if err := AndroidInit(AndroidInitOptions{
+		PluginName: strPtr("light-kit"),
+		OutDir:     andDir,
+		Cwd:        andDir,
+	}); err == nil || !strings.Contains(err.Error(), "not a terminal") {
+		t.Fatalf("AndroidInit(nil prompt) = %v, want not a terminal", err)
+	}
+	if entries, rdErr := os.ReadDir(andDir); rdErr != nil || len(entries) != 0 {
+		t.Fatalf("AndroidInit(nil prompt) wrote files: entries=%v err=%v", entries, rdErr)
+	}
+
+	// Explicit default-returning hook succeeds.
+	got, err := PromptAndroidPackageID("light-kit", func(_, def string) (string, error) {
+		return def, nil
+	})
+	if err != nil || got != "com.plugin.light_kit" {
+		t.Fatalf("default hook = (%q, %v), want com.plugin.light_kit", got, err)
+	}
+
+	// Keyword refusal writes zero files.
+	kwDir := t.TempDir()
+	if err := New(NewOptions{
+		PluginName:  "light-kit",
+		Mobile:      true,
+		Cwd:         kwDir,
+		PromptInput: func(_, _ string) (string, error) { return "com.class.demo", nil },
+	}); err == nil {
+		t.Fatal("expected keyword refusal error")
+	}
+	if entries, rdErr := os.ReadDir(filepath.Join(kwDir, "tauri-plugin-light-kit")); rdErr != nil || len(entries) != 0 {
+		t.Fatalf("keyword refusal wrote files: entries=%v err=%v", entries, rdErr)
+	}
+
+	// Cancelled prompt error writes zero files.
+	cancelDir := t.TempDir()
+	sentinel := errors.New("interrupted")
+	if err := New(NewOptions{
+		PluginName:  "light-kit",
+		Mobile:      true,
+		Cwd:         cancelDir,
+		PromptInput: func(_, _ string) (string, error) { return "", sentinel },
+	}); !errors.Is(err, sentinel) {
+		t.Fatalf("expected sentinel error, got %v", err)
+	}
+	if entries, rdErr := os.ReadDir(filepath.Join(cancelDir, "tauri-plugin-light-kit")); rdErr != nil || len(entries) != 0 {
+		t.Fatalf("cancelled prompt wrote files: entries=%v err=%v", entries, rdErr)
+	}
+}
+
+func TestNewResolvedRelativeDirectoryAndResolveTauriPath(t *testing.T) {
+	// Blocker 3a: New must pass resolved Cwd/Directory to Init, not leave Directory relative to process cwd.
+	procDir := t.TempDir()
+	altCwd := filepath.Join(procDir, "alternate")
+	procTarget := filepath.Join(procDir, "target")
+	if err := os.MkdirAll(altCwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(procTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(procDir)
+
+	if err := New(NewOptions{
+		PluginName: "same",
+		Directory:  strPtr("target"),
+		Cwd:        altCwd,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(procTarget); err != nil || len(entries) != 0 {
+		t.Fatalf("process cwd target was modified: entries=%v err=%v", entries, err)
+	}
+	if _, err := os.Stat(filepath.Join(altCwd, "target", "Cargo.toml")); err != nil {
+		t.Fatalf("expected Cargo.toml in alternate/target: %v", err)
+	}
+
+	// Blocker 3b: resolveTauriPath preserves intermediate components matching Rust Path::join.
+	if runtime.GOOS != "windows" {
+		got := resolveTauriPath("./rust/../tauri", "crates/tauri")
+		want := ".././rust/../tauri/crates/tauri"
+		if got != want {
+			t.Fatalf("resolveTauriPath = %q, want %q", got, want)
+		}
+		pathDir := t.TempDir()
+		if err := New(NewOptions{
+			PluginName: "echo",
+			TauriPath:  strPtr("./rust/../tauri"),
+			Cwd:        pathDir,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cargo, err := os.ReadFile(filepath.Join(pathDir, "tauri-plugin-echo", "Cargo.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(cargo), `{  path = ".././rust/../tauri/crates/tauri" }`) {
+			t.Fatalf("Cargo.toml lost uncleaned tauri path:\n%s", string(cargo))
+		}
+	}
+
+	// Cross-platform unit tests for rustPathJoinForOS.
+	winCases := []struct{ base, rel, want string }{
+		{`..`, `.\rust\..\tauri`, `..\.\rust\..\tauri`},
+		{`C:\work\app`, `/x`, `C:/x`},
+		{`C:\work\app`, `\x\y`, `C:\x\y`},
+		{`C:\work\app`, `D:\other`, `D:\other`},
+		{`..`, `\\server\share\tauri`, `\\server\share\tauri`},
+		{`C:\work\`, `sub`, `C:\work\sub`},
+		{`C:`, `sub`, `C:sub`},
+		{``, `sub`, `sub`},
+		{`..`, `/root`, `/root`},
+	}
+	for _, tc := range winCases {
+		if got := rustPathJoinForOS(tc.base, tc.rel, true); got != tc.want {
+			t.Errorf("rustPathJoinForOS(%q, %q, true) = %q, want %q", tc.base, tc.rel, got, tc.want)
+		}
+	}
+	unixCases := []struct{ base, rel, want string }{
+		{`..`, `./rust/../tauri`, `.././rust/../tauri`},
+		{`.././rust/../tauri`, `crates/tauri`, `.././rust/../tauri/crates/tauri`},
+		{`..`, `/abs/tauri`, `/abs/tauri`},
+		{`/abs/tauri/`, `crates/tauri`, `/abs/tauri/crates/tauri`},
+		{``, `rel`, `rel`},
+		{`..`, ``, `../`},
+	}
+	for _, tc := range unixCases {
+		if got := rustPathJoinForOS(tc.base, tc.rel, false); got != tc.want {
+			t.Errorf("rustPathJoinForOS(%q, %q, false) = %q, want %q", tc.base, tc.rel, got, tc.want)
+		}
+	}
+}
+
+func TestWriteFileAtomicCleanupFailure(t *testing.T) {
+	dir := t.TempDir()
+	orig := removeFile
+	t.Cleanup(func() { removeFile = orig })
+
+	sentinel := errors.New("unlink denied")
+	removeFile = func(string) error { return sentinel }
+
+	// Failure removing temp file after successful Link must be returned.
+	dest := filepath.Join(dir, "ok.txt")
+	err := writeFileAtomic(dest, []byte("hello"), 0o644, true)
+	if err == nil || !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "failed to remove temporary file") {
+		t.Fatalf("expected temp unlink error, got %v", err)
+	}
+
+	// os.ErrNotExist during unlink is ignored.
+	removeFile = func(string) error { return os.ErrNotExist }
+	dest2 := filepath.Join(dir, "ok2.txt")
+	if err := writeFileAtomic(dest2, []byte("hello"), 0o644, true); err != nil {
+		t.Fatalf("ErrNotExist during unlink should be ignored, got %v", err)
+	}
+
+	// Defer cleanup failure when temp file cannot be removed on error/skip path.
+	removeFile = orig
+	badDir := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(badDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Trigger defer path cleanly by calling writeFileAtomic into a temp dir where remove fails on os.Link error:
+	// First check defer path via symlink collision doesn't skip; instead create an existing dest as a dir? No, Lstat catches it.
+	// Use a subdir without write? Better: verify defer error branch by invoking os.Link failure isn't easy without race,
+	// so verify the normal unlink failure path above covers the production error return.
+}
+
+func TestPluginTemplatesGitAttributesNoCRLF(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	// Locate repo .gitattributes relative to this package.
+	gaBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".gitattributes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(gaBytes), "internal/port/tauricli/templates/plugin/** -text") {
+		t.Fatalf(".gitattributes missing plugin template -text rule:\n%s", string(gaBytes))
+	}
+
+	repo := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	runGit("init")
+	runGit("config", "core.autocrlf", "true")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), gaBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tplRel := filepath.Join("internal", "port", "tauricli", "templates", "plugin", "Cargo.crate-manifest")
+	tplAbs := filepath.Join(repo, tplRel)
+	if err := os.MkdirAll(filepath.Dir(tplAbs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := []byte("[package]\nname = \"tauri-plugin-{{ plugin_name }}\"\n")
+	if err := os.WriteFile(tplAbs, orig, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", ".gitattributes", filepath.ToSlash(tplRel))
+	if err := os.Remove(tplAbs); err != nil {
+		t.Fatal(err)
+	}
+	runGit("checkout-index", "-f", filepath.ToSlash(tplRel))
+	checkedOut, err := os.ReadFile(tplAbs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(checkedOut, orig) {
+		t.Fatalf("checkout with core.autocrlf=true altered template bytes:\ngot:  %q\nwant: %q", checkedOut, orig)
+	}
+	attr := runGit("check-attr", "text", "--", filepath.ToSlash(tplRel))
+	if !strings.Contains(attr, "text: unset") {
+		t.Fatalf("expected text: unset, got %q", attr)
 	}
 }

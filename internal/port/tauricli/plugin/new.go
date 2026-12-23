@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 // NewOptions mirrors tauri_cli::plugin::new::Options.
@@ -75,8 +74,9 @@ func New(options NewOptions) error {
 		if err := os.MkdirAll(target, 0o755); err != nil {
 			return fmt.Errorf("failed to create crate directory %s: %w", target, err)
 		}
+		options.Directory = &target
 	} else {
-		target := filepath.Join(cwd, "tauri-plugin-"+options.PluginName)
+		target := joinPath(cwd, "tauri-plugin-"+options.PluginName)
 		if err := os.MkdirAll(target, 0o755); err != nil {
 			return fmt.Errorf("failed to create crate directory %s: %w", target, err)
 		}
@@ -85,10 +85,8 @@ func New(options NewOptions) error {
 	return Init(options.toInitOptions())
 }
 
-// joinPath mirrors Rust's Path::join: if rel is absolute, returns rel directly.
+// joinPath mirrors Rust's Path::join without cleaning intermediate components
+// (so symlinks in middle segments resolve identically to upstream).
 func joinPath(base, rel string) string {
-	if filepath.IsAbs(rel) {
-		return rel
-	}
-	return filepath.Join(base, rel)
+	return rustPathJoin(base, rel)
 }

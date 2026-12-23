@@ -73,7 +73,8 @@ type InitOptions struct {
 	Tauri           bool
 	TauriPath       *string
 
-	// Injectable I/O hooks (optional; default to no-op/default value).
+	// Injectable I/O hooks. PromptInput is required when Android or Mobile is
+	// set; a nil hook fails with "not a terminal" matching upstream prompts.
 	PromptInput PromptInputFunc
 	Out         io.Writer
 	Log         func(string)
@@ -96,6 +97,14 @@ func (o *InitOptions) log(msg string) {
 }
 
 // Init mirrors tauri_cli::plugin::init::command.
+//
+// Atomicity is per file: writes use no-replace hard links from temporary files,
+// so existing files are never overwritten, but earlier writes are not rolled
+// back if a later write fails or the process is killed mid-run. If a previous
+// run leaves a partial directory behind, a retry sees a non-empty directory,
+// reports that it was skipped, and returns nil without writing missing files
+// (such as permissions/default.toml). To recover from an incomplete tree,
+// remove the partial directory and rerun Init or New.
 func Init(options InitOptions) error {
 	options.load()
 
@@ -121,7 +130,11 @@ func Init(options InitOptions) error {
 		return fmt.Errorf("failed to read target directory %s: %w", templateTargetPath, err)
 	}
 	if len(entries) > 0 {
-		options.log(fmt.Sprintf("Plugin dir (%q) not empty.", templateTargetPath))
+		msg := fmt.Sprintf("Plugin dir (%q) not empty; skipped.", templateTargetPath)
+		options.log(msg)
+		if options.Out != nil {
+			_, _ = fmt.Fprintln(options.Out, msg)
+		}
 		return nil
 	}
 
@@ -293,16 +306,16 @@ func toPascalCase(s string) string {
 }
 
 // PromptAndroidPackageID mirrors prompt_android_package_id in src/plugin/init.rs.
-// If prompt is nil, returns the default `com.plugin.<plugin_name_snake_case>` after validation.
+// If prompt is nil (no interactive terminal or explicit answer hook), it fails
+// with "not a terminal" matching upstream prompts::input behavior.
 func PromptAndroidPackageID(pluginName string, prompt PromptInputFunc) (string, error) {
 	defaultID := "com.plugin." + heck.ToSnakeCase(pluginName)
-	pluginID := defaultID
-	if prompt != nil {
-		ans, err := prompt("What should be the Android Package ID for your plugin?", defaultID)
-		if err != nil {
-			return "", err
-		}
-		pluginID = ans
+	if prompt == nil {
+		return "", fmt.Errorf("failed to prompt for Android Package ID: not a terminal")
+	}
+	pluginID, err := prompt("What should be the Android Package ID for your plugin?", defaultID)
+	if err != nil {
+		return "", err
 	}
 	if err := ValidateAndroidPackageID(pluginID); err != nil {
 		return "", err
@@ -366,11 +379,65 @@ func isASCIIDigit(c byte) bool {
 }
 
 // resolveTauriPath mirrors crate::helpers::resolve_tauri_path.
+// It uses rustPathJoin so intermediate components such as "./rust/../tauri"
+// are preserved rather than lexically cleaned (matching Rust Path::join).
 func resolveTauriPath(p, crateName string) string {
-	if filepath.IsAbs(p) {
-		return filepath.Join(p, crateName)
+	return rustPathJoin(rustPathJoin("..", p), crateName)
+}
+
+// rustPathJoin joins two path strings using Rust std::path::Path::join rules
+// without cleaning "." or ".." components.
+func rustPathJoin(base, rel string) string {
+	return rustPathJoinForOS(base, rel, filepath.Separator == '\\')
+}
+
+func rustPathJoinForOS(base, rel string, isWindows bool) string {
+	if isWindows {
+		if isWindowsFullAbs(rel) {
+			return rel
+		}
+		if len(rel) > 0 && (rel[0] == '\\' || rel[0] == '/') {
+			if hasWindowsDrive(base) {
+				return base[:2] + rel
+			}
+			return rel
+		}
+		if base == "" {
+			return rel
+		}
+		last := base[len(base)-1]
+		if last == '\\' || last == '/' {
+			return base + rel
+		}
+		if len(base) == 2 && hasWindowsDrive(base) {
+			return base + rel
+		}
+		return base + `\` + rel
 	}
-	return filepath.Join("..", p, crateName)
+	if strings.HasPrefix(rel, "/") {
+		return rel
+	}
+	if base == "" {
+		return rel
+	}
+	if strings.HasSuffix(base, "/") {
+		return base + rel
+	}
+	return base + "/" + rel
+}
+
+func hasWindowsDrive(p string) bool {
+	return len(p) >= 2 && isASCIIAlpha(p[0]) && p[1] == ':'
+}
+
+func isWindowsFullAbs(p string) bool {
+	if len(p) >= 3 && hasWindowsDrive(p) && (p[2] == '\\' || p[2] == '/') {
+		return true
+	}
+	if len(p) >= 2 && (p[0] == '\\' || p[0] == '/') && (p[1] == '\\' || p[1] == '/') {
+		return true
+	}
+	return false
 }
 
 // rustDebugQuote mirrors Rust's `{:?}` formatting for a Path / UTF-8 string.
@@ -489,11 +556,14 @@ func commitPendingFiles(files []*pendingFile) error {
 	return nil
 }
 
+// removeFile is indirection for os.Remove so temp-file cleanup failure is testable.
+var removeFile = os.Remove
+
 // writeFileAtomic writes data to a temp file in the destination directory,
 // syncs and closes it, and atomically installs it at dest without overwriting
 // an existing file. If skipIfExists is true and dest already exists, it returns
 // nil and leaves dest untouched; otherwise it returns the ErrExist error.
-func writeFileAtomic(dest string, data []byte, perm os.FileMode, skipIfExists bool) error {
+func writeFileAtomic(dest string, data []byte, perm os.FileMode, skipIfExists bool) (retErr error) {
 	if _, err := os.Lstat(dest); err == nil {
 		if skipIfExists {
 			return nil
@@ -512,7 +582,14 @@ func writeFileAtomic(dest string, data []byte, perm os.FileMode, skipIfExists bo
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = os.Remove(tmpPath)
+			if rmErr := removeFile(tmpPath); rmErr != nil && !os.IsNotExist(rmErr) {
+				rmWrap := fmt.Errorf("failed to remove temporary file %s: %w", tmpPath, rmErr)
+				if retErr != nil {
+					retErr = errors.Join(retErr, rmWrap)
+				} else {
+					retErr = rmWrap
+				}
+			}
 		}
 	}()
 
@@ -540,7 +617,9 @@ func writeFileAtomic(dest string, data []byte, perm os.FileMode, skipIfExists bo
 		}
 		return err
 	}
-	_ = os.Remove(tmpPath)
 	cleanup = false
+	if rmErr := removeFile(tmpPath); rmErr != nil && !os.IsNotExist(rmErr) {
+		return fmt.Errorf("failed to remove temporary file %s: %w", tmpPath, rmErr)
+	}
 	return nil
 }
