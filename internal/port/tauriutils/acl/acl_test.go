@@ -575,14 +575,8 @@ func TestPR171ReviewFixes(t *testing.T) {
 	if err := os.WriteFile(permFile, []byte(`{"permission":[{"identifier":"allow-x","commands":{"allow":["x"]}}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel, err := filepath.Rel(cwd, permFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(tmp)
+	rel := filepath.Base(permFile)
 	outDir := filepath.Join(tmp, "out")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		t.Fatal(err)
