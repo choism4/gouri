@@ -16,6 +16,7 @@ was written. Everything here belongs to the main thread, except where the last c
 | | the configuration, and every web view made from it | WebKit | main |
 | | the message delegate (`controller`) | the delegate, when it is deallocated | main |
 | **Data store** | `InnerWebView.data_store`, the configuration, WebKit | `Drop` | main |
+| **Proxy endpoint, proxy configuration** | the function that made them; the data store has its own reference to the configuration | that function, on return. Upstream gives neither back | main |
 | **Preferences, web page preferences** | the function that asked for them | the same function, on return | main |
 | **Message delegate** (`WryWebViewDelegate`) | `InnerWebView.ipc_handler_delegate`, only of the web view that added it | `Drop` | main |
 | | the controller, under the name `ipc`. With the line above for the controller this is a cycle | `removeScriptMessageHandlerForName`, by the last web view on the controller, if that is the one that added it | main |
