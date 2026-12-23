@@ -910,6 +910,26 @@ func TestPermissionTableParity(t *testing.T) {
 	}
 }
 
+func TestDefaultPluginConstructors(t *testing.T) {
+	app, err := appPlugin()
+	if err != nil || app == nil || app.Name != "app" {
+		t.Fatalf("appPlugin() = (%v, %v), want name \"app\"", app, err)
+	}
+	pth, err := pathPlugin()
+	if err != nil || pth == nil || pth.Name != "path" {
+		t.Fatalf("pathPlugin() = (%v, %v), want name \"path\"", pth, err)
+	}
+	wv, err := webviewPlugin()
+	if err != nil || wv == nil || wv.Name != "webview" {
+		t.Fatalf("webviewPlugin() = (%v, %v), want name \"webview\"", wv, err)
+	}
+	h := newTestHarness(runtime.GOOS)
+	handled, _, _ := dispatchPlugin(t, wv, h.webview, "plugin:webview|internal_toggle_devtools", []byte(`{}`))
+	if handled {
+		t.Fatalf("webviewPlugin() should default devtools off")
+	}
+}
+
 func mustJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
