@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,6 +25,9 @@ type Planned struct {
 	Silent bool
 	// Windows that exist after the step. None means the app has ended.
 	Windows []string
+	// ExitCode is that of an app that ends here or has ended. Without windows it
+	// must be there: an end nobody described is no normal one.
+	ExitCode *int
 }
 
 // Required lists what a recording always contains on one system
@@ -33,10 +37,65 @@ type Required struct {
 	// Launch are the events of the first step, as "<stream>.<event>".
 	Launch []string `json:"launch"`
 	// Step are the facts of every step the app survives, Window those of every
-	// window in it, and Page what the page of the window answers.
-	Step   []string `json:"step"`
-	Window []string `json:"window"`
-	Page   []string `json:"page"`
+	// window in it, and Page what the page of the window answers, each with what
+	// it may be.
+	Step   map[string]Spec `json:"step"`
+	Window map[string]Spec `json:"window"`
+	Page   map[string]Spec `json:"page"`
+}
+
+// Spec says what an observation must be: "number", "string" or "bool", or one
+// of the listed values. null is a value like any other and has to be listed.
+type Spec struct {
+	Type string
+	Any  []any
+}
+
+func (s *Spec) UnmarshalJSON(data []byte) error {
+	var v any
+	if err := decode(data, &v, true); err != nil {
+		return err
+	}
+	switch v := v.(type) {
+	case string:
+		if v == "number" || v == "string" || v == "bool" {
+			s.Type = v
+			return nil
+		}
+	case []any:
+		if len(v) > 0 {
+			s.Any = v
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is neither a type nor a list of values", data)
+}
+
+// allows reports whether an observation is of this kind.
+func (s Spec) allows(v any) bool {
+	if s.Any != nil {
+		return slices.ContainsFunc(s.Any, func(o any) bool { return render(o) == render(v) })
+	}
+	switch v.(type) {
+	case float64, json.Number:
+		return s.Type == "number"
+	case string:
+		return s.Type == "string"
+	case bool:
+		return s.Type == "bool"
+	}
+	return false
+}
+
+func (s Spec) String() string {
+	if s.Any == nil {
+		return "a " + s.Type
+	}
+	list := make([]string, len(s.Any))
+	for i, v := range s.Any {
+		list[i] = render(v)
+	}
+	return strings.Join(list, " or ")
 }
 
 // ParseRequired reads required.json for goos.
@@ -61,10 +120,9 @@ type Expected struct {
 	// Builds are the hashes of the two apps, from the job that built them.
 	Builds map[string]string
 	// Shards is the number of recordings the scenarios were divided into.
-	Shards int
-	// Everything says that no scenario was left out.
-	Everything bool
-	Required   *Required
+	Shards    int
+	Required  *Required
+	Essential Essential
 	// Screenshot opens an image next to the traces and says why it cannot.
 	Screenshot func(name string) error
 }
@@ -79,8 +137,8 @@ func (ex *Expected) check() error {
 		return fmt.Errorf("at least one shard is needed, not %d", ex.Shards)
 	case ex.Builds["tauri"] == "" || ex.Builds["gouri"] == "" || ex.Builds["tauri"] == ex.Builds["gouri"]:
 		return fmt.Errorf("the hashes of two different builds are needed")
-	case ex.Required == nil || ex.Screenshot == nil:
-		return fmt.Errorf("the required observations and the screenshots are needed")
+	case ex.Required == nil || ex.Essential == nil || ex.Screenshot == nil:
+		return fmt.Errorf("the required observations, the essential steps and the screenshots are needed")
 	}
 	return nil
 }
@@ -155,6 +213,11 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 		return blocked, problems
 	}
 
+	effects := ex.Essential[info.Name]
+	if p := effects.differ(info.Plan); p != "" {
+		problem("%s", p)
+		return "", problems
+	}
 	for _, side := range []struct {
 		runtime string
 		traces  []*Trace
@@ -172,7 +235,7 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 			if t.Blocked != "" {
 				problem("%s claims a machine constraint Tauri does not have: %s", name, t.Blocked)
 			}
-			for _, p := range checkSteps(ex, info.Plan, t, side.runtime == "tauri") {
+			for _, p := range checkSteps(ex, info.Plan, effects, t, side.runtime == "tauri") {
 				problem("%s: %s", name, p)
 			}
 		}
@@ -183,7 +246,7 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 // checkSteps compares one trace with the plan. Only the subject may end early,
 // and only because the app did not do what the last recorded step asked for.
 // What the subject did not show is a difference as long as the reference did.
-func checkSteps(ex *Expected, plan []Planned, t *Trace, reference bool) (out []string) {
+func checkSteps(ex *Expected, plan []Planned, effects Effects, t *Trace, reference bool) (out []string) {
 	problem := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	if len(plan) < 2 || plan[0].Name != LaunchStep || plan[len(plan)-1].Name != EndStep {
 		return []string{"the scenario has no plan"}
@@ -225,6 +288,10 @@ func checkSteps(ex *Expected, plan []Planned, t *Trace, reference bool) (out []s
 			continue
 		}
 		if alive && s.Name != EndStep {
+			// The recorder writes it once the native reading has succeeded.
+			if read := lookup(s.Facts, "native.read"); render(read) != `"ok"` {
+				problem("%s: the native reading is recorded as %s", s.Name, render(read))
+			}
 			if want := t.ScreenshotName(i, s.Name); s.Screenshot != want {
 				problem("%s: has the screenshot %q, not %q", s.Name, s.Screenshot, want)
 			} else if err := ex.Screenshot(want); err != nil {
@@ -232,7 +299,7 @@ func checkSteps(ex *Expected, plan []Planned, t *Trace, reference bool) (out []s
 			}
 		}
 		if reference {
-			for _, text := range observed(ex.Required, p, s, i == 0) {
+			for _, text := range observed(ex.Required, p, effects.of(s.Name), s) {
 				problem("%s: %s", s.Name, text)
 			}
 		}
@@ -242,11 +309,8 @@ func checkSteps(ex *Expected, plan []Planned, t *Trace, reference bool) (out []s
 
 // observed checks a step of the reference: that Tauri was in the state the plan
 // expects, and that everything there is to see of it was recorded.
-func observed(required *Required, p Planned, s *Step, launch bool) (out []string) {
+func observed(required *Required, p Planned, effect Effect, s *Step) (out []string) {
 	problem := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	if crash, _ := s.Facts["process.crash"].(string); crash != "" {
-		problem("Tauri crashed: %.200s", crash)
-	}
 	if alive := s.Facts["process.alive"] == true; alive != (len(p.Windows) > 0) {
 		if alive {
 			problem("Tauri still runs, but this step should have ended it")
@@ -255,48 +319,60 @@ func observed(required *Required, p Planned, s *Step, launch bool) (out []string
 		}
 		return out
 	} else if !alive {
-		if _, ok := s.Facts["process.exitCode"].(float64); !ok {
-			problem("the exit code was not recorded")
+		code, crash := lookup(s.Facts, "process.exitCode"), lookup(s.Facts, "process.crash")
+		if p.ExitCode == nil {
+			problem("the plan does not say with which exit code Tauri ends")
+		} else if render(code) != render(*p.ExitCode) {
+			problem("Tauri ended with exit code %s, planned was %d", render(code), *p.ExitCode)
 		}
-		return out
+		if render(crash) != `""` {
+			problem("Tauri ended with the crash text %.200s", render(crash))
+		}
+		return append(out, effect.missing(s)...)
 	}
 	if s.Name == EndStep {
 		return out // nothing is asked any more, see the recorder
 	}
-	missing := func(what string, keys []string, has func(string) bool) {
+	lack := func(what string, of int, lacks []string) {
+		if n := len(lacks); n > 0 {
+			problem("%s: %d of %d required observations are missing: %s", what, n, of, strings.Join(lacks[:min(n, 3)], ", "))
+		}
+	}
+	may := map[string]Spec{}
+	missing := func(what string, specs map[string]Spec, window string, needed bool) {
 		var lacks []string
-		for _, k := range keys {
-			if !has(k) {
-				lacks = append(lacks, k)
+		for _, name := range slices.Sorted(maps.Keys(specs)) {
+			k, spec := strings.ReplaceAll(name, "<window>", window), specs[name]
+			if want, ok := effect.Facts[k]; ok {
+				spec = Spec{Any: []any{want}} // said more exactly for this step
+			}
+			may[k] = spec
+			if v := lookup(s.Facts, k); needed && !spec.allows(v) {
+				lacks = append(lacks, fmt.Sprintf("%s is %.60s, not %s", k, render(v), spec))
 			}
 		}
-		if n := len(lacks); n > 0 {
-			problem("%s: %d of %d required observations are missing: %s", what, n, len(keys), strings.Join(lacks[:min(n, 3)], ", "))
-		}
+		lack(what, len(specs), lacks)
 	}
-	fact := func(k string) bool { _, ok := s.Facts[k]; return ok }
-	of := func(keys []string, window string) []string {
-		list := make([]string, len(keys))
-		for i, k := range keys {
-			list[i] = strings.ReplaceAll(k, "<window>", window)
-		}
-		return list
-	}
-	missing("the app", required.Step, fact)
+	missing("the app", required.Step, "", true)
 	for _, w := range p.Windows {
-		missing("window "+w, of(required.Window, w), fact)
-		if !p.Silent {
-			missing("the page of "+w, of(required.Page, w), fact)
-		}
-		if launch {
-			missing("the launch of "+w, of(required.Launch, w), func(event string) bool {
-				stream, name, _ := strings.Cut(event, ".")
-				return slices.ContainsFunc(s.Streams[stream], func(e Event) bool { return e.Name == name })
-			})
+		missing("window "+w, required.Window, w, true)
+		missing("the page of "+w, required.Page, w, !p.Silent)
+		if s.Name == LaunchStep {
+			var lacks []string
+			for _, event := range required.Launch {
+				if event = strings.ReplaceAll(event, "<window>", w); !s.fired(event) {
+					lacks = append(lacks, event)
+				}
+			}
+			lack("the launch of "+w, len(required.Launch), lacks)
 		}
 	}
+	out = append(out, effect.missing(s)...)
 	extra := map[string]bool{}
-	for k := range s.Facts {
+	for _, k := range slices.Sorted(maps.Keys(s.Facts)) {
+		if s.Facts[k] == nil && !may[k].allows(nil) {
+			problem("%s is null, which nothing allows here", k)
+		}
 		if query, ok := strings.CutSuffix(k, unanswered); ok && !p.Silent {
 			problem("%s: %v", query, s.Facts[k])
 		}
@@ -309,6 +385,12 @@ func observed(required *Required, p Planned, s *Step, launch bool) (out []string
 		problem("there is a window %q the plan does not know", w)
 	}
 	return out
+}
+
+// fired reports whether an event, "<stream>.<event>", is in the step.
+func (s *Step) fired(event string) bool {
+	stream, name, _ := strings.Cut(event, ".")
+	return slices.ContainsFunc(s.Streams[stream], func(e Event) bool { return e.Name == name })
 }
 
 func names(steps []Step) string {

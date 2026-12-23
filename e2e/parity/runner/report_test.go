@@ -23,24 +23,26 @@ type recording struct {
 	dir    string
 	goos   string
 	traces []*oracle.Trace
+	known  string // known_differences.json
 }
 
 func recorded(t *testing.T, goos, name string, runs int) *recording {
 	t.Helper()
-	data, err := os.ReadFile("../required.json")
+	required, err := oracle.ParseRequired(list(t, "required.json"), goos)
 	if err != nil {
 		t.Fatal(err)
 	}
-	required, err := oracle.ParseRequired(data, goos)
+	essential, err := oracle.ParseEssential(list(t, "essential.json"), goos)
 	if err != nil {
 		t.Fatal(err)
 	}
 	savedMac, savedWin := mac, win
 	t.Cleanup(func() { mac, win = savedMac, savedWin })
 	mac, win = goos == "darwin", goos == "windows"
-	list := scenarios()
-	s := list[slices.IndexFunc(list, func(s scenario) bool { return s.name == name })]
-	rec := &recording{t: t, dir: t.TempDir(), goos: goos}
+	all := scenarios()
+	s := all[slices.IndexFunc(all, func(s scenario) bool { return s.name == name })]
+	effects := essential[name]
+	rec := &recording{t: t, dir: t.TempDir(), goos: goos, known: `{"differences":[]}`}
 	for _, side := range []string{"tauri", "gouri"} {
 		for n := 1; n <= runs; n++ {
 			x := &oracle.Trace{Format: oracle.FormatVersion, Runtime: side, OS: goos, Scenario: name, Run: n,
@@ -50,13 +52,13 @@ func recorded(t *testing.T, goos, name string, runs int) *recording {
 					Facts: map[string]any{"action": "ok", "process.alive": len(p.Windows) > 0}}
 				switch {
 				case len(p.Windows) == 0:
-					step.Facts["process.exitCode"] = 0
+					step.Facts["process.exitCode"], step.Facts["process.crash"] = *p.ExitCode, ""
 				case p.Name != oracle.EndStep:
 					step.Screenshot = x.ScreenshotName(i, p.Name)
 					for _, w := range p.Windows {
-						for _, k := range slices.Concat(required.Step, required.Window, required.Page) {
-							if k = strings.ReplaceAll(k, "<window>", w); step.Facts[k] == nil {
-								step.Facts[k] = "seen"
+						for _, specs := range []map[string]oracle.Spec{required.Step, required.Window, required.Page} {
+							for k, spec := range specs {
+								step.Facts[strings.ReplaceAll(k, "<window>", w)] = sample(spec)
 							}
 						}
 						for _, e := range required.Launch {
@@ -65,12 +67,47 @@ func recorded(t *testing.T, goos, name string, runs int) *recording {
 						}
 					}
 				}
+				if i > 0 && i <= len(effects) {
+					does(&step, effects[i-1])
+				}
 				x.Steps = append(x.Steps, step)
 			}
 			rec.traces = append(rec.traces, x)
 		}
 	}
 	return rec
+}
+
+func list(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func sample(spec oracle.Spec) any {
+	if spec.Any != nil {
+		return spec.Any[0]
+	}
+	return map[string]any{"number": 1, "string": "seen", "bool": true}[spec.Type]
+}
+
+// does gives a step the effect it has on Tauri.
+func does(s *oracle.Step, effect oracle.Effect) {
+	for k, v := range effect.Facts {
+		if s.Facts[k] = v; v == oracle.Absent {
+			delete(s.Facts, k)
+		}
+	}
+	for _, e := range effect.Events {
+		stream, name, _ := strings.Cut(e, ".")
+		s.Streams[stream] = append(s.Streams[stream], oracle.Event{Name: name})
+	}
+	for _, input := range effect.Inputs {
+		s.Inputs = append(s.Inputs, "1 "+input)
+	}
 }
 
 // report writes everything and runs the real command.
@@ -94,16 +131,12 @@ func (rec *recording) report(args ...string) (int, string) {
 		}
 	}
 	lists := rec.t.TempDir()
-	for _, name := range []string{"allowed.json", "required.json"} {
-		data, err := os.ReadFile("../" + name)
-		if err == nil {
-			err = os.WriteFile(filepath.Join(lists, name), data, 0o600)
-		}
-		if err != nil {
+	for _, name := range []string{"allowed.json", "required.json", "essential.json"} {
+		if err := os.WriteFile(filepath.Join(lists, name), list(rec.t, name), 0o600); err != nil {
 			rec.t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(lists, "known_differences.json"), []byte("[]"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(lists, "known_differences.json"), []byte(rec.known), 0o600); err != nil {
 		rec.t.Fatal(err)
 	}
 	builds := filepath.Join(lists, "builds.json")
@@ -207,6 +240,114 @@ func TestExitCodesOfTheReport(t *testing.T) {
 	}
 }
 
+// TestTheReviewedCasesAreNotSame are recordings that once gave exit code 0.
+func TestTheReviewedCasesAreNotSame(t *testing.T) {
+	both := func(name string, change func(*oracle.Trace)) func(t *testing.T) *recording {
+		return func(t *testing.T) *recording {
+			rec := recorded(t, "windows", name, 1)
+			for _, x := range rec.traces {
+				change(x)
+			}
+			return rec
+		}
+	}
+	without := func(x *oracle.Trace, step string) {
+		x.Steps = slices.DeleteFunc(x.Steps, func(s oracle.Step) bool { return s.Name == step })
+		for i := range x.Steps {
+			if x.Steps[i].Screenshot != "" {
+				x.Steps[i].Screenshot = x.ScreenshotName(i, x.Steps[i].Name)
+			}
+		}
+	}
+	for name, c := range map[string]struct {
+		scenario string
+		change   func(*oracle.Trace)
+	}{
+		"every fact of the launch is null": {"launch", func(x *oracle.Trace) {
+			for k := range x.Steps[0].Facts {
+				if k != "action" && k != "process.alive" {
+					x.Steps[0].Facts[k] = nil
+				}
+			}
+		}},
+		"only native.read is null": {"launch", func(x *oracle.Trace) { x.Steps[0].Facts["native.read"] = nil }},
+		"exit code 1 at the last close": {"last-close", func(x *oracle.Trace) {
+			for i := range x.Steps {
+				if x.Steps[i].Facts["process.exitCode"] != nil {
+					x.Steps[i].Facts["process.exitCode"] = 1
+				}
+			}
+		}},
+		"nothing says who closed the window": {"last-close", func(x *oracle.Trace) {
+			for i := range x.Steps {
+				delete(x.Steps[i].Streams, "host")
+				if i == 0 {
+					x.Steps[i].Streams["host"] = []oracle.Event{{Name: "started"}}
+				}
+			}
+		}},
+		"the copy did nothing": {"accel-edit", func(x *oracle.Trace) {
+			for i := range x.Steps {
+				if x.Steps[i].Name == "copy" {
+					x.Steps[i].Streams, x.Steps[i].Inputs = nil, nil
+				}
+			}
+		}},
+		"the copy step is gone": {"accel-edit", func(x *oracle.Trace) { without(x, "copy") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := []string{"-only", "^" + c.scenario + "$", "-runs", "1"}
+			if code, why := both(c.scenario, func(*oracle.Trace) {})(t).report(args...); code != 0 {
+				t.Fatalf("unchanged: exit code %d: %s", code, why)
+			}
+			if code, why := both(c.scenario, c.change)(t).report(args...); code != exitInconclusive {
+				t.Errorf("exit code %d: %.300s", code, why)
+			}
+		})
+	}
+}
+
+// TestAMissingThemeIsNotTheKnownMissingMethod uses the committed entry W01.
+func TestAMissingThemeIsNotTheKnownMissingMethod(t *testing.T) {
+	var file struct {
+		Places      json.RawMessage   `json:"places"`
+		Differences []json.RawMessage `json:"differences"`
+	}
+	if err := json.Unmarshal(list(t, "known_differences.json"), &file); err != nil {
+		t.Fatal(err)
+	}
+	var w01 json.RawMessage
+	for _, d := range file.Differences {
+		if strings.Contains(string(d), `"W01"`) {
+			w01 = d
+		}
+	}
+	if w01 == nil {
+		t.Skip("W01 is fixed; TestAKnownDifferenceCountsAsAWhole covers the rule")
+	}
+	const theme = "page.main.api.window.theme"
+	for name, c := range map[string]struct {
+		change func(facts map[string]any)
+		want   int
+	}{
+		"the missing method": {func(f map[string]any) {
+			delete(f, theme)
+			f[theme+".$kind"], f[theme+".text"] = "no such method", ""
+		}, 0},
+		"no answer at all": {func(f map[string]any) { delete(f, theme) }, exitFindings},
+		"another theme":    {func(f map[string]any) { f[theme] = "cyan" }, exitFindings},
+	} {
+		rec := recorded(t, "windows", "launch", 3)
+		rec.known = fmt.Sprintf(`{"places":%s,"differences":[%s]}`, file.Places, w01)
+		for _, x := range rec.of("gouri") {
+			c.change(x.Steps[0].Facts)
+		}
+		if code, why := rec.report("-only", "^launch$"); code != c.want {
+			t.Errorf("%s: exit code %d, want %d: %.300s", name, code, c.want, why)
+		}
+	}
+}
+
 func TestADeletedScreenshotIsNoticed(t *testing.T) {
 	rec := recorded(t, "windows", "launch", 1)
 	args := []string{"-only", "^launch$", "-runs", "1"}
@@ -216,6 +357,8 @@ func TestADeletedScreenshotIsNoticed(t *testing.T) {
 	for name, spoil := range map[string]func(string) error{
 		"deleted": os.Remove,
 		"cut off": func(file string) error { return os.Truncate(file, 4) },
+		// The signature and the whole header: enough to know its size.
+		"only the header": func(file string) error { return os.Truncate(file, 41) },
 	} {
 		file := filepath.Join(rec.dir, rec.traces[1].Steps[0].Screenshot)
 		if code, _ := rec.report(args...); code != 0 {
@@ -245,7 +388,7 @@ func TestEveryScenarioCanBeSame(t *testing.T) {
 				}
 			}
 		})
-		all := &recording{t: t, dir: t.TempDir(), goos: goos}
+		all := &recording{t: t, dir: t.TempDir(), goos: goos, known: `{"differences":[]}`}
 		for _, name := range names {
 			for _, x := range recorded(t, goos, name, 1).traces {
 				x.RunID += name

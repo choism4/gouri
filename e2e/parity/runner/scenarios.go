@@ -236,12 +236,12 @@ func scenarios() []scenario {
 			r.step("vetoed-button", r.button("main", closeButton))
 			r.step("vetoed-api", r.click("main", "#btn-close"))
 			r.step("unguard", r.page("main", "guardClose", map[string]any{"veto": false}))
-			r.expect()
+			r.ends(0)
 			r.step("allowed-button", r.button("main", closeButton))
 		}},
 		{name: "last-close", title: "Closing the last window and process exit", do: func(r *run) {
 			r.activate()
-			r.expect()
+			r.ends(0)
 			r.step("close-button", r.button("main", closeButton))
 		}},
 		{name: "hidden-window", title: "A hidden pre-created window",
@@ -292,7 +292,7 @@ func scenarios() []scenario {
 			}},
 			scenario{name: "alt-f4", title: "Alt+F4", do: func(r *run) {
 				r.activate()
-				r.expect()
+				r.ends(0)
 				r.step("press", r.press1(osinput.KeyF4, osinput.Alt))
 			}},
 			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl, false)},
@@ -309,7 +309,7 @@ func accelerator(ch rune, m osinput.Mod, ends bool) func(*run) {
 	return func(r *run) {
 		r.activate()
 		if ends {
-			r.expect()
+			r.ends(0)
 		}
 		r.step("press", r.chord(ch, m))
 		r.step("press-again", r.chord(ch, m))
@@ -435,7 +435,7 @@ func tray(r *run) {
 	r.step("escape", r.press1(osinput.KeyEscape, 0))
 	// A killed process leaves its icon behind until the pointer crosses it,
 	// which would move the next run's icon.
-	r.expect()
+	r.ends(0)
 	r.step("quit", r.tell("main", "win", map[string]any{"window": "main", "method": "destroy"}))
 }
 

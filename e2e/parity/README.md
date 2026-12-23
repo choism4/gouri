@@ -45,13 +45,19 @@ These make a scenario inconclusive:
   from the scenario in the source, not from a trace. If Gouri alone stops
   because the app did not react, that is a difference;
 * Tauri was not in the state the plan says: which windows exist after a step,
-  and whether the step ends the app. A Gouri that dies beside a healthy Tauri is
-  different; two apps that die are not the same;
+  whether the step ends the app, and with which exit code. A Gouri that dies
+  beside a healthy Tauri is different; two apps that die are not the same;
 * something is missing in a Tauri run that every recording contains: the events
-  of the launch, or one of the values in `required.json`;
+  of the launch, or one of the values in `required.json`. A key alone is not
+  enough. The value must have the type or be one of the values listed there, and
+  no fact of Tauri may be null unless a list says so;
+* the native reading did not succeed, on either side;
+* a step did not do to Tauri what `essential.json` says, or the scenario does not
+  have exactly the steps listed there;
 * an action or a page query failed on Tauri;
 * the app did not come to rest in time, a native reading or a screenshot
-  failed, the image file is missing, or messages of the app were lost;
+  failed, the image file is missing or cannot be decoded to its end, or messages
+  of the app were lost;
 * Gouri matches Tauri only as a mix of several runs. Values that belong together
   must come from one run;
 * two or more Tauri runs deviate from the others in the same step. A single run
@@ -66,6 +72,9 @@ In particular:
   brightness values with a tolerance of 3 out of 255, so a small control, a
   text or another hue can change and the scenario is still "same". The files are
   there to be looked at;
+* `essential.json` holds one or two effects per step, not everything the step
+  does, and for a few steps only a reason why nothing is visible. An effect that
+  Tauri itself no longer has makes the scenario inconclusive, not different;
 * which app a window belongs to is what the recorder says. It asks for the
   windows of the process it started (Windows) or from inside it (macOS); the
   report has no way to check that;
@@ -113,7 +122,8 @@ them:
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
 | `known_differences.json` | Real differences already found. |
-| `required.json` | What a recording of Tauri always contains, per system. |
+| `required.json` | What a recording of Tauri always contains, and of which type, per system. |
+| `essential.json` | The steps of every scenario and what each does to Tauri, written by hand beside `runner/scenarios.go`. |
 
 Reused from Gate 4: `osinput`, `dragsource`, `ci/macos-grant-input.sh` and the
 `GOURI_GUI_TESTS` guard.
@@ -175,7 +185,12 @@ is not listed, and on a listed one that no longer shows, so the change that
 fixes one also removes its lines. That a line no longer shows is only said about
 scenarios that were compared. Each line has the places, one exact key and
 the exact values, written as the report shows them; another value or another key
-is new. `flaky` marks a line that does not show in every run. Entries with
+is new. A place is one step of one scenario where the difference was measured;
+there are no wildcards, and `places` gives names to sets that several lines
+share. An entry counts as a whole: at each step, all of its lines for that step
+must show, or none of them is tracked there. So a method that is known to be
+missing does not cover one that gives no answer. `flaky` marks a line that does
+not show in every run and may be missing from the whole. Entries with
 `compatibility` are differences by design that an app can still notice, such as
 the origin of the page; the report lists them in a section of their own.
 
@@ -198,5 +213,9 @@ windows. The commit of a pull request run is the merge commit GitHub made for it
 Add an entry to `scenarios()` in `runner/scenarios.go`. It must not branch on
 the runtime under test or on what it observes, and must do nothing outside its
 steps: the report runs it without an app to learn the plan. Where a step opens or
-closes a window or ends the app, say so with `r.expect` before it. Then run CI, look at both screenshots, and give every
-new difference an entry in one of the two lists.
+closes a window, say so with `r.expect` before it, and where one ends the app,
+with `r.ends`. List every step in `essential.json` with something that shows its
+effect on Tauri, or with the reason why nothing does. Do not generate that list
+from the scenario: it is there to notice a gesture that got lost. Then run CI,
+look at both screenshots, and give every new difference an entry in one of the
+two lists.
