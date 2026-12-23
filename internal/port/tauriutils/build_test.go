@@ -6,7 +6,6 @@ package tauriutils
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -169,7 +168,7 @@ func TestLinkXcodeLibraryIndependentDefaultsAndFlags(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", tc.target, err)
 		}
-		wantDir := filepath.Join("/out", "derivedData-MyLib")
+		wantDir := "/out/derivedData-MyLib"
 		wantArgs := []string{
 			"build", "-scheme", "MyLib",
 			"-configuration", tc.wantConfig,
@@ -185,7 +184,7 @@ func TestLinkXcodeLibraryIndependentDefaultsAndFlags(t *testing.T) {
 		if !slices.Equal(gotSpec.Env, []string{"PATH=/usr/bin"}) {
 			t.Fatalf("%s: expected cleared env with only PATH, got %v", tc.target, gotSpec.Env)
 		}
-		libOut := filepath.Join(wantDir, "Build", "Products", tc.wantConfig+"-"+tc.wantSDK)
+		libOut := wantDir + "/Build/Products/" + tc.wantConfig + "-" + tc.wantSDK
 		wantLines := []string{
 			"cargo::rustc-link-search=framework=" + libOut,
 			"cargo:rerun-if-changed=/src/mylib",
