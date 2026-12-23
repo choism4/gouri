@@ -5,97 +5,105 @@
 package tauri
 
 import (
+	"slices"
 	"sync"
 	"testing"
 
-	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/muda"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
-// The menu slice brings Clone, Close and the native hooks of Menu. Until then these stand in for
-// them, and count: every handle has to be closed once.
+// Menus for the tests of the windows: those of the port on a system that shows nothing. testMenus has the
+// calls that a window makes, and wantMenus counts the owners.
 
 var testMenus = struct {
 	sync.Mutex
-	open  map[*Menu]bool
-	twice int
+	made  []*menuInner[*muda.Menu]
 	calls []string
 	hook  func(call string)
 	shown bool
-}{open: map[*Menu]bool{}}
+}{}
+
+// sameThread is a handle of the runtime for whom every thread is the main one.
+type sameThread struct{ rt.RuntimeHandle }
+
+func (sameThread) RunOnMainThread(f func()) error     { f(); return nil }
+func (sameThread) ReleaseOnMainThread(f func()) error { f(); return nil }
 
 func newTestMenu(t *testing.T, id string) *Menu {
 	t.Helper()
 	testMenus.Lock()
 	defer testMenus.Unlock()
 	testMenus.calls, testMenus.hook, testMenus.shown = nil, nil, false
-	for old := range testMenus.open { // left by a window of another test
-		if old.id == id {
-			delete(testMenus.open, old)
-		}
+	testMenus.made = slices.DeleteFunc(testMenus.made, func(m *menuInner[*muda.Menu]) bool { return m.id == id }) // of another test
+	system := testMenuBars{&headless{t: t, os: muda.TargetOSLinux, onMain: func() bool { return true }}}
+	native, err := muda.NewMenuWithID(system, muda.NewMenuId(id))
+	if err != nil {
+		t.Fatal(err)
 	}
-	m := &Menu{id: id}
-	testMenus.open[m] = true
+	app := &AppHandle{handle: sameThread{}, core: &AppManager{state: NewStateManager()}}
+	app.managerRef.app = app
+	m := &Menu{}
+	m.init(app, system, native)
+	testMenus.made = append(testMenus.made, m.inner)
 	return m
 }
 
-func (m *Menu) Clone() *Menu {
-	testMenus.Lock()
-	defer testMenus.Unlock()
-	if !testMenus.open[m] {
-		panic("clone of a closed menu")
-	}
-	c := &Menu{id: m.id}
-	testMenus.open[c] = true
-	return c
-}
+type testMenuBars struct{ *headless }
 
-func (m *Menu) Close() {
+func (testMenuBars) call(call string) error {
 	testMenus.Lock()
-	defer testMenus.Unlock()
-	if !testMenus.open[m] {
-		testMenus.twice++
-	}
-	delete(testMenus.open, m)
-}
-
-func (m *Menu) native(call string) {
-	testMenus.Lock()
-	if !testMenus.open[m] {
-		testMenus.twice++
-	}
 	testMenus.calls = append(testMenus.calls, call)
 	hook := testMenus.hook
 	testMenus.Unlock()
 	if hook != nil {
 		hook(call)
 	}
+	return nil
 }
 
-func (m *Menu) initForWindowNative(w *Window, _ *tauriutils.Theme) { m.native("init " + w.Label()) }
-func (m *Menu) removeForWindowNative(w *Window)                    { m.native("remove " + w.Label()) }
-func (m *Menu) hideForWindowNative(w *Window)                      { m.native("hide " + w.Label()) }
-func (m *Menu) showForWindowNative(w *Window)                      { m.native("show " + w.Label()) }
-func (m *Menu) isVisibleOnWindowNative(w *Window) bool {
-	m.native("visible " + w.Label())
+// withWindow lends the label as the native window.
+func (testMenuBars) withWindow(w *Window, f func(rt.RawWindow) error) error {
+	return f(rt.RawWindow{GTKWindow: w.Label()})
+}
+func (s testMenuBars) initForWindow(_ *muda.Menu, w rt.RawWindow, _ muda.MenuTheme) error {
+	label, ok := w.GTKWindow.(string)
+	if !ok {
+		return nil // while a runtime of the tests makes the window
+	}
+	return s.call("init " + label)
+}
+func (s testMenuBars) removeForWindow(_ *muda.Menu, w *Window) error {
+	return s.call("remove " + w.Label())
+}
+func (s testMenuBars) hideForWindow(_ *muda.Menu, w *Window) error {
+	return s.call("hide " + w.Label())
+}
+func (s testMenuBars) showForWindow(_ *muda.Menu, w *Window) error {
+	return s.call("show " + w.Label())
+}
+func (s testMenuBars) isVisibleOnWindow(_ *muda.Menu, w *Window) bool {
+	_ = s.call("visible " + w.Label())
 	return testMenus.shown
 }
-func (m *Menu) setThemeForWindowNative(w *Window, _ *tauriutils.Theme) {
-	m.native("theme " + w.Label())
+func (s testMenuBars) setThemeForWindow(_ *muda.Menu, w *Window, _ muda.MenuTheme) error {
+	return s.call("theme " + w.Label())
 }
+func (testMenuBars) haccel(*muda.Menu) uintptr           { return 0 }
+func (testMenuBars) hpopupmenu(muda.ContextMenu) uintptr { return 0 }
 
-// wantMenus checks how many handles for id are open, and that none was used after its Close.
+// wantMenus checks how many owners the menus with this id have.
 func wantMenus(t *testing.T, id string, want int) {
 	t.Helper()
 	testMenus.Lock()
 	defer testMenus.Unlock()
 	n := 0
-	for m := range testMenus.open {
+	for _, m := range testMenus.made {
 		if m.id == id {
-			n++
+			n += int(m.refs.Load())
 		}
 	}
-	if n != want || testMenus.twice != 0 {
-		t.Errorf("%d open handles of menu %s, want %d; %d uses of a closed one", n, id, want, testMenus.twice)
+	if n != want {
+		t.Errorf("menu %s has %d owners, want %d", id, n, want)
 	}
-	testMenus.twice = 0
 }
