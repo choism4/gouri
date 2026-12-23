@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -70,7 +71,18 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 	if path == "" || hasDotDotComponent(path) {
 		return textResponse(http.StatusForbidden, "")
 	}
-	if h == nil || h.scope == nil || !h.scope.IsAllowed(path) {
+	if h == nil || h.scope == nil {
+		return textResponse(http.StatusForbidden, "")
+	}
+	openFile := os.Open
+	if resolver, ok := h.scope.(interface{ ResolveAllowedPath(string) (string, bool) }); ok {
+		openFile = func(name string) (*os.File, error) { return scopedfile.Open(name, os.O_RDONLY, 0) }
+		var allowed bool
+		path, allowed = resolver.ResolveAllowedPath(path)
+		if !allowed {
+			return textResponse(http.StatusForbidden, "")
+		}
+	} else if !h.scope.IsAllowed(path) {
 		return textResponse(http.StatusForbidden, "")
 	}
 	info, statErr := os.Stat(path)
@@ -86,7 +98,23 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 	if !info.Mode().IsRegular() {
 		return textResponse(http.StatusNotFound, "")
 	}
-	return ServeLocalFileRange(path, info.Size(), method, reqHeaders, h.rangeCfg)
+	f, err := openFile(path)
+	if err != nil {
+		return errorResponse(err)
+	}
+	defer f.Close()
+	return h.serveCheckedFile(f, info, method, reqHeaders)
+}
+
+func (h *AssetHandler) serveCheckedFile(f *os.File, info os.FileInfo, method string, reqHeaders map[string]string) *SchemeResponse {
+	opened, err := f.Stat()
+	if err != nil {
+		return errorResponse(err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return textResponse(http.StatusForbidden, "")
+	}
+	return serveOpenFileRange(f, opened.Size(), method, reqHeaders, h.rangeCfg)
 }
 
 // assetPathFromURL extracts the file path of an asset protocol URL. Both the

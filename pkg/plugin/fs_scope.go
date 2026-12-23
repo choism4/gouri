@@ -119,6 +119,9 @@ func normalizeScopePattern(pat string) string {
 		parts = append(parts, c)
 	}
 	joined := strings.Join(parts, "/")
+	if runtime.GOOS == "windows" && strings.HasPrefix(slash, "//") {
+		return "//" + joined
+	}
 	if abs {
 		joined = "/" + joined
 	}
@@ -141,7 +144,10 @@ func resolvePatternLiteralPrefix(pat string) string {
 	if prefix == "" {
 		return pat
 	}
-	real, err := filepath.EvalSymlinks(filepath.FromSlash(prefix))
+	if runtime.GOOS == "windows" && len(prefix) == 2 && prefix[1] == ':' && n < len(parts) {
+		prefix += "/"
+	}
+	real, err := resolvePathWithSymlinks(filepath.FromSlash(prefix))
 	if err != nil {
 		return pat
 	}
@@ -165,11 +171,11 @@ func (p *FSPlugin) enforceACLScope(ctx context.Context, rawPath, lexical, resolv
 	}
 	deny := p.fsScopePatterns(scope.Deny)
 	for _, candidate := range []string{lexical, resolved} {
-		if fsScopeMatchesAny(deny, candidate) {
+		if fsScopeMatchesAny(deny, candidate, false) {
 			return codedErrf(ErrCodePermissionDenied, "forbidden path: %s", rawPath)
 		}
 	}
-	if !fsScopeMatchesAny(p.fsScopePatterns(scope.Allow), resolved) {
+	if !fsScopeMatchesAny(p.fsScopePatterns(scope.Allow), resolved, true) {
 		return codedErrf(ErrCodePermissionDenied, "forbidden path: %s, maybe it is not allowed on the scope for `allow-*` permissions in your capability file", rawPath)
 	}
 	return nil
@@ -184,13 +190,13 @@ func hasParentDirComponent(p string) bool {
 	return false
 }
 
-func fsScopeMatchesAny(patterns []string, path string) bool {
+func fsScopeMatchesAny(patterns []string, path string, allow bool) bool {
 	if path == "" {
 		return false
 	}
 	target := filepath.ToSlash(filepath.Clean(path))
 	for _, pat := range patterns {
-		if fsGlobMatch(pat, target, runtime.GOOS != "windows") {
+		if (scopeGlob{allow: allow}).match(pat, target, runtime.GOOS != "windows") {
 			return true
 		}
 	}
@@ -204,12 +210,25 @@ func fsScopeMatchesAny(patterns []string, path string) bool {
 //   - a "**" component matches zero or more whole components;
 //   - with leadingDot, wildcards never match a leading "." of a component.
 func fsGlobMatch(pattern, path string, leadingDot bool) bool {
+	return (scopeGlob{}).match(pattern, path, leadingDot)
+}
+
+type scopeGlob struct{ allow bool }
+
+func (g scopeGlob) fold(c rune) rune {
+	if g.allow && runtime.GOOS == "linux" {
+		return c
+	}
+	return asciiLower(c)
+}
+
+func (g scopeGlob) match(pattern, path string, leadingDot bool) bool {
 	pc := splitGlobComponents(pattern)
 	tc := splitGlobComponents(path)
 	if strings.HasPrefix(pattern, "/") != strings.HasPrefix(path, "/") {
 		return false
 	}
-	return matchGlobComponents(pc, tc, leadingDot)
+	return g.matchGlobComponents(pc, tc, leadingDot)
 }
 
 func splitGlobComponents(s string) []string {
@@ -222,15 +241,20 @@ func splitGlobComponents(s string) []string {
 	return out
 }
 
-func matchGlobComponents(pc, tc []string, leadingDot bool) bool {
+func (g scopeGlob) matchGlobComponents(pc, tc []string, leadingDot bool) bool {
 	if len(pc) == 0 {
 		return len(tc) == 0
 	}
 	if pc[0] == "**" {
+		// A trailing recursive grant covers descendants only. Denies also
+		// include the folder itself.
+		if g.allow && len(pc) == 1 && len(tc) == 0 {
+			return false
+		}
 		// "**" matches zero or more components (never hidden ones when
 		// leadingDot is required).
 		for i := 0; i <= len(tc); i++ {
-			if matchGlobComponents(pc[1:], tc[i:], leadingDot) {
+			if g.matchGlobComponents(pc[1:], tc[i:], leadingDot) {
 				return true
 			}
 			if i < len(tc) && leadingDot && strings.HasPrefix(tc[i], ".") {
@@ -242,13 +266,13 @@ func matchGlobComponents(pc, tc []string, leadingDot bool) bool {
 	if len(tc) == 0 {
 		return false
 	}
-	if !matchGlobComponent(pc[0], tc[0], leadingDot) {
+	if !g.matchGlobComponent(pc[0], tc[0], leadingDot) {
 		return false
 	}
-	return matchGlobComponents(pc[1:], tc[1:], leadingDot)
+	return g.matchGlobComponents(pc[1:], tc[1:], leadingDot)
 }
 
-func matchGlobComponent(pat, s string, leadingDot bool) bool {
+func (g scopeGlob) matchGlobComponent(pat, s string, leadingDot bool) bool {
 	pr := []rune(pat)
 	sr := []rune(s)
 	var rec func(pi, si int) bool
@@ -294,13 +318,13 @@ func matchGlobComponent(pat, s string, leadingDot bool) bool {
 				if si >= len(sr) || (si == 0 && leadingDot && sr[0] == '.') {
 					return false
 				}
-				if !matchCharClass(pr[pi+1:end], sr[si]) {
+				if !g.matchCharClass(pr[pi+1:end], sr[si]) {
 					return false
 				}
 				pi = end + 1
 				si++
 			default:
-				if si >= len(sr) || sr[si] != pr[pi] {
+				if si >= len(sr) || g.fold(sr[si]) != g.fold(pr[pi]) {
 					return false
 				}
 				pi++
@@ -312,7 +336,15 @@ func matchGlobComponent(pat, s string, leadingDot bool) bool {
 	return rec(0, 0)
 }
 
-func matchCharClass(class []rune, c rune) bool {
+// glob::MatchOptions::default folds ASCII letters only.
+func asciiLower(c rune) rune {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+func (g scopeGlob) matchCharClass(class []rune, c rune) bool {
 	negate := false
 	if len(class) > 0 && class[0] == '!' {
 		negate = true
@@ -321,13 +353,16 @@ func matchCharClass(class []rune, c rune) bool {
 	matched := false
 	for i := 0; i < len(class); i++ {
 		if i+2 < len(class) && class[i+1] == '-' {
-			if c >= class[i] && c <= class[i+2] {
+			lo, hi := asciiLower(class[i]), asciiLower(class[i+2])
+			letters := lo >= 'a' && lo <= 'z' && hi >= 'a' && hi <= 'z'
+			foldRange := letters && !(g.allow && runtime.GOOS == "linux")
+			if (c >= class[i] && c <= class[i+2]) || (foldRange && asciiLower(c) >= lo && asciiLower(c) <= hi) {
 				matched = true
 			}
 			i += 2
 			continue
 		}
-		if class[i] == c {
+		if g.fold(class[i]) == g.fold(c) {
 			matched = true
 		}
 	}
@@ -370,25 +405,32 @@ func NewFSScope(cfg core.FsScopeConfig, resolver BaseDirResolver) *FSScope {
 // components, match an allow pattern after symlink resolution, and match no
 // deny pattern (checked on the lexical and the resolved path).
 func (s *FSScope) IsAllowed(path string) bool {
-	if s == nil || !filepath.IsAbs(path) || hasParentDirComponent(path) {
-		return false
+	_, ok := s.ResolveAllowedPath(path)
+	return ok
+}
+
+// ResolveAllowedPath returns the path checked against the scope for use by
+// consumers that would otherwise have to look up the original name again.
+func (s *FSScope) ResolveAllowedPath(path string) (string, bool) {
+	if s == nil || !validFSPath(path) || !filepath.IsAbs(path) || hasParentDirComponent(path) {
+		return "", false
 	}
 	lexical := filepath.Clean(path)
 	resolved, err := resolvePathWithSymlinks(lexical)
 	if err != nil {
-		return false
+		return "", false
 	}
 	for _, candidate := range []string{lexical, resolved} {
 		for _, pat := range s.deny {
 			if fsGlobMatch(pat, filepath.ToSlash(candidate), s.leadingDot) {
-				return false
+				return "", false
 			}
 		}
 	}
 	for _, pat := range s.allow {
-		if fsGlobMatch(pat, filepath.ToSlash(resolved), s.leadingDot) {
-			return true
+		if (scopeGlob{allow: true}).match(pat, filepath.ToSlash(resolved), s.leadingDot) {
+			return resolved, true
 		}
 	}
-	return false
+	return "", false
 }

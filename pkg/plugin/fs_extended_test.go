@@ -15,6 +15,7 @@ import (
 func TestFSPluginExtendedCommands(t *testing.T) {
 	dir := t.TempDir()
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	p := NewFSPlugin(WithFSAllowedDirs(dir))
 	if err := p.RegisterOnRouter(r); err != nil {
 		t.Fatalf("RegisterOnRouter: %v", err)
