@@ -4,7 +4,10 @@
 # minimize button. The broken sources go through `go build -overlay`, so the
 # working tree is never touched.
 #
-#   e2e/parity/ci/build-mutant.sh <out>    writes <out>/mutant
+#   e2e/parity/ci/build-mutant.sh <out>          writes <out>/mutant
+#   e2e/parity/ci/build-mutant.sh <out> --check  only makes the broken sources
+#
+# PARITY_MUTANT_OS is Darwin or Windows and replaces the system it runs on, for the check.
 set -euo pipefail
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
@@ -23,16 +26,17 @@ mutate() {
   case "$REPLACE" in *"/$1\""*) ;; *) REPLACE="$REPLACE${REPLACE:+,}\"$(native "$PWD/$1")\":\"$(native "$copy")\"" ;; esac
 }
 
-case "$(uname -s)" in
+case "${PARITY_MUTANT_OS:-$(uname -s)}" in
   Darwin)
-    mutate pkg/runtime/darwin/window.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
-    mutate pkg/runtime/darwin/window.go 's/styleMask |= nsWindowStyleMaskMiniaturizable$/styleMask \&^= nsWindowStyleMaskMiniaturizable/'
+    mutate pkg/runtime/darwin/window_delegate.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
+    mutate pkg/runtime/darwin/window_native.go 's/styleMask |= nsWindowStyleMaskMiniaturizable$/styleMask \&^= nsWindowStyleMaskMiniaturizable/'
     ;;
   *)
     mutate pkg/runtime/windows/event_loop_windows.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
     mutate internal/port/tao/platform_impl/windows/window_state.go 's/style |= WS_MINIMIZEBOX$/style \&^= WS_MINIMIZEBOX/'
     ;;
 esac
+if [ "${2:-}" = --check ]; then echo "ok: ${REPLACE}"; rm -rf "$WORK"; exit; fi
 echo "{\"Replace\":{$REPLACE}}" > "$WORK/overlay.json"
 GOFLAGS="-overlay=$(native "$WORK/overlay.json")" bash scripts/parity.sh gouri "$WORK/out"
 mv "$WORK/out/gouri" "$OUT/mutant"
