@@ -15,7 +15,6 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
-	"github.com/choism4/gouri/internal/port/url"
 )
 
 // EventLoopIterationContext is what a turn of the loop works with.
@@ -106,16 +105,7 @@ func (c *Context) handleEventLoop(event tao.Event, eventLoop *tao.EventLoopWindo
 		if os != OSMacOS && os != OSIOS && os != OSAndroid {
 			return
 		}
-		urls := make([]*url.URL, 0, len(event.URLs))
-		for _, u := range event.URLs {
-			parsed, err := url.Parse(u.String())
-			if err != nil {
-				slog.Error("tauri-runtime-wry: cannot parse an opened URL", "err", err)
-				continue
-			}
-			urls = append(urls, parsed)
-		}
-		callback(tauriruntime.RunEventOpened{URLs: urls})
+		callback(tauriruntime.RunEventOpened{URLs: event.URLs})
 	case tao.EventReopen:
 		if os == OSMacOS {
 			callback(tauriruntime.RunEventReopen{HasVisibleWindows: event.HasVisibleWindows})

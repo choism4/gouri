@@ -53,7 +53,7 @@ func listener(label, name string) event {
 
 func message(label, body string) event { return event{"ipc", object{"label": label, "body": body}} }
 
-// commonSteps are those of script in run.go. On Linux the windows have no web view so far.
+// commonSteps are those of script in run.go, and of graphicsWindows. On Linux the windows have no web view so far.
 func commonSteps(system string) []needed {
 	setters := []string{"set title", "set size", "set position", "set min size", "set maximizable", "set minimizable", "set always on top"}
 	tasks := []event{{"task 1 begins", nil}, {"task 1 ends", true}, {"task 2", nil}, {"task 3", nil}, {"UserEvent", "hello"}}
@@ -75,7 +75,7 @@ func commonSteps(system string) []needed {
 			exit,
 		}
 	}
-	return []needed{
+	steps := []needed{
 		{name: "launch", events: []event{message("main", "loaded first")}, values: append(windowValues("main"), pageValues("main page")...),
 			exact: object{"main.title": "First"}},
 		{name: "setters", calls: setters, values: append(windowValues("main"), pageValues("main page")...), exact: object{"main.title": "Second"}},
@@ -91,8 +91,17 @@ func commonSteps(system string) []needed {
 		{name: "close inside a callback", calls: []string{"post"}, events: append(inside, message("main", "close me")),
 			errors: []string{"main.title after", "main page.url after"}},
 		{name: "destroy a late window", calls: []string{"destroy"}, events: append(late, message("late", "loaded late")), values: []string{"late.visible"}},
-		exit,
 	}
+	if system == "windows" {
+		steps = append(steps, needed{
+			name:   "Windows graphics",
+			calls:  []string{"replace", "resize", "clear progress", "clear overlay", "destroy paint"},
+			exact:  object{"small": true, "replaced": true},
+			values: []string{"big", "overlay accepted", "progress accepted", "pixel"},
+			events: []event{{"ExitRequested", nil}},
+		})
+	}
+	return append(steps, exit)
 }
 
 // contains says whether data has all that wanted has. Objects may have more.

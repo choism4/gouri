@@ -29,6 +29,12 @@ func NativeSystem() System { return systemMacOS{} }
 
 type systemMacOS struct{ UnsupportedSystem }
 
+// The tests need these types without the package of the real windows.
+type (
+	screenID         = macos.ID // an NSScreen, retained for the caller
+	windowAttributes = macos.PlatformSpecificWindowBuilderAttributes
+)
+
 func (systemMacOS) OS() OS { return OSMacOS }
 
 // CurrentThread tells the main thread from the others, which is all that the runtime asks.
@@ -84,7 +90,7 @@ func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) 
 func (systemMacOS) RawWindow(*tao.Window) tauriruntime.RawWindow { return tauriruntime.RawWindow{} }
 
 func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
-	inner, ok := m.Inner().(interface{ NSScreen() (macos.ID, bool) })
+	inner, ok := m.Inner().(interface{ NSScreen() (screenID, bool) })
 	if !ok {
 		return MonitorWorkAreaMacOS(nil, m)
 	}
@@ -160,7 +166,11 @@ func (systemMacOS) SetActivateIgnoringOtherApps(loop tao.EventLoop, ignore bool)
 	loop.Platform().(*macos.EventLoop).SetActivateIgnoringOtherApps(ignore)
 }
 
-func (systemMacOS) SetDockVisibility(target tao.EventLoopWindowTarget, visible bool) {
+func (systemMacOS) SetDockVisibility(loop tao.EventLoop, visible bool) {
+	loop.Platform().(*macos.EventLoop).SetDockVisibility(visible)
+}
+
+func (systemMacOS) SetDockVisibilityAtRuntime(target tao.EventLoopWindowTarget, visible bool) {
 	macTarget(target).SetDockVisibility(visible)
 }
 

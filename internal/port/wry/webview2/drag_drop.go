@@ -54,12 +54,20 @@ func (c *dragDropController) injectInHWND(hwnd HWND) {
 	}
 	target := Own(sys.NewDropTarget(&dragDropTarget{sys: sys, hwnd: hwnd, listener: c.listener}))
 	revoked := sys.RevokeDragDrop(hwnd)
-	if native, ok := revoked.(WindowsError); (!ok || native.Code != DRAGDROP_E_INVALIDHWND) &&
-		sys.RegisterDragDrop(hwnd, target.Get()) == nil {
-		c.targets = append(c.targets, registeredTarget{hwnd, target})
+	native, ok := revoked.(WindowsError)
+	// The container can end inside either call, and hwnd go on, if somebody has moved it to
+	// another window. Then nobody drains the list anymore.
+	if ok && native.Code == DRAGDROP_E_INVALIDHWND || c.listener.handler == nil ||
+		sys.RegisterDragDrop(hwnd, target.Get()) != nil {
+		target.Release()
 		return
 	}
-	target.Release()
+	registered := registeredTarget{hwnd, target}
+	if c.listener.handler == nil {
+		c.giveBack(registered)
+		return
+	}
+	c.targets = append(c.targets, registered)
 }
 
 // drop is Drop (100). It revokes every drop target registered on a window that is still a
@@ -70,14 +78,19 @@ func (c *dragDropController) injectInHWND(hwnd HWND) {
 // still exist: at the latest from the WM_DESTROY of the container.
 func (c *dragDropController) drop() {
 	for _, registered := range c.targets {
-		// A window WebView2 has already destroyed cannot be revoked anymore, and its handle may
-		// have been reused by an unrelated window.
-		if !c.window.gone && c.window.sys.IsChild(c.window.hwnd, registered.hwnd) {
-			_ = c.window.sys.RevokeDragDrop(registered.hwnd)
-		}
-		registered.target.Release()
+		c.giveBack(registered)
 	}
 	c.listener.handler = nil
+}
+
+// giveBack is the body of the loop in Drop.
+func (c *dragDropController) giveBack(registered registeredTarget) {
+	// A window WebView2 has already destroyed cannot be revoked anymore, and its handle may
+	// have been reused by an unrelated window.
+	if !c.window.gone && c.window.sys.IsChild(c.window.hwnd, registered.hwnd) {
+		_ = c.window.sys.RevokeDragDrop(registered.hwnd)
+	}
+	registered.target.Release()
 }
 
 // dragDropTarget is DragDropTarget.

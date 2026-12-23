@@ -5,9 +5,6 @@
 // Translated from tauri-runtime-wry 2.12.5: what src/lib.rs, src/window/windows.rs,
 // src/monitor/windows.rs and src/dialog/windows.rs call on Windows.
 //
-// Missing: the icons of tao (WinIcon), so every icon fails with a BadIcon; the overlay icon; the
-// progress bar of the taskbar; softbuffer, so a transparent window is not drawn.
-//
 // The thread of the event loop belongs to COM as soon as it has a window. It has to live as long as
 // the process, see doc.go of internal/port/wry/webview2.
 
@@ -68,7 +65,7 @@ func (systemWindows) RunReturn(loop tao.EventLoop, handler tao.EventHandler) (in
 
 func (systemWindows) Exit(code int32) { os.Exit(int(code)) }
 
-func (systemWindows) Icons() tao.IconBackend             { return missingIcons{} }
+func (systemWindows) Icons() tao.IconBackend             { return windows.NativeIcons() }
 func (systemWindows) Windows() tao.PlatformWindowBackend { return windowsBackend{} }
 func (systemWindows) Webviews() wry.WebViewBackend       { return webview2Backend{} }
 func (systemWindows) WebContexts() wry.WebContextFactory { return nil }
@@ -150,16 +147,8 @@ func (systemWindows) SetSkipTaskbar(w *tao.Window, skip bool) error {
 
 func (systemWindows) SetShadow(w *tao.Window, enable bool) { winWindow(w).SetUndecoratedShadow(enable) }
 
-func (systemWindows) SetOverlayIcon(*tao.Window, *tao.Icon) {
-	slog.Warn("tauri-runtime-wry: the overlay icon is not translated yet")
-}
-
 func (systemWindows) SetWebviewTheme(w *wry.WebView, theme wry.Theme) error {
 	return winWebview(w).SetTheme(theme)
-}
-
-func (systemWindows) NewSurface(*tao.Window) (Surface, error) {
-	return nil, errors.New("tauri-runtime-wry: softbuffer is not translated yet")
 }
 
 func (systemWindows) AdjustWindowRect() (left, top, right int32, ok bool) {
@@ -205,16 +194,6 @@ func (resizeWindows) UpdateDragRegion(w *tao.Window, hasUndecoratedShadow bool) 
 }
 
 func (resizeWindows) AttachWebview(*wry.WebView) {}
-
-// missingIcons stands for the icons of tao.
-type missingIcons struct{}
-
-func (missingIcons) IconFromRGBA(rgba []byte, width, height uint32) (tao.PlatformIcon, tao.BadIcon) {
-	if _, err := tao.NewNoIconFromRGBA(rgba, width, height); err != nil {
-		return nil, err
-	}
-	return nil, tao.BadIconOsError{Err: errors.New("the icons of Windows are not translated yet")}
-}
 
 // nativeMonitorInfo is MonitorInfoSys.
 type nativeMonitorInfo struct{}
@@ -390,10 +369,6 @@ func (w windowsWindow) SetImePosition(position dpi.Position) {
 
 func (w windowsWindow) SetFullscreen(f *tao.Fullscreen) error { return w.SetFullscreenTao(f) }
 func (w windowsWindow) Fullscreen() *tao.Fullscreen           { return w.FullscreenTao() }
-
-func (w windowsWindow) SetProgressBar(tao.ProgressBarState) {
-	slog.Warn("tao: the progress bar of the taskbar is not translated yet")
-}
 
 // SetVisibleOnAllWorkspaces does nothing on Windows.
 func (w windowsWindow) SetVisibleOnAllWorkspaces(bool) {}

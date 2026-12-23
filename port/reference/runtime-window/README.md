@@ -63,11 +63,21 @@ also needs all that AppKit was asked for, and the badge and the activation polic
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.
 
+Two kinds of neighbouring events have no order, and `compare` puts them into one: `Focused` against what a page
+does (its requests, load events, title and messages), and the result of a script against a message of a page.
+They come from different processes of WebView2. Of 96 recordings of Tauri on Windows Server 2022 and 2025, 47 had
+`Focused` before the first request and 49 after it, and 5 had the result of the first script before the message
+of the second. How often each order occurs differs between Tauri and Gouri when the processor is busy; `compare`
+does not show that.
+
 ## What it does not show
 
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
   views see a user.
 * What a window looks like, and what is on the screen.
 * Several monitors, a change of the scale or theme, sleep.
-* Icons, transparent windows, the progress bar and the overlay icon, which are not translated for Windows.
+* Explorer's rendering of progress and overlays. The Windows step compares the results of dispatch.
+  ITaskbarList4 has no getter for the displayed state. The step also queries both WM_GETICON slots,
+  replaces the small icon and reads a client pixel after resizing a transparent window without a web view.
+  The probe pins softbuffer 0.4.6 from the tauri-runtime-wry 2.12.5 lock file.
 * Linux and mobile systems.

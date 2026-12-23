@@ -23,6 +23,8 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
+var graphicsStep func(*recorder, rt.RuntimeType, rt.RuntimeHandle)
+
 // The first thread of the process has the event loop, and it lives as long as the process.
 func init() { runtime.LockOSThread() }
 
@@ -214,6 +216,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 		rec.event("result", result)
 	}))
 	ok("post", page.Dispatcher.EvalScript("window.ipc.postMessage('evaluated')"))
+	rec.settle(event{"result", nil})
 	rec.settle(event{"ipc", object{"label": "main", "body": "evaluated", "uri": address("first.html")}})
 	rec.cut("navigation")
 
@@ -310,6 +313,9 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	rec.fact("late.visible", visible, err)
 	ok("destroy", late.Dispatcher.Destroy())
 	rec.settle(event{"ExitRequested", nil})
+	if graphicsStep != nil {
+		graphicsStep(rec, runtimeType, handle)
+	}
 	rec.cut("exit")
 
 	ok("exit", handle.RequestExit(7))

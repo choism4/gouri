@@ -145,6 +145,11 @@ there: a resize handler that sets the title is enough. Instead:
 - After a native call the message looks the window or web view up again before it writes to the store. If it
   is gone or has moved, that is the newer state, and the message ends.
 
+**What is being made has an owner.** In Rust a local owns a new window or web view until it is in the store, so
+a panic in `after_window_creation` drops it, and the runtime cannot be dropped inside one of its own calls. In
+Go `createWindow` and the like release it in a deferred function unless it was handed over, and `Wry.Close`
+from a callback takes effect when the outermost call of the runtime returns.
+
 So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
 through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
 web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
@@ -225,7 +230,9 @@ only the entry goes on until then:
 `CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
 with `FailedToReceiveMessageError` from a handle or dispatcher.
 
-`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview and
+before the main thread does anything else. What the system calls back until then finds the webview in its old
+window: it can be used and closed there, and then `Reparent` returns nil. If
 it fails with the webview taken from the old window, the webview is closed, so its error has to reach
 whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
 method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
@@ -527,6 +534,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
+| Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
+| Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 | macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |

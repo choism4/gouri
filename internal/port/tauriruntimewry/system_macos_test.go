@@ -16,7 +16,6 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tao"
-	"github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -77,7 +76,7 @@ type screenMonitor struct {
 	screen o.ID
 }
 
-func (m screenMonitor) NSScreen() (macos.ID, bool) { return macos.ID(objc.Retain(m.screen)), true }
+func (m screenMonitor) NSScreen() (screenID, bool) { return screenID(objc.Retain(m.screen)), true }
 
 // tao gives a reference of the screen away with each call.
 func TestWorkAreaReleasesTheScreen(t *testing.T) {
@@ -96,12 +95,13 @@ func TestWorkAreaReleasesTheScreen(t *testing.T) {
 }
 
 func TestTaoActivationPolicy(t *testing.T) {
-	for policy, want := range map[tauriruntime.ActivationPolicy]macos.ActivationPolicy{
-		tauriruntime.ActivationPolicyRegular:    macos.Regular,
-		tauriruntime.ActivationPolicyAccessory:  macos.Accessory,
-		tauriruntime.ActivationPolicyProhibited: macos.Prohibited,
+	// The numbers are those of NSApplicationActivationPolicy.
+	for policy, want := range map[tauriruntime.ActivationPolicy]int{
+		tauriruntime.ActivationPolicyRegular:    0,
+		tauriruntime.ActivationPolicyAccessory:  1,
+		tauriruntime.ActivationPolicyProhibited: 2,
 	} {
-		if got := taoActivationPolicy(policy); got != want {
+		if got := taoActivationPolicy(policy); int(got) != want {
 			t.Errorf("%v gives %v", policy, got)
 		}
 	}
@@ -122,17 +122,19 @@ func TestIconsOfMacOS(t *testing.T) {
 func TestBuilderAttributesOfMacOS(t *testing.T) {
 	id := "tabs"
 	inset := dpi.Position(dpi.LogicalPosition{X: 20, Y: 30})
-	want := macos.DefaultPlatformSpecificWindowBuilderAttributes()
-	if !want.HasShadow {
-		t.Error("tao's default has no shadow")
+	want := windowAttributes{
+		Parent: 7, TitlebarTransparent: true, TitleHidden: true, FullsizeContentView: true,
+		TrafficLightInset: inset, AutomaticTabbing: true, TabbingIdentifier: &id,
 	}
-	want.Parent, want.TitlebarTransparent, want.TitleHidden, want.FullsizeContentView = 7, true, true, true
-	want.HasShadow, want.TrafficLightInset, want.AutomaticTabbing, want.TabbingIdentifier = false, inset, !want.AutomaticTabbing, &id
 	got := systemMacOS{}.BuilderAttributes(PlatformAttributes{
 		ParentWindow: 7, TitlebarTransparent: true, TitleHidden: true, FullsizeContentView: true,
-		TrafficLightInset: inset, AutomaticTabbing: want.AutomaticTabbing, TabbingIdentifier: &id,
+		TrafficLightInset: inset, AutomaticTabbing: true, TabbingIdentifier: &id,
 	})
-	if !reflect.DeepEqual(got, tao.PlatformSpecificWindowBuilderAttributes(want)) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	shadow := windowAttributes{HasShadow: true}
+	if got := (systemMacOS{}).BuilderAttributes(PlatformAttributes{HasShadow: true}); !reflect.DeepEqual(got, shadow) {
+		t.Errorf("only a shadow: %+v", got)
 	}
 }

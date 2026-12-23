@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -206,7 +207,7 @@ func TestCompareRefusesEqualFaults(t *testing.T) {
 // The steps that both programs make are the steps that a trace needs.
 func TestStepsOfThePrograms(t *testing.T) {
 	want := []string{}
-	for _, s := range commonSteps("windows")[1:] {
+	for _, s := range commonSteps("darwin")[1:] {
 		want = append(want, s.name)
 	}
 	for _, file := range []string{"run.go", "probe/src/main.rs"} {
@@ -222,6 +223,23 @@ func TestStepsOfThePrograms(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s has the steps %q, not %q", file, got, want)
+		}
+	}
+	// Only Windows has one step more, before the end.
+	var windows []string
+	for _, s := range commonSteps("windows")[1:] {
+		windows = append(windows, s.name)
+	}
+	if !slices.Equal(windows, slices.Insert(slices.Clone(want), len(want)-1, "Windows graphics")) {
+		t.Errorf("Windows has the steps %q", windows)
+	}
+	for _, file := range []string{"graphics_windows.go", "probe/src/graphics.rs"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(data), "rec.cut("); n != 1 || !strings.Contains(string(data), `rec.cut("Windows graphics")`) {
+			t.Errorf("%s has %d steps", file, n)
 		}
 	}
 	linux := slices.DeleteFunc(want, func(name string) bool {
@@ -299,6 +317,30 @@ tauri  01 exit: exit code = 7
 gouri  01 exit: exit code = 0`
 	if got != want {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestOrdered(t *testing.T) {
+	focused := event{"WindowEvent", map[string]any{"event": "Focused", "value": true}}
+	lost := event{"WindowEvent", map[string]any{"event": "Focused", "value": false}}
+	resized := event{"WindowEvent", map[string]any{"event": "Resized"}}
+	protocol, ipc, result := event{"protocol", 1}, event{"ipc", 2}, event{"result", 3}
+	for _, c := range []struct{ in, want []event }{
+		{[]event{protocol, focused}, []event{focused, protocol}},
+		{[]event{focused, protocol}, []event{focused, protocol}},
+		{[]event{protocol, ipc, focused, lost}, []event{focused, lost, protocol, ipc}},
+		{[]event{ipc, result}, []event{result, ipc}},
+		{[]event{result, ipc}, []event{result, ipc}},
+		// These orders count.
+		{[]event{lost, focused}, []event{lost, focused}},
+		{[]event{resized, focused}, []event{resized, focused}},
+		{[]event{protocol, resized, focused}, []event{protocol, resized, focused}},
+		{[]event{ipc, protocol}, []event{ipc, protocol}},
+		{[]event{protocol, result}, []event{protocol, result}},
+	} {
+		if got := ordered(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%v: got %v, want %v", c.in, got, c.want)
+		}
 	}
 }
 

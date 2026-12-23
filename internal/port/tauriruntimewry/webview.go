@@ -14,5 +14,11 @@ type WebviewMacOS struct{ Webview, Manager, NSWindow uintptr }
 // WebviewIOS holds borrowed pointers to a WKWebView, its WKUserContentController and its UIViewController.
 type WebviewIOS struct{ Webview, Manager, ViewController uintptr }
 
+// IOSWebviewHandles returns the three pointers. The port of tauri does not import this package and knows
+// the value by this method.
+func (w WebviewIOS) IOSWebviewHandles() (view, manager, controller uintptr) {
+	return w.Webview, w.Manager, w.ViewController
+}
+
 // WebviewWindows holds the ICoreWebView2Controller and the ICoreWebView2Environment, as wry has them.
 type WebviewWindows struct{ Controller, Environment any }

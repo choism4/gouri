@@ -8,9 +8,11 @@ package webview2
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -213,6 +215,10 @@ var (
 	procOleInitialize      = win32.Ole32DLL.NewProc("OleInitialize")
 	procOleUninitialize    = win32.Ole32DLL.NewProc("OleUninitialize")
 	procCoGetApartmentType = win32.Ole32DLL.NewProc("CoGetApartmentType")
+
+	procGetClassNameW            = win32.User32DLL.NewProc("GetClassNameW")
+	procGetWindowThreadProcessId = win32.User32DLL.NewProc("GetWindowThreadProcessId")
+	procGetAncestor              = win32.User32DLL.NewProc("GetAncestor")
 )
 
 // closeApartment does what doc.go asks of the owner of a thread that ends.
@@ -310,14 +316,31 @@ func (s *nativeScene) size(w InnerWebView) wry.Size {
 // of their fake systems behind.
 func (s *nativeScene) checkTables() {
 	s.t.Helper()
-	_ = s.sys.DestroyWindow(s.parent)
+	err := s.sys.DestroyWindow(s.parent) // an error if the test has destroyed it
+	if win32.IsValidWindow(uintptr(s.parent)) {
+		s.t.Errorf("the parent %s is left: %v", describeWindow(s.parent), err)
+	}
 	equal(s.t, "options left", len(optionsObjects), 0)
-	for key := range windowLives {
-		equal(s.t, "window left", key.sys == Sys(s.sys), false)
+	for key, life := range windowLives {
+		if key.sys == Sys(s.sys) {
+			s.t.Errorf("window left: %s, gone %v, parent %s, DestroyWindow of it: %v", describeWindow(key.hwnd), life.gone, describeWindow(s.parent), err)
+		}
 	}
 	for _, entry := range subclassEntries {
 		equal(s.t, "box left", entry.parent.sys == Sys(s.sys), false)
 	}
+}
+
+// describeWindow says what a number stands for now: the class, the thread and the parent.
+func describeWindow(hwnd HWND) string {
+	if !win32.IsValidWindow(uintptr(hwnd)) {
+		return fmt.Sprintf("%#x (no window)", hwnd)
+	}
+	var class [64]uint16
+	_, _, _ = procGetClassNameW.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+	thread, _, _ := procGetWindowThreadProcessId.Call(uintptr(hwnd), 0)
+	parent, _, _ := procGetAncestor.Call(uintptr(hwnd), 1)
+	return fmt.Sprintf("%#x (%s, thread %d, this is %d, below %#x)", hwnd, syscall.UTF16ToString(class[:]), thread, NativeSys{}.GetCurrentThreadId(), parent)
 }
 
 type nativeWindow HWND
@@ -948,7 +971,12 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	// Windows lets this thread destroy the container, when it gets to its messages.
 	t.Logf("container gone at once: %v", w.container.gone)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
-	s.pump(100 * time.Millisecond)
+	// A container that is still there at the end would fail every later test.
+	for range 500 {
+		if s.pump(10 * time.Millisecond); w.container.gone {
+			break
+		}
+	}
 	equal(t, "container gone", w.container.gone, true)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()
