@@ -1,81 +1,81 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-43	linux	method	WindowId::dummy	237645254988	unreviewed				
-79	linux	method	Window::new	9069f8dc9662	unreviewed				
-117	linux	signal	Window::new::connect_configure_event	408f22169b2d	unreviewed				
-235	linux	signal	Window::new::connect_draw	7e383ce6f78f	unreviewed				
-303	linux	method	Window::setup_signals	5a64e88aca1e	unreviewed				
-334	linux	signal	Window::setup_signals::connect_configure_event	17a1606812f0	unreviewed				
-370	linux	signal	Window::setup_signals::connect_window_state_event	cdb1fd084623	unreviewed				
-380	linux	signal	Window::setup_signals::connect_scale_factor_notify	635b68439c84	unreviewed				
-396	linux	method	Window::new_from_gtk_window	35de45f35dce	unreviewed				
-443	linux	method	Window::id	3433a097d704	unreviewed				
-447	linux	method	Window::scale_factor	d349f1adadbc	unreviewed				
-451	linux	method	Window::request_redraw	3862a60361c3	unreviewed				
-457	linux	method	Window::inner_position	d1e2f5436dd3	unreviewed				
-465	linux	method	Window::outer_position	fa7b6ca7275a	unreviewed				
-473	linux	method	Window::set_outer_position	bde70630378b	unreviewed				
-487	linux	method	Window::set_background_color	c282a8bb3628	unreviewed				
-496	linux	method	Window::inner_size	9e7861ea0922	unreviewed				
-506	linux	method	Window::set_inner_size	6af17a742413	unreviewed				
-517	linux	method	Window::outer_size	1fdb4c261c4c	unreviewed				
-527	linux	method	Window::set_size_constraints	a6c1a050960d	unreviewed				
-536	linux	method	Window::set_min_inner_size	d73a6a8e4a69	unreviewed				
-544	linux	method	Window::set_max_inner_size	e8eb1bd8a86a	unreviewed				
-552	linux	method	Window::set_inner_size_constraints	0afe5e6135ca	unreviewed				
-557	linux	method	Window::set_title	a2f0ef764e52	unreviewed				
-566	linux	method	Window::title	9d76b4da45e7	unreviewed				
-574	linux	method	Window::set_visible	47d8c5337da5	unreviewed				
-583	linux	method	Window::set_focus	92b05dcd5761	unreviewed				
-594	linux	method	Window::set_focusable	359a06b640e8	unreviewed				
-598	linux	method	Window::is_focused	fa6c64bc4b71	unreviewed				
-602	linux	method	Window::set_resizable	280b8ace20c0	unreviewed				
-611	linux	method	Window::set_minimizable	6d492e0180a9	unreviewed				
-613	linux	method	Window::set_maximizable	0c52c81da80a	unreviewed				
-615	linux	method	Window::set_closable	20cdb7133566	unreviewed				
-624	linux	method	Window::set_minimized	97d3bbe353ee	unreviewed				
-633	linux	method	Window::set_maximized	5b2764c0b2ef	unreviewed				
-644	linux	method	Window::is_always_on_top	b7eded9270e0	unreviewed				
-648	linux	method	Window::is_maximized	7eb79830eb38	unreviewed				
-652	linux	method	Window::is_minimized	d5d1bb0863b9	unreviewed				
-656	linux	method	Window::is_resizable	80d2049c5a66	unreviewed				
-660	linux	method	Window::is_minimizable	be01ad510021	unreviewed				
-664	linux	method	Window::is_maximizable	8da9b3420801	unreviewed				
-667	linux	method	Window::is_closable	304848491d78	unreviewed				
-671	linux	method	Window::is_decorated	2c74112de774	unreviewed				
-676	linux	method	Window::is_visible	7c761602d3a5	unreviewed				
-680	linux	method	Window::drag_window	843d8f584e9d	unreviewed				
-690	linux	method	Window::drag_resize_window	1b1b0acdfd51	unreviewed				
-700	linux	method	Window::set_fullscreen	e6607874a89f	unreviewed				
-710	linux	method	Window::fullscreen	9fd4a9814aa3	unreviewed				
-714	linux	method	Window::set_decorations	2347a8b87555	unreviewed				
-723	linux	method	Window::set_always_on_bottom	444336f44f3a	unreviewed				
-732	linux	method	Window::set_always_on_top	5991254312ce	unreviewed				
-741	linux	method	Window::set_window_icon	b9e22df585bd	unreviewed				
-750	linux	method	Window::set_ime_position	05ba68c5d0c2	unreviewed				
-754	linux	method	Window::request_user_attention	b8edd28c0090	unreviewed				
-763	linux	method	Window::set_visible_on_all_workspaces	9e1ad5a4c36c	unreviewed				
-771	linux	method	Window::set_cursor_icon	2c29b4a3fadf	unreviewed				
-780	linux	method	Window::set_cursor_position	9877c19d495a	unreviewed				
-797	linux	method	Window::set_cursor_grab	3ebdb04842ca	unreviewed				
-801	linux	method	Window::set_ignore_cursor_events	7403fb27d3f6	unreviewed				
-812	linux	method	Window::set_cursor_visible	93a19b8db797	unreviewed				
-827	linux	method	Window::cursor_position	11806b75c647	unreviewed				
-831	linux	method	Window::current_monitor	a3ec9268971f	unreviewed				
-847	linux	method	Window::available_monitors	380d818c8ee9	unreviewed				
-860	linux	method	Window::primary_monitor	a8783025f8d4	unreviewed				
-869	linux	method	Window::monitor_from_point	2e435c07cc79	unreviewed				
-874	linux	method	Window::is_wayland	7133118a4d33	unreviewed				
-880	linux	method	Window::raw_window_handle_rwh_04	f91de5b29639	unreviewed				
-902	linux	method	Window::raw_window_handle_rwh_05	3e6a2d1c4ce0	unreviewed				
-924	linux	method	Window::raw_display_handle_rwh_05	e85c6e9486c5	unreviewed				
-949	linux	method	Window::raw_window_handle_rwh_06	7034581ba020	unreviewed				
-974	linux	method	Window::raw_display_handle_rwh_06	be692f536ec6	unreviewed				
-1000	linux	method	Window::set_skip_taskbar	e3e1be492eae	unreviewed				
-1011	linux	method	Window::set_progress_bar	4a3bb18d7ff0	unreviewed				
-1020	linux	method	Window::set_badge_count	b591d6977c84	unreviewed				
-1029	linux	method	Window::theme	543ff74c183e	unreviewed				
-1042	linux	method	Window::set_theme	12826f2c2b5e	unreviewed				
-1055	linux	impl	<Window as Send>	ee691dccbd09	unreviewed				
-1056	linux	impl	<Window as Sync>	89873f9640e3	unreviewed				
-1094	linux	impl	<Window as Drop>	8ef945442c35	unreviewed				
-1095	linux	method	<Window as Drop>::drop	03af57f0b4fe	unreviewed				
+43	linux	method	WindowId::dummy	237645254988	translated	read		internal/port/tao/platform_impl/linux/window.go#DummyWindowId	Not wired into the runtime or independently reviewed.
+79	linux	method	Window::new	9069f8dc9662	translated	unit		internal/port/tao/platform_impl/linux/window.go#Backend.NewWindow	Not wired into the runtime or independently reviewed. Early destroy guard cancels stale native calls and defers final unref through nested signals. Return errors for failed GTK construction.
+117	linux	signal	Window::new::connect_configure_event	408f22169b2d	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.create	Not wired into the runtime or independently reviewed.
+235	linux	signal	Window::new::connect_draw	7e383ce6f78f	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.create	Not wired into the runtime or independently reviewed.
+303	linux	method	Window::setup_signals	5a64e88aca1e	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.setupSignals	Not wired into the runtime or independently reviewed.
+334	linux	signal	Window::setup_signals::connect_configure_event	17a1606812f0	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.setupSignals	Not wired into the runtime or independently reviewed.
+370	linux	signal	Window::setup_signals::connect_window_state_event	cdb1fd084623	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.setupSignals	Not wired into the runtime or independently reviewed.
+380	linux	signal	Window::setup_signals::connect_scale_factor_notify	635b68439c84	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.setupSignals	Not wired into the runtime or independently reviewed.
+396	linux	method	Window::new_from_gtk_window	35de45f35dce	translated	unit		internal/port/tao/platform_impl/linux/window.go#EventLoopWindowTarget.NewFromGTKWindow	Not wired into the runtime or independently reviewed. Early destroy guard cancels stale native calls and defers final unref through nested signals.
+443	linux	method	Window::id	3433a097d704	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.Id	Not wired into the runtime or independently reviewed.
+447	linux	method	Window::scale_factor	d349f1adadbc	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.ScaleFactor	Not wired into the runtime or independently reviewed.
+451	linux	method	Window::request_redraw	3862a60361c3	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.RequestRedraw	Not wired into the runtime or independently reviewed.
+457	linux	method	Window::inner_position	d1e2f5436dd3	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.InnerPosition	Not wired into the runtime or independently reviewed.
+465	linux	method	Window::outer_position	fa7b6ca7275a	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.OuterPosition	Not wired into the runtime or independently reviewed.
+473	linux	method	Window::set_outer_position	bde70630378b	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetOuterPosition	Not wired into the runtime or independently reviewed.
+487	linux	method	Window::set_background_color	c282a8bb3628	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetBackgroundColor	Not wired into the runtime or independently reviewed.
+496	linux	method	Window::inner_size	9e7861ea0922	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.InnerSize	Not wired into the runtime or independently reviewed.
+506	linux	method	Window::set_inner_size	6af17a742413	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetInnerSize	Not wired into the runtime or independently reviewed.
+517	linux	method	Window::outer_size	1fdb4c261c4c	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.OuterSize	Not wired into the runtime or independently reviewed.
+527	linux	method	Window::set_size_constraints	a6c1a050960d	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.setSizeConstraints	Not wired into the runtime or independently reviewed.
+536	linux	method	Window::set_min_inner_size	d73a6a8e4a69	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMinInnerSize	Not wired into the runtime or independently reviewed.
+544	linux	method	Window::set_max_inner_size	e8eb1bd8a86a	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMaxInnerSize	Not wired into the runtime or independently reviewed.
+552	linux	method	Window::set_inner_size_constraints	0afe5e6135ca	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetInnerSizeConstraints	Not wired into the runtime or independently reviewed.
+557	linux	method	Window::set_title	a2f0ef764e52	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetTitle	Not wired into the runtime or independently reviewed.
+566	linux	method	Window::title	9d76b4da45e7	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.Title	Not wired into the runtime or independently reviewed.
+574	linux	method	Window::set_visible	47d8c5337da5	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetVisible	Not wired into the runtime or independently reviewed.
+583	linux	method	Window::set_focus	92b05dcd5761	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetFocus	Not wired into the runtime or independently reviewed. Native visibility is checked on the GTK owner, including for worker requests.
+594	linux	method	Window::set_focusable	359a06b640e8	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetFocusable	Not wired into the runtime or independently reviewed. Marshal off-thread GTK access to the owner to avoid invalid native calls.
+598	linux	method	Window::is_focused	fa6c64bc4b71	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.IsFocused	Not wired into the runtime or independently reviewed.
+602	linux	method	Window::set_resizable	280b8ace20c0	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetResizable	Not wired into the runtime or independently reviewed.
+611	linux	method	Window::set_minimizable	6d492e0180a9	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMinimizable	Not wired into the runtime or independently reviewed.
+613	linux	method	Window::set_maximizable	0c52c81da80a	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMaximizable	Not wired into the runtime or independently reviewed.
+615	linux	method	Window::set_closable	20cdb7133566	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetClosable	Not wired into the runtime or independently reviewed.
+624	linux	method	Window::set_minimized	97d3bbe353ee	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMinimized	Not wired into the runtime or independently reviewed.
+633	linux	method	Window::set_maximized	5b2764c0b2ef	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetMaximized	Not wired into the runtime or independently reviewed. Read the native resizable flag on the GTK owner even for a request sent from another thread.
+644	linux	method	Window::is_always_on_top	b7eded9270e0	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsAlwaysOnTop	Not wired into the runtime or independently reviewed.
+648	linux	method	Window::is_maximized	7eb79830eb38	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsMaximized	Not wired into the runtime or independently reviewed.
+652	linux	method	Window::is_minimized	d5d1bb0863b9	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsMinimized	Not wired into the runtime or independently reviewed.
+656	linux	method	Window::is_resizable	80d2049c5a66	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsResizable	Not wired into the runtime or independently reviewed.
+660	linux	method	Window::is_minimizable	be01ad510021	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsMinimizable	Not wired into the runtime or independently reviewed.
+664	linux	method	Window::is_maximizable	8da9b3420801	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.IsMaximizable	Not wired into the runtime or independently reviewed.
+667	linux	method	Window::is_closable	304848491d78	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.IsClosable	Not wired into the runtime or independently reviewed.
+671	linux	method	Window::is_decorated	2c74112de774	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.IsDecorated	Not wired into the runtime or independently reviewed.
+676	linux	method	Window::is_visible	7c761602d3a5	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.IsVisible	Not wired into the runtime or independently reviewed.
+680	linux	method	Window::drag_window	843d8f584e9d	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.DragWindow	Not wired into the runtime or independently reviewed.
+690	linux	method	Window::drag_resize_window	1b1b0acdfd51	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.DragResizeWindow	Not wired into the runtime or independently reviewed.
+700	linux	method	Window::set_fullscreen	e6607874a89f	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetFullscreen	Not wired into the runtime or independently reviewed. Selected GTK monitor references are cloned and released on the owning thread only. A request from a worker with a selected monitor returns an error rather than retaining a GTK object off its thread.
+710	linux	method	Window::fullscreen	9fd4a9814aa3	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.Fullscreen	Not wired into the runtime or independently reviewed. Selected GTK monitor references are cloned and released on the owning thread only.
+714	linux	method	Window::set_decorations	2347a8b87555	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetDecorations	Not wired into the runtime or independently reviewed.
+723	linux	method	Window::set_always_on_bottom	444336f44f3a	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetAlwaysOnBottom	Not wired into the runtime or independently reviewed.
+732	linux	method	Window::set_always_on_top	5991254312ce	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetAlwaysOnTop	Not wired into the runtime or independently reviewed.
+741	linux	method	Window::set_window_icon	b9e22df585bd	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.SetWindowIcon	Not wired into the runtime or independently reviewed.
+750	linux	method	Window::set_ime_position	05ba68c5d0c2	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetImePosition	Not wired into the runtime or independently reviewed.
+754	linux	method	Window::request_user_attention	b8edd28c0090	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.RequestUserAttention	Not wired into the runtime or independently reviewed.
+763	linux	method	Window::set_visible_on_all_workspaces	9e1ad5a4c36c	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetVisibleOnAllWorkspaces	Not wired into the runtime or independently reviewed.
+771	linux	method	Window::set_cursor_icon	2c29b4a3fadf	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetCursorIcon	Not wired into the runtime or independently reviewed.
+780	linux	method	Window::set_cursor_position	9877c19d495a	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetCursorPosition	Not wired into the runtime or independently reviewed.
+797	linux	method	Window::set_cursor_grab	3ebdb04842ca	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetCursorGrab	Not wired into the runtime or independently reviewed.
+801	linux	method	Window::set_ignore_cursor_events	7403fb27d3f6	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetIgnoreCursorEvents	Not wired into the runtime or independently reviewed. Skip the unsafe unwrap when a hidden window has no surface.
+812	linux	method	Window::set_cursor_visible	93a19b8db797	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetCursorVisible	Not wired into the runtime or independently reviewed.
+827	linux	method	Window::cursor_position	11806b75c647	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.CursorPosition	Not wired into the runtime or independently reviewed.
+831	linux	method	Window::current_monitor	a3ec9268971f	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.CurrentMonitor	Not wired into the runtime or independently reviewed.
+847	linux	method	Window::available_monitors	380d818c8ee9	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.AvailableMonitors	Not wired into the runtime or independently reviewed.
+860	linux	method	Window::primary_monitor	a8783025f8d4	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.PrimaryMonitor	Not wired into the runtime or independently reviewed.
+869	linux	method	Window::monitor_from_point	2e435c07cc79	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.MonitorFromPoint	Not wired into the runtime or independently reviewed.
+874	linux	method	Window::is_wayland	7133118a4d33	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.IsWayland	Not wired into the runtime or independently reviewed.
+880	linux	method	Window::raw_window_handle_rwh_04	f91de5b29639	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.RawWindowHandle04	Not wired into the runtime or independently reviewed. Missing native handles give zero or an error. Close owned X11 displays.
+902	linux	method	Window::raw_window_handle_rwh_05	3e6a2d1c4ce0	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.RawWindowHandle05	Not wired into the runtime or independently reviewed. Missing native handles give zero or an error. Close owned X11 displays.
+924	linux	method	Window::raw_display_handle_rwh_05	e85c6e9486c5	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.RawDisplayHandle05	Not wired into the runtime or independently reviewed. Missing native handles give zero or an error. Close owned X11 displays.
+949	linux	method	Window::raw_window_handle_rwh_06	7034581ba020	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.RawWindowHandle06	Not wired into the runtime or independently reviewed. Missing native handles give zero or an error. Close owned X11 displays.
+974	linux	method	Window::raw_display_handle_rwh_06	be692f536ec6	translated	read		internal/port/tao/platform_impl/linux/window.go#Window.RawDisplayHandle06	Not wired into the runtime or independently reviewed. Missing native handles give zero or an error. Close owned X11 displays.
+1000	linux	method	Window::set_skip_taskbar	e3e1be492eae	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetSkipTaskbar	Not wired into the runtime or independently reviewed.
+1011	linux	method	Window::set_progress_bar	4a3bb18d7ff0	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetProgressBar	Not wired into the runtime or independently reviewed.
+1020	linux	method	Window::set_badge_count	b591d6977c84	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetBadgeCount	Not wired into the runtime or independently reviewed.
+1029	linux	method	Window::theme	543ff74c183e	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.Theme	Not wired into the runtime or independently reviewed.
+1042	linux	method	Window::set_theme	12826f2c2b5e	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.SetTheme	Not wired into the runtime or independently reviewed.
+1055	linux	impl	<Window as Send>	ee691dccbd09	not-applicable	read			Rust marker. Native handles stay on the GTK thread and requests cross a locked FIFO.
+1056	linux	impl	<Window as Sync>	89873f9640e3	not-applicable	read			Rust marker. Native handles stay on the GTK thread and requests cross a locked FIFO.
+1094	linux	impl	<Window as Drop>	8ef945442c35	not-applicable	read			Rust trait declaration or impl heading only. Methods have separate rows.
+1095	linux	method	<Window as Drop>::drop	03af57f0b4fe	translated	unit		internal/port/tao/platform_impl/linux/window.go#Window.Close	Not wired into the runtime or independently reviewed. Early destroy guard cancels stale native calls and defers final unref through nested signals.
