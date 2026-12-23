@@ -3,8 +3,10 @@
 package darwin
 
 import (
+	"errors"
 	"log/slog"
 	"math"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +22,8 @@ func init() {
 	registerNativeScenario("user_close", scenarioUserClose)
 	registerNativeScenario("close_race", scenarioCloseRace)
 	registerNativeScenario("top_left_position", scenarioTopLeftPosition)
+	registerNativeScenario("hook_closes", scenarioHookCloses)
+	registerNativeScenario("show_focus_split", scenarioShowFocusSplit)
 }
 
 // A window created with decorations disabled must still accept keyboard focus.
@@ -264,4 +268,138 @@ func TestDarwinCloseRaceDoesNotUseFreedObjects(t *testing.T) {
 
 func TestDarwinWindowGeometryUsesPhysicalTopLeft(t *testing.T) {
 	runNativeScenario(t, "top_left_position")
+}
+
+// A hook that AppKit runs inside a native call closes the window that call is about.
+// NSZombieEnabled aborts the process if anything still messages a released object.
+func scenarioHookCloses(app *App, _ *slog.Logger) error {
+	for _, tc := range []struct {
+		name  string
+		focus bool // close from the focus hook, otherwise from the resize hook
+		op    func(w *Window) error
+	}{
+		{"size", false, func(w *Window) error { w.SetSize(700, 500); return nil }},
+		{"maximize", false, (*Window).Maximize},
+		{"decorations", false, func(w *Window) error { return w.SetDecorations(false) }},
+		{"fullscreen", false, func(w *Window) error { return w.SetFullscreen(true) }},
+		{"show", true, (*Window).Show},
+		{"hide", true, (*Window).Hide},
+	} {
+		label := "victim-" + tc.name
+		wc, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 300, Height: 200, Resizable: true, Decorations: boolPtr(tc.name != "fullscreen")})
+		if err != nil {
+			return err
+		}
+		w := wc.(*Window)
+		nsWin, _ := nativeHandles(w)
+		if tc.name == "show" {
+			if err := w.Hide(); err != nil {
+				return err
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+		closed := false // main thread only
+		closeIt := func(id string) {
+			if id == label && !closed {
+				closed = true
+				_ = w.Close()
+			}
+		}
+		if tc.focus {
+			app.SetOnWindowFocusChanged(func(id string, _ bool) { closeIt(id) })
+		} else {
+			app.SetOnWindowResized(func(id string, _, _ int) { closeIt(id) })
+		}
+		var inside, visible bool
+		objc.DispatchMainSync(func() {
+			_ = tc.op(w)
+			inside = closed
+			if closed {
+				visible = objc.SendBool(nsWin, objc.Sel("isVisible"))
+			}
+		})
+		app.SetOnWindowFocusChanged(nil)
+		app.SetOnWindowResized(nil)
+		if !inside {
+			// Which calls report at once is up to AppKit and to who is in front.
+			slog.Info("hook_did_not_run_inside", "case", tc.name)
+			_ = w.Close()
+			continue
+		}
+		slog.Info("hook_closed_inside", "case", tc.name)
+		if visible {
+			return scenarioErrorf("%s: the closed window is still on screen", tc.name)
+		}
+		if app.WindowExists(label) {
+			return scenarioErrorf("%s: the closed window is still registered", tc.name)
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	objc.DispatchMainSync(func() {})
+	return nil
+}
+
+// Showing and focusing are separate, as in tao: focusing leaves a hidden window
+// hidden and a minimized one minimized.
+func scenarioShowFocusSplit(app *App, _ *slog.Logger) error {
+	wc, err := app.CreateWindow(core.WindowOptions{Label: "split", Width: 300, Height: 200, Resizable: true})
+	if err != nil {
+		return err
+	}
+	w := wc.(*Window)
+	if err := errors.Join(w.Hide(), w.Focus()); err != nil {
+		return err
+	}
+	if w.IsVisible() {
+		return scenarioErrorf("Focus showed a hidden window")
+	}
+	if err := w.Show(); err != nil {
+		return err
+	}
+	if !w.IsVisible() {
+		return scenarioErrorf("Show did not show the window")
+	}
+	if err := w.Minimize(); err != nil {
+		return err
+	}
+	if !waitFor(5*time.Second, w.IsMinimized) {
+		return scenarioErrorf("window did not minimize")
+	}
+	if err := w.Focus(); err != nil {
+		return err
+	}
+	time.Sleep(time.Second)
+	if !w.IsMinimized() {
+		return scenarioErrorf("Focus restored a minimized window")
+	}
+	// What an application does when it is started a second time.
+	if err := errors.Join(w.Show(), w.Unminimize(), w.Focus()); err != nil {
+		return err
+	}
+	if !waitFor(5*time.Second, func() bool { return !w.IsMinimized() && w.IsVisible() }) {
+		return scenarioErrorf("Show, Unminimize and Focus did not bring the window back")
+	}
+	// A click on the Dock icon without visible windows: the first window comes back.
+	anchor := app.Windows()[0]
+	app.handleReopen(false)
+	if !anchor.IsVisible() {
+		return scenarioErrorf("reopening did not show the first window")
+	}
+	return errors.Join(anchor.Hide(), w.Close())
+}
+
+func TestDarwinHookClosesWindow(t *testing.T) {
+	// Decorations and size changes report at once; focus depends on who is in front.
+	out := runNativeScenario(t, "hook_closes", "NSZombieEnabled=YES")
+	for _, name := range []string{"size", "maximize", "decorations", "fullscreen", "show", "hide"} {
+		inside := strings.Contains(out, `hook_closed_inside case=`+name+"\n")
+		t.Logf("%s: hook ran inside the call: %v", name, inside)
+		if !inside && name == "size" {
+			t.Errorf("%s: the hook did not run inside the call; the case proves nothing", name)
+		}
+	}
+}
+
+func TestDarwinShowAndFocusAreSeparate(t *testing.T) {
+	runNativeScenario(t, "show_focus_split")
 }
