@@ -1,0 +1,111 @@
+# Run in the same way as scenarios.txt, but with the taskbar of Windows and a mouse. README.md has the
+# words.
+#
+# The taskbar repeats a move when it draws. When the cursor jumps away right after one, that is a leave, and
+# otherwise not. So the cursor leaves the icon when it was quiet for a while, or inside a move.
+
+scenario the mouse on an icon
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip"
+wait 1500
+rect a
+hover 0 0
+wait 400
+hover 3 3
+wait 400
+hover 0 -300
+wait 400
+hover 0 0
+wait 400
+on move cursor 100 100
+hover 4 4
+wait 400
+
+scenario clicks
+icon i rgba:16x16:1
+tray a id=a icon=i
+wait 1500
+rect a
+hover 2 2
+wait 400
+press left
+wait 800
+press right
+wait 800
+press middle
+wait 800
+press left
+press left
+wait 800
+
+scenario a menu from a click
+icon i rgba:16x16:1
+menu m open quit
+tray a id=a icon=i menu=m
+wait 1500
+rect a
+hover 2 2
+wait 400
+keys down enter
+press right
+wait 1500
+keys down down enter
+press left
+wait 1500
+keys wait "cursor 100 100" "press left"
+press right
+wait 1500
+
+scenario changes
+icon i rgba:16x16:1
+icon j rgba:32x32:2
+tray a id=a icon=i tooltip="tip"
+wait 1000
+seticon a j
+settooltip a "other"
+setvisible a 0
+rect a
+setvisible a 1
+seticon a none
+settooltip a none
+wait 500
+rect a
+destroy a
+settooltip a "gone"
+rect a
+
+scenario a GUID
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip" guid=5f0c1b7a3d4e4c2d9a8b7c6d5e4f3a10
+wait 1000
+rect a
+seticon a none
+setvisible a 0
+settooltip a "other"
+
+scenario high contrast
+icon i rgba:16x16:1
+tray a id=a icon=i
+contrast 1
+wait 3000
+rect a
+hover 2 2
+wait 400
+press left
+wait 800
+contrast 0
+wait 3000
+rect a
+
+scenario the explorer is started again
+icon i rgba:16x16:1
+tray a id=a icon=i tooltip="tip"
+wait 1000
+restart
+wait 8000
+rect a
+hover 2 2
+wait 400
+press left
+wait 800
+settooltip a "other"
