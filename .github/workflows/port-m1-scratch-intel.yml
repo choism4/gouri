@@ -1,18 +1,18 @@
-name: port-m1-scratch-2
+name: port-m1-scratch-intel
 on:
   push:
-    branches: [choism4/port-m1-scratch-2]
+    branches: [choism4/port-m1-scratch-intel]
 permissions:
   contents: read
 concurrency:
-  group: port-m1-scratch-2
+  group: port-m1-scratch-intel
   cancel-in-progress: true
 env:
   CGO_ENABLED: "0"
   GOURI_GUI_TESTS: "1"
 jobs:
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
