@@ -273,9 +273,16 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	if err != nil {
 		return err
 	}
+	var allocationErr error
 	if op != "onCreate" {
-		current, err := glue.LocalActivity(e, id)
-		if err != nil || C.same(e.raw, C.uintptr_t(current), C.uintptr_t(r)) == 0 {
+		same, err := glue.MatchActivity(e, id, func(current a.Ref) bool { return C.same(e.raw, C.uintptr_t(current), C.uintptr_t(r)) != 0 })
+		if err != nil {
+			if !same || op != "onDestroy" {
+				return err
+			}
+			allocationErr = err
+		}
+		if !same {
 			// Android can send trailing focus or stop notifications to the
 			// outgoing instance. Never apply them to a replacement.
 			logLine("A2", "stale-ignored")
@@ -310,7 +317,7 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	default:
 		return fmt.Errorf("unknown JNI entry %s", op)
 	}
-	return nil
+	return allocationErr
 }
 
 func (e env) frame(run func() error) error {
@@ -586,6 +593,9 @@ func (i intentReader) Stream() (string, error) {
 	return i.text(uri, "toString")
 }
 func (hooks) Intent(r a.Ref) {
+	if events.Closed() {
+		return
+	}
 	err := host.WithEnv(func(e a.WindowEnv) error { return events.HandleIntent(host, intentReader{e.(env), r}) })
 	if err != nil {
 		panic(err)
