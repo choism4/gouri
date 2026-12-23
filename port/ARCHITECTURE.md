@@ -175,6 +175,13 @@ call that can send a message, call a delegate or run a nested loop:
   in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
   to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
   and a callback cannot read it. See Struct layout.
+- A Go callback runs on the stack of the goroutine that made the native call, and Windows reports a nil
+  pointer on that same stack, which takes 13 KB on a Xeon with AMX where Go keeps 5 free: the process
+  ends, and `recover` never runs. So translated code causes no hardware fault inside a callback: native
+  code gets numbers and not addresses, a pointer from a message is checked before it is read, and an
+  object is looked up again after a handler ran. `recover` in a callback is for ordinary panics; around
+  code of the application only a frame of 32 KB that stays open makes it hold for faults too, because the
+  collector undoes a stack that was merely grown (golang/go#81238).
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -281,11 +288,11 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "muda" means a program with the published crate did the same: on Windows in every run of
-`muda-windows-compare.yml`, on macOS recorded in or run from
+it. "muda" and "tray-icon" mean a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml` and `tray-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Tray-icon" means the same for the
-[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+that package and [those of the tray](../internal/port/trayicon/platform_impl/macos/testdata) are compared
+with. "Source" means it was read in
 the pinned source only.
 
 | Quirk | Seen in | Test |
@@ -327,6 +334,11 @@ the pinned source only.
 | Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
 | Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
 | Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| Windows: `set_tooltip` of a tray icon with a GUID does not send the GUID, so the shell looks for the icon by its window and number. The other calls send it | tray-icon | `TestQuirkTooltipWithoutTheGUID`, scenario "an icon with a GUID" |
+| Windows: a tray tooltip of 128 UTF-16 units or more is copied without the zero at the end | tray-icon | `TestQuirkLongTooltip`, scenario "tooltips" |
+| Windows: the first move over a tray icon sends Enter without starting the timer for Leave, and the timer uses up the position it looks at. A cursor that jumps off the icon after that sends no Leave, and the next visit begins with Move instead of Enter | tray-icon | `TestTimer`, `TestQuirkCursorCannotBeRead`, scenarios "the cursor leaves without a move on the icon" and "the timer looks once for each move" |
+| Windows: `set_visible` of a tray icon returns no error when the shell refuses, and `new` returns an icon that the shell has refused. It is added when the taskbar starts again | tray-icon | scenarios "an icon that the shell refuses", "the shell refuses the icon at first" and "the taskbar is not there yet" |
+| Windows: when the shell does not know the place of a tray icon, clicks and moves are lost and the menu does not open | tray-icon | scenario "the place of the icon" |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
