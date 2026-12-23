@@ -32,7 +32,10 @@ const containerClassName = "WRY_WEBVIEW"
 
 // Errors of a wrong integration. Upstream has no such case.
 var (
-	ErrIncompleteHost     = errors.New("webview2: Host needs Sys and Handlers")
+	ErrIncompleteHost = errors.New("webview2: Host needs Sys and Handlers")
+	// ErrContainerClass: another module has the class of the container, and the system
+	// refuses to report the end of such a window. Upstream uses the window blindly.
+	ErrContainerClass     = errors.New("webview2: the class of the container belongs to another module")
 	ErrInvalidEnvironment = errors.New("webview2: the environment must be an Owned[Environment]")
 )
 
@@ -107,8 +110,8 @@ type InnerWebView struct {
 type innerWebView struct {
 	sys        Sys
 	id         string
-	parent     HWND
-	container  *container // hwnd
+	parent     *windowLife
+	container  *windowLife // hwnd
 	isChild    bool
 	controller Owned[Controller]
 	webview    Owned[WebView2]
@@ -136,16 +139,29 @@ func (w InnerWebView) Close() error {
 	if w.isChild {
 		w.container.destroy()
 	} else {
-		detachParentSubclass(w.sys, w.parent)
+		detachParentSubclass(w.parent)
 	}
 	w.controller.Release()
 	w.webview.Release()
 	w.env.Release()
+	w.container.unwatch()
+	w.parent.unwatch()
 	return nil
 }
 
 // IsClosed reports whether Close has been called. Not in upstream.
 func (w InnerWebView) IsClosed() bool { return w.innerWebView == nil || w.closed }
+
+// windowGone reports that the handle of the container must not be used: the web view is
+// closed, or the window is destroyed. The second does not close the web view.
+func (w InnerWebView) windowGone() bool { return w.IsClosed() || w.container.gone }
+
+// parentGone reports that the handle of the parent must not be used. If the system refused
+// to watch the parent, it is there as long as the container is its child.
+func (w InnerWebView) parentGone() bool {
+	return w.IsClosed() || w.parent.gone ||
+		!w.parent.watched && (w.container.gone || !w.sys.IsChild(w.parent.hwnd, w.container.hwnd))
+}
 
 // New is InnerWebView::new (94). The web view fills the window.
 //
@@ -207,15 +223,16 @@ func newInHWND(
 	isChild bool,
 ) (InnerWebView, error) {
 	sys := host.Sys
+	parentWindow := watchWindow(sys, parent)
 	var (
-		window         *container
+		window         *windowLife
 		env            Owned[Environment]
 		controller     Owned[Controller]
 		webview        Owned[WebView2]
 		parentSubclass uintptr
 	)
 	stopped := func() bool {
-		return host.IsClosed != nil && host.IsClosed() || window != nil && window.gone
+		return host.IsClosed != nil && host.IsClosed() || parentWindow.gone || window != nil && window.gone
 	}
 	// fail drops the locals. If the window is closing, it takes back the rest too, and
 	// that is the error: WebView2 answers E_ABORT when the container is destroyed.
@@ -225,8 +242,8 @@ func newInHWND(
 			if !controller.IsEmpty() {
 				_ = controller.Get().Close()
 			}
-			if parentSubclass != 0 && subclassSlot(sys, parent) == parentSubclass {
-				detachParentSubclass(sys, parent)
+			if parentSubclass != 0 && parentWindow.slot == parentSubclass {
+				detachParentSubclass(parentWindow)
 			}
 			if window != nil {
 				window.destroy()
@@ -235,6 +252,10 @@ func newInHWND(
 		webview.Release()
 		controller.Release()
 		env.Release()
+		if window != nil {
+			window.unwatch()
+		}
+		parentWindow.unwatch()
 		return InnerWebView{}, intoError(err)
 	}
 
@@ -243,7 +264,7 @@ func newInHWND(
 		return fail(ErrWebViewClosed)
 	}
 
-	window, err := createContainerHWND(sys, parent, &attributes, isChild, host.IsClosed)
+	window, err := createContainerHWND(sys, parentWindow, &attributes, isChild, host.IsClosed)
 	if err != nil {
 		return fail(err)
 	}
@@ -283,7 +304,7 @@ func newInHWND(
 		return fail(ErrWebViewClosed)
 	}
 
-	webview, parentSubclass, err = initWebView(host, stopped, parent, hwnd, id, &attributes, env.Get(), controller.Get(), &platformAttributes, isChild)
+	webview, parentSubclass, err = initWebView(host, stopped, parentWindow, window, id, &attributes, env.Get(), controller.Get(), &platformAttributes, isChild)
 	if err != nil {
 		return fail(err)
 	}
@@ -296,7 +317,7 @@ func newInHWND(
 	w := InnerWebView{&innerWebView{
 		sys:                sys,
 		id:                 id,
-		parent:             parent,
+		parent:             parentWindow,
 		container:          window,
 		isChild:            isChild,
 		controller:         controller,
@@ -344,15 +365,16 @@ var defaultWindowProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam
 			_, _ = sys.SetFocus(child)
 		}
 	case WM_NCCREATE: // not upstream
-		containerCreated(sys, hwnd)
+		windowCreated(sys, hwnd)
 	case WM_NCDESTROY: // not upstream
-		containerDestroyed(sys, hwnd)
+		windowDestroyed(sys, hwnd)
 	}
 	return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
 }}
 
 // createContainerHWND is create_container_hwnd (203).
-func createContainerHWND(sys Sys, parent HWND, attributes *wry.WebViewAttributes, isChild bool, isClosed func() bool) (*container, error) {
+func createContainerHWND(sys Sys, parentWindow *windowLife, attributes *wry.WebViewAttributes, isChild bool, isClosed func() bool) (*windowLife, error) {
+	parent := parentWindow.hwnd
 	hinstance := sys.GetInstanceHandle()
 	class := WNDCLASSEXW{
 		Style:         CS_HREDRAW | CS_VREDRAW,
@@ -383,7 +405,13 @@ func createContainerHWND(sys Sys, parent HWND, attributes *wry.WebViewAttributes
 		windowStyles |= WS_VISIBLE
 	}
 
+	if parentWindow.gone {
+		return nil, ErrWebViewClosed
+	}
 	scaleFactor := DPIToScaleFactor(HWNDDPI(sys, parent))
+	if parentWindow.gone {
+		return nil, ErrWebViewClosed
+	}
 
 	x, y, width, height := CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT
 	if !isChild {
@@ -404,11 +432,18 @@ func createContainerHWND(sys Sys, parent HWND, attributes *wry.WebViewAttributes
 		x, y, width, height = position.X, position.Y, size.Width, size.Height
 	}
 
+	if parentWindow.gone {
+		return nil, ErrWebViewClosed
+	}
 	hwnd, err := sys.CreateWindowExW(0, containerClassName, windowStyles, x, y, width, height, parent, hinstance)
 	if err != nil {
 		return nil, err
 	}
-	window := containerOf(sys, hwnd, ownClass)
+	window := containerLife(sys, parent, hwnd, ownClass)
+	if window == nil {
+		_ = sys.DestroyWindow(hwnd)
+		return nil, ErrContainerClass
+	}
 	if window.gone || isClosed != nil && isClosed() {
 		return window, nil // the caller looks too
 	}
@@ -553,7 +588,7 @@ func requestController(hwnd HWND, env Environment, incognito bool, backgroundCol
 func initWebView(
 	host Host,
 	stopped func() bool,
-	parent, hwnd HWND,
+	parent, container *windowLife,
 	webviewID string,
 	attributes *wry.WebViewAttributes,
 	env Environment,
@@ -561,7 +596,7 @@ func initWebView(
 	platformAttributes *wry.PlatformSpecificWebViewAttributes,
 	isChild bool,
 ) (result Owned[WebView2], parentSubclass uintptr, err error) {
-	sys, handlers := host.Sys, host.Handlers
+	sys, handlers, hwnd := host.Sys, host.Handlers, container.hwnd
 
 	object, err := controller.CoreWebView2()
 	if err != nil {
@@ -694,7 +729,7 @@ func initWebView(
 
 	// Subclass parent for resizing and focus
 	if !isChild {
-		parentSubclass = attachParentSubclass(sys, parent, controller)
+		parentSubclass = attachParentSubclass(parent, container, controller)
 		if err = step(nil); err != nil {
 			return result, parentSubclass, err
 		}
@@ -826,9 +861,10 @@ func init() { parentSubclassProc.Fn = parentSubclass }
 // view and drop the box, and stop when that has happened. Data without a box, left by a
 // RemoveWindowSubclass that failed, forwards the message.
 func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData uintptr) uintptr {
+	entry := lookupSubclassEntry(dwRefData)
 	switch msg {
 	case WM_SIZE, WM_SETFOCUS, WM_MOVE, WM_MOVING:
-		if entry := lookupSubclassEntry(dwRefData); entry != nil {
+		if entry != nil {
 			controller := entry.controller.Clone()
 			switch msg {
 			case WM_SIZE:
@@ -836,7 +872,7 @@ func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData
 					entry.sizes++
 					size := entry.sizes
 					overtaken := func() bool {
-						return entry.sizes != size || lookupSubclassEntry(dwRefData) != entry
+						return entry.sizes != size || entry.container.gone || lookupSubclassEntry(dwRefData) != entry
 					}
 					resizeWithParent(sys, hwnd, controller.Get(), overtaken)
 				}
@@ -853,6 +889,9 @@ func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData
 		dropSubclassEntry(dwRefData)
 	}
 
+	if entry != nil && entry.parent.gone {
+		return 0
+	}
 	return sys.DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
@@ -866,6 +905,7 @@ func resizeWithParent(sys Sys, parent HWND, controller Controller, overtaken fun
 	if overtaken() {
 		return
 	}
+	// The number is that of the container, which overtaken has an eye on.
 	if hwnd, err := controller.ParentWindow(); err == nil && !overtaken() {
 		_ = sys.SetWindowPos(hwnd, 0, 0, 0, size.Width, size.Height,
 			SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER)
@@ -877,9 +917,9 @@ func resizeWithParent(sys Sys, parent HWND, controller Controller, overtaken fun
 //
 // Upstream quirk: a window has one slot. A second web view that fills the same parent
 // takes it, and the first does not follow the size of the parent anymore.
-func attachParentSubclass(sys Sys, parent HWND, controller Controller) uintptr {
-	data := newSubclassEntry(sys, parent, controller)
-	if !sys.SetWindowSubclass(parent, parentSubclassProc, parentSubclassID, data) {
+func attachParentSubclass(parent, container *windowLife, controller Controller) uintptr {
+	data := newSubclassEntry(parent, container, controller)
+	if !parent.sys.SetWindowSubclass(parent.hwnd, parentSubclassProc, parentSubclassID, data) {
 		dropSubclassEntry(data)
 		return 0
 	}
@@ -891,11 +931,18 @@ func attachParentSubclass(sys Sys, parent HWND, controller Controller) uintptr {
 //
 // Upstream quirk: this empties the slot of the parent, whoever has it. If two web views
 // fill the same parent and the first is dropped, the second loses its slot.
-func detachParentSubclass(sys Sys, parent HWND) {
-	sys.SendMessageW(parent, parentDestroyMessage, 0, 0)
-	sys.RemoveWindowSubclass(parent, parentSubclassProc, parentSubclassID)
+//
+// Not upstream: nothing is sent to a parent that is gone, or that is not watched. The
+// system has refused the slot on such a parent too, so there is nothing to detach.
+func detachParentSubclass(parent *windowLife) {
+	if parent.watched && !parent.gone {
+		parent.sys.SendMessageW(parent.hwnd, parentDestroyMessage, 0, 0)
+	}
+	if parent.watched && !parent.gone {
+		parent.sys.RemoveWindowSubclass(parent.hwnd, parentSubclassProc, parentSubclassID)
+	}
 	// Not upstream: the message may not have arrived.
-	dropSubclassEntry(subclassSlot(sys, parent))
+	dropSubclassEntry(parent.slot)
 }
 
 // ID is InnerWebView::id (1572).
@@ -922,11 +969,17 @@ func (w InnerWebView) Bounds() (wry.Rect, error) {
 	var rect RECT
 	var err error
 	if w.isChild {
+		if w.windowGone() || w.parentGone() {
+			return wry.Rect{}, ErrWebViewClosed
+		}
 		if rect, err = w.sys.GetClientRect(w.container.hwnd); err != nil {
 			return wry.Rect{}, intoError(err)
 		}
+		if w.windowGone() || w.parentGone() {
+			return wry.Rect{}, ErrWebViewClosed
+		}
 		point := []POINT{{X: rect.Left, Y: rect.Top}}
-		w.sys.MapWindowPoints(w.container.hwnd, w.parent, point)
+		w.sys.MapWindowPoints(w.container.hwnd, w.parent.hwnd, point)
 		bounds.Position = tao.PhysicalPosition{X: point[0].X, Y: point[0].Y}
 	} else {
 		controller := w.controller.Clone()
@@ -942,7 +995,7 @@ func (w InnerWebView) Bounds() (wry.Rect, error) {
 
 // SetBoundsInner is InnerWebView::set_bounds_inner (1662).
 func (w InnerWebView) SetBoundsInner(size dpi.PhysicalSizeI32, position dpi.PhysicalPosition) error {
-	return w.setBoundsInner(size, position, w.IsClosed)
+	return w.setBoundsInner(size, position, w.windowGone)
 }
 
 func (w InnerWebView) setBoundsInner(size dpi.PhysicalSizeI32, position dpi.PhysicalPosition, stopped func() bool) error {
@@ -968,7 +1021,7 @@ func (w InnerWebView) setBoundsInner(size dpi.PhysicalSizeI32, position dpi.Phys
 }
 
 // SetBounds is InnerWebView::set_bounds (1689).
-func (w InnerWebView) SetBounds(bounds wry.Rect) error { return w.setBounds(bounds, w.IsClosed) }
+func (w InnerWebView) SetBounds(bounds wry.Rect) error { return w.setBounds(bounds, w.windowGone) }
 
 func (w InnerWebView) setBounds(bounds wry.Rect, stopped func() bool) error {
 	if stopped() {
@@ -988,7 +1041,10 @@ func (w InnerWebView) setBounds(bounds wry.Rect, stopped func() bool) error {
 
 // resizeToParent is InnerWebView::resize_to_parent (1698).
 func (w InnerWebView) resizeToParent(stopped func() bool) error {
-	size, err := parentBounds(w.sys, w.parent)
+	if stopped() || w.parentGone() {
+		return ErrWebViewClosed
+	}
+	size, err := parentBounds(w.sys, w.parent.hwnd)
 	if err != nil {
 		return intoError(err)
 	}
@@ -997,7 +1053,7 @@ func (w InnerWebView) resizeToParent(stopped func() bool) error {
 
 // SetVisible is InnerWebView::set_visible (1703).
 func (w InnerWebView) SetVisible(visible bool) error {
-	if w.IsClosed() {
+	if w.windowGone() {
 		return ErrWebViewClosed
 	}
 	w.visibleChanges++
@@ -1031,11 +1087,11 @@ func (w InnerWebView) Focus() error {
 
 // FocusParent is InnerWebView::focus_parent (1728).
 func (w InnerWebView) FocusParent() error {
-	if w.IsClosed() {
+	if w.parentGone() {
 		return ErrWebViewClosed
 	}
-	if w.parent != 0 {
-		_, err := w.sys.SetFocus(w.parent)
+	if w.parent.hwnd != 0 {
+		_, err := w.sys.SetFocus(w.parent.hwnd)
 		return intoError(err)
 	}
 	return nil
@@ -1043,36 +1099,40 @@ func (w InnerWebView) FocusParent() error {
 
 // Reparent is InnerWebView::reparent (1915).
 func (w InnerWebView) Reparent(parent HWND) error {
-	if w.IsClosed() {
+	if w.windowGone() {
 		return ErrWebViewClosed
 	}
 	w.parentChanges++
 	change := w.parentChanges
 	controller := w.controller.Clone()
 	defer controller.Release()
+	next := watchWindow(w.sys, parent)
 
 	if _, err := w.sys.SetParent(w.container.hwnd, parent); err != nil {
+		next.unwatch()
 		return intoError(err)
 	}
-	if w.IsClosed() {
-		return ErrWebViewClosed
-	}
-	if w.parentChanges != change {
+	if w.windowGone() || w.parentChanges != change {
+		next.unwatch()
+		if w.windowGone() {
+			return ErrWebViewClosed
+		}
 		return nil
 	}
-	previousParent := w.parent
-	w.parent = parent
+	previous := w.parent
+	w.parent = next
+	defer previous.unwatch()
 
 	if !w.isChild {
-		detachParentSubclass(w.sys, previousParent)
-		if w.IsClosed() {
+		detachParentSubclass(previous)
+		if w.windowGone() {
 			return ErrWebViewClosed
 		}
 		if w.parentChanges != change {
 			return nil
 		}
-		attachParentSubclass(w.sys, parent, controller.Get())
-		return w.resizeToParent(w.IsClosed)
+		attachParentSubclass(next, w.container, controller.Get())
+		return w.resizeToParent(w.windowGone)
 	}
 	return nil
 }

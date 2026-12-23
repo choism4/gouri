@@ -15,10 +15,13 @@
 //
 // # Threads
 //
-// Every function, method and callback here runs on the thread that owns the parent
-// window, like the !Send InnerWebView of upstream. The state of a web view therefore
-// has no lock. Only the two process-wide tables do, as two user interface threads
-// may exist. Reentrancy on the one thread is what the rules below are about.
+// Every function, method and callback here runs on one user interface thread, like
+// the !Send InnerWebView of upstream: a single-threaded apartment that the caller has
+// locked with runtime.LockOSThread and that pumps messages. The container belongs to
+// it, normally the parent too. The state of a web view therefore has no lock. Only the
+// process-wide tables do (windows, boxes of the parent subclass and, in NativeSys, the
+// callbacks and the options objects), as two such threads may exist. Reentrancy on the
+// one thread is what the rules below are about.
 //
 // # Ownership
 //
@@ -48,7 +51,8 @@
 // (2055), WebView19 (1962). Local to one function.
 //
 // Completion handlers (392, 428). The COM object is owned by WebView2 once the
-// create call returns, so it can outlive the wait, the function and the window. The
+// create call returns, so it can outlive the wait, the function and the window, for as
+// long as WebView2 keeps its reference. The
 // receiving end is owned by the function. The object passed to Invoke is borrowed
 // for the call; the handler takes a reference and either hands it to the receiver,
 // or gives it back and answers E_UNEXPECTED if the receiver is gone. A second Invoke
@@ -62,11 +66,33 @@
 //
 // Parent subclass. Owned by the parent window. There is one slot per window (the ID
 // and procedure are fixed), so a second web view that fills the same parent takes it
-// over. The reference data is a number, not an address; see parent_subclass.go.
+// over. The box it displaces is released, with its controller reference, when the slot
+// is emptied, not when it is displaced. The reference data is a number, not an address;
+// see parent_subclass.go.
 //
 // Drag and drop controller (74). Shared by InnerWebView and, in W4, the subclass of
 // the container. Whoever drops first takes it out of the shared cell. See
 // DragDropCell.
+//
+// # Windows that are gone
+//
+// Windows gives the number of a destroyed window to another one. So whether a handle may
+// be used is a question of its own, apart from whether the web view is closed and its
+// references are released. Each window has one windowLife for that, from the first
+// use here to WM_NCDESTROY. The container and the parent of a web view are both such
+// lives, and Reparent changes the second. The slot of the parent subclass belongs to the
+// life, not to the number.
+//
+// The end of a container is reported by its class. A container whose class belongs to
+// another module, and every parent, reports it through a small subclass with a procedure of
+// its own. If the system refuses that for a container, creation fails with
+// ErrContainerClass. It refuses it for a parent of another thread, and the slot too. Such
+// a parent is used as long as the container is its child; its thread can destroy it at
+// any moment, which no check here can prevent. The container ends a little later then,
+// when this thread gets to its messages.
+//
+// Operations on a web view whose container is gone return ErrWebViewClosed instead
+// of using the handle. Close still releases everything. HWND keeps returning the number.
 //
 // # Drop
 //
@@ -78,8 +104,11 @@
 //
 // A native call may dispatch messages, and in Gouri a handler may then close the web
 // view or its window, which upstream excludes by queueing events. So an operation
-// pins what it uses, looks again whether the web view is still open before its next
-// call, and gives way if a handler has made the same change with a newer value.
+// pins the objects it uses. It looks again whether the web view is open and the window
+// exists before it uses a handle, and gives way if a handler has made the same change
+// with a newer value. It does not look again between calls that only use pinned objects: the
+// settings run as one batch, and SetPreferredColorScheme follows Profile. On a closed
+// web view those return an error of WebView2.
 //
 // While a web view is made there is no InnerWebView to close. Host.IsClosed and the
 // destruction of the container say that it is not wanted anymore. Creation then ends

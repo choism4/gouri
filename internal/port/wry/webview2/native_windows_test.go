@@ -148,11 +148,21 @@ func TestNativeSystemCalls(t *testing.T) {
 	if !errors.As(err, &native) || native.Code != errInvalidWindow {
 		t.Errorf("an invalid window gives %v", err)
 	}
+	loader, err := webview2sys.LoadWebView2Loader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := os.Getenv("GOURI_WEBVIEW2_LOADER"); want != "" {
+		equal(t, "loader", loader.DLLPath, want)
+	}
 	version, err := PlatformWebViewVersion(sys)
 	if err != nil || !webview2sys.IsFourPartVersion(strings.Fields(version + " ")[0]) {
 		t.Errorf("version %q, %v", version, err)
 	}
-	t.Logf("WebView2 %s", version)
+	again, err := PlatformWebViewVersion(sys)
+	equal(t, "again", again, version)
+	equal(t, "error", err, nil)
+	t.Logf("WebView2 %s, from %s, internal %v", version, loader.DLLPath, loader.IsInternal)
 }
 
 // --- With windows ---
@@ -270,14 +280,11 @@ func (s *nativeScene) checkTables() {
 	s.t.Helper()
 	_ = s.sys.DestroyWindow(s.parent)
 	equal(s.t, "options left", len(optionsObjects), 0)
-	for key := range containers {
-		equal(s.t, "container left", key.sys == Sys(s.sys), false)
+	for key := range windowLives {
+		equal(s.t, "window left", key.sys == Sys(s.sys), false)
 	}
 	for _, entry := range subclassEntries {
 		equal(s.t, "box left", entry.parent.sys == Sys(s.sys), false)
-	}
-	for key := range subclassSlots {
-		equal(s.t, "slot left", key.sys == Sys(s.sys), false)
 	}
 }
 
@@ -548,6 +555,16 @@ func TestNativeCloseWhileCreating(t *testing.T) {
 						}
 					}
 					w, err := s.open(child)
+					if err == nil && how == "destroyed" {
+						// The answer came inside the create call, before anybody read the message.
+						t.Log("WebView2 was faster")
+						s.pump(100 * time.Millisecond)
+						equal(t, "SetVisible", w.SetVisible(true), ErrWebViewClosed)
+						_ = w.Close()
+						_ = environmentOf.Close()
+						s.checkTables()
+						return
+					}
 					equal(t, "error", errors.Is(err, ErrWebViewClosed), true)
 					if !w.IsClosed() {
 						t.Error("an open web view besides the error")
@@ -615,6 +632,186 @@ func TestNativeStaleClass(t *testing.T) {
 	class, ok := s.sys.GetClassInfoExW(s.sys.GetInstanceHandle(), containerClassName)
 	equal(t, "replaced", ok && class.LpfnWndProc == defaultWindowProc, true)
 	equal(t, "style", class.Style, CS_HREDRAW|CS_VREDRAW)
+	_ = w.Close()
+	s.checkTables()
+}
+
+var (
+	procCreateMenu  = win32.User32DLL.NewProc("CreateMenu")
+	procDestroyMenu = win32.User32DLL.NewProc("DestroyMenu")
+)
+
+// numberAgain makes a window with the number of a window that is gone. The low half of a
+// number is a place in a table that windows share with menus, the high half counts how
+// often the place was used. Menus are made faster. It fails if another process took the place.
+func (s *nativeScene) numberAgain(hwnd HWND) (HWND, bool) {
+	s.t.Helper()
+	equal(s.t, "still there", win32.IsValidWindow(hwnd), false)
+	var others []uintptr // menus in other places
+	defer func() {
+		for _, menu := range others {
+			_, _, _ = procDestroyMenu.Call(menu)
+		}
+	}()
+	const popup = 0x80000000
+	start := time.Now()
+	for time.Since(start) < 30*time.Second && len(others) < 5000 {
+		menu, _, _ := procCreateMenu.Call()
+		if menu == 0 {
+			break
+		}
+		if uint16(menu) != uint16(hwnd) {
+			others = append(others, menu)
+			continue
+		}
+		_, _, _ = procDestroyMenu.Call(menu)
+		if uint16(menu>>16)+1 != uint16(hwnd>>16) {
+			continue
+		}
+		again, err := s.sys.CreateWindowExW(0, "STATIC", popup, 0, 0, 200, 100, 0, s.sys.GetInstanceHandle())
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if again == hwnd {
+			s.t.Logf("%#x again after %v", hwnd, time.Since(start))
+			s.t.Cleanup(func() { _ = s.sys.DestroyWindow(again) })
+			return again, true
+		}
+		_ = s.sys.DestroyWindow(again)
+	}
+	s.t.Logf("Windows has not used the number again in %v, %d other places", time.Since(start), len(others))
+	return 0, false
+}
+
+const numberAttempts = 10
+
+// A window of somebody else gets the number of the container. No operation touches it.
+func TestNativeContainerNumberUsedAgain(t *testing.T) {
+	guitest.Require(t)
+	for _, foreign := range []bool{false, true} {
+		t.Run(map[bool]string{false: "own class", true: "foreign class"}[foreign], func(t *testing.T) {
+			s := newNativeScene(t)
+			if foreign {
+				s.foreignClass()
+			}
+			var w InnerWebView
+			var stranger HWND
+			for attempt, ok := 0, false; !ok; attempt++ {
+				if attempt == numberAttempts {
+					t.Skip("no number was used again")
+				}
+				w = s.mustOpen(true)
+				_ = s.sys.DestroyWindow(w.HWND())
+				if stranger, ok = s.numberAgain(w.HWND()); !ok {
+					_ = w.Close()
+				}
+			}
+			equal(t, "SetBounds", w.SetBounds(wry.DefaultRect()), ErrWebViewClosed)
+			equal(t, "SetVisible", w.SetVisible(true), ErrWebViewClosed)
+			equal(t, "Reparent", w.Reparent(s.parent), ErrWebViewClosed)
+			equal(t, "Close", w.Close(), nil)
+			equal(t, "the stranger is there", win32.IsValidWindow(stranger), true)
+			rect, err := s.sys.GetClientRect(stranger)
+			equal(t, "its size", rect, RECT{Right: 200, Bottom: 100})
+			equal(t, "error", err, nil)
+			equal(t, "it is hidden", win32.IsWindowVisible(stranger), false)
+			s.checkTables()
+		})
+	}
+}
+
+// The next window of the application gets the number of the old parent.
+func TestNativeParentNumberUsedAgain(t *testing.T) {
+	guitest.Require(t)
+	s := newNativeScene(t)
+	var old InnerWebView
+	for attempt, ok := 0, false; !ok; attempt++ {
+		if attempt == numberAttempts {
+			t.Skip("no number was used again")
+		}
+		old = s.mustOpen(false)
+		gone := s.parent
+		_ = s.sys.DestroyWindow(gone)
+		if s.parent, ok = s.numberAgain(gone); !ok {
+			_ = old.Close()
+			s.parent = s.addWindow(640, 480)
+		}
+	}
+	current := s.mustOpen(false)
+	_ = old.Close()
+	s.resize(s.parent, 300, 200)
+	equal(t, "size", s.size(current), wry.Size(wry.PhysicalSize{Width: 300, Height: 200}))
+	_ = current.Close()
+	s.checkTables()
+}
+
+// foreignClass makes another module the owner of the class, with a window that uses it.
+func (s *nativeScene) foreignClass() {
+	s.t.Helper()
+	module := s.sys.GetInstanceHandle()
+	_ = s.sys.UnregisterClassW(containerClassName, module)
+	foreign := &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+		return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
+	}}
+	if s.sys.RegisterClassExW(&WNDCLASSEXW{LpfnWndProc: foreign, HInstance: module, LpszClassName: containerClassName}) == 0 {
+		s.t.Skip("a container of another test is still open")
+	}
+	user, err := s.sys.CreateWindowExW(0, containerClassName, WS_CHILD, 0, 0, 1, 1, s.parent, module)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() {
+		_ = s.sys.DestroyWindow(user)
+		_ = s.sys.UnregisterClassW(containerClassName, module)
+	})
+}
+
+// Windows refuses subclasses on a parent of another thread. The web view works, and does
+// not follow the parent, as upstream.
+func TestNativeParentOfAnotherThread(t *testing.T) {
+	guitest.Require(t)
+	s := newNativeScene(t)
+	made, end, ended := make(chan HWND), make(chan struct{}), make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		defer close(ended)
+		other := &nativeScene{t: t}
+		const popup = 0x80000000
+		hwnd, err := s.sys.CreateWindowExW(0, "STATIC", popup|WS_VISIBLE, 0, 0, 300, 200, 0, s.sys.GetInstanceHandle())
+		if err != nil {
+			t.Error(err)
+		}
+		made <- hwnd
+		for {
+			select {
+			case <-end:
+				_ = s.sys.DestroyWindow(hwnd)
+				return
+			default:
+				other.pump(5 * time.Millisecond)
+			}
+		}
+	}()
+	s.parent = <-made
+	w := s.mustOpen(false)
+	equal(t, "watched", w.parent.watched, false)
+	equal(t, "size", s.size(w), wry.Size(wry.PhysicalSize{Width: 300, Height: 200}))
+	equal(t, "FocusParent", w.FocusParent(), nil)
+	close(end)
+	for alive := true; alive; {
+		select {
+		case <-ended:
+			alive = false
+		default:
+			s.pump(time.Millisecond)
+		}
+	}
+	// Windows lets this thread destroy the container, when it gets to its messages.
+	t.Logf("container gone at once: %v", w.container.gone)
+	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
+	s.pump(100 * time.Millisecond)
+	equal(t, "container gone", w.container.gone, true)
+	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()
 	s.checkTables()
 }

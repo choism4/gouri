@@ -37,6 +37,7 @@ var (
 	procUnregisterClassW         = win32.User32DLL.NewProc("UnregisterClassW")
 	procMapWindowPoints          = win32.User32DLL.NewProc("MapWindowPoints")
 	procSetFocus                 = win32.User32DLL.NewProc("SetFocus")
+	procIsChild                  = win32.User32DLL.NewProc("IsChild")
 	procGetWindow                = win32.User32DLL.NewProc("GetWindow")
 	procGetMessageA              = win32.User32DLL.NewProc("GetMessageA")
 	procDispatchMessageA         = win32.User32DLL.NewProc("DispatchMessageA")
@@ -58,7 +59,8 @@ func wide(s string) *uint16 { return &append(utf16.Encode([]rune(s)), 0)[0] }
 // lastError is Error::from_thread. errno is the last error of the call that failed.
 func (s NativeSys) lastError(errno error) error {
 	code := HRESULT(0)
-	if n, ok := errno.(syscall.Errno); ok && n != 0 {
+	var n syscall.Errno
+	if errors.As(errno, &n) && n != 0 {
 		code = HRESULT(n)
 		if code > 0 {
 			code = HRESULT(uint32(n)&0xFFFF | 0x80070000)
@@ -220,6 +222,11 @@ func (s NativeSys) GetWindow(hwnd HWND, cmd uint32) (HWND, error) {
 
 func (s NativeSys) SetParent(child, newParent HWND) (HWND, error) {
 	return s.checkHandle(win32.ProcSetParent.Call(child, newParent))
+}
+
+func (NativeSys) IsChild(parent, hwnd HWND) bool {
+	r, _, _ := procIsChild.Call(parent, hwnd)
+	return uint32(r) != 0
 }
 
 // --- Messages ---
@@ -396,11 +403,7 @@ func (s NativeSys) GetAvailableCoreWebView2BrowserVersionString(browserExecutabl
 		}
 		return "", s.check(noRuntime)
 	}
-	module, err := win32.Win32LoadLibrary(loader.DLLPath)
-	if err != nil {
-		return "", s.lastError(err)
-	}
-	proc, err := win32.Win32GetProcAddress(module, "GetAvailableCoreWebView2BrowserVersionString")
+	proc, err := loader.FindProc("GetAvailableCoreWebView2BrowserVersionString")
 	if err != nil {
 		return "", s.lastError(err)
 	}

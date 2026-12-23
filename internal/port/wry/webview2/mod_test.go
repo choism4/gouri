@@ -178,7 +178,7 @@ func TestCreationAsChild(t *testing.T) {
 		SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER,
 	})
 	equal(t, "focus reason", s.controller().focusReason, -1)
-	equal(t, "subclasses", len(s.sys.windows[s.parent].subclasses), 0)
+	equal(t, "subclasses", s.sys.slots(s.parent), 0)
 	bounds, err := w.Bounds()
 	equal(t, "Bounds", bounds, wry.Rect{Position: tao.PhysicalPosition{X: 21, Y: 41}, Size: wry.PhysicalSize{Width: 200, Height: 100}})
 	equal(t, "error", err, nil)
@@ -354,10 +354,6 @@ func TestCloseInsideCreation(t *testing.T) {
 			_ = w.Close()
 			for _, op := range list {
 				for _, how := range []string{"closing", "destroyed", "both"} {
-					if op == "CoInitializeEx#1" && how == "destroyed" || op == "RegisterClassExW#1" && how == "destroyed" ||
-						op == "GetDpiForWindow#1" && how == "destroyed" {
-						continue // no container yet, so CreateWindowExW fails; see TestParentGoneBeforeCreation
-					}
 					t.Run(fmt.Sprintf("%s/%s/%s", answer, op, how), func(t *testing.T) {
 						s := newScene(child).everything()
 						s.sys.answer = answer
@@ -377,9 +373,7 @@ func TestCloseInsideCreation(t *testing.T) {
 						if !w.IsClosed() {
 							t.Error("an open web view besides the error")
 						}
-						// Only the container and IsClosed tell, and neither is there yet.
-						unnoticed := op == "GetClientRect#1" && how == "destroyed"
-						if !errors.Is(err, ErrWebViewClosed) && !unnoticed {
+						if !errors.Is(err, ErrWebViewClosed) {
 							t.Errorf("error %v", err)
 						}
 						for _, call := range s.sys.calls[at:] {
@@ -406,7 +400,7 @@ func TestParentGoneBeforeCreation(t *testing.T) {
 		s := newScene(true)
 		s.sys.on[op] = func() { s.sys.destroy(s.parent) }
 		_, err := s.open()
-		equal(t, op, err, error(wry.WebView2Error{Err: WindowsError{Code: errInvalidWindow}}))
+		equal(t, op, err, ErrWebViewClosed)
 		s.sys.checkReleased(t)
 	}
 }
@@ -627,7 +621,8 @@ func TestCloseInsideOperations(t *testing.T) {
 						s.sys.destroy(s.parent)
 						_ = w.Close()
 					},
-					"container": func(s *scene, w, _ InnerWebView) { s.sys.destroy(w.HWND()) },
+					"container":  func(s *scene, w, _ InnerWebView) { s.sys.destroy(w.HWND()) },
+					"new parent": func(s *scene, _, _ InnerWebView) { s.sys.destroy(s.sys.lastHWND) },
 				} {
 					t.Run(o.name+"/"+op+"/"+how, func(t *testing.T) {
 						s := newScene(child).everything()
@@ -756,7 +751,7 @@ func TestQuirkTwoWebViewsFillOneParent(t *testing.T) {
 		return s, [2]InnerWebView{first, second}, [2]*fakeController(s.sys.controllers)
 	}
 	s, w, c := open(t)
-	equal(t, "slots", len(s.sys.windows[s.parent].subclasses), 1)
+	equal(t, "slots", s.sys.slots(s.parent), 1)
 	s.sys.resize(s.parent, 100, 90)
 	equal(t, "first", c[0].bounds, RECT{Right: 800, Bottom: 600})
 	equal(t, "second", c[1].bounds, RECT{Right: 100, Bottom: 90})
@@ -861,6 +856,57 @@ func TestSubclassFailures(t *testing.T) {
 	})
 }
 
+// The box goes with WM_DESTROY of the parent, as upstream, or with the parent at the latest.
+func TestBoxWhenTheParentEnds(t *testing.T) {
+	for _, swallowed := range []bool{false, true} {
+		s := newScene(false)
+		w := s.mustOpen(t)
+		p, c := s.sys.windows[s.parent], s.controller()
+		if swallowed {
+			p.subclasses = slices.DeleteFunc(p.subclasses, func(sub fakeSubclass) bool { return sub.proc == parentSubclassProc })
+		}
+		refs := 0
+		p.parentProc = func(msg uint32, _, _ uintptr) {
+			if msg == WM_DESTROY {
+				refs = c.refs
+			}
+		}
+		s.sys.destroy(s.parent)
+		equal(t, "references in WM_DESTROY", refs, map[bool]int{false: 1, true: 2}[swallowed])
+		equal(t, "references", c.refs, 1)
+		_ = w.Close()
+		s.sys.checkReleased(t)
+	}
+}
+
+// A window that no web view uses anymore loses the subclass that reports its end.
+func TestWatchingEnds(t *testing.T) {
+	s := newScene(false)
+	s.sys.classes["WRY_WEBVIEW"] = WNDCLASSEXW{LpfnWndProc: &WndProc{Fn: func(Sys, HWND, uint32, uintptr, uintptr) uintptr { return 0 }}}
+	s.sys.fail["UnregisterClassW"] = WindowsError{}
+	first, second := s.mustOpen(t), s.mustOpen(t)
+	watched := func(hwnd HWND) int { return len(s.sys.windows[hwnd].subclasses) - s.sys.slots(hwnd) }
+	equal(t, "container", watched(first.HWND()), 1)
+	equal(t, "parent", watched(s.parent), 1)
+
+	other := s.sys.addParent(5, 5)
+	s.sys.fail["SetParent"] = WindowsError{}
+	if second.Reparent(other) == nil {
+		t.Error("no error")
+	}
+	equal(t, "window that refused", watched(other), 0)
+
+	_ = first.Close() // the containers stay, as upstream
+	equal(t, "parent", watched(s.parent), 1)
+	_ = second.Close()
+	for _, hwnd := range []HWND{first.HWND(), second.HWND(), s.parent} {
+		equal(t, "watched", watched(hwnd), 0)
+	}
+	for key := range windowLives {
+		equal(t, "known", key.sys == Sys(s.sys), false)
+	}
+}
+
 func TestReparent(t *testing.T) {
 	eachKind(t, func(t *testing.T, child bool) {
 		s := newScene(child)
@@ -881,7 +927,7 @@ func TestReparent(t *testing.T) {
 			equal(t, "bounds", s.controller().bounds, RECT{Right: 300, Bottom: 200})
 			s.sys.resize(other, 30, 20)
 			equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
-			equal(t, "old parent", len(s.sys.windows[s.parent].subclasses), 0)
+			equal(t, "old parent", s.sys.slots(s.parent), 0)
 		}
 		s.sys.destroy(s.parent)
 		_ = w.FocusParent()
@@ -933,7 +979,7 @@ func TestNestedChangeWins(t *testing.T) {
 			equal(t, op+": parent", s.sys.windows[w.HWND()].parent, third)
 			equal(t, op+": bounds", s.controller().bounds, RECT{Right: 3, Bottom: 3})
 			equal(t, op+": subclasses", []int{
-				len(s.sys.windows[s.parent].subclasses), len(s.sys.windows[second].subclasses), len(s.sys.windows[third].subclasses),
+				s.sys.slots(s.parent), s.sys.slots(second), s.sys.slots(third),
 			}, []int{0, 0, 1})
 			_ = w.Close()
 			s.sys.checkReleased(t)
@@ -952,6 +998,128 @@ func TestBoundsInner(t *testing.T) {
 	equal(t, "controller", s.controller().bounds, RECT{Right: 30, Bottom: 40})
 	_ = w.Close()
 	s.sys.checkReleased(t)
+}
+
+// --- Numbers of windows that are used again ---
+
+// Everything about lifetimes, while each number belongs to another window at once.
+func TestReusedNumbers(t *testing.T) {
+	reuseNumbers = true
+	defer func() { reuseNumbers = false }()
+	for name, f := range map[string]func(*testing.T){
+		"CloseInsideCreation":        TestCloseInsideCreation,
+		"ParentGoneBeforeCreation":   TestParentGoneBeforeCreation,
+		"FailureOfEachCall":          TestFailureOfEachCall,
+		"Answers":                    TestAnswers,
+		"LateAnswer":                 TestLateAnswer,
+		"CopiesCloseOnce":            TestCopiesCloseOnce,
+		"CloseKeepsReferences":       TestCloseKeepsReferencesUntilTheWindowIsGone,
+		"CloseAfterContainerIsGone":  TestCloseAfterContainerIsGone,
+		"CloseInsideOperations":      TestCloseInsideOperations,
+		"FailureOfOperations":        TestFailureOfOperations,
+		"ParentMessages":             TestParentMessages,
+		"TwoWebViewsFillOneParent":   TestQuirkTwoWebViewsFillOneParent,
+		"ChildrenOnOneParent":        TestChildrenOnOneParent,
+		"ReplacedBox":                TestReplacedBoxOfAFailedWebView,
+		"SubclassFailures":           TestSubclassFailures,
+		"Reparent":                   TestReparent,
+		"BoxWhenTheParentEnds":       TestBoxWhenTheParentEnds,
+		"NestedChangeWins":           TestNestedChangeWins,
+		"ContainerClass":             TestContainerClass,
+		"OperationsOnADeadContainer": TestOperationsOnADeadContainer,
+		"ParentOfAnotherThread":      TestParentOfAnotherThread,
+		"NewParentWithTheOldNumber":  testNewParentWithTheOldNumber,
+	} {
+		t.Run(name, f)
+	}
+}
+
+// The application makes a new window that gets the number of the old parent.
+func testNewParentWithTheOldNumber(t *testing.T) {
+	for _, reparented := range []bool{false, true} {
+		s := newScene(false)
+		old := s.mustOpen(t)
+		if reparented {
+			from := s.parent
+			s.parent = s.sys.addParent(10, 10)
+			equal(t, "error", old.Reparent(s.parent), nil)
+			s.sys.destroy(from)
+			equal(t, "bounds", old.container.gone, false)
+		}
+		s.sys.destroy(s.parent)
+		s.sys.adopt(s.parent)
+		current := s.mustOpen(t)
+		_ = old.Close()
+		equal(t, "slots of the new parent", s.sys.slots(s.parent), 1)
+		s.sys.resize(s.parent, 7, 8)
+		equal(t, "bounds of the new one", s.controller().bounds, RECT{Right: 7, Bottom: 8})
+		_ = current.Close()
+		s.sys.checkReleased(t)
+	}
+}
+
+// The container is gone, by window.close() for example, and the web view is not closed.
+// Handles are not used. What only needs the controller still asks WebView2.
+func TestOperationsOnADeadContainer(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		for _, parentToo := range []bool{false, true} {
+			s := newScene(child)
+			w := s.mustOpen(t)
+			other := s.sys.addParent(5, 5)
+			s.sys.destroy(w.HWND())
+			if parentToo {
+				s.sys.destroy(s.parent)
+			}
+			s.sys.calls = nil
+			for _, o := range operations() {
+				switch o.name {
+				case "SetBounds", "SetVisible", "Reparent":
+					equal(t, o.name, o.run(s, w, other), ErrWebViewClosed)
+				case "Bounds":
+					if child {
+						equal(t, o.name, o.run(s, w, other), ErrWebViewClosed)
+					}
+				case "FocusParent":
+					want := error(nil)
+					if parentToo {
+						want = ErrWebViewClosed
+					}
+					equal(t, o.name, o.run(s, w, other), want)
+				case "Focus", "SetTheme", "OpenDevtools", "WM_SIZE", "WM_MOVE":
+					_ = o.run(s, w, other)
+				}
+			}
+			equal(t, "closed", w.IsClosed(), false)
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		}
+	})
+}
+
+// The system refuses subclasses on a window of another thread. The parent then exists at
+// least as long as the container.
+func TestParentOfAnotherThread(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		for _, gone := range []bool{false, true} {
+			s := newScene(child)
+			s.sys.noWatch, s.sys.noSubclass = true, true
+			w := s.mustOpen(t)
+			equal(t, "error", w.FocusParent(), nil)
+			s.sys.calls = nil
+			if gone {
+				// The container of this thread ends later.
+				container := s.sys.windows[w.HWND()]
+				container.parent = 0
+				s.sys.destroy(s.parent)
+				equal(t, "error", w.FocusParent(), ErrWebViewClosed)
+				s.sys.destroy(w.HWND())
+				equal(t, "error", w.FocusParent(), ErrWebViewClosed)
+			}
+			_ = w.Close()
+			equal(t, "messages", s.sys.count["SendMessageW"], 0)
+			s.sys.checkReleased(t)
+		}
+	})
 }
 
 // --- Class of the container ---
@@ -984,6 +1152,41 @@ func TestContainerClass(t *testing.T) {
 		_ = w.Close()
 		equal(t, "container", s.sys.windows[w.HWND()], nil)
 		s.sys.checkReleased(t)
+	})
+	t.Run("in use, cannot be watched", func(t *testing.T) {
+		s := newScene(true)
+		s.sys.classes["WRY_WEBVIEW"] = foreign
+		s.sys.fail["UnregisterClassW"] = WindowsError{}
+		s.sys.noWatch = true
+		_, err := s.open()
+		equal(t, "error", err, ErrContainerClass)
+		equal(t, "containers", len(s.sys.children(s.parent)), 0)
+		s.sys.checkReleased(t)
+	})
+	t.Run("in use, destroyed", func(t *testing.T) {
+		for _, inside := range []string{"", "Controller.SetBounds", "CreateWindowExW"} {
+			s := newScene(true)
+			s.sys.classes["WRY_WEBVIEW"] = foreign
+			s.sys.fail["UnregisterClassW"] = WindowsError{}
+			destroy := func() { s.sys.destroy(s.sys.children(s.parent)[0].hwnd) }
+			if inside == "CreateWindowExW" {
+				s.sys.on[inside] = destroy
+				_, err := s.open()
+				equal(t, "error", err, ErrWebViewClosed)
+				s.sys.checkReleased(t)
+				continue
+			}
+			w := s.mustOpen(t)
+			if inside == "" {
+				destroy()
+			} else {
+				s.sys.count = map[string]int{}
+				s.sys.on[inside] = destroy
+				equal(t, "error", w.SetBounds(*s.attributes.Bounds), ErrWebViewClosed)
+			}
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		}
 	})
 	// The parent takes the new container along inside CreateWindowExW.
 	t.Run("destroyed at once", func(t *testing.T) {

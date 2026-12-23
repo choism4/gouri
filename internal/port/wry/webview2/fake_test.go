@@ -22,6 +22,8 @@ import (
 //   - no COM method runs on an object without references, not even at its end, after a
 //     handler that ran inside it has released some;
 //   - a completion handler borrows its argument;
+//   - no call uses the number of a window that is gone. With reuseNumbers the number
+//     belongs to another window at once, which the call then changes, as on Windows;
 //   - the pump never waits for a message that cannot come.
 //
 // Windows are a tree. Their messages go through the subclasses, the last one first, to the
@@ -41,6 +43,11 @@ type fakeSys struct {
 	focus    HWND
 	unknown  []string // calls on windows that do not exist
 
+	// strangers are the windows that got the numbers of destroyed ones, touched the calls
+	// that hit them.
+	strangers map[HWND]*fakeWindow
+	touched   []string
+
 	queue   []func() // posted messages, nil is WM_QUIT
 	getFail bool     // GetMessageA returns -1
 	pumping int
@@ -58,7 +65,8 @@ type fakeSys struct {
 
 	missing map[string]bool // interfaces that do not exist
 
-	noSubclass bool // SetWindowSubclass fails
+	noSubclass bool // SetWindowSubclass fails for the slot of the parent
+	noWatch    bool // SetWindowSubclass fails for windowLife
 	stuck      bool // RemoveWindowSubclass fails
 
 	dpiForWindow, dpiForMonitor uint32
@@ -78,6 +86,7 @@ type fakeSys struct {
 
 type fakeWindow struct {
 	hwnd, parent  HWND
+	gone          bool
 	class         string
 	style         uint32
 	x, y, w, h    int32
@@ -96,6 +105,7 @@ type fakeSubclass struct {
 
 type fakeFrame struct {
 	hwnd HWND
+	proc *SubclassProc
 	rest []fakeSubclass
 }
 
@@ -111,6 +121,9 @@ const errInvalidWindow HRESULT = -2147023496 // 0x80070578
 const errNoClass HRESULT = -2147023489       // 0x8007057F
 const errClosed HRESULT = -2147019873        // 0x8007139F, what WebView2 answers after Close
 
+// reuseNumbers makes the next systems give the number of a destroyed window to a stranger.
+var reuseNumbers bool
+
 func newFakeSys() *fakeSys {
 	return &fakeSys{
 		thread:          threadID(),
@@ -118,6 +131,7 @@ func newFakeSys() *fakeSys {
 		fail:            map[string]error{},
 		on:              map[string]func(){},
 		windows:         map[HWND]*fakeWindow{},
+		strangers:       map[HWND]*fakeWindow{},
 		lastHWND:        100,
 		classes:         map[string]WNDCLASSEXW{},
 		answer:          "posted",
@@ -155,12 +169,43 @@ func (s *fakeSys) call(name string) error {
 	return nil
 }
 
-func (s *fakeSys) window(op string, hwnd HWND) (*fakeWindow, error) {
-	if w := s.windows[hwnd]; w != nil {
+// at is called where a call gets a window, and window where the call uses it: the window
+// can end in between.
+func (s *fakeSys) at(op string, hwnd HWND) (window func() (*fakeWindow, error)) {
+	w := s.windows[hwnd]
+	if w == nil {
+		if w = s.strangers[hwnd]; w != nil {
+			s.touched = append(s.touched, fmt.Sprintf("%s(%d)", op, hwnd))
+		} else {
+			s.unknown = append(s.unknown, fmt.Sprintf("%s(%d)", op, hwnd))
+		}
+	}
+	return func() (*fakeWindow, error) {
+		if w == nil || w.gone {
+			return nil, WindowsError{Code: errInvalidWindow}
+		}
 		return w, nil
 	}
-	s.unknown = append(s.unknown, fmt.Sprintf("%s(%d)", op, hwnd))
-	return nil, WindowsError{Code: errInvalidWindow}
+}
+
+func (s *fakeSys) window(op string, hwnd HWND) (*fakeWindow, error) { return s.at(op, hwnd)() }
+
+// adopt makes a stranger a window of the application.
+func (s *fakeSys) adopt(hwnd HWND) *fakeWindow {
+	w := s.strangers[hwnd]
+	delete(s.strangers, hwnd)
+	s.windows[hwnd] = w
+	return w
+}
+
+// slots is the number of parent subclasses of a window.
+func (s *fakeSys) slots(hwnd HWND) (n int) {
+	for _, sub := range s.windows[hwnd].subclasses {
+		if sub.proc == parentSubclassProc {
+			n++
+		}
+	}
+	return n
 }
 
 // addParent makes a window of the application.
@@ -192,7 +237,7 @@ func (s *fakeSys) send(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 
 func (s *fakeSys) dispatch(hwnd HWND, chain []fakeSubclass, msg uint32, wparam, lparam uintptr) uintptr {
 	if len(chain) > 0 {
-		s.chain = append(s.chain, fakeFrame{hwnd, chain[1:]})
+		s.chain = append(s.chain, fakeFrame{hwnd, chain[0].proc, chain[1:]})
 		defer func() { s.chain = s.chain[:len(s.chain)-1] }()
 		return chain[0].proc.Fn(s, hwnd, msg, wparam, lparam, chain[0].uid, chain[0].ref)
 	}
@@ -223,7 +268,13 @@ func (s *fakeSys) destroy(hwnd HWND) {
 		s.destroy(child.hwnd)
 	}
 	s.send(hwnd, WM_NCDESTROY, 0, 0)
+	if w := s.windows[hwnd]; w != nil {
+		w.gone = true
+	}
 	delete(s.windows, hwnd)
+	if reuseNumbers {
+		s.strangers[hwnd] = &fakeWindow{hwnd: hwnd, w: 888, h: 888, visible: true}
+	}
 }
 
 func (s *fakeSys) resize(hwnd HWND, width, height int32) {
@@ -291,10 +342,11 @@ func (s *fakeSys) CreateWindowExW(exStyle uint32, class string, style uint32, x,
 }
 
 func (s *fakeSys) DestroyWindow(hwnd HWND) error {
+	window := s.at("DestroyWindow", hwnd)
 	if err := s.call("DestroyWindow"); err != nil {
 		return err
 	}
-	if _, err := s.window("DestroyWindow", hwnd); err != nil {
+	if _, err := window(); err != nil {
 		return err
 	}
 	s.destroy(hwnd)
@@ -302,12 +354,16 @@ func (s *fakeSys) DestroyWindow(hwnd HWND) error {
 }
 
 func (s *fakeSys) SetWindowPos(hwnd, after HWND, x, y, cx, cy int32, flags uint32) error {
-	w, err := s.window("SetWindowPos", hwnd)
+	window := s.at("SetWindowPos", hwnd)
+	w, err := window()
 	if err != nil {
 		return err
 	}
 	if err := s.call("SetWindowPos"); err != nil {
 		return err
+	}
+	if w.gone {
+		return WindowsError{Code: errInvalidWindow}
 	}
 	if after != HWND_TOP {
 		panic("SetWindowPos: not on top")
@@ -322,20 +378,21 @@ func (s *fakeSys) SetWindowPos(hwnd, after HWND, x, y, cx, cy int32, flags uint3
 	return nil
 }
 
+// GetClientRect reads the size first: that the window ends inside it does not show.
 func (s *fakeSys) GetClientRect(hwnd HWND) (RECT, error) {
-	if err := s.call("GetClientRect"); err != nil {
-		return RECT{}, err
-	}
 	w, err := s.window("GetClientRect", hwnd)
 	if err != nil {
 		return RECT{}, err
 	}
-	return RECT{Right: w.w, Bottom: w.h}, nil
+	rect := RECT{Right: w.w, Bottom: w.h}
+	return rect, s.call("GetClientRect")
 }
 
 func (s *fakeSys) MapWindowPoints(from, to HWND, points []POINT) int32 {
+	window := s.at("MapWindowPoints", from)
+	_ = s.at("MapWindowPoints", to)
 	_ = s.call("MapWindowPoints")
-	w, err := s.window("MapWindowPoints", from)
+	w, err := window()
 	if err != nil || w.parent != to {
 		return 0
 	}
@@ -347,8 +404,9 @@ func (s *fakeSys) MapWindowPoints(from, to HWND, points []POINT) int32 {
 }
 
 func (s *fakeSys) ShowWindow(hwnd HWND, command int32) bool {
+	window := s.at("ShowWindow", hwnd)
 	_ = s.call(fmt.Sprintf("ShowWindow(%d)", command))
-	w, err := s.window("ShowWindow", hwnd)
+	w, err := window()
 	if err != nil {
 		return false
 	}
@@ -358,10 +416,11 @@ func (s *fakeSys) ShowWindow(hwnd HWND, command int32) bool {
 }
 
 func (s *fakeSys) SetFocus(hwnd HWND) (HWND, error) {
+	window := s.at("SetFocus", hwnd)
 	if err := s.call("SetFocus"); err != nil {
 		return 0, err
 	}
-	if _, err := s.window("SetFocus", hwnd); err != nil {
+	if _, err := window(); err != nil {
 		return 0, err
 	}
 	was := s.focus
@@ -370,6 +429,7 @@ func (s *fakeSys) SetFocus(hwnd HWND) (HWND, error) {
 }
 
 func (s *fakeSys) GetWindow(hwnd HWND, command uint32) (HWND, error) {
+	_ = s.at("GetWindow", hwnd)
 	if err := s.call("GetWindow"); err != nil {
 		return 0, err
 	}
@@ -377,6 +437,16 @@ func (s *fakeSys) GetWindow(hwnd HWND, command uint32) (HWND, error) {
 		return children[len(children)-1].hwnd, nil
 	}
 	return 0, WindowsError{}
+}
+
+func (s *fakeSys) IsChild(parent, hwnd HWND) bool {
+	s.checkThread()
+	for w := s.windows[hwnd]; w != nil; w = s.windows[w.parent] {
+		if w.parent == parent {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *fakeSys) SetParent(child, parent HWND) (HWND, error) {
@@ -399,7 +469,11 @@ func (s *fakeSys) DefWindowProcW(HWND, uint32, uintptr, uintptr) uintptr {
 }
 
 func (s *fakeSys) SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+	window := s.at("SendMessageW", hwnd)
 	_ = s.call(fmt.Sprintf("SendMessageW(%#x)", msg))
+	if _, err := window(); err != nil {
+		return 0
+	}
 	return s.send(hwnd, msg, wparam, lparam)
 }
 
@@ -433,9 +507,15 @@ func (s *fakeSys) DispatchMessageA(msg *MSG) uintptr {
 }
 
 func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uintptr) bool {
-	_ = s.call("SetWindowSubclass")
-	w, err := s.window("SetWindowSubclass", hwnd)
-	if err != nil || s.noSubclass {
+	window := s.at("SetWindowSubclass", hwnd)
+	// The calls of windowLife send no message and are not upstream, so they do not show.
+	refused := s.noWatch
+	if proc != lifeSubclassProc {
+		refused = s.noSubclass
+		_ = s.call("SetWindowSubclass")
+	}
+	w, err := window()
+	if err != nil || refused {
 		return false
 	}
 	for i, sub := range w.subclasses {
@@ -449,9 +529,12 @@ func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uint
 }
 
 func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uid uintptr) bool {
-	_ = s.call("RemoveWindowSubclass")
-	w := s.windows[hwnd]
-	if w == nil || s.stuck {
+	window := s.at("RemoveWindowSubclass", hwnd)
+	if proc != lifeSubclassProc {
+		_ = s.call("RemoveWindowSubclass")
+	}
+	w, err := window()
+	if err != nil || s.stuck {
 		return false
 	}
 	before := len(w.subclasses)
@@ -462,9 +545,12 @@ func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uid uintpt
 }
 
 func (s *fakeSys) DefSubclassProc(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
-	s.calls = append(s.calls, "DefSubclassProc")
 	if len(s.chain) == 0 || s.chain[len(s.chain)-1].hwnd != hwnd {
 		panic("DefSubclassProc outside a subclass procedure")
+	}
+	_ = s.at("DefSubclassProc", hwnd)
+	if s.chain[len(s.chain)-1].proc != lifeSubclassProc {
+		s.calls = append(s.calls, "DefSubclassProc")
 	}
 	return s.dispatch(hwnd, s.chain[len(s.chain)-1].rest, msg, wparam, lparam)
 }
@@ -528,18 +614,23 @@ func (s *fakeSys) GetAvailableCoreWebView2BrowserVersionString(folder *string) (
 	return "120.0.0.0", s.call("GetAvailableCoreWebView2BrowserVersionString")
 }
 
-func (s *fakeSys) HasGetDpiForWindow() bool    { return s.hasDpiForWindow }
-func (s *fakeSys) GetDpiForWindow(HWND) uint32 { _ = s.call("GetDpiForWindow"); return s.dpiForWindow }
-func (s *fakeSys) HasGetDpiForMonitor() bool   { return s.hasDpiForMonitor }
-func (s *fakeSys) GetDC(HWND) HDC              { return s.dc }
-func (s *fakeSys) IsProcessDPIAware() bool     { return s.dpiAware }
+func (s *fakeSys) HasGetDpiForWindow() bool { return s.hasDpiForWindow }
+func (s *fakeSys) GetDpiForWindow(hwnd HWND) uint32 {
+	_, _ = s.window("GetDpiForWindow", hwnd)
+	_ = s.call("GetDpiForWindow")
+	return s.dpiForWindow
+}
+func (s *fakeSys) HasGetDpiForMonitor() bool { return s.hasDpiForMonitor }
+func (s *fakeSys) GetDC(hwnd HWND) HDC       { _ = s.at("GetDC", hwnd); return s.dc }
+func (s *fakeSys) IsProcessDPIAware() bool   { return s.dpiAware }
 func (s *fakeSys) GetDeviceCaps(_ HDC, i int32) int32 {
 	if i != LOGPIXELSX {
 		panic("GetDeviceCaps: wrong index")
 	}
 	return s.deviceCaps
 }
-func (s *fakeSys) MonitorFromWindow(_ HWND, flags uint32) HMONITOR {
+func (s *fakeSys) MonitorFromWindow(hwnd HWND, flags uint32) HMONITOR {
+	_ = s.at("MonitorFromWindow", hwnd)
 	if flags != MONITOR_DEFAULTTONEAREST {
 		panic("MonitorFromWindow: wrong flags")
 	}
@@ -935,7 +1026,11 @@ func (h *fakeHandlers) AttachDragDrop(hwnd HWND, controller Controller, _ func(w
 	h.sys.windows[hwnd].subclasses = append(h.sys.windows[hwnd].subclasses, fakeSubclass{proc: &SubclassProc{
 		Fn: func(_ Sys, hwnd HWND, msg uint32, w, l, _, _ uintptr) uintptr {
 			if msg == WM_DESTROY {
+				window := h.sys.windows[hwnd]
 				h.cell.Take()
+				if window.gone {
+					return 0
+				}
 			}
 			return h.sys.DefSubclassProc(hwnd, msg, w, l)
 		},
@@ -983,14 +1078,18 @@ func (s *fakeSys) checkTables(t *testing.T) {
 			t.Errorf("a box for window %d is left", e.parent.hwnd)
 		}
 	}
-	for key := range subclassSlots {
-		if key.sys == Sys(s) {
-			t.Errorf("a slot for window %d is left", key.hwnd)
+	for key, life := range windowLives {
+		if key.sys != Sys(s) {
+			continue
+		}
+		if s.windows[key.hwnd] == nil {
+			t.Errorf("window %d is still known", key.hwnd)
+		}
+		if life.slot != 0 {
+			t.Errorf("window %d still has a slot", key.hwnd)
 		}
 	}
-	for key := range containers {
-		if key.sys == Sys(s) && s.windows[key.hwnd] == nil {
-			t.Errorf("container %d is still known", key.hwnd)
-		}
+	if len(s.touched)+len(s.unknown) != 0 {
+		t.Errorf("calls on windows that are gone: %v %v", s.touched, s.unknown)
 	}
 }

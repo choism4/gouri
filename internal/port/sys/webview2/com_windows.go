@@ -167,6 +167,11 @@ func (l *WebView2Loader) TargetCompatibleVersion() string {
 	return ExtractWebView2RuntimeVersion(l.DLLPath)
 }
 
+// FindProc returns another function of the DLL, which stays loaded.
+func (l *WebView2Loader) FindProc(name string) (uintptr, error) {
+	return syswin32.Win32GetProcAddress(l.handle, name)
+}
+
 // HRESULTError is a native call that failed, for callers that need the code.
 type HRESULTError struct {
 	Op   string

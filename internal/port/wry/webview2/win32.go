@@ -315,6 +315,7 @@ type Sys interface {
 	SetFocus(hwnd HWND) (HWND, error)
 	GetWindow(hwnd HWND, cmd uint32) (HWND, error)
 	SetParent(child, newParent HWND) (HWND, error)
+	IsChild(parent, hwnd HWND) bool
 
 	// Messages. GetMessageA is called without filters and returns the BOOL as it
 	// is, with windows::core::Error::from_thread if that is -1.

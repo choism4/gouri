@@ -12,12 +12,14 @@ import "sync"
 
 // subclassEntry is one box.
 type subclassEntry struct {
-	parent     containerKey
+	parent     *windowLife // watched, for the slot
+	container  *windowLife // the window that follows the size of the parent
 	controller Owned[Controller]
 	sizes      uint // counts WM_SIZE, to notice a nested one
 	// Boxes this one has replaced on the same parent. Upstream leaks them. They matter
 	// when creation failed after the subclass was attached: such a web view has no
-	// other owner and stays on its parent. So they live as long as the slot is in use.
+	// other owner and stays on its parent. So they are kept, with their controllers,
+	// until the slot is emptied, and released together with the last one.
 	replaced []*subclassEntry
 }
 
@@ -25,12 +27,15 @@ var (
 	subclassMu      sync.Mutex
 	subclassLast    uintptr
 	subclassEntries = map[uintptr]*subclassEntry{} // by reference data
-	subclassSlots   = map[containerKey]uintptr{}   // reference data of each parent
 )
 
 // newSubclassEntry makes the box and its reference data.
-func newSubclassEntry(sys Sys, parent HWND, controller Controller) uintptr {
-	entry := &subclassEntry{parent: containerKey{sys, parent}, controller: Retain(controller)}
+func newSubclassEntry(parent, container *windowLife, controller Controller) uintptr {
+	entry := &subclassEntry{
+		parent:     parent.retain(),
+		container:  container.retain(),
+		controller: Retain(controller),
+	}
 	subclassMu.Lock()
 	defer subclassMu.Unlock()
 	subclassLast++
@@ -46,11 +51,11 @@ func installSubclassEntry(data uintptr) {
 	if entry == nil {
 		return
 	}
-	if previous := subclassSlots[entry.parent]; previous != 0 {
+	if previous := entry.parent.slot; previous != 0 {
 		entry.replaced = append(entry.replaced, subclassEntries[previous])
 		delete(subclassEntries, previous)
 	}
-	subclassSlots[entry.parent] = data
+	entry.parent.slot = data
 }
 
 func lookupSubclassEntry(data uintptr) *subclassEntry {
@@ -66,8 +71,8 @@ func dropSubclassEntry(data uintptr) {
 	entry := subclassEntries[data]
 	if entry != nil {
 		delete(subclassEntries, data)
-		if subclassSlots[entry.parent] == data {
-			delete(subclassSlots, entry.parent)
+		if entry.parent.slot == data {
+			entry.parent.slot = 0
 		}
 	}
 	subclassMu.Unlock()
@@ -78,13 +83,9 @@ func dropSubclassEntry(data uintptr) {
 
 func (e *subclassEntry) release() {
 	e.controller.Release()
+	e.container.unwatch()
+	e.parent.unwatch()
 	for _, replaced := range e.replaced {
 		replaced.release()
 	}
-}
-
-func subclassSlot(sys Sys, parent HWND) uintptr {
-	subclassMu.Lock()
-	defer subclassMu.Unlock()
-	return subclassSlots[containerKey{sys, parent}]
 }
