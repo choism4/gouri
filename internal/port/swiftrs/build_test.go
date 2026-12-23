@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -526,49 +527,54 @@ func TestLinkErrorPathsAndDiagnostics(t *testing.T) {
 }
 
 func TestRelativePathLookupAndRelativePkgDir(t *testing.T) {
-	// Case 1: PATH=tools resolves executable inside pkgDir without double-applying pkgDir.
-	base := t.TempDir()
-	pkgDir := JoinPath(base, "pkg")
-	toolsDir := JoinPath(pkgDir, "tools")
-	fallbackDir := JoinPath(base, "fallback")
-	for _, d := range []string{toolsDir, fallbackDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
+	t.Run("exec_relative_path", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("POSIX shell script PATH execution is Unix-only; Swift linking runs on macOS")
 		}
-	}
-	localTool := JoinPath(toolsDir, "mytool")
-	fallbackTool := JoinPath(fallbackDir, "mytool")
-	for _, f := range []string{localTool, fallbackTool} {
-		if err := os.WriteFile(f, []byte("#!/bin/sh\necho "+f+"\n"), 0o755); err != nil {
-			t.Fatal(err)
+		// Case 1: PATH=tools resolves executable inside pkgDir without double-applying pkgDir.
+		base := t.TempDir()
+		pkgDir := JoinPath(base, "pkg")
+		toolsDir := JoinPath(pkgDir, "tools")
+		fallbackDir := JoinPath(base, "fallback")
+		for _, d := range []string{toolsDir, fallbackDir} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
+		localTool := JoinPath(toolsDir, "mytool")
+		fallbackTool := JoinPath(fallbackDir, "mytool")
+		for _, f := range []string{localTool, fallbackTool} {
+			if err := os.WriteFile(f, []byte("#!/bin/sh\necho "+f+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
 
-	// Single relative PATH entry finds local tool relative to child dir.
-	res, err := execRunner(CmdSpec{
-		Program: "mytool",
-		Dir:     pkgDir,
-		Env:     []string{"PATH=tools"},
-	})
-	if err != nil {
-		t.Fatalf("execRunner with PATH=tools failed: %v", err)
-	}
-	if got := strings.TrimSpace(string(res.Stdout)); got != localTool {
-		t.Fatalf("expected local tool %q, got %q", localTool, got)
-	}
+		// Single relative PATH entry finds local tool relative to child dir.
+		res, err := execRunner(CmdSpec{
+			Program: "mytool",
+			Dir:     pkgDir,
+			Env:     []string{"PATH=tools"},
+		})
+		if err != nil {
+			t.Fatalf("execRunner with PATH=tools failed: %v", err)
+		}
+		if got := strings.TrimSpace(string(res.Stdout)); got != localTool {
+			t.Fatalf("expected local tool %q, got %q", localTool, got)
+		}
 
-	// Relative PATH entry before absolute fallback must prefer the local tool.
-	res2, err := execRunner(CmdSpec{
-		Program: "mytool",
-		Dir:     pkgDir,
-		Env:     []string{"PATH=tools" + string(os.PathListSeparator) + fallbackDir},
+		// Relative PATH entry before absolute fallback must prefer the local tool.
+		res2, err := execRunner(CmdSpec{
+			Program: "mytool",
+			Dir:     pkgDir,
+			Env:     []string{"PATH=tools" + string(os.PathListSeparator) + fallbackDir},
+		})
+		if err != nil {
+			t.Fatalf("execRunner with relative+fallback PATH failed: %v", err)
+		}
+		if got := strings.TrimSpace(string(res2.Stdout)); got != localTool {
+			t.Fatalf("expected local tool %q before fallback, got %q", localTool, got)
+		}
 	})
-	if err != nil {
-		t.Fatalf("execRunner with relative+fallback PATH failed: %v", err)
-	}
-	if got := strings.TrimSpace(string(res2.Stdout)); got != localTool {
-		t.Fatalf("expected local tool %q before fallback, got %q", localTool, got)
-	}
 
 	// Relative package path must pass raw pkg.path as cmd.Dir while emitting joined rerun-if-changed.
 	var gotBuildDir string
