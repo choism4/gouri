@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/bicycle"
@@ -201,7 +202,7 @@ func TestEmbeddedTemplatesCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gradlewInfo.Mode()&0o111 == 0 {
+	if runtime.GOOS != "windows" && gradlewInfo.Mode()&0o111 == 0 {
 		t.Fatalf("installed gradlew must be executable, mode=%v", gradlewInfo.Mode())
 	}
 }

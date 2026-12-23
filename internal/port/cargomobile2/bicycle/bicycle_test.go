@@ -6,6 +6,7 @@ package bicycle
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -50,8 +51,10 @@ func TestBicycleTraverseAndProcess(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil {
 		t.Fatalf("copied file missing: %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode().Perm()&0o111 == 0 {
-		t.Fatalf("run.sh must preserve executable mode, err=%v mode=%v", err, info.Mode())
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("run.sh must preserve executable mode, err=%v mode=%v", err, info.Mode())
+		}
 	}
 	// Parent directory CreateDirectory action must precede child directory.
 	acts, err := Traverse(src, dst, nil, DefaultTemplateExt)

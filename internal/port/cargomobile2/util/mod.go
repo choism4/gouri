@@ -16,6 +16,7 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -272,7 +273,7 @@ func CommandPresent(runner Runner, name, goos string) bool {
 	if err == nil {
 		return true
 	}
-	if goos != "darwin" && goos != "windows" && os.IsNotExist(err) {
+	if goos != "darwin" && goos != "windows" && (os.IsNotExist(err) || errors.Is(err, exec.ErrNotFound)) {
 		_, ok := LookPath(name)
 		return ok
 	}

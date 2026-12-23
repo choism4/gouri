@@ -71,6 +71,44 @@ func TestLookupListAndFancyPack(t *testing.T) {
 	if !reflect.DeepEqual(chain, []string{baseDir, extDir}) {
 		t.Fatalf("chain = %v", chain)
 	}
+	// Resolve propagates submodule commit only when base shares the same submodule path.
+	sharedCommit := "abc123"
+	var checkoutCalls []util.Command
+	rSub := &fakeRunner{fn: func(c util.Command) (util.CommandOutput, error) {
+		if len(c.Args) >= 3 && c.Args[2] == "checkout" {
+			checkoutCalls = append(checkoutCalls, c)
+		}
+		return util.CommandOutput{}, nil
+	}}
+	sameSub := &FancyPack{
+		Path:      extDir,
+		Submodule: &git.Submodule{Remote: "https://example.com/demo.git", Path: "sub"},
+		Base: &Pack{Kind: PackFancy, Fancy: &FancyPack{
+			Path:      baseDir,
+			Submodule: &git.Submodule{Remote: "https://example.com/demo.git", Path: "sub"},
+		}},
+	}
+	if _, err := sameSub.Resolve(git.New(dir, rSub), &sharedCommit, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if len(checkoutCalls) != 2 {
+		t.Fatalf("expected 2 checkouts when base shares submodule path, got %d", len(checkoutCalls))
+	}
+	checkoutCalls = nil
+	diffSub := &FancyPack{
+		Path:      extDir,
+		Submodule: &git.Submodule{Remote: "https://example.com/demo.git", Path: "sub1"},
+		Base: &Pack{Kind: PackFancy, Fancy: &FancyPack{
+			Path:      baseDir,
+			Submodule: &git.Submodule{Remote: "https://example.com/demo.git", Path: "sub2"},
+		}},
+	}
+	if _, err := diffSub.Resolve(git.New(dir, rSub), &sharedCommit, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if len(checkoutCalls) != 1 {
+		t.Fatalf("expected 1 checkout when base has different submodule path, got %d", len(checkoutCalls))
+	}
 
 	// Submodule parsing, Init invocation, and missing pack path error.
 	existsDir := filepath.Join(dir, "exists")
@@ -170,11 +208,12 @@ func TestHelpersAndDetectAuthor(t *testing.T) {
 }
 
 type fakeMatcher struct {
+	empty bool
 	match gitignore.Match
 	err   error
 }
 
-func (m fakeMatcher) IsEmpty() bool   { return false }
+func (m fakeMatcher) IsEmpty() bool      { return m.empty }
 func (m fakeMatcher) NumIgnores() uint64 { return 1 }
 func (m fakeMatcher) MatchedPathOrAnyParentsChecked(string, bool) (gitignore.Match, error) {
 	return m.match, m.err
@@ -182,11 +221,11 @@ func (m fakeMatcher) MatchedPathOrAnyParentsChecked(string, bool) (gitignore.Mat
 
 func TestFilterMatcherErrorProtectsAllAndPassesHostSeparator(t *testing.T) {
 	root := t.TempDir()
-	// 1. Load error alongside an ignoring matcher must treat matcher as "ignore nothing".
+	// 1. Partial error alongside a valid matcher keeps the other rules active.
 	var gotWin bool
-	fLoadErr, err := newFilterWithLoader(root, false, false, "windows", func(path string, winSep bool) (pathMatcher, []error) {
+	fPartial, err := newFilterWithLoader(root, false, false, "windows", func(path string, winSep bool) (pathMatcher, []error) {
 		gotWin = winSep
-		return fakeMatcher{match: gitignore.Match{Kind: gitignore.MatchIgnore}}, []error{errors.New("bad glob rule")}
+		return fakeMatcher{match: gitignore.Match{Kind: gitignore.MatchIgnore}}, []error{errors.New("bad line")}
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -194,11 +233,24 @@ func TestFilterMatcherErrorProtectsAllAndPassesHostSeparator(t *testing.T) {
 	if !gotWin {
 		t.Fatal("expected windowsSeparators=true for goos=windows")
 	}
-	if fLoadErr.Allow(bicycle.Action{Kind: bicycle.ActionCopyFile, Dest: filepath.Join(root, "app.log")}) {
-		t.Fatal("load error must protect every existing file (ignore nothing)")
+	if !fPartial.Allow(bicycle.Action{Kind: bicycle.ActionCopyFile, Dest: filepath.Join(root, "app.log")}) {
+		t.Fatal("partial error must keep valid ignore rules active")
 	}
 
-	// 2. Match error must protect every existing file, and non-windows passes false.
+	// 2. Failed set build (empty or nil matcher with error) protects every existing file.
+	for _, m := range []pathMatcher{nil, fakeMatcher{empty: true, match: gitignore.Match{Kind: gitignore.MatchIgnore}}} {
+		fBuildErr, err := newFilterWithLoader(root, false, false, "linux", func(path string, winSep bool) (pathMatcher, []error) {
+			return m, []error{errors.New("failed to build gitignore set")}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fBuildErr.Allow(bicycle.Action{Kind: bicycle.ActionCopyFile, Dest: filepath.Join(root, "app.log")}) {
+			t.Fatal("failed set build must protect every existing file (ignore nothing)")
+		}
+	}
+
+	// 3. Match error protects every existing file, and non-windows passes false.
 	for _, goos := range []string{"linux", "darwin"} {
 		gotWin = true
 		fMatchErr, err := newFilterWithLoader(root, false, false, goos, func(path string, winSep bool) (pathMatcher, []error) {
