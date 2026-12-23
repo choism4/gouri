@@ -405,6 +405,9 @@ the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| On iOS the scale-change handler can change the view frame but the following resize carries the original suggestion. Its control-flow changes affect only a copy. | source | `TestDrawAndSuggestedSize`, `TestReentrantScaleAndReuse` |
+| On iOS the first scene adopts unattached windows even after legacy startup. Reconnection of an unmatched scene requests a new window. | source | `TestReadyBeforeScene`, `TestSceneLaunch` |
+| On iOS the run-loop entry mask contributes zero. Mode exits do no work. | source | `TestObserversAndProxy` |
 | Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
