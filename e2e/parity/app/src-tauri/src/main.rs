@@ -22,9 +22,9 @@ fn host(event: &str, data: Value) {
 }
 
 #[tauri::command]
-fn trace_obs(window: tauri::WebviewWindow, seq: u64, event: String, data: Value) {
+fn trace_obs(window: tauri::WebviewWindow, doc: String, seq: u64, event: String, data: Value) {
     write_line(json!({
-        "kind": "page", "label": window.label(), "seq": seq, "event": event, "data": data
+        "kind": "page", "label": window.label(), "doc": doc, "seq": seq, "event": event, "data": data
     }));
 }
 

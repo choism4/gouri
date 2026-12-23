@@ -4,7 +4,8 @@
 //
 // Everything it observes goes to the driver through trace_obs with a page-local
 // sequence number: invokes may overtake each other, the sequence is the order
-// in which the page saw things.
+// in which the page saw things. A reload starts a new document with its own
+// sequence.
 (function () {
   "use strict";
   var T = window.__TAURI__;
@@ -15,14 +16,33 @@
 
   function $(sel) { return document.querySelector(sel); }
 
+  var doc = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+
+  // plain turns a value into JSON without losing what JSON cannot say: a member
+  // with a leading "$" names the kind of value, and real members of that form
+  // get another "$".
+  function Mark(json) { this.json = json; }
   function plain(v) {
-    if (v === undefined) return null;
-    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return String(v); }
+    try { return encode(v, 0); } catch (e) { return { $unencodable: message(e) }; }
   }
+  function encode(v, depth) {
+    if (v instanceof Mark) return v.json;
+    if (depth > 40) throw new Error("nested too deeply");
+    if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+    if (typeof v === "number") return isFinite(v) ? v : { $number: String(v) };
+    if (typeof v !== "object") return { $kind: typeof v, text: v === undefined ? "" : String(v) };
+    if (typeof v.toJSON === "function") return encode(v.toJSON(), depth + 1);
+    if (Array.isArray(v)) return v.map(function (e) { return encode(e, depth + 1); });
+    var out = {};
+    Object.keys(v).forEach(function (k) { out[k.charAt(0) === "$" ? "$" + k : k] = encode(v[k], depth + 1); });
+    return out;
+  }
+  function message(e) { return String(e && e.message ? e.message : e); }
+  function rejected(e) { return new Mark({ $rejected: message(e) }); }
 
   function obs(event, data) {
     seq += 1;
-    T.core.invoke("trace_obs", { seq: seq, event: event, data: plain(data || {}) }).catch(function () {});
+    T.core.invoke("trace_obs", { doc: doc, seq: seq, event: event, data: plain(data || {}) }).catch(function () {});
   }
 
   window.addEventListener("error", function (e) { obs("dom:error", { message: String(e.message) }); });
@@ -93,7 +113,7 @@
   function call(name, fn) {
     return Promise.resolve().then(fn).then(
       function (v) { obs("api:" + name, { ok: true, value: v }); },
-      function (e) { obs("api:" + name, { ok: false, error: String(e && e.message ? e.message : e) }); });
+      function (e) { obs("api:" + name, { ok: false, error: message(e) }); });
   }
   function openWindow(opts) {
     var o = Object.assign({ url: "index.html", title: "Parity " + opts.label, width: 640, height: 480 }, opts);
@@ -136,16 +156,12 @@
     var out = {};
     return names.reduce(function (p, n) {
       return p.then(function () {
-        if (typeof win[n] !== "function") { out[n] = "unsupported"; return; }
-        return win[n]().then(function (v) { out[n] = plain(v); }, function () { out[n] = "rejected"; });
+        if (typeof win[n] !== "function") { out[n] = new Mark({ $kind: "no such method", text: "" }); return; }
+        return win[n]().then(function (v) { out[n] = v; }, function (e) { out[n] = rejected(e); });
       });
     }, Promise.resolve()).then(function () { return out; });
   }
-  function attempt(fn) {
-    try {
-      return Promise.resolve(fn()).then(plain, function () { return "rejected"; });
-    } catch (e) { return Promise.resolve("unsupported"); }
-  }
+  function attempt(fn) { return Promise.resolve().then(fn).then(null, rejected); }
   function monitor(m) { return m && { size: m.size, position: m.position, scaleFactor: m.scaleFactor, workArea: m.workArea }; }
 
   var ops = {
@@ -244,12 +260,12 @@
         return ops[c.op](c.args || {});
       }).then(
         function (v) { return { ok: true, data: plain(v) }; },
-        function (err) { return { ok: false, data: String(err && err.message ? err.message : err) }; }
+        function (err) { return { ok: false, data: message(err) }; }
       ).then(function (r) { return T.core.invoke("trace_reply", { id: c.id, ok: r.ok, data: r.data }); });
     }, { target: { kind: "WebviewWindow", label: label } });
   }).then(function () {
     obs("ready", { label: label });
   }, function (err) {
-    obs("subscribe-failed", { error: String(err && err.message ? err.message : err) });
+    obs("subscribe-failed", { error: message(err) });
   });
 })();

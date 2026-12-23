@@ -4,12 +4,16 @@
 //	runner record -tauri <bin> -gouri <bin> -out <dir>   drive both apps
 //	runner report -in <dir> -md <file>                   compare; exit 1 on an untracked difference
 //
-// record moves the real pointer and types on the real keyboard. It refuses to
-// run unless GOURI_GUI_TESTS=1, which only CI sets.
+// record moves the real pointer, types on the real keyboard and changes the
+// clipboard and the display scale. It needs GOURI_GUI_TESTS=1 and either a
+// GitHub-hosted runner or PARITY_DRIVE_THIS_DESKTOP=yes.
 package main
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -21,7 +25,6 @@ import (
 
 	"github.com/choism4/gouri/e2e/gate4/osinput"
 	"github.com/choism4/gouri/e2e/parity/oracle"
-	"github.com/choism4/gouri/internal/guitest"
 )
 
 type options struct {
@@ -30,6 +33,8 @@ type options struct {
 	dragSource   string
 	out, scratch string
 	runs         int
+	recording    string
+	builds       map[string]string // hash of the binary, by runtime
 	only         *regexp.Regexp
 	shard, of    int
 }
@@ -69,8 +74,8 @@ func recordAll(args []string) error {
 	if n, err := fmt.Sscanf(*shard, "%d/%d", &o.shard, &o.of); n != 2 || err != nil || o.shard < 1 || o.shard > o.of {
 		return fmt.Errorf("-shard %q: want index/count", *shard)
 	}
-	if !guitest.Enabled() {
-		return fmt.Errorf("refusing to run: %s", guitest.SkipReason("the parity runner"))
+	if err := mayDrive(os.Getenv); err != nil {
+		return err
 	}
 	if o.tauri == "" || o.gouri == "" || o.out == "" {
 		return fmt.Errorf("-tauri, -gouri and -out are required")
@@ -86,84 +91,163 @@ func recordAll(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(o.scratch)
-	in, err := osinput.New()
+	o.recording = newID()
+	o.builds = map[string]string{}
+	for name, bin := range map[string]string{"tauri": o.tauri, "gouri": o.gouri} {
+		if o.builds[name], err = hashFile(bin); err != nil {
+			return err
+		}
+	}
+	if err := prepareMachine(); err != nil {
+		return err
+	}
+	injector, err := osinput.New()
 	fmt.Println("osinput:", osinput.Diagnose())
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer injector.Close()
+	in := &hands{Injector: injector}
+	// A scenario that cannot be recorded leaves a hole the report notices; the
+	// others still run.
+	var errs []error
 	for i, s := range scenarios() {
 		if !o.only.MatchString(s.name) || i%o.of != o.shard-1 {
 			continue
 		}
-		blocked, err := checkBlocked(o, in, s)
-		if err != nil {
-			return fmt.Errorf("%s: %w", s.name, err)
-		}
-		// Alternate the runtimes, so drift of the machine hits both alike.
-		for n := 1; n <= o.runs; n++ {
-			for _, rt := range []struct{ name, bin string }{{"tauri", o.tauri}, {"gouri", o.gouri}} {
-				start := time.Now()
-				t, err := record(o, in, s, rt.name, rt.bin, n, blocked)
-				if err != nil {
-					return fmt.Errorf("%s on %s, run %d: %w", s.name, rt.name, n, err)
-				}
-				if err := t.Save(o.out); err != nil {
-					return err
-				}
-				fmt.Printf("%-16s %-6s run %d  %d steps  %s %s\n", s.name, rt.name, n, len(t.Steps), time.Since(start).Round(100*time.Millisecond), t.CouldNotRun)
+		if err := recordScenario(o, in, s); err != nil {
+			err = fmt.Errorf("%s: %w", s.name, err)
+			fmt.Println(err)
+			errs = append(errs, err)
+			if errors.As(err, new(notRestored)) {
+				break // the machine is not what the next scenario expects
 			}
-			if blocked != "" {
-				break
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// notRestored is a machine left changed. It always fails the job.
+type notRestored struct{ error }
+
+func recordScenario(o options, in *hands, s scenario) error {
+	var limit constraint
+	if err := checkBlocked(o, in, s); errors.As(err, &limit) {
+		t := newTrace(o, s, "tauri", 1)
+		t.Blocked = limit.text
+		fmt.Printf("%-16s blocked: %s\n", s.name, limit.text)
+		return t.Save(o.out)
+	} else if err != nil {
+		return err
+	}
+	for n := 1; n <= o.runs; n++ {
+		// Alternate which runtime goes first, so that neither always finds the
+		// machine as the other one left it.
+		order := []string{"tauri", "gouri"}
+		if n%2 == 0 {
+			order = []string{"gouri", "tauri"}
+		}
+		for _, name := range order {
+			start := time.Now()
+			t, err := record(o, in, s, name, n)
+			if t != nil {
+				err = errors.Join(err, t.Save(o.out))
+				fmt.Printf("%-16s %-6s run %d  %d steps  %s\n", s.name, name, n, len(t.Steps), time.Since(start).Round(100*time.Millisecond))
+				for _, step := range t.Steps {
+					if step.Problem != "" {
+						fmt.Printf("  no evidence: %s/%s: %s\n", s.name, step.Name, step.Problem)
+					}
+				}
+			}
+			if err != nil {
+				return fmt.Errorf("%s, run %d: %w", name, n, err)
 			}
 		}
 	}
 	return nil
 }
 
-func checkBlocked(o options, in osinput.Injector, s scenario) (string, error) {
-	if s.blocked == nil {
-		return "", nil
-	}
-	a, err := startApp(o, o.tauri, s.config())
+func newTrace(o options, s scenario, name string, n int) *oracle.Trace {
+	return &oracle.Trace{Format: oracle.FormatVersion, Runtime: name, OS: runtime.GOOS, Scenario: s.name, Run: n,
+		RunID: newID(), Recording: o.recording, Build: o.builds[name]}
+}
+
+func newID() string { return strings.ToLower(rand.Text()) }
+
+func hashFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	defer a.stop()
-	if err := a.waitPage("main", "ready", 40*time.Second); err != nil {
-		return "", err
-	}
-	return s.blocked(&run{app: a, in: in}), nil
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }
 
-func record(o options, in osinput.Injector, s scenario, name, bin string, n int, blocked string) (*oracle.Trace, error) {
-	t := &oracle.Trace{Runtime: name, OS: runtime.GOOS, Scenario: s.name, Run: n, CouldNotRun: blocked}
-	if blocked != "" {
-		return t, nil
+// restoreAll puts the machine back at the end of a run, whatever ended it.
+func restoreAll(in *hands, u *undo, err *error) {
+	if failed := errors.Join(in.letGo(), u.all()); failed != nil {
+		*err = notRestored{errors.Join(failed, *err)}
 	}
+}
+
+func checkBlocked(o options, in *hands, s scenario) (err error) {
+	if s.blocked == nil {
+		return nil
+	}
+	a, err := startApp(o, o.tauri, s.config(), "")
+	if err != nil {
+		return err
+	}
+	defer a.stop()
+	u := &undo{}
+	defer u.onInterrupt()()
+	defer restoreAll(in, u, &err)
+	if err := a.waitPage("main", "ready", 40*time.Second); err != nil {
+		return err
+	}
+	return s.blocked(&run{app: a, in: in, undo: u})
+}
+
+// record returns the trace also when it failed, as far as it got.
+func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Trace, err error) {
+	t = newTrace(o, s, name, n)
+	in.begin()
 	if err := park(in); err != nil {
 		return nil, err
 	}
-	a, err := startApp(o, bin, s.config())
+	// Whatever a paste finds must come from this run, not from the app before.
+	sentinel := "parity-clipboard-" + t.RunID
+	if err := setClipboard(sentinel); err != nil {
+		return nil, fmt.Errorf("clipboard: %w", err)
+	}
+	bin := o.tauri
+	if name == "gouri" {
+		bin = o.gouri
+	}
+	a, err := startApp(o, bin, s.config(), sentinel)
 	if err != nil {
 		return nil, err
 	}
 	defer a.stop()
-	r := &run{app: a, in: in, trace: t, dir: o.out}
-	r.step("launch", func() error {
+	r := &run{app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
+	defer r.undo.onInterrupt()()
+	defer restoreAll(in, r.undo, &err)
+	r.step(oracle.LaunchStep, func() error {
 		if err := a.waitPage("main", "ready", 40*time.Second); err != nil {
 			return err
 		}
 		for _, w := range s.windows {
 			if label := fmt.Sprint(w["label"]); label != "main" {
-				return a.waitPage(label, "ready", 20*time.Second)
+				if err := a.waitPage(label, "ready", 20*time.Second); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	})
 	s.do(r)
-	if r.failed != nil {
-		fmt.Printf("  %s/%s run %d stopped: %v\n", s.name, name, n, r.failed)
+	r.step(oracle.EndStep, nil)
+	if t.Stopped != "" {
+		fmt.Printf("  %s/%s run %d stopped: %s\n", s.name, name, n, t.Stopped)
 		if text := strings.TrimSpace(a.stderr.String()); text != "" {
 			fmt.Printf("  stderr: %s\n", text[max(0, len(text)-1500):])
 		}
@@ -185,6 +269,7 @@ func report(args []string) error {
 	md := fs.String("md", "", "write the Markdown report here (default: stdout)")
 	goos := fs.String("os", runtime.GOOS, "OS the traces were recorded on")
 	only := fs.String("only", "", "regular expression of scenario names")
+	runs := fs.Int("runs", 3, "runs per scenario and runtime that record was asked for")
 	expect := fs.String("expect", "", "comma-separated keys: succeed only if each is reported as an untracked difference")
 	_ = fs.Parse(args)
 	mac, win = *goos == "darwin", *goos == "windows"
@@ -211,10 +296,10 @@ func report(args []string) error {
 	var order []oracle.Info
 	for _, s := range scenarios() {
 		if onlyRe.MatchString(s.name) {
-			order = append(order, oracle.Info{Name: s.name, Title: s.title})
+			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), MayBlock: s.mayBlock})
 		}
 	}
-	rep := oracle.Build(*goos, order, traces, rules, known)
+	rep := oracle.Build(*goos, *runs, order, traces, rules, known)
 	full, err := json.MarshalIndent(rep, "", " ")
 	if err != nil {
 		return err

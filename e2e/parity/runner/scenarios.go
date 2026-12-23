@@ -20,12 +20,20 @@ type scenario struct {
 	title string
 	// windows replaces app.windows; nil keeps the centred default.
 	windows []map[string]any
-	// blocked says why this machine cannot perform the scenario, or "". It is
-	// asked once, of a separate Tauri process: only Tauri decides what the
+	// blocked returns a constraint if this machine cannot perform the scenario.
+	// It is asked once, of a separate Tauri process: only Tauri decides what the
 	// machine can do, so a Gouri failure is always a finding.
-	blocked func(*run) string
-	do      func(*run)
+	blocked func(*run) error
+	// mayBlock says the hosted runners of this OS are known to lack the hardware.
+	mayBlock bool
+	do       func(*run)
 }
+
+// constraint is a property of the machine that rules a scenario out. Any other
+// error is a failure of the harness or of the reference app.
+type constraint struct{ text string }
+
+func (c constraint) Error() string { return c.text }
 
 // mac and win follow the OS the traces come from; `report -os` can differ from
 // the machine it runs on.
@@ -204,17 +212,11 @@ func scenarios() []scenario {
 			r.step("open-second", r.page("main", "open", map[string]any{"label": "second", "width": 420, "height": 420, "x": 30, "y": 60}))
 			r.step("click-second", r.click("second", "#drop-zone"))
 			r.step("click-main", corner)
-			var other *exec.Cmd
 			r.step("other-app", func() error {
-				var err error
-				other, _, err = r.otherApp()
+				_, err := r.otherApp()
 				return err
 			})
 			r.step("back-to-main", corner)
-			if other != nil {
-				_ = other.Process.Kill()
-				_ = other.Wait()
-			}
 		}},
 		{name: "second-window", title: "A second window: open, inspect, close", do: func(r *run) {
 			r.activate()
@@ -259,7 +261,7 @@ func scenarios() []scenario {
 		}},
 		{name: "file-drop", title: "Dropping a file from another app", do: fileDrop},
 		{name: "tray", title: "Tray icon click and menu", blocked: noTray, do: tray},
-		{name: "dpi", title: "Moving across a DPI change", blocked: noDPIChange, do: dpi},
+		{name: "dpi", title: "Moving across a DPI change", blocked: noDPIChange, mayBlock: mac, do: dpi},
 	}
 	if mac {
 		list = append(list,
@@ -274,8 +276,10 @@ func scenarios() []scenario {
 		list = append(list,
 			scenario{name: "system-menu", title: "Alt+Space system menu", do: func(r *run) {
 				r.activate()
-				r.step("open", r.press1(osinput.KeySpace, osinput.Alt))
-				r.step("escape", r.press1(osinput.KeyEscape, 0))
+				r.silentStep("open", r.press1(osinput.KeySpace, osinput.Alt))
+				// The first Escape closes the menu, the second one leaves the menu loop.
+				r.silentStep("escape", r.press1(osinput.KeyEscape, 0))
+				r.step("escape-again", r.press1(osinput.KeyEscape, 0))
 				r.step("click-after", r.click("main", "#btn-noop"))
 			}},
 			scenario{name: "alt-f4", title: "Alt+F4", do: func(r *run) {
@@ -300,20 +304,26 @@ func accelerator(ch rune, m osinput.Mod) func(*run) {
 }
 
 // otherApp starts the Gate 4 drag source: a small native window of another
-// process that takes focus when it opens.
-func (r *run) otherApp() (*exec.Cmd, point, error) {
+// process that takes focus when it opens. It returns where to press on it. The
+// process ends with the run.
+func (r *run) otherApp() (point, error) {
 	file := filepath.Join(r.app.opts.scratch, "dropped file.txt")
 	if err := os.WriteFile(file, []byte("parity\n"), 0o644); err != nil {
-		return nil, point{}, err
+		return point{}, err
 	}
 	cmd := exec.Command(r.app.opts.dragSource, "-file", file)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, point{}, err
+		return point{}, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, point{}, err
+		return point{}, err
 	}
+	r.undo.push("the drag source", func() error {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil
+	})
 	first := make(chan point, 1)
 	go func() {
 		dec := json.NewDecoder(out)
@@ -333,30 +343,23 @@ func (r *run) otherApp() (*exec.Cmd, point, error) {
 	select {
 	case p := <-first:
 		time.Sleep(500 * time.Millisecond)
-		return cmd, p, nil
+		return p, nil
 	case <-time.After(15 * time.Second):
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, point{}, errors.New("the drag source window did not appear")
+		return point{}, errors.New("the drag source window did not appear")
 	}
 }
 
 func fileDrop(r *run) {
 	r.activate()
-	var source *exec.Cmd
 	var from, target point
 	r.step("source-opens", func() error {
 		var err error
-		if source, from, err = r.otherApp(); err != nil {
+		if from, err = r.otherApp(); err != nil {
 			return err
 		}
 		target, err = r.element("main", "#drop-zone")
 		return err
 	})
-	if source == nil {
-		return
-	}
-	defer func() { _ = source.Process.Kill(); _ = source.Wait() }()
 	outside := func() point { return point{from.X, from.Y - 40} }
 	begin := func() error {
 		if err := r.press(from); err != nil {
@@ -376,9 +379,9 @@ func fileDrop(r *run) {
 	r.step("click-after", r.click("main", "#btn-noop"))
 }
 
-func noTray(r *run) string {
+func noTray(r *run) error {
 	if _, err := r.app.ask("main", "tray", map[string]any{"menuOnLeft": true}, 10*time.Second); err != nil {
-		return "creating the tray icon failed on Tauri: " + err.Error()
+		return fmt.Errorf("creating the tray icon failed on Tauri: %w", err)
 	}
 	time.Sleep(time.Second)
 	_, err := r.app.trayPoint()
@@ -386,9 +389,9 @@ func noTray(r *run) string {
 	_, _ = r.app.ask("main", "win", map[string]any{"window": "main", "method": "destroy"}, time.Second)
 	time.Sleep(time.Second)
 	if err != nil {
-		return "the runner gives the tray icon no clickable place: " + err.Error()
+		return constraint{"the runner gives the tray icon no clickable place: " + err.Error()}
 	}
-	return ""
+	return nil
 }
 
 func tray(r *run) {
@@ -419,15 +422,18 @@ func tray(r *run) {
 	r.step("escape", r.press1(osinput.KeyEscape, 0))
 	// A killed process leaves its icon behind until the pointer crosses it,
 	// which would move the next run's icon.
-	r.step("quit", r.page("main", "win", map[string]any{"window": "main", "method": "destroy"}))
+	r.step("quit", r.tell("main", "win", map[string]any{"window": "main", "method": "destroy"}))
 }
 
 // revealTray returns the point of the tray icon. Windows puts new icons in the
 // overflow flyout and reports the taskbar chevron as their place until it is open.
 func (r *run) revealTray() (point, error) {
 	p, err := r.app.trayPoint()
-	if err != nil || !win {
-		return p, err
+	if err != nil {
+		return p, findingf("no tray icon: %v", err)
+	}
+	if !win {
+		return p, nil
 	}
 	const taskbar = 720 // top of the taskbar on the 1024x768 runner desktop
 	if p.Y < taskbar {
@@ -438,32 +444,38 @@ func (r *run) revealTray() (point, error) {
 	}
 	time.Sleep(1200 * time.Millisecond)
 	q, err := r.app.trayPoint()
-	if err == nil && q.Y >= taskbar {
-		err = errors.New("the overflow flyout did not show the tray icon")
+	if err != nil {
+		return q, findingf("no tray icon: %v", err)
 	}
-	return q, err
+	if q.Y >= taskbar {
+		return q, findingf("the overflow flyout did not show the tray icon")
+	}
+	return q, nil
 }
 
 func dpi(r *run) {
 	r.activate()
-	restore, err := changeScale()
-	if err != nil {
-		r.failed = err
-	}
-	r.step("scale-up", func() error { return err })
-	if restore != nil {
-		r.step("scale-back", restore)
-	}
+	r.step("scale-up", func() error { return r.scaleUp(changeScale) })
+	r.step("scale-back", r.undo.pop)
 }
 
-func noDPIChange(*run) string {
-	restore, err := changeScale()
-	if err != nil {
-		return err.Error()
+// scaleUp changes the display scale and registers its restoration, also when
+// the change itself reports an error: it may have taken effect.
+func (r *run) scaleUp(change func() (func() error, error)) error {
+	restore, err := change()
+	if restore != nil {
+		r.undo.push("the display scale", restore)
 	}
-	if err := restore(); err != nil {
-		return fmt.Sprintf("the display scale could not be restored: %v", err)
+	return err
+}
+
+func noDPIChange(r *run) error {
+	if err := r.scaleUp(changeScale); err != nil {
+		return err
+	}
+	if err := r.undo.pop(); err != nil {
+		return err
 	}
 	time.Sleep(2 * time.Second)
-	return ""
+	return nil
 }

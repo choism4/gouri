@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/choism4/gouri/e2e/gate4/osinput"
@@ -17,50 +18,112 @@ import (
 // run records one scenario against one app.
 type run struct {
 	app     *app
-	in      osinput.Injector
+	in      *hands
 	trace   *oracle.Trace
 	dir     string
 	windows map[string]*nativeWindow // as of the last step
-	// failed stops the scenario after a gesture could not be performed: every
+	undo    *undo
+	// halted skips the rest after a step that could not be performed: every
 	// later step would only repeat the same finding.
-	failed error
+	halted bool
+	// planning collects the step names instead of performing the steps.
+	planning bool
+	plan     []string
 }
+
+// finding is something the app under test did not do. In Gouri it is a
+// difference; every other error is a failure of the harness and proves nothing.
+type finding struct{ text string }
+
+func (f finding) Error() string { return f.text }
+
+func findingf(format string, args ...any) error { return finding{fmt.Sprintf(format, args...)} }
 
 const quietPolls = 3
 
-// step performs do, waits until the app is quiet and records what happened.
-func (r *run) step(name string, do func() error) {
-	if r.failed != nil {
-		return
-	}
-	fromMessage, fromNative := r.app.marks()
-	if name == "launch" {
-		fromMessage, fromNative = 0, 0
-	}
-	action := "ok"
-	if err := do(); err != nil {
-		action = err.Error()
-		r.failed = err
-	}
-	state := r.settle()
-	s := oracle.Step{Name: name, Facts: map[string]any{"action": action}}
-	s.Streams = r.app.streams(fromMessage, fromNative)
-	r.collect(&s, state)
-	r.trace.Steps = append(r.trace.Steps, s)
+// Shortened by the unit tests, which have no app to wait for.
+var (
+	settlePoll  = 200 * time.Millisecond
+	settleLimit = 15 * time.Second
+	gapLimit    = 2 * time.Second // for page messages that were overtaken
+)
+
+// plan lists the steps of a scenario on the OS that mac and win select. The
+// report requires exactly these, so do must not decide on steps by what it
+// sees, and must do nothing outside a step.
+func plan(s scenario) []string {
+	r := &run{planning: true, undo: &undo{}}
+	r.step(oracle.LaunchStep, nil)
+	s.do(r)
+	r.step(oracle.EndStep, nil)
+	return r.plan
 }
 
-// settle polls until neither events nor native state change any more.
-func (r *run) settle() *nativeState {
-	deadline := time.Now().Add(10 * time.Second)
+// step performs do, waits until the app is quiet and records everything that
+// happened since the end of the step before.
+func (r *run) step(name string, do func() error) { r.record(name, false, do) }
+
+// silentStep is a step after which a native loop keeps the page from answering.
+func (r *run) silentStep(name string, do func() error) { r.record(name, true, do) }
+
+func (r *run) record(name string, silent bool, do func() error) {
+	if r.planning {
+		r.plan = append(r.plan, name)
+		return
+	}
+	if r.halted {
+		return
+	}
+	start := time.Now()
+	r.in.begin()
+	s := oracle.Step{Name: name, Silent: silent, Facts: map[string]any{"action": "ok"}}
+	var problems []string
+	if do != nil {
+		if err := do(); err != nil {
+			s.Facts["action"] = err.Error()
+			r.halted = true
+			if errors.As(err, new(finding)) {
+				r.trace.Stopped = err.Error()
+			} else {
+				problems = append(problems, "the harness could not perform the step: "+err.Error())
+			}
+		}
+	}
+	state, quiet := r.settle(settleLimit)
+	if !quiet {
+		problems = append(problems, fmt.Sprintf("the app did not come to rest within %s", settleLimit))
+	}
+	last := name == oracle.EndStep
+	if problem := r.collect(&s, state, last); problem != "" {
+		problems = append(problems, problem)
+	}
+	var problem string
+	if s.Streams, s.Order, problem = r.app.cut(last); problem != "" {
+		problems = append(problems, problem)
+	}
+	s.Problem = strings.Join(problems, "; ")
+	s.Inputs = r.in.log
+	s.Millis = time.Since(start).Milliseconds()
+	r.trace.Steps = append(r.trace.Steps, s)
+	r.trace.Complete = last && !r.halted
+}
+
+// settle polls until neither events nor native state change any more, and says
+// whether that happened in time.
+func (r *run) settle(limit time.Duration) (*nativeState, bool) {
+	deadline := time.Now().Add(limit)
 	last, quiet := "", 0
 	var state *nativeState
-	for quiet < quietPolls && time.Now().Before(deadline) {
-		time.Sleep(200 * time.Millisecond)
-		m, n := r.app.marks()
+	for quiet < quietPolls {
+		if time.Now().After(deadline) {
+			return state, false
+		}
+		time.Sleep(settlePoll)
+		m, n := r.app.activity()
 		var facts any
 		state = nil
 		if r.app.alive() {
-			if st, err := r.app.nativeState(); err == nil {
+			if st, err := r.app.state(); err == nil {
 				state = st
 				facts = st.Facts
 			} else {
@@ -78,23 +141,26 @@ func (r *run) settle() *nativeState {
 			last, quiet = now, 0
 		}
 	}
-	return state
+	return state, true
 }
 
-func (r *run) collect(s *oracle.Step, state *nativeState) {
+// collect reads the state after a step and returns why it could not.
+func (r *run) collect(s *oracle.Step, state *nativeState, last bool) string {
 	s.Facts["process.alive"] = r.app.alive()
 	if !r.app.alive() {
 		s.Facts["process.exitCode"] = float64(r.app.cmd.ProcessState.ExitCode())
 		s.Facts["process.crash"] = r.app.crashText()
 		r.windows = nil
-		return
+		return ""
+	}
+	if last {
+		return "" // queries would themselves cause events that nothing records
 	}
 	if state == nil {
-		s.Facts["native.read"] = "failed"
-		return
+		return "the native state could not be read"
 	}
 	s.Facts["native.read"] = "ok"
-	oracle.Flatten("native", state.Facts, s.Facts)
+	oracle.Flatten("native", r.app.tidy(decoded(state.Facts)), s.Facts)
 	r.windows = state.Windows
 
 	labels := make([]string, 0, len(state.Windows))
@@ -106,30 +172,42 @@ func (r *run) collect(s *oracle.Step, state *nativeState) {
 	sort.Strings(labels)
 	for _, label := range labels {
 		for _, op := range []string{"dom", "api"} {
+			query := "page." + label + "." + op
 			v, err := r.app.ask(label, op, nil, 4*time.Second)
 			if err != nil {
-				v = err.Error()
+				s.Facts[oracle.Unanswered(query)] = err.Error()
+				continue
 			}
-			oracle.Flatten("page."+label+"."+op, v, s.Facts)
+			oracle.Flatten(query, r.app.tidy(v), s.Facts)
 		}
 	}
-	r.screenshot(s, state)
+	return r.screenshot(s, state)
+}
+
+// decoded gives a Go value the types it would have after a trip through JSON.
+func decoded(v any) any {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return "unencodable: " + err.Error()
+	}
+	var out any
+	_ = json.Unmarshal(data, &out)
+	return out
 }
 
 // screenshot stores the screen and reduces the front window to a coarse
 // brightness grid: enough to catch a missing title bar, a blank page or a wrong
 // backdrop, too coarse to depend on text rendering.
-func (r *run) screenshot(s *oracle.Step, state *nativeState) {
+func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
 	name := fmt.Sprintf("%s.%s.%d.%02d-%s.png", r.trace.Scenario, r.trace.Runtime, r.trace.Run, len(r.trace.Steps), s.Name)
-	img, err := captureScreen(filepath.Join(r.dir, name))
+	img, err := r.app.capture(filepath.Join(r.dir, name))
 	if err != nil {
-		s.Facts["screenshot"] = "failed: " + err.Error()
-		return
+		return "the screen could not be captured: " + err.Error()
 	}
 	s.Screenshot = name
 	w := state.Windows["main"]
 	if w == nil || !w.Visible || w.Minimized {
-		return
+		return ""
 	}
 	const cols, rows = 6, 4
 	b := img.Bounds()
@@ -160,6 +238,7 @@ func (r *run) screenshot(s *oracle.Step, state *nativeState) {
 			s.Facts[fmt.Sprintf("screen.main.r%dc%d.brightness", row, col)] = float64(sum / n)
 		}
 	}
+	return ""
 }
 
 func num(v any) float64 { f, _ := v.(float64); return f }
@@ -167,12 +246,17 @@ func num(v any) float64 { f, _ := v.(float64); return f }
 // ---- gestures ----------------------------------------------------------------
 
 func (r *run) window(label string) (*nativeWindow, error) {
-	if st, err := r.app.nativeState(); err == nil {
-		r.windows = st.Windows
+	st, err := r.app.state()
+	if err != nil {
+		if !r.app.alive() {
+			return nil, findingf("the app has exited")
+		}
+		return nil, err
 	}
+	r.windows = st.Windows
 	w := r.windows[label]
 	if w == nil {
-		return nil, fmt.Errorf("window %q does not exist", label)
+		return nil, findingf("window %q does not exist", label)
 	}
 	return w, nil
 }
@@ -190,7 +274,7 @@ func (r *run) at(label string, css point) (point, error) {
 	m, _ := v.(map[string]any)
 	inner := num(m["innerW"])
 	if inner <= 0 {
-		return point{}, errors.New("degenerate viewport")
+		return point{}, findingf("degenerate viewport")
 	}
 	f := w.Content.W / inner
 	// A web view that extends under the title bar has a shorter viewport; the
@@ -236,7 +320,7 @@ func (r *run) button(label string, pick func(*nativeWindow) point) func() error 
 		}
 		p := pick(w)
 		if p == (point{}) {
-			return fmt.Errorf("window %q has no such caption button", label)
+			return findingf("window %q has no such caption button", label)
 		}
 		return r.clickAt(p, 1)
 	}
@@ -278,17 +362,20 @@ func (r *run) dragSteps(name string, from func() (point, error), dx, dy float64)
 		}
 		return r.travel(p, end)
 	})
-	held := r.failed
-	if err := r.in.Up(osinput.Left, end.X, end.Y); err != nil && held == nil {
-		r.failed = err
-		return
-	}
-	r.step(name+"-released", func() error { return nil })
+	r.step(name+"-released", func() error { return r.in.Up(osinput.Left, end.X, end.Y) })
 }
 
 func (r *run) page(label, op string, args any) func() error {
 	return func() error {
 		_, err := r.app.ask(label, op, args, 10*time.Second)
+		return err
+	}
+}
+
+// tell sends a call that ends the page or the app, so no answer can come back.
+func (r *run) tell(label, op string, args any) func() error {
+	return func() error {
+		_, err := r.app.send(label, op, args)
 		return err
 	}
 }

@@ -6,29 +6,47 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// Rule is one allowed difference (allowed.json). A rule is as narrow as its key
-// pattern: there is no way to allow everything in a scenario or a stream.
+// Rule is one allowed difference (allowed.json). No kind drops an event or a
+// value altogether: each one says which observations are equivalent, and
+// anything else stays a difference.
 type Rule struct {
-	ID       string   `json:"id"`
-	OS       string   `json:"os"`                 // GOOS, or "*"
-	Scenario string   `json:"scenario,omitempty"` // pattern "scenario" or "scenario/step", default all
-	Keys     []string `json:"keys"`               // patterns; "*" matches any run of characters
-	Kind     string   `json:"kind"`
+	ID string `json:"id"`
+	OS string `json:"os"` // GOOS, or "*"
+	// At lists "scenario/step"; "*" matches any run of characters.
+	At []string `json:"at"`
+	// Keys are fact keys ("native.main.class"), event fields
+	// ("events.<stream>.<event>:<field>") or, for the event kinds,
+	// "<stream>.<event>".
+	Keys []string `json:"keys"`
+	Kind string   `json:"kind"`
 	// Tolerance is the allowed absolute difference (kind "tolerance").
 	Tolerance float64 `json:"tolerance,omitempty"`
 	// Tauri and Gouri are the only two values allowed to differ (kind "pair").
-	Tauri  string `json:"tauri,omitempty"`
-	Gouri  string `json:"gouri,omitempty"`
+	Tauri any `json:"tauri,omitempty"`
+	Gouri any `json:"gouri,omitempty"`
+	// Observed lists what Tauri was seen to do. Kind "values": one tuple per
+	// observation with a value for each key, null for JSON null and "(absent)"
+	// for a missing key. Kind "sequences": one event list per observation.
+	Values    [][]any   `json:"values,omitempty"`
+	Sequences [][]Event `json:"sequences,omitempty"`
+	// Before names an event of the same stream that all events of a sequence
+	// must precede (kind "sequences").
+	Before string `json:"before,omitempty"`
+	// Max is the largest number of occurrences that is still normal (kinds
+	// "burst" and "settled"). For "sequences", identical events in a row count as
+	// one up to this number: some sources repeat a state for as long as it lasts.
+	Max    int    `json:"max,omitempty"`
 	Reason string `json:"reason"`
 
 	used bool
+	at   []*regexp.Regexp
 	re   []*regexp.Regexp
-	reSc *regexp.Regexp
 }
 
 // Rule kinds.
@@ -37,16 +55,20 @@ const (
 	KindTolerance = "tolerance"
 	// KindPair allows exactly the Tauri value on one side and the Gouri value on the other.
 	KindPair = "pair"
-	// KindUnstable drops a value that is a handle, a clock, a machine state or an
-	// internal name, and so means nothing across two processes. A key that names
-	// an event without a payload field drops the event.
-	KindUnstable = "unstable"
-	// KindBurst folds a run of repeated events to the first position, the last
-	// payload and whether it fired once or repeatedly.
-	KindBurst = "burst"
+	// KindValues allows any two of the observed tuples, all keys taken together.
+	KindValues = "values"
+	// KindSequences allows any two of the observed sequences of the named events.
+	KindSequences = "sequences"
+	// KindReordered compares the occurrences of one event regardless of their
+	// order. Every payload still has to be there.
+	KindReordered = "reordered"
 	// KindUnordered compares when an event fired relative to its own kind only,
 	// not to other events. For events of two independent sources in one stream.
 	KindUnordered = "unordered"
+	// KindBurst folds a run of repeated events to the first position, the last
+	// payload and whether it fired once or repeatedly. Payloads in between must
+	// lie between the first and the last one.
+	KindBurst = "burst"
 	// KindSettled keeps only the last payload of an event in a step, wherever it
 	// came. For values an OS animation passes through on its own clock.
 	KindSettled = "settled"
@@ -55,7 +77,6 @@ const (
 // Rules is the parsed allowed-differences file.
 type Rules struct {
 	List []*Rule
-	os   string
 }
 
 func pattern(p string) *regexp.Regexp {
@@ -72,6 +93,14 @@ func decodeStrict(data []byte, v any) error {
 	return dec.Decode(v)
 }
 
+// literal turns a value of a list file into a trace value.
+func literal(v any) any {
+	if v == string(Absent) {
+		return Absent
+	}
+	return v
+}
+
 // ParseRules reads allowed.json for goos and rejects rules that are not narrow
 // or give no reason.
 func ParseRules(data []byte, goos string) (*Rules, error) {
@@ -80,48 +109,106 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 		return nil, fmt.Errorf("allowed differences: %w", err)
 	}
 	seen := map[string]bool{}
-	out := &Rules{os: goos}
+	out := &Rules{}
 	for _, r := range list {
-		switch {
-		case r.ID == "" || seen[r.ID]:
+		if r.ID == "" || seen[r.ID] {
 			return nil, fmt.Errorf("allowed differences: missing or duplicate id %q", r.ID)
-		case len(strings.TrimSpace(r.Reason)) < 20:
-			return nil, fmt.Errorf("%s: a reason is required", r.ID)
-		case r.OS != "*" && r.OS != "darwin" && r.OS != "windows":
-			return nil, fmt.Errorf("%s: unknown os %q", r.ID, r.OS)
-		case len(r.Keys) == 0:
-			return nil, fmt.Errorf("%s: no keys", r.ID)
-		}
-		for _, k := range r.Keys {
-			if strings.HasSuffix(k, ".*") || len(strings.ReplaceAll(k, "*", "")) < 6 {
-				// "native.*" or "*" would be a blanket ignore.
-				return nil, fmt.Errorf("%s: key %q is too wide; name the value it is about", r.ID, k)
-			}
-			r.re = append(r.re, pattern(k))
 		}
 		seen[r.ID] = true
-		switch r.Kind {
-		case KindTolerance:
-			if r.Tolerance <= 0 {
-				return nil, fmt.Errorf("%s: tolerance must be positive", r.ID)
-			}
-		case KindPair:
-			if r.Tauri == r.Gouri {
-				return nil, fmt.Errorf("%s: a pair needs two different values", r.ID)
-			}
-		case KindUnstable, KindBurst, KindUnordered, KindSettled:
-		default:
-			return nil, fmt.Errorf("%s: unknown kind %q", r.ID, r.Kind)
+		if err := r.check(); err != nil {
+			return nil, fmt.Errorf("%s: %w", r.ID, err)
 		}
-		if r.Scenario == "" {
-			r.Scenario = "*"
+		for _, k := range r.Keys {
+			r.re = append(r.re, pattern(k))
 		}
-		r.reSc = pattern(r.Scenario)
+		for _, a := range r.At {
+			r.at = append(r.at, pattern(a))
+		}
 		if r.OS == "*" || r.OS == goos {
 			out.List = append(out.List, r)
 		}
 	}
 	return out, nil
+}
+
+func (r *Rule) check() error {
+	switch {
+	case len(strings.TrimSpace(r.Reason)) < 20:
+		return fmt.Errorf("a reason is required")
+	case r.OS != "*" && r.OS != "darwin" && r.OS != "windows":
+		return fmt.Errorf("unknown os %q", r.OS)
+	case len(r.Keys) == 0 || len(r.At) == 0:
+		return fmt.Errorf("keys and at are required")
+	}
+	// Only an exact pair of values may apply to every step or to a key pattern
+	// without a fixed end; the other kinds accept values they do not list.
+	for _, a := range r.At {
+		if r.Kind != KindPair && !strings.Contains(a, "/") {
+			return fmt.Errorf("at %q must name a scenario and a step", a)
+		}
+	}
+	for _, k := range r.Keys {
+		if strings.HasSuffix(k, "*") || len(strings.ReplaceAll(k, "*", "")) < 6 {
+			return fmt.Errorf("key %q is too wide; name the value it is about", k)
+		}
+	}
+	exact := func() error {
+		for _, k := range r.Keys {
+			if strings.Contains(k, "*") {
+				return fmt.Errorf("key %q must be exact for kind %s", k, r.Kind)
+			}
+		}
+		return nil
+	}
+	switch r.Kind {
+	case KindTolerance:
+		if r.Tolerance <= 0 {
+			return fmt.Errorf("tolerance must be positive")
+		}
+	case KindPair:
+		if render(literal(r.Tauri)) == render(literal(r.Gouri)) {
+			return fmt.Errorf("a pair needs two different values")
+		}
+	case KindValues:
+		if len(r.Values) < 2 {
+			return fmt.Errorf("list at least two observed values")
+		}
+		for _, v := range r.Values {
+			if len(v) != len(r.Keys) {
+				return fmt.Errorf("an observation needs one value per key")
+			}
+		}
+		return exact()
+	case KindSequences:
+		if len(r.Sequences) < 2 {
+			return fmt.Errorf("list at least two observed sequences")
+		}
+		stream := ""
+		for i, k := range r.Keys {
+			s, _, _ := strings.Cut(k, ".")
+			if i > 0 && s != stream {
+				return fmt.Errorf("all events must be of one stream")
+			}
+			stream = s
+		}
+		for _, seq := range r.Sequences {
+			for _, e := range seq {
+				if !slices.Contains(r.Keys, stream+"."+e.Name) {
+					return fmt.Errorf("event %q of a sequence is not among the keys", e.Name)
+				}
+			}
+		}
+		return exact()
+	case KindBurst, KindSettled:
+		if r.Max < 2 {
+			return fmt.Errorf("max must say how many occurrences are normal")
+		}
+	case KindReordered, KindUnordered:
+		return exact()
+	default:
+		return fmt.Errorf("unknown kind %q", r.Kind)
+	}
+	return nil
 }
 
 // LoadRules is ParseRules for a file.
@@ -133,23 +220,20 @@ func LoadRules(path, goos string) (*Rules, error) {
 	return ParseRules(data, goos)
 }
 
-// match returns the rules of a kind for key. place is "scenario/step".
-func (r *Rules) match(kind, place, key string) []*Rule {
-	scenario, _, _ := strings.Cut(place, "/")
+func (r *Rule) applies(place string) bool {
+	return slices.ContainsFunc(r.at, func(re *regexp.Regexp) bool { return re.MatchString(place) })
+}
+
+func (r *Rule) covers(key string) bool {
+	return slices.ContainsFunc(r.re, func(re *regexp.Regexp) bool { return re.MatchString(key) })
+}
+
+// of returns the rules of a kind that apply at place ("scenario/step").
+func (r *Rules) of(kind, place string) []*Rule {
 	var out []*Rule
 	for _, rule := range r.List {
-		at := scenario
-		if strings.Contains(rule.Scenario, "/") {
-			at = place
-		}
-		if rule.Kind != kind || !rule.reSc.MatchString(at) {
-			continue
-		}
-		for _, re := range rule.re {
-			if re.MatchString(key) {
-				out = append(out, rule)
-				break
-			}
+		if rule.Kind == kind && rule.applies(place) {
+			out = append(out, rule)
 		}
 	}
 	return out
@@ -166,30 +250,162 @@ func (r *Rules) Unused() []string {
 	return out
 }
 
-func (r *Rules) unstable(place, key string) bool {
-	hits := r.match(KindUnstable, place, key)
-	for _, h := range hits {
-		h.used = true
+// same reports whether the subject value b is allowed against reference a.
+func (r *Rules) same(place, key string, a, b any) bool {
+	ra, rb := render(a), render(b)
+	if ra == rb {
+		return true
 	}
-	return len(hits) > 0
+	fa, okA := a.(float64)
+	fb, okB := b.(float64)
+	if okA && okB {
+		for _, rule := range r.of(KindTolerance, place) {
+			if d := fa - fb; rule.covers(key) && d <= rule.Tolerance && d >= -rule.Tolerance {
+				rule.used = true
+				return true
+			}
+		}
+	}
+	for _, rule := range r.of(KindPair, place) {
+		if rule.covers(key) && ra == render(literal(rule.Tauri)) && rb == render(literal(rule.Gouri)) {
+			rule.used = true
+			return true
+		}
+	}
+	return false
 }
 
-func (r *Rules) burst(place, name string) bool {
-	return len(r.match(KindBurst, place, name)) > 0
+// view is one side of a step as the event rules left it.
+type view struct {
+	facts   map[string]any
+	streams map[string][]Event
 }
 
-// loosen applies the unstable, unordered and settled rules to a stream: dropped
-// events go, and events without a meaningful place move to the end.
-func (r *Rules) loosen(place, stream string, events []Event) []Event {
-	var kept, moved []Event
-	settled := map[string]int{}
-	for _, e := range events {
-		name := stream + "." + e.Name
-		if r.unstable(place, "events."+name) {
+// value finds a rule key: an event field ("events.<stream>.<event>:<field>", of
+// the first such event) or a fact.
+func (v view) value(key string) any {
+	rest, ok := strings.CutPrefix(key, "events.")
+	if !ok {
+		return lookup(v.facts, key)
+	}
+	for stream, events := range v.streams {
+		name, ok := strings.CutPrefix(rest, stream+".")
+		if !ok {
 			continue
 		}
-		if hits := r.match(KindSettled, place, name); len(hits) > 0 {
-			hits[0].used = true
+		for _, e := range events {
+			if field, ok := strings.CutPrefix(name, e.Name+":"); ok {
+				return lookup(e.Data, field)
+			}
+		}
+	}
+	return Absent
+}
+
+// dropObserved applies the "values" rules: if both sides show one of the
+// observed tuples, the differences inside it are natural.
+func (r *Rules) dropObserved(place string, a, b view, diffs []Diff) []Diff {
+	if len(diffs) == 0 {
+		return diffs
+	}
+	for _, rule := range r.of(KindValues, place) {
+		observed := func(v view) bool {
+			return slices.ContainsFunc(rule.Values, func(tuple []any) bool {
+				for i, k := range rule.Keys {
+					if render(v.value(k)) != render(literal(tuple[i])) {
+						return false
+					}
+				}
+				return true
+			})
+		}
+		if !observed(a) || !observed(b) {
+			continue
+		}
+		kept := diffs[:0]
+		for _, d := range diffs {
+			if slices.Contains(rule.Keys, d.Key) {
+				rule.used = true
+				continue
+			}
+			kept = append(kept, d)
+		}
+		diffs = kept
+	}
+	return diffs
+}
+
+// loosen brings both sides of a stream into the form the event rules compare.
+func (r *Rules) loosen(place, stream string, want, got []Event) (a, b []Event) {
+	for _, rule := range r.of(KindSequences, place) {
+		restA, okA := rule.takeSequence(stream, want)
+		restB, okB := rule.takeSequence(stream, got)
+		if okA && okB {
+			rule.used = true
+			want, got = restA, restB
+		}
+	}
+	return r.fold(place, stream, want), r.fold(place, stream, got)
+}
+
+// takeSequence removes the events a "sequences" rule is about, if together they
+// are one of the observed sequences.
+func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, ok bool) {
+	var taken []Event
+	passed, repeats := false, 1
+	for _, e := range events {
+		if e.Name == r.Before {
+			passed = true
+		}
+		if slices.Contains(r.Keys, stream+"."+e.Name) {
+			if passed {
+				return events, false
+			}
+			if n := len(taken); n > 0 && repeats < r.Max && taken[n-1].Name == e.Name && shown(taken[n-1]) == shown(e) {
+				repeats++
+				continue
+			}
+			repeats = 1
+			taken = append(taken, e)
+			continue
+		}
+		rest = append(rest, e)
+	}
+	key := func(list []Event) string {
+		var b strings.Builder
+		for _, e := range list {
+			fmt.Fprintf(&b, "%s%s\n", e.Name, shown(e))
+		}
+		return b.String()
+	}
+	for _, seq := range r.Sequences {
+		if key(seq) == key(taken) {
+			return rest, true
+		}
+	}
+	return events, false
+}
+
+func (r *Rules) forEvent(kind, place, name string) *Rule {
+	for _, rule := range r.of(kind, place) {
+		if rule.covers(name) {
+			return rule
+		}
+	}
+	return nil
+}
+
+// fold applies the other event rules to one side.
+func (r *Rules) fold(place, stream string, events []Event) []Event {
+	var kept, moved []Event
+	settled := map[string]int{}
+	count := map[string]int{}
+	for _, e := range events {
+		name := stream + "." + e.Name
+		if rule := r.forEvent(KindSettled, place, name); rule != nil {
+			rule.used = true
+			count[e.Name]++
+			e = e.with("fired", often(count[e.Name], rule.Max))
 			if at, ok := settled[e.Name]; ok {
 				moved[at] = e
 				continue
@@ -198,39 +414,117 @@ func (r *Rules) loosen(place, stream string, events []Event) []Event {
 			moved = append(moved, e)
 			continue
 		}
-		if hits := r.match(KindUnordered, place, name); len(hits) > 0 {
-			hits[0].used = true
+		if rule := r.forEvent(KindUnordered, place, name); rule != nil {
+			rule.used = true
 			moved = append(moved, e)
 			continue
 		}
 		kept = append(kept, e)
 	}
+	kept = r.foldBursts(place, stream, kept)
 	sort.SliceStable(moved, func(i, j int) bool { return moved[i].Name < moved[j].Name })
-	return append(kept, moved...)
-}
+	out := append(kept, moved...)
 
-// same reports whether the subject value b is allowed against reference a.
-func (r *Rules) same(place, key string, a, b any) bool {
-	if text(a) == text(b) {
-		return true
-	}
-	fa, okA := a.(float64)
-	fb, okB := b.(float64)
-	if okA && okB {
-		for _, rule := range r.match(KindTolerance, place, key) {
-			if d := fa - fb; d <= rule.Tolerance && d >= -rule.Tolerance {
-				rule.used = true
-				return true
+	for _, rule := range r.of(KindReordered, place) {
+		for _, key := range rule.Keys {
+			var at []int
+			var same []Event
+			for i, e := range out {
+				if stream+"."+e.Name == key {
+					at, same = append(at, i), append(same, e)
+				}
+			}
+			if len(at) < 2 {
+				continue
+			}
+			rule.used = true
+			sort.SliceStable(same, func(i, j int) bool { return shown(same[i]) < shown(same[j]) })
+			for i := range at {
+				out[at[i]] = same[i]
 			}
 		}
 	}
-	for _, rule := range r.match(KindPair, place, key) {
-		if text(a) == rule.Tauri && text(b) == rule.Gouri {
+	return out
+}
+
+// foldBursts collapses, between two other events, all occurrences of a burst
+// event into its first position with its last payload. How many intermediate
+// sizes a drag reports depends on timing; that it reported, where it ended and
+// that it went there without leaving the way do not.
+func (r *Rules) foldBursts(place, stream string, events []Event) []Event {
+	var out []Event
+	type run struct {
+		at, n int
+		steps []Event
+	}
+	open := map[string]*run{}
+	for _, e := range events {
+		rule := r.forEvent(KindBurst, place, stream+"."+e.Name)
+		if rule == nil {
+			open = map[string]*run{}
+			out = append(out, e)
+			continue
+		}
+		b := open[e.Name]
+		if b == nil {
+			b = &run{at: len(out)}
+			open[e.Name] = b
+			out = append(out, e)
+		}
+		b.n++
+		b.steps = append(b.steps, e)
+		folded := e.with("fired", often(b.n, rule.Max))
+		if b.n > 1 {
 			rule.used = true
-			return true
+			if stray := strayField(b.steps); stray != "" {
+				folded = folded.with("strayed", stray)
+			}
+		}
+		out[b.at] = folded
+	}
+	return out
+}
+
+// strayField names a field whose value in the middle of a burst is not between
+// the first and the last one, or not of the same kind.
+func strayField(burst []Event) string {
+	first, last := burst[0].Data, burst[len(burst)-1].Data
+	for _, e := range burst[1:] {
+		for _, k := range keys(e.Data, last) {
+			a, okA := lookup(first, k).(float64)
+			b, okB := lookup(last, k).(float64)
+			v, okV := lookup(e.Data, k).(float64)
+			if okA && okB && okV {
+				if v < min(a, b) || v > max(a, b) {
+					return k
+				}
+			} else if render(lookup(e.Data, k)) != render(lookup(last, k)) {
+				return k
+			}
 		}
 	}
-	return false
+	return ""
+}
+
+func often(n, most int) string {
+	switch {
+	case n == 1:
+		return "once"
+	case n > most:
+		return fmt.Sprintf("more than %d times", most)
+	}
+	return "repeatedly"
+}
+
+// with returns a copy of e that carries a remark of the harness. The leading
+// "~" keeps it apart from every field an app can send.
+func (e Event) with(k, v string) Event {
+	data := make(map[string]any, len(e.Data)+1)
+	for name, value := range e.Data {
+		data[name] = value
+	}
+	data["~"+k] = v
+	return Event{Name: e.Name, Data: data}
 }
 
 // Known is one group of real differences (known_differences.json). It never
@@ -240,44 +534,39 @@ type Known struct {
 	ID    string `json:"id"`
 	OS    string `json:"os"`
 	Title string `json:"title"`
+	// Compatibility marks a difference by design that an app can still notice.
+	Compatibility bool          `json:"compatibility,omitempty"`
+	Match         []*KnownMatch `json:"match"`
+}
+
+// KnownMatch selects differences by exact place, exact key and exact values, so
+// a difference that changes, or a new one next to it, is new.
+type KnownMatch struct {
+	// At lists "scenario/step", "scenario/*" or "*".
+	At  []string `json:"at"`
+	Key string   `json:"key"`
+	// Values lists the observed [tauri, gouri] pairs as the report renders them.
+	Values [][2]string `json:"values,omitempty"`
+	// Delta is the exact offset (Gouri minus Tauri) of a number that is off by
+	// the same amount everywhere.
+	Delta *float64 `json:"delta,omitempty"`
 	// Flaky marks a difference that does not show in every run; its absence is
 	// then not reported as stale.
-	Flaky bool         `json:"flaky,omitempty"`
-	Match []KnownMatch `json:"match"`
+	Flaky bool `json:"flaky,omitempty"`
 
-	hits int
+	hit []bool // per At
 }
 
-// KnownMatch selects differences by scenario, step and key pattern, and
-// optionally by the exact values, so a difference that changes is new again.
-type KnownMatch struct {
-	Scenario string  `json:"scenario"`
-	Step     string  `json:"step,omitempty"`
-	Key      string  `json:"key"`
-	Tauri    *string `json:"tauri,omitempty"`
-	Gouri    *string `json:"gouri,omitempty"`
-	// Delta is the exact offset (Gouri minus Tauri) of a number that is off by
-	// the same amount everywhere, so any other offset is new.
-	Delta *float64 `json:"delta,omitempty"`
-}
-
-func (m *KnownMatch) offset(d Diff) bool {
-	if m.Delta == nil {
-		return true
-	}
-	a, errA := strconv.ParseFloat(d.Tauri, 64)
-	b, errB := strconv.ParseFloat(d.Gouri, 64)
-	return errA == nil && errB == nil && b-a == *m.Delta
-}
+type knownList []*Known
 
 // ParseKnown reads known_differences.json for goos.
-func ParseKnown(data []byte, goos string) ([]*Known, error) {
+func ParseKnown(data []byte, goos string) (knownList, error) {
 	var list []*Known
 	if err := decodeStrict(data, &list); err != nil {
 		return nil, fmt.Errorf("known differences: %w", err)
 	}
 	seen := map[string]bool{}
-	var out []*Known
+	var out knownList
 	for _, k := range list {
 		if k.ID == "" || seen[k.ID] {
 			return nil, fmt.Errorf("known differences: missing or duplicate id %q", k.ID)
@@ -290,14 +579,22 @@ func ParseKnown(data []byte, goos string) ([]*Known, error) {
 			return nil, fmt.Errorf("%s: a title and at least one match are required", k.ID)
 		}
 		for _, m := range k.Match {
-			if m.Scenario == "" || len(strings.ReplaceAll(m.Key, "*", "")) < 4 {
-				return nil, fmt.Errorf("%s: match %q in %q is too wide", k.ID, m.Key, m.Scenario)
+			if m.Key == "" || strings.Contains(m.Key, "*") {
+				return nil, fmt.Errorf("%s: key %q must be exact", k.ID, m.Key)
 			}
-			// An entry for every scenario and step must say what the value is, or
-			// it would also cover whatever breaks there next.
-			if m.Scenario == "*" && m.Step == "" && m.Tauri == nil && m.Gouri == nil && m.Delta == nil {
-				return nil, fmt.Errorf("%s: match %q covers every scenario and needs a value", k.ID, m.Key)
+			if (len(m.Values) == 0) == (m.Delta == nil) {
+				return nil, fmt.Errorf("%s: %s needs either the observed values or a delta", k.ID, m.Key)
 			}
+			if len(m.At) == 0 {
+				return nil, fmt.Errorf("%s: %s says not where", k.ID, m.Key)
+			}
+			for _, a := range m.At {
+				scenario, step, ok := strings.Cut(a, "/")
+				if a != "*" && (!ok || scenario == "" || strings.Contains(scenario, "*") || step == "" || (step != "*" && strings.Contains(step, "*"))) {
+					return nil, fmt.Errorf("%s: %s: %q is not a place", k.ID, m.Key, a)
+				}
+			}
+			m.hit = make([]bool, len(m.At))
 		}
 		if k.OS == goos {
 			out = append(out, k)
@@ -306,16 +603,61 @@ func ParseKnown(data []byte, goos string) ([]*Known, error) {
 	return out, nil
 }
 
-func (k *Known) matches(d Diff) bool {
-	for _, m := range k.Match {
-		if pattern(m.Scenario).MatchString(d.Scenario) &&
-			(m.Step == "" || pattern(m.Step).MatchString(d.Step)) &&
-			pattern(m.Key).MatchString(d.Key) &&
-			(m.Tauri == nil || pattern(*m.Tauri).MatchString(d.Tauri)) &&
-			(m.Gouri == nil || pattern(*m.Gouri).MatchString(d.Gouri)) &&
-			m.offset(d) {
-			return true
+func (m *KnownMatch) place(d Diff) int {
+	return slices.IndexFunc(m.At, func(a string) bool {
+		return a == "*" || a == d.Scenario+"/*" || a == d.Scenario+"/"+d.Step
+	})
+}
+
+func (m *KnownMatch) matches(d Diff) bool {
+	if m.Key != d.Key || m.place(d) < 0 {
+		return false
+	}
+	if m.Delta != nil {
+		a, errA := strconv.ParseFloat(d.Tauri, 64)
+		b, errB := strconv.ParseFloat(d.Gouri, 64)
+		return errA == nil && errB == nil && b-a == *m.Delta
+	}
+	return slices.Contains(m.Values, [2]string{d.Tauri, d.Gouri})
+}
+
+// find returns the ID of the group a difference belongs to, or "".
+func (l knownList) find(d Diff) string {
+	for _, k := range l {
+		for _, m := range k.Match {
+			if m.matches(d) {
+				return k.ID
+			}
 		}
 	}
-	return false
+	return ""
+}
+
+// hit records that a tracked difference is still there.
+func (l knownList) hit(d Diff) {
+	for _, k := range l {
+		for _, m := range k.Match {
+			if k.ID == d.Known && m.matches(d) {
+				m.hit[m.place(d)] = true
+			}
+		}
+	}
+}
+
+// stale lists every place of every match that no longer shows. compared says
+// which scenarios were judged; nothing is concluded about the others.
+func (l knownList) stale(compared map[string]bool, everything bool) []string {
+	var out []string
+	for _, k := range l {
+		for _, m := range k.Match {
+			for i, a := range m.At {
+				scenario, _, _ := strings.Cut(a, "/")
+				judged := compared[scenario] || (a == "*" && everything)
+				if !m.hit[i] && !m.Flaky && judged {
+					out = append(out, fmt.Sprintf("%s: %s at %s", k.ID, m.Key, a))
+				}
+			}
+		}
+	}
+	return out
 }

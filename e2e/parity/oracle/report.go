@@ -6,108 +6,108 @@ import (
 	"strings"
 )
 
-// Status of a scenario.
+// Status of a scenario. Only Same says that Gouri did what Tauri did.
 const (
-	Same        = "same"
-	Different   = "different"
-	CouldNotRun = "could not run"
-	TauriVaries = "Tauri unstable"
+	Same      = "same"
+	Different = "different"
+	// Inconclusive: the evidence is missing, partial or contradictory.
+	Inconclusive = "inconclusive"
+	// Blocked: this machine cannot perform the scenario, as Tauri confirmed.
+	Blocked = "blocked"
 )
-
-// Info describes a scenario to the report.
-type Info struct {
-	Name  string
-	Title string
-}
 
 // Result is the outcome of one scenario.
 type Result struct {
-	Info
+	Name      string `json:"name"`
+	Title     string `json:"title"`
 	Status    string `json:"status"`
-	Reason    string `json:"reason,omitempty"` // why it could not run
 	TauriRuns int    `json:"tauriRuns"`
 	GouriRuns int    `json:"gouriRuns"`
-	Variance  []Diff `json:"variance,omitempty"`
-	Diffs     []Diff `json:"diffs,omitempty"`
+	// Reasons says what blocked the scenario or left it without a verdict. A
+	// scenario with a proven difference stays different and still lists them.
+	Reasons  []string `json:"reasons,omitempty"`
+	Variance []Diff   `json:"variance,omitempty"`
+	Diffs    []Diff   `json:"diffs,omitempty"`
+	// Mixed values match only a combination of several Tauri runs.
+	Mixed []Diff `json:"mixed,omitempty"`
 	// Repeated counts Diffs an earlier scenario already showed with the same
 	// values (a wrong style flag shows in every scenario).
 	Repeated int `json:"repeated"`
 	New      int `json:"new"`
+
+	mayBlock bool
 }
 
 // Report is the whole comparison for one OS.
 type Report struct {
-	OS      string   `json:"os"`
-	Results []Result `json:"results"`
-	Stale   []string `json:"stale,omitempty"`
-	Unused  []string `json:"unused,omitempty"`
-	known   []*Known
+	OS      string         `json:"os"`
+	Counts  map[string]int `json:"counts"`
+	Results []Result       `json:"results"`
+	Stale   []string       `json:"stale,omitempty"`
+	Unused  []string       `json:"unused,omitempty"`
+	known   knownList
 }
 
-// Build compares every scenario in order. traces is what LoadTraces returns.
-func Build(goos string, order []Info, traces map[string]map[string][]*Trace, rules *Rules, known []*Known) *Report {
-	rep := &Report{OS: goos, known: known}
+// Build compares every scenario in order. traces is what LoadTraces returns and
+// runs the number of runs each runtime was asked for.
+func Build(goos string, runs int, order []Info, traces map[string]map[string][]*Trace, rules *Rules, known knownList) *Report {
+	rep := &Report{OS: goos, known: known, Counts: map[string]int{}}
 	shown := map[string]bool{}
+	compared := map[string]bool{}
 	for _, info := range order {
 		tauri, gouri := traces[info.Name]["tauri"], traces[info.Name]["gouri"]
-		res := Result{Info: info, TauriRuns: len(tauri), GouriRuns: len(gouri)}
-		res.Reason = blocked(tauri, gouri)
-		if res.Reason != "" {
-			res.Status = CouldNotRun
-			rep.Results = append(rep.Results, res)
-			continue
-		}
-		res.Variance = Variance(rules, tauri)
-		res.Diffs = Compare(rules, tauri, gouri)
-		for i := range res.Diffs {
-			d := &res.Diffs[i]
-			for _, k := range known {
-				if k.matches(*d) {
-					d.Known = k.ID
-					k.hits++
-					break
-				}
-			}
-			if d.Known == "" {
-				res.New++
-			}
-			sig := d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri
-			if shown[sig] {
-				res.Repeated++
-			}
-		}
-		for _, d := range res.Diffs {
-			shown[d.Key+"\x00"+d.Tauri+"\x00"+d.Gouri] = true
-		}
+		res := Result{Name: info.Name, Title: info.Title, TauriRuns: len(tauri), GouriRuns: len(gouri), mayBlock: info.MayBlock}
+		blocked, problems := evidence(goos, runs, info, tauri, gouri)
+		res.Reasons = problems
 		switch {
-		case len(res.Diffs) > 0:
-			res.Status = Different
-		case len(Unstable(res.Variance)) > 0:
-			res.Status = TauriVaries
+		case len(problems) > 0:
+			res.Status = Inconclusive
+		case blocked != "":
+			res.Status = Blocked
+			res.Reasons = []string{blocked}
 		default:
-			res.Status = Same
+			compared[info.Name] = true
+			res.compare(rules, known, tauri, gouri, shown)
 		}
+		rep.Counts[res.Status]++
 		rep.Results = append(rep.Results, res)
 	}
-	for _, k := range known {
-		if k.hits == 0 && !k.Flaky {
-			rep.Stale = append(rep.Stale, k.ID)
-		}
-	}
+	rep.Stale = known.stale(compared, len(compared) == len(order))
 	rep.Unused = rules.Unused()
 	return rep
 }
 
-func blocked(tauri, gouri []*Trace) string {
-	if len(tauri) == 0 || len(gouri) == 0 {
-		return fmt.Sprintf("no trace recorded (tauri runs: %d, gouri runs: %d)", len(tauri), len(gouri))
-	}
-	for _, t := range append(append([]*Trace{}, tauri...), gouri...) {
-		if t.CouldNotRun != "" {
-			return t.CouldNotRun
+func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
+	res.Variance = Variance(rules, tauri)
+	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
+	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
+	for _, d := range res.Diffs {
+		if d.Known == "" {
+			res.New++
+		} else {
+			known.hit(d)
+		}
+		if shown[sig(d)] {
+			res.Repeated++
 		}
 	}
-	return ""
+	for _, d := range res.Diffs {
+		shown[sig(d)] = true
+	}
+	if n := len(Unstable(res.Variance)); n > 0 {
+		res.Reasons = append(res.Reasons, fmt.Sprintf("Tauri does not match itself (%d value(s))", n))
+	}
+	if n := len(res.Mixed); n > 0 {
+		res.Reasons = append(res.Reasons, fmt.Sprintf("%d value(s) match only a mix of Tauri runs, not one run", n))
+	}
+	switch {
+	case len(res.Diffs) > 0:
+		res.Status = Different
+	case len(res.Reasons) > 0:
+		res.Status = Inconclusive
+	default:
+		res.Status = Same
+	}
 }
 
 // Problems lists why the comparison must fail CI. Tracked differences are not
@@ -118,15 +118,15 @@ func (r *Report) Problems() []string {
 		if res.New > 0 {
 			out = append(out, fmt.Sprintf("%s: %d difference(s) not in known_differences.json", res.Name, res.New))
 		}
-		if n := len(Unstable(res.Variance)); n > 0 {
-			out = append(out, fmt.Sprintf("%s: Tauri does not match itself (%d value(s))", res.Name, n))
+		if res.Status == Blocked && res.mayBlock {
+			continue
 		}
-		if res.TauriRuns == 0 || res.GouriRuns == 0 {
-			out = append(out, fmt.Sprintf("%s: %s", res.Name, res.Reason))
+		for _, reason := range res.Reasons {
+			out = append(out, fmt.Sprintf("%s: %s: %s", res.Name, res.Status, reason))
 		}
 	}
-	for _, id := range r.Stale {
-		out = append(out, fmt.Sprintf("%s no longer shows; remove it from known_differences.json", id))
+	for _, s := range r.Stale {
+		out = append(out, fmt.Sprintf("%s no longer shows; remove it from known_differences.json", s))
 	}
 	return out
 }
@@ -142,23 +142,16 @@ func cell(s string) string {
 // Markdown renders the per-scenario table and the details for the job summary.
 func (r *Report) Markdown() string {
 	var b strings.Builder
-	counts := map[string]int{}
-	for _, res := range r.Results {
-		counts[res.Status]++
-	}
 	fmt.Fprintf(&b, "## Tauri versus Gouri on %s\n\n", r.OS)
-	fmt.Fprintf(&b, "%d same, %d different, %d could not run", counts[Same], counts[Different], counts[CouldNotRun])
-	if counts[TauriVaries] > 0 {
-		fmt.Fprintf(&b, ", %d with unstable Tauri runs", counts[TauriVaries])
-	}
-	b.WriteString("\n\n| Scenario | Result | Differences | First seen here | Not yet tracked | Tauri vs Tauri |\n| --- | --- | ---: | ---: | ---: | --- |\n")
+	fmt.Fprintf(&b, "%d same, %d different, %d inconclusive, %d blocked\n\n", r.Counts[Same], r.Counts[Different], r.Counts[Inconclusive], r.Counts[Blocked])
+	b.WriteString("| Scenario | Result | Differences | First seen here | Not yet tracked | Tauri vs Tauri |\n| --- | --- | ---: | ---: | ---: | --- |\n")
 	for _, res := range r.Results {
 		status := "**" + res.Status + "**"
 		if res.Status == Same {
 			status = Same
 		}
-		if res.Status == CouldNotRun {
-			fmt.Fprintf(&b, "| %s | %s | | | | %s |\n", cell(res.Title), status, cell(res.Reason))
+		if res.Status == Blocked || (res.Status == Inconclusive && len(res.Mixed)+len(res.Variance) == 0) {
+			fmt.Fprintf(&b, "| %s | %s | | | | %s |\n", cell(res.Title), status, cell(strings.Join(res.Reasons, "; ")))
 			continue
 		}
 		self := fmt.Sprintf("stable over %d runs", res.TauriRuns)
@@ -171,30 +164,37 @@ func (r *Report) Markdown() string {
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %s |\n", cell(res.Title), status, len(res.Diffs), len(res.Diffs)-res.Repeated, res.New, self)
 	}
 
-	b.WriteString("\n### Known differences\n\n")
-	any := false
-	for _, k := range r.known {
-		where := map[string]bool{}
-		example := ""
-		for _, res := range r.Results {
-			for _, d := range res.Diffs {
-				if d.Known == k.ID {
-					where[res.Name] = true
-					if example == "" {
-						example = fmt.Sprintf("`%s` tauri=`%s` gouri=`%s`", cell(d.Key), cell(d.Tauri), cell(d.Gouri))
+	groups := func(title string, compatibility bool) {
+		fmt.Fprintf(&b, "\n### %s\n\n", title)
+		any := false
+		for _, k := range r.known {
+			if k.Compatibility != compatibility {
+				continue
+			}
+			where := map[string]bool{}
+			example := ""
+			for _, res := range r.Results {
+				for _, d := range res.Diffs {
+					if d.Known == k.ID {
+						where[res.Name] = true
+						if example == "" {
+							example = fmt.Sprintf("`%s` tauri=`%s` gouri=`%s`", cell(d.Key), cell(d.Tauri), cell(d.Gouri))
+						}
 					}
 				}
 			}
+			if len(where) == 0 {
+				continue
+			}
+			any = true
+			fmt.Fprintf(&b, "- **%s** %s. Seen in: %s. Example: %s\n", k.ID, k.Title, strings.Join(keys(where, nil), ", "), example)
 		}
-		if len(where) == 0 {
-			continue
+		if !any {
+			b.WriteString("None observed.\n")
 		}
-		any = true
-		fmt.Fprintf(&b, "- **%s** %s. Seen in: %s. Example: %s\n", k.ID, k.Title, strings.Join(sorted(where), ", "), example)
 	}
-	if !any {
-		b.WriteString("None observed.\n")
-	}
+	groups("Compatibility differences (by design, but an app can notice them)", true)
+	groups("Known differences", false)
 
 	section := func(title string, pick func(Result) []Diff) {
 		var lines []string
@@ -225,9 +225,10 @@ func (r *Report) Markdown() string {
 		}
 		return out
 	})
+	section("Values that match only a mix of Tauri runs", func(res Result) []Diff { return res.Mixed })
 	section("Values that vary between Tauri runs", func(res Result) []Diff { return res.Variance })
 	if len(r.Stale) > 0 {
-		fmt.Fprintf(&b, "\n### Stale known differences\n\n%s no longer show.\n", strings.Join(r.Stale, ", "))
+		fmt.Fprintf(&b, "\n### Stale known differences\n\n- %s\n", strings.Join(r.Stale, "\n- "))
 	}
 	if len(r.Unused) > 0 {
 		sort.Strings(r.Unused)

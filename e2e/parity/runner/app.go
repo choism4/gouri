@@ -4,11 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -20,39 +21,57 @@ import (
 // message is one stdout line of the app under test (see app/main.go and
 // app/src-tauri/src/main.rs, which speak the same protocol).
 type message struct {
-	Kind  string `json:"kind"`
-	Label string `json:"label"`
-	Seq   int    `json:"seq"`
-	Event string `json:"event"`
-	ID    int    `json:"id"`
-	OK    bool   `json:"ok"`
-	Data  any    `json:"data"`
+	Kind  string          `json:"kind"`
+	Label string          `json:"label"`
+	Doc   string          `json:"doc"` // the document that observed it; a reload starts a new one
+	Seq   int             `json:"seq"` // 1, 2, 3, … within that document
+	Event string          `json:"event"`
+	ID    int             `json:"id"`
+	OK    bool            `json:"ok"`
+	Data  json.RawMessage `json:"data"`
 }
 
 // app is a running parity app, Tauri or Gouri: nothing below knows which.
 type app struct {
 	opts    options
 	scratch string
+	// aliases replaces what differs from run to run by construction, such as the
+	// clipboard sentinel, by a name.
+	aliases *strings.Replacer
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
 	stderr  bytes.Buffer
 	probe   probe
+	// state and capture are nativeState and captureScreen outside tests.
+	state   func() (*nativeState, error)
+	capture func(path string) (image.Image, error)
 
 	mu       sync.Mutex
 	messages []message
 	native   []nativeEvent
 	nextID   int
+	// Everything below these marks already belongs to a recorded step.
+	cutMessages, cutNative int
+	closed                 bool // after the last cut; what follows is the runner's doing
 
 	exited     chan struct{}
 	stopNative func()
 }
 
-func startApp(opts options, bin, windows string) (*app, error) {
+func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	scratch, err := os.MkdirTemp(opts.scratch, "p")
 	if err != nil {
 		return nil, err
 	}
-	a := &app{opts: opts, scratch: scratch, exited: make(chan struct{})}
+	names := []string{opts.scratch, "<scratch>"}
+	if sentinel != "" {
+		names = append(names, sentinel, "<clipboard sentinel>")
+	}
+	if long, err := filepath.EvalSymlinks(opts.scratch); err == nil && !strings.Contains(long, opts.scratch) {
+		names = append(names, long, "<resolved scratch>")
+	}
+	a := &app{opts: opts, scratch: scratch, aliases: strings.NewReplacer(names...), exited: make(chan struct{})}
+	a.state, a.capture = a.nativeState, captureScreen
 	a.cmd = exec.Command(bin)
 	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
 	a.cmd.Stderr = &a.stderr
@@ -77,7 +96,9 @@ func startApp(opts options, bin, windows string) (*app, error) {
 				continue
 			}
 			a.mu.Lock()
-			a.messages = append(a.messages, m)
+			if !a.closed {
+				a.messages = append(a.messages, m)
+			}
 			a.mu.Unlock()
 		}
 	}()
@@ -88,7 +109,9 @@ func startApp(opts options, bin, windows string) (*app, error) {
 	}()
 	a.stopNative, err = a.watchNative(func(e nativeEvent) {
 		a.mu.Lock()
-		a.native = append(a.native, e)
+		if !a.closed {
+			a.native = append(a.native, e)
+		}
 		a.mu.Unlock()
 	})
 	if err != nil {
@@ -127,27 +150,55 @@ func (a *app) stop() {
 	_ = os.RemoveAll(a.scratch)
 }
 
-func (a *app) marks() (messages, native int) {
+// activity counts what happened, to see when nothing does any more. A drag that
+// rests over a window repeats the same drag-over for as long as it rests; that
+// is quiet.
+func (a *app) activity() (messages, native int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return len(a.messages), len(a.native)
+	last := map[string]string{}
+	for _, m := range a.messages {
+		if m.Kind == "page" {
+			now := m.Event + string(m.Data)
+			if m.Event == "tauri://drag-over" && last[m.Label] == now {
+				continue
+			}
+			last[m.Label] = now
+		}
+		messages++
+	}
+	return messages, len(a.native)
 }
 
-var errNoAnswer = errors.New("the page did not answer")
+var errNoAnswer = finding{"the page did not answer"}
+
+// send passes op to the page of window label without waiting for a reply.
+func (a *app) send(label, op string, args any) (id int, err error) {
+	a.mu.Lock()
+	a.nextID++
+	id = a.nextID
+	a.mu.Unlock()
+	line, err := json.Marshal(map[string]any{"id": id, "label": label, "op": op, "args": args})
+	if err != nil {
+		return 0, err
+	}
+	if _, err := a.stdin.Write(append(line, '\n')); err != nil {
+		if !a.alive() {
+			return 0, errNoAnswer
+		}
+		return 0, fmt.Errorf("write command: %w", err)
+	}
+	return id, nil
+}
 
 // ask runs op in the page of window label and returns its decoded reply.
 func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error) {
 	a.mu.Lock()
-	a.nextID++
-	id := a.nextID
 	from := len(a.messages)
 	a.mu.Unlock()
-	line, err := json.Marshal(map[string]any{"id": id, "label": label, "op": op, "args": args})
+	id, err := a.send(label, op, args)
 	if err != nil {
 		return nil, err
-	}
-	if _, err := a.stdin.Write(append(line, '\n')); err != nil {
-		return nil, fmt.Errorf("write command: %w", err)
 	}
 	deadline := time.Now().Add(timeout)
 	for {
@@ -156,9 +207,13 @@ func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error
 			if m := a.messages[from]; m.Kind == "reply" && m.ID == id {
 				a.mu.Unlock()
 				if !m.OK {
-					return nil, fmt.Errorf("%s rejected: %v", op, m.Data)
+					return nil, findingf("%s rejected: %s", op, m.Data)
 				}
-				return m.Data, nil
+				var v any
+				if err := json.Unmarshal(m.Data, &v); err != nil {
+					return nil, findingf("%s answered with invalid JSON: %v", op, err)
+				}
+				return v, nil
 			}
 		}
 		a.mu.Unlock()
@@ -181,65 +236,193 @@ func (a *app) waitPage(label, event string, timeout time.Duration) error {
 		}
 		a.mu.Unlock()
 		if !a.alive() {
-			return fmt.Errorf("the app exited before page event %q in window %q", event, label)
+			return findingf("the app exited before page event %q in window %q", event, label)
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("no page event %q in window %q within %s", event, label, timeout)
+			return findingf("no page event %q in window %q within %s", event, label, timeout)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 }
 
-// streams returns what each observer saw since the marks, in its own order.
-func (a *app) streams(fromMessage, fromNative int) map[string][]oracle.Event {
-	a.mu.Lock()
+// cut ends a step: it returns what every observer reported since the cut
+// before, so no event falls between two steps. Page messages may overtake each
+// other; the cut waits until the numbering has no gap and otherwise says so.
+// The last cut also closes the record, before the runner ends the app.
+func (a *app) cut(last bool) (streams map[string][]oracle.Event, order map[string][]string, problem string) {
+	deadline := time.Now().Add(gapLimit)
+	for {
+		a.mu.Lock()
+		problem = pageGaps(a.messages)
+		if problem == "" || time.Now().After(deadline) {
+			break
+		}
+		a.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
 	defer a.mu.Unlock()
-	out := map[string][]oracle.Event{}
-	event := func(name string, data any) oracle.Event {
+	var clash string
+	streams, order, clash = a.streams(a.messages[:a.cutMessages], a.messages[a.cutMessages:], a.native[a.cutNative:])
+	if clash != "" {
+		problem = strings.TrimPrefix(problem+"; "+clash, "; ")
+	}
+	a.cutMessages, a.cutNative, a.closed = len(a.messages), len(a.native), last
+	return streams, order, problem
+}
+
+// pageGaps reports page observations that were numbered but never arrived.
+func pageGaps(messages []message) string {
+	type document struct{ label, doc string }
+	seen := map[document]map[int]bool{}
+	most := map[document]int{}
+	for _, m := range messages {
+		if m.Kind != "page" {
+			continue
+		}
+		d := document{m.Label, m.Doc}
+		if seen[d] == nil {
+			seen[d] = map[int]bool{}
+		}
+		seen[d][m.Seq] = true
+		most[d] = max(most[d], m.Seq)
+	}
+	var out []string
+	for d, n := range most {
+		if lost := n - len(seen[d]); lost != 0 {
+			out = append(out, fmt.Sprintf("%d observation(s) of page %q were lost on the way", lost, d.label))
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, "; ")
+}
+
+// streams sorts the messages of one step by observer. A page is an observer
+// with its own numbering, which starts again in every document it loads.
+func (a *app) streams(before, messages []message, native []nativeEvent) (out map[string][]oracle.Event, order map[string][]string, problem string) {
+	out, order = map[string][]oracle.Event{}, map[string][]string{}
+	event := func(name string, data json.RawMessage) oracle.Event {
 		flat := map[string]any{}
-		if m, ok := data.(map[string]any); ok && len(m) > 0 {
-			oracle.Flatten("", m, flat)
+		var v any
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, &v); err != nil {
+				v = "invalid JSON: " + string(data)
+			}
+			v = a.tidy(v)
+			if m, ok := v.(map[string]any); ok && len(m) > 0 {
+				oracle.Flatten("", m, flat)
+			} else {
+				oracle.Flatten("$", v, flat)
+			}
 		}
 		return oracle.Event{Name: name, Data: flat}
 	}
-	pages := map[string][]message{}
-	for _, m := range a.messages[fromMessage:] {
+	type page struct {
+		doc      string
+		messages []message
+	}
+	pages := map[string][]*page{} // by label, documents in the order they appeared
+	add := func(m message, now bool) {
+		var p *page
+		for _, q := range pages[m.Label] {
+			if q.doc == m.Doc {
+				p = q
+			}
+		}
+		if p == nil {
+			p = &page{doc: m.Doc}
+			pages[m.Label] = append(pages[m.Label], p)
+		}
+		if now {
+			p.messages = append(p.messages, m)
+		}
+	}
+	for _, m := range before {
+		if m.Kind == "page" {
+			add(m, false)
+		}
+	}
+	for _, m := range messages {
 		switch m.Kind {
 		case "page":
-			pages[m.Label] = append(pages[m.Label], m)
+			add(m, true)
 		case "host":
+			data := m.Data
 			if m.Event == "started" {
-				if d, ok := m.Data.(map[string]any); ok {
-					delete(d, "pid")
+				data = nil // the process ID
+			}
+			out["host"] = append(out["host"], event(m.Event, data))
+		}
+	}
+	isNew := func(label, doc string) bool {
+		for _, m := range before {
+			if m.Kind == "page" && m.Label == label && m.Doc == doc {
+				return false
+			}
+		}
+		return true
+	}
+	for label, docs := range pages {
+		for i, p := range docs {
+			if i > 0 && len(p.messages) > 0 && isNew(label, p.doc) {
+				// What a page saw before and after a reload are two things.
+				mark := oracle.Event{Name: "(new document)", Data: map[string]any{}}
+				out["dom:"+label] = append(out["dom:"+label], mark)
+				out["runtime:"+label] = append(out["runtime:"+label], mark)
+				order[label] = append(order[label], mark.Name)
+			}
+			ms := p.messages
+			sort.SliceStable(ms, func(i, j int) bool { return ms[i].Seq < ms[j].Seq })
+			for i, m := range ms {
+				if i > 0 && m.Seq == ms[i-1].Seq {
+					// A page that is going away sends an invoke again over its fallback
+					// channel when the first one is cut off: one observation, two
+					// messages. Anything else with the same number is no repetition.
+					if m.Event != ms[i-1].Event || !bytes.Equal(m.Data, ms[i-1].Data) {
+						problem = fmt.Sprintf("page %q numbered two observations %d", label, m.Seq)
+					}
+					continue
 				}
+				order[label] = append(order[label], m.Event)
+				// DOM events come from the web engine, runtime events are pushed and
+				// replies resolve a promise. Their relative order varies between runs of
+				// Tauri itself; order keeps it for a reader.
+				stream, name := "runtime:"+label, m.Event
+				if dom, ok := strings.CutPrefix(m.Event, "dom:"); ok {
+					stream, name = "dom:"+label, dom
+				} else if reply, ok := strings.CutPrefix(m.Event, "api:"); ok {
+					stream, name = "reply:"+label, reply
+				}
+				out[stream] = append(out[stream], event(name, m.Data))
 			}
-			out["host"] = append(out["host"], event(m.Event, m.Data))
 		}
 	}
-	for label, ms := range pages {
-		sort.SliceStable(ms, func(i, j int) bool { return ms[i].Seq < ms[j].Seq })
-		for i, m := range ms {
-			// A page that is going away sends an invoke again over its fallback
-			// channel when the first one is cut off: one observation, two messages.
-			if i > 0 && m.Seq == ms[i-1].Seq && m.Event == ms[i-1].Event {
-				continue
-			}
-			// DOM events come from the web engine, runtime events are pushed and
-			// replies resolve a promise. Their relative order varies between runs of
-			// Tauri itself.
-			stream, name := "runtime:"+label, m.Event
-			if dom, ok := strings.CutPrefix(m.Event, "dom:"); ok {
-				stream, name = "dom:"+label, dom
-			} else if reply, ok := strings.CutPrefix(m.Event, "api:"); ok {
-				stream, name = "reply:"+label, reply
-			}
-			out[stream] = append(out[stream], event(name, m.Data))
+	for _, n := range native {
+		var data json.RawMessage
+		if n.Data != nil {
+			data, _ = json.Marshal(n.Data)
+		}
+		out["native"] = append(out["native"], event(n.Name, data))
+	}
+	return out, order, problem
+}
+
+// tidy applies the aliases to every string in a decoded JSON value.
+func (a *app) tidy(v any) any {
+	switch t := v.(type) {
+	case string:
+		if a.aliases != nil {
+			return a.aliases.Replace(t)
+		}
+	case []any:
+		for i := range t {
+			t[i] = a.tidy(t[i])
+		}
+	case map[string]any:
+		for k := range t {
+			t[k] = a.tidy(t[k])
 		}
 	}
-	for _, n := range a.native[fromNative:] {
-		out["native"] = append(out["native"], event(n.Name, n.Data))
-	}
-	return out
+	return v
 }
 
 // crashText is the part of stderr that explains a dead process.
