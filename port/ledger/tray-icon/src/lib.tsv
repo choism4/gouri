@@ -30,7 +30,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 554	macos,windows,linux,ios,android	method	TrayIcon::show_menu	49834efa9917	translated	unit		internal/port/trayicon/lib.go#TrayIcon.ShowMenu	not used by the runtime yet; not reviewed by another checker yet
 564	macos,windows,linux,ios,android	method	TrayIcon::rect	500b98fc52bf	translated	unit		internal/port/trayicon/lib.go#TrayIcon.Rect	not used by the runtime yet; not reviewed by another checker yet
 572	windows	method	TrayIcon::window_handle	e9f7e950832b	missing	read			belongs to Windows platform slice
-580	macos	method	TrayIcon::ns_status_item	52fb77f0a976	missing	read			belongs to macOS platform slice
+580	macos	method	TrayIcon::ns_status_item	52fb77f0a976	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#NSStatusItem	A function that returns the pointer without a retain. Runtime does not use it yet.
 596	linux,ios,android	method	TrayIcon::app_indicator	efb654a3cb8d	missing	read			belongs to Linux AppIndicator platform slice
 698	macos,windows,linux,ios,android	impl	<Rect as Default>	b88e363806de	not-applicable	read		internal/port/trayicon/lib.go#DefaultRect	Rust trait; Go uses DefaultRect
 699	macos,windows,linux,ios,android	method	<Rect as Default>::default	87ed4ef429ac	translated	unit		internal/port/trayicon/lib.go#DefaultRect	not used by the runtime yet; not reviewed by another checker yet

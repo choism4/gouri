@@ -278,7 +278,9 @@ Behaviour that looks like a mistake and is matched on purpose. Add a row when a 
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
 it. "Muda" means a program with the published crate did the same, recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Source" means it was read in the pinned source only.
+that package are compared with. "Tray-icon" means the same for the
+[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
@@ -312,6 +314,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
 | macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
 | macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
+| macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
+| macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
+| macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
