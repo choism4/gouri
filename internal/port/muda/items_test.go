@@ -26,7 +26,7 @@ type menuLike interface {
 	Insert(IsMenuItem, int) error
 	InsertItems([]IsMenuItem, int) error
 	Remove(IsMenuItem) error
-	RemoveAt(int) (MenuItemKind, bool)
+	RemoveAt(int) (MenuItemKind, error)
 }
 
 func forMenus(t *testing.T, test func(t *testing.T, b *fakeBackend, m menuLike)) {
@@ -83,14 +83,14 @@ func TestInsertionOrder(t *testing.T) {
 		}
 		equal(t, "change event of a failed Remove", changed(), false)
 		for _, position := range []int{-1, 7} {
-			if _, ok := m.RemoveAt(position); ok {
-				t.Errorf("RemoveAt(%d) removed something", position)
+			if removed, err := m.RemoveAt(position); removed != nil || err != nil {
+				t.Errorf("RemoveAt(%d) = %v, %v", position, removed, err)
 			}
 			// As upstream, which borrows the state mutably before it looks.
 			equal(t, "change event", changed(), true)
 		}
-		removed, ok := m.RemoveAt(6)
-		equal(t, "removed", removed.ID().Value+fmt.Sprint(ok), "btrue")
+		removed, err := m.RemoveAt(6)
+		equal(t, "removed", removed.ID().Value+fmt.Sprint(err), "b<nil>")
 		removed.Close()
 		equal(t, "items", ids(m.Items()), "c e f d b g")
 		for _, item := range items {
@@ -151,12 +151,12 @@ func TestChangeFromInsideAttach(t *testing.T) {
 			if err := m.Append(item); !errors.Is(err, ErrBusy) {
 				t.Errorf("Append = %v", err)
 			}
-			// The item is not in the list yet, or not any more.
+			// The item is not in the list yet, or not any more, so there is nothing to remove.
 			if err := m.Remove(item); !errors.Is(err, ErrNotAChildOfThisMenu) {
 				t.Errorf("Remove = %v", err)
 			}
-			if _, ok := m.RemoveAt(0); ok {
-				t.Error("RemoveAt removed something")
+			if removed, err := m.RemoveAt(0); removed != nil || err != nil {
+				t.Errorf("RemoveAt = %v, %v", removed, err)
 			}
 		}
 		if err := m.Append(item); err != nil {
@@ -208,8 +208,9 @@ func (b *fakeBackend) nested(steps ...func()) {
 	equal(b.t.(*testing.T), "steps left", len(steps), 0)
 }
 
-// A backend may change the tree from inside Attach. The edge being made is in no list of children yet,
-// but it counts. The last owners go at the end of each test, so a cycle also leaves native items open.
+// Code that runs inside Attach may change the tree. The edge being made is in no list of children yet, but
+// both of its ends and everything below are borrowed, so no cycle can be made of it. The last owners go at
+// the end of each test, so a cycle also leaves native items open.
 func TestCyclesFromInsideAttach(t *testing.T) {
 	run := func(name string, test func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu)) {
 		t.Run(name, func(t *testing.T) {
@@ -234,38 +235,31 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 		b.nested(
 			func() { want(t, "1 to 2", s1.Append(s2), nil) },
 			func() {
-				want(t, "2 to 1", s2.Append(s1), ErrWouldCreateCycle)
-				want(t, "2 to 1 at a wrong position", s2.Insert(s1, 7), ErrWouldCreateCycle)
-				// The refused change of the busy parent does not end the first one.
+				want(t, "2 to 1", s2.Append(s1), ErrBusy)
+				want(t, "2 to 1 at a wrong position", s2.Insert(s1, 7), ErrInvalidPosition)
 				want(t, "1 to 2 again", s1.Append(s2), ErrBusy)
-				want(t, "2 to 1 after that", s2.Append(s1), ErrWouldCreateCycle)
+				want(t, "2 to 1 after that", s2.Append(s1), ErrBusy)
 			})
 		b.expect("submenu1 attach submenu2 end")
 		want(t, "2 to 1 afterwards", s2.Append(s1), ErrWouldCreateCycle)
 		b.expect()
 	})
 	run("three", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
-		b.nested(
-			func() { want(t, "1 to 2", s1.Append(s2), nil) },
-			func() { want(t, "2 to 3", s2.Append(s3), nil) },
-			func() {
-				want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle)
-				want(t, "3 to 2", s3.Append(s2), ErrWouldCreateCycle)
-			})
-		b.expect("submenu1 attach submenu2 end", "submenu2 attach submenu3 end")
-	})
-	run("three, the last edge made before", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
 		want(t, "2 to 3", s2.Append(s3), nil)
 		b.nested(
 			func() { want(t, "1 to 2", s1.Append(s2), nil) },
-			func() { want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle) })
+			func() {
+				want(t, "3 to 1", s3.Append(s1), ErrBusy)
+				want(t, "3 to 2", s3.Append(s2), ErrWouldCreateCycle)
+			})
+		want(t, "3 to 1 afterwards", s3.Append(s1), ErrWouldCreateCycle)
 		b.expect("submenu2 attach submenu3 end", "submenu1 attach submenu2 end")
 	})
 	run("three, the first edge made before", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
 		want(t, "1 to 2", s1.Append(s2), nil)
 		b.nested(
 			func() { want(t, "2 to 3", s2.Append(s3), nil) },
-			func() { want(t, "3 to 1", s3.Append(s1), ErrWouldCreateCycle) })
+			func() { want(t, "3 to 1", s3.Append(s1), ErrBusy) })
 		b.expect("submenu1 attach submenu2 end", "submenu2 attach submenu3 end")
 	})
 	run("no cycle", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
@@ -275,55 +269,22 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 		b.nested(
 			func() { want(t, "1 to 2", s1.Append(s2), nil) },
 			func() {
-				want(t, "leaf to the child", s2.Append(leaf), nil)
+				want(t, "leaf to the child", s2.Append(leaf), ErrBusy)
+				want(t, "the parent to an unrelated submenu", s3.Append(s1), ErrBusy)
+				want(t, "the child to a menu", menu.Append(s2), ErrBusy)
 				want(t, "leaf to an unrelated submenu", s3.Append(leaf), nil)
-				want(t, "the busy parent to an unrelated submenu", s3.Append(s1), nil)
-				want(t, "the busy parent to a menu", menu.Append(s1), nil)
-				want(t, "the child to a menu", menu.Append(s2), nil)
+				want(t, "an unrelated submenu to a menu", menu.Append(s3), nil)
 			})
-		b.expect("submenu1 attach submenu2 end", "submenu2 attach item4 end", "submenu3 attach item4 end",
-			"submenu3 attach submenu1 end", "menu5 attach submenu1 end", "menu5 attach submenu2 end")
-		equal(t, "children", strings.Join([]string{ids(s1.Items()), ids(s2.Items()), ids(s3.Items())}, ", "), s2.ID().Value+", leaf, leaf "+s1.ID().Value)
+		b.expect("submenu1 attach submenu2 end", "submenu3 attach item4 end", "menu5 attach submenu3 end")
+		equal(t, "children", strings.Join([]string{ids(s1.Items()), ids(s2.Items()), ids(s3.Items())}, ", "), s2.ID().Value+", , leaf")
 	})
 	run("failed attach", func(t *testing.T, b *fakeBackend, s1, s2, _ *Submenu) {
 		b.attachErr = errors.New("no")
 		b.nested(
 			func() { want(t, "1 to 2", s1.Append(s2), b.attachErr) },
-			func() { want(t, "2 to 1", s2.Append(s1), ErrWouldCreateCycle) })
+			func() { want(t, "2 to 1", s2.Append(s1), ErrBusy) })
 		b.attachErr = nil
 		want(t, "2 to 1 afterwards", s2.Append(s1), nil)
-	})
-}
-
-// What is noted for the time of an attach is gone after it. A child left behind would double the search
-// for cycles at every level.
-func TestAttachLeavesNoBorrow(t *testing.T) {
-	forMenus(t, func(t *testing.T, b *fakeBackend, m menuLike) {
-		borrow := func() (out platformBorrow) {
-			look := func(c children) { out = *c.borrow }
-			switch m := m.(type) {
-			case *Menu:
-				m.withChildren(look)
-			case *Submenu:
-				m.withChildren(look)
-			}
-			return out
-		}
-		child := made(NewSubmenu(b, "", true))
-		defer child.Close()
-		for _, want := range []error{errors.New("no"), nil} {
-			b.attachErr = want
-			b.during = func(string) {
-				if now := borrow(); !now.mut || now.pending == nil {
-					t.Errorf("during an attach: %+v", now)
-				}
-			}
-			equal(t, "Append", m.Append(child), want)
-			b.during = nil
-			if after := borrow(); after.mut || after.pending != nil {
-				t.Errorf("after an attach that returned %v: %+v", want, after)
-			}
-		}
 	})
 }
 
@@ -393,10 +354,10 @@ func acc(mods kt.Modifiers, code kt.Code) *Accelerator { return ptr(NewAccelerat
 type textItem interface {
 	IsMenuItem
 	Text() string
-	SetText(string)
-	SetStyledText([]StyledTextPart)
+	SetText(string) error
+	SetStyledText([]StyledTextPart) error
 	IsEnabled() bool
-	SetEnabled(bool)
+	SetEnabled(bool) error
 	SetAccelerator(*Accelerator) error
 	SetKeyAccelerator(*KeyAccelerator) error
 	Close()
@@ -626,6 +587,38 @@ func TestBuilders(t *testing.T) {
 	item = NewMenuItemBuilder().Accelerator(acc(0, kt.CodeF1)).Build(b)
 	equal(t, "refused", describe(item), `"" true false 0+F1 - []`)
 	item.Close()
+
+	for _, item := range []interface {
+		IsMenuItem
+		Close()
+	}{
+		NewCheckMenuItemBuilder().Text("a").Accelerator(acc(0, kt.CodeF1)).Build(b),
+		NewIconMenuItemBuilder().Text("a").Accelerator(acc(0, kt.CodeF1)).Build(b),
+	} {
+		equal(t, "text", describe(item), `"a" true false 0+F1 - []`)
+		item.Close()
+	}
+
+	// A clone does not get what is added to the first, and a closed builder is as new.
+	first := NewSubmenuBuilder().Text("a").Items([]IsMenuItem{child, child})
+	clone := first.Clone()
+	first.items[0] = nil
+	first.Close()
+	for want, builder := range map[int]*SubmenuBuilder{0: first, 2: clone} {
+		built := submenu(builder)
+		items := built.Items()
+		equal(t, "items", len(items), want)
+		equal(t, "text", built.Text(), []string{"", "a"}[want/2])
+		snapshot := built.SnapshotHandle()
+		views := snapshot.Items()
+		equal(t, "items of the snapshot", len(views), want)
+		for i := range items {
+			items[i].Close()
+			views[i].Close()
+		}
+		snapshot.Close()
+		built.Close()
+	}
 	equal(t, "Debug", NewSubmenuBuilder().Text("a\u200b\"").String(), `SubmenuBuilder { text: "a\u{200b}\"", enabled: true }`)
 }
 

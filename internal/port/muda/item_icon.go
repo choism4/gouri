@@ -105,29 +105,31 @@ func (m *IconMenuItem) Text() (out string) {
 }
 
 // SetText sets the text and drops styled text.
-func (m *IconMenuItem) SetText(text string) {
-	m.handle().with(func(i *item[IconMenuItemState]) {
+func (m *IconMenuItem) SetText(text string) error {
+	return change(m.handle(), func(i *item[IconMenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *IconMenuItemState) {
 			s.Text = text
 			s.StyledText = nil
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetText(text, acc)
+		p.SetText(text, acc)
+		return nil
 	})
 }
 
 // SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
-func (m *IconMenuItem) SetStyledText(parts []StyledTextPart) {
+func (m *IconMenuItem) SetStyledText(parts []StyledTextPart) error {
 	text, owned := styledText(parts)
-	m.handle().with(func(i *item[IconMenuItemState]) {
+	return change(m.handle(), func(i *item[IconMenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *IconMenuItemState) {
 			s.Text = text
 			s.StyledText = slices.Clone(owned)
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetStyledText(text, owned, acc)
+		p.SetStyledText(text, owned, acc)
+		return nil
 	})
 }
 
@@ -144,10 +146,11 @@ func (m *IconMenuItem) IsEnabled() (out bool) {
 }
 
 // SetEnabled enables or disables this item.
-func (m *IconMenuItem) SetEnabled(enabled bool) {
-	m.handle().with(func(i *item[IconMenuItemState]) {
+func (m *IconMenuItem) SetEnabled(enabled bool) error {
+	return change(m.handle(), func(i *item[IconMenuItemState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *IconMenuItemState) { s.Enabled = enabled })
-		i.platform.Item().SetEnabled(enabled)
+		p.SetEnabled(enabled)
+		return nil
 	})
 }
 
@@ -163,20 +166,18 @@ func (m *IconMenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
 }
 
 func (m *IconMenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
-	err := ErrClosed
-	m.handle().with(func(i *item[IconMenuItemState]) {
+	return change(m.handle(), func(i *item[IconMenuItemState], p PlatformMenuItem) error {
 		var text string
 		i.state.Mut(func(s *IconMenuItemState) {
 			s.Accelerator = accelerator.Clone()
 			text = s.Text
 		})
-		err = i.platform.Item().SetAccelerator(text, accelerator)
+		return p.SetAccelerator(text, accelerator)
 	})
-	return err
 }
 
 // SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
-// If the platform cannot use it, the item keeps it nevertheless, as with an accelerator.
+// If the platform cannot use it, the old icon stays.
 func (m *IconMenuItem) SetIcon(icon *Icon) error { return m.setIconInner(customIcon(icon)) }
 
 // SetNativeIcon sets or, with nil, removes the icon, also a custom one.
@@ -186,36 +187,29 @@ func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) error {
 
 // setIconInner takes ownership of icon.
 func (m *IconMenuItem) setIconInner(icon *IconType) error {
-	err := ErrClosed
-	if !m.handle().with(func(i *item[IconMenuItemState]) {
-		err = i.setIcon(icon, func(s *IconMenuItemState) **IconType { return &s.Icon })
-	}) {
-		icon.Close()
-	}
-	return err
+	return setIcon(m.handle(), icon, func(s *IconMenuItemState) **IconType { return &s.Icon })
 }
 
 // setIcon is the common part of set_icon of an IconMenuItem and a Submenu. It takes ownership of icon.
 // slot is where the state has its icon. If the platform refuses the new one, the old one stays: the item
 // can still be added to other menus. Nothing else sets the icon meanwhile, because the item is borrowed.
-func (i *item[S]) setIcon(icon *IconType, slot func(*S) **IconType) error {
-	release := i.borrow.borrowMut(nil)
-	if release == nil {
-		icon.Close()
-		return ErrBusy
-	}
-	defer release()
-	var old, current *IconType
-	i.state.Mut(func(s *S) {
-		old, *slot(s) = *slot(s), icon
-		current = icon.Clone()
+func setIcon[S any](ref *owner[item[S]], icon *IconType, slot func(*S) **IconType) error {
+	unused := icon
+	err := change(ref, func(i *item[S], p PlatformMenuItem) error {
+		var old, current *IconType
+		i.state.Mut(func(s *S) {
+			old, *slot(s) = *slot(s), icon
+			current = icon.Clone()
+		})
+		defer current.Close()
+		err := p.SetIcon(current)
+		if err != nil {
+			i.state.Mut(func(s *S) { *slot(s) = old })
+		} else {
+			unused = old
+		}
+		return err
 	})
-	defer current.Close()
-	err := i.platform.Item().SetIcon(current)
-	if err != nil {
-		i.state.Mut(func(s *S) { *slot(s) = old })
-		old = icon
-	}
-	old.Close()
+	unused.Close()
 	return err
 }

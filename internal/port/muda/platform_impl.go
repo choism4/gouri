@@ -30,8 +30,9 @@ type PlatformBackend interface {
 //
 // The items passed in are borrowed for the call. What a backend keeps, it clones: MenuItemKind for
 // an item with its children, PlatformItemRef for the native item alone. An error from Attach means
-// that nothing was attached. While Attach or RemoveAt runs, another change of the same container and
-// its WithPlatform fail with ErrBusy; the item that is attached or removed can still be used.
+// that nothing was attached. While Attach or RemoveAt runs, the container, the item and everything in the
+// item are borrowed with borrow_mut: their setters, changes of their children and their WithPlatform fail
+// with ErrBusy. So a backend can make a native copy of the item without looking for changes afterwards.
 type PlatformContainer interface {
 	Attach(item MenuItemKind, op AddOp) error
 	RemoveAt(position int, item MenuItemKind)
@@ -47,7 +48,8 @@ type PlatformMenu interface {
 	Close()
 }
 
-// PlatformMenuItem is platform_impl::PlatformMenuItem. Arguments are borrowed for the call.
+// PlatformMenuItem is platform_impl::PlatformMenuItem. Arguments are borrowed for the call. During a setter
+// the item is borrowed with borrow_mut, so no other setter comes in between, and no copy is added.
 type PlatformMenuItem interface {
 	PlatformContainer
 	// Text, IsEnabled and IsChecked return false if there is no native item to ask.
@@ -95,6 +97,20 @@ func (r PlatformItemRef) cloneVia(dispatch func(func())) PlatformItemRef {
 // Close gives up this owner.
 func (r PlatformItemRef) Close() { r.ref.close() }
 
+// WithMut calls fn inside of borrow_mut, which every setter of the item takes too. It returns ErrBusy
+// where upstream panics, and ErrClosed if this owner is closed. A backend changes the item only in here,
+// apart from the calls that the shared code makes, which are inside already.
+func (r PlatformItemRef) WithMut(fn func(PlatformMenuItem)) error {
+	err := ErrClosed
+	r.ref.with(func(i *PlatformMenuItem) {
+		err = during(r.ref.shared.cell.borrowMut, func() error {
+			fn(*i)
+			return nil
+		})
+	})
+	return err
+}
+
 // item is what the handles of one menu item share. State and native item each have one owner here;
 // others may hold more.
 type item[S any] struct {
@@ -102,7 +118,19 @@ type item[S any] struct {
 	state    StateCell[S]
 	platform PlatformItemRef
 	dispatch func(func())
-	borrow   platformBorrow
+}
+
+// change calls fn inside of platform.borrow_mut() for a setter, which is done in full or not at all:
+// upstream panics if the item is borrowed.
+func change[S any](ref *owner[item[S]], fn func(*item[S], PlatformMenuItem) error) error {
+	err := ErrClosed
+	ref.with(func(i *item[S]) {
+		var failed error
+		if err = i.platform.WithMut(func(p PlatformMenuItem) { failed = fn(i, p) }); err == nil {
+			err = failed
+		}
+	})
+	return err
 }
 
 // newItem returns the first handle.

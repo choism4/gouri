@@ -149,14 +149,14 @@ func useList(b *fakeBackend, m interface {
 	Append(IsMenuItem) error
 	Prepend(IsMenuItem) error
 	Remove(IsMenuItem) error
-	RemoveAt(int) (MenuItemKind, bool)
+	RemoveAt(int) (MenuItemKind, error)
 	Items() []MenuItemKind
 }) {
 	item := newNormal(b, "more")
 	defer item.Close()
 	_ = m.Append(item)
 	_ = m.Prepend(item)
-	if removed, ok := m.RemoveAt(0); ok {
+	if removed, _ := m.RemoveAt(0); removed != nil {
 		removed.Close()
 	}
 	_ = m.Remove(item)
@@ -451,7 +451,7 @@ func TestSnapshotsWhileTheMenuChanges(t *testing.T) {
 		submenu.Close()
 		b.run()
 		for range 2 {
-			if removed, ok := menu.RemoveAt(0); ok {
+			if removed, _ := menu.RemoveAt(0); removed != nil {
 				removed.Close()
 			}
 		}

@@ -53,7 +53,7 @@ func submenuChildren(i *item[SubmenuState], platform PlatformContainer) children
 		read:     func(fn func(*[]MenuItemKind)) { i.state.Read(func(s *SubmenuState) { fn(&s.Children) }) },
 		mut:      func(fn func(*[]MenuItemKind)) { i.state.Mut(func(s *SubmenuState) { fn(&s.Children) }) },
 		platform: platform,
-		borrow:   &i.borrow,
+		cell:     &i.platform.ref.shared.cell,
 	}
 }
 
@@ -175,10 +175,12 @@ func (s *Submenu) Remove(item IsMenuItem) error {
 	return err
 }
 
-// RemoveAt removes and returns the item at position, to be closed, or false if there is none.
-func (s *Submenu) RemoveAt(position int) (removed MenuItemKind, ok bool) {
-	s.withChildren(func(c children) { removed, ok = c.removeAt(position) })
-	return removed, ok
+// RemoveAt removes and returns the item at position, to be closed. Without an error, nil means that there
+// is none.
+func (s *Submenu) RemoveAt(position int) (removed MenuItemKind, err error) {
+	err = ErrClosed
+	s.withChildren(func(c children) { removed, err = c.removeAt(position) })
+	return removed, err
 }
 
 // Items returns the items of this submenu, each to be closed.
@@ -200,25 +202,27 @@ func (s *Submenu) Text() (out string) {
 }
 
 // SetText sets the text and drops styled text. A submenu has no accelerator.
-func (s *Submenu) SetText(text string) {
-	s.handle().with(func(i *item[SubmenuState]) {
+func (s *Submenu) SetText(text string) error {
+	return change(s.handle(), func(i *item[SubmenuState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *SubmenuState) {
 			s.Text = text
 			s.StyledText = nil
 		})
-		i.platform.Item().SetText(text, nil)
+		p.SetText(text, nil)
+		return nil
 	})
 }
 
 // SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
-func (s *Submenu) SetStyledText(parts []StyledTextPart) {
+func (s *Submenu) SetStyledText(parts []StyledTextPart) error {
 	text, owned := styledText(parts)
-	s.handle().with(func(i *item[SubmenuState]) {
+	return change(s.handle(), func(i *item[SubmenuState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *SubmenuState) {
 			s.Text = text
 			s.StyledText = slices.Clone(owned)
 		})
-		i.platform.Item().SetStyledText(text, owned, nil)
+		p.SetStyledText(text, owned, nil)
+		return nil
 	})
 }
 
@@ -235,15 +239,16 @@ func (s *Submenu) IsEnabled() (out bool) {
 }
 
 // SetEnabled enables or disables this item.
-func (s *Submenu) SetEnabled(enabled bool) {
-	s.handle().with(func(i *item[SubmenuState]) {
+func (s *Submenu) SetEnabled(enabled bool) error {
+	return change(s.handle(), func(i *item[SubmenuState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *SubmenuState) { s.Enabled = enabled })
-		i.platform.Item().SetEnabled(enabled)
+		p.SetEnabled(enabled)
+		return nil
 	})
 }
 
 // SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
-// If the platform cannot use it, or the submenu is borrowed (ErrBusy, see WithPlatform), the old icon stays.
+// If the platform cannot use it, the old icon stays.
 func (s *Submenu) SetIcon(icon *Icon) error { return s.setIconInner(customIcon(icon)) }
 
 // SetNativeIcon sets or, with nil, removes the icon, also a custom one.
@@ -253,31 +258,23 @@ func (s *Submenu) SetNativeIcon(icon *NativeIconValue) error {
 
 // setIconInner takes ownership of icon.
 func (s *Submenu) setIconInner(icon *IconType) error {
-	err := ErrClosed
-	if !s.handle().with(func(i *item[SubmenuState]) {
-		err = i.setIcon(icon, func(s *SubmenuState) **IconType { return &s.Icon })
-	}) {
-		icon.Close()
-	}
-	return err
+	return setIcon(s.handle(), icon, func(s *SubmenuState) **IconType { return &s.Icon })
 }
 
-// WithPlatform is Menu.WithPlatform for the native submenu. Its SetIcon and SetNativeIcon fail with ErrBusy
-// meanwhile. SetText, SetStyledText and SetEnabled work, because they could not say that they did not.
+// WithPlatform is Menu.WithPlatform for the native submenu. A submenu is an item too, so its setters fail
+// with ErrBusy meanwhile.
 func (s *Submenu) WithPlatform(fn func(PlatformContainer)) error {
-	return s.withBorrow(func(b *platformBorrow) func() { return b.borrow() }, fn)
+	return s.withBorrow((*refCell).borrow, fn)
 }
 
 // WithPlatformMut is Menu.WithPlatformMut for the native submenu.
 func (s *Submenu) WithPlatformMut(fn func(PlatformContainer)) error {
-	return s.withBorrow(func(b *platformBorrow) func() { return b.borrowMut(nil) }, fn)
+	return s.withBorrow((*refCell).borrowMut, fn)
 }
 
-func (s *Submenu) withBorrow(borrow func(*platformBorrow) func(), fn func(PlatformContainer)) error {
+func (s *Submenu) withBorrow(borrow func(*refCell) func(), fn func(PlatformContainer)) error {
 	err := ErrClosed
-	s.handle().with(func(i *item[SubmenuState]) {
-		err = i.borrow.during(borrow, func() { fn(i.platform.Item()) })
-	})
+	s.withChildren(func(c children) { err = c.with(borrow, fn) })
 	return err
 }
 
@@ -307,17 +304,10 @@ func (s *Submenu) isEqualTo(other *Submenu) bool {
 	return s.handle().sameValue(other.handle())
 }
 
-// contains also counts the child that s is just attaching. Upstream panics where that matters: Windows
-// has borrowed both native items by then.
+// contains does not know the child that s is just attaching. Nothing can be added to that one meanwhile.
 func (s *Submenu) contains(other *Submenu) bool {
 	found := false
-	items := s.Items()
-	s.withChildren(func(c children) {
-		if c.borrow.pending != nil {
-			items = append(items, c.borrow.pending.Clone())
-		}
-	})
-	for _, child := range items {
+	for _, child := range s.Items() {
 		if submenu, ok := AsSubmenu(child); ok && !found {
 			found = submenu.isEqualTo(other) || submenu.contains(other)
 		}

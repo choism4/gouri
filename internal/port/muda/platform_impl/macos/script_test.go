@@ -226,7 +226,7 @@ type container interface {
 	Append(muda.IsMenuItem) error
 	Insert(muda.IsMenuItem, int) error
 	Remove(muda.IsMenuItem) error
-	RemoveAt(int) (muda.MenuItemKind, bool)
+	RemoveAt(int) (muda.MenuItemKind, error)
 }
 
 func (w *world) menu(name string) container {
@@ -257,7 +257,7 @@ func (w *world) item(name string) muda.IsMenuItem {
 }
 
 func (w *world) native(root string, path any) (item id) {
-	menu := id(NSMenu(w.menu(root)))
+	menu := native(w.menu(root))
 	for _, index := range path.([]any) {
 		if item != 0 {
 			menu = w.b.kit.send(item, "submenu")
@@ -325,13 +325,14 @@ func (w *world) step(s step) (out any) {
 	case "remove":
 		return errorText(w.menu(name).Remove(w.item(s.str(2))))
 	case "remove_at":
-		removed, ok := w.menu(name).RemoveAt(int(s[2].(float64)))
-		if ok {
+		removed, err := w.menu(name).RemoveAt(int(s[2].(float64)))
+		must(w.t, err)
+		if removed != nil {
 			removed.Close()
 		}
-		return ok
+		return removed != nil
 	case "text":
-		w.item(name).(interface{ SetText(string) }).SetText(s.str(2))
+		must(w.t, w.item(name).(interface{ SetText(string) error }).SetText(s.str(2)))
 	case "styled":
 		var parts []muda.StyledTextPart
 		for _, p := range s[2].([]any) {
@@ -340,16 +341,18 @@ func (w *world) step(s step) (out any) {
 		}
 		switch item := w.item(name).(type) {
 		case *muda.PredefinedMenuItem:
-		case interface{ SetStyledText([]muda.StyledTextPart) }:
-			item.SetStyledText(parts)
+		case interface {
+			SetStyledText([]muda.StyledTextPart) error
+		}:
+			must(w.t, item.SetStyledText(parts))
 		default:
 			panic("SetStyledText")
 		}
 	case "enable":
 		switch item := w.item(name).(type) {
 		case *muda.PredefinedMenuItem:
-		case interface{ SetEnabled(bool) }:
-			item.SetEnabled(s.bool(2))
+		case interface{ SetEnabled(bool) error }:
+			must(w.t, item.SetEnabled(s.bool(2)))
 		}
 	case "accelerator":
 		code, key := accelerator(s.at(2))
@@ -365,7 +368,7 @@ func (w *world) step(s step) (out any) {
 			return errorText(item.SetAccelerator(code))
 		}
 	case "checked":
-		w.item(name).(*muda.CheckMenuItem).SetChecked(s.bool(2))
+		must(w.t, w.item(name).(*muda.CheckMenuItem).SetChecked(s.bool(2)))
 	case "set_icon":
 		icon, native := w.icon(s.at(2)), nativeIcon(s.at(2))
 		defer closeIcon(icon)
@@ -541,7 +544,7 @@ func (w *world) state() []any {
 	}
 	for _, name := range names {
 		var lines []line
-		w.b.kit.pool(func() { w.read(name, id(NSMenu(w.menu(name))), 0, &lines) })
+		w.b.kit.pool(func() { w.read(name, native(w.menu(name)), 0, &lines) })
 		out = append(out, "["+name+"]")
 		w.b.kit.pool(func() {
 			for _, l := range lines {
