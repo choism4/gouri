@@ -1,6 +1,6 @@
 //go:build windows
 
-package windows
+package win32
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func TestIStreamReadAllRejectsOversizedStream(t *testing.T) {
 	for i := range data {
 		data[i] = byte(i)
 	}
-	s := shCreateMemStream(data)
+	s := SHCreateMemStream(data)
 	if s == nil {
 		t.Fatal("SHCreateMemStream returned nil")
 	}
@@ -24,7 +24,7 @@ func TestIStreamReadAllRejectsOversizedStream(t *testing.T) {
 		t.Fatalf("ReadAll(50) on a 100-byte stream: err = %v, want ErrStreamTooLarge", err)
 	}
 
-	s2 := shCreateMemStream(data)
+	s2 := SHCreateMemStream(data)
 	defer s2.Release()
 	got, err := s2.ReadAll(100)
 	if err != nil {
