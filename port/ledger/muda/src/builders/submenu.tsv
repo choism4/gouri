@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	macos,windows,linux,ios,android	impl	<SubmenuBuilder as Default>	641f5f66bb84	unreviewed				
-20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	06b69627900e	unreviewed				
-33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	d09466b79440	unreviewed				
-34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	0605abc778a2	unreviewed				
-43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	7fd71778d9d2	unreviewed				
-48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	6362eab16d17	unreviewed				
-56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	375b9d5cafeb	unreviewed				
-62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	97b882dbd8f4	unreviewed				
-68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	40616732fad0	unreviewed				
-74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	8e516cdbb3cd	unreviewed				
-82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	52e8e0b41d10	unreviewed				
-108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	4c4f23eea5f8	unreviewed				
-120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	1ca6ea272360	unreviewed				
-134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	ac6a803e3894	unreviewed				
+19	macos,windows,linux,ios,android	impl	<SubmenuBuilder as Default>	641f5f66bb84	not-applicable	read			Impl header or Rust marker trait.
+20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	06b69627900e	translated	unit		internal/port/muda/builder_submenu.go#NewSubmenuBuilder	Runtime does not use it yet.
+33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	d09466b79440	not-applicable	read			Impl header or Rust marker trait.
+34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	0605abc778a2	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.String	Runtime does not use it yet.
+43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	7fd71778d9d2	translated	unit		internal/port/muda/builder_submenu.go#NewSubmenuBuilder	Runtime does not use it yet.
+48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	6362eab16d17	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.ID	Runtime does not use it yet.
+56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	375b9d5cafeb	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Text	Runtime does not use it yet.
+62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	97b882dbd8f4	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Enabled	Runtime does not use it yet.
+68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	40616732fad0	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Item	Runtime does not use it yet.
+74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	8e516cdbb3cd	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Items	Runtime does not use it yet.
+82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	52e8e0b41d10	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Icon	Takes a clone of the icon. Runtime does not use it yet.
+108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	4c4f23eea5f8	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.NativeIcon	Runtime does not use it yet.
+120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	1ca6ea272360	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.StyledText	Runtime does not use it yet.
+134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	ac6a803e3894	translated	unit		internal/port/muda/builder_submenu.go#SubmenuBuilder.Build	Leaves the builder empty. An error if the system cannot create it or refuses the icon, where upstream panics. Runtime does not use it yet.
