@@ -7,11 +7,19 @@
 package tauri
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"fmt"
+	"slices"
+
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/path"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
 type MissingSliceError struct{ Slice string }
@@ -21,13 +29,40 @@ func (e MissingSliceError) Error() string {
 }
 
 type Context struct {
-	Config       tauriutils.Config
-	PackageInfo  tauriutils.PackageInfo
-	ConfigParent *string
-	Authority    *ipc.RuntimeAuthority
-	Pattern      Pattern
+	AppIcon       []byte
+	SetAppIcon    func([]byte) error
+	AssetProtocol *protocol.AssetOptions
+
+	AndroidSDK             func() int
+	SupportsMultipleScenes func() bool
+	TrayIcon               *rt.Icon
+	BuildTray              func(*AppHandle, *tauriutils.TrayIconConfig) error
+	TranslateAccelerator   func(msg, accelerator uintptr) bool
+	DefaultMenu            func(*AppHandle) (*Menu, error)
+	AllowDrop              DropHandler
+	SetWindowMenuTheme     func(*Window, *Menu, *tauriutils.Theme)
+	AndroidWebviewCreated  rt.OnWebviewCreatedHandler
+	IOSWebviewCreated      func(any)
+	Assets                 Assets
+	MainThread             func() bool
+	RestartProcess         func() error
+	FinishActivity         func() error
+	Config                 tauriutils.Config
+	PackageInfo            tauriutils.PackageInfo
+	ConfigParent           *string
+	Authority              *ipc.RuntimeAuthority
+	Pattern                Pattern
+	Dev                    bool
+	DefaultIcon            *rt.Icon
+	GlobalScripts          []string
+	SetupAssets            func(*App) error
 }
+
 type Manager interface {
+	GetWebviewWindow(string) *WebviewWindow
+	WebviewWindows() map[string]*WebviewWindow
+	GetFocusedWindow() *Window
+	PackageInfo() *tauriutils.PackageInfo
 	manager() *AppManager
 	AppHandle() *AppHandle
 	ResourcesTable() *resources.ResourceTable
@@ -37,16 +72,24 @@ type Manager interface {
 	Windows() map[string]*Window
 	Webviews() map[string]*Webview
 }
+
 type Listener interface {
+	ListenAny(string, func(event.Event)) (event.EventId, error)
+	OnceAny(string, func(event.Event)) (event.EventId, error)
 	Listen(string, func(event.Event)) (event.EventId, error)
 	Once(string, func(event.Event)) (event.EventId, error)
 	Unlisten(event.EventId)
 }
+
 type Emitter interface {
+	EmitStr(string, string) error
+	EmitStrTo(event.EventTarget, string, string) error
+	EmitStrFilter(string, string, func(event.EventTarget) bool) error
 	Emit(string, any) error
 	EmitTo(event.EventTarget, string, any) error
 	EmitFilter(string, any, func(event.EventTarget) bool) error
 }
+
 type managerRef struct {
 	app    *AppHandle
 	table  *resources.ResourceTable
@@ -71,6 +114,7 @@ func (r managerRef) Listen(name string, cb func(event.Event)) (event.EventId, er
 	}
 	return r.manager().listeners.Listen(n, r.target, cb), nil
 }
+
 func (r managerRef) Once(name string, cb func(event.Event)) (event.EventId, error) {
 	n, e := event.NewEventName(name)
 	if e != nil {
@@ -78,13 +122,38 @@ func (r managerRef) Once(name string, cb func(event.Event)) (event.EventId, erro
 	}
 	return r.manager().listeners.Once(n, r.target, cb), nil
 }
+
 func (r managerRef) Unlisten(id event.EventId)           { r.manager().listeners.Unlisten(id) }
 func (r managerRef) Emit(name string, payload any) error { return r.EmitFilter(name, payload, nil) }
 func (r managerRef) EmitTo(target event.EventTarget, name string, payload any) error {
-	return MissingSliceError{"manager/mod.rs emit_to"}
+	if target.Kind == event.TargetAny {
+		return r.Emit(name, payload)
+	}
+	return r.EmitFilter(name, payload, targetFilter(target))
 }
+
+func targetFilter(target event.EventTarget) func(event.EventTarget) bool {
+	if target.Kind == event.TargetAny {
+		return nil
+	}
+	return func(c event.EventTarget) bool {
+		if target.Kind == event.TargetApp || c.Kind == event.TargetApp || c.Kind == event.TargetAny {
+			return target == c
+		}
+		return target.Label == c.Label && (target.Kind == event.TargetAnyLabel || c.Kind == event.TargetAnyLabel || target.Kind == c.Kind)
+	}
+}
+
 func (r managerRef) EmitFilter(name string, payload any, filter func(event.EventTarget) bool) error {
-	return MissingSliceError{"manager/mod.rs emit_filter"}
+	n, err := event.NewEventName(name)
+	if err != nil {
+		return err
+	}
+	args, err := event.NewEmitArgs(n, payload)
+	if err != nil {
+		return err
+	}
+	return r.manager().emit(args, filter)
 }
 
 var (
@@ -96,3 +165,193 @@ var (
 	_ Listener = (*AppHandle)(nil)
 	_ Emitter  = (*AppHandle)(nil)
 )
+
+// Assets borrows the embedded asset store for the life of the app.
+type Assets interface {
+	Iter() []tauriutils.AssetEntry
+	Get(tauriutils.AssetKey) ([]byte, bool)
+	CspHashes(tauriutils.AssetKey) []tauriutils.CspHash
+}
+
+func (r managerRef) GetWebviewWindow(label string) *WebviewWindow {
+	v := r.GetWebview(label)
+	if v == nil {
+		return nil
+	}
+	w := v.Window()
+	for k, x := range r.Webviews() {
+		if x.Window() == w && k != w.Label() {
+			return nil
+		}
+	}
+	return &WebviewWindow{managerRef: managerRef{app: r.app, table: v.table, target: event.TargetOfWebviewWindow(label)}, Window: w, Webview: v}
+}
+
+func (r managerRef) WebviewWindows() map[string]*WebviewWindow {
+	out := map[string]*WebviewWindow{}
+	for k := range r.Webviews() {
+		if w := r.GetWebviewWindow(k); w != nil {
+			out[k] = w
+		}
+	}
+	return out
+}
+
+func (r managerRef) PackageInfo() *tauriutils.PackageInfo { return &r.manager().context.PackageInfo }
+func Unmanage[T any](m Manager) (*T, bool)                { return UnmanageState[T](m.manager().state) }
+func (r managerRef) ListenAny(name string, f func(event.Event)) (event.EventId, error) {
+	r.target = event.TargetOfAny()
+	return r.Listen(name, f)
+}
+
+func (r managerRef) OnceAny(name string, f func(event.Event)) (event.EventId, error) {
+	r.target = event.TargetOfAny()
+	return r.Once(name, f)
+}
+
+func (r managerRef) EmitStr(name, payload string) error { return r.EmitStrFilter(name, payload, nil) }
+func (r managerRef) EmitStrTo(t event.EventTarget, name, payload string) error {
+	return r.EmitStrFilter(name, payload, targetFilter(t))
+}
+
+func (r managerRef) EmitStrFilter(name, payload string, filter func(event.EventTarget) bool) error {
+	n, e := event.NewEventName(name)
+	if e != nil {
+		return e
+	}
+	return r.manager().emit(event.NewEmitArgsStr(n, payload), filter)
+}
+
+func (r managerRef) GetFocusedWindow() *Window {
+	for _, w := range r.Windows() {
+		if ok, e := w.Dispatcher().IsFocused(); e == nil && ok {
+			return w
+		}
+	}
+	return nil
+}
+
+func (r managerRef) Env() *tauriutils.Env { return ManagedState[tauriutils.Env](r.app).Get() }
+func (r managerRef) AddCapability(b interface {
+	Build() (acl.CapabilityFile, error)
+}) error {
+	a := r.manager().context.Authority
+	if a == nil {
+		return MissingSliceError{"runtime authority"}
+	}
+	return a.AddCapability(b)
+}
+
+func generateInvokeKey() string { var data [16]byte; rand.Read(data[:]); return z85(data[:]) }
+func z85(data []byte) string {
+	if len(data)%4 != 0 {
+		panic("Z85 input length is not a multiple of four")
+	}
+	const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#"
+	out := make([]byte, len(data)/4*5)
+	for i := 0; i < len(data)/4; i++ {
+		v := binary.BigEndian.Uint32(data[i*4:])
+		for j := 4; j >= 0; j-- {
+			out[5*i+j] = alphabet[v%85]
+			v /= 85
+		}
+	}
+	return string(out)
+}
+
+// DropHandler mirrors allow_file and allow_directory. Only a directory
+// dropped on the window grants recursive access.
+type DropHandler func(path string, directory, recursive bool)
+type Scopes struct{ AllowDrop DropHandler }
+
+func (c *Context) SetAssets(a Assets) Assets               { old := c.Assets; c.Assets = a; return old }
+func (c *Context) WithConfigParent(parent string) *Context { c.ConfigParent = &parent; return c }
+func (r managerRef) DefaultWindowIcon() *rt.Icon           { return r.manager().context.DefaultIcon }
+func (r managerRef) IsDev() bool                           { return r.manager().context.Dev }
+
+func (r managerRef) Path() *path.PathResolver {
+	if state, ok := TryState[*path.PathResolver](r.app); ok {
+		return *state.Get()
+	}
+	cfg := r.Config()
+	product := ""
+	if cfg.ProductName != nil {
+		product = *cfg.ProductName
+	}
+	resolver := path.NewPathResolver(cfg.Identifier, product)
+	if o := cfg.App.AppDirectoriesOverride; o != nil {
+		if o.IsDirectories {
+			v := o.Directories
+			resolver.Override = &path.AppDirectoriesOverride{Directories: &path.AppDirectoryOverrides{Config: v.Config, Data: v.Data, LocalData: v.LocalData, Cache: v.Cache, Log: v.Log}}
+		} else {
+			resolver.Override = &path.AppDirectoriesOverride{Root: &o.Root}
+		}
+	}
+	return resolver
+}
+
+func (c *Context) SetDefaultWindowIcon(icon *rt.Icon) { c.DefaultIcon = icon }
+func (m *AppManager) ConfigParent() *string           { return m.context.ConfigParent }
+func (c *Context) SetTrayIcon(v *rt.Icon)             { c.TrayIcon = v }
+func NewContext(config tauriutils.Config, assets Assets, icon *rt.Icon, appIcon []byte, info tauriutils.PackageInfo, pattern Pattern, authority *ipc.RuntimeAuthority, scripts []string) *Context {
+	return &Context{Config: config, Assets: assets, DefaultIcon: icon, AppIcon: slices.Clone(appIcon), PackageInfo: info, Pattern: pattern, Authority: authority, GlobalScripts: slices.Clone(scripts)}
+}
+
+func (r managerRef) AssetProtocolScope() protocol.AssetScope {
+	if opt := r.manager().context.AssetProtocol; opt != nil {
+		return opt.Scope
+	}
+	return nil
+}
+
+// runtimeOrDispatch mirrors the three variants used by ManagerBase. App
+// relinquishes its Runtime before running setup inside Run or RunReturn.
+type runtimeOrDispatch struct {
+	loop       rt.Runtime
+	handle     rt.RuntimeHandle
+	dispatcher rt.WindowDispatch
+}
+
+func managerRuntime(m Manager) runtimeOrDispatch {
+	switch v := m.(type) {
+	case *App:
+		if v.runtime != nil {
+			return runtimeOrDispatch{loop: v.runtime}
+		}
+	case *Window:
+		return runtimeOrDispatch{dispatcher: v.Dispatcher()}
+	case *WebviewWindow:
+		return runtimeOrDispatch{dispatcher: v.Window.Dispatcher()}
+	}
+	return runtimeOrDispatch{handle: m.AppHandle().RuntimeHandle()}
+}
+
+// A webview follows its current parent for mobile identifiers even though
+// its runtime is the application handle. App and AppHandle have no parent.
+func managerWindow(m Manager) *Window {
+	switch v := m.(type) {
+	case *Window:
+		return v
+	case *Webview:
+		return v.Window()
+	case *WebviewWindow:
+		return v.Window
+	default:
+		return nil
+	}
+}
+
+func managerActivityName(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().ActivityName()
+		return name, true, err
+	}
+	return "", false, nil
+}
+func managerSceneIdentifier(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().SceneIdentifier()
+		return name, true, err
+	}
+	return "", false, nil
+}

@@ -6,11 +6,428 @@
 
 package tauri
 
-import rt "github.com/choism4/gouri/internal/port/tauriruntime"
+import (
+	"embed"
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"runtime"
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/url"
+)
+
+//go:embed scripts/*.js
+var scripts embed.FS
+
+func script(name string, pairs ...string) string {
+	data, e := scripts.ReadFile("scripts/" + name + ".js")
+	if e != nil {
+		panic(e)
+	}
+	return strings.NewReplacer(pairs...).Replace(string(data))
+}
+
+func templateValue(s string) string {
+	return ipc.EscapeJSONParse(serdejson.Quote(s), ipc.SerializeOptions{})
+}
+
+func mainScript(s string) rt.InitializationScript {
+	return rt.InitializationScript{Script: s, ForMainFrameOnly: true}
+}
+
+func scriptOS() string {
+	osName := runtime.GOOS
+	if osName == "darwin" {
+		osName = "macos"
+	}
+	return templateValue(osName)
+}
+
+func defaultInvokeScript(key string) string {
+	return script("ipc-protocol",
+		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
+		"__TEMPLATE_os_name__", scriptOS(),
+		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
+		"__TEMPLATE_invoke_key__", templateValue(key),
+	)
+}
+
+func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
+	a := &p.WebviewAttributes
+	osValue := scriptOS()
+	scheme := "http"
+	if a.UseHTTPSScheme {
+		scheme = "https"
+	}
+	origin := ""
+	if m.context.Pattern.Kind == PatternIsolation {
+		origin = FormatRealSchema(m.context.Pattern.Schema, a.UseHTTPSScheme)
+	}
+	pattern, e := RenderPatternScript(PatternObjectFrom(&m.context.Pattern))
+	if e != nil {
+		return e
+	}
+	freeze := ""
+	if m.context.Config.App.Security.FreezePrototype {
+		freeze = script("freeze_prototype")
+	}
+	init := script("init",
+		"__RAW_freeze_prototype__", freeze,
+		"__RAW_pattern_script__", pattern,
+		"__RAW_ipc_script__", script("ipc", "__TEMPLATE_isolation_origin__", templateValue(origin)),
+		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
+		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
+	)
+	out := []rt.InitializationScript{mainScript(marker), mainScript(m.hooks.script), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
+	out = append(out, m.plugins.scripts()...)
+	if origin != "" {
+		out = append(out, mainScript(script("isolation", "__TEMPLATE_isolation_src__", templateValue(origin), "__TEMPLATE_style__", templateValue("#__tauri_isolation__ { display: none !important }"))))
+	}
+	for _, s := range m.context.GlobalScripts {
+		out = append(out, mainScript(s))
+	}
+	a.InitializationScripts = append(out, a.InitializationScripts...)
+	return nil
+}
+
+const mappedScheme = runtime.GOOS == "windows" || runtime.GOOS == "android"
+const mobileOS = runtime.GOOS == "android" || runtime.GOOS == "ios"
+
+func windowOrigin(u *url.URL, https bool) string {
+	if u.Scheme() == "data" {
+		return "null"
+	}
+	if mappedScheme && u.Scheme() != "https" && u.Scheme() != "http" {
+		return protocol.Origin(u.Scheme(), https, true)
+	}
+	if !u.HasHost() {
+		return "null"
+	}
+	s := u.Scheme() + "://" + u.HostStr()
+	if port, ok := u.Port(); ok {
+		s += fmt.Sprintf(":%d", port)
+	}
+	return s
+}
+
+func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
+	base, e := m.AppURL(a.UseHTTPSScheme)
+	if e != nil {
+		return nil, e
+	}
+	proxy := mobileOS && m.context.Dev
+	if a.URL.Kind == tauriutils.WebviewUrlApp {
+		if proxy && isLocalNetworkURL(base) {
+			base, _ = url.Parse("tauri://localhost")
+		}
+		if a.URL.Value == "index.html" {
+			return base, nil
+		}
+		return base.Join(a.URL.Value)
+	}
+	u, e := url.Parse(a.URL.Value)
+	if e != nil {
+		return nil, e
+	}
+	if a.URL.Kind == tauriutils.WebviewUrlExternal && proxy && isLocalNetworkURL(u) && windowOrigin(base, false) == windowOrigin(u, false) {
+		return url.Parse("tauri://localhost")
+	}
+	return u, nil
+}
 
 func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowLabel string) error {
-	return MissingSliceError{"manager/webview.rs prepare_webview"}
+	if m.GetWebview(p.Label) != nil {
+		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
+	}
+	a := &p.WebviewAttributes
+	u, e := m.resolveURL(a)
+	if e != nil {
+		return e
+	}
+	if u.Scheme() == "data" {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
+	}
+	p.URL = u.String()
+	if runtime.GOOS == "android" {
+		if m.context.AndroidWebviewCreated == nil {
+			return MissingSliceError{"Android on_webview_created"}
+		}
+		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
+	}
+	if e = m.initializationScripts(p, windowLabel); e != nil {
+		return e
+	}
+	if e = m.prepareProtocols(p, u); e != nil {
+		return e
+	}
+	m.prepareHooks(p)
+	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
+		dir, e := owner.AppHandle().Path().AppLocalDataDir()
+		if e == nil {
+			a.DataDirectory = &dir
+		} else {
+			slog.Error("failed to resolve the app local data directory, the webview falls back to its default data directory", "error", e)
+		}
+	}
+	if d := a.DataDirectory; d != nil {
+		if _, e := os.Stat(*d); e != nil {
+			if e = os.MkdirAll(*d, 0777); e != nil {
+				return e
+			}
+		}
+	}
+	if !mobileOS && runtime.GOOS != "windows" && a.ZoomHotkeysEnabled {
+		osName := runtime.GOOS
+		if osName == "darwin" {
+			osName = "macos"
+		}
+		a.InitializationScripts = append(a.InitializationScripts, mainScript(script("zoom-hotkey", "__TEMPLATE_os_name__", templateValue(osName))))
+	}
+	return nil
 }
+
+func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
+	label := p.Label
+	nav, page, perm := p.NavigationHandler, p.OnPageLoadHandler, p.PermissionRequestHandler
+	p.NavigationHandler = func(u *url.URL) bool {
+		if pat := m.context.Pattern; pat.Kind == PatternIsolation && u.Scheme() == pat.Schema && u.HostStr() == IsolationIframeSrcDomain {
+			return true
+		}
+		if nav != nil && !nav(u) {
+			return false
+		}
+		if w := m.GetWebview(label); w != nil {
+			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
+				if plugin.OnNavigation != nil && !plugin.OnNavigation(w, u) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	p.OnPageLoadHandler = func(u *url.URL, e rt.PageLoadEvent) {
+		if w := m.GetWebview(label); w != nil {
+			payload := PageLoadPayload{u, e}
+			if f := m.hooks.page; f != nil {
+				f(w, payload)
+			}
+			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
+				if plugin.OnPageLoad != nil {
+					plugin.OnPageLoad(w, payload)
+				}
+			}
+		}
+		if page != nil {
+			page(u, e)
+		}
+	}
+	if perm != nil || m.hooks.permission != nil {
+		p.PermissionRequestHandler = func(kind rt.PermissionKind) rt.PermissionResponse {
+			if perm != nil {
+				if v := perm(kind); v != rt.PermissionResponseDefault {
+					return v
+				}
+			}
+			if w := m.GetWebview(label); w != nil && m.hooks.permission != nil {
+				return m.hooks.permission(w, kind)
+			}
+			return rt.PermissionResponseDefault
+		}
+	}
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "ios") && p.OnWebContentProcessTerminateHandler == nil && m.hooks.terminated != nil {
+		p.OnWebContentProcessTerminateHandler = func() {
+			if w := m.GetWebview(label); w != nil {
+				m.hooks.terminated(w)
+			}
+		}
+	}
+}
+
+func protocolRequest(r http.Request[[]byte]) protocol.Request {
+	scheme, _ := r.URI.SchemeStr()
+	q := protocol.Request{Method: r.Method.String(), URI: r.URI.String(), Scheme: scheme, Path: r.URI.Path(), Body: r.Body}
+	for _, v := range r.Headers.Iter() {
+		q.Headers = append(q.Headers, protocol.Header{Name: v.Name.String(), Value: string(v.Value.Bytes())})
+	}
+	return q
+}
+
+func runtimeResponse(v protocol.Response) http.Response[[]byte] {
+	r := http.NewResponse(v.Body)
+	r.Status, _ = http.StatusCodeFromUint16(uint16(v.Status))
+	for _, pair := range v.Headers {
+		n, e := http.ParseHeaderName(pair.Name)
+		x, err := http.ParseHeaderValue(pair.Value)
+		if e == nil && err == nil {
+			r.Headers.Append(n, x)
+		}
+	}
+	return r
+}
+
+func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
+	m.mu.RLock()
+	custom := maps.Clone(m.protocols)
+	m.mu.RUnlock()
+	for k, v := range custom {
+		p.RegisterUriSchemeProtocol(k, v)
+	}
+	https := p.WebviewAttributes.UseHTTPSScheme
+	origin := windowOrigin(u, https)
+	transport := ipc.Protocol{Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
+		w := m.GetWebview(label)
+		if w == nil {
+			return nil
+		}
+		v, ok := any(w).(ipc.ProtocolView)
+		if !ok {
+			slog.Error("webview lacks ipc.ProtocolView")
+			return nil
+		}
+		return v
+	}}
+	if _, ok := custom["tauri"]; !ok {
+		handler := p.WebResourceRequestHandler
+		p.WebResourceRequestHandler = nil
+		p.RegisterUriSchemeProtocol("tauri", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			go func() {
+				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
+				out := runtimeResponse(res)
+				if handler != nil && out.Status.Uint16() != 500 {
+					handler(r, &out)
+				}
+				reply(out)
+			}()
+		})
+	}
+	if m.context.Config.App.Security.AssetProtocol.Enable && m.context.AssetProtocol == nil && custom["asset"] == nil {
+		return MissingSliceError{"enabled asset protocol"}
+	}
+	if options := m.context.AssetProtocol; options != nil && custom["asset"] == nil {
+		opt := *options
+		if opt.Scope == nil || opt.FS == nil || opt.Mime == nil {
+			return MissingSliceError{"asset protocol scope, file system or MIME parser"}
+		}
+		opt.WindowOrigin = origin
+		p.RegisterUriSchemeProtocol("asset", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			go func() { reply(runtimeResponse(protocol.GetAssetResponse(protocolRequest(r), opt))) }()
+		})
+	}
+	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
+		provider, ok := pat.Assets.(protocol.IsolationProvider)
+		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
+			return fmt.Errorf("invalid isolation assets or key")
+		}
+		key := [32]byte(pat.CryptoKeys.AESGCMKey)
+		transport.Isolation = &key
+		p.RegisterUriSchemeProtocol(pat.Schema, func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			reply(runtimeResponse(protocol.GetIsolationResponse(provider, pat.Schema, key, origin, https, mappedScheme, protocolRequest(r))))
+		})
+	}
+	if _, ok := custom["ipc"]; !ok {
+		p.RegisterUriSchemeProtocol("ipc", transport.Get())
+	}
+	receive := transport.MessageHandler()
+	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) { receive(d.Label, r) }
+	return nil
+}
+
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
-	return nil, MissingSliceError{"manager/webview.rs attach_webview"}
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil {
+		return nil, MissingSliceError{"iOS on_webview_created"}
+	}
+	v, e := newWebview(w, d, https)
+	if e != nil {
+		return nil, e
+	}
+	if err := m.publishWebview(v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (m *AppManager) publishWebview(w *Webview) error {
+	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
+		if v, ok := e.(rt.WebviewEventDragDrop); ok {
+			name, data := m.dragPayload(v.Event, false)
+			_ = w.EmitFilter("tauri://"+name, data, func(t event.EventTarget) bool {
+				return t.Label == w.Label() && (t.Kind == event.TargetWebview || t.Kind == event.TargetWebviewWindow)
+			})
+		}
+		for _, f := range m.hooks.views {
+			f(w, e)
+		}
+	})
+	m.mu.Lock()
+	m.webviews[w.Label()] = w
+	m.mu.Unlock()
+	_ = w.Dispatcher().RunOnMainThread(func() {
+		for _, p := range m.plugins.snapshot() {
+			if !m.plugins.registered(p) {
+				continue
+			}
+			if p.WebviewCreated != nil {
+				p.WebviewCreated(w)
+			}
+		}
+	})
+	if runtime.GOOS == "ios" {
+		if err := w.Dispatcher().WithWebview(m.context.IOSWebviewCreated); err != nil {
+			m.OnWebviewClose(w.Label())
+			return err
+		}
+	}
+	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
+	return nil
+}
+
+const marker = `
+        Object.defineProperty(window, 'isTauri', {
+          value: true,
+        });
+
+        if (!window.__TAURI_INTERNALS__) {
+          Object.defineProperty(window, '__TAURI_INTERNALS__', {
+            value: {
+              plugins: {}
+            }
+          })
+        }
+      `
+const metadata = `
+          Object.defineProperty(window.__TAURI_INTERNALS__, 'metadata', {
+            value: {
+              currentWindow: { label: %s },
+              currentWebview: { label: %s }
+            }
+          })
+        `
+
+func (m *AppManager) EvalScriptAll(s string) error {
+	for _, w := range m.Webviews() {
+		if e := w.Eval(s); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func isLocalNetworkURL(u *url.URL) bool {
+	host, ok := u.Host()
+	return ok && (host.Kind == url.HostIPv4 || host.Kind == url.HostIPv6 || host.Kind == url.HostDomain && host.Domain == "localhost")
 }

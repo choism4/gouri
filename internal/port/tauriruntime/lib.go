@@ -156,7 +156,8 @@ type Icon struct {
 // needs a default.
 type RunEvent interface{ runEvent() }
 
-// RunEventExit says that the event loop is exiting. It is the last event.
+// RunEventExit says that the event loop is exiting. It is the last event of Run, RunReturn and each
+// RunIteration.
 type RunEventExit struct{}
 
 // RunEventExitRequested says that the event loop is about to exit.
@@ -179,7 +180,9 @@ type RunEventWebviewEvent struct {
 	Event WebviewEvent
 }
 
-// RunEventReady says that the application is ready.
+// RunEventReady says that the application is ready. It is the first event of Run and RunReturn. With
+// RunIteration it comes again at the start of each iteration on Windows and Linux, but on macOS only in
+// the first one, as in tao: whoever sets something up on it has to remember that it did.
 type RunEventReady struct{}
 
 // RunEventResumed is sent if the event loop is being resumed.
@@ -257,12 +260,18 @@ type RuntimeHandle interface {
 	// CreateWindow creates a new window and waits for it. It takes pending, also when it fails.
 	// afterWindowCreation may be nil; it runs on the main thread before the webview is made.
 	CreateWindow(pending *PendingWindow, afterWindowCreation func(RawWindow)) (DetachedWindow, error)
-	// CreateWebview creates a new webview in a window. It takes pending, also when it fails.
+	// CreateWebview creates a new webview in a window. It takes pending, also when it fails. If the
+	// window is unknown or closed, that is with FailedToReceiveMessageError, as upstream.
 	CreateWebview(windowID WindowID, pending *PendingWebview) (DetachedWebview, error)
 	// RunOnMainThread runs f on the main thread: at once if the caller is there, else later and
 	// without waiting. If it returns an error, f never runs. If it returns nil from another thread, f
 	// still does not run when the loop ends first.
 	RunOnMainThread(f func()) error
+	// ReleaseOnMainThread is the owner function of a NativeRef whose object belongs to the main thread.
+	// Upstream does not have it: there a value is dropped with the queue. On the main thread release
+	// runs at once, also after the loop has ended. From elsewhere it is queued, and what is still queued
+	// when the loop ends runs then. It fails, and release never runs, only from elsewhere after the end.
+	ReleaseOnMainThread(release func()) error
 	// DisplayHandle returns the display controller of the windowing system, borrowed from the runtime.
 	DisplayHandle() (any, error)
 	// PrimaryMonitor returns the primary monitor of the system, nil if it can't identify one.
@@ -284,6 +293,7 @@ type RuntimeHandle interface {
 	// FindClass finds an Android class in the project scope. env and activity are borrowed.
 	FindClass(env, activity any, name string) (any, error)
 	// RunOnAndroidContext runs f with the JNI env, the Android activity and the possibly nil webview.
+	// It does nothing for a nil f.
 	RunOnAndroidContext(f func(env, activity, webview any))
 	// FetchDataStoreIdentifiers gives cb the identifiers of the data stores (macOS and iOS). If it
 	// returns an error, cb never runs.
@@ -335,7 +345,8 @@ type Runtime interface {
 	Handle() RuntimeHandle
 	// CreateWindow creates a new window; see RuntimeHandle.CreateWindow.
 	CreateWindow(pending *PendingWindow, afterWindowCreation func(RawWindow)) (DetachedWindow, error)
-	// CreateWebview creates a new webview; see RuntimeHandle.CreateWebview.
+	// CreateWebview creates a new webview; see RuntimeHandle.CreateWebview. Here a window that is
+	// unknown or closed is WindowNotFoundError.
 	CreateWebview(windowID WindowID, pending *PendingWebview) (DetachedWebview, error)
 	// PrimaryMonitor returns the primary monitor of the system, nil if it can't identify one.
 	PrimaryMonitor() *Monitor
@@ -363,7 +374,8 @@ type Runtime interface {
 	// Linux, macOS, iOS and Android.
 	SetDeviceEventFilter(filter DeviceEventFilter)
 	// RunIteration runs an iteration of the event loop and returns control flow to the caller
-	// (desktop only).
+	// (desktop only). As upstream, each one ends with RunEventExit, but the runtime can go on. On
+	// Windows and Linux each one starts with RunEventReady, on macOS only the first.
 	RunIteration(callback func(RunEvent)) error
 	// RunReturn is Run, but returns the exit code instead of exiting the process. It uses up the
 	// runtime.
@@ -382,7 +394,7 @@ type WebviewDispatch interface {
 	// RunOnMainThread runs a task on the main thread; see RuntimeHandle.RunOnMainThread.
 	RunOnMainThread(f func()) error
 	// OnWebviewEvent registers a webview event handler. It is registered in a later turn of the loop
-	// and stays until the webview is gone.
+	// and stays until the webview is gone. For a nil f it returns an ID and registers nothing.
 	OnWebviewEvent(f func(WebviewEvent)) WebviewEventID
 	// WithWebview runs f on the main thread with the platform webview object, borrowed for the call.
 	WithWebview(f func(webview any)) error
@@ -413,7 +425,8 @@ type WebviewDispatch interface {
 	Reload() error
 	// Print opens the dialog to print the contents of the webview.
 	Print() error
-	// Close closes the webview. It is always queued.
+	// Close closes the webview. Unlike the Close of a window it runs at once on the main thread, as
+	// other commands do.
 	Close() error
 	// SetBounds sets the webview's bounds.
 	SetBounds(bounds Rect) error
@@ -432,7 +445,11 @@ type WebviewDispatch interface {
 	// EvalScriptWithCallback evaluates JavaScript and passes the result, serialized into a JSON
 	// string, to callback. An exception is ignored because of a limitation on Windows.
 	EvalScriptWithCallback(script string, callback func(string)) error
-	// Reparent moves the webview to the given window.
+	// Reparent moves the webview to the given window and waits for the result, as getters do. If it
+	// succeeds, every copy of this dispatcher follows the webview. The error is not to be ignored: when
+	// the given window is gone or the system refuses, the webview has left its old window already and is
+	// closed. The old window may be closed, as long as it is not destroyed. The runtime holds no lock
+	// while it waits that another method of a dispatcher takes on the main thread.
 	Reparent(windowID WindowID) error
 	// CookiesForURL gets the cookies for a particular url.
 	CookiesForURL(url *url.URL) ([]Cookie, error)
@@ -458,7 +475,7 @@ type WindowDispatch interface {
 	// RunOnMainThread runs a task on the main thread; see RuntimeHandle.RunOnMainThread.
 	RunOnMainThread(f func()) error
 	// OnWindowEvent registers a window event handler. It is registered in a later turn of the loop
-	// and stays until the window is gone.
+	// and stays until the window is gone. For a nil f it returns an ID and registers nothing.
 	OnWindowEvent(f func(WindowEvent)) WindowEventID
 
 	// Getters. They wait for the main thread.

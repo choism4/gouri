@@ -29,11 +29,13 @@ type WindowEventMoved struct{ Position dpi.PhysicalPosition }
 
 // WindowEventCloseRequested says that the window has been requested to close.
 type WindowEventCloseRequested struct {
-	// SignalTx keeps the window open if the first value it takes is true.
+	// SignalTx keeps the window open if the first value it takes is true. Listeners are called in no
+	// particular order, so of two that send different values either may win.
 	SignalTx Sender[bool]
 }
 
-// WindowEventDestroyed says that the window has been destroyed.
+// WindowEventDestroyed says that the window has been destroyed. It is the last event of a window, and
+// the window can already no longer be used: a getter fails in its handlers.
 type WindowEventDestroyed struct{}
 
 // WindowEventFocused says that the window gained (true) or lost focus.
@@ -411,7 +413,8 @@ func (p *PendingWindow) SetWebview(webview *PendingWebview) *PendingWindow {
 }
 
 // Take moves the content out, so that p owns nothing any more. A runtime calls it first when it is
-// given a pending window, and from then on closes what it does not use. It works once.
+// given a pending window, and from then on closes what it does not use. It works once, and takes the
+// webview too: if that was used already, it fails and closes the rest.
 func (p *PendingWindow) Take() (*PendingWindow, error) {
 	if p == nil {
 		return nil, InvalidArgumentError{"the pending window is nil"}
@@ -419,8 +422,16 @@ func (p *PendingWindow) Take() (*PendingWindow, error) {
 	if p.used.Swap(true) {
 		return nil, AlreadyUsedError{"pending window"}
 	}
-	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder, Webview: p.Webview}
+	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder}
+	webview := p.Webview
 	p.WindowBuilder, p.Webview = nil, nil
+	if webview != nil {
+		var err error
+		if out.Webview, err = webview.Take(); err != nil {
+			out.Close()
+			return nil, err
+		}
+	}
 	return out, nil
 }
 

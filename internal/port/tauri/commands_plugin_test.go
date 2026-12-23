@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -369,6 +370,7 @@ type commandsRecording struct {
 }
 
 func TestCommandsRecordings(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	data, err := os.ReadFile(filepath.Join("testdata", "commands_recordings.json"))
 	if err != nil {
 		t.Fatalf("read commands_recordings.json: %v", err)
@@ -449,6 +451,7 @@ func TestCommandsRecordings(t *testing.T) {
 }
 
 func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	wantUUID := [16]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
 	for _, tc := range []struct {
 		name string
@@ -507,6 +510,7 @@ func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
 }
 
 func TestWebviewSecondTargetAndMutations(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	h := newTestHarness("darwin")
 	_, secDisp := h.addWebview("win2", "secondary", dpi.PhysicalPosition{X: 17, Y: 42}, dpi.PhysicalSize{Width: 640, Height: 480})
 	// Window without a webview of the same label tests window label collision separately.
@@ -636,6 +640,7 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 }
 
 func TestExactWireErrorWording(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	h := newTestHarness("darwin")
 	pl := loadAllPlugins(t, "darwin", true)
 	cases := []struct {
@@ -670,6 +675,7 @@ func TestExactWireErrorWording(t *testing.T) {
 }
 
 func TestCommandsDynamicFlows(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	h := newTestHarness(runtime.GOOS)
 	plugins := loadAllPlugins(t, runtime.GOOS, true)
 
@@ -789,6 +795,7 @@ func TestPluginInitScripts(t *testing.T) {
 }
 
 func TestPluginPlatformGatesAndUnknownCommands(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	hm := newTestHarness("darwin")
 	hm.winDisp.focused = true
 	pm := loadAllPlugins(t, "darwin", true)
@@ -856,6 +863,7 @@ func TestPluginPlatformGatesAndUnknownCommands(t *testing.T) {
 }
 
 func TestPermissionTableParity(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
 	expected := map[string][]string{
 		"app": {
 			"app_hide", "app_show", "bundle_type", "default_window_icon",

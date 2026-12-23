@@ -382,9 +382,16 @@ type webviewReparenter interface {
 	Reparent(window *Window) error
 }
 
-// webviewPlugin mirrors tauri::webview::plugin::init with the caller's build
-// devtools setting (matching cfg(any(debug_assertions, feature = "devtools"))).
-func webviewPlugin(devtools bool) (*Plugin, error) {
+// webviewPlugin mirrors tauri::webview::plugin::init with devtools disabled
+// by default (matching a release build without the devtools feature). Callers
+// that enable devtools use webviewPluginWithDevtools.
+func webviewPlugin() (*Plugin, error) {
+	return webviewPluginWithDevtools(false)
+}
+
+// webviewPluginWithDevtools mirrors tauri::webview::plugin::init with the
+// caller's build devtools setting (cfg(any(debug_assertions, feature = "devtools"))).
+func webviewPluginWithDevtools(devtools bool) (*Plugin, error) {
 	return webviewPluginForOS(runtime.GOOS, devtools)
 }
 

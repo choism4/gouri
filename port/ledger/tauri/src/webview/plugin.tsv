@@ -21,4 +21,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 137	macos,windows,linux	fn	desktop_commands::create_webview#2	f1ac097337a8	not-applicable	read			requires Cargo unstable feature; non-unstable variant is translated
 166	macos,windows,linux	fn	desktop_commands::reparent	0e74fbda900d	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	no-op when window missing; delegates existing window to optional reparenter else MissingSliceError
 180	macos,windows,linux	fn	desktop_commands::internal_toggle_devtools	d51bbe6ea9c2	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	gated by build devtools flag; IsDevtoolsOpen errors are treated as closed matching upstream
-195	macos,windows,linux,ios,android	fn	init	acfcad9dacde	translated	unit		internal/port/tauri/webview_plugin.go#webviewPlugin	takes build devtools bool, runs all 18 commands via RespondAsync, and compares init scripts byte-for-byte
+195	macos,windows,linux,ios,android	fn	init	acfcad9dacde	translated	unit		internal/port/tauri/webview_plugin.go#webviewPlugin	defaults devtools off; webviewPluginWithDevtools takes build devtools bool; all 18 commands use RespondAsync
