@@ -26,4 +26,4 @@ jobs:
           go-version-file: go.mod
       - run: cargo build --locked --manifest-path port/reference/mobile-command/Cargo.toml
       - run: go run ./port/reference/mobile-command ./port/reference/mobile-command/target/debug/reference.exe
-      - run: go test -count=1 -run '^Test(ExpressionOrder|Recorder|CommandFailures|DetachStreams)$' ./internal/port/cargomobile2/util
+      - run: go test -count=1 -run '^Test(ExpressionOrder|Recorder.*|CopiedHandle|CommandFailures|DetachStreams)$' ./internal/port/cargomobile2/util

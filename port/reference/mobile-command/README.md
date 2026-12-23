@@ -139,3 +139,25 @@ cargo-mobile2 forks again before setsid, so the Unix parent PID and reaping
 schedule can differ. On Windows the wrapper requests CREATE_NEW_PROCESS_GROUP
 and CREATE_NO_WINDOW. The comparison exercises duct, not the platform SDKs
 or cargo-mobile2's Unix pre-exec hook.
+
+## Resolution and recording
+
+On Windows a bare name is searched in the child's PATH, the application's
+directory, the system and Windows directories and then the parent's PATH.
+A bare extensionless name gets .exe. Explicit .bat and .cmd files use the
+system command processor and Rust's quoted command line with extensions
+enabled and delayed expansion disabled. CR and LF arguments fail before
+launch. The Windows driver compares duplicate tool names, a batch echo
+and a refused newline against duct. Maps have no insertion order. For
+case collisions within a map the last spelling in byte order supplies the
+value and the first spelling supplies the name. Across setters the inner
+setter still wins. Go os/exec adds SYSTEMROOT on Windows when it is absent
+to support required system loading. Rust's explicit environment block
+does not request this addition. The recorder records only requested keys.
+
+Recorder pipeline responses use PipeExitCodes in left-to-right order and
+leave ExitCode and Signal zero. A startup error needs no statuses.
+Unsupported nested or detached pipelines and ambiguous statuses are errors.
+Compare fields structurally and report only field names. Default formatting
+of recorded commands, invocations and outputs suppresses their contents.
+Each wait owns its own output and exit error snapshot.

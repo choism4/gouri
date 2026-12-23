@@ -8,6 +8,7 @@
 package util
 
 import (
+	"errors"
 	"maps"
 	"runtime"
 	"slices"
@@ -54,7 +55,7 @@ func FullEnv(vars map[string]string) Environment { return Environment{vars, true
 
 // Cmd uses duct's inherited streams. Use this instead of legacy literals.
 func Cmd(env Environment, program string, args ...string) Command {
-	return Command{Program: program, Args: slices.Clone(args), Env: maps.Clone(env.vars), ReplaceEnv: env.replace, Stdin: Inherit, Stdout: Inherit, Stderr: Inherit}
+	return Command{Program: program, Args: slices.Clone(args), Env: overlay(nil, env.vars), ReplaceEnv: env.replace, Stdin: Inherit, Stdout: Inherit, Stderr: Inherit}
 }
 
 // Pipe connects inherited endpoints. Explicit dup_stdio on either side
@@ -89,7 +90,7 @@ func (c Command) WithEnv(name, value string) Command {
 }
 func (c Command) Vars(vars map[string]string) Command {
 	if !c.ReplaceEnv {
-		c.Env = overlay(maps.Clone(vars), c.Env)
+		c.Env = overlay(overlay(nil, vars), c.Env)
 	}
 	return c
 }
@@ -99,10 +100,16 @@ func (c Command) FullEnv(vars map[string]string) Command {
 	return c
 }
 func overlay(base, updates map[string]string) map[string]string {
-	if base == nil {
-		return maps.Clone(updates)
+	if base == nil && updates == nil {
+		return nil
 	}
-	for k, v := range updates {
+	if base == nil {
+		base = make(map[string]string)
+	}
+	// Maps have no insertion order. Choose the last spelling in byte order
+	// for collisions within a map. Like duct, keep the first key spelling.
+	for _, k := range slices.Sorted(maps.Keys(updates)) {
+		v := updates[k]
 		if runtime.GOOS == "windows" {
 			for existing := range base {
 				if strings.EqualFold(existing, k) {
@@ -118,7 +125,7 @@ func overlay(base, updates map[string]string) map[string]string {
 
 func (c Command) snapshot() Command {
 	c.Args = slices.Clone(c.Args)
-	c.Env = maps.Clone(c.Env)
+	c.Env = overlay(nil, c.Env)
 	c.Input = slices.Clone(c.Input)
 	c.Hooks = slices.Clone(c.Hooks)
 	for i, h := range c.Hooks {
@@ -145,4 +152,17 @@ func (c Command) streams() (Stream, Stream, Stream) {
 		return legacy
 	}
 	return resolve(c.Stdin, Discard), resolve(c.Stdout, Capture), resolve(c.Stderr, Capture)
+}
+
+func validate(c Command) error {
+	if c.PipeTo != nil && (c.PipeTo.PipeTo != nil || c.Detach || c.PipeTo.Detach) {
+		return &StartError{errors.New("unsupported mobile pipeline")}
+	}
+	if c.Stdin > Discard || c.Stdout > Discard || c.Stderr > ParentStdout {
+		return &StartError{errors.New("invalid stream mode")}
+	}
+	if c.PipeTo != nil {
+		return validate(*c.PipeTo)
+	}
+	return nil
 }
