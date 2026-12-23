@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -116,6 +117,13 @@ type fixtureFile struct {
 		Display      string            `json:"display"`
 		Err          string            `json:"err"`
 	} `json:"uris"`
+	HeaderMapOrder struct {
+		AfterAppend       [][2]string `json:"after_append"`
+		AfterSetFirst     [][2]string `json:"after_set_first"`
+		AfterRemoveMiddle [][2]string `json:"after_remove_middle"`
+		AfterRemoveFirst  [][2]string `json:"after_remove_first"`
+		AfterRemoveLast   [][2]string `json:"after_remove_last"`
+	} `json:"header_map_order"`
 	Defaults struct {
 		ReqMethod  string `json:"req_method"`
 		ReqURI     string `json:"req_uri"`
@@ -330,6 +338,46 @@ func TestDifferentialAgainstRustHTTP150(t *testing.T) {
 			t.Fatalf("uri[%d] (%q): got err=%v, want %q", i, previewBytes(raw), err, tc.Err)
 		}
 	}
+
+	checkEntries := func(label string, m *HeaderMap, want [][2]string) {
+		t.Helper()
+		entries := m.Iter()
+		got := make([][2]string, len(entries))
+		for i, e := range entries {
+			s, err := e.Value.ToStr()
+			if err != nil {
+				t.Fatalf("%s: entry[%d].ToStr err = %v", label, i, err)
+			}
+			got[i] = [2]string{e.Name.String(), s}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: order mismatch\ngot:  %v\nwant: %v", label, got, want)
+		}
+	}
+
+	hm := NewHeaderMap()
+	hm.Insert(MustParseHeaderName("z"), MustHeaderValue("1"))
+	hm.Insert(MustParseHeaderName("b"), MustHeaderValue("2"))
+	hm.Insert(MustParseHeaderName("aa"), MustHeaderValue("3"))
+	hm.Append(MustParseHeaderName("z"), MustHeaderValue("4"))
+	checkEntries("after_append", hm, fx.HeaderMapOrder.AfterAppend)
+	checkEntries("after_append_clone", hm.Clone(), fx.HeaderMapOrder.AfterAppend)
+
+	if prev, ok := hm.SetFirstStr("Z", MustHeaderValue("1-replaced")); !ok || !prev.Equal(MustHeaderValue("1")) {
+		t.Fatalf("SetFirstStr(Z) = %q, %v; want '1', true", prev.Bytes(), ok)
+	}
+	checkEntries("after_set_first", hm, fx.HeaderMapOrder.AfterSetFirst)
+
+	hm.Insert(MustParseHeaderName("m"), MustHeaderValue("5"))
+	hm.RemoveStr("b")
+	checkEntries("after_remove_middle", hm, fx.HeaderMapOrder.AfterRemoveMiddle)
+	checkEntries("after_remove_middle_clone", hm.Clone(), fx.HeaderMapOrder.AfterRemoveMiddle)
+
+	hm.RemoveStr("z")
+	checkEntries("after_remove_first", hm, fx.HeaderMapOrder.AfterRemoveFirst)
+
+	hm.RemoveStr("aa")
+	checkEntries("after_remove_last", hm, fx.HeaderMapOrder.AfterRemoveLast)
 
 	req := NewRequest(struct{}{})
 	res := NewResponse(struct{}{})

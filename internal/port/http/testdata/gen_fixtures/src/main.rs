@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use http::header::{HeaderName, HeaderValue};
+use http::header::{HeaderMap, HeaderName, HeaderValue};
 use http::uri::{Authority, PathAndQuery, Scheme, Uri};
 use http::{Method, Request, Response, StatusCode};
 
@@ -595,7 +595,46 @@ fn main() {
     }
     out.push_str("\n  ],\n");
 
-    // 10. Defaults for Request and Response
+    // 10. HeaderMap entry order (insert, append, get_mut first value, swap-remove)
+    let dump_hm = |m: &HeaderMap| -> String {
+        let mut s = String::from("[");
+        for (i, (k, v)) in m.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            let _ = write!(s, "[{},{}]", json_str(k.as_str()), json_str(v.to_str().unwrap()));
+        }
+        s.push(']');
+        s
+    };
+    let mut hm = HeaderMap::new();
+    hm.insert(HeaderName::from_static("z"), HeaderValue::from_static("1"));
+    hm.insert(HeaderName::from_static("b"), HeaderValue::from_static("2"));
+    hm.insert(HeaderName::from_static("aa"), HeaderValue::from_static("3"));
+    hm.append(HeaderName::from_static("z"), HeaderValue::from_static("4"));
+    let hm_after_append = dump_hm(&hm);
+
+    if let Some(first) = hm.get_mut("z") {
+        *first = HeaderValue::from_static("1-replaced");
+    }
+    let hm_after_set_first = dump_hm(&hm);
+
+    hm.insert(HeaderName::from_static("m"), HeaderValue::from_static("5"));
+    hm.remove("b"); // swap-removes "m" into "b"'s slot
+    let hm_after_remove_middle = dump_hm(&hm);
+
+    hm.remove("z"); // swap-removes "aa" into "z"'s slot
+    let hm_after_remove_first = dump_hm(&hm);
+
+    hm.remove("aa"); // removes last remaining slot
+    let hm_after_remove_last = dump_hm(&hm);
+
+    let _ = write!(
+        out,
+        "  \"header_map_order\": {{\n    \"after_append\": {hm_after_append},\n    \"after_set_first\": {hm_after_set_first},\n    \"after_remove_middle\": {hm_after_remove_middle},\n    \"after_remove_first\": {hm_after_remove_first},\n    \"after_remove_last\": {hm_after_remove_last}\n  }},\n"
+    );
+
+    // 11. Defaults for Request and Response
     let req = Request::builder().body(()).unwrap();
     let res = Response::builder().body(()).unwrap();
     let _ = write!(

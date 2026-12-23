@@ -72,11 +72,12 @@ func MapResponse[T any, U any](r Response[T], fn func(T) U) Response[U] {
 	return ResponseFromParts(parts, fn(body))
 }
 
-// ResponseBuilder constructs a Response with first-error-wins semantics
-// (http::response::Builder).
+// ResponseBuilder constructs a Response with first-error-wins and
+// consume-on-build semantics (http::response::Builder).
 type ResponseBuilder struct {
-	head ResponseParts
-	err  error
+	head     ResponseParts
+	err      error
+	consumed bool
 }
 
 // NewResponseBuilder creates a ResponseBuilder initialized to 200 OK, HTTP/1.1.
@@ -92,7 +93,7 @@ func (b *ResponseBuilder) recordError(err error) {
 
 // Status validates and sets the numeric status code (100..=999).
 func (b *ResponseBuilder) Status(code uint16) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	sc, err := StatusCodeFromUint16(code)
@@ -106,7 +107,7 @@ func (b *ResponseBuilder) Status(code uint16) *ResponseBuilder {
 
 // StatusValue sets an already-validated StatusCode.
 func (b *ResponseBuilder) StatusValue(sc StatusCode) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	b.head.Status = sc
@@ -115,7 +116,7 @@ func (b *ResponseBuilder) StatusValue(sc StatusCode) *ResponseBuilder {
 
 // Version sets the HTTP version.
 func (b *ResponseBuilder) Version(v Version) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	b.head.Version = v
@@ -124,7 +125,7 @@ func (b *ResponseBuilder) Version(v Version) *ResponseBuilder {
 
 // Header parses and appends a header key/value pair using TryAppend.
 func (b *ResponseBuilder) Header(name, value string) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	hn, err := ParseHeaderName(name)
@@ -146,7 +147,7 @@ func (b *ResponseBuilder) Header(name, value string) *ResponseBuilder {
 
 // HeaderValue appends an already-parsed HeaderName/HeaderValue pair.
 func (b *ResponseBuilder) HeaderValue(name HeaderName, value HeaderValue) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	if _, err := b.head.Headers.TryAppend(name, value); err != nil {
@@ -156,9 +157,19 @@ func (b *ResponseBuilder) HeaderValue(name HeaderName, value HeaderValue) *Respo
 	return b
 }
 
+// HeadersMut returns the builder's mutable HeaderMap while the builder has no
+// recorded error and has not been consumed, or nil otherwise
+// (matching Response::builder().headers_mut(), src/response.rs:659).
+func (b *ResponseBuilder) HeadersMut() *HeaderMap {
+	if b == nil || b.err != nil || b.consumed {
+		return nil
+	}
+	return b.head.Headers
+}
+
 // Extension inserts an extension value.
 func (b *ResponseBuilder) Extension(val any) *ResponseBuilder {
-	if b.err != nil {
+	if b.err != nil || b.consumed {
 		return b
 	}
 	if b.head.Extensions == nil {
@@ -168,10 +179,25 @@ func (b *ResponseBuilder) Extension(val any) *ResponseBuilder {
 	return b
 }
 
-// BuildResponse consumes b and returns the constructed Response[T] (or the first error).
+// BuildResponse consumes b, detaches and clones its Headers and Extensions so
+// neither the builder nor any earlier HeadersMut() reference can mutate the
+// finished message, and returns the constructed Response[T] (or the first error).
 func BuildResponse[T any](b *ResponseBuilder, body T) (Response[T], error) {
-	if b.err != nil {
-		return Response[T]{}, b.err
+	if b.consumed {
+		return Response[T]{}, errBuilderConsumed
 	}
-	return ResponseFromParts(b.head, body), nil
+	b.consumed = true
+	err := b.err
+	head := ResponseParts{
+		Status:     b.head.Status,
+		Version:    b.head.Version,
+		Headers:    b.head.Headers.Clone(),
+		Extensions: b.head.Extensions.Clone(),
+	}
+	b.head = ResponseParts{}
+	b.err = nil
+	if err != nil {
+		return Response[T]{}, err
+	}
+	return ResponseFromParts(head, body), nil
 }

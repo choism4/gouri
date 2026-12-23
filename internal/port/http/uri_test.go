@@ -131,6 +131,17 @@ func TestURIUpstreamFormattingAndEquality(t *testing.T) {
 		t.Fatalf("ParseScheme(HTTP) = %q", sHTTP.String())
 	}
 
+	// PathAndQuery.Equal checks both equal and unequal cases.
+	pq1, _ := ParsePathAndQuery("/a?b=1")
+	pq2, _ := ParsePathAndQuery("/a?b=1#ignored")
+	pq3, _ := ParsePathAndQuery("/a?b=2")
+	if !pq1.Equal(pq2) {
+		t.Fatal("PathAndQuery.Equal returned false for equal values")
+	}
+	if pq1.Equal(pq3) {
+		t.Fatal("PathAndQuery.Equal returned true for unequal values")
+	}
+
 	// Max URI and scheme limits.
 	if _, err := ParseURI("http://localhost/" + strings.Repeat("a", 70*1024)); err == nil || err.Error() != "uri too long" {
 		t.Fatalf("expected uri too long, got %v", err)

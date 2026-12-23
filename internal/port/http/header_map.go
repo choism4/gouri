@@ -22,24 +22,34 @@ type HeaderEntry struct {
 	Value HeaderValue
 }
 
+type headerBucket struct {
+	key    HeaderName
+	values []HeaderValue
+}
+
 // HeaderMap models http::HeaderMap from Rust's http 1.5.0 crate.
 //
-// The underlying map is unexported so callers cannot insert unvalidated or
+// The underlying storage is unexported so callers cannot insert unvalidated or
 // mixed-case literal keys that bypass case-insensitive lookup.
-// Values for a single key preserve insertion order; cross-key iteration order
-// is unspecified (matching http::HeaderMap, which does not sort keys).
+//
+// Cross-key iteration order matches http 1.5.0's Vec<Bucket> with swap-remove
+// (src/header/map.rs:912-917,1613-1614,2326-2355): new keys append at the end,
+// updating/appending an existing key keeps its bucket position, repeated values
+// remain grouped in insertion order, and removing a key moves the last bucket
+// into the removed slot.
 type HeaderMap struct {
-	entries map[HeaderName][]HeaderValue
+	buckets []headerBucket
+	index   map[HeaderName]int
 }
 
 // NewHeaderMap creates an empty HeaderMap.
 func NewHeaderMap() *HeaderMap {
-	return &HeaderMap{entries: make(map[HeaderName][]HeaderValue)}
+	return &HeaderMap{index: make(map[HeaderName]int)}
 }
 
 func (m *HeaderMap) ensure() {
-	if m.entries == nil {
-		m.entries = make(map[HeaderName][]HeaderValue)
+	if m.index == nil {
+		m.index = make(map[HeaderName]int)
 	}
 }
 
@@ -54,15 +64,21 @@ func (m *HeaderMap) TryInsert(name HeaderName, value HeaderValue) (HeaderValue, 
 		panic("HeaderMap.TryInsert with zero HeaderName")
 	}
 	m.ensure()
-	if len(m.entries) >= maxHeaderMapKeys {
+	if len(m.buckets) >= maxHeaderMapKeys {
 		return HeaderValue{}, false, ErrMaxSizeReached
 	}
-	prev := m.entries[name]
-	m.entries[name] = []HeaderValue{value.Clone()}
-	if len(prev) == 0 {
+	idx, exists := m.index[name]
+	if !exists {
+		m.index[name] = len(m.buckets)
+		m.buckets = append(m.buckets, headerBucket{
+			key:    name,
+			values: []HeaderValue{value.Clone()},
+		})
 		return HeaderValue{}, false, nil
 	}
-	return prev[0].Clone(), true, nil
+	prev := m.buckets[idx].values[0].Clone()
+	m.buckets[idx].values = []HeaderValue{value.Clone()}
+	return prev, true, nil
 }
 
 // Insert replaces all values for name with value, returning the first previous
@@ -87,13 +103,20 @@ func (m *HeaderMap) TryAppend(name HeaderName, value HeaderValue) (bool, error) 
 		panic("HeaderMap.TryAppend with zero HeaderName")
 	}
 	m.ensure()
-	if len(m.entries) >= maxHeaderMapKeys {
+	if len(m.buckets) >= maxHeaderMapKeys {
 		return false, ErrMaxSizeReached
 	}
-	prev := m.entries[name]
-	existed := len(prev) > 0
-	m.entries[name] = append(prev, value.Clone())
-	return existed, nil
+	idx, exists := m.index[name]
+	if !exists {
+		m.index[name] = len(m.buckets)
+		m.buckets = append(m.buckets, headerBucket{
+			key:    name,
+			values: []HeaderValue{value.Clone()},
+		})
+		return false, nil
+	}
+	m.buckets[idx].values = append(m.buckets[idx].values, value.Clone())
+	return true, nil
 }
 
 // Append pushes value to the end of the values associated with name and returns
@@ -107,16 +130,42 @@ func (m *HeaderMap) Append(name HeaderName, value HeaderValue) bool {
 	return existed
 }
 
+// SetFirst replaces only the first value associated with name, leaving any
+// subsequent values and bucket order intact. Matches mutating *map.get_mut(key)
+// (http 1.5.0 src/header/map.rs:844-855). Returns the previous first value and
+// true if name was present, or (HeaderValue{}, false) otherwise.
+func (m *HeaderMap) SetFirst(name HeaderName, value HeaderValue) (HeaderValue, bool) {
+	if m == nil || m.index == nil || !name.IsValid() {
+		return HeaderValue{}, false
+	}
+	idx, exists := m.index[name]
+	if !exists || len(m.buckets[idx].values) == 0 {
+		return HeaderValue{}, false
+	}
+	prev := m.buckets[idx].values[0].Clone()
+	m.buckets[idx].values[0] = value.Clone()
+	return prev, true
+}
+
+// SetFirstStr parses name case-insensitively and replaces only its first value.
+func (m *HeaderMap) SetFirstStr(name string, value HeaderValue) (HeaderValue, bool) {
+	n, err := ParseHeaderName(name)
+	if err != nil {
+		return HeaderValue{}, false
+	}
+	return m.SetFirst(n, value)
+}
+
 // Get returns a copy of the first value for name, matching HeaderMap::get.
 func (m *HeaderMap) Get(name HeaderName) (HeaderValue, bool) {
-	if m == nil || m.entries == nil || !name.IsValid() {
+	if m == nil || m.index == nil || !name.IsValid() {
 		return HeaderValue{}, false
 	}
-	vals := m.entries[name]
-	if len(vals) == 0 {
+	idx, exists := m.index[name]
+	if !exists || len(m.buckets[idx].values) == 0 {
 		return HeaderValue{}, false
 	}
-	return vals[0].Clone(), true
+	return m.buckets[idx].values[0].Clone(), true
 }
 
 // GetStr parses name case-insensitively and returns the first value, or
@@ -131,13 +180,14 @@ func (m *HeaderMap) GetStr(name string) (HeaderValue, bool) {
 
 // GetAll returns copies of all values for name in insertion order.
 func (m *HeaderMap) GetAll(name HeaderName) []HeaderValue {
-	if m == nil || m.entries == nil || !name.IsValid() {
+	if m == nil || m.index == nil || !name.IsValid() {
 		return nil
 	}
-	vals := m.entries[name]
-	if len(vals) == 0 {
+	idx, exists := m.index[name]
+	if !exists || len(m.buckets[idx].values) == 0 {
 		return nil
 	}
+	vals := m.buckets[idx].values
 	out := make([]HeaderValue, len(vals))
 	for i, v := range vals {
 		out[i] = v.Clone()
@@ -156,10 +206,11 @@ func (m *HeaderMap) GetAllStr(name string) []HeaderValue {
 
 // ContainsKey reports whether name is present with at least one value.
 func (m *HeaderMap) ContainsKey(name HeaderName) bool {
-	if m == nil || m.entries == nil || !name.IsValid() {
+	if m == nil || m.index == nil || !name.IsValid() {
 		return false
 	}
-	return len(m.entries[name]) > 0
+	idx, exists := m.index[name]
+	return exists && len(m.buckets[idx].values) > 0
 }
 
 // ContainsKeyStr parses name case-insensitively and checks presence.
@@ -171,18 +222,29 @@ func (m *HeaderMap) ContainsKeyStr(name string) bool {
 	return m.ContainsKey(n)
 }
 
-// Remove deletes all values for name and returns the first value if present
-// (matching HeaderMap::remove).
+// Remove deletes all values for name using swap-remove on the bucket slice
+// (matching HeaderMap::remove / remove_found at src/header/map.rs:1585-1615)
+// and returns the first value if present.
 func (m *HeaderMap) Remove(name HeaderName) (HeaderValue, bool) {
-	if m == nil || m.entries == nil || !name.IsValid() {
+	if m == nil || m.index == nil || !name.IsValid() {
 		return HeaderValue{}, false
 	}
-	vals := m.entries[name]
-	delete(m.entries, name)
-	if len(vals) == 0 {
+	idx, exists := m.index[name]
+	if !exists {
 		return HeaderValue{}, false
 	}
-	return vals[0].Clone(), true
+	prev := m.buckets[idx].values[0].Clone()
+	delete(m.index, name)
+
+	last := len(m.buckets) - 1
+	if idx != last {
+		moved := m.buckets[last]
+		m.buckets[idx] = moved
+		m.index[moved.key] = idx
+	}
+	m.buckets[last] = headerBucket{}
+	m.buckets = m.buckets[:last]
+	return prev, true
 }
 
 // RemoveStr parses name case-insensitively and removes all values for it.
@@ -200,8 +262,8 @@ func (m *HeaderMap) Len() int {
 		return 0
 	}
 	n := 0
-	for _, vals := range m.entries {
-		n += len(vals)
+	for i := range m.buckets {
+		n += len(m.buckets[i].values)
 	}
 	return n
 }
@@ -211,47 +273,43 @@ func (m *HeaderMap) KeysLen() int {
 	if m == nil {
 		return 0
 	}
-	n := 0
-	for _, vals := range m.entries {
-		if len(vals) > 0 {
-			n++
-		}
-	}
-	return n
+	return len(m.buckets)
 }
 
 // IsEmpty reports whether m has no header values.
 func (m *HeaderMap) IsEmpty() bool { return m.Len() == 0 }
 
-// Clone returns a deep copy of m (nil stays nil).
+// Clone returns a deep copy of m preserving exact bucket and value order (nil stays nil).
 func (m *HeaderMap) Clone() *HeaderMap {
 	if m == nil {
 		return nil
 	}
-	cp := &HeaderMap{entries: make(map[HeaderName][]HeaderValue, len(m.entries))}
-	for k, vals := range m.entries {
-		if len(vals) == 0 {
-			continue
+	cp := &HeaderMap{
+		buckets: make([]headerBucket, len(m.buckets)),
+		index:   make(map[HeaderName]int, len(m.buckets)),
+	}
+	for i, b := range m.buckets {
+		vc := make([]HeaderValue, len(b.values))
+		for j, v := range b.values {
+			vc[j] = v.Clone()
 		}
-		vc := make([]HeaderValue, len(vals))
-		for i, v := range vals {
-			vc[i] = v.Clone()
-		}
-		cp.entries[k] = vc
+		cp.buckets[i] = headerBucket{key: b.key, values: vc}
+		cp.index[b.key] = i
 	}
 	return cp
 }
 
-// Iter returns all (name, value) pairs. Cross-key order is unspecified (matching
-// http::HeaderMap); values for a given key remain in insertion order.
+// Iter returns all (name, value) pairs in deterministic bucket order matching
+// http 1.5.0's Vec<Bucket> with swap-remove, keeping repeated values grouped
+// in insertion order.
 func (m *HeaderMap) Iter() []HeaderEntry {
-	if m == nil || len(m.entries) == 0 {
+	if m == nil || len(m.buckets) == 0 {
 		return nil
 	}
 	out := make([]HeaderEntry, 0, m.Len())
-	for k, vals := range m.entries {
-		for _, v := range vals {
-			out = append(out, HeaderEntry{Name: k, Value: v.Clone()})
+	for _, b := range m.buckets {
+		for _, v := range b.values {
+			out = append(out, HeaderEntry{Name: b.key, Value: v.Clone()})
 		}
 	}
 	return out

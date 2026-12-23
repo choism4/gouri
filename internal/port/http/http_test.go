@@ -147,6 +147,8 @@ func TestHeaderMapCapacityReserveBeforeLookup(t *testing.T) {
 	}
 }
 
+type testHTTPExt struct{ tag string }
+
 func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 	req, err := BuildRequest(NewRequestBuilder(), "body")
 	if err != nil {
@@ -160,11 +162,62 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 		t.Fatalf("MapRequest mismatch: %+v", mappedReq)
 	}
 
-	// First error wins in RequestBuilder.
-	_, err = BuildRequest(
-		NewRequestBuilder().Method("bad method").URI("http://").Header("bad name", "v"),
-		"",
-	)
+	// Non-default RequestBuilder values, Extensions, HeadersMut replacement, and detach.
+	rb := NewRequestBuilder().
+		Method("POST").
+		URI("/items?a=1").
+		Version(HTTP2).
+		Header("X-Test", "one").
+		Header("x-test", "two").
+		Extension(testHTTPExt{tag: "req-a"})
+	rh := rb.HeadersMut()
+	if rh == nil {
+		t.Fatal("expected non-nil HeadersMut on valid RequestBuilder")
+	}
+	// SetFirst replaces only the first value while keeping later values.
+	if prev, ok := rh.SetFirstStr("X-TEST", MustHeaderValue("one-first")); !ok || !prev.Equal(MustHeaderValue("one")) {
+		t.Fatalf("SetFirstStr returned %q, %v; want 'one', true", prev.Bytes(), ok)
+	}
+	if vals := rh.GetAllStr("x-test"); len(vals) != 2 || !vals[0].Equal(MustHeaderValue("one-first")) || !vals[1].Equal(MustHeaderValue("two")) {
+		t.Fatalf("SetFirstStr corrupted values: %v", vals)
+	}
+	// Insert replaces all values.
+	rh.Insert(MustParseHeaderName("X-Test"), MustHeaderValue("replaced"))
+	if vals := rh.GetAllStr("x-test"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("replaced")) {
+		t.Fatalf("HeadersMut Insert did not replace repeated header: %v", vals)
+	}
+	builtReq, err := BuildRequest(rb, "payload")
+	if err != nil {
+		t.Fatalf("non-default BuildRequest failed: %v", err)
+	}
+	if builtReq.Method != MethodPOST || builtReq.URI.String() != "/items?a=1" || builtReq.Version != HTTP2 {
+		t.Fatalf("non-default Request fields mismatch: %+v", builtReq)
+	}
+	if ext, ok := GetExtension[testHTTPExt](builtReq.Extensions); !ok || ext.tag != "req-a" {
+		t.Fatalf("Request extension mismatch: %+v, %v", ext, ok)
+	}
+	// Mutating builder and previously captured HeadersMut pointer after build must not change builtReq.
+	if rb.HeadersMut() != nil {
+		t.Fatal("consumed RequestBuilder.HeadersMut() must return nil")
+	}
+	rb.Header("X-Test", "after").Extension(testHTTPExt{tag: "req-b"}).Method("DELETE")
+	rh.Append(MustParseHeaderName("X-Test"), MustHeaderValue("aliased"))
+	if vals := builtReq.Headers.GetAllStr("x-test"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("replaced")) {
+		t.Fatalf("built Request headers mutated after build: %v", vals)
+	}
+	if ext, ok := GetExtension[testHTTPExt](builtReq.Extensions); !ok || ext.tag != "req-a" {
+		t.Fatalf("built Request extension mutated after build: %+v, %v", ext, ok)
+	}
+	if _, err := BuildRequest(rb, ""); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("second BuildRequest err = %v, want errBuilderConsumed", err)
+	}
+
+	// First error wins and HeadersMut returns nil after error.
+	badRB := NewRequestBuilder().Method("bad method").URI("http://").Header("bad name", "v")
+	if badRB.HeadersMut() != nil {
+		t.Fatal("errored RequestBuilder.HeadersMut() must return nil")
+	}
+	_, err = BuildRequest(badRB, "")
 	if err == nil || err.Error() != "invalid HTTP method" {
 		t.Fatalf("RequestBuilder first error = %v, want 'invalid HTTP method'", err)
 	}
@@ -181,13 +234,59 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 		t.Fatalf("MapResponse mismatch: %+v", mappedRes)
 	}
 
-	// First error wins in ResponseBuilder.
-	_, err = BuildResponse(
-		NewResponseBuilder().Status(99).Header("bad name", "v"),
-		"",
-	)
+	// Non-default ResponseBuilder values, Extensions, HeadersMut replacement, and detach.
+	resb := NewResponseBuilder().
+		Status(404).
+		Version(HTTP2).
+		Header("Content-Type", "text/plain").
+		Header("Content-Type", "text/html").
+		Extension(testHTTPExt{tag: "res-a"})
+	resh := resb.HeadersMut()
+	if resh == nil {
+		t.Fatal("expected non-nil HeadersMut on valid ResponseBuilder")
+	}
+	resh.Insert(MustParseHeaderName("Content-Type"), MustHeaderValue("multipart/byteranges"))
+	builtRes, err := BuildResponse(resb, "not found")
+	if err != nil {
+		t.Fatalf("non-default BuildResponse failed: %v", err)
+	}
+	if builtRes.Status != StatusNotFound || builtRes.Version != HTTP2 {
+		t.Fatalf("non-default Response fields mismatch: %+v", builtRes)
+	}
+	if ext, ok := GetExtension[testHTTPExt](builtRes.Extensions); !ok || ext.tag != "res-a" {
+		t.Fatalf("Response extension mismatch: %+v, %v", ext, ok)
+	}
+	if resb.HeadersMut() != nil {
+		t.Fatal("consumed ResponseBuilder.HeadersMut() must return nil")
+	}
+	resb.Header("Content-Type", "after").Extension(testHTTPExt{tag: "res-b"}).Status(500)
+	resh.Append(MustParseHeaderName("Content-Type"), MustHeaderValue("aliased"))
+	if vals := builtRes.Headers.GetAllStr("content-type"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("multipart/byteranges")) {
+		t.Fatalf("built Response headers mutated after build: %v", vals)
+	}
+	if ext, ok := GetExtension[testHTTPExt](builtRes.Extensions); !ok || ext.tag != "res-a" {
+		t.Fatalf("built Response extension mutated after build: %+v, %v", ext, ok)
+	}
+	if _, err := BuildResponse(resb, ""); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("second BuildResponse err = %v, want errBuilderConsumed", err)
+	}
+
+	// First error wins and HeadersMut returns nil after error.
+	badResB := NewResponseBuilder().Status(99).Header("bad name", "v")
+	if badResB.HeadersMut() != nil {
+		t.Fatal("errored ResponseBuilder.HeadersMut() must return nil")
+	}
+	_, err = BuildResponse(badResB, "")
 	if err == nil || err.Error() != "invalid status code" {
 		t.Fatalf("ResponseBuilder first error = %v, want 'invalid status code'", err)
+	}
+
+	// Missing and invalid names for SetFirst / SetFirstStr.
+	if _, ok := NewHeaderMap().SetFirstStr("missing", MustHeaderValue("x")); ok {
+		t.Fatal("SetFirstStr on missing key should return false")
+	}
+	if _, ok := NewHeaderMap().SetFirstStr("bad name", MustHeaderValue("x")); ok {
+		t.Fatal("SetFirstStr on invalid key should return false")
 	}
 }
 
