@@ -6,8 +6,54 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 )
+
+type hookProcessTree struct {
+	mu     sync.Mutex
+	cmd    *exec.Cmd
+	closed bool
+}
+
+func (pt *hookProcessTree) terminate() {
+	pt.mu.Lock()
+	cmd := pt.cmd
+	pt.mu.Unlock()
+	killHookProcessTree(cmd)
+}
+
+func (pt *hookProcessTree) forceTerminate() {
+	pt.mu.Lock()
+	cmd := pt.cmd
+	pt.mu.Unlock()
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		_ = cmd.Process.Kill()
+	}
+}
+
+func (pt *hookProcessTree) close() {
+	pt.mu.Lock()
+	pt.closed = true
+	pt.mu.Unlock()
+}
+
+func startHookProcess(cmd *exec.Cmd, shouldCancel func() bool) (*hookProcessTree, error) {
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	pt := &hookProcessTree{cmd: cmd}
+	if shouldCancel != nil && shouldCancel() {
+		pt.terminate()
+		pt.close()
+		_ = cmd.Wait()
+		return nil, context.Canceled
+	}
+	return pt, nil
+}
 
 func hostExeSuffix() string {
 	return ""
