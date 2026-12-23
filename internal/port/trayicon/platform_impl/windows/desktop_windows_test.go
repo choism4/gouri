@@ -21,6 +21,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
 )
 
@@ -35,6 +36,7 @@ func TestMatchesUpstream(t *testing.T) {
 	if reference == "" {
 		t.Skip("TRAY_REFERENCE is not set")
 	}
+	guitest.Require(t)
 	want, err := os.ReadFile(reference)
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +64,7 @@ func TestScenarioProcess(t *testing.T) {
 	if path == "" {
 		t.Skip("only runs as a child of TestMatchesUpstream")
 	}
+	guitest.Require(t)
 	runtime.LockOSThread()
 	out, err := os.Create(path)
 	if err != nil {
@@ -74,12 +77,6 @@ func TestScenarioProcess(t *testing.T) {
 	r.scenarioFile(name, func(string) bool { return false })
 	if n := len(given.values); n != 0 {
 		t.Errorf("%d numbers are still given", n)
-	}
-}
-
-func needDesktop(t *testing.T) {
-	if os.Getenv("GOURI_GUI_TESTS") != "1" {
-		t.Skip("GOURI_GUI_TESTS is not set")
 	}
 }
 
@@ -309,6 +306,10 @@ func (d *nativeDesktop) describe(hwnd HWND) string {
 func (d *nativeDesktop) setCursor(x, y int32) { win32Call("SetCursorPos", uintptr(x), uintptr(y)) }
 
 func (d *nativeDesktop) pressMouse(button string) {
+	if !guitest.Enabled() {
+		d.printf("  no real clicks without %s", guitest.Env)
+		return
+	}
 	down := map[string]uintptr{"left": 0x02, "right": 0x08, "middle": 0x20}[button]
 	win32Call("mouse_event", down, 0, 0, 0, 0)
 	win32Call("mouse_event", down<<1, 0, 0, 0, 0)

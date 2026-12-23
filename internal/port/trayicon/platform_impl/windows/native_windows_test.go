@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
@@ -18,7 +19,7 @@ import (
 // These run on real windows, with the taskbar of the test.
 
 func newNativeBench(t *testing.T) (*scenarioRunner, *strings.Builder) {
-	needDesktop(t)
+	guitest.Require(t)
 	runtime.LockOSThread()
 	out := &strings.Builder{}
 	r := newNativeRunner(out)
@@ -130,7 +131,7 @@ func TestNativePanicInAMessage(t *testing.T) {
 
 // The class exists after the first icon, and the icon of a program file or DLL can be loaded.
 func TestNativeIconFromResource(t *testing.T) {
-	needDesktop(t)
+	guitest.Require(t)
 	text := encodeWide("shell32.dll")
 	withShell := system{fromModule{menus.System, win32Call("GetModuleHandleW", ptr(text))}}
 	if withShell.GetInstanceHandle() == 0 {

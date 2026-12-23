@@ -29,7 +29,7 @@ taskkill //f //im explorer.exe        # only for scenarios.txt; Windows must not
 ./target/release/tray-icon-windows-reference.exe ../scenarios.txt > target/upstream.txt
 cd ../..
 TRAY_REFERENCE="$(cygpath -w "$PWD/testdata/upstream/target/upstream.txt")" TRAY_SCENARIOS=scenarios.txt \
-  CGO_ENABLED=0 go test -count=1 -v -run TestMatchesUpstream .
+  GOURI_GUI_TESTS=1 CGO_ENABLED=0 go test -count=1 -v -run TestMatchesUpstream .
 ```
 
 For the other file start `explorer.exe` again, give the program `../explorer.txt explorer`, and the test
