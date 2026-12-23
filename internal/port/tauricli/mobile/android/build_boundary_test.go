@@ -372,3 +372,62 @@ func TestBuildRefusesSecretLockPath(t *testing.T) {
 		t.Fatal("expected refusal before lock and options")
 	}
 }
+
+func TestBuildSigningEnvironment(t *testing.T) {
+	f := fakeBuild(t)
+	f.meta.BeforeBuildCommand = []string{"build"}
+	f.meta.RawConfigJSON = []byte(`{"bundle":{"android":{"minSdkVersion":27}}}`)
+	f.opts.Open = true
+	f.deps.SigningEnv = map[string]string{"ANDROID_KEY_ALIAS": "demo", "ANDROID_KEYSTORE_PATH": "app", "ANDROID_KEY_PASSWORD": "android"}
+	keep := map[string]string{"PATH": "/home/u/upload-tools/bin:/usr/bin", "NODE_OPTIONS": "--max-old-space-size=4096", "NPM_TOKEN": "fake-npm", "SENTRY_AUTH_TOKEN": "fake-sentry", "VITE_MAPS_API_KEY": "fake-maps", "USE_KEYSTORE": "1", "npm_config_password_store": "a"}
+	for k, v := range keep {
+		f.deps.Environ = append(f.deps.Environ, k+"="+v)
+	}
+	f.deps.Environ = append(f.deps.Environ, "KEY_ALIAS=upload", "ANDROID_KEYSTORE_PASSWORD=4096")
+	f.deps.OpenAndroidStudio = func(_ *ca.Config, e *ca.Env) error {
+		for k := range e.ExplicitEnv() {
+			if signingVariable(k) {
+				t.Fatalf("IDE received %s", k)
+			}
+		}
+		return nil
+	}
+	if err := f.run(); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range f.commands {
+		if i < 2 {
+			for k, v := range keep {
+				if c.Env[k] != v {
+					t.Errorf("lost %s", k)
+				}
+			}
+		}
+		for _, k := range []string{"KEY_ALIAS", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_PATH", "ANDROID_KEY_PASSWORD"} {
+			if _, ok := c.Env[k]; ok != (i >= 2) {
+				t.Fatalf("command %d signing scope %s", i, k)
+			}
+		}
+	}
+}
+func TestBuildLookupCredential(t *testing.T) {
+	f := fakeBuild(t)
+	old := f.deps.EnvOpts.LookupEnv
+	f.deps.EnvOpts.LookupEnv = func(k string) (string, bool) {
+		if k == "ANDROID_KEY_PASSWORD" {
+			return "fake-sensitive", true
+		}
+		return old(k)
+	}
+	version := "2.1.0-fake-sensitive"
+	f.meta.TauriConfig.Version = &version
+	err := f.run()
+	if err == nil || !strings.Contains(err.Error(), "ANDROID_KEY_PASSWORD") || !strings.Contains(err.Error(), "tauri.properties") || strings.Contains(err.Error(), "fake-sensitive") {
+		t.Fatal("missing safe diagnosis")
+	}
+	f.opts.Features = []string{"fake-sensitive"}
+	f.meta.TauriConfig.Version = nil
+	if err := f.run(); err == nil || len(f.commands) != 0 || len(f.options) != 0 {
+		t.Fatal("unsafe feature")
+	}
+}

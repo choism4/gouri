@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
+	"path/filepath"
+
 	"os"
 	"sort"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 // Keep every spelling even when a later environment overrides an earlier one.
 type signingPolicy struct {
 	values []string
+	names  map[string]string
 	host   map[string]string
 }
 
@@ -47,33 +50,42 @@ func newSigningPolicy(deps BuildDeps) signingPolicy {
 		host = process
 	}
 	p := signingPolicy{host: environment(DeleteCodegenVars(host))}
-	unique := map[string]bool{}
-	add := func(v string) {
+	unique := map[string]string{}
+	p.names = unique
+	add := func(k, v string) {
 		if v == "" {
 			return
 		}
-		unique[v] = true
+		unique[v] = k
 		encoded, _ := json.Marshal(v)
-		unique[string(encoded[1:len(encoded)-1])] = true
+		unique[string(encoded[1:len(encoded)-1])] = k
 		var b bytes.Buffer
 		enc := json.NewEncoder(&b)
 		enc.SetEscapeHTML(false)
 		_ = enc.Encode(v)
-		unique[b.String()[1:b.Len()-2]] = true
+		unique[b.String()[1:b.Len()-2]] = k
 		q := strconv.Quote(v)
-		unique[q[1:len(q)-1]] = true
+		unique[q[1:len(q)-1]] = k
 	}
 	for _, entries := range [][]string{process, deps.Environ} {
 		for _, entry := range entries {
 			k, v, ok := strings.Cut(entry, "=")
 			if ok && IsSigningSecretKey(k) {
-				add(v)
+				add(k, v)
+			}
+		}
+	}
+	if lookup := deps.EnvOpts.LookupEnv; lookup != nil {
+		for _, k := range signingCredentials {
+			if v, ok := lookup(k); ok {
+				add(k, v)
+				p.host[k] = v
 			}
 		}
 	}
 	for k, v := range deps.SigningEnv {
-		if !crossVariable(k) {
-			add(v)
+		if IsSigningSecretKey(k) {
+			add(k, v)
 		}
 	}
 	for v := range unique {
@@ -120,41 +132,60 @@ func (p signingPolicy) logger(fn func(string)) func(string) {
 	}
 }
 
+func (p signingPolicy) check(where, input string) error {
+	for _, v := range p.values {
+		if strings.Contains(input, v) {
+			return fmt.Errorf("refusing signing secret from %s in %s", p.names[v], where)
+		}
+	}
+	return nil
+}
 func (p signingPolicy) checkArgs(args ...string) error {
 	for _, arg := range args {
-		if p.contains(arg) {
-			return errors.New("refusing signing secret in command arguments")
+		if err := p.check("command arguments", arg); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 func (p signingPolicy) checkFile(name string, b []byte) error {
-	if p.contains(name) || p.contains(string(b)) {
-		return errors.New("refusing signing secret in generated file")
-	}
-	return nil
+	return p.check(filepath.Base(name), string(b))
 }
 
-// Inspect decoded members too, so alternate JSON escapes cannot mask a match.
-func (p signingPolicy) checkJSON(b []byte) error {
-	if p.contains(string(b)) {
-		return errors.New("refusing signing secret in JSON")
-	}
+// Inspect decoded values, including alternative JSON escapes. Field names
+// such as bundle.android are normal configuration even for debug keystores.
+func (p signingPolicy) checkJSON(name string, b []byte) error {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	for {
-		token, err := d.Token()
-		if err == io.EOF {
-			return nil
-		}
+	var visit func() error
+	visit = func() error {
+		tok, err := d.Token()
 		if err != nil {
 			return err
 		}
-		if v, ok := token.(string); ok && p.contains(v) {
-			return errors.New("refusing signing secret in JSON string")
+		switch v := tok.(type) {
+		case json.Delim:
+			for d.More() {
+				if v == '{' {
+					if _, err := d.Token(); err != nil {
+						return err
+					}
+				}
+				if err := visit(); err != nil {
+					return err
+				}
+			}
+			_, err = d.Token()
+			return err
+		case string:
+			return p.check(name, v)
+		case json.Number:
+			return p.check(name, v.String())
 		}
+		return nil
 	}
+	return visit()
 }
 
 func (p signingPolicy) protect(deps BuildDeps, gradle bool) util.Runner {
@@ -163,18 +194,22 @@ func (p signingPolicy) protect(deps BuildDeps, gradle bool) util.Runner {
 		if cmd.PipeTo != nil {
 			return util.CommandOutput{}, errors.New("unexpected pipeline in Android build")
 		}
-		if err := p.checkArgs(cmd.Dir); err != nil {
+		if err := p.checkArgs(filepath.Base(cmd.Program)); err != nil {
 			return util.CommandOutput{}, err
 		}
-		if err := p.checkArgs(cmd.Argv()...); err != nil {
-			return util.CommandOutput{}, err
+		// Go and Gradle add generated arguments (including android paths).
+		// RunBuild validates their user-supplied arguments before construction.
+		if cmd.Program == "sh" || cmd.Program == "cmd" {
+			if err := p.checkArgs(cmd.Args...); err != nil {
+				return util.CommandOutput{}, err
+			}
 		}
 		env := make(map[string]string)
 		for k, v := range p.host {
 			if crossVariable(k) || strings.EqualFold(k, "TAURI_ENV_DEBUG") {
 				continue
 			}
-			if !gradle && (IsSigningSecretKey(k) || p.contains(v)) {
+			if !gradle && signingVariable(k) {
 				continue
 			}
 			env[k] = v
@@ -183,8 +218,8 @@ func (p signingPolicy) protect(deps BuildDeps, gradle bool) util.Runner {
 			if gradle && crossVariable(k) {
 				continue
 			}
-			if !gradle && (IsSigningSecretKey(k) || p.contains(v)) {
-				return util.CommandOutput{}, errors.New("refusing signing secret in tool environment")
+			if !gradle && signingVariable(k) {
+				continue
 			}
 			env[k] = v
 		}
