@@ -239,6 +239,7 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   let d = &main.dispatcher;
   ok("set title", d.set_title("Second"));
   ok("set size", d.set_size(LogicalSize::new(500.0, 400.0).into()));
+  if cfg!(target_os = "linux") { rec.settle(None); }
   ok("set position", d.set_position(LogicalPosition::new(120.0, 90.0).into()));
   ok("set min size", d.set_min_size(Some(LogicalSize::new(300.0, 200.0).into())));
   ok("set maximizable", d.set_maximizable(false));

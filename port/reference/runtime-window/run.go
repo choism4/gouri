@@ -204,6 +204,10 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	d := main.Dispatcher
 	ok("set title", d.SetTitle("Second"))
 	ok("set size", d.SetSize(dpi.LogicalSize{Width: 500, Height: 400}))
+	// Let GTK finish the size change before requesting a second configure event.
+	if bareGTK {
+		rec.settle(event{})
+	}
 	ok("set position", d.SetPosition(dpi.LogicalPosition{X: 120, Y: 90}))
 	ok("set min size", d.SetMinSize(dpi.LogicalSize{Width: 300, Height: 200}))
 	ok("set maximizable", d.SetMaximizable(false))
