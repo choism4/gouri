@@ -686,7 +686,9 @@ func (h handle) RunOnAndroidContext(f func(env, activity, webview any), dropped 
 // drop tells that a closure never will run.
 func drop(dropped []func()) {
 	for _, f := range dropped {
-		f()
+		if f != nil {
+			f()
+		}
 	}
 }
 

@@ -61,12 +61,41 @@ func TestClosuresThatNeverRun(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	})
-	t.Run("no activity", func(t *testing.T) {
-		s, r, _ := open(t, OSAndroid)
-		s.noActivity = true
+	// Only the first counts, whatever the system does.
+	for name, c := range map[string]struct {
+		system func(run, dropped func())
+		want   counts
+	}{
+		"no activity":            {func(_, dropped func()) { dropped(); dropped() }, counts{0, 1}},
+		"dropped and then run":   {func(run, dropped func()) { dropped(); run() }, counts{0, 1}},
+		"run and then dropped":   {func(run, dropped func()) { run(); dropped() }, counts{1, 0}},
+		"run and then run again": {func(run, _ func()) { run(); run() }, counts{1, 0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, r, _ := open(t, OSAndroid)
+			s.android = c.system
+			var got counts
+			r.Handle().RunOnAndroidContext(func(_, _, _ any) { got.ran++ }, func() { got.dropped++ })
+			if got != c.want {
+				t.Errorf("%+v", got)
+			}
+		})
+	}
+	t.Run("a plugin calls the closure and keeps the message", func(t *testing.T) {
+		s, r, d := open(t, OSLinux)
+		r.Handle().(WryHandle).Plugin(pluginFunc(func(event tao.Event) bool {
+			user, ok := event.(tao.EventUser)
+			if ok {
+				f := user.Event.(MessageWebview).Message.(WebviewMessageWithWebview).F
+				f(nil)
+				f(nil)
+			}
+			return ok
+		}))
 		var got counts
-		r.Handle().RunOnAndroidContext(func(_, _, _ any) { got.ran++ }, func() { got.dropped++ })
-		if got != (counts{0, 1}) {
+		elsewhere(func() { _ = d.WithWebview(func(any) { got.ran++ }, func() { got.dropped++ }) })
+		turn(t, r, s)
+		if got != (counts{1, 0}) {
 			t.Errorf("%+v", got)
 		}
 	})

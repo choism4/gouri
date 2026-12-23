@@ -655,6 +655,8 @@ func ruleDroppedClosures(c *checker) {
 	c.ok("Close", two.Close())
 	c.settle()
 	both("a webview that is gone", two, false)
+	c.ok("no function for the drop", two.WithWebview(func(any) {}, nil))
+	c.rt.Handle().RunOnAndroidContext(nil, nil)
 	closure("no function", func(_, dropped func()) { _ = one.WithWebview(nil, dropped) })(false)
 	closure("no function for Android", func(_, dropped func()) { c.rt.Handle().RunOnAndroidContext(nil, dropped) })(false)
 	context := android("the context of Android")

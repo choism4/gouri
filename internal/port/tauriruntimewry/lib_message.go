@@ -57,24 +57,26 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
-// dropSignal tells once that a closure never will run. Nil tells nobody.
+// dropSignal makes sure that of a closure and the functions for its drop only the first counts, whatever
+// a System or a plugin does with them. Nil tells nobody.
 type dropSignal struct {
 	once    sync.Once
 	dropped []func()
 }
 
-// take is the call of the closure.
-func (s *dropSignal) take() {
-	if s != nil {
-		s.once.Do(func() {})
-	}
+// take says whether the closure may run now.
+func (s *dropSignal) take() (first bool) {
+	s.once.Do(func() { first = true })
+	return first
 }
 
 func (s *dropSignal) drop() {
 	if s != nil {
 		s.once.Do(func() {
 			for _, f := range s.dropped {
-				f()
+				if f != nil {
+					f()
+				}
 			}
 		})
 	}

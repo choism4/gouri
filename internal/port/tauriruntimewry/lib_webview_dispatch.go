@@ -54,7 +54,11 @@ func (d WryWebviewDispatcher) WithWebview(f func(webview any), dropped ...func()
 		signal.drop()
 		return errNil("function")
 	}
-	return d.send(WebviewMessageWithWebview{F: f, dropSignal: signal})
+	return d.send(WebviewMessageWithWebview{dropSignal: signal, F: func(webview any) {
+		if signal.take() {
+			f(webview)
+		}
+	}})
 }
 
 func (d WryWebviewDispatcher) OpenDevtools() {

@@ -451,8 +451,9 @@ func (h WryHandle) RunOnAndroidContext(f func(env, activity, webview any), dropp
 		return
 	}
 	h.context.system.RunOnAndroidContext(func(env, activity, webview any) {
-		signal.take()
-		f(env, activity, webview)
+		if signal.take() {
+			f(env, activity, webview)
+		}
 	}, signal.drop)
 }
 

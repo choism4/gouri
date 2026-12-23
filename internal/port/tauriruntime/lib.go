@@ -400,7 +400,9 @@ type WebviewDispatch interface {
 	// WithWebview runs f on the main thread with the platform webview object, borrowed for the call.
 	// If f never will run, dropped is called, once and on any goroutine: when the webview is gone, when
 	// the loop ends first, and also when WithWebview returns an error. It stands for the drop of what
-	// the closure of upstream holds, such as a sender whose receiver would wait for ever.
+	// the closure of upstream holds, such as a sender whose receiver would wait for ever. It may run
+	// before WithWebview returns, on the goroutine of the caller, so it must not wait or take a lock that
+	// the caller holds.
 	WithWebview(f func(webview any), dropped ...func()) error
 	// OpenDevtools opens the web inspector. A build without devtools does nothing.
 	OpenDevtools()
