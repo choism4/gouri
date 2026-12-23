@@ -876,6 +876,10 @@ func TestDeviceRunAppBundleAndCLIBuild(t *testing.T) {
 	}
 }
 
+func isDupStdio(c util.Command) bool {
+	return c.Stdin == util.Duplicate && c.Stdout == util.Duplicate && c.Stderr == util.Duplicate
+}
+
 func assertCmd(t *testing.T, got util.Command, wantProg string, wantArgs []string, wantEnv map[string]string, wantInherit bool) {
 	t.Helper()
 	if got.Program != wantProg {
@@ -884,8 +888,12 @@ func assertCmd(t *testing.T, got util.Command, wantProg string, wantArgs []strin
 	if !reflect.DeepEqual(got.Args, wantArgs) {
 		t.Fatalf("Args = %v, want %v", got.Args, wantArgs)
 	}
-	if got.InheritStdio != wantInherit {
-		t.Fatalf("InheritStdio = %v, want %v for %s %v", got.InheritStdio, wantInherit, got.Program, got.Args)
+	if got.ReplaceEnv {
+		t.Fatalf("ReplaceEnv must be false (additive env) for %s %v", got.Program, got.Args)
+	}
+	gotInherit := got.InheritStdio || isDupStdio(got)
+	if gotInherit != wantInherit {
+		t.Fatalf("inherited stdio = %v (streams=%d/%d/%d), want %v for %s %v", gotInherit, got.Stdin, got.Stdout, got.Stderr, wantInherit, got.Program, got.Args)
 	}
 	if wantEnv != nil && !reflect.DeepEqual(got.Env, wantEnv) {
 		t.Fatalf("Env = %v, want %v for %s %v", got.Env, wantEnv, got.Program, got.Args)
@@ -1172,12 +1180,12 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 		switch {
 		case strings.Contains(j, "build-apks"):
 			sawBuildAPKs = true
-			if !c.InheritStdio || !strings.Contains(j, "--connected-device") {
+			if !isDupStdio(c) || !strings.Contains(j, "--connected-device") {
 				t.Fatalf("bad build-apks cmd: %+v", c)
 			}
 		case strings.Contains(j, "install-apks"):
 			sawInstallAPKs = true
-			if !c.InheritStdio || !strings.Contains(j, "--apks=") {
+			if !isDupStdio(c) || !strings.Contains(j, "--apks=") {
 				t.Fatalf("bad install-apks cmd: %+v", c)
 			}
 		case strings.Contains(j, "init.svc.bootanim"):
@@ -1238,6 +1246,9 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 		t.Fatalf("Stacktrace on logcat fail: buf=%q err=%v", stBuf.String(), err)
 	}
 	assertCmd(t, rStFail.calls[0], "/sdk/platform-tools/adb", []string{"-s", "emulator-5554", "logcat", "-d"}, wantEnv, false)
+	if rStFail.calls[0].PipeTo == nil || rStFail.calls[0].PipeTo.Program != "/ndk/ndk-stack" {
+		t.Fatalf("Stacktrace must pipe to ndk-stack, got PipeTo=%+v", rStFail.calls[0].PipeTo)
+	}
 
 	// Verify AVDList and RequiredLibs reject invalid UTF-8 output.
 	rBadUTF := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
@@ -1340,13 +1351,13 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 			t.Fatalf("expected EnvErrAndroidHomeNotSet for non-dir ANDROID_SDK_ROOT, got %v", err)
 		}
 	}
-	// 5. Emulator.Start (non-detached) sets InheritStdio=true.
+	// 5. Emulator.Start (non-detached) uses DupStdio and Detach=false.
 	rEmu := &fakeRunner{}
 	if _, err := NewEmulator("Pixel_8").Start(rEmu, env); err != nil {
 		t.Fatal(err)
 	}
-	if !rEmu.calls[0].InheritStdio || rEmu.calls[0].Detach {
-		t.Fatalf("Emulator.Start must set InheritStdio=true Detach=false, got %+v", rEmu.calls[0])
+	if !isDupStdio(rEmu.calls[0]) || rEmu.calls[0].Detach || rEmu.calls[0].ReplaceEnv {
+		t.Fatalf("Emulator.Start must use DupStdio=true Detach=false ReplaceEnv=false, got %+v", rEmu.calls[0])
 	}
 	// 6. NDK r19.0 accepted.
 	if _, err := NewNDKEnvFrom(
@@ -1376,5 +1387,148 @@ func TestPR172Part1FullCommandRecordersAndFollowUps(t *testing.T) {
 	}
 	if !strings.HasSuffix(rArm.calls[1].Program, "arm-linux-androideabi-readelf") {
 		t.Fatalf("armv7 readelf = %q, want arm-linux-androideabi-readelf", rArm.calls[1].Program)
+	}
+}
+
+func TestPR172Part2ExecutorTimeoutsLiveHandlesAndPipe(t *testing.T) {
+	root := t.TempDir()
+	cfg := testConfig(t, root)
+	env := testEnv(t, "/sdk", "/ndk", "linux", "amd64")
+	arm64, _ := ForName("aarch64")
+	dev := newDevice("emulator-5554", "AVD", "sdk", arm64, StatusConnected)
+
+	// 1. Timed queries (GetProp, DeviceName emu/dumpsys, WaitDeviceBoot, WakeScreen)
+	//    use Start + WaitTimeout(3s) with additive env.
+	rec := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
+		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "init.svc.bootanim") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
+		}
+		if strings.Contains(j, "dumpsys") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("  name: Pixel 9\n")}}
+		}
+		return util.Response{Output: util.CommandOutput{Stdout: []byte("ok\n")}}
+	}}
+	if _, err := GetProp(rec, env, "SER00001", "ro.product.model"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeviceName(rec, env, "SER00001", nil); err != nil {
+		t.Fatal(err)
+	}
+	dev.WaitDeviceBoot(rec, env, func(time.Duration) {})
+	if err := dev.WakeScreen(rec, env); err != nil {
+		t.Fatal(err)
+	}
+	events := rec.Events()
+	var timedCount int
+	for _, ev := range events {
+		if ev.Operation == "wait-timeout" && ev.Timeout == 3*time.Second {
+			timedCount++
+		}
+	}
+	if timedCount != 4 {
+		t.Fatalf("expected 4 wait-timeout(3s) calls, got %d (events=%v)", timedCount, events)
+	}
+	for _, inv := range rec.Calls() {
+		if inv.Command.ReplaceEnv {
+			t.Fatalf("ReplaceEnv must be false on %s %v", inv.Command.Program, inv.Command.Args)
+		}
+	}
+	// Verify runTimed kills and errors on actual timeout.
+	block := make(chan struct{})
+	defer close(block)
+	recTO := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Until: block}
+	}}
+	if _, err := runTimed(recTO, ADBCommand(env, "shell", "getprop", "x"), 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected timeout error from runTimed, got %v", err)
+	}
+
+	// 2. Live handles: StartRunWithApplicationIDSuffix and Emulator.StartLive return while still running.
+	liveDone := make(chan struct{})
+	recLive := &util.Recorder{Respond: func(inv util.Invocation) util.Response {
+		j := strings.Join(inv.Command.Args, " ")
+		if strings.Contains(j, "init.svc.bootanim") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("stopped\n")}}
+		}
+		if strings.Contains(j, "pidof") {
+			return util.Response{Output: util.CommandOutput{Stdout: []byte("99\n")}}
+		}
+		if strings.Contains(j, "logcat") || strings.Contains(inv.Command.Program, "emulator") {
+			return util.Response{Until: liveDone}
+		}
+		return util.Response{}
+	}}
+	logH, err := dev.StartRunWithApplicationIDSuffix(recLive, cfg, env, RunOptions{
+		NoiseLevel: cm.NoiseLevelPolite,
+		Profile:    cm.ProfileDebug,
+		Activity:   ".Main",
+		GOOS:       "linux",
+		Exists:     func(string) bool { return true },
+		SleepFn:    func(time.Duration) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-logH.Done():
+		t.Fatal("logcat handle finished before liveDone closed")
+	default:
+	}
+	emuH, err := NewEmulator("Pixel_8").StartLive(recLive, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-emuH.Done():
+		t.Fatal("emulator handle finished before liveDone closed")
+	default:
+	}
+	close(liveDone)
+	if _, err := logH.Wait(); err != nil {
+		t.Fatalf("logH.Wait err = %v", err)
+	}
+	if _, err := emuH.Wait(); err != nil {
+		t.Fatalf("emuH.Wait err = %v", err)
+	}
+
+	// 3. Real pipe in Stacktrace: logcat stdout -> ndk-stack stdin, additive env on both sides.
+	recPipe := &util.Recorder{}
+	var stOut bytes.Buffer
+	if err := dev.Stacktrace(recPipe, cfg, env, &stOut); err != nil {
+		t.Fatal(err)
+	}
+	pCalls := recPipe.Calls()
+	if len(pCalls) != 1 || pCalls[0].Operation != "start" {
+		t.Fatalf("expected single start pipe call, got %v", pCalls)
+	}
+	left := pCalls[0].Command
+	if left.PipeTo == nil {
+		t.Fatal("expected PipeTo to be set on logcat command")
+	}
+	right := *left.PipeTo
+	if left.Stdout != util.Inherit || right.Stdin != util.Inherit {
+		t.Fatalf("pipe must connect inherited endpoints (left.Stdout=%d right.Stdin=%d)", left.Stdout, right.Stdin)
+	}
+	if left.ReplaceEnv || right.ReplaceEnv {
+		t.Fatal("pipe sides must use additive env (ReplaceEnv=false)")
+	}
+	if !reflect.DeepEqual(right.Args, []string{"-sym", "gen/android/app/src/main/jniLibs/arm64-v8a"}) || !strings.HasPrefix(right.Env["PATH"], "/ndk:") {
+		t.Fatalf("bad ndk-stack side: args=%v path=%q", right.Args, right.Env["PATH"])
+	}
+	// Start failure returns *StacktraceError.
+	recStartFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{StartErr: errors.New("no adb")}
+	}}
+	if err := dev.Stacktrace(recStartFail, cfg, env, &stOut); err == nil {
+		t.Fatal("expected StacktraceError on start failure")
+	}
+	// Exit failure prints "-- no stacktrace --" and returns nil.
+	recExitFail := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Output: util.CommandOutput{ExitCode: 1, PipeExitCodes: []int{1, 0}}}
+	}}
+	stOut.Reset()
+	if err := dev.Stacktrace(recExitFail, cfg, env, &stOut); err != nil || !strings.Contains(stOut.String(), "no stacktrace") {
+		t.Fatalf("Stacktrace exit failure: out=%q err=%v", stOut.String(), err)
 	}
 }

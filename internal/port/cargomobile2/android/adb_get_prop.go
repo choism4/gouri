@@ -50,8 +50,12 @@ func (e *GetPropError) Report() util.Report {
 // GetProp mirrors cargo_mobile2::android::adb::get_prop::get_prop using runner.
 func GetProp(runner util.Runner, env *Env, serialNo, prop string) (string, error) {
 	cmd := ADBCommand(env, "-s", serialNo, "shell", "getprop", prop)
+	cmd.Stdin = util.Inherit
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	cmd.Unchecked = true
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
-	out, err := runAllowExit(runner, cmd)
+	out, err := runTimed(runner, cmd, adbQueryTimeout)
 	if err != nil {
 		return "", &GetPropError{Kind: GetPropErrCommandFailed, Command: cmdStr, Err: err}
 	}

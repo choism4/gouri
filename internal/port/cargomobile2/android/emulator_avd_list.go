@@ -35,11 +35,10 @@ func isEmulatorLogLine(name string) bool {
 // AVDList mirrors cargo_mobile2::android::emulator::avd_list using runner.
 // Returns sorted deduplicated Emulator entries matching Rust BTreeSet<Emulator>.
 func AVDList(runner util.Runner, env *Env) ([]Emulator, error) {
-	cmd := util.Command{
-		Program: util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos),
-		Args:    []string{"-list-avds"},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos), "-list-avds")
+	cmd.Stdin = util.Discard
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {

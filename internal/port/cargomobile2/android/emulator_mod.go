@@ -48,13 +48,14 @@ func (e Emulator) command(env *Env, extraArgs []string, detach bool) util.Comman
 	args := make([]string, 0, 3+len(extraArgs))
 	args = append(args, "-avd", e.name, "-restart-when-stalled")
 	args = append(args, extraArgs...)
-	return util.Command{
-		Program:      util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos),
-		Args:         args,
-		Env:          env.ExplicitEnv(),
-		Detach:       detach,
-		InheritStdio: !detach,
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), util.PrefixPathForOS(env.AndroidHome(), "emulator/emulator", env.goos), args...).DupStdio()
+	cmd.Detach = detach
+	return cmd
+}
+
+// StartLive mirrors Emulator::start returning the live *util.Handle immediately.
+func (e Emulator) StartLive(ex util.Executor, env *Env) (*util.Handle, error) {
+	return ex.Start(e.command(env, nil, false))
 }
 
 // Start mirrors Emulator::start using runner.

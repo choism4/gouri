@@ -277,15 +277,20 @@ func BuildAPKsFromAABArgs(aabPath, outputPath string) []string {
 }
 
 // WaitDeviceBoot mirrors Device::wait_device_boot using runner and sleepFn.
-// Stops immediately when getprop returns a non-zero exit (e.g. emulator closed)
-// or a runner error (note: upstream retries without pause on start failure).
+// Uses a 3s timeout when runner implements util.Executor and stops immediately
+// when getprop returns a non-zero exit (e.g. emulator closed) or times out.
 func (d Device) WaitDeviceBoot(runner util.Runner, env *Env, sleepFn func(time.Duration)) {
 	if sleepFn == nil {
 		sleepFn = time.Sleep
 	}
 	for {
-		out, err := util.RunCommand(runner, d.adb(env, "shell", "getprop", "init.svc.bootanim"))
-		if err != nil {
+		cmd := d.adb(env, "shell", "getprop", "init.svc.bootanim")
+		cmd.Stdin = util.Inherit
+		cmd.Stdout = util.Capture
+		cmd.Stderr = util.Capture
+		cmd.Unchecked = true
+		out, err := runTimed(runner, cmd, adbQueryTimeout)
+		if err != nil || out.ExitCode != 0 {
 			break
 		}
 		if strings.TrimSpace(string(out.Stdout)) == "stopped" {
@@ -298,8 +303,7 @@ func (d Device) WaitDeviceBoot(runner util.Runner, env *Env, sleepFn func(time.D
 // InstallAPK mirrors Device::install_apk using runner.
 func (d Device) InstallAPK(runner util.Runner, cfg *Config, env *Env, profile cm.Profile, goos string) error {
 	apkPath := latestModified(APKsPaths(cfg, profile, d.target.Arch, goos))
-	cmd := d.adb(env, "install", "-r", apkPath)
-	cmd.InheritStdio = true
+	cmd := d.adb(env, "install", "-r", apkPath).DupStdio()
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
@@ -316,9 +320,8 @@ func (d Device) BuildAPKsFromAAB(runner util.Runner, cfg *Config, profile cm.Pro
 	flavor := d.target.Arch
 	allApksPath := AllAPKsPaths(cfg, profile, flavor, goos)[0]
 	aabPath := AABPath(cfg, profile, flavor, goos)
-	cmd := BundletoolCommandForOS(toolsDir, goos)
+	cmd := BundletoolCommandForOS(toolsDir, goos).DupStdio()
 	cmd.Args = append(cmd.Args, BuildAPKsFromAABArgs(aabPath, allApksPath)...)
-	cmd.InheritStdio = true
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return &ApksBuildError{Err: err}
@@ -332,9 +335,8 @@ func (d Device) BuildAPKsFromAAB(runner util.Runner, cfg *Config, profile cm.Pro
 // InstallAPKFromAAB mirrors Device::install_apk_from_aab using runner.
 func (d Device) InstallAPKFromAAB(runner util.Runner, cfg *Config, profile cm.Profile, toolsDir, goos string) error {
 	apksPath := latestModified(AllAPKsPaths(cfg, profile, d.target.Arch, goos))
-	cmd := BundletoolCommandForOS(toolsDir, goos)
+	cmd := BundletoolCommandForOS(toolsDir, goos).DupStdio()
 	cmd.Args = append(cmd.Args, "install-apks", "--apks="+apksPath)
-	cmd.InheritStdio = true
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
@@ -346,11 +348,10 @@ func (d Device) InstallAPKFromAAB(runner util.Runner, cfg *Config, profile cm.Pr
 	return nil
 }
 
-// WakeScreen mirrors Device::wake_screen using runner.
+// WakeScreen mirrors Device::wake_screen using runner (3s timeout via Executor).
 func (d Device) WakeScreen(runner util.Runner, env *Env) error {
-	cmd := d.adb(env, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
-	cmd.InheritStdio = true
-	out, err := util.RunCommand(runner, cmd)
+	cmd := d.adb(env, "shell", "input", "keyevent", "KEYCODE_WAKEUP").DupStdio()
+	out, err := runTimed(runner, cmd, adbQueryTimeout)
 	if err != nil {
 		return err
 	}
@@ -374,9 +375,7 @@ type RunOptions struct {
 	SleepFn             func(time.Duration)
 }
 
-// RunWithApplicationIDSuffix mirrors Device::run_with_application_id_suffix
-// (without retired bundletool::install).
-func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env *Env, opts RunOptions) (util.CommandOutput, error) {
+func (d Device) prepareRunLogcat(runner util.Runner, cfg *Config, env *Env, opts RunOptions) (util.Command, error) {
 	if opts.GOOS == "" {
 		opts.GOOS = runtime.GOOS
 	}
@@ -385,36 +384,35 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	}
 	if opts.BuildAppBundle {
 		if _, err := BuildAAB(runner, cfg, env, opts.NoiseLevel, opts.Profile, []Target{d.target}, false, opts.Exists, opts.GOOS); err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrAab, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrAab, Err: err}
 		}
 		if err := d.BuildAPKsFromAAB(runner, cfg, opts.Profile, opts.ToolsDir, opts.GOOS); err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrApksFromAABBuildFailed, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrApksFromAABBuildFailed, Err: err}
 		}
 		if strings.HasPrefix(d.serialNo, "emulator") {
 			d.WaitDeviceBoot(runner, env, opts.SleepFn)
 		}
 		if err := d.InstallAPKFromAAB(runner, cfg, opts.Profile, opts.ToolsDir, opts.GOOS); err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrApkInstallFailed, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrApkInstallFailed, Err: err}
 		}
 	} else {
 		if _, err := BuildAPK(runner, cfg, env, opts.NoiseLevel, opts.Profile, []Target{d.target}, true, opts.Exists, opts.GOOS); err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrApk, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrApk, Err: err}
 		}
 		if strings.HasPrefix(d.serialNo, "emulator") {
 			d.WaitDeviceBoot(runner, env, opts.SleepFn)
 		}
 		if err := d.InstallAPK(runner, cfg, env, opts.Profile, opts.GOOS); err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrApkInstallFailed, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrApkInstallFailed, Err: err}
 		}
 	}
 
 	appID := ResolveApplicationID(cfg.App().Identifier(), opts.ApplicationIDSuffix)
 	activity := ResolveActivityName(appID, opts.Activity)
-	startCmd := d.adb(env, "shell", "am", "start", "-n", activity)
-	startCmd.InheritStdio = true
+	startCmd := d.adb(env, "shell", "am", "start", "-n", activity).DupStdio()
 	startCmdStr := fmt.Sprintf("%s %v", startCmd.Program, startCmd.Args)
 	if _, err := util.RunCommand(runner, startCmd); err != nil {
-		return util.CommandOutput{}, &RunError{Kind: RunErrCommandFailed, Command: startCmdStr, Err: err}
+		return util.Command{}, &RunError{Kind: RunErrCommandFailed, Command: startCmdStr, Err: err}
 	}
 
 	_ = d.WakeScreen(runner, env)
@@ -423,10 +421,13 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 	var pid string
 	for {
 		pidCmd := ADBCommand(env, "shell", "pidof", "-s", appID)
+		pidCmd.Stdout = util.Capture
+		pidCmd.Stderr = util.Capture
+		pidCmd.Unchecked = true
 		pidCmdStr := fmt.Sprintf("%s %v", pidCmd.Program, pidCmd.Args)
 		out, err := runAllowExit(runner, pidCmd)
 		if err != nil {
-			return util.CommandOutput{}, &RunError{Kind: RunErrCommandFailed, Command: pidCmdStr, Err: err}
+			return util.Command{}, &RunError{Kind: RunErrCommandFailed, Command: pidCmdStr, Err: err}
 		}
 		if out.ExitCode == 0 {
 			pid = strings.TrimSpace(string(out.Stdout))
@@ -435,8 +436,39 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 		opts.SleepFn(2 * time.Second)
 	}
 
-	logcatCmd := ADBCommand(env, LogcatArgs(filter, pid, cfg.LogcatFilterSpecs())...)
-	logcatCmd.InheritStdio = true
+	return ADBCommand(env, LogcatArgs(filter, pid, cfg.LogcatFilterSpecs())...).DupStdio(), nil
+}
+
+// StartRunWithApplicationIDSuffix mirrors Device::run_with_application_id_suffix,
+// returning the live *util.Handle for logcat immediately while it runs.
+func (d Device) StartRunWithApplicationIDSuffix(ex util.Executor, cfg *Config, env *Env, opts RunOptions) (*util.Handle, error) {
+	logcatCmd, err := d.prepareRunLogcat(ex, cfg, env, opts)
+	if err != nil {
+		return nil, err
+	}
+	logcatCmdStr := fmt.Sprintf("%s %v", logcatCmd.Program, logcatCmd.Args)
+	h, err := ex.Start(logcatCmd)
+	if err != nil {
+		return nil, &RunError{Kind: RunErrCommandFailed, Command: logcatCmdStr, Err: err}
+	}
+	return h, nil
+}
+
+// RunWithApplicationIDSuffix mirrors Device::run_with_application_id_suffix
+// (without retired bundletool::install). Callers that need the live logcat handle
+// should call StartRunWithApplicationIDSuffix.
+func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env *Env, opts RunOptions) (util.CommandOutput, error) {
+	if ex, ok := runner.(util.Executor); ok {
+		h, err := d.StartRunWithApplicationIDSuffix(ex, cfg, env, opts)
+		if err != nil {
+			return util.CommandOutput{}, err
+		}
+		return h.Wait()
+	}
+	logcatCmd, err := d.prepareRunLogcat(runner, cfg, env, opts)
+	if err != nil {
+		return util.CommandOutput{}, err
+	}
 	logcatCmdStr := fmt.Sprintf("%s %v", logcatCmd.Program, logcatCmd.Args)
 	out, err := util.RunCommand(runner, logcatCmd)
 	if err != nil {
@@ -447,7 +479,8 @@ func (d Device) RunWithApplicationIDSuffix(runner util.Runner, cfg *Config, env 
 
 // StacktraceCommands returns the logcat and ndk-stack commands for Device::stacktrace.
 // Intended difference from upstream cargo-mobile2 0.22.5: `-sym <jnilibs>` is passed
-// to `ndk-stack` (where it belongs) instead of `adb logcat -d`.
+// to `ndk-stack` (where it belongs) instead of `adb logcat -d`, and the two commands
+// use a real pipe (logcat stdout -> ndk-stack stdin) instead of duplicating both endpoints.
 func (d Device) StacktraceCommands(cfg *Config, env *Env) (logcatCmd util.Command, stackCmd util.Command, err error) {
 	jnilibPath, err := util.UnprefixPathForOS(cfg.App().RootDir(), JniLibsPath(cfg, d.target), env.goos)
 	if err != nil {
@@ -460,30 +493,37 @@ func (d Device) StacktraceCommands(cfg *Config, env *Env) (logcatCmd util.Comman
 		sep = ";"
 	}
 	stackEnv["PATH"] = env.NDK.Home() + sep + env.Path()
-	stackCmd = util.Command{
-		Program: filepath.Join(env.NDK.Home(), OSConstsForOS(env.goos).NdkStack),
-		Args:    []string{"-sym", jnilibPath},
-		Env:     stackEnv,
-	}
+	stackCmd = util.Cmd(
+		util.AddEnv(stackEnv),
+		filepath.Join(env.NDK.Home(), OSConstsForOS(env.goos).NdkStack),
+		"-sym", jnilibPath,
+	)
 	return logcatCmd, stackCmd, nil
 }
 
-// Stacktrace runs logcat and ndk-stack via runner (no shell pipe).
-// Real stdin piping from logcat into ndk-stack awaits the extended util.Command
-// type (Part 2). When logcat exits non-zero, prints "  -- no stacktrace --" and
-// returns nil (matching upstream).
+// Stacktrace runs `adb logcat -d | ndk-stack -sym <jnilibs>` using a real duct pipe.
+// Start failures return *StacktraceError; non-zero exit from either side prints
+// "  -- no stacktrace --" and returns nil (matching upstream).
 func (d Device) Stacktrace(runner util.Runner, cfg *Config, env *Env, out io.Writer) error {
 	logcatCmd, stackCmd, err := d.StacktraceCommands(cfg, env)
 	if err != nil {
 		return err
 	}
-	if _, err := util.RunCommand(runner, logcatCmd); err != nil {
-		if out != nil {
+	pipeCmd := logcatCmd.Pipe(stackCmd)
+	if ex, ok := runner.(util.Executor); ok {
+		h, err := ex.Start(pipeCmd)
+		if err != nil {
+			return &StacktraceError{
+				Command: fmt.Sprintf("%s %v | %s %v", logcatCmd.Program, logcatCmd.Args, stackCmd.Program, stackCmd.Args),
+				Err:     err,
+			}
+		}
+		if _, err := h.Wait(); err != nil && out != nil {
 			fmt.Fprintln(out, "  -- no stacktrace --")
 		}
 		return nil
 	}
-	if stackOut, err := util.RunCommand(runner, stackCmd); err != nil {
+	if stackOut, err := util.RunCommand(runner, pipeCmd); err != nil {
 		if out != nil {
 			fmt.Fprintln(out, "  -- no stacktrace --")
 		}

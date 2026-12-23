@@ -7,19 +7,20 @@ package android
 
 import (
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
-// ADBCommand mirrors cargo_mobile2::android::adb::adb.
+const adbQueryTimeout = 3 * time.Second
+
+// ADBCommand mirrors cargo_mobile2::android::adb::adb (adds explicit env to
+// inherited environment; never replaces it).
 func ADBCommand(env *Env, args ...string) util.Command {
-	return util.Command{
-		Program: util.PrefixPathForOS(env.PlatformToolsPath(), "adb", env.goos),
-		Args:    args,
-		Env:     env.ExplicitEnv(),
-	}
+	return util.Cmd(util.AddEnv(env.ExplicitEnv()), util.PrefixPathForOS(env.PlatformToolsPath(), "adb", env.goos), args...)
 }
 
 // RunCheckedErrorKind tags RunCheckedError.
@@ -56,9 +57,10 @@ type invalidUTF8Error struct{}
 
 func (invalidUTF8Error) Error() string { return "invalid utf-8 sequence" }
 
-// runAllowExit runs cmd through util.RunCommand and unwraps *util.ExitError so
-// adb callers can inspect non-zero stdout/stderr (e.g. checkAuthorized, pidof, bootanim).
+// runAllowExit runs cmd through util.RunCommand with Unchecked=true so adb
+// callers can inspect non-zero stdout/stderr (e.g. checkAuthorized, pidof).
 func runAllowExit(runner util.Runner, cmd util.Command) (util.CommandOutput, error) {
+	cmd.Unchecked = true
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		var exitErr *util.ExitError
@@ -68,6 +70,32 @@ func runAllowExit(runner util.Runner, cmd util.Command) (util.CommandOutput, err
 		return out, err
 	}
 	return out, nil
+}
+
+// runTimed executes cmd with a deadline using util.Executor (Start + WaitTimeout + Kill),
+// falling back to runAllowExit for plain util.Runner doubles.
+func runTimed(runner util.Runner, cmd util.Command, timeout time.Duration) (util.CommandOutput, error) {
+	ex, ok := runner.(util.Executor)
+	if !ok {
+		return runAllowExit(runner, cmd)
+	}
+	h, err := ex.Start(cmd)
+	if err != nil {
+		return util.CommandOutput{}, err
+	}
+	out, err := h.WaitTimeout(timeout)
+	if err != nil {
+		var exitErr *util.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.Output, nil
+		}
+		return util.CommandOutput{}, err
+	}
+	if out == nil {
+		_ = h.Kill()
+		return util.CommandOutput{}, fmt.Errorf("command %s timed out after %s", cmd.Program, timeout)
+	}
+	return *out, nil
 }
 
 // checkAuthorized mirrors cargo_mobile2::android::adb::check_authorized.

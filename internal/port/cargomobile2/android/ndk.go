@@ -391,7 +391,10 @@ func (e *NDKEnv) RequiredLibs(runner util.Runner, elf, triple string) ([]string,
 		return nil, &RequiredLibsError{Kind: RequiredLibsErrMissingTool, Err: err}
 	}
 	elfPath := stripVerbatimDisk(elf)
-	cmd := util.Command{Program: readelf, Args: []string{"-d", elfPath}}
+	cmd := util.Cmd(util.AddEnv(nil), readelf, "-d", elfPath)
+	cmd.Stdin = util.Discard
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &RequiredLibsError{
