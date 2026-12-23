@@ -1,0 +1,3513 @@
+{
+  "alphanumericCount": 149106,
+  "configs": [
+    [
+      "{}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"url\":\"https://example.com/a?b#c\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "https://example.com/a?b#c",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"additionalBrowserArgs\":\"--x\",\"url\":\"app.html\",\"userAgent\":\"agent\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": "--x",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "app.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"url\":\"gouri://localhost/x\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "gouri://localhost/x",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"browserExtensionsEnabled\":true,\"focus\":false,\"incognito\":true,\"useHttpsScheme\":true,\"zoomHotkeysEnabled\":true}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "{\"backgroundThrottling\":\"suspend\",\"devtools\":false,\"transparent\":true}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": "suspend",
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"backgroundThrottling\":\"disabled\",\"devtools\":true}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": "disabled",
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": true,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"generalAutofillEnabled\":false,\"limitNavigationsToAppBoundDomains\":true,\"scrollBarStyle\":\"fluentOverlay\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": false,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"acceptFirstMouse\":true,\"dragDropEnabled\":false,\"trafficLightPosition\":{\"x\":1.5,\"y\":-2}}",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Logical": {
+            "x": 1.5,
+            "y": -2.0
+          }
+        },
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"windowEffects\":{\"color\":\"#01020304\",\"effects\":[\"mica\",\"sidebar\"],\"radius\":3.5,\"state\":\"active\"}}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "effects": [
+            "mica",
+            "sidebar"
+          ],
+          "interactive": false,
+          "radius": 3.5,
+          "state": "active"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"backgroundColor\":\"#102030\",\"proxyUrl\":\"http://localhost:8080\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": [
+          16,
+          32,
+          48,
+          255
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:8080/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"backgroundColor\":[1,2,3,4],\"proxyUrl\":\"socks5://user@host:1/\"}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": "socks5://user@host:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"allowLinkPreview\":false,\"dataStoreIdentifier\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255],\"javascriptDisabled\":true}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": false,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          255
+        ],
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": true,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "{\"dataDirectory\":\"data\",\"disableInputAccessoryView\":true}",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ]
+  ],
+  "decode": {
+    "CursorIcon": [
+      [
+        "\"default\"",
+        true,
+        0
+      ],
+      [
+        "\"Crosshair\"",
+        true,
+        1
+      ],
+      [
+        "\"HAND\"",
+        true,
+        2
+      ],
+      [
+        "\"arrow\"",
+        true,
+        3
+      ],
+      [
+        "\"move\"",
+        true,
+        4
+      ],
+      [
+        "\"text\"",
+        true,
+        5
+      ],
+      [
+        "\"wait\"",
+        true,
+        6
+      ],
+      [
+        "\"help\"",
+        true,
+        7
+      ],
+      [
+        "\"progress\"",
+        true,
+        8
+      ],
+      [
+        "\"notAllowed\"",
+        true,
+        9
+      ],
+      [
+        "\"not-allowed\"",
+        true,
+        0
+      ],
+      [
+        "\"contextMenu\"",
+        true,
+        10
+      ],
+      [
+        "\"cell\"",
+        true,
+        11
+      ],
+      [
+        "\"verticalText\"",
+        true,
+        12
+      ],
+      [
+        "\"alias\"",
+        true,
+        13
+      ],
+      [
+        "\"copy\"",
+        true,
+        14
+      ],
+      [
+        "\"noDrop\"",
+        true,
+        15
+      ],
+      [
+        "\"grab\"",
+        true,
+        16
+      ],
+      [
+        "\"grabbing\"",
+        true,
+        17
+      ],
+      [
+        "\"allScroll\"",
+        true,
+        18
+      ],
+      [
+        "\"zoomIn\"",
+        true,
+        19
+      ],
+      [
+        "\"zoomOut\"",
+        true,
+        20
+      ],
+      [
+        "\"eResize\"",
+        true,
+        21
+      ],
+      [
+        "\"nResize\"",
+        true,
+        22
+      ],
+      [
+        "\"neResize\"",
+        true,
+        23
+      ],
+      [
+        "\"nwResize\"",
+        true,
+        24
+      ],
+      [
+        "\"sResize\"",
+        true,
+        25
+      ],
+      [
+        "\"seResize\"",
+        true,
+        26
+      ],
+      [
+        "\"swResize\"",
+        true,
+        27
+      ],
+      [
+        "\"wResize\"",
+        true,
+        28
+      ],
+      [
+        "\"ewResize\"",
+        true,
+        29
+      ],
+      [
+        "\"nsResize\"",
+        true,
+        30
+      ],
+      [
+        "\"neswResize\"",
+        true,
+        31
+      ],
+      [
+        "\"nwseResize\"",
+        true,
+        32
+      ],
+      [
+        "\"colResize\"",
+        true,
+        33
+      ],
+      [
+        "\"rowResize\"",
+        true,
+        34
+      ],
+      [
+        "\"zoom\\u0130n\"",
+        true,
+        0
+      ],
+      [
+        "\"zoomİn\"",
+        true,
+        0
+      ],
+      [
+        "\"bloc\\u212a\"",
+        true,
+        0
+      ],
+      [
+        "\"\"",
+        true,
+        0
+      ],
+      [
+        "\" hand\"",
+        true,
+        0
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "1",
+        false,
+        null
+      ],
+      [
+        "{}",
+        false,
+        null
+      ],
+      [
+        "[\"hand\"]",
+        false,
+        null
+      ],
+      [
+        "\"\\ud800\"",
+        false,
+        null
+      ],
+      [
+        "\"\\udc00\"",
+        false,
+        null
+      ],
+      [
+        "\"\\ud83d\\ude42\"",
+        true,
+        0
+      ],
+      [
+        "\"\\ud83d\\u0041\"",
+        false,
+        null
+      ],
+      [
+        "\"\\\\ud800\"",
+        true,
+        0
+      ]
+    ],
+    "DeviceEventFilter": [
+      [
+        "{\"type\":\"Always\"}",
+        true,
+        0
+      ],
+      [
+        "{\"type\":\"Unfocused\"}",
+        true,
+        1
+      ],
+      [
+        "{\"type\":\"Never\"}",
+        true,
+        2
+      ],
+      [
+        "{\"type\":\"never\"}",
+        false,
+        null
+      ],
+      [
+        "\"Never\"",
+        false,
+        null
+      ],
+      [
+        "{}",
+        false,
+        null
+      ]
+    ],
+    "ProgressBarState": [
+      [
+        "{}",
+        true,
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"status\":\"paused\",\"progress\":50,\"desktopFilename\":\"a.desktop\"}",
+        true,
+        [
+          3,
+          50,
+          "a.desktop"
+        ]
+      ],
+      [
+        "{\"status\":null,\"progress\":null,\"desktopFilename\":null}",
+        true,
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"desktop_filename\":\"a\"}",
+        true,
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"Status\":\"paused\"}",
+        true,
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"progress\":101}",
+        true,
+        [
+          null,
+          101,
+          null
+        ]
+      ],
+      [
+        "{\"progress\":18446744073709551615}",
+        true,
+        [
+          null,
+          18446744073709551615,
+          null
+        ]
+      ],
+      [
+        "{\"progress\":18446744073709551616}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":-1}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":-0}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":1.0}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":1e2}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":\"1\"}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":true}",
+        false,
+        null
+      ],
+      [
+        "{\"status\":\"x\"}",
+        false,
+        null
+      ],
+      [
+        "{\"status\":{\"normal\":null}}",
+        true,
+        [
+          1,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"x\":1,\"x\":2}",
+        true,
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      [
+        "{\"progress\":1,\"progress\":1}",
+        false,
+        null
+      ],
+      [
+        "{\"progress\":null,\"progress\":1}",
+        false,
+        null
+      ],
+      [
+        "[\"normal\",5,null]",
+        true,
+        [
+          1,
+          5,
+          null
+        ]
+      ],
+      [
+        "[null,null,\"d\"]",
+        true,
+        [
+          null,
+          null,
+          "d"
+        ]
+      ],
+      [
+        "[\"normal\",5]",
+        false,
+        null
+      ],
+      [
+        "[]",
+        false,
+        null
+      ],
+      [
+        "[null,null,null,null]",
+        false,
+        null
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "1",
+        false,
+        null
+      ],
+      [
+        "\"x\"",
+        false,
+        null
+      ],
+      [
+        "{\"desktopFilename\":1}",
+        false,
+        null
+      ],
+      [
+        "{\"desktopFilename\":\"\\ud800\"}",
+        false,
+        null
+      ],
+      [
+        "{\"desktopFilename\":\"\\u0000é\"}",
+        true,
+        [
+          null,
+          null,
+          "\u0000é"
+        ]
+      ]
+    ],
+    "ProgressBarStatus": [
+      [
+        "\"none\"",
+        true,
+        0
+      ],
+      [
+        "\"normal\"",
+        true,
+        1
+      ],
+      [
+        "\"indeterminate\"",
+        true,
+        2
+      ],
+      [
+        "\"paused\"",
+        true,
+        3
+      ],
+      [
+        "\"error\"",
+        true,
+        4
+      ],
+      [
+        "\"None\"",
+        false,
+        null
+      ],
+      [
+        "\"other\"",
+        false,
+        null
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "0",
+        false,
+        null
+      ],
+      [
+        "{\"none\":null}",
+        true,
+        0
+      ],
+      [
+        "{\"error\":null}",
+        true,
+        4
+      ],
+      [
+        "{\"none\":1}",
+        false,
+        null
+      ],
+      [
+        "{\"none\":{}}",
+        false,
+        null
+      ],
+      [
+        "{}",
+        false,
+        null
+      ],
+      [
+        "{\"none\":null,\"error\":null}",
+        false,
+        null
+      ],
+      [
+        "{\"none\":null,\"none\":null}",
+        false,
+        null
+      ],
+      [
+        "[\"none\"]",
+        false,
+        null
+      ],
+      [
+        " \"none\" ",
+        true,
+        0
+      ],
+      [
+        "{ \"paused\" : null }",
+        true,
+        3
+      ]
+    ],
+    "ResizeDirection": [
+      [
+        "\"East\"",
+        true,
+        0
+      ],
+      [
+        "\"North\"",
+        true,
+        1
+      ],
+      [
+        "\"NorthEast\"",
+        true,
+        2
+      ],
+      [
+        "\"NorthWest\"",
+        true,
+        3
+      ],
+      [
+        "\"South\"",
+        true,
+        4
+      ],
+      [
+        "\"SouthEast\"",
+        true,
+        5
+      ],
+      [
+        "\"SouthWest\"",
+        true,
+        6
+      ],
+      [
+        "\"West\"",
+        true,
+        7
+      ],
+      [
+        "\"east\"",
+        false,
+        null
+      ],
+      [
+        "{\"West\":null}",
+        true,
+        7
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "7",
+        false,
+        null
+      ]
+    ],
+    "UserAttentionType": [
+      [
+        "{\"type\":\"Critical\"}",
+        true,
+        0
+      ],
+      [
+        "{\"type\":\"Informational\"}",
+        true,
+        1
+      ],
+      [
+        "{\"type\":\"critical\"}",
+        false,
+        null
+      ],
+      [
+        "{\"type\":\"Critical\",\"x\":1}",
+        true,
+        0
+      ],
+      [
+        "{\"x\":1,\"type\":\"Informational\"}",
+        true,
+        1
+      ],
+      [
+        "{\"type\":\"Critical\",\"type\":\"Critical\"}",
+        false,
+        null
+      ],
+      [
+        "{\"Type\":\"Critical\"}",
+        false,
+        null
+      ],
+      [
+        "\"Critical\"",
+        false,
+        null
+      ],
+      [
+        "{}",
+        false,
+        null
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "{\"type\":null}",
+        false,
+        null
+      ],
+      [
+        "{\"type\":0}",
+        false,
+        null
+      ],
+      [
+        "{\"type\":{\"Critical\":null}}",
+        false,
+        null
+      ],
+      [
+        "[\"Critical\"]",
+        true,
+        0
+      ],
+      [
+        "[\"Informational\",1,2]",
+        false,
+        null
+      ],
+      [
+        "[]",
+        false,
+        null
+      ],
+      [
+        "[0]",
+        false,
+        null
+      ],
+      [
+        "[null]",
+        false,
+        null
+      ]
+    ],
+    "WindowSizeConstraints": [
+      [
+        "{}",
+        true,
+        "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":300}}",
+        true,
+        "{\"minWidth\":{\"Logical\":300.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":300.5},\"minHeight\":{\"Physical\":-4},\"maxWidth\":null,\"maxHeight\":{\"Logical\":1e300}}",
+        true,
+        "{\"minWidth\":{\"Logical\":300.5},\"minHeight\":{\"Physical\":-4},\"maxWidth\":null,\"maxHeight\":{\"Logical\":1e+300}}"
+      ],
+      [
+        "{\"min_width\":{\"Logical\":300}}",
+        true,
+        "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Physical\":1.0}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Physical\":-0}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":-0}}",
+        true,
+        "{\"minWidth\":{\"Logical\":-0.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Physical\":2147483648}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Physical\":-2147483648}}",
+        true,
+        "{\"minWidth\":{\"Physical\":-2147483648},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Physical\":null}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":null}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":\"1\"}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":1e999}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":123456789012345678901234567890}}",
+        true,
+        "{\"minWidth\":{\"Logical\":1.2345678901234568e+29},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":[1]}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"logical\":1}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":1,\"Physical\":1}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{}}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":1}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":\"Logical\"}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":[\"Logical\",1]}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":null,\"minWidth\":null}",
+        false,
+        null
+      ],
+      [
+        "[null,null,null,{\"Physical\":3}]",
+        true,
+        "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":{\"Physical\":3}}"
+      ],
+      [
+        "[null,null,null]",
+        false,
+        null
+      ],
+      [
+        "[null,null,null,null,null]",
+        false,
+        null
+      ],
+      [
+        "null",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\":{\"Logical\":1},}",
+        false,
+        null
+      ],
+      [
+        "{\"minWidth\"}",
+        false,
+        null
+      ]
+    ]
+  },
+  "defaults": {
+    "CursorIcon": 0,
+    "DeviceEventFilter": 1,
+    "LogicalRect": "{\"position\":{\"x\":0.0,\"y\":0.0},\"size\":{\"width\":0.0,\"height\":0.0}}",
+    "PendingWebview": {
+      "attributes": {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": null,
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      },
+      "handlers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "label": "main",
+      "uriSchemeProtocols": 0,
+      "url": "tauri://localhost"
+    },
+    "PermissionResponse": 2,
+    "PhysicalRect": "{\"position\":{\"x\":0,\"y\":0},\"size\":{\"width\":0,\"height\":0}}",
+    "Rect": "{\"position\":{\"Logical\":{\"x\":0.0,\"y\":0.0}},\"size\":{\"Logical\":{\"width\":0.0,\"height\":0.0}}}",
+    "ScrollBarStyle": 0,
+    "WebviewAttributes": {
+      "acceptFirstMouse": false,
+      "additionalBrowserArgs": null,
+      "allowLinkPreview": true,
+      "autoResize": false,
+      "backgroundColor": null,
+      "backgroundThrottling": null,
+      "bounds": null,
+      "browserExtensionsEnabled": false,
+      "clipboard": false,
+      "dataDirectory": null,
+      "dataStoreIdentifier": null,
+      "devtools": null,
+      "dragDropHandlerEnabled": true,
+      "extensionsPath": null,
+      "focus": true,
+      "generalAutofillEnabled": true,
+      "incognito": false,
+      "initializationScripts": [],
+      "javascriptDisabled": false,
+      "proxyUrl": null,
+      "scrollBarStyle": 0,
+      "trafficLightPosition": null,
+      "transparent": false,
+      "url": "index.html",
+      "useHttpsScheme": false,
+      "userAgent": null,
+      "webviewConfiguration": false,
+      "windowEffects": null,
+      "zoomHotkeysEnabled": false
+    },
+    "WindowSizeConstraints": "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}"
+  },
+  "encodeLogical": [
+    [
+      "0",
+      "{\"position\":{\"Logical\":{\"x\":0.0,\"y\":-0.0}},\"size\":{\"Logical\":{\"width\":0.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":0.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":0.0,\"y\":-0.0},\"size\":{\"width\":0.0,\"height\":1.0}}"
+    ],
+    [
+      "4607182418800017408",
+      "{\"position\":{\"Logical\":{\"x\":1.0,\"y\":-1.0}},\"size\":{\"Logical\":{\"width\":1.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1.0,\"y\":-1.0},\"size\":{\"width\":1.0,\"height\":1.0}}"
+    ],
+    [
+      "13830554455654793216",
+      "{\"position\":{\"Logical\":{\"x\":-1.0,\"y\":1.0}},\"size\":{\"Logical\":{\"width\":-1.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":-1.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":-1.0,\"y\":1.0},\"size\":{\"width\":-1.0,\"height\":1.0}}"
+    ],
+    [
+      "4609434218613702656",
+      "{\"position\":{\"Logical\":{\"x\":1.5,\"y\":-1.5}},\"size\":{\"Logical\":{\"width\":1.5,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1.5},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1.5,\"y\":-1.5},\"size\":{\"width\":1.5,\"height\":1.0}}"
+    ],
+    [
+      "4643985272004935680",
+      "{\"position\":{\"Logical\":{\"x\":300.0,\"y\":-300.0}},\"size\":{\"Logical\":{\"width\":300.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":300.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":300.0,\"y\":-300.0},\"size\":{\"width\":300.0,\"height\":1.0}}"
+    ],
+    [
+      "4591870180066957722",
+      "{\"position\":{\"Logical\":{\"x\":0.1,\"y\":-0.1}},\"size\":{\"Logical\":{\"width\":0.1,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":0.1},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":0.1,\"y\":-0.1},\"size\":{\"width\":0.1,\"height\":1.0}}"
+    ],
+    [
+      "4532020583610935537",
+      "{\"position\":{\"Logical\":{\"x\":0.00001,\"y\":-0.00001}},\"size\":{\"Logical\":{\"width\":0.00001,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":0.00001},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":0.00001,\"y\":-0.00001},\"size\":{\"width\":0.00001,\"height\":1.0}}"
+    ],
+    [
+      "4531961554029899666",
+      "{\"position\":{\"Logical\":{\"x\":9.9e-6,\"y\":-9.9e-6}},\"size\":{\"Logical\":{\"width\":9.9e-6,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":9.9e-6},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":9.9e-6,\"y\":-9.9e-6},\"size\":{\"width\":9.9e-6,\"height\":1.0}}"
+    ],
+    [
+      "4533404827286226701",
+      "{\"position\":{\"Logical\":{\"x\":0.000012345,\"y\":-0.000012345}},\"size\":{\"Logical\":{\"width\":0.000012345,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":0.000012345},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":0.000012345,\"y\":-0.000012345},\"size\":{\"width\":0.000012345,\"height\":1.0}}"
+    ],
+    [
+      "4728057454355546112",
+      "{\"position\":{\"Logical\":{\"x\":123456789.125,\"y\":-123456789.125}},\"size\":{\"Logical\":{\"width\":123456789.125,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":123456789.125},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":123456789.125,\"y\":-123456789.125},\"size\":{\"width\":123456789.125,\"height\":1.0}}"
+    ],
+    [
+      "4831355200913801208",
+      "{\"position\":{\"Logical\":{\"x\":999999999999999.0,\"y\":-999999999999999.0}},\"size\":{\"Logical\":{\"width\":999999999999999.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":999999999999999.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":999999999999999.0,\"y\":-999999999999999.0},\"size\":{\"width\":999999999999999.0,\"height\":1.0}}"
+    ],
+    [
+      "4831355200913801216",
+      "{\"position\":{\"Logical\":{\"x\":1000000000000000.0,\"y\":-1000000000000000.0}},\"size\":{\"Logical\":{\"width\":1000000000000000.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1000000000000000.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1000000000000000.0,\"y\":-1000000000000000.0},\"size\":{\"width\":1000000000000000.0,\"height\":1.0}}"
+    ],
+    [
+      "4846369599423283200",
+      "{\"position\":{\"Logical\":{\"x\":1e+16,\"y\":-1e+16}},\"size\":{\"Logical\":{\"width\":1e+16,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1e+16},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1e+16,\"y\":-1e+16},\"size\":{\"width\":1e+16,\"height\":1.0}}"
+    ],
+    [
+      "4892433759222981601",
+      "{\"position\":{\"Logical\":{\"x\":1.2345678901234567e+19,\"y\":-1.2345678901234567e+19}},\"size\":{\"Logical\":{\"width\":1.2345678901234567e+19,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1.2345678901234567e+19},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1.2345678901234567e+19,\"y\":-1.2345678901234567e+19},\"size\":{\"width\":1.2345678901234567e+19,\"height\":1.0}}"
+    ],
+    [
+      "4921056587992461136",
+      "{\"position\":{\"Logical\":{\"x\":1e+21,\"y\":-1e+21}},\"size\":{\"Logical\":{\"width\":1e+21,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1e+21},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1e+21,\"y\":-1e+21},\"size\":{\"width\":1e+21,\"height\":1.0}}"
+    ],
+    [
+      "9097811302482466869",
+      "{\"position\":{\"Logical\":{\"x\":1.5e+300,\"y\":-1.5e+300}},\"size\":{\"Logical\":{\"width\":1.5e+300,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1.5e+300},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1.5e+300,\"y\":-1.5e+300},\"size\":{\"width\":1.5e+300,\"height\":1.0}}"
+    ],
+    [
+      "1",
+      "{\"position\":{\"Logical\":{\"x\":5e-324,\"y\":-5e-324}},\"size\":{\"Logical\":{\"width\":5e-324,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":5e-324},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":5e-324,\"y\":-5e-324},\"size\":{\"width\":5e-324,\"height\":1.0}}"
+    ],
+    [
+      "9218868437227405311",
+      "{\"position\":{\"Logical\":{\"x\":1.7976931348623157e+308,\"y\":-1.7976931348623157e+308}},\"size\":{\"Logical\":{\"width\":1.7976931348623157e+308,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":1.7976931348623157e+308},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":1.7976931348623157e+308,\"y\":-1.7976931348623157e+308},\"size\":{\"width\":1.7976931348623157e+308,\"height\":1.0}}"
+    ],
+    [
+      "13731694030708141453",
+      "{\"position\":{\"Logical\":{\"x\":-2.5e-7,\"y\":2.5e-7}},\"size\":{\"Logical\":{\"width\":-2.5e-7,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":-2.5e-7},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":-2.5e-7,\"y\":2.5e-7},\"size\":{\"width\":-2.5e-7,\"height\":1.0}}"
+    ],
+    [
+      "4845873199050653696",
+      "{\"position\":{\"Logical\":{\"x\":9007199254740992.0,\"y\":-9007199254740992.0}},\"size\":{\"Logical\":{\"width\":9007199254740992.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":9007199254740992.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":9007199254740992.0,\"y\":-9007199254740992.0},\"size\":{\"width\":9007199254740992.0,\"height\":1.0}}"
+    ],
+    [
+      "9221120237041090560",
+      "{\"position\":{\"Logical\":{\"x\":null,\"y\":null}},\"size\":{\"Logical\":{\"width\":null,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":null},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":null,\"y\":null},\"size\":{\"width\":null,\"height\":1.0}}"
+    ],
+    [
+      "9218868437227405312",
+      "{\"position\":{\"Logical\":{\"x\":null,\"y\":null}},\"size\":{\"Logical\":{\"width\":null,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":null},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":null,\"y\":null},\"size\":{\"width\":null,\"height\":1.0}}"
+    ],
+    [
+      "18442240474082181120",
+      "{\"position\":{\"Logical\":{\"x\":null,\"y\":null}},\"size\":{\"Logical\":{\"width\":null,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":null},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":null,\"y\":null},\"size\":{\"width\":null,\"height\":1.0}}"
+    ],
+    [
+      "9223372036854775808",
+      "{\"position\":{\"Logical\":{\"x\":-0.0,\"y\":0.0}},\"size\":{\"Logical\":{\"width\":-0.0,\"height\":1.0}}}",
+      "{\"minWidth\":{\"Logical\":-0.0},\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":null}",
+      "{\"position\":{\"x\":-0.0,\"y\":0.0},\"size\":{\"width\":-0.0,\"height\":1.0}}"
+    ]
+  ],
+  "encodePhysical": [
+    [
+      0,
+      0,
+      "{\"position\":{\"Physical\":{\"x\":0,\"y\":1}},\"size\":{\"Physical\":{\"width\":0,\"height\":2}}}",
+      "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":{\"Physical\":0}}",
+      "{\"position\":{\"x\":0,\"y\":1},\"size\":{\"width\":0,\"height\":2}}"
+    ],
+    [
+      -1,
+      7,
+      "{\"position\":{\"Physical\":{\"x\":-1,\"y\":1}},\"size\":{\"Physical\":{\"width\":7,\"height\":2}}}",
+      "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":{\"Physical\":-1}}",
+      "{\"position\":{\"x\":-1,\"y\":1},\"size\":{\"width\":7,\"height\":2}}"
+    ],
+    [
+      -2147483648,
+      4294967295,
+      "{\"position\":{\"Physical\":{\"x\":-2147483648,\"y\":1}},\"size\":{\"Physical\":{\"width\":4294967295,\"height\":2}}}",
+      "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":{\"Physical\":-2147483648}}",
+      "{\"position\":{\"x\":-2147483648,\"y\":1},\"size\":{\"width\":4294967295,\"height\":2}}"
+    ],
+    [
+      2147483647,
+      1,
+      "{\"position\":{\"Physical\":{\"x\":2147483647,\"y\":1}},\"size\":{\"Physical\":{\"width\":1,\"height\":2}}}",
+      "{\"minWidth\":null,\"minHeight\":null,\"maxWidth\":null,\"maxHeight\":{\"Physical\":2147483647}}",
+      "{\"position\":{\"x\":2147483647,\"y\":1},\"size\":{\"width\":1,\"height\":2}}"
+    ]
+  ],
+  "errors": {
+    "CreateWebview": "failed to create webview: cause",
+    "CreateWindow": "failed to create window",
+    "EventLoopClosed": "the event loop has been closed",
+    "FailedToGetCursorPosition": "failed to get cursor position",
+    "FailedToGetMonitor": "failed to get monitor",
+    "FailedToReceiveMessage": "failed to receive message from webview",
+    "FailedToRemoveDataStore": "failed to remove data store",
+    "FailedToSendMessage": "failed to send message to the webview",
+    "InvalidHeaderName": "Invalid header name: invalid HTTP header name",
+    "InvalidHeaderValue": "Invalid header value: failed to parse header value",
+    "InvalidIcon": "invalid icon: cause",
+    "InvalidMethod": "Invalid method: invalid HTTP method",
+    "InvalidProxyUrl": "Invalid proxy url",
+    "InvalidStatusCode": "Invalid status code: invalid status code",
+    "InvalidWindowLabel": "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`.",
+    "Json": "JSON error: expected value at line 1 column 1",
+    "WebviewRuntimeNotInstalled": "Could not find the webview runtime, make sure it is installed",
+    "WindowNotFound": "window not found"
+  },
+  "labelPanic": "Window label must include only alphanumeric characters, `-`, `/`, `:` and `_`.",
+  "labels": [
+    [
+      "",
+      true,
+      null
+    ],
+    [
+      "main",
+      true,
+      null
+    ],
+    [
+      "a b",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "a-b/c:d_e",
+      true,
+      null
+    ],
+    [
+      "a.b",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "é",
+      true,
+      null
+    ],
+    [
+      "한글",
+      true,
+      null
+    ],
+    [
+      "١",
+      true,
+      null
+    ],
+    [
+      "Ⅷ",
+      true,
+      null
+    ],
+    [
+      "½",
+      true,
+      null
+    ],
+    [
+      "á",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "ͅ",
+      true,
+      null
+    ],
+    [
+      "a\nb",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "🙂",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "main!",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "\u0000",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ],
+    [
+      "ａ",
+      true,
+      null
+    ],
+    [
+      "a‍",
+      false,
+      "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`."
+    ]
+  ],
+  "order": {
+    "ActivationPolicy": [
+      0,
+      1,
+      2
+    ],
+    "ExitRequestedEventAction": [
+      0
+    ],
+    "PageLoadEvent": [
+      0,
+      1
+    ]
+  },
+  "permissionKinds": [
+    [
+      0,
+      "microphone"
+    ],
+    [
+      1,
+      "camera"
+    ],
+    [
+      2,
+      "geolocation"
+    ],
+    [
+      3,
+      "notifications"
+    ],
+    [
+      4,
+      "clipboard-read"
+    ],
+    [
+      5,
+      "display-capture"
+    ],
+    [
+      6,
+      "midi"
+    ],
+    [
+      7,
+      "sensors"
+    ],
+    [
+      8,
+      "media-key-system-access"
+    ],
+    [
+      9,
+      "local-fonts"
+    ],
+    [
+      10,
+      "window-management"
+    ],
+    [
+      11,
+      "pointer-lock"
+    ],
+    [
+      12,
+      "automatic-downloads"
+    ],
+    [
+      13,
+      "file-system-access"
+    ],
+    [
+      14,
+      "autoplay"
+    ],
+    [
+      15,
+      "other"
+    ]
+  ],
+  "permissionResponses": [
+    [
+      0,
+      "allow"
+    ],
+    [
+      1,
+      "deny"
+    ],
+    [
+      2,
+      "default"
+    ]
+  ],
+  "sendError": "sending on a closed channel",
+  "setters": [
+    [
+      "user_agent",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "initialization_script",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "initialization_script_on_all_frames",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "initialization_script",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": null,
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "data_directory",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": true,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "disable_drag_drop_handler",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": false,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "enable_clipboard_access",
+      {
+        "acceptFirstMouse": false,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "accept_first_mouse",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": null,
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "additional_browser_args",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": null,
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "window_effects",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": false,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "incognito",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": false,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "transparent",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": true,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "focused",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": false,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "auto_resize",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": null,
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "proxy_url",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    [
+      "zoom_hotkeys_enabled",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": false,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "browser_extensions_enabled",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": false,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "use_https_scheme",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "devtools",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": null,
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "background_color",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": null,
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "traffic_light_position",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": true,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "allow_link_preview",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "limit_navigations_to_app_bound_domains",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "background_throttling",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": "throttle",
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "scroll_bar_style",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": "throttle",
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": true,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "general_autofill_enabled",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": "throttle",
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": false,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": false,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "devtools",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": "throttle",
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": false,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ],
+    [
+      "background_throttling",
+      {
+        "acceptFirstMouse": true,
+        "additionalBrowserArgs": "--flag",
+        "allowLinkPreview": false,
+        "autoResize": true,
+        "backgroundColor": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "backgroundThrottling": null,
+        "bounds": null,
+        "browserExtensionsEnabled": true,
+        "clipboard": true,
+        "dataDirectory": "data",
+        "dataStoreIdentifier": null,
+        "devtools": null,
+        "dragDropHandlerEnabled": false,
+        "extensionsPath": null,
+        "focus": false,
+        "generalAutofillEnabled": false,
+        "incognito": true,
+        "initializationScripts": [
+          [
+            "one",
+            true
+          ],
+          [
+            "two",
+            false
+          ],
+          [
+            "three",
+            true
+          ]
+        ],
+        "javascriptDisabled": false,
+        "proxyUrl": "http://localhost:1/",
+        "scrollBarStyle": 0,
+        "trafficLightPosition": {
+          "Physical": {
+            "x": 5,
+            "y": -6
+          }
+        },
+        "transparent": true,
+        "url": "index.html",
+        "useHttpsScheme": true,
+        "userAgent": "agent",
+        "webviewConfiguration": false,
+        "windowEffects": {
+          "color": [
+            1,
+            2,
+            3,
+            255
+          ],
+          "effects": [
+            "blur"
+          ],
+          "interactive": false,
+          "radius": 1.5,
+          "state": "inactive"
+        },
+        "zoomHotkeysEnabled": true
+      }
+    ]
+  ],
+  "unicodeVersion": [
+    17,
+    0,
+    0
+  ],
+  "windowIdOrder": [
+    true,
+    true,
+    true
+  ]
+}

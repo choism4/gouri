@@ -31,6 +31,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/*.rs` | `internal/port/wry` |
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
+| `tauri-runtime/src/*.rs` | `internal/port/tauriruntime`, one package for its modules |
 | `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
@@ -160,6 +161,67 @@ call that can send a message, call a delegate or run a nested loop:
 - **The port does not assume that Go owns the process entry point or the main thread.** The event
   loop gets an explicit `attach` entry besides `run`, as the thread and its loop belong to the host on
   iOS and Android. `init` time locking and `os.Exit` stay in the desktop adapters, not in translated code.
+
+### The runtime contract
+
+`internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
+only this package, and `runtimewry` implements it. What Rust says in types is agreed here. The fake
+runtime in its tests keeps to all of it.
+
+**Associated types and generics.** There are no type parameters. The user event is an `any`. The
+associated types are the interfaces themselves, so a runtime can be given a window builder of another
+one: it checks the type and fails with `InvalidArgumentError`. What is called on the type and not on a
+value (`Runtime::new`, `WindowBuilder::new`, `with_config`) is in `RuntimeType`, which tauri holds in
+place of the parameter `R`. A generic closure is a `func`, `Into<String>` a `string`. A method that
+exists on some systems only exists here on all: elsewhere a command does nothing and returns nil, and
+one that has to deliver a value fails with `UnsupportedError`.
+
+**Threads.** The main thread is the one that made the `Runtime`. The methods of `Runtime` belong to it;
+handles, proxies and dispatchers may be used from every goroutine.
+
+| Call | On the main thread | From elsewhere |
+|---|---|---|
+| command, `RunOnMainThread` | runs before it returns, nested in what is running there | queued, does not wait |
+| getter, `CreateWindow`, `CreateWebview` | runs before it returns | queued, waits for the answer |
+| `Close`, `Destroy`, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
+
+So no lock may be held by a caller on the main thread that a handler takes too, and the main thread must
+not wait for a goroutine that calls a getter. A command on a window that is gone does nothing and returns
+nil; a getter fails with `FailedToReceiveMessageError`.
+
+**After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
+returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
+in the queue gets `FailedToReceiveMessageError`. A queued command is dropped without a word, as the
+caller has gone on. This departs from upstream on the main thread: there the windows live as long as any
+handle, and a call goes on to a window whose loop is gone. Go has no such count, so the runtime releases
+them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: after them its methods fail with
+`AlreadyUsedError`.
+
+**Ownership.**
+
+- The runtime owns windows and webviews, from their creation until they are closed or the loop ends.
+  `DetachedWindow`, `DetachedWebview`, handles, proxies and dispatchers own nothing: a copy is `Clone`,
+  there is nothing to close, and they keep nothing alive.
+- A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
+  in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
+  fails. The receiver calls `Take` first, which works once. Whoever keeps one calls `Close`, which does
+  nothing after `Take`, so it can be deferred.
+- What a callback gets is borrowed for the call: `RawWindow`, the argument of `WithWebview`, the opener
+  of a new window. To keep it, make a reference of its own.
+- A sender in an event (`WindowEventCloseRequested`, `RunEventExitRequested`) counts until the event has
+  been delivered; later `Send` fails. The first value decides.
+
+**Listeners** are called on the main thread in the order of registration, after the callback of `Run`,
+and before it for a requested close. The runtime calls them on a snapshot and without a lock: a listener
+may register another, which gets the next event, and may close the window. As upstream, the contract has
+no way to remove one: it stays until the window is gone. tauri registers one per window and keeps a
+registry above it, and that is where a listener removes itself.
+
+**Nil and zero.** A nil pointer, `func`, `dpi.Position` or `dpi.Size` is Rust's `None`, where the comment of
+the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A nil interface or a zero
+`DetachedWindow` is no handle and must not be used. A zero struct has the defaults of upstream only if its
+comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
+value is the first variant and not always the default.
 
 ### Callbacks
 
