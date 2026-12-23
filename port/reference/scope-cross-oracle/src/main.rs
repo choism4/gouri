@@ -289,8 +289,10 @@ fn main() {
         // NTFS directory junctions (no admin/dev-mode privilege needed).
         for (name, target) in [("junc_secret", &secret), ("junc_sub", &sub)] {
             let link = allow.join(name);
+            let link_s = link.to_string_lossy().replace('/', "\\");
+            let target_s = target.to_string_lossy().replace('/', "\\");
             let status = std::process::Command::new("cmd")
-                .args(["/c", "mklink", "/J", &link.to_string_lossy(), &target.to_string_lossy()])
+                .args(["/c", "mklink", "/J", &link_s, &target_s])
                 .output();
             if let Ok(out) = status {
                 if out.status.success() {
@@ -298,7 +300,7 @@ fn main() {
                     raw_paths.push(link.clone());
                     raw_paths.push(link.join("key.pem"));
                     raw_paths.push(link.join("b.txt"));
-                    eprintln!("windows junction created: {} -> {}", link.display(), target.display());
+                    eprintln!("windows junction created: {} -> {}", link_s, target_s);
                 } else {
                     eprintln!("windows junction failed: {}", String::from_utf8_lossy(&out.stderr).trim());
                 }
@@ -461,6 +463,11 @@ fn main() {
         for p in &forbid_pats {
             push_pattern(&mut f_set, p).unwrap();
         }
+        if id == "allow_dotdot" {
+            let mut ps: Vec<String> = a_set.iter().map(|x| x.as_str().to_string()).collect();
+            ps.sort();
+            eprintln!("DEBUG_SUITE allow_dotdot allow_pats={allow_pats:?} compiled={ps:?}");
+        }
         let opts = MatchOptions {
             require_literal_separator: true,
             require_literal_leading_dot: req_dot.unwrap_or_else(default_require_dot),
@@ -469,6 +476,19 @@ fn main() {
         for p in &raw_paths {
             let a = is_allowed(&a_set, &f_set, opts, p);
             let f = is_forbidden(&f_set, opts, p);
+            let ps_dbg = p.to_string_lossy();
+            if (id == "allow_globstar_forbid_secret" && ps_dbg.contains(r"allow\..\secret"))
+                || (id == "allow_dotdot" && (ps_dbg.ends_with(r"allow\a.txt\") || ps_dbg.ends_with(r"allow\a.txt")))
+                || (id == "allow_star" && ps_dbg.contains(r"allow\sub\..\a.txt"))
+            {
+                let res = try_resolve_symlink_and_canonicalize(p);
+                let norm = res.as_ref().ok().map(|r| r.components().collect::<PathBuf>());
+                eprintln!(
+                    "DEBUG_DECISION suite={id} p={p:?} is_symlink={} exists={} res={res:?} norm={norm:?} allowed={a} forbidden={f}",
+                    p.is_symlink(),
+                    p.exists(),
+                );
+            }
             if a {
                 allows += 1;
             }
