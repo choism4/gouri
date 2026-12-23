@@ -4,8 +4,7 @@
 //
 // Translated from tao 0.37.3, src/platform_impl/windows/util.rs.
 //
-// Not translated here (deferred to W6): cursor_position and
-// CursorIcon::to_windows_cursor.
+// Not translated here: CursorIcon::to_windows_cursor.
 // Not translated (Go/platform helpers): has_flag, get_function_impl,
 // get_function!, SetWindowLongPtrW, GetWindowLongPtrW, GET_WHEEL_DELTA_WPARAM,
 // GET_XBUTTON_WPARAM, PRIMARYLANGID.
@@ -22,7 +21,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode/utf16"
+	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
@@ -32,6 +33,28 @@ func encodeWide(s string) []uint16 {
 
 func wcharToString(wchar []uint16) string {
 	return string(utf16.Decode(wchar))
+}
+
+// osStringFromWide is OsString::from_wide. Rust keeps a surrogate without its partner,
+// which a file name on Windows can have; so does this, in the same encoding (WTF-8).
+func osStringFromWide(wide []uint16) string {
+	var b []byte
+	for i := 0; i < len(wide); i++ {
+		r := rune(wide[i])
+		if !utf16.IsSurrogate(r) {
+			b = utf8.AppendRune(b, r)
+			continue
+		}
+		if i+1 < len(wide) {
+			if pair := utf16.DecodeRune(r, rune(wide[i+1])); pair != utf8.RuneError {
+				b = utf8.AppendRune(b, pair)
+				i++
+				continue
+			}
+		}
+		b = append(b, 0xE0|byte(r>>12), 0x80|byte(r>>6)&0xBF, 0x80|byte(r)&0xBF)
+	}
+	return string(b)
 }
 
 func getWindowRect(hwnd HWND) (RECT, bool) {
@@ -219,6 +242,15 @@ func winBuildVersion() uint32 {
 	return winVersionBuild
 }
 
+// cursorPosition is cursor_position.
+func cursorPosition() (dpi.PhysicalPositionF64, error) {
+	pt, err := sys.GetCursorPos()
+	if err != nil {
+		return dpi.PhysicalPositionF64{}, err
+	}
+	return dpi.PhysicalPositionF64{X: float64(pt.X), Y: float64(pt.Y)}, nil
+}
+
 func getFrameThickness(dpi uint32) int32 {
 	resizeFrameThickness := getSystemMetricsForDPI(SM_CXSIZEFRAME, dpi)
 	paddingThickness := getSystemMetricsForDPI(SM_CXPADDEDBORDER, dpi)
@@ -293,4 +325,37 @@ func getSystemMetricsForDPI(index int32, dpi uint32) int32 {
 		return val
 	}
 	return sys.GetSystemMetrics(index)
+}
+
+// toWindowsCursor is CursorIcon::to_windows_cursor.
+func toWindowsCursor(cursor tao.CursorIcon) uint16 {
+	switch cursor {
+	case tao.CursorIconArrow, tao.CursorIconDefault:
+		return IDC_ARROW
+	case tao.CursorIconHand:
+		return IDC_HAND
+	case tao.CursorIconCrosshair:
+		return IDC_CROSS
+	case tao.CursorIconText, tao.CursorIconVerticalText:
+		return IDC_IBEAM
+	case tao.CursorIconNotAllowed, tao.CursorIconNoDrop:
+		return IDC_NO
+	case tao.CursorIconGrab, tao.CursorIconGrabbing, tao.CursorIconMove, tao.CursorIconAllScroll:
+		return IDC_SIZEALL
+	case tao.CursorIconEResize, tao.CursorIconWResize, tao.CursorIconEwResize, tao.CursorIconColResize:
+		return IDC_SIZEWE
+	case tao.CursorIconNResize, tao.CursorIconSResize, tao.CursorIconNsResize, tao.CursorIconRowResize:
+		return IDC_SIZENS
+	case tao.CursorIconNeResize, tao.CursorIconSwResize, tao.CursorIconNeswResize:
+		return IDC_SIZENESW
+	case tao.CursorIconNwResize, tao.CursorIconSeResize, tao.CursorIconNwseResize:
+		return IDC_SIZENWSE
+	case tao.CursorIconWait:
+		return IDC_WAIT
+	case tao.CursorIconProgress:
+		return IDC_APPSTARTING
+	case tao.CursorIconHelp:
+		return IDC_HELP
+	}
+	return IDC_ARROW // use arrow for the missing cases.
 }

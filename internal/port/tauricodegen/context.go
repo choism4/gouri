@@ -51,6 +51,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/tauriutils/html2"
@@ -512,6 +513,9 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	aclManifests := make(map[string]acl.Manifest)
 	aclFilePath := sys.Join(outDir, acl.ACLManifestsFileName)
 	if rawACL, err := os.ReadFile(aclFilePath); err == nil {
+		if _, err := serdejson.Parse(rawACL); err != nil {
+			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: aclFilePath, Message: "failed to parse plugin manifest map", Err: err}
+		}
 		if err := json.Unmarshal(rawACL, &aclManifests); err != nil {
 			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: aclFilePath, Message: "failed to parse plugin manifest map", Err: err}
 		}
@@ -522,6 +526,9 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	capsFromFiles := make(map[string]acl.Capability)
 	capsFilePath := sys.Join(outDir, acl.CapabilitiesFileName)
 	if rawCaps, err := os.ReadFile(capsFilePath); err == nil {
+		if _, err := serdejson.Parse(rawCaps); err != nil {
+			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: capsFilePath, Message: "failed to parse capabilities", Err: err}
+		}
 		if err := json.Unmarshal(rawCaps, &capsFromFiles); err != nil {
 			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: capsFilePath, Message: "failed to parse capabilities", Err: err}
 		}
@@ -605,6 +612,9 @@ func readGlobalAPIScripts(outDir string) ([]string, bool, error) {
 	}
 	if err != nil {
 		return nil, false, &EmbeddedAssetsError{Kind: ErrAssetRead, Path: p, Message: "failed to read plugin global API script paths", Err: err}
+	}
+	if _, err := serdejson.Parse(raw); err != nil {
+		return nil, false, &EmbeddedAssetsError{Kind: ErrAssetRead, Path: p, Message: "failed to parse plugin global API script paths", Err: err}
 	}
 	var paths []string
 	if err := json.Unmarshal(raw, &paths); err != nil {

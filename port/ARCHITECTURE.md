@@ -81,6 +81,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
+| `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
@@ -251,6 +252,25 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -285,6 +305,18 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
 | macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
 | macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
+| macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
+| macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
+| macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
+| macOS: when a web view and one that shares its content controller are open and the first is closed first, its message handler stays on the controller | source | `TestSharedController` |
+| macOS: a message to the native side ends at its first NUL character | source | `TestMessages` |
+| macOS: a second web view with the id of an open one takes its entry over, and whichever closes first removes it | source | `TestSameIDTwice` |
+| macOS: of several response headers with one name only the last is sent, and a `Content-Length` of the application replaces the right one | source | `TestQuirkContentLength`, `TestSchemeRequest` |
+| macOS: the cookies for an address leave out those of a parent domain, and all of them when the host is an IP address | source | `TestCookies` |
+| macOS: a cookie without a policy is reported as `SameSite=None`, and `SameSite=None` is not passed on when a cookie is set | source | `TestCookieFromWebKit`, `TestCookieIntoWebKit` |
+| macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
+| macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
+| macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
@@ -294,6 +326,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
+| Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
+| The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
@@ -492,3 +527,4 @@ Outside a function-by-function translation:
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
 | `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
+| `Path::components().collect::<PathBuf>()` / `PathBuf::push` on Windows verbatim paths (`\\?\...`) | `tauri/src/scope/fs.rs` is not in `port/upstream.json` yet; behavior depends on Rust's standard library | `internal/port/tauri/scope` (`collectPathComponents`) reproduces `rust-lang/rust` 1.100.1 (`20ddd0171`, `library/std/src/path.rs:1370-1408,710-775`, `library/std/src/sys/path/windows_prefix.rs:62-120`; identical `_push` logic in 1.98.1): verbatim prefixes (`Verbatim`, `VerbatimDisk`, `VerbatimUNC`) remove `.` and pop the preceding `Normal` component on `..` (dropping `..` at root), and because `_push` re-parses each chunk without a verbatim prefix, `/` inside a chunk also splits and triggers `.`/`..`/root; non-verbatim paths keep `..`. Re-verify when upgrading the compared Rust version. |

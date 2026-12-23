@@ -23,7 +23,6 @@ package tauricodegen
 import (
 	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -32,6 +31,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauricodegen/vendor"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -128,11 +128,11 @@ func GetConfig(path string, loader ConfigLoader) (Config, string, error) {
 	}
 
 	if env, ok := os.LookupEnv("TAURI_CONFIG"); ok {
-		var patch any
-		if err := json.Unmarshal([]byte(env), &patch); err != nil {
+		rawPatch, err := serdejson.Parse([]byte(env))
+		if err != nil {
 			return nil, "", &CodegenConfigError{Kind: ErrConfigFormatInline, Err: err}
 		}
-		merged := jsonMergePatch(raw, patch)
+		merged := jsonMergePatch(raw, serdejson.Generic(rawPatch))
 		if m, ok := merged.(map[string]any); ok {
 			raw = m
 		} else {

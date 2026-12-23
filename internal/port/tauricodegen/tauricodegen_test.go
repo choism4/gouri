@@ -880,6 +880,10 @@ func TestGetConfigMergePatch(t *testing.T) {
 	if _, _, err := GetConfig(cfgPath, loader); err == nil || !strings.Contains(err.Error(), "TAURI_CONFIG") {
 		t.Errorf("expected TAURI_CONFIG parse error, got %v", err)
 	}
+	t.Setenv("TAURI_CONFIG", `{"productName":"Patched"} trailing`)
+	if _, _, err := GetConfig(cfgPath, loader); err == nil || !strings.Contains(err.Error(), "trailing characters") {
+		t.Errorf("expected serdejson trailing characters error, got %v", err)
+	}
 }
 
 func TestPR216ReviewFixesCompileAndPaths(t *testing.T) {

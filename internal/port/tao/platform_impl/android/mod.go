@@ -236,12 +236,12 @@ func (l *EventLoop) RunReturn(handler tao.EventHandler) (code int32, err error) 
 		}
 		emit(tao.EventRedrawEventsCleared{})
 		var timeout time.Duration
-		var start time.Time
+		var start tao.Instant
 		switch f := flow.(type) {
 		case tao.ControlFlowWait:
 			timeout = -1
 		case tao.ControlFlowWaitUntil:
-			start = time.Now()
+			start = tao.InstantNow()
 			timeout = max(0, f.Instant.Sub(start))
 		}
 		if q.closed.Load() {
@@ -257,13 +257,13 @@ func (l *EventLoop) RunReturn(handler tao.EventHandler) (code int32, err error) 
 		l.first = poll(ident)
 		switch f := flow.(type) {
 		case tao.ControlFlowExitWithCode:
-			l.cause = tao.StartCauseWaitCancelled{Start: time.Now()}
+			l.cause = tao.StartCauseWaitCancelled{Start: tao.InstantNow()}
 			emit(tao.EventLoopDestroyed{})
 			return f.Code, nil
 		case tao.ControlFlowPoll:
 			l.cause = tao.StartCausePoll{}
 		case tao.ControlFlowWait:
-			l.cause = tao.StartCauseWaitCancelled{Start: time.Now()}
+			l.cause = tao.StartCauseWaitCancelled{Start: tao.InstantNow()}
 		case tao.ControlFlowWaitUntil:
 			// poll always populated first_event, even on timeout.
 			l.cause = tao.StartCauseWaitCancelled{Start: start, RequestedResume: &f.Instant}
