@@ -183,7 +183,7 @@ func TestLinksAndPastDeadline(test *testing.T) {
 	defer slog.SetDefault(prior)
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	links := []string{"myapp://auth/100%", "myapp://ho%20st/", "myapp://auth#50%", "myapp://u:p%ss@h/"}
-	if !l.OpenURLs(append(links, "myapp://host:99999/")) || !strings.Contains(buf.String(), "tao: failed to parse URL") {
+	if !l.OpenURLs("scene:openURLContexts:", append(links, "myapp://host:99999/")) || !strings.Contains(buf.String(), "tao: failed to parse URL") {
 		test.Fatal(buf.String())
 	}
 	urls := k.events[1].(t.EventOpened).URLs
@@ -204,4 +204,87 @@ func TestLinksAndPastDeadline(test *testing.T) {
 	if _, ok := k.events[len(k.events)-1].(t.EventNewEvents).Cause.(t.StartCauseResumeTimeReached); !ok {
 		test.Fatal(fmt.Sprint(k.events))
 	}
+}
+
+func TestOpenedComponentsAndSource(test *testing.T) {
+	l, k := fixture(test)
+	l.WillLaunch(k.handle)
+	l.DidFinishLaunching()
+	var buf bytes.Buffer
+	prior := slog.Default()
+	defer slog.SetDefault(prior)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	for _, source := range []string{"scene:openURLContexts:", "scene:continueUserActivity:", "application:openURL:options:", "application:continueUserActivity:restorationHandler:"} {
+		buf.Reset()
+		if l.OpenURLs(source, []string{"%"}) || !strings.Contains(buf.String(), "failed to parse URL % from "+source+" ") {
+			test.Fatal(source, buf.String())
+		}
+	}
+	if !l.OpenURLs("application:openURL:options:", []string{"myapp://auth?code=1#", "https://example.org/x#"}) {
+		test.Fatal("links rejected")
+	}
+	urls := k.events[1].(t.EventOpened).URLs
+	if len(urls) != 2 {
+		test.Fatal(urls)
+	}
+	for i, want := range []struct {
+		text, host, path, query string
+		hasQuery                bool
+	}{
+		{"myapp://auth?code=1#", "auth", "", "code=1", true},
+		{"https://example.org/x#", "example.org", "/x", "", false},
+	} {
+		u := urls[i]
+		q, hasQuery := u.Query()
+		f, hasFragment := u.Fragment()
+		if u.String() != want.text || u.HostStr() != want.host || u.Path() != want.path || q != want.query || hasQuery != want.hasQuery || f != "" || !hasFragment {
+			test.Errorf("lost URL components for %s", want.text)
+		}
+	}
+}
+
+func (k *shiftedKit) SetScale(id ID, scale float64) { k.log("scale%d/%g", id, scale); k.scale = scale }
+
+func TestExclusiveCreationWithBuilderScale(test *testing.T) {
+	l, k := fixture(test)
+	l.ui = &shiftedKit{kit: k}
+	l.WillLaunch(k.handle)
+	l.DidFinishLaunching()
+	m := l.monitor(4)
+	defer m.Close()
+	mode := t.NewVideoMode(m.mode(11))
+	defer mode.Close()
+	k.calls = nil
+	_, err := l.NewWindow(l, t.WindowAttributes{Fullscreen: &t.Fullscreen{Exclusive: &mode}}, p.WindowBuilderIOS{}.WithScaleFactor(2))
+	if err != nil {
+		test.Fatal(err)
+	}
+	order(test, k, "+1", "scale1/2", "+2", "prop0=0", "prop1=26", "prop2=0", "prop3=0", "view", "+3", "+3", "root2", "mode4/11", "screen4", "key",
+		"convert1/4/false/21", "tao.WindowEventScaleFactorChanged", "convert3/4/false/100", "frame1", "tao.WindowEventResized")
+	if k.events[1].(t.EventWindow).Event.(t.WindowEventScaleFactorChanged).ScaleFactor != 2 {
+		test.Fatal(k.events)
+	}
+}
+
+type sceneKit struct{ *kit }
+
+func (k *sceneKit) IsWindowScene(id ID) bool { return id != 6 }
+
+func TestClosedWindowAwaitingScene(test *testing.T) {
+	l, k := fixture(test)
+	l.ui = &sceneKit{k}
+	k.multi, k.manifest = true, true
+	l.WillLaunch(k.handle)
+	l.ConnectScene(1, 2)
+	w := makeWindow(test, l)
+	k.calls = nil
+	l.ConnectScene(6, 8)
+	order(test, k)
+	w.Close()
+	if k.refs[3] != 1 {
+		test.Fatal(k.refs)
+	}
+	k.calls = nil
+	l.ConnectScene(7, 8)
+	order(test, k, "-3")
 }

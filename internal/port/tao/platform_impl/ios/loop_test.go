@@ -376,7 +376,7 @@ func TestTouchLayoutAndLegacy(test *testing.T) {
 	if w.scaleChanged(math.NaN()) == nil {
 		test.Fatal("invalid scale")
 	}
-	if l.OpenURLs([]string{"%"}) || !l.OpenURLs([]string{"%", "https://example.org/"}) {
+	if l.OpenURLs("scene:openURLContexts:", []string{"%"}) || !l.OpenURLs("scene:openURLContexts:", []string{"%", "https://example.org/"}) {
 		test.Fatal("URLs")
 	}
 }
@@ -466,7 +466,7 @@ func TestObserversAndProxy(test *testing.T) {
 		switch v := e.(type) {
 		case t.EventUser:
 			if v.Event == 1 {
-				l.OpenURLs([]string{"https://example.org/"})
+				l.OpenURLs("scene:openURLContexts:", []string{"https://example.org/"})
 			}
 		case t.EventOpened:
 			if two.SendEvent(2) != nil {

@@ -8,10 +8,9 @@ package ios
 // control style and empty restoration callbacks. There is no background event.
 import (
 	"log/slog"
-	"net/url"
 
 	t "github.com/choism4/gouri/internal/port/tao"
-	rusturl "github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 func (l *EventLoop) ConnectScene(scene, options ID) {
@@ -141,13 +140,13 @@ func (l *EventLoop) legacy(event t.WindowEvent) {
 	l.dispatch(false, batch...)
 }
 
-func (l *EventLoop) OpenURLs(raw []string) bool {
+func (l *EventLoop) OpenURLs(source string, raw []string) bool {
 	l.main()
 	var urls []*url.URL
 	for _, s := range raw {
-		u, err := parseLink(s)
+		u, err := url.Parse(s)
 		if err != nil {
-			slog.Error("tao: failed to parse URL " + s + " from scene:openURLContexts: " + err.Error())
+			slog.Error("tao: failed to parse URL " + s + " from " + source + " " + err.Error())
 			continue
 		}
 		urls = append(urls, u)
@@ -157,19 +156,4 @@ func (l *EventLoop) OpenURLs(raw []string) bool {
 	}
 	l.emit(t.EventOpened{URLs: urls})
 	return true
-}
-
-// Parse and serialize with the same rules as Tao. Keep the shared event
-// type even for opaque hosts and percent escapes that net/url cannot read.
-func parseLink(s string) (*url.URL, error) {
-	parsed, err := rusturl.Parse(s)
-	if err != nil {
-		return nil, err
-	}
-	canonical := parsed.AsStr()
-	if u, err := url.Parse(canonical); err == nil && u.String() == canonical {
-		return u, nil
-	}
-	scheme := parsed.Scheme()
-	return &url.URL{Scheme: scheme, Opaque: canonical[len(scheme)+1:]}, nil
 }
