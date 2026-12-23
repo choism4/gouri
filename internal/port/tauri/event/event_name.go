@@ -16,7 +16,7 @@ import (
 	"sort"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
-	"github.com/choism4/gouri/internal/port/tauri"
+	tauri "github.com/choism4/gouri/internal/port/tauri/taurierr"
 )
 
 // ErrInvalidEventNameDeserialize is the exact serde::de::Error::custom message

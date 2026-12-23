@@ -1,75 +1,75 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-39	macos,windows,linux,ios,android	trait-fn	trait Plugin::name	7b0a49bd5374	unreviewed				
-43	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialize	b912aa95da4a	unreviewed				
-69	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script	6299ea6cca3d	unreviewed				
-76	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script_2	3198515e049c	unreviewed				
-87	macos,windows,linux,ios,android	trait-fn	trait Plugin::window_created	5e3aa6c1cdc9	unreviewed				
-91	macos,windows,linux,ios,android	trait-fn	trait Plugin::webview_created	e346efbd084a	unreviewed				
-95	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_navigation	6c7e6d22695b	unreviewed				
-101	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_page_load	28233ade5574	unreviewed				
-105	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	f4fe132302f8	unreviewed				
-110	macos,windows,linux,ios,android	trait-fn	trait Plugin::extend_api	6f597ef2784d	unreviewed				
-132	macos,windows,linux,ios,android	impl	<PluginHandle as Clone>	ed6940c5c0f7	unreviewed				
-133	macos,windows,linux,ios,android	method	<PluginHandle as Clone>::clone	0bf9363c450c	unreviewed				
-143	macos,windows,linux,ios,android	method	PluginHandle::app	f166cee79b94	unreviewed				
-160	macos,windows,linux,ios,android	method	PluginApi::config	76685f1c0360	unreviewed				
-165	macos,windows,linux,ios,android	method	PluginApi::app	f166cee79b94	unreviewed				
-170	macos,windows,linux,ios,android	method	PluginApi::scope	363e47bb4d0c	unreviewed				
-281	macos,windows,linux,ios,android	method	Builder::new	2725b901b6b6	unreviewed				
-286	macos,windows,linux,ios,android	handler	Builder::new::Box::new	23d59707ae03	unreviewed				
-287	macos,windows,linux,ios,android	handler	Builder::new::Box::new#2	01223998c72c	unreviewed				
-288	macos,windows,linux,ios,android	handler	Builder::new::Box::new#3	0f1de39b2ac7	unreviewed				
-289	macos,windows,linux,ios,android	handler	Builder::new::Box::new#4	84b7e7517d09	unreviewed				
-290	macos,windows,linux,ios,android	handler	Builder::new::Box::new#5	84b7e7517d09	unreviewed				
-291	macos,windows,linux,ios,android	handler	Builder::new::Box::new#6	0f1de39b2ac7	unreviewed				
-321	macos,windows,linux,ios,android	method	Builder::invoke_handler	9f294e540a19	unreviewed				
-371	macos,windows,linux,ios,android	method	Builder::js_init_script	d67ded4edc9d	unreviewed				
-400	macos,windows,linux,ios,android	method	Builder::js_init_script_on_all_frames	0a4f4f08fb7d	unreviewed				
-432	macos,windows,linux,ios,android	method	Builder::setup	5431458c6016	unreviewed				
-459	macos,windows,linux,ios,android	method	Builder::on_navigation	40041db08229	unreviewed				
-483	macos,windows,linux,ios,android	method	Builder::on_page_load	b0a0abb6d2af	unreviewed				
-507	macos,windows,linux,ios,android	method	Builder::on_window_ready	d8ad9924e82e	unreviewed				
-531	macos,windows,linux,ios,android	method	Builder::on_webview_ready	2dfc08f6bb61	unreviewed				
-563	macos,windows,linux,ios,android	method	Builder::on_event	33db1c001432	unreviewed				
-588	macos,windows,linux,ios,android	method	Builder::on_drop	9710baa5072a	unreviewed				
-636	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	e20e848dafb4	unreviewed				
-650	macos,windows,linux,ios,android	handler	Builder::register_uri_scheme_protocol::Arc::new	3dba1f30f24a	unreviewed				
-651	macos,windows,linux,ios,android	handler	Builder::register_uri_scheme_protocol::Box::new	3abf80ec5763	unreviewed				
-710	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	8560a6fcfaee	unreviewed				
-728	macos,windows,linux,ios,android	method	Builder::try_build	d0ec114d8032	unreviewed				
-754	macos,windows,linux,ios,android	method	Builder::build	7fbce0b59db4	unreviewed				
-775	macos,windows,linux,ios,android	impl	<TauriPlugin as Drop>	8b8dcbc6e7ac	unreviewed				
-776	macos,windows,linux,ios,android	method	<TauriPlugin as Drop>::drop	3fe22ee42e26	unreviewed				
-783	macos,windows,linux,ios,android	impl	<TauriPlugin as Plugin<R>>	65adc92ef66b	unreviewed				
-784	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::name	2dc10aebd143	unreviewed				
-788	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialize	63121aafeeb9	unreviewed				
-820	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script	15c7836dad46	unreviewed				
-827	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script_2	0a159094a65a	unreviewed				
-831	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::window_created	ef88997eb150	unreviewed				
-835	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::webview_created	a53b3f615fd1	unreviewed				
-839	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_navigation	fa47fba3b9e7	unreviewed				
-843	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_page_load	729ac81c10d6	unreviewed				
-847	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_event	19854c7c3052	unreviewed				
-851	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::extend_api	afb962870621	unreviewed				
-862	macos,windows,linux,ios,android	impl	<PluginStore as fmt::Debug>	ef02d3ed0648	unreviewed				
-863	macos,windows,linux,ios,android	method	<PluginStore as fmt::Debug>::fmt	edb6eec078c4	unreviewed				
-871	macos,windows,linux,ios,android	impl	<PluginStore as Default>	751c981c0484	unreviewed				
-872	macos,windows,linux,ios,android	method	<PluginStore as Default>::default	dd60a2f95d7b	unreviewed				
-881	macos,windows,linux,ios,android	method	PluginStore::register	a28a00099695	unreviewed				
-890	macos,windows,linux,ios,android	method	PluginStore::unregister	3174e1e61d98	unreviewed				
-897	macos,windows,linux,ios,android	method	PluginStore::initialize	f66948749a33	unreviewed				
-907	macos,windows,linux,ios,android	method	PluginStore::initialize_all	7081f42f560e	unreviewed				
-919	macos,windows,linux,ios,android	method	PluginStore::initialization_script	84af2337cef3	unreviewed				
-937	macos,windows,linux,ios,android	method	PluginStore::window_created	c1e2d98af1e4	unreviewed				
-946	macos,windows,linux,ios,android	method	PluginStore::webview_created	043effcf7cdf	unreviewed				
-953	macos,windows,linux,ios,android	method	PluginStore::on_navigation	542d4bba948e	unreviewed				
-966	macos,windows,linux,ios,android	method	PluginStore::on_page_load	5af14443dd12	unreviewed				
-976	macos,windows,linux,ios,android	method	PluginStore::on_event	e6008c72c7d2	unreviewed				
-986	macos,windows,linux,ios,android	method	PluginStore::run_invoke_handler	877bd7464269	unreviewed				
-1000	macos,windows,linux,ios,android	fn	initialize	d36e574c8ff4	unreviewed				
-1028	macos,windows,linux,ios,android	impl	<PermissionState as std::fmt::Display>	42e395404a5b	unreviewed				
-1029	macos,windows,linux,ios,android	method	<PermissionState as std::fmt::Display>::fmt	0e67ee8f580e	unreviewed				
-1039	macos,windows,linux,ios,android	impl	<PermissionState as Serialize>	228f38bc454f	unreviewed				
-1040	macos,windows,linux,ios,android	method	<PermissionState as Serialize>::serialize	2941f735a473	unreviewed				
-1048	macos,windows,linux,ios,android	impl	<PermissionState as Deserialize>	cab9c6b7cbe1	unreviewed				
-1049	macos,windows,linux,ios,android	method	<PermissionState as Deserialize>::deserialize	611a9fd857fb	unreviewed				
+39	macos,windows,linux,ios,android	trait-fn	trait Plugin::name	7b0a49bd5374	translated	unit		internal/port/tauri/plugin.go#pluginStore.replace	Internal only. Pending independent review and runtime integration.
+43	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialize	b912aa95da4a	translated	unit		internal/port/tauri/plugin.go#Plugin.initialize	Internal only. Pending independent review and runtime integration.
+69	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script	6299ea6cca3d	translated	read		internal/port/tauri/plugin.go#pluginStore.scripts	Internal only. Pending independent review and runtime integration.
+76	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script_2	3198515e049c	translated	read		internal/port/tauri/plugin.go#pluginStore.scripts	Internal only. Pending independent review and runtime integration.
+87	macos,windows,linux,ios,android	trait-fn	trait Plugin::window_created	5e3aa6c1cdc9	translated	unit		internal/port/tauri/manager_window.go#AppManager.publishWindow	Internal only. Pending independent review and runtime integration.
+91	macos,windows,linux,ios,android	trait-fn	trait Plugin::webview_created	e346efbd084a	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+95	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_navigation	6c7e6d22695b	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+101	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_page_load	28233ade5574	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+105	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	f4fe132302f8	translated	read		internal/port/tauri/app.go#App.dispatch	Runtime event values retained directly. User messages dispatch to menu and tray listeners before plugins.
+110	macos,windows,linux,ios,android	trait-fn	trait Plugin::extend_api	6f597ef2784d	translated	read		internal/port/tauri/manager_mod.go#AppManager.ExtendAPI	Internal only. Pending independent review and runtime integration.
+132	macos,windows,linux,ios,android	impl	<PluginHandle as Clone>	ed6940c5c0f7	translated	read		internal/port/tauri/plugin.go#PluginHandle.Clone	Internal only. Pending independent review and runtime integration.
+133	macos,windows,linux,ios,android	method	<PluginHandle as Clone>::clone	0bf9363c450c	translated	read		internal/port/tauri/plugin.go#PluginHandle.Clone	Internal only. Pending independent review and runtime integration.
+143	macos,windows,linux,ios,android	method	PluginHandle::app	f166cee79b94	translated	read		internal/port/tauri/plugin.go#PluginHandle.App	Internal only. Pending independent review and runtime integration.
+160	macos,windows,linux,ios,android	method	PluginApi::config	76685f1c0360	translated	read		internal/port/tauri/plugin.go#PluginAPI.Config	Returns the typed configuration supplied at setup.
+165	macos,windows,linux,ios,android	method	PluginApi::app	f166cee79b94	translated	read		internal/port/tauri/plugin.go#PluginHandle.App	Internal only. Pending independent review and runtime integration.
+170	macos,windows,linux,ios,android	method	PluginApi::scope	363e47bb4d0c	translated	read		internal/port/tauri/plugin.go#PluginScope	Internal only. Pending independent review and runtime integration.
+281	macos,windows,linux,ios,android	method	Builder::new	2725b901b6b6	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+286	macos,windows,linux,ios,android	handler	Builder::new::Box::new	23d59707ae03	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+287	macos,windows,linux,ios,android	handler	Builder::new::Box::new#2	01223998c72c	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+288	macos,windows,linux,ios,android	handler	Builder::new::Box::new#3	0f1de39b2ac7	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+289	macos,windows,linux,ios,android	handler	Builder::new::Box::new#4	84b7e7517d09	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+290	macos,windows,linux,ios,android	handler	Builder::new::Box::new#5	84b7e7517d09	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+291	macos,windows,linux,ios,android	handler	Builder::new::Box::new#6	0f1de39b2ac7	translated	unit		internal/port/tauri/plugin.go#NewPluginBuilder	TestApplicationConstructors checks constructor defaults and ownership.
+321	macos,windows,linux,ios,android	method	Builder::invoke_handler	9f294e540a19	translated	read		internal/port/tauri/plugin.go#PluginBuilder.InvokeHandler	Internal only. Pending independent review and runtime integration.
+371	macos,windows,linux,ios,android	method	Builder::js_init_script	d67ded4edc9d	translated	read		internal/port/tauri/plugin.go#PluginBuilder.JSInitScript	Internal only. Pending independent review and runtime integration.
+400	macos,windows,linux,ios,android	method	Builder::js_init_script_on_all_frames	0a4f4f08fb7d	translated	read		internal/port/tauri/plugin.go#PluginBuilder.JSInitScriptOnAllFrames	Internal only. Pending independent review and runtime integration.
+432	macos,windows,linux,ios,android	method	Builder::setup	5431458c6016	translated	read		internal/port/tauri/plugin.go#PluginBuilder.Setup	Internal only. Pending independent review and runtime integration.
+459	macos,windows,linux,ios,android	method	Builder::on_navigation	40041db08229	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnNavigation	Internal only. Pending independent review and runtime integration.
+483	macos,windows,linux,ios,android	method	Builder::on_page_load	b0a0abb6d2af	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnPageLoad	Internal only. Pending independent review and runtime integration.
+507	macos,windows,linux,ios,android	method	Builder::on_window_ready	d8ad9924e82e	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnWindowReady	Internal only. Pending independent review and runtime integration.
+531	macos,windows,linux,ios,android	method	Builder::on_webview_ready	2dfc08f6bb61	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnWebviewReady	Internal only. Pending independent review and runtime integration.
+563	macos,windows,linux,ios,android	method	Builder::on_event	33db1c001432	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnEvent	Internal only. Pending independent review and runtime integration.
+588	macos,windows,linux,ios,android	method	Builder::on_drop	9710baa5072a	translated	read		internal/port/tauri/plugin.go#PluginBuilder.OnDrop	Internal only. Pending independent review and runtime integration.
+636	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	e20e848dafb4	translated	read		internal/port/tauri/plugin.go#PluginBuilder.RegisterURISchemeProtocol	Internal only. Pending independent review and runtime integration.
+650	macos,windows,linux,ios,android	handler	Builder::register_uri_scheme_protocol::Arc::new	3dba1f30f24a	translated	read		internal/port/tauri/plugin.go#PluginBuilder.RegisterURISchemeProtocol	Internal only. Pending independent review and runtime integration.
+651	macos,windows,linux,ios,android	handler	Builder::register_uri_scheme_protocol::Box::new	3abf80ec5763	translated	read		internal/port/tauri/plugin.go#PluginBuilder.RegisterURISchemeProtocol	Internal only. Pending independent review and runtime integration.
+710	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	8560a6fcfaee	translated	read		internal/port/tauri/plugin.go#PluginBuilder.RegisterURISchemeProtocol	Internal only. Pending independent review and runtime integration.
+728	macos,windows,linux,ios,android	method	Builder::try_build	d0ec114d8032	translated	read		internal/port/tauri/plugin.go#PluginBuilder.TryBuild	Internal only. Pending independent review and runtime integration.
+754	macos,windows,linux,ios,android	method	Builder::build	7fbce0b59db4	translated	read		internal/port/tauri/plugin.go#PluginBuilder.Build	Internal only. Pending independent review and runtime integration.
+775	macos,windows,linux,ios,android	impl	<TauriPlugin as Drop>	8b8dcbc6e7ac	translated	read		internal/port/tauri/plugin.go#Plugin.drop	Internal only. Pending independent review and runtime integration.
+776	macos,windows,linux,ios,android	method	<TauriPlugin as Drop>::drop	3fe22ee42e26	translated	read		internal/port/tauri/plugin.go#Plugin.drop	Internal only. Pending independent review and runtime integration.
+783	macos,windows,linux,ios,android	impl	<TauriPlugin as Plugin<R>>	65adc92ef66b	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+784	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::name	2dc10aebd143	translated	unit		internal/port/tauri/plugin.go#pluginStore.replace	Internal only. Pending independent review and runtime integration.
+788	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialize	63121aafeeb9	translated	unit		internal/port/tauri/plugin.go#Plugin.initialize	Internal only. Pending independent review and runtime integration.
+820	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script	15c7836dad46	translated	read		internal/port/tauri/plugin.go#pluginStore.scripts	Internal only. Pending independent review and runtime integration.
+827	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script_2	0a159094a65a	translated	read		internal/port/tauri/plugin.go#pluginStore.scripts	Internal only. Pending independent review and runtime integration.
+831	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::window_created	ef88997eb150	translated	unit		internal/port/tauri/manager_window.go#AppManager.publishWindow	Internal only. Pending independent review and runtime integration.
+835	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::webview_created	a53b3f615fd1	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+839	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_navigation	fa47fba3b9e7	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+843	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_page_load	729ac81c10d6	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+847	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_event	19854c7c3052	translated	read		internal/port/tauri/app.go#App.dispatch	Runtime event values retained directly. User messages dispatch to menu and tray listeners before plugins.
+851	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::extend_api	afb962870621	translated	read		internal/port/tauri/manager_mod.go#AppManager.ExtendAPI	Internal only. Pending independent review and runtime integration.
+862	macos,windows,linux,ios,android	impl	<PluginStore as fmt::Debug>	ef02d3ed0648	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+863	macos,windows,linux,ios,android	method	<PluginStore as fmt::Debug>::fmt	edb6eec078c4	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+871	macos,windows,linux,ios,android	impl	<PluginStore as Default>	751c981c0484	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+872	macos,windows,linux,ios,android	method	<PluginStore as Default>::default	dd60a2f95d7b	translated	read		internal/port/tauri/plugin.go#pluginStore.snapshot	Internal only. Pending independent review and runtime integration.
+881	macos,windows,linux,ios,android	method	PluginStore::register	a28a00099695	translated	unit		internal/port/tauri/plugin.go#pluginStore.replace	Internal only. Pending independent review and runtime integration.
+890	macos,windows,linux,ios,android	method	PluginStore::unregister	3174e1e61d98	translated	unit		internal/port/tauri/plugin.go#AppHandle.RemovePlugin	Internal only. Pending independent review and runtime integration.
+897	macos,windows,linux,ios,android	method	PluginStore::initialize	f66948749a33	translated	unit		internal/port/tauri/plugin.go#Plugin.initialize	Internal only. Pending independent review and runtime integration.
+907	macos,windows,linux,ios,android	method	PluginStore::initialize_all	7081f42f560e	translated	read		internal/port/tauri/app.go#Builder.Build	Internal setup sequence. Native event routing and command factories depend on adjacent slices.
+919	macos,windows,linux,ios,android	method	PluginStore::initialization_script	84af2337cef3	translated	read		internal/port/tauri/plugin.go#pluginStore.scripts	Internal only. Pending independent review and runtime integration.
+937	macos,windows,linux,ios,android	method	PluginStore::window_created	c1e2d98af1e4	translated	unit		internal/port/tauri/manager_window.go#AppManager.publishWindow	Internal only. Pending independent review and runtime integration.
+946	macos,windows,linux,ios,android	method	PluginStore::webview_created	043effcf7cdf	translated	unit		internal/port/tauri/manager_webview.go#AppManager.publishWebview	Internal only. Pending independent review and runtime integration.
+953	macos,windows,linux,ios,android	method	PluginStore::on_navigation	542d4bba948e	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+966	macos,windows,linux,ios,android	method	PluginStore::on_page_load	5af14443dd12	translated	read		internal/port/tauri/manager_webview.go#AppManager.prepareHooks	Internal only. Pending independent review and runtime integration.
+976	macos,windows,linux,ios,android	method	PluginStore::on_event	e6008c72c7d2	translated	read		internal/port/tauri/app.go#App.dispatch	Runtime event values retained directly. User messages dispatch to menu and tray listeners before plugins.
+986	macos,windows,linux,ios,android	method	PluginStore::run_invoke_handler	877bd7464269	translated	read		internal/port/tauri/manager_mod.go#AppManager.ExtendAPI	Internal only. Pending independent review and runtime integration.
+1000	macos,windows,linux,ios,android	fn	initialize	d36e574c8ff4	translated	unit		internal/port/tauri/plugin.go#Plugin.initialize	Internal only. Pending independent review and runtime integration.
+1028	macos,windows,linux,ios,android	impl	<PermissionState as std::fmt::Display>	42e395404a5b	translated	read		internal/port/tauri/plugin.go#PermissionState.String	Internal only. Pending independent review and runtime integration.
+1029	macos,windows,linux,ios,android	method	<PermissionState as std::fmt::Display>::fmt	0e67ee8f580e	translated	read		internal/port/tauri/plugin.go#PermissionState.String	Internal only. Pending independent review and runtime integration.
+1039	macos,windows,linux,ios,android	impl	<PermissionState as Serialize>	228f38bc454f	translated	read		internal/port/tauri/plugin.go#PermissionState.MarshalJSON	Internal only. Pending independent review and runtime integration.
+1040	macos,windows,linux,ios,android	method	<PermissionState as Serialize>::serialize	2941f735a473	translated	read		internal/port/tauri/plugin.go#PermissionState.MarshalJSON	Internal only. Pending independent review and runtime integration.
+1048	macos,windows,linux,ios,android	impl	<PermissionState as Deserialize>	cab9c6b7cbe1	translated	read		internal/port/tauri/plugin.go#PermissionState.UnmarshalJSON	Internal only. Pending independent review and runtime integration.
+1049	macos,windows,linux,ios,android	method	<PermissionState as Deserialize>::deserialize	611a9fd857fb	translated	read		internal/port/tauri/plugin.go#PermissionState.UnmarshalJSON	Internal only. Pending independent review and runtime integration.

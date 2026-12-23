@@ -25,14 +25,14 @@ func startRuntimeWindow(t *testing.T, label string) (*winrt.App, uintptr) {
 	return app, win.HWND()
 }
 
-func startRuntimeWindowFull(t *testing.T, label string) (*winrt.App, *winrt.Window) {
+func startRuntimeWindowFull(t *testing.T, label string, opts ...winrt.Option) (*winrt.App, *winrt.Window) {
 	t.Helper()
 	guitest.Require(t)
 	dir, err := os.MkdirTemp("", "gouri-menu-e2e-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := winrt.NewApp(winrt.WithLogger(slog.New(slog.NewJSONHandler(io.Discard, nil))), winrt.WithUserDataFolder(dir))
+	app, err := winrt.NewApp(append(opts, winrt.WithLogger(slog.New(slog.NewJSONHandler(io.Discard, nil))), winrt.WithUserDataFolder(dir))...)
 	if err != nil {
 		t.Fatal(err)
 	}

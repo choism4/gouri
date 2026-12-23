@@ -27,6 +27,7 @@ package ipc
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -219,6 +220,13 @@ func decodeArg(v any, out reflect.Value) error {
 	if out.Kind() == reflect.Pointer {
 		if v == nil {
 			return nil
+		}
+		seen := make(map[reflect.Type]bool)
+		for p := typ; p.Kind() == reflect.Pointer; p = p.Elem() {
+			if seen[p] {
+				return errors.New("recursive pointer has no concrete destination")
+			}
+			seen[p] = true
 		}
 		out.Set(reflect.New(typ.Elem()))
 		return decodeArg(v, out.Elem())
