@@ -240,3 +240,14 @@ func TestMigrateDeclaredCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateDeclaredCommandsWithoutAPermission(t *testing.T) {
+	pol, _, _, _ := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json":     conf2(""),
+		"src-tauri/capabilities/m.json": `{"identifier":"m","windows":["main"],"permissions":["core:default"]}`,
+		"src-tauri/build.rs":            "fn main() {\n  tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[\"ping\"]))).unwrap();\n}\n",
+	})
+	if allows(pol, "ping") {
+		t.Error("a declared command runs although no capability allows it")
+	}
+}

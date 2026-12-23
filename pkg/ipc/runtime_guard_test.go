@@ -251,7 +251,7 @@ func TestOwnOriginsAreExact(t *testing.T) {
 		if err := g.Authorize(PageCall{Window: "main", Origin: OriginFromURL(dev), PageURL: dev}, guardedCmd); err != nil {
 			t.Errorf("devUrl %s: %v", dev, err)
 		}
-		for _, other := range []string{"http://localhost:1421", "https://localhost:1420", "http://127.0.0.1:1420", "http://localhost:1420@evil.example/", "about:blank", ""} {
+		for _, other := range []string{"http://localhost:1421", "http://localhost:14200", "http://192.168.0.10:14200", "https://localhost:1420", "http://127.0.0.1:1420", "http://localhost:1420@evil.example/", "about:blank", ""} {
 			if g.Authorize(PageCall{Window: "main", Origin: OriginFromURL(other), PageURL: other}, guardedCmd) == nil {
 				t.Errorf("devUrl %s: %q counts as own", dev, other)
 			}
