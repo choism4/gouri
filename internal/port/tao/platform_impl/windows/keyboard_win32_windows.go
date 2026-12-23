@@ -33,7 +33,7 @@ func (keyboardUser32) GetKeyboardLayout(threadID uint32) HKL {
 
 func (keyboardUser32) GetKeyboardState(state *[256]byte) bool {
 	r, _, _ := procGetKeyboardState.Call(uintptr(unsafe.Pointer(state)))
-	return r != 0
+	return isTrue(r)
 }
 
 func (keyboardUser32) GetAsyncKeyState(vkey int32) int16 {
@@ -78,7 +78,7 @@ func (keyboardUser32) PeekKeyMessage(hwnd HWND, msgMin, msgMax, removeMsg uint32
 		uintptr(msgMax),
 		uintptr(removeMsg),
 	)
-	return msg, r != 0
+	return msg, isTrue(r)
 }
 
 func (keyboardUser32) ImmGetContext(hwnd HWND) HIMC {
@@ -103,5 +103,5 @@ func (keyboardUser32) ImmGetCompositionString(himc HIMC, index uint32, buf []byt
 
 func (keyboardUser32) ImmReleaseContext(hwnd HWND, himc HIMC) bool {
 	r, _, _ := procImmReleaseContext.Call(hwnd, himc)
-	return r != 0
+	return isTrue(r)
 }

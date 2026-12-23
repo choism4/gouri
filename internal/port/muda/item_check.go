@@ -93,29 +93,31 @@ func (c *CheckMenuItem) Text() (out string) {
 }
 
 // SetText sets the text and drops styled text.
-func (c *CheckMenuItem) SetText(text string) {
-	c.handle().with(func(i *item[CheckMenuItemState]) {
+func (c *CheckMenuItem) SetText(text string) error {
+	return change(c.handle(), func(i *item[CheckMenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *CheckMenuItemState) {
 			s.Text = text
 			s.StyledText = nil
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetText(text, acc)
+		p.SetText(text, acc)
+		return nil
 	})
 }
 
 // SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
-func (c *CheckMenuItem) SetStyledText(parts []StyledTextPart) {
+func (c *CheckMenuItem) SetStyledText(parts []StyledTextPart) error {
 	text, owned := styledText(parts)
-	c.handle().with(func(i *item[CheckMenuItemState]) {
+	return change(c.handle(), func(i *item[CheckMenuItemState], p PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *CheckMenuItemState) {
 			s.Text = text
 			s.StyledText = slices.Clone(owned)
 			acc = s.Accelerator.Clone()
 		})
-		i.platform.Item().SetStyledText(text, owned, acc)
+		p.SetStyledText(text, owned, acc)
+		return nil
 	})
 }
 
@@ -132,10 +134,11 @@ func (c *CheckMenuItem) IsEnabled() (out bool) {
 }
 
 // SetEnabled enables or disables this item.
-func (c *CheckMenuItem) SetEnabled(enabled bool) {
-	c.handle().with(func(i *item[CheckMenuItemState]) {
+func (c *CheckMenuItem) SetEnabled(enabled bool) error {
+	return change(c.handle(), func(i *item[CheckMenuItemState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *CheckMenuItemState) { s.Enabled = enabled })
-		i.platform.Item().SetEnabled(enabled)
+		p.SetEnabled(enabled)
+		return nil
 	})
 }
 
@@ -151,16 +154,14 @@ func (c *CheckMenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
 }
 
 func (c *CheckMenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
-	err := ErrClosed
-	c.handle().with(func(i *item[CheckMenuItemState]) {
+	return change(c.handle(), func(i *item[CheckMenuItemState], p PlatformMenuItem) error {
 		var text string
 		i.state.Mut(func(s *CheckMenuItemState) {
 			s.Accelerator = accelerator.Clone()
 			text = s.Text
 		})
-		err = i.platform.Item().SetAccelerator(text, accelerator)
+		return p.SetAccelerator(text, accelerator)
 	})
-	return err
 }
 
 // IsChecked reports whether this item is checked, as the native item has it if there is one.
@@ -176,9 +177,10 @@ func (c *CheckMenuItem) IsChecked() (out bool) {
 }
 
 // SetChecked checks or unchecks this item.
-func (c *CheckMenuItem) SetChecked(checked bool) {
-	c.handle().with(func(i *item[CheckMenuItemState]) {
+func (c *CheckMenuItem) SetChecked(checked bool) error {
+	return change(c.handle(), func(i *item[CheckMenuItemState], p PlatformMenuItem) error {
 		i.state.Mut(func(s *CheckMenuItemState) { s.Checked = checked })
-		i.platform.Item().SetChecked(checked)
+		p.SetChecked(checked)
+		return nil
 	})
 }
