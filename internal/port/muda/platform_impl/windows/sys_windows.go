@@ -363,6 +363,9 @@ func (system) LoadImageW(instance HINSTANCE, name ImageName, kind uint32, cx, cy
 	return icon, osError(icon, err)
 }
 
+// LastOsError is osError for the tray icon.
+func LastOsError(handle uintptr, err error) muda.OsError { return osError(handle, err) }
+
 // osError is io::Error::last_os_error. err is what Call returned along with the handle.
 func osError(handle uintptr, err error) muda.OsError {
 	if handle != 0 {
