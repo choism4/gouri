@@ -1541,4 +1541,51 @@ func TestGoBuildInputsPerArchTagsAndVendor(t *testing.T) {
 			}
 		}
 	}
+
+	// Workspace mode: go.work and vendor/ beside go.work (parent of appRoot).
+	t.Setenv("GOFLAGS", "-mod=vendor")
+	wsRoot := t.TempDir()
+	wsApp := filepath.Join(wsRoot, "app")
+	wsGen := filepath.Join(wsApp, "gen", "apple")
+	wsFiles := map[string]string{
+		"go.work":                         "go 1.26\n\nuse ./app\n",
+		"vendor/modules.txt":              "# example.com/wslib v1.0.0\n## explicit; go 1.26\nexample.com/wslib\n",
+		"vendor/example.com/wslib/lib.go": "package wslib\nconst Val = 42\n",
+		"app/go.mod":                      "module example.com/wsapp\n\ngo 1.26\n\nrequire example.com/wslib v1.0.0\n",
+		"app/main.go":                     "package main\n\nimport \"example.com/wslib\"\n\nfunc main() { _ = wslib.Val }\n",
+		"app/.env.private":                "SECRET=1\n",
+	}
+	for rel, content := range wsFiles {
+		p := filepath.Join(wsRoot, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := WriteGoBuildInputs(wsApp, wsGen); err != nil {
+		t.Fatalf("workspace WriteGoBuildInputs failed: %v", err)
+	}
+	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+		raw, err := os.ReadFile(filepath.Join(wsGen, "Externals", sdk, "go-sources.xcfilelist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		list := string(raw)
+		for _, want := range []string{"go.mod", "main.go", "vendor/example.com/wslib/lib.go"} {
+			if !strings.Contains(list, want) {
+				t.Errorf("workspace %s list missing %q:\n%s", sdk, want, list)
+			}
+		}
+		if strings.Contains(list, ".env.private") {
+			t.Errorf("workspace %s list leaked .env.private:\n%s", sdk, list)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(list), "\n") {
+			resolved := filepath.Join(wsGen, filepath.FromSlash(strings.TrimPrefix(line, "$(SRCROOT)/")))
+			if _, err := os.Stat(resolved); err != nil {
+				t.Errorf("workspace %s entry %q does not resolve (%s): %v", sdk, line, resolved, err)
+			}
+		}
+	}
 }
