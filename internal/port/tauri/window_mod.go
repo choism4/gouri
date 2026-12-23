@@ -1158,6 +1158,9 @@ func (b *WindowBuilder) Parent(parent *Window) (*WindowBuilder, error) {
 			if err != nil {
 				return err
 			}
+			if r, ok := gtkWin.(interface{ Release() }); ok { // the reference is ours, and TransientFor borrows it
+				defer func() { _ = parent.AppHandle().RuntimeHandle().ReleaseOnMainThread(r.Release) }()
+			}
 			s.rtBuilder = s.rtBuilder.TransientFor(gtkWin)
 		}
 		return nil

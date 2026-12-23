@@ -2,16 +2,22 @@
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // Translated from tao 0.37.3, src/platform_impl/android/ndk_glue.rs.
-// Native calls and thread creation are in the generated Android main package.
+// Native calls and file descriptor redirection are in the generated Android main package.
 // The input queue and content rect callbacks are commented out upstream.
 package android
 
 import (
+	"bufio"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -522,4 +528,125 @@ func (q *Events) HandleIntent(n Native, i IntentReader) error {
 	}
 	q.mu.Unlock()
 	return n.Write(Record{Kind: Opened})
+}
+
+// AndroidLog maps tao's log levels to android_LogPriority. The host writes
+// synchronously. Callers supply strings without interior NULs, like CStr.
+type LogLevel uint8
+
+const (
+	LogError LogLevel = iota
+	LogWarn
+	LogInfo
+	LogDebug
+	LogTrace
+)
+
+type LogWriter func(priority int32, tag, message string)
+
+func AndroidLog(write LogWriter, level LogLevel, tag, message string) {
+	priority := [...]int32{6, 5, 4, 3, 2}
+	write(priority[level], tag, message)
+}
+
+func FindClass(env JNI, activity Ref, name string) (Ref, error) {
+	javaName, err := env.NewString(strings.ReplaceAll(name, "/", "."))
+	if err != nil {
+		return 0, JniCallErrorFrom(err)
+	}
+	return JNICallMethod[Ref](env, activity, "getAppClass", "(Ljava/lang/String;)Ljava/lang/Class;", javaName)
+}
+
+// ActivityIDOf returns an error in place of tao's unwrap. Unlike a call
+// through the macro, getId does not consume a pending Java exception.
+func ActivityIDOf(env JNI, activity Ref) (ActivityID, error) {
+	id, err := callMethod[int32](env, activity, "getId", "()I")
+	return ActivityID(id), err
+}
+
+// WindowManager returns a local reference in the caller's frame. Like the
+// cloned global in tao, it survives retirement of the activity during use.
+func (g *Glue) WindowManager(e Env, id ActivityID) (Ref, error) {
+	return g.ActivityWindowManager(e, id)
+}
+
+// The getters are live, but both writers are commented out in tao 0.37.3.
+// No mutable storage or lock is needed for these immutable defaults.
+func InputQueue() Ref   { return 0 }
+func ContentRect() Rect { return Rect{} }
+
+// NewEventPipe returns a lazy, single pipe per host. The host unregisters
+// the read descriptor before closing both files on the looper thread.
+func NewEventPipe() func() ([2]*os.File, error) {
+	return sync.OnceValues(func() ([2]*os.File, error) {
+		r, w, err := os.Pipe()
+		return [2]*os.File{r, w}, err
+	})
+}
+
+// Use the bridge's fixed-width representation on both ends instead of
+// depending on Rust enum padding. One read corresponds to one tao poll;
+// propagate the short read instead of unwrapping a missing event.
+func PollEvents(r io.Reader) (Record, error) {
+	var buf [5]byte
+	n, err := r.Read(buf[:])
+	if n != len(buf) {
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
+		return Record{}, err
+	}
+	return Record{Kind: Kind(buf[0]), ID: ActivityID(binary.LittleEndian.Uint32(buf[1:]))}, nil
+}
+
+// Wake writes a single record atomically to the pipe. This is distinct
+// from ALooper_wake. Return a write failure instead of asserting success.
+func Wake(w io.Writer, event Record) error {
+	var buf [5]byte
+	buf[0] = byte(event.Kind)
+	binary.LittleEndian.PutUint32(buf[1:], uint32(event.ID))
+	n, err := w.Write(buf[:])
+	if err == nil && n != len(buf) {
+		return io.ErrShortWrite
+	}
+	return err
+}
+
+func forwardLogs(reader io.ReadCloser, write LogWriter) {
+	defer reader.Close()
+	lines := bufio.NewReader(reader)
+	for {
+		s, err := lines.ReadString('\n')
+		if (err == nil || err == io.EOF) && len(s) > 0 && utf8.ValidString(s) && !strings.ContainsRune(s, 0) {
+			AndroidLog(write, LogInfo, "RustStdoutStderr", s)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// StartMain is the body of the first-activity hook. The adapter redirects
+// stdout/stderr and transfers the read end. Its lifetime follows the log
+// writers, not the first activity. Only Attach may publish the looper.
+// Return registration failures instead of panicking on the new thread.
+func (b *Backend) StartMain(redirect func() (io.ReadCloser, error), write LogWriter, main func(*EventLoop)) error {
+	reader, err := redirect()
+	if err != nil {
+		return err
+	}
+	go forwardLogs(reader, write)
+	ready := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		loop, err := b.Attach()
+		ready <- err
+		if err != nil {
+			return
+		}
+		defer loop.Close()
+		main(loop)
+	}()
+	return <-ready
 }
