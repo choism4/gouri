@@ -1,0 +1,105 @@
+myapp://auth/100%	myapp://auth/100%
+myapp://ho%20st/	myapp://ho%20st/
+myapp://auth#50%	myapp://auth#50%
+myapp://u:p%ss@h/	myapp://u:p%ss@h/
+myapp://host:99999/	!invalid port number
+MYapp://host/a/../b	myapp://host/b
+MYapp://host/100%	myapp://host/100%
+MYapp://host/café?x=한#해	myapp://host/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+MYapp://host/%00	myapp://host/%00
+MYapp://host/a b	myapp://host/a%20b
+MYapp://host/?empty=#	myapp://host/?empty=#
+MYapp://host/a%2Fb	myapp://host/a%2Fb
+MYapp://host/#50%	myapp://host/#50%
+MYapp://host/%2e%2E/test	myapp://host/test
+MYapp://host/x?x=1&x=2	myapp://host/x?x=1&x=2
+https://EXAMPLE.org:443/a/../b	https://example.org/b
+https://EXAMPLE.org:443/100%	https://example.org/100%
+https://EXAMPLE.org:443/café?x=한#해	https://example.org/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+https://EXAMPLE.org:443/%00	https://example.org/%00
+https://EXAMPLE.org:443/a b	https://example.org/a%20b
+https://EXAMPLE.org:443/?empty=#	https://example.org/?empty=#
+https://EXAMPLE.org:443/a%2Fb	https://example.org/a%2Fb
+https://EXAMPLE.org:443/#50%	https://example.org/#50%
+https://EXAMPLE.org:443/%2e%2E/test	https://example.org/test
+https://EXAMPLE.org:443/x?x=1&x=2	https://example.org/x?x=1&x=2
+http://127.1/a/../b	http://127.0.0.1/b
+http://127.1/100%	http://127.0.0.1/100%
+http://127.1/café?x=한#해	http://127.0.0.1/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+http://127.1/%00	http://127.0.0.1/%00
+http://127.1/a b	http://127.0.0.1/a%20b
+http://127.1/?empty=#	http://127.0.0.1/?empty=#
+http://127.1/a%2Fb	http://127.0.0.1/a%2Fb
+http://127.1/#50%	http://127.0.0.1/#50%
+http://127.1/%2e%2E/test	http://127.0.0.1/test
+http://127.1/x?x=1&x=2	http://127.0.0.1/x?x=1&x=2
+https://bücher.example/a/../b	https://xn--bcher-kva.example/b
+https://bücher.example/100%	https://xn--bcher-kva.example/100%
+https://bücher.example/café?x=한#해	https://xn--bcher-kva.example/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+https://bücher.example/%00	https://xn--bcher-kva.example/%00
+https://bücher.example/a b	https://xn--bcher-kva.example/a%20b
+https://bücher.example/?empty=#	https://xn--bcher-kva.example/?empty=#
+https://bücher.example/a%2Fb	https://xn--bcher-kva.example/a%2Fb
+https://bücher.example/#50%	https://xn--bcher-kva.example/#50%
+https://bücher.example/%2e%2E/test	https://xn--bcher-kva.example/test
+https://bücher.example/x?x=1&x=2	https://xn--bcher-kva.example/x?x=1&x=2
+myapp://ho%20st/a/../b	myapp://ho%20st/b
+myapp://ho%20st/100%	myapp://ho%20st/100%
+myapp://ho%20st/café?x=한#해	myapp://ho%20st/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+myapp://ho%20st/%00	myapp://ho%20st/%00
+myapp://ho%20st/a b	myapp://ho%20st/a%20b
+myapp://ho%20st/?empty=#	myapp://ho%20st/?empty=#
+myapp://ho%20st/a%2Fb	myapp://ho%20st/a%2Fb
+myapp://ho%20st/#50%	myapp://ho%20st/#50%
+myapp://ho%20st/%2e%2E/test	myapp://ho%20st/test
+myapp://ho%20st/x?x=1&x=2	myapp://ho%20st/x?x=1&x=2
+https://[::1]:65535/a/../b	https://[::1]:65535/b
+https://[::1]:65535/100%	https://[::1]:65535/100%
+https://[::1]:65535/café?x=한#해	https://[::1]:65535/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+https://[::1]:65535/%00	https://[::1]:65535/%00
+https://[::1]:65535/a b	https://[::1]:65535/a%20b
+https://[::1]:65535/?empty=#	https://[::1]:65535/?empty=#
+https://[::1]:65535/a%2Fb	https://[::1]:65535/a%2Fb
+https://[::1]:65535/#50%	https://[::1]:65535/#50%
+https://[::1]:65535/%2e%2E/test	https://[::1]:65535/test
+https://[::1]:65535/x?x=1&x=2	https://[::1]:65535/x?x=1&x=2
+custom:opaque/a/../b	custom:opaque/a/../b
+custom:opaque/100%	custom:opaque/100%
+custom:opaque/café?x=한#해	custom:opaque/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+custom:opaque/%00	custom:opaque/%00
+custom:opaque/a b	custom:opaque/a b
+custom:opaque/?empty=#	custom:opaque/?empty=#
+custom:opaque/a%2Fb	custom:opaque/a%2Fb
+custom:opaque/#50%	custom:opaque/#50%
+custom:opaque/%2e%2E/test	custom:opaque/%2e%2E/test
+custom:opaque/x?x=1&x=2	custom:opaque/x?x=1&x=2
+myapp://host:99999/a/../b	!invalid port number
+myapp://host:99999/100%	!invalid port number
+myapp://host:99999/café?x=한#해	!invalid port number
+myapp://host:99999/%00	!invalid port number
+myapp://host:99999/a b	!invalid port number
+myapp://host:99999/?empty=#	!invalid port number
+myapp://host:99999/a%2Fb	!invalid port number
+myapp://host:99999/#50%	!invalid port number
+myapp://host:99999/%2e%2E/test	!invalid port number
+myapp://host:99999/x?x=1&x=2	!invalid port number
+https://bad host/a/../b	!invalid international domain name
+https://bad host/100%	!invalid international domain name
+https://bad host/café?x=한#해	!invalid international domain name
+https://bad host/%00	!invalid international domain name
+https://bad host/a b	!invalid international domain name
+https://bad host/?empty=#	!invalid international domain name
+https://bad host/a%2Fb	!invalid international domain name
+https://bad host/#50%	!invalid international domain name
+https://bad host/%2e%2E/test	!invalid international domain name
+https://bad host/x?x=1&x=2	!invalid international domain name
+file:///folder/a/../b	file:///folder/b
+file:///folder/100%	file:///folder/100%
+file:///folder/café?x=한#해	file:///folder/caf%C3%A9?x=%ED%95%9C#%ED%95%B4
+file:///folder/%00	file:///folder/%00
+file:///folder/a b	file:///folder/a%20b
+file:///folder/?empty=#	file:///folder/?empty=#
+file:///folder/a%2Fb	file:///folder/a%2Fb
+file:///folder/#50%	file:///folder/#50%
+file:///folder/%2e%2E/test	file:///test
+file:///folder/x?x=1&x=2	file:///folder/x?x=1&x=2
