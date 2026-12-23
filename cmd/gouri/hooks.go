@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -114,7 +115,7 @@ func hostPlatformVersion() string {
 // hookCommand builds the shell invocation Tauri uses for hooks: `sh -c <script>` on Unix
 // and `cmd /S /C <script>` on Windows, run in cwd (resolved against appDir, defaulting to
 // appDir).
-func hookCommand(ctx context.Context, appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
+func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
 	cwd := appDir
 	if c := strings.TrimSpace(hook.Cwd); c != "" {
 		cwd = filepath.FromSlash(c)
@@ -125,29 +126,33 @@ func hookCommand(ctx context.Context, appDir string, hook *core.HookCommand, deb
 	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("hook working directory %q does not exist", cwd)
 	}
-	cmd := shellCommand(ctx, hook.Script)
+	cmd := shellCommand(hook.Script)
 	cmd.Dir = cwd
 	cmd.Env = hookEnv(debug)
 	return cmd, nil
 }
 
 // runBlockingHook runs a hook to completion, failing on a non-zero exit like tauri-cli.
-// Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree: its process group
-// on Unix, taskkill /T on Windows.
+// Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree. What a hook
+// leaves running when it ends by itself goes on.
 func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
 	}
-	cmd, err := hookCommand(ctx, appDir, hook, debug)
+	cmd, err := hookCommand(appDir, hook, debug)
 	if err != nil {
 		return fmt.Errorf("%s `%s`: %w", name, hook.Script, err)
 	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	configureBlockingHook(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	fmt.Fprintf(stdout, "gouri: running %s `%s`\n", name, hook.Script)
-	if err := cmd.Run(); err != nil {
+	p, err := startHook(ctx, cmd)
+	if err == nil {
+		defer p.Release()
+		err = p.Wait()
+	}
+	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("%s `%s` interrupted: %w", name, hook.Script, ctx.Err())
 		}
@@ -160,48 +165,49 @@ func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCo
 	return nil
 }
 
+func startHook(ctx context.Context, cmd *exec.Cmd) (*proctree.Process, error) {
+	p, err := proctree.Start(ctx, cmd)
+	if err == nil && p.NoJob != nil {
+		fmt.Fprintf(cmd.Stderr, "gouri: processes of the hook may outlive it: %v\n", p.NoJob)
+	}
+	return p, err
+}
+
 // backgroundHook is a running beforeDevCommand that lives for the whole dev session.
 type backgroundHook struct {
-	cmd    *exec.Cmd
-	done   chan struct{}
-	err    error
-	mu     sync.Mutex
-	killed bool
+	process *proctree.Process
+	mu      sync.Mutex
+	killed  bool
 }
 
 // startBackgroundHook starts a non-waiting beforeDevCommand.
 func startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr io.Writer) (*backgroundHook, error) {
-	cmd, err := hookCommand(context.Background(), appDir, hook, true)
+	cmd, err := hookCommand(appDir, hook, true)
 	if err != nil {
 		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
 	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	configureHookProcess(cmd)
 	fmt.Fprintf(stdout, "gouri dev: running beforeDevCommand `%s`\n", hook.Script)
-	if err := cmd.Start(); err != nil {
+	p, err := startHook(context.Background(), cmd)
+	if err != nil {
 		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
 	}
-	h := &backgroundHook{cmd: cmd, done: make(chan struct{})}
-	go func() {
-		h.err = cmd.Wait()
-		close(h.done)
-	}()
-	return h, nil
+	return &backgroundHook{process: p}, nil
 }
 
 // exitedWithError reports whether the hook already exited on its own with a failure.
 func (h *backgroundHook) exitedWithError() error {
 	select {
-	case <-h.done:
+	case <-h.process.Done():
 		h.mu.Lock()
 		killed := h.killed
 		h.mu.Unlock()
 		if killed {
 			return nil
 		}
-		if h.err != nil {
-			return fmt.Errorf("beforeDevCommand terminated with a non-zero status: %w", h.err)
+		if err := h.process.Wait(); err != nil {
+			return fmt.Errorf("beforeDevCommand terminated with a non-zero status: %w", err)
 		}
 		return nil
 	default:
@@ -209,7 +215,7 @@ func (h *backgroundHook) exitedWithError() error {
 	}
 }
 
-// stop terminates the hook and its process group (dev servers spawn children).
+// stop terminates the hook and the processes it started (dev servers spawn children).
 func (h *backgroundHook) stop() {
 	if h == nil {
 		return
@@ -217,18 +223,7 @@ func (h *backgroundHook) stop() {
 	h.mu.Lock()
 	h.killed = true
 	h.mu.Unlock()
-	select {
-	case <-h.done:
-		return
-	default:
-	}
-	killHookProcessTree(h.cmd)
-	select {
-	case <-h.done:
-	case <-time.After(3 * time.Second):
-		_ = h.cmd.Process.Kill()
-		<-h.done
-	}
+	h.process.Stop()
 }
 
 // devServerWaitAttempts and devServerWaitInterval match tauri-cli: 90 attempts, 2 s apart.
