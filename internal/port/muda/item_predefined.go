@@ -9,7 +9,6 @@ package muda
 import (
 	"fmt"
 	"strings"
-	"sync/atomic"
 
 	kt "github.com/choism4/gouri/internal/port/keyboardtypes"
 )
@@ -48,10 +47,27 @@ const (
 	PredefinedEmojiAndSymbols
 )
 
-// PredefinedMenuItemType holds the kind and optional AboutMetadata.
+// PredefinedMenuItemType is the kind and, for PredefinedAbout, the metadata if there is any. It owns
+// the icon of the metadata.
 type PredefinedMenuItemType struct {
 	Kind  PredefinedKind
 	About *AboutMetadata
+}
+
+// Clone returns a copy, which owns the icon too.
+func (t PredefinedMenuItemType) Clone() PredefinedMenuItemType {
+	if t.About != nil {
+		about := t.About.Clone()
+		t.About = &about
+	}
+	return t
+}
+
+// Close gives up the icon.
+func (t PredefinedMenuItemType) Close() {
+	if t.About != nil {
+		t.About.Close()
+	}
 }
 
 // Text returns the platform-dependent base label (src/items/predefined.rs:367).
@@ -269,24 +285,24 @@ func (t PredefinedMenuItemType) Accelerator(os TargetOS) *MenuAccelerator {
 	return nil
 }
 
-// PredefinedMenuItemState holds the shared state of a PredefinedMenuItem.
+// PredefinedMenuItemState is the state of a PredefinedMenuItem. It owns the icon of its type.
 type PredefinedMenuItemState struct {
 	Text               string
 	PredefinedItemType PredefinedMenuItemType
 	Enabled            bool
+	// OS decides about the accelerator. Upstream decides with cfg.
+	OS TargetOS
 }
 
-// PredefinedMenuItem is a predefined (native) menu item.
+// PredefinedMenuItem is a menu item whose action the system or muda provides. See the package comment
+// for how handles are owned.
 type PredefinedMenuItem struct {
-	id       MenuId
-	state    StateCell[PredefinedMenuItemState]
-	platform PlatformMenuItem
-	ref      *sharedRef
-	released atomic.Bool
+	ref *owner[item[PredefinedMenuItemState]]
 }
 
-// NewPredefinedMenuItem constructs a PredefinedMenuItem for os/gtkVersion.
-func NewPredefinedMenuItem(backend PlatformBackend, os TargetOS, gtkVersion int, item PredefinedMenuItemType, text *string) *PredefinedMenuItem {
+// NewPredefinedMenuItem creates an item of the given type for os; gtkVersion counts on Linux only. Without
+// text it has the default label.
+func NewPredefinedMenuItem(backend PlatformBackend, os TargetOS, gtkVersion int, itemType PredefinedMenuItemType, text *string) *PredefinedMenuItem {
 	id := NextId(nil)
 	var resolved string
 	if text != nil {
@@ -298,28 +314,16 @@ func NewPredefinedMenuItem(backend PlatformBackend, os TargetOS, gtkVersion int,
 				appName = &name
 			}
 		}
-		resolved = item.DefaultText(os, appName)
+		resolved = itemType.DefaultText(os, appName)
 	}
-	itemCopy := item
-	if item.About != nil {
-		cp := item.About.Clone()
-		itemCopy.About = &cp
-	}
-	state := NewStateCell(PredefinedMenuItemState{
+	state := newStateCell(PredefinedMenuItemState{
 		Text:               resolved,
-		PredefinedItemType: itemCopy,
-		Enabled:            itemCopy.IsEnabled(os, gtkVersion),
-	})
-	action := MenuItemAction{
-		Kind:   MenuItemActionPredefined,
-		Predef: state.Downgrade(),
-	}
-	return &PredefinedMenuItem{
-		id:       id,
-		state:    state,
-		platform: backend.NewMenuItem(action),
-		ref:      newSharedRef(),
-	}
+		PredefinedItemType: itemType.Clone(),
+		Enabled:            itemType.IsEnabled(os, gtkVersion),
+		OS:                 os,
+	}, func(s *PredefinedMenuItemState) { s.PredefinedItemType.Close() })
+	platform := backend.NewMenuItem(MenuItemAction{Kind: MenuItemActionPredefined, Predef: state.Downgrade()})
+	return &PredefinedMenuItem{ref: newItem(backend, id, state, platform, dropItem)}
 }
 
 func NewSeparator(b PlatformBackend, os TargetOS, gtk int) *PredefinedMenuItem {
@@ -410,56 +414,70 @@ func NewEmojiAndSymbols(b PlatformBackend, os TargetOS, gtk int, text *string) *
 	return NewPredefinedMenuItem(b, os, gtk, PredefinedMenuItemType{Kind: PredefinedEmojiAndSymbols}, text)
 }
 
-func (p *PredefinedMenuItem) Clone() *PredefinedMenuItem {
-	if p == nil || p.released.Load() || !p.ref.retain() {
+func (p *PredefinedMenuItem) sealed() {}
+
+// handle is the owner behind p, or nil. All methods go through it, so none of them reaches the
+// native item after Close.
+func (p *PredefinedMenuItem) handle() *owner[item[PredefinedMenuItemState]] {
+	if p == nil {
 		return nil
 	}
-	return &PredefinedMenuItem{id: p.id, state: p.state.Clone(), platform: p.platform, ref: p.ref}
+	return p.ref
 }
 
-func (p *PredefinedMenuItem) Close() {
-	if p == nil || p.released.Swap(true) {
-		return
+// Clone returns another owner of the same item, or nil if this one is closed.
+func (p *PredefinedMenuItem) Clone() *PredefinedMenuItem {
+	ref := p.handle().clone()
+	if ref == nil {
+		return nil
 	}
-	p.ref.release(func() {
-		var about *AboutMetadata
-		p.state.Mut(func(s *PredefinedMenuItemState) {
-			about = s.PredefinedItemType.About
-			s.PredefinedItemType.About = nil
-		})
-		if about != nil && about.Icon != nil {
-			about.Icon.Close()
-		}
-		p.platform.Close()
-	})
+	return &PredefinedMenuItem{ref: ref}
 }
 
-func (p *PredefinedMenuItem) Kind() MenuItemKind         { return MenuItemKindPredefined{Item: p.Clone()} }
-func (p *PredefinedMenuItem) ID() MenuId                 { return p.id }
-func (p *PredefinedMenuItem) Platform() PlatformMenuItem { return p.platform }
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (p *PredefinedMenuItem) Close() { p.handle().close() }
 
+// Kind implements IsMenuItem.
+func (p *PredefinedMenuItem) Kind() MenuItemKind { return MenuItemKindPredefined{Item: p.Clone()} }
+
+// ID returns the identifier of this item. It still does after Close.
+func (p *PredefinedMenuItem) ID() MenuId { return itemID(p.handle()) }
+
+// IntoID closes this handle and returns the identifier.
 func (p *PredefinedMenuItem) IntoID() MenuId {
-	id := p.id
+	id := p.ID()
 	p.Close()
 	return id
 }
 
-func (p *PredefinedMenuItem) Text() string {
-	if text, ok := p.platform.Text(); ok {
-		return text
-	}
-	var out string
-	p.state.Read(func(s *PredefinedMenuItemState) { out = s.Text })
+// ItemType returns a copy of the type, to be closed.
+func (p *PredefinedMenuItem) ItemType() (out PredefinedMenuItemType) {
+	p.handle().with(func(i *item[PredefinedMenuItemState]) {
+		i.state.Read(func(s *PredefinedMenuItemState) { out = s.PredefinedItemType.Clone() })
+	})
 	return out
 }
 
-// SetText sets the label for this predefined menu item using os for its
-// default accelerator.
-func (p *PredefinedMenuItem) SetText(os TargetOS, text string) {
-	var acc *MenuAccelerator
-	p.state.Mut(func(s *PredefinedMenuItemState) {
-		s.Text = text
-		acc = s.PredefinedItemType.Accelerator(os)
+// Text returns the text of this item, as the native item has it if there is one.
+func (p *PredefinedMenuItem) Text() (out string) {
+	p.handle().with(func(i *item[PredefinedMenuItemState]) {
+		text, ok := i.platform.Item().Text()
+		if !ok {
+			i.state.Read(func(s *PredefinedMenuItemState) { text = s.Text })
+		}
+		out = text
 	})
-	p.platform.SetText(text, acc)
+	return out
+}
+
+// SetText sets the text.
+func (p *PredefinedMenuItem) SetText(text string) {
+	p.handle().with(func(i *item[PredefinedMenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *PredefinedMenuItemState) {
+			s.Text = text
+			acc = s.PredefinedItemType.Accelerator(s.OS)
+		})
+		i.platform.Item().SetText(text, acc)
+	})
 }

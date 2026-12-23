@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Copyright 2022-2022 Tauri Programme within The Commons Conservancy
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
+#
+# Not in muda. The tables it copies are.
 """Generate Go accelerator tables from muda 0.20.0 src/accelerator/mod.rs.
 
 Usage:
@@ -54,6 +59,8 @@ def generate(src: str) -> str:
         "// Copyright 2022-2022 Tauri Programme within The Commons Conservancy",
         "// SPDX-License-Identifier: Apache-2.0",
         "// SPDX-License-Identifier: MIT",
+        "//",
+        "// Translated from muda 0.20.0, src/accelerator/mod.rs: the names in parse_code and parse_key.",
         "",
         "package muda",
         "",

@@ -13,11 +13,22 @@ package muda
 
 import "errors"
 
-// ContextMenu is implemented by *Menu and *Submenu.
+// ContextMenu is implemented by *Menu and *Submenu. Upstream also has the functions that show the menu
+// on one system each; those are left to the platform slices, which find the native menu with WithPlatform
+// and the children GTK asks for with Items.
 type ContextMenu interface {
+	// AsMenu and AsSubmenu return the menu itself, not another owner.
 	AsMenu() (*Menu, bool)
 	AsSubmenu() (*Submenu, bool)
+	// SnapshotHandle returns a view of the menu for other goroutines, to be closed.
 	SnapshotHandle() MenuSnapshotHandle
+	// Items returns the items, each to be closed.
+	Items() []MenuItemKind
+	// WithPlatform calls fn with the native menu, which stays alive until fn returns.
+	WithPlatform(fn func(PlatformContainer)) error
+	// CloneContextMenu returns another owner, or nil if this one is closed.
+	CloneContextMenu() ContextMenu
+	Close()
 }
 
 // ContextMenuAsMenuUnchecked returns *Menu or an error where upstream panics.

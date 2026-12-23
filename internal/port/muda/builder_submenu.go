@@ -3,134 +3,113 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from muda 0.20.0, src/builders/submenu.rs.
-//
-// Note: Icon retains its own clone; call Close() if discarding the builder
-// without calling Build().
 
 package muda
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
-// SubmenuBuilder is a builder for Submenu.
+// SubmenuBuilder is a builder for a Submenu. It owns its icon; see AboutMetadataBuilder. The items are
+// borrowed until Build.
 type SubmenuBuilder struct {
-	text       string
-	enabled    bool
-	id         *MenuId
-	items      []IsMenuItem
-	icon       *Icon
-	nativeIcon *NativeIconValue
+	text    string
+	enabled bool
+	id      *MenuId
+	items   []IsMenuItem
+	// icon is icon or native_icon of upstream, which are never both set.
+	icon       *IconType
 	styledText []StyledTextPart
 }
 
-// NewSubmenuBuilder returns a SubmenuBuilder with default values (enabled=true,
-// empty text).
+// String is fmt::Debug.
+func (b *SubmenuBuilder) String() string {
+	return fmt.Sprintf("SubmenuBuilder { text: %s, enabled: %t }", rustDebugString(b.text), b.enabled)
+}
+
+// NewSubmenuBuilder returns a builder for an enabled submenu without text.
 func NewSubmenuBuilder() *SubmenuBuilder {
 	return &SubmenuBuilder{enabled: true}
 }
 
-// String matches Rust's fmt::Debug for SubmenuBuilder, emitting only text and
-// enabled.
-func (b *SubmenuBuilder) String() string {
-	return fmt.Sprintf("SubmenuBuilder { text: %q, enabled: %t }", b.text, b.enabled)
-}
-
-// ID sets the submenu id.
+// ID sets the identifier. Without it the item gets a new one.
 func (b *SubmenuBuilder) ID(id MenuId) *SubmenuBuilder {
-	cp := id
-	b.id = &cp
+	b.id = &id
 	return b
 }
 
-// Text sets the submenu text.
+// Text sets the text.
 func (b *SubmenuBuilder) Text(text string) *SubmenuBuilder {
 	b.text = text
 	return b
 }
 
-// Enabled enables or disables this submenu.
+// Enabled enables or disables the submenu.
 func (b *SubmenuBuilder) Enabled(enabled bool) *SubmenuBuilder {
 	b.enabled = enabled
 	return b
 }
 
-// Item adds an item to this submenu.
+// StyledText sets the text in parts, each with its own style. It replaces Text.
+func (b *SubmenuBuilder) StyledText(parts []StyledTextPart) *SubmenuBuilder {
+	_, b.styledText = styledText(parts)
+	return b
+}
+
+// Item adds an item at the end.
 func (b *SubmenuBuilder) Item(item IsMenuItem) *SubmenuBuilder {
 	b.items = append(b.items, item)
 	return b
 }
 
-// Items appends items (copying the slice header) to this submenu.
+// Items adds items at the end, in order.
 func (b *SubmenuBuilder) Items(items []IsMenuItem) *SubmenuBuilder {
 	b.items = append(b.items, items...)
 	return b
 }
 
-// Icon sets an icon for this submenu (retaining its own clone and overriding
-// any NativeIcon).
-func (b *SubmenuBuilder) Icon(icon Icon) *SubmenuBuilder {
-	if b.icon != nil {
-		b.icon.Close()
-		b.icon = nil
-	}
-	cp := icon.Clone()
-	b.icon = &cp
-	b.nativeIcon = nil
-	return b
-}
+// Icon sets the icon, also a native one. The builder becomes another owner of icon.
+func (b *SubmenuBuilder) Icon(icon Icon) *SubmenuBuilder { return b.setIcon(customIcon(&icon)) }
 
-// NativeIcon sets a native icon for this submenu (overriding and closing any
-// custom Icon).
+// NativeIcon sets a native icon, also a custom one.
 func (b *SubmenuBuilder) NativeIcon(icon NativeIconValue) *SubmenuBuilder {
-	if b.icon != nil {
-		b.icon.Close()
-		b.icon = nil
-	}
-	cp := icon
-	b.nativeIcon = &cp
-	return b
+	return b.setIcon(nativeIcon(&icon))
 }
 
-// StyledText sets the submenu label as styled text parts (copied), overriding
-// any text set with Text.
-func (b *SubmenuBuilder) StyledText(parts []StyledTextPart) *SubmenuBuilder {
-	b.styledText = append([]StyledTextPart(nil), parts...)
-	if parts != nil && b.styledText == nil {
-		b.styledText = []StyledTextPart{}
-	}
-	return b
-}
-
-// Close releases any retained Icon held by the builder.
-func (b *SubmenuBuilder) Close() {
-	if b == nil || b.icon == nil {
-		return
-	}
+func (b *SubmenuBuilder) setIcon(icon *IconType) *SubmenuBuilder {
 	b.icon.Close()
-	b.icon = nil
+	b.icon = icon
+	return b
 }
 
-// Build constructs the Submenu using backend.
+// Clone returns an independent builder with the same values.
+func (b *SubmenuBuilder) Clone() *SubmenuBuilder {
+	out := *b
+	out.icon = b.icon.Clone()
+	out.items = slices.Clone(b.items)
+	return &out
+}
+
+// Close gives up a builder that will not be built. Afterwards it is as new.
+func (b *SubmenuBuilder) Close() {
+	b.icon.Close()
+	*b = *NewSubmenuBuilder()
+}
+
+// Build creates the submenu. Like Close, it leaves the builder as new, also if it fails, because
+// upstream consumes it.
 func (b *SubmenuBuilder) Build(backend PlatformBackend) (*Submenu, error) {
-	var submenu *Submenu
-	var err error
-	if b.id != nil {
-		submenu, err = NewSubmenuWithIDAndItems(backend, *b.id, b.text, b.enabled, b.items)
-	} else {
-		submenu, err = NewSubmenuWithItems(backend, b.text, b.enabled, b.items)
-	}
+	defer b.Close()
+	submenu, err := newSubmenuInner(backend, b.id, b.text, b.enabled).withItems(b.items)
 	if err != nil {
 		return nil, err
 	}
-
 	if b.icon != nil {
-		submenu.SetIcon(b.icon)
-	}
-	if b.nativeIcon != nil {
-		submenu.SetNativeIcon(b.nativeIcon)
+		submenu.setIconInner(b.icon.Clone())
 	}
 	if b.styledText != nil {
 		submenu.SetStyledText(b.styledText)
 	}
-
 	return submenu, nil
 }

@@ -2,6 +2,8 @@
 // Copyright 2022-2022 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
+//
+// Translated from muda 0.20.0, src/accelerator/mod.rs: the names in parse_code and parse_key.
 
 package muda
 

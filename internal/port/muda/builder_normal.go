@@ -6,7 +6,7 @@
 
 package muda
 
-// MenuItemBuilder is a builder for MenuItem.
+// MenuItemBuilder is a builder for a MenuItem.
 type MenuItemBuilder struct {
 	text        string
 	enabled     bool
@@ -15,103 +15,88 @@ type MenuItemBuilder struct {
 	styledText  []StyledTextPart
 }
 
-// NewMenuItemBuilder returns a MenuItemBuilder with default values
-// (enabled=true, empty text).
+// NewMenuItemBuilder returns a builder for an enabled menu item without text.
 func NewMenuItemBuilder() *MenuItemBuilder {
 	return &MenuItemBuilder{enabled: true}
 }
 
-// ID sets the menu item id.
+// ID sets the identifier. Without it the item gets a new one.
 func (b *MenuItemBuilder) ID(id MenuId) *MenuItemBuilder {
-	cp := id
-	b.id = &cp
+	b.id = &id
 	return b
 }
 
-// Text sets the menu item text.
+// Text sets the text.
 func (b *MenuItemBuilder) Text(text string) *MenuItemBuilder {
 	b.text = text
 	return b
 }
 
-// Enabled enables or disables this menu item.
+// Enabled enables or disables the menu item.
 func (b *MenuItemBuilder) Enabled(enabled bool) *MenuItemBuilder {
 	b.enabled = enabled
 	return b
 }
 
-// Accelerator sets a physical accelerator (overriding any KeyAccelerator).
+// Accelerator sets an accelerator or, with nil, removes it, whichever kind it had.
 func (b *MenuItemBuilder) Accelerator(accelerator *Accelerator) *MenuItemBuilder {
-	if accelerator == nil {
-		b.accelerator = nil
-		return b
-	}
-	cp := *accelerator
-	b.accelerator = &MenuAccelerator{Physical: &cp}
+	b.accelerator = physicalAccelerator(accelerator)
 	return b
 }
 
-// AcceleratorString parses accelerator for os and sets a physical accelerator.
+// AcceleratorString is Accelerator for a string. An error closes the builder.
 func (b *MenuItemBuilder) AcceleratorString(os TargetOS, accelerator string) (*MenuItemBuilder, error) {
-	acc, err := ParseAcceleratorFor(accelerator, os)
+	parsed, err := ParseAcceleratorFor(accelerator, os)
 	if err != nil {
+		b.Close()
 		return nil, err
 	}
-	return b.Accelerator(&acc), nil
+	return b.Accelerator(&parsed), nil
 }
 
-// KeyAccelerator sets a logical KeyAccelerator (overriding any Accelerator).
+// KeyAccelerator sets an accelerator with a logical key or, with nil, removes it, whichever kind it had.
 func (b *MenuItemBuilder) KeyAccelerator(accelerator *KeyAccelerator) *MenuItemBuilder {
-	if accelerator == nil {
-		b.accelerator = nil
-		return b
-	}
-	cp := *accelerator
-	b.accelerator = &MenuAccelerator{Logical: &cp}
+	b.accelerator = logicalAccelerator(accelerator)
 	return b
 }
 
-// KeyAcceleratorString parses accelerator for os and sets a logical
-// KeyAccelerator.
+// KeyAcceleratorString is KeyAccelerator for a string. An error closes the builder.
 func (b *MenuItemBuilder) KeyAcceleratorString(os TargetOS, accelerator string) (*MenuItemBuilder, error) {
-	acc, err := ParseKeyAcceleratorFor(accelerator, os)
+	parsed, err := ParseKeyAcceleratorFor(accelerator, os)
 	if err != nil {
+		b.Close()
 		return nil, err
 	}
-	return b.KeyAccelerator(&acc), nil
+	return b.KeyAccelerator(&parsed), nil
 }
 
-// StyledText sets the menu item label as styled text parts (copied),
-// overriding any text set with Text.
+// StyledText sets the text in parts, each with its own style. It replaces Text.
 func (b *MenuItemBuilder) StyledText(parts []StyledTextPart) *MenuItemBuilder {
-	b.styledText = append([]StyledTextPart(nil), parts...)
-	if parts != nil && b.styledText == nil {
-		b.styledText = []StyledTextPart{}
-	}
+	_, b.styledText = styledText(parts)
 	return b
 }
 
-// Build constructs the MenuItem using backend.
-// Matches upstream MenuItemBuilder::build by ignoring SetAccelerator errors.
+// Clone returns an independent builder with the same values.
+func (b *MenuItemBuilder) Clone() *MenuItemBuilder {
+	out := *b
+	return &out
+}
+
+// Close gives up a builder that will not be built. Afterwards it is as new.
+func (b *MenuItemBuilder) Close() {
+	*b = *NewMenuItemBuilder()
+}
+
+// Build creates the item. Like Close, it leaves the builder as new, because upstream consumes it. An
+// accelerator the platform refuses is not an error, as in upstream.
 func (b *MenuItemBuilder) Build(backend PlatformBackend) *MenuItem {
-	var item *MenuItem
-	if b.id != nil {
-		item = NewMenuItemWithID(backend, *b.id, b.text, b.enabled, nil)
-	} else {
-		item = NewMenuItem(backend, b.text, b.enabled, nil)
-	}
-
+	defer b.Close()
+	item := newMenuItemInner(backend, b.id, b.text, b.enabled, nil)
 	if b.accelerator != nil {
-		if b.accelerator.Physical != nil {
-			_ = item.SetAccelerator(b.accelerator.Physical)
-		} else if b.accelerator.Logical != nil {
-			_ = item.SetKeyAccelerator(b.accelerator.Logical)
-		}
+		_ = item.setAcceleratorInner(b.accelerator)
 	}
-
 	if b.styledText != nil {
 		item.SetStyledText(b.styledText)
 	}
-
 	return item
 }

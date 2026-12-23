@@ -6,12 +6,10 @@
 
 package muda
 
-import (
-	"strings"
-	"sync/atomic"
-)
+import "slices"
 
-// IconMenuItemState holds the shared state of an IconMenuItem.
+// IconMenuItemState is the state of an IconMenuItem. It owns its icon. Its slices and pointers are not
+// to be modified.
 type IconMenuItemState struct {
 	Text        string
 	Enabled     bool
@@ -20,230 +18,182 @@ type IconMenuItemState struct {
 	StyledText  []StyledTextPart
 }
 
-// IconMenuItem is a menu item with an icon and text inside a Menu or Submenu.
+// IconMenuItem is a menu item with an icon. See the package comment for how handles are owned.
 type IconMenuItem struct {
-	id       MenuId
-	state    StateCell[IconMenuItemState]
-	platform PlatformMenuItem
-	ref      *sharedRef
-	released atomic.Bool
+	ref *owner[item[IconMenuItemState]]
 }
 
+// NewIconMenuItem creates an icon menu item.
 func NewIconMenuItem(backend PlatformBackend, text string, enabled bool, icon *Icon, accelerator *Accelerator) *IconMenuItem {
-	var it *IconType
-	if icon != nil {
-		cp := icon.Clone()
-		it = &IconType{Custom: &cp}
-	}
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newIconMenuItemInner(backend, nil, text, enabled, it, acc)
+	return newIconMenuItemInner(backend, nil, text, enabled, customIcon(icon), physicalAccelerator(accelerator))
 }
 
+// NewIconMenuItemWithID creates an icon menu item with the given id.
 func NewIconMenuItemWithID(backend PlatformBackend, id MenuId, text string, enabled bool, icon *Icon, accelerator *Accelerator) *IconMenuItem {
-	var it *IconType
-	if icon != nil {
-		cp := icon.Clone()
-		it = &IconType{Custom: &cp}
-	}
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newIconMenuItemInner(backend, &id, text, enabled, it, acc)
+	return newIconMenuItemInner(backend, &id, text, enabled, customIcon(icon), physicalAccelerator(accelerator))
 }
 
-func NewIconMenuItemWithNativeIcon(backend PlatformBackend, text string, enabled bool, nativeIcon *NativeIconValue, accelerator *Accelerator) *IconMenuItem {
-	var it *IconType
-	if nativeIcon != nil {
-		cp := *nativeIcon
-		it = &IconType{Native: &cp}
-	}
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newIconMenuItemInner(backend, nil, text, enabled, it, acc)
+// NewIconMenuItemWithNativeIcon creates an icon menu item with a native icon.
+func NewIconMenuItemWithNativeIcon(backend PlatformBackend, text string, enabled bool, icon *NativeIconValue, accelerator *Accelerator) *IconMenuItem {
+	return newIconMenuItemInner(backend, nil, text, enabled, nativeIcon(icon), physicalAccelerator(accelerator))
 }
 
-func NewIconMenuItemWithIDAndNativeIcon(backend PlatformBackend, id MenuId, text string, enabled bool, nativeIcon *NativeIconValue, accelerator *Accelerator) *IconMenuItem {
-	var it *IconType
-	if nativeIcon != nil {
-		cp := *nativeIcon
-		it = &IconType{Native: &cp}
-	}
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newIconMenuItemInner(backend, &id, text, enabled, it, acc)
+// NewIconMenuItemWithIDAndNativeIcon creates an icon menu item with the given id and a native icon.
+func NewIconMenuItemWithIDAndNativeIcon(backend PlatformBackend, id MenuId, text string, enabled bool, icon *NativeIconValue, accelerator *Accelerator) *IconMenuItem {
+	return newIconMenuItemInner(backend, &id, text, enabled, nativeIcon(icon), physicalAccelerator(accelerator))
 }
 
-func newIconMenuItemInner(backend PlatformBackend, id *MenuId, text string, enabled bool, icon *IconType, accelerator *MenuAccelerator) *IconMenuItem {
-	resolvedID := NextId(id)
-	state := NewStateCell(IconMenuItemState{
+// newIconMenuItemInner takes ownership of icon.
+func newIconMenuItemInner(backend PlatformBackend, optionalID *MenuId, text string, enabled bool, icon *IconType, accelerator *MenuAccelerator) *IconMenuItem {
+	id := NextId(optionalID)
+	platform := backend.NewMenuItem(MenuItemAction{Kind: MenuItemActionEmit, ID: id})
+	state := newStateCell(IconMenuItemState{
 		Text:        text,
 		Enabled:     enabled,
 		Icon:        icon,
 		Accelerator: accelerator,
-	})
-	action := MenuItemAction{Kind: MenuItemActionEmit, ID: resolvedID}
-	return &IconMenuItem{
-		id:       resolvedID,
-		state:    state,
-		platform: backend.NewMenuItem(action),
-		ref:      newSharedRef(),
-	}
+	}, func(s *IconMenuItemState) { s.Icon.Close() })
+	return &IconMenuItem{ref: newItem(backend, id, state, platform, dropItem)}
 }
 
-func (m *IconMenuItem) Clone() *IconMenuItem {
-	if m == nil || m.released.Load() || !m.ref.retain() {
+func (m *IconMenuItem) sealed() {}
+
+// handle is the owner behind m, or nil. All methods go through it, so none of them reaches the
+// native item after Close.
+func (m *IconMenuItem) handle() *owner[item[IconMenuItemState]] {
+	if m == nil {
 		return nil
 	}
-	return &IconMenuItem{id: m.id, state: m.state.Clone(), platform: m.platform, ref: m.ref}
+	return m.ref
 }
 
-func (m *IconMenuItem) Close() {
-	if m == nil || m.released.Swap(true) {
-		return
+// Clone returns another owner of the same item, or nil if this one is closed.
+func (m *IconMenuItem) Clone() *IconMenuItem {
+	ref := m.handle().clone()
+	if ref == nil {
+		return nil
 	}
-	m.ref.release(func() {
-		var icon *IconType
-		m.state.Mut(func(s *IconMenuItemState) {
-			icon = s.Icon
-			s.Icon = nil
-		})
-		icon.Close()
-		m.platform.Close()
-	})
+	return &IconMenuItem{ref: ref}
 }
 
-func (m *IconMenuItem) Kind() MenuItemKind         { return MenuItemKindIcon{Item: m.Clone()} }
-func (m *IconMenuItem) ID() MenuId                 { return m.id }
-func (m *IconMenuItem) Platform() PlatformMenuItem { return m.platform }
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (m *IconMenuItem) Close() { m.handle().close() }
 
+// Kind implements IsMenuItem.
+func (m *IconMenuItem) Kind() MenuItemKind { return MenuItemKindIcon{Item: m.Clone()} }
+
+// ID returns the identifier of this item. It still does after Close.
+func (m *IconMenuItem) ID() MenuId { return itemID(m.handle()) }
+
+// IntoID closes this handle and returns the identifier.
 func (m *IconMenuItem) IntoID() MenuId {
-	id := m.id
+	id := m.ID()
 	m.Close()
 	return id
 }
 
-func (m *IconMenuItem) Text() string {
-	if text, ok := m.platform.Text(); ok {
-		return text
-	}
-	var out string
-	m.state.Read(func(s *IconMenuItemState) { out = s.Text })
+// Text returns the text of this item, as the native item has it if there is one.
+func (m *IconMenuItem) Text() (out string) {
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		text, ok := i.platform.Item().Text()
+		if !ok {
+			i.state.Read(func(s *IconMenuItemState) { text = s.Text })
+		}
+		out = text
+	})
 	return out
 }
 
+// SetText sets the text and drops styled text.
 func (m *IconMenuItem) SetText(text string) {
-	var acc *MenuAccelerator
-	m.state.Mut(func(s *IconMenuItemState) {
-		s.Text = text
-		s.StyledText = nil
-		acc = s.Accelerator.Clone()
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *IconMenuItemState) {
+			s.Text = text
+			s.StyledText = nil
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetText(text, acc)
 	})
-	m.platform.SetText(text, acc)
 }
 
+// SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
 func (m *IconMenuItem) SetStyledText(parts []StyledTextPart) {
-	owned := append([]StyledTextPart(nil), parts...)
-	var b strings.Builder
-	for _, p := range owned {
-		b.WriteString(p.Text)
-	}
-	joined := b.String()
-	var acc *MenuAccelerator
-	m.state.Mut(func(s *IconMenuItemState) {
-		s.Text = joined
-		s.StyledText = append([]StyledTextPart(nil), owned...)
-		acc = s.Accelerator.Clone()
+	text, owned := styledText(parts)
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *IconMenuItemState) {
+			s.Text = text
+			s.StyledText = slices.Clone(owned)
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetStyledText(text, owned, acc)
 	})
-	m.platform.SetStyledText(joined, owned, acc)
 }
 
-func (m *IconMenuItem) IsEnabled() bool {
-	if enabled, ok := m.platform.IsEnabled(); ok {
-		return enabled
-	}
-	var out bool
-	m.state.Read(func(s *IconMenuItemState) { out = s.Enabled })
+// IsEnabled reports whether this item is enabled, as the native item has it if there is one.
+func (m *IconMenuItem) IsEnabled() (out bool) {
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		enabled, ok := i.platform.Item().IsEnabled()
+		if !ok {
+			i.state.Read(func(s *IconMenuItemState) { enabled = s.Enabled })
+		}
+		out = enabled
+	})
 	return out
 }
 
+// SetEnabled enables or disables this item.
 func (m *IconMenuItem) SetEnabled(enabled bool) {
-	m.state.Mut(func(s *IconMenuItemState) { s.Enabled = enabled })
-	m.platform.SetEnabled(enabled)
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		i.state.Mut(func(s *IconMenuItemState) { s.Enabled = enabled })
+		i.platform.Item().SetEnabled(enabled)
+	})
 }
 
+// SetAccelerator sets or, with nil, removes the accelerator, whichever kind it had. If the platform
+// refuses it, the item keeps it nevertheless.
 func (m *IconMenuItem) SetAccelerator(accelerator *Accelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return m.setAcceleratorInner(acc)
+	return m.setAcceleratorInner(physicalAccelerator(accelerator))
 }
 
+// SetKeyAccelerator is SetAccelerator for a logical key.
 func (m *IconMenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Logical: &cp}
-	}
-	return m.setAcceleratorInner(acc)
+	return m.setAcceleratorInner(logicalAccelerator(accelerator))
 }
 
-func (m *IconMenuItem) setAcceleratorInner(acc *MenuAccelerator) error {
-	var text string
-	m.state.Mut(func(s *IconMenuItemState) {
-		s.Accelerator = acc.Clone()
-		text = s.Text
+func (m *IconMenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
+	err := ErrClosed
+	m.handle().with(func(i *item[IconMenuItemState]) {
+		var text string
+		i.state.Mut(func(s *IconMenuItemState) {
+			s.Accelerator = accelerator.Clone()
+			text = s.Text
+		})
+		err = i.platform.Item().SetAccelerator(text, accelerator)
 	})
-	return m.platform.SetAccelerator(text, acc)
+	return err
 }
 
-// SetIcon changes this menu item's icon (overriding any NativeIcon).
-// The caller retains ownership of icon; IconMenuItem retains its own reference.
-func (m *IconMenuItem) SetIcon(icon *Icon) {
-	var oldIcon, newIcon *IconType
-	if icon != nil {
-		cp := icon.Clone()
-		newIcon = &IconType{Custom: &cp}
-	}
-	var forPlatform *IconType
-	m.state.Mut(func(s *IconMenuItemState) {
-		oldIcon = s.Icon
-		s.Icon = newIcon
-		forPlatform = newIcon.Clone()
-	})
-	m.platform.SetIcon(forPlatform)
-	forPlatform.Close()
-	oldIcon.Close()
-}
+// SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
+func (m *IconMenuItem) SetIcon(icon *Icon) { m.setIconInner(customIcon(icon)) }
 
-// SetNativeIcon changes this menu item's icon to a native icon (overriding any
-// custom Icon).
-func (m *IconMenuItem) SetNativeIcon(native *NativeIconValue) {
-	var oldIcon, newIcon *IconType
-	if native != nil {
-		cp := *native
-		newIcon = &IconType{Native: &cp}
-	}
-	var forPlatform *IconType
-	m.state.Mut(func(s *IconMenuItemState) {
-		oldIcon = s.Icon
-		s.Icon = newIcon
-		forPlatform = newIcon.Clone()
+// SetNativeIcon sets or, with nil, removes the icon, also a custom one.
+func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) { m.setIconInner(nativeIcon(icon)) }
+
+// setIconInner takes ownership of icon.
+func (m *IconMenuItem) setIconInner(icon *IconType) {
+	ok := m.handle().with(func(i *item[IconMenuItemState]) {
+		var old, current *IconType
+		i.state.Mut(func(s *IconMenuItemState) {
+			old, s.Icon = s.Icon, icon
+			current = icon.Clone()
+		})
+		old.Close()
+		defer current.Close()
+		i.platform.Item().SetIcon(current)
 	})
-	m.platform.SetIcon(forPlatform)
-	forPlatform.Close()
-	oldIcon.Close()
+	if !ok {
+		icon.Close()
+	}
 }

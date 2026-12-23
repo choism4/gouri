@@ -1,4 +1,4 @@
-// Copyright 2019 The keyboard-types contributors
+// Copyright (c) 2017 Pyfisch
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 

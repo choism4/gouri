@@ -5,17 +5,11 @@
 // Translated from muda 0.20.0, src/accelerator/mod.rs.
 // Named code and key tables are generated into accelerator_tables.go by
 // gen_accelerator_tables.py.
-//
-// Note on Accelerator.Id / KeyAccelerator.Id: upstream uses Rust's
-// std::collections::hash_map::DefaultHasher (SipHash with unspecified seed);
-// here FNV-1a 32-bit over the exact same canonical string is used so IDs are
-// deterministic across platforms and Go versions.
 
 package muda
 
 import (
 	"fmt"
-	"hash/fnv"
 	"strings"
 
 	kt "github.com/choism4/gouri/internal/port/keyboardtypes"
@@ -111,9 +105,7 @@ func generateAcceleratorHash(mods kt.Modifiers, keyDebug string) uint32 {
 		b.WriteString("meta+")
 	}
 	b.WriteString(keyDebug)
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(b.String()))
-	return h.Sum32()
+	return uint32(defaultHasherString(b.String()))
 }
 
 // ID returns the hash id associated with this accelerator.
@@ -144,9 +136,9 @@ func NewKeyAccelerator(mods kt.Modifiers, key kt.Key) KeyAccelerator {
 	keyDebug := "<nil>"
 	if key != nil {
 		if ch, ok := key.(kt.KeyCharacter); ok {
-			keyDebug = fmt.Sprintf("Character(%q)", ch.Value)
+			keyDebug = "Character(" + rustDebugString(ch.Value) + ")"
 		} else {
-			keyDebug = fmt.Sprintf("Named(%s)", key.String())
+			keyDebug = "Named(" + key.String() + ")"
 		}
 	}
 	return KeyAccelerator{
@@ -195,6 +187,24 @@ type MenuAccelerator struct {
 	Logical  *KeyAccelerator
 }
 
+// physicalAccelerator is accelerator.map(MenuAccelerator::Physical).
+func physicalAccelerator(accelerator *Accelerator) *MenuAccelerator {
+	if accelerator == nil {
+		return nil
+	}
+	cp := *accelerator
+	return &MenuAccelerator{Physical: &cp}
+}
+
+// logicalAccelerator is accelerator.map(MenuAccelerator::Logical).
+func logicalAccelerator(accelerator *KeyAccelerator) *MenuAccelerator {
+	if accelerator == nil {
+		return nil
+	}
+	cp := *accelerator
+	return &MenuAccelerator{Logical: &cp}
+}
+
 // Clone returns a copy of a.
 func (a *MenuAccelerator) Clone() *MenuAccelerator {
 	if a == nil {
@@ -222,7 +232,7 @@ func ParseAcceleratorFor(accelerator string, os TargetOS) (Accelerator, error) {
 	if err != nil {
 		return Accelerator{}, err
 	}
-	code, err := parseCode(codeStr)
+	code, err := parseCode(accelerator, codeStr)
 	if err != nil {
 		return Accelerator{}, err
 	}
@@ -282,7 +292,7 @@ func parseModifier(accelerator, token string, os TargetOS) (kt.Modifiers, error)
 	if trimmed == "" {
 		return 0, AcceleratorParseError{Kind: AcceleratorParseErrorEmptyToken, Value: accelerator}
 	}
-	switch strings.ToUpper(trimmed) {
+	switch rustToUppercase(trimmed) {
 	case "OPTION", "ALT":
 		return kt.ModifiersAlt, nil
 	case "CONTROL", "CTRL":
@@ -298,12 +308,12 @@ func parseModifier(accelerator, token string, os TargetOS) (kt.Modifiers, error)
 	}
 }
 
-func parseCode(code string) (kt.Code, error) {
+func parseCode(accelerator, code string) (kt.Code, error) {
 	trimmed := strings.TrimSpace(code)
 	if trimmed == "" {
-		return 0, AcceleratorParseError{Kind: AcceleratorParseErrorEmptyToken, Value: code}
+		return 0, AcceleratorParseError{Kind: AcceleratorParseErrorEmptyToken, Value: accelerator}
 	}
-	if c, ok := namedCodeMap[strings.ToUpper(trimmed)]; ok {
+	if c, ok := namedCodeMap[rustToUppercase(trimmed)]; ok {
 		return c, nil
 	}
 	if c, err := kt.ParseCode(trimmed); err == nil {

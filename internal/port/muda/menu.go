@@ -3,20 +3,15 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from muda 0.20.0, src/items/menu.rs.
+//
+// Left to the platform slices: init_for_hwnd, init_for_gtk_window, init_for_nsapp, haccel and the other
+// functions that exist on one system only. They reach the native menu through WithPlatform.
 
 package muda
 
-import "sync/atomic"
+import "slices"
 
-// PlatformMenu is the platform_impl::PlatformMenu interface consumed by Menu.
-type PlatformMenu interface {
-	Attach(item MenuItemKind, op AddOp) error
-	RemoveAt(position int, item MenuItemKind)
-	Destroy(children []MenuItemKind)
-	Close()
-}
-
-// MenuTheme is the Windows menu bar theme (src/items/menu.rs:661).
+// MenuTheme is the theme of a Windows menu bar.
 type MenuTheme int
 
 const (
@@ -25,98 +20,108 @@ const (
 	MenuThemeAuto
 )
 
-// MenuState holds the shared state of a root Menu.
+// MenuState is the state of a Menu.
 type MenuState struct {
 	Children []MenuItemKind
 }
 
-// Menu is a root menu that can be added to a window or used as the app global
-// menu. Copies created via Clone() share one underlying PlatformMenu and state;
-// the final Close() destroys children in platform order and releases them.
+// Menu is the root of a menu tree. See the package comment for how handles are owned.
 type Menu struct {
+	ref *owner[menuValue]
+}
+
+type menuValue struct {
 	id       MenuId
 	state    StateCell[MenuState]
 	platform PlatformMenu
-	ref      *sharedRef
-	released atomic.Bool
+	dispatch func(func())
+	// busy is the borrow of the native menu while a child is added or removed. Owner thread only.
+	busy bool
 }
 
-// NewMenu creates a new root Menu.
-func NewMenu(backend PlatformBackend) *Menu {
-	return newMenuInner(backend, nil)
+func (v *menuValue) children() children {
+	return children{
+		read:     func(fn func(*[]MenuItemKind)) { v.state.Read(func(s *MenuState) { fn(&s.Children) }) },
+		mut:      func(fn func(*[]MenuItemKind)) { v.state.Mut(func(s *MenuState) { fn(&s.Children) }) },
+		platform: v.platform,
+		busy:     &v.busy,
+	}
 }
 
-// NewMenuWithID creates a new root Menu with the specified id.
-func NewMenuWithID(backend PlatformBackend, id MenuId) *Menu {
-	return newMenuInner(backend, &id)
-}
+// NewMenu creates an empty menu.
+func NewMenu(backend PlatformBackend) *Menu { return newMenuInner(backend, nil) }
+
+// NewMenuWithID creates an empty menu with the given id.
+func NewMenuWithID(backend PlatformBackend, id MenuId) *Menu { return newMenuInner(backend, &id) }
 
 func newMenuInner(backend PlatformBackend, id *MenuId) *Menu {
-	return &Menu{
+	return &Menu{ref: newOwner(menuValue{
 		id:       NextId(id),
 		state:    NewStateCell(MenuState{}),
 		platform: backend.NewMenu(),
-		ref:      newSharedRef(),
-	}
+		dispatch: backend.DispatchOnMainThread,
+	}, func(v *menuValue) {
+		v.children().destroy()
+		v.state.Close()
+		v.platform.Close()
+	})}
 }
 
-// NewMenuWithItems creates a new Menu and appends items.
+// NewMenuWithItems creates a menu with items.
 func NewMenuWithItems(backend PlatformBackend, items []IsMenuItem) (*Menu, error) {
-	menu := NewMenu(backend)
-	if err := menu.AppendItems(items); err != nil {
-		menu.Close()
-		return nil, err
-	}
-	return menu, nil
+	return NewMenu(backend).withItems(items)
 }
 
-// NewMenuWithIDAndItems creates a new Menu with id and appends items.
+// NewMenuWithIDAndItems creates a menu with the given id and items.
 func NewMenuWithIDAndItems(backend PlatformBackend, id MenuId, items []IsMenuItem) (*Menu, error) {
-	menu := NewMenuWithID(backend, id)
-	if err := menu.AppendItems(items); err != nil {
-		menu.Close()
-		return nil, err
-	}
-	return menu, nil
+	return NewMenuWithID(backend, id).withItems(items)
 }
 
-// Clone returns a new handle sharing the same Menu state and PlatformMenu.
-// Calling Clone on a nil or already-closed handle returns nil.
-func (m *Menu) Clone() *Menu {
-	if m == nil || m.released.Load() || !m.ref.retain() {
+func (m *Menu) withItems(items []IsMenuItem) (*Menu, error) {
+	if err := m.AppendItems(items); err != nil {
+		m.Close()
+		return nil, err
+	}
+	return m, nil
+}
+
+// handle is the owner behind m, or nil. All methods go through it, so none of them reaches the native
+// menu after Close.
+func (m *Menu) handle() *owner[menuValue] {
+	if m == nil {
 		return nil
 	}
-	return &Menu{id: m.id, state: m.state.Clone(), platform: m.platform, ref: m.ref}
+	return m.ref
 }
 
-// Close releases this handle's reference. When the final reference drops, it
-// takes all children, calls platform.Destroy(children), closes each child, and
-// calls platform.Close().
-func (m *Menu) Close() {
-	if m == nil || m.released.Swap(true) {
-		return
+// Clone returns another owner of the same menu, or nil if this one is closed.
+func (m *Menu) Clone() *Menu {
+	ref := m.handle().clone()
+	if ref == nil {
+		return nil
 	}
-	m.ref.release(func() {
-		var children []MenuItemKind
-		m.state.Mut(func(s *MenuState) {
-			children = s.Children
-			s.Children = nil
-		})
-		m.platform.Destroy(children)
-		for _, child := range children {
-			child.Close()
-		}
-		m.platform.Close()
-	})
+	return &Menu{ref: ref}
 }
 
-func (m *Menu) ID() MenuId             { return m.id }
-func (m *Menu) Platform() PlatformMenu { return m.platform }
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (m *Menu) Close() { m.handle().close() }
 
-func (m *Menu) Append(item IsMenuItem) error {
-	return m.addMenuItem(item, NewAppendOp())
+// ID returns the identifier of this menu. It still does after Close.
+func (m *Menu) ID() MenuId {
+	if ref := m.handle(); ref != nil {
+		return ref.shared.value.id
+	}
+	return MenuId{}
 }
 
+func (m *Menu) withChildren(fn func(children)) {
+	m.handle().with(func(v *menuValue) { fn(v.children()) })
+}
+
+// Append adds item at the end.
+func (m *Menu) Append(item IsMenuItem) error { return m.addMenuItem(item, NewAppendOp()) }
+
+// AppendItems adds items at the end, in order. It stops at the first error.
 func (m *Menu) AppendItems(items []IsMenuItem) error {
 	for _, item := range items {
 		if err := m.Append(item); err != nil {
@@ -126,18 +131,18 @@ func (m *Menu) AppendItems(items []IsMenuItem) error {
 	return nil
 }
 
-func (m *Menu) Prepend(item IsMenuItem) error {
-	return m.addMenuItem(item, NewInsertOp(0))
-}
+// Prepend adds item at the start.
+func (m *Menu) Prepend(item IsMenuItem) error { return m.addMenuItem(item, NewInsertOp(0)) }
 
-func (m *Menu) PrependItems(items []IsMenuItem) error {
-	return m.InsertItems(items, 0)
-}
+// PrependItems adds items at the start, in order.
+func (m *Menu) PrependItems(items []IsMenuItem) error { return m.InsertItems(items, 0) }
 
+// Insert adds item at position.
 func (m *Menu) Insert(item IsMenuItem, position int) error {
 	return m.addMenuItem(item, NewInsertOp(position))
 }
 
+// InsertItems adds items at position, in order. It stops at the first error.
 func (m *Menu) InsertItems(items []IsMenuItem, position int) error {
 	for i, item := range items {
 		if err := m.Insert(item, position+i); err != nil {
@@ -148,79 +153,36 @@ func (m *Menu) InsertItems(items []IsMenuItem, position int) error {
 }
 
 func (m *Menu) addMenuItem(item IsMenuItem, op AddOp) error {
-	kind := item.Kind()
-	if err := m.platform.Attach(kind, op); err != nil {
-		kind.Close()
-		return err
-	}
-	m.state.Mut(func(s *MenuState) {
-		if op.Kind == AddOpAppend {
-			s.Children = append(s.Children, kind)
-			return
-		}
-		pos := op.Position
-		if pos < 0 {
-			pos = 0
-		}
-		if pos > len(s.Children) {
-			pos = len(s.Children)
-		}
-		s.Children = append(s.Children, nil)
-		copy(s.Children[pos+1:], s.Children[pos:])
-		s.Children[pos] = kind
-	})
-	return nil
+	err := ErrClosed
+	m.withChildren(func(c children) { err = c.add(item.Kind(), op) })
+	return err
 }
 
-// Remove removes all occurrences of item (matching by ID), back to front.
+// Remove removes item, everywhere it is in this menu.
 func (m *Menu) Remove(item IsMenuItem) error {
-	var positions []int
-	targetID := item.ID()
-	m.state.Read(func(s *MenuState) {
-		positions = PositionsOf(s.Children, targetID)
-	})
-	if len(positions) == 0 {
-		return ErrNotAChildOfThisMenu
-	}
-	for i := len(positions) - 1; i >= 0; i-- {
-		if removed, ok := m.RemoveAt(positions[i]); ok {
-			removed.Close()
-		}
+	err := ErrClosed
+	m.withChildren(func(c children) { err = c.remove(item.ID()) })
+	return err
+}
+
+// RemoveAt removes and returns the item at position, to be closed, or false if there is none.
+func (m *Menu) RemoveAt(position int) (removed MenuItemKind, ok bool) {
+	m.withChildren(func(c children) { removed, ok = c.removeAt(position) })
+	return removed, ok
+}
+
+// Items returns the items of this menu, each to be closed.
+func (m *Menu) Items() (items []MenuItemKind) {
+	m.withChildren(func(c children) { items = c.items() })
+	return items
+}
+
+// WithPlatform calls fn with the native menu, which stays alive until fn returns.
+func (m *Menu) WithPlatform(fn func(PlatformContainer)) error {
+	if !m.handle().with(func(v *menuValue) { fn(v.platform) }) {
+		return ErrClosed
 	}
 	return nil
-}
-
-// RemoveAt removes and returns (retaining ownership for the caller) the item at
-// position, or (nil, false) if position is out of range.
-func (m *Menu) RemoveAt(position int) (MenuItemKind, bool) {
-	var kind MenuItemKind
-	var ok bool
-	m.state.Mut(func(s *MenuState) {
-		if position < 0 || position >= len(s.Children) {
-			return
-		}
-		kind = s.Children[position]
-		s.Children = append(s.Children[:position], s.Children[position+1:]...)
-		ok = true
-	})
-	if !ok {
-		return nil, false
-	}
-	m.platform.RemoveAt(position, kind)
-	return kind, true
-}
-
-// Items returns retained clones of the menu's current children.
-// Call Close() on each returned item when done.
-func (m *Menu) Items() []MenuItemKind {
-	var out []MenuItemKind
-	m.state.Read(func(s *MenuState) {
-		out = make([]MenuItemKind, len(s.Children))
-		for i, c := range s.Children {
-			out[i] = cloneMenuItemKind(c)
-		}
-	})
-	return out
 }
 
 // AsMenu implements ContextMenu.
@@ -229,15 +191,137 @@ func (m *Menu) AsMenu() (*Menu, bool) { return m, true }
 // AsSubmenu implements ContextMenu.
 func (m *Menu) AsSubmenu() (*Submenu, bool) { return nil, false }
 
-// SnapshotHandle implements ContextMenu.
-func (m *Menu) SnapshotHandle() MenuSnapshotHandle {
-	return MenuSnapshotHandle{source: menuSnapshotSourceMenu{state: m.state.Clone()}}
+// CloneContextMenu implements ContextMenu.
+func (m *Menu) CloneContextMenu() ContextMenu {
+	if clone := m.Clone(); clone != nil {
+		return clone
+	}
+	return nil
 }
 
-// PositionsOf returns all indices in children whose ID equals id.
-func PositionsOf(children []MenuItemKind, id MenuId) []int {
-	var out []int
-	for i, child := range children {
+// SnapshotHandle implements ContextMenu.
+func (m *Menu) SnapshotHandle() (handle MenuSnapshotHandle) {
+	m.handle().with(func(v *menuValue) {
+		handle.source = menuSnapshotSource{state: v.state.cloneVia(v.dispatch)}
+	})
+	return handle
+}
+
+// children is the list of a Menu or Submenu together with its native side. Upstream has the methods
+// below twice, once for each.
+type children struct {
+	read, mut func(func(*[]MenuItemKind))
+	platform  PlatformContainer
+	busy      *bool
+}
+
+// borrowPlatform is platform.borrow_mut(). It returns the end of the borrow, or nil where upstream
+// panics.
+func (c children) borrowPlatform() func() {
+	if *c.busy {
+		return nil
+	}
+	*c.busy = true
+	return func() { *c.busy = false }
+}
+
+// add is the end of add_menu_item. It takes ownership of kind.
+func (c children) add(kind MenuItemKind, op AddOp) error {
+	if kind.closed() {
+		return ErrClosed
+	}
+	if op.Kind == AddOpInsert {
+		var length int
+		c.read(func(list *[]MenuItemKind) { length = len(*list) })
+		if op.Position < 0 || op.Position > length {
+			kind.Close()
+			return ErrInvalidPosition
+		}
+	}
+	if err := c.attach(kind, op); err != nil {
+		kind.Close()
+		return err
+	}
+	c.mut(func(list *[]MenuItemKind) {
+		if op.Kind == AddOpAppend {
+			*list = append(*list, kind)
+		} else {
+			*list = slices.Insert(*list, op.Position, kind)
+		}
+	})
+	return nil
+}
+
+func (c children) attach(kind MenuItemKind, op AddOp) error {
+	release := c.borrowPlatform()
+	if release == nil {
+		return ErrBusy
+	}
+	defer release()
+	return c.platform.Attach(kind, op)
+}
+
+func (c children) remove(id MenuId) error {
+	if *c.busy {
+		return ErrBusy
+	}
+	var positions []int
+	c.read(func(list *[]MenuItemKind) { positions = positionsOf(*list, id) })
+	if len(positions) == 0 {
+		return ErrNotAChildOfThisMenu
+	}
+	// Back to front, so that each removal leaves the positions still to come untouched.
+	for _, position := range slices.Backward(positions) {
+		if removed, ok := c.removeAt(position); ok {
+			removed.Close()
+		}
+	}
+	return nil
+}
+
+func (c children) removeAt(position int) (MenuItemKind, bool) {
+	release := c.borrowPlatform()
+	if release == nil {
+		return nil, false
+	}
+	defer release()
+	var removed MenuItemKind
+	c.mut(func(list *[]MenuItemKind) {
+		if position >= 0 && position < len(*list) {
+			removed = (*list)[position]
+			*list = slices.Delete(*list, position, position+1)
+		}
+	})
+	if removed == nil {
+		return nil, false
+	}
+	c.platform.RemoveAt(position, removed)
+	return removed, true
+}
+
+func (c children) items() (out []MenuItemKind) {
+	c.read(func(list *[]MenuItemKind) {
+		out = make([]MenuItemKind, len(*list))
+		for i, child := range *list {
+			out[i] = child.Clone()
+		}
+	})
+	return out
+}
+
+// destroy is Drop of the last Menu or Submenu, up to where its fields are dropped.
+func (c children) destroy() {
+	var list []MenuItemKind
+	c.mut(func(l *[]MenuItemKind) { list, *l = *l, nil })
+	c.platform.Destroy(list)
+	for _, child := range list {
+		child.Close()
+	}
+}
+
+// positionsOf returns every position of an item with the given id.
+func positionsOf(list []MenuItemKind, id MenuId) (out []int) {
+	for i, child := range list {
 		if child.ID().Equal(id) {
 			out = append(out, i)
 		}

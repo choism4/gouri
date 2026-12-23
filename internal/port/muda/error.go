@@ -23,3 +23,15 @@ var (
 	// ErrUnsupportedGtkContainer is Error::UnsupportedGtkContainer (GTK).
 	ErrUnsupportedGtkContainer = errors.New("Unsupported GTK container type")
 )
+
+// Errors with no counterpart in src/error.rs, for calls that Rust refuses to compile or that make
+// upstream panic. A call that returns one of them has changed nothing.
+var (
+	// ErrClosed means that the menu, or the item given to it, was used after Close.
+	ErrClosed = errors.New("This menu or menu item was closed")
+	// ErrInvalidPosition is where upstream panics in Vec::insert, after the native insertion.
+	ErrInvalidPosition = errors.New("The position is past the end of this `Menu` or `Submenu`")
+	// ErrBusy is where upstream panics with a BorrowMutError: the platform code that adds or removes
+	// an item changes the same menu again.
+	ErrBusy = errors.New("This `Menu` or `Submenu` is being changed already")
+)

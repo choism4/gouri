@@ -6,12 +6,9 @@
 
 package muda
 
-import (
-	"strings"
-	"sync/atomic"
-)
+import "slices"
 
-// MenuItemState holds the shared state of a MenuItem.
+// MenuItemState is the state of a MenuItem. Its slices and pointers are not to be modified.
 type MenuItemState struct {
 	Text        string
 	Enabled     bool
@@ -19,165 +16,147 @@ type MenuItemState struct {
 	StyledText  []StyledTextPart
 }
 
-// MenuItem is a text-only menu item inside a Menu or Submenu.
-// Copies created via Clone() share one underlying PlatformMenuItem and state;
-// platform Close runs once when the final handle closes.
+// MenuItem is a menu item with only text. See the package comment for how handles are owned.
 type MenuItem struct {
-	id       MenuId
-	state    StateCell[MenuItemState]
-	platform PlatformMenuItem
-	ref      *sharedRef
-	released atomic.Bool
+	ref *owner[item[MenuItemState]]
 }
 
-// NewMenuItem creates a new MenuItem.
+// NewMenuItem creates a menu item.
 func NewMenuItem(backend PlatformBackend, text string, enabled bool, accelerator *Accelerator) *MenuItem {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newMenuItemInner(backend, nil, text, enabled, acc)
+	return newMenuItemInner(backend, nil, text, enabled, physicalAccelerator(accelerator))
 }
 
-// NewMenuItemWithID creates a new MenuItem with the specified id.
+// NewMenuItemWithID creates a menu item with the given id.
 func NewMenuItemWithID(backend PlatformBackend, id MenuId, text string, enabled bool, accelerator *Accelerator) *MenuItem {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newMenuItemInner(backend, &id, text, enabled, acc)
+	return newMenuItemInner(backend, &id, text, enabled, physicalAccelerator(accelerator))
 }
 
-func newMenuItemInner(backend PlatformBackend, id *MenuId, text string, enabled bool, accelerator *MenuAccelerator) *MenuItem {
-	resolvedID := NextId(id)
+func newMenuItemInner(backend PlatformBackend, optionalID *MenuId, text string, enabled bool, accelerator *MenuAccelerator) *MenuItem {
+	id := NextId(optionalID)
+	platform := backend.NewMenuItem(MenuItemAction{Kind: MenuItemActionEmit, ID: id})
 	state := NewStateCell(MenuItemState{
 		Text:        text,
 		Enabled:     enabled,
 		Accelerator: accelerator,
 	})
-	action := MenuItemAction{Kind: MenuItemActionEmit, ID: resolvedID}
-	return &MenuItem{
-		id:       resolvedID,
-		state:    state,
-		platform: backend.NewMenuItem(action),
-		ref:      newSharedRef(),
-	}
+	return &MenuItem{ref: newItem(backend, id, state, platform, dropItem)}
 }
 
-// Clone returns a new handle sharing the same state and platform item.
-// Calling Clone on a nil or already-closed handle returns nil.
-func (m *MenuItem) Clone() *MenuItem {
-	if m == nil || m.released.Load() || !m.ref.retain() {
+func (m *MenuItem) sealed() {}
+
+// handle is the owner behind m, or nil. All methods go through it, so none of them reaches the
+// native item after Close.
+func (m *MenuItem) handle() *owner[item[MenuItemState]] {
+	if m == nil {
 		return nil
 	}
-	return &MenuItem{id: m.id, state: m.state.Clone(), platform: m.platform, ref: m.ref}
+	return m.ref
 }
 
-// Close releases this handle's reference; idempotent on the same handle.
-func (m *MenuItem) Close() {
-	if m == nil || m.released.Swap(true) {
-		return
+// Clone returns another owner of the same item, or nil if this one is closed.
+func (m *MenuItem) Clone() *MenuItem {
+	ref := m.handle().clone()
+	if ref == nil {
+		return nil
 	}
-	m.ref.release(m.platform.Close)
+	return &MenuItem{ref: ref}
 }
+
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (m *MenuItem) Close() { m.handle().close() }
 
 // Kind implements IsMenuItem.
 func (m *MenuItem) Kind() MenuItemKind { return MenuItemKindNormal{Item: m.Clone()} }
 
-// ID returns the unique identifier associated with this menu item.
-func (m *MenuItem) ID() MenuId { return m.id }
+// ID returns the identifier of this item. It still does after Close.
+func (m *MenuItem) ID() MenuId { return itemID(m.handle()) }
 
-// IntoID releases this handle and returns its MenuId.
+// IntoID closes this handle and returns the identifier.
 func (m *MenuItem) IntoID() MenuId {
-	id := m.id
+	id := m.ID()
 	m.Close()
 	return id
 }
 
-// Platform returns the underlying PlatformMenuItem.
-func (m *MenuItem) Platform() PlatformMenuItem { return m.platform }
-
-// Text returns the text for this menu item.
-func (m *MenuItem) Text() string {
-	if text, ok := m.platform.Text(); ok {
-		return text
-	}
-	var out string
-	m.state.Read(func(s *MenuItemState) { out = s.Text })
+// Text returns the text of this item, as the native item has it if there is one.
+func (m *MenuItem) Text() (out string) {
+	m.handle().with(func(i *item[MenuItemState]) {
+		text, ok := i.platform.Item().Text()
+		if !ok {
+			i.state.Read(func(s *MenuItemState) { text = s.Text })
+		}
+		out = text
+	})
 	return out
 }
 
-// SetText updates the text, writing shared state before calling the platform.
+// SetText sets the text and drops styled text.
 func (m *MenuItem) SetText(text string) {
-	var acc *MenuAccelerator
-	m.state.Mut(func(s *MenuItemState) {
-		s.Text = text
-		s.StyledText = nil
-		acc = s.Accelerator.Clone()
+	m.handle().with(func(i *item[MenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *MenuItemState) {
+			s.Text = text
+			s.StyledText = nil
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetText(text, acc)
 	})
-	m.platform.SetText(text, acc)
 }
 
-// SetStyledText sets the item's label as styled parts (copied).
+// SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
 func (m *MenuItem) SetStyledText(parts []StyledTextPart) {
-	owned := append([]StyledTextPart(nil), parts...)
-	var b strings.Builder
-	for _, p := range owned {
-		b.WriteString(p.Text)
-	}
-	joined := b.String()
-	var acc *MenuAccelerator
-	m.state.Mut(func(s *MenuItemState) {
-		s.Text = joined
-		s.StyledText = append([]StyledTextPart(nil), owned...)
-		acc = s.Accelerator.Clone()
+	text, owned := styledText(parts)
+	m.handle().with(func(i *item[MenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *MenuItemState) {
+			s.Text = text
+			s.StyledText = slices.Clone(owned)
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetStyledText(text, owned, acc)
 	})
-	m.platform.SetStyledText(joined, owned, acc)
 }
 
-// IsEnabled returns whether this menu item is enabled.
-func (m *MenuItem) IsEnabled() bool {
-	if enabled, ok := m.platform.IsEnabled(); ok {
-		return enabled
-	}
-	var out bool
-	m.state.Read(func(s *MenuItemState) { out = s.Enabled })
+// IsEnabled reports whether this item is enabled, as the native item has it if there is one.
+func (m *MenuItem) IsEnabled() (out bool) {
+	m.handle().with(func(i *item[MenuItemState]) {
+		enabled, ok := i.platform.Item().IsEnabled()
+		if !ok {
+			i.state.Read(func(s *MenuItemState) { enabled = s.Enabled })
+		}
+		out = enabled
+	})
 	return out
 }
 
-// SetEnabled enables or disables this menu item.
+// SetEnabled enables or disables this item.
 func (m *MenuItem) SetEnabled(enabled bool) {
-	m.state.Mut(func(s *MenuItemState) { s.Enabled = enabled })
-	m.platform.SetEnabled(enabled)
-}
-
-// SetAccelerator sets a physical accelerator (overriding any KeyAccelerator).
-func (m *MenuItem) SetAccelerator(accelerator *Accelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return m.setAcceleratorInner(acc)
-}
-
-// SetKeyAccelerator sets a logical KeyAccelerator (overriding any Accelerator).
-func (m *MenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Logical: &cp}
-	}
-	return m.setAcceleratorInner(acc)
-}
-
-func (m *MenuItem) setAcceleratorInner(acc *MenuAccelerator) error {
-	var text string
-	m.state.Mut(func(s *MenuItemState) {
-		s.Accelerator = acc.Clone()
-		text = s.Text
+	m.handle().with(func(i *item[MenuItemState]) {
+		i.state.Mut(func(s *MenuItemState) { s.Enabled = enabled })
+		i.platform.Item().SetEnabled(enabled)
 	})
-	return m.platform.SetAccelerator(text, acc)
+}
+
+// SetAccelerator sets or, with nil, removes the accelerator, whichever kind it had. If the platform
+// refuses it, the item keeps it nevertheless.
+func (m *MenuItem) SetAccelerator(accelerator *Accelerator) error {
+	return m.setAcceleratorInner(physicalAccelerator(accelerator))
+}
+
+// SetKeyAccelerator is SetAccelerator for a logical key.
+func (m *MenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
+	return m.setAcceleratorInner(logicalAccelerator(accelerator))
+}
+
+func (m *MenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
+	err := ErrClosed
+	m.handle().with(func(i *item[MenuItemState]) {
+		var text string
+		i.state.Mut(func(s *MenuItemState) {
+			s.Accelerator = accelerator.Clone()
+			text = s.Text
+		})
+		err = i.platform.Item().SetAccelerator(text, accelerator)
+	})
+	return err
 }

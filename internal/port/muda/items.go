@@ -6,47 +6,20 @@
 
 package muda
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
-// PlatformBackend constructs platform menus and menu items and exposes the
-// two process/main-thread hooks used by muda's shared code.
-type PlatformBackend interface {
-	NewMenu() PlatformMenu
-	NewMenuItem(action MenuItemAction) PlatformMenuItem
-	NewSubmenu(action MenuItemAction) PlatformMenuItem
-	// AppName returns the running app name (used on macOS for About/Hide/Quit).
-	AppName() (string, bool)
-	// DispatchOnMainThread runs fn on the platform main thread (used by snapshot).
-	DispatchOnMainThread(fn func())
-}
-
-// PlatformMenuItem is the platform_impl::PlatformMenuItem interface consumed
-// by MenuItem, CheckMenuItem, IconMenuItem, PredefinedMenuItem, and Submenu.
-// Methods must run on the owning UI thread unless noted.
-type PlatformMenuItem interface {
-	Text() (string, bool)
-	SetText(text string, accelerator *MenuAccelerator)
-	SetStyledText(text string, parts []StyledTextPart, accelerator *MenuAccelerator)
-	IsEnabled() (bool, bool)
-	SetEnabled(enabled bool)
-	SetAccelerator(text string, accelerator *MenuAccelerator) error
-	IsChecked() (bool, bool)
-	SetChecked(checked bool)
-	SetIcon(icon *IconType)
-	Attach(item MenuItemKind, op AddOp) error
-	RemoveAt(position int, item MenuItemKind)
-	Destroy(children []MenuItemKind)
-	Close()
-}
-
-// IsMenuItem is implemented by MenuItem, Submenu, PredefinedMenuItem,
-// CheckMenuItem, and IconMenuItem.
+// IsMenuItem is implemented by MenuItem, Submenu, PredefinedMenuItem, CheckMenuItem and
+// IconMenuItem, and by nothing outside of this package.
 type IsMenuItem interface {
-	// Kind returns a MenuItemKind referencing this item (retaining a new handle).
+	sealed()
+	// Kind returns another owner of the item, to be closed.
 	Kind() MenuItemKind
-	// ID returns the unique identifier associated with this menu item.
+	// ID returns the identifier. It still does on a closed handle.
 	ID() MenuId
-	// IntoID releases this handle and returns its MenuId.
+	// IntoID closes this handle and returns the identifier.
 	IntoID() MenuId
 }
 
@@ -72,41 +45,65 @@ type IconType struct {
 	Native *NativeIconValue
 }
 
-// Clone returns a copy of t, retaining Custom Icon if set.
+// customIcon and nativeIcon make the icon of an item. A closed Icon is no icon.
+func customIcon(icon *Icon) *IconType {
+	if icon = cloneIcon(icon); icon == nil {
+		return nil
+	}
+	return &IconType{Custom: icon}
+}
+
+func nativeIcon(icon *NativeIconValue) *IconType {
+	if icon == nil {
+		return nil
+	}
+	cp := *icon
+	return &IconType{Native: &cp}
+}
+
+// Clone returns a copy of t, which owns the icon too.
 func (t *IconType) Clone() *IconType {
 	if t == nil {
 		return nil
 	}
-	out := &IconType{}
 	if t.Custom != nil {
-		ic := t.Custom.Clone()
-		out.Custom = &ic
+		return customIcon(t.Custom)
 	}
-	if t.Native != nil {
-		nv := *t.Native
-		out.Native = &nv
-	}
-	return out
+	return nativeIcon(t.Native)
 }
 
-// Close releases any retained Custom Icon on t.
+// Close gives up the custom icon.
 func (t *IconType) Close() {
-	if t == nil || t.Custom == nil {
-		return
+	if t != nil && t.Custom != nil {
+		t.Custom.Close()
 	}
-	t.Custom.Close()
+}
+
+// styledText copies parts and joins their text. The result is never nil: an empty styled text is
+// not the same as none.
+func styledText(parts []StyledTextPart) (string, []StyledTextPart) {
+	owned := append([]StyledTextPart{}, parts...)
+	var text strings.Builder
+	for _, part := range owned {
+		text.WriteString(part.Text)
+	}
+	return text.String(), owned
 }
 
 // MenuItemActionKind identifies the click action wired to a platform item.
 type MenuItemActionKind int
 
 const (
+	// MenuItemActionEmit sends a MenuEvent with ID.
 	MenuItemActionEmit MenuItemActionKind = iota
+	// MenuItemActionToggle flips the checkmark in CheckState and sends a MenuEvent with ID.
 	MenuItemActionToggle
+	// MenuItemActionPredefined does what the kind in Predef says, and sends nothing.
 	MenuItemActionPredefined
 )
 
-// MenuItemAction corresponds to muda::MenuItemAction.
+// MenuItemAction is what a native item does when clicked. The state is weak, because the native item
+// that keeps the action belongs to the same item as the state.
 type MenuItemAction struct {
 	Kind       MenuItemActionKind
 	ID         MenuId
@@ -114,13 +111,26 @@ type MenuItemAction struct {
 	Predef     WeakStateCell[PredefinedMenuItemState]
 }
 
-// MenuItemKind enumerates all menu item kinds.
+// MenuItemKind is one owner of an item of any type. Like the types themselves, a plain Go copy is the
+// same owner and Clone makes another. The item inside is nil if it was made from a closed handle;
+// that is safe to use and does nothing.
 type MenuItemKind interface {
-	isMenuItemKind()
 	ID() MenuId
+	// IntoID closes this owner and returns the identifier.
 	IntoID() MenuId
-	Snapshot() MenuItemKindSnapshot
+	Clone() MenuItemKind
 	Close()
+	// Snapshot returns a view of the item for other goroutines, to be closed.
+	Snapshot() MenuItemKindSnapshot
+
+	// The rest is for platform backends; see platform_impl.go.
+
+	Platform() PlatformItemRef
+	PlatformAttachArgs() PlatformAttachArgs
+	ClickAction() MenuItemAction
+	Items() []MenuItemKind
+
+	closed() bool
 }
 
 // AsMenuItem returns (*MenuItem, true) if k is a MenuItem.
@@ -208,74 +218,54 @@ func AsIconMenuItemUnchecked(k MenuItemKind) (*IconMenuItem, error) {
 	return nil, errors.New("Not an IconMenuItem")
 }
 
-func cloneMenuItemKind(k MenuItemKind) MenuItemKind {
-	switch v := k.(type) {
-	case MenuItemKindNormal:
-		return MenuItemKindNormal{Item: v.Item.Clone()}
-	case MenuItemKindSubmenu:
-		return MenuItemKindSubmenu{Item: v.Item.Clone()}
-	case MenuItemKindPredefined:
-		return MenuItemKindPredefined{Item: v.Item.Clone()}
-	case MenuItemKindCheck:
-		return MenuItemKindCheck{Item: v.Item.Clone()}
-	case MenuItemKindIcon:
-		return MenuItemKindIcon{Item: v.Item.Clone()}
-	default:
-		return nil
-	}
-}
-
 // MenuItemKindNormal is MenuItemKind::MenuItem.
 type MenuItemKindNormal struct{ Item *MenuItem }
 
-func (MenuItemKindNormal) isMenuItemKind()  {}
-func (k MenuItemKindNormal) ID() MenuId     { return k.Item.ID() }
-func (k MenuItemKindNormal) IntoID() MenuId { return k.Item.IntoID() }
-func (k MenuItemKindNormal) Close()         { k.Item.Close() }
-func (k MenuItemKindNormal) Snapshot() MenuItemKindSnapshot {
-	return snapshotFromMenuItem(k.Item)
-}
+func (k MenuItemKindNormal) ID() MenuId                     { return k.Item.ID() }
+func (k MenuItemKindNormal) IntoID() MenuId                 { return k.Item.IntoID() }
+func (k MenuItemKindNormal) Clone() MenuItemKind            { return k.Item.Kind() }
+func (k MenuItemKindNormal) Close()                         { k.Item.Close() }
+func (k MenuItemKindNormal) Snapshot() MenuItemKindSnapshot { return snapshotFromNormal(k.Item) }
+func (k MenuItemKindNormal) closed() bool                   { return k.Item.handle().closed() }
 
 // MenuItemKindSubmenu is MenuItemKind::Submenu.
 type MenuItemKindSubmenu struct{ Item *Submenu }
 
-func (MenuItemKindSubmenu) isMenuItemKind()  {}
-func (k MenuItemKindSubmenu) ID() MenuId     { return k.Item.ID() }
-func (k MenuItemKindSubmenu) IntoID() MenuId { return k.Item.IntoID() }
-func (k MenuItemKindSubmenu) Close()         { k.Item.Close() }
-func (k MenuItemKindSubmenu) Snapshot() MenuItemKindSnapshot {
-	return snapshotFromSubmenu(k.Item)
-}
+func (k MenuItemKindSubmenu) ID() MenuId                     { return k.Item.ID() }
+func (k MenuItemKindSubmenu) IntoID() MenuId                 { return k.Item.IntoID() }
+func (k MenuItemKindSubmenu) Clone() MenuItemKind            { return k.Item.Kind() }
+func (k MenuItemKindSubmenu) Close()                         { k.Item.Close() }
+func (k MenuItemKindSubmenu) Snapshot() MenuItemKindSnapshot { return snapshotFromSubmenu(k.Item) }
+func (k MenuItemKindSubmenu) closed() bool                   { return k.Item.handle().closed() }
 
 // MenuItemKindPredefined is MenuItemKind::Predefined.
 type MenuItemKindPredefined struct{ Item *PredefinedMenuItem }
 
-func (MenuItemKindPredefined) isMenuItemKind()  {}
-func (k MenuItemKindPredefined) ID() MenuId     { return k.Item.ID() }
-func (k MenuItemKindPredefined) IntoID() MenuId { return k.Item.IntoID() }
-func (k MenuItemKindPredefined) Close()         { k.Item.Close() }
+func (k MenuItemKindPredefined) ID() MenuId          { return k.Item.ID() }
+func (k MenuItemKindPredefined) IntoID() MenuId      { return k.Item.IntoID() }
+func (k MenuItemKindPredefined) Clone() MenuItemKind { return k.Item.Kind() }
+func (k MenuItemKindPredefined) Close()              { k.Item.Close() }
 func (k MenuItemKindPredefined) Snapshot() MenuItemKindSnapshot {
 	return snapshotFromPredefined(k.Item)
 }
+func (k MenuItemKindPredefined) closed() bool { return k.Item.handle().closed() }
 
 // MenuItemKindCheck is MenuItemKind::Check.
 type MenuItemKindCheck struct{ Item *CheckMenuItem }
 
-func (MenuItemKindCheck) isMenuItemKind()  {}
-func (k MenuItemKindCheck) ID() MenuId     { return k.Item.ID() }
-func (k MenuItemKindCheck) IntoID() MenuId { return k.Item.IntoID() }
-func (k MenuItemKindCheck) Close()         { k.Item.Close() }
-func (k MenuItemKindCheck) Snapshot() MenuItemKindSnapshot {
-	return snapshotFromCheck(k.Item)
-}
+func (k MenuItemKindCheck) ID() MenuId                     { return k.Item.ID() }
+func (k MenuItemKindCheck) IntoID() MenuId                 { return k.Item.IntoID() }
+func (k MenuItemKindCheck) Clone() MenuItemKind            { return k.Item.Kind() }
+func (k MenuItemKindCheck) Close()                         { k.Item.Close() }
+func (k MenuItemKindCheck) Snapshot() MenuItemKindSnapshot { return snapshotFromCheck(k.Item) }
+func (k MenuItemKindCheck) closed() bool                   { return k.Item.handle().closed() }
 
 // MenuItemKindIcon is MenuItemKind::Icon.
 type MenuItemKindIcon struct{ Item *IconMenuItem }
 
-func (MenuItemKindIcon) isMenuItemKind()  {}
-func (k MenuItemKindIcon) ID() MenuId     { return k.Item.ID() }
-func (k MenuItemKindIcon) IntoID() MenuId { return k.Item.IntoID() }
-func (k MenuItemKindIcon) Close()         { k.Item.Close() }
-func (k MenuItemKindIcon) Snapshot() MenuItemKindSnapshot {
-	return snapshotFromIcon(k.Item)
-}
+func (k MenuItemKindIcon) ID() MenuId                     { return k.Item.ID() }
+func (k MenuItemKindIcon) IntoID() MenuId                 { return k.Item.IntoID() }
+func (k MenuItemKindIcon) Clone() MenuItemKind            { return k.Item.Kind() }
+func (k MenuItemKindIcon) Close()                         { k.Item.Close() }
+func (k MenuItemKindIcon) Snapshot() MenuItemKindSnapshot { return snapshotFromIcon(k.Item) }
+func (k MenuItemKindIcon) closed() bool                   { return k.Item.handle().closed() }

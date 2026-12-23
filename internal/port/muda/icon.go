@@ -4,16 +4,13 @@
 //
 // Translated from muda 0.20.0, src/icon.rs.
 //
-// Departures:
-// - Upstream implements Error::source for BadIcon by returning Some(self).
-//   Go's errors.Unwrap would loop infinitely if Unwrap returned self, so
-//   Unwrap is only implemented on BadIconOsError.
-// - BadIconOsError formats Err with %v instead of Rust's {:?}.
-// - NewRgbaIconFromRGBA and IconFromRGBA copy rgba so platform backends
-//   cannot mutate the caller's slice.
-// - Note: unlike tao::icon, muda 0.20.0 RgbaIcon::from_rgba does NOT reject
-//   width == 0 or height == 0, and checks (width * height) as u32 wrapping.
-//   That exact behavior is matched here.
+// Upstream took this file from winit
+// (https://github.com/rust-windowing/winit/blob/92fdf5ba85f920262a61cee4590f4a11ad5738d1/src/icon.rs).
+//
+// Left out: Icon::from_path and Icon::from_resource, which only exist on Windows. That backend can
+// build them from NewIcon(inner, nil).
+//
+// Error::source of BadIcon returns the error itself. Unwrap cannot: errors.Is would not end.
 
 package muda
 
@@ -67,13 +64,15 @@ func (e BadIconDimensionsVsPixelCount) Error() string {
 
 // BadIconOsError is BadIcon::OsError.
 type BadIconOsError struct {
-	Err error
+	Err OsError
 }
 
 func (BadIconOsError) isBadIcon() {}
 func (e BadIconOsError) Error() string {
-	return fmt.Sprintf("OS error when instantiating the icon: %v", e.Err)
+	return "OS error when instantiating the icon: " + e.Err.debug()
 }
+
+// Unwrap returns the system error.
 func (e BadIconOsError) Unwrap() error { return e.Err }
 
 // RgbaIcon holds validated, owned 32bpp RGBA pixel data.
@@ -136,74 +135,59 @@ type IconBackend interface {
 	IconFromRGBA(rgba []byte, width, height uint32) (PlatformIcon, BadIcon)
 }
 
-// Icon is a reference-counted handle to a platform icon.
-//
-// Call Clone() when sharing ownership across multiple lifetimes; each cloned
-// handle owns one reference and must be closed once with Close(). A plain Go
-// value copy is the same handle, NOT a second owner: closing any plain copy
-// closes that handle, and using another copy after it is closed is invalid.
-// Wrapping the same PlatformIcon with NewIcon twice creates two independent
-// reference counts. Platform Close runs only when the final reference is
-// released.
+// Icon is an owner of a platform icon. A plain Go copy is the same owner; Clone makes another. The
+// platform icon is closed when its last owner is. A closed or zero Icon counts as no icon wherever
+// one is passed in.
 type Icon struct {
-	inner  PlatformIcon
-	rgba   *RgbaIcon
-	ref    *sharedRef
-	handle *handleState
+	ref *owner[iconValue]
 }
 
-// NewIcon wraps a platform icon (with optional snapshot RGBA data) at count 1.
-// Wrapping the same PlatformIcon twice creates two independent counts.
+type iconValue struct {
+	inner PlatformIcon
+	rgba  *RgbaIcon
+}
+
+// NewIcon takes ownership of a platform icon. rgba, which may be nil, is copied for snapshots.
 func NewIcon(inner PlatformIcon, rgba *RgbaIcon) Icon {
 	if inner == nil {
 		return Icon{}
 	}
-	var rgbaCopy *RgbaIcon
+	value := iconValue{inner: inner}
 	if rgba != nil {
 		cp := rgba.Clone()
-		rgbaCopy = &cp
+		value.rgba = &cp
 	}
-	return Icon{inner: inner, rgba: rgbaCopy, ref: newSharedRef(), handle: &handleState{}}
+	return Icon{ref: newOwner(value, func(v *iconValue) { v.inner.Close() })}
 }
 
-// Clone returns a new Icon handle sharing the same underlying PlatformIcon.
-// Calling Clone on a zero or already-closed handle returns a zero Icon{} and
-// never raises the reference count from zero.
-func (i Icon) Clone() Icon {
-	if i.inner == nil || i.handle == nil || i.handle.released.Load() {
-		return Icon{}
-	}
-	if !i.ref.retain() {
-		return Icon{}
-	}
-	return Icon{inner: i.inner, rgba: i.rgba, ref: i.ref, handle: &handleState{}}
+// Clone returns another owner, or a zero Icon if this one is closed.
+func (i Icon) Clone() Icon { return Icon{ref: i.ref.clone()} }
+
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (i Icon) Close() { i.ref.close() }
+
+// Inner returns the platform icon, or nil if this owner is closed. It is valid until then.
+func (i Icon) Inner() PlatformIcon {
+	var inner PlatformIcon
+	i.ref.with(func(v *iconValue) { inner = v.inner })
+	return inner
 }
 
-// Inner returns the underlying platform icon.
-func (i Icon) Inner() PlatformIcon { return i.inner }
-
-// RGBA returns a copy of the stored RgbaIcon when available.
+// RGBA returns a copy of the pixels the icon was made from, if it was.
 func (i Icon) RGBA() (RgbaIcon, bool) {
-	if i.rgba == nil {
+	var rgba *RgbaIcon
+	i.ref.with(func(v *iconValue) { rgba = v.rgba })
+	if rgba == nil {
 		return RgbaIcon{}, false
 	}
-	return i.rgba.Clone(), true
+	return rgba.Clone(), true
 }
 
-// Close releases this handle's reference. Repeated calls on the same handle
-// (including plain Go copies) are atomic no-ops.
-func (i *Icon) Close() {
-	if i == nil || i.inner == nil || i.handle == nil || i.handle.released.Swap(true) {
-		return
-	}
-	i.ref.release(i.inner.Close)
-}
-
+// String is fmt::Debug.
 func (i Icon) String() string {
-	if i.inner == nil {
-		return "<nil>"
-	}
-	return i.inner.String()
+	out := "<closed>"
+	i.ref.with(func(v *iconValue) { out = v.inner.String() })
+	return out
 }
 
 // IconFromRGBA validates rgba, passes a fresh copy to backend, and retains a

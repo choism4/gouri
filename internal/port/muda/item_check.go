@@ -6,12 +6,9 @@
 
 package muda
 
-import (
-	"strings"
-	"sync/atomic"
-)
+import "slices"
 
-// CheckMenuItemState holds the shared state of a CheckMenuItem.
+// CheckMenuItemState is the state of a CheckMenuItem. Its slices and pointers are not to be modified.
 type CheckMenuItemState struct {
 	Text        string
 	Enabled     bool
@@ -20,168 +17,168 @@ type CheckMenuItemState struct {
 	StyledText  []StyledTextPart
 }
 
-// CheckMenuItem is a checkable menu item inside a Menu or Submenu.
+// CheckMenuItem is a menu item with a checkmark. See the package comment for how handles are owned.
 type CheckMenuItem struct {
-	id       MenuId
-	state    StateCell[CheckMenuItemState]
-	platform PlatformMenuItem
-	dispatch func(func())
-	ref      *sharedRef
-	released atomic.Bool
+	ref *owner[item[CheckMenuItemState]]
 }
 
-// NewCheckMenuItem creates a new CheckMenuItem.
+// NewCheckMenuItem creates a check menu item.
 func NewCheckMenuItem(backend PlatformBackend, text string, enabled, checked bool, accelerator *Accelerator) *CheckMenuItem {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newCheckMenuItemInner(backend, nil, text, enabled, checked, acc)
+	return newCheckMenuItemInner(backend, nil, text, enabled, checked, physicalAccelerator(accelerator))
 }
 
-// NewCheckMenuItemWithID creates a new CheckMenuItem with the specified id.
+// NewCheckMenuItemWithID creates a check menu item with the given id.
 func NewCheckMenuItemWithID(backend PlatformBackend, id MenuId, text string, enabled, checked bool, accelerator *Accelerator) *CheckMenuItem {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return newCheckMenuItemInner(backend, &id, text, enabled, checked, acc)
+	return newCheckMenuItemInner(backend, &id, text, enabled, checked, physicalAccelerator(accelerator))
 }
 
-func newCheckMenuItemInner(backend PlatformBackend, id *MenuId, text string, enabled, checked bool, accelerator *MenuAccelerator) *CheckMenuItem {
-	resolvedID := NextId(id)
+func newCheckMenuItemInner(backend PlatformBackend, optionalID *MenuId, text string, enabled, checked bool, accelerator *MenuAccelerator) *CheckMenuItem {
+	id := NextId(optionalID)
 	state := NewStateCell(CheckMenuItemState{
 		Text:        text,
 		Enabled:     enabled,
 		Checked:     checked,
 		Accelerator: accelerator,
 	})
-	action := MenuItemAction{
-		Kind:       MenuItemActionToggle,
-		ID:         resolvedID,
-		CheckState: state.Downgrade(),
-	}
-	return &CheckMenuItem{
-		id:       resolvedID,
-		state:    state,
-		platform: backend.NewMenuItem(action),
-		dispatch: backend.DispatchOnMainThread,
-		ref:      newSharedRef(),
-	}
+	platform := backend.NewMenuItem(MenuItemAction{Kind: MenuItemActionToggle, ID: id, CheckState: state.Downgrade()})
+	return &CheckMenuItem{ref: newItem(backend, id, state, platform, dropItem)}
 }
 
-func (c *CheckMenuItem) Clone() *CheckMenuItem {
-	if c == nil || c.released.Load() || !c.ref.retain() {
+func (c *CheckMenuItem) sealed() {}
+
+// handle is the owner behind c, or nil. All methods go through it, so none of them reaches the
+// native item after Close.
+func (c *CheckMenuItem) handle() *owner[item[CheckMenuItemState]] {
+	if c == nil {
 		return nil
 	}
-	return &CheckMenuItem{id: c.id, state: c.state.Clone(), platform: c.platform, dispatch: c.dispatch, ref: c.ref}
+	return c.ref
 }
 
-func (c *CheckMenuItem) Close() {
-	if c == nil || c.released.Swap(true) {
-		return
+// Clone returns another owner of the same item, or nil if this one is closed.
+func (c *CheckMenuItem) Clone() *CheckMenuItem {
+	ref := c.handle().clone()
+	if ref == nil {
+		return nil
 	}
-	c.ref.release(c.platform.Close)
+	return &CheckMenuItem{ref: ref}
 }
 
-func (c *CheckMenuItem) Kind() MenuItemKind         { return MenuItemKindCheck{Item: c.Clone()} }
-func (c *CheckMenuItem) ID() MenuId                 { return c.id }
-func (c *CheckMenuItem) Platform() PlatformMenuItem { return c.platform }
+// Close gives up this owner. Further calls, also on plain copies, do nothing.
+func (c *CheckMenuItem) Close() { c.handle().close() }
 
+// Kind implements IsMenuItem.
+func (c *CheckMenuItem) Kind() MenuItemKind { return MenuItemKindCheck{Item: c.Clone()} }
+
+// ID returns the identifier of this item. It still does after Close.
+func (c *CheckMenuItem) ID() MenuId { return itemID(c.handle()) }
+
+// IntoID closes this handle and returns the identifier.
 func (c *CheckMenuItem) IntoID() MenuId {
-	id := c.id
+	id := c.ID()
 	c.Close()
 	return id
 }
 
-func (c *CheckMenuItem) Text() string {
-	if text, ok := c.platform.Text(); ok {
-		return text
-	}
-	var out string
-	c.state.Read(func(s *CheckMenuItemState) { out = s.Text })
+// Text returns the text of this item, as the native item has it if there is one.
+func (c *CheckMenuItem) Text() (out string) {
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		text, ok := i.platform.Item().Text()
+		if !ok {
+			i.state.Read(func(s *CheckMenuItemState) { text = s.Text })
+		}
+		out = text
+	})
 	return out
 }
 
+// SetText sets the text and drops styled text.
 func (c *CheckMenuItem) SetText(text string) {
-	var acc *MenuAccelerator
-	c.state.Mut(func(s *CheckMenuItemState) {
-		s.Text = text
-		s.StyledText = nil
-		acc = s.Accelerator.Clone()
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *CheckMenuItemState) {
+			s.Text = text
+			s.StyledText = nil
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetText(text, acc)
 	})
-	c.platform.SetText(text, acc)
 }
 
+// SetStyledText sets the text in parts, each with its own style. Only macOS renders the styles.
 func (c *CheckMenuItem) SetStyledText(parts []StyledTextPart) {
-	owned := append([]StyledTextPart(nil), parts...)
-	var b strings.Builder
-	for _, p := range owned {
-		b.WriteString(p.Text)
-	}
-	joined := b.String()
-	var acc *MenuAccelerator
-	c.state.Mut(func(s *CheckMenuItemState) {
-		s.Text = joined
-		s.StyledText = append([]StyledTextPart(nil), owned...)
-		acc = s.Accelerator.Clone()
+	text, owned := styledText(parts)
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		var acc *MenuAccelerator
+		i.state.Mut(func(s *CheckMenuItemState) {
+			s.Text = text
+			s.StyledText = slices.Clone(owned)
+			acc = s.Accelerator.Clone()
+		})
+		i.platform.Item().SetStyledText(text, owned, acc)
 	})
-	c.platform.SetStyledText(joined, owned, acc)
 }
 
-func (c *CheckMenuItem) IsEnabled() bool {
-	if enabled, ok := c.platform.IsEnabled(); ok {
-		return enabled
-	}
-	var out bool
-	c.state.Read(func(s *CheckMenuItemState) { out = s.Enabled })
+// IsEnabled reports whether this item is enabled, as the native item has it if there is one.
+func (c *CheckMenuItem) IsEnabled() (out bool) {
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		enabled, ok := i.platform.Item().IsEnabled()
+		if !ok {
+			i.state.Read(func(s *CheckMenuItemState) { enabled = s.Enabled })
+		}
+		out = enabled
+	})
 	return out
 }
 
+// SetEnabled enables or disables this item.
 func (c *CheckMenuItem) SetEnabled(enabled bool) {
-	c.state.Mut(func(s *CheckMenuItemState) { s.Enabled = enabled })
-	c.platform.SetEnabled(enabled)
-}
-
-func (c *CheckMenuItem) SetAccelerator(accelerator *Accelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Physical: &cp}
-	}
-	return c.setAcceleratorInner(acc)
-}
-
-func (c *CheckMenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
-	var acc *MenuAccelerator
-	if accelerator != nil {
-		cp := *accelerator
-		acc = &MenuAccelerator{Logical: &cp}
-	}
-	return c.setAcceleratorInner(acc)
-}
-
-func (c *CheckMenuItem) setAcceleratorInner(acc *MenuAccelerator) error {
-	var text string
-	c.state.Mut(func(s *CheckMenuItemState) {
-		s.Accelerator = acc.Clone()
-		text = s.Text
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		i.state.Mut(func(s *CheckMenuItemState) { s.Enabled = enabled })
+		i.platform.Item().SetEnabled(enabled)
 	})
-	return c.platform.SetAccelerator(text, acc)
 }
 
-func (c *CheckMenuItem) IsChecked() bool {
-	if checked, ok := c.platform.IsChecked(); ok {
-		return checked
-	}
-	var out bool
-	c.state.Read(func(s *CheckMenuItemState) { out = s.Checked })
+// SetAccelerator sets or, with nil, removes the accelerator, whichever kind it had. If the platform
+// refuses it, the item keeps it nevertheless.
+func (c *CheckMenuItem) SetAccelerator(accelerator *Accelerator) error {
+	return c.setAcceleratorInner(physicalAccelerator(accelerator))
+}
+
+// SetKeyAccelerator is SetAccelerator for a logical key.
+func (c *CheckMenuItem) SetKeyAccelerator(accelerator *KeyAccelerator) error {
+	return c.setAcceleratorInner(logicalAccelerator(accelerator))
+}
+
+func (c *CheckMenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
+	err := ErrClosed
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		var text string
+		i.state.Mut(func(s *CheckMenuItemState) {
+			s.Accelerator = accelerator.Clone()
+			text = s.Text
+		})
+		err = i.platform.Item().SetAccelerator(text, accelerator)
+	})
+	return err
+}
+
+// IsChecked reports whether this item is checked, as the native item has it if there is one.
+func (c *CheckMenuItem) IsChecked() (out bool) {
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		checked, ok := i.platform.Item().IsChecked()
+		if !ok {
+			i.state.Read(func(s *CheckMenuItemState) { checked = s.Checked })
+		}
+		out = checked
+	})
 	return out
 }
 
+// SetChecked checks or unchecks this item.
 func (c *CheckMenuItem) SetChecked(checked bool) {
-	c.state.Mut(func(s *CheckMenuItemState) { s.Checked = checked })
-	c.platform.SetChecked(checked)
+	c.handle().with(func(i *item[CheckMenuItemState]) {
+		i.state.Mut(func(s *CheckMenuItemState) { s.Checked = checked })
+		i.platform.Item().SetChecked(checked)
+	})
 }
