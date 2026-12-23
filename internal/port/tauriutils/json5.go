@@ -216,7 +216,7 @@ func (p *json5Parser) parseObject() (*rawObject, error) {
 		if err != nil {
 			return nil, err
 		}
-		obj.pairs = append(obj.pairs, rawKV{Key: key, Val: val})
+		obj.Pairs = append(obj.Pairs, rawKV{Key: key, Val: val})
 		p.skipWSAndComments()
 		if p.eof() {
 			return nil, json5ErrAt(p.s, p.pos, "expected ',' or '}'")
