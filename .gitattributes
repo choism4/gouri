@@ -8,3 +8,4 @@
 *.js text eol=lf
 *.ts text eol=lf
 *.rb text eol=lf
+internal/port/tauri/mobile/ios-api/** -text

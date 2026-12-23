@@ -1,0 +1,233 @@
+name: Mobile K3 (tauri iOS Swift package and linking)
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tauri/mobile/ios-api/**'
+      - 'internal/port/tauri/ios_build*.go'
+      - 'internal/port/tauri/LICENSE-*'
+      - 'internal/port/tauriutils/**'
+      - 'internal/port/swiftrs/**'
+      - 'mobile/K3.md'
+      - '.gitattributes'
+      - '.github/workflows/mobile-k3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-k3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k3-verify:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.26.2'
+
+      - name: Verify crate checksums and verbatim ios-api files
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/k3"
+          mkdir -p "$WORK"
+          python3 - <<'PY'
+          import hashlib, json, os, tarfile, urllib.request
+          work = os.environ["RUNNER_TEMP"] + "/k3"
+          crates = [
+              ("tauri", "2.12.7", "ta/ur/tauri"),
+              ("tauri-utils", "2.10.4", "ta/ur/tauri-utils"),
+              ("swift-rs", "1.0.9", "sw/if/swift-rs"),
+          ]
+          for name, ver, idx_path in crates:
+              idx_url = f"https://index.crates.io/{idx_path}"
+              with urllib.request.urlopen(urllib.request.Request(idx_url, headers={"User-Agent": "gouri-ci"})) as r:
+                  idx_cksum = next(json.loads(l)["cksum"] for l in r.read().decode().splitlines() if json.loads(l)["vers"] == ver)
+              url = f"https://static.crates.io/crates/{name}/{name}-{ver}.crate"
+              with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gouri-ci"})) as r:
+                  raw = r.read()
+              got = hashlib.sha256(raw).hexdigest()
+              assert got == idx_cksum, f"{name} checksum mismatch: {got} != {idx_cksum}"
+              crate = f"{work}/{name}-{ver}.crate"
+              with open(crate, "wb") as f:
+                  f.write(raw)
+              with tarfile.open(crate, "r:gz") as tf:
+                  tf.extractall(work)
+              print(f"{name} {ver} verified sha256={got}")
+          PY
+          diff -ruN "$WORK/tauri-2.12.7/mobile/ios-api" internal/port/tauri/mobile/ios-api
+          cmp "$WORK/tauri-2.12.7/LICENSE-APACHE-2.0" internal/port/tauri/LICENSE-APACHE-2.0
+          cmp "$WORK/tauri-2.12.7/LICENSE-MIT" internal/port/tauri/LICENSE-MIT
+          cmp "$WORK/tauri-utils-2.10.4/LICENSE-APACHE-2.0" internal/port/tauriutils/LICENSE-APACHE-2.0
+          cmp "$WORK/tauri-utils-2.10.4/LICENSE-MIT" internal/port/tauriutils/LICENSE-MIT
+          cmp "$WORK/swift-rs-1.0.9/LICENSE-APACHE" internal/port/swiftrs/LICENSE-APACHE
+          cmp "$WORK/swift-rs-1.0.9/LICENSE-MIT" internal/port/swiftrs/LICENSE-MIT
+          echo "TAURI_MANIFEST=$WORK/tauri-2.12.7" >> "$GITHUB_ENV"
+
+      - name: Run unit tests and diff against unmodified tauri 2.12.7 build.rs on Apple silicon
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/k3"
+          xcodebuild -version
+          swift --version
+          rustc --version
+          RUNNER="$WORK/tauri-ios-build-runner"
+          mkdir -p "$RUNNER"
+          cat <<TOML > "$RUNNER/Cargo.toml"
+          [package]
+          name = "tauri-real-ios-build-runner"
+          version = "0.1.0"
+          edition = "2024"
+
+          [[bin]]
+          name = "tauri-build-script"
+          path = "$TAURI_MANIFEST/build.rs"
+
+          [dependencies]
+          glob = "=0.3.3"
+          heck = "=0.5.0"
+          tauri-utils = { version = "=2.10.4", features = ["build-2"] }
+          TOML
+          cargo build --manifest-path "$RUNNER/Cargo.toml" --bin tauri-build-script
+          CGO_ENABLED=0 GOURI_REAL_TAURI_BUILD_BIN="$RUNNER/target/debug/tauri-build-script" \
+          GOURI_REAL_TAURI_MANIFEST="$TAURI_MANIFEST" \
+          go test -count=1 -v ./internal/port/swiftrs/... ./internal/port/tauriutils/... ./internal/port/tauri/...
+          bash scripts/lint_skill_pr.sh
+          bash scripts/gate1.sh --cgo-only
+
+      - name: Link all 8 Swift sources and SwiftRs symbols into c-archive test apps (sim and device arm64)
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/k3-link"
+          mkdir -p "$WORK"
+          TMP_MAIN="$PWD/_k3_link_tmp"
+          trap 'rm -rf "$TMP_MAIN"' EXIT
+          mkdir -p "$TMP_MAIN"
+          cat <<'GO' > "$TMP_MAIN/link_driver.go"
+          package main
+          import (
+            "fmt"
+            "io/fs"
+            "os"
+            "path/filepath"
+            "github.com/choism4/gouri/internal/port/swiftrs"
+            "github.com/choism4/gouri/internal/port/tauri"
+          )
+          type mapEnv map[string]string
+          func (e mapEnv) Lookup(k string) (string, bool) { v, ok := e[k]; return v, ok }
+          func (e mapEnv) Set(k, v string) error          { e[k] = v; return nil }
+          func (e mapEnv) Unset(k string) error           { delete(e, k); return nil }
+          func main() {
+            target := os.Args[1]
+            outDir := os.Args[2]
+            pkgDir := filepath.Join(outDir, "ios-api")
+            if err := fs.WalkDir(tauri.IOSAPIFiles, "mobile/ios-api", func(p string, d fs.DirEntry, err error) error {
+              if err != nil { return err }
+              rel := p[len("mobile/ios-api"):]
+              dst := filepath.Join(pkgDir, rel)
+              if d.IsDir() { return os.MkdirAll(dst, 0o755) }
+              data, err := fs.ReadFile(tauri.IOSAPIFiles, p)
+              if err != nil { return err }
+              return os.WriteFile(dst, data, 0o644)
+            }); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            manifestDir := filepath.Join(outDir, "manifest")
+            linkDst := filepath.Join(manifestDir, "mobile", "ios-api")
+            _ = os.MkdirAll(filepath.Dir(linkDst), 0o755)
+            _ = os.RemoveAll(linkDst)
+            if err := os.Symlink(pkgDir, linkDst); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            env := mapEnv{
+              "CARGO_CFG_TARGET_OS":   "ios",
+              "CARGO_CFG_TARGET_ARCH": "aarch64",
+              "TARGET":                target,
+              "DEBUG":                 "true",
+              "CARGO_MANIFEST_DIR":    manifestDir,
+              "OUT_DIR":               filepath.Join(outDir, "build"),
+              "PATH":                  os.Getenv("PATH"),
+              "HOME":                  os.Getenv("HOME"),
+              "TMPDIR":                os.Getenv("TMPDIR"),
+            }
+            lines, err := tauri.LinkIOS("darwin", swiftrs.Deps{Env: env})
+            if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+            for _, l := range lines { fmt.Println(l) }
+          }
+          GO
+
+          cat <<'GO' > "$WORK/go_probe.go"
+          package main
+          import "C"
+          //export k3_go_probe
+          func k3_go_probe() C.int { return 42 }
+          func main() {}
+          GO
+
+          cat <<'EOF' > "$WORK/go.mod"
+          module example.org/k3probe
+          go 1.26
+          EOF
+
+          cat <<'C' > "$WORK/host.c"
+          #include <stdint.h>
+          #include "libk3probe.h"
+          extern void log_stdout(void);
+          extern void register_plugin(void);
+          extern void on_webview_created(void);
+          extern void run_plugin_command(void);
+          extern void retain_object(void);
+          extern void release_object(void);
+          extern void data_from_bytes(void);
+          extern void string_from_bytes(void);
+          extern void *objc_autoreleasePoolPush(void);
+          extern void objc_autoreleasePoolPop(void *);
+          void *volatile required_syms[] = {
+            (void *)k3_go_probe,
+            (void *)log_stdout,
+            (void *)register_plugin,
+            (void *)on_webview_created,
+            (void *)run_plugin_command,
+            (void *)retain_object,
+            (void *)release_object,
+            (void *)data_from_bytes,
+            (void *)string_from_bytes,
+            (void *)objc_autoreleasePoolPush,
+            (void *)objc_autoreleasePoolPop,
+          };
+          int main(void) { return required_syms[0] == 0 ? 1 : 0; }
+          C
+
+          for pair in "aarch64-apple-ios-sim iphonesimulator arm64-apple-ios15.0-simulator" "aarch64-apple-ios iphoneos arm64-apple-ios15.0"; do
+            set -- $pair
+            target="$1"; sdk="$2"; triple="$3"
+            echo "=== Linking $target ($sdk, $triple) ==="
+            sub="$WORK/$target"
+            mkdir -p "$sub"
+            directives="$sub/directives.txt"
+            go run ./_k3_link_tmp "$target" "$sub" > "$directives"
+            cat "$directives"
+            sdk_path="$(xcrun --sdk "$sdk" --show-sdk-path)"
+            ld_flags=()
+            while IFS= read -r line; do
+              case "$line" in
+                cargo:rustc-link-search=native=*) ld_flags+=("-L${line#cargo:rustc-link-search=native=}") ;;
+                cargo:rustc-link-search=*)        ld_flags+=("-L${line#cargo:rustc-link-search=}") ;;
+                cargo:rustc-link-lib=static=*)    ld_flags+=("-l${line#cargo:rustc-link-lib=static=}") ;;
+                cargo:rustc-link-lib=*)           ld_flags+=("-l${line#cargo:rustc-link-lib=}") ;;
+              esac
+            done < "$directives"
+            (cd "$WORK" && CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
+              CC="$(xcrun --sdk "$sdk" -f clang)" \
+              CGO_CFLAGS="-isysroot $sdk_path -target $triple" \
+              CGO_LDFLAGS="-isysroot $sdk_path -target $triple" \
+              go build -buildmode=c-archive -o "$sub/libk3probe.a" ./go_probe.go)
+            xcrun --sdk "$sdk" clang -arch arm64 -isysroot "$sdk_path" -target "$triple" \
+              -I"$sub" "$WORK/host.c" "$sub/libk3probe.a" \
+              "${ld_flags[@]}" \
+              -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
+              -framework QuartzCore -framework CoreGraphics -lobjc -lc++ \
+              -o "$sub/k3-link-test"
+            nm -gU "$sub/k3-link-test" | grep -E ' _(k3_go_probe|log_stdout|register_plugin|on_webview_created|run_plugin_command|retain_object|release_object|data_from_bytes|string_from_bytes)$' || true
+            nm -m "$sub/k3-link-test" | grep -E ' _(k3_go_probe|log_stdout|register_plugin|on_webview_created|run_plugin_command|retain_object|release_object|data_from_bytes|string_from_bytes)$' | sort -u
+            file "$sub/k3-link-test"
+          done
+          rm -rf "$TMP_MAIN"
+          trap - EXIT
