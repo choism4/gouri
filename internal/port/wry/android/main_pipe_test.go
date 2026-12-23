@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
@@ -622,5 +623,58 @@ func TestPluginContextAcrossRotation(t *testing.T) {
 			t.Fatal("recycled activity reached an old call", calls)
 		}
 		p.Shutdown(f)
+	}
+}
+
+func TestBusyPluginQueue(t *testing.T) {
+	for _, scenario := range []string{"busy", "rotate", "reuse", "shutdown"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f, p := newFake(t)
+				defer p.Shutdown(f)
+				must(t, p.AndroidSetup(f, 101))
+				if scenario == "rotate" {
+					must(t, p.Destroy(1, "", true))
+					must(t, p.Recv())
+				}
+				f.ui = false
+				answers := make(chan Ref, 20)
+				for range 20 {
+					go p.DispatchContext(func(c Context) { answers <- c.Activity })
+				}
+				synctest.Wait()
+				if len(answers) != 0 || len(p.queue) != 8 {
+					t.Fatalf("answers=%d queued=%d", len(answers), len(p.queue))
+				}
+				f.ui = true
+				want := Ref(101)
+				switch scenario {
+				case "rotate":
+					must(t, p.AndroidSetup(f, 201))
+					want = 201
+				case "reuse":
+					must(t, p.Destroy(1, "", false))
+					must(t, p.AndroidSetup(f, 201))
+					want = 0
+				case "shutdown":
+					p.Shutdown(f)
+					want = 0
+				}
+				for i := 0; i < 3; i++ {
+					if scenario != "shutdown" {
+						must(t, p.Recv())
+					}
+					synctest.Wait()
+				}
+				if len(answers) != 20 {
+					t.Fatal("unanswered plugin calls", len(answers))
+				}
+				for range 20 {
+					if got := <-answers; got != want {
+						t.Fatal(got, want)
+					}
+				}
+			})
+		})
 	}
 }

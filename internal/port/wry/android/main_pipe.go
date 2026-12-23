@@ -309,9 +309,6 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 			if r == nil || r.lifetime != m.plugin || r.retiring {
 				return ErrGone
 			}
-			if m.plugin.queued >= 8 {
-				return ErrQueueFull
-			}
 		}
 		if m.kind == remove {
 			if m.view.closed || r == nil || (r.view != m.view && r.pending != m.view) {
@@ -330,12 +327,16 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 		if m.charged() && m.view.unfinished >= 8 {
 			return ErrQueueFull
 		}
-		if m.waits(r) {
-			m.parked = true
-			return p.enqueueLocked(m)
-		}
-		if p.normal < 8 {
-			return p.enqueueLocked(m)
+		// A worker waiting for a plugin slot must retry on the same
+		// logical activity, including when all eight calls are parked.
+		if m.plugin == nil || m.plugin.queued < 8 {
+			if m.waits(r) {
+				m.parked = true
+				return p.enqueueLocked(m)
+			}
+			if p.normal < 8 {
+				return p.enqueueLocked(m)
+			}
 		}
 		if ui {
 			return ErrQueueFull
@@ -365,6 +366,9 @@ func (p *MainPipe) take() (message, bool) {
 		p.queue = slices.Delete(p.queue, i, i+1)
 		if m.plugin != nil {
 			m.plugin.queued--
+			if m.parked {
+				p.notifyLocked()
+			}
 		}
 		if !m.lifecycle() && !m.parked {
 			p.normal--
