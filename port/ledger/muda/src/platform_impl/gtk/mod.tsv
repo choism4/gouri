@@ -1,53 +1,53 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	linux	fn	dispatch_on_main_thread	b0176489b660	unreviewed				
-47	linux	method	PlatformMenu::new	20a35341850d	unreviewed				
-56	linux	method	PlatformMenu::destroy	48baca8e5618	unreviewed				
-76	linux	method	PlatformMenu::attach	05d94ae9ebad	unreviewed				
-98	linux	method	PlatformMenu::remove_at	e7f12714131f	unreviewed				
-114	linux	method	PlatformMenu::init_for_gtk_window	ed214bfdfdda	unreviewed				
-161	linux	method	PlatformMenu::attach_menubar_to_window	9115b3f911b0	unreviewed				
-192	linux	method	PlatformMenu::remove_for_gtk_window	9bc8576e4986	unreviewed				
-219	linux	method	PlatformMenu::hide_for_gtk_window	64d72820ea8f	unreviewed				
-230	linux	method	PlatformMenu::show_for_gtk_window	a56cd890331f	unreviewed				
-241	linux	method	PlatformMenu::is_visible_on_gtk_window	86fe6e5177a4	unreviewed				
-251	linux	method	PlatformMenu::gtk_menubar_for_gtk_window	088cff5e3a01	unreviewed				
-258	linux	method	PlatformMenu::show_context_menu_for_gtk_window	4148457e228e	unreviewed				
-268	linux	method	PlatformMenu::gtk_context_menu	86fb99cfed49	unreviewed				
-304	linux	fn	drop_children_from_menu_and_destroy	8951bd0fbe9d	unreviewed				
-344	linux	method	PlatformMenuItem::new	a42e14829200	unreviewed				
-358	linux	method	PlatformMenuItem::new_submenu	64c4012173c3	unreviewed				
-365	linux	method	PlatformMenuItem::destroy	9764077b7577	unreviewed				
-387	linux	method	PlatformMenuItem::register_accelerator	f69ad720b9cc	unreviewed				
-420	linux	method	PlatformMenuItem::text	caa7f367cf44	unreviewed				
-435	linux	method	PlatformMenuItem::set_text	4ffb335c7832	unreviewed				
-444	linux	method	PlatformMenuItem::set_styled_text	a26284ee7a09	unreviewed				
-453	linux	method	PlatformMenuItem::is_enabled	2e6cc117d8a6	unreviewed				
-468	linux	method	PlatformMenuItem::set_enabled	ae76a8cccdfc	unreviewed				
-476	linux	method	PlatformMenuItem::set_accelerator	ddd5c5f6fe33	unreviewed				
-506	linux	method	PlatformMenuItem::is_checked	9249ea3dca41	unreviewed				
-521	linux	method	PlatformMenuItem::set_checked	3962ce0cd770	unreviewed				
-540	linux	method	PlatformMenuItem::icon_image	8e8ef8b0caf8	unreviewed				
-554	linux	method	PlatformMenuItem::set_icon	4a25b9dd1c74	unreviewed				
-592	linux	method	PlatformMenuItem::attach	d0e82eb25e8b	unreviewed				
-618	linux	method	PlatformMenuItem::remove_at	63a1353a786f	unreviewed				
-636	linux	method	PlatformMenuItem::show_context_menu_for_gtk_window	4148457e228e	unreviewed				
-646	linux	method	PlatformMenuItem::gtk_context_menu	6e2f7d4fb622	unreviewed				
-671	linux	method	PlatformMenuItem::remove_instance_for_parent_at_position	69cc20ea0989	unreviewed				
-728	linux	method	PlatformMenuItem::remove_gtk_menu_item	aa17ce424460	unreviewed				
-748	linux	method	PlatformMenuItem::create_gtk_submenu	d1caaf1316dd	unreviewed				
-823	linux	method	PlatformMenuItem::create_gtk_item	3c71d67571f4	unreviewed				
-843	linux	signal	PlatformMenuItem::create_gtk_item::connect_activate	a9f2b0a413e1	unreviewed				
-858	linux	method	PlatformMenuItem::create_gtk_predefined_item	c42bbea5d83c	unreviewed				
-910	linux	signal	PlatformMenuItem::create_gtk_predefined_item::connect_activate	73a6b43ba115	unreviewed				
-930	linux	method	PlatformMenuItem::create_gtk_check_item	56d9d1a0ab04	unreviewed				
-958	linux	signal	PlatformMenuItem::create_gtk_check_item::connect_toggled	74141655f213	unreviewed				
-996	linux	method	PlatformMenuItem::create_gtk_icon_item	e7f7a584e0dd	unreviewed				
-1042	linux	signal	PlatformMenuItem::create_gtk_icon_item::connect_activate	a9f2b0a413e1	unreviewed				
-1059	linux	method	MenuItemKind::create_gtk	4f66c2335a23	unreviewed				
-1101	linux	fn	show_context_menu	206882650363	unreviewed				
-1149	linux	signal	show_context_menu::connect_cancel	8255f6e6c7b3	unreviewed				
-1150	linux	signal	show_context_menu::connect_selection_done	bb3f0ca69fbb	unreviewed				
-1180	linux	method	PredefinedMenuItemType::is_supported_on_gtk	49d557186d58	unreviewed				
-1193	linux	method	PredefinedMenuItemType::xdo_keys	a930be592f20	unreviewed				
-1204	linux	fn	run_predefined	47618f08f3bf	unreviewed				
-1222	linux	fn	show_about_dialog	c5a7e8535d7e	unreviewed				
+31	linux	fn	dispatch_on_main_thread	b0176489b660	translated	read		internal/port/muda/platform_impl/gtk/mod.go#Backend.DispatchOnMainThread	Internal GTK backend. Native integration requires Linux CI.
+47	linux	method	PlatformMenu::new	20a35341850d	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Backend.NewMenu	Internal GTK backend. Native integration requires Linux CI.
+56	linux	method	PlatformMenu::destroy	48baca8e5618	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Destroy	Internal GTK backend. Native integration requires Linux CI.
+76	linux	method	PlatformMenu::attach	05d94ae9ebad	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Attach	Look up the current accelerator group on each attach, even in a popup created before the first window.
+98	linux	method	PlatformMenu::remove_at	e7f12714131f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.RemoveAt	Internal GTK backend. Native integration requires Linux CI.
+114	linux	method	PlatformMenu::init_for_gtk_window	ed214bfdfdda	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#InitForWindow	The last Menu owner destroys the bar. Use full window pointers to avoid collisions and disconnect on window destruction.
+161	linux	method	PlatformMenu::attach_menubar_to_window	9115b3f911b0	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.
+192	linux	method	PlatformMenu::remove_for_gtk_window	9bc8576e4986	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#RemoveForWindow	Internal GTK backend. Native integration requires Linux CI.
+219	linux	method	PlatformMenu::hide_for_gtk_window	64d72820ea8f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#SetVisible	Internal GTK backend. Native integration requires Linux CI.
+230	linux	method	PlatformMenu::show_for_gtk_window	a56cd890331f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#SetVisible	Internal GTK backend. Native integration requires Linux CI.
+241	linux	method	PlatformMenu::is_visible_on_gtk_window	86fe6e5177a4	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Visible	Internal GTK backend. Native integration requires Linux CI.
+251	linux	method	PlatformMenu::gtk_menubar_for_gtk_window	088cff5e3a01	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Menubar	Internal GTK backend. Native integration requires Linux CI.
+258	linux	method	PlatformMenu::show_context_menu_for_gtk_window	4148457e228e	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#ShowContext	Internal GTK backend. Native integration requires Linux CI.
+268	linux	method	PlatformMenu::gtk_context_menu	86fb99cfed49	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#Context	Return an error on a failed child creation instead of unwrapping it. The widget is borrowed from its retained menu.
+304	linux	fn	drop_children_from_menu_and_destroy	8951bd0fbe9d	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.close	Explicit GTK thread release for retained widgets and signal captures.
+344	linux	method	PlatformMenuItem::new	a42e14829200	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Backend.NewMenuItem	Internal GTK backend. Native integration requires Linux CI.
+358	linux	method	PlatformMenuItem::new_submenu	64c4012173c3	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Backend.NewSubmenu	Internal GTK backend. Native integration requires Linux CI.
+365	linux	method	PlatformMenuItem::destroy	9764077b7577	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Destroy	Internal GTK backend. Native integration requires Linux CI.
+387	linux	method	PlatformMenuItem::register_accelerator	f69ad720b9cc	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.register	Internal GTK backend. Native integration requires Linux CI.
+420	linux	method	PlatformMenuItem::text	caa7f367cf44	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.Text	Internal GTK backend. Native integration requires Linux CI.
+435	linux	method	PlatformMenuItem::set_text	4ffb335c7832	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetText	Upstream quirk. GTK ignores set_label on a menu item with a box child, leaving existing submenu and icon labels unchanged.
+444	linux	method	PlatformMenuItem::set_styled_text	a26284ee7a09	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetStyledText	Internal GTK backend. Native integration requires Linux CI.
+453	linux	method	PlatformMenuItem::is_enabled	2e6cc117d8a6	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.IsEnabled	Internal GTK backend. Native integration requires Linux CI.
+468	linux	method	PlatformMenuItem::set_enabled	ae76a8cccdfc	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetEnabled	Internal GTK backend. Native integration requires Linux CI.
+476	linux	method	PlatformMenuItem::set_accelerator	ddd5c5f6fe33	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetAccelerator	Internal GTK backend. Native integration requires Linux CI.
+506	linux	method	PlatformMenuItem::is_checked	9249ea3dca41	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.IsChecked	Internal GTK backend. Native integration requires Linux CI.
+521	linux	method	PlatformMenuItem::set_checked	3962ce0cd770	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetChecked	Internal GTK backend. Native integration requires Linux CI.
+540	linux	method	PlatformMenuItem::icon_image	8e8ef8b0caf8	translated	unit		internal/port/muda/platform_impl/gtk/icon.go#Backend.iconImage	Internal GTK backend. Native integration requires Linux CI.
+554	linux	method	PlatformMenuItem::set_icon	4a25b9dd1c74	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetIcon	Preflight scaling before updating any instance. Return errors for failed native allocation.
+592	linux	method	PlatformMenuItem::attach	d0e82eb25e8b	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Attach	Internal GTK backend. Native integration requires Linux CI.
+618	linux	method	PlatformMenuItem::remove_at	63a1353a786f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.RemoveAt	Internal GTK backend. Native integration requires Linux CI.
+636	linux	method	PlatformMenuItem::show_context_menu_for_gtk_window	4148457e228e	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#ShowContext	Internal GTK backend. Native integration requires Linux CI.
+646	linux	method	PlatformMenuItem::gtk_context_menu	6e2f7d4fb622	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#Context	Return an error instead of unwrapping failed child creation.
+671	linux	method	PlatformMenuItem::remove_instance_for_parent_at_position	69cc20ea0989	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.remove	Internal GTK backend. Native integration requires Linux CI.
+728	linux	method	PlatformMenuItem::remove_gtk_menu_item	aa17ce424460	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.close	Internal GTK backend. Native integration requires Linux CI.
+748	linux	method	PlatformMenuItem::create_gtk_submenu	d1caaf1316dd	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+823	linux	method	PlatformMenuItem::create_gtk_item	3c71d67571f4	translated	read		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+843	linux	signal	PlatformMenuItem::create_gtk_item::connect_activate	a9f2b0a413e1	translated	read		internal/port/muda/platform_impl/gtk/mod.go#instance.activate	Internal GTK backend. Native integration requires Linux CI.
+858	linux	method	PlatformMenuItem::create_gtk_predefined_item	c42bbea5d83c	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+910	linux	signal	PlatformMenuItem::create_gtk_predefined_item::connect_activate	73a6b43ba115	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.activate	Internal GTK backend. Native integration requires Linux CI.
+930	linux	method	PlatformMenuItem::create_gtk_check_item	56d9d1a0ab04	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+958	linux	signal	PlatformMenuItem::create_gtk_check_item::connect_toggled	74141655f213	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.activate	Internal GTK backend. Native integration requires Linux CI.
+996	linux	method	PlatformMenuItem::create_gtk_icon_item	e7f7a584e0dd	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+1042	linux	signal	PlatformMenuItem::create_gtk_icon_item::connect_activate	a9f2b0a413e1	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.activate	Internal GTK backend. Native integration requires Linux CI.
+1059	linux	method	MenuItemKind::create_gtk	4f66c2335a23	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+1101	linux	fn	show_context_menu	206882650363	divergent	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	GTK nested loop under mutable borrow. Removal returns ErrBusy until the popup closes.
+1149	linux	signal	show_context_menu::connect_cancel	8255f6e6c7b3	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.
+1150	linux	signal	show_context_menu::connect_selection_done	bb3f0ca69fbb	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.
+1180	linux	method	PredefinedMenuItemType::is_supported_on_gtk	49d557186d58	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#shell.attach	Internal GTK backend. Native integration requires Linux CI.
+1193	linux	method	PredefinedMenuItemType::xdo_keys	a930be592f20	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#sendKeys	Internal GTK backend. Native integration requires Linux CI.
+1204	linux	fn	run_predefined	47618f08f3bf	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.
+1222	linux	fn	show_about_dialog	c5a7e8535d7e	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.

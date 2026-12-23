@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+60	macos,windows,linux,ios,android	fn	get_config	0618a453cab0	translated	unit		internal/port/tauricodegen/lib.go#GetConfig	not called by runtime yet; config parsing is behind ConfigLoader interface pending PR 191
+105	macos,windows,linux,ios,android	fn	checksum	aeb222ecf8f8	translated	unit		internal/port/tauricodegen/lib.go#Checksum	not called by runtime yet
+127	macos,windows,linux,ios,android	fn	backdate	2761bda89016	translated	unit		internal/port/tauricodegen/lib.go#Backdate	not called by runtime yet
+142	macos,windows,linux,ios,android	impl	<Cached as TryFrom<String>>	0e7c7360d42a	translated	read		internal/port/tauricodegen/lib.go#NewCachedString	not called by runtime yet; covered by NewCached
+145	macos,windows,linux,ios,android	method	<Cached as TryFrom<String>>::try_from	5b8e6708f9f1	translated	read		internal/port/tauricodegen/lib.go#NewCachedString	not called by runtime yet; covered by NewCached
+150	macos,windows,linux,ios,android	impl	<Cached as TryFrom<Vec<u8>>>	6c02e919d4cd	translated	unit		internal/port/tauricodegen/lib.go#NewCached	not called by runtime yet
+153	macos,windows,linux,ios,android	method	<Cached as TryFrom<Vec<u8>>>::try_from	7ca7f5fd1311	translated	unit		internal/port/tauricodegen/lib.go#NewCached	not called by runtime yet
+166	macos,windows,linux,ios,android	impl	<Cached as ToTokens>	49ad1712393d	not-applicable	read			proc_macro2 ToTokens codegen has no meaning without Rust macros; replaced by EmitGo
+167	macos,windows,linux,ios,android	method	<Cached as ToTokens>::to_tokens	28522d7b8e3e	not-applicable	read			proc_macro2 ToTokens codegen has no meaning without Rust macros; replaced by EmitGo
+183	macos,windows,linux,ios,android	test	tests::out_dir_files_are_backdated	bedb0066ecfd	translated	unit		internal/port/tauricodegen/tauricodegen_test.go#TestBackdateAndCacheReuse	not called by runtime yet

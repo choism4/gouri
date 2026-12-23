@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	linux	method	PlatformIcon::from_rgba	08180c82c106	unreviewed				
-26	linux	impl	<ksni::Icon as From<PlatformIcon>>	d58a045fa3f5	unreviewed				
-27	linux	method	<ksni::Icon as From<PlatformIcon>>::from	c5a0ef8f826f	unreviewed				
-37	linux	test	tests::converts_rgba_to_network_order_argb	9ab7c51a2ef4	unreviewed				
+11	linux	method	PlatformIcon::from_rgba	08180c82c106	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+26	linux	impl	<ksni::Icon as From<PlatformIcon>>	d58a045fa3f5	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+27	linux	method	<ksni::Icon as From<PlatformIcon>>::from	c5a0ef8f826f	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni
+37	linux	test	tests::converts_rgba_to_network_order_argb	9ab7c51a2ef4	not-applicable	read			tray-icon feature ksni (tray-icon/Cargo.toml:44-47) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:347-354 sets default-features=false features=[serde,libappindicator], and no tauri feature (lines 65-135) enables ksni (upstream #[cfg(test)])
