@@ -1,0 +1,371 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri-cli 2.12.6, src/mobile/mod.rs (tests), plus tests for
+// GetApp, EnsureInit, EnsureGradlew, DevHost, and EnvVars.
+
+package mobile
+
+import (
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+)
+
+func TestDetectsLocalhostDevURLs(t *testing.T) {
+	for _, raw := range []string{
+		"http://localhost:1420",
+		"http://127.0.0.1:1420",
+		"http://0.0.0.0:1420",
+		"http://[::1]:1420",
+		"http://[::]:1420",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !IsLocalhostURL(u) {
+			t.Errorf("expected IsLocalhostURL(%q) = true", raw)
+		}
+	}
+
+	for _, raw := range []string{
+		"http://192.168.0.10:1420",
+		"http://example.com",
+		"http://[fe80::1]:1420",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if IsLocalhostURL(u) {
+			t.Errorf("expected IsLocalhostURL(%q) = false", raw)
+		}
+	}
+}
+
+func TestDetectsSecretEnvVars(t *testing.T) {
+	notSecrets := []string{
+		"CARGO_TARGET_DIR",
+		"CARGO_PKG_AUTHORS",
+		"TAURI_DEV_HOST",
+		"TAURI_DEV_ROOT_CERTIFICATE",
+		"RUST_LOG",
+		"PATH",
+		"CARGO_REGISTRY_TOKEN",
+		"CARGO_REGISTRIES_MY_REGISTRY_TOKEN",
+		"CARGO_REGISTRY_CREDENTIAL_PROVIDER",
+		"CARGO_REGISTRIES_MY_REGISTRY_CREDENTIAL_PROVIDER",
+		"CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS",
+		"CARGO_CREDENTIAL_ALIAS_MY_PROVIDER",
+		"CARGO_REGISTRIES_MY_REGISTRY_SECRET_KEY_SUBJECT",
+	}
+	for _, name := range notSecrets {
+		if IsSecretEnvVar(name) {
+			t.Errorf("%s is not a secret", name)
+		}
+	}
+
+	secrets := []string{
+		"CARGO_REGISTRY_SECRET_KEY",
+		"CARGO_REGISTRIES_MY_REGISTRY_SECRET_KEY",
+		"TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
+		"TAURI_CLOUD_Secret",
+		"RUST_api_token",
+		"APPLE_API_KEY",
+		"APPLE_API_KEY_PATH",
+		"APPLE_CERTIFICATE_PASSWORD",
+		"TAURI_PRIVATE_KEY",
+		"TAURI_SIGNING_PRIVATE_KEY_PATH",
+		"TAURI_SIGNING_RPM_KEY",
+		"TAURI_SIGNING_RPM_KEY_PASSPHRASE",
+		"AWS_SECRET_ACCESS_KEY",
+		"AWS_ACCESS_KEY_ID",
+		"ANDROID_KEYSTORE_PASSWD",
+	}
+	for _, name := range secrets {
+		if !IsSecretEnvVar(name) {
+			t.Errorf("%s is a secret", name)
+		}
+	}
+}
+
+func TestTokenMatches(t *testing.T) {
+	if !TokenMatches("abc123", "abc123") {
+		t.Error("expected matching tokens to return true")
+	}
+	if TokenMatches("abc123", "abc124") {
+		t.Error("expected differing tokens to return false")
+	}
+	if TokenMatches("abc123", "abc12") {
+		t.Error("expected different-length tokens to return false")
+	}
+}
+
+func TestOptionsServerFileDoesNotFollowSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink test is unix-only, matching upstream #[cfg(unix)]")
+	}
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("untouched"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".tauri", "cli-options-server.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, path); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteOptionsServerFile(path, "contents"); err != nil {
+		t.Fatal(err)
+	}
+
+	gotVictim, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotVictim) != "untouched" {
+		t.Errorf("victim was modified: %q", string(gotVictim))
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		t.Error("path should no longer be a symlink")
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want 0600", fi.Mode().Perm())
+	}
+	gotContents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotContents) != "contents" {
+		t.Errorf("path contents = %q, want contents", string(gotContents))
+	}
+	gi, err := os.ReadFile(filepath.Join(dir, ".tauri", ".gitignore"))
+	if err != nil || string(gi) != "*\n" {
+		t.Errorf(".gitignore = %q err=%v, want *\\n", string(gi), err)
+	}
+}
+
+type fakeAppSettings struct {
+	appName string
+	hasApp  bool
+	libName string
+	hasLib  bool
+	outDir  string
+}
+
+func (f fakeAppSettings) AppName() (string, bool) { return f.appName, f.hasApp }
+func (f fakeAppSettings) LibName() (string, bool) { return f.libName, f.hasLib }
+func (f fakeAppSettings) OutDir(debug bool, target, tauriDir string) (string, error) {
+	mode := "release"
+	if debug {
+		mode = "debug"
+	}
+	return filepath.Join(f.outDir, target, mode), nil
+}
+
+func TestGetApp(t *testing.T) {
+	root := t.TempDir()
+	product := "My Product"
+
+	// Android replaces '-' with '_'
+	a, err := GetApp(TargetAndroid, TauriConfig{
+		Identifier:  "com.example.my-app",
+		ProductName: &product,
+	}, fakeAppSettings{appName: "MyApp", hasApp: true, outDir: filepath.Join(root, "out")}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Identifier() != "com.example.my_app" {
+		t.Errorf("android identifier = %q, want com.example.my_app", a.Identifier())
+	}
+	if a.Name() != "MyApp" {
+		t.Errorf("name = %q, want MyApp", a.Name())
+	}
+	if a.LibName() != "my_app" {
+		t.Errorf("libName = %q, want my_app", a.LibName())
+	}
+	if a.StylizedName() != "My Product" {
+		t.Errorf("stylized = %q, want My Product", a.StylizedName())
+	}
+	if got := a.TargetDir("aarch64-linux-android", cm.ProfileDebug); !strings.HasSuffix(got, filepath.Join("aarch64-linux-android", "debug")) {
+		t.Errorf("TargetDir = %q", got)
+	}
+
+	// iOS replaces '_' with '-'
+	iosApp, err := GetApp(TargetIos, TauriConfig{
+		Identifier: "com.example.my_app",
+	}, fakeAppSettings{}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iosApp.Identifier() != "com.example.my-app" {
+		t.Errorf("ios identifier = %q, want com.example.my-app", iosApp.Identifier())
+	}
+	if iosApp.Name() != "app" {
+		t.Errorf("default app name = %q, want app", iosApp.Name())
+	}
+	if iosApp.StylizedName() != "app" {
+		t.Errorf("default stylized = %q, want app", iosApp.StylizedName())
+	}
+
+	// Empty identifier returns ErrEmptyIdentifier instead of os.Exit(1)
+	if _, err := GetApp(TargetAndroid, TauriConfig{Identifier: ""}, fakeAppSettings{}, root); err != ErrEmptyIdentifier {
+		t.Errorf("empty identifier err = %v, want ErrEmptyIdentifier", err)
+	}
+}
+
+func TestDevHost(t *testing.T) {
+	if got, err := ParseDevHost(""); err != nil || got.String() != "<public network address>" {
+		t.Errorf("empty: %v %v", got, err)
+	}
+	if got, err := ParseDevHost("<public network address>"); err != nil || got.String() != "<public network address>" {
+		t.Errorf("public: %v %v", got, err)
+	}
+	if got, err := ParseDevHost("<none>"); err != nil || got.String() != "<none>" {
+		t.Errorf("none: %v %v", got, err)
+	}
+	got, err := ParseDevHost("192.168.1.5")
+	if err != nil || !got.IP.Equal(net.ParseIP("192.168.1.5")) || got.String() != "192.168.1.5" {
+		t.Errorf("ip: %v %v", got, err)
+	}
+	if _, err := ParseDevHost("not-an-ip"); err == nil {
+		t.Error("expected error for invalid IP")
+	}
+	if DefaultDevHostForOS("windows").String() != "<public network address>" {
+		t.Error("windows default should be <public network address>")
+	}
+	if DefaultDevHostForOS("darwin").String() != "<none>" {
+		t.Error("darwin default should be <none>")
+	}
+}
+
+func TestEnvVars(t *testing.T) {
+	env := []string{
+		"TAURI_ENV_DEBUG=1",
+		"TAURI_SIGNING_PRIVATE_KEY=secret",
+		"TAURI_SIGNING_PRIVATE_KEY_PASSWORD=secret",
+		"WRY_WEBVIEW=1",
+		"CARGO_TARGET_DIR=/tmp/t",
+		"RUST_LOG=info",
+		"TMPDIR=/tmp",
+		"PATH=/usr/bin",
+		"UNRELATED=ignored",
+		"MALFORMED",
+	}
+	got := EnvVars(env)
+	if got["RUST_LOG_STYLE"] != "always" {
+		t.Error("missing RUST_LOG_STYLE=always")
+	}
+	for _, want := range []string{"TAURI_ENV_DEBUG", "WRY_WEBVIEW", "CARGO_TARGET_DIR", "RUST_LOG", "TMPDIR", "PATH"} {
+		if _, ok := got[want]; !ok {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, drop := range []string{"TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "UNRELATED"} {
+		if _, ok := got[drop]; ok {
+			t.Errorf("should exclude %s", drop)
+		}
+	}
+}
+
+func TestEnsureInitAndGradlew(t *testing.T) {
+	root := t.TempDir()
+
+	// Missing project dir
+	err := EnsureInit("com.example.app", nil, filepath.Join(root, "missing"), TargetAndroid, true, nil)
+	if err == nil || !strings.Contains(err.Error(), "doesn't exist") {
+		t.Fatalf("expected missing dir error, got %v", err)
+	}
+
+	// Android valid + gradlew chmod + CRLF->LF
+	androidDir := filepath.Join(root, "android")
+	javaDir := filepath.Join(androidDir, "app", "src", "main", "java", "com", "example", "my_app")
+	if err := os.MkdirAll(javaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gradlew := filepath.Join(androidDir, "gradlew")
+	if err := os.WriteFile(gradlew, []byte("#!/bin/sh\r\necho ok\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureInit("com.example.my-app", nil, androidDir, TargetAndroid, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(gradlew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "#!/bin/sh\necho ok\n" {
+		t.Errorf("gradlew CRLF not normalized: %q", string(raw))
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(gradlew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode()&0o111 == 0 {
+			t.Error("gradlew should be marked executable on unix")
+		}
+	}
+
+	// Android mismatched identifier
+	err = EnsureInit("com.other.app", nil, androidDir, TargetAndroid, true, nil)
+	if err == nil || !strings.Contains(err.Error(), "outdated") {
+		t.Errorf("expected outdated error, got %v", err)
+	}
+
+	// iOS rename flow (noninteractive -> error; confirm=false -> error; confirm=true -> renames + updates pbxproj)
+	iosDir := filepath.Join(root, "apple")
+	oldScheme := filepath.Join(iosDir, "oldapp_iOS")
+	oldProj := filepath.Join(iosDir, "oldapp.xcodeproj")
+	if err := os.MkdirAll(oldScheme, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(oldProj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldScheme, "oldapp_iOS.entitlements"), []byte("<plist/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldProj, "project.pbxproj"), []byte("name = oldapp_iOS;"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	newApp, err := app.FromRaw(root, app.Raw{Name: "newapp", Identifier: "com.example.newapp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureInit("com.example.newapp", newApp, iosDir, TargetIos, true, nil); err == nil || !strings.Contains(err.Error(), "outdated") {
+		t.Fatalf("expected outdated error in noninteractive mode, got %v", err)
+	}
+	if err := EnsureInit("com.example.newapp", newApp, iosDir, TargetIos, false, func(string, bool) bool { return false }); err == nil || !strings.Contains(err.Error(), "outdated") {
+		t.Fatalf("expected outdated error when confirm=false, got %v", err)
+	}
+	if err := EnsureInit("com.example.newapp", newApp, iosDir, TargetIos, false, func(string, bool) bool { return true }); err != nil {
+		t.Fatalf("unexpected error when confirm=true: %v", err)
+	}
+	pbx, err := os.ReadFile(filepath.Join(iosDir, "newapp.xcodeproj", "project.pbxproj"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(pbx) != "name = newapp_iOS;" {
+		t.Errorf("pbxproj = %q, want name = newapp_iOS;", string(pbx))
+	}
+	if _, err := os.Stat(filepath.Join(iosDir, "newapp_iOS", "newapp_iOS.entitlements")); err != nil {
+		t.Errorf("expected renamed entitlements: %v", err)
+	}
+}
