@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/choism4/gouri/internal/port/wry"
 )
 
 // fake is an Objective-C runtime with the little of WebKit and AppKit that a web view sees. It is
@@ -37,10 +35,10 @@ type fake struct {
 	log     []string
 	objects map[ID]*object
 	next    ID
-	loose   bool // start gives its reference to the task back at once, so only WebKit has the task
-	recycle bool // a new object gets the address of the last one that was deallocated
+	pools   [][]ID // what each autorelease pool releases at its end
+	loose   bool   // start gives its reference to the task back at once, so only WebKit has the task
+	recycle bool   // a new object gets the address of the last one that was deallocated
 	freed   []ID
-	pools   int
 	queue   []func()
 	// onCall runs after each call, with its number and name; the application in tests.
 	onCall func(n int, name string)
@@ -66,6 +64,13 @@ type fake struct {
 	activated    string
 	json         map[ID]string
 	scriptValue  ID
+	noScreen     bool
+	screen       NSPoint // its origin
+	features     windowFeatures
+	panel        fakePanel
+	superDrag    uint // what WKWebView answers to a drag
+	superDrop    bool
+	pressed      uint
 	evaluated    []func(ID)
 }
 
@@ -91,6 +96,7 @@ type object struct {
 	mask                       uint
 	flipped, hidden            bool
 	config, navigation, ui     ID
+	from                       ID // the configuration that config is a copy of
 	observers                  []ID
 	url, html, title, agent    string
 	headers                    [][2]string
@@ -118,6 +124,26 @@ type object struct {
 	reads          []int
 	open           bool
 	visible        bool
+	// action, response, download, block, dragging info, event
+	noDownloads, download, showable bool
+	delegate                        ID
+	called                          []any
+	paths, filenames                []string
+	event                           fakeEvent
+}
+
+type fakePanel struct {
+	files, directories, multiple bool
+	answer                       int
+	urls                         string // of the NSArray
+	running                      func()
+}
+
+type fakeEvent struct {
+	kind           uint
+	button, clicks int
+	mods           uint
+	at             NSPoint
 }
 
 type userScript struct {
@@ -148,8 +174,8 @@ func startFake(t testing.TB) *fake {
 func (f *fake) end() []string {
 	f.onCall = nil
 	f.drain()
-	if f.pools != 0 {
-		f.errorf("%d pools left", f.pools)
+	if len(f.pools) != 0 {
+		f.errorf("%d pools left", len(f.pools))
 	}
 	for _, o := range f.objects {
 		if o.permanent && o.refs != 1 {
@@ -159,7 +185,8 @@ func (f *fake) end() []string {
 			f.errorf("%s leaked with %d references", o.kind, o.refs)
 		}
 	}
-	if n := len(webviews) + len(parents) + len(messageDelegates) + len(titleObservers) + len(schemeHandlers); n != 0 {
+	if n := len(webviews) + len(parents) + len(messageDelegates) + len(titleObservers) + len(schemeHandlers) +
+		len(navigationDelegates) + len(downloadDelegates) + len(uiDelegates) + len(windowDelegates); n != 0 {
 		f.errorf("the state of %d objects is left", n)
 	}
 	if n := len(webviewStates) + len(controllerRefCount) + len(schemeTasks); n != 0 {
@@ -172,6 +199,10 @@ func (f *fake) end() []string {
 	clear(messageDelegates)
 	clear(titleObservers)
 	clear(schemeHandlers)
+	clear(navigationDelegates)
+	clear(downloadDelegates)
+	clear(uiDelegates)
+	clear(windowDelegates)
 	clear(webviewStates)
 	clear(controllerRefCount)
 	clear(schemeTasks)
@@ -373,9 +404,28 @@ func (f *fake) dealloc(id ID, o *object) {
 }
 
 func (f *fake) AutoreleasePool(fn func()) {
-	f.pools++
-	defer func() { f.pools-- }()
+	f.pools = append(f.pools, nil)
+	defer func() {
+		last := len(f.pools) - 1
+		for i := 0; i < len(f.pools[last]); i++ {
+			f.drop(f.pools[last][i])
+		}
+		f.pools = f.pools[:last]
+	}()
 	fn()
+}
+
+func (f *fake) Autorelease(id ID) ID {
+	if id == 0 {
+		return 0
+	}
+	f.live(id, "autorelease")
+	if n := len(f.pools); n > 0 {
+		f.pools[n-1] = append(f.pools[n-1], id)
+	} else {
+		f.errorf("autorelease without a pool")
+	}
+	return id
 }
 
 func (f *fake) IsMainThread() bool { return f.isMain() }
@@ -419,6 +469,10 @@ func (f *fake) AllocWryWebViewParent() ID             { return f.alloc("parent")
 func (f *fake) AllocWryWebViewDelegate() ID           { return f.alloc("message delegate") }
 func (f *fake) AllocDocumentTitleChangedObserver() ID { return f.alloc("title observer") }
 func (f *fake) AllocURLSchemeHandler() ID             { return f.alloc("scheme handler") }
+func (f *fake) AllocWryNavigationDelegate() ID        { return f.alloc("navigation delegate") }
+func (f *fake) AllocWryDownloadDelegate() ID          { return f.alloc("download delegate") }
+func (f *fake) AllocWryWebViewUIDelegate() ID         { return f.alloc("ui delegate") }
+func (f *fake) AllocWryNSWindowDelegate() ID          { return f.alloc("window delegate") }
 
 func (f *fake) InitObject(id ID) ID {
 	name := "Init " + f.objects[id].kind
@@ -441,6 +495,11 @@ func (f *fake) InitWryWebView(id ID, frame NSRect, config ID) ID {
 		f.drop(id)
 		return 0
 	}
+	f.copyConfiguration(id, frame, config)
+	return id
+}
+
+func (f *fake) copyConfiguration(id ID, frame NSRect, config ID) {
 	from := f.live(config, "copy")
 	cp := f.object("configuration copy")
 	to := f.objects[cp]
@@ -457,8 +516,8 @@ func (f *fake) InitWryWebView(id ID, frame NSRect, config ID) ID {
 		to.preferences = f.object("other preferences")
 	}
 	w := f.objects[id]
+	w.from = config
 	w.config, w.frame, w.zoom, w.keys = cp, frame, 1, map[string]any{}
-	return id
 }
 
 func (f *fake) made(name, kind string) ID {
@@ -742,6 +801,12 @@ func (f *fake) ViewAddSubview(view, sub ID) {
 
 func (f *fake) removeFromSuperview(view ID) {
 	o := f.objects[view]
+	if o.window != 0 && f.objects[o.window].content == view {
+		window := f.objects[o.window]
+		o.window, window.content = 0, 0
+		f.drop(view)
+		return
+	}
 	if o.superview == 0 {
 		return
 	}
@@ -1059,51 +1124,3 @@ func (w *window) close() {
 }
 
 func (w *window) o() *object { return w.f.objects[w.id] }
-
-// delegates plays slice M4.
-type delegates struct {
-	f          *fake
-	navigation NavigationDelegateParams
-	fail       string
-	calls      []string
-	newWindow  func(string, wry.NewWindowFeatures) wry.NewWindowResponse
-}
-
-func (d *delegates) make(kind string, owns ...ID) (ID, error) {
-	d.calls = append(d.calls, kind)
-	defer d.f.on("New " + kind)()
-	if d.fail == kind {
-		return 0, errors.New("no " + kind)
-	}
-	return d.f.object(kind, owns...), nil
-}
-
-func (d *delegates) NewNavigationDelegate(p NavigationDelegateParams) (ID, error) {
-	d.navigation = p
-	if d.fail == "navigation delegate" {
-		return d.make("navigation delegate")
-	}
-	return d.make("navigation delegate", d.f.keep(p.WebView), d.f.keep(p.DownloadDelegate))
-}
-func (d *delegates) NewDownloadDelegate(func(string, *string) bool, func(string, *string, bool)) (ID, error) {
-	return d.make("download delegate")
-}
-func (d *delegates) NewUIDelegate(newWindow func(string, wry.NewWindowFeatures) wry.NewWindowResponse, _ func(wry.PermissionKind) wry.PermissionResponse) (ID, error) {
-	d.newWindow = newWindow
-	return d.make("ui delegate")
-}
-func (d *delegates) DraggingEntered(ID, *WryWebViewIvars, ID) uint {
-	d.calls = append(d.calls, "entered")
-	return 1
-}
-func (d *delegates) DraggingUpdated(ID, *WryWebViewIvars, ID) uint {
-	d.calls = append(d.calls, "updated")
-	return 1
-}
-func (d *delegates) PerformDragOperation(_ ID, w *WryWebViewIvars, _ ID) bool {
-	d.calls = append(d.calls, "drop")
-	return w.DragDropHandler(wry.DragDropLeave{})
-}
-func (d *delegates) DraggingExited(ID, *WryWebViewIvars, ID) { d.calls = append(d.calls, "exited") }
-func (d *delegates) OtherMouseDown(ID, ID)                   { d.calls = append(d.calls, "down") }
-func (d *delegates) OtherMouseUp(ID, ID)                     { d.calls = append(d.calls, "up") }

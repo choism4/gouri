@@ -8,8 +8,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 123	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	not-applicable	read			Impl header or Rust marker trait.
 124	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	translated	unit		internal/port/muda/icon.go#Icon.String	Runtime does not use it yet.
 134	macos,windows,linux,ios,android	method	Icon::from_rgba	9fe7f5c42036	translated	unit		internal/port/muda/icon.go#IconFromRGBA	Always keeps the pixels, as upstream with the feature snapshot. Width times height does not wrap at 32 bits. Runtime does not use it yet.
-160	windows	method	Icon::from_path	59c74a98b365	unreviewed				
-180	windows	method	Icon::from_resource	04c285891289	unreviewed				
+160	windows	method	Icon::from_path	59c74a98b365	translated	unit		internal/port/muda/platform_impl/windows/items.go#Backend.IconFromPath	The runtime does not call it yet.
+180	windows	method	Icon::from_resource	04c285891289	translated	unit		internal/port/muda/platform_impl/windows/items.go#Backend.IconFromResource	The runtime does not call it yet.
 326	windows	method	NativeIcon::from_id	093fda9a65d1	translated	unit		internal/port/muda/icon.go#NativeIconFromID	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
 332	macos,linux,ios,android	method	NativeIcon::from_name	9273e4f4deaa	translated	unit		internal/port/muda/icon.go#NativeIconFromName	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
 338	windows	impl	<NativeIcon as From<i32>>	c887c0f22038	not-applicable	read			Impl header or Rust marker trait.

@@ -173,6 +173,7 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init and build verified)")
 	} else {
+		guitest.LockDesktop(t)
 		smokeStart := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -278,6 +279,7 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (build verified)")
 	} else {
+		guitest.LockDesktop(t)
 		var devOut, devErr bytes.Buffer
 		if err := dispatch([]string{
 			"dev",
@@ -628,6 +630,7 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (asset sync and embed verified)")
 		return
 	}
+	guitest.LockDesktop(t)
 	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
 	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -963,6 +966,7 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (nested embed verified)")
 		return
 	}
+	guitest.LockDesktop(t)
 	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
 	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -1549,6 +1553,7 @@ func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
 	} else if isWindowsSession0() {
 		t.Log("skipping interactive WebView2 --smoke-test on Windows Session 0 (init verified)")
 	} else {
+		guitest.LockDesktop(t)
 		var devOut, devErr bytes.Buffer
 		if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "5s"}, &devOut, &devErr); err != nil {
 			t.Fatalf("dev --smoke-test failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())

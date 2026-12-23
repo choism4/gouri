@@ -8,7 +8,7 @@ was written. Everything here belongs to the main thread, except where the last c
 | **Web view** (`WryWebView`) | `InnerWebView.webview` | `Drop for InnerWebView`, after `removeFromSuperview` | main |
 | | the view it is in: the container, or the parent of a child web view | `removeFromSuperview` | main |
 | | the title observer (`object`) | the observer, when it is deallocated | main |
-| | the navigation delegate, in the closures it makes of the handlers (slice M4) | the delegate, when it is deallocated | main |
+| | the navigation delegate, only if there is a page load handler | the delegate, when it is deallocated | main |
 | | a responder that has not been called yet | the responder: when it has answered, or when the application drops it | any |
 | **Configuration** | the caller, for a popup or an application that brings its own; else the function that makes the web view | that function, when it returns, also with an error | main |
 | | **not** by the web view, which copies it. A copy shares the store, the scheme handlers, and the controller and the preferences if they had been read before | | |
@@ -21,9 +21,16 @@ was written. Everything here belongs to the main thread, except where the last c
 | | the controller, under the name `ipc`. With the line above for the controller this is a cycle | `removeScriptMessageHandlerForName`, by the last web view on the controller, if that is the one that added it | main |
 | **Title observer** | `InnerWebView.document_title_changed_observer` | `Drop`; `dealloc` removes the observation first | main |
 | | **not** by the observed web view | | |
-| **Navigation, UI and download delegate** (slice M4) | `InnerWebView` | `Drop` | main |
+| **Navigation, UI and download delegate** | `InnerWebView` | `Drop` | main |
 | | **not** by the web view: `navigationDelegate` and `UIDelegate` are weak | | |
 | | the download delegate also by the navigation delegate | the navigation delegate | main |
+| **Download, its request, navigation actions and responses** | WebKit; a callback only borrows them | WebKit | main |
+| **Window WebKit asked for** (`NewWindow`): window, web view and window delegate | the list `new_windows`, one reference each | `windowWillClose:`, which removes the entry | main |
+| | the window keeps its content view, and **not** its delegate, which is weak | the window | main |
+| **The list `new_windows`** | the UI delegate, and the delegate of every window in it. The second is a cycle | the last window that closes | main |
+| **Web view returned for a new window** | WebKit, which gets it autoreleased | WebKit | main |
+| **Opener and configuration given to the new window handler** | the callback, which lends them | the callback, on return. An application that keeps one uses `Owned.Clone` | main |
+| **Decision and completion handlers** | WebKit; each is called exactly once before the callback returns | WebKit | main |
 | **Scheme handler**, one per scheme | the configuration and its copies | WebKit | main |
 | | the reference of `new`, which upstream never gives back | nobody | |
 | **Protocol functions** | `WEBVIEW_STATE`, under the id of the web view | `Drop`, as its first step | any |
@@ -101,6 +108,32 @@ The last line is a departure. Stopping happens on the main thread, so there the 
 separated, and nothing is released on another thread. The application sees one difference: `Respond` returns before the answer is sent if it is called on
 another thread.
 
+## Windows that a page opens
+
+The list of windows is shared with the delegates of the windows in it, as upstream's `Rc`. So a popup stays open after
+the web view that opened it was closed, and goes away when the user closes it. Nothing else can close it.
+
+`windowWillClose:` gives up what can be the last references to the window that is just closing. The window is kept until
+the autorelease pool of the caller ends.
+
+A window can also be closed while it is still being opened. Upstream attaches the delegate after the web view was
+made and adds the window to the list after it was shown, so such a window is shown again or never leaves the list. Here
+the delegate is made first and attached as the first thing that happens to the window, and the window is in the list from
+then on. After each further call the function asks whether the window was closed. If it was, nothing more is done with
+it, its references are given back, and WebKit gets no web view. This is a departure.
+
+An application can answer with a web view of its own. In Rust its type is `Retained<WKWebView>`. Here every native object
+travels in an `Owned`, so the class of the object is asked, and anything else is refused. The reference is used up in both
+cases.
+
+## Every question gets an answer
+
+WebKit raises an exception when a decision handler is dropped without a call, and a page waits for ever for a file panel
+that never answers. Where upstream panics or an application handler panics, the callback logs it and gives the answer that
+allows nothing: the navigation, the download, the permission or the panel is refused.
+
+A page load handler that panics does not keep the scripts back: they run as if it had returned.
+
 ## Where the application can run inside a call
 
 `setContentView:`, `addSubview:`, `makeFirstResponder:`, `activate`, `removeFromSuperview`, `setFrame:` and
@@ -110,3 +143,7 @@ of these:
 - the constructor asks whether the window is still there, before it attaches or shows anything, and gives everything
   back if it is not;
 - a method uses only the references it took before.
+
+Every handler of the application can also close the web view it is called for: navigation, page load, downloads,
+permission, new window, drag and drop. The object that called it stays alive until its callback returns. The file panel
+runs the main run loop until the user answers.
