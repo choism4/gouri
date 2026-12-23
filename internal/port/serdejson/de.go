@@ -1,0 +1,428 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Strict JSON reader shared with the tauri-utils 2.10.4 config/parse.rs translation.
+package serdejson
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// Parse parses RFC 8259 JSON matching serde_json's rules:
+//   - preserves duplicate object keys in *Object for typed struct checks
+//   - rejects lone UTF-16 surrogates in \uXXXX escapes
+//   - enforces serde_json's recursion limit of 128 nested containers
+//   - rejects BOM, unescaped control chars, trailing commas, and trailing tokens
+//   - parses "-0" as -0.0 and falls back to float64 for out-of-range integers
+//
+// The values are nil, bool, string, int64, uint64, float64, []any or *Object.
+func Parse(data []byte) (any, error) { return parse(data, nil, false) }
+
+// ValidateIgnoreOverflow validates the entire document including strings,
+// but does not convert number tokens. Callers must still check the types
+// and ranges of any values they consume.
+func ValidateIgnoreOverflow(data []byte) error {
+	_, err := parse(data, nil, true)
+	return err
+}
+
+func parse(data []byte, names map[string]string, ignoreOverflow bool) (any, error) {
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("invalid UTF-8 in JSON")
+	}
+	p := &strictJSONParser{
+		data:           data,
+		line:           1,
+		col:            1,
+		depth:          recursionLimit,
+		names:          names,
+		ignoreOverflow: ignoreOverflow,
+	}
+	p.skipWS()
+	val, err := p.parseValue()
+	if err != nil {
+		return nil, err
+	}
+	p.skipWS()
+	if p.pos < len(p.data) {
+		return nil, p.errf("trailing characters")
+	}
+	return val, nil
+}
+
+const recursionLimit = 128
+
+type strictJSONParser struct {
+	names          map[string]string
+	ignoreOverflow bool
+	data           []byte
+	pos            int
+	line           int
+	col            int
+	depth          int
+}
+
+func (p *strictJSONParser) errf(format string, args ...any) error {
+	return fmt.Errorf("%s at line %d column %d", fmt.Sprintf(format, args...), p.line, p.col)
+}
+
+func (p *strictJSONParser) advance() byte {
+	b := p.data[p.pos]
+	p.pos++
+	if b == '\n' {
+		p.line++
+		p.col = 1
+	} else {
+		p.col++
+	}
+	return b
+}
+
+func (p *strictJSONParser) skipWS() {
+	for p.pos < len(p.data) {
+		switch p.data[p.pos] {
+		case ' ', '\t', '\r', '\n':
+			p.advance()
+		default:
+			return
+		}
+	}
+}
+
+func (p *strictJSONParser) parseValue() (any, error) {
+	if p.pos >= len(p.data) {
+		return nil, p.errf("EOF while parsing a value")
+	}
+	switch p.data[p.pos] {
+	case '{':
+		return p.parseObject()
+	case '[':
+		return p.parseArray()
+	case '"':
+		return p.parseString()
+	case 't':
+		return p.parseLiteral("true", true)
+	case 'f':
+		return p.parseLiteral("false", false)
+	case 'n':
+		return p.parseLiteral("null", nil)
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		return p.parseNumber()
+	default:
+		p.advance()
+		return nil, fmt.Errorf("expected value at line %d column %d", p.line, p.col-1)
+	}
+}
+
+func (p *strictJSONParser) parseLiteral(lit string, val any) (any, error) {
+	if p.pos+len(lit) > len(p.data) || string(p.data[p.pos:p.pos+len(lit)]) != lit {
+		return nil, p.errf("expected ident")
+	}
+	for range lit {
+		p.advance()
+	}
+	return val, nil
+}
+
+func (p *strictJSONParser) parseObject() (*Object, error) {
+	p.advance() // '{'
+	p.depth--
+	if p.depth == 0 {
+		return nil, p.errf("recursion limit exceeded")
+	}
+	defer func() { p.depth++ }()
+
+	obj := &Object{}
+	p.skipWS()
+	if p.pos < len(p.data) && p.data[p.pos] == '}' {
+		p.advance()
+		return obj, nil
+	}
+	for {
+		p.skipWS()
+		if p.pos >= len(p.data) {
+			return nil, p.errf("EOF while parsing an object")
+		}
+		if p.data[p.pos] != '"' {
+			return nil, p.errf("key must be a string")
+		}
+		k, err := p.parseString()
+		if err != nil {
+			return nil, err
+		}
+		p.skipWS()
+		if p.pos >= len(p.data) {
+			return nil, p.errf("EOF while parsing an object")
+		}
+		if p.data[p.pos] != ':' {
+			return nil, p.errf("expected `:`")
+		}
+		p.advance()
+		p.skipWS()
+		_, known := p.names[k]
+		if p.depth == recursionLimit-1 && p.names != nil && !known {
+			// Serde skips unknown derived-struct fields without constructing
+			// Content. Scan one JSON value without converting escapes or floats.
+			dec := json.NewDecoder(bytes.NewReader(p.data[p.pos:]))
+			var raw json.RawMessage
+			if err := dec.Decode(&raw); err != nil {
+				return nil, err
+			}
+			for range dec.InputOffset() {
+				p.advance()
+			}
+		} else {
+			v, err := p.parseValue()
+			if err != nil {
+				return nil, err
+			}
+			obj.Pairs = append(obj.Pairs, Pair{Key: k, Val: v})
+		}
+		p.skipWS()
+		if p.pos >= len(p.data) {
+			return nil, p.errf("EOF while parsing an object")
+		}
+		switch p.data[p.pos] {
+		case ',':
+			p.advance()
+		case '}':
+			p.advance()
+			return obj, nil
+		default:
+			return nil, p.errf("expected `,` or `}`")
+		}
+	}
+}
+
+func (p *strictJSONParser) parseArray() ([]any, error) {
+	p.advance() // '['
+	p.depth--
+	if p.depth == 0 {
+		return nil, p.errf("recursion limit exceeded")
+	}
+	defer func() { p.depth++ }()
+
+	arr := make([]any, 0)
+	p.skipWS()
+	if p.pos < len(p.data) && p.data[p.pos] == ']' {
+		p.advance()
+		return arr, nil
+	}
+	for {
+		p.skipWS()
+		v, err := p.parseValue()
+		if err != nil {
+			return nil, err
+		}
+		arr = append(arr, v)
+		p.skipWS()
+		if p.pos >= len(p.data) {
+			return nil, p.errf("EOF while parsing a list")
+		}
+		switch p.data[p.pos] {
+		case ',':
+			p.advance()
+		case ']':
+			p.advance()
+			return arr, nil
+		default:
+			return nil, p.errf("expected `,` or `]`")
+		}
+	}
+}
+
+func (p *strictJSONParser) parseHex4() (uint16, error) {
+	if p.pos+4 > len(p.data) {
+		return 0, p.errf("EOF while parsing a string")
+	}
+	var val uint16
+	for i := 0; i < 4; i++ {
+		b := p.advance()
+		val <<= 4
+		switch {
+		case b >= '0' && b <= '9':
+			val |= uint16(b - '0')
+		case b >= 'a' && b <= 'f':
+			val |= uint16(b-'a') + 10
+		case b >= 'A' && b <= 'F':
+			val |= uint16(b-'A') + 10
+		default:
+			return 0, p.errf("invalid escape")
+		}
+	}
+	return val, nil
+}
+
+func (p *strictJSONParser) parseString() (string, error) {
+	p.advance() // '"'
+	var out strings.Builder
+	for {
+		if p.pos >= len(p.data) {
+			return "", p.errf("EOF while parsing a string")
+		}
+		b := p.data[p.pos]
+		if b == '"' {
+			p.advance()
+			return out.String(), nil
+		}
+		if b < 0x20 {
+			return "", p.errf("control character (\\u0000-\\u001F) found while parsing a string")
+		}
+		if b == '\\' {
+			p.advance()
+			if p.pos >= len(p.data) {
+				return "", p.errf("EOF while parsing a string")
+			}
+			esc := p.advance()
+			switch esc {
+			case '"':
+				out.WriteByte('"')
+			case '\\':
+				out.WriteByte('\\')
+			case '/':
+				out.WriteByte('/')
+			case 'b':
+				out.WriteByte('\b')
+			case 'f':
+				out.WriteByte('\f')
+			case 'n':
+				out.WriteByte('\n')
+			case 'r':
+				out.WriteByte('\r')
+			case 't':
+				out.WriteByte('\t')
+			case 'u':
+				u1, err := p.parseHex4()
+				if err != nil {
+					return "", err
+				}
+				if u1 >= 0xD800 && u1 <= 0xDBFF {
+					// Must be followed by \uDC00..\uDFFF.
+					if p.pos+6 > len(p.data) || p.data[p.pos] != '\\' || p.data[p.pos+1] != 'u' {
+						return "", p.errf("lone leading surrogate in hex escape")
+					}
+					p.advance() // '\'
+					p.advance() // 'u'
+					u2, err := p.parseHex4()
+					if err != nil {
+						return "", err
+					}
+					if u2 < 0xDC00 || u2 > 0xDFFF {
+						return "", p.errf("unexpected end of hex escape")
+					}
+					r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
+					out.WriteRune(r)
+				} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
+					// Matches serde_json's wording on standalone trailing surrogate.
+					return "", p.errf("lone leading surrogate in hex escape")
+				} else {
+					out.WriteRune(rune(u1))
+				}
+			default:
+				return "", p.errf("invalid escape")
+			}
+			continue
+		}
+		if b < 0x80 {
+			p.advance()
+			out.WriteByte(b)
+			continue
+		}
+		r, sz := utf8.DecodeRune(p.data[p.pos:])
+		if r == utf8.RuneError && sz == 1 {
+			return "", p.errf("invalid unicode code point")
+		}
+		for i := 0; i < sz; i++ {
+			p.advance()
+		}
+		out.WriteRune(r)
+	}
+}
+
+func (p *strictJSONParser) parseNumber() (any, error) {
+	start := p.pos
+	if p.data[p.pos] == '-' {
+		p.advance()
+	}
+	if p.pos >= len(p.data) {
+		return nil, p.errf("EOF while parsing a value")
+	}
+	if p.data[p.pos] == '0' {
+		p.advance()
+		if p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
+			return nil, p.errf("invalid number")
+		}
+	} else if p.data[p.pos] >= '1' && p.data[p.pos] <= '9' {
+		for p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
+			p.advance()
+		}
+	} else {
+		return nil, p.errf("invalid number")
+	}
+	isFloat := false
+	if p.pos < len(p.data) && p.data[p.pos] == '.' {
+		isFloat = true
+		p.advance()
+		if p.pos >= len(p.data) || p.data[p.pos] < '0' || p.data[p.pos] > '9' {
+			return nil, p.errf("invalid number")
+		}
+		for p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
+			p.advance()
+		}
+	}
+	if p.pos < len(p.data) && (p.data[p.pos] == 'e' || p.data[p.pos] == 'E') {
+		isFloat = true
+		p.advance()
+		if p.pos < len(p.data) && (p.data[p.pos] == '+' || p.data[p.pos] == '-') {
+			p.advance()
+		}
+		if p.pos >= len(p.data) || p.data[p.pos] < '0' || p.data[p.pos] > '9' {
+			return nil, p.errf("invalid number")
+		}
+		for p.pos < len(p.data) && p.data[p.pos] >= '0' && p.data[p.pos] <= '9' {
+			p.advance()
+		}
+	}
+	if p.ignoreOverflow {
+		return nil, nil
+	}
+	s := string(p.data[start:p.pos])
+	if !isFloat {
+		if s == "-0" {
+			return math.Copysign(0, -1), nil
+		}
+		if !strings.HasPrefix(s, "-") {
+			if u, err := strconv.ParseUint(s, 10, 64); err == nil {
+				if u <= math.MaxInt64 {
+					return int64(u), nil
+				}
+				return u, nil
+			}
+		} else {
+			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+				return i, nil
+			}
+		}
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		if numErr, ok := err.(*strconv.NumError); ok && numErr.Err == strconv.ErrRange {
+			// Match serde_json: underflow to 0.0 is ok, overflow to Inf is an error.
+			if !math.IsInf(f, 0) {
+				return f, nil
+			}
+		}
+		return nil, p.errf("number out of range")
+	}
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return nil, p.errf("number out of range")
+	}
+	return f, nil
+}
