@@ -29,29 +29,16 @@ type PlatformIcon struct {
 }
 
 // FromRGBA translates PlatformIcon::from_rgba.
-// Validates dimensions, RGBA byte length, and calculated row stride so that
-// ToPixbuf never receives undersized storage or leaves pixels unwritten.
+// Validates dimensions, row stride, and the minimum required RGBA byte length
+// ((height-1)*rowStride + width*4) matching gdk-pixbuf 0.18.5 src/pixbuf.rs:44.
+// Trailing bytes past the required length are accepted and ignored, matching
+// tao's Linux path.
 func FromRGBA(rgba []byte, width, height uint32) (PlatformIcon, tao.BadIcon) {
 	if width == 0 || height == 0 {
 		return PlatformIcon{}, tao.BadIconDimensionsZero{Width: width, Height: height}
 	}
 	if width > math.MaxInt32 || height > math.MaxInt32 {
 		return PlatformIcon{}, tao.BadIconDimensionsMultiplyOverflow{Width: width, Height: height}
-	}
-	if len(rgba)%4 != 0 {
-		return PlatformIcon{}, tao.BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
-	}
-	pixelCount := uint64(width) * uint64(height)
-	if pixelCount > uint64(math.MaxUint32) {
-		return PlatformIcon{}, tao.BadIconDimensionsMultiplyOverflow{Width: width, Height: height}
-	}
-	if uint64(len(rgba)/4) != pixelCount {
-		return PlatformIcon{}, tao.BadIconDimensionsVsPixelCount{
-			Width:        width,
-			Height:       height,
-			WidthXHeight: uint(pixelCount),
-			PixelCount:   uint(len(rgba) / 4),
-		}
 	}
 	rowStride := gdkKeySys.GdkPixbufCalculateRowstride(
 		GDKColorspaceRGB,

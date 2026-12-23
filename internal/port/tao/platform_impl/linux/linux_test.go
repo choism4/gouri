@@ -354,24 +354,34 @@ func TestLinuxIconFromRGBAAndToPixbuf(t *testing.T) {
 		t.Fatalf("UnrefPixbuf calls = %v, want [0xBEEF]", f.unrefs)
 	}
 
-	// Reject zero dimensions, non-divisible-by-4, short buffer, overflow, and bad stride.
+	// Accept trailing storage past the required minimum (matching tao Linux + gdk-pixbuf).
+	for _, n := range []int{4, 5, 8} {
+		buf := make([]byte, n)
+		buf[0], buf[1], buf[2], buf[3] = 10, 20, 30, 255
+		ic, err := FromRGBA(buf, 1, 1)
+		if err != nil {
+			t.Fatalf("FromRGBA(len=%d, 1, 1) unexpectedly failed: %v", n, err)
+		}
+		if pb := ic.ToPixbuf(); pb != 0xBEEF || f.lastRGBA[0] != 10 || f.lastRGBA[3] != 255 {
+			t.Fatalf("ToPixbuf(len=%d, 1, 1) mismatch: pb=%#x rgba=%v", n, pb, f.lastRGBA)
+		}
+	}
+	// Reject 3 bytes for 1x1 icon (shorter than required 4 bytes).
+	if _, err := FromRGBA([]byte{1, 2, 3}, 1, 1); err == nil {
+		t.Fatal("expected error for 3-byte buffer on 1x1 icon")
+	}
+	// Reject zero dimensions, short buffer, overflow, and bad stride.
 	if _, err := FromRGBA(nil, 0, 2); err == nil {
 		t.Fatal("expected error for zero width")
 	}
 	if _, err := FromRGBA(nil, 2, 0); err == nil {
 		t.Fatal("expected error for zero height")
 	}
-	if _, err := FromRGBA([]byte{1, 2, 3}, 1, 1); err == nil {
-		t.Fatal("expected error for non-divisible-by-4 RGBA length")
-	}
 	if _, err := FromRGBA([]byte{1, 2, 3, 255}, 3, 3); err == nil {
 		t.Fatal("expected error for short 1-pixel buffer on 3x3 icon")
 	}
 	if _, err := FromRGBA(make([]byte, 4), 1<<31, 1); err == nil {
 		t.Fatal("expected error for width > MaxInt32")
-	}
-	if _, err := FromRGBA(make([]byte, 4), 0x10000, 0x10000); err == nil {
-		t.Fatal("expected error for pixelCount overflow")
 	}
 	// Stride shorter than width*4 or larger than buffer requires.
 	if pb := (PlatformIcon{raw: make([]byte, 36), width: 3, height: 3, rowStride: 8}).ToPixbuf(); pb != 0 {

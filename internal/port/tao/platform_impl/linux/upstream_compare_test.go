@@ -630,10 +630,16 @@ func compareLinuxRecording(path string) (linuxCompareCounts, error) {
 		}
 	}
 
+	if len(iconSeen) != len(expectedLinuxIcons) {
+		return counts, fmt.Errorf("ICON count mismatch: got %d, want %d", len(iconSeen), len(expectedLinuxIcons))
+	}
 	for _, dim := range expectedLinuxIcons {
 		if !iconSeen[dim] {
 			return counts, fmt.Errorf("missing ICON %dx%d", dim[0], dim[1])
 		}
+	}
+	if len(edgeSeen) != len(expectedLinuxEdges) {
+		return counts, fmt.Errorf("EDGE count mismatch: got %d, want %d", len(edgeSeen), len(expectedLinuxEdges))
 	}
 	for _, ename := range expectedLinuxEdges {
 		if !edgeSeen[ename] {
@@ -876,4 +882,5 @@ func TestUpstreamLinuxCompareRejectsIncompleteAndCorrupted(t *testing.T) {
 	}
 	deAsUSData = append(deAsUSData, usEvs...)
 	runCase("de_relabelled_us_good_header", strings.Join(deAsUSData, "\n")+"\n")
+	runCase("surplus_icon_row", orig+"ICON\t4\t4\t16\n")
 }
