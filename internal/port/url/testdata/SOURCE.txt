@@ -1,0 +1,3 @@
+Source: web-platform-tests/wpt commit 146d8da75992b51c71af28aedcd679e6bb26761c
+Files sampled: url/resources/urltestdata.json, url/resources/IdnaTestV2.json
+Results recorded against url 2.5.9 and idna 1.1.0.
