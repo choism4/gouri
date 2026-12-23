@@ -125,6 +125,7 @@ func sendChannelData(lookup func(uint32) ipc.Channel, id uint64, data string) er
 
 // The native runtime supplies the local JNI frame. Only string creation,
 // construction and method calls are needed inside that frame.
+type androidWebviewHandle = jni.JniHandle
 type pluginRef = jni.Ref
 type pluginArg = jni.Arg
 type pluginValue = jni.Value

@@ -218,6 +218,10 @@ func (b *fakeSwift) OnWebviewCreated(v, c any) error {
 }
 func (b *fakeSwift) LogStdout() error { return b.failure }
 
+type mobileIOSView struct{}
+
+func (mobileIOSView) IOSWebviewHandles() (uintptr, uintptr, uintptr) { return 22, 24, 23 }
+
 type mobileView struct {
 	rt.WebviewDispatch
 	b *fakeSwift
@@ -228,7 +232,7 @@ func (v mobileView) WithWebview(f func(any)) error {
 		return errors.New("gone")
 	}
 	v.b.trace = append(v.b.trace, "borrow")
-	f(PlatformWebview{Inner: uintptr(22), ViewController: uintptr(23)})
+	f(mobileIOSView{})
 	v.b.trace = append(v.b.trace, "release")
 	return nil
 }
@@ -475,4 +479,26 @@ func TestMobileLateReply(t *testing.T) {
 	if mobileCalls.take(e.id) != nil {
 		t.Fatal("entry retained after abandoned receiver")
 	}
+}
+
+func TestMobilePlatformHandles(t *testing.T) {
+	guitest.Headless(t, "A fake dispatcher passes inert handles without opening a native view.")
+	d := &deferredMobileView{}
+	v := &Webview{detached: rt.DetachedWebview{Dispatcher: d}}
+	var got PlatformWebview
+	if err := v.WithWebview(func(p PlatformWebview) { got = p }); err != nil {
+		t.Fatal(err)
+	}
+	d.queued(androidWebviewHandle{})
+	if _, ok := got.JNIHandle.(androidWebviewHandle); !ok || got.Inner != nil {
+		t.Fatalf("unexpected platform webview %#v", got)
+	}
+	if err := v.WithWebview(func(p PlatformWebview) {
+		if p.Inner != uintptr(22) || p.Controller != uintptr(24) || p.ViewController != uintptr(23) || p.JNIHandle != nil {
+			t.Fatalf("unexpected iOS webview %#v", p)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.queued(mobileIOSView{})
 }

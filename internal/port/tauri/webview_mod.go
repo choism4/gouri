@@ -424,6 +424,18 @@ func (w *Webview) WithWebview(f func(PlatformWebview)) error {
 			f(v)
 			return
 		}
+		// The runtime owns all three pointers for the duration of f.
+		if handles, ok := raw.(interface {
+			IOSWebviewHandles() (uintptr, uintptr, uintptr)
+		}); ok {
+			view, manager, controller := handles.IOSWebviewHandles()
+			f(PlatformWebview{Inner: view, Controller: manager, ViewController: controller})
+			return
+		}
+		if handle, ok := raw.(androidWebviewHandle); ok {
+			f(PlatformWebview{JNIHandle: handle})
+			return
+		}
 		f(PlatformWebview{Inner: raw})
 	})
 }
