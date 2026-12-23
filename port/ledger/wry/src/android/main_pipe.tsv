@@ -1,41 +1,41 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-23	android	static	CHANNEL	a9c49931ba7f	unreviewed				
-27	android	static	MAIN_PIPE	3f5251b67bbe	unreviewed				
-41	android	impl	<ActivityProxy as Send>	4874c6dcd2b5	unreviewed				
-44	android	method	ActivityProxy::new	0cefc45744bc	unreviewed				
-54	android	static	ACTIVITY_PROXY	ae62c1d6a149	unreviewed				
-57	android	fn	activity_proxy	e849d59e1b27	unreviewed				
-61	android	fn	remove_activity_proxy	16523a3de2c5	unreviewed				
-65	android	fn	register_activity_proxy	93edd4e61793	unreviewed				
-82	android	fn	activity_id_for_window_manager	164ed60f7f3d	unreviewed				
-102	android	fn	first_activity_id	6a052f6b1a18	unreviewed				
-106	android	fn	get_webview	bcad3aa4b614	unreviewed				
-121	android	method	MainPipe::send	f5971d79d7a5	unreviewed				
-134	android	method	MainPipe::recv	a44b831e4fa4	unreviewed				
-142	android	method	MainPipe::handle_message	452c9107ff1a	unreviewed				
-149	android	branch	MainPipe::handle_message::on WebViewMessage::CreateWebView	ae90ba20b870	unreviewed				
-336	android	branch	MainPipe::handle_message::on WebViewMessage::Eval	14606287b5c4	unreviewed				
-351	android	handler	MainPipe::handle_message::Box::new	88d4326c8b18	unreviewed				
-370	android	branch	MainPipe::handle_message::on WebViewMessage::SetBackgroundColor	2749f4226aa2	unreviewed				
-375	android	branch	MainPipe::handle_message::on WebViewMessage::GetWebViewVersion	338ffba8a4f4	unreviewed				
-397	android	branch	MainPipe::handle_message::on WebViewMessage::GetUrl	433e7b576227	unreviewed				
-415	android	branch	MainPipe::handle_message::on WebViewMessage::Jni	28d910d40c61	unreviewed				
-428	android	branch	MainPipe::handle_message::on WebViewMessage::LoadUrl	0c28cedf733f	unreviewed				
-434	android	branch	MainPipe::handle_message::on WebViewMessage::ClearAllBrowsingData	6e81bfa27a73	unreviewed				
-441	android	branch	MainPipe::handle_message::on WebViewMessage::LoadHtml	8dd9086af21d	unreviewed				
-447	android	branch	MainPipe::handle_message::on WebViewMessage::Reload	98e72d0dfa5f	unreviewed				
-452	android	branch	MainPipe::handle_message::on WebViewMessage::GoForward	4135b59dea63	unreviewed				
-457	android	branch	MainPipe::handle_message::on WebViewMessage::GoBack	5b11a3f14826	unreviewed				
-462	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoForward	ec346bafd95e	unreviewed				
-468	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoBack	995479be7459	unreviewed				
-474	android	branch	MainPipe::handle_message::on WebViewMessage::GetCookies	ceb9c8e03d22	unreviewed				
-504	android	branch	MainPipe::handle_message::on WebViewMessage::OnDestroy	3782ff58b2b5	unreviewed				
-521	android	fn	load_url	4b8abb70f053	unreviewed				
-556	android	fn	load_html	5c82a04b6be2	unreviewed				
-566	android	fn	reload	3cde4f77ed4e	unreviewed				
-571	android	fn	go_forward	01a4064431ac	unreviewed				
-576	android	fn	go_back	3c65b2da4b53	unreviewed				
-581	android	fn	can_go_forward	78fa4477d9e3	unreviewed				
-585	android	fn	can_go_back	ef5a3ee031d1	unreviewed				
-589	android	fn	set_background_color	e6ddd32d9ed0	unreviewed				
-645	android	impl	<SendEnteredSpan as Send>	3d1ef5f085bc	unreviewed				
+23	android	static	CHANNEL	a9c49931ba7f	divergent	unit		internal/port/wry/android/main_pipe.go#NewMainPipe	Lifecycle bypasses capacity. Work waits across rotation with per-view limits and a coalesced wake. See mobile/A3.md.
+27	android	static	MAIN_PIPE	3f5251b67bbe	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.wakeLocked	Android sample only. Runtime integration pending.
+41	android	impl	<ActivityProxy as Send>	4874c6dcd2b5	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+44	android	method	ActivityProxy::new	0cefc45744bc	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.register	Android sample only. Runtime integration pending.
+54	android	static	ACTIVITY_PROXY	ae62c1d6a149	translated	unit		internal/port/wry/android/main_pipe.go#NewMainPipe	Android sample only. Runtime integration pending.
+57	android	fn	activity_proxy	e849d59e1b27	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle	Android sample only. Runtime integration pending.
+61	android	fn	remove_activity_proxy	16523a3de2c5	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@destroy	Android sample only. Runtime integration pending.
+65	android	fn	register_activity_proxy	93edd4e61793	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.register	Android sample only. Runtime integration pending.
+82	android	fn	activity_id_for_window_manager	164ed60f7f3d	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.activityForManager	Android sample only. Runtime integration pending.
+102	android	fn	first_activity_id	6a052f6b1a18	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.first	Android sample only. Runtime integration pending.
+106	android	fn	get_webview	bcad3aa4b614	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@Local	Android sample only. Runtime integration pending.
+121	android	method	MainPipe::send	f5971d79d7a5	divergent	unit		internal/port/wry/android/main_pipe.go#MainPipe.admit	Lifecycle bypasses capacity. Work waits across rotation with per-view limits and a coalesced wake. See mobile/A3.md.
+134	android	method	MainPipe::recv	a44b831e4fa4	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.Recv	Android sample only. Runtime integration pending.
+142	android	method	MainPipe::handle_message	452c9107ff1a	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle	Android sample only. Runtime integration pending.
+149	android	branch	MainPipe::handle_message::on WebViewMessage::CreateWebView	ae90ba20b870	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.create	Android sample only. Runtime integration pending.
+336	android	branch	MainPipe::handle_message::on WebViewMessage::Eval	14606287b5c4	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@eval	Android sample only. Runtime integration pending.
+351	android	handler	MainPipe::handle_message::Box::new	88d4326c8b18	translated	unit		internal/port/wry/android/mod.go#MainPipe.CompleteEval	Android sample only. Runtime integration pending.
+370	android	branch	MainPipe::handle_message::on WebViewMessage::SetBackgroundColor	2749f4226aa2	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@color	Android sample only. Runtime integration pending.
+375	android	branch	MainPipe::handle_message::on WebViewMessage::GetWebViewVersion	338ffba8a4f4	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@version	Android sample only. Runtime integration pending.
+397	android	branch	MainPipe::handle_message::on WebViewMessage::GetUrl	433e7b576227	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@getURL	Android sample only. Runtime integration pending.
+415	android	branch	MainPipe::handle_message::on WebViewMessage::Jni	28d910d40c61	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@jni	Android sample only. Runtime integration pending.
+428	android	branch	MainPipe::handle_message::on WebViewMessage::LoadUrl	0c28cedf733f	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@loadURL	Android sample only. Runtime integration pending.
+434	android	branch	MainPipe::handle_message::on WebViewMessage::ClearAllBrowsingData	6e81bfa27a73	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@clearData	Android sample only. Runtime integration pending.
+441	android	branch	MainPipe::handle_message::on WebViewMessage::LoadHtml	8dd9086af21d	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@loadHTML	Android sample only. Runtime integration pending.
+447	android	branch	MainPipe::handle_message::on WebViewMessage::Reload	98e72d0dfa5f	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@reload	Android sample only. Runtime integration pending.
+452	android	branch	MainPipe::handle_message::on WebViewMessage::GoForward	4135b59dea63	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@forward	Android sample only. Runtime integration pending.
+457	android	branch	MainPipe::handle_message::on WebViewMessage::GoBack	5b11a3f14826	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@back	Android sample only. Runtime integration pending.
+462	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoForward	ec346bafd95e	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@canForward	Android sample only. Runtime integration pending.
+468	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoBack	995479be7459	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@canBack	Android sample only. Runtime integration pending.
+474	android	branch	MainPipe::handle_message::on WebViewMessage::GetCookies	ceb9c8e03d22	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@cookies	Android sample only. Runtime integration pending.
+504	android	branch	MainPipe::handle_message::on WebViewMessage::OnDestroy	3782ff58b2b5	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@destroy	Android sample only. Runtime integration pending.
+521	android	fn	load_url	4b8abb70f053	translated	unit		internal/port/wry/android/main_pipe.go#load	Android sample only. Runtime integration pending.
+556	android	fn	load_html	5c82a04b6be2	translated	unit		internal/port/wry/android/main_pipe.go#load	Android sample only. Runtime integration pending.
+566	android	fn	reload	3cde4f77ed4e	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@reload	Android sample only. Runtime integration pending.
+571	android	fn	go_forward	01a4064431ac	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@forward	Android sample only. Runtime integration pending.
+576	android	fn	go_back	3c65b2da4b53	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@back	Android sample only. Runtime integration pending.
+581	android	fn	can_go_forward	78fa4477d9e3	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@canForward	Android sample only. Runtime integration pending.
+585	android	fn	can_go_back	ef5a3ee031d1	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.handle@canBack	Android sample only. Runtime integration pending.
+589	android	fn	set_background_color	e6ddd32d9ed0	translated	unit		internal/port/wry/android/main_pipe.go#setBackgroundColor	Android sample only. Runtime integration pending.
+645	android	impl	<SendEnteredSpan as Send>	3d1ef5f085bc	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
