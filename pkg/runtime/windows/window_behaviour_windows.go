@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // Window flag names of plugin.WindowFlagsController handled here.
@@ -31,10 +32,10 @@ const (
 )
 
 var (
-	procEnableWindow             = user32DLL.NewProc("EnableWindow")
-	procIsWindowEnabled          = user32DLL.NewProc("IsWindowEnabled")
-	procSetWindowDisplayAffinity = user32DLL.NewProc("SetWindowDisplayAffinity")
-	procRegisterWindowMessageW   = user32DLL.NewProc("RegisterWindowMessageW")
+	procEnableWindow             = syswin32.User32DLL.NewProc("EnableWindow")
+	procIsWindowEnabled          = syswin32.User32DLL.NewProc("IsWindowEnabled")
+	procSetWindowDisplayAffinity = syswin32.User32DLL.NewProc("SetWindowDisplayAffinity")
+	procRegisterWindowMessageW   = syswin32.User32DLL.NewProc("RegisterWindowMessageW")
 
 	clsidTaskbarList = MustParseGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
 	iidITaskbarList  = MustParseGUID("{56FDF342-FD6D-11D0-958A-006097C9A090}")
@@ -45,7 +46,7 @@ var (
 // there for WebView2).
 func setTaskbarTab(hwnd uintptr, show bool) error {
 	var list uintptr
-	hr, _, _ := procCoCreateInstance.Call(
+	hr, _, _ := syswin32.ProcCoCreateInstance.Call(
 		uintptr(unsafe.Pointer(&clsidTaskbarList)),
 		0,
 		clsctxServer,
@@ -72,7 +73,7 @@ func setTaskbarTab(hwnd uintptr, show bool) error {
 // taskbarCreatedMsg is the message Explorer broadcasts when it has made a new
 // taskbar, which knows nothing of the buttons removed from the previous one.
 var taskbarCreatedMsg = sync.OnceValue(func() uintptr {
-	r, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16Ptr("TaskbarCreated"))))
+	r, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(syswin32.UTF16Ptr("TaskbarCreated"))))
 	return r
 })
 

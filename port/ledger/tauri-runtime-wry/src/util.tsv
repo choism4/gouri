@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-25	windows	fn	imp::encode_wide	a7eb55ad9e5c	divergent	read		pkg/runtime/windows/win32_windows.go#utf16Ptr	Gouri drops NUL characters inside the string; upstream encodes them.
+25	windows	fn	imp::encode_wide	a7eb55ad9e5c	divergent	read		internal/port/sys/win32/win32_windows.go#UTF16Ptr	Gouri drops NUL characters inside the string; upstream encodes them.
 31	windows	fn	imp::get_function_impl	4d92a9ad9d3b	not-applicable	read			Go loads procedures lazily through syscall.LazyProc.
 44	windows	macro	imp::get_function!	547398191d4d	not-applicable	read			Go loads procedures lazily through syscall.LazyProc.
-61	windows	static	imp::GET_DPI_FOR_WINDOW	102e780963e1	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForWindow	A lazily loaded procedure.
-63	windows	static	imp::GET_DPI_FOR_MONITOR	397fb5a77aa7	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForMonitor	A lazily loaded procedure.
-65	windows	static	imp::GET_SYSTEM_METRICS_FOR_DPI	78d644fa9ea3	covered	read		pkg/runtime/windows/win32_windows.go#procGetSystemMetricsForDpi	A lazily loaded procedure.
-69	windows	fn	imp::hwnd_dpi	bb5714b76b94	divergent	read		pkg/runtime/windows/win32_windows.go#getWindowDPI	No fallback to GetDpiForMonitor or the device context on systems before Windows 10 1607.
-114	windows	fn	imp::get_system_metrics_for_dpi	8fe41f61dfd8	covered	read		pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	
+61	windows	static	imp::GET_DPI_FOR_WINDOW	102e780963e1	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetDpiForWindow	A lazily loaded procedure.
+63	windows	static	imp::GET_DPI_FOR_MONITOR	397fb5a77aa7	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetDpiForMonitor	A lazily loaded procedure.
+65	windows	static	imp::GET_SYSTEM_METRICS_FOR_DPI	78d644fa9ea3	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetSystemMetricsForDpi	A lazily loaded procedure.
+69	windows	fn	imp::hwnd_dpi	bb5714b76b94	divergent	read		internal/port/sys/win32/win32_windows.go#GetWindowDPI	No fallback to GetDpiForMonitor or the device context on systems before Windows 10 1607.
+114	windows	fn	imp::get_system_metrics_for_dpi	8fe41f61dfd8	covered	read		internal/port/sys/win32/win32_windows.go#GetSystemMetricsForDPI	

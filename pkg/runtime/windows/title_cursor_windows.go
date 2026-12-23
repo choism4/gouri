@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"syscall"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var (
-	procGetWindowTextLengthW = user32DLL.NewProc("GetWindowTextLengthW")
-	procGetWindowTextW       = user32DLL.NewProc("GetWindowTextW")
+	procGetWindowTextLengthW = syswin32.User32DLL.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW       = syswin32.User32DLL.NewProc("GetWindowTextW")
 )
 
 // Title returns the native window title (tao Window::title: GetWindowTextW).
@@ -58,7 +59,7 @@ func (a *App) WindowTitle(label string) (string, error) {
 // cursor_position.
 func (a *App) CursorPosition() (float64, float64, error) {
 	var pt POINT
-	ok, _, callErr := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	ok, _, callErr := syswin32.ProcGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	if ok == 0 {
 		return 0, 0, fmt.Errorf("GetCursorPos: %v", callErr)
 	}

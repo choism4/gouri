@@ -277,7 +277,7 @@ structure in all the same and sets `length`, so the later `SetWindowPlacement` w
 | Gouri today | Decision |
 |---|---|
 | `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
-| `pkg/runtime/darwin/objc`, COM and WebView2 bindings in `com_layout.go`, `com_windows.go` | stay, moved to `internal/port/sys` |
+| `pkg/runtime/darwin/objc`; COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/win32`, `internal/port/sys/webview2` on Windows) |
 | `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
 | window, event loop and frame code inside them | replaced file by file by the tao slices |
 | web view creation, handlers and custom schemes | replaced by the wry slices |
@@ -361,7 +361,21 @@ Four workers without shared files:
 | Round 5 | U1 Windows | R1 | U1 macOS | L translation |
 
 After slices 1 and 2, lanes A and B edit different files of `pkg/runtime/windows`, and C and D of
-`pkg/runtime/darwin`. Ledger rows live in one file per upstream file, so lanes do not meet there.
+`pkg/runtime/darwin`, except for the explicitly shared adapter points below. Ledger rows live in one
+file per upstream file, so lanes do not meet there.
+
+Windows shared files and owning lanes after slice 1:
+
+| File / symbol | Owner | Why it is shared |
+|---|---|---|
+| `window_windows.go` (`type Window`, `SetBackgroundColor`, `Window.Close`, `cleanupFromDestroy`, `SetTheme`, `refreshAutoThemeOnMain`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `Window.Close` and `cleanupFromDestroy` tear down both HWND and COM resources; `SetTheme` and `refreshAutoThemeOnMain` coordinate DWM theme with backdrop/redraw state |
+| `event_loop_windows.go` (`gouriWindowProc`, `gouriDispatchProc` with `winMainDispatcher`, `App.cleanupOnExit`) | Lane A (window) | `gouriWindowProc` calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`); `gouriDispatchProc` and `winMainDispatcher` dispatch both window and web view UI-thread closures; `App.cleanupOnExit` tears down windows, `env`, dispatch HWND, and COM |
+| `window_create_windows.go` (`createWindowOnMain`) | Lane A (window) | Ends by starting the web view environment/controller |
+| `window_helpers.go` (`WebView2ColorFromRGBA`, `WebView2ColorFromHex`) | Lane B (web view) | Color conversion helpers sit next to window helpers to keep `pkg/core` out of `internal/port/sys` |
+| `app_windows.go` (`type App`, `env*` fields, forwarding methods `WindowWebViewHWND`, `AttachNativeChildView`, `DetachNativeChildView`, `WindowComposition*`, `AttachCompositionVisual`, `CommitComposition`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds WebView2 environment state and forwards both window and web view operations |
+| `accel_windows.go` (accelerator hook) | Shared adapter | Connects Win32 window accelerator tables with WebView2 `AcceleratorKeyPressed` forwarding |
+| `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
+| `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
 
 ## Open pull requests
 

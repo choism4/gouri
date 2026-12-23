@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-select paths
@@ -51,13 +52,13 @@ func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, 
 	ofn.NFilterIndex = 1
 	ofn.LpstrFile = &fileBuf[0]
 	ofn.NMaxFile = uint32(len(fileBuf))
-	ofn.LpstrInitialDir = utf16PtrOrNil(initialDir)
-	ofn.LpstrTitle = utf16PtrOrNil(opts.Title)
+	ofn.LpstrInitialDir = syswin32.UTF16PtrOrNil(initialDir)
+	ofn.LpstrTitle = syswin32.UTF16PtrOrNil(opts.Title)
 	ofn.Flags = flags
 
 	var ok bool
 	err := withDialogApartment(func() error {
-		r1, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+		r1, _, _ := syswin32.ProcGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
 		if r1 != 0 {
 			ok = true
 			return nil
@@ -121,14 +122,14 @@ func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, er
 	ofn.NFilterIndex = 1
 	ofn.LpstrFile = &fileBuf[0]
 	ofn.NMaxFile = uint32(len(fileBuf))
-	ofn.LpstrInitialDir = utf16PtrOrNil(initialDir)
-	ofn.LpstrTitle = utf16PtrOrNil(opts.Title)
-	ofn.LpstrDefExt = utf16PtrOrNil(defExt)
+	ofn.LpstrInitialDir = syswin32.UTF16PtrOrNil(initialDir)
+	ofn.LpstrTitle = syswin32.UTF16PtrOrNil(opts.Title)
+	ofn.LpstrDefExt = syswin32.UTF16PtrOrNil(defExt)
 	ofn.Flags = flags
 
 	var ok bool
 	err := withDialogApartment(func() error {
-		r1, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+		r1, _, _ := syswin32.ProcGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
 		if r1 != 0 {
 			ok = true
 			return nil
@@ -140,7 +141,7 @@ func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, er
 	if err != nil || !ok {
 		return "", false, err
 	}
-	selected := utf16SliceToString(fileBuf)
+	selected := syswin32.UTF16SliceToString(fileBuf)
 	return selected, selected != "", nil
 }
 
@@ -151,10 +152,10 @@ func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
 	if title == "" {
 		title = "Confirm"
 	}
-	r1, _, callErr := procMessageBoxW.Call(
+	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
 		ownerHWND,
-		uintptr(unsafe.Pointer(utf16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(utf16Ptr(title))),
+		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
+		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
 		uintptr(flags),
 	)
 	if r1 == 0 {
@@ -170,10 +171,10 @@ func MessageDialog(ownerHWND uintptr, opts MessageDialogOptions) error {
 	if title == "" {
 		title = "Notice"
 	}
-	r1, _, callErr := procMessageBoxW.Call(
+	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
 		ownerHWND,
-		uintptr(unsafe.Pointer(utf16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(utf16Ptr(title))),
+		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
+		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
 		uintptr(flags),
 	)
 	if r1 == 0 {
