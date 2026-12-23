@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'port/reference/runtime-window/**'
+      - 'internal/port/tauri/**'
       - 'internal/port/tauriruntimewry/**'
       - 'internal/port/tao/platform_impl/macos/**'
       - 'internal/port/wry/wkwebview/**'
@@ -41,7 +42,8 @@ jobs:
         run: |
           go build -o runtime-window .
           cargo build --locked --manifest-path probe/Cargo.toml
-          mkdir -p tauri gouri tauri-macos gouri-macos logs
+          cargo build --locked --manifest-path probe-document/Cargo.toml
+          mkdir -p tauri gouri tauri-macos gouri-macos tauri-document gouri-document logs
       - name: Record both three times, in turns
         env:
           GOURI_GUI_TESTS: "1"
@@ -62,6 +64,8 @@ jobs:
               record probe/target/debug/runtime-window-probe tauri "$scenario" "$run"
               record ./runtime-window gouri "$scenario" "$run"
             done
+            record probe-document/target/debug/runtime-window-document-probe tauri document "$run"
+            record ./runtime-window gouri document "$run"
           done
           exit $failed
       - name: Compare the common steps
@@ -70,6 +74,9 @@ jobs:
       - name: Compare the steps of macOS
         if: always()
         run: ./runtime-window compare tauri-macos gouri-macos macos
+      - name: Compare who may call a command
+        if: always()
+        run: ./runtime-window compare tauri-document gouri-document document
       - name: Collect crash reports
         if: failure()
         run: cp ~/Library/Logs/DiagnosticReports/runtime-window* logs/ 2>/dev/null || true

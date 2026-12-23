@@ -7,16 +7,16 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
+mod recorder;
 
 use std::{
   borrow::Cow,
-  collections::BTreeMap,
   sync::{Arc, Mutex},
   thread::sleep,
-  time::{Duration, Instant},
+  time::Duration,
 };
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use tauri_runtime::{
   dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Rect},
   webview::{DetachedWebview, PageLoadEvent, PendingWebview, WebviewAttributes},
@@ -27,17 +27,14 @@ use tauri_runtime::{
 use tauri_runtime_wry::{WindowBuilderWrapper, Wry, WryHandle};
 use tauri_utils::config::WebviewUrl;
 
+use recorder::*;
+
 #[cfg(windows)]
 mod graphics;
 
 type Rt = Wry<String>;
 type Window = DetachedWindow<String, Rt>;
 type Webview = DetachedWebview<String, Rt>;
-
-/// How long nothing may happen before a step is over, and how long to wait at most.
-const QUIET: Duration = Duration::from_millis(500);
-const PATIENCE: Duration = Duration::from_secs(20);
-const WHOLE_RUN: Duration = Duration::from_secs(180);
 
 /// The third argument asks for the steps of macos.rs.
 fn macos_scenario() -> bool {
@@ -56,75 +53,6 @@ fn address(file: &str) -> String {
     format!("http://probe.localhost/{file}")
   } else {
     format!("probe://localhost/{file}")
-  }
-}
-
-struct Trace {
-  steps: Vec<Value>,
-  name: String,
-  events: Vec<Value>,
-  last: Instant,
-  facts: BTreeMap<String, Value>,
-  complete: bool,
-}
-
-#[derive(Clone)]
-struct Recorder(Arc<Mutex<Trace>>);
-
-impl Recorder {
-  fn event(&self, name: &str, data: Value) {
-    let mut t = self.0.lock().unwrap();
-    t.last = Instant::now();
-    let mut event = Map::new();
-    event.insert("name".into(), name.into());
-    if !data.is_null() {
-      event.insert("data".into(), data);
-    }
-    t.events.push(event.into());
-  }
-
-  fn fact<T: Into<Value>>(&self, name: &str, value: Result<T>) {
-    let value = value.map_or_else(|_| "(error)".into(), Into::into);
-    self.0.lock().unwrap().facts.insert(name.into(), value);
-  }
-
-  /// Ends the step and begins the next.
-  fn cut(&self, next: &str) {
-    let mut t = self.0.lock().unwrap();
-    let (events, facts) = (std::mem::take(&mut t.events), std::mem::take(&mut t.facts));
-    let name = std::mem::replace(&mut t.name, next.into());
-    let step = json!({"name": name, "streams": {"host": events}, "facts": facts, "millis": 0});
-    t.steps.push(step);
-    t.last = Instant::now();
-  }
-
-  /// Waits for the event, and then until nothing more happens.
-  fn settle(&self, event: Option<(&str, Value)>) {
-    let begin = Instant::now();
-    while begin.elapsed() < PATIENCE {
-      sleep(Duration::from_millis(20));
-      let t = self.0.lock().unwrap();
-      let seen = event.as_ref().is_none_or(|(name, data)| {
-        t.events.iter().any(|e| e["name"] == *name && (data.is_null() || e["data"] == *data))
-      });
-      if seen && t.last.elapsed() > QUIET {
-        return;
-      }
-    }
-    self.event("the probe gave up waiting", Value::Null);
-  }
-
-  fn save(&self) {
-    let t = self.0.lock().unwrap();
-    let run = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(1);
-    let id = format!("tauri-{}-{run}", std::process::id());
-    let trace = json!({
-      "format": 2, "runtime": "tauri", "os": std::env::consts::OS.replace("macos", "darwin"),
-      "scenario": if macos_scenario() { "runtime-window-macos" } else { "runtime-window" }, "run": run, "runId": id, "recording": id, "build": "tauri",
-      "steps": t.steps, "complete": t.complete,
-    });
-    let file = std::env::args().nth(1).expect("the file to write");
-    std::fs::write(file, serde_json::to_string_pretty(&trace).unwrap() + "\n").unwrap();
   }
 }
 
@@ -396,14 +324,7 @@ fn main() {
     eprintln!("this opens windows: set GOURI_GUI_TESTS=1 on a machine that is made for it");
     std::process::exit(2);
   }
-  let rec = Recorder(Arc::new(Mutex::new(Trace {
-    steps: Vec::new(),
-    name: "launch".into(),
-    events: Vec::new(),
-    last: Instant::now(),
-    facts: BTreeMap::new(),
-    complete: false,
-  })));
+  let rec = Recorder::new(if macos_scenario() { "runtime-window-macos" } else { "runtime-window" });
   let r = rec.clone();
   std::thread::spawn(move || {
     sleep(WHOLE_RUN);

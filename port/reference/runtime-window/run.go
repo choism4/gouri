@@ -371,6 +371,9 @@ var (
 	macosScript      func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow)
 )
 
+// recordDocument is the scenario "document", which run_document_macos.go has.
+var recordDocument func(rec *recorder) int32
+
 // record opens the first window and runs the event loop.
 func record(file string, run int, scenario string) {
 	rec := newRecorder()
@@ -381,6 +384,15 @@ func record(file string, run int, scenario string) {
 		rec.save(file, run, false)
 		os.Exit(3)
 	})
+	if scenario == "document" {
+		if recordDocument == nil {
+			panic("the scenario document is for macOS")
+		}
+		rec.fact("exit code", recordDocument(rec), nil)
+		rec.cut("")
+		rec.save(file, run, true)
+		return
+	}
 
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
 	args := rt.RuntimeInitArgs{}

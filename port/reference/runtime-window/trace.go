@@ -197,6 +197,10 @@ func ordered(events []event) []event {
 func lines(t trace) []string {
 	var out []string
 	text := func(v any) string { data, _ := json.Marshal(v); return string(data) }
+	var wanted []needed
+	if steps := scenarios[t.Scenario]; steps != nil {
+		wanted = steps(t.OS)
+	}
 	for i, s := range t.Steps {
 		out = append(out, fmt.Sprintf("%02d %s", i, s.Name))
 		for j, e := range ordered(s.Streams["host"]) {
@@ -208,6 +212,12 @@ func lines(t trace) []string {
 		}
 		slices.Sort(names)
 		for _, name := range names {
+			if i < len(wanted) {
+				if d, ok := wanted[i].departs[name]; ok { // check has seen that it is the value of this side
+					out = append(out, fmt.Sprintf("%02d %s: %s = departs %s from %s", i, s.Name, name, text(d.gouri), text(d.tauri)))
+					continue
+				}
+			}
 			out = append(out, fmt.Sprintf("%02d %s: %s = %s", i, s.Name, name, text(s.Facts[name])))
 		}
 	}

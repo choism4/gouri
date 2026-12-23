@@ -9,8 +9,10 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 | `probe/` | the original, with its `Cargo.lock` |
 | `run.go` | the translation. Nothing of Gouri's public API is used |
 | `probe/src/macos.rs`, `run_macos.go` | the scenario `macos` on both sides |
+| `probe-document/`, `run_document_macos.go` | the scenario `document`, with the whole of tauri 2.12.7 and of `internal/port/tauri` |
+| `document/` | the pages and the steps of that scenario, one copy for both sides |
 | `trace.go` | the trace, and the comparison |
-| `require.go`, `require_macos.go` | what a trace has to contain before it is compared |
+| `require.go`, `require_macos.go`, `require_document.go` | what a trace has to contain before it is compared |
 
 On Windows and macOS the steps are one window with a page; setters and getters called from another thread; tasks for the main
 thread, one of them given from inside another; scripts with and without an answer; a forbidden and an allowed
@@ -25,6 +27,20 @@ the level, the sheet of a disabled window, the badge, the theme, the activation 
 application. Eight more windows are made in different ways and destroyed, and the red button closes the first
 one. After each step the program also asks AppKit: which view has the keyboard, the style mask, the level, and
 the places of the content, the page and the three buttons.
+
+The scenario `document`, also for macOS, asks who may call a command. Here both programs are applications, with
+one page of the application's own scheme and three commands. The page gets a JSON text of 9000 characters and
+2048 bytes over a channel, which it has to fetch, and then tries to read both a second time. A subframe that was
+given the invoke key asks for the command `secret`, once with a message and once over the scheme `ipc`. The page
+itself asks over the scheme without the private value of its document, with it, and, after a navigation, with the
+value of the document before.
+
+Four of these requests have another answer on purpose: Tauri answers whoever has the invoke key, and the port
+refuses the subframe on both routes, a request without a value, and one with an old value
+(`port/ARCHITECTURE.md`). `require_document.go` names both answers. Each side must give exactly its own, and
+whether the command ran is recorded as well; only then are the two left out of the comparison. No page can read
+the private value, so `run_document_macos.go` takes it from the requests, in front of the port. Neither it nor
+the invoke key is written to the trace.
 
 ## Running it
 
@@ -45,8 +61,8 @@ done
 ```
 
 `.github/workflows/runtime-window-compare.yml` does that three times each on Windows, and
-`runtime-window-compare-macos.yml` both scenarios on macOS. A last argument names the scenario, `common` or
-`macos`, for a run and for `compare`; each needs folders of its own for the traces.
+`runtime-window-compare-macos.yml` all three scenarios on macOS. A last argument names the scenario, `common`,
+`macos` or `document` (with the program of `probe-document/`), for a run and for `compare`; each needs folders of its own for the traces.
 
 ## Reading the result
 
@@ -74,6 +90,8 @@ does not show that.
 
 ## What it does not show
 
+* In the scenario `document`: a page that finds the private value of its document, a popup, a page of another
+  origin, and a request that is on its way while the page changes. The old value is sent by the new document.
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
   views see a user.
 * What a window looks like, and what is on the screen.

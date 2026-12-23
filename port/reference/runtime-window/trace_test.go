@@ -27,6 +27,9 @@ func recorded(scenario, system string, size int) *recorder {
 			r.cut(s.name)
 		}
 		for _, e := range s.events {
+			if e.Data == nil {
+				e.Data = size // any data will do
+			}
 			r.event(e.Name, e.Data)
 		}
 		for _, name := range s.values {
@@ -43,6 +46,9 @@ func recorded(scenario, system string, size int) *recorder {
 		}
 		for name, value := range s.exact {
 			r.fact(name, value, nil)
+		}
+		for name, d := range s.departs {
+			r.fact(name, d.tauri, nil)
 		}
 	}
 	r.event("Exit", nil)
@@ -64,6 +70,11 @@ func put(t *testing.T, dir, side, scenario, system string, r *recorder, run int,
 		t.Fatal(err)
 	}
 	all.Runtime, all.Scenario, all.OS = side, scenario, system
+	for i, s := range scenarios[scenario](system) {
+		for name, d := range s.departs {
+			all.Steps[i].Facts[name] = d.of(side)
+		}
+	}
 	if change != nil {
 		change(&all)
 	}
@@ -296,6 +307,54 @@ func TestStepsOfTheMacOSPrograms(t *testing.T) {
 		slices.Sort(asked)
 		if !slices.Equal(asked, native) {
 			t.Errorf("%s asks AppKit for %q, not %q", file, asked, native)
+		}
+	}
+}
+
+// A departure is accepted only in its direction: a port that answers what it must refuse is no whole run, and
+// neither is a Tauri that refuses.
+func TestDepartures(t *testing.T) {
+	const scenario = "runtime-window-document-macos"
+	count := 0
+	for i, s := range documentSteps("darwin") {
+		for name, d := range s.departs {
+			count++
+			for side, wrong := range map[string]any{"tauri": d.gouri, "gouri": d.tauri} {
+				dir := three(t, side, scenario, "darwin", 1, func(t *trace) { t.Steps[i].Facts[name] = wrong })
+				if _, err := loadTraces(dir, side, scenario); err == nil {
+					t.Errorf("%s: %q of %q can be %v", side, name, s.name, wrong)
+				}
+			}
+		}
+	}
+	if count != 8 {
+		t.Errorf("%d departures", count)
+	}
+}
+
+// Both programs take their steps from one file.
+func TestStepsOfTheDocument(t *testing.T) {
+	data, err := os.ReadFile("document/steps.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []struct {
+		Name, Script string
+		Asks, Loads  bool
+	}
+	if err := json.Unmarshal(data, &steps); err != nil {
+		t.Fatal(err)
+	}
+	want := documentSteps("darwin")
+	if len(want) != len(steps)+2 {
+		t.Fatalf("%d steps, not %d", len(steps), len(want)-2)
+	}
+	for i, s := range steps {
+		w := want[i+1]
+		_, departs := w.departs["ran"]
+		_, runs := w.exact["ran"]
+		if s.Name != w.name || s.Asks != (departs || runs) || s.Loads != (s.Name == "navigation") {
+			t.Errorf("%+v does not fit %q", s, w.name)
 		}
 	}
 }

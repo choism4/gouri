@@ -1,0 +1,13 @@
+[
+  {"name": "large JSON", "script": "probe.channel('json')"},
+  {"name": "large raw data", "script": "probe.channel('raw')"},
+  {"name": "second read", "script": "probe.read('0', '1')"},
+  {"name": "subframe over messages", "script": "probe.frame('messages', KEY)", "asks": true},
+  {"name": "subframe over scheme", "script": "probe.frame('scheme', KEY)", "asks": true},
+  {"name": "no document", "script": "probe.scheme('no document', KEY)", "asks": true},
+  {"name": "live document", "script": "probe.scheme('live document', KEY, LIVE)", "asks": true},
+  {"name": "navigation", "script": "location.href = 'next.html'", "loads": true},
+  {"name": "large JSON again", "script": "probe.channel('json')"},
+  {"name": "old document", "script": "probe.scheme('old document', KEY, OLD)", "asks": true},
+  {"name": "next document", "script": "probe.scheme('next document', KEY, LIVE)", "asks": true}
+]
