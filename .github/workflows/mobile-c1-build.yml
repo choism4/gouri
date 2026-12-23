@@ -30,8 +30,11 @@ jobs:
       - name: Verify tauri-build 2.7.6, tauri-macros 2.7.6, and tauri-utils 2.10.4 checksums
         run: |
           set -euo pipefail
+          WORK="$RUNNER_TEMP/c1-crates"
+          mkdir -p "$WORK"
           python3 - <<'PY'
-          import hashlib, json, urllib.request
+          import hashlib, json, os, tarfile, urllib.request
+          work = os.environ["RUNNER_TEMP"] + "/c1-crates"
           for name, ver, idx_path in [
               ("tauri-build", "2.7.6", "ta/ur/tauri-build"),
               ("tauri-macros", "2.7.6", "ta/ur/tauri-macros"),
@@ -45,6 +48,11 @@ jobs:
                   raw = r.read()
               got = hashlib.sha256(raw).hexdigest()
               assert got == idx_cksum, f"{name} checksum mismatch: {got} != {idx_cksum}"
+              p = f"{work}/{name}-{ver}.crate"
+              with open(p, "wb") as f:
+                  f.write(raw)
+              with tarfile.open(p, "r:gz") as tf:
+                  tf.extractall(work)
               print(f"{name} {ver} verified sha256={got}")
           PY
 
@@ -52,6 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           HARNESS="$RUNNER_TEMP/c1-harness"
+          SRC_MOBILE="$RUNNER_TEMP/c1-crates/tauri-build-2.7.6/src/mobile.rs"
           mkdir -p "$HARNESS/src"
           cat <<'TOML' > "$HARNESS/Cargo.toml"
           [package]
@@ -60,24 +69,27 @@ jobs:
           edition = "2024"
 
           [dependencies]
+          anyhow = "1"
           serde_json = { version = "1", features = ["float_roundtrip"] }
-          tauri-build = "=2.7.6"
           tauri-utils = { version = "=2.10.4", features = ["build-2", "resources"] }
           TOML
-          cat <<'RS' > "$HARNESS/src/main.rs"
+          cat <<RS > "$HARNESS/src/main.rs"
+          #[path = "$SRC_MOBILE"]
+          mod mobile;
+
           use std::path::PathBuf;
           fn main() {
               let mut args = std::env::args().skip(1);
               match args.next().as_deref() {
                   Some("gradle") => {
                       let proj = PathBuf::from(args.next().expect("project dir"));
-                      tauri_build::mobile::generate_gradle_files(proj).expect("generate_gradle_files");
+                      mobile::generate_gradle_files(proj).expect("generate_gradle_files");
                   }
                   Some("manifest") => {
                       let raw = args.next().expect("json");
                       let assoc: Vec<tauri_utils::config::FileAssociation> =
                           serde_json::from_str(&raw).expect("parse FileAssociation");
-                      tauri_build::mobile::update_android_manifest_file_associations(&assoc)
+                      mobile::update_android_manifest_file_associations(&assoc)
                           .expect("update_android_manifest_file_associations");
                   }
                   other => panic!("unknown mode: {other:?}"),
