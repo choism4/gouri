@@ -1,4 +1,4 @@
-package desktopadapter
+package desktopowner
 
 import (
 	"errors"

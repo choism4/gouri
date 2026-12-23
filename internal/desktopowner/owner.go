@@ -1,5 +1,5 @@
-// Package desktopadapter owns the process-wide desktop runtime selection.
-package desktopadapter
+// Package desktopowner owns the process-wide desktop runtime selection.
+package desktopowner
 
 import (
 	"errors"

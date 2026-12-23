@@ -1,6 +1,6 @@
 //go:build gouri_port && ((darwin && !ios) || windows || linux)
 
-package desktopadapter_test
+package desktopowner_test
 
 import (
 	"errors"
