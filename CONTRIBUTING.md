@@ -63,6 +63,8 @@ Tests and scripts that open native windows or send OS input (the self-relaunchin
 
 A new GUI test calls `guitest.Require(t)` (package `internal/guitest`) before it opens anything. `TestGUITestsAreGuarded` in `internal/guitest` runs in Gate 1 and fails when a `Test`, `Benchmark` or `Fuzz` function, or any same-package test helper or method it reaches, does one of these without that call: re-executes the test binary (`os.Executable`), calls `NewApp` or `CreateWindow*` (any arguments, `CreateWindowExW` included), runs a binary the package's tests built (`go build -o <var>`), passes a `--smoke-test` argument to anything other than a `parse*` helper, calls into package `osinput`, or calls or looks up `SendInput`, `keybd_event`, `mouse_event`, `XTestFake*` or `CGEventPost*`. A `Require` call in the test or in a helper covers everything below it. For a test that only runs an app as its last step, wrap that step in `if !guitest.Enabled() { t.Log(...) } else { ... }` (or return early) so the rest still runs locally. In `TestMain`, only the child dispatch behind an `os.Getenv` or `guitest.Enabled` condition is exempt.
 
+`go test` runs several packages at once on one desktop. On Windows, a GUI test that presses keys, or whose result would change if another test did, also calls `guitest.LockDesktop(t)`.
+
 If you modify `pkg/migrate`, `cmd/gouri`, `js/@gouri-apps/*`, or `examples/tauri-legacy-fixture`, also run:
 
 ```sh
