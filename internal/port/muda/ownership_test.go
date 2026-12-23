@@ -222,7 +222,7 @@ func TestClosedHandleDoesNotReachTheBackend(t *testing.T) {
 	useCommon(&Submenu{})
 	(*Menu)(nil).Close()
 	equal(t, "id", (*Menu)(nil).ID(), MenuId{})
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	defer menu.Close()
 	closed := newNormal(b, "closed")
 	closed.Close()
@@ -416,7 +416,7 @@ func TestSnapshotsWhileTheMenuChanges(t *testing.T) {
 	resetEvents(t)
 	b := newFakeBackend(t)
 	b.queued = true
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	handle := menu.SnapshotHandle()
 	var wg sync.WaitGroup
 	for range 4 {
@@ -684,8 +684,8 @@ func TestBuildersReleaseTheirIconOnce(t *testing.T) {
 func TestCloseFromInsideANativeCall(t *testing.T) {
 	b := newFakeBackend(t)
 	item := newNormal(b, "a")
-	menu := NewMenu(b)
-	submenu := NewSubmenu(b, "s", true)
+	menu := made(NewMenu(b))
+	submenu := made(NewSubmenu(b, "s", true))
 	b.during = func(call string) {
 		switch {
 		case strings.Contains(call, "attach"):
@@ -707,7 +707,7 @@ func TestCloseFromInsideANativeCall(t *testing.T) {
 
 func TestClosedWhileInsideWithPlatform(t *testing.T) {
 	b := newFakeBackend(t)
-	menu := NewMenu(b)
+	menu := made(NewMenu(b))
 	err := menu.WithPlatform(func(p PlatformContainer) {
 		menu.Close()
 		b.expect()

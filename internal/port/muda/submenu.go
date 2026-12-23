@@ -25,23 +25,27 @@ type Submenu struct {
 }
 
 // NewSubmenu creates an empty submenu.
-func NewSubmenu(backend PlatformBackend, text string, enabled bool) *Submenu {
+func NewSubmenu(backend PlatformBackend, text string, enabled bool) (*Submenu, error) {
 	return newSubmenuInner(backend, nil, text, enabled)
 }
 
 // NewSubmenuWithID creates an empty submenu with the given id.
-func NewSubmenuWithID(backend PlatformBackend, id MenuId, text string, enabled bool) *Submenu {
+func NewSubmenuWithID(backend PlatformBackend, id MenuId, text string, enabled bool) (*Submenu, error) {
 	return newSubmenuInner(backend, &id, text, enabled)
 }
 
-func newSubmenuInner(backend PlatformBackend, optionalID *MenuId, text string, enabled bool) *Submenu {
+func newSubmenuInner(backend PlatformBackend, optionalID *MenuId, text string, enabled bool) (*Submenu, error) {
 	id := NextId(optionalID)
 	state := newStateCell(SubmenuState{Text: text, Enabled: enabled}, func(s *SubmenuState) { s.Icon.Close() })
-	platform := backend.NewSubmenu(MenuItemAction{Kind: MenuItemActionEmit, ID: id})
+	platform, err := backend.NewSubmenu(MenuItemAction{Kind: MenuItemActionEmit, ID: id})
+	if err != nil {
+		state.Close()
+		return nil, err
+	}
 	return &Submenu{ref: newItem(backend, id, state, platform, func(i *item[SubmenuState]) {
 		submenuChildren(i, i.platform.Item()).destroy()
 		dropItem(i)
-	})}
+	})}, nil
 }
 
 func submenuChildren(i *item[SubmenuState], platform PlatformContainer) children {
@@ -55,15 +59,19 @@ func submenuChildren(i *item[SubmenuState], platform PlatformContainer) children
 
 // NewSubmenuWithItems creates a submenu with items.
 func NewSubmenuWithItems(backend PlatformBackend, text string, enabled bool, items []IsMenuItem) (*Submenu, error) {
-	return NewSubmenu(backend, text, enabled).withItems(items)
+	return newSubmenuInnerWithItems(backend, nil, text, enabled, items)
 }
 
 // NewSubmenuWithIDAndItems creates a submenu with the given id and items.
 func NewSubmenuWithIDAndItems(backend PlatformBackend, id MenuId, text string, enabled bool, items []IsMenuItem) (*Submenu, error) {
-	return NewSubmenuWithID(backend, id, text, enabled).withItems(items)
+	return newSubmenuInnerWithItems(backend, &id, text, enabled, items)
 }
 
-func (s *Submenu) withItems(items []IsMenuItem) (*Submenu, error) {
+func newSubmenuInnerWithItems(backend PlatformBackend, id *MenuId, text string, enabled bool, items []IsMenuItem) (*Submenu, error) {
+	s, err := newSubmenuInner(backend, id, text, enabled)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.AppendItems(items); err != nil {
 		s.Close()
 		return nil, err
@@ -235,13 +243,17 @@ func (s *Submenu) SetEnabled(enabled bool) {
 }
 
 // SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
-func (s *Submenu) SetIcon(icon *Icon) { s.setIconInner(customIcon(icon)) }
+// If the platform cannot use it, the item keeps it nevertheless, as with an accelerator.
+func (s *Submenu) SetIcon(icon *Icon) error { return s.setIconInner(customIcon(icon)) }
 
 // SetNativeIcon sets or, with nil, removes the icon, also a custom one.
-func (s *Submenu) SetNativeIcon(icon *NativeIconValue) { s.setIconInner(nativeIcon(icon)) }
+func (s *Submenu) SetNativeIcon(icon *NativeIconValue) error {
+	return s.setIconInner(nativeIcon(icon))
+}
 
 // setIconInner takes ownership of icon.
-func (s *Submenu) setIconInner(icon *IconType) {
+func (s *Submenu) setIconInner(icon *IconType) error {
+	var err error
 	ok := s.handle().with(func(i *item[SubmenuState]) {
 		var old, current *IconType
 		i.state.Mut(func(s *SubmenuState) {
@@ -250,19 +262,31 @@ func (s *Submenu) setIconInner(icon *IconType) {
 		})
 		old.Close()
 		defer current.Close()
-		i.platform.Item().SetIcon(current)
+		err = i.platform.Item().SetIcon(current)
 	})
 	if !ok {
 		icon.Close()
-	}
-}
-
-// WithPlatform calls fn with the native submenu, which stays alive until fn returns.
-func (s *Submenu) WithPlatform(fn func(PlatformContainer)) error {
-	if !s.handle().with(func(i *item[SubmenuState]) { fn(i.platform.Item()) }) {
 		return ErrClosed
 	}
-	return nil
+	return err
+}
+
+// WithPlatform is Menu.WithPlatform for the native submenu. The setters of the submenu work meanwhile too.
+func (s *Submenu) WithPlatform(fn func(PlatformContainer)) error {
+	return s.withBorrow(func(b *platformBorrow) func() { return b.borrow() }, fn)
+}
+
+// WithPlatformMut is Menu.WithPlatformMut for the native submenu.
+func (s *Submenu) WithPlatformMut(fn func(PlatformContainer)) error {
+	return s.withBorrow(func(b *platformBorrow) func() { return b.borrowMut(nil) }, fn)
+}
+
+func (s *Submenu) withBorrow(borrow func(*platformBorrow) func(), fn func(PlatformContainer)) error {
+	err := ErrClosed
+	s.handle().with(func(i *item[SubmenuState]) {
+		err = i.borrow.during(borrow, func() { fn(i.platform.Item()) })
+	})
+	return err
 }
 
 // AsMenu implements ContextMenu.

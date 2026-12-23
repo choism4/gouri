@@ -101,12 +101,15 @@ func (b *SubmenuBuilder) Close() {
 // upstream consumes it.
 func (b *SubmenuBuilder) Build(backend PlatformBackend) (*Submenu, error) {
 	defer b.Close()
-	submenu, err := newSubmenuInner(backend, b.id, b.text, b.enabled).withItems(b.items)
+	submenu, err := newSubmenuInnerWithItems(backend, b.id, b.text, b.enabled, b.items)
 	if err != nil {
 		return nil, err
 	}
 	if b.icon != nil {
-		submenu.setIconInner(b.icon.Clone())
+		if err := submenu.setIconInner(b.icon.Clone()); err != nil {
+			submenu.Close()
+			return nil, err
+		}
 	}
 	if b.styledText != nil {
 		submenu.SetStyledText(b.styledText)

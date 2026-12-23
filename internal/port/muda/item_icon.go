@@ -176,13 +176,17 @@ func (m *IconMenuItem) setAcceleratorInner(accelerator *MenuAccelerator) error {
 }
 
 // SetIcon sets or, with nil, removes the icon, also a native one. The caller keeps its owner of icon.
-func (m *IconMenuItem) SetIcon(icon *Icon) { m.setIconInner(customIcon(icon)) }
+// If the platform cannot use it, the item keeps it nevertheless, as with an accelerator.
+func (m *IconMenuItem) SetIcon(icon *Icon) error { return m.setIconInner(customIcon(icon)) }
 
 // SetNativeIcon sets or, with nil, removes the icon, also a custom one.
-func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) { m.setIconInner(nativeIcon(icon)) }
+func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) error {
+	return m.setIconInner(nativeIcon(icon))
+}
 
 // setIconInner takes ownership of icon.
-func (m *IconMenuItem) setIconInner(icon *IconType) {
+func (m *IconMenuItem) setIconInner(icon *IconType) error {
+	var err error
 	ok := m.handle().with(func(i *item[IconMenuItemState]) {
 		var old, current *IconType
 		i.state.Mut(func(s *IconMenuItemState) {
@@ -191,9 +195,11 @@ func (m *IconMenuItem) setIconInner(icon *IconType) {
 		})
 		old.Close()
 		defer current.Close()
-		i.platform.Item().SetIcon(current)
+		err = i.platform.Item().SetIcon(current)
 	})
 	if !ok {
 		icon.Close()
+		return ErrClosed
 	}
+	return err
 }

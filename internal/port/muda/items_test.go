@@ -32,13 +32,13 @@ type menuLike interface {
 func forMenus(t *testing.T, test func(t *testing.T, b *fakeBackend, m menuLike)) {
 	t.Run("Menu", func(t *testing.T) {
 		b := newFakeBackend(t)
-		m := NewMenu(b)
+		m := made(NewMenu(b))
 		test(t, b, m)
 		m.Close()
 	})
 	t.Run("Submenu", func(t *testing.T) {
 		b := newFakeBackend(t)
-		m := NewSubmenu(b, "", true)
+		m := made(NewSubmenu(b, "", true))
 		test(t, b, m)
 		m.Close()
 	})
@@ -171,7 +171,7 @@ func TestChangeFromInsideAttach(t *testing.T) {
 
 func TestCycles(t *testing.T) {
 	b := newFakeBackend(t)
-	outer, middle, inner := NewSubmenu(b, "o", true), NewSubmenu(b, "m", true), NewSubmenu(b, "i", true)
+	outer, middle, inner := made(NewSubmenu(b, "o", true)), made(NewSubmenu(b, "m", true)), made(NewSubmenu(b, "i", true))
 	defer outer.Close()
 	defer middle.Close()
 	defer inner.Close()
@@ -213,7 +213,7 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 	run := func(name string, test func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu)) {
 		t.Run(name, func(t *testing.T) {
 			b := newFakeBackend(t)
-			s1, s2, s3 := NewSubmenu(b, "", true), NewSubmenu(b, "", true), NewSubmenu(b, "", true)
+			s1, s2, s3 := made(NewSubmenu(b, "", true)), made(NewSubmenu(b, "", true)), made(NewSubmenu(b, "", true))
 			test(t, b, s1, s2, s3)
 			b.take()
 			s1.Close()
@@ -268,7 +268,7 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 		b.expect("submenu1 attach submenu2 end", "submenu2 attach submenu3 end")
 	})
 	run("no cycle", func(t *testing.T, b *fakeBackend, s1, s2, s3 *Submenu) {
-		leaf, menu := newNormal(b, "leaf"), NewMenu(b)
+		leaf, menu := newNormal(b, "leaf"), made(NewMenu(b))
 		defer leaf.Close()
 		defer menu.Close()
 		b.nested(
@@ -296,7 +296,7 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 
 func TestMenuIdentifiersAndCasts(t *testing.T) {
 	b := newFakeBackend(t)
-	menu, submenu := NewMenuWithID(b, NewMenuId("m")), NewSubmenuWithID(b, NewMenuId("s"), "", true)
+	menu, submenu := made(NewMenuWithID(b, NewMenuId("m"))), made(NewSubmenuWithID(b, NewMenuId("s"), "", true))
 	defer menu.Close()
 	equal(t, "menu id", menu.ID().Value, "m")
 	if got, err := ContextMenuAsMenuUnchecked(menu); got != menu || err != nil {
@@ -318,7 +318,7 @@ func TestMenuIdentifiersAndCasts(t *testing.T) {
 		NewMenuItemWithID(b, id, "", true, nil),
 		NewCheckMenuItemWithID(b, id, "", true, true, nil),
 		NewIconMenuItemWithID(b, id, "", true, nil, nil),
-		NewSubmenuWithID(b, id, "", true),
+		made(NewSubmenuWithID(b, id, "", true)),
 		NewSeparator(b, TargetOSMacOS, 0),
 		submenu,
 	}
@@ -451,12 +451,12 @@ func TestCheckedAndIcons(t *testing.T) {
 	defer icon.Close()
 	item := NewIconMenuItemWithIDAndNativeIcon(b, NewMenuId("i"), "", true, &add, nil)
 	defer item.Close()
-	submenu := NewSubmenu(b, "", true)
+	submenu := made(NewSubmenu(b, "", true))
 	defer submenu.Close()
 	for _, m := range []interface {
 		IsMenuItem
-		SetIcon(*Icon)
-		SetNativeIcon(*NativeIconValue)
+		SetIcon(*Icon) error
+		SetNativeIcon(*NativeIconValue) error
 	}{item, submenu} {
 		attached := func() string {
 			kind := m.Kind()
@@ -471,11 +471,11 @@ func TestCheckedAndIcons(t *testing.T) {
 		}
 		equal(t, "attach icon", attached(), first)
 		name := native(m).name
-		m.SetIcon(&icon)
+		must(t, m.SetIcon(&icon))
 		equal(t, "attach icon", attached(), "icon2")
-		m.SetNativeIcon(&home)
+		must(t, m.SetNativeIcon(&home))
 		equal(t, "attach icon", attached(), "user-home-symbolic")
-		m.SetNativeIcon(nil)
+		must(t, m.SetNativeIcon(nil))
 		equal(t, "attach icon", attached(), "-")
 		b.expect(name+" icon icon2", name+" icon user-home-symbolic", name+" icon -")
 	}
