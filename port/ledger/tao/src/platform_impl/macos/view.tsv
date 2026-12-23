@@ -1,0 +1,57 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+52	macos	impl	<CursorState as Default>	dec0af0abcaa	missing	read			A new view shows the arrow cursor; Gouri keeps no cursor state and has no cursor rectangles.
+53	macos	method	<CursorState as Default>::default	e44381c724c1	missing	read			A new view shows the arrow cursor; Gouri keeps no cursor state and has no cursor rectangles.
+85	macos	method	ViewState::get_scale_factor	ee87abd25adf	covered	read		pkg/runtime/darwin/window.go#windowScaleOnMain	
+90	macos	fn	new_view	2db892281bc3	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+111	macos	block	new_view::addObserver_selector_name_object	e41a4b118819	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+121	macos	fn	set_ime_position	47d2f5049146	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+133	macos	fn	is_arrow_key	a4177223a5ee	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+150	macos	selector	TaoView::[viewDidMoveToWindow]	e01376ced3e5	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+172	macos	selector	TaoView::[frameDidChange:]	6d133ae14448	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+193	macos	selector	TaoView::[drawRect:]	795ff713a1c5	divergent	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	tao repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
+209	macos	selector	TaoView::[acceptsFirstResponder]	43b230d31f68	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+217	macos	selector	TaoView::[touchBar]	bca9dbf86039	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+222	macos	selector	TaoView::[resetCursorRects]	9ee67c79382e	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+241	macos	selector	TaoView::[keyDown:]	f77286179b98	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+299	macos	selector	TaoView::[keyUp:]	19ac2563c245	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+322	macos	selector	TaoView::[flagsChanged:]	2cdc6c5c2e9b	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+337	macos	macro	TaoView::[flagsChanged:]::process_event!	753f171251bd	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+440	macos	selector	TaoView::[insertTab:]	08b210d13f04	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+450	macos	selector	TaoView::[insertBackTab:]	864b139f0413	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+462	macos	selector	TaoView::[cancelOperation:]	135c889ead06	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+489	macos	selector	TaoView::[mouseDown:]	ba079e2b3292	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+495	macos	selector	TaoView::[mouseUp:]	a3e924b63386	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+501	macos	selector	TaoView::[rightMouseDown:]	93b333a5e000	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+507	macos	selector	TaoView::[rightMouseUp:]	fc767e819493	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+513	macos	selector	TaoView::[otherMouseDown:]	a57400bf7a9c	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+524	macos	selector	TaoView::[otherMouseUp:]	a77479ad2f1d	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+535	macos	selector	TaoView::[mouseMoved:]	2c0c41af817c	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+540	macos	selector	TaoView::[mouseDragged:]	0af7b01015e4	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+545	macos	selector	TaoView::[rightMouseDragged:]	f4520f0db973	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+550	macos	selector	TaoView::[otherMouseDragged:]	6b79eee0aa21	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+555	macos	selector	TaoView::[mouseEntered:]	7e42e1a31284	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+573	macos	selector	TaoView::[mouseExited:]	f3775cafb771	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+591	macos	selector	TaoView::[scrollWheel:]	99a9691dbe5f	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+641	macos	selector	TaoView::[pressureChangeWithEvent:]	c53fc5a72667	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+670	macos	selector	TaoView::[_wantsKeyDownForEvent:]	f24a2ae94836	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+675	macos	selector	TaoView::[acceptsFirstMouse:]	d0a3985c0f3f	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@acceptsFirstMouse:	Handled on the web view only, from the window option.
+680	macos	impl	<TaoView as NSTextInputClient>	1a48194299d1	not-applicable	read			Rust type plumbing without behavior.
+682	macos	selector	<TaoView as NSTextInputClient>::[hasMarkedText]	c758411cd26a	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+692	macos	selector	<TaoView as NSTextInputClient>::[markedRange]	cf17d6985396	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+707	macos	selector	<TaoView as NSTextInputClient>::[selectedRange]	2d80ab34f00a	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+717	macos	selector	<TaoView as NSTextInputClient>::[setMarkedText:selectedRange:replacementRange:]	4365fb7e15cf	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+748	macos	selector	<TaoView as NSTextInputClient>::[unmarkText]	0812d0519b86	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+759	macos	selector	<TaoView as NSTextInputClient>::[validAttributesForMarkedText]	7edffec0f992	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+766	macos	selector	<TaoView as NSTextInputClient>::[attributedSubstringForProposedRange:actualRange:]	9609fce41f77	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+777	macos	selector	<TaoView as NSTextInputClient>::[characterIndexForPoint:]	88cb5bfad47e	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+784	macos	selector	<TaoView as NSTextInputClient>::[firstRectForCharacterRange:actualRange:]	ae8d9619bcee	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+807	macos	selector	<TaoView as NSTextInputClient>::[insertText:replacementRange:]	58b0f809bdbe	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+847	macos	selector	<TaoView as NSTextInputClient>::[doCommandBySelector:]	22d28c30c957	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+891	macos	method	TaoView::window	c40f08977e25	not-applicable	read			Gets the window of the view and panics when there is none; Gouri finds its window through its own registry.
+916	macos	fn	is_corporate_character	359bd9b75516	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+956	macos	fn	update_potentially_stale_modifiers	eb9607b96fd1	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+970	macos	fn	other_mouse_button	5b831569f22b	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+977	macos	fn	mouse_click	ddbf51a28310	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+997	macos	fn	mouse_motion	78a767817bd7	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
+1036	macos	fn	inset_traffic_lights	dd3d44fc7ea8	covered	read		pkg/runtime/darwin/window.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window.go#computeTrafficLightLayout	
+1072	macos	fn	reapply_traffic_light_inset	5d0834efafa5	covered	read		pkg/runtime/darwin/window.go#Window.reapplyTrafficLightPositionOnMain	

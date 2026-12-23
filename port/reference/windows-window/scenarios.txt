@@ -1,0 +1,57 @@
+# One scenario per line: name [creation options]: step | step ...
+# Run against Tauri by probe/ and against Gouri by TestE2EMatchesTauri. The state is
+# recorded after creation and after every step; see README.md.
+fullscreen: fullscreen on | fullscreen off
+fullscreen-undecorated [undecorated]: fullscreen on | fullscreen off
+fullscreen-maximized: maximize | fullscreen on | fullscreen off | unmaximize
+fullscreen-minimized: minimize | fullscreen on | fullscreen off | unminimize
+fullscreen-minimize: fullscreen on | minimize | unminimize | fullscreen off
+fullscreen-hide-exit: fullscreen on | hide | fullscreen off | hide | show
+fullscreen-hide-show: fullscreen on | hide | show | fullscreen off
+fullscreen-hidden: hide | fullscreen on | fullscreen off | show
+fullscreen-hidden-show: hide | fullscreen on | show | fullscreen off
+fullscreen-maximized-hide-exit: maximize | fullscreen on | hide | fullscreen off | show
+fullscreen-resizable: fullscreen on | resizable off | fullscreen off
+minimized-resizable: minimize | resizable off | unminimize | maximizable off
+minimized-native-restore: native-minimize | resizable off | native-restore | closable off
+minimized-click-through: minimize | ignore-cursor on | unminimize | top on
+minimized-focusable: minimize | focusable off | unminimize | top on
+minimized-top: minimize | top on | unminimize
+minimize-show: minimize | show | unminimize
+minimize-hide-show: minimize | hide | show | unminimize
+disabled-top: enabled off | top on | enabled on
+disabled-resizable: enabled off | resizable off
+disabled-hide-show: enabled off | hide | show
+show-visible-background: other-focus | show
+show-hidden-background: hide | other-focus | show
+focus-background: other-focus | focus
+focus-hidden: hide | other-focus | focus
+focus-minimized: minimize | other-focus | focus
+focus-native-minimized: native-minimize | other-focus | focus
+second-instance: native-minimize | other-focus | show | unminimize | focus
+second-instance-hidden: hide | other-focus | show | unminimize | focus
+maximize-hide-show: maximize | hide | show | unmaximize
+hidden-maximize: hide | maximize | show
+hidden-minimize: hide | minimize | show
+top-bottom: top on | top off | bottom on | bottom off
+decorations: decorations off | decorations on
+decorations-maximized: maximize | decorations off | unmaximize
+not-focusable: focusable off | other-focus | show | focus
+click-through: pixel | ignore-cursor on | pixel | ignore-cursor off | pixel
+click-through-hidden: hide | ignore-cursor on | show | pixel
+min-size [min]: size-small
+min-size-fixed [min]: resizable off | size-small
+created-hidden [hidden]: show | hide
+created-fullscreen [fullscreen]: fullscreen off
+created-hidden-fullscreen [hidden fullscreen]: show | fullscreen off
+size-maximized: maximize | size-small
+size-minimized: minimize | size-small | unminimize
+size-fullscreen: fullscreen on | size-small | fullscreen off
+page-hide-show: watch | hide | show | pixel
+page-minimize: watch | minimize | unminimize | pixel
+page-fullscreen-hide-exit: watch | fullscreen on | hide | fullscreen off | pixel
+page-created-hidden [hidden]: watch | show | pixel
+page-click-through-hidden: watch | hide | ignore-cursor on | show | pixel
+placement: placement-length-0 | maximize | placement-length-0
+skip-taskbar [alone]: taskbar | skip-taskbar on | taskbar | hide | show | taskbar | minimize | unminimize | taskbar | skip-taskbar off | taskbar
+skip-taskbar-created [alone skip-taskbar]: taskbar | hide | show | taskbar | restart-explorer | taskbar

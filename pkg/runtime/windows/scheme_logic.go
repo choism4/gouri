@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -443,72 +442,3 @@ func (p *fsAssetProvider) FS() fs.FS {
 	return p.fsys
 }
 
-// BuildWebView2LoaderCandidates returns the ordered search list of candidate paths
-// for WebView2Loader.dll: explicit GOURI_WEBVIEW2_LOADER, next to exe, cwd subdirs,
-// and standard system DLL search fallback.
-func BuildWebView2LoaderCandidates(envLoader, exePath, cwd string, envLookup func(string) string) []string {
-	var out []string
-	seen := make(map[string]struct{})
-	add := func(p string) {
-		trimmed := strings.TrimSpace(p)
-		if trimmed == "" {
-			return
-		}
-		key := strings.ToLower(trimmed)
-		if _, exists := seen[key]; exists {
-			return
-		}
-		seen[key] = struct{}{}
-		out = append(out, trimmed)
-	}
-
-	if envLoader != "" {
-		add(envLoader)
-	}
-	if exePath != "" {
-		exeDir := filepath.Dir(exePath)
-		add(filepath.Join(exeDir, "WebView2Loader.dll"))
-		add(filepath.Join(exeDir, "lib", "WebView2Loader.dll"))
-	}
-	if cwd != "" {
-		add(filepath.Join(cwd, "WebView2Loader.dll"))
-		add(filepath.Join(cwd, "lib", "WebView2Loader.dll"))
-		add(filepath.Join(cwd, "bin", "WebView2Loader.dll"))
-	}
-	if envLookup != nil {
-		if sysRoot := strings.TrimSpace(envLookup("SystemRoot")); sysRoot != "" {
-			add(filepath.Join(sysRoot, "System32", "WebView2Loader.dll"))
-		}
-	}
-	// Bare filename delegates to Windows' default DLL search path (PATH / KnownDLLs).
-	add("WebView2Loader.dll")
-	return out
-}
-
-// BuildEmbeddedWebViewRoots returns standard Evergreen Microsoft Edge WebView2 Runtime
-// application root directories where EmbeddedBrowserWebView.dll can be discovered when
-// no standalone WebView2Loader.dll is bundled.
-func BuildEmbeddedWebViewRoots(envLookup func(string) string) []string {
-	if envLookup == nil {
-		return nil
-	}
-	var roots []string
-	seen := make(map[string]struct{})
-	addRoot := func(base string) {
-		trimmed := strings.TrimSpace(base)
-		if trimmed == "" {
-			return
-		}
-		p := filepath.Join(trimmed, "Microsoft", "EdgeWebView", "Application")
-		key := strings.ToLower(p)
-		if _, ok := seen[key]; ok {
-			return
-		}
-		seen[key] = struct{}{}
-		roots = append(roots, p)
-	}
-	addRoot(envLookup("ProgramFiles(x86)"))
-	addRoot(envLookup("ProgramFiles"))
-	addRoot(envLookup("LOCALAPPDATA"))
-	return roots
-}

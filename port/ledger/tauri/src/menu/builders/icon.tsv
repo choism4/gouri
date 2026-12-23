@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+26	macos,windows,linux	method	IconMenuItemBuilder::new	be6e16fd55b7	unreviewed				
+41	macos,windows,linux	method	IconMenuItemBuilder::with_id	b3ba8a0078b1	unreviewed				
+53	macos,windows,linux	method	IconMenuItemBuilder::id	2e25b3179165	unreviewed				
+59	macos,windows,linux	method	IconMenuItemBuilder::enabled	07201188edec	unreviewed				
+65	macos,windows,linux	method	IconMenuItemBuilder::accelerator	4c6c4380eec3	unreviewed				
+74	macos,windows,linux	method	IconMenuItemBuilder::icon	6d02b3b9083c	unreviewed				
+84	macos,windows,linux	method	IconMenuItemBuilder::native_icon	b4a2fbe900fd	unreviewed				
+91	macos,windows,linux	method	IconMenuItemBuilder::build	10b165659a2e	unreviewed				

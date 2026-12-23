@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	macos,windows,linux	impl	<TrayManager as fmt::Debug>	6cf2e79c1eb1	unreviewed				
+31	macos,windows,linux	method	<TrayManager as fmt::Debug>::fmt	b196f03dd8f7	unreviewed				
+39	macos,windows,linux	method	TrayManager::on_tray_icon_event	af264664e43a	unreviewed				
+50	macos,windows,linux	method	TrayManager::tray_by_id	0a12524be541	unreviewed				
+66	macos,windows,linux	method	TrayManager::tray_resource_by_id	62e1104f5688	unreviewed				
+81	macos,windows,linux	method	TrayManager::remove_tray_by_id	d115b7a2d436	unreviewed				

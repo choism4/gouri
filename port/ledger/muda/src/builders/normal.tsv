@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos,windows,linux,ios,android	impl	<MenuItemBuilder as Default>	f79e8ae7b53c	unreviewed				
+21	macos,windows,linux,ios,android	method	<MenuItemBuilder as Default>::default	7e2919fda8bb	unreviewed				
+33	macos,windows,linux,ios,android	method	MenuItemBuilder::new	7fd71778d9d2	unreviewed				
+38	macos,windows,linux,ios,android	method	MenuItemBuilder::id	6362eab16d17	unreviewed				
+46	macos,windows,linux,ios,android	method	MenuItemBuilder::text	375b9d5cafeb	unreviewed				
+52	macos,windows,linux,ios,android	method	MenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
+60	macos,windows,linux,ios,android	method	MenuItemBuilder::accelerator	b2ce4a57718e	unreviewed				
+76	macos,windows,linux,ios,android	method	MenuItemBuilder::key_accelerator	2c89a891269a	unreviewed				
+95	macos,windows,linux,ios,android	method	MenuItemBuilder::styled_text	1ca6ea272360	unreviewed				
+109	macos,windows,linux,ios,android	method	MenuItemBuilder::build	cba35e7bd313	unreviewed				

@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	macos,windows,linux,ios,android	fn	version	605d820dc5ab	unreviewed				
+18	macos,windows,linux,ios,android	fn	name	33d16cf1ed77	unreviewed				
+23	macos,windows,linux,ios,android	fn	tauri_version	5ce954bed136	unreviewed				
+28	macos,windows,linux,ios,android	fn	identifier	cae9fb0feff0	unreviewed				
+34	macos,windows,linux,ios,android	fn	app_show	7765574ee45e	unreviewed				
+42	macos,windows,linux,ios,android	fn	app_hide	7abfdcfff953	unreviewed				
+49	macos,windows,linux,ios,android	fn	exit	3a89fdb408c7	unreviewed				
+55	macos,windows,linux,ios,android	fn	fetch_data_store_identifiers	5f1d4e81a021	unreviewed				
+66	macos,windows,linux,ios,android	fn	remove_data_store	d35a7ef25861	unreviewed				
+75	macos,windows,linux,ios,android	fn	default_window_icon	93890c731b7f	unreviewed				
+86	macos,windows,linux,ios,android	fn	set_app_theme	5b87133f27f0	unreviewed				
+91	macos,windows,linux,ios,android	fn	set_dock_visibility	64707afbf296	unreviewed				
+118	macos,windows,linux,ios,android	fn	bundle_type	b88dcaa8121d	unreviewed				
+123	macos,windows,linux,ios,android	fn	supports_multiple_windows	5aea7c1ad91b	unreviewed				
+127	macos,windows,linux,ios,android	fn	init	47151d6dcd79	unreviewed				

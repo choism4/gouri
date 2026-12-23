@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+22	ios	fn	app_supports_multiple_scenes	19fc253d6027	unreviewed				
+35	ios	fn	scene_lifecycle_enabled	96b145aa6697	unreviewed				
+45	ios	fn	handle_scene_window_events	76e7ae7d05fc	unreviewed				
+68	ios	impl	<TaoSceneDelegate as NSObjectProtocol>	fd16209c4518	unreviewed				
+71	ios	impl	<TaoSceneDelegate as UISceneDelegate>	ebb3aaa49a94	unreviewed				
+73	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willConnectToSession:options:]	8be1e322f6fb	unreviewed				
+89	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidDisconnect:]	8d9d9b61c2f9	unreviewed				
+101	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidBecomeActive:]	232503f1f85e	unreviewed				
+108	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillResignActive:]	be63b50ec30d	unreviewed				
+116	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillEnterForeground:]	86b870a6e5b6	unreviewed				
+123	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidEnterBackground:]	97e3dc0cea32	unreviewed				
+126	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:openURLContexts:]	e67d6da2c8f6	unreviewed				
+150	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[stateRestorationActivityForScene:]	858c9abfb632	unreviewed				
+158	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:restoreInteractionStateWithUserActivity:]	88f96acb14e0	unreviewed				
+166	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willContinueUserActivityWithType:]	c08c4bcbf175	unreviewed				
+174	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:continueUserActivity:]	227880544488	unreviewed				
+190	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didFailToContinueUserActivityWithType:error:]	0f4b4bab197e	unreviewed				
+199	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didUpdateUserActivity:]	9ff47c8e01c4	unreviewed				
+203	ios	impl	<TaoSceneDelegate as UIWindowSceneDelegate>	3ccc39fc6abc	unreviewed				
+214	ios	selector	TaoSceneDelegate::[preferredWindowingControlStyleForScene:]	c434daa726d8	unreviewed				

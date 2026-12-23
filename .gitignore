@@ -38,3 +38,4 @@ node_modules/
 
 # Rust reference checker build output
 tools/updater-reference/target/
+port/reference/*/probe/target/

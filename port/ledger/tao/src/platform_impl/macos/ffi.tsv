@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+80	macos	impl	<NSWindowLevel as Encode>	68248a6ff0ac	not-applicable	read			Objective-C type encoding for the Rust bindings.
