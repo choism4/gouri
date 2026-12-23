@@ -161,11 +161,8 @@ func attachNewWindowHandler(webview WebView2, handler func(string, wry.NewWindow
 		// The handler can be dropped in the calls below, and env with it.
 		env := env.Clone()
 		defer env.Release()
-		if handler == nil {
+		if handler == nil || webview == nil { // upstream panics without a sender
 			return args.SetHandled(true)
-		}
-		if webview == nil { // unwrap of upstream panics
-			return nil
 		}
 		uri, err := args.Uri()
 		if err != nil {

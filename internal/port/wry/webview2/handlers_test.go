@@ -465,7 +465,11 @@ func TestNewWindowFailures(t *testing.T) {
 
 	// No sender: upstream panics.
 	webview := s.webview()
-	equal(t, "error", webview.event(&fakeArgs{}, func(a *fakeArgs) error { return webview.newWindow[0](nil, a) }), nil)
+	unknown := &fakeArgs{}
+	equal(t, "error", webview.event(unknown, func(a *fakeArgs) error { return webview.newWindow[0](nil, a) }), nil)
+	s.sys.pump()
+	equal(t, "without a sender", unknown.did, []string{"SetHandled(true)"})
+	equal(t, "calls", calls, 2)
 
 	// The handler panics: the page does not wait for ever.
 	s.handler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse { panic("application") }
@@ -984,9 +988,11 @@ func TestProtocolAnswersRaceWithTheEnd(t *testing.T) {
 // The window ends inside each call of a request and of its answer.
 func TestCloseInsideRequests(t *testing.T) {
 	eachKind(t, func(t *testing.T, child bool) {
-		run := func(op, how string) []string {
+		run := func(op, how string, answered bool) []string {
 			s := newProtocolScene(t, child)
-			s.inside = func(r *wry.RequestAsyncResponder) { r.Respond(response(200, "x")) }
+			if answered {
+				s.inside = func(r *wry.RequestAsyncResponder) { r.Respond(response(200, "x")) }
+			}
 			s.sys.calls, s.sys.count = nil, map[string]int{}
 			if op != "" {
 				s.sys.on[op] = func() {
@@ -1007,9 +1013,11 @@ func TestCloseInsideRequests(t *testing.T) {
 			s.closed(t, s.w)
 			return list
 		}
-		for _, op := range run("", "") {
-			run(op, "window")
-			run(op, "web view")
+		for _, answered := range []bool{true, false} {
+			for _, op := range run("", "", answered) {
+				run(op, "window", answered)
+				run(op, "web view", answered)
+			}
 		}
 	})
 }
