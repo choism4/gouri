@@ -36,7 +36,12 @@ const window = {
     }
   }
 }
-new Function('window', '__TAURI_INVOKE_KEY__', '__DESKTOP_BASE__', '__DIRECT_LIMIT__', source)(window, key, base, 4096)
+// These two come from the port's key script, which the second half runs as a whole.
+const prelude = `let documentKnown = false
+const slice = (s, from) => s.slice(from)
+const schemeFetch = (base, path, body, headers, redirect) => window.fetch(base + path, { method: 'POST', body, headers, redirect })
+`
+new Function('window', '__TAURI_INVOKE_KEY__', '__DESKTOP_BASE__', '__DIRECT_LIMIT__', prelude + source)(window, key, base, 4096)
 const invoke = window.__GOURI_INVOKE__
 assert.equal(String(invoke).includes(key), false)
 assert.deepEqual(await invoke('echo', { x: '한' }), { x: '한' })
@@ -53,17 +58,31 @@ assert.deepEqual(calls, ['/__ipc__/echo', 'echo', '/__ipc__/fail', 'invalid', 'b
 // Only fetch and the native message endpoint are simulated.
 const script = name => readFileSync(new URL('../../../port/tauri/scripts/' + name + '.js', import.meta.url), 'utf8')
 const seen = []
+const prefix = 'f'.repeat(32)
+let announced, announcements = 0
+globalThis.PageTransitionEvent = class { get persisted() { return false } }
 const page = {
   crypto: globalThis.crypto,
+  Headers,
+  addEventListener() {},
   location: new URL(base),
   __TAURI_INTERNALS__: {},
   ipc: { postMessage(text) {
+    if (text.startsWith(prefix)) {
+      announced = text.slice(32, 64)
+      announcements++
+      assert.equal(text, prefix + announced + ':' + page.location.href)
+      return
+    }
     const request = JSON.parse(text)
+    assert.equal(request.__TAURI_DOCUMENT__, announced)
     seen.push(['message', request.payload.json])
     const id = request.options.headers['x-gouri-req-id']
     page.__TAURI_INTERNALS__.runCallback(request.callback, { id, ok: true, data: 'posted' })
   }},
   async fetch(url, init) {
+    assert.match(announced, /^[0-9a-f]{32}$/)
+    assert.equal(new Headers(init.headers).get('gouri-document'), announced)
     if (blocked) throw new TypeError('network unavailable')
     if (url.startsWith('ipc:')) {
       const h = new Headers(init.headers)
@@ -87,6 +106,7 @@ function load(text) {
 }
 load(script('core').replaceAll('__TEMPLATE_os_name__', '"macos"').replaceAll('__TEMPLATE_protocol_scheme__', '"http"'))
 load(script('ipc-protocol')
+  .replace('__GOURI_DOCUMENT_PREFIX__', prefix)
   .replace('__TEMPLATE_invoke_key__', JSON.stringify(key))
   .replace('__TEMPLATE_os_name__', '"macos"')
   .replace('__TEMPLATE_fetch_channel_data_command__', '"channel"')
@@ -95,6 +115,12 @@ load(script('ipc-protocol')
     .replaceAll('__DESKTOP_BASE__', JSON.stringify(base)) + '\nconst processIpcMessage ='))
 page.__TAURI_INTERNALS__.ipc = page.__TAURI_INTERNALS__.postMessage
 const call = page.__GOURI_INVOKE__
+// Direct requests alone also show that the document is known, so it is not announced any more.
+for (const count of [2, 2]) {
+  await call('echo', 1)
+  assert.equal(announcements, count)
+  seen.pop()
+}
 for (const args of [['a', 'b'], { bytes: new Uint8Array([2]), map: new Map([['a', 1]]) }, undefined]) {
   for (const options of [undefined, { headers: { test: '1' } }]) {
     assert.equal(await call('echo', args, options), 'sent')

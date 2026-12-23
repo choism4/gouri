@@ -155,9 +155,9 @@ func TestAdapterSender(t *testing.T) {
 
 func TestAdapterTransport(t *testing.T) {
 	for _, route := range []string{"scheme", "message", "gtk scheme"} {
-		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "other local", "stale", "disabled", "no generation", "all frames", "conflict", "other engine", "origin only"} {
+		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "other local", "stale", "disabled", "no generation", "all frames", "conflict", "origin only"} {
 			gtk := route == "gtk scheme"
-			if !gtk && (name == "no generation" || name == "all frames" || name == "conflict" || name == "other engine" || name == "origin only") {
+			if !gtk && (name == "no generation" || name == "all frames" || name == "conflict" || name == "origin only") {
 				continue
 			}
 			t.Run(route+"/"+name, func(t *testing.T) {
@@ -199,13 +199,10 @@ func TestAdapterTransport(t *testing.T) {
 					s.TopFrameOnly = false
 				case "conflict":
 					s.MainFrame = true
-				case "other engine":
-					p.WebKitGTK = false
 				case "origin only":
 					s.URL = ""
-					want = true
 				}
-				responses := 0
+				responses, status := 0, uint16(0)
 				if route == "message" {
 					req, err := http.BuildRequest(http.NewRequestBuilder().URI(origin+"/").Extension(s), fmt.Sprintf(`["read",1,2,{},null,%q]`, key))
 					if err != nil {
@@ -213,7 +210,9 @@ func TestAdapterTransport(t *testing.T) {
 					}
 					p.MessageHandler()(v.label, req)
 				} else {
-					b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(s).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
+					docs, value := openDocument(s)
+					p.Documents = func(port.ProtocolView) *port.Documents { return docs }
+					b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(s).Header(port.DocumentHeader, value).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
 					if origin != "" {
 						b.Header("Origin", origin)
 					}
@@ -224,23 +223,27 @@ func TestAdapterTransport(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					p.Get()(v.label, req, func(http.Response[[]byte]) { responses++ })
+					p.Get()(v.label, req, func(r http.Response[[]byte]) { responses++; status = r.Status.Uint16() })
+					if !want {
+						docs.Close() // it can wait for its document
+						if (responses == 1) == (name == "bad key") {
+							t.Fatalf("%d answers", responses)
+						}
+					}
 				}
 				if (v.calls == 1) != want {
 					t.Fatalf("dispatch count %d, want grant %v", v.calls, want)
 				}
 				if want {
 					doc := s.URL
-					if gtk {
-						doc = origin
-					}
 					if v.last.Context == nil || ipc.PageURLFromContext(v.last.Context) != doc {
 						t.Fatal("wrong policy address")
 					}
 					cancel()
 					v.respond(port.ProtocolReply{Body: port.ProtocolBody{Data: []byte("null")}})
-					if responses != 0 {
-						t.Fatal("late reply")
+					// The system gets an answer for its request, but not this one.
+					if responses != map[bool]int{false: 1}[route == "message"] || responses == 1 && status != 403 {
+						t.Fatal("late reply", responses, status)
 					}
 				}
 			})

@@ -1,5 +1,4 @@
 // Inserted into the marked transport closure before user scripts.
-const gouriFetch = window.fetch.bind(window)
 const gouriBase = __DESKTOP_BASE__
 let gouriSequence = 0
 
@@ -21,14 +20,13 @@ async function gouriRequest(path, body, id, stored, fallback) {
   if (stored) headers['X-Gouri-Response-Method'] = 'GET'
   let res
   try {
-    res = await gouriFetch(gouriBase + path, {
-      method: 'POST', headers, body, redirect: 'error'
-    })
+    res = await schemeFetch(gouriBase + '/', slice(path, 1), body, headers, 'error')
   } catch (error) {
     // As in the public bridge, retry transport failures only.
     if (fallback) return fallback()
     throw error
   }
+  if (res.headers.get('X-Gouri-IPC-Status')) documentKnown = true
   if (!res.ok || res.headers.get('X-Gouri-IPC-Status') !== 'ok') throw new Error((await res.text()) || "IPC request refused")
   if (res.headers.get('X-Gouri-IPC-Binary') === '1') return res.arrayBuffer()
   const result = await res.json()

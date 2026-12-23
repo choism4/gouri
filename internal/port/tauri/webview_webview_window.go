@@ -88,14 +88,29 @@ func (b *WebviewWindowBuilder) Build() (*WebviewWindow, error) {
 	}
 	// The window builder publishes the view before window-created hooks.
 	// Rust unwraps the first view. Report a missing attachment instead.
-	if d == nil {
-		_ = win.Dispatcher().Destroy()
+	// A synchronous listener can remove the view after attachment.
+	// Destroy is only queued, and Destroyed names the window by its label.
+	// So the window keeps its label until then, like every other one: a new
+	// window with it would be taken for this one.
+	fail := func(message string) (*WebviewWindow, error) {
+		err := errors.New(message)
+		if !win.isClosed() {
+			destroyErr := win.Dispatcher().Destroy()
+			if destroyErr == nil {
+				return nil, err
+			}
+			err = errors.Join(err, destroyErr)
+		}
 		s.manager.manager().closeWindow(win)
-		return nil, errors.New("window created without its webview")
+		win.table.CloseAll()
+		return nil, err
+	}
+	if d == nil {
+		return fail("window created without its webview")
 	}
 	v := s.manager.GetWebview(d.Webview.Label)
 	if win.isClosed() || s.manager.GetWindow(win.Label()) != win || v == nil || v.identity != p.identity || v.Window() != win {
-		return nil, errors.New("webview no longer attached to its window")
+		return fail("webview no longer attached to its window")
 	}
 	return pairWindowView(win, v), nil
 }

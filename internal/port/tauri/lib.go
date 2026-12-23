@@ -31,6 +31,7 @@ func (e MissingSliceError) Error() string {
 // DesktopIPC is an optional host adapter. Message dispatch reaches it
 // only after Protocol.Authorize has bound the request to the view.
 type DesktopIPC interface {
+	DocumentEnd(*Webview)
 	Scheme(ipc.Protocol, rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler
 	Invoke(*Webview, ipc.InvokeRequest, ipc.InvokeResolver) bool
 	KeyScript(string, bool) (string, error)

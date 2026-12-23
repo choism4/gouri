@@ -354,6 +354,15 @@ func newWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
 	}
 	return &Webview{identity: new(viewIdentity), managerRef: managerRef{app: w.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(d.Label)}, detached: d, window: w, https: https}, nil
 }
+
+// OnDocumentEnd registers f for the end of every document of this view: it navigates, or it closes. f
+// also runs when a document begins, before its first request, and on any goroutine. What an earlier
+// document has stored can be dropped then. Not part of Tauri.
+func (w *Webview) OnDocumentEnd(f func()) {
+	if d := w.identity.known(); d != nil {
+		d.OnEnd(f)
+	}
+}
 func (w *Webview) Label() string                  { return w.detached.Label }
 func (w *Webview) Dispatcher() rt.WebviewDispatch { return w.detached.Dispatcher }
 func (w *Webview) Window() *Window                { w.mu.RLock(); defer w.mu.RUnlock(); return w.window }

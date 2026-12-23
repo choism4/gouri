@@ -37,7 +37,19 @@ type bindingFixture struct {
 	v   *boundView
 	req port.InvokeRequest
 	d   document
+	// The page of the requests, and its value. held says that the last request had to wait for one.
+	docs  *port.Documents
+	value string
+	held  bool
 }
+
+// openDocument lets sender announce a value, as the key script does.
+func openDocument(sender port.CommittedSender) (*port.Documents, string) {
+	d, value := port.NewDocuments(sender.Label), strings.Repeat("a", 32)
+	d.Announce(sender, d.Prefix()+value+":"+sender.URL)
+	return d, value
+}
+func (f *bindingFixture) open() { f.docs, f.value = openDocument(f.req.Sender) }
 
 func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
 	t.Helper()
@@ -54,12 +66,18 @@ func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
 	if !ok {
 		t.Fatal("not authorized")
 	}
-	return &bindingFixture{b, p, view, r, bindingDocument(view, checked)}
+	f := &bindingFixture{Bindings: b, p: p, v: view, req: r, d: bindingDocument(view, checked)}
+	f.p.Documents = func(port.ProtocolView) *port.Documents { return f.docs }
+	f.open()
+	return f
 }
 
 func (f *bindingFixture) request(t *testing.T, method, path string) http.Response[[]byte] {
 	t.Helper()
-	builder := http.NewRequestBuilder().Method(method).URI(appBaseURL + path).Extension(f.req.Sender)
+	builder := http.NewRequestBuilder().Method(method).URI(appBaseURL + path).Extension(f.req.Sender) // the extension does not count
+	if f.value != "" {
+		builder.Header(port.DocumentHeader, f.value)
+	}
 	if f.req.URL != nil {
 		builder.Header("Origin", ipc.OriginFromURL(f.req.URL.String()))
 	}
@@ -72,6 +90,9 @@ func (f *bindingFixture) request(t *testing.T, method, path string) http.Respons
 	}
 	got := make(chan http.Response[[]byte], 1)
 	f.Scheme(f.p, func(string, http.Request[[]byte], func(http.Response[[]byte])) { t.Error("IPC reached assets") })(f.v.label, r, func(reply http.Response[[]byte]) { got <- reply })
+	if f.held = len(got) == 0; f.held {
+		f.docs.Close()
+	}
 	select {
 	case res := <-got:
 		return res
@@ -82,7 +103,7 @@ func (f *bindingFixture) request(t *testing.T, method, path string) http.Respons
 }
 
 func TestAdapterReceipt(t *testing.T) {
-	for _, name := range []string{"owner", "replacement", "window", "another view", "old generation", "no generation", "stale", "old context", "origin", "policy", "port", "key", "child", "missing origin", "foreign", "no view", "replay", "head", "options", "method", "corrupt"} {
+	for _, name := range []string{"owner", "replacement", "window", "another view", "old generation", "no document", "stale", "old context", "origin", "policy", "port", "key", "child", "missing origin", "foreign", "no view", "replay", "head", "options", "method", "corrupt"} {
 		t.Run(name, func(t *testing.T) {
 			f := fixture8(t, BindingOptions{})
 			ctx, cancel := context.WithCancel(f.d.ctx)
@@ -110,13 +131,14 @@ func TestAdapterReceipt(t *testing.T) {
 			case "another view":
 				f.v = &boundView{policyView: &policyView{window: "two", label: "two"}}
 				f.req.Sender.Label = "two"
+				f.open()
 				f.p.Lookup = func(string) port.ProtocolView { return f.v }
 			case "old generation":
 				oldLive = false
-			case "no generation":
-				f.req.Sender.IsCurrent = nil
+			case "no document":
+				f.value = ""
 			case "stale":
-				f.req.Sender.IsCurrent = func() bool { return false }
+				f.docs.Commit(f.req.URL)
 			case "old context":
 				cancel()
 				waitReleased(t, f.responses)
@@ -124,6 +146,7 @@ func TestAdapterReceipt(t *testing.T) {
 			case "origin":
 				f.req.URL, _ = url.Parse("http://localhost:8123/")
 				f.req.Sender.URL = f.req.URL.String()
+				f.open()
 			case "policy":
 				f.p.Policy.(*policySlot).current.Load().Policy.DefaultDeny = true
 				f.p.Policy.(*policySlot).current.Load().Policy.Rules = nil
@@ -133,6 +156,7 @@ func TestAdapterReceipt(t *testing.T) {
 				f.req.InvokeKey = ""
 			case "child":
 				f.req.Sender.MainFrame = false
+				f.open()
 			case "missing origin":
 				f.req.URL = nil
 			case "foreign":
@@ -158,6 +182,9 @@ func TestAdapterReceipt(t *testing.T) {
 			got := f.request(t, method, path)
 			if int(got.Status.Uint16()) != want {
 				t.Fatalf("status %d want %d", got.Status.Uint16(), want)
+			}
+			if f.held != (name == "child") {
+				t.Fatal("waited for a document")
 			}
 			if (name == "owner") != (string(got.Body) == "sealed") {
 				t.Fatal("incorrect body")
@@ -298,6 +325,9 @@ func TestAdapterBindings(t *testing.T) {
 		if _, ok := ipc.HeaderFromContext(c, "Tauri-Invoke-Key"); ok {
 			return nil, errors.New("private header")
 		}
+		if _, ok := ipc.HeaderFromContext(c, port.DocumentHeader); ok {
+			return nil, errors.New("value of the document")
+		}
 		return ipc.NewRawBinary([]byte{1, 2, 3}, ""), nil
 	})
 	got = f.request(t, "GET", "__ipc__/read?w=foreign&a=123")
@@ -316,6 +346,7 @@ func TestAdapterBindings(t *testing.T) {
 			f.req.InvokeKey = ""
 		case "frame":
 			f.req.Sender.MainFrame = false
+			f.open()
 		case "policy":
 			f.p.Policy.(*policySlot).current.Load().Policy = &ipc.IPCPolicy{DefaultDeny: true}
 		}
@@ -325,7 +356,7 @@ func TestAdapterBindings(t *testing.T) {
 				t.Fatal("policy text")
 			}
 		} else if name == "frame" {
-			if got.Status.Uint16() != 200 || string(got.Body) != "Command read not allowed by ACL" {
+			if got.Status.Uint16() != 403 || !f.held {
 				t.Fatal("frame denial")
 			}
 		} else if got.Status.Uint16() != 403 {
@@ -451,8 +482,9 @@ func TestAdapterRouteLabels(t *testing.T) {
 	for _, mode := range []string{"other label", "duplicate", "missing policy", "unknown sender", "wrong verb", "wrong header", "method"} {
 		b := http.NewRequestBuilder().URI(appBaseURL+"__ipc_res__/"+token).Header("Tauri-Invoke-Key", f.p.InvokeKey).Header("Origin", f.d.origin)
 		label := f.v.label
+		b.Extension(f.req.Sender)
 		if mode != "unknown sender" {
-			b.Extension(f.req.Sender)
+			b.Header(port.DocumentHeader, f.value)
 		}
 		switch mode {
 		case "other label":
@@ -530,7 +562,7 @@ func TestAdapterLegacyBinary(t *testing.T) {
 func TestAdapterAmbiguousEndpoint(t *testing.T) {
 	f := fixture8(t, BindingOptions{})
 	token, _ := f.responses.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("one")})
-	b := http.NewRequestBuilder().URI("gouri://__ipc__/__ipc_res__/"+token).Extension(f.req.Sender).Header("Origin", f.d.origin).Header("Tauri-Invoke-Key", f.req.InvokeKey)
+	b := http.NewRequestBuilder().URI("gouri://__ipc__/__ipc_res__/"+token).Header(port.DocumentHeader, f.value).Header("Origin", f.d.origin).Header("Tauri-Invoke-Key", f.req.InvokeKey)
 	r, err := http.BuildRequest(b, []byte(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -670,5 +702,36 @@ func TestAdapterDiscardStaleBeforeEviction(t *testing.T) {
 	newest := store(f.d)
 	if f.responses.lookup(dead) != nil || f.responses.lookup(oldest) == nil || f.responses.lookup(newest) == nil {
 		t.Fatal("dead receipt displaced a live response")
+	}
+}
+
+func TestAdapterDocumentEnd(t *testing.T) {
+	one, two := new(tauri.Webview), new(tauri.Webview) // the same label, one after the other
+	f := fixture8(t, BindingOptions{})
+	q := f.responses
+	put := func() string {
+		token, ok := q.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("data")})
+		if !ok {
+			t.Fatal("not stored")
+		}
+		return token
+	}
+	first, second := put(), put()
+	for token, view := range map[string]*tauri.Webview{first: one, second: two} {
+		el := q.lookup(token)
+		r := el.Value.(receipt)
+		r.doc.view = view
+		el.Value = r
+	}
+	f.DocumentEnd(one)
+	if q.index[first] != nil || q.index[second] == nil || q.store.Len() != 1 || q.store.TotalBytes() != 4 {
+		t.Error("the end of a document drops the wrong replies, or keeps their data")
+	}
+	// The document ends while its reply is being stored, after DocumentEnd has looked.
+	q = newResponseQueue(ipc.ResponseStoreConfig{})
+	calls := 0
+	f.d.current = func() bool { calls++; return calls == 1 }
+	if _, ok := q.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("data")}); ok || q.store.Len() != 0 || len(q.index) != 0 {
+		t.Error("a reply is stored for a document that is gone")
 	}
 }

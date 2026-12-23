@@ -33,9 +33,10 @@ func TestAdapterBoundApp(t *testing.T) {
 	}
 	authority.AllowCommand("echo", acl.LocalContext())
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
+	fake := &runtimetest.Fake{}
 	b, err := publicassets.Connect(publicassets.Options{Handler: func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 200, nil, []byte("asset")
-	}})(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), c, app)
+	}})(tauri.AdapterBuilderForTest(fake), c, app)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +90,13 @@ func TestAdapterBoundApp(t *testing.T) {
 		n := generation
 		return rt.CommittedSender{Label: "view", URL: origin + "/page", MainFrame: true, IsCurrent: func() bool { return n == generation }}
 	}
+	document := announce(t, pending, sender())
+	var none http.StatusCode // of a request that has no answer yet
 	ask := func(path, method string) http.Response[[]byte] {
 		t.Helper()
-		builder := http.NewRequestBuilder().URI("gouri://localhost/"+path).Method(method).Extension(sender()).Header("Origin", origin).Header("Tauri-Invoke-Key", key)
+		result := http.NewResponse([]byte(nil))
+		result.Status = none
+		builder := http.NewRequestBuilder().URI("gouri://localhost/"+path).Method(method).Extension(sender()).Header(port.DocumentHeader, document).Header("Origin", origin).Header("Tauri-Invoke-Key", key)
 		if method == "POST" {
 			builder.Header("X-Gouri-Response-Method", "GET")
 		}
@@ -99,7 +104,6 @@ func TestAdapterBoundApp(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		var result http.Response[[]byte]
 		pending.UriSchemeProtocols["gouri"]("view", req, func(r http.Response[[]byte]) { result = r })
 		return result
 	}
@@ -169,10 +173,101 @@ func TestAdapterBoundApp(t *testing.T) {
 	if got := ask(path, "GET"); got.Status.Uint16() != 404 {
 		t.Fatal("replay")
 	}
-	path = getToken()
+	fetch := func(id string) http.Response[[]byte] {
+		t.Helper()
+		result := http.NewResponse([]byte(nil))
+		result.Status = none
+		req, e := http.BuildRequest(http.NewRequestBuilder().URI("ipc://localhost/plugin%3A__TAURI_CHANNEL__%7Cfetch").Method("POST").
+			Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header("Tauri-Callback", "1").Header("Tauri-Error", "2").
+			Header(port.ChannelIDHeaderName, id).Header(port.DocumentHeader, document), []byte{})
+		if e != nil {
+			t.Fatal(e)
+		}
+		pending.UriSchemeProtocols["ipc"]("view", req, func(r http.Response[[]byte]) { result = r })
+		return result
+	}
+	big := `"` + strings.Repeat("x", port.MaxJSONDirectExecuteThreshold) + `"`
+	channel := func() string {
+		t.Helper()
+		fake.TakeLog()
+		ch := port.JavaScriptChannelID{Callback: 7}.ChannelOn(w)
+		defer ch.Close()
+		if err := ch.Send(port.NewInvokeResponseBodyJSON(big)); err != nil {
+			t.Fatal(err)
+		}
+		_, id, ok := strings.Cut(strings.Join(fake.TakeLog(), "\n"), port.ChannelIDHeaderName+"': '")
+		if id, _, _ = strings.Cut(id, "'"); !ok || id == "" {
+			t.Fatal("the message does not go over the scheme")
+		}
+		return id
+	}
+	// A large message of a channel arrives once, although the policy does not list the command.
+	id := channel()
+	if got := fetch(id); string(got.Body) != big {
+		t.Fatalf("channel: %v %.80s", got.Status, got.Body)
+	}
+	if got := fetch(id); string(got.Body) == big {
+		t.Fatal("second read of the channel")
+	}
+	// The value of a subframe never counts. Its requests take nothing away from the page.
+	path, id = getToken(), channel()
+	page := document
+	frame := sender()
+	frame.MainFrame = false
+	calls := 0
+	bindings.Bind("echo", func(_ context.Context, a json.RawMessage) (any, error) { calls++; return a, nil })
+	document = announce(t, pending, frame)
+	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo?a=1", "POST"), fetch(id)} {
+		if got.Status != none || calls != 0 {
+			t.Fatalf("subframe: %v %.80s", got.Status, got.Body)
+		}
+	}
+	document = page
+	if got := ask(path, "POST"); string(got.Body) != "12345" {
+		t.Fatal("the subframe took the stored response")
+	}
+	if got := fetch(id); string(got.Body) != big {
+		t.Fatal("the subframe took the message of the channel")
+	}
+	// On Linux another view of the context gets its requests through the handlers of the first one.
+	attrs = rt.NewWebviewAttributes(tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlCustomProtocol, Value: "gouri://localhost/"})
+	attrs.DataDirectory = &dir
+	other, err := rt.NewPendingWebview(attrs, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err = tauri.AdapterPairForTest(a, other); err != nil {
+		t.Fatal(err)
+	}
+	second := sender()
+	second.Label = "other"
+	request, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/__ipc__/echo?a=5").Method("POST").
+		Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header(port.DocumentHeader, announce(t, other, second)), []byte(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared string
+	pending.UriSchemeProtocols["gouri"]("other", request, func(r http.Response[[]byte]) { shared = string(r.Body) })
+	if shared != "5" {
+		t.Fatalf("request of the second view: %q", shared)
+	}
+	calls = 0
+	// Another document of the same view: the old one gets nothing, and nothing of it is left for the new one.
+	path, id = getToken(), channel()
 	generation++
-	if got := ask(path, "GET"); got.Status.Uint16() != 403 {
-		t.Fatal("another document")
+	next := announce(t, pending, sender())
+	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo?a=1", "POST"), fetch(id)} {
+		if text := string(got.Body); got.Status == none || text == "12345" || text == big || calls != 1 {
+			t.Fatalf("old document: %v %.80s, %d calls", got.Status, got.Body, calls)
+		}
+	}
+	document = next
+	if got := ask(path, "POST"); got.Status.Uint16() != 404 {
+		t.Fatal("a stored response outlives its document")
+	}
+	if got := fetch(id); string(got.Body) == big {
+		t.Fatal("a message of a channel outlives its document")
 	}
 	bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { return nil, context.Canceled })
 	if got := ask("__ipc__/echo", "GET"); string(got.Body) != context.Canceled.Error() {

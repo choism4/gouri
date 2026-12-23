@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
@@ -89,9 +90,9 @@ func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 	q.discardDead()
 	e.Data = slices.Clone(e.Data)
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	token, ok := q.store.Put(e)
 	if !ok {
+		q.mu.Unlock()
 		return "", false
 	}
 	// Both callbacks are disarmed on consumption or eviction. Identity of
@@ -111,7 +112,29 @@ func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 	}
 	q.index[token] = el
 	q.prune()
+	q.mu.Unlock()
+	// A commit can race the first liveness check and insertion.
+	if !d.live() {
+		q.discard(el)
+		return "", false
+	}
 	return token, true
+}
+
+// DocumentEnd runs before the next document can issue requests.
+// Compare view identity so a new view reusing the label keeps its replies.
+func (b *Bindings) DocumentEnd(view *tauri.Webview) {
+	q := b.responses
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, el := range q.index {
+		r := el.Value.(receipt)
+		if r.doc.view == view {
+			q.store.Take(r.token)
+			q.remove(el)
+		}
+	}
+	q.prune()
 }
 func (q *responseQueue) lookup(token string) *list.Element {
 	q.mu.Lock()
@@ -157,6 +180,7 @@ func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
 		result[k] = string(kv.Value.Bytes())
 	}
 	delete(result, "Tauri-Invoke-Key")
+	delete(result, port.DocumentHeader)
 	return result, true
 }
 
@@ -215,62 +239,68 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			reply(ipcFailure(403))
 			return
 		}
-		var parsed ipc.DirectIPCRequest
-		var el *list.Element
-		var cmd string
-		if stored {
-			// Same-origin fetch sends Origin on POST. GET and HEAD remain
-			// available to clients supplying the same credentials.
-			if method == "POST" && headers["X-Gouri-Response-Method"] == "GET" {
-				method = "GET"
-			}
-			token, ok := ipc.ParseIPCResponseToken(uri)
-			if !ok || direct {
-				reply(ipcFailure(400))
-				return
-			}
-			el = b.responses.lookup(token)
-			if el == nil {
-				reply(missingReceipt(method))
-				return
-			}
-			cmd = el.Value.(receipt).doc.command
-		} else {
-			var err error
-			parsed, ok, err = ipc.ParseDirectIPCRequest(method, uri, headers, r.Body)
-			if err != nil {
-				reply(schemeResponse(ipc.FormatDirectIPCError(method, err.Error())))
-				return
-			}
-			if !ok {
-				reply(ipcFailure(400))
-				return
-			}
-			cmd = parsed.Cmd
-		}
-		authorized, denial := p.AuthorizeScheme(v, cmd, r)
-		req, _, ok := authorized.For(v)
-		if !ok {
-			if !stored && denial != "" {
-				reply(schemeResponse(ipc.FormatDirectIPCError(method, denial)))
-			} else {
+		p.SchemeSender(v, r, func(sender port.CommittedSender) {
+			if sender.IsCurrent == nil || !sender.IsCurrent() {
 				reply(ipcFailure(403))
+				return
 			}
-			return
-		}
-		d := bindingDocument(v, req)
-		if stored {
-			reply(b.responses.read(el, d, method))
-			return
-		}
-		if method != "GET" && method != "HEAD" && method != "POST" {
-			status, h, data, _ := ipc.ServeDirectIPCHTTP(d.ctx, nil, method, uri, headers, r.Body)
-			reply(schemeResponse(status, h, data))
-			return
-		}
-		d.ctx = ipc.WithHeaders(d.ctx, headers)
-		b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
-			reply(schemeResponse(ipc.FormatDirectIPCResponse(method, entry)))
-		}, func() { reply(ipcFailure(403)) })
+			var parsed ipc.DirectIPCRequest
+			var el *list.Element
+			var cmd string
+			if stored {
+				// Same-origin fetch sends Origin on POST. GET and HEAD remain
+				// available to clients supplying the same credentials.
+				if method == "POST" && headers["X-Gouri-Response-Method"] == "GET" {
+					method = "GET"
+				}
+				token, ok := ipc.ParseIPCResponseToken(uri)
+				if !ok || direct {
+					reply(ipcFailure(400))
+					return
+				}
+				el = b.responses.lookup(token)
+				if el == nil {
+					reply(missingReceipt(method))
+					return
+				}
+				cmd = el.Value.(receipt).doc.command
+			} else {
+				var err error
+				parsed, ok, err = ipc.ParseDirectIPCRequest(method, uri, headers, r.Body)
+				if err != nil {
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, err.Error())))
+					return
+				}
+				if !ok {
+					reply(ipcFailure(400))
+					return
+				}
+				cmd = parsed.Cmd
+			}
+			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
+			req, _, ok := authorized.For(v)
+			if !ok {
+				if !stored && denial != "" {
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, denial)))
+				} else {
+					reply(ipcFailure(403))
+				}
+				return
+			}
+			d := bindingDocument(v, req)
+			if stored {
+				reply(b.responses.read(el, d, method))
+				return
+			}
+			if method != "GET" && method != "HEAD" && method != "POST" {
+				status, h, data, _ := ipc.ServeDirectIPCHTTP(d.ctx, nil, method, uri, headers, r.Body)
+				reply(schemeResponse(status, h, data))
+				return
+			}
+			d.ctx = ipc.WithHeaders(d.ctx, headers)
+			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
+				reply(schemeResponse(ipc.FormatDirectIPCResponse(method, entry)))
+			}, func() { reply(ipcFailure(403)) })
+		})
 	}
 }
