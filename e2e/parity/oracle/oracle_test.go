@@ -1217,3 +1217,60 @@ func TestCommittedListsParse(t *testing.T) {
 		}
 	}
 }
+
+// TestFlattenedMenuKeysMatchLists checks that every native fact key containing
+// a colon in required.json or known_differences.json uses the quoted form that
+// Flatten produces (for example native."menu:items", not native.menu:items).
+func TestFlattenedMenuKeysMatchLists(t *testing.T) {
+	out := facts{}
+	Flatten("native", facts{"menu:items": "A | B", "menu>File:items": "Close"}, out)
+	if _, ok := out[`native."menu:items"`]; !ok {
+		t.Fatalf("Flatten did not quote menu:items: %v", out)
+	}
+	if _, ok := out[`native."menu>File:items"`]; !ok {
+		t.Fatalf("Flatten did not quote menu>File:items: %v", out)
+	}
+
+	hasUnquotedColon := func(key string) bool {
+		rest, ok := strings.CutPrefix(key, "native.")
+		if !ok || strings.HasPrefix(rest, `"`) {
+			return false
+		}
+		return strings.Contains(rest, ":")
+	}
+
+	data, err := os.ReadFile("../required.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := ParseRequired(data, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := req.Step[`native."menu:items"`]; !ok {
+		t.Fatalf(`required.json darwin.step is missing native."menu:items"`)
+	}
+	for _, m := range []map[string]Spec{req.Step, req.Window, req.Page} {
+		for k := range m {
+			if hasUnquotedColon(k) {
+				t.Errorf("required.json darwin has unquoted colon key %q", k)
+			}
+		}
+	}
+
+	data, err = os.ReadFile("../known_differences.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, err := ParseKnown(data, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kd := range known {
+		for _, m := range kd.Match {
+			if hasUnquotedColon(m.Key) {
+				t.Errorf("known_differences.json %s has unquoted colon key %q", kd.ID, m.Key)
+			}
+		}
+	}
+}

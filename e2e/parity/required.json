@@ -27,7 +27,7 @@
    "native.cursor.hotspot[0]": "number",
    "native.cursor.hotspot[1]": "number",
    "native.cursor.image": "string",
-   "native.menu:items": "string",
+   "native.\"menu:items\"": "string",
    "native.order": "string",
    "native.otherWindows": "string",
    "native.read": ["ok"],
