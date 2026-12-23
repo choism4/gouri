@@ -40,8 +40,11 @@ cargo build --locked --manifest-path probe/Cargo.toml
 probe/target/debug/tauri-window-probe-macos scenarios.txt > tauri.txt
 ```
 
-Record on two machines and compare. The probe waits 700 ms after each step, and 2.5 s after a change of
-fullscreen.
+Record on two machines of the same kind and compare. The probe waits 700 ms after each step, and 2.5 s after a
+change of fullscreen and in the scenarios that minimize.
+
+Other macOS versions and screens give other lines: macOS 15 says that a fullscreen window is zoomed, macOS 26
+says that it is not, and the coordinates follow the height of the screen.
 
 **`tauri.txt` is not here yet.** It is added when two hosted machines have recorded the same with the probe as
 it is now. Until then the test needs `GOURI_TAURI_RECORDING`.
