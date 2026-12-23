@@ -1,0 +1,49 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+134	macos,windows,linux,ios,android	method	NewWindowFeatures::new	ee04353187db	translated	unit		internal/port/tauriruntime/webview.go#NewNewWindowFeatures	no runtime uses it yet
+148	macos,windows,linux,ios,android	method	NewWindowFeatures::size	bed3ea840d93	translated	unit		internal/port/tauriruntime/webview.go#NewWindowFeatures.Size	no runtime uses it yet
+154	macos,windows,linux,ios,android	method	NewWindowFeatures::position	38c080ecb122	translated	unit		internal/port/tauriruntime/webview.go#NewWindowFeatures.Position	no runtime uses it yet
+159	macos,windows,linux,ios,android	method	NewWindowFeatures::opener	b09d831010cb	translated	unit		internal/port/tauriruntime/webview.go#NewWindowFeatures.Opener	no runtime uses it yet
+243	macos,windows,linux,ios,android	method	PendingWebview::new	36cf411ae74b	translated	unit		internal/port/tauriruntime/webview.go#NewPendingWebview	takes what it is given also when it fails; no runtime uses it yet
+272	macos,windows,linux,ios,android	method	PendingWebview::register_uri_scheme_protocol	7870f4269e5b	translated	unit		internal/port/tauriruntime/webview.go#PendingWebview.RegisterUriSchemeProtocol	no runtime uses it yet
+290	android	method	PendingWebview::on_webview_created	211203b180b7	translated	unit		internal/port/tauriruntime/webview.go#PendingWebview.WithOnWebviewCreated	no runtime uses it yet
+311	macos,windows,linux,ios,android	impl	<DetachedWebview as Clone>	0a10bb03f2ff	translated	unit		internal/port/tauriruntime/webview.go#DetachedWebview.Clone	no runtime uses it yet
+312	macos,windows,linux,ios,android	method	<DetachedWebview as Clone>::clone	69bcbade3890	translated	unit		internal/port/tauriruntime/webview.go#DetachedWebview.Clone	no runtime uses it yet
+320	macos,windows,linux,ios,android	impl	<DetachedWebview as Hash>	9d3f78f42f59	not-applicable	read			Label is the key of a map instead
+322	macos,windows,linux,ios,android	method	<DetachedWebview as Hash>::hash	7c988ce28f1c	not-applicable	read			Label is the key of a map instead
+327	macos,windows,linux,ios,android	impl	<DetachedWebview as Eq>	fefdf2e2b5da	not-applicable	read			marker trait
+328	macos,windows,linux,ios,android	impl	<DetachedWebview as PartialEq>	0801077e7e1c	translated	unit		internal/port/tauriruntime/webview.go#DetachedWebview.Equal	no runtime uses it yet
+330	macos,windows,linux,ios,android	method	<DetachedWebview as PartialEq>::eq	11fa11c25d16	translated	unit		internal/port/tauriruntime/webview.go#DetachedWebview.Equal	no runtime uses it yet
+434	macos,windows,linux,ios,android	impl	<WebviewAttributes as Send>	4df6eb96421a	not-applicable	read			marker trait
+435	macos,windows,linux,ios,android	impl	<WebviewAttributes as Sync>	67d3f99d3429	not-applicable	read			marker trait
+442	ios	impl	<InputAccessoryViewBuilder as std::fmt::Debug>	cd0fea86f804	not-applicable	read			the builder is a plain func (iOS)
+443	ios	method	<InputAccessoryViewBuilder as std::fmt::Debug>::fmt	3fa6ad76eec4	not-applicable	read			the builder is a plain func (iOS)
+450	ios	method	InputAccessoryViewBuilder::new	69bc4dee092c	not-applicable	read			the builder is a plain func (iOS)
+455	macos,windows,linux,ios,android	impl	<WebviewAttributes as From<&WindowConfig>>	68f3e884f54a	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributesFromConfig	fails where the proxy URL, a string in the Go config, is no URL; no runtime uses it yet
+456	macos,windows,linux,ios,android	method	<WebviewAttributes as From<&WindowConfig>>::from	4a5497eb6680	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributesFromConfig	fails where the proxy URL, a string in the Go config, is no URL; no runtime uses it yet
+508	ios	handler	<WebviewAttributes as From<&WindowConfig>>::from::Box::new	6dfa8937b698	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributesFromConfig@InputAccessoryViewBuilder	fails where the proxy URL, a string in the Go config, is no URL; no runtime uses it yet
+516	macos,windows,linux,ios,android	method	WebviewAttributes::new	cc85fc1e6422	translated	unit		internal/port/tauriruntime/webview.go#NewWebviewAttributes	no runtime uses it yet
+567	macos,windows,linux,ios,android	method	WebviewAttributes::user_agent	9239d41fd774	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithUserAgent	no runtime uses it yet
+590	macos,windows,linux,ios,android	method	WebviewAttributes::initialization_script	0f0352b02a5d	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithInitializationScript	no runtime uses it yet
+616	macos,windows,linux,ios,android	method	WebviewAttributes::initialization_script_on_all_frames	8ff7456e0539	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithInitializationScriptOnAllFrames	no runtime uses it yet
+626	macos,windows,linux,ios,android	method	WebviewAttributes::data_directory	ab16989824c3	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithDataDirectory	no runtime uses it yet
+635	macos,windows,linux,ios,android	method	WebviewAttributes::disable_drag_drop_handler	b5951afedb74	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.DisableDragDropHandler	no runtime uses it yet
+645	macos,windows,linux,ios,android	method	WebviewAttributes::enable_clipboard_access	d5fbd05054ce	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.EnableClipboardAccess	no runtime uses it yet
+652	macos,windows,linux,ios,android	method	WebviewAttributes::accept_first_mouse	45fe3b0feddb	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithAcceptFirstMouse	no runtime uses it yet
+659	macos,windows,linux,ios,android	method	WebviewAttributes::additional_browser_args	8940fa27a518	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithAdditionalBrowserArgs	no runtime uses it yet
+666	macos,windows,linux,ios,android	method	WebviewAttributes::window_effects	0f4b89c18695	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithWindowEffects	no runtime uses it yet
+673	macos,windows,linux,ios,android	method	WebviewAttributes::incognito	1678044879dd	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithIncognito	no runtime uses it yet
+680	macos,windows,linux,ios,android	method	WebviewAttributes::transparent	cb96871bfdd0	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithTransparent	no runtime uses it yet
+687	macos,windows,linux,ios,android	method	WebviewAttributes::focused	5b98bb52367b	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithFocused	no runtime uses it yet
+694	macos,windows,linux,ios,android	method	WebviewAttributes::auto_resize	b70776002430	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithAutoResize	no runtime uses it yet
+701	macos,windows,linux,ios,android	method	WebviewAttributes::proxy_url	f2b42af44c9c	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithProxyURL	no runtime uses it yet
+716	macos,windows,linux,ios,android	method	WebviewAttributes::zoom_hotkeys_enabled	98eec24f719b	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithZoomHotkeysEnabled	no runtime uses it yet
+728	macos,windows,linux,ios,android	method	WebviewAttributes::browser_extensions_enabled	e0708e27cc74	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithBrowserExtensionsEnabled	no runtime uses it yet
+743	macos,windows,linux,ios,android	method	WebviewAttributes::use_https_scheme	35637e99f2f4	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithUseHTTPSScheme	no runtime uses it yet
+758	macos,windows,linux,ios,android	method	WebviewAttributes::devtools	1228a46e88e5	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithDevtools	no runtime uses it yet
+769	macos,windows,linux,ios,android	method	WebviewAttributes::background_color	62d6dbe2c613	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithBackgroundColor	no runtime uses it yet
+782	macos,windows,linux,ios,android	method	WebviewAttributes::traffic_light_position	c16c0fc9c6cb	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithTrafficLightPosition	no runtime uses it yet
+797	macos,windows,linux,ios,android	method	WebviewAttributes::allow_link_preview	18f9627c8598	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithAllowLinkPreview	no runtime uses it yet
+853	macos,windows,linux,ios,android	method	WebviewAttributes::limit_navigations_to_app_bound_domains	c76157037751	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithLimitNavigationsToAppBoundDomains	no runtime uses it yet
+876	macos,windows,linux,ios,android	method	WebviewAttributes::background_throttling	c0dfa47f366c	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithBackgroundThrottling	no runtime uses it yet
+895	macos,windows,linux,ios,android	method	WebviewAttributes::scroll_bar_style	e2a21e6a169e	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithScrollBarStyle	no runtime uses it yet
+918	macos,windows,linux,ios,android	method	WebviewAttributes::general_autofill_enabled	2ace522fce2e	translated	unit		internal/port/tauriruntime/webview.go#WebviewAttributes.WithGeneralAutofillEnabled	no runtime uses it yet

@@ -1,0 +1,19 @@
+# Records what the published tauri-runtime crate does, for the Go tests. See README.md.
+[package]
+name = "tauri-runtime-recorder"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+dpi = { version = "=0.1.2", features = ["serde"] }
+http = "1"
+serde = "1"
+serde_json = "1"
+tauri-runtime = "=2.12.4"
+# Only for the type Wry, which stands for the type parameter R. Nothing of it runs.
+tauri-runtime-wry = "=2.12.5"
+tauri-utils = "=2.10.4"
+url = "2"
+
+[workspace]
