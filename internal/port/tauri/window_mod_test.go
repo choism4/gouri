@@ -77,11 +77,11 @@ func (b *fakeRTBuilder) MaxInnerSize(w, h float64) rt.WindowBuilder {
 	return b.record(fmt.Sprintf("MaxInnerSize(%v,%v)", w, h))
 }
 func (b *fakeRTBuilder) InnerSizeConstraints(c rt.WindowSizeConstraints) rt.WindowBuilder {
-	return b.record("InnerSizeConstraints")
+	return b.record(fmt.Sprintf("InnerSizeConstraints(%#v)", c))
 }
 func (b *fakeRTBuilder) PreventOverflow() rt.WindowBuilder { return b.record("PreventOverflow") }
 func (b *fakeRTBuilder) PreventOverflowWithMargin(m dpi.Size) rt.WindowBuilder {
-	return b.record("PreventOverflowWithMargin")
+	return b.record(fmt.Sprintf("PreventOverflowWithMargin(%#v)", m))
 }
 func (b *fakeRTBuilder) Resizable(v bool) rt.WindowBuilder {
 	return b.record(fmt.Sprintf("Resizable(%v)", v))

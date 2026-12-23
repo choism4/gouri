@@ -1,24 +1,24 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-21	macos,windows,linux,ios,android	fn	get_all_webviews	827b251e8144	unreviewed				
-34	macos,windows,linux,ios,android	fn	create_webview_window	f1d4fedf2fac	unreviewed				
-51	macos,windows,linux	fn	desktop_commands::get_webview	5ca9c5bdfa76	unreviewed				
-64	macos,windows,linux	macro	desktop_commands::getter!	d15073ecc814	unreviewed				
-79	macos,windows,linux	macro	desktop_commands::setter!	e810627cc4c5	unreviewed				
-105	macos,windows,linux	fn	desktop_commands::webview_position	3614547ede1a	unreviewed				
-110	macos,windows,linux	fn	desktop_commands::webview_size	9493efd5af4f	unreviewed				
-113	macos,windows,linux	fn	desktop_commands::print	f1fd93933f5c	unreviewed				
-114	macos,windows,linux	fn	desktop_commands::webview_close	b183a764083b	unreviewed				
-115	macos,windows,linux	fn	desktop_commands::set_webview_size	da80f00467a9	unreviewed				
-116	macos,windows,linux	fn	desktop_commands::set_webview_position	a8a3b88172ff	unreviewed				
-117	macos,windows,linux	fn	desktop_commands::set_webview_focus	ec859b4e5296	unreviewed				
-118	macos,windows,linux	fn	desktop_commands::set_webview_auto_resize	a60d3ef07694	unreviewed				
-119	macos,windows,linux	fn	desktop_commands::webview_hide	faa364bbe84a	unreviewed				
-120	macos,windows,linux	fn	desktop_commands::webview_show	e0a2ea2b20b1	unreviewed				
-121	macos,windows,linux	fn	desktop_commands::set_webview_zoom	a6856f02a7fe	unreviewed				
-122	macos,windows,linux	fn	desktop_commands::set_webview_background_color	dda96c38f379	unreviewed				
-127	macos,windows,linux	fn	desktop_commands::clear_all_browsing_data	86d949d09793	unreviewed				
-131	macos,windows,linux	fn	desktop_commands::create_webview	71d780cfb0b6	unreviewed				
-137	macos,windows,linux	fn	desktop_commands::create_webview#2	f1ac097337a8	unreviewed				
-166	macos,windows,linux	fn	desktop_commands::reparent	0e74fbda900d	unreviewed				
-180	macos,windows,linux	fn	desktop_commands::internal_toggle_devtools	d51bbe6ea9c2	unreviewed				
-195	macos,windows,linux,ios,android	fn	init	acfcad9dacde	unreviewed				
+21	macos,windows,linux,ios,android	fn	get_all_webviews	827b251e8144	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	returns snake_case window_label and label; matched against tauri 2.12.7 mock runtime
+34	macos,windows,linux,ios,android	fn	create_webview_window	f1d4fedf2fac	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	runs via RespondAsync; decodes full typed tauriutils.WindowConfig before webview/window label collision checks
+51	macos,windows,linux	fn	desktop_commands::get_webview	5ca9c5bdfa76	translated	unit		internal/port/tauri/webview_plugin.go#getTargetWebviewErr	empty/missing/null label resolves caller webview; unknown label returns WebviewNotFound
+64	macos,windows,linux	macro	desktop_commands::getter!	d15073ecc814	not-applicable	read			Rust macro expanded directly into command cases in webview_plugin.go
+79	macos,windows,linux	macro	desktop_commands::setter!	e810627cc4c5	not-applicable	read			Rust macro expanded directly into command cases in webview_plugin.go
+105	macos,windows,linux	fn	desktop_commands::webview_position	3614547ede1a	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.Position; matched against tauri 2.12.7 mock runtime
+110	macos,windows,linux	fn	desktop_commands::webview_size	9493efd5af4f	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.Size; matched against tauri 2.12.7 mock runtime
+113	macos,windows,linux	fn	desktop_commands::print	f1fd93933f5c	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.Print; matched against tauri 2.12.7 mock runtime
+114	macos,windows,linux	fn	desktop_commands::webview_close	b183a764083b	missing	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	runs via RespondAsync and rejects with MissingSliceError until webview cleanup slice (PR 231) lands
+115	macos,windows,linux	fn	desktop_commands::set_webview_size	da80f00467a9	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	decodes wireSize before lookup and calls WebviewDispatch.SetSize; matched against tauri 2.12.7
+116	macos,windows,linux	fn	desktop_commands::set_webview_position	a8a3b88172ff	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	decodes wirePosition before lookup and calls WebviewDispatch.SetPosition; matched against tauri 2.12.7
+117	macos,windows,linux	fn	desktop_commands::set_webview_focus	ec859b4e5296	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.SetFocus; matched against tauri 2.12.7 mock runtime
+118	macos,windows,linux	fn	desktop_commands::set_webview_auto_resize	a60d3ef07694	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.SetAutoResize; matched against tauri 2.12.7 mock runtime
+119	macos,windows,linux	fn	desktop_commands::webview_hide	faa364bbe84a	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.Hide; matched against tauri 2.12.7 mock runtime
+120	macos,windows,linux	fn	desktop_commands::webview_show	e0a2ea2b20b1	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.Show; matched against tauri 2.12.7 mock runtime
+121	macos,windows,linux	fn	desktop_commands::set_webview_zoom	a6856f02a7fe	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.SetZoom; matched against tauri 2.12.7 mock runtime
+122	macos,windows,linux	fn	desktop_commands::set_webview_background_color	dda96c38f379	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	decodes optional wireColor and calls WebviewDispatch.SetBackgroundColor; matched against tauri 2.12.7
+127	macos,windows,linux	fn	desktop_commands::clear_all_browsing_data	86d949d09793	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	dispatches to WebviewDispatch.ClearAllBrowsingData; matched against tauri 2.12.7 mock runtime
+131	macos,windows,linux	fn	desktop_commands::create_webview	71d780cfb0b6	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	returns ErrKindUnstableFeatureNotSupported matching non-unstable tauri 2.12.7
+137	macos,windows,linux	fn	desktop_commands::create_webview#2	f1ac097337a8	not-applicable	read			requires Cargo unstable feature; non-unstable variant is translated
+166	macos,windows,linux	fn	desktop_commands::reparent	0e74fbda900d	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	no-op when window missing; delegates existing window to optional reparenter else MissingSliceError
+180	macos,windows,linux	fn	desktop_commands::internal_toggle_devtools	d51bbe6ea9c2	translated	unit		internal/port/tauri/webview_plugin.go#webviewPluginForOS	gated by build devtools flag; IsDevtoolsOpen errors are treated as closed matching upstream
+195	macos,windows,linux,ios,android	fn	init	acfcad9dacde	translated	unit		internal/port/tauri/webview_plugin.go#webviewPlugin	defaults devtools off; webviewPluginWithDevtools takes build devtools bool; all 18 commands use RespondAsync
