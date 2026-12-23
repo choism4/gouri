@@ -81,19 +81,25 @@ type fsUnwatchArgs struct {
 	RID uint64 `json:"rid"`
 }
 
+// fileIdentity tells files apart, whatever their name and content. The number of a deleted
+// file can be given to the next new one at once, so the creation time belongs to it.
+type fileIdentity struct {
+	volume, file uint64
+	born         int64
+}
+
+// known reports whether the system told all of it.
+func (id fileIdentity) known() bool { return id.file != 0 && id.born != 0 }
+
 type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
-	info    os.FileInfo // with born, identifies the file
-	born    int64       // creation time, 0 if unknown
+	id      fileIdentity // not read for folders
 }
 
-// sameFile reports whether two entries are the same file, whatever its name and
-// content. The number of a deleted file can be given to the next new one at once, so the
-// creation time has to agree too. Where it is not known, the answer is no.
-func (e fsSnapshotEntry) sameFile(o fsSnapshotEntry) bool {
-	return e.born != 0 && e.born == o.born && os.SameFile(e.info, o.info)
+func (e fsSnapshotEntry) sameContent(o fsSnapshotEntry) bool {
+	return e.size == o.size && e.modTime == o.modTime
 }
 
 type fsWatcherHandle struct {
@@ -390,8 +396,7 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 	}
 }
 
-// takeWatchSnapshot scans roots. prev is the snapshot before it, if any; it saves asking
-// again for the creation time of the files already in there.
+// takeWatchSnapshot scans roots. prev is the snapshot before it, if any.
 //
 // A file that is renamed after its folder was listed and before it is looked at is in the
 // scan under neither name, and would be reported as removed now and created later. So a
@@ -402,26 +407,33 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[st
 	var snap map[string]fsSnapshotEntry
 	for i := 0; i < attempts; i++ {
 		var complete bool
-		if snap, complete = p.scanWatchRoots(roots, recursive); complete {
+		if snap, complete = p.scanWatchRoots(roots, recursive, prev); complete {
 			break
 		}
-	}
-	for path, e := range snap {
-		if old, ok := prev[path]; ok && os.SameFile(old.info, e.info) {
-			e.born = old.born
-		} else {
-			e.born = birthTime(path, e.info)
-		}
-		snap[path] = e
 	}
 	return snap
 }
 
 // scanWatchRoots makes one scan. It is not complete if an entry was gone when its turn
-// came.
-func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool) (snap map[string]fsSnapshotEntry, complete bool) {
+// came. The identity of a file that prev has under the same name, with the same size and
+// time, is taken from there.
+func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[string]fsSnapshotEntry) (snap map[string]fsSnapshotEntry, complete bool) {
 	snap = make(map[string]fsSnapshotEntry)
 	complete = true
+	put := func(path string, fi os.FileInfo) {
+		e := fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano()}
+		if !e.isDir {
+			if old, ok := prev[path]; ok && !old.isDir && old.sameContent(e) {
+				e.id = old.id
+			} else if id, err := identifyFile(path, fi); err != nil {
+				complete = false
+				return
+			} else {
+				e.id = id
+			}
+		}
+		snap[path] = e
+	}
 	// add looks at one listed entry and reports whether it is in scope.
 	add := func(path string, d fs.DirEntry) bool {
 		if p.beforeWatchStat != nil {
@@ -438,7 +450,7 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool) (snap map[stri
 			}
 			return false
 		}
-		snap[path] = fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano(), info: fi}
+		put(path, fi)
 		return true
 	}
 	for _, root := range roots {
@@ -447,7 +459,7 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool) (snap map[stri
 			continue
 		}
 		if !info.IsDir() {
-			snap[root] = fsSnapshotEntry{size: info.Size(), modTime: info.ModTime().UnixNano(), info: info}
+			put(root, info)
 			continue
 		}
 
@@ -531,41 +543,52 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 	sort.Strings(added)
 	sort.Strings(removed)
 
-	// Pair a removed with an added file if it is the same one, even if its content changed
-	// in the same interval. Where the file system does not tell, equal size and time have
-	// to do.
+	// A removed and an added file are a rename if they are the same file, even if its
+	// content changed in the same interval. Known identities decide that alone. If neither is
+	// known, equal size and time have to do, as long as no other file fits as well.
 	matchedRemoved := make(map[string]bool)
 	matchedAdded := make(map[string]bool)
 	var events []FSWatchEvent
 
-	pairRenames := func(same func(before, after fsSnapshotEntry) bool) {
+	candidates := func(paths []string, matched map[string]bool, snap map[string]fsSnapshotEntry, fits func(fsSnapshotEntry) bool) (out []string) {
+		for _, path := range paths {
+			if e := snap[path]; !e.isDir && !matched[path] && fits(e) {
+				out = append(out, path)
+			}
+		}
+		return out
+	}
+	pairRenames := func(same func(a, b fsSnapshotEntry) bool) {
 		for _, oldPath := range removed {
 			before := prev[oldPath]
-			if before.isDir || matchedRemoved[oldPath] {
+			if before.isDir {
 				continue
 			}
-			for _, newPath := range added {
-				after := curr[newPath]
-				if after.isDir || matchedAdded[newPath] || !same(before, after) {
-					continue
-				}
-				matchedRemoved[oldPath] = true
-				matchedAdded[newPath] = true
-				events = append(events, FSWatchEvent{
-					Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
-					Paths: []string{oldPath, newPath},
-				})
-				if before.size != after.size || before.modTime != after.modTime {
-					// As upstream: the rename first, then the change under the new name.
-					modified = append(modified, newPath)
-				}
-				break
+			fit := candidates(added, matchedAdded, curr, func(e fsSnapshotEntry) bool { return same(before, e) })
+			if len(fit) != 1 {
+				continue
+			}
+			newPath := fit[0]
+			after := curr[newPath]
+			if len(candidates(removed, matchedRemoved, prev, func(e fsSnapshotEntry) bool { return same(e, after) })) != 1 {
+				continue
+			}
+			matchedRemoved[oldPath] = true
+			matchedAdded[newPath] = true
+			events = append(events, FSWatchEvent{
+				Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
+				Paths: []string{oldPath, newPath},
+			})
+			if !before.sameContent(after) {
+				// As upstream: the rename first, then the change under the new name.
+				modified = append(modified, newPath)
 			}
 		}
 	}
-	pairRenames(fsSnapshotEntry.sameFile)
-	pairRenames(func(before, after fsSnapshotEntry) bool {
-		return before.size == after.size && before.modTime == after.modTime
+	pairRenames(func(a, b fsSnapshotEntry) bool { return a.id.known() && a.id == b.id })
+	pairRenames(func(a, b fsSnapshotEntry) bool {
+		// A file number without a creation time still says that two files differ.
+		return !a.id.known() && !b.id.known() && a.id.volume == b.id.volume && a.id.file == b.id.file && a.sameContent(b)
 	})
 	sort.Strings(modified)
 
