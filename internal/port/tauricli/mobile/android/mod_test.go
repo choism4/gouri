@@ -29,10 +29,17 @@ type fakeDirEntry struct {
 	isDir bool
 }
 
-func (f fakeDirEntry) Name() string               { return f.name }
-func (f fakeDirEntry) IsDir() bool                { return f.isDir }
-func (f fakeDirEntry) Type() fs.FileMode          { if f.isDir { return fs.ModeDir }; return 0 }
-func (f fakeDirEntry) Info() (fs.FileInfo, error) { return fakeFileInfo{name: f.name, isDir: f.isDir}, nil }
+func (f fakeDirEntry) Name() string { return f.name }
+func (f fakeDirEntry) IsDir() bool  { return f.isDir }
+func (f fakeDirEntry) Type() fs.FileMode {
+	if f.isDir {
+		return fs.ModeDir
+	}
+	return 0
+}
+func (f fakeDirEntry) Info() (fs.FileInfo, error) {
+	return fakeFileInfo{name: f.name, isDir: f.isDir}, nil
+}
 
 type fakeFileInfo struct {
 	name  string
@@ -486,39 +493,117 @@ func TestSetDebugApplicationIDSuffix(t *testing.T) {
 	}
 }
 
-func TestInjectResourcesAndDeleteCodegenVars(t *testing.T) {
-	root := t.TempDir()
-	resDir := filepath.Join(root, "res")
-	if err := os.MkdirAll(resDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(resDir, "a.txt"), []byte("alpha"), 0o644)
-	os.WriteFile(filepath.Join(resDir, "b.txt"), []byte("beta"), 0o644)
+type fakeResourceResolver struct {
+	entries []ResourceEntry
+	err     error
+	gotRoot string
+	gotRes  *BundleResources
+}
 
-	a := makeTestApp(t, root, "demo", "com.example.demo")
-	cfg, _ := cmandroid.FromRaw(a, nil)
-	tcfg := &TauriConfig{
-		Version: strPtr("1.0.0"),
-		Bundle: BundleConfig{
-			Resources: &BundleResources{
-				List: []string{"res/a.txt"},
-				Map:  map[string]string{"res/b.txt": "nested/b.txt"},
-			},
-		},
+func (f *fakeResourceResolver) Resolve(root string, resources *BundleResources) ([]ResourceEntry, error) {
+	f.gotRoot = root
+	f.gotRes = resources
+	return f.entries, f.err
+}
+
+func TestInjectResourcesAndDeleteCodegenVars(t *testing.T) {
+	// Fixture tree matching the 17 cases from tauri-utils 2.10.4 ResourcePaths.
+	fixtures := map[string]string{
+		"res/.hid":           "hidden",
+		"res/a.txt":          "res-a",
+		"res/sub/a.txt":      "sub-a",
+		"res/sub/deep/c.txt": "deep-c",
+		"other/link":         "link-content",
+		"other/x.bin":        "x-bin",
 	}
-	if err := InjectResources(cfg, tcfg, []byte(`{"ok":true}`)); err != nil {
-		t.Fatal(err)
+
+	// All 17 upstream cases (15 valid mappings, 2 errors) verified against tauri-utils 2.10.4.
+	cases := []struct {
+		name    string
+		res     *BundleResources
+		entries []ResourceEntry
+		wantErr string
+	}{
+		{"single_file", &BundleResources{List: []string{"res/a.txt"}}, []ResourceEntry{{"res/a.txt", "res/a.txt"}}, ""},
+		{"dir_recursive", &BundleResources{List: []string{"res"}}, []ResourceEntry{{"res/.hid", "res/.hid"}, {"res/a.txt", "res/a.txt"}, {"res/sub/a.txt", "res/sub/a.txt"}, {"res/sub/deep/c.txt", "res/sub/deep/c.txt"}}, ""},
+		{"single_star", &BundleResources{List: []string{"res/*"}}, []ResourceEntry{{"res/.hid", "res/.hid"}, {"res/a.txt", "res/a.txt"}}, ""},
+		{"globstar", &BundleResources{List: []string{"res/**/*"}}, []ResourceEntry{{"res/.hid", "res/.hid"}, {"res/a.txt", "res/a.txt"}, {"res/sub/a.txt", "res/sub/a.txt"}, {"res/sub/deep/c.txt", "res/sub/deep/c.txt"}}, ""},
+		{"same_basename_distinct_dirs", &BundleResources{List: []string{"res/a.txt", "res/sub/a.txt"}}, []ResourceEntry{{"res/a.txt", "res/a.txt"}, {"res/sub/a.txt", "res/sub/a.txt"}}, ""},
+		{"parent_dir_up", &BundleResources{List: []string{"../t/res/a.txt"}}, []ResourceEntry{{"../t/res/a.txt", "_up_/t/res/a.txt"}}, ""},
+		{"missing_file", &BundleResources{List: []string{"missing.txt"}}, nil, "resource path `missing.txt` doesn't exist"},
+		{"empty_glob", &BundleResources{List: []string{"none/*"}}, nil, "glob pattern none/* path not found or didn't match any files."},
+		{"other_dir", &BundleResources{List: []string{"other"}}, []ResourceEntry{{"other/link", "other/link"}, {"other/x.bin", "other/x.bin"}}, ""},
+		{"map_single_rename", &BundleResources{Map: map[string]string{"res/a.txt": "nested/b.txt"}}, []ResourceEntry{{"res/a.txt", "nested/b.txt"}}, ""},
+		{"map_dir_to_d", &BundleResources{Map: map[string]string{"res": "d"}}, []ResourceEntry{{"res/.hid", "d/.hid"}, {"res/a.txt", "d/a.txt"}, {"res/sub/a.txt", "d/sub/a.txt"}, {"res/sub/deep/c.txt", "d/sub/deep/c.txt"}}, ""},
+		{"map_dir_slash_to_d_slash", &BundleResources{Map: map[string]string{"res/": "d/"}}, []ResourceEntry{{"res/.hid", "d/.hid"}, {"res/a.txt", "d/a.txt"}, {"res/sub/a.txt", "d/sub/a.txt"}, {"res/sub/deep/c.txt", "d/sub/deep/c.txt"}}, ""},
+		{"map_star_to_d_slash", &BundleResources{Map: map[string]string{"res/*": "d/"}}, []ResourceEntry{{"res/.hid", "d/.hid"}, {"res/a.txt", "d/a.txt"}}, ""},
+		{"map_globstar_to_d", &BundleResources{Map: map[string]string{"res/**/*": "d"}}, []ResourceEntry{{"res/.hid", "d/.hid"}, {"res/a.txt", "d/a.txt"}, {"res/sub/a.txt", "d/a.txt"}, {"res/sub/deep/c.txt", "d/c.txt"}}, ""},
+		{"map_single_to_empty", &BundleResources{Map: map[string]string{"res/a.txt": ""}}, []ResourceEntry{{"res/a.txt", "a.txt"}}, ""},
+		{"map_other_star_to_empty", &BundleResources{Map: map[string]string{"other/*": ""}}, []ResourceEntry{{"other/link", "link"}, {"other/x.bin", "x.bin"}}, ""},
+		{"map_sub_txt_to_x_slash", &BundleResources{Map: map[string]string{"res/sub/*.txt": "x/"}}, []ResourceEntry{{"res/sub/a.txt", "x/a.txt"}}, ""},
 	}
-	assetDir := filepath.Join(cfg.ProjectDir(), "app/src/main/assets")
-	for rel, want := range map[string]string{
-		"tauri.conf.json": `{"ok":true}`,
-		"a.txt":           "alpha",
-		"nested/b.txt":    "beta",
-	} {
-		b, err := os.ReadFile(filepath.Join(assetDir, rel))
-		if err != nil || string(b) != want {
-			t.Fatalf("%s: err=%v got=%q want=%q", rel, err, b, want)
-		}
+
+	// Nil resolver is accepted when bundle.resources is nil, and refused when non-nil.
+	baseRoot := t.TempDir()
+	baseApp := makeTestApp(t, baseRoot, "demo", "com.example.demo")
+	baseCfg, _ := cmandroid.FromRaw(baseApp, nil)
+	if err := InjectResources(baseCfg, &TauriConfig{Version: strPtr("1.0.0")}, []byte(`{"ok":true}`), nil); err != nil {
+		t.Fatalf("nil resources with nil resolver failed: %v", err)
+	}
+	if err := InjectResources(baseCfg, &TauriConfig{Version: strPtr("1.0.0"), Bundle: BundleConfig{Resources: &BundleResources{List: []string{"res/a.txt"}}}}, []byte(`{"ok":true}`), nil); err == nil || !strings.Contains(err.Error(), "ResourceResolver") {
+		t.Fatalf("expected ResourceResolver error for nil resolver, got %v", err)
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			parent := t.TempDir()
+			root := filepath.Join(parent, "t")
+			for rel, content := range fixtures {
+				full := filepath.Join(root, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a := makeTestApp(t, root, "demo", "com.example.demo")
+			cfg, _ := cmandroid.FromRaw(a, nil)
+			tcfg := &TauriConfig{Version: strPtr("1.0.0"), Bundle: BundleConfig{Resources: tc.res}}
+			resolver := &fakeResourceResolver{entries: tc.entries}
+			if tc.wantErr != "" {
+				resolver.err = errors.New(tc.wantErr)
+			}
+			err := InjectResources(cfg, tcfg, []byte(`{"ok":true}`), resolver)
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if resolver.gotRoot != root {
+				t.Fatalf("resolver got root %q, want %q", resolver.gotRoot, root)
+			}
+			assetDir := filepath.Join(cfg.ProjectDir(), "app/src/main/assets")
+			conf, err := os.ReadFile(filepath.Join(assetDir, "tauri.conf.json"))
+			if err != nil || string(conf) != `{"ok":true}` {
+				t.Fatalf("tauri.conf.json err=%v got=%q", err, conf)
+			}
+			wantByTarget := make(map[string]string, len(tc.entries))
+			for _, e := range tc.entries {
+				srcKey := strings.TrimPrefix(e.Src, "../t/")
+				wantByTarget[e.Target] = fixtures[srcKey]
+			}
+			for target, want := range wantByTarget {
+				got, err := os.ReadFile(filepath.Join(assetDir, filepath.FromSlash(target)))
+				if err != nil || string(got) != want {
+					t.Fatalf("target %s: err=%v got=%q want=%q", target, err, got, want)
+				}
+			}
+		})
 	}
 
 	filtered := DeleteCodegenVars([]string{

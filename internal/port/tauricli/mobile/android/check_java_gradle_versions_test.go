@@ -67,8 +67,8 @@ func TestGradleMaxSupportedJava(t *testing.T) {
 		{"10.0", 0, false},
 		{"11.2", 0, false},
 		{"not-a-version", 0, false},
-		{"8.bad", 19, true},  // minor defaults to 0 -> (8, 0) >= (7, 6) => 19
-		{"9.bad", 24, true},  // minor defaults to 0 -> (9, 0) >= (8, 14) => 24
+		{"8.bad", 19, true}, // minor defaults to 0 -> (8, 0) >= (7, 6) => 19
+		{"9.bad", 24, true}, // minor defaults to 0 -> (9, 0) >= (8, 14) => 24
 	}
 	for _, tc := range cases {
 		got, ok := gradleMaxSupportedJava(tc.ver)
@@ -107,8 +107,8 @@ func TestCheckJavaGradleVersions(t *testing.T) {
 	deps, warns := makeDeps(
 		map[string]string{"JAVA_HOME": "/jdk25", "TAURI_ANDROID_PROJECT_PATH": "/proj"},
 		map[string]string{
-			"/jdk25/release":                                        "IMPLEMENTOR=\"Eclipse\"\nJAVA_VERSION=\"25.0.1\"\r\n",
-			"/proj/gradle/wrapper/gradle-wrapper.properties":        "  distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14-bin.zip\n",
+			"/jdk25/release": "IMPLEMENTOR=\"Eclipse\"\nJAVA_VERSION=\"25.0.1\"\r\n",
+			"/proj/gradle/wrapper/gradle-wrapper.properties": "  distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14-bin.zip\n",
 		},
 		"linux",
 	)
@@ -125,7 +125,7 @@ func TestCheckJavaGradleVersions(t *testing.T) {
 	deps2, warns2 := makeDeps(
 		map[string]string{"JAVA_HOME": "/jdk24", "TAURI_ANDROID_PROJECT_PATH": "/proj"},
 		map[string]string{
-			"/jdk24/release":                                 `JAVA_VERSION="24.0.0"`,
+			"/jdk24/release": `JAVA_VERSION="24.0.0"`,
 			"/proj/gradle/wrapper/gradle-wrapper.properties": `distributionUrl=https\://services.gradle.org/distributions/gradle-8.14-bin.zip`,
 		},
 		"linux",
@@ -170,7 +170,7 @@ func TestCheckJavaGradleVersions(t *testing.T) {
 	deps6, _ := makeDeps(
 		map[string]string{"JAVA_HOME": "/jdk99", "TAURI_ANDROID_PROJECT_PATH": "/proj"},
 		map[string]string{
-			"/jdk99/release":                                 `JAVA_VERSION="99"`,
+			"/jdk99/release": `JAVA_VERSION="99"`,
 			"/proj/gradle/wrapper/gradle-wrapper.properties": `distributionUrl=https://services.gradle.org/distributions/gradle-10.0-bin.zip`,
 		},
 		"linux",

@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -170,20 +172,29 @@ func TestGenerateProjectAndGoHooks(t *testing.T) {
 		}
 	}
 
-	// Check Go BuildTask.kt enforces 16 KiB ELF alignment and maps both ABIs.
+	// Check Go BuildTask.kt maps both ABIs, passes only GOURI_ANDROID_* (not GOOS=android),
+	// and uses a regular Kotlin string literal for executable and args.
 	buildTask, _ := os.ReadFile(filepath.Join(dest, "buildSrc/src/main/java/com/example/in/demo_2/kotlin/BuildTask.kt"))
 	for _, needle := range []string{
-		`val pageSizeFlag = "-Wl,-z,max-page-size=16384"`,
-		`"aarch64", "aarch64-linux-android" -> "arm64" to "arm64-v8a"`,
-		`"x86_64", "x86_64-linux-android" -> "amd64" to "x86_64"`,
-		`environment("GOOS", "android")`,
-		`environment("GOARCH", goArch)`,
-		`environment("CGO_ENABLED", "1")`,
-		`environment("CGO_LDFLAGS", cgoLdflags)`,
-		`val executable = """gouri"""`,
+		`"aarch64", "aarch64-linux-android" -> "arm64-v8a"`,
+		`"x86_64", "x86_64-linux-android" -> "x86_64"`,
+		`environment("GOURI_ANDROID_TARGET", target)`,
+		`environment("GOURI_ANDROID_ABI", abi)`,
+		`environment("GOURI_ANDROID_RELEASE", release.toString())`,
+		`val executable = "gouri"`,
 	} {
 		if !strings.Contains(string(buildTask), needle) {
 			t.Fatalf("Go BuildTask.kt missing %q:\n%s", needle, buildTask)
+		}
+	}
+	for _, forbidden := range []string{
+		`environment("GOOS"`,
+		`environment("GOARCH"`,
+		`environment("CGO_ENABLED"`,
+		`environment("CGO_LDFLAGS"`,
+	} {
+		if strings.Contains(string(buildTask), forbidden) {
+			t.Fatalf("Go BuildTask.kt must not pass %s to CLI:\n%s", forbidden, buildTask)
 		}
 	}
 }
@@ -216,13 +227,7 @@ func TestGenerateIdempotencyAndUserEdits(t *testing.T) {
 	if err := os.WriteFile(mainActPath, editedMain, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// 4. Changed RustPlugin.kt.
-	rustPluginPath := filepath.Join(dest, "buildSrc/src/main/java/com/example/demo/kotlin/RustPlugin.kt")
-	editedPlugin := []byte("// USER EDIT RUST PLUGIN\n")
-	if err := os.WriteFile(rustPluginPath, editedPlugin, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// 5. Read-only files (gradle.properties, unchanged BuildTask.kt).
+	// 4. Read-only files (gradle.properties, unchanged BuildTask.kt).
 	roPath := filepath.Join(dest, "gradle.properties")
 	roOrig, _ := os.ReadFile(roPath)
 	roContent := append(roOrig, []byte("\n# READ ONLY\n")...)
@@ -237,6 +242,7 @@ func TestGenerateIdempotencyAndUserEdits(t *testing.T) {
 	if err := os.Chtimes(buildTaskPath, oldTime, oldTime); err != nil {
 		t.Fatal(err)
 	}
+	rustPluginPath := filepath.Join(dest, "buildSrc/src/main/java/com/example/demo/kotlin/RustPlugin.kt")
 	t.Cleanup(func() {
 		_ = os.Chmod(roPath, 0o644)
 		_ = os.Chmod(buildTaskPath, 0o644)
@@ -256,9 +262,6 @@ func TestGenerateIdempotencyAndUserEdits(t *testing.T) {
 	if got, _ := os.ReadFile(mainActPath); !bytes.Equal(got, editedMain) {
 		t.Fatalf("MainActivity overwritten: %q", got)
 	}
-	if got, _ := os.ReadFile(rustPluginPath); !bytes.Equal(got, editedPlugin) {
-		t.Fatalf("RustPlugin overwritten: %q", got)
-	}
 	if got, _ := os.ReadFile(roPath); !bytes.Equal(got, roContent) {
 		t.Fatalf("read-only gradle.properties altered: %q", got)
 	}
@@ -271,8 +274,167 @@ func TestGenerateIdempotencyAndUserEdits(t *testing.T) {
 	if err := runGenerate(t, cfg, meta, a, "new-gouri-bin", []string{"new-gouri-bin", "android", "android-studio-script"}, nil, opts); err != nil {
 		t.Fatalf("third Generate with new binary failed: %v", err)
 	}
-	if got, _ := os.ReadFile(buildTaskPath); !strings.Contains(string(got), `"""new-gouri-bin"""`) {
-		t.Fatalf("BuildTask.kt did not update binary: %s", got)
+	btAfterUpdate, _ := os.ReadFile(buildTaskPath)
+	if !strings.Contains(string(btAfterUpdate), `val executable = "new-gouri-bin"`) {
+		t.Fatalf("BuildTask.kt did not update binary: %s", btAfterUpdate)
+	}
+
+	// User-modified RustPlugin.kt is refused with a clear error naming RustPlugin.kt,
+	// leaving BOTH RustPlugin.kt and BuildTask.kt untouched.
+	editedPlugin := []byte("// USER EDIT RUST PLUGIN\n")
+	if err := os.WriteFile(rustPluginPath, editedPlugin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runGenerate(t, cfg, meta, a, "other-gouri-bin", []string{"other-gouri-bin", "android", "android-studio-script"}, nil, opts); err == nil || !strings.Contains(err.Error(), "RustPlugin.kt") {
+		t.Fatalf("expected refusal naming RustPlugin.kt, got %v", err)
+	}
+	if got, _ := os.ReadFile(rustPluginPath); !bytes.Equal(got, editedPlugin) {
+		t.Fatalf("user-modified RustPlugin.kt was overwritten: %q", got)
+	}
+	if got, _ := os.ReadFile(buildTaskPath); !bytes.Equal(got, btAfterUpdate) {
+		t.Fatalf("BuildTask.kt was modified despite refused RustPlugin.kt: %q", got)
+	}
+}
+
+func TestGenerateMigratesUpstreamTauriProject(t *testing.T) {
+	root := t.TempDir()
+	cfg, meta, a, upOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "cargo", []string{"tauri", "android", "android-studio-script"}, nil, nil)
+	upOpts.UseUpstreamGradleHooks = true
+	if err := runGenerate(t, cfg, meta, a, "cargo", []string{"tauri", "android", "android-studio-script"}, nil, upOpts); err != nil {
+		t.Fatal(err)
+	}
+	dest := cfg.ProjectDir()
+	rp := filepath.Join(dest, "buildSrc/src/main/java/com/ex/demo/kotlin/RustPlugin.kt")
+	bt := filepath.Join(dest, "buildSrc/src/main/java/com/ex/demo/kotlin/BuildTask.kt")
+
+	if b, _ := os.ReadFile(rp); !strings.Contains(string(b), `"armv7"`) {
+		t.Fatalf("expected upstream RustPlugin.kt to contain armv7")
+	}
+
+	// Read-only upstream RustPlugin.kt refuses before BuildTask.kt is touched.
+	if os.Geteuid() != 0 {
+		origBT, _ := os.ReadFile(bt)
+		if err := os.Chmod(rp, 0o444); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(rp, 0o644)
+		_, _, _, goOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+		if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, goOpts); err == nil {
+			t.Fatal("expected refusal for read-only upstream RustPlugin.kt")
+		}
+		if gotBT, _ := os.ReadFile(bt); !bytes.Equal(gotBT, origBT) {
+			t.Fatalf("BuildTask.kt was modified despite read-only RustPlugin.kt")
+		}
+		_ = os.Chmod(rp, 0o644)
+	}
+
+	// Writable exact upstream RustPlugin.kt is replaced together with BuildTask.kt.
+	_, _, _, goOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, goOpts); err != nil {
+		t.Fatalf("migration failed: %v", err)
+	}
+	gotRP, _ := os.ReadFile(rp)
+	gotBT, _ := os.ReadFile(bt)
+	if strings.Contains(string(gotRP), `"armv7"`) || !strings.Contains(string(gotRP), `listOf("arm64-v8a", "x86_64")`) {
+		t.Fatalf("RustPlugin.kt not migrated:\n%s", gotRP)
+	}
+	if !strings.Contains(string(gotBT), "runGoBuild") {
+		t.Fatalf("BuildTask.kt not migrated:\n%s", gotBT)
+	}
+}
+
+func TestGenerateDanglingSymlinkAndQuoting(t *testing.T) {
+	// Dangling symlink manifest is created through the symlink target.
+	root := t.TempDir()
+	cfg, meta, a, opts := setupGenerateInputs(t, root, "demo", "com.ex.demo", `/Users/a$b/"""/gouri`, []string{"a b", "$HOME", `q"uote`, `back\slash`, "e\u0301"}, nil, nil)
+	dest := cfg.ProjectDir()
+	shared := filepath.Join(root, "shared")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(shared, "manifest.xml")
+	link := filepath.Join(dest, "app/src/main/AndroidManifest.xml")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := runGenerate(t, cfg, meta, a, `/Users/a$b/"""/gouri`, []string{"a b", "$HOME", `q"uote`, `back\slash`, "e\u0301"}, nil, opts); err != nil {
+		t.Fatal(err)
+	}
+	if li, err := os.Lstat(link); err != nil || li.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("AndroidManifest.xml symlink was broken: err=%v mode=%v", err, li.Mode())
+	}
+	if b, err := os.ReadFile(target); err != nil || len(b) == 0 {
+		t.Fatalf("dangling symlink target was not created: err=%v len=%d", err, len(b))
+	}
+
+	bt, _ := os.ReadFile(filepath.Join(dest, "buildSrc/src/main/java/com/ex/demo/kotlin/BuildTask.kt"))
+	for _, want := range []string{
+		`val executable = "/Users/a\$b/\"\"\"/gouri"`,
+		`"a b"`,
+		`"\$HOME"`,
+		`"q\"uote"`,
+		`"back\\slash"`,
+		"\"e\u0301\"",
+	} {
+		if !strings.Contains(string(bt), want) {
+			t.Fatalf("BuildTask.kt missing escaped literal %s:\n%s", want, bt)
+		}
+	}
+}
+
+func TestGenerateInterruptedAfterEveryFile(t *testing.T) {
+	// Baseline clean generation.
+	baseRoot := t.TempDir()
+	baseCfg, baseMeta, baseApp, baseOpts := setupGenerateInputs(t, baseRoot, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	if err := runGenerate(t, baseCfg, baseMeta, baseApp, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, baseOpts); err != nil {
+		t.Fatal(err)
+	}
+	wantHashes := walkHashes(t, baseCfg.ProjectDir())
+	totalFiles := len(wantHashes)
+	if totalFiles == 0 {
+		t.Fatal("expected generated files")
+	}
+
+	for stopAt := 1; stopAt <= totalFiles; stopAt++ {
+		root := t.TempDir()
+		cfg, meta, a, opts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+		count := 0
+		opts.beforeCreateFile = func(relPath string) error {
+			count++
+			if count == stopAt {
+				return fmt.Errorf("simulated stop at file %d (%s)", stopAt, relPath)
+			}
+			return nil
+		}
+		err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, opts)
+		if err == nil {
+			t.Fatalf("stopAt=%d: expected simulated error", stopAt)
+		}
+		// No temp files left behind and no partial files written.
+		if _, statErr := os.Stat(cfg.ProjectDir()); statErr == nil {
+			gotPartial := walkHashes(t, cfg.ProjectDir())
+			for rel, h := range gotPartial {
+				if strings.Contains(filepath.Base(rel), ".gouri-tmp-") {
+					t.Fatalf("stopAt=%d: leftover temp file %s", stopAt, rel)
+				}
+				if wantHashes[rel] != h {
+					t.Fatalf("stopAt=%d: partial/corrupt file %s", stopAt, rel)
+				}
+			}
+		}
+
+		// Resume without failure -> exact match with baseline tree.
+		opts.beforeCreateFile = nil
+		if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, opts); err != nil {
+			t.Fatalf("stopAt=%d: resume failed: %v", stopAt, err)
+		}
+		gotFull := walkHashes(t, cfg.ProjectDir())
+		if !maps.Equal(gotFull, wantHashes) {
+			t.Fatalf("stopAt=%d: resumed tree differs from baseline", stopAt)
+		}
 	}
 }
 

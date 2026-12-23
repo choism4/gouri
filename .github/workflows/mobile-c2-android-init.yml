@@ -135,19 +135,22 @@ jobs:
           cat <<'SH' > "$HOOK"
           #!/usr/bin/env bash
           set -euo pipefail
-          echo "hook invoked: GOOS=$GOOS GOARCH=$GOARCH CGO_ENABLED=$CGO_ENABLED CGO_LDFLAGS=$CGO_LDFLAGS ABI=$GOURI_ANDROID_ABI TARGET=$GOURI_ANDROID_TARGET RELEASE=$GOURI_ANDROID_RELEASE args=$*"
-          [[ "$GOOS" == "android" ]]
-          [[ "$CGO_ENABLED" == "1" ]]
-          [[ "$CGO_LDFLAGS" == *"-Wl,-z,max-page-size=16384"* ]]
+          echo "hook invoked: host_GOOS=${GOOS:-} host_CGO_ENABLED=${CGO_ENABLED:-} ABI=$GOURI_ANDROID_ABI TARGET=$GOURI_ANDROID_TARGET RELEASE=$GOURI_ANDROID_RELEASE args=$*"
+          [[ "${GOOS:-}" != "android" ]]
           case "$GOURI_ANDROID_ABI" in
-            arm64-v8a) TRIPLE=aarch64-linux-android ;;
-            x86_64)    TRIPLE=x86_64-linux-android ;;
+            arm64-v8a) TRIPLE=aarch64-linux-android; GOARCH_BUILD=arm64 ;;
+            x86_64)    TRIPLE=x86_64-linux-android;  GOARCH_BUILD=amd64 ;;
             *) echo "unexpected ABI: $GOURI_ANDROID_ABI" >&2; exit 2 ;;
           esac
-          export CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${TRIPLE}24-clang"
           OUT_DIR="$PWD/gen/android/app/src/main/jniLibs/$GOURI_ANDROID_ABI"
           mkdir -p "$OUT_DIR"
-          (cd "$PWD/../go-probe" && go build -buildmode=c-shared -o "$OUT_DIR/libc2_app_lib.so" .)
+          (cd "$PWD/../go-probe" && \
+            GOOS=android \
+            GOARCH="$GOARCH_BUILD" \
+            CGO_ENABLED=1 \
+            CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
+            CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${TRIPLE}24-clang" \
+            go build -buildmode=c-shared -o "$OUT_DIR/libc2_app_lib.so" .)
           SH
           chmod +x "$HOOK"
 

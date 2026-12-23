@@ -10,8 +10,10 @@
 //     BuildTask.kt are rendered from the Go ABI build hook templates below,
 //     keeping the "rust" plugin ID, TASK_GROUP, "abi" flavor dimension, and
 //     all rustBuild{Universal,Arm64,X86_64}{Debug,Release} task names while
-//     limiting default ABIs to arm64-v8a and x86_64 and enforcing 16 KiB ELF
-//     alignment via -Wl,-z,max-page-size=16384 in CGO_LDFLAGS.
+//     limiting default ABIs to arm64-v8a and x86_64. The hook passes only
+//     GOURI_ANDROID_* variables to the CLI; the CLI command applies
+//     GOOS=android, GOARCH, CGO_ENABLED=1, CGO_LDFLAGS (-Wl,-z,max-page-size=16384),
+//     and CC solely to the `go build -buildmode=c-shared` subprocess.
 //   - Set UseUpstreamGradleHooks = true to render the verbatim upstream
 //     RustPlugin.kt and BuildTask.kt templates (used by differential parity tests).
 
@@ -129,8 +131,10 @@ open class RustPlugin : Plugin<Project> {
 `
 
 // goBuildTaskTemplate replaces the Rust CLI invocation with a Go c-shared build
-// hook while preserving BuildTask inputs, Windows extension fallbacks, and
-// enforcing 16 KiB ELF alignment (-Wl,-z,max-page-size=16384) for both ABIs.
+// hook while preserving BuildTask inputs and Windows extension fallbacks.
+// Only GOURI_ANDROID_* variables are passed to the CLI so host tools never
+// inherit GOOS=android; the CLI applies Go cross-compile env vars and CC only
+// to the `go build -buildmode=c-shared` subprocess.
 const goBuildTaskTemplate = `import java.io.File
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.DefaultTask
@@ -156,7 +160,7 @@ abstract class BuildTask : DefaultTask() {
 
     @TaskAction
     fun assemble() {
-        val executable = """{{tauri-binary}}"""
+        val executable = "{{go-tauri-binary}}"
         try {
             runGoBuild(executable)
         } catch (e: Exception) {
@@ -187,27 +191,16 @@ abstract class BuildTask : DefaultTask() {
         val rootDirRel = rootDirRel ?: throw GradleException("rootDirRel cannot be null")
         val target = target ?: throw GradleException("target cannot be null")
         val release = release ?: throw GradleException("release cannot be null")
-        val (goArch, abi) = when (target) {
-            "aarch64", "aarch64-linux-android" -> "arm64" to "arm64-v8a"
-            "x86_64", "x86_64-linux-android" -> "amd64" to "x86_64"
+        val abi = when (target) {
+            "aarch64", "aarch64-linux-android" -> "arm64-v8a"
+            "x86_64", "x86_64-linux-android" -> "x86_64"
             else -> throw GradleException("Unsupported Go Android target: $target")
         }
-        val pageSizeFlag = "-Wl,-z,max-page-size=16384"
-        val existingLdflags = System.getenv("CGO_LDFLAGS")?.trim().orEmpty()
-        val cgoLdflags = when {
-            existingLdflags.isEmpty() -> pageSizeFlag
-            existingLdflags.split(Regex("\\s+")).contains(pageSizeFlag) -> existingLdflags
-            else -> "$existingLdflags $pageSizeFlag"
-        }
-        val args = listOf({{quote-and-join tauri-binary-args}})
+        val args = listOf({{go-tauri-binary-args}})
 
         execOperations.exec {
             workingDir(File(projectDir, rootDirRel))
             executable(executable)
-            environment("GOOS", "android")
-            environment("GOARCH", goArch)
-            environment("CGO_ENABLED", "1")
-            environment("CGO_LDFLAGS", cgoLdflags)
             environment("GOURI_ANDROID_TARGET", target)
             environment("GOURI_ANDROID_ABI", abi)
             environment("GOURI_ANDROID_RELEASE", release.toString())
@@ -241,6 +234,8 @@ type GenerateOptions struct {
 	Println func(string)
 	// TemplateFS overrides the embedded templates/mobile/android filesystem (optional).
 	TemplateFS fs.FS
+	// beforeCreateFile is an unexported hook used by tests to simulate interrupted runs.
+	beforeCreateFile func(relPath string) error
 }
 
 // Generate translates tauri-cli 2.12.6 src/mobile/android/project.rs::generate.
@@ -316,10 +311,52 @@ func Generate(
 		}
 		tmplFS = sub
 	}
-	// Replace RustPlugin.kt and BuildTask.kt in-memory before rendering so
-	// generateOutFile enforces idempotency (RustPlugin.kt skipped if existing,
-	// BuildTask.kt updated only if bytes differ) in a single pass.
+	// Preflight RustPlugin.kt and populate Kotlin-escaped Go hook fields before
+	// rendering any file so a user-modified or read-only RustPlugin.kt never
+	// leaves BuildTask.kt half-converted.
+	replaceRustPlugin := false
 	if !opts.UseUpstreamGradleHooks {
+		inner := data.Inner()
+		if v, ok := inner.Get("tauri-binary"); ok {
+			if sv, ok := v.(handlebars.StringValue); ok {
+				data.Insert("go-tauri-binary", escapeKotlinString(string(sv)))
+			}
+		}
+		if v, ok := inner.Get("tauri-binary-args"); ok {
+			data.Insert("go-tauri-binary-args", kotlinQuotedArgList(v))
+		}
+		rustPluginRel := "buildSrc/src/main/kotlin/RustPlugin.kt"
+		rustPluginOut := resolveOutPath(rustPluginRel, dest, packagePath)
+		if existing, err := os.ReadFile(rustPluginOut); err == nil {
+			upstreamTmpl, err := fs.ReadFile(tmplFS, rustPluginRel)
+			if err != nil {
+				return fmt.Errorf("failed to read upstream RustPlugin.kt template: %w", err)
+			}
+			renderedUpstream, err := hbs.RenderTemplate(string(upstreamTmpl), data.Inner())
+			if err != nil {
+				return fmt.Errorf("failed to render upstream RustPlugin.kt template: %w", err)
+			}
+			switch {
+			case string(existing) == goRustPluginTemplate:
+				// Already matches the Go hook template; leave as-is.
+			case string(existing) == renderedUpstream:
+				target, err := resolveSymlinkTarget(rustPluginOut)
+				if err != nil {
+					return err
+				}
+				f, err := os.OpenFile(target, os.O_WRONLY, 0)
+				if err != nil {
+					return fmt.Errorf("cannot update upstream %s: %w", rustPluginOut, err)
+				}
+				_ = f.Close()
+				replaceRustPlugin = true
+			default:
+				return fmt.Errorf("refusing to overwrite modified %s: it matches neither the Go ABI hook nor the known upstream Tauri template; delete or update it before re-running init", rustPluginOut)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+
 		tmplFS = hookOverrideFS{
 			base: tmplFS,
 			overrides: map[string][]byte{
@@ -331,7 +368,12 @@ func Generate(
 
 	createdDirs := make(map[string]struct{})
 	err := helpers.RenderWithGenerator(hbs, data.Inner(), tmplFS, ".", dest, func(relPath string) (io.WriteCloser, error) {
-		return generateOutFile(relPath, dest, packagePath, createdDirs, goos)
+		if opts.beforeCreateFile != nil {
+			if err := opts.beforeCreateFile(relPath); err != nil {
+				return nil, err
+			}
+		}
+		return generateOutFile(relPath, dest, packagePath, createdDirs, goos, replaceRustPlugin)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to process template: %w", err)
@@ -405,6 +447,7 @@ func generateOutFile(
 	packagePath string,
 	createdDirs map[string]struct{},
 	goos string,
+	replaceRustPlugin bool,
 ) (io.WriteCloser, error) {
 	outPath := resolveOutPath(relPath, dest, packagePath)
 	parent := filepath.Dir(outPath)
@@ -420,16 +463,85 @@ func generateOutFile(
 		mode = 0o755
 	}
 
-	if filepath.Base(outPath) == "BuildTask.kt" {
+	base := filepath.Base(outPath)
+	if base == "BuildTask.kt" || (base == "RustPlugin.kt" && replaceRustPlugin) {
 		return &writeIfChangedCloser{path: outPath, mode: mode}, nil
 	}
-	if _, err := os.Lstat(outPath); err == nil {
+	// os.Stat follows symlinks (matching Rust path.exists()), so a dangling
+	// symlink is treated as nonexistent and its target is created atomically.
+	if _, err := os.Stat(outPath); err == nil {
 		// File already exists: leave user edits and read-only files untouched.
 		return nil, nil
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	return os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	return &atomicCreateCloser{path: outPath, mode: mode}, nil
+}
+
+func kotlinQuotedArgList(raw handlebars.Value) string {
+	arr, ok := raw.(handlebars.ArrayValue)
+	if !ok {
+		return ""
+	}
+	quoted := make([]string, 0, len(arr))
+	for _, elem := range arr {
+		if sv, ok := elem.(handlebars.StringValue); ok {
+			quoted = append(quoted, `"`+escapeKotlinString(string(sv))+`"`)
+		}
+	}
+	return strings.Join(quoted, ", ")
+}
+
+type atomicCreateCloser struct {
+	path string
+	mode os.FileMode
+	buf  bytes.Buffer
+}
+
+func (a *atomicCreateCloser) Write(p []byte) (int, error) {
+	return a.buf.Write(p)
+}
+
+func (a *atomicCreateCloser) Close() error {
+	target, err := resolveSymlinkTarget(a.path)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(target); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".gouri-tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(a.mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(a.buf.Bytes()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 type writeIfChangedCloser struct {
