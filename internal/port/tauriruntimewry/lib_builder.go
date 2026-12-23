@@ -162,8 +162,11 @@ func newWindowBuilderWithConfig(system System, config *tauriutils.WindowConfig) 
 	return window
 }
 
-// Clone makes a builder with a reference of its own to the icon.
+// Clone takes independent references to the icon and transient parent.
 func (b WindowBuilderWrapper) Clone() tauriruntime.WindowBuilder {
+	if s, ok := b.system.(gtkOwnership); ok && b.inner.Platform.TransientFor != nil {
+		b.inner.Platform.TransientFor = s.cloneParent(b.inner.Platform.TransientFor)
+	}
 	if b.inner.Window.WindowIcon != nil {
 		icon := b.inner.Window.WindowIcon.Clone()
 		b.inner.Window.WindowIcon = &icon
@@ -171,8 +174,13 @@ func (b WindowBuilderWrapper) Clone() tauriruntime.WindowBuilder {
 	return b
 }
 
-// Close releases the icon.
-func (b WindowBuilderWrapper) Close() { b.inner.Window.WindowIcon.Close() }
+// Close releases this builder’s icon and transient parent.
+func (b WindowBuilderWrapper) Close() {
+	b.inner.Window.WindowIcon.Close()
+	if s, ok := b.system.(gtkOwnership); ok {
+		s.releaseParent(b.inner.Platform.TransientFor)
+	}
+}
 
 func (b WindowBuilderWrapper) Center() tauriruntime.WindowBuilder {
 	b.center = true
@@ -328,6 +336,11 @@ func (b WindowBuilderWrapper) Parent(parent uintptr) tauriruntime.WindowBuilder 
 
 func (b WindowBuilderWrapper) TransientFor(parent any) tauriruntime.WindowBuilder {
 	if b.system.OS() == OSLinux {
+		if s, ok := b.system.(gtkOwnership); ok {
+			previous := b.inner.Platform.TransientFor
+			parent = s.retainParent(parent)
+			s.releaseParent(previous)
+		}
 		b.inner.Platform.TransientFor = parent
 	}
 	return b

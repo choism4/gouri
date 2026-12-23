@@ -227,6 +227,9 @@ func (c *Context) handleWindowMessage(w *windowWrapper, message WindowMessage) {
 		m.Send(window.OuterSize())
 	case WindowMessageIsFullscreen:
 		fullscreen := window.Fullscreen()
+		if os == OSLinux && fullscreen != nil && fullscreen.Monitor != nil {
+			closeGTKMonitors(*fullscreen.Monitor)
+		}
 		if fullscreen != nil && fullscreen.Exclusive != nil {
 			fullscreen.Exclusive.Close() // it is a reference of ours
 		}
@@ -265,10 +268,10 @@ func (c *Context) handleWindowMessage(w *windowWrapper, message WindowMessage) {
 	case WindowMessageAvailableMonitors:
 		m.Send(c.monitors(window.AvailableMonitors()))
 	case WindowMessageGTKWindow:
-		m.Send(c.system.GTKWindow(window.Window))
+		m.Send(ownedGTK(c.system, c.system.GTKWindow(window.Window)))
 	case WindowMessageGTKBox:
 		if box := c.system.DefaultVBox(window.Window); box != nil { // upstream panics without one
-			m.Send(box)
+			m.Send(ownedGTK(c.system, box))
 		}
 	case WindowMessageActivityName:
 		m.Send(c.system.ActivityName(window.Window))
@@ -372,7 +375,9 @@ func (c *Context) handleWindowMessage(w *windowWrapper, message WindowMessage) {
 		c.setFullscreen(window, borderless(m.Fullscreen))
 	case WindowMessageSetFullscreenOnMonitor:
 		position := m.Position.CastI32()
-		if monitor, ok := findMonitorForPosition(window.AvailableMonitors(), position); ok {
+		monitors := window.AvailableMonitors()
+		defer closeGTKMonitors(monitors...)
+		if monitor, ok := findMonitorForPosition(monitors, position); ok {
 			c.setFullscreen(window, &tao.Fullscreen{Monitor: &monitor})
 		}
 	case WindowMessageSetSimpleFullscreen:

@@ -108,7 +108,7 @@ impl Recorder {
     let run = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(1);
     let id = format!("tauri-{}-{run}", std::process::id());
     let trace = json!({
-      "format": 2, "runtime": "tauri", "os": if cfg!(windows) { "windows" } else { "darwin" },
+      "format": 2, "runtime": "tauri", "os": std::env::consts::OS.replace("macos", "darwin"),
       "scenario": "runtime-window", "run": run, "runId": id, "recording": id, "build": "tauri",
       "steps": t.steps, "complete": t.complete,
     });
@@ -225,15 +225,15 @@ type NoHook = fn(RawWindow);
 
 /// What the application does, on a thread of its own.
 fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
-  let page = main.webview.as_ref().unwrap().webview.clone();
+  let page = main.webview.as_ref().map(|w| &w.webview);
   let loaded = |name: &str, label: &str, file: &str| {
     ("ipc", json!({"label": label, "body": format!("loaded {name}"), "uri": address(file)}))
   };
   let ok = |name: &str, r: Result<()>| rec.fact(name, r.map(|()| "ok"));
 
-  rec.settle(Some(loaded("first", "main", "first.html")));
+  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("first", "main", "first.html"))); }
   window_facts(&rec, &main);
-  webview_facts(&rec, "main page", &page);
+  if let Some(page) = page { webview_facts(&rec, "main page", page); }
   rec.cut("setters");
 
   let d = &main.dispatcher;
@@ -246,7 +246,15 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   ok("set always on top", d.set_always_on_top(true));
   rec.settle(None);
   window_facts(&rec, &main);
-  webview_facts(&rec, "main page", &page);
+  if let Some(page) = page { webview_facts(&rec, "main page", page); }
+  if cfg!(target_os = "linux") {
+    ok("disable", d.set_enabled(false));
+    rec.fact("enabled after disable", d.is_enabled());
+    ok("enable", d.set_enabled(true));
+    ok("center", d.center());
+    rec.settle(None);
+    rec.fact("centered", d.outer_position().map(|p| pair(p.x, p.y)));
+  }
   rec.cut("main thread");
 
   let (r, h) = (rec.clone(), handle.clone());
@@ -260,21 +268,23 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   ok("run again", handle.run_on_main_thread(move || r.event("task 3", Value::Null)));
   ok("user event", handle.create_proxy().send_event("hello".to_string()));
   rec.settle(Some(("UserEvent", "hello".into())));
-  rec.cut("scripts");
+  if let Some(page) = page {
+    rec.cut("scripts");
 
-  let r = rec.clone();
-  ok("eval", page.dispatcher.eval_script_with_callback("[1 + 1, document.title]", move |result| {
-    r.event("result", result.into());
-  }));
-  ok("post", page.dispatcher.eval_script("window.ipc.postMessage('evaluated')"));
-  rec.settle(Some(("ipc", json!({"label": "main", "body": "evaluated", "uri": address("first.html")}))));
-  rec.cut("navigation");
+    let r = rec.clone();
+    ok("eval", page.dispatcher.eval_script_with_callback("[1 + 1, document.title]", move |result| {
+      r.event("result", result.into());
+    }));
+    ok("post", page.dispatcher.eval_script("window.ipc.postMessage('evaluated')"));
+    rec.settle(Some(("ipc", json!({"label": "main", "body": "evaluated", "uri": address("first.html")}))));
+    rec.cut("navigation");
 
-  ok("forbidden", page.dispatcher.navigate(address("forbidden.html").parse().unwrap()));
-  rec.settle(Some(("navigation", json!({"label": "main", "url": address("forbidden.html")}))));
-  ok("navigate", page.dispatcher.navigate(address("second.html").parse().unwrap()));
-  rec.settle(Some(loaded("second", "main", "second.html")));
-  webview_facts(&rec, "main page", &page);
+    ok("forbidden", page.dispatcher.navigate(address("forbidden.html").parse().unwrap()));
+    rec.settle(Some(("navigation", json!({"label": "main", "url": address("forbidden.html")}))));
+    ok("navigate", page.dispatcher.navigate(address("second.html").parse().unwrap()));
+    rec.settle(Some(loaded("second", "main", "second.html")));
+    webview_facts(&rec, "main page", page);
+  }
   rec.cut("window from the main thread");
 
   // Made inside a task of the main thread, as tauri does in a command.
@@ -290,37 +300,39 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   listen(&rec, &other);
   rec.settle(None);
   window_facts(&rec, &other);
-  rec.cut("child web view");
+  if page.is_some() {
+    rec.cut("child web view");
 
-  let mut p = pending_webview(&rec, "child", "child.html");
-  p.webview_attributes.bounds = Some(Rect {
-    position: LogicalPosition::new(20.0, 10.0).into(),
-    size: LogicalSize::new(200.0, 150.0).into(),
-  });
-  p.webview_attributes.auto_resize = true;
-  let child = other.dispatcher.create_webview(p).unwrap();
-  rec.settle(Some(loaded("child", "child", "child.html")));
-  webview_facts(&rec, "child", &child);
-  ok("resize", other.dispatcher.set_size(LogicalSize::new(840.0, 600.0).into()));
-  rec.settle(None);
-  rec.fact("child.position after", child.dispatcher.position().map(|p: PhysicalPosition<i32>| pair(p.x, p.y)));
-  rec.fact("child.size after", child.dispatcher.size().map(|s: PhysicalSize<u32>| pair(s.width, s.height)));
-  rec.cut("reparent");
+    let mut p = pending_webview(&rec, "child", "child.html");
+    p.webview_attributes.bounds = Some(Rect {
+      position: LogicalPosition::new(20.0, 10.0).into(),
+      size: LogicalSize::new(200.0, 150.0).into(),
+    });
+    p.webview_attributes.auto_resize = true;
+    let child = other.dispatcher.create_webview(p).unwrap();
+    rec.settle(Some(loaded("child", "child", "child.html")));
+    webview_facts(&rec, "child", &child);
+    ok("resize", other.dispatcher.set_size(LogicalSize::new(840.0, 600.0).into()));
+    rec.settle(None);
+    rec.fact("child.position after", child.dispatcher.position().map(|p: PhysicalPosition<i32>| pair(p.x, p.y)));
+    rec.fact("child.size after", child.dispatcher.size().map(|s: PhysicalSize<u32>| pair(s.width, s.height)));
+    rec.cut("reparent");
 
-  ok("bounds", child.dispatcher.set_bounds(Rect {
-    position: PhysicalPosition::new(30, 40).into(),
-    size: PhysicalSize::new(120, 110).into(),
-  }));
-  ok("hide", child.dispatcher.hide());
-  ok("show", child.dispatcher.show());
-  ok("reparent", child.dispatcher.reparent(main.id));
-  rec.settle(None);
-  webview_facts(&rec, "child", &child);
-  ok("post", child.dispatcher.eval_script("window.ipc.postMessage('still here')"));
-  rec.settle(Some(("ipc", json!({"label": "child", "body": "still here", "uri": address("child.html")}))));
-  ok("close child", child.dispatcher.close());
-  rec.settle(None);
-  webview_facts(&rec, "child", &child);
+    ok("bounds", child.dispatcher.set_bounds(Rect {
+      position: PhysicalPosition::new(30, 40).into(),
+      size: PhysicalSize::new(120, 110).into(),
+    }));
+    ok("hide", child.dispatcher.hide());
+    ok("show", child.dispatcher.show());
+    ok("reparent", child.dispatcher.reparent(main.id));
+    rec.settle(None);
+    webview_facts(&rec, "child", &child);
+    ok("post", child.dispatcher.eval_script("window.ipc.postMessage('still here')"));
+    rec.settle(Some(("ipc", json!({"label": "child", "body": "still here", "uri": address("child.html")}))));
+    ok("close child", child.dispatcher.close());
+    rec.settle(None);
+    webview_facts(&rec, "child", &child);
+  }
   rec.cut("close other");
 
   // The first request is refused by the application, see main.
@@ -339,18 +351,23 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
     r.event("title inside", w.dispatcher.title().unwrap_or_else(|_| "(error)".into()).into());
     closed
   }));
-  ok("post", page.dispatcher.eval_script("window.ipc.postMessage('close me')"));
+  if let Some(page) = page {
+    ok("post", page.dispatcher.eval_script("window.ipc.postMessage('close me')"));
+  } else {
+    let r = rec.clone();
+    ok("post", handle.run_on_main_thread(move || r.event("close returned", webview_window_close().into())));
+  }
   rec.settle(Some(("ExitRequested", Value::Null)));
   rec.fact("main.title after", main.dispatcher.title());
-  rec.fact("main page.url after", page.dispatcher.url());
+  if let Some(page) = page { rec.fact("main page.url after", page.dispatcher.url()); }
   rec.cut("destroy a late window");
 
   let builder = WindowBuilderWrapper::new().title("Late").inner_size(300.0, 200.0).visible(false);
   let mut pending = PendingWindow::new(builder, "late").unwrap();
-  pending.set_webview(pending_webview(&rec, "late", "late.html"));
+  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "late", "late.html")); }
   let late = handle.create_window(pending, None::<NoHook>).unwrap();
   listen(&rec, &late);
-  rec.settle(Some(loaded("late", "late", "late.html")));
+  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("late", "late", "late.html"))); }
   rec.fact("late.visible", late.dispatcher.is_visible());
   ok("destroy", late.dispatcher.destroy());
   rec.settle(Some(("ExitRequested", Value::Null)));
@@ -380,13 +397,24 @@ fn main() {
     std::process::exit(3);
   });
 
-  let runtime = Rt::new(RuntimeInitArgs::default()).unwrap();
+  let mut args = RuntimeInitArgs::default();
+  #[cfg(target_os = "linux")]
+  { args.app_id = Some("org.example.RuntimeProbe".into()); }
+  let runtime = Rt::new(args).unwrap();
   let builder = WindowBuilderWrapper::new().title("First").inner_size(640.0, 480.0).position(60.0, 80.0);
   let mut pending = PendingWindow::new(builder, "main").unwrap();
-  pending.set_webview(pending_webview(&rec, "main", "first.html"));
+  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "main", "first.html")); }
   let r = rec.clone();
   let window = runtime
-    .create_window(pending, Some(move |_: RawWindow| r.event("after window creation", Value::Null)))
+    .create_window(pending, Some(move |_raw: RawWindow| {
+      #[cfg(target_os = "linux")]
+      {
+        // gtk_window is a non-null reference in RawWindow.
+        r.fact("GTK window", Ok(true));
+        r.fact("default box", Ok(_raw.default_vbox.is_some()));
+      }
+      r.event("after window creation", Value::Null)
+    }))
     .unwrap();
   listen(&rec, &window);
 

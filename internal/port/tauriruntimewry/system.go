@@ -157,6 +157,23 @@ type ResizeHandler interface {
 	AttachWebview(webview *wry.WebView)
 }
 
+// gtkOwnership is optional. Only the GTK adapter receives borrowed widget
+// addresses. A dispatcher result and each cloned builder need independent
+// references. Calls touching a GTK widget belong to its owning thread.
+type gtkOwnership interface {
+	retainParent(any) any
+	cloneParent(any) any
+	releaseParent(any)
+	ownWidget(any) any
+}
+
+func ownedGTK(sys System, obj any) any {
+	if s, ok := sys.(gtkOwnership); ok {
+		return s.ownWidget(obj)
+	}
+	return obj
+}
+
 // PlatformAttributes are tao's PlatformSpecificWindowBuilderAttributes, as far as the runtime sets them.
 type PlatformAttributes struct {
 	// For macOS.
@@ -211,3 +228,16 @@ type hasWindowHandle struct {
 }
 
 func (h hasWindowHandle) WindowHandle() (any, error) { return h.system.WindowHandle(h.window) }
+
+// Only GTK monitor handles own a GObject. Convert them while live and release
+// even the skipped candidates from an enumeration on the GTK thread.
+func closeGTKMonitors(ms ...tao.MonitorHandle) {
+	for _, m := range ms {
+		if h, ok := m.Inner().(interface {
+			Ptr() uintptr
+			Close()
+		}); ok {
+			h.Close()
+		}
+	}
+}
