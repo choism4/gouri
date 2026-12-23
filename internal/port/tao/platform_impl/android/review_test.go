@@ -350,3 +350,49 @@ func TestDestroyLookupErrorsReleaseOnlyMatched(t *testing.T) {
 		}
 	}
 }
+
+func TestDestroyRechecksAfterConfigurationCall(t *testing.T) {
+	b, n := newFakeBackend()
+	g := b.Glue
+	if err := g.OnCreate(n, 1, "Parent", 1, 2, 3, 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err := g.DestroyCallback(n, 1, nil, func(r Ref) bool { return r == 2 }, func() (bool, error) {
+		g.OnDestroy(n, 1, false)
+		return false, g.OnCreate(n, 1, "Replacement", 4, 5, 6, 0)
+	})
+	if err != nil || len(n.live) != 3 || !n.live[5] || !n.live[6] {
+		t.Fatal(err, n.live)
+	}
+}
+
+func TestQuirkCollidingActivityIDs(t *testing.T) {
+	b, n := newFakeBackend()
+	g := b.Glue
+	if err := g.OnCreate(n, 1, "Parent", 1, 2, 3, 0); err != nil {
+		t.Fatal(err)
+	}
+	attrs := PlatformSpecificWindowBuilderAttributes{}.WithActivityName("Next")
+	n.launch = func() {
+		if err := g.OnCreate(n, 2, "Next", 4, 5, 6, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := b.NewWindow(nil, tao.WindowAttributes{}, attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force Kotlin's random ID to collide while the first window still lives.
+	n.launch = func() {
+		if err := g.OnCreate(n, 2, "Next", 7, 8, 9, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = b.NewWindow(nil, tao.WindowAttributes{}, attrs); err == nil {
+		t.Fatal("accepted a preexisting ID")
+	}
+	manager, err := first.(*Window).RawWindowHandleRWH06(n)
+	if err != nil || manager != 9 {
+		t.Fatal("expected the colliding manager", manager, err)
+	}
+}

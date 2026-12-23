@@ -223,8 +223,9 @@ type completion struct {
 }
 type launch struct{ completed map[ActivityID]completion }
 
-// A launch owns only a new lifetime with the requested class. Even when
+// Require a new lifetime with the requested class. Even when
 // two calls overlap, a single completion may satisfy at most one caller.
+// Equal random IDs and classes cannot distinguish which caller started it.
 func (g *Glue) claimLocked(id ActivityID, name string, result completion) (ActivityID, *byte, error) {
 	c := g.contexts[id]
 	if result.token == nil || result.token != c.lifetime || result.name != name || c.claimed {
@@ -343,6 +344,14 @@ func (g *Glue) DestroyCallback(e Env, id ActivityID, idErr error, same func(Ref)
 		return false, errors.Join(idErr, err)
 	}
 	rotating, queryErr := changing()
+	// The Java query can re-enter the lifecycle and replace this activity.
+	g.mu.Lock()
+	current := g.contexts[id].activity
+	stillMatched := current != 0 && same(current)
+	g.mu.Unlock()
+	if !stillMatched {
+		return false, errors.Join(idErr, err, queryErr)
+	}
 	g.OnDestroy(e, id, queryErr == nil && rotating)
 	return true, errors.Join(idErr, err, queryErr)
 }
