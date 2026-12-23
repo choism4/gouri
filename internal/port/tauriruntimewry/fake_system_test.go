@@ -31,7 +31,7 @@ type fakeSystem struct {
 	mu  sync.Mutex
 	log []string
 
-	windows  []*fakeWindow
+	windows  []*loopWindow
 	webviews []*fakeWebview
 
 	// What a test can change.
@@ -108,7 +108,7 @@ func (s *fakeSystem) BuilderAttributes(a PlatformAttributes) tao.PlatformSpecifi
 func (s *fakeSystem) Webviews() wry.WebViewBackend       { return fakeWebviews{s} }
 func (s *fakeSystem) WebContexts() wry.WebContextFactory { return fakeContexts{s} }
 
-func (s *fakeSystem) window(w *tao.Window) *fakeWindow {
+func (s *fakeSystem) window(w *tao.Window) *loopWindow {
 	for _, f := range s.windows {
 		if w != nil && w.Id().Inner() == fakeID(f.id) {
 			return f
@@ -292,7 +292,7 @@ func (l *fakeLoop) run(handler tao.EventHandler) int32 {
 		handler(e, &target, &flow)
 	}
 	cause := tao.StartCause(tao.StartCauseWaitCancelled{})
-	if !l.started {
+	if !l.started || l.system.os != OSMacOS { // reset_runner and activate do it again each time
 		l.started, cause = true, tao.StartCauseInit{}
 	}
 	send(tao.EventNewEvents{Cause: cause})
@@ -409,7 +409,7 @@ func (f fakeWindows) NewWindow(_ tao.PlatformEventLoopWindowTarget, a tao.Window
 	if f.s.windowErr != nil {
 		return nil, f.s.windowErr
 	}
-	w := &fakeWindow{s: f.s, id: len(f.s.windows) + 100, attributes: a, platform: p.(PlatformAttributes), size: dpi.PhysicalSize{Width: 800, Height: 600}, scale: 2}
+	w := &loopWindow{s: f.s, id: len(f.s.windows) + 100, attributes: a, platform: p.(PlatformAttributes), size: dpi.PhysicalSize{Width: 800, Height: 600}, scale: 2}
 	if a.InnerSize != nil {
 		w.size, _ = a.InnerSize.ToPhysicalU32(w.scale)
 	}
@@ -418,8 +418,8 @@ func (f fakeWindows) NewWindow(_ tao.PlatformEventLoopWindowTarget, a tao.Window
 	return w, nil
 }
 
-// fakeWindow embeds the interface so that a method that is missing here panics.
-type fakeWindow struct {
+// loopWindow embeds the interface so that a method that is missing here panics.
+type loopWindow struct {
 	tao.PlatformWindow
 	s          *fakeSystem
 	id         int
@@ -435,61 +435,61 @@ type fakeWindow struct {
 	closed     bool
 }
 
-func (w *fakeWindow) set(what string, value any) { w.s.add("window %d %s %v", w.id, what, value) }
+func (w *loopWindow) set(what string, value any) { w.s.add("window %d %s %v", w.id, what, value) }
 
 // event queues an event of the window.
-func (w *fakeWindow) event(e tao.WindowEvent) {
+func (w *loopWindow) event(e tao.WindowEvent) {
 	_ = w.s.loop.push(tao.EventWindow{WindowId: tao.NewWindowId(fakeID(w.id)), Event: e})
 }
 
-func (w *fakeWindow) Close() {
+func (w *loopWindow) Close() {
 	w.closed = true
 	w.set("close", "")
 	w.event(tao.WindowEventDestroyed{})
 }
 
-func (w *fakeWindow) Id() tao.PlatformWindowId { return fakeID(w.id) }
-func (w *fakeWindow) ScaleFactor() float64     { return w.scale }
-func (w *fakeWindow) RequestRedraw()           {}
-func (w *fakeWindow) InnerPosition() (dpi.PhysicalPosition, error) {
+func (w *loopWindow) Id() tao.PlatformWindowId { return fakeID(w.id) }
+func (w *loopWindow) ScaleFactor() float64     { return w.scale }
+func (w *loopWindow) RequestRedraw()           {}
+func (w *loopWindow) InnerPosition() (dpi.PhysicalPosition, error) {
 	return dpi.PhysicalPosition{X: 1, Y: 2}, nil
 }
-func (w *fakeWindow) OuterPosition() (dpi.PhysicalPosition, error) {
+func (w *loopWindow) OuterPosition() (dpi.PhysicalPosition, error) {
 	return dpi.PhysicalPosition{}, fmt.Errorf("no outer position")
 }
-func (w *fakeWindow) SetOuterPosition(p dpi.Position) { w.set("outer position", p) }
-func (w *fakeWindow) InnerSize() dpi.PhysicalSize     { return w.size }
-func (w *fakeWindow) SetInnerSize(size dpi.Size)      { w.set("inner size", size) }
-func (w *fakeWindow) OuterSize() dpi.PhysicalSize {
+func (w *loopWindow) SetOuterPosition(p dpi.Position) { w.set("outer position", p) }
+func (w *loopWindow) InnerSize() dpi.PhysicalSize     { return w.size }
+func (w *loopWindow) SetInnerSize(size dpi.Size)      { w.set("inner size", size) }
+func (w *loopWindow) OuterSize() dpi.PhysicalSize {
 	return dpi.PhysicalSize{Width: w.size.Width + 2, Height: w.size.Height + 30}
 }
-func (w *fakeWindow) SetMinInnerSize(size dpi.Size) { w.set("min size", size) }
-func (w *fakeWindow) SetMaxInnerSize(size dpi.Size) { w.set("max size", size) }
-func (w *fakeWindow) SetInnerSizeConstraints(c tao.WindowSizeConstraints) {
+func (w *loopWindow) SetMinInnerSize(size dpi.Size) { w.set("min size", size) }
+func (w *loopWindow) SetMaxInnerSize(size dpi.Size) { w.set("max size", size) }
+func (w *loopWindow) SetInnerSizeConstraints(c tao.WindowSizeConstraints) {
 	w.set("constraints", fmt.Sprint(c.MinWidth, c.MinHeight, c.MaxWidth, c.MaxHeight))
 }
-func (w *fakeWindow) SetTitle(title string) { w.attributes.Title = title; w.set("title", title) }
-func (w *fakeWindow) Title() string         { return w.attributes.Title }
-func (w *fakeWindow) SetVisible(b bool)     { w.attributes.Visible = b; w.set("visible", b) }
-func (w *fakeWindow) SetFocus()             { w.set("focus", "") }
-func (w *fakeWindow) SetFocusable(b bool)   { w.set("focusable", b) }
-func (w *fakeWindow) IsFocused() bool       { return w.focused }
-func (w *fakeWindow) IsAlwaysOnTop() bool   { return w.attributes.AlwaysOnTop }
-func (w *fakeWindow) SetResizable(b bool)   { w.attributes.Resizable = b; w.set("resizable", b) }
-func (w *fakeWindow) SetMinimizable(b bool) { w.set("minimizable", b) }
-func (w *fakeWindow) SetMaximizable(b bool) { w.set("maximizable", b) }
-func (w *fakeWindow) SetClosable(b bool)    { w.set("closable", b) }
-func (w *fakeWindow) SetMinimized(b bool)   { w.minimized = b; w.set("minimized", b) }
-func (w *fakeWindow) SetMaximized(b bool)   { w.attributes.Maximized = b; w.set("maximized", b) }
-func (w *fakeWindow) IsMaximized() bool     { return w.attributes.Maximized }
-func (w *fakeWindow) IsMinimized() bool     { return w.minimized }
-func (w *fakeWindow) IsVisible() bool       { return w.attributes.Visible }
-func (w *fakeWindow) IsResizable() bool     { return w.attributes.Resizable }
-func (w *fakeWindow) IsMinimizable() bool   { return w.attributes.Minimizable }
-func (w *fakeWindow) IsMaximizable() bool   { return w.attributes.Maximizable }
-func (w *fakeWindow) IsClosable() bool      { return w.attributes.Closable }
-func (w *fakeWindow) IsDecorated() bool     { return w.attributes.Decorations }
-func (w *fakeWindow) SetFullscreen(f *tao.Fullscreen) error {
+func (w *loopWindow) SetTitle(title string) { w.attributes.Title = title; w.set("title", title) }
+func (w *loopWindow) Title() string         { return w.attributes.Title }
+func (w *loopWindow) SetVisible(b bool)     { w.attributes.Visible = b; w.set("visible", b) }
+func (w *loopWindow) SetFocus()             { w.set("focus", "") }
+func (w *loopWindow) SetFocusable(b bool)   { w.set("focusable", b) }
+func (w *loopWindow) IsFocused() bool       { return w.focused }
+func (w *loopWindow) IsAlwaysOnTop() bool   { return w.attributes.AlwaysOnTop }
+func (w *loopWindow) SetResizable(b bool)   { w.attributes.Resizable = b; w.set("resizable", b) }
+func (w *loopWindow) SetMinimizable(b bool) { w.set("minimizable", b) }
+func (w *loopWindow) SetMaximizable(b bool) { w.set("maximizable", b) }
+func (w *loopWindow) SetClosable(b bool)    { w.set("closable", b) }
+func (w *loopWindow) SetMinimized(b bool)   { w.minimized = b; w.set("minimized", b) }
+func (w *loopWindow) SetMaximized(b bool)   { w.attributes.Maximized = b; w.set("maximized", b) }
+func (w *loopWindow) IsMaximized() bool     { return w.attributes.Maximized }
+func (w *loopWindow) IsMinimized() bool     { return w.minimized }
+func (w *loopWindow) IsVisible() bool       { return w.attributes.Visible }
+func (w *loopWindow) IsResizable() bool     { return w.attributes.Resizable }
+func (w *loopWindow) IsMinimizable() bool   { return w.attributes.Minimizable }
+func (w *loopWindow) IsMaximizable() bool   { return w.attributes.Maximizable }
+func (w *loopWindow) IsClosable() bool      { return w.attributes.Closable }
+func (w *loopWindow) IsDecorated() bool     { return w.attributes.Decorations }
+func (w *loopWindow) SetFullscreen(f *tao.Fullscreen) error {
 	w.fullscreen = f
 	switch {
 	case f == nil:
@@ -501,15 +501,15 @@ func (w *fakeWindow) SetFullscreen(f *tao.Fullscreen) error {
 	}
 	return nil
 }
-func (w *fakeWindow) Fullscreen() *tao.Fullscreen { return w.fullscreen }
-func (w *fakeWindow) SetDecorations(b bool) {
+func (w *loopWindow) Fullscreen() *tao.Fullscreen { return w.fullscreen }
+func (w *loopWindow) SetDecorations(b bool) {
 	w.attributes.Decorations = b
 	w.set("decorations", b)
 }
-func (w *fakeWindow) SetAlwaysOnBottom(b bool)     { w.set("always on bottom", b) }
-func (w *fakeWindow) SetAlwaysOnTop(b bool)        { w.set("always on top", b) }
-func (w *fakeWindow) SetWindowIcon(icon *tao.Icon) { w.set("icon", icon) }
-func (w *fakeWindow) SetProgressBar(p tao.ProgressBarState) {
+func (w *loopWindow) SetAlwaysOnBottom(b bool)     { w.set("always on bottom", b) }
+func (w *loopWindow) SetAlwaysOnTop(b bool)        { w.set("always on top", b) }
+func (w *loopWindow) SetWindowIcon(icon *tao.Icon) { w.set("icon", icon) }
+func (w *loopWindow) SetProgressBar(p tao.ProgressBarState) {
 	state, progress := "-", "-"
 	if p.State != nil {
 		state = fmt.Sprint(int(*p.State))
@@ -519,61 +519,61 @@ func (w *fakeWindow) SetProgressBar(p tao.ProgressBarState) {
 	}
 	w.set("progress", state+" "+progress+" "+str(p.DesktopFilename))
 }
-func (w *fakeWindow) RequestUserAttention(t *tao.UserAttentionType) {
+func (w *loopWindow) RequestUserAttention(t *tao.UserAttentionType) {
 	if t == nil {
 		w.set("attention", "none")
 	} else {
 		w.set("attention", int(*t))
 	}
 }
-func (w *fakeWindow) Theme() tao.Theme {
+func (w *loopWindow) Theme() tao.Theme {
 	if w.theme != nil {
 		return *w.theme
 	}
 	return tao.ThemeLight
 }
-func (w *fakeWindow) SetTheme(t *tao.Theme)            { w.theme = t; w.set("theme", taoTheme(t)) }
-func (w *fakeWindow) SetContentProtection(b bool)      { w.set("content protection", b) }
-func (w *fakeWindow) SetVisibleOnAllWorkspaces(b bool) { w.set("all workspaces", b) }
-func (w *fakeWindow) SetBackgroundColor(c *tao.RGBA) {
+func (w *loopWindow) SetTheme(t *tao.Theme)            { w.theme = t; w.set("theme", taoTheme(t)) }
+func (w *loopWindow) SetContentProtection(b bool)      { w.set("content protection", b) }
+func (w *loopWindow) SetVisibleOnAllWorkspaces(b bool) { w.set("all workspaces", b) }
+func (w *loopWindow) SetBackgroundColor(c *tao.RGBA) {
 	if c == nil {
 		w.set("background", "none")
 	} else {
 		w.set("background", *c)
 	}
 }
-func (w *fakeWindow) SetCursorIcon(c tao.CursorIcon) { w.set("cursor", int(c)) }
-func (w *fakeWindow) SetCursorPosition(p dpi.Position) tao.ExternalError {
+func (w *loopWindow) SetCursorIcon(c tao.CursorIcon) { w.set("cursor", int(c)) }
+func (w *loopWindow) SetCursorPosition(p dpi.Position) tao.ExternalError {
 	w.set("cursor position", p)
 	return nil
 }
-func (w *fakeWindow) SetCursorGrab(b bool) tao.ExternalError {
+func (w *loopWindow) SetCursorGrab(b bool) tao.ExternalError {
 	w.set("cursor grab", b)
 	return nil
 }
-func (w *fakeWindow) SetCursorVisible(b bool) { w.set("cursor visible", b) }
-func (w *fakeWindow) DragWindow() tao.ExternalError {
+func (w *loopWindow) SetCursorVisible(b bool) { w.set("cursor visible", b) }
+func (w *loopWindow) DragWindow() tao.ExternalError {
 	w.set("drag", "")
 	return nil
 }
-func (w *fakeWindow) DragResizeWindow(d tao.ResizeDirection) tao.ExternalError {
+func (w *loopWindow) DragResizeWindow(d tao.ResizeDirection) tao.ExternalError {
 	w.set("resize drag", int(d))
 	return nil
 }
-func (w *fakeWindow) SetIgnoreCursorEvents(b bool) tao.ExternalError {
+func (w *loopWindow) SetIgnoreCursorEvents(b bool) tao.ExternalError {
 	w.set("ignore cursor", b)
 	return nil
 }
-func (w *fakeWindow) CurrentMonitor() (tao.MonitorHandle, bool) {
+func (w *loopWindow) CurrentMonitor() (tao.MonitorHandle, bool) {
 	return tao.NewMonitorHandle(loopMonitor{1}), true
 }
-func (w *fakeWindow) MonitorFromPoint(x, _ float64) (tao.MonitorHandle, bool) {
+func (w *loopWindow) MonitorFromPoint(x, _ float64) (tao.MonitorHandle, bool) {
 	return tao.NewMonitorHandle(loopMonitor{0}), x < 1920
 }
-func (w *fakeWindow) AvailableMonitors() []tao.PlatformMonitorHandle {
+func (w *loopWindow) AvailableMonitors() []tao.PlatformMonitorHandle {
 	return w.s.loop.AvailableMonitors()
 }
-func (w *fakeWindow) PrimaryMonitor() (tao.MonitorHandle, bool) { return w.s.loop.PrimaryMonitor() }
+func (w *loopWindow) PrimaryMonitor() (tao.MonitorHandle, bool) { return w.s.loop.PrimaryMonitor() }
 
 type fakeContexts struct{ s *fakeSystem }
 
@@ -598,7 +598,7 @@ func (f fakeWebviews) make(how string, parent any, a *wry.WebViewAttributes, p *
 	if a.ID != nil {
 		id = *a.ID
 	}
-	f.s.add("webview %s new %s in %d", id, how, parent.(*fakeWindow).id)
+	f.s.add("webview %s new %s in %d", id, how, parent.(*loopWindow).id)
 	if f.s.webviewErr != nil {
 		return nil, f.s.webviewErr
 	}

@@ -380,6 +380,14 @@ func (h WryHandle) CreateWebview(windowID tauriruntime.WindowID, pending *taurir
 
 func (h WryHandle) RunOnMainThread(f func()) error { return h.context.runOnMainThread(f) }
 
+// ReleaseOnMainThread is not in tauri-runtime-wry; see tauriruntime.RuntimeHandle.
+func (h WryHandle) ReleaseOnMainThread(release func()) error {
+	if release == nil {
+		return errNil("function")
+	}
+	return h.context.releaseOnMainThread(release)
+}
+
 func (h WryHandle) DisplayHandle() (any, error) {
 	if h.context.Proxy.queue.isClosed() {
 		return nil, tauriruntime.FailedToSendMessageError{}

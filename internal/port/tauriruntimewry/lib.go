@@ -286,8 +286,21 @@ func (c *Context) createWebview(windowID tauriruntime.WindowID, pending *tauriru
 // close is the end of the loop: what is queued is dropped, and nothing can be sent any more.
 func (c *Context) close() {
 	for _, message := range c.Proxy.queue.close() {
+		if m, ok := message.(MessageRelease); ok {
+			m.Release()
+		}
 		dropMessage(message)
 	}
+}
+
+// releaseOnMainThread runs release on the main thread, there at once and whatever the loop does. It fails
+// only elsewhere, once the loop has ended.
+func (c *Context) releaseOnMainThread(release func()) error {
+	if c.onMainThread() {
+		release()
+		return nil
+	}
+	return c.Proxy.send(MessageRelease{release})
 }
 
 // drop releases what the runtime owns, in the order in which upstream drops the event handler: the
@@ -308,9 +321,13 @@ type messageQueue struct {
 	mu     sync.Mutex
 	closed bool
 	queued map[*envelope]struct{}
+	count  uint64
 }
 
-type envelope struct{ message Message }
+type envelope struct {
+	message Message
+	number  uint64 // in the order of sending
+}
 
 func (q *messageQueue) isClosed() bool {
 	q.mu.Lock()
@@ -324,7 +341,8 @@ func (q *messageQueue) add(message Message) *envelope {
 	if q.closed {
 		return nil
 	}
-	e := &envelope{message}
+	q.count++
+	e := &envelope{message, q.count}
 	if q.queued == nil {
 		q.queued = map[*envelope]struct{}{}
 	}
@@ -343,11 +361,12 @@ func (q *messageQueue) claim(e *envelope) (Message, bool) {
 	return e.message, true
 }
 
+// close returns what is left, in the order of sending.
 func (q *messageQueue) close() (left []Message) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.closed = true
-	for e := range q.queued {
+	for _, e := range slices.SortedFunc(maps.Keys(q.queued), func(a, b *envelope) int { return cmp.Compare(a.number, b.number) }) {
 		left = append(left, e.message)
 	}
 	q.queued = nil
@@ -434,13 +453,9 @@ func (s *sharedWindow) drop() {
 	if s == nil || s.refs.Add(-1) != 0 {
 		return
 	}
-	if s.context.onMainThread() {
-		_ = s.Window.Close()
-		return
-	}
-	// Only a WeakWindow gets here, and only if the runtime has let go of the window. If the loop has
-	// ended too, the window ends with the process, as closing it here is not safe.
-	_ = s.context.Proxy.send(MessageTask{func() { _ = s.Window.Close() }})
+	// Only a WeakWindow gets here from another thread, and only if the runtime has let go of the window.
+	// If the loop has ended too, the window ends with the process, as closing it there is not safe.
+	_ = s.context.releaseOnMainThread(func() { _ = s.Window.Close() })
 }
 
 // WeakWindow is a Weak<Window>.

@@ -130,6 +130,9 @@ type Message interface{ message() }
 type (
 	// MessageTask runs a function.
 	MessageTask struct{ Task func() }
+	// MessageRelease gives back an object of the main thread. It is not in tauri-runtime-wry, where an
+	// object is dropped with its message. If the loop ends first, Release runs then.
+	MessageRelease struct{ Release func() }
 	// MessageSetActivationPolicy is for macOS.
 	MessageSetActivationPolicy struct {
 		ActivationPolicy tauriruntime.ActivationPolicy
@@ -190,6 +193,7 @@ type createWebviewOptions struct {
 }
 
 func (MessageTask) message()                  {}
+func (MessageRelease) message()               {}
 func (MessageSetActivationPolicy) message()   {}
 func (MessageSetDockVisibility) message()     {}
 func (MessageRequestExit) message()           {}

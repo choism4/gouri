@@ -126,7 +126,9 @@ func (systemMacOS) Webview(_ *tao.Window, w *wry.WebView) (any, func()) {
 	}
 }
 
-func (systemMacOS) NewWindowWebview(w *wry.WebView) (any, error) { return macWebview(w).RawWebView(), nil }
+func (systemMacOS) NewWindowWebview(w *wry.WebView) (any, error) {
+	return macWebview(w).RawWebView(), nil
+}
 
 func (systemMacOS) Reparent(w *wry.WebView, window *tao.Window) error {
 	return macWebview(w).ReparentNSWindow(wkwebview.ID(macWindow(window).NSWindow()))

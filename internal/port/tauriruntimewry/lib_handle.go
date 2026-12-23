@@ -26,6 +26,8 @@ func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message
 	defer dropMessage(message)
 	windows := c.mainThread.windows
 	switch m := message.(type) {
+	case MessageRelease:
+		m.Release()
 	case MessageTask:
 		m.Task()
 	case MessageSetActivationPolicy:

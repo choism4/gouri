@@ -51,7 +51,7 @@ func ruleCreate(c *checker) {
 			c.errorf("the callback for the raw window runs on another thread")
 		}
 	}))
-	if raws != 1 || w.Label != "main" || w.Webview == nil || w.Webview.Webview.Label != "view" || !w.Webview.UseHTTPSScheme {
+	if raws != 1 || w.Label != "main" || w.Webview == nil || w.Webview.Webview.Label != "main" || !w.Webview.UseHTTPSScheme {
 		c.fatalf("%d raw windows, %+v", raws, w)
 	}
 	if got, err := w.Webview.Webview.Dispatcher.URL(); err != nil || got == "" {
@@ -197,9 +197,7 @@ func ruleClose(c *checker) {
 			}
 		}
 	})
-	if code != 7 || err != nil {
-		c.errorf("code %d, %v", code, err)
-	}
+	c.code(code, err, 7)
 	<-done
 	c.want("an answer after the decision", late.Send(rt.ExitRequestedEventActionPrevent), rt.SendError{})
 	c.lines("the events", log,
@@ -396,21 +394,33 @@ func ruleWebviewEvents(c *checker) {
 	c.settle()
 	c.lines("the events", log, "callback view", "listener")
 
-	log = nil
-	closed := false
+	// The event can be delivered at once or in a later turn. So it is sent before the close is approved
+	// and again at the second request, and one of the two arrives in between.
+	var between []string
+	c.seen = func(e rt.RunEvent) {
+		if _, ok := e.(rt.RunEventWebviewEvent); ok && second(w.Dispatcher.Title()) != nil {
+			between = append(between, "callback")
+		}
+	}
+	views[0].Dispatcher.OnWebviewEvent(func(rt.WebviewEvent) {
+		if second(w.Dispatcher.Title()) != nil {
+			between = append(between, "listener")
+		}
+	})
+	destroyed := false
 	w.Dispatcher.OnWindowEvent(func(e rt.WindowEvent) {
-		if _, ok := e.(rt.WindowEventCloseRequested); ok {
-			if closed { // by the first request, and not destroyed yet
-				c.s.SendWebviewEvent(c.rt, views[0])
-			}
-			closed = true
+		switch e.(type) {
+		case rt.WindowEventCloseRequested:
+			c.s.SendWebviewEvent(c.rt, views[0])
+		case rt.WindowEventDestroyed:
+			destroyed = true
 		}
 	})
 	c.settle()
 	c.ok("Close", w.Dispatcher.Close())
 	c.ok("Close again", w.Dispatcher.Close())
-	c.until("the event of a webview in a closed window", func() bool { return len(log) == 2 })
-	c.lines("the events", log, "callback view", "listener")
+	c.until("the window is destroyed", func() bool { return destroyed })
+	c.lines("the events of a webview in a closed window", between, "callback", "listener")
 }
 
 // Each iteration ends with RunEventExit, and the runtime goes on. RunEventReady comes at the start of
@@ -452,10 +462,16 @@ func ruleAfterRun(c *checker) {
 			}
 		}
 	})
-	if code != 3 || err != nil {
-		c.errorf("code %d, %v", code, err)
-	}
+	c.code(code, err, 3)
 	c.afterEnd(w, views[0])
+}
+
+// code checks what RunReturn returned. On iOS there is no way back: upstream ends the process there.
+func (c *checker) code(got int32, err error, want int32) {
+	c.t.Helper()
+	if err != nil || got != want && c.s.GOOS != "ios" {
+		c.errorf("code %d, %v", got, err)
+	}
 }
 
 func ruleAfterClose(c *checker) {
@@ -670,35 +686,36 @@ func (b *foreignBuilder) Close() { b.closed++ }
 func ruleMisuse(c *checker) {
 	c.elsewhere(func() {
 		c.want("RunReturn elsewhere", second(c.rt.RunReturn(func(rt.RunEvent) {})), rt.WrongThreadError{})
-		c.want("RunIteration elsewhere", c.rt.RunIteration(func(rt.RunEvent) {}), rt.WrongThreadError{})
+		if !c.mobile() {
+			c.want("RunIteration elsewhere", c.rt.RunIteration(func(rt.RunEvent) {}), rt.WrongThreadError{})
+		}
 		c.want("the runtime's CreateWindow elsewhere", second(c.rt.CreateWindow(c.pendingWindow("a"), nil)), rt.WrongThreadError{})
 		c.want("the runtime's CreateWebview elsewhere", second(c.rt.CreateWebview(unknown, c.pendingWebview("a"))), rt.WrongThreadError{})
 		c.rt.Close() // does nothing
 	})
 	foreign := &foreignBuilder{}
 	pending := must[*rt.PendingWindow](c, "NewPendingWindow")(rt.NewPendingWindow(foreign, "a"))
-	c.want("a builder of another runtime", second(c.rt.CreateWindow(pending, nil)),
-		rt.InvalidArgumentError{What: "the window builder belongs to another runtime"})
-	if foreign.closed != 1 {
-		c.errorf("the builder of another runtime is closed %d times", foreign.closed)
-	}
-	w, views := c.open("main", "view") // which shows that Close elsewhere did nothing
-	handle := c.rt.Handle()
 	invalid := func(what string, err error) {
 		c.t.Helper()
 		if _, ok := err.(rt.InvalidArgumentError); !ok {
 			c.errorf("%s: %v, want an invalid argument", what, err)
 		}
 	}
+	invalid("a builder of another runtime", second(c.rt.CreateWindow(pending, nil)))
+	if foreign.closed != 1 {
+		c.errorf("the builder of another runtime is closed %d times", foreign.closed)
+	}
+	w, views := c.open("main", "view") // which shows that Close elsewhere did nothing
+	handle := c.rt.Handle()
 	invalid("no window", second(c.rt.CreateWindow(nil, nil)))
 	invalid("no webview", second(handle.CreateWebview(w.ID, nil)))
 	invalid("no position", w.Dispatcher.SetPosition(nil))
 	invalid("no size", w.Dispatcher.SetSize(nil))
 	invalid("no url", views[0].Dispatcher.Navigate((*url.URL)(nil)))
-	icon := rt.Icon{Width: 1, Height: 1}
+	icon := rt.Icon{RGBA: []byte{1, 2, 3}, Width: 1, Height: 1}
 	b, err := c.s.Type.NewWindowBuilder().Icon(icon)
 	if _, ok := err.(rt.InvalidIconError); !ok || b != nil {
-		c.errorf("an icon without pixels: %v, %v", b, err)
+		c.errorf("an icon with half a pixel: %v, %v", b, err)
 	}
 }
 

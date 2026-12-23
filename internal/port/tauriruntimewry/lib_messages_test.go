@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -32,8 +33,22 @@ func openWindow(t *testing.T, s *fakeSystem) (*Wry, tauriruntime.DetachedWindow)
 	return r, w
 }
 
-// turn runs one iteration of the loop. The runtime itself does not do that on mobile.
+// turn runs one iteration of the loop. The runtime itself does not do that on mobile. Except on macOS
+// each iteration begins with another RunEventReady, which TestReadyOfEveryIteration checks and which is
+// left out here.
 func turn(t *testing.T, r *Wry, s *fakeSystem) {
+	t.Helper()
+	before := s.take()
+	run(t, r, s)
+	log := slices.DeleteFunc(s.take(), func(line string) bool { return line == readyLine })
+	s.mu.Lock()
+	s.log = append(before, log...)
+	s.mu.Unlock()
+}
+
+const readyLine = "event tauriruntime.RunEventReady{}"
+
+func run(t *testing.T, r *Wry, s *fakeSystem) {
 	t.Helper()
 	if !s.os.desktop() {
 		s.loop.run(r.context.eventHandler(s.logged(nil), true))
@@ -42,6 +57,21 @@ func turn(t *testing.T, r *Wry, s *fakeSystem) {
 	if err := r.RunIteration(s.logged(func(tauriruntime.RunEvent) {})); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// tao resets its runner after each run on every system but macOS, so the application gets Init again.
+func TestReadyOfEveryIteration(t *testing.T) {
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r, _ := openWindow(t, s)
+		run(t, r, s)
+		if !slices.Contains(s.take(), readyLine) {
+			t.Error("the first iteration is not ready")
+		}
+		run(t, r, s)
+		if again := slices.Contains(s.take(), readyLine); again != (s.os != OSMacOS) {
+			t.Errorf("ready again: %t", again)
+		}
+	})
 }
 
 func mustURL(t *testing.T, raw string) *url.URL {
@@ -550,7 +580,7 @@ func TestTransparentWindow(t *testing.T) {
 	}
 	_ = s.loop.push(tao.EventRedrawRequested{WindowId: tao.NewWindowId(fakeID(100))})
 	_ = w.Dispatcher.Destroy()
-	turn(t, r, s)
+	run(t, r, s)
 	s.want(t, "window 100 new", "surface new", "surface draw true", "event tauriruntime.RunEventReady{}", "surface draw true",
 		"surface close", "window 100 close ", "event main tauriruntime.WindowEventDestroyed{}", "event ExitRequested none",
 		"event tauriruntime.RunEventExit{}")
