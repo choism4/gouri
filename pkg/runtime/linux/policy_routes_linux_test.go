@@ -11,6 +11,8 @@ import (
 	"testing/fstest"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/invokekey"
+	"github.com/choism4/gouri/internal/transporttest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -67,18 +69,18 @@ func (f *policyFixture) routes(page, cmd string) map[string]int {
 		out[name] = f.ran[cmd]
 	}
 	send("message", func() {
-		raw, _ := json.Marshal(map[string]any{"id": "1", "cmd": cmd, "windowLabel": "trusted"})
+		raw, _ := json.Marshal(map[string]any{"id": "1", "cmd": cmd, "windowLabel": "trusted", invokekey.Field: invokekey.Value()})
 		f.win.handleNativeIPCMessage(raw, call)
 	})
 	u := "gouri://localhost/__ipc__/" + strings.ReplaceAll(cmd, "|", "%7C")
 	send("request", func() {
-		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte("{}"), call.Origin, call.PageURL)
+		f.win.handleDirectIPCEntry(context.Background(), u, nil, []byte("{}"), ipc.DirectIPCCaller{Origin: call.Origin, PageURL: call.PageURL})
 	})
 	send("request with bytes", func() {
-		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte(`{"__gouri_raw_b64__":"AAEC"}`), call.Origin, call.PageURL)
+		f.win.handleDirectIPCEntry(context.Background(), u, nil, []byte(`{"__gouri_raw_b64__":"AAEC"}`), ipc.DirectIPCCaller{Origin: call.Origin, PageURL: call.PageURL})
 	})
 	send("request of a window the runtime no longer knows", func() {
-		f.app.handleDirectIPCEntry(context.Background(), "main", http.MethodPost, u, nil, []byte("{}"), call.Origin, call.PageURL)
+		f.app.handleDirectIPCEntry(context.Background(), "main", u, nil, []byte("{}"), ipc.DirectIPCCaller{Origin: call.Origin, PageURL: call.PageURL})
 	})
 	return out
 }
@@ -173,7 +175,7 @@ func TestDevelopmentServerIsOwnOnlyDuringDevelopment(t *testing.T) {
 func TestOwnHTMLDocument(t *testing.T) {
 	f := newPolicyFixture(t)
 	f.app.SetIPCPolicy(grantRemove(t))
-	raw := []byte(`{"id":"1","cmd":"plugin:fs|remove"}`)
+	raw := invokekey.Message(`{"id":"1","cmd":"plugin:fs|remove"}`)
 	call := ipc.PageCall{Window: "main", Origin: "about:blank", PageURL: "about:blank"}
 	f.win.handleNativeIPCMessage(raw, call)
 	if f.ran[removeCmd] != 0 {
@@ -209,8 +211,91 @@ func TestCustomProtocolRequestsCarryTheRuntimeSettings(t *testing.T) {
 	if !ipc.IsAppOrigin(ctx, "http://127.0.0.1:8080") || ipc.IsAppOrigin(ctx, "http://127.0.0.1:8081") {
 		t.Error("the application's own origins are not on the context")
 	}
-	ipc.ServeDirectIPCHTTP(ctx, f.r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", map[string]string{"Origin": "gouri://localhost"}, []byte("{}"))
+	ipc.ServeDirectIPCHTTP(ctx, f.r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()}, []byte("{}"))
 	if f.ran[removeCmd] != 1 {
 		t.Error("the policy of the runtime is not on the context")
 	}
+}
+
+// Only the injected script can make a call: not a navigation, a picture, a frame
+// or a page with an old copy of the script.
+func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
+	f := newPolicyFixture(t)
+	f.app.SetIPCPolicy(ipc.AllowAll())
+	// The address of the window is the application's; a navigation there may
+	// only have started. It must not matter.
+	f.win.committedURI = "gouri://localhost/"
+	f.app.windows = []*Window{f.win}
+	h := newAppIPCSchemeHandler(f.app, nil)
+	ran := func() int {
+		n := f.ran["own_command"]
+		f.ran["own_command"] = 0
+		return n
+	}
+	transporttest.CheckRequests(t, transporttest.Routes{
+		Send: func(r transporttest.Request) transporttest.Answer {
+			task := &waitingSchemeTask{mockSchemeTask: mockSchemeTask{url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main"}, done: make(chan struct{})}
+			h.StartURLSchemeTask(task)
+			<-task.done
+			return transporttest.Answer{Status: task.statusCode, Headers: task.respHeaders, Body: string(task.respBody)}
+		},
+		Ran: ran,
+		Store: func() string {
+			token, _ := f.app.ipcResponses.Put(ipc.ResponseEntry{Data: []byte(`"stored"`), OK: true})
+			return token
+		},
+	})
+	transporttest.CheckMessages(t, func(raw []byte) string {
+		f.log.Reset()
+		f.win.handleNativeIPCMessage(raw, ipc.PageCall{Window: "main", Origin: "gouri://localhost", PageURL: "gouri://localhost/"})
+		return f.log.String()
+	}, ran)
+}
+
+type waitingSchemeTask struct {
+	mockSchemeTask
+	done chan struct{}
+}
+
+func (w *waitingSchemeTask) Respond(status int, headers map[string]string, body []byte) error {
+	defer close(w.done)
+	return w.mockSchemeTask.Respond(status, headers, body)
+}
+
+// WebKitGTK reports the address of the next page as soon as a navigation starts.
+// Messages still come from the page that is shown.
+func TestMessagesAreJudgedByTheCommittedPage(t *testing.T) {
+	uri := ""
+	w := &Window{id: "main", libs: &nativeLibs{webkitWebViewGetURI: func(uintptr) string { return uri }}}
+	expect := func(when, want string) {
+		t.Helper()
+		if call := w.scriptMessageCall(); call.PageURL != want || call.Origin != ipc.OriginFromURL(want) {
+			t.Errorf("%s: %+v, want %q", when, call, want)
+		}
+	}
+	const own, other = "gouri://localhost/", "https://example.com/"
+	expect("before the first page", "")
+	w.loadRequested, uri = true, own
+	w.trackDocument(1, webkitLoadStarted)
+	expect("first page on its way", "")
+	w.trackDocument(1, webkitLoadCommitted)
+	expect("first page", own)
+
+	uri = other
+	w.trackDocument(1, webkitLoadStarted)
+	expect("navigation to another site started", own)
+	w.trackDocument(1, webkitLoadCommitted)
+	expect("another site", other)
+
+	uri = own
+	w.trackDocument(1, webkitLoadStarted)
+	expect("the other site started a navigation to the application", other)
+
+	// The application asks for its page while the other site is committed again.
+	w.loadRequested = true
+	w.trackDocument(1, webkitLoadCommitted)
+	expect("committed while a requested load has not started", "")
+	w.trackDocument(1, webkitLoadStarted)
+	w.trackDocument(1, webkitLoadCommitted)
+	expect("the requested page", own)
 }

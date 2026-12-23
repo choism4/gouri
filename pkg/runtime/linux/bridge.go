@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -58,6 +59,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
                 id: id,
                 cmd: cmd,
                 windowLabel: windowLabel,
+                __GOURI_INVOKE_KEY__: gouriInvokeKey,
                 args: gouriEncodeArgs(args)
               };
               if (options && typeof options === "object" && options.headers) {
@@ -139,7 +141,7 @@ func buildWindowInitScripts(label string, extra []string) []string {
 	}
 	scripts := make([]string, 0, 2+len(extra))
 	scripts = append(scripts, fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", labelJSON))
-	scripts = append(scripts, defaultInternalsScript, ipc.TauriInternalsScript())
+	scripts = append(scripts, invokekey.Script(defaultInternalsScript), ipc.TauriInternalsScript())
 	for _, s := range extra {
 		if s != "" {
 			scripts = append(scripts, s)

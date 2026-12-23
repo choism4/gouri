@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+
+	"github.com/choism4/gouri/internal/invokekey"
 )
 
 func TestOriginPatternForms(t *testing.T) {
@@ -71,6 +73,11 @@ func TestOtherSitesNeedARuleThatNamesThem(t *testing.T) {
 	}
 }
 
+// requestFrom returns the headers of a request the injected script sends.
+func requestFrom(origin string) map[string]string {
+	return map[string]string{"Origin": origin, HeaderIPCInvokeKey: invokekey.Value()}
+}
+
 // Messages that reach a router without the usual facts about the page.
 func TestRouterMessagesWithIncompleteOrigin(t *testing.T) {
 	ran := map[string]int{}
@@ -84,7 +91,7 @@ func TestRouterMessagesWithIncompleteOrigin(t *testing.T) {
 		t.Error("a message without a policy ran a plugin command")
 	}
 	ran[guardedCmd] = 0
-	ServeDirectIPCHTTP(context.Background(), r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", nil, []byte("{}"))
+	ServeDirectIPCHTTP(context.Background(), r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", requestFrom(ownPage), []byte("{}"))
 	if ran[guardedCmd] != 0 {
 		t.Error("a request without a policy ran a plugin command")
 	}
@@ -96,7 +103,7 @@ func TestRouterMessagesWithIncompleteOrigin(t *testing.T) {
 		t.Error("the devUrl may not call an own command")
 	}
 	ran["own_command"] = 0
-	ServeDirectIPCHTTP(scheme, r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/own_command", map[string]string{"Origin": "http://localhost:1420"}, []byte("{}"))
+	ServeDirectIPCHTTP(scheme, r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/own_command", requestFrom("http://localhost:1420"), []byte("{}"))
 	if ran["own_command"] != 1 {
 		t.Error("the devUrl may not call an own command over a request")
 	}

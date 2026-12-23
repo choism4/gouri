@@ -270,11 +270,12 @@
   // frame runs it as a positive control (it must reach the app, so a change in
   // the message format cannot make the frame check pass vacuously); a data: URL
   // frame (opaque origin) runs the identical source and must be refused, as
-  // Tauri refuses origins no capability allows.
-  function probe(eventName) {
+  // Tauri refuses origins no capability allows. Both send the invoke key, so that
+  // only the origin decides.
+  function probe(eventName, key) {
     var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;
     var w = window.chrome && window.chrome.webview;
-    var msg = JSON.stringify({ id: "probe_" + eventName, cmd: "gate4_obs", windowLabel: "main", args: { event: eventName, data: {} } });
+    var msg = JSON.stringify({ id: "probe_" + eventName, cmd: "gate4_obs", windowLabel: "main", args: { event: eventName, data: {} }, __GOURI_INVOKE_KEY__: key });
     var posted = false, err = "";
     try {
       if (h) { h.postMessage(msg); posted = true; } else if (w) { w.postMessage(msg); posted = true; }
@@ -288,9 +289,9 @@
   });
 
   var handlers = {
-    probeControl: function () { return probe("iframe.control"); },
+    probeControl: function () { return probe("iframe.control", window.gate4InvokeKey); },
     loadIframe: function () {
-      var src = "<!doctype html><script>var r = (" + probe.toString() + ")(\"iframe.reached\");" +
+      var src = "<!doctype html><script>var r = (" + probe.toString() + ")(\"iframe.reached\", " + JSON.stringify(window.gate4InvokeKey) + ");" +
         "parent.postMessage({gate4Iframe: true, hasHandler: r.hasHandler, posted: r.posted, error: r.error}, \"*\");<\/script>";
       var f = document.createElement("iframe");
       f.id = "probe-frame";

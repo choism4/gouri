@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/htmldoc"
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
@@ -82,6 +82,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
                 id: id,
                 cmd: cmd,
                 windowLabel: windowLabel,
+                __GOURI_INVOKE_KEY__: gouriInvokeKey,
                 args: gouriEncodeArgs(args)
               };
               if (options && typeof options === "object" && options.headers) {
@@ -1438,9 +1439,13 @@ func (w *Window) runOnMain(fn func()) {
 	objc.DispatchMainAsync(fn)
 }
 
+// authorizeNativeIPC decides whether a message is a call the page may make.
 func (w *Window) authorizeNativeIPC(raw []byte, call ipc.PageCall) (core.InvokeRequest, error) {
 	var req core.InvokeRequest
 	_ = json.Unmarshal(raw, &req)
+	if err := invokekey.CheckMessage(raw); err != nil {
+		return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+	}
 	return req, w.authorizeIPC(call, req.Cmd)
 }
 
@@ -1602,7 +1607,7 @@ func directErrorEntry(errMsg string) ipc.ResponseEntry {
 	}
 }
 
-func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (entry ipc.ResponseEntry) {
+func (w *Window) handleDirectIPCEntry(ctx context.Context, rawURL string, reqHeaders map[string]string, reqBody []byte, from ipc.DirectIPCCaller) (entry ipc.ResponseEntry) {
 	defer func() {
 		if r := recover(); r != nil {
 			if w.app != nil {
@@ -1612,19 +1617,15 @@ func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string
 		}
 	}()
 
-	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
-		return directErrorEntry(fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
-	}
-
-	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(rawURL, reqHeaders, reqBody)
 	if parseErr != nil {
 		return directErrorEntry(parseErr.Error())
 	}
 
-	call := ipc.PageCall{Window: w.id, Origin: origin, PageURL: pageURL}
+	call := ipc.PageCall{Window: w.id, Origin: from.Origin, PageURL: from.PageURL}
 	if authErr := w.authorizeIPC(call, parsed.Cmd); authErr != nil {
 		if w.app != nil {
-			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", parsed.Cmd, "error", authErr.Error())
+			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", from.Origin, "cmd", parsed.Cmd, "error", authErr.Error())
 		}
 		return directErrorEntry(authErr.Error())
 	}
@@ -1635,7 +1636,7 @@ func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string
 	return w.app.dispatchDirectIPCEntry(w.app.ipcGuard().Context(ctx, call), w, parsed)
 }
 
-func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (entry ipc.ResponseEntry) {
+func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, rawURL string, reqHeaders map[string]string, reqBody []byte, from ipc.DirectIPCCaller) (entry ipc.ResponseEntry) {
 	defer func() {
 		if r := recover(); r != nil {
 			if a != nil && a.logger != nil {
@@ -1645,11 +1646,7 @@ func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, method, rawURL
 		}
 	}()
 
-	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
-		return directErrorEntry(fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
-	}
-
-	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(rawURL, reqHeaders, reqBody)
 	if parseErr != nil {
 		return directErrorEntry(parseErr.Error())
 	}
@@ -1661,10 +1658,10 @@ func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, method, rawURL
 	if label == "" {
 		label = core.DefaultWindowLabel
 	}
-	call := ipc.PageCall{Window: label, Origin: origin, PageURL: pageURL}
+	call := ipc.PageCall{Window: label, Origin: from.Origin, PageURL: from.PageURL}
 	guard := a.ipcGuard()
 	if err := guard.Authorize(call, parsed.Cmd); err != nil {
-		a.logger.Warn("ipc_permission_denied", "window", label, "origin", origin, "cmd", parsed.Cmd, "error", err.Error())
+		a.logger.Warn("ipc_permission_denied", "window", label, "origin", from.Origin, "cmd", parsed.Cmd, "error", err.Error())
 		return directErrorEntry(fmt.Sprintf("%s: %v", ipc.ErrCodePermissionDenied, err))
 	}
 

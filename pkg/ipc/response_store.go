@@ -7,10 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	mathrand "math/rand/v2"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -304,78 +304,36 @@ func (s *ResponseStore) Clear() {
 
 // ServeHTTPResponse checks whether rawURL targets the one-shot IPC response
 // endpoint and, if so, consumes and formats the HTTP status, headers, and body.
+// The request must pass CheckDirectIPCCaller; one that does not leaves the
+// response in the store.
 // When rawURL is not an IPC response URL, handled is false and callers should
 // forward the request to their normal scheme handler.
-func (s *ResponseStore) ServeHTTPResponse(method, rawURL string) (statusCode int, headers map[string]string, body []byte, handled bool) {
+func (s *ResponseStore) ServeHTTPResponse(method, rawURL string, reqHeaders map[string]string) (statusCode int, headers map[string]string, body []byte, handled bool) {
 	token, ok := ParseIPCResponseToken(rawURL)
 	if !ok {
 		return 0, nil, nil, false
 	}
 	if strings.EqualFold(method, http.MethodOptions) {
-		return http.StatusNoContent, map[string]string{
-			"Cache-Control":                 "no-store",
-			"Access-Control-Allow-Origin":   "*",
-			"Access-Control-Allow-Methods":  "GET, OPTIONS",
-			"Access-Control-Allow-Headers":  "*",
-			"Access-Control-Expose-Headers": directIPCExposeHeaders,
-		}, nil, true
+		status, hdrs, b := FormatDirectIPCOptions(lookupHeaderCI(reqHeaders, "Origin"))
+		return status, hdrs, b, true
 	}
-	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
-		msg := []byte("method not allowed")
-		return http.StatusMethodNotAllowed, map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Content-Length":              strconv.Itoa(len(msg)),
-			"Cache-Control":               "no-store",
-			"Access-Control-Allow-Origin": "*",
-		}, msg, true
+	from, refusal := CheckDirectIPCCaller(method, reqHeaders, nil)
+	if refusal == nil && !CanUseIPCResponseScheme(from.Origin, "") {
+		refusal = &DirectIPCRefusal{Status: http.StatusForbidden, Err: fmt.Errorf("origin %q receives no responses here", from.Origin)}
+	}
+	if refusal != nil {
+		logDirectIPCRefusal(IPCResponsePathPrefix, refusal, reqHeaders)
+		status, hdrs, b := refusal.Response(method)
+		return status, hdrs, b, true
 	}
 
 	entry, found := s.Take(token)
 	if !found {
-		msg := []byte("ipc response not found")
-		var respBody []byte
-		if !strings.EqualFold(method, http.MethodHead) {
-			respBody = msg
-		}
-		return http.StatusNotFound, map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Content-Length":              strconv.Itoa(len(msg)),
-			"Cache-Control":               "no-store",
-			"Access-Control-Allow-Origin": "*",
-		}, respBody, true
+		_, hdrs, b := FormatDirectIPCError(method, from.Origin, "ERR_NOT_FOUND: the response was already read or has expired")
+		return http.StatusNotFound, hdrs, b, true
 	}
-
-	ct := entry.ContentType
-	if ct == "" {
-		if entry.IsBinary {
-			ct = "application/octet-stream"
-		} else {
-			ct = "application/json; charset=utf-8"
-		}
-	}
-	ipcStatus := "ok"
-	if !entry.OK {
-		ipcStatus = "err"
-	}
-	hdrs := map[string]string{
-		"Content-Type":                  ct,
-		"Content-Length":                strconv.Itoa(len(entry.Data)),
-		"Cache-Control":                 "no-store",
-		"Access-Control-Allow-Origin":   "*",
-		"Access-Control-Expose-Headers": directIPCExposeHeaders,
-		HeaderIPCStatus:                 ipcStatus,
-	}
-	if entry.IsBinary {
-		hdrs[HeaderIPCBinary] = "1"
-	}
-	if entry.IsEnvelope {
-		hdrs[HeaderIPCEnvelope] = "1"
-	}
-	var respBody []byte
-	if !strings.EqualFold(method, http.MethodHead) {
-		respBody = entry.Data
-	}
-	return http.StatusOK, hdrs, respBody, true
+	status, hdrs, b := FormatDirectIPCResponse(method, from.Origin, entry)
+	return status, hdrs, b, true
 }
 
 func (s *ResponseStore) evictExpiredLocked(now time.Time) {

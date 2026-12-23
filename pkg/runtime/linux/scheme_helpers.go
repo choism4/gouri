@@ -265,7 +265,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		return
 	}
 	if h.store != nil {
-		if status, headers, body, handled := h.store.ServeHTTPResponse(task.Method(), task.URL()); handled {
+		if status, headers, body, handled := h.store.ServeHTTPResponse(task.Method(), task.URL(), task.Headers()); handled {
 			_ = task.Respond(status, headers, body)
 			return
 		}

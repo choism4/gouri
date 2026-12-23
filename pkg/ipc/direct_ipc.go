@@ -27,14 +27,6 @@ const (
 	// raw binary bytes for zero-base64 ArrayBuffer consumption.
 	HeaderIPCBinary = "X-Gouri-IPC-Binary"
 
-	// HeaderIPCArgs carries optional percent-encoded JSON arguments when passed
-	// via an HTTP header on a direct IPC request.
-	HeaderIPCArgs = "X-Gouri-Args"
-
-	// HeaderIPCArgsB64 carries optional base64-encoded JSON arguments when passed
-	// via an HTTP header on a direct IPC request.
-	HeaderIPCArgsB64 = "X-Gouri-Args-B64"
-
 	// HeaderIPCWindow carries an advisory window label header on direct IPC
 	// requests. Native runtime window identity always takes precedence.
 	HeaderIPCWindow = "X-Gouri-Window"
@@ -42,13 +34,8 @@ const (
 	// HeaderIPCReqID carries an optional request identifier on direct IPC requests.
 	HeaderIPCReqID = "X-Gouri-Req-Id"
 
-	// DefaultDirectIPCMaxURLLength is the maximum URL length (4 KiB) used by
-	// the JS bridge for single-hop query-string GET IPC requests before falling
-	// back to postMessage + ResponseStore.
-	DefaultDirectIPCMaxURLLength = 4096
-
 	directIPCExposeHeaders = HeaderIPCStatus + ", " + HeaderIPCBinary + ", " + HeaderIPCEnvelope
-	directIPCAllowHeaders  = HeaderIPCArgs + ", " + HeaderIPCArgsB64 + ", " + HeaderIPCWindow + ", " + HeaderIPCReqID + ", Content-Type"
+	directIPCAllowHeaders  = HeaderIPCInvokeKey + ", " + HeaderIPCWindow + ", " + HeaderIPCReqID + ", Content-Type"
 	fetchTriggerPrefix     = "window.__gouri_ipc_fetch("
 	fetchTriggerSuffix     = ");"
 )
@@ -218,10 +205,10 @@ func extractDirectIPCPathSegment(rawURL string) (rawSeg string, matched bool) {
 }
 
 // ParseDirectIPCRequest parses a single-hop direct IPC URL, headers, and
-// optional request body. Returns (req, true, nil) on success, (zero, false, nil)
+// request body, which holds the arguments. Returns (req, true, nil) on success, (zero, false, nil)
 // when rawURL is not a direct IPC endpoint, or (req, true, err) when rawURL
 // targets /__ipc__/ but is malformed.
-func ParseDirectIPCRequest(method, rawURL string, reqHeaders map[string]string, reqBody []byte) (DirectIPCRequest, bool, error) {
+func ParseDirectIPCRequest(rawURL string, reqHeaders map[string]string, reqBody []byte) (DirectIPCRequest, bool, error) {
 	rawSeg, matched := extractDirectIPCPathSegment(rawURL)
 	if !matched {
 		return DirectIPCRequest{}, false, nil
@@ -269,55 +256,19 @@ func ParseDirectIPCRequest(method, rawURL string, reqHeaders map[string]string, 
 		req.WindowLabel = strings.TrimSpace(lookupHeaderCI(reqHeaders, HeaderIPCWindow))
 	}
 
-	// Argument extraction priority:
-	//   1. Query parameter ?a=<url-encoded-json> (zero-preflight simple GET)
-	//   2. Header X-Gouri-Args-B64 (base64-encoded JSON)
-	//   3. Header X-Gouri-Args (percent-encoded JSON)
-	//   4. Request body (POST fallback)
-	var rawArgs []byte
-	switch {
-	case query != nil && query.Has("a"):
-		rawArgs = []byte(query.Get("a"))
-	case lookupHeaderCI(reqHeaders, HeaderIPCArgsB64) != "":
-		enc := strings.TrimSpace(lookupHeaderCI(reqHeaders, HeaderIPCArgsB64))
-		decoded, decErr := decodeBase64Flexible(enc)
-		if decErr != nil {
-			return req, true, fmt.Errorf("%s: invalid %s header: %w", ErrCodeInvalidJSON, HeaderIPCArgsB64, decErr)
-		}
-		rawArgs = decoded
-	case lookupHeaderCI(reqHeaders, HeaderIPCArgs) != "":
-		enc := lookupHeaderCI(reqHeaders, HeaderIPCArgs)
-		unescaped, uErr := url.PathUnescape(enc)
-		if uErr != nil {
-			return req, true, fmt.Errorf("%s: invalid %s header: %w", ErrCodeInvalidJSON, HeaderIPCArgs, uErr)
-		}
-		rawArgs = []byte(unescaped)
-	case len(reqBody) > 0:
-		rawArgs = reqBody
-	}
-
-	if trimmed := bytes.TrimSpace(rawArgs); len(trimmed) > 0 {
+	if trimmed := bytes.TrimSpace(reqBody); len(trimmed) > 0 {
 		if !json.Valid(trimmed) {
 			return req, true, fmt.Errorf("%s: malformed direct IPC JSON arguments", ErrCodeInvalidJSON)
 		}
 		req.Args = json.RawMessage(trimmed)
 	}
 
-	_ = method
 	return req, true, nil
 }
 
-func decodeBase64Flexible(s string) ([]byte, error) {
-	if b, err := base64.StdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.RawStdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.URLEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	return base64.RawURLEncoding.DecodeString(s)
+// RequestHeader returns the value of a request header in any spelling.
+func RequestHeader(headers map[string]string, name string) string {
+	return lookupHeaderCI(headers, name)
 }
 
 func lookupHeaderCI(headers map[string]string, name string) string {
@@ -333,49 +284,6 @@ func lookupHeaderCI(headers map[string]string, name string) string {
 		}
 	}
 	return ""
-}
-
-// ResolveSchemeCallerOrigin resolves the caller's security origin and page URL
-// for a custom-scheme request using HTTP Origin/Referer headers combined with
-// the WebView's natively-observed document URL.
-//
-// An explicit "Origin: null" header (such as from a sandboxed iframe or data:
-// document) is preserved as "null" and never falls back to fallbackPageURL.
-func ResolveSchemeCallerOrigin(reqHeaders map[string]string, fallbackPageURL string) (origin, pageURL string) {
-	originHdr := strings.TrimSpace(lookupHeaderCI(reqHeaders, "Origin"))
-	refererHdr := strings.TrimSpace(lookupHeaderCI(reqHeaders, "Referer"))
-	fallbackPageURL = strings.TrimSpace(fallbackPageURL)
-
-	if originHdr != "" {
-		if strings.EqualFold(originHdr, "null") {
-			if refererHdr != "" {
-				return "null", refererHdr
-			}
-			return "null", "null"
-		}
-		normOrigin := OriginFromURL(originHdr)
-		if normOrigin == "" {
-			normOrigin = originHdr
-		}
-		if refererHdr != "" && strings.EqualFold(OriginFromURL(refererHdr), normOrigin) {
-			return normOrigin, refererHdr
-		}
-		if fallbackPageURL != "" && strings.EqualFold(OriginFromURL(fallbackPageURL), normOrigin) {
-			return normOrigin, fallbackPageURL
-		}
-		return normOrigin, originHdr
-	}
-
-	if refererHdr != "" {
-		if refOrigin := OriginFromURL(refererHdr); refOrigin != "" {
-			return refOrigin, refererHdr
-		}
-	}
-
-	if fallbackPageURL != "" {
-		return OriginFromURL(fallbackPageURL), fallbackPageURL
-	}
-	return "", ""
 }
 
 // EncodeDirectResponseEntry converts a core.InvokeResponse directly into a
@@ -497,20 +405,20 @@ func extractSecondJSONString(argsList string) (string, bool) {
 }
 
 // FormatDirectIPCOptions returns the HTTP 204 CORS preflight response for
-// OPTIONS requests to /__ipc__/<cmd>.
-func FormatDirectIPCOptions() (statusCode int, headers map[string]string, body []byte) {
-	return http.StatusNoContent, map[string]string{
+// OPTIONS requests to /__ipc__/<cmd>. origin is the Origin header.
+func FormatDirectIPCOptions(origin string) (statusCode int, headers map[string]string, body []byte) {
+	return http.StatusNoContent, allowReader(origin, map[string]string{
 		"Cache-Control":                 "no-store",
-		"Access-Control-Allow-Origin":   "*",
-		"Access-Control-Allow-Methods":  "GET, POST, OPTIONS",
+		"Access-Control-Allow-Methods":  "POST, OPTIONS",
 		"Access-Control-Allow-Headers":  directIPCAllowHeaders,
 		"Access-Control-Expose-Headers": directIPCExposeHeaders,
-	}, nil
+	}), nil
 }
 
 // FormatDirectIPCResponse formats a ResponseEntry as an HTTP response for the
-// single-hop /__ipc__/<cmd> endpoint.
-func FormatDirectIPCResponse(method string, entry ResponseEntry) (statusCode int, headers map[string]string, body []byte) {
+// single-hop /__ipc__/<cmd> endpoint. origin is the origin of the caller, the
+// only one that may read the response.
+func FormatDirectIPCResponse(method, origin string, entry ResponseEntry) (statusCode int, headers map[string]string, body []byte) {
 	ct := entry.ContentType
 	if ct == "" {
 		if !entry.OK {
@@ -525,14 +433,13 @@ func FormatDirectIPCResponse(method string, entry ResponseEntry) (statusCode int
 	if !entry.OK {
 		ipcStatus = "err"
 	}
-	hdrs := map[string]string{
+	hdrs := allowReader(origin, map[string]string{
 		"Content-Type":                  ct,
 		"Content-Length":                strconv.Itoa(len(entry.Data)),
 		"Cache-Control":                 "no-store",
-		"Access-Control-Allow-Origin":   "*",
 		"Access-Control-Expose-Headers": directIPCExposeHeaders,
 		HeaderIPCStatus:                 ipcStatus,
-	}
+	})
 	if entry.IsBinary {
 		hdrs[HeaderIPCBinary] = "1"
 	}
@@ -548,11 +455,11 @@ func FormatDirectIPCResponse(method string, entry ResponseEntry) (statusCode int
 
 // FormatDirectIPCError formats an IPC-level error message as a direct IPC HTTP
 // response with X-Gouri-IPC-Status: err.
-func FormatDirectIPCError(method, errMsg string) (statusCode int, headers map[string]string, body []byte) {
+func FormatDirectIPCError(method, origin, errMsg string) (statusCode int, headers map[string]string, body []byte) {
 	if errMsg == "" {
 		errMsg = "ERR_UNKNOWN: IPC call failed"
 	}
-	return FormatDirectIPCResponse(method, ResponseEntry{
+	return FormatDirectIPCResponse(method, origin, ResponseEntry{
 		Data:        []byte(errMsg),
 		ContentType: "text/plain; charset=utf-8",
 		OK:          false,
@@ -589,28 +496,23 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 		return 0, nil, nil, false
 	}
 	if strings.EqualFold(method, http.MethodOptions) {
-		status, hdrs, b := FormatDirectIPCOptions()
+		status, hdrs, b := FormatDirectIPCOptions(lookupHeaderCI(reqHeaders, "Origin"))
 		return status, hdrs, b, true
 	}
-	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
-		msg := []byte("method not allowed")
-		return http.StatusMethodNotAllowed, map[string]string{
-			"Content-Type":                  "text/plain; charset=utf-8",
-			"Content-Length":                strconv.Itoa(len(msg)),
-			"Cache-Control":                 "no-store",
-			"Access-Control-Allow-Origin":   "*",
-			"Access-Control-Expose-Headers": directIPCExposeHeaders,
-			HeaderIPCStatus:                 "err",
-		}, msg, true
+	from, refusal := CheckDirectIPCCaller(method, reqHeaders, reqBody)
+	if refusal != nil {
+		logDirectIPCRefusal(DirectIPCPathPrefix, refusal, reqHeaders)
+		status, hdrs, b := refusal.Response(method)
+		return status, hdrs, b, true
 	}
 
-	req, _, parseErr := ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	req, _, parseErr := ParseDirectIPCRequest(rawURL, reqHeaders, reqBody)
 	if parseErr != nil {
-		status, hdrs, b := FormatDirectIPCError(method, parseErr.Error())
+		status, hdrs, b := FormatDirectIPCError(method, from.Origin, parseErr.Error())
 		return status, hdrs, b, true
 	}
 	if handler == nil {
-		status, hdrs, b := FormatDirectIPCError(method, ErrCodeInternal+": direct IPC handler is nil")
+		status, hdrs, b := FormatDirectIPCError(method, from.Origin, ErrCodeInternal+": direct IPC handler is nil")
 		return status, hdrs, b, true
 	}
 
@@ -620,15 +522,7 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) && req.WindowLabel != "" {
 		ctx = WithWindowLabel(ctx, req.WindowLabel)
 	}
-	if OriginFromContext(ctx) == "" {
-		origin, pageURL := ResolveSchemeCallerOrigin(reqHeaders, PageURLFromContext(ctx))
-		if origin != "" {
-			ctx = WithOrigin(ctx, origin)
-		}
-		if pageURL != "" && PageURLFromContext(ctx) == "" {
-			ctx = WithPageURL(ctx, pageURL)
-		}
-	}
+	ctx = WithPageURL(WithOrigin(ctx, from.Origin), from.PageURL)
 
 	ctx = withPageCall(ctx)
 	if rc, ok := ctx.Value(runtimeCallKey{}).(runtimeCall); ok {
@@ -637,7 +531,7 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 		guard := RuntimeGuard{Policy: rc.policy, Origins: rc.origins, Direct: handler}
 		call := PageCall{Window: WindowLabelFromContext(ctx), Origin: OriginFromContext(ctx), PageURL: PageURLFromContext(ctx)}
 		if err := guard.Authorize(call, req.Cmd); err != nil {
-			status, hdrs, b := FormatDirectIPCError(method, ErrCodePermissionDenied+": "+err.Error())
+			status, hdrs, b := FormatDirectIPCError(method, from.Origin, ErrCodePermissionDenied+": "+err.Error())
 			return status, hdrs, b, true
 		}
 	}
@@ -648,9 +542,9 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 	})
 	entry, encErr := EncodeDirectResponseEntry(resp)
 	if encErr != nil {
-		status, hdrs, b := FormatDirectIPCError(method, encErr.Error())
+		status, hdrs, b := FormatDirectIPCError(method, from.Origin, encErr.Error())
 		return status, hdrs, b, true
 	}
-	status, hdrs, b := FormatDirectIPCResponse(method, entry)
+	status, hdrs, b := FormatDirectIPCResponse(method, from.Origin, entry)
 	return status, hdrs, b, true
 }

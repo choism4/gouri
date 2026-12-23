@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"runtime"
 	"strings"
+
+	"github.com/choism4/gouri/internal/invokekey"
 )
 
 //go:embed bridge.js
@@ -15,8 +17,11 @@ var tauriInternalsScript string
 // BridgeScript returns the self-contained Gouri WKWebView bootstrap script
 // suitable for injection at WKUserScriptInjectionTimeAtDocumentStart. It
 // includes TauriInternalsScript, so it also works without a runtime bridge.
+//
+// It holds the invoke key of this application start: install it with
+// WithInitScript, and do not write it to a file or serve it as an asset.
 func BridgeScript() string {
-	return bridgeScript + "\n" + TauriInternalsScript()
+	return invokekey.Script(bridgeScript) + "\n" + TauriInternalsScript()
 }
 
 // TauriInternalsScript returns the shared script that defines

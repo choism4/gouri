@@ -11,6 +11,8 @@ import (
 	"testing/fstest"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/invokekey"
+	"github.com/choism4/gouri/internal/transporttest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -67,15 +69,15 @@ func (f *policyFixture) routes(page, cmd string) map[string]int {
 		out[name] = f.ran[cmd]
 	}
 	send("message", func() {
-		raw, _ := json.Marshal(map[string]any{"id": "1", "cmd": cmd, "windowLabel": "trusted"})
+		raw, _ := json.Marshal(map[string]any{"id": "1", "cmd": cmd, "windowLabel": "trusted", invokekey.Field: invokekey.Value()})
 		f.win.handleNativeIPCMessage(raw, call)
 	})
 	u := "gouri://localhost/__ipc__/" + strings.ReplaceAll(cmd, "|", "%7C")
 	send("request", func() {
-		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte("{}"), call.Origin, call.PageURL)
+		f.win.handleDirectIPCEntry(context.Background(), u, nil, []byte("{}"), ipc.DirectIPCCaller{Origin: call.Origin, PageURL: call.PageURL})
 	})
 	send("request with bytes", func() {
-		f.win.handleDirectIPCEntry(context.Background(), http.MethodPost, u, nil, []byte(`{"__gouri_raw_b64__":"AAEC"}`), call.Origin, call.PageURL)
+		f.win.handleDirectIPCEntry(context.Background(), u, nil, []byte(`{"__gouri_raw_b64__":"AAEC"}`), ipc.DirectIPCCaller{Origin: call.Origin, PageURL: call.PageURL})
 	})
 	return out
 }
@@ -170,7 +172,7 @@ func TestDevelopmentServerIsOwnOnlyDuringDevelopment(t *testing.T) {
 func TestOwnHTMLDocument(t *testing.T) {
 	f := newPolicyFixture(t)
 	f.app.SetIPCPolicy(grantRemove(t))
-	raw := []byte(`{"id":"1","cmd":"plugin:fs|remove"}`)
+	raw := invokekey.Message(`{"id":"1","cmd":"plugin:fs|remove"}`)
 	call := ipc.PageCall{Window: "main", Origin: "about:blank", PageURL: "about:blank"}
 	f.win.handleNativeIPCMessage(raw, call)
 	if f.ran[removeCmd] != 0 {
@@ -206,8 +208,48 @@ func TestCustomProtocolRequestsCarryTheRuntimeSettings(t *testing.T) {
 	if !ipc.IsAppOrigin(ctx, "http://127.0.0.1:8080") || ipc.IsAppOrigin(ctx, "http://127.0.0.1:8081") {
 		t.Error("the application's own origins are not on the context")
 	}
-	ipc.ServeDirectIPCHTTP(ctx, f.r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", map[string]string{"Origin": "gouri://localhost"}, []byte("{}"))
+	ipc.ServeDirectIPCHTTP(ctx, f.r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()}, []byte("{}"))
 	if f.ran[removeCmd] != 1 {
 		t.Error("the policy of the runtime is not on the context")
 	}
+}
+
+// Only the injected script can make a call: not a navigation, a picture, a frame
+// or a page with an old copy of the script.
+func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
+	f := newPolicyFixture(t)
+	f.app.SetIPCPolicy(ipc.AllowAll())
+	ran := func() int {
+		n := f.ran["own_command"]
+		f.ran["own_command"] = 0
+		return n
+	}
+	transporttest.CheckRequests(t, transporttest.Routes{
+		Send: func(r transporttest.Request) transporttest.Answer {
+			type result struct {
+				status  int
+				headers map[string]string
+				body    []byte
+			}
+			done := make(chan result, 1)
+			if status, headers, body, handled := f.app.ipcResponses.ServeHTTPResponse(r.Method, r.URL, r.Headers); handled {
+				return transporttest.Answer{Status: status, Headers: headers, Body: string(body)}
+			}
+			f.win.serveDirectIPC(r.Method, r.URL, r.Headers, []byte(r.Body), nil,
+				func(status int, headers map[string]string, body []byte) { done <- result{status, headers, body} },
+				func(err error) { done <- result{body: []byte(err.Error())} })
+			res := <-done
+			return transporttest.Answer{Status: res.status, Headers: res.headers, Body: string(res.body)}
+		},
+		Ran: ran,
+		Store: func() string {
+			token, _ := f.app.ipcResponses.Put(ipc.ResponseEntry{Data: []byte(`"stored"`), OK: true})
+			return token
+		},
+	})
+	transporttest.CheckMessages(t, func(raw []byte) string {
+		f.log.Reset()
+		f.win.handleNativeIPCMessage(raw, ipc.PageCall{Window: "main", Origin: "gouri://localhost", PageURL: "gouri://localhost/"})
+		return f.log.String()
+	}, ran)
 }

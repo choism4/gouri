@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -579,7 +580,7 @@ func TestWindowNSViewAndWindowIsVisibleSafeBehavior(t *testing.T) {
 	}
 	w := &Window{id: "inspector", app: routerApp, closed: true}
 	page := ipc.PageCall{Window: "inspector", Origin: "gouri://localhost", PageURL: "gouri://localhost/"}
-	w.handleNativeIPCMessage([]byte(`{"id":"1","cmd":"ping","windowLabel":"hub"}`), page)
+	w.handleNativeIPCMessage(invokekey.Message(`{"id":"1","cmd":"ping","windowLabel":"hub"}`), page)
 	if seenLabel != "inspector" {
 		t.Fatalf("router saw windowLabel %q, want inspector", seenLabel)
 	}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/choism4/gouri/internal/invokekey"
 )
 
 // PageWindow is a window of the runtime under test.
@@ -83,10 +85,11 @@ func (p *PageTrust) refused(cmd string) bool {
 	return false
 }
 
-// post is JavaScript that sends cmd past the bridge, as any script can.
+// post is JavaScript that sends cmd past the bridge. It knows the invoke key, so
+// that only the page decides.
 func post(cmd string) string {
 	return `(function () {
-  var m = JSON.stringify({ id: "` + cmd + `", cmd: "` + cmd + `", args: {} });
+  var m = JSON.stringify({ id: "` + cmd + `", cmd: "` + cmd + `", args: {}, ` + invokekey.Field + `: "` + invokekey.Value() + `" });
   var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;
   if (h) { h.postMessage(m); } else { window.chrome.webview.postMessage(m); }
 })();`

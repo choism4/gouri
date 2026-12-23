@@ -367,7 +367,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	}
 
 	if r.ipcResponses != nil {
-		if status, hdrs, body, handled := r.ipcResponses.ServeHTTPResponse(method, rawURL); handled {
+		if status, hdrs, body, handled := r.ipcResponses.ServeHTTPResponse(method, rawURL, reqHeaders); handled {
 			return &SchemeResponse{
 				Data:       body,
 				MimeType:   hdrs["Content-Type"],

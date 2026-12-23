@@ -205,10 +205,7 @@ func TestDirectHTTPUsesTheRuntimePolicy(t *testing.T) {
 	handler := r.DirectIPCHandler()
 	call := func(ctx context.Context, origin, cmd, _, body string) int {
 		ran[cmd] = 0
-		headers := map[string]string{}
-		if origin != "" {
-			headers["Origin"] = origin
-		}
+		headers := requestFrom(origin)
 		_, _, _, handled := ServeDirectIPCHTTP(ctx, handler, http.MethodPost, "gouri://localhost/__ipc__/"+strings.ReplaceAll(cmd, "|", "%7C"), headers, []byte(body))
 		if !handled {
 			t.Fatal("not handled")

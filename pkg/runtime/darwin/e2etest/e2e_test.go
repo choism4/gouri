@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -250,7 +251,7 @@ func runE2EIPCStressChild() int {
     assert(rSpecial && rSpecial.a === null && rSpecial.b === null && rSpecial.c === null && !("d" in rSpecial),
       "special float serialization mismatch: " + JSON.stringify(rSpecial));
     // Raw object postMessage with NaN must not crash WebKit/NSJSONSerialization:
-    window.webkit.messageHandlers.gouri.postMessage({ id: "raw_nan_probe", cmd: "echoRaw", args: { bad: NaN } });
+    window.webkit.messageHandlers.gouri.postMessage({ id: "raw_nan_probe", cmd: "echoRaw", args: { bad: NaN }, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__" });
     const postNanOk = await invoke("echoNum", { n: 7 });
     assert(postNanOk.double === 14, "post-NaN invoke failed");
 
@@ -311,6 +312,7 @@ func runE2EIPCStressChild() int {
 })();
 </script>
 </body></html>`, wantUnicodeLit, bigSize, bigSize, wantSHA256, wantSHA256, bigSize)
+	indexHTML = invokekey.Script(indexHTML)
 
 	assetsFS := fstest.MapFS{
 		"index.html": {Data: []byte(indexHTML)},

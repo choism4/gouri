@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin"
@@ -109,13 +110,13 @@ fetch("/isolated-report?ok=" + encodeURIComponent(JSON.stringify(report)));
 			w.WriteHeader(204)
 		case "/secondary.html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(`<!doctype html><html><body><script>
+			_, _ = w.Write([]byte(invokekey.Script(`<!doctype html><html><body><script>
 const hasTauri = typeof window.__TAURI_INTERNALS__ !== "undefined";
 const hasGouri = typeof window.__GOURI_INTERNALS__ !== "undefined";
 let rawPosted = false;
 if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri) {
-  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_1", cmd: "ping", args: {}}));
-  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_2", cmd: "secretCmd", args: {}}));
+  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_1", cmd: "ping", args: {}, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__"}));
+  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_2", cmd: "secretCmd", args: {}, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__"}));
   rawPosted = true;
 }
 setTimeout(function() {
@@ -125,7 +126,7 @@ setTimeout(function() {
     rawPosted: rawPosted
   })));
 }, 150);
-</script></body></html>`))
+</script></body></html>`)))
 		case "/download.txt":
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Content-Disposition", `attachment; filename="report.txt"`)

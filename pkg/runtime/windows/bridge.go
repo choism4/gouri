@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -85,6 +86,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
                 id: id,
                 cmd: cmd,
                 windowLabel: windowLabel,
+                __GOURI_INVOKE_KEY__: gouriInvokeKey,
                 args: gouriEncodeArgs(args)
               };
               if (options && typeof options === "object" && options.headers) {
@@ -157,7 +159,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
 // DefaultInternalsScript returns the WebView2 bootstrap script injected via
 // AddScriptToExecuteOnDocumentCreated before user init scripts.
 func DefaultInternalsScript() string {
-	return defaultWindowsInternalsScript + "\n" + ipc.TauriInternalsScript()
+	return invokekey.Script(defaultWindowsInternalsScript) + "\n" + ipc.TauriInternalsScript()
 }
 
 // BuildWindowLabelScript returns the JS statement assigning window.__GOURI_WINDOW_LABEL__.

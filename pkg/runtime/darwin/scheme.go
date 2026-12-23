@@ -41,7 +41,6 @@ type darwinSchemeTask struct {
 	body        []byte
 	windowLabel string
 	win         *Window
-	pageURL     string
 
 	mu      sync.Mutex
 	stopped bool
@@ -232,21 +231,14 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 							}
 
 							var win *Window
-							var winLabel, pageURL string
+							var winLabel string
 							if w := lookupDragWindow(webView); w != nil {
 								win = w
 								winLabel = w.id
-								if nsURL := webView.Send(objc.Sel("URL")); nsURL != 0 {
-									pageURL = objc.GoString(nsURL.Send(objc.Sel("absoluteString")))
-								}
-								if pageURL == "" {
-									pageURL = w.getLastNavURL()
-								}
 							}
 
 							task := newDarwinSchemeTask(urlSchemeTask, winLabel)
 							task.win = win
-							task.pageURL = pageURL
 							registerSchemeTask(task)
 
 							handler.StartURLSchemeTask(task)
@@ -382,7 +374,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	rawURL := task.URL()
 
 	if h.store != nil {
-		if status, headers, body, handled := h.store.ServeHTTPResponse(method, rawURL); handled {
+		if status, headers, body, handled := h.store.ServeHTTPResponse(method, rawURL, task.Headers()); handled {
 			if dt, ok := task.(*darwinSchemeTask); ok {
 				_ = dt.respondOwned(status, headers, body)
 			} else {
@@ -394,32 +386,32 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 
 	if h.app != nil && ipc.IsDirectIPCURL(rawURL) {
 		if strings.EqualFold(method, http.MethodOptions) {
-			status, headers, body := ipc.FormatDirectIPCOptions()
+			status, headers, body := ipc.FormatDirectIPCOptions(ipc.RequestHeader(task.Headers(), "Origin"))
 			_ = task.Respond(status, headers, body)
 			return
 		}
 
 		headers := task.Headers()
-		var body []byte
-		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
-			body = task.Body()
-		}
+		body := task.Body()
 		var win *Window
-		var pageURL string
 		var dt *darwinSchemeTask
 		if concrete, ok := task.(*darwinSchemeTask); ok {
 			dt = concrete
 			win = concrete.win
-			pageURL = concrete.pageURL
 		}
 		winLabel := task.WindowLabel()
 		if win == nil && winLabel != "" {
 			if w, found := h.app.WindowByLabel(winLabel); found {
 				win = w
-				if pageURL == "" {
-					pageURL = w.getLastNavURL()
-				}
 			}
+		}
+
+		from, refusal := ipc.CheckDirectIPCCaller(method, headers, body)
+		if refusal != nil {
+			h.app.Logger().Warn("ipc_request_refused", "window", winLabel, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
+			status, respHeaders, respBody := refusal.Response(method)
+			_ = task.Respond(status, respHeaders, respBody)
+			return
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -452,12 +444,11 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 				}
 			}()
 
-			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
 			var entry ipc.ResponseEntry
 			if win != nil {
-				entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
+				entry = win.handleDirectIPCEntry(ctx, rawURL, headers, body, from)
 			} else {
-				entry = h.app.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+				entry = h.app.handleDirectIPCEntry(ctx, winLabel, rawURL, headers, body, from)
 			}
 			if inflightCall != nil {
 				if !h.app.directInflight.Complete(inflightCall, entry) {
@@ -468,7 +459,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			if ctx.Err() != nil {
 				return
 			}
-			status, respHeaders, respBody := ipc.FormatDirectIPCResponse(method, entry)
+			status, respHeaders, respBody := ipc.FormatDirectIPCResponse(method, from.Origin, entry)
 			if dt != nil {
 				_ = dt.respondOwned(status, respHeaders, respBody)
 			} else {
