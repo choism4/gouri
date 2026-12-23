@@ -25,12 +25,20 @@ func record(_ message: String, fileName: String = "probe.log") {
     }
 }
 
-@objc(AppDelegate)
-class Host: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKScriptMessageHandler {
-    var window: UIWindow?
+private let host = Host()
 
-    func application(_ application: UIApplication,
-        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+@_cdecl("gouri_sample")
+func sample(_ raw: UInt, _ event: Int32) {
+    if event == 4 { record("callback-failed", fileName: "entry.log"); return }
+    if event == 3 { record("connected", fileName: "entry.log"); return }
+    if event == 1 { record(probe("pause")); return }
+    if event == 2 { record(probe("resume")); return }
+    let root = Unmanaged<UIView>.fromOpaque(UnsafeRawPointer(bitPattern: raw)!).takeUnretainedValue()
+    host.attach(root)
+}
+
+class Host: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
+    func attach(_ root: UIView) {
         record(Thread.isMainThread ? "main-thread" : "wrong-thread", fileName: "entry.log")
         record(probe("reporter-test"), fileName: "entry.log")
         record(probe("callback"))
@@ -38,17 +46,11 @@ class Host: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKScriptMess
         config.setURLSchemeHandler(self, forURLScheme: "tauri")
         config.userContentController.add(self, name: "ipc")
         let view = WKWebView(frame: .zero, configuration: config)
-        let controller = UIViewController()
-        controller.view = view
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = controller
-        window?.makeKeyAndVisible()
+        view.frame = root.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.addSubview(view)
         view.load(URLRequest(url: URL(string: "tauri://localhost/")!))
-        return true
     }
-
-    func applicationWillResignActive(_ application: UIApplication) { record(probe("pause")) }
-    func applicationWillEnterForeground(_ application: UIApplication) { record(probe("resume")) }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, url.absoluteString == "tauri://localhost/" else {
