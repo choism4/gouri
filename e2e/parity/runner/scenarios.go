@@ -160,6 +160,7 @@ func scenarios() []scenario {
 			r.step("titlebar-restore", title)
 			if win {
 				r.step("button-maximize", r.button("main", zoomButton))
+				r.step("unminimize-maximized", r.windowCall("main", "unminimize"))
 				r.step("button-restore", r.button("main", zoomButton))
 			}
 		}},
@@ -190,16 +191,24 @@ func scenarios() []scenario {
 		}},
 		{name: "focus", title: "Focus changes between windows and apps", do: func(r *run) {
 			r.activate()
-			r.step("open-second", r.page("main", "open", map[string]any{"label": "second", "width": 420, "height": 300, "x": 30, "y": 60}))
+			// Below the second window wherever it opens: at the place asked for, or centred.
+			corner := func() error {
+				p, err := r.at("main", point{100, 590})
+				if err != nil {
+					return err
+				}
+				return r.clickAt(p, 1)
+			}
+			r.step("open-second", r.page("main", "open", map[string]any{"label": "second", "width": 420, "height": 420, "x": 30, "y": 60}))
 			r.step("click-second", r.click("second", "#drop-zone"))
-			r.step("click-main", r.click("main", "#btn-noop"))
+			r.step("click-main", corner)
 			var other *exec.Cmd
 			r.step("other-app", func() error {
 				var err error
 				other, _, err = r.otherApp()
 				return err
 			})
-			r.step("back-to-main", r.click("main", "#btn-noop"))
+			r.step("back-to-main", corner)
 			if other != nil {
 				_ = other.Process.Kill()
 				_ = other.Wait()

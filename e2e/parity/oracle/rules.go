@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -36,11 +37,18 @@ const (
 	// KindPair allows exactly the Tauri value on one side and the Gouri value on the other.
 	KindPair = "pair"
 	// KindUnstable drops a value that is a handle, a clock, a machine state or an
-	// internal name, and so means nothing across two processes.
+	// internal name, and so means nothing across two processes. A key that names
+	// an event without a payload field drops the event.
 	KindUnstable = "unstable"
 	// KindBurst folds a run of repeated events to the first position, the last
 	// payload and whether it fired once or repeatedly.
 	KindBurst = "burst"
+	// KindUnordered compares when an event fired relative to its own kind only,
+	// not to other events. For events of two independent sources in one stream.
+	KindUnordered = "unordered"
+	// KindSettled keeps only the last payload of an event in a step, wherever it
+	// came. For values an OS animation passes through on its own clock.
+	KindSettled = "settled"
 )
 
 // Rules is the parsed allowed-differences file.
@@ -100,7 +108,7 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 			if r.Tauri == r.Gouri {
 				return nil, fmt.Errorf("%s: a pair needs two different values", r.ID)
 			}
-		case KindUnstable, KindBurst:
+		case KindUnstable, KindBurst, KindUnordered, KindSettled:
 		default:
 			return nil, fmt.Errorf("%s: unknown kind %q", r.ID, r.Kind)
 		}
@@ -160,8 +168,38 @@ func (r *Rules) unstable(scenario, key string) bool {
 }
 
 func (r *Rules) burst(scenario, name string) bool {
-	hits := r.match(KindBurst, scenario, name)
-	return len(hits) > 0
+	return len(r.match(KindBurst, scenario, name)) > 0
+}
+
+// loosen applies the unstable, unordered and settled rules to a stream: dropped
+// events go, and events without a meaningful place move to the end.
+func (r *Rules) loosen(scenario, stream string, events []Event) []Event {
+	var kept, moved []Event
+	settled := map[string]int{}
+	for _, e := range events {
+		name := stream + "." + e.Name
+		if r.unstable(scenario, "events."+name) {
+			continue
+		}
+		if hits := r.match(KindSettled, scenario, name); len(hits) > 0 {
+			hits[0].used = true
+			if at, ok := settled[e.Name]; ok {
+				moved[at] = e
+				continue
+			}
+			settled[e.Name] = len(moved)
+			moved = append(moved, e)
+			continue
+		}
+		if hits := r.match(KindUnordered, scenario, name); len(hits) > 0 {
+			hits[0].used = true
+			moved = append(moved, e)
+			continue
+		}
+		kept = append(kept, e)
+	}
+	sort.SliceStable(moved, func(i, j int) bool { return moved[i].Name < moved[j].Name })
+	return append(kept, moved...)
 }
 
 // same reports whether the subject value b is allowed against reference a.

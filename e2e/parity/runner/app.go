@@ -219,11 +219,14 @@ func (a *app) streams(fromMessage, fromNative int) map[string][]oracle.Event {
 	for label, ms := range pages {
 		sort.SliceStable(ms, func(i, j int) bool { return ms[i].Seq < ms[j].Seq })
 		for _, m := range ms {
-			// DOM events come from the web engine, the rest over the runtime's
-			// IPC. Their relative order varies between runs of Tauri itself.
+			// DOM events come from the web engine, runtime events are pushed and
+			// replies resolve a promise. Their relative order varies between runs of
+			// Tauri itself.
 			stream, name := "runtime:"+label, m.Event
 			if dom, ok := strings.CutPrefix(m.Event, "dom:"); ok {
 				stream, name = "dom:"+label, dom
+			} else if reply, ok := strings.CutPrefix(m.Event, "api:"); ok {
+				stream, name = "reply:"+label, reply
 			}
 			out[stream] = append(out[stream], event(name, m.Data))
 		}

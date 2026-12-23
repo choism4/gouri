@@ -228,8 +228,10 @@ func hits(hwnd uintptr) map[string]any {
 	return out
 }
 
-// captionButtons finds the centre of each caption button by asking the window
-// what every fourth pixel of its caption is.
+// captionButtons finds the caption buttons the window claims to have by asking
+// it what every fourth pixel of its caption is. The answers follow the classic
+// button width, not the wider buttons the compositor draws and hit-tests: they
+// are compared, but captionPoint is where to click.
 func captionButtons(hwnd uintptr, frame winRect) map[string]point {
 	names := map[string]string{"CLOSE": "close", "MAXBUTTON": "maximize", "MINBUTTON": "minimize"}
 	from, to := map[string]int32{}, map[string]int32{}
@@ -249,6 +251,12 @@ func captionButtons(hwnd uintptr, frame winRect) map[string]point {
 		out[name] = point{float64(from[name]+to[name]) / 2, float64(y)}
 	}
 	return out
+}
+
+// captionPoint is the centre of the drawn button at slot from the right edge.
+func captionPoint(hwnd uintptr, frame winRect, slot float64) point {
+	scale := float64(call(pGetDpiForWindow, hwnd)) / 96
+	return point{float64(frame.R) - (slot+0.5)*46*scale, float64(frame.T) + 15*scale}
 }
 
 type bitmapInfoHeader struct {
@@ -442,7 +450,11 @@ func (a *app) nativeState() (*nativeState, error) {
 		w.Frame = rect{float64(frame.L), float64(frame.T), float64(frame.R - frame.L), float64(frame.B - frame.T)}
 		if visible && !w.Minimized {
 			b := captionButtons(hwnd, frame)
-			w.Close, w.Minimize, w.Zoom = b["close"], b["minimize"], b["maximize"]
+			for slot, at := range map[string]*point{"close": &w.Close, "maximize": &w.Zoom, "minimize": &w.Minimize} {
+				if _, ok := b[slot]; ok {
+					*at = captionPoint(hwnd, frame, map[string]float64{"close": 0, "maximize": 1, "minimize": 2}[slot])
+				}
+			}
 		}
 		st.Windows[key] = w
 		st.Facts[key] = windowFacts(hwnd, pid)

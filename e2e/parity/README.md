@@ -48,8 +48,9 @@ Reused from Gate 4: `osinput`, `dragsource`, `ci/macos-grant-input.sh` and the
 A scenario is a list of steps. After each gesture the runner waits until neither
 events nor native state change for three polls, then records:
 
-* events, in the order each observer saw them: the page (`tauri://` events and
-  DOM events are two streams, since their relative order varies on Tauri too;
+* events, in the order each observer saw them: the page (`tauri://` events,
+  DOM events and API replies are separate streams, since their relative order
+  varies on Tauri too;
   DOM events carry `isTrusted`), the app process (close requested, destroyed,
   exit), and the OS (AppKit notifications, or WinEvents);
 * native state: windows, classes, title, every style bit, frames, z-order,
@@ -66,7 +67,9 @@ own event loop there.
 
 `allowed.json` is for values that carry no behaviour: `tolerance` (a number may
 be off by that much), `pair` (exactly these two values), `unstable` (a handle or
-a clock), `burst` (how many intermediate events a gesture fires). A rule that
+a clock), `burst` (how many intermediate events a gesture fires), `unordered`
+(an event's place among the others) and `settled` (only the last payload in the
+step, for values an OS animation passes through). A rule that
 covers a whole branch, or has no reason, is rejected by a unit test.
 
 `known_differences.json` is for real differences. CI fails on a difference that

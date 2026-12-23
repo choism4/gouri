@@ -179,15 +179,15 @@ func compareStreams(rules *Rules, scenario, step string, refs []*Step, sub *Step
 	return out
 }
 
-// fold applies the burst rules: between two other events, all occurrences of a
+// fold applies the rules about events. A burst: between two other events, all occurrences of a
 // burst event collapse into its first position with its last payload. How many
 // intermediate sizes a drag reports depends on timing; that it reported, where
 // it ended and whether it reported while the gesture was running do not.
 func fold(rules *Rules, scenario, stream string, events []Event) []Event {
 	var out []Event
 	open := map[string]int{}
-	for _, e := range events {
-		if !rules.burst(scenario, stream+"."+e.Name) {
+	for _, e := range rules.loosen(scenario, stream, events) {
+		if !rules.burst(scenario, stream+"."+e.Name) || len(rules.match(KindSettled, scenario, stream+"."+e.Name)) > 0 {
 			open = map[string]int{}
 			out = append(out, e)
 			continue

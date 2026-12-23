@@ -130,6 +130,33 @@ func TestBurstKeepsPositionLastPayloadAndRepetition(t *testing.T) {
 	}
 }
 
+func TestEventRulesLoosenOnlyWhatTheyName(t *testing.T) {
+	r := rules(t, `[{"id":"S","os":"*","keys":["page:main.resize"],"kind":"settled",`+reason+`},
+	 {"id":"O","os":"*","keys":["page:main.visibility"],"kind":"unordered",`+reason+`},
+	 {"id":"U","os":"*","keys":["events.page:main.helper"],"kind":"unstable",`+reason+`}]`)
+	size := func(w float64) Event { return Event{Name: "resize", Data: map[string]any{"w": w}} }
+	see := func(s string) Event { return Event{Name: "visibility", Data: map[string]any{"state": s}} }
+	up, down, helper := Event{Name: "up"}, Event{Name: "down"}, Event{Name: "helper"}
+	ref := trace("tauri", nil, size(1), down, see("hidden"), size(2), up, see("visible"), helper)
+	same := trace("gouri", nil, down, up, see("hidden"), see("visible"), size(2))
+	if d := Compare(r, []*Trace{ref}, []*Trace{same}); len(d) != 0 {
+		t.Fatalf("allowed event timing was reported: %v", d)
+	}
+	for name, bad := range map[string]*Trace{
+		"wrong final size":    trace("gouri", nil, down, up, see("hidden"), see("visible"), size(1)),
+		"no resize at all":    trace("gouri", nil, down, up, see("hidden"), see("visible")),
+		"order of its own":    trace("gouri", nil, down, up, see("visible"), see("hidden"), size(2)),
+		"order of the others": trace("gouri", nil, up, down, see("hidden"), see("visible"), size(2)),
+	} {
+		if d := Compare(r, []*Trace{ref}, []*Trace{bad}); len(d) == 0 {
+			t.Errorf("%s was not reported", name)
+		}
+	}
+	if u := r.Unused(); len(u) != 0 {
+		t.Errorf("used rules reported unused: %v", u)
+	}
+}
+
 func TestBlanketRulesAreRejected(t *testing.T) {
 	for name, js := range map[string]string{
 		"everything":     `[{"id":"X","os":"*","keys":["*"],"kind":"unstable",` + reason + `}]`,

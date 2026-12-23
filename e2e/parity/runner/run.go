@@ -69,9 +69,9 @@ func (r *run) settle() *nativeState {
 		}
 		data, _ := json.Marshal(facts)
 		now := fmt.Sprintf("%d %d %s", m, n, data)
-		// Windows shows the "app starting" cursor for a few seconds after a
-		// process starts; it belongs to the shell, not to the app.
-		starting := state != nil && state.Facts["cursor"] == "appstarting"
+		// Windows shows the "app starting" or "wait" cursor for a few seconds
+		// after a process starts; it belongs to the shell, not to the app.
+		starting := state != nil && (state.Facts["cursor"] == "appstarting" || state.Facts["cursor"] == "wait")
 		if now == last && !starting {
 			quiet++
 		} else {
