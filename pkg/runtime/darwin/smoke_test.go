@@ -15,10 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
 func TestMain(m *testing.M) {
@@ -462,6 +463,10 @@ func runSmokeWindowOptionsChild() int {
 		return 1
 	}
 	win := winCore.(*Window)
+	if err := desktopcontract.CheckWindowDefaults(app); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 
 	if gotWin, ok := app.WindowByLabel("hidden-overlay"); !ok || gotWin != win {
 		logger.Error("window_by_label_failed")
