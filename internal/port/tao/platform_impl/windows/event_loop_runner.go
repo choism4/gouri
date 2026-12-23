@@ -13,6 +13,7 @@
 // Departures from upstream:
 // - A buffered ScaleFactorChanged resizes its window only while that window is open, and
 //   ownedWindows leaves out windows that are gone. Their handles can belong to others.
+//   It does so only until the scale factor changes again: the size is for the old one.
 // - If that resize fails, it is logged. Upstream panics.
 // - A caught panic is logged with its stack, which is lost when it is raised again.
 //   Upstream's panic hook prints it at the same moment.
@@ -83,8 +84,10 @@ type bufferedEvent struct {
 	windowID     tao.WindowId
 	scaleFactor  float64
 	newInnerSize dpi.PhysicalSize
-	// window is not in upstream: the Window at the time of the event.
-	window *Window
+	// These are not in upstream: the Window at the time of the event, and which of its
+	// changes of the scale factor this is.
+	window    *Window
+	dpiChange uint64
 }
 
 func newEventLoopRunner(threadMsgTarget HWND, waitThreadID uint32) *eventLoopRunner {
@@ -157,9 +160,14 @@ func (r *eventLoopRunner) registerWindow(window HWND, w *Window) {
 	r.windows[window] = w
 }
 
-func (r *eventLoopRunner) removeWindow(window HWND) {
-	delete(r.ownedWindowsSet, window)
-	delete(r.windows, window)
+// removeWindow removes window only while it belongs to w: another window can have got
+// the handle.
+func (r *eventLoopRunner) removeWindow(window HWND, w *Window) {
+	for _, windows := range []map[HWND]*Window{r.ownedWindowsSet, r.windows} {
+		if owner, ok := windows[window]; ok && owner == w {
+			delete(windows, window)
+		}
+	}
 }
 
 // ownedWindows calls f for every window. f may add windows, which are not visited. If it
@@ -371,12 +379,16 @@ func (r *eventLoopRunner) callRedrawEventsCleared() {
 func (r *eventLoopRunner) bufferedEventFromEvent(event tao.Event) bufferedEvent {
 	if e, ok := event.(tao.EventWindow); ok {
 		if s, ok := e.Event.(tao.WindowEventScaleFactorChanged); ok {
-			return bufferedEvent{
+			b := bufferedEvent{
 				windowID:     e.WindowId,
 				scaleFactor:  s.ScaleFactor,
 				newInnerSize: *s.NewInnerSize,
 				window:       r.windows[hwndOf(e.WindowId)],
 			}
+			if b.window != nil {
+				b.dpiChange = b.window.state.lastDPIChange()
+			}
+			return b
 		}
 	}
 	static, ok := event.ToStatic()
@@ -402,7 +414,9 @@ func (e bufferedEvent) dispatchEvent(dispatch func(tao.Event)) {
 
 	if newInnerSize != osInnerSize {
 		open := func() bool { return e.window == nil || !e.window.isClosed() }
-		if !open() {
+		// The size belongs to a scale factor the window does not have anymore if there
+		// was another change since.
+		if !open() || e.window != nil && e.window.state.lastDPIChange() != e.dpiChange {
 			return
 		}
 		if err := setInnerSizePhysical(hwndOf(e.windowID), int32(newInnerSize.Width), int32(newInnerSize.Height), true, open); err != nil && open() {
