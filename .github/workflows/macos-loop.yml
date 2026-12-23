@@ -1,15 +1,31 @@
 name: macOS event loop comparison
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
-      - 'internal/port/tao/platform_impl/macos/**'
+      - 'internal/port/tao/event_loop.go'
+      - 'internal/port/tao/platform_impl/macos/app.go'
+      - 'internal/port/tao/platform_impl/macos/app_delegate.go'
+      - 'internal/port/tao/platform_impl/macos/app_state.go'
+      - 'internal/port/tao/platform_impl/macos/appkit_darwin.go'
+      - 'internal/port/tao/platform_impl/macos/event_loop.go'
+      - 'internal/port/tao/platform_impl/macos/event_loop_test.go'
+      - 'internal/port/tao/platform_impl/macos/loop_darwin.go'
+      - 'internal/port/tao/platform_impl/macos/observer.go'
+      - 'internal/port/tao/platform_impl/macos/testdata/loop/**'
       - 'internal/port/tao/platform/macos.go'
       - '.github/workflows/macos-loop.yml'
+      - '!**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   compare:
+    # port-ledger into main changes with every merge: start this by hand there.
+    if: github.event.action != 'closed' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
