@@ -116,7 +116,7 @@ func TestRunHelpAndErrors(t *testing.T) {
 	if err := Run("unknown", nil, t.TempDir(), &out, &diag); err == nil {
 		t.Fatal("expected unknown target error")
 	}
-	if err := Run("android", []string{"--help"}, t.TempDir(), &out, &diag); err != nil || !strings.Contains(out.String(), "gouri android init") {
+	if err := Run("android", []string{"--help"}, t.TempDir(), &out, &diag); err != nil || !strings.Contains(out.String(), "gouri android <init|dev|build|run|open>") {
 		t.Fatalf("unexpected help: %q, %v", out.String(), err)
 	}
 	if err := Run("ios", []string{"bogus"}, t.TempDir(), &out, &diag); err == nil || !strings.Contains(err.Error(), "unknown ios command") {

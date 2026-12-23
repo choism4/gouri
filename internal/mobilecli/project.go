@@ -6,14 +6,16 @@
 package mobilecli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
+	"syscall"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -27,8 +29,11 @@ import (
 
 type project struct {
 	root                    string
+	target                  string
 	app                     *app.App
 	raw                     []byte
+	beforeBuildScript       string
+	beforeBuildCWD          string
 	Identifier, ProductName string
 	Version                 *string
 	Bundle                  struct {
@@ -36,9 +41,10 @@ type project struct {
 		IOS     ios.IOSBundleConfig
 	}
 	Build struct {
-		Features     []string
-		FrontendDist string
-		DevURL       string
+		Features           []string
+		FrontendDist       string
+		DevURL             string
+		BeforeBuildCommand json.RawMessage
 	}
 }
 
@@ -88,10 +94,26 @@ func load(root, target string, configs []string) (*project, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &project{root: root, raw: data}
+	p := &project{root: root, target: target, raw: data}
 	p.Bundle.Android.MinSDKVersion = 24
 	if err = json.Unmarshal(data, p); err != nil {
 		return nil, err
+	}
+	if len(p.Build.BeforeBuildCommand) > 0 && string(p.Build.BeforeBuildCommand) != "null" {
+		var s string
+		if json.Unmarshal(p.Build.BeforeBuildCommand, &s) == nil {
+			p.beforeBuildScript = s
+		} else {
+			var obj struct {
+				Script string `json:"script"`
+				Cwd    string `json:"cwd"`
+			}
+			if err := json.Unmarshal(p.Build.BeforeBuildCommand, &obj); err != nil {
+				return nil, fmt.Errorf("invalid build.beforeBuildCommand: %w", err)
+			}
+			p.beforeBuildScript = obj.Script
+			p.beforeBuildCWD = obj.Cwd
+		}
 	}
 	if p.ProductName == "" || p.Identifier == "" {
 		return nil, errors.New("productName and identifier are required")
@@ -135,35 +157,18 @@ func Run(target string, args []string, root string, out, diagnostics io.Writer) 
 	if target != "android" && target != "ios" {
 		return errors.New("unknown mobile target")
 	}
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintf(out, "gouri %s init [--ci] [--config <JSON or path>]\n", target)
+	verbosity, rest := parseVerbosity(args)
+	noise := cm.NoiseLevelFromOccurrences(verbosity)
+	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
+		_, err := fmt.Fprintf(out, "gouri %s <init|dev|build|run|open> [options]\n", target)
 		return err
 	}
-	if args[0] != "init" {
-		return fmt.Errorf("unknown %s command %q", target, args[0])
-	}
-	opts, err := initArgs(target, args[1:])
-	if err != nil {
-		return err
-	}
-	p, err := load(root, target, opts.configs)
-	if err != nil {
-		return err
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if target == "android" {
-		base, err := cm.NewEnv()
-		if err != nil {
-			return err
-		}
-		if _, _, err = android.ValidateEnv(opts.ci, base, android.EnvOpts{}); err != nil {
-			return err
-		}
-		return p.initAndroid(out)
+		return runAndroid(ctx, rest[0], rest[1:], root, noise, out, diagnostics, androidHooks{})
 	}
-	if runtime.GOOS != "darwin" {
-		return errors.New("iOS project generation requires macOS and Xcode")
-	}
-	return ios.Init(ios.InitCommandOptions{App: p.app, TauriConfig: p.appleConfig(), Features: p.Build.Features, TauriDir: root, Runner: util.Host{}, Wrapper: util.DefaultTextWrapper(), EnvLookup: os.LookupEnv, Out: out, ErrOut: diagnostics, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, CI: opts.ci, ReinstallDeps: opts.reinstall, SkipTargetsInstall: true, BuildPhaseMode: ios.BuildPhaseGoCArchive})
+	return runIOS(ctx, rest[0], rest[1:], root, noise, out, diagnostics, iosHooks{})
 }
 
 func (p *project) appleConfig() ios.TauriConfig {

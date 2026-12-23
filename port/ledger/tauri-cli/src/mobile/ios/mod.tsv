@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-103	macos	fn	command	bb2d33e06ded	missing	read			C5/C7 subcommand dispatch not wired in C3; Init entry point is project.go#Init
+103	macos	fn	command	bb2d33e06ded	missing	read			Subcommand dispatch wired outside internal/port in internal/mobilecli/ios.go#runIOS (gouri_port build tag)
 122	macos	fn	get_config	3fc50acf725a	translated	unit		internal/port/tauricli/mobile/ios/mod.go#GetConfig	C3 translation; not wired into cmd/gouri yet
 286	macos	fn	connected_device_prompt	c5c0c895f881	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ConnectedDevicePrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
 344	macos	fn	simulator_prompt	64824ce8df49	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SimulatorPrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
