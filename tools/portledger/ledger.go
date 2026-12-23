@@ -45,15 +45,7 @@ const portDir = "internal/port/"
 // legacyPkgCap lists the remaining ledger files whose legacy covered/divergent
 // rows still reference pkg/ without internal/port/. Counts may only decrease;
 // once a file reaches 0 its entry must be removed.
-// PR 239 (8ba672a3) and PR 227 replace these rows and remove their entries.
-var legacyPkgCap = map[string]int{
-	"tao/src/platform/macos.rs":                   14,
-	"tao/src/platform_impl/macos/app.rs":          1,
-	"tao/src/platform_impl/macos/app_delegate.rs": 5,
-	"tao/src/platform_impl/macos/app_state.rs":    5,
-	"tao/src/platform_impl/macos/event_loop.rs":   8,
-	"tauri-runtime-wry/src/lib.rs":                153,
-}
+var legacyPkgCap = map[string]int{}
 
 func hasPkgWithoutPort(goCol string) bool {
 	hasPkg, hasPort := false, false

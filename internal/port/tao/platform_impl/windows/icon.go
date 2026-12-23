@@ -1,97 +1,99 @@
 // Copyright 2014-2021 The winit contributors
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
-//
-// Translated from tao 0.37.3, src/platform_impl/windows/icon.rs (IconType,
-// WinIcon::as_raw_handle, WinIcon::from_path, WinIcon::set_for_window,
-// unset_for_window).
+// From tao 0.37.3 src/platform_impl/windows/icon.rs.
 
 package windows
 
 import (
 	"fmt"
-	"sync"
+	"sync/atomic"
+	"syscall"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
-// IconType is tao::platform_impl::windows::IconType.
-type IconType uintptr
+type iconAPI struct {
+	create  func(uint32, uint32, []byte, []byte) (HICON, error)
+	load    func(*string, uint16, int32, int32) (HICON, error)
+	destroy func(HICON)
+}
 
-const (
-	IconTypeSmall IconType = IconType(ICON_SMALL)
-	IconTypeBig   IconType = IconType(ICON_BIG)
-)
+// IconBackend can be used on any goroutine. The window class keeps both
+// HICON fields null. Each HWND owns the small and big icon slots separately.
+type IconBackend struct{ api iconAPI }
 
-// WinIcon is tao::platform_impl::windows::WinIcon.
-//
-// Call Close to destroy the underlying HICON once it is no longer in use.
+func iconPixels(r tao.RgbaIcon) (mask, bgra []byte) {
+	// CreateIcon reads WORD-aligned 1bpp rows. Pad tiny icons to prevent
+	// reading past tao's one-byte-per-pixel mask, preserving every input byte.
+	n := len(r.RGBA) / 4
+	mask = make([]byte, max(n, int((uint64(r.Width)+15)/16*2*uint64(r.Height))))
+	for i := 0; i < n; i++ {
+		p := r.RGBA[i*4:]
+		mask[i] = p[3] - 255 // wrapping_sub, deliberately not a bitwise complement
+		p[0], p[2] = p[2], p[0]
+	}
+	return mask, r.RGBA
+}
+
+// WinIcon owns one non-shared HICON. tao.Icon supplies Arc-like references.
+// Copies share the release flag. A raw handle is borrowed until the last Close.
 type WinIcon struct {
-	handle HICON
-	once   sync.Once
+	owner   *atomic.Uintptr
+	destroy func(HICON)
 }
 
-// WinIconFromPath is WinIcon::from_path.
-//
-// A nil size passes (0, 0) together with LR_DEFAULTSIZE so Windows selects the
-// default icon dimensions.
-func WinIconFromPath(path string, size *dpi.PhysicalSize) (*WinIcon, error) {
-	widePath := encodeWide(path)
-	var width, height int32
-	if size != nil {
-		width = int32(size.Width)
-		height = int32(size.Height)
-	}
-	handle, err := sys.LoadImage(
-		0,
-		widePath,
-		IMAGE_ICON,
-		width,
-		height,
-		LR_DEFAULTSIZE|LR_LOADFROMFILE,
-	)
-	if err != nil {
-		return nil, tao.BadIconOsError{Err: err}
-	}
-	return &WinIcon{handle: handle}, nil
-}
-
-// AsRawHandle is WinIcon::as_raw_handle.
-func (i *WinIcon) AsRawHandle() HICON {
-	if i == nil {
+func (i WinIcon) AsRawHandle() HICON {
+	if i.owner == nil {
 		return 0
 	}
-	return i.handle
+	return i.owner.Load()
 }
-
-// String implements fmt.Stringer (fmt::Debug for WinIcon).
-func (i *WinIcon) String() string {
-	if i == nil {
-		return "WinIcon(0x0)"
+func (b IconBackend) IconFromPath(path string, size *dpi.PhysicalSize) (tao.Icon, tao.BadIcon) {
+	return b.load(&path, 0, size)
+}
+func (b IconBackend) IconFromResource(id uint16, size *dpi.PhysicalSize) (tao.Icon, tao.BadIcon) {
+	return b.load(nil, id, size)
+}
+func (b IconBackend) load(path *string, id uint16, size *dpi.PhysicalSize) (tao.Icon, tao.BadIcon) {
+	var w, h int32
+	if size != nil {
+		w, h = int32(size.Width), int32(size.Height)
 	}
-	return fmt.Sprintf("WinIcon(%#x)", i.handle)
-}
-
-// SetForWindow is WinIcon::set_for_window.
-func (i *WinIcon) SetForWindow(hwnd HWND, iconType IconType) {
-	sys.SendMessage(hwnd, WM_SETICON, uintptr(iconType), i.AsRawHandle())
-}
-
-// Close destroys the owned HICON once.
-func (i *WinIcon) Close() {
-	if i == nil {
-		return
+	icon, err := b.fromHandle(b.api.load(path, id, w, h))
+	if err != nil {
+		return tao.Icon{}, err
 	}
-	i.once.Do(func() {
-		if i.handle != 0 {
-			sys.DestroyIcon(i.handle)
-			i.handle = 0
+	return tao.NewIcon(icon), nil
+}
+func (b IconBackend) IconFromRGBA(data []byte, w, h uint32) (tao.PlatformIcon, tao.BadIcon) {
+	r, err := tao.NewRgbaIconFromRGBA(data, w, h)
+	if err != nil {
+		return nil, err
+	}
+	mask, bgra := iconPixels(r)
+	return b.fromHandle(b.api.create(w, h, mask, bgra))
+}
+
+// Window.install implements set_for_window and unset_for_window. It pins old
+// and new owners until the outermost synchronous WM_SETICON has returned.
+func (b IconBackend) fromHandle(h HICON, err error) (tao.PlatformIcon, tao.BadIcon) {
+	if h == 0 {
+		if err == nil || err == syscall.Errno(0) {
+			err = ErrInvalidIcon
 		}
-	})
+		return nil, tao.BadIconOsError{Err: err}
+	}
+	owner := new(atomic.Uintptr)
+	owner.Store(h)
+	return WinIcon{owner, b.api.destroy}, nil
 }
-
-// UnsetForWindow is tao::platform_impl::windows::unset_for_window.
-func UnsetForWindow(hwnd HWND, iconType IconType) {
-	sys.SendMessage(hwnd, WM_SETICON, uintptr(iconType), 0)
+func (i WinIcon) Close() {
+	if i.owner != nil {
+		if h := i.owner.Swap(0); h != 0 {
+			i.destroy(h)
+		}
+	}
 }
+func (i WinIcon) String() string { return fmt.Sprintf("HICON(%#x)", i.AsRawHandle()) }

@@ -6,12 +6,13 @@
 
 package tauriruntimewry
 
-import "github.com/choism4/gouri/internal/port/dpi"
+import (
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tao"
+)
 
 // RGBA mirrors tao::window::RGBA.
-type RGBA struct {
-	R, G, B, A uint8
-}
+type RGBA = tao.RGBA
 
 // WindowExt mirrors tauri_runtime_wry::window::WindowExt.
 type WindowExt interface {

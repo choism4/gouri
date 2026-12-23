@@ -91,10 +91,6 @@ var (
 	procDeleteObject              = gdi32DLL.NewProc("DeleteObject")
 	procDwmEnableBlurBehindWindow = dwmapiDLL.NewProc("DwmEnableBlurBehindWindow")
 
-	// Icons.
-	procLoadImageW  = user32DLL.NewProc("LoadImageW")
-	procDestroyIcon = user32DLL.NewProc("DestroyIcon")
-
 	// Activation, input and messaging.
 	procSetForegroundWindow = user32DLL.NewProc("SetForegroundWindow")
 	procMapVirtualKeyW      = user32DLL.NewProc("MapVirtualKeyW")
@@ -607,34 +603,6 @@ func (user32) DwmEnableBlurBehindWindow(hwnd HWND, bb *DWM_BLURBEHIND) int32 {
 	binary.LittleEndian.PutUint32(buf[12:16], uint32(bb.FTransitionOnMaximized))
 	r, _, _ := procDwmEnableBlurBehindWindow.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])))
 	return int32(r)
-}
-
-func (user32) LoadImage(instance HINSTANCE, name []uint16, imgType uint32, cx, cy int32, flags uint32) (HICON, error) {
-	var namePtr *uint16
-	if len(name) > 0 {
-		namePtr = &name[0]
-	}
-	r, _, lastErr := procLoadImageW.Call(
-		instance,
-		uintptr(unsafe.Pointer(namePtr)),
-		uintptr(imgType),
-		uintptr(uint32(cx)),
-		uintptr(uint32(cy)),
-		uintptr(flags),
-	)
-	runtime.KeepAlive(name)
-	if r == 0 {
-		if lastErr != nil && lastErr != syscall.Errno(0) {
-			return 0, lastErr
-		}
-		return 0, fmt.Errorf("LoadImageW returned null")
-	}
-	return HICON(r), nil
-}
-
-func (user32) DestroyIcon(icon HICON) bool {
-	r, _, _ := procDestroyIcon.Call(icon)
-	return isTrue(r)
 }
 
 func (user32) SetForegroundWindow(hwnd HWND) bool {

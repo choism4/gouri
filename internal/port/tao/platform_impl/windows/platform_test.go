@@ -1,6 +1,5 @@
 // Tests for the Windows platform builder helpers (tao 0.37.3
-// src/platform/windows.rs) and WinIcon::from_path / unset_for_window
-// (src/platform_impl/windows/icon.rs).
+// src/platform/windows.rs).
 
 package windows
 
@@ -8,52 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 )
-
-type iconFake struct {
-	w1Fake
-	loadInstance HINSTANCE
-	loadName     string
-	loadType     uint32
-	loadCX       int32
-	loadCY       int32
-	loadFlags    uint32
-	loadHandle   HICON
-	loadErr      error
-	destroyed    []HICON
-	sent         []sentMsg
-}
-
-type sentMsg struct {
-	hwnd   HWND
-	msg    uint32
-	wParam uintptr
-	lParam uintptr
-}
-
-func (f *iconFake) LoadImage(instance HINSTANCE, name []uint16, imgType uint32, cx, cy int32, flags uint32) (HICON, error) {
-	f.loadInstance = instance
-	f.loadName = wcharToString(trimNUL(name))
-	f.loadType = imgType
-	f.loadCX = cx
-	f.loadCY = cy
-	f.loadFlags = flags
-	if f.loadErr != nil {
-		return 0, f.loadErr
-	}
-	return f.loadHandle, nil
-}
-
-func (f *iconFake) DestroyIcon(h HICON) bool {
-	f.destroyed = append(f.destroyed, h)
-	return true
-}
-
-func (f *iconFake) SendMessage(hwnd HWND, msg uint32, wParam, lParam uintptr) {
-	f.sent = append(f.sent, sentMsg{hwnd: hwnd, msg: msg, wParam: wParam, lParam: lParam})
-}
 
 func TestWindowBuilderExtWindowsReachesCreateWindowEx(t *testing.T) {
 	t.Run("parent window sets WS_CHILD and parent HWND", func(t *testing.T) {
@@ -193,55 +148,5 @@ func TestEventLoopBuilderExtWindows(t *testing.T) {
 	}
 	if loop.msgHook == nil {
 		t.Fatal("loop msgHook is nil")
-	}
-}
-
-func TestWinIconFromPathAndUnsetForWindow(t *testing.T) {
-	orig := sys
-	f := &iconFake{loadHandle: 0x4242}
-	sys = f
-	t.Cleanup(func() { sys = orig })
-
-	icon, err := WinIconFromPath(`C:\icons\app.ico`, nil)
-	if err != nil {
-		t.Fatalf("WinIconFromPath nil size: %v", err)
-	}
-	if f.loadInstance != 0 || f.loadName != `C:\icons\app.ico` || f.loadType != IMAGE_ICON ||
-		f.loadCX != 0 || f.loadCY != 0 || f.loadFlags != LR_DEFAULTSIZE|LR_LOADFROMFILE {
-		t.Fatalf("unexpected LoadImage args: inst=%#x name=%q type=%d size=%dx%d flags=%#x",
-			f.loadInstance, f.loadName, f.loadType, f.loadCX, f.loadCY, f.loadFlags)
-	}
-	if icon.AsRawHandle() != 0x4242 {
-		t.Fatalf("AsRawHandle = %#x, want 0x4242", icon.AsRawHandle())
-	}
-
-	icon.SetForWindow(0x777, IconTypeSmall)
-	UnsetForWindow(0x777, IconTypeBig)
-	if len(f.sent) != 2 ||
-		f.sent[0] != (sentMsg{hwnd: 0x777, msg: WM_SETICON, wParam: ICON_SMALL, lParam: 0x4242}) ||
-		f.sent[1] != (sentMsg{hwnd: 0x777, msg: WM_SETICON, wParam: ICON_BIG, lParam: 0}) {
-		t.Fatalf("unexpected SendMessage calls: %+v", f.sent)
-	}
-
-	icon.Close()
-	icon.Close()
-	if len(f.destroyed) != 1 || f.destroyed[0] != 0x4242 {
-		t.Fatalf("destroyed = %+v, want [0x4242]", f.destroyed)
-	}
-
-	sz := dpi.PhysicalSize{Width: 32, Height: 48}
-	if _, err := WinIconFromPath("sized.ico", &sz); err != nil {
-		t.Fatalf("WinIconFromPath sized: %v", err)
-	}
-	if f.loadCX != 32 || f.loadCY != 48 {
-		t.Fatalf("LoadImage size = %dx%d, want 32x48", f.loadCX, f.loadCY)
-	}
-
-	sentinel := errors.New("not found")
-	f.loadErr = sentinel
-	_, err = WinIconFromPath("missing.ico", nil)
-	var bad tao.BadIconOsError
-	if !errors.As(err, &bad) || !errors.Is(err, sentinel) {
-		t.Fatalf("expected BadIconOsError wrapping sentinel, got %T %v", err, err)
 	}
 }

@@ -7,7 +7,6 @@
 package platform
 
 import (
-	"github.com/choism4/gouri/internal/port/dpi"
 	winimpl "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 )
 
@@ -25,18 +24,8 @@ type EventLoopBuilderWindows = winimpl.PlatformSpecificEventLoopAttributes
 // from tao::platform::windows::WindowBuilderExtWindows.
 type WindowBuilderWindows = winimpl.PlatformSpecificWindowBuilderAttributes
 
-// IconType is tao::platform_impl::windows::IconType.
-type IconType = winimpl.IconType
+// IconBackend is tao::platform_impl::windows::IconBackend.
+type IconBackend = winimpl.IconBackend
 
 // WinIcon is tao::platform_impl::windows::WinIcon.
 type WinIcon = winimpl.WinIcon
-
-// WinIconFromPath is IconExtWindows::from_path (WinIcon::from_path).
-func WinIconFromPath(path string, size *dpi.PhysicalSize) (*WinIcon, error) {
-	return winimpl.WinIconFromPath(path, size)
-}
-
-// UnsetForWindow removes the window icon of the given type.
-func UnsetForWindow(hwnd HWND, iconType IconType) {
-	winimpl.UnsetForWindow(hwnd, iconType)
-}

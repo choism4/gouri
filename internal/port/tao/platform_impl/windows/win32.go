@@ -270,12 +270,9 @@ const (
 	DWM_BB_BLURREGION uint32 = 0x00000002
 
 	// Icons and messages.
-	WM_SETICON      uint32  = 0x0080
-	ICON_SMALL      uintptr = 0
-	ICON_BIG        uintptr = 1
-	IMAGE_ICON      uint32  = 1
-	LR_LOADFROMFILE uint32  = 0x0010
-	LR_DEFAULTSIZE  uint32  = 0x0040
+	WM_SETICON uint32  = 0x0080
+	ICON_SMALL uintptr = 0
+	ICON_BIG   uintptr = 1
 
 	// Window display affinity.
 	WDA_NONE               uint32 = 0x00000000
@@ -361,10 +358,6 @@ type win32 interface {
 	CreateRectRgn(left, top, right, bottom int32) HRGN
 	DeleteObject(obj uintptr) bool
 	DwmEnableBlurBehindWindow(hwnd HWND, bb *DWM_BLURBEHIND) int32
-
-	// Icons.
-	LoadImage(instance HINSTANCE, name []uint16, imgType uint32, cx, cy int32, flags uint32) (HICON, error)
-	DestroyIcon(icon HICON) bool
 
 	// Activation, input and messaging.
 	SetForegroundWindow(hwnd HWND) bool
