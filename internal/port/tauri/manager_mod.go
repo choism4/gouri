@@ -7,7 +7,6 @@
 package tauri
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"maps"
@@ -45,6 +44,35 @@ type AppManager struct {
 	preparing   map[string]*viewIdentity
 	channels    *ipc.ChannelDataIpcQueue
 	interceptor ipc.ChannelInterceptorFn
+	jobs        mainThreadJobs
+}
+
+// newAppManager is AppManager::with_handlers. Each instance has its own
+// registries and isolation key, including when generated context is reused.
+func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
+	context := *ctx
+	ctx = &context
+	if ctx.Pattern.Kind == PatternIsolation {
+		key, err := GenerateIsolationKey()
+		if err != nil {
+			return nil, err
+		}
+		ctx.Pattern.Key = key
+	}
+	m := &AppManager{
+		context: ctx, factory: o.factory, state: o.state,
+		windows: map[string]*Window{}, webviews: map[string]*Webview{},
+		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
+		key: o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
+		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
+	}
+	m.plugins.entries = o.plugins.entries
+	m.Menu.listeners = o.hooks.menu
+	m.Tray.listeners = o.hooks.tray
+	m.Menu.windows = make(map[string]func(*Window, MenuEvent))
+	m.Menu.stash = make(map[string]*Menu)
+	m.Tray.handlers = make(map[string]func(*TrayIcon, TrayIconEvent))
+	return m, nil
 }
 
 func (m *AppManager) GetWindow(label string) *Window {
@@ -94,6 +122,9 @@ func (m *AppManager) HasProtocol(scheme string) bool {
 func (m *AppManager) RunInvokeHandler(i ipc.Invoke) bool { return m.invoke != nil && m.invoke(i) }
 func (m *AppManager) ExtendAPI(name string, i ipc.Invoke) bool {
 	for _, p := range m.plugins.snapshot() {
+		if !m.plugins.registered(p) {
+			continue
+		}
 		if p.Name == name {
 			return p.ExtendAPI != nil && p.ExtendAPI(i)
 		}
@@ -114,29 +145,52 @@ func (m *AppManager) emit(args event.EmitArgs, filter func(event.EventTarget) bo
 }
 
 func (m *AppManager) OnWebviewClose(label string) {
-	m.mu.Lock()
-	v := m.webviews[label]
-	delete(m.webviews, label)
-	m.mu.Unlock()
-	m.listeners.RemoveWebviewListeners(label)
-	m.channels.RemoveWebviewEntries(label)
-	if v != nil {
-		v.table.CloseAll()
+	if v := m.GetWebview(label); v != nil {
+		m.closeWebview(v)
 	}
 }
 
-func (m *AppManager) OnWindowClose(label string) {
+// closeWebview forgets v, unless that happened already. Another webview that has the label by now
+// stays as it is.
+func (m *AppManager) closeWebview(v *Webview) {
+	label := v.Label()
 	m.mu.Lock()
-	w := m.windows[label]
-	delete(m.windows, label)
+	registered := m.webviews[label] == v
+	if registered {
+		delete(m.webviews, label)
+	}
 	m.mu.Unlock()
-	if w == nil {
+	if !registered {
 		return
 	}
-	defer w.table.CloseAll()
-	for k, v := range m.Webviews() {
+	m.listeners.RemoveWebviewListeners(label)
+	m.channels.RemoveWebviewEntries(label)
+	v.table.CloseAll()
+}
+
+func (m *AppManager) OnWindowClose(label string) {
+	if w := m.GetWindow(label); w != nil {
+		m.closeWindow(w)
+	}
+}
+
+// closeWindow forgets w with its menu and its webviews, unless that happened already.
+// Another window that has the label by now stays as it is.
+func (m *AppManager) closeWindow(w *Window) {
+	w.releaseMenu() // before another window can have the label
+	m.mu.Lock()
+	registered := m.windows[w.Label()] == w
+	if registered {
+		delete(m.windows, w.Label())
+	}
+	m.mu.Unlock()
+	if !registered {
+		return
+	}
+	// The window listener retains its table through the final Destroyed event.
+	for _, v := range m.Webviews() {
 		if v.Window() == w {
-			m.OnWebviewClose(k)
+			m.closeWebview(v)
 		}
 	}
 }
@@ -167,7 +221,7 @@ func decodeAssetPath(s string) string {
 	if b.Len() == 0 {
 		return "index.html"
 	}
-	return strings.TrimPrefix(strings.ToValidUTF8(b.String(), "�"), "/")
+	return strings.TrimPrefix(string([]rune(b.String())), "/")
 }
 
 func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, error) {
@@ -182,7 +236,7 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 			}
 			out := protocol.TauriAsset{Bytes: slices.Clone(data)}
 			if strings.HasSuffix(key.String(), ".html") {
-				out.Bytes = bytes.ToValidUTF8(out.Bytes, []byte("�"))
+				out.Bytes = []byte(string([]rune(string(out.Bytes))))
 				sec := m.context.Config.App.Security
 				csp := sec.Csp
 				if m.context.Dev && sec.DevCsp != nil {
@@ -199,6 +253,27 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 	return protocol.TauriAsset{}, &Error{Kind: ErrKindAssetNotFound, Arg0: path}
 }
 
+func replaceWithCallback(original, pattern string, replacement func() string) string {
+	var b strings.Builder
+	if pattern == "" {
+		for _, r := range original {
+			b.WriteString(replacement())
+			b.WriteRune(r)
+		}
+		b.WriteString(replacement())
+		return b.String()
+	}
+	for {
+		before, after, ok := strings.Cut(original, pattern)
+		b.WriteString(before)
+		if !ok {
+			return b.String()
+		}
+		b.WriteString(replacement())
+		original = after
+	}
+}
+
 func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash, https bool) ([]byte, *string) {
 	directives := csp.ToDirectiveMap()
 	for _, pair := range [][2]string{{"script-src", tauriutils.ScriptNonceToken}, {"style-src", tauriutils.StyleNonceToken}} {
@@ -206,21 +281,14 @@ func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils
 		if !m.context.Config.App.Security.DangerousDisableAssetCspModification.CanModify(d) {
 			continue
 		}
-		parts := bytes.Split(data, []byte(token))
 		var values []string
-		if len(parts) > 1 {
-			var b bytes.Buffer
-			b.Write(parts[0])
-			for _, part := range parts[1:] {
-				var raw [8]byte
-				rand.Read(raw[:])
-				n := strconv.FormatUint(binary.LittleEndian.Uint64(raw[:]), 10)
-				b.WriteString(n)
-				b.Write(part)
-				values = append(values, "'nonce-"+n+"'")
-			}
-			data = b.Bytes()
-		}
+		data = []byte(replaceWithCallback(string(data), token, func() string {
+			var raw [8]byte
+			rand.Read(raw[:])
+			n := strconv.FormatUint(binary.LittleEndian.Uint64(raw[:]), 10)
+			values = append(values, "'nonce-"+n+"'")
+			return n
+		}))
 		for _, h := range hashes {
 			if h.Directive() == d {
 				values = append(values, h.Hash())

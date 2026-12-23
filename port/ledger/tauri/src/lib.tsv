@@ -32,7 +32,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 490	macos,windows,linux,ios,android	method	Context::package_info_mut	b7632289a984	translated	read		internal/port/tauri/lib.go#managerRef.PackageInfo	Internal only. Pending independent review and runtime integration.
 496	macos,windows,linux,ios,android	method	Context::pattern	ac8f4ba64967	translated	unit		internal/port/tauri/manager_webview.go#AppManager.initializationScripts	Internal only. Pending independent review and runtime integration.
 507	macos,windows,linux,ios,android	method	Context::runtime_authority_mut	65dc6d8b0b5e	translated	read		internal/port/tauri/lib.go#managerRef.AddCapability	Internal only. Pending independent review and runtime integration.
-514	macos,windows,linux,ios,android	method	Context::new	67d5bce1e09e	translated	read		internal/port/tauri/lib.go#NewContext	Internal only. Pending independent review and runtime integration.
+514	macos,windows,linux,ios,android	method	Context::new	67d5bce1e09e	translated	unit		internal/port/tauri/lib.go#NewContext	TestApplicationConstructors checks constructor defaults and ownership.
 542	macos,windows,linux,ios,android	method	Context::with_config_parent	045651070a67	translated	read		internal/port/tauri/lib.go#Context.WithConfigParent	Internal only. Pending independent review and runtime integration.
 553	macos,windows,linux,ios,android	trait-fn	trait Manager::app_handle	d90a230ea714	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only. Pending independent review and runtime integration.
 558	macos,windows,linux,ios,android	trait-fn	trait Manager::config	62bac5521f58	translated	read		internal/port/tauri/lib.go#managerRef.Config	Internal only. Pending independent review and runtime integration.
@@ -66,10 +66,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1058	macos,windows,linux,ios,android	trait-fn	trait Emitter::emit_str_filter	b3751df8d136	translated	read		internal/port/tauri/lib.go#managerRef.EmitStrFilter	Internal only. Pending independent review and runtime integration.
 1088	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager	6ba1860d7108	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only. Pending independent review and runtime integration.
 1089	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::manager_owned	2154aabc7c08	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only. Pending independent review and runtime integration.
-1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	09165c080844	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1090	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::runtime	09165c080844	translated	unit		internal/port/tauri/lib.go#managerRuntime	TestAppRuntimeDuringSetup and TestManagerUntilDestroyed cover app, handle and dispatch variants.
 1091	macos,windows,linux,ios,android	trait-fn	sealed::trait ManagerBase::managed_app_handle	4f812f72568f	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only. Pending independent review and runtime integration.
-1093	android	trait-fn	sealed::trait ManagerBase::activity_name	40f091f80e0d	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+1093	android	trait-fn	sealed::trait ManagerBase::activity_name	40f091f80e0d	translated	unit		internal/port/tauri/lib.go#managerActivityName	TestAppRuntimeDuringSetup and TestManagerUntilDestroyed cover app, handle and dispatch variants.
+1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	translated	unit		internal/port/tauri/lib.go#managerSceneIdentifier	TestAppRuntimeDuringSetup and TestManagerUntilDestroyed cover app, handle and dispatch variants.
 1102	macos,windows,linux	impl	<UnsafeSend as Send>	9e1bd5083cc3	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1106	macos,windows,linux	method	UnsafeSend::take	7f507dedba44	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
 1112	macos,windows,linux	macro	run_main_thread!	f4435777cfed	missing	read			Blocking dispatch belongs with the menu and window adapters.

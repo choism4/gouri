@@ -1,0 +1,3 @@
+[workspace]
+members = ["win", "gtk", "fake-windows", "fake-gtk"]
+resolver = "3"

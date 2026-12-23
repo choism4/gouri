@@ -20,48 +20,15 @@ import (
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
-// Delegates is what slice M4 translates. The three constructors return an object the caller
-// owns, or an error; WebKit only has weak references to them. IDs are borrowed for the call:
-// Retain what is kept.
-type Delegates interface {
-	// NewNavigationDelegate is WryNavigationDelegate::new. The delegate must evaluate what
-	// PendingScripts.Take returns when the first page commits, or Eval never runs anything.
-	NewNavigationDelegate(NavigationDelegateParams) (ID, error)
-	// NewDownloadDelegate is WryDownloadDelegate::new. One of the handlers can be nil.
-	NewDownloadDelegate(started func(url string, path *string) bool, completed func(url string, path *string, success bool)) (ID, error)
-	// NewUIDelegate is WryWebViewUIDelegate::new. The handlers can be nil.
-	NewUIDelegate(newWindow func(url string, features wry.NewWindowFeatures) wry.NewWindowResponse, permission func(wry.PermissionKind) wry.PermissionResponse) (ID, error)
-
-	// The functions of drag_drop.rs. They return a set of NSDragOperation.
-	DraggingEntered(webview ID, ivars *WryWebViewIvars, info ID) uint
-	DraggingUpdated(webview ID, ivars *WryWebViewIvars, info ID) uint
-	PerformDragOperation(webview ID, ivars *WryWebViewIvars, info ID) bool
-	DraggingExited(webview ID, ivars *WryWebViewIvars, info ID)
-	// The functions of synthetic_mouse_events.rs.
-	OtherMouseDown(webview, event ID)
-	OtherMouseUp(webview, event ID)
-}
-
-// NavigationDelegateParams are the arguments of WryNavigationDelegate::new.
-type NavigationDelegateParams struct {
-	WebView                             ID
-	PendingScripts                      *PendingScripts
-	HasDownloadHandler                  bool
-	NavigationHandler                   func(string) bool
-	DownloadDelegate                    ID // 0 without download handlers
-	OnPageLoadHandler                   func(wry.PageLoadEvent, string)
-	OnWebContentProcessTerminateHandler func()
-}
-
-// PendingScripts are the scripts that wait for the first page: Arc<Mutex<Option<Vec<String>>>>.
-type PendingScripts struct {
+// pendingScripts are the scripts that wait for the first page: Arc<Mutex<Option<Vec<String>>>>.
+type pendingScripts struct {
 	mu      sync.Mutex
 	scripts []string
 	waiting bool // Some
 }
 
 // push adds a script, unless the first page has been committed.
-func (p *PendingScripts) push(js string) bool {
+func (p *pendingScripts) push(js string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.waiting {
@@ -70,8 +37,8 @@ func (p *PendingScripts) push(js string) bool {
 	return p.waiting
 }
 
-// Take returns the scripts that waited. After that, Eval runs scripts at once.
-func (p *PendingScripts) Take() []string {
+// take returns the scripts that waited. After that, Eval runs scripts at once.
+func (p *pendingScripts) take() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	scripts := p.scripts
@@ -99,7 +66,7 @@ type innerWebView struct {
 	parentView                          ID // to update the traffic light inset
 
 	isChild        bool
-	pendingScripts *PendingScripts
+	pendingScripts *pendingScripts
 
 	// Not in upstream.
 	state            *webviewState // what New put under id
@@ -403,16 +370,16 @@ func take(field *ID) ID {
 }
 
 // Backend is this package for wry.SetBackend.
-type Backend struct{ Delegates Delegates }
+type Backend struct{}
 
 // New implements wry.WebViewBackend.
-func (b Backend) New(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
-	return result(New(b.Delegates, window, attrs, platform))
+func (Backend) New(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+	return result(New(window, attrs, platform))
 }
 
 // NewAsChild implements wry.WebViewBackend.
-func (b Backend) NewAsChild(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
-	return result(NewAsChild(b.Delegates, window, attrs, platform))
+func (Backend) NewAsChild(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+	return result(NewAsChild(window, attrs, platform))
 }
 
 func result(w *InnerWebView, err error) (wry.InnerWebView, error) {

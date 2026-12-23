@@ -1,20 +1,20 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-29	macos,windows,linux,ios,android	impl	<MenuItem as crate::sealed::Sealed>	1466f9b45ba9	unreviewed				
-30	macos,windows,linux,ios,android	impl	<MenuItem as IsMenuItem>	53796ea4ddf5	unreviewed				
-31	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::kind	36e067cfc262	unreviewed				
-35	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
-39	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
-46	macos,windows,linux,ios,android	method	MenuItem::builder	0cb273911096	unreviewed				
-54	macos,windows,linux,ios,android	method	MenuItem::new	9a73b0b991c6	unreviewed				
-67	macos,windows,linux,ios,android	method	MenuItem::with_id	ea29b9c1cc9b	unreviewed				
-81	macos,windows,linux,ios,android	method	MenuItem::new_inner	7ab4f5b097af	unreviewed				
-105	macos,windows,linux,ios,android	method	MenuItem::id	62021c24fce0	unreviewed				
-110	macos,windows,linux,ios,android	method	MenuItem::text	2a3a2811382f	unreviewed				
-118	macos,windows,linux,ios,android	method	MenuItem::set_text	03d8f91f0952	unreviewed				
-134	macos,windows,linux,ios,android	method	MenuItem::set_styled_text	55854ba640eb	unreviewed				
-151	macos,windows,linux,ios,android	method	MenuItem::is_enabled	e7f214001d2c	unreviewed				
-157	macos,windows,linux,ios,android	method	MenuItem::set_enabled	3525efa1ea07	unreviewed				
-165	macos,windows,linux,ios,android	method	MenuItem::set_accelerator	7868ab64019c	unreviewed				
-172	macos,windows,linux,ios,android	method	MenuItem::set_key_accelerator	71142ce7a314	unreviewed				
-176	macos,windows,linux,ios,android	method	MenuItem::set_accelerator_inner	04325de3af97	unreviewed				
-189	macos,windows,linux,ios,android	method	MenuItem::into_id	fc5c2c83214d	unreviewed				
+29	macos,windows,linux,ios,android	impl	<MenuItem as crate::sealed::Sealed>	1466f9b45ba9	not-applicable	read			Impl header or Rust marker trait.
+30	macos,windows,linux,ios,android	impl	<MenuItem as IsMenuItem>	53796ea4ddf5	not-applicable	read			Impl header or Rust marker trait.
+31	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::kind	36e067cfc262	translated	unit		internal/port/muda/item_normal.go#MenuItem.Kind	The kind owns a clone of the item. Runtime does not use it yet.
+35	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::id	f2fbd3d2e314	translated	unit		internal/port/muda/item_normal.go#MenuItem.ID	Runtime does not use it yet.
+39	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::into_id	a2a35c6593a8	translated	unit		internal/port/muda/item_normal.go#MenuItem.IntoID	Runtime does not use it yet.
+46	macos,windows,linux,ios,android	method	MenuItem::builder	0cb273911096	translated	unit		internal/port/muda/builder_normal.go#NewMenuItemBuilder	Runtime does not use it yet.
+54	macos,windows,linux,ios,android	method	MenuItem::new	9a73b0b991c6	translated	unit		internal/port/muda/item_normal.go#NewMenuItem	Runtime does not use it yet.
+67	macos,windows,linux,ios,android	method	MenuItem::with_id	ea29b9c1cc9b	translated	unit		internal/port/muda/item_normal.go#NewMenuItemWithID	Runtime does not use it yet.
+81	macos,windows,linux,ios,android	method	MenuItem::new_inner	7ab4f5b097af	translated	unit		internal/port/muda/item_normal.go#newMenuItemInner	Runtime does not use it yet.
+105	macos,windows,linux,ios,android	method	MenuItem::id	62021c24fce0	translated	unit		internal/port/muda/item_normal.go#MenuItem.ID	Runtime does not use it yet.
+110	macos,windows,linux,ios,android	method	MenuItem::text	2a3a2811382f	translated	unit		internal/port/muda/item_normal.go#MenuItem.Text	Runtime does not use it yet.
+118	macos,windows,linux,ios,android	method	MenuItem::set_text	03d8f91f0952	translated	unit		internal/port/muda/item_normal.go#MenuItem.SetText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+134	macos,windows,linux,ios,android	method	MenuItem::set_styled_text	55854ba640eb	translated	unit		internal/port/muda/item_normal.go#MenuItem.SetStyledText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+151	macos,windows,linux,ios,android	method	MenuItem::is_enabled	e7f214001d2c	translated	unit		internal/port/muda/item_normal.go#MenuItem.IsEnabled	Runtime does not use it yet.
+157	macos,windows,linux,ios,android	method	MenuItem::set_enabled	3525efa1ea07	translated	unit		internal/port/muda/item_normal.go#MenuItem.SetEnabled	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+165	macos,windows,linux,ios,android	method	MenuItem::set_accelerator	7868ab64019c	translated	unit		internal/port/muda/item_normal.go#MenuItem.SetAccelerator	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+172	macos,windows,linux,ios,android	method	MenuItem::set_key_accelerator	71142ce7a314	translated	unit		internal/port/muda/item_normal.go#MenuItem.SetKeyAccelerator	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+176	macos,windows,linux,ios,android	method	MenuItem::set_accelerator_inner	04325de3af97	translated	unit		internal/port/muda/item_normal.go#MenuItem.setAcceleratorInner	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+189	macos,windows,linux,ios,android	method	MenuItem::into_id	fc5c2c83214d	translated	unit		internal/port/muda/item_normal.go#MenuItem.IntoID	Closes the item. Runtime does not use it yet.

@@ -7,7 +7,6 @@ package tauri
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -17,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/image"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -372,18 +372,20 @@ func (d *fakeRTDispatcher) SetBackgroundColor(c *tauriutils.Color) error {
 func (d *fakeRTDispatcher) SetContentProtected(v bool) error {
 	return d.rec(fmt.Sprintf("SetContentProtected(%v)", v))
 }
-func (d *fakeRTDispatcher) SetSize(s dpi.Size) error { return d.rec(fmt.Sprintf("SetSize(%T)", s)) }
+func (d *fakeRTDispatcher) SetSize(s dpi.Size) error {
+	return d.rec(fmt.Sprintf("SetSize(%T%+v)", s, s))
+}
 func (d *fakeRTDispatcher) SetMinSize(s dpi.Size) error {
-	return d.rec(fmt.Sprintf("SetMinSize(%T)", s))
+	return d.rec(fmt.Sprintf("SetMinSize(%T%+v)", s, s))
 }
 func (d *fakeRTDispatcher) SetMaxSize(s dpi.Size) error {
-	return d.rec(fmt.Sprintf("SetMaxSize(%T)", s))
+	return d.rec(fmt.Sprintf("SetMaxSize(%T%+v)", s, s))
 }
 func (d *fakeRTDispatcher) SetSizeConstraints(c rt.WindowSizeConstraints) error {
-	return d.rec("SetSizeConstraints")
+	return d.rec(fmt.Sprintf("SetSizeConstraints%+v", c))
 }
 func (d *fakeRTDispatcher) SetPosition(p dpi.Position) error {
-	return d.rec(fmt.Sprintf("SetPosition(%T)", p))
+	return d.rec(fmt.Sprintf("SetPosition(%T%+v)", p, p))
 }
 func (d *fakeRTDispatcher) SetFocus() error { return d.rec("SetFocus") }
 func (d *fakeRTDispatcher) SetFocusable(v bool) error {
@@ -451,7 +453,7 @@ func (d *fakeRTDispatcher) SetCursorIcon(v rt.CursorIcon) error {
 	return d.rec(fmt.Sprintf("SetCursorIcon(%v)", v))
 }
 func (d *fakeRTDispatcher) SetCursorPosition(p dpi.Position) error {
-	return d.rec(fmt.Sprintf("SetCursorPosition(%T)", p))
+	return d.rec(fmt.Sprintf("SetCursorPosition(%T%+v)", p, p))
 }
 func (d *fakeRTDispatcher) SetIgnoreCursorEvents(v bool) error {
 	return d.rec(fmt.Sprintf("SetIgnoreCursorEvents(%v)", v))
@@ -580,8 +582,9 @@ func (h *fakeRuntimeHandle) RunOnMainThread(f func()) error {
 	}
 	return nil
 }
-func (h *fakeRuntimeHandle) DisplayHandle() (any, error)  { return nil, nil }
-func (h *fakeRuntimeHandle) RequestExit(code int32) error { return nil }
+func (h *fakeRuntimeHandle) ReleaseOnMainThread(f func()) error { return h.RunOnMainThread(f) }
+func (h *fakeRuntimeHandle) DisplayHandle() (any, error)        { return nil, nil }
+func (h *fakeRuntimeHandle) RequestExit(code int32) error       { return nil }
 func (h *fakeRuntimeHandle) CursorPosition() (dpi.PhysicalPositionF64, error) {
 	return h.cursor, h.cursorErr
 }
@@ -617,6 +620,7 @@ func newTestWindowEnv(t *testing.T, label string) (*AppHandle, *Window, *fakeRTD
 		context:   ctx,
 		factory:   rtType,
 		listeners: event.NewListeners(),
+		channels:  ipc.NewChannelDataIpcQueue(),
 		windows:   make(map[string]*Window),
 		webviews:  make(map[string]*Webview),
 	}
@@ -675,6 +679,22 @@ func saveWindowGOOS(t *testing.T, osName string) {
 	prev := windowGOOS
 	windowGOOS = osName
 	t.Cleanup(func() { windowGOOS = prev })
+}
+
+// waitForJobs waits until n closures are with the main thread and have not run.
+func waitForJobs(t *testing.T, m *AppManager, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		m.jobs.mu.Lock()
+		got := len(m.jobs.pending)
+		m.jobs.mu.Unlock()
+		if got == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d closures wait for the main thread, want %d", got, n)
+		}
+	}
 }
 
 func saveBuildHooks(t *testing.T) {
@@ -1092,7 +1112,7 @@ func TestWindowBuilderBuildOwnershipPaths(t *testing.T) {
 func TestWindowMenuNoLockAcrossMainThreadAndDroppedClosure(t *testing.T) {
 	saveWindowGOOS(t, "linux")
 	_, win, disp, _, _ := newTestWindowEnv(t, "main")
-	m := &Menu{id: "m1"}
+	m := newTestMenu(t, "m1")
 
 	// Re-enter win.Menu() and win.isMenuInUse() from inside RunOnMainThread to prove no lock is held.
 	disp.mainHook = func(f func()) error {
@@ -1126,7 +1146,7 @@ func TestWindowMenuNoLockAcrossMainThreadAndDroppedClosure(t *testing.T) {
 		t.Fatalf("IsMenuVisible = (%v, %v), want (false, nil)", vis, err)
 	}
 
-	// Simulate RunOnMainThread returning nil and dropping the closure without running it.
+	// The event loop ends with the closure in its queue.
 	disp.mainHook = nil
 	disp.dropMain = true
 	done := make(chan struct{})
@@ -1136,20 +1156,13 @@ func TestWindowMenuNoLockAcrossMainThreadAndDroppedClosure(t *testing.T) {
 		vis, visErr = win.IsMenuVisible()
 		close(done)
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		runtime.GC()
-		select {
-		case <-done:
-			goto finished
-		default:
-			if time.Now().After(deadline) {
-				t.Fatal("IsMenuVisible hung when RunOnMainThread dropped closure")
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+	waitForJobs(t, win.manager(), 1)
+	win.manager().jobs.end()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("IsMenuVisible still waits after the end of the event loop")
 	}
-finished:
 	if visErr != nil || vis {
 		t.Fatalf("dropped IsMenuVisible = (%v, %v), want (false, nil)", vis, visErr)
 	}
@@ -1183,7 +1196,7 @@ func TestWindowParentGatingAndMenuRollbackAndHandles(t *testing.T) {
 	// SetMenu rolls back stash when RunOnMainThread fails
 	saveWindowGOOS(t, "linux")
 	disp.runMainErr = errors.New("loop stopped")
-	m := &Menu{id: "rollback-m"}
+	m := newTestMenu(t, "rollback-m")
 	if _, err := win.SetMenu(m); err == nil {
 		t.Fatal("expected SetMenu error when RunOnMainThread fails")
 	}

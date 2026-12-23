@@ -846,7 +846,7 @@ func TestInstalledWebviewSender(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	if err := m.prepareProtocols(p, local, v.identity); err != nil {
+	if err := m.prepareBoundProtocols(p, local, v.identity); err != nil {
 		t.Fatal(err)
 	}
 	m.prepareHooks(p)

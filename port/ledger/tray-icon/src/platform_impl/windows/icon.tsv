@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-21	windows	method	Pixel::convert_to_bgra	bbfc51263069	unreviewed				
-27	windows	method	RgbaIcon::into_windows_icon	f616bad9f801	unreviewed				
-67	windows	impl	<WinIcon as Send>	63b75c334906	unreviewed				
-70	windows	method	WinIcon::as_raw_handle	3e0af6a6d378	unreviewed				
-74	windows	method	WinIcon::from_rgba	8460e599b89f	unreviewed				
-79	windows	method	WinIcon::from_handle	8627dfe5c712	unreviewed				
-86	windows	method	WinIcon::from_path	f2a3045b3c52	unreviewed				
-112	windows	method	WinIcon::from_resource_inner_name	6e9b0e18702a	unreviewed				
-132	windows	method	WinIcon::from_resource	21e114d9622e	unreviewed				
-139	windows	method	WinIcon::from_resource_name	4148314b2ee7	unreviewed				
-148	windows	impl	<RaiiIcon as Drop>	4a02ebb2a570	unreviewed				
-149	windows	method	<RaiiIcon as Drop>::drop	c775c1c714fe	unreviewed				
-154	windows	impl	<WinIcon as fmt::Debug>	831f451eb4b9	unreviewed				
-155	windows	method	<WinIcon as fmt::Debug>::fmt	fdfd129274f9	unreviewed				
+21	windows	method	Pixel::convert_to_bgra	bbfc51263069	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromRGBA	The runtime does not call it yet.
+27	windows	method	RgbaIcon::into_windows_icon	f616bad9f801	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromRGBA	The mask of an icon with a width of 1 is made as long as Windows reads it; upstream lets it read past the end. The runtime does not call it yet.
+67	windows	impl	<WinIcon as Send>	63b75c334906	not-applicable	read		internal/port/trayicon/platform_impl/windows/icon.go#PlatformIcon	Rust marker trait
+70	windows	method	WinIcon::as_raw_handle	3e0af6a6d378	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#rawHandle	The runtime does not call it yet.
+74	windows	method	WinIcon::from_rgba	8460e599b89f	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromRGBA	The runtime does not call it yet.
+79	windows	method	WinIcon::from_handle	8627dfe5c712	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromHandle	The runtime does not call it yet.
+86	windows	method	WinIcon::from_path	f2a3045b3c52	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromPath	The runtime does not call it yet.
+112	windows	method	WinIcon::from_resource_inner_name	6e9b0e18702a	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromResourceInnerName	The runtime does not call it yet.
+132	windows	method	WinIcon::from_resource	21e114d9622e	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromResource	The runtime does not call it yet.
+139	windows	method	WinIcon::from_resource_name	4148314b2ee7	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#iconFromResourceName	The runtime does not call it yet.
+148	windows	impl	<RaiiIcon as Drop>	4a02ebb2a570	not-applicable	read		internal/port/trayicon/platform_impl/windows/icon.go#PlatformIcon.Close	Rust trait impl; Close has the row
+149	windows	method	<RaiiIcon as Drop>::drop	c775c1c714fe	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#PlatformIcon.Close	The runtime does not call it yet.
+154	windows	impl	<WinIcon as fmt::Debug>	831f451eb4b9	not-applicable	read		internal/port/trayicon/platform_impl/windows/icon.go#PlatformIcon.String	Rust trait impl; String has the row
+155	windows	method	<WinIcon as fmt::Debug>::fmt	fdfd129274f9	translated	unit		internal/port/trayicon/platform_impl/windows/icon.go#PlatformIcon.String	The runtime does not call it yet.

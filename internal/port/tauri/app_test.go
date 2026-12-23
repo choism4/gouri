@@ -15,78 +15,45 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-type appFactory struct {
-	rt.RuntimeType
-	loop *mockLoop
-}
-
-func (f appFactory) New(rt.RuntimeInitArgs) (rt.Runtime, error) { return f.loop, nil }
-
-type mockLoop struct {
-	rt.Runtime
-	closed bool
-}
-
-func (l *mockLoop) Handle() rt.RuntimeHandle                  { return nil }
-func (l *mockLoop) SetActivateIgnoringOtherApps(bool)         {}
-func (l *mockLoop) SetDeviceEventFilter(rt.DeviceEventFilter) {}
-func (l *mockLoop) Close()                                    { l.closed = true }
-func (l *mockLoop) RunIteration(func(rt.RunEvent)) error      { return nil }
-func (l *mockLoop) RunReturn(cb func(rt.RunEvent)) (int32, error) {
-	cb(rt.RunEventReady{})
-	for range 2 {
-		tx, rx := rt.NewChannel[bool]()
-		cb(rt.RunEventWindowEvent{Label: "main", Event: rt.WindowEventCloseRequested{SignalTx: tx}})
-		veto, _ := rx.TryRecv()
-		rx.Close()
-		if !veto {
-			break
-		}
+// Start with real dispatchers from the shared fake. Only the construction
+// of the two tauri wrappers is local until window and webview are joined.
+func fakePair(a *App, label, viewLabel string) (*Window, *Webview, error) {
+	p, e := rt.NewPendingWindow(a.app.RuntimeType().NewWindowBuilder(), label)
+	if e != nil {
+		return nil, nil, e
 	}
-	tx, rx := rt.NewChannel[rt.ExitRequestedEventAction]()
-	cb(rt.RunEventExitRequested{Tx: tx})
-	rx.Close()
-	cb(rt.RunEventExit{})
-	return 0, nil
-}
-
-type appWindowDispatch struct {
-	rt.WindowDispatch
-	cb func(rt.WindowEvent)
-}
-
-func (d *appWindowDispatch) OnWindowEvent(f func(rt.WindowEvent)) rt.WindowEventID {
-	d.cb = f
-	return 0
-}
-
-func (d *appWindowDispatch) RunOnMainThread(f func()) error { f(); return nil }
-func (d *appWindowDispatch) Hide() error                    { return nil }
-
-type appViewDispatch struct{ rt.WebviewDispatch }
-
-func (d appViewDispatch) OnWebviewEvent(func(rt.WebviewEvent)) rt.WebviewEventID { return 0 }
-func (d appViewDispatch) RunOnMainThread(f func()) error                         { f(); return nil }
-func configuredMock(a *App, c *tauriutils.WindowConfig) (*WebviewWindow, error) {
-	label := c.Label
-	w := &Window{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWindow(label)}, detached: rt.DetachedWindow{Label: label, Dispatcher: &appWindowDispatch{}}}
+	defer p.Close()
+	v, e := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), viewLabel)
+	if e != nil {
+		return nil, nil, e
+	}
+	p.SetWebview(v)
+	d, e := a.app.RuntimeHandle().CreateWindow(p, nil)
+	if e != nil {
+		return nil, nil, e
+	}
+	w := &Window{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWindow(label)}, detached: d}
 	a.manager().publishWindow(w)
-	v := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview(label)}, window: w, detached: rt.DetachedWebview{Label: label, Dispatcher: appViewDispatch{}}}
-	a.manager().publishWebview(v)
-	return a.GetWebviewWindow(label), nil
+	view := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview(viewLabel)}, window: w, detached: d.Webview.Webview}
+	return w, view, a.manager().publishWebview(view)
 }
-
-func fakeBuilder(l *mockLoop) *Builder {
-	b := NewBuilder(appFactory{loop: l})
+func configuredMock(a *App, c *tauriutils.WindowConfig) (*WebviewWindow, error) {
+	_, _, e := fakePair(a, c.Label, c.Label)
+	return a.GetWebviewWindow(c.Label), e
+}
+func fakeBuilder() *Builder {
+	b := NewBuilder(&runtimetest.Fake{})
 	o := b.owner.Load()
 	o.configured = configuredMock
 	o.defaultMenu = false
@@ -103,12 +70,15 @@ func runKind(e RunEvent) string {
 	case rt.RunEventExitRequested:
 		return "request"
 	case rt.RunEventWindowEvent:
-		return "close"
+		if _, ok := e.Runtime.(rt.RunEventWindowEvent).Event.(rt.WindowEventCloseRequested); ok {
+			return "close"
+		}
 	}
 	return "unexpected"
 }
 
 func TestApplicationRecording(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	data, e := os.ReadFile("testdata/application/trace.json")
 	if e != nil {
 		t.Fatal(e)
@@ -138,12 +108,15 @@ func TestApplicationRecording(t *testing.T) {
 					},
 					WindowCreated:  func(w *Window) { log(name + ":window:" + w.Label()) },
 					WebviewCreated: func(w *Webview) { log(name + ":view:" + w.Label()) },
-					OnEvent:        func(_ *AppHandle, e RunEvent) { log(name + ":" + runKind(e)) },
-					OnDrop:         func(*AppHandle) { log(name + ":drop") },
+					OnEvent: func(_ *AppHandle, e RunEvent) {
+						if k := runKind(e); k != "unexpected" {
+							log(name + ":" + k)
+						}
+					},
+					OnDrop: func(*AppHandle) { log(name + ":drop") },
 				}
 			}
-			loop := &mockLoop{}
-			b := fakeBuilder(loop)
+			b := fakeBuilder()
 			for _, name := range []string{"a", "b"} {
 				b, _ = b.Plugin(plugin(name))
 			}
@@ -161,6 +134,7 @@ func TestApplicationRecording(t *testing.T) {
 					if e != nil {
 						return nil, e
 					}
+					defer p.Close()
 					if e = a.manager().PrepareWebview(a, p, c.Label); e != nil {
 						return nil, e
 					}
@@ -177,8 +151,8 @@ func TestApplicationRecording(t *testing.T) {
 			}
 			a, err := b.Build(ctx)
 			if err != nil {
-				if !loop.closed {
-					t.Fatal("runtime leaked")
+				if row.Case != "failure" {
+					t.Fatal(err)
 				}
 				log("failed")
 			} else {
@@ -189,8 +163,17 @@ func TestApplicationRecording(t *testing.T) {
 					a.app.RemovePlugin("b")
 				}
 				veto := row.Case == "veto"
-				code, e := a.RunReturn(func(_ *AppHandle, e RunEvent) {
+				code, e := a.RunReturn(func(h *AppHandle, e RunEvent) {
+					// Compare just the event kinds emitted by Rust MockRuntime.
 					k := runKind(e)
+					if k == "unexpected" {
+						return
+					}
+					if k == "ready" || (k == "close" && veto) {
+						if err := h.GetWindow("main").Dispatcher().Close(); err != nil {
+							t.Fatal(err)
+						}
+					}
 					log(k)
 					if k == "close" && veto {
 						veto = false
@@ -212,7 +195,8 @@ func TestApplicationRecording(t *testing.T) {
 }
 
 func TestApplicationHooks(t *testing.T) {
-	b := fakeBuilder(&mockLoop{})
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	b := fakeBuilder()
 	copyOfBuilder := *b
 	var trace []string
 	log := func(s string) { trace = append(trace, s) }
@@ -250,6 +234,11 @@ func TestApplicationHooks(t *testing.T) {
 	for i, s := range []string{"isTauri", m.InvokeKey(), "currentWindow", "__TAURI_INTERNALS__", "(function () { one })();", "(function () { two })();", "(function () { three })();", "global", "user"} {
 		if len(scripts) != 9 || !strings.Contains(scripts[i].Script, s) || scripts[i].ForMainFrameOnly != (i < 4 || i == 7) {
 			t.Fatalf("script %d", i)
+		}
+	}
+	for i, script := range scripts {
+		if strings.Contains(script.Script, m.InvokeKey()) != (i == 1) {
+			t.Fatalf("key in wrong script %d", i)
 		}
 	}
 	if len(m.InvokeKey()) != 20 {
@@ -291,6 +280,12 @@ func TestApplicationAssets(t *testing.T) {
 	if len(nums) != 2 || nums[0] == nums[1] || v.CSPHeader == nil || !strings.Contains(*v.CSPHeader, "'nonce-"+nums[1]+"'") || !strings.Contains(*v.CSPHeader, "'hash'") {
 		t.Fatal("CSP and bytes differ")
 	}
+	ctx.Dev = true
+	ctx.Config.App.Security.DevCsp = &tauriutils.Csp{Policy: "default-src https://dev.example", IsPolicy: true}
+	v, e = m.GetAsset("/a%20b", false)
+	if e != nil || v.CSPHeader == nil || !strings.Contains(*v.CSPHeader, "https://dev.example") {
+		t.Fatal("dev CSP", e)
+	}
 	v, e = m.GetAsset("/missing", false)
 	if e != nil || string(v.Bytes) != "index" {
 		t.Fatal("missing fallback", e)
@@ -302,39 +297,37 @@ type trackedResource struct{ onClose func() }
 func (t trackedResource) ResourceName() string { return "tracked" }
 func (t trackedResource) Close()               { t.onClose() }
 
-type exitHandle struct {
-	rt.RuntimeHandle
-	code int32
-}
-
-func (h *exitHandle) RequestExit(code int32) error { h.code = code; return nil }
 func TestRestartOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var trace []string
-	a, e := fakeBuilder(&mockLoop{}).Build(&Context{RestartProcess: func() error { trace = append(trace, "restart"); return nil }})
+	a, e := fakeBuilder().Build(&Context{RestartProcess: func() error { trace = append(trace, "restart"); return nil }})
 	if e != nil {
 		t.Fatal(e)
 	}
-	h := &exitHandle{}
-	a.app.handle = h
 	a.table.Add(trackedResource{func() { trace = append(trace, "cleanup") }})
-	if e = a.app.RequestRestart(); e != nil || h.code != RestartExitCode {
-		t.Fatal("restart code")
+	if err := a.app.RequestRestart(); err != nil {
+		t.Fatal(err)
 	}
-	tx, rx := rt.NewChannel[rt.ExitRequestedEventAction]()
-	defer rx.Close()
-	cb := a.runCallback(func(_ *AppHandle, e RunEvent) { trace = append(trace, runKind(e)); _ = e.PreventExit() })
-	cb(rt.RunEventExitRequested{Code: &h.code, Tx: tx})
-	if _, ok := rx.TryRecv(); ok {
-		t.Fatal("vetoed restart")
+	// A second request prevents a broken restart veto from hanging the test.
+	if err := a.app.RuntimeHandle().RequestExit(1); err != nil {
+		t.Fatal(err)
 	}
-	cb(rt.RunEventExit{})
-	if strings.Join(trace, ",") != "request,exit,cleanup,restart" {
-		t.Fatal(trace)
+	code, e := a.RunReturn(func(_ *AppHandle, e RunEvent) {
+		switch e.Runtime.(type) {
+		case rt.RunEventExitRequested:
+			trace = append(trace, "request")
+			_ = e.PreventExit()
+		case rt.RunEventExit:
+			trace = append(trace, "exit")
+		}
+	})
+	if e != nil || code != RestartExitCode || strings.Join(trace, ",") != "request,exit,cleanup,restart" {
+		t.Fatal(code, e, trace)
 	}
-	a.Close()
 }
 
 func TestApplicationCommandsAndTargets(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	if z85([]byte{0x86, 0x4F, 0xD2, 0x6F, 0xB5, 0x59, 0xF7, 0x5B}) != "HelloWorld" {
 		t.Fatal("Z85")
 	}
@@ -350,7 +343,7 @@ func TestApplicationCommandsAndTargets(t *testing.T) {
 	if b.Build().InitializationScript.ForMainFrameOnly {
 		t.Fatal("wrong frame")
 	}
-	a, e := fakeBuilder(&mockLoop{}).Build(&Context{})
+	a, e := fakeBuilder().Build(&Context{})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -393,8 +386,10 @@ func TestDevAssetsStayInsideRoot(t *testing.T) {
 }
 
 func TestApplicationProtocolAndClose(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	ctx := &Context{Assets: tauriutils.NewEmbeddedAssets(map[string][]byte{"/about/index.html": []byte("about")}, nil, nil)}
-	b := fakeBuilder(&mockLoop{})
+	b := fakeBuilder()
+	ctx.Config.App.Security.Headers = &tauriutils.HeaderConfig{PermissionsPolicy: &tauriutils.HeaderSource{Inline: "camera=()"}}
 	b, _ = b.InvokeSystem("const key=__INVOKE_KEY__;")
 	b, _ = b.AppendInvokeInitializationScript("next()")
 	var events []string
@@ -430,6 +425,13 @@ func TestApplicationProtocolAndClose(t *testing.T) {
 	p.UriSchemeProtocols["tauri"]("main", request, func(r http.Response[[]byte]) { ch <- r })
 	if response := <-ch; response.Status.Uint16() != 200 || string(response.Body) != "about!" {
 		t.Fatal("resource request")
+	} else if v, ok := response.Headers.GetStr("permissions-policy"); !ok || string(v.Bytes()) != "camera=()" {
+		t.Fatal("configured security header")
+	}
+	request.URI, _ = http.ParseURI("tauri://localhost/missing")
+	p.UriSchemeProtocols["tauri"]("main", request, func(r http.Response[[]byte]) { ch <- r })
+	if r := <-ch; r.Status.Uint16() != 500 || strings.HasSuffix(string(r.Body), "!") {
+		t.Fatal("resource handler on error")
 	}
 	request.Method = http.MethodPOST
 	p.UriSchemeProtocols["ipc"]("absent", request, func(r http.Response[[]byte]) { ch <- r })
@@ -442,17 +444,26 @@ func TestApplicationProtocolAndClose(t *testing.T) {
 		t.Fatal(e)
 	}
 	w := ww.Window
-	dispatch := w.Dispatcher().(*appWindowDispatch)
+	loop := a.runtime.(*runtimetest.FakeRuntime)
+	if err := a.RunIteration(nil); err != nil {
+		t.Fatal(err)
+	}
 	_, _ = w.Listen("tauri://destroyed", func(event.Event) { events = append(events, "listener") })
 	a.manager().listeners.ListenJS(event.EventNameFromStatic("tauri://close-requested"), "source", event.TargetOfWindow("main"), 8)
-	tx, rx := rt.NewChannel[bool]()
-	defer rx.Close()
-	dispatch.cb(rt.WindowEventCloseRequested{SignalTx: tx})
-	if veto, ok := rx.TryRecv(); !ok || !veto {
-		t.Fatal("JS close veto")
+	if err := loop.SendWindowEvent(w.detached.ID, rt.WindowEventCloseRequested{}); err != nil {
+		t.Fatal(err)
 	}
-	a.dispatch(rt.RunEventWindowEvent{Label: "main", Event: rt.WindowEventDestroyed{}}, nil)
-	dispatch.cb(rt.WindowEventDestroyed{})
+	if err := a.RunIteration(nil); err != nil || a.GetWindow("main") != w {
+		t.Fatal("JS close veto", err)
+	}
+	if err := w.Dispatcher().Destroy(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := a.RunIteration(nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	_ = a.Emit("tauri://destroyed", nil)
 	if strings.Join(events, ",") != "listener,global" {
 		t.Fatal(events)
@@ -460,8 +471,9 @@ func TestApplicationProtocolAndClose(t *testing.T) {
 }
 
 func TestCoreRegistrationAndReentry(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var log []string
-	b := fakeBuilder(&mockLoop{})
+	b := fakeBuilder()
 	b.owner.Load().core = []func() (*Plugin, error){func() (*Plugin, error) {
 		log = append(log, "core")
 		return &Plugin{Name: "first", Initialize: func(*AppHandle, json.RawMessage) error { log = append(log, "initialize"); return nil }}, nil
@@ -491,6 +503,7 @@ func TestCoreRegistrationAndReentry(t *testing.T) {
 }
 
 func TestTypedPluginAndProtocolOwnership(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	type settings struct {
 		Enabled bool `json:"enabled"`
 	}
@@ -503,7 +516,7 @@ func TestTypedPluginAndProtocolOwnership(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	b := fakeBuilder(&mockLoop{})
+	b := fakeBuilder()
 	b, _ = b.Plugin(builder.Build())
 	b, _ = b.RegisterAsynchronousURISchemeProtocol("example", func(c URISchemeContext, r http.Request[[]byte], reply URISchemeResponder) {
 		if c.AppHandle() == nil || c.WebviewLabel() != "main" {
@@ -544,6 +557,441 @@ func TestLocalNetworkURL(t *testing.T) {
 		u, err := url.Parse(raw)
 		if err != nil || isLocalNetworkURL(u) != want {
 			t.Errorf("%q expected local=%v, error %v", raw, want, err)
+		}
+	}
+}
+
+func TestAppRuntimeDuringSetup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	for _, returning := range []bool{false, true} {
+		var exit int32
+		b := fakeBuilder()
+		f := b.owner.Load().factory.(*runtimetest.Fake)
+		f.Exit = func(n int32) { exit = n }
+		b, _ = b.Setup(func(a *App) error {
+			if managerRuntime(a).handle == nil {
+				t.Fatal("lost handle")
+			}
+			if m, e := a.PrimaryMonitor(); e != nil || m == nil {
+				t.Fatal(m, e)
+			}
+			if m, e := a.MonitorFromPoint(0, 0); e != nil || m == nil {
+				t.Fatal(m, e)
+			}
+			if ms, e := a.AvailableMonitors(); e != nil || len(ms) != 1 {
+				t.Fatal(ms, e)
+			}
+			if _, e := a.CursorPosition(); e != nil {
+				t.Fatal(e)
+			}
+			if e := a.Show(); e != nil {
+				t.Fatal(e)
+			}
+			if e := a.Hide(); e != nil {
+				t.Fatal(e)
+			}
+			a.SetDockVisibility(false)
+			var policy rt.ActivationPolicy
+			a.SetActivationPolicy(policy)
+			a.SetTheme(nil)
+			var filter rt.DeviceEventFilter
+			a.SetDeviceEventFilter(filter)
+			return a.app.RuntimeHandle().RequestExit(37)
+		})
+		a, err := b.Build(&Context{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if managerRuntime(a).loop != a.runtime || managerRuntime(a.app).handle == nil {
+			t.Fatal("runtime before setup")
+		}
+		f.TakeLog()
+		if returning {
+			exit, err = a.RunReturn(nil)
+		} else {
+			err = a.Run(nil)
+		}
+		if err != nil || exit != 37 {
+			t.Fatal(err, exit)
+		}
+		log := f.TakeLog()
+		for _, op := range []string{"show", "hide", "set dock visibility", "set activation policy", "set device event filter"} {
+			if !slices.Contains(log, "app: "+op) {
+				t.Fatal(log)
+			}
+		}
+	}
+}
+
+func TestApplicationConstructors(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	scripts := []string{"first"}
+	icon := []byte{1}
+	ctx := NewContext(tauriutils.Config{}, nil, nil, icon, tauriutils.PackageInfo{}, Pattern{Kind: PatternIsolation, Key: "placeholder"}, nil, scripts)
+	scripts[0] = "changed"
+	icon[0] = 2
+	if ctx.GlobalScripts[0] != "first" || ctx.AppIcon[0] != 1 || ctx.TrayIcon != nil || ctx.ConfigParent != nil {
+		t.Fatal("context defaults or alias")
+	}
+	var previous string
+	for range 2 {
+		b := fakeBuilder()
+		keyBeforeBuild := b.owner.Load().hooks.invokeKey
+		if len(keyBeforeBuild) != 20 || !strings.Contains(b.owner.Load().hooks.script, keyBeforeBuild) {
+			t.Fatal("invoke script missing builder key")
+		}
+		plugin := NewPluginBuilder("example").Build()
+		if plugin.ExtendAPI(ipc.Invoke{}) || !plugin.OnNavigation(nil, nil) {
+			t.Fatal("wrong plugin defaults")
+		}
+		plugin.OnPageLoad(nil, PageLoadPayload{})
+		plugin.WindowCreated(nil)
+		plugin.WebviewCreated(nil)
+		plugin.OnEvent(nil, RunEvent{})
+		if plugin.Name != "example" || plugin.InitializationScript != nil {
+			t.Fatal("plugin defaults")
+		}
+		b, err := b.Plugin(plugin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := b.Build(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.InvokeKey() != keyBeforeBuild || a.manager().RunInvokeHandler(ipc.Invoke{}) {
+			t.Fatal("builder defaults")
+		}
+		if !mobileOS && (!a.SupportsMultipleWindows() || !a.app.SupportsMultipleWindows()) {
+			t.Fatal("desktop window support")
+		}
+		key := a.manager().context.Pattern.Key
+		if len(key) != 36 || key[14] != '4' || key == previous || ctx.Pattern.Key != "placeholder" {
+			t.Fatal("isolation key was not generated per build")
+		}
+		previous = key
+		a.Close()
+	}
+}
+
+type mobileWindowProbe struct{ rt.WindowDispatch }
+
+func (*mobileWindowProbe) ActivityName() (string, error)    { return "activity", nil }
+func (*mobileWindowProbe) SceneIdentifier() (string, error) { return "scene", nil }
+
+func TestManagerUntilDestroyed(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	b := fakeBuilder()
+	var trace []string
+	b, _ = b.OnWindowEvent(func(_ *Window, e WindowEvent) {
+		if _, ok := e.(rt.WindowEventCloseRequested); ok {
+			trace = append(trace, "close")
+		}
+	})
+	b, _ = b.OnWebviewEvent(func(*Webview, WebviewEvent) { trace = append(trace, "webview") })
+	a, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	cfg := tauriutils.DefaultWindowConfig()
+	ww, err := configuredMock(a, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := ww.Window
+	d := w.Dispatcher()
+	dst, _, err := fakePair(a, "dst", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := &mobileWindowProbe{dst.Dispatcher()}
+	dst.detached.Dispatcher = next
+	loop := a.runtime.(*runtimetest.FakeRuntime)
+	p, err := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), "child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := loop.CreateWebview(w.detached.ID, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview("child")}, window: w, detached: child}
+	if err := a.manager().publishWebview(v); err != nil {
+		t.Fatal(err)
+	}
+	turn := func() {
+		if err := a.RunIteration(nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn()
+	count := 0
+	if _, err := ww.Webview.Listen("tauri://drag-leave", func(event.Event) { count++ }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager().windowEvent(w, rt.WindowEventDragDrop{Event: rt.DragDropEventLeave{}}); err != nil || count != 0 {
+		t.Fatal("window drag sent to child", err, count)
+	}
+	if err := loop.SendWebviewEvent(child, rt.WebviewEventDragDrop{Event: rt.DragDropEventLeave{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	turn()
+	if strings.Join(trace, ",") != "webview,close" || a.GetWindow(w.Label()) != w || a.GetWebview("child") != v {
+		t.Fatal(trace)
+	}
+	if err := v.Dispatcher().Reparent(dst.detached.ID); err != nil {
+		t.Fatal(err)
+	}
+	v.window = dst
+	turn()
+	if a.GetWindow(w.Label()) != nil || a.GetWebview(ww.Webview.Label()) != nil || a.GetWebview("child") != v {
+		t.Fatal("wrong views removed")
+	}
+	if managerRuntime(dst).dispatcher != next || managerRuntime(ww).dispatcher != d {
+		t.Fatal("window dispatcher")
+	}
+	for _, owner := range []Manager{dst, v} {
+		if name, ok, e := managerActivityName(owner); !ok || name != "activity" || e != nil {
+			t.Fatal("activity")
+		}
+		if id, ok, e := managerSceneIdentifier(owner); !ok || id != "scene" || e != nil {
+			t.Fatal("scene")
+		}
+	}
+}
+
+func TestPreventExitAndCleanup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	a, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trace []string
+	a.table.Add(trackedResource{func() { trace = append(trace, "cleanup") }})
+	for _, code := range []int32{12, 37} {
+		if err := a.app.Exit(code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, err := a.RunReturn(func(_ *AppHandle, e RunEvent) {
+		switch x := e.Runtime.(type) {
+		case rt.RunEventExitRequested:
+			trace = append(trace, fmt.Sprint(*x.Code))
+			if *x.Code == 12 {
+				if err := e.PreventExit(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		case rt.RunEventExit:
+			trace = append(trace, "exit")
+		}
+	})
+	if err != nil || code != 37 || strings.Join(trace, ",") != "12,37,exit,cleanup" {
+		t.Fatal(code, err, trace)
+	}
+}
+
+func TestDestroyOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	var trace []string
+	log := func(s string) { trace = append(trace, s) }
+	destroyed := func(e RunEvent) bool {
+		x, ok := e.Runtime.(rt.RunEventWindowEvent)
+		if !ok {
+			return false
+		}
+		_, ok = x.Event.(rt.WindowEventDestroyed)
+		return ok
+	}
+	b, _ := fakeBuilder().Plugin(&Plugin{Name: "watch", OnEvent: func(_ *AppHandle, e RunEvent) {
+		if destroyed(e) {
+			log("plugin")
+		}
+	}})
+	b, _ = b.OnWindowEvent(func(_ *Window, e WindowEvent) {
+		if _, ok := e.(rt.WindowEventDestroyed); ok {
+			log("handler")
+		}
+	})
+	a, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _, err := fakePair(a, "first", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := fakePair(a, "other", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.table.Add(trackedResource{func() { log("drop") }})
+	for _, win := range []*Window{w, other} {
+		if _, err := win.Listen("tauri://destroyed", func(event.Event) { log(win.Label()) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = a.RunReturn(func(h *AppHandle, e RunEvent) {
+		if _, ok := e.Runtime.(rt.RunEventReady); ok {
+			if err := w.Dispatcher().Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if destroyed(e) {
+			log("callback")
+			if h.GetWindow("first") != nil {
+				t.Fatal("still registered")
+			}
+			_ = h.Exit(0)
+		}
+	})
+	if err != nil || strings.Join(trace, ",") != "plugin,callback,first,handler,drop" {
+		t.Fatal(err, trace)
+	}
+}
+
+func TestIterationCloseAndPluginRemoval(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	var trace []string
+	b, _ := fakeBuilder().Plugin(&Plugin{Name: "first", OnEvent: func(h *AppHandle, _ RunEvent) { h.RemovePlugin("second") }})
+	b, _ = b.Plugin(&Plugin{Name: "second", OnDrop: func(*AppHandle) { trace = append(trace, "drop") }, OnEvent: func(*AppHandle, RunEvent) { trace = append(trace, "event") }})
+	a, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.RunIteration(func(*AppHandle, RunEvent) {
+		a.Close()
+		if a.runtime == nil {
+			t.Fatal("closed in callback")
+		}
+	})
+	if err != nil || a.runtime != nil || strings.Join(trace, ",") != "drop" {
+		t.Fatal(err, trace)
+	}
+}
+
+func TestDropScope(t *testing.T) {
+	dir := t.TempDir()
+	file := dir + "/file"
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	m := &AppManager{context: &Context{AllowDrop: func(path string, d, r bool) { got = append(got, fmt.Sprint(path == dir, d, r)) }}}
+	drop := rt.DragDropEventDrop{Paths: []string{file, dir}}
+	m.dragPayload(drop, true)
+	m.dragPayload(drop, false)
+	if strings.Join(got, ",") != "false false false,true true true,false false false,true true false" {
+		t.Fatal(got)
+	}
+	m.context.AllowDrop = nil
+	defer func() {
+		if e, ok := recover().(MissingSliceError); !ok || e.Slice != "scope drop handler" {
+			t.Fatal("missing scope handler accepted")
+		}
+	}()
+	m.dragPayload(drop, false)
+}
+
+func TestRequiredHooks(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	ctx := &Context{}
+	ctx.Config.App.TrayIcon = &tauriutils.TrayIconConfig{}
+	var missing MissingSliceError
+	if _, err := fakeBuilder().Build(ctx); !errors.As(err, &missing) {
+		t.Fatal(err)
+	}
+	calls := 0
+	ctx.BuildTray = func(*AppHandle, *tauriutils.TrayIconConfig) error { calls++; return nil }
+	ctx.Config.App.Security.AssetProtocol.Enable = true
+	a, err := fakeBuilder().Build(ctx)
+	if err != nil || calls != 1 {
+		t.Fatal(err, calls)
+	}
+	defer a.Close()
+	p, err := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	u, _ := url.Parse("tauri://localhost/")
+	if err = a.manager().prepareProtocols(p, u); !errors.As(err, &missing) || missing.Slice != "enabled asset protocol" {
+		t.Fatal(err)
+	}
+}
+
+func TestPendingOriginAndIsolation(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	u, _ := url.Parse("tauri://localhost/")
+	for _, https := range []bool{false, true} {
+		want := "tauri://localhost"
+		if mappedScheme {
+			want = "http://tauri.localhost"
+			if https {
+				want = "https://tauri.localhost"
+			}
+		}
+		if got := windowOrigin(u, https); got != want {
+			t.Fatal(got, want)
+		}
+	}
+	a, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	m := a.manager()
+	m.context.Pattern = Pattern{Kind: PatternIsolation, Schema: "iso"}
+	p, err := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), "pending")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	p.NavigationHandler = func(*url.URL) bool { return false }
+	p.PermissionRequestHandler = func(rt.PermissionKind) rt.PermissionResponse { return rt.PermissionResponseDefault }
+	m.prepareHooks(p)
+	if p.PermissionRequestHandler(0) != rt.PermissionResponseDefault {
+		t.Fatal("permission default")
+	}
+	for raw, want := range map[string]bool{"iso://localhost/": true, "iso://other/": false, "other://localhost/": false} {
+		target, _ := url.Parse(raw)
+		if p.NavigationHandler(target) != want {
+			t.Fatal(raw)
+		}
+	}
+}
+
+func TestEventCommandArgumentOrder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
+	a, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	p, err := a.manager().eventPlugin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"listen", "emit_to"} {
+		var answer ipc.InvokeResponse
+		body := ipc.NewInvokeBodyJSON(json.RawMessage(`{"event":"bad name","target":{}}`))
+		invoke := ipc.Invoke{Message: ipc.NewInvokeMessage(nil, cmd, body, nil), Resolver: ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { answer = r }, cmd, 1, 2)}
+		if !p.ExtendAPI(invoke) || !answer.IsErr {
+			t.Fatal(cmd)
+		}
+		var msg string
+		if err := json.Unmarshal(answer.Err.Value, &msg); err != nil {
+			t.Fatal(err)
+		}
+		if cmd == "listen" && msg != "invalid args `event` for command `listen`: "+event.ErrInvalidEventNameDeserialize.Error() {
+			t.Fatal(msg)
+		}
+		if cmd == "emit_to" && !strings.HasPrefix(msg, "invalid args `target` for command `emit_to`: ") {
+			t.Fatal(msg)
 		}
 	}
 }

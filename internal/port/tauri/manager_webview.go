@@ -45,13 +45,26 @@ func mainScript(s string) rt.InitializationScript {
 	return rt.InitializationScript{Script: s, ForMainFrameOnly: true}
 }
 
-func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
-	a := &p.WebviewAttributes
+func scriptOS() string {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "macos"
 	}
-	osValue := templateValue(osName)
+	return templateValue(osName)
+}
+
+func defaultInvokeScript(key string) string {
+	return script("ipc-protocol",
+		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
+		"__TEMPLATE_os_name__", scriptOS(),
+		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
+		"__TEMPLATE_invoke_key__", templateValue(key),
+	)
+}
+
+func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
+	a := &p.WebviewAttributes
+	osValue := scriptOS()
 	scheme := "http"
 	if a.UseHTTPSScheme {
 		scheme = "https"
@@ -68,16 +81,6 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	if m.context.Config.App.Security.FreezePrototype {
 		freeze = script("freeze_prototype")
 	}
-	invoke := script("ipc-protocol",
-		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
-		"__TEMPLATE_os_name__", osValue,
-		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
-		"__TEMPLATE_invoke_key__", templateValue(m.key),
-	)
-	if m.hooks.script != nil {
-		invoke = strings.ReplaceAll(*m.hooks.script, "__INVOKE_KEY__", serdejson.Quote(m.key))
-	}
-	invoke += m.hooks.appendScript
 	init := script("init",
 		"__RAW_freeze_prototype__", freeze,
 		"__RAW_pattern_script__", pattern,
@@ -85,7 +88,7 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	out := []rt.InitializationScript{mainScript(marker), mainScript(invoke), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
+	out := []rt.InitializationScript{mainScript(marker), mainScript(m.hooks.script), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
 		out = append(out, mainScript(script("isolation", "__TEMPLATE_isolation_src__", templateValue(origin), "__TEMPLATE_style__", templateValue("#__tauri_isolation__ { display: none !important }"))))
@@ -180,10 +183,16 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
 	}
 	p.URL = u.String()
+	if runtime.GOOS == "android" {
+		if m.context.AndroidWebviewCreated == nil {
+			return MissingSliceError{"Android on_webview_created"}
+		}
+		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
+	}
 	if e = m.initializationScripts(p, windowLabel); e != nil {
 		return e
 	}
-	if e = m.prepareProtocols(p, u, id); e != nil {
+	if e = m.prepareBoundProtocols(p, u, id); e != nil {
 		return e
 	}
 	m.prepareBoundHooks(p, id)
@@ -240,6 +249,9 @@ func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
 		}
 		if w := lookup(); w != nil {
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnNavigation != nil && !plugin.OnNavigation(w, u) {
 					return false
 				}
@@ -254,6 +266,9 @@ func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
 				f(w, payload)
 			}
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnPageLoad != nil {
 					plugin.OnPageLoad(w, payload)
 				}
@@ -307,7 +322,15 @@ func runtimeResponse(v protocol.Response) http.Response[[]byte] {
 	return r
 }
 
-func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL, id *viewIdentity) error {
+func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
+	var id *viewIdentity
+	if v := m.GetWebview(p.Label); v != nil {
+		id = v.identity
+	}
+	return m.prepareBoundProtocols(p, u, id)
+}
+
+func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id *viewIdentity) error {
 	labelForView := p.Label
 	lookup := m.viewLookup(labelForView, id)
 	m.mu.RLock()
@@ -337,12 +360,15 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL, id *view
 			go func() {
 				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
 				out := runtimeResponse(res)
-				if handler != nil {
+				if handler != nil && out.Status.Uint16() != 500 {
 					handler(r, &out)
 				}
 				reply(out)
 			}()
 		})
+	}
+	if m.context.Config.App.Security.AssetProtocol.Enable && m.context.AssetProtocol == nil && custom["asset"] == nil {
+		return MissingSliceError{"enabled asset protocol"}
 	}
 	if options := m.context.AssetProtocol; options != nil && custom["asset"] == nil {
 		opt := *options
@@ -374,6 +400,9 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL, id *view
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil {
+		return nil, MissingSliceError{"iOS on_webview_created"}
+	}
 	v, e := newWebview(w, d, https)
 	if e != nil {
 		return nil, e
@@ -395,7 +424,7 @@ func (m *AppManager) publishWebview(w *Webview) error {
 			return
 		}
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
-			name, data := m.dragPayload(v.Event)
+			name, data := m.dragPayload(v.Event, false)
 			_ = w.EmitFilter("tauri://"+name, data, func(t event.EventTarget) bool {
 				return t.Label == w.Label() && (t.Kind == event.TargetWebview || t.Kind == event.TargetWebviewWindow)
 			})
@@ -420,6 +449,9 @@ func (m *AppManager) publishWebview(w *Webview) error {
 			if !w.IsRegistered() || owner.isClosed() {
 				return
 			}
+			if !m.plugins.registered(p) {
+				continue
+			}
 			if p.WebviewCreated != nil {
 				p.WebviewCreated(w)
 			}
@@ -428,6 +460,12 @@ func (m *AppManager) publishWebview(w *Webview) error {
 	if owner.isClosed() || m.GetWindow(owner.Label()) != owner || !w.IsRegistered() {
 		m.closeWebview(w)
 		return errors.New("window or webview closed in ready hook")
+	}
+	if runtime.GOOS == "ios" {
+		if err := w.Dispatcher().WithWebview(m.context.IOSWebviewCreated); err != nil {
+			m.closeWebview(w)
+			return err
+		}
 	}
 	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
 	return nil
