@@ -16,8 +16,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 199	windows	fn	is_focused	49a44b64f9a8	translated	unit		internal/port/tao/platform_impl/windows/util.go#isFocused	Unit tested, but the runtime does not call it yet.
 203	windows	fn	is_visible	ae04e97db64b	translated	unit		internal/port/tao/platform_impl/windows/util.go#isVisible	Translated and unit tested; runtime does not call it yet.
 207	windows	fn	is_maximized	138f31aaaad2	translated	unit		internal/port/tao/platform_impl/windows/util.go#isMaximized	Translated and unit tested; runtime does not call it yet.
-216	windows	fn	cursor_position	c6c6b4a53485	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
-223	windows	method	CursorIcon::to_windows_cursor	176fbed8345f	missing	read			Cursor control is missing.
+216	windows	fn	cursor_position	c6c6b4a53485	translated	unit		internal/port/tao/platform_impl/windows/util.go#cursorPosition	Translated and unit tested; the runtime has its own.
+223	windows	method	CursorIcon::to_windows_cursor	176fbed8345f	translated	unit		internal/port/tao/platform_impl/windows/util.go#toWindowsCursor	Translated and unit tested; runtime does not call it yet.
 251	windows	fn	get_function_impl	78dea8602e4d	divergent	read		internal/port/sys/win32/win32_windows.go#Win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
 264	windows	macro	get_function!	17afc486d1e5	divergent	read		internal/port/sys/win32/win32_windows.go#Win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
 295	windows	static	GET_DPI_FOR_WINDOW	4e52090cc698	covered	read		internal/port/sys/win32/win32_windows.go#ProcGetDpiForWindow	A lazily loaded procedure.
@@ -36,11 +36,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 346	windows	fn	HIWORD	7170d5933a8a	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 353	windows	fn	GET_X_LPARAM	cdd40f37f061	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 360	windows	fn	GET_Y_LPARAM	70cd782a7cf3	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-369	windows	fn	MAKELPARAM	0b55ef93284d	covered	read		pkg/runtime/windows/window_helpers.go#MakePointsLParam	
+369	windows	fn	MAKELPARAM	0b55ef93284d	translated	unit		internal/port/tao/platform_impl/windows/util.go#makeLParam	Translated and unit tested; runtime does not call it yet.
 376	windows	fn	GET_WHEEL_DELTA_WPARAM	4147a8fac2bf	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 383	windows	fn	GET_XBUTTON_WPARAM	6b46b9e40446	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 390	windows	fn	PRIMARYLANGID	7a28ad35f881	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-397	windows	fn	RGB	93e86e37ef13	covered	read		pkg/runtime/windows/window_helpers.go#ColorRefFromRGB	
+397	windows	fn	RGB	93e86e37ef13	translated	unit		internal/port/tao/platform_impl/windows/util.go#rgb	Translated and unit tested; runtime does not call it yet.
 401	windows	fn	get_instance_handle	637ac5efcb0f	translated	unit		internal/port/tao/platform_impl/windows/util.go#getInstanceHandle	Translated and unit tested; Windows impl uses GetModuleHandleExW(FROM_ADDRESS|UNCHANGED_REFCOUNT); runtime does not call it yet.
 419	windows	fn	get_frame_thickness	b2ffd9f6ac7d	translated	unit		internal/port/tao/platform_impl/windows/util.go#getFrameThickness	Translated and unit tested; runtime does not call it yet.
 425	windows	fn	calculate_insets_for_dpi	cfe2fc274612	translated	unit		internal/port/tao/platform_impl/windows/util.go#calculateInsetsForDPI	Translated and unit tested; runtime does not call it yet.

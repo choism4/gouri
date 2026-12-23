@@ -64,9 +64,10 @@ type w1Fake struct {
 	clientPtOK    bool
 	adjOK         bool
 	adjDelta      RECT
-	createErr     error // CreateWindowExW fails after WM_NCCREATE
-	unreported    bool  // WM_NCDESTROY of a failed creation does not reach the Window
-	leaveWinNil   bool  // WM_NCCREATE does not reach InitData
+	style         uint32 // GetWindowLong(GWL_STYLE)
+	createErr     error  // CreateWindowExW fails after WM_NCCREATE
+	unreported    bool   // WM_NCDESTROY of a failed creation does not reach the Window
+	leaveWinNil   bool   // WM_NCCREATE does not reach InitData
 	onSetIcon     func(iconType uintptr, hicon HICON)
 	onDwmBlur     func()
 	onSetFg       func() bool
@@ -369,8 +370,11 @@ func (f *w1Fake) GetMenu(h HWND) HMENU {
 	f.exists(h, "GetMenu")
 	return 0
 }
-func (f *w1Fake) GetWindowLong(h HWND, _ int32) uint32 {
+func (f *w1Fake) GetWindowLong(h HWND, index int32) uint32 {
 	f.exists(h, "GetWindowLong")
+	if index == GWL_STYLE {
+		return f.style
+	}
 	return 0
 }
 func (f *w1Fake) GetSystemMenu(h HWND) uintptr {
@@ -584,7 +588,7 @@ func (f *w1Fake) SetWindowPlacement(h HWND, p WINDOWPLACEMENT) {
 
 func testW1Hooks(f *w1Fake) Hooks {
 	return Hooks{
-		ExecuteInThread:       func(fn func()) { fn() },
+		ExecuteInThread:       func(fn func()) error { fn(); return nil },
 		ForceWindowActive:     func(HWND) { f.log("ForceActive"); f.deliver("ForceActive") },
 		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on); f.deliver("Taskbar") },
 		SetSkipTaskbar: func(_ HWND, on bool) error {
