@@ -66,7 +66,7 @@ type liveDocument struct {
 }
 
 type documentWaiter struct {
-	timer *time.Timer
+	timer *time.Timer // nil if it only waits for the end of the last document
 	next  func(CommittedSender)
 }
 
@@ -203,7 +203,9 @@ func (l *liveDocument) current() bool { return l.native == nil || l.native() }
 
 func (d *Documents) answer(waiting []*documentWaiter, sender CommittedSender) {
 	for _, w := range waiting {
-		w.timer.Stop()
+		if w.timer != nil {
+			w.timer.Stop()
+		}
 		w.next(sender)
 	}
 }
@@ -231,9 +233,13 @@ func (d *Documents) sender(value string) CommittedSender {
 // still be on its way: then next is called later, on the goroutine that brings it.
 func (d *Documents) Sender(value string, next func(CommittedSender)) {
 	d.mu.Lock()
-	begins := d.live != nil && !d.live.ready && d.live.value == value
+	begins := d.begins(value)
 	if !validDocument(value) || d.used[value] && !begins || d.closed || d.count >= documentWaiters {
 		d.mu.Unlock()
+		if begins { // too many wait, and it must not go before them
+			next(CommittedSender{})
+			return
+		}
 		next(d.sender(value))
 		return
 	}
@@ -293,24 +299,46 @@ func validDocument(value string) bool {
 	return true
 }
 
-// Message ties a message with this value to its document. Where the system names no frame, only the
-// value of the live document counts. Elsewhere the system has the last word: the message is as good as
-// an announcement, which may have been lost, and one with an old value is judged without it.
-func (d *Documents) Message(sender CommittedSender, value string) CommittedSender {
+// Message ties a message with this value to its document and gives the sender to next. Where the system
+// names no frame, only the value of the live document counts. Elsewhere the system has the last word: the
+// message is as good as an announcement, which may have been lost, and one with an old value is judged
+// without it. Like Sender, it lets the first messages of a document wait until nothing of the last one is
+// left; then next is called on the goroutine that has removed it.
+func (d *Documents) Message(sender CommittedSender, value string, next func(CommittedSender)) {
+	if !sender.FrameUnknown && validDocument(value) && sender.MainFrame {
+		d.Announce(sender, d.prefix+value+":"+sender.URL)
+	}
+	d.mu.Lock()
+	if d.begins(value) {
+		w := &documentWaiter{next: func(CommittedSender) { next(d.message(sender, value)) }}
+		d.waiting[value] = append(d.waiting[value], w)
+		d.count++
+		d.mu.Unlock()
+		return
+	}
+	d.mu.Unlock()
+	next(d.message(sender, value))
+}
+
+func (d *Documents) message(sender CommittedSender, value string) CommittedSender {
+	_, live := d.is(value)
 	if sender.FrameUnknown {
-		if _, ok := d.is(value); !ok {
+		if !live {
 			return CommittedSender{}
 		}
 		return sender
 	}
-	if validDocument(value) && sender.MainFrame {
-		d.Announce(sender, d.prefix+value+":"+sender.URL)
-		if _, ok := d.is(value); ok {
-			native := sender.IsCurrent
-			sender.IsCurrent = func() bool { _, ok := d.is(value); return ok && (native == nil || native()) }
-		}
+	if live && sender.MainFrame {
+		native := sender.IsCurrent
+		sender.IsCurrent = func() bool { _, ok := d.is(value); return ok && (native == nil || native()) }
 	}
 	return sender
+}
+
+// begins says whether value is the document that waits for the end of the last one. The caller holds the
+// lock.
+func (d *Documents) begins(value string) bool {
+	return d.live != nil && !d.live.ready && d.live.value == value
 }
 
 // SchemeSender finds the document that sent a request to a custom scheme, for next. It is empty if the
