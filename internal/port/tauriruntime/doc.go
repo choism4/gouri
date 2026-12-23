@@ -15,6 +15,8 @@
 //     and WebviewDispatch may be used from every goroutine, and copying one is Clone.
 //   - On the main thread a command runs before it returns, nested in whatever is running there.
 //     From elsewhere a command is queued, and a getter waits for the answer.
+//   - A window is gone once its close is approved or Destroy has its turn, a webview once Close has
+//     its turn. WindowEventDestroyed comes later and is the last event.
 //   - After the loop has ended every call that can fail does, and none hangs or crashes.
 //   - The runtime owns windows and webviews. What is pending belongs to whoever holds it, until
 //     Take or Close.

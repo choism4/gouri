@@ -130,7 +130,7 @@ func attributesJSON(a WebviewAttributes) map[string]any {
 		"allowLinkPreview":         a.AllowLinkPreview,
 		"scrollBarStyle":           a.ScrollBarStyle,
 		"generalAutofillEnabled":   a.GeneralAutofillEnabled,
-		"webviewConfiguration":     a.WebviewConfiguration != nil,
+		"webviewConfiguration":     a.WebviewConfiguration.Get() != nil,
 	}
 }
 
@@ -171,7 +171,7 @@ func TestDefaultsMatchTauri(t *testing.T) {
 	}, any(recording.Defaults))
 
 	// What the recording cannot have, because it does not exist on macOS, is none.
-	if a := attributes; a.Environment != nil || a.RelatedView != nil || a.InputAccessoryViewBuilder != nil ||
+	if a := attributes; a.Environment.Get() != nil || a.RelatedView.Get() != nil || a.InputAccessoryViewBuilder != nil ||
 		a.LimitNavigationsToAppBoundDomains || p.OnWebviewCreated != nil {
 		t.Errorf("%+v", a)
 	}
@@ -418,6 +418,20 @@ func TestEncodeMatchesTauri(t *testing.T) {
 	for _, r := range []Rect{{}, {Position: dpi.LogicalPosition{}}} {
 		if _, err := r.MarshalJSON(); err == nil {
 			t.Errorf("%+v is no region", r)
+		}
+	}
+}
+
+// The recorded cases are JSON themselves, so they cannot hold bytes that are not UTF-8.
+func TestDecodeRefusesInvalidUTF8(t *testing.T) {
+	for _, text := range []string{
+		"{\"type\":\"Critical\",\"extra\":\"\xff\"}",
+		"{\"type\":\"Critical\",\"\xff\":0}",
+		"{\"type\":\"Critical\xff\"}",
+	} {
+		var u UserAttentionType
+		if err := u.UnmarshalJSON([]byte(text)); err != errUnicode {
+			t.Errorf("%q: %v", text, err)
 		}
 	}
 }
