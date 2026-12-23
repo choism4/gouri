@@ -422,14 +422,25 @@ func (w *Window) onMainAsync(fn func(nsWin, webView pureobjc.ID)) error {
 	if w.isClosed() {
 		return ErrWindowClosed
 	}
-	w.runOnMain(func() {
-		nsWin, wv, ok := w.liveHandlesOnMain()
-		if !ok {
-			return
-		}
-		withRetained(nsWin, wv, fn)
-	})
+	w.runOnMain(func() { w.withLiveHandlesOnMain(fn) })
 	return nil
+}
+
+// onMainNextTurn is onMainAsync, except that fn never runs before it returns.
+func (w *Window) onMainNextTurn(fn func(nsWin, webView pureobjc.ID)) error {
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	objc.DispatchMainAsync(func() { w.withLiveHandlesOnMain(fn) })
+	return nil
+}
+
+// withLiveHandlesOnMain runs fn with retained handles, or not at all if the window is
+// closed by now.
+func (w *Window) withLiveHandlesOnMain(fn func(nsWin, webView pureobjc.ID)) {
+	if nsWin, wv, ok := w.liveHandlesOnMain(); ok {
+		withRetained(nsWin, wv, fn)
+	}
 }
 
 // withRetained keeps the handles alive while fn runs. A native call in fn may run a
@@ -688,6 +699,9 @@ func (w *Window) setFullscreenOnMain(nsWin pureobjc.ID, fullscreen bool) {
 		w.mu.Unlock()
 		if mask&required != required {
 			nsWin.Send(objc.Sel("setStyleMask:"), mask|required)
+			if w.isClosed() { // by a hook
+				return
+			}
 		}
 		if level != nsNormalWindowLevel {
 			nsWin.Send(objc.Sel("setLevel:"), nsNormalWindowLevel)
@@ -723,23 +737,21 @@ func (w *Window) fullscreenSettledOnMain(nsWin pureobjc.ID, restore bool) {
 	}
 	w.mu.Unlock()
 
+	objc.Retain(nsWin)
+	defer objc.Release(nsWin)
 	if hasMask {
 		nsWin.Send(objc.Sel("setStyleMask:"), mask&^nsWindowStyleMaskFullScreen)
 	}
-	if hasLevel {
+	if hasLevel && !w.isClosed() {
 		nsWin.Send(objc.Sel("setLevel:"), level)
 	}
 	w.fsSettled.Add(1)
-	if target != nil {
+	if target != nil && !w.isClosed() {
 		// AppKit ignores toggleFullScreen: from inside the did-enter/did-exit
 		// callbacks; apply it on the next main-queue turn (tao dispatches the
 		// toggle asynchronously for the same reason).
 		want := *target
-		objc.DispatchMainAsync(func() {
-			if liveWin, _, ok := w.liveHandlesOnMain(); ok {
-				w.setFullscreenOnMain(liveWin, want)
-			}
-		})
+		_ = w.onMainNextTurn(func(nsWin, _ pureobjc.ID) { w.setFullscreenOnMain(nsWin, want) })
 	}
 }
 
@@ -2071,6 +2083,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		lastTheme:        appearanceThemeOnMain(webView),
 	}
 
+	// From here on AppKit can call hooks of the application, and those can close w.
+	for _, id := range []pureobjc.ID{nsWin, webView, containerView} {
+		objc.Retain(id)
+		defer objc.Release(id)
+	}
+
 	if mh != 0 {
 		msgHandlerMu.Lock()
 		msgHandlerWindows[mh] = w
@@ -2184,6 +2202,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 	nsWin.Send(objc.Sel("center"))
 
+	if w.isClosed() { // showing it would bring it back
+		return nil, ErrWindowClosed
+	}
 	if opts.IsVisible() {
 		if a.smokeTest {
 			// In smoke-test mode, avoid stealing focus while keeping the window in the window list
@@ -2193,9 +2214,12 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
 		}
 		w.reapplyTrafficLightPositionOnMain()
-		if opts.Fullscreen {
+		if opts.Fullscreen && !w.isClosed() {
 			w.setFullscreenOnMain(nsWin, true)
 		}
+	}
+	if w.isClosed() {
+		return nil, ErrWindowClosed
 	}
 
 	return w, nil

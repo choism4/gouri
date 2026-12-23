@@ -23,6 +23,8 @@ func init() {
 	registerNativeScenario("close_race", scenarioCloseRace)
 	registerNativeScenario("top_left_position", scenarioTopLeftPosition)
 	registerNativeScenario("hook_closes", scenarioHookCloses)
+	registerNativeScenario("hook_closes_new", scenarioHookClosesNewWindow)
+	registerNativeScenario("hook_closes_queued", scenarioHookClosesInQueuedFullscreen)
 	registerNativeScenario("show_focus_split", scenarioShowFocusSplit)
 }
 
@@ -388,13 +390,112 @@ func scenarioShowFocusSplit(app *App, _ *slog.Logger) error {
 	return errors.Join(anchor.Hide(), w.Close())
 }
 
+// scenarioHookClosesNewWindow closes a window from the first hook it causes, while
+// CreateWindow still works on it.
+func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
+	for _, fullscreen := range []bool{false, true} {
+		label := "newborn"
+		if fullscreen {
+			label = "newborn-fullscreen"
+		}
+		closed := false // main thread only
+		closeIt := func(id string) {
+			if id != label || closed {
+				return
+			}
+			var self *Window // not registered with the app yet
+			winDelegateMu.RLock()
+			for _, w := range delegateWindows {
+				if w.id == label {
+					self = w
+				}
+			}
+			winDelegateMu.RUnlock()
+			if self != nil {
+				closed = true
+				_ = self.Close()
+			}
+		}
+		app.SetOnWindowFocusChanged(func(id string, _ bool) { closeIt(id) })
+		app.SetOnWindowResized(func(id string, _, _ int) { closeIt(id) })
+		w, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 300, Height: 200, Fullscreen: fullscreen, Decorations: boolPtr(!fullscreen), AlwaysOnTop: true, MinWidth: 400, MinHeight: 300})
+		app.SetOnWindowFocusChanged(nil)
+		app.SetOnWindowResized(nil)
+		var inside bool
+		objc.DispatchMainSync(func() { inside = closed })
+		slog.Info("hook_closed_new", "case", label, "inside", inside)
+		if inside && (w != nil || !errors.Is(err, ErrWindowClosed)) {
+			return scenarioErrorf("%s: got %v, %v; want ErrWindowClosed", label, w, err)
+		}
+		if inside && app.WindowExists(label) {
+			return scenarioErrorf("%s: the closed window is registered", label)
+		}
+		if !inside {
+			if err != nil {
+				return err
+			}
+			_ = w.Close()
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	objc.DispatchMainSync(func() {})
+	return nil
+}
+
+// scenarioHookClosesInQueuedFullscreen asks for fullscreen while the window is leaving
+// it. The request then runs from the main queue, and changes the style mask first,
+// which calls the resize hook that closes the window.
+func scenarioHookClosesInQueuedFullscreen(app *App, _ *slog.Logger) error {
+	wc, err := app.CreateWindow(core.WindowOptions{Label: "queued", Width: 500, Height: 400, Resizable: true, Decorations: boolPtr(false), AlwaysOnTop: true})
+	if err != nil {
+		return err
+	}
+	w := wc.(*Window)
+	if err := fullscreenStep(w, "queued", true); err != nil {
+		return err
+	}
+	nsWin, _ := nativeHandles(w)
+	closed := false // main thread only
+	app.SetOnWindowResized(func(id string, _, _ int) {
+		// The window has left fullscreen, which took its title bar away again. That it
+		// has one now is the work of the queued request.
+		if id == "queued" && !closed && w.fsSettled.Load() >= 2 &&
+			objc.SendUintptr(nsWin, objc.Sel("styleMask"))&nsWindowStyleMaskTitled != 0 {
+			closed = true
+			_ = w.Close()
+		}
+	})
+	objc.DispatchMainSync(func() {
+		w.setFullscreenOnMain(nsWin, false)
+		w.setFullscreenOnMain(nsWin, true)
+	})
+	if !waitFor(30*time.Second, w.isClosed) {
+		return scenarioErrorf("the hook never closed the window")
+	}
+	app.SetOnWindowResized(nil)
+	time.Sleep(time.Second) // an animation that should not have started
+	objc.DispatchMainSync(func() {})
+	if w.fsSettled.Load() != 2 || app.WindowExists("queued") {
+		return scenarioErrorf("the closed window went on: %d transitions", w.fsSettled.Load())
+	}
+	return nil
+}
+
+func TestDarwinHookClosesNewWindow(t *testing.T) {
+	t.Log(runNativeScenario(t, "hook_closes_new", "NSZombieEnabled=YES"))
+}
+
+func TestDarwinHookClosesWindowInQueuedFullscreen(t *testing.T) {
+	runNativeScenario(t, "hook_closes_queued", "NSZombieEnabled=YES")
+}
+
 func TestDarwinHookClosesWindow(t *testing.T) {
 	// Decorations and size changes report at once; focus depends on who is in front.
 	out := runNativeScenario(t, "hook_closes", "NSZombieEnabled=YES")
 	for _, name := range []string{"size", "maximize", "decorations", "fullscreen", "show", "hide"} {
 		inside := strings.Contains(out, `hook_closed_inside case=`+name+"\n")
 		t.Logf("%s: hook ran inside the call: %v", name, inside)
-		if !inside && name == "size" {
+		if !inside && name != "show" && name != "hide" {
 			t.Errorf("%s: the hook did not run inside the call; the case proves nothing", name)
 		}
 	}
