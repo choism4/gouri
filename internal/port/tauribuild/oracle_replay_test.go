@@ -341,11 +341,10 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 			} else if strings.HasPrefix(rec.Scenario, "gen_res_") {
 				cwdForEnv = filepath.Join(work, "app")
 			}
-			// Exercise real in-package defaults (no fake TOML, GlobFinder, ManifestParser,
-			// ResourceResolver, or GlobalAPIScriptsSaver).
+			// Exercise real in-package defaults (serdejson, toml, glob, Cargo.toml,
+			// resources, and global API scripts).
 			deps := Deps{
 				Env:              newFakeEnv(cwdForEnv, envVars),
-				JSON:             stdJSONCodec{},
 				WindowsResource:  func() WindowsResourceCompiler { return newFakeWinRes() },
 				WriteRoot:        writeRoot,
 				TargetWriteRoot:  targetWriteRoot,

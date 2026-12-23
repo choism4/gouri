@@ -5,7 +5,6 @@
 package tauribuild
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -53,25 +52,6 @@ func (e *fakeEnv) Getwd() (string, error) {
 		return os.Getwd()
 	}
 	return e.cwd, nil
-}
-
-type stdJSONCodec struct{}
-
-func (stdJSONCodec) ParseValue(raw string) (any, error) {
-	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
-func (stdJSONCodec) DecodeConfig(val any) (tauriutils.Config, error) {
-	return tauriutils.DecodeConfigValue(val)
-}
-
-func (stdJSONCodec) Marshal(v any) (string, error) {
-	b, err := json.Marshal(v)
-	return string(b), err
 }
 
 func writeMinimalCargo(t *testing.T, dir, pkgName string) {
@@ -282,7 +262,7 @@ func TestWindowsResourceFieldsAndStaticMetabuild(t *testing.T) {
 		WindowsAttributes(NewWindowsAttributes().AppendRCContent("// extra rc"))
 	deps := Deps{
 		Env:             env,
-		JSON:            stdJSONCodec{},
+		JSON:            nil,
 		WindowsResource: func() WindowsResourceCompiler { return winRes },
 		WriteRoot:       filepath.Join(tmp, "target"),
 	}
@@ -362,7 +342,7 @@ func TestWindowsGnuCopiesWebView2Loader(t *testing.T) {
 	})
 	deps := Deps{
 		Env:             env,
-		JSON:            stdJSONCodec{},
+		JSON:            nil,
 		WindowsResource: func() WindowsResourceCompiler { return winRes },
 		WriteRoot:       filepath.Join(tmp, "target"),
 	}
@@ -456,7 +436,7 @@ func TestConfigPathSpacesAndUnknownFieldHint(t *testing.T) {
 	})
 	deps := Deps{
 		Env:       env,
-		JSON:      stdJSONCodec{},
+		JSON:      nil,
 		WriteRoot: filepath.Join(tmp, "target"),
 	}
 	res, err := TryBuild(NewAttributes().ConfigPath(confPath), deps)
@@ -508,7 +488,7 @@ func TestTryBuildResourceMapAndSidecar(t *testing.T) {
 	})
 	deps := Deps{
 		Env:       env,
-		JSON:      stdJSONCodec{},
+		JSON:      nil,
 		WriteRoot: filepath.Join(tmp, "target"),
 	}
 	res, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), deps)
@@ -551,13 +531,9 @@ func TestNoSilentSkipsAndDefaults(t *testing.T) {
 		"OUT_DIR":             outDir,
 	})
 
-	// Missing JSONCodec returns an explicit error naming JSONCodec.
-	if _, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), Deps{Env: env, WriteRoot: outDir}); err == nil || !strings.Contains(err.Error(), "JSONCodec") {
-		t.Fatalf("expected JSONCodec error, got %v", err)
-	}
-
-	// Empty build with NO GlobalAPIScriptsSaver still writes __global-api-script.js = [].
-	deps := Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir}
+	// Empty build with NO JSONCodec or GlobalAPIScriptsSaver defaults to serdejson
+	// and writes __global-api-script.js = [].
+	deps := Deps{Env: env, WriteRoot: outDir}
 	if _, err := TryBuild(NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json")), deps); err != nil {
 		t.Fatalf("TryBuild failed: %v", err)
 	}
@@ -615,7 +591,7 @@ func TestExecutableModesAndNoRewriteUnchanged(t *testing.T) {
 	})
 	deps := Deps{
 		Env:             env,
-		JSON:            stdJSONCodec{},
+		JSON:            nil,
 		WriteRoot:       outDir,
 		TargetWriteRoot: filepath.Join(tmp, "target"),
 	}
@@ -700,11 +676,11 @@ func TestAuthorizedRootsAndOutsideSentinels(t *testing.T) {
 	attrs := NewAttributes().ConfigPath(filepath.Join(tmp, "tauri.conf.json"))
 
 	// Without AndroidWriteRoot, Android Gradle/manifest writes are refused.
-	if _, err := TryBuild(attrs, Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir}); err == nil {
+	if _, err := TryBuild(attrs, Deps{Env: env, WriteRoot: outDir}); err == nil {
 		t.Fatal("expected refusal without AndroidWriteRoot")
 	}
 	// With AndroidWriteRoot authorized, writes succeed and outside sentinel stays untouched.
-	deps := Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: outDir, AndroidWriteRoot: androidDir}
+	deps := Deps{Env: env, WriteRoot: outDir, AndroidWriteRoot: androidDir}
 	if _, err := TryBuild(attrs, deps); err != nil {
 		t.Fatalf("TryBuild with AndroidWriteRoot failed: %v", err)
 	}
@@ -748,7 +724,7 @@ func TestAbsoluteInputPathsNoDoubling(t *testing.T) {
 	})
 	deps := Deps{
 		Env:             env,
-		JSON:            stdJSONCodec{},
+		JSON:            nil,
 		WindowsResource: func() WindowsResourceCompiler { return winRes },
 		WriteRoot:       outDir,
 	}

@@ -42,6 +42,7 @@
 // corresponding Deps field is nil:
 //
 //   - Env: reads/writes process environment and working directory.
+//   - JSON (JSONCodec): adapts internal/port/serdejson and tauriutils.DecodeConfigValue.
 //   - TOML (acl.TOMLParser): adapts internal/port/toml.
 //   - GlobFinder (acl.GlobPathFinder): adapts internal/port/glob against Env.Getwd().
 //   - ManifestParser: parses Cargo.toml via internal/port/toml.
@@ -53,11 +54,10 @@
 // External Rust crates not yet on port-ledger sit behind small interfaces in
 // interfaces.go and return an explicit error naming the interface when needed:
 //
-//   - JSONCodec: JSON parsing, Config decoding, and serialization (pending
-//     internal/port/serdejson on port-ledger).
 //   - WindowsResourceCompiler: wraps tauri-winres resource embedding and compilation.
 //   - CodegenRunner: wraps tauri-codegen get_config and context_codegen (including
-//     Info.plist merging; no internal/port/plist package exists yet).
+//     Info.plist merging; internal/port/plist only provides ReadTopLevelString,
+//     and tauri-build itself only checks Info.plist existence for rerun directives).
 //   - MobileHooks: optional override for tauriutils.UpdateAndroidManifest.
 //
 // Input path joins, parent lookups, and absolute-path replacement use

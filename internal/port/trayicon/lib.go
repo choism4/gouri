@@ -13,7 +13,6 @@
 package trayicon
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 var defaultCounter = NewCounter()
@@ -460,38 +460,25 @@ func (r Rect) MarshalJSON() ([]byte, error) {
 	})
 }
 
-// decodeExactObject decodes data into a JSON object map while rejecting null,
-// non-objects, and duplicate keys is handled via standard map lookup.
-func decodeExactObject(data []byte) (map[string]json.RawMessage, error) {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return nil, fmt.Errorf("expected JSON object")
-	}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &m); err != nil {
-		return nil, err
-	}
-	return m, nil
-}
-
-func decodeRequiredField[T any](m map[string]json.RawMessage, name string) (T, error) {
-	var zero T
-	raw, ok := m[name]
-	if !ok {
-		return zero, fmt.Errorf("missing field `%s`", name)
-	}
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return zero, fmt.Errorf("invalid type: null for field `%s`", name)
-	}
+// Keep ordered members until the field type consumes them. In particular,
+// nested geometry must still see duplicate members when decoding an event.
+func decodeRequiredField[T any](m map[string]any, name string) (T, error) {
 	var v T
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return zero, fmt.Errorf("invalid field `%s`: %w", name, err)
+	if m[name] == nil {
+		return v, fmt.Errorf("invalid type: null for field %q", name)
+	}
+	raw, err := serdejson.Marshal(m[name])
+	if err != nil {
+		return v, err
+	}
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return v, fmt.Errorf("invalid field %q: %w", name, err)
 	}
 	return v, nil
 }
 
 func (s *jsonPhysicalSize) UnmarshalJSON(data []byte) error {
-	m, err := decodeExactObject(data)
+	m, err := serdejson.DecodeStruct(data, serdejson.Field{Name: "width"}, serdejson.Field{Name: "height"})
 	if err != nil {
 		return err
 	}
@@ -509,7 +496,7 @@ func (s *jsonPhysicalSize) UnmarshalJSON(data []byte) error {
 }
 
 func (p *jsonPhysicalPositionF64) UnmarshalJSON(data []byte) error {
-	m, err := decodeExactObject(data)
+	m, err := serdejson.DecodeStruct(data, serdejson.Field{Name: "x"}, serdejson.Field{Name: "y"})
 	if err != nil {
 		return err
 	}
@@ -527,7 +514,7 @@ func (p *jsonPhysicalPositionF64) UnmarshalJSON(data []byte) error {
 }
 
 func (r *Rect) UnmarshalJSON(data []byte) error {
-	m, err := decodeExactObject(data)
+	m, err := serdejson.DecodeStruct(data, serdejson.Field{Name: "size"}, serdejson.Field{Name: "position"})
 	if err != nil {
 		return err
 	}
@@ -628,14 +615,20 @@ func (e TrayIconEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (e *TrayIconEvent) UnmarshalJSON(data []byte) error {
-	m, err := decodeExactObject(data)
+	tree, err := serdejson.Parse(data)
 	if err != nil {
 		return err
 	}
-	typ, err := decodeRequiredField[TrayIconEventKind](m, "type")
+	common := []serdejson.Field{{Name: "id"}, {Name: "position"}, {Name: "rect"}}
+	tag, m, err := serdejson.Tagged(tree, "type", map[string][]serdejson.Field{
+		"Click":       append(common, serdejson.Field{Name: "button"}, serdejson.Field{Name: "buttonState"}),
+		"DoubleClick": append(common, serdejson.Field{Name: "button"}),
+		"Enter":       common, "Move": common, "Leave": common,
+	})
 	if err != nil {
 		return err
 	}
+	typ := TrayIconEventKind(tag)
 	id, err := decodeRequiredField[TrayIconId](m, "id")
 	if err != nil {
 		return err

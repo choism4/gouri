@@ -201,7 +201,6 @@ func TestBuildACLContainmentAndDepEnv(t *testing.T) {
 	})
 	deps := Deps{
 		Env:       env,
-		JSON:      stdJSONCodec{},
 		WriteRoot: outDir,
 	}
 	attrs := NewAttributes().
@@ -310,7 +309,7 @@ func TestACLPerFileSymlinkEscapeProtection(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := newFakeEnv(tmp, map[string]string{"TARGET": "x86_64-unknown-linux-gnu"})
-			deps := Deps{Env: env, JSON: stdJSONCodec{}, WriteRoot: caseOut}
+			deps := Deps{Env: env, WriteRoot: caseOut}
 			var res BuildResult
 			err := BuildACL(caseOut, tauriutils.TargetLinux, tauriutils.DefaultConfig(), tc.attrs, deps, &res)
 			if err == nil || !strings.Contains(err.Error(), "outside output root") {

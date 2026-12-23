@@ -19,6 +19,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/glob"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/toml"
 )
@@ -60,6 +61,25 @@ func rustJoin(base, tail string) string {
 	return sys.Join(base, tail)
 }
 
+// defaultJSONCodec adapts internal/port/serdejson and tauriutils.DecodeConfigValue.
+type defaultJSONCodec struct{}
+
+func (defaultJSONCodec) ParseValue(raw string) (any, error) {
+	v, err := serdejson.Parse([]byte(raw))
+	if err != nil {
+		return nil, err
+	}
+	return serdejson.Generic(v), nil
+}
+
+func (defaultJSONCodec) DecodeConfig(val any) (tauriutils.Config, error) {
+	return tauriutils.DecodeConfigValue(val)
+}
+
+func (defaultJSONCodec) Marshal(v any) (string, error) {
+	return serdejson.Marshal(v)
+}
+
 // defaultTOMLParser adapts internal/port/toml to acl.TOMLParser by decoding
 // parsed TOML tables through JSON so acl json tags and custom unmarshalers apply.
 type defaultTOMLParser struct{}
@@ -69,11 +89,11 @@ func (defaultTOMLParser) ParseTOML(data []byte, dst any) error {
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(tomlValueToAny(tbl))
+	s, err := serdejson.Marshal(tomlValueToAny(tbl))
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, dst)
+	return json.Unmarshal([]byte(s), dst)
 }
 
 func tomlValueToAny(v toml.Value) any {

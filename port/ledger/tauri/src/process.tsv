@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	macos,windows,linux,ios,android	fn	current_binary	695eb532f659	translated	unit		internal/port/tauri/process.go#CurrentBinary	Not wired into the runtime or checked by another reviewer yet; reads cached canonical StartupBinary() plus Linux AppImage override.
+74	macos,windows,linux,ios,android	fn	restart	ae46c608e341	translated	unit		internal/port/tauri/process.go#Restart	Not wired into the runtime or checked by another reviewer yet.
+92	macos	fn	restart_macos_app	e8a89cd5c975	translated	unit		internal/port/tauri/process.go#restartMacOSApp	Not wired into the runtime or checked by another reviewer yet; validates entire Info.plist via shared internal/port/plist (XML, bplist00, OpenStep ASCII) before launching.

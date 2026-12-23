@@ -96,8 +96,8 @@ func (r *BuildResult) addStaticVCRuntimeMetabuild() {
 }
 
 // JSONCodec supplies JSON parsing, Config decoding, and serialization.
-// A sibling worker owns internal/port/serdejson; tauribuild does not define
-// custom serde_json parsing or serialization rules.
+// When Deps.JSON is nil, defaultJSONCodec (backed by internal/port/serdejson
+// and tauriutils.DecodeConfigValue) is used.
 type JSONCodec interface {
 	// ParseValue parses a JSON string (e.g. TAURI_CONFIG) into a generic JSON value.
 	ParseValue(raw string) (any, error)
@@ -218,14 +218,14 @@ type CodegenRunner interface {
 }
 
 // Deps bundles optional collaborators and authorized output roots for TryBuild and helpers.
-// Working defaults backed by repo packages are provided for Env, TOML (internal/port/toml),
-// GlobFinder (internal/port/glob), ManifestParser (internal/port/toml),
-// ResourceResolver (external_binaries + ResourcePaths), and GlobalAPIScriptsSaver
+// Working defaults backed by repo packages are provided for Env, JSON
+// (internal/port/serdejson), TOML (internal/port/toml), GlobFinder
+// (internal/port/glob), ManifestParser (internal/port/toml), ResourceResolver
+// (external_binaries + ResourcePaths), and GlobalAPIScriptsSaver
 // (__global-api-script.js).
 //
 // External collaborators without in-package defaults return an explicit error naming
 // the missing interface when required:
-//   - JSONCodec (pending internal/port/serdejson on port-ledger)
 //   - WindowsResourceCompiler (required for Windows targets)
 //   - CodegenRunner (required when Attributes.Codegen is set)
 type Deps struct {
@@ -324,7 +324,7 @@ func (d Deps) configFormats() tauriutils.FormatOptions {
 
 func (d Deps) requireJSON() (JSONCodec, error) {
 	if d.JSON == nil {
-		return nil, errors.New("JSONCodec is not configured")
+		return defaultJSONCodec{}, nil
 	}
 	return d.JSON, nil
 }

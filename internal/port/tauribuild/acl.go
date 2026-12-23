@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/glob"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -212,6 +213,9 @@ func readPermissionsFromEnv(env Env, parser acl.TOMLParser) (map[string][]acl.Pe
 			return nil, &acl.Error{Kind: acl.ErrReadFile, Path: v, Err: err}
 		}
 		var paths []string
+		if _, err := serdejson.Parse(data); err != nil {
+			return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
+		}
 		if err := json.Unmarshal(data, &paths); err != nil {
 			return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
 		}
@@ -237,6 +241,9 @@ func readPermissionsFromEnv(env Env, parser acl.TOMLParser) (map[string][]acl.Pe
 					return nil, &acl.Error{Kind: acl.ErrToml, Err: err}
 				}
 			case "json":
+				if _, err := serdejson.Parse(raw); err != nil {
+					return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
+				}
 				if err := json.Unmarshal(raw, &pf); err != nil {
 					return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
 				}

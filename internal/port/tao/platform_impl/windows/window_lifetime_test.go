@@ -489,11 +489,12 @@ func TestCloseWhileWorkIsQueued(t *testing.T) {
 			}
 			queued := make(chan work)
 			used := false
-			w.hooks.ExecuteInThread = func(fn func()) {
+			w.hooks.ExecuteInThread = func(fn func()) error {
 				used = true
 				release := make(chan struct{})
 				queued <- work{fn, release}
 				<-release
+				return nil
 			}
 			result := make(chan error, 1)
 			go func() { result <- op.run(w); close(queued) }()
