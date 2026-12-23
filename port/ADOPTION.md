@@ -260,6 +260,12 @@ user scripts, in their original order and frame scope.
 * Only the exact channel transport command `plugin:__TAURI_CHANNEL__|fetch`
   skips the command list. The sender, key, origin, window, view and document
   checks still apply. Command dispatch must preserve exact handler names.
+* Direct requests and stored replies take their sender from the value of the
+  document, as described in [ARCHITECTURE.md](ARCHITECTURE.md). An extension on
+  the request does not count. A request whose document is not known gets the
+  status 412 before anything runs or is consumed, and the key script sends it
+  once more with a new value. A sender that is known but no longer live gets
+  403. The stored replies of a document are removed when it ends.
 * On a runtime without a document generation check (`IsCurrent`), the captured
   page address identifies the caller but a context looked up later by label
   can belong to a subsequent page. Mobile engines need that check before the

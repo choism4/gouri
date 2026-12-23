@@ -67,8 +67,8 @@ async function load(tag, href) {
    void init.signal; void init.window; void init.mode
    fetched.push({ url, method: init.method, body: init.body, redirect: init.redirect, headers })
    if (reply === 'offline') return Promise.reject('offline')
-   const [status, body] = reply
-   return Promise.resolve({ headers: { get: n => ({ 'Tauri-Response': status, 'content-type': 'application/json' })[n] }, json: () => Promise.resolve(body) })
+   const [status, body, code = 200] = reply
+   return Promise.resolve({ status: code, headers: { get: n => ({ 'Tauri-Response': status, 'content-type': 'application/json' })[n] }, json: () => Promise.resolve(body) })
   },
   results, console:{warn(){}}, native: s=>calls.push(s), seen: []
  }
@@ -164,6 +164,34 @@ async function load(tag, href) {
   // A refusal is an answer: the script stays with the scheme.
   assert.deepEqual([...results.pop()], [status === 'ok' ? 1 : 2, status])
  }
+ // The application lost the document. Requests that were under way are sent once more, with one new value.
+ reply = ['error', 'lost', 412]
+ send(request)
+ send(request)
+ reply = ['ok', 'again']
+ await settle()
+ const second = token()
+ assert.notEqual(second, first)
+ assert.equal(token(), second) // each request before an answer repeats it
+ assert.equal(token(), second)
+ assert.equal(calls.length, 0)
+ assert.deepEqual(fetched.splice(0).map(r => r.headers['gouri-document']), [first, first, second, second])
+ assert.deepEqual(results.splice(0).map(r => [...r]), [[1, 'again'], [1, 'again']])
+ // But only once, and another refusal is not repeated.
+ reply = ['error', 'lost', 412]
+ send(request)
+ await settle()
+ const third = token()
+ assert.equal(token(), third)
+ assert.equal(calls.length, 0)
+ assert.deepEqual(fetched.splice(0).map(r => r.headers['gouri-document']), [second, third])
+ assert.deepEqual(results.splice(0).map(r => [...r]), [[2, 'lost']])
+ reply = ['error', 'gone', 403]
+ send(request)
+ await settle()
+ assert.equal(token(), third)
+ assert.equal(fetched.splice(0).length, 1)
+ assert.deepEqual(results.splice(0).map(r => [...r]), [[2, 'gone']])
  // An address that is not the scheme's does not get the value.
  const src = context.__TAURI_INTERNALS__.convertFileSrc
  for (const evil of ['https://evil.example/', base.slice(0, -1) + '.evil.example/', base.replace('://', '://evil@')]) {
@@ -173,7 +201,7 @@ async function load(tag, href) {
   await settle()
   const r = fetched.shift()
   assert.equal(r.url, evil)
-  assert.notEqual(r.headers['gouri-document'], first)
+  assert(![first, second, third].includes(r.headers['gouri-document']))
  }
  context.__TAURI_INTERNALS__.convertFileSrc = src
  // A page that comes back has a new value, which is not known yet.
@@ -195,11 +223,11 @@ async function load(tag, href) {
   assert.equal(msg.payload.x,1)
  }
  show(context.pageshow(true,true))
- const next=token()
- assert.notEqual(middle,next)
+ const last=token()
+ assert.notEqual(middle,last)
  send(request)
- assert.equal(JSON.parse(calls.shift()).__TAURI_DOCUMENT__,next)
- for (const secret of [tag,first,middle,next]) assert(!context.seen.some(s=>s.includes(secret)), 'the page has seen a value')
+ assert.equal(JSON.parse(calls.shift()).__TAURI_DOCUMENT__,last)
+ for (const secret of [tag,first,second,third,middle,last]) assert(!context.seen.some(s=>s.includes(secret)), 'the page has seen a value')
  return first
 }
 ;(async()=>{
@@ -258,6 +286,9 @@ func TestWebviewChannelDocument(t *testing.T) {
 		return w
 	}
 	p, id := prepare("one")
+	if id.documents.WebKitGTK != (runtime.GOOS == "linux") {
+		t.Error("only WebKitGTK may leave the frame open")
+	}
 	key := ""
 	for _, s := range p.WebviewAttributes.InitializationScripts {
 		if strings.Contains(s.Script, documentMarker) {
@@ -301,6 +332,7 @@ func TestWebviewChannelDocument(t *testing.T) {
 		return m.channels.Insert(label, ipc.NewInvokeResponseBodyRaw([]byte(text)))
 	}
 
+	p.OnPageLoadHandler(page, rt.PageLoadEventStarted)
 	first := document(p, id, "one", true) // while the window is still being made
 	one := attach("one")
 	big := strings.Repeat("x", 9000)

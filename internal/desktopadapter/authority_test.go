@@ -33,12 +33,14 @@ func (v *policyView) IsRegistered() bool                       { return !v.close
 func (v *policyView) IsLocalURL(*url.URL) bool                 { return !v.remote }
 func (v *policyView) Eval(string) error                        { return nil }
 func (v *policyView) FormatRaw(uint32, string) (string, error) { return "", nil }
-func (v *policyView) Dispatch(a port.AuthorizedInvoke, reply func(port.ProtocolReply)) {
-	if r, _, ok := a.For(v); ok {
+func (v *policyView) Dispatch(a port.AuthorizedInvoke, reply func(port.ProtocolReply)) bool {
+	r, _, ok := a.For(v)
+	if ok {
 		v.calls++
 		v.last = r
 		v.respond = reply
 	}
+	return ok
 }
 func allowPolicy(commands ...string) *ipc.IPCPolicy {
 	return &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Windows: []string{"*"}, Local: true, AllowedCommands: commands}}}
@@ -155,9 +157,9 @@ func TestAdapterSender(t *testing.T) {
 
 func TestAdapterTransport(t *testing.T) {
 	for _, route := range []string{"scheme", "message", "gtk scheme"} {
-		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "other local", "stale", "disabled", "no generation", "all frames", "conflict", "origin only"} {
+		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "other local", "stale", "disabled", "no generation", "all frames", "conflict", "other engine", "origin only"} {
 			gtk := route == "gtk scheme"
-			if !gtk && (name == "no generation" || name == "all frames" || name == "conflict" || name == "origin only") {
+			if !gtk && (name == "no generation" || name == "all frames" || name == "conflict" || name == "other engine" || name == "origin only") {
 				continue
 			}
 			t.Run(route+"/"+name, func(t *testing.T) {
@@ -210,7 +212,7 @@ func TestAdapterTransport(t *testing.T) {
 					}
 					p.MessageHandler()(v.label, req)
 				} else {
-					docs, value := openDocument(s)
+					docs, value := openDocument(s, gtk && name != "other engine")
 					p.Documents = func(port.ProtocolView) *port.Documents { return docs }
 					b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(s).Header(port.DocumentHeader, value).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
 					if origin != "" {

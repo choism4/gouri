@@ -321,12 +321,19 @@ scheme. One rule holds for all systems (internal/port/tauri/ipc/document.go):
   document of exactly that web view. The Origin must agree. A missing, old or foreign value
   gives no sender, and an extension on the request does not count. The channel fetch is
   exempt from the permission list as in Tauri, but not from this.
+- Some systems tell about a commit after the first message of its document. A commit and an
+  announcement belong together if they name the same address, in either order, and each is
+  used once. Every other commit ends the live document, whatever was expected.
 - The value ends with the next commit, the next announcement and the web view, whichever
   comes first. A value never counts twice. Channel data that was not fetched goes with it.
 - A request can overtake the announcement. One with the invoke key and an unknown value
   waits, up to 10 seconds. A request that is refused, or whose document ends, gets an
   answer all the same, with the headers for other origins: the script takes only a failed
   fetch for a broken scheme and then uses the message route until the next document.
+- A request whose document is not known gets the status 412, and nothing has run for it.
+  The script then draws a new value, announces it and sends the request once more. So a
+  document that was ended by mistake, because an older commit was told so late, goes on.
+  Nobody else may answer a request that carries a value with 412.
 - A page that comes back from the page cache draws a new value on a trusted pageshow.
 - The script takes the native post function, fetch and what else handles the prefix or the
   value once at document start, so a page cannot put its own in place. It adds the header

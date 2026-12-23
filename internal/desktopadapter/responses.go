@@ -240,8 +240,8 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		p.SchemeSender(v, r, func(sender port.CommittedSender) {
-			if sender.IsCurrent == nil || !sender.IsCurrent() {
-				reply(ipcFailure(403))
+			if sender.Label == "" { // nothing has run, so the key script sends it once more
+				reply(ipcFailure(int(port.DocumentRefused.Uint16())))
 				return
 			}
 			var parsed ipc.DirectIPCRequest

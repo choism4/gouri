@@ -44,12 +44,13 @@ type bindingFixture struct {
 }
 
 // openDocument lets sender announce a value, as the key script does.
-func openDocument(sender port.CommittedSender) (*port.Documents, string) {
+func openDocument(sender port.CommittedSender, gtk bool) (*port.Documents, string) {
 	d, value := port.NewDocuments(sender.Label), strings.Repeat("a", 32)
+	d.WebKitGTK = gtk
 	d.Announce(sender, d.Prefix()+value+":"+sender.URL)
 	return d, value
 }
-func (f *bindingFixture) open() { f.docs, f.value = openDocument(f.req.Sender) }
+func (f *bindingFixture) open() { f.docs, f.value = openDocument(f.req.Sender, false) }
 
 func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
 	t.Helper()
@@ -137,8 +138,11 @@ func TestAdapterReceipt(t *testing.T) {
 				oldLive = false
 			case "no document":
 				f.value = ""
-			case "stale":
+				want = 412
+			case "stale": // the first commit belongs to the document itself
 				f.docs.Commit(f.req.URL)
+				f.docs.Commit(f.req.URL)
+				want = 412
 			case "old context":
 				cancel()
 				waitReleased(t, f.responses)
@@ -154,9 +158,11 @@ func TestAdapterReceipt(t *testing.T) {
 				f.p.Authority = nil
 			case "key":
 				f.req.InvokeKey = ""
+				want = 412
 			case "child":
 				f.req.Sender.MainFrame = false
 				f.open()
+				want = 412
 			case "missing origin":
 				f.req.URL = nil
 			case "foreign":
@@ -356,10 +362,10 @@ func TestAdapterBindings(t *testing.T) {
 				t.Fatal("policy text")
 			}
 		} else if name == "frame" {
-			if got.Status.Uint16() != 403 || !f.held {
+			if got.Status.Uint16() != 412 || !f.held {
 				t.Fatal("frame denial")
 			}
-		} else if got.Status.Uint16() != 403 {
+		} else if want := map[string]uint16{"absent": 403, "key": 412}[name]; got.Status.Uint16() != want {
 			t.Fatal(name)
 		}
 	}
@@ -663,7 +669,7 @@ func TestAdapterDirectErrors(t *testing.T) {
 	}
 	f.req.InvokeKey = ""
 	got := f.request(t, "GET", "__ipc__/read")
-	if v, ok := got.Headers.GetStr("access-control-allow-origin"); !ok || string(v.Bytes()) != "*" || got.Status.Uint16() != 403 {
+	if v, ok := got.Headers.GetStr("access-control-allow-origin"); !ok || string(v.Bytes()) != "*" || got.Status.Uint16() != 412 {
 		t.Fatal("unreadable refusal")
 	}
 }

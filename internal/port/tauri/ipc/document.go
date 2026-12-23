@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,20 +25,33 @@ import (
 // headers before anybody else sees them.
 const DocumentHeader = "Gouri-Document"
 
+// DocumentRefused is the status for a request whose document is not known. Nothing has run for it, so the
+// key script makes a new value and sends the request once more. No other refusal may have this status.
+var DocumentRefused = http.StatusPreconditionFailed
+
 // A request can overtake the announcement of its document. It waits this long for it.
 var documentPatience = 10 * time.Second
 
-const documentWaiters = 1024
+const (
+	documentWaiters = 1024
+	documentsOwed   = 16 // a system that never tells about some commits must not fill the memory
+)
 
 // Documents knows the live document of one webview. The methods may be called from every goroutine. No
 // lock is held while a callback runs.
 type Documents struct {
+	// WebKitGTK lets a document announce itself although the system does not name its frame. Set it before
+	// the first use. No other engine may leave the frame open.
+	WebKitGTK bool
+
 	label  string
 	prefix string
 
 	mu      sync.Mutex
 	live    *liveDocument
-	early   *url.URL        // of a live document whose commit has not been told yet
+	ending  int             // how many are running the functions in ended
+	told    string          // the address of a commit whose document has not announced itself
+	owed    []string        // addresses of documents whose commit has not been told
 	used    map[string]bool // every value that was accepted once
 	waiting map[string][]*documentWaiter
 	count   int
@@ -48,6 +62,7 @@ type Documents struct {
 type liveDocument struct {
 	value, url string
 	native     func() bool
+	ready      bool // nothing of an earlier document is left, so its requests can begin
 }
 
 type documentWaiter struct {
@@ -77,31 +92,62 @@ func (d *Documents) OnEnd(f func()) {
 	d.ended = append(d.ended, f)
 }
 
-func (d *Documents) end() {
+// finish runs the functions of OnEnd. The caller has raised ending together with its change. A document
+// that has begun gets its requests when the last of these functions has returned, because it could store
+// what they remove.
+func (d *Documents) finish() {
 	d.mu.Lock()
 	ended := d.ended[:len(d.ended):len(d.ended)]
 	d.mu.Unlock()
 	for _, f := range ended {
 		f()
 	}
+	d.mu.Lock()
+	if d.ending--; d.ending != 0 {
+		d.mu.Unlock()
+		return
+	}
+	if d.live != nil {
+		d.live.ready = true
+	}
+	waiting := map[string][]*documentWaiter{}
+	for value, w := range d.waiting {
+		if d.used[value] {
+			waiting[value] = w
+			delete(d.waiting, value)
+			d.count -= len(w)
+		}
+	}
+	d.mu.Unlock()
+	for value, w := range waiting {
+		d.answer(w, d.sender(value))
+	}
 }
 
 // Commit says that the webview shows another document. The value of the last one ends here.
 //
-// Some systems tell about a commit after the first message of the document. Then the announcement
-// has replaced the last document already, and the late commit is only ticked off.
+// Some systems tell about a commit after the first message of the document. Such a commit is known by
+// its address: a document has announced itself with it and has waited for the commit since. Every other
+// commit ends the live document, also if that is wrong because an even older one is told so late; the
+// key script gets over that, see DocumentRefused.
 func (d *Documents) Commit(address *url.URL) {
+	page := pageOf(address)
 	d.mu.Lock()
-	if d.early != nil {
-		if sameSenderOrigin(d.early, address) {
-			d.early = nil
-		}
+	if i := slices.Index(d.owed, page); i >= 0 {
+		d.owed = slices.Delete(d.owed, 0, i+1)
 		d.mu.Unlock()
 		return
 	}
-	d.live = nil
+	d.live, d.owed, d.told = nil, nil, page
+	d.ending++
 	d.mu.Unlock()
-	d.end()
+	d.finish()
+}
+
+// pageOf is the address without the part that names a place in the document.
+func pageOf(u *url.URL) string {
+	page, _, _ := strings.Cut(u.String(), "#")
+	return page
 }
 
 // Announce takes a message if it is an announcement, and says whether it was one. sender is what the
@@ -121,10 +167,12 @@ func (d *Documents) Announce(sender CommittedSender, body string) bool {
 		return true
 	}
 	if sender.FrameUnknown {
-		if sender.MainFrame || !sender.TopFrameOnly || sender.IsCurrent == nil || href != sender.URL {
+		if !d.WebKitGTK || sender.MainFrame || !sender.TopFrameOnly || sender.IsCurrent == nil || href != sender.URL {
 			return true
 		}
-	} else if page, err := url.Parse(href); err != nil || !sender.MainFrame || !sameSenderOrigin(page, address) {
+	}
+	page, err := url.Parse(href)
+	if err != nil || !sender.FrameUnknown && (!sender.MainFrame || !sameSenderOrigin(page, address)) {
 		return true
 	}
 
@@ -137,27 +185,17 @@ func (d *Documents) Announce(sender CommittedSender, body string) bool {
 	}
 	value = strings.Clone(value) // and not the whole address
 	d.used[value] = true
-	early := d.live != nil
-	d.live = nil
-	d.mu.Unlock()
-
-	// Before its first request, which could store something that these functions remove.
-	d.end()
-
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return true
+	d.live = &liveDocument{value: value, url: sender.URL, native: sender.IsCurrent}
+	if at := pageOf(page); d.told != at {
+		d.owed = append(d.owed, at)
+		if len(d.owed) > documentsOwed {
+			d.owed = d.owed[1:]
+		}
 	}
-	d.live = &liveDocument{value, sender.URL, sender.IsCurrent}
-	if d.early = nil; early {
-		d.early = address
-	}
-	waiting := d.waiting[value]
-	delete(d.waiting, value)
-	d.count -= len(waiting)
+	d.told = ""
+	d.ending++
 	d.mu.Unlock()
-	d.answer(waiting, d.sender(value))
+	d.finish()
 	return true
 }
 
@@ -193,7 +231,8 @@ func (d *Documents) sender(value string) CommittedSender {
 // still be on its way: then next is called later, on the goroutine that brings it.
 func (d *Documents) Sender(value string, next func(CommittedSender)) {
 	d.mu.Lock()
-	if !validDocument(value) || d.used[value] || d.closed || d.count >= documentWaiters {
+	begins := d.live != nil && !d.live.ready && d.live.value == value
+	if !validDocument(value) || d.used[value] && !begins || d.closed || d.count >= documentWaiters {
 		d.mu.Unlock()
 		next(d.sender(value))
 		return
@@ -231,14 +270,15 @@ func (d *Documents) Close() {
 		d.mu.Unlock()
 		return
 	}
-	d.closed, d.live = true, nil
+	d.closed, d.live, d.owed = true, nil, nil
+	d.ending++
 	waiting := d.waiting
 	d.waiting, d.count = nil, 0
 	d.mu.Unlock()
 	for _, w := range waiting {
 		d.answer(w, CommittedSender{})
 	}
-	d.end()
+	d.finish()
 }
 
 func validDocument(value string) bool {
@@ -275,7 +315,7 @@ func (d *Documents) Message(sender CommittedSender, value string) CommittedSende
 
 // SchemeSender finds the document that sent a request to a custom scheme, for next. It is empty if the
 // invoke key is wrong, or if the value is missing, old, or of another webview; such a request must be
-// refused, with an answer. It removes the value from r.
+// refused before anything runs, with the status DocumentRefused. It removes the value from r.
 func (p Protocol) SchemeSender(view ProtocolView, r http.Request[[]byte], next func(CommittedSender)) {
 	var value string
 	if h, ok := r.Headers.RemoveStr(DocumentHeader); ok {

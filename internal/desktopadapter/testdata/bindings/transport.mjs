@@ -84,6 +84,11 @@ const page = {
     assert.match(announced, /^[0-9a-f]{32}$/)
     assert.equal(new Headers(init.headers).get('gouri-document'), announced)
     if (blocked) throw new TypeError('network unavailable')
+    if (unknown > 0) {
+      unknown--
+      refused.push(announced)
+      return new Response(null, { status: 412 })
+    }
     if (url.startsWith('ipc:')) {
       const h = new Headers(init.headers)
       assert.equal(h.get('x-gouri-args'), 'json')
@@ -100,7 +105,8 @@ const page = {
     return new Response('"sent"', { headers: { 'X-Gouri-IPC-Status': 'ok' } })
   }
 }
-let blocked = false
+let blocked = false, unknown = 0
+const refused = []
 function load(text) {
   new Function('window', 'globalThis', 'fetch', 'console', text)(page, page, page.fetch, { warn() {} })
 }
@@ -127,6 +133,14 @@ for (const args of [['a', 'b'], { bytes: new Uint8Array([2]), map: new Map([['a'
     assert.deepEqual(seen.pop(), [options ? 'scheme' : 'direct', JSON.stringify(args)])
   }
 }
+// An unknown document gets one more try with a new value, and no message for the same call.
+unknown = 1
+assert.equal(await call('echo', 1), 'sent')
+assert.deepEqual(seen.splice(0), [['direct', '1']])
+assert.notEqual(announced, refused[0])
+unknown = 2
+await assert.rejects(call('echo', 1), { name: 'Error', message: 'IPC request refused' })
+assert.deepEqual([seen.length, unknown, refused.length], [0, 0, 3])
 const big = ['one', 'x'.repeat(5000)]
 await call('echo', big)
 assert.deepEqual(seen.pop(), ['scheme', JSON.stringify(big)])
