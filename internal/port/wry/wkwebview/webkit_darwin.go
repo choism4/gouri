@@ -1,0 +1,518 @@
+// Copyright 2020-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Not in upstream, where the objc2 crates do this: the real system calls that macOS and iOS
+// share. No decision is made here, so that everything else runs in tests. Only macOS builds
+// it until slice I4, as the Objective-C bindings do not build for iOS.
+
+//go:build darwin && !ios
+
+package wkwebview
+
+import (
+	"errors"
+	"sync"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+	pureobjc "github.com/ebitengine/purego/objc"
+
+	"github.com/choism4/gouri/internal/port/sys/objc"
+)
+
+// cocoa is the real webkit and appkit. Nothing is loaded before its first use.
+type cocoa struct{}
+
+func nativeWebKit() webkit { return cocoa{} }
+
+type (
+	objcID   = pureobjc.ID
+	selector = pureobjc.SEL
+)
+
+func obj(id ID) objcID { return objcID(id) }
+
+// send sends a message whose result, if it has one, is an object that is not owned.
+func send(to ID, sel string, args ...any) objcID {
+	return pureobjc.Send[objcID](obj(to), objc.Sel(sel), args...)
+}
+
+func get[T any](to ID, sel string, args ...any) T {
+	return pureobjc.Send[T](obj(to), objc.Sel(sel), args...)
+}
+
+// retained makes the result of a getter a reference of the caller.
+func retained(id objcID) ID { return ID(objc.Retain(id)) }
+
+func class(name string) ID { return ID(objc.Class(name)) }
+
+func responds(to ID, sel string) bool { return get[bool](to, "respondsToSelector:", objc.Sel(sel)) }
+
+// str is false for nil and for a string without a form in UTF-8, such as half a surrogate pair.
+// Unlike UTF8String it does not end at a NUL character.
+func str(s objcID) (string, bool) {
+	if s == 0 {
+		return "", false
+	}
+	const NSUTF8StringEncoding = uint(4)
+	data := send(ID(s), "dataUsingEncoding:", NSUTF8StringEncoding)
+	if data == 0 {
+		return "", false
+	}
+	return string(objc.GoBytes(data)), true
+}
+
+func text(s objcID) string { t, _ := str(s); return t }
+
+func date(since1970 float64) objcID {
+	return send(class("NSDate"), "dateWithTimeIntervalSince1970:", since1970)
+}
+
+// withBlock lends a block to call. Who keeps it retains it.
+func withBlock(fn any, call func(pureobjc.Block)) {
+	block := pureobjc.NewBlock(fn)
+	defer block.Release()
+	call(block)
+}
+
+func (cocoa) Retain(id ID) ID          { return retained(obj(id)) }
+func (cocoa) Release(id ID)            { objc.Release(obj(id)) }
+func (cocoa) AutoreleasePool(f func()) { objc.AutoreleasePool(f) }
+func (cocoa) IsMainThread() bool       { return objc.IsMainThread() }
+
+func (cocoa) ExecAsync(fn func()) error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return err
+	}
+	objc.DispatchMainAsync(fn)
+	return nil
+}
+
+func (cocoa) RunLoopAcceptInput(seconds float64) {
+	loop := ID(send(class("NSRunLoop"), "mainRunLoop"))
+	limit := send(class("NSDate"), "dateWithTimeIntervalSinceNow:", seconds)
+	send(loop, "acceptInputForMode:beforeDate:", objc.NSString("NSDefaultRunLoopMode"), limit)
+}
+
+func (cocoa) OperatingSystemVersion() (major, minor, patch int) {
+	info := ID(send(class("NSProcessInfo"), "processInfo"))
+	v := get[struct{ Major, Minor, Patch int }](info, "operatingSystemVersion")
+	return v.Major, v.Minor, v.Patch
+}
+
+// classes are registered once, with the first object.
+var classes = sync.OnceValue(func() (c struct {
+	webview, parent, message, title, scheme pureobjc.Class
+	err                                     error
+}) {
+	if c.err = objc.LoadFrameworks(); c.err != nil {
+		return c
+	}
+	register := func(name, super string, protocols []string, methods ...pureobjc.MethodDef) pureobjc.Class {
+		superclass := objc.Class(super)
+		methods = append(methods, pureobjc.MethodDef{Cmd: objc.Sel("dealloc"), Fn: func(self objcID, cmd selector) {
+			deallocObject(ID(self))
+			objc.SendSuperVoid(self, superclass, cmd)
+		}})
+		var adopted []*pureobjc.Protocol
+		for _, p := range protocols {
+			if protocol := pureobjc.GetProtocol(p); protocol != nil {
+				adopted = append(adopted, protocol)
+			}
+		}
+		cls, err := pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
+		c.err = errors.Join(c.err, err)
+		return cls
+	}
+	method := func(name string, fn any) pureobjc.MethodDef {
+		return pureobjc.MethodDef{Cmd: objc.Sel(name), Fn: fn}
+	}
+
+	c.webview = register("WryWebView", "WKWebView", nil,
+		method("performKeyEquivalent:", func(self objcID, _ selector, event objcID) bool {
+			return webviewPerformKeyEquivalent(ID(self), ID(event))
+		}),
+		method("acceptsFirstMouse:", func(self objcID, _ selector, _ objcID) bool { return webviewAcceptsFirstMouse(ID(self)) }),
+		method("draggingEntered:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingEntered(ID(self), ID(info)) }),
+		method("draggingUpdated:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingUpdated(ID(self), ID(info)) }),
+		method("performDragOperation:", func(self objcID, _ selector, info objcID) bool {
+			return webviewPerformDragOperation(ID(self), ID(info))
+		}),
+		method("draggingExited:", func(self objcID, _ selector, info objcID) { webviewDraggingExited(ID(self), ID(info)) }),
+		method("otherMouseDown:", func(self objcID, _ selector, event objcID) { webviewOtherMouseDown(ID(self), ID(event)) }),
+		method("otherMouseUp:", func(self objcID, _ selector, event objcID) { webviewOtherMouseUp(ID(self), ID(event)) }),
+	)
+	c.parent = register("WryWebViewParent", "NSView", nil,
+		method("keyDown:", func(self objcID, _ selector, event objcID) { parentKeyDown(ID(self), ID(event)) }),
+		method("drawRect:", func(self objcID, _ selector, _ objc.NSRect) { parentDrawRect(ID(self)) }),
+	)
+	c.message = register("WryWebViewDelegate", "NSObject", []string{"WKScriptMessageHandler"},
+		method("userContentController:didReceiveScriptMessage:", func(self objcID, _ selector, _, message objcID) {
+			messageDidReceive(ID(self), ID(message))
+		}),
+	)
+	c.title = register("WryDocumentTitleChangedObserver", "NSObject", nil,
+		method("observeValueForKeyPath:ofObject:change:context:", func(self objcID, _ selector, keyPath, of, _ objcID, _ uintptr) {
+			titleObserveValue(ID(self), text(keyPath), ID(of))
+		}),
+	)
+	c.scheme = register("WryURLSchemeHandler", "NSObject", []string{"WKURLSchemeHandler"},
+		method("webView:startURLSchemeTask:", func(self objcID, _ selector, webview, task objcID) {
+			startTask(ID(self), ID(webview), ID(task))
+		}),
+		method("webView:stopURLSchemeTask:", func(self objcID, _ selector, _, task objcID) { stopTask(ID(self), ID(task)) }),
+	)
+	return c
+})
+
+func alloc(cls func() pureobjc.Class) ID {
+	if classes().err != nil {
+		return 0
+	}
+	return ID(send(ID(cls()), "alloc"))
+}
+
+func (cocoa) AllocWryWebView() ID { return alloc(func() pureobjc.Class { return classes().webview }) }
+func (cocoa) InitWryWebView(webview ID, frame NSRect, config ID) ID {
+	return ID(send(webview, "initWithFrame:configuration:", frame, obj(config)))
+}
+func (cocoa) AllocWryWebViewParent() ID {
+	return alloc(func() pureobjc.Class { return classes().parent })
+}
+func (cocoa) AllocWryWebViewDelegate() ID {
+	return alloc(func() pureobjc.Class { return classes().message })
+}
+func (cocoa) AllocDocumentTitleChangedObserver() ID {
+	return alloc(func() pureobjc.Class { return classes().title })
+}
+func (cocoa) AllocURLSchemeHandler() ID {
+	return alloc(func() pureobjc.Class { return classes().scheme })
+}
+func (cocoa) InitObject(id ID) ID { return ID(send(id, "init")) }
+
+func (cocoa) NewConfiguration() ID { return ID(send(class("WKWebViewConfiguration"), "new")) }
+func (cocoa) ConfigurationWebsiteDataStore(config ID) ID {
+	return retained(send(config, "websiteDataStore"))
+}
+func (cocoa) ConfigurationSetWebsiteDataStore(config, store ID) {
+	send(config, "setWebsiteDataStore:", obj(store))
+}
+func (cocoa) HandlesURLScheme(scheme string) bool {
+	return get[bool](class("WKWebView"), "handlesURLScheme:", objc.NSString(scheme))
+}
+func (cocoa) ConfigurationURLSchemeHandler(config ID, scheme string) ID {
+	return retained(send(config, "urlSchemeHandlerForURLScheme:", objc.NSString(scheme)))
+}
+func (cocoa) ConfigurationSetURLSchemeHandler(config, handler ID, scheme string) {
+	send(config, "setURLSchemeHandler:forURLScheme:", obj(handler), objc.NSString(scheme))
+}
+func (cocoa) ConfigurationUserContentController(config ID) ID {
+	return retained(send(config, "userContentController"))
+}
+func (cocoa) ConfigurationPreferences(config ID) ID { return retained(send(config, "preferences")) }
+func (cocoa) ConfigurationDisallowContentJavaScript(config ID) {
+	send(ID(send(config, "defaultWebpagePreferences")), "setAllowsContentJavaScript:", false)
+}
+func (cocoa) ConfigurationSetMediaTypesRequiringUserActionForPlayback(config ID, types uint) {
+	send(config, "setMediaTypesRequiringUserActionForPlayback:", types)
+}
+func (cocoa) PreferencesSetElementFullscreenEnabled(preferences ID, on bool) {
+	send(preferences, "setElementFullscreenEnabled:", on)
+}
+func (cocoa) SetBoolForKey(object ID, key string, on bool) {
+	send(object, "setValue:forKey:", send(class("NSNumber"), "numberWithBool:", on), objc.NSString(key))
+}
+func (cocoa) SetIntForKey(object ID, key string, value int32) {
+	send(object, "setValue:forKey:", send(class("NSNumber"), "numberWithInt:", value), objc.NSString(key))
+}
+
+func (cocoa) DefaultDataStore() ID {
+	return retained(send(class("WKWebsiteDataStore"), "defaultDataStore"))
+}
+func (cocoa) NonPersistentDataStore() ID {
+	return retained(send(class("WKWebsiteDataStore"), "nonPersistentDataStore"))
+}
+
+// newUUID returns an NSUUID the caller owns.
+func newUUID(uuid *[16]byte) ID {
+	return ID(send(ID(send(class("NSUUID"), "alloc")), "initWithUUIDBytes:", unsafe.Pointer(uuid)))
+}
+
+func (cocoa) DataStoreForIdentifier(uuid [16]byte) ID {
+	identifier := newUUID(&uuid)
+	defer objc.Release(obj(identifier))
+	return retained(send(class("WKWebsiteDataStore"), "dataStoreForIdentifier:", obj(identifier)))
+}
+func (cocoa) DataStoreRemoveAllData(store ID) {
+	types := send(class("WKWebsiteDataStore"), "allWebsiteDataTypes")
+	withBlock(func(pureobjc.Block) {}, func(done pureobjc.Block) {
+		send(store, "removeDataOfTypes:modifiedSince:completionHandler:", types, date(0), done)
+	})
+}
+func (cocoa) DataStoreManagesIdentifiers() bool {
+	store := class("WKWebsiteDataStore")
+	return responds(store, "fetchAllDataStoreIdentifiers:") && responds(store, "removeDataStoreForIdentifier:completionHandler:")
+}
+func (cocoa) FetchAllDataStoreIdentifiers(done func([][16]byte)) {
+	withBlock(func(_ pureobjc.Block, stores objcID) {
+		var ids [][16]byte
+		for _, uuid := range elements(stores) {
+			var id [16]byte
+			send(ID(uuid), "getUUIDBytes:", unsafe.Pointer(&id))
+			ids = append(ids, id)
+		}
+		done(ids)
+	}, func(block pureobjc.Block) {
+		send(class("WKWebsiteDataStore"), "fetchAllDataStoreIdentifiers:", block)
+	})
+}
+func (cocoa) RemoveDataStoreForIdentifier(uuid [16]byte, done func(failed bool)) {
+	identifier := newUUID(&uuid)
+	defer objc.Release(obj(identifier))
+	withBlock(func(_ pureobjc.Block, err objcID) { done(err != 0) }, func(block pureobjc.Block) {
+		send(class("WKWebsiteDataStore"), "removeDataStoreForIdentifier:completionHandler:", obj(identifier), block)
+	})
+}
+
+func elements(array objcID) []objcID {
+	if array == 0 {
+		return nil
+	}
+	all := make([]objcID, get[uint](ID(array), "count"))
+	for i := range all {
+		all[i] = send(ID(array), "objectAtIndex:", uint(i))
+	}
+	return all
+}
+
+func (cocoa) StoreGetAllCookies(store ID, done func([]nativeCookie)) {
+	withBlock(func(_ pureobjc.Block, cookies objcID) {
+		var all []nativeCookie
+		for _, c := range elements(cookies) {
+			all = append(all, readCookie(ID(c)))
+		}
+		done(all)
+	}, func(block pureobjc.Block) { send(ID(send(store, "httpCookieStore")), "getAllCookies:", block) })
+}
+
+func readCookie(c ID) nativeCookie {
+	cookie := nativeCookie{
+		Name: text(send(c, "name")), Value: text(send(c, "value")),
+		Domain: text(send(c, "domain")), Path: text(send(c, "path")),
+		HTTPOnly: get[bool](c, "isHTTPOnly"), Secure: get[bool](c, "isSecure"),
+		SameSite: text(send(c, "sameSitePolicy")),
+	}
+	if expires := send(c, "expiresDate"); expires != 0 {
+		seconds := get[float64](ID(expires), "timeIntervalSince1970")
+		cookie.Expires = &seconds
+	}
+	return cookie
+}
+
+func (cocoa) StoreSetCookie(store, cookie ID, done func()) {
+	withBlock(func(pureobjc.Block) { done() }, func(block pureobjc.Block) {
+		send(ID(send(store, "httpCookieStore")), "setCookie:completionHandler:", obj(cookie), block)
+	})
+}
+func (cocoa) StoreDeleteCookie(store, cookie ID, done func()) {
+	withBlock(func(pureobjc.Block) { done() }, func(block pureobjc.Block) {
+		send(ID(send(store, "httpCookieStore")), "deleteCookie:completionHandler:", obj(cookie), block)
+	})
+}
+func (cocoa) CookieWithProperties(properties []cookieProperty) ID {
+	dictionary := ID(send(class("NSMutableDictionary"), "dictionary"))
+	for _, p := range properties {
+		key := objc.NSString(p.Key)
+		if p.Symbol {
+			key = stringConstant(p.Key)
+		}
+		var value objcID
+		switch v := p.Value.(type) {
+		case string:
+			value = objc.NSString(v)
+		case float64:
+			value = date(v)
+		}
+		if key == 0 || value == 0 {
+			return 0
+		}
+		send(dictionary, "setObject:forKey:", value, key)
+	}
+	return retained(send(class("NSHTTPCookie"), "cookieWithProperties:", obj(dictionary)))
+}
+
+// stringConstant reads a global NSString of a framework, or returns 0.
+func stringConstant(name string) objcID {
+	address, err := purego.Dlsym(purego.RTLD_DEFAULT, name)
+	if err != nil {
+		return 0
+	}
+	return **(**objcID)(unsafe.Pointer(&address))
+}
+
+func (cocoa) ControllerAddUserScriptAtDocumentStart(controller ID, source string, forMainFrameOnly bool) {
+	const WKUserScriptInjectionTimeAtDocumentStart = 0
+	script := send(ID(send(class("WKUserScript"), "alloc")), "initWithSource:injectionTime:forMainFrameOnly:",
+		objc.NSString(source), WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly)
+	defer objc.Release(script)
+	send(controller, "addUserScript:", script)
+}
+func (cocoa) ControllerAddScriptMessageHandler(controller, handler ID, name string) {
+	send(controller, "addScriptMessageHandler:name:", obj(handler), objc.NSString(name))
+}
+func (cocoa) ControllerRemoveScriptMessageHandler(controller ID, name string) {
+	send(controller, "removeScriptMessageHandlerForName:", objc.NSString(name))
+}
+
+func (cocoa) WebViewSetHidden(webview ID, on bool) { send(webview, "setHidden:", on) }
+func (cocoa) WebViewRespondsToSetInspectable(webview ID) bool {
+	return responds(webview, "setInspectable:")
+}
+func (cocoa) WebViewSetInspectable(webview ID, on bool) { send(webview, "setInspectable:", on) }
+func (cocoa) WebViewSetNavigationDelegate(webview, delegate ID) {
+	send(webview, "setNavigationDelegate:", obj(delegate))
+}
+func (cocoa) WebViewSetUIDelegate(webview, delegate ID) {
+	send(webview, "setUIDelegate:", obj(delegate))
+}
+func (cocoa) WebViewSetAllowsLinkPreview(webview ID, on bool) {
+	send(webview, "setAllowsLinkPreview:", on)
+}
+func (cocoa) WebViewSetCustomUserAgent(webview ID, userAgent string) {
+	send(webview, "setCustomUserAgent:", objc.NSString(userAgent))
+}
+func (cocoa) WebViewSetPageZoom(webview ID, factor float64) { send(webview, "setPageZoom:", factor) }
+func (cocoa) WebViewConfiguration(webview ID) ID            { return retained(send(webview, "configuration")) }
+func (cocoa) WebViewEvaluateJavaScript(webview ID, js string, done func(value ID)) {
+	const sel = "evaluateJavaScript:completionHandler:"
+	if done == nil {
+		send(webview, sel, objc.NSString(js), objcID(0))
+		return
+	}
+	withBlock(func(_ pureobjc.Block, value, _ objcID) { done(ID(value)) }, func(block pureobjc.Block) {
+		send(webview, sel, objc.NSString(js), block)
+	})
+}
+func (cocoa) WebViewLoadRequest(webview, request ID) { send(webview, "loadRequest:", obj(request)) }
+func (cocoa) WebViewLoadHTMLString(webview ID, html string) {
+	send(webview, "loadHTMLString:baseURL:", objc.NSString(html), objcID(0))
+}
+func (cocoa) WebViewReload(webview ID)            { send(webview, "reload") }
+func (cocoa) WebViewGoBack(webview ID)            { send(webview, "goBack") }
+func (cocoa) WebViewGoForward(webview ID)         { send(webview, "goForward") }
+func (cocoa) WebViewCanGoBack(webview ID) bool    { return get[bool](webview, "canGoBack") }
+func (cocoa) WebViewCanGoForward(webview ID) bool { return get[bool](webview, "canGoForward") }
+func (cocoa) WebViewURL(webview ID) ID            { return retained(send(webview, "URL")) }
+func (cocoa) WebViewTitle(webview ID) string      { return text(send(webview, "title")) }
+func (cocoa) WebViewObserveTitle(webview, observer ID) {
+	const NSKeyValueObservingOptionNew = uint(1)
+	send(webview, "addObserver:forKeyPath:options:context:", obj(observer), objc.NSString("title"), NSKeyValueObservingOptionNew, uintptr(0))
+}
+func (cocoa) WebViewRemoveTitleObserver(webview, observer ID) {
+	send(webview, "removeObserver:forKeyPath:", obj(observer), objc.NSString("title"))
+}
+
+func (cocoa) ViewAddSubview(view, subview ID) { send(view, "addSubview:", obj(subview)) }
+func (cocoa) ViewRemoveFromSuperview(view ID) { send(view, "removeFromSuperview") }
+func (cocoa) ViewSuperview(view ID) ID        { return retained(send(view, "superview")) }
+func (cocoa) ViewWindow(view ID) ID           { return retained(send(view, "window")) }
+func (cocoa) ViewFrame(view ID) NSRect        { return get[NSRect](view, "frame") }
+func (cocoa) ViewSetAutoresizingMask(view ID, mask uint) {
+	send(view, "setAutoresizingMask:", mask)
+}
+
+func (cocoa) URLWithString(s string) ID { return retained(objc.NSURL(s)) }
+func (cocoa) URLAbsoluteString(url ID) (string, bool) {
+	return str(send(url, "absoluteString"))
+}
+func (cocoa) RequestWithURL(url ID) ID {
+	return retained(send(class("NSMutableURLRequest"), "requestWithURL:", obj(url)))
+}
+func (cocoa) RequestAddHeader(request ID, name, value string) {
+	send(request, "addValue:forHTTPHeaderField:", objc.NSString(value), objc.NSString(name))
+}
+func (cocoa) RequestURL(request ID) ID                    { return retained(send(request, "URL")) }
+func (cocoa) RequestHTTPMethod(request ID) (string, bool) { return str(send(request, "HTTPMethod")) }
+func (cocoa) RequestHeaders(request ID) (headers [][2]string) {
+	fields := ID(send(request, "allHTTPHeaderFields"))
+	if fields == 0 {
+		return nil
+	}
+	for _, name := range elements(send(fields, "allKeys")) {
+		headers = append(headers, [2]string{text(name), text(send(fields, "objectForKey:", name))})
+	}
+	return headers
+}
+func (cocoa) RequestHTTPBody(request ID) ([]byte, bool) {
+	body := send(request, "HTTPBody")
+	return objc.GoBytes(body), body != 0
+}
+func (cocoa) RequestHTTPBodyStream(request ID) ID    { return retained(send(request, "HTTPBodyStream")) }
+func (cocoa) StreamOpen(stream ID)                   { send(stream, "open") }
+func (cocoa) StreamHasBytesAvailable(stream ID) bool { return get[bool](stream, "hasBytesAvailable") }
+func (cocoa) StreamRead(stream ID, buf []byte) int {
+	return get[int](stream, "read:maxLength:", unsafe.Pointer(unsafe.SliceData(buf)), uint(len(buf)))
+}
+func (cocoa) StreamClose(stream ID) { send(stream, "close") }
+
+func (cocoa) TaskRequest(task ID) ID { return retained(send(task, "request")) }
+func (cocoa) TaskDidReceiveResponse(task, response ID) {
+	send(task, "didReceiveResponse:", obj(response))
+}
+func (cocoa) TaskDidReceiveData(task ID, data []byte) {
+	send(task, "didReceiveData:", objc.NSData(data))
+}
+func (cocoa) TaskDidFinish(task ID) { send(task, "didFinish") }
+func (cocoa) NewHTTPURLResponse(url ID, status int, version string, headers map[string]string) ID {
+	var fields objcID
+	if headers != nil {
+		fields = objc.NSDictionary(headers)
+	}
+	return ID(send(ID(send(class("NSHTTPURLResponse"), "alloc")), "initWithURL:statusCode:HTTPVersion:headerFields:",
+		obj(url), status, objc.NSString(version), fields))
+}
+
+func (cocoa) MessageBody(message ID) (string, bool) {
+	body := send(message, "body")
+	if body == 0 || !get[bool](ID(body), "isKindOfClass:", obj(class("NSString"))) {
+		return "", false
+	}
+	return str(body)
+}
+func (cocoa) MessageFrameURL(message ID) (string, bool) {
+	request := ID(send(ID(send(message, "frameInfo")), "request"))
+	return str(send(ID(send(request, "URL")), "absoluteString"))
+}
+func (cocoa) JSON(value ID) (string, bool) {
+	const NSJSONWritingFragmentsAllowed = uint(1 << 2)
+	serialization := class("NSJSONSerialization")
+	array := send(class("NSArray"), "arrayWithObject:", obj(value))
+	if !get[bool](serialization, "isValidJSONObject:", array) {
+		return "", false
+	}
+	data := send(serialization, "dataWithJSONObject:options:error:", obj(value), NSJSONWritingFragmentsAllowed, uintptr(0))
+	return string(objc.GoBytes(data)), data != 0
+}
+
+func (cocoa) BundleVersion(identifier string) (string, error) {
+	if err := objc.LoadFrameworks(); err != nil {
+		return "", err
+	}
+	bundle := send(class("NSBundle"), "bundleWithIdentifier:", objc.NSString(identifier))
+	if bundle == 0 {
+		return "", errors.New("failed to locate " + identifier + " bundle")
+	}
+	info := send(ID(bundle), "infoDictionary")
+	if info == 0 {
+		return "", errors.New("failed to get WebKit info dictionary")
+	}
+	version := ID(send(ID(info), "objectForKey:", objc.NSString("CFBundleVersion")))
+	if version == 0 {
+		return "", errors.New("failed to get WebKit version")
+	}
+	if !get[bool](version, "isKindOfClass:", obj(class("NSString"))) {
+		return "", errors.New("failed to parse WebKit version")
+	}
+	return text(obj(version)), nil
+}

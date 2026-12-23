@@ -276,6 +276,18 @@ it. "Source" means it was read in the pinned source only.
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
+| macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
+| macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
+| macOS: when a web view and one that shares its content controller are open and the first is closed first, its message handler stays on the controller | source | `TestSharedController` |
+| macOS: a message to the native side ends at its first NUL character | source | `TestMessages` |
+| macOS: a second web view with the id of an open one takes its entry over, and whichever closes first removes it | source | `TestSameIDTwice` |
+| macOS: of several response headers with one name only the last is sent, and a `Content-Length` of the application replaces the right one | source | `TestQuirkContentLength`, `TestSchemeRequest` |
+| macOS: the cookies for an address leave out those of a parent domain, and all of them when the host is an IP address | source | `TestCookies` |
+| macOS: a cookie without a policy is reported as `SameSite=None`, and `SameSite=None` is not passed on when a cookie is set | source | `TestCookieFromWebKit`, `TestCookieIntoWebKit` |
+| macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
+| macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
+| macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
