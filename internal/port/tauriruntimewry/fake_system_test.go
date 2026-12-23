@@ -172,7 +172,10 @@ func (s *fakeSystem) SetActivationPolicyAtRuntime(_ tao.EventLoopWindowTarget, p
 func (s *fakeSystem) SetActivateIgnoringOtherApps(_ tao.EventLoop, ignore bool) {
 	s.add("ignore other apps %t", ignore)
 }
-func (s *fakeSystem) SetDockVisibility(_ tao.EventLoopWindowTarget, visible bool) {
+func (s *fakeSystem) SetDockVisibility(_ tao.EventLoop, visible bool) {
+	s.add("dock at launch %t", visible)
+}
+func (s *fakeSystem) SetDockVisibilityAtRuntime(_ tao.EventLoopWindowTarget, visible bool) {
 	s.add("dock %t", visible)
 }
 func (s *fakeSystem) ShowApplication(tao.EventLoopWindowTarget) { s.add("show application") }
@@ -691,4 +694,12 @@ func (v *fakeWebview) Close() error {
 	v.closed = true
 	v.closes++
 	return v.do("close", "")
+}
+
+// wantTail compares the end of the log.
+func (s *fakeSystem) wantTail(t *testing.T, want ...string) {
+	t.Helper()
+	if got := s.take(); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
+		t.Errorf("got %q, want the end %q", got, want)
+	}
 }

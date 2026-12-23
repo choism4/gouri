@@ -248,16 +248,24 @@ func TestAutomation(t *testing.T) {
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	defer r.Close()
+	var first tauriruntime.DetachedWindow
 	for _, label := range []string{"a", "b"} {
 		p := pendingWindow(t, s, label, true)
 		p.Webview.WebviewAttributes.DataDirectory = ptr("/" + label)
-		if _, err := r.CreateWindow(p, nil); err != nil {
+		w, err := r.CreateWindow(p, nil)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if label == "a" {
+			first = w
 		}
 	}
 	log := s.take()
 	if !slices.Contains(log, "context /a automation true") || !slices.Contains(log, "context /b automation false") {
 		t.Error(log)
+	}
+	if err := first.Webview.Webview.Dispatcher.Close(); err != nil || len(r.context.mainThread.WebContext.contexts) != 2 {
+		t.Errorf("%v, %d contexts", err, len(r.context.mainThread.WebContext.contexts))
 	}
 }
 
