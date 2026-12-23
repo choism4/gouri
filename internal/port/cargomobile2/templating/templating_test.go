@@ -42,12 +42,15 @@ func TestLookupListAndFancyPack(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "brainstorm"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".hidden"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	packs, err := ListAppPacksIn(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(packs, []string{"base", "ext"}) {
-		t.Fatalf("packs = %v, want [base ext]", packs)
+	if !reflect.DeepEqual(packs, []string{".hidden", "base", "ext"}) {
+		t.Fatalf("packs = %v, want [.hidden base ext]", packs)
 	}
 	p, err := Lookup(dir, "ext")
 	if err != nil {
@@ -65,6 +68,29 @@ func TestLookupListAndFancyPack(t *testing.T) {
 	}
 	if !reflect.DeepEqual(chain, []string{baseDir, extDir}) {
 		t.Fatalf("chain = %v", chain)
+	}
+
+	// Submodule parsing, Init invocation, and missing pack path error.
+	subToml := filepath.Join(dir, "sub.toml")
+	if err := os.WriteFile(subToml, []byte("path = \"missing\"\n[submodule]\nremote = \"https://example.com/demo.git\"\npath = \"sub\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := ParseFancyPackWithHome(subToml, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sp.Submodule == nil || sp.Submodule.Remote != "https://example.com/demo.git" {
+		t.Fatalf("unexpected submodule: %+v", sp.Submodule)
+	}
+	rFail := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{ExitCode: 128}, nil
+	}}
+	if _, err := sp.Resolve(git.New(dir, rFail), nil, "linux"); err == nil {
+		t.Fatal("expected submodule Init failure")
+	}
+	rOK := &fakeRunner{}
+	if _, err := sp.Resolve(git.New(dir, rOK), nil, "linux"); err == nil {
+		t.Fatal("expected FancyResolvePackNotFound for missing path")
 	}
 }
 

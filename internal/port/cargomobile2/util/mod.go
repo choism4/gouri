@@ -18,6 +18,7 @@ package util
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -239,9 +240,20 @@ func RunAndSearch[T any](runner Runner, cmd Command, re *regexp.Regexp, fn func(
 	return fn(text, caps)
 }
 
+// LookPath resolves name on PATH using os/exec.LookPath (no `which` binary required).
+func LookPath(name string) (string, bool) {
+	p, err := exec.LookPath(name)
+	return p, err == nil
+}
+
 // CommandPresent mirrors cargo_mobile2::util::command_present using Runner.
-// Passes args directly (never through a shell).
+// If runner is nil, falls back to os/exec.LookPath so minimal Linux systems
+// without `which` work accurately. Passes args directly (never through a shell).
 func CommandPresent(runner Runner, name, goos string) bool {
+	if runner == nil {
+		_, ok := LookPath(name)
+		return ok
+	}
 	var cmd Command
 	if goos == "windows" {
 		cmd = Command{Program: "where.exe", Args: []string{name}}
@@ -250,6 +262,15 @@ func CommandPresent(runner Runner, name, goos string) bool {
 	}
 	_, err := RunCommand(runner, cmd)
 	return err == nil
+}
+
+// OpenInEditor mirrors cargo_mobile2::util::open_in_editor using an injectable
+// platform opener (os/macos, os/linux, or os/windows).
+func OpenInEditor(path string, openFn func(string) error) error {
+	if openFn == nil {
+		return fmt.Errorf("no editor opener configured for %q", path)
+	}
+	return openFn(path)
 }
 
 // CaptureGroupError mirrors cargo_mobile2::util::CaptureGroupError.

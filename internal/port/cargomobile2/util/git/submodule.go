@@ -7,14 +7,14 @@ package git
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
-var submoduleNameRe = regexp.MustCompile(`(?P<name>\w+)\.git`)
+// Unicode word characters matching Rust regex `\w`.
+var submoduleNameRe = regexp.MustCompile(`(?P<name>[\p{L}\p{N}\p{M}\p{Pc}]+)\.git`)
 
 // SubmoduleCauseKind tags SubmoduleError.
 type SubmoduleCauseKind int
@@ -138,7 +138,8 @@ func (s Submodule) Init(g Git, commit *string, goos string) error {
 		}
 	}
 	if commit != nil {
-		subDir := filepath.Join(g.Root, s.Path)
+		// Mirror Rust Path::join: an absolute s.Path replaces g.Root.
+		subDir := util.PrefixPathForOS(g.Root, s.Path, goos)
 		if _, err := util.RunCommand(g.Runner, New(subDir, g.Runner).Command("checkout", *commit)); err != nil {
 			return &SubmoduleError{Submodule: s, Kind: SubmoduleErrCheckoutFailed, Commit: *commit, Err: err}
 		}

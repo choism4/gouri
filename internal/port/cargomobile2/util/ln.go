@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"runtime"
 )
 
 // LinkType mirrors cargo_mobile2::util::ln::LinkType.
@@ -127,12 +127,17 @@ type LinkCall struct {
 	TargetStyle    TargetStyle
 }
 
-// NewLinkCall mirrors Call::new.
+// NewLinkCall mirrors Call::new using Rust Path::file_name() rules.
 func NewLinkCall(linkType LinkType, force Clobber, source, target string, targetStyle TargetStyle) (*LinkCall, error) {
+	return NewLinkCallForOS(linkType, force, source, target, targetStyle, runtime.GOOS)
+}
+
+// NewLinkCallForOS mirrors Call::new for an explicit GOOS.
+func NewLinkCallForOS(linkType LinkType, force Clobber, source, target string, targetStyle TargetStyle, goos string) (*LinkCall, error) {
 	targetOverride := target
 	if targetStyle == TargetDirectory {
-		base := filepath.Base(source)
-		if source == "" || base == "." || base == string(filepath.Separator) {
+		name, ok := RustFileNameForOS(source, goos)
+		if !ok {
 			return nil, &LinkError{
 				LinkType:    linkType,
 				Force:       force,
@@ -143,7 +148,7 @@ func NewLinkCall(linkType LinkType, force Clobber, source, target string, target
 				Cause:       ErrMissingFileName,
 			}
 		}
-		targetOverride = filepath.Join(target, base)
+		targetOverride = PrefixPathForOS(target, name, goos)
 	}
 	return &LinkCall{
 		LinkType:       linkType,
@@ -156,6 +161,9 @@ func NewLinkCall(linkType LinkType, force Clobber, source, target string, target
 }
 
 // Exec mirrors Call::exec using runner (passes argv directly, no shell quoting).
+// Safety note: when Force is ClobberFileOrDirectory and TargetOverride is a
+// directory, removes TargetOverride (matching src/os/windows/ln.rs) rather than
+// the parent Target directory.
 func (c *LinkCall) Exec(runner Runner) error {
 	args := []string{"-n"}
 	if c.LinkType == LinkSymbolic {
@@ -166,7 +174,7 @@ func (c *LinkCall) Exec(runner Runner) error {
 		args = append(args, "-f")
 	case ClobberFileOrDirectory:
 		if info, err := os.Stat(c.TargetOverride); err == nil && info.IsDir() {
-			if err := os.RemoveAll(c.Target); err != nil {
+			if err := os.RemoveAll(c.TargetOverride); err != nil {
 				return c.makeError(LinkCauseIOError, err)
 			}
 		}
@@ -191,23 +199,75 @@ func (c *LinkCall) makeError(kind LinkErrorCauseKind, err error) *LinkError {
 	}
 }
 
-// ForceSymlink mirrors cargo_mobile2::util::ln::force_symlink.
+// ForceSymlink mirrors cargo_mobile2::util::ln::force_symlink (Unix `ln` via
+// Runner; Windows native os.Symlink without cgo).
 func ForceSymlink(runner Runner, source, target string, targetStyle TargetStyle) error {
-	call, err := NewLinkCall(LinkSymbolic, ClobberFileOrDirectory, source, target, targetStyle)
+	return ForceSymlinkForOS(runner, source, target, targetStyle, runtime.GOOS)
+}
+
+// ForceSymlinkForOS mirrors force_symlink for an explicit GOOS.
+func ForceSymlinkForOS(runner Runner, source, target string, targetStyle TargetStyle, goos string) error {
+	if goos == "windows" {
+		return forceSymlinkNative(source, target, targetStyle, goos)
+	}
+	call, err := NewLinkCallForOS(LinkSymbolic, ClobberFileOrDirectory, source, target, targetStyle, goos)
 	if err != nil {
 		return err
 	}
 	return call.Exec(runner)
 }
 
+// forceSymlinkNative mirrors src/os/windows/ln.rs::force_symlink using pure Go
+// os.Symlink / os.Remove / os.RemoveAll (no cgo).
+func forceSymlinkNative(source, target string, targetStyle TargetStyle, goos string) error {
+	makeErr := func(kind LinkErrorCauseKind, cause error) *LinkError {
+		return &LinkError{
+			LinkType:    LinkSymbolic,
+			Force:       ClobberFileOnly,
+			Source:      source,
+			Target:      target,
+			TargetStyle: targetStyle,
+			Kind:        kind,
+			Cause:       cause,
+		}
+	}
+	dest := target
+	if targetStyle == TargetDirectory {
+		name, ok := RustFileNameForOS(source, goos)
+		if !ok {
+			return makeErr(LinkCauseMissingFileName, ErrMissingFileName)
+		}
+		dest = PrefixPathForOS(target, name, goos)
+	}
+	if fi, err := os.Lstat(dest); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+			if err := os.Remove(dest); err != nil {
+				return makeErr(LinkCauseIOError, err)
+			}
+		} else {
+			if err := os.RemoveAll(dest); err != nil {
+				return makeErr(LinkCauseIOError, err)
+			}
+		}
+	}
+	if err := os.Symlink(source, dest); err != nil {
+		return makeErr(LinkCauseIOError, err)
+	}
+	return nil
+}
+
 // ForceSymlinkRelative mirrors cargo_mobile2::util::ln::force_symlink_relative.
 func ForceSymlinkRelative(runner Runner, absSource, absTarget string, targetStyle TargetStyle) error {
-	relSource := RelativizePath(absSource, absTarget)
-	base := filepath.Base(relSource)
-	if targetStyle == TargetDirectory && (relSource == "" || base == "." || base == string(filepath.Separator)) {
-		srcBase := filepath.Base(absSource)
-		if absSource != "" && srcBase != "." && srcBase != string(filepath.Separator) {
-			return ForceSymlink(runner, relSource, filepath.Join(absTarget, srcBase), TargetFile)
+	return ForceSymlinkRelativeForOS(runner, absSource, absTarget, targetStyle, runtime.GOOS)
+}
+
+// ForceSymlinkRelativeForOS mirrors force_symlink_relative for an explicit GOOS
+// using Rust Path::file_name() semantics.
+func ForceSymlinkRelativeForOS(runner Runner, absSource, absTarget string, targetStyle TargetStyle, goos string) error {
+	relSource := RelativizePathForOS(absSource, absTarget, goos)
+	if _, ok := RustFileNameForOS(relSource, goos); targetStyle == TargetDirectory && !ok {
+		if srcName, srcOK := RustFileNameForOS(absSource, goos); srcOK {
+			return ForceSymlinkForOS(runner, relSource, PrefixPathForOS(absTarget, srcName, goos), TargetFile, goos)
 		}
 		return &LinkError{
 			LinkType:    LinkSymbolic,
@@ -219,5 +279,5 @@ func ForceSymlinkRelative(runner Runner, absSource, absTarget string, targetStyl
 			Cause:       ErrMissingFileName,
 		}
 	}
-	return ForceSymlink(runner, relSource, absTarget, targetStyle)
+	return ForceSymlinkForOS(runner, relSource, absTarget, targetStyle, goos)
 }

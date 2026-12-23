@@ -83,20 +83,20 @@ func (g Git) Modules() (*string, error) {
 	return &s, nil
 }
 
-// UserName mirrors Git::user_name.
+// UserName mirrors Git::user_name (trims trailing newline matching duct::read).
 func (g Git) UserName() (string, error) {
 	out, err := util.RunCommand(g.Runner, g.Command("config", "user.name"))
 	if err != nil {
 		return "", err
 	}
-	return string(out.Stdout), nil
+	return strings.TrimRight(string(out.Stdout), "\r\n"), nil
 }
 
-// UserEmail mirrors Git::user_email.
+// UserEmail mirrors Git::user_email (trims trailing newline matching duct::read).
 func (g Git) UserEmail() (string, error) {
 	out, err := util.RunCommand(g.Runner, g.Command("config", "user.email"))
 	if err != nil {
 		return "", err
 	}
-	return string(out.Stdout), nil
+	return strings.TrimRight(string(out.Stdout), "\r\n"), nil
 }

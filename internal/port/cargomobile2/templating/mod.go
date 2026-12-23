@@ -186,6 +186,18 @@ func isBrainiumPack(name string) bool {
 	return false
 }
 
+// rustFileStem mirrors Rust std::path::Path::file_stem (keeps leading-dot names like ".name").
+func rustFileStem(name string) string {
+	if name == "" || name == "." || name == ".." {
+		return ""
+	}
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 {
+		return name
+	}
+	return name[:dot]
+}
+
 // ListAppPacksIn mirrors cargo_mobile2::templating::list_app_packs for an explicit dir.
 func ListAppPacksIn(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
@@ -194,10 +206,7 @@ func ListAppPacksIn(dir string) ([]string, error) {
 	}
 	packs := make([]string, 0, len(entries))
 	for _, e := range entries {
-		base := e.Name()
-		if ext := filepath.Ext(base); ext != "" {
-			base = strings.TrimSuffix(base, ext)
-		}
+		base := rustFileStem(e.Name())
 		if base == "" || isBrainiumPack(base) {
 			continue
 		}

@@ -6,6 +6,7 @@ package util
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -134,6 +135,9 @@ func TestPrompter(t *testing.T) {
 	if err != nil || idx != 1 {
 		t.Fatalf("List = %d err %v", idx, err)
 	}
+	if !strings.Contains(out.String(), "Not to be pushy, but you need to pick a device.") {
+		t.Fatalf("Prompter missing retry message, got %q", out.String())
+	}
 }
 
 func TestHomeAndInstallDirForOS(t *testing.T) {
@@ -212,5 +216,118 @@ func TestRunnerExitCodeContract(t *testing.T) {
 	gw := GradlewCommand(&fakeRunner{}, "/work/gen/android", nil, func(string) bool { return true }, "linux")
 	if !gw.InheritStdio {
 		t.Fatalf("GradlewCommand must set InheritStdio: true, got %+v", gw)
+	}
+}
+
+func TestRustFileNameAndForceSymlinkRelativeRealDirs(t *testing.T) {
+	// Rust std::path::Path::file_name() semantics.
+	cases := []struct {
+		p, goos string
+		want    string
+		ok      bool
+	}{
+		{"", "linux", "", false},
+		{"/", "linux", "", false},
+		{".", "linux", "", false},
+		{"..", "linux", "", false},
+		{"../", "linux", "", false},
+		{"/.", "linux", "", false},
+		{"P/src/.", "linux", "src", true},
+		{"P/src/..", "linux", "", false},
+		{"a/b/", "linux", "b", true},
+		{`C:\`, "windows", "", false},
+		{`C:\a\..`, "windows", "", false},
+		{`C:\a\.`, "windows", "a", true},
+	}
+	for _, tc := range cases {
+		got, ok := RustFileNameForOS(tc.p, tc.goos)
+		if got != tc.want || ok != tc.ok {
+			t.Fatalf("RustFileNameForOS(%q, %q) = (%q, %v), want (%q, %v)", tc.p, tc.goos, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	// Real folder test from review-162.md blocker #2:
+	// source P/src, target P/src/gen (directory style) must create P/src/gen/src -> ../
+	// and MUST keep P/src/gen and its contents intact!
+	root := t.TempDir()
+	srcDir := filepath.Join(root, "src")
+	genDir := filepath.Join(srcDir, "gen")
+	if err := os.MkdirAll(genDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(genDir, "keep.txt")
+	if err := os.WriteFile(sentinel, []byte("precious"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &fakeRunner{}
+	if err := ForceSymlinkRelativeForOS(r, srcDir, genDir, TargetDirectory, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "precious" {
+		t.Fatalf("sentinel file in P/src/gen was destroyed! err=%v data=%q", err, string(data))
+	}
+	wantLink := filepath.Join(genDir, "src")
+	wantArgs := []string{"-n", "-s", "-f", "../", wantLink}
+	if len(r.calls) != 1 || !reflect.DeepEqual(r.calls[0].Args, wantArgs) {
+		t.Fatalf("ln calls = %+v, want args %v", r.calls, wantArgs)
+	}
+
+	// ForceSymlink with source ending in ".." must return MissingFileName error and NOT delete target.
+	if err := ForceSymlinkForOS(r, srcDir+"/..", genDir, TargetDirectory, "linux"); err == nil || !strings.Contains(err.Error(), "Neither the source nor target") {
+		t.Fatalf("expected MissingFileName for '..', got %v", err)
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("sentinel deleted after '..' error: %v", err)
+	}
+
+	// Source ending in "/." inside a real dir (P/src/.) is accepted upstream; bare "/." is refused.
+	if err := ForceSymlinkForOS(r, srcDir+"/.", genDir, TargetDirectory, "linux"); err != nil {
+		t.Fatalf("P/src/. should be accepted, got %v", err)
+	}
+	if err := ForceSymlinkForOS(r, "/.", genDir, TargetDirectory, "linux"); err == nil {
+		t.Fatal("bare '/.' must be refused")
+	}
+
+	// Native os.Symlink path (used on Windows, pure Go, zero cgo).
+	nativeDst := filepath.Join(root, "native_link")
+	if err := forceSymlinkNative(sentinel, nativeDst, TargetFile, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(nativeDst); err != nil || target != sentinel {
+		t.Fatalf("native symlink target = %q err %v", target, err)
+	}
+	// OpenInEditor delegates to provided opener.
+	var opened string
+	if err := OpenInEditor("/proj", func(p string) error { opened = p; return nil }); err != nil || opened != "/proj" {
+		t.Fatalf("OpenInEditor = %q err %v", opened, err)
+	}
+	if err := OpenInEditor("/proj", nil); err == nil {
+		t.Fatal("OpenInEditor nil opener must fail")
+	}
+
+	// ClobberFileOnly passes -f; ClobberFileOrDirectory removes existing dir at TargetOverride only.
+	rClob := &fakeRunner{}
+	callFO, err := NewLinkCallForOS(LinkSymbolic, ClobberFileOnly, sentinel, filepath.Join(root, "fo_dst"), TargetFile, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := callFO.Exec(rClob); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(rClob.calls[0].Args, []string{"-n", "-s", "-f", sentinel, filepath.Join(root, "fo_dst")}) {
+		t.Fatalf("ClobberFileOnly args = %v", rClob.calls[0].Args)
+	}
+	existingChild := filepath.Join(genDir, "src")
+	if err := os.MkdirAll(existingChild, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ForceSymlinkForOS(rClob, srcDir, genDir, TargetDirectory, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(existingChild); !os.IsNotExist(err) {
+		t.Fatalf("expected existing dir at TargetOverride to be removed")
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("parent sentinel must remain untouched: %v", err)
 	}
 }

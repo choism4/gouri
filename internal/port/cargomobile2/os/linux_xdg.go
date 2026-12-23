@@ -6,6 +6,7 @@
 package osutil
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -134,4 +135,116 @@ func ParseXDGCommand(command, argument, icon, desktopEntryPath string) []string 
 		parsedParts = append(parsedParts, parseUnquotedText(atom.String(), argument, icon, desktopEntryPath))
 	}
 	return parsedParts
+}
+
+// DesktopEntry holds parsed INI sections/attributes from a FreeDesktop .desktop file.
+type DesktopEntry struct {
+	Sections map[string]map[string][]string
+}
+
+// Section returns the attribute map for section name.
+func (e DesktopEntry) Section(name string) (map[string][]string, bool) {
+	s, ok := e.Sections[name]
+	return s, ok
+}
+
+// AttrFirst returns the first attribute value for key inside section.
+func (e DesktopEntry) AttrFirst(section, key string) (string, bool) {
+	s, ok := e.Sections[section]
+	if !ok {
+		return "", false
+	}
+	vals, ok := s[key]
+	if !ok || len(vals) == 0 {
+		return "", false
+	}
+	return vals[0], true
+}
+
+// ParseDesktopEntry mirrors src/os/linux/xdg.rs::parse.
+func ParseDesktopEntry(entryPath string) (DesktopEntry, error) {
+	data, err := os.ReadFile(entryPath)
+	if err != nil {
+		return DesktopEntry{}, err
+	}
+	sections := make(map[string]map[string][]string)
+	cur := ""
+	for _, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			cur = strings.TrimSpace(line[1 : len(line)-1])
+			if _, ok := sections[cur]; !ok {
+				sections[cur] = make(map[string][]string)
+			}
+			continue
+		}
+		if cur == "" {
+			continue
+		}
+		eq := strings.IndexByte(line, '=')
+		if eq < 0 {
+			continue
+		}
+		k := strings.TrimSpace(line[:eq])
+		v := strings.TrimSpace(line[eq+1:])
+		sections[cur][k] = append(sections[cur][k], v)
+	}
+	return DesktopEntry{Sections: sections}, nil
+}
+
+// FindEntryInDir mirrors src/os/linux/xdg.rs::find_entry_in_dir.
+func FindEntryInDir(dirPath, target string) (string, bool, error) {
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return "", false, err
+	}
+	for _, e := range entries {
+		full := filepath.Join(dirPath, e.Name())
+		info, err := os.Stat(full)
+		if err != nil {
+			continue
+		}
+		if info.Mode().IsRegular() && e.Name() == target {
+			return full, true, nil
+		}
+		if info.IsDir() {
+			if found, ok, err := FindEntryInDir(full, target); err != nil {
+				return "", false, err
+			} else if ok {
+				return found, true, nil
+			}
+		}
+	}
+	return "", false, nil
+}
+
+// FindEntryByAppName mirrors src/os/linux/xdg.rs::find_entry_by_app_name.
+func FindEntryByAppName(dirPath, appName string) (DesktopEntry, string, bool) {
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return DesktopEntry{}, "", false
+	}
+	for _, e := range entries {
+		full := filepath.Join(dirPath, e.Name())
+		info, err := os.Stat(full)
+		if err != nil {
+			continue
+		}
+		if info.Mode().IsRegular() {
+			parsed, err := ParseDesktopEntry(full)
+			if err == nil {
+				if name, ok := parsed.AttrFirst("Desktop Entry", "Name"); ok && name == appName {
+					return parsed, full, true
+				}
+			}
+		} else if info.IsDir() {
+			if parsed, found, ok := FindEntryByAppName(full, appName); ok {
+				return parsed, found, true
+			}
+		}
+	}
+	return DesktopEntry{}, "", false
 }

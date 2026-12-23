@@ -192,4 +192,16 @@ func TestEmbeddedTemplatesCount(t *testing.T) {
 	if count != 79 {
 		t.Fatalf("embedded template count = %d, want 79", count)
 	}
+	// Verify Install extracts all 79 templates and restores gradlew executable bit.
+	dst := t.TempDir()
+	if err := templates.Install(dst); err != nil {
+		t.Fatal(err)
+	}
+	gradlewInfo, err := os.Stat(filepath.Join(dst, "platforms", "android-studio", "gradlew"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gradlewInfo.Mode()&0o111 == 0 {
+		t.Fatalf("installed gradlew must be executable, mode=%v", gradlewInfo.Mode())
+	}
 }
