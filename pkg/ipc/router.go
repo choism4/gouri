@@ -193,14 +193,19 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 		call.probe.reached, call.probe.err = true, err
 		return core.NewInvokeResponse(req.ID, nil)
 	}
-	if !policy.decides() && call.policy.decides() {
-		// Only the runtime has a policy: it decides here too, so its command
-		// scopes reach the plugins.
+	inherited := call.policy
+	if !inherited.decides() {
+		inherited, _ = ctx.Value(outerPolicyKey{}).(*IPCPolicy)
+	}
+	if !policy.decides() && inherited.decides() {
+		// This router has no policy: the one of the runtime, or of the router
+		// that passed the call on, decides here too, so its command scopes
+		// reach the plugins.
 		if policy.IsWindowDisabled(c.window) {
 			_, err := policy.authorizeCommand(c, req.Cmd)
 			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
 		}
-		policy = call.policy
+		policy = inherited
 	}
 	// Remote content never reaches a handler unless a capability lists its
 	// origin explicitly; this applies with or without a policy.
@@ -216,6 +221,9 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 			scope = &CommandScope{}
 		}
 		ctx = WithCommandScope(ctx, scope)
+	}
+	if policy.decides() {
+		ctx = context.WithValue(ctx, outerPolicyKey{}, policy)
 	}
 	if capChecker != nil {
 		if err := capChecker(ctx, req.Cmd); err != nil {

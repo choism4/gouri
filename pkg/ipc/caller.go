@@ -32,6 +32,10 @@ func (c caller) effectiveOrigin() string {
 
 type runtimeCallKey struct{}
 
+// outerPolicyKey carries the policy that allowed a call to the routers its
+// handler passes the call on to.
+type outerPolicyKey struct{}
+
 // runtimeCall is what the runtime tells the router about one call.
 type runtimeCall struct {
 	own     bool
