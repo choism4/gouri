@@ -36,6 +36,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"syscall"
 
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
@@ -118,11 +119,23 @@ func FromBytes(data []byte) (Image, error) {
 	return Image{}, fmt.Errorf("failed to process image: The image format could not be determined")
 }
 
+func formatIOError(err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		msg := errno.Error()
+		if len(msg) > 0 && msg[0] >= 'a' && msg[0] <= 'z' {
+			msg = string(msg[0]-('a'-'A')) + msg[1:]
+		}
+		return fmt.Errorf("%s (os error %d)", msg, int(errno))
+	}
+	return err
+}
+
 // FromPath mirrors Image::from_path.
 func FromPath(p string) (Image, error) {
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return Image{}, err
+		return Image{}, formatIOError(err)
 	}
 	return FromBytes(data)
 }

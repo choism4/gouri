@@ -559,6 +559,29 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 		t.Fatalf("secondary positional size = %#v", secDisp.lastSize)
 	}
 
+	// Logical size decoding (kills Logical width/height swap).
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_size", []byte(`{"label":"secondary","value":{"Logical":{"width":321.5,"height":654.25}}}`))
+	if resp.IsErr {
+		t.Fatalf("set_webview_size logical err: %s", resp.Err.Error())
+	}
+	if got, ok := secDisp.lastSize.(dpi.LogicalSize); !ok || got.Width != 321.5 || got.Height != 654.25 {
+		t.Fatalf("secondary logical lastSize = %#v, want LogicalSize{Width:321.5,Height:654.25}", secDisp.lastSize)
+	}
+
+	// Print and auto-resize assertions (kills print noop, auto_resize negated).
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|print", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || len(secDisp.calls) == 0 || secDisp.calls[len(secDisp.calls)-1] != "print" {
+		t.Fatalf("print calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_auto_resize", []byte(`{"label":"secondary","value":true}`))
+	if resp.IsErr || !secDisp.lastAuto {
+		t.Fatalf("set_webview_auto_resize true: lastAuto=%v err=%s", secDisp.lastAuto, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_auto_resize", []byte(`{"label":"secondary","value":false}`))
+	if resp.IsErr || secDisp.lastAuto {
+		t.Fatalf("set_webview_auto_resize false: lastAuto=%v err=%s", secDisp.lastAuto, resp.Err.Error())
+	}
+
 	// Hide/show/zoom/color/clear assertions (kills hide-calls-show, zoom doubled, color lost, clear noop).
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_hide", []byte(`{"label":"secondary"}`))
 	if resp.IsErr || len(secDisp.calls) == 0 || secDisp.calls[len(secDisp.calls)-1] != "hide" {
@@ -603,7 +626,7 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 		t.Fatalf("create_webview_window bad width err = %q", resp.Err.Error())
 	}
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"main","nope":1}}`))
-	if !resp.IsErr || !strings.Contains(resp.Err.Error(), "unknown field `nope`") {
+	if !resp.IsErr || !strings.Contains(resp.Err.Error(), "unknown field `nope`, expected one of `label`, `create`, `url`") || !strings.Contains(resp.Err.Error(), "`generalAutofillEnabled`") {
 		t.Fatalf("create_webview_window unknown field err = %q", resp.Err.Error())
 	}
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"winonly"}}`))
@@ -633,8 +656,12 @@ func TestExactWireErrorWording(t *testing.T) {
 		{"webview", "set_webview_size", `{"value":{"Physical":5}}`, "invalid args `value` for command `set_webview_size`: invalid type: integer `5`, expected struct PhysicalSize"},
 		{"webview", "set_webview_size", `{"value":[1,2]}`, "invalid args `value` for command `set_webview_size`: invalid type: sequence, expected string or map"},
 		{"webview", "create_webview_window", `{"options":"main"}`, "invalid args `options` for command `create_webview_window`: invalid type: string \"main\", expected struct WindowConfig"},
+		{"image", "from_path", `{"path":"/nope/gouri-missing-file.png"}`, "No such file or directory (os error 2)"},
 	}
 	for _, tc := range cases {
+		if tc.plugin == "image" && tc.cmd == "from_path" && runtime.GOOS == "windows" {
+			continue
+		}
 		_, resp, _ := dispatchPlugin(t, pl[tc.plugin], h.webview, "plugin:"+tc.plugin+"|"+tc.cmd, []byte(tc.body))
 		if !resp.IsErr || resp.Err.Error() != tc.want {
 			t.Errorf("%s|%s %s:\ngot:  %q\nwant: %q", tc.plugin, tc.cmd, tc.body, resp.Err.Error(), tc.want)
