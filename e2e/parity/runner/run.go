@@ -69,7 +69,10 @@ func (r *run) settle() *nativeState {
 		}
 		data, _ := json.Marshal(facts)
 		now := fmt.Sprintf("%d %d %s", m, n, data)
-		if now == last {
+		// Windows shows the "app starting" cursor for a few seconds after a
+		// process starts; it belongs to the shell, not to the app.
+		starting := state != nil && state.Facts["cursor"] == "appstarting"
+		if now == last && !starting {
 			quiet++
 		} else {
 			last, quiet = now, 0
@@ -190,7 +193,10 @@ func (r *run) at(label string, css point) (point, error) {
 		return point{}, errors.New("degenerate viewport")
 	}
 	f := w.Content.W / inner
-	return point{w.Content.X + css.X*f, w.Content.Y + css.Y*f}, nil
+	// A web view that extends under the title bar has a shorter viewport; the
+	// inset is at the top.
+	inset := max(0, w.Content.H-num(m["innerH"])*f)
+	return point{w.Content.X + css.X*f, w.Content.Y + inset + css.Y*f}, nil
 }
 
 // element returns the screen point of an element's centre.

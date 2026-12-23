@@ -129,12 +129,16 @@ func menuFacts(prefix string, items any, out map[string]any) {
 		if key := fmt.Sprint(m["key"]); key != "" {
 			accel = fmt.Sprintf("%s+%q", strings.Join(mods, "+"), key)
 		}
-		out[path+":accelerator"] = accel
-		out[path+":action"] = m["action"]
-		out[path+":enabled"] = m["enabled"]
-		out[path+":hidden"] = m["hidden"]
-		out[path+":state"] = m["state"]
-		out[path+":hasImage"] = m["hasImage"]
+		state := []string{fmt.Sprint(m["action"]), accel}
+		for _, k := range []string{"enabled", "hidden", "hasImage"} {
+			if on := m[k]; on == true || num(on) != 0 {
+				state = append(state, k)
+			}
+		}
+		if num(m["state"]) != 0 {
+			state = append(state, "checked")
+		}
+		out[path] = strings.Join(state, " ")
 		if m["items"] != nil {
 			menuFacts(path, m["items"], out)
 		}
@@ -201,6 +205,10 @@ func (a *app) nativeState() (*nativeState, error) {
 		}
 		// The page area in the window, which is where clicks are aimed.
 		if views, _ := f["webviews"].([]any); len(views) > 0 {
+			for _, view := range views {
+				types, _ := view.(map[string]any)["draggedTypes"].([]any)
+				view.(map[string]any)["draggedTypes"] = strings.Trim(fmt.Sprintf("%q", types), "[]")
+			}
 			v := toRect(views[0].(map[string]any)["frameInWindow"])
 			nw.Content = rect{nw.Frame.X + v.X, nw.Frame.Y + nw.Frame.H - v.Y - v.H, v.W, v.H}
 		}

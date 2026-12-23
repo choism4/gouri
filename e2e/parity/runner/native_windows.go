@@ -366,12 +366,6 @@ func windowFacts(hwnd uintptr, pid uint32) map[string]any {
 	icons["classSmall"] = iconFingerprint(call(pGetClassLongPtrW, hwnd, intArg(-34)))
 	f["icon"] = icons
 
-	// The smallest and largest size the user can drag to, and where maximize goes.
-	var mm [5]winPoint
-	sendTimeout(hwnd, 0x0024, 0, uintptr(unsafe.Pointer(&mm[0])))
-	f["minTrack"] = []any{float64(mm[3].X), float64(mm[3].Y)}
-	f["maxTrack"] = []any{float64(mm[4].X), float64(mm[4].Y)}
-
 	menu := map[string]any{}
 	if sys := call(pGetSystemMenu, hwnd, 0); sys != 0 {
 		for name, id := range map[string]uintptr{"size": 0xF000, "move": 0xF010, "minimize": 0xF020, "maximize": 0xF030, "close": 0xF060, "restore": 0xF120} {
@@ -424,7 +418,8 @@ func (a *app) nativeState() (*nativeState, error) {
 		visible := call(pIsWindowVisible, hwnd) != 0
 		key := windowKey(title)
 		if key == "" {
-			if visible {
+			// A zero-sized window shows nothing even when its visible bit is set.
+			if r := rectOf(pGetWindowRect, hwnd); visible && r.R > r.L && r.B > r.T {
 				others = append(others, class)
 			} else {
 				helpers = append(helpers, class)

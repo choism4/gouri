@@ -54,7 +54,12 @@ func (s *scenario) config() string {
 
 // activate clicks an empty part of the page, as a user would, so later input
 // goes to the app. What the first click does is itself recorded.
+//
+// The window is first put at a fixed place through the JS API, so a different
+// default position is one difference (in "launch" and "place"), not one in
+// every coordinate that follows.
 func (r *run) activate() {
+	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}}))
 	r.step("activate", func() error {
 		p, err := r.at("main", point{740, 500})
 		if err != nil {
@@ -134,6 +139,12 @@ func scenarios() []scenario {
 			r.dragSteps("corner", r.edge(func(f rect) point { return point{f.X + f.W, f.Y + f.H} }), 60, -80)
 			r.dragSteps("left", r.edge(func(f rect) point { return point{f.X - grip(), f.Y + f.H/2} }), 70, 0)
 		}},
+		{name: "min-size", title: "Resizing below the configured minimum size",
+			windows: []map[string]any{mainWindow(map[string]any{"minWidth": 700, "minHeight": 500})},
+			do: func(r *run) {
+				r.activate()
+				r.dragSteps("right", r.edge(func(f rect) point { return point{f.X + f.W + grip(), f.Y + f.H/2} }), -400, 0)
+			}},
 		{name: "maximize", title: "Maximize and restore", do: func(r *run) {
 			r.activate()
 			r.step("api-maximize", r.click("main", "#btn-maximize"))
@@ -214,7 +225,7 @@ func scenarios() []scenario {
 			r.step("close-button", r.button("main", closeButton))
 		}},
 		{name: "hidden-window", title: "A hidden pre-created window",
-			windows: []map[string]any{mainWindow(nil), {"label": "hidden", "title": "Parity hidden", "width": 500, "height": 400, "resizable": true, "visible": false}},
+			windows: []map[string]any{mainWindow(nil), {"label": "hidden", "title": "Parity hidden", "width": 500, "height": 400, "resizable": true, "center": true, "visible": false}},
 			do: func(r *run) {
 				r.activate()
 				r.step("show", r.windowCall("hidden", "show"))

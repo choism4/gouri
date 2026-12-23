@@ -55,8 +55,9 @@ func TestEveryKindOfDifferenceIsReported(t *testing.T) {
 func TestOrderOfEventsMatters(t *testing.T) {
 	a := trace("tauri", nil, Event{Name: "focus"}, Event{Name: "ready"})
 	b := trace("gouri", nil, Event{Name: "ready"}, Event{Name: "focus"})
-	if d := Compare(rules(t, `[]`), []*Trace{a}, []*Trace{b}); len(d) == 0 {
-		t.Fatal("reordered events were not reported")
+	d := Compare(rules(t, `[]`), []*Trace{a}, []*Trace{b})
+	if len(d) != 1 || d[0].Key != "events.page:main.focus:order" || d[0].Tauri != "first" || d[0].Gouri != "after ready" {
+		t.Fatalf("a reordered event must be one difference: %v", d)
 	}
 }
 
@@ -94,8 +95,8 @@ func TestDifferencesCountTheRunsThatShowThem(t *testing.T) {
 
 func TestToleranceIsBoundedAndPairIsExact(t *testing.T) {
 	r := rules(t, `[
-	 {"id":"T","os":"*","key":"frame.width","kind":"tolerance","tolerance":1,`+reason+`},
-	 {"id":"P","os":"*","key":"page.origin","kind":"pair","tauri":"tauri://localhost","gouri":"gouri://localhost",`+reason+`}]`)
+	 {"id":"T","os":"*","keys":["frame.width"],"kind":"tolerance","tolerance":1,`+reason+`},
+	 {"id":"P","os":"*","keys":["page.origin"],"kind":"pair","tauri":"tauri://localhost","gouri":"gouri://localhost",`+reason+`}]`)
 	ref := []*Trace{trace("tauri", map[string]any{"frame.width": 900.0, "page.origin": "tauri://localhost"})}
 	ok := trace("gouri", map[string]any{"frame.width": 901.0, "page.origin": "gouri://localhost"})
 	if d := Compare(r, ref, []*Trace{ok}); len(d) != 0 {
@@ -111,7 +112,7 @@ func TestToleranceIsBoundedAndPairIsExact(t *testing.T) {
 }
 
 func TestBurstKeepsPositionLastPayloadAndRepetition(t *testing.T) {
-	r := rules(t, `[{"id":"B","os":"*","key":"page:main.resize","kind":"burst",`+reason+`},{"id":"B2","os":"*","key":"page:main.move*","kind":"burst",`+reason+`}]`)
+	r := rules(t, `[{"id":"B","os":"*","keys":["page:main.resize"],"kind":"burst",`+reason+`},{"id":"B2","os":"*","keys":["page:main.move*"],"kind":"burst",`+reason+`}]`)
 	size := func(w float64) Event { return Event{Name: "resize", Data: map[string]any{"w": w}} }
 	move := Event{Name: "move"}
 	ref := trace("tauri", nil, size(1), move, size(2), size(3), move, Event{Name: "up"})
@@ -131,14 +132,14 @@ func TestBurstKeepsPositionLastPayloadAndRepetition(t *testing.T) {
 
 func TestBlanketRulesAreRejected(t *testing.T) {
 	for name, js := range map[string]string{
-		"everything":     `[{"id":"X","os":"*","key":"*","kind":"unstable",` + reason + `}]`,
-		"a whole branch": `[{"id":"X","os":"*","key":"native.main.*","kind":"unstable",` + reason + `}]`,
-		"no reason":      `[{"id":"X","os":"*","key":"native.main.number","kind":"unstable","reason":""}]`,
-		"zero tolerance": `[{"id":"X","os":"*","key":"native.main.number","kind":"tolerance",` + reason + `}]`,
-		"unknown kind":   `[{"id":"X","os":"*","key":"native.main.number","kind":"skip",` + reason + `}]`,
-		"unknown field":  `[{"id":"X","os":"*","key":"native.main.number","kind":"unstable","all":true,` + reason + `}]`,
-		"duplicate id": `[{"id":"X","os":"*","key":"native.main.number","kind":"unstable",` + reason + `},
-			{"id":"X","os":"*","key":"native.main.number","kind":"unstable",` + reason + `}]`,
+		"everything":     `[{"id":"X","os":"*","keys":["*"],"kind":"unstable",` + reason + `}]`,
+		"a whole branch": `[{"id":"X","os":"*","keys":["native.main.*"],"kind":"unstable",` + reason + `}]`,
+		"no reason":      `[{"id":"X","os":"*","keys":["native.main.number"],"kind":"unstable","reason":""}]`,
+		"zero tolerance": `[{"id":"X","os":"*","keys":["native.main.number"],"kind":"tolerance",` + reason + `}]`,
+		"unknown kind":   `[{"id":"X","os":"*","keys":["native.main.number"],"kind":"skip",` + reason + `}]`,
+		"unknown field":  `[{"id":"X","os":"*","keys":["native.main.number"],"kind":"unstable","all":true,` + reason + `}]`,
+		"duplicate id": `[{"id":"X","os":"*","keys":["native.main.number"],"kind":"unstable",` + reason + `},
+			{"id":"X","os":"*","keys":["native.main.number"],"kind":"unstable",` + reason + `}]`,
 	} {
 		if _, err := ParseRules([]byte(js), "darwin"); err == nil {
 			t.Errorf("%s: accepted", name)

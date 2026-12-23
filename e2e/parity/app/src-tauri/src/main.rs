@@ -69,7 +69,7 @@ fn main() {
         })
         .build(context)
         .expect("build the parity app");
-    host("started", json!({ "pid": std::process::id(), "windows": app.webview_windows().len() }));
+    host("started", json!({ "pid": std::process::id() }));
     app.run(|_, event| match event {
         RunEvent::WindowEvent { label, event, .. } => match event {
             WindowEvent::CloseRequested { .. } => host("close-requested", json!({ "label": label })),

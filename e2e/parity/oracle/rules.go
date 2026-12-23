@@ -12,11 +12,11 @@ import (
 // Rule is one allowed difference (allowed.json). A rule is as narrow as its key
 // pattern: there is no way to allow everything in a scenario or a stream.
 type Rule struct {
-	ID       string `json:"id"`
-	OS       string `json:"os"`                 // GOOS, or "*"
-	Scenario string `json:"scenario,omitempty"` // pattern, default every scenario
-	Key      string `json:"key"`                // pattern; "*" matches any run of characters
-	Kind     string `json:"kind"`
+	ID       string   `json:"id"`
+	OS       string   `json:"os"`                 // GOOS, or "*"
+	Scenario string   `json:"scenario,omitempty"` // pattern, default every scenario
+	Keys     []string `json:"keys"`               // patterns; "*" matches any run of characters
+	Kind     string   `json:"kind"`
 	// Tolerance is the allowed absolute difference (kind "tolerance").
 	Tolerance float64 `json:"tolerance,omitempty"`
 	// Tauri and Gouri are the only two values allowed to differ (kind "pair").
@@ -25,7 +25,7 @@ type Rule struct {
 	Reason string `json:"reason"`
 
 	used bool
-	re   *regexp.Regexp
+	re   []*regexp.Regexp
 	reSc *regexp.Regexp
 }
 
@@ -35,8 +35,8 @@ const (
 	KindTolerance = "tolerance"
 	// KindPair allows exactly the Tauri value on one side and the Gouri value on the other.
 	KindPair = "pair"
-	// KindUnstable drops a value that is a handle, a clock or a machine state
-	// and so means nothing across two processes.
+	// KindUnstable drops a value that is a handle, a clock, a machine state or an
+	// internal name, and so means nothing across two processes.
 	KindUnstable = "unstable"
 	// KindBurst folds a run of repeated events to the first position, the last
 	// payload and whether it fired once or repeatedly.
@@ -80,9 +80,15 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 			return nil, fmt.Errorf("%s: a reason is required", r.ID)
 		case r.OS != "*" && r.OS != "darwin" && r.OS != "windows":
 			return nil, fmt.Errorf("%s: unknown os %q", r.ID, r.OS)
-		case strings.HasSuffix(r.Key, ".*") || len(strings.ReplaceAll(r.Key, "*", "")) < 6:
-			// "native.*" or "*" would be a blanket ignore.
-			return nil, fmt.Errorf("%s: key %q is too wide; name the value it is about", r.ID, r.Key)
+		case len(r.Keys) == 0:
+			return nil, fmt.Errorf("%s: no keys", r.ID)
+		}
+		for _, k := range r.Keys {
+			if strings.HasSuffix(k, ".*") || len(strings.ReplaceAll(k, "*", "")) < 6 {
+				// "native.*" or "*" would be a blanket ignore.
+				return nil, fmt.Errorf("%s: key %q is too wide; name the value it is about", r.ID, k)
+			}
+			r.re = append(r.re, pattern(k))
 		}
 		seen[r.ID] = true
 		switch r.Kind {
@@ -101,7 +107,7 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 		if r.Scenario == "" {
 			r.Scenario = "*"
 		}
-		r.re, r.reSc = pattern(r.Key), pattern(r.Scenario)
+		r.reSc = pattern(r.Scenario)
 		if r.OS == "*" || r.OS == goos {
 			out.List = append(out.List, r)
 		}
@@ -121,8 +127,14 @@ func LoadRules(path, goos string) (*Rules, error) {
 func (r *Rules) match(kind, scenario, key string) []*Rule {
 	var out []*Rule
 	for _, rule := range r.List {
-		if rule.Kind == kind && rule.reSc.MatchString(scenario) && rule.re.MatchString(key) {
-			out = append(out, rule)
+		if rule.Kind != kind || !rule.reSc.MatchString(scenario) {
+			continue
+		}
+		for _, re := range rule.re {
+			if re.MatchString(key) {
+				out = append(out, rule)
+				break
+			}
 		}
 	}
 	return out

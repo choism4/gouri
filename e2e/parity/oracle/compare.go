@@ -237,6 +237,19 @@ func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []D
 		}
 		return name
 	}
+	after := func(events []Event, at int) string {
+		if at == 0 {
+			return "first"
+		}
+		return "after " + events[at-1].Name
+	}
+	type gap struct {
+		event Event
+		where string
+		diff  int
+	}
+	missing := map[string][]gap{}
+	var extra []gap
 	i, j := 0, 0
 	for i < n || j < m {
 		switch {
@@ -246,14 +259,37 @@ func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []D
 			i++
 			j++
 		case j >= m || (i < n && lcs[i+1][j] >= lcs[i][j+1]):
+			missing[want[i].Name] = append(missing[want[i].Name], gap{want[i], after(want, i), len(out)})
 			out = append(out, Diff{Key: prefix + occurrence("-", want[i].Name), Tauri: "fired", Gouri: Absent})
 			i++
 		default:
+			extra = append(extra, gap{got[j], after(got, j), len(out)})
 			out = append(out, Diff{Key: prefix + occurrence("+", got[j].Name), Tauri: Absent, Gouri: "fired"})
 			j++
 		}
 	}
-	return out
+	// An event missing in one place and extra in another fired at the wrong time:
+	// one difference, and its payload is still compared.
+	drop := map[int]bool{}
+	for _, e := range extra {
+		gaps := missing[e.event.Name]
+		if len(gaps) == 0 {
+			continue
+		}
+		g := gaps[0]
+		missing[e.event.Name] = gaps[1:]
+		label := prefix + e.event.Name
+		out[g.diff] = Diff{Key: label + ":order", Tauri: g.where, Gouri: e.where}
+		drop[e.diff] = true
+		out = append(out, compareData(rules, scenario, label, g.event.Data, e.event.Data)...)
+	}
+	kept := out[:0]
+	for at, d := range out {
+		if !drop[at] {
+			kept = append(kept, d)
+		}
+	}
+	return kept
 }
 
 func compareData(rules *Rules, scenario, label string, want, got map[string]any) []Diff {

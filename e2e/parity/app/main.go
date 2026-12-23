@@ -135,7 +135,7 @@ func run(logger *slog.Logger) error {
 	}
 
 	go forwardCommands(app, logger)
-	host("started", map[string]any{"pid": os.Getpid(), "windows": len(cfg.App.Windows)})
+	host("started", map[string]any{"pid": os.Getpid()})
 	if err := app.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
