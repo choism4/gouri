@@ -5,4 +5,6 @@ package plugin
 import "os"
 
 // identifyFile does not know the identity of a file here.
-func identifyFile(string, os.FileInfo) (fileIdentity, error) { return fileIdentity{}, nil }
+func identifyFile(string, os.FileInfo, fsSnapshotEntry) (fileIdentity, error) {
+	return fileIdentity{}, nil
+}

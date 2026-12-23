@@ -132,6 +132,10 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 	file := func(size int, volume, number uint64, born int64) fsSnapshotEntry {
 		return fsSnapshotEntry{size: int64(size), modTime: 7, id: fileIdentity{volume: volume, file: number, born: born}}
 	}
+	later := func(e fsSnapshotEntry) fsSnapshotEntry {
+		e.modTime++
+		return e
+	}
 	replaced := []string{"create file [b]", "remove file [a]"}
 	renamed := []string{"modify name [a b]"}
 	type snap = map[string]fsSnapshotEntry
@@ -141,7 +145,12 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		want          []string
 	}{
 		{"same file", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 1, 2, 3)}, renamed},
-		{"same file, other content", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(9, 1, 2, 3)}, append(renamed, "modify data [b]")},
+		{"same file, other size", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(9, 1, 2, 3)}, append(renamed, "modify data [b]")},
+		{"same file, other time", snap{"a": file(1, 1, 2, 3)}, snap{"b": later(file(1, 1, 2, 3))}, append(renamed, "modify data [b]")},
+		{"not renamed, other time", snap{"a": file(1, 1, 2, 3)}, snap{"a": later(file(1, 1, 2, 3))}, []string{"modify data [a]"}},
+		{"not renamed, other file", snap{"a": file(1, 1, 2, 3)}, snap{"a": file(1, 1, 4, 3)}, []string{"modify data [a]"}},
+		{"not renamed, identity not known anymore", snap{"a": file(1, 1, 2, 3)}, snap{"a": file(1, 0, 0, 0)}, nil},
+		{"no identities, other time", snap{"a": file(1, 0, 0, 0)}, snap{"b": later(file(1, 0, 0, 0))}, replaced},
 		{"other number", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 1, 4, 3)}, replaced},
 		{"other volume", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 5, 2, 3)}, replaced},
 		{"number given to a new file", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 1, 2, 4)}, replaced},
@@ -162,34 +171,68 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 	}
 }
 
-// A file replaced under its own name has a new identity, which the next rename needs.
-func TestFSWatchReadsTheIdentityAgain(t *testing.T) {
-	dir := t.TempDir()
-	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	put := func(path, text string) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
+// A file replaced under its own name has a new identity, which the next rename needs. An
+// atomic save can keep the size and the time.
+func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
+	for _, recursive := range []bool{true, false} {
+		dir, other := t.TempDir(), t.TempDir()
+		a, b, saved := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(other, "saved")
+		p := NewFSPlugin(WithFSAllowedDirs(dir))
+		defer p.Close()
+		at := time.Now().Add(-time.Hour).Truncate(time.Second)
+		for path, text := range map[string]string{a: "1", saved: "2"} {
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		if !snap[a].id.known() {
+			t.Skip("this file system does not identify files")
+		}
+		for _, step := range []struct {
+			from, to string
+			want     []string
+		}{
+			{saved, a, []string{"modify data [a]"}},
+			{a, b, []string{"modify name [a b]"}},
+		} {
+			if err := os.Rename(step.from, step.to); err != nil {
+				t.Fatal(err)
+			}
+			next := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+			if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
+				t.Errorf("recursive=%v, %s to %s: events = %q, want %q", recursive, filepath.Base(step.from), filepath.Base(step.to), got, step.want)
+			}
+			snap = next
 		}
 	}
-	p := NewFSPlugin(WithFSAllowedDirs(dir))
-	defer p.Close()
-	put(a, "1")
-	first := p.takeWatchSnapshot([]string{dir}, true, nil)
-	if !first[a].id.known() {
-		t.Skip("this file system does not identify files")
+}
+
+// The cost of one scan of a folder of 10,000 files in which nothing changes.
+func BenchmarkFSWatchScan(b *testing.B) {
+	dir := b.TempDir()
+	const files = 10000
+	for i := range files {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("file-%05d", i)), nil, 0o600); err != nil {
+			b.Fatal(err)
+		}
 	}
-	stale := first[a]
-	stale.id.born-- // as if a file created earlier had had this name and number
-	first[a] = stale
-	put(a, "22")
-	second := p.takeWatchSnapshot([]string{dir}, true, first)
-	if err := os.Rename(a, b); err != nil {
-		t.Fatal(err)
-	}
-	put(b, "333")
-	got := describeEvents(diffWatchSnapshots(second, p.takeWatchSnapshot([]string{dir}, true, second)))
-	if want := []string{"modify name [a b]", "modify data [b]"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("events = %q, want %q", got, want)
+	for _, scoped := range []bool{true, false} {
+		b.Run(fmt.Sprintf("scoped=%v", scoped), func(b *testing.B) {
+			p := NewFSPlugin()
+			if scoped {
+				p = NewFSPlugin(WithFSAllowedDirs(dir))
+			}
+			defer p.Close()
+			snap := p.takeWatchSnapshot([]string{dir}, false, nil)
+			for b.Loop() {
+				if snap = p.takeWatchSnapshot([]string{dir}, false, snap); len(snap) != files {
+					b.Fatalf("%d files", len(snap))
+				}
+			}
+		})
 	}
 }

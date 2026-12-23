@@ -95,7 +95,9 @@ type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
-	id      fileIdentity // not read for folders
+	// Not set for folders.
+	id   fileIdentity
+	info os.FileInfo // what id was read for
 }
 
 func (e fsSnapshotEntry) sameContent(o fsSnapshotEntry) bool {
@@ -415,22 +417,20 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[st
 }
 
 // scanWatchRoots makes one scan. It is not complete if an entry was gone when its turn
-// came. The identity of a file that prev has under the same name, with the same size and
-// time, is taken from there.
+// came. An atomic save can put another file under a name and keep its size and time, so
+// equal ones never stand for an equal identity.
 func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[string]fsSnapshotEntry) (snap map[string]fsSnapshotEntry, complete bool) {
 	snap = make(map[string]fsSnapshotEntry)
 	complete = true
 	put := func(path string, fi os.FileInfo) {
 		e := fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano()}
 		if !e.isDir {
-			if old, ok := prev[path]; ok && !old.isDir && old.sameContent(e) {
-				e.id = old.id
-			} else if id, err := identifyFile(path, fi); err != nil {
+			id, err := identifyFile(path, fi, prev[path])
+			if err != nil {
 				complete = false
 				return
-			} else {
-				e.id = id
 			}
+			e.id, e.info = id, fi
 		}
 		snap[path] = e
 	}
@@ -528,10 +528,9 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 			added = append(added, p)
 			continue
 		}
-		if currMeta.isDir != prevMeta.isDir || currMeta.size != prevMeta.size || currMeta.modTime != prevMeta.modTime {
-			if !currMeta.isDir {
-				modified = append(modified, p)
-			}
+		replaced := currMeta.id.known() && prevMeta.id.known() && currMeta.id != prevMeta.id
+		if !currMeta.isDir && (prevMeta.isDir || replaced || !currMeta.sameContent(prevMeta)) {
+			modified = append(modified, p)
 		}
 	}
 	for p := range prev {
