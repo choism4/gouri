@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Split from lib.go: HTTP and cookie value types matching wry 0.57.4's
-// re-exported http 1.5.0 and cookie 0.18.3 crates.
+// Translated from wry 0.57.4, src/lib.rs (HTTP and cookie types re-exported
+// from http 1.5.0 and cookie 0.18.3).
+//
+// Split from lib.go for readability.
 //
 // Still not represented as distinct validated types (kept as raw Go types):
 //   - http::Method (Request.Method is string)
 //   - http::Uri (Request.URI is string)
 //   - http::StatusCode (Response.Status is int)
-//   - HeaderMap MAX_SIZE capacity limits
+// Parsing, defaults, and formatting helpers for those types follow in a
+// dedicated slice before the custom protocol / IPC swaps.
 
 package wry
 
@@ -19,18 +22,25 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"time"
 )
 
-const maxHeaderNameLen = (1 << 16) - 1 // http 1.5.0 src/header/mod.rs:142
+const (
+	maxHeaderNameLen = (1 << 16) - 1                         // http 1.5.0 src/header/mod.rs:142
+	maxHeaderMapSize = 1 << 15                               // http 1.5.0 src/header/map.rs:289
+	maxHeaderMapKeys = maxHeaderMapSize - maxHeaderMapSize/4 // usable_capacity(MAX_SIZE), map.rs:3704-3706
+)
 
 var (
-	// ErrInvalidHeaderName matches http::header::InvalidHeaderName.
+	// ErrInvalidHeaderName matches http::header::InvalidHeaderName (http 1.5.0 src/header/name.rs:1488).
 	ErrInvalidHeaderName = errors.New("invalid HTTP header name")
-	// ErrInvalidHeaderValue matches http::header::InvalidHeaderValue.
-	ErrInvalidHeaderValue = errors.New("invalid HTTP header value")
-	// ErrHeaderValueToStr matches http::header::ToStrError.
-	ErrHeaderValueToStr = errors.New("failed to convert header value to a str")
+	// ErrInvalidHeaderValue matches http::header::InvalidHeaderValue (http 1.5.0 src/header/value.rs:577).
+	ErrInvalidHeaderValue = errors.New("failed to parse header value")
+	// ErrHeaderValueToStr matches http::header::ToStrError (http 1.5.0 src/header/value.rs:585).
+	ErrHeaderValueToStr = errors.New("failed to convert header to a str")
+	// ErrMaxSizeReached matches http::header::MaxSizeReached (http 1.5.0 src/header/map.rs:3695).
+	ErrMaxSizeReached = errors.New("max size reached")
 )
 
 // headerChars matches HEADER_CHARS in http 1.5.0 src/header/name.rs:1006-1041.
@@ -91,11 +101,14 @@ func ParseHeaderNameBytes(src []byte) (HeaderName, error) {
 	return HeaderName{raw: string(out)}, nil
 }
 
-// MustHeaderName parses src or panics on error (like HeaderName::from_static).
-func MustHeaderName(src string) HeaderName {
+// MustParseHeaderName is a Go-only convenience helper that validates and
+// lowercases src via ParseHeaderName, panicking on error.
+// Unlike http::header::HeaderName::from_static (http 1.5.0 src/header/name.rs:1230-1255),
+// it accepts and lowercases uppercase ASCII.
+func MustParseHeaderName(src string) HeaderName {
 	n, err := ParseHeaderName(src)
 	if err != nil {
-		panic(fmt.Sprintf("MustHeaderName(%q): %v", src, err))
+		panic(fmt.Sprintf("MustParseHeaderName(%q): %v", src, err))
 	}
 	return n
 }
@@ -222,30 +235,63 @@ func (m *HeaderMap) ensure() {
 	}
 }
 
+// TryInsert replaces all values for name with value, returning the first
+// previous value, whether name was present, and ErrMaxSizeReached if inserting
+// a new key would exceed http::HeaderMap's MAX_SIZE usable key limit (24576).
+// Matches HeaderMap::try_insert.
+func (m *HeaderMap) TryInsert(name HeaderName, value HeaderValue) (HeaderValue, bool, error) {
+	if !name.IsValid() {
+		panic("HeaderMap.TryInsert with zero HeaderName")
+	}
+	m.ensure()
+	prev, exists := m.entries[name]
+	if !exists && len(m.entries) >= maxHeaderMapKeys {
+		return HeaderValue{}, false, ErrMaxSizeReached
+	}
+	m.entries[name] = []HeaderValue{value.Clone()}
+	if len(prev) == 0 {
+		return HeaderValue{}, false, nil
+	}
+	return prev[0].Clone(), true, nil
+}
+
 // Insert replaces all values for name with value, returning the first previous
 // value and true if name was already present (matching HeaderMap::insert).
+// Panics if capacity exceeds maxHeaderMapKeys; use TryInsert to handle errors.
 func (m *HeaderMap) Insert(name HeaderName, value HeaderValue) (HeaderValue, bool) {
+	prev, existed, err := m.TryInsert(name, value)
+	if err != nil {
+		panic("size overflows MAX_SIZE")
+	}
+	return prev, existed
+}
+
+// TryAppend pushes value to the end of the values associated with name and
+// returns whether name was previously present, or ErrMaxSizeReached if adding
+// a new key would exceed http::HeaderMap's MAX_SIZE usable key limit (24576).
+// Matches HeaderMap::try_append.
+func (m *HeaderMap) TryAppend(name HeaderName, value HeaderValue) (bool, error) {
 	if !name.IsValid() {
-		panic("HeaderMap.Insert with zero HeaderName")
+		panic("HeaderMap.TryAppend with zero HeaderName")
 	}
 	m.ensure()
 	prev := m.entries[name]
-	m.entries[name] = []HeaderValue{value.Clone()}
-	if len(prev) == 0 {
-		return HeaderValue{}, false
+	if len(prev) == 0 && len(m.entries) >= maxHeaderMapKeys {
+		return false, ErrMaxSizeReached
 	}
-	return prev[0].Clone(), true
+	existed := len(prev) > 0
+	m.entries[name] = append(prev, value.Clone())
+	return existed, nil
 }
 
 // Append pushes value to the end of the values associated with name and returns
 // true if name was previously present, false otherwise (matching HeaderMap::append).
+// Panics if capacity exceeds maxHeaderMapKeys; use TryAppend to handle errors.
 func (m *HeaderMap) Append(name HeaderName, value HeaderValue) bool {
-	if !name.IsValid() {
-		panic("HeaderMap.Append with zero HeaderName")
+	existed, err := m.TryAppend(name, value)
+	if err != nil {
+		panic("size overflows MAX_SIZE")
 	}
-	m.ensure()
-	existed := len(m.entries[name]) > 0
-	m.entries[name] = append(m.entries[name], value.Clone())
 	return existed
 }
 
@@ -417,7 +463,9 @@ func HeaderMapFromHTTP(h http.Header) (*HeaderMap, error) {
 			if err != nil {
 				return nil, err
 			}
-			m.Append(name, val)
+			if _, err := m.TryAppend(name, val); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return m, nil
@@ -569,6 +617,17 @@ const (
 	SameSiteNone
 )
 
+// CookieDuration models cookie::time::Duration so MaxAge preserves full
+// i64 whole seconds beyond Go time.Duration's ~292-year range.
+type CookieDuration struct {
+	Seconds int64
+	Nanos   int32
+}
+
+// WholeSeconds returns the signed whole-second component (matching
+// time::Duration::whole_seconds).
+func (d CookieDuration) WholeSeconds() int64 { return d.Seconds }
+
 // Cookie models cookie::Cookie<'static> (cookie 0.18.3 src/lib.rs:215-239).
 //
 // Secure, HTTPOnly, and Partitioned use *bool to preserve the distinction
@@ -579,11 +638,21 @@ type Cookie struct {
 	Name        string
 	Value       string
 	Expires     *time.Time
-	MaxAge      *time.Duration
+	MaxAge      *CookieDuration
 	Domain      *string
 	Path        *string
 	Secure      *bool
 	HTTPOnly    *bool
 	SameSite    *SameSite
 	Partitioned *bool
+}
+
+// DomainNormalized returns Domain with at most one leading '.' stripped,
+// matching cookie 0.18.3 src/lib.rs:777-784 (e.g. "..crates.io" -> ".crates.io").
+func (c *Cookie) DomainNormalized() *string {
+	if c == nil || c.Domain == nil {
+		return nil
+	}
+	d := strings.TrimPrefix(*c.Domain, ".")
+	return &d
 }

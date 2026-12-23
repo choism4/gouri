@@ -11,6 +11,7 @@ package wry
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"reflect"
@@ -38,6 +39,7 @@ type fakeInnerWebView struct {
 	lastCookie *Cookie
 	cookies    []Cookie
 	closed     int
+	closeErr   error
 }
 
 func (f *fakeInnerWebView) log(s string)         { f.calls = append(f.calls, s) }
@@ -96,11 +98,13 @@ func (f *fakeInnerWebView) SetBounds(r Rect) error      { f.log("SetBounds"); f.
 func (f *fakeInnerWebView) SetVisible(bool) error       { f.log("SetVisible"); return nil }
 func (f *fakeInnerWebView) Focus() error                { f.log("Focus"); return nil }
 func (f *fakeInnerWebView) FocusParent() error          { f.log("FocusParent"); return nil }
-func (f *fakeInnerWebView) Close() error                { f.log("Close"); f.closed++; return nil }
+func (f *fakeInnerWebView) Close() error                { f.log("Close"); f.closed++; return f.closeErr }
 
 type fakeBackend struct {
 	version    string
 	versionErr error
+	newErr     error
+	childErr   error
 	newCalls   int
 	childCalls int
 	lastAttrs  *WebViewAttributes
@@ -112,12 +116,18 @@ func (b *fakeBackend) New(_ HasWindowHandle, a *WebViewAttributes, p *PlatformSp
 	b.newCalls++
 	b.lastAttrs = a
 	b.lastPlat = p
+	if b.newErr != nil {
+		return nil, b.newErr
+	}
 	return b.inner, nil
 }
 func (b *fakeBackend) NewAsChild(_ HasWindowHandle, a *WebViewAttributes, p *PlatformSpecificWebViewAttributes) (InnerWebView, error) {
 	b.childCalls++
 	b.lastAttrs = a
 	b.lastPlat = p
+	if b.childErr != nil {
+		return nil, b.childErr
+	}
 	return b.inner, nil
 }
 func (b *fakeBackend) WebViewVersion() (string, error) {
@@ -126,6 +136,7 @@ func (b *fakeBackend) WebViewVersion() (string, error) {
 
 type fakeGTKBackend struct {
 	fakeBackend
+	gtkErr     error
 	gtkCalls   int
 	lastWidget any
 }
@@ -135,6 +146,9 @@ func (b *fakeGTKBackend) NewGTK(widget any, a *WebViewAttributes, p *PlatformSpe
 	b.lastWidget = widget
 	b.lastAttrs = a
 	b.lastPlat = p
+	if b.gtkErr != nil {
+		return nil, b.gtkErr
+	}
 	return b.inner, nil
 }
 
@@ -219,6 +233,20 @@ func TestSizeToPhysical(t *testing.T) {
 }
 
 func TestHeaderNameValueAndMapValidation(t *testing.T) {
+	// Verify exact error strings match http 1.5.0.
+	if got := ErrInvalidHeaderName.Error(); got != "invalid HTTP header name" {
+		t.Fatalf("ErrInvalidHeaderName = %q, want %q", got, "invalid HTTP header name")
+	}
+	if got := ErrInvalidHeaderValue.Error(); got != "failed to parse header value" {
+		t.Fatalf("ErrInvalidHeaderValue = %q, want %q", got, "failed to parse header value")
+	}
+	if got := ErrHeaderValueToStr.Error(); got != "failed to convert header to a str" {
+		t.Fatalf("ErrHeaderValueToStr = %q, want %q", got, "failed to convert header to a str")
+	}
+	if got := ErrMaxSizeReached.Error(); got != "max size reached" {
+		t.Fatalf("ErrMaxSizeReached = %q, want %q", got, "max size reached")
+	}
+
 	// Invalid names rejected per http 1.5.0 HEADER_CHARS.
 	for _, bad := range []string{"", "bad name", "bad:name", "\u212a-key", "café", strings.Repeat("a", maxHeaderNameLen+1)} {
 		if _, err := ParseHeaderName(bad); !errors.Is(err, ErrInvalidHeaderName) {
@@ -231,9 +259,18 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 		t.Fatalf("max-length ParseHeaderName failed: err=%v len=%d", err, len(maxName.String()))
 	}
 
-	// HeaderValue accepts visible ASCII, HTAB, and obs-text >= 128; rejects CTL and DEL.
-	if _, err := ParseHeaderValue("ok\tvalue"); err != nil {
-		t.Fatalf("unexpected error for HTAB: %v", err)
+	// HeaderValue accepts visible ASCII (including space 0x20 and tilde 0x7e), HTAB, and obs-text >= 128; rejects CTL and DEL.
+	for _, okStr := range []string{"ok\tvalue", " ", "~", "azAZ09~"} {
+		val, err := ParseHeaderValue(okStr)
+		if err != nil {
+			t.Fatalf("unexpected error for %q: %v", okStr, err)
+		}
+		if s, err := val.ToStr(); err != nil || s != okStr {
+			t.Fatalf("ToStr(%q) = %q, %v", okStr, s, err)
+		}
+	}
+	if got := MustHeaderValue("~"); !got.Equal(MustHeaderValue("~")) {
+		t.Fatal("MustHeaderValue tilde check failed")
 	}
 	for _, bad := range [][]byte{[]byte("a\nb"), []byte("a\rb"), {0}, {127}} {
 		if _, err := ParseHeaderValueBytes(bad); !errors.Is(err, ErrInvalidHeaderValue) {
@@ -257,15 +294,27 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 		t.Fatal("expected new HeaderMap to be empty")
 	}
 
-	name := MustHeaderName("X-Custom")
+	name := MustParseHeaderName("X-Custom")
 	if _, existed := m.Insert(name, MustHeaderValue("first")); existed {
 		t.Fatal("first Insert should return existed=false")
 	}
 	if !m.Append(name, MustHeaderValue("second")) {
 		t.Fatal("Append on existing key should return true")
 	}
-	if m.Append(MustHeaderName("X-New"), MustHeaderValue("only")) {
+	if gotAll := m.GetAll(name); len(gotAll) != 2 || !gotAll[0].Equal(MustHeaderValue("first")) || !gotAll[1].Equal(MustHeaderValue("second")) {
+		t.Fatalf("GetAll mismatch: %v", gotAll)
+	}
+	if gotAllStr := m.GetAllStr("X-CUSTOM"); len(gotAllStr) != 2 || !gotAllStr[1].Equal(MustHeaderValue("second")) {
+		t.Fatalf("GetAllStr mismatch: %v", gotAllStr)
+	}
+	if m.GetAllStr("bad name") != nil {
+		t.Fatal("GetAllStr should return nil for invalid name")
+	}
+	if m.Append(MustParseHeaderName("X-New"), MustHeaderValue("only")) {
 		t.Fatal("Append on new key should return false")
+	}
+	if entries := m.Iter(); len(entries) != 3 {
+		t.Fatalf("Iter() len = %d, want 3", len(entries))
 	}
 	prev, existed := m.Insert(name, MustHeaderValue("replaced"))
 	if !existed || !prev.Equal(MustHeaderValue("first")) {
@@ -295,6 +344,24 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 		t.Fatalf("RemoveStr failed: %q %v", removed.Bytes(), ok)
 	}
 
+	// Verify maxHeaderMapKeys enforcement (usable_capacity(1<<15) = 24576).
+	full := NewHeaderMap()
+	for i := 0; i < maxHeaderMapKeys; i++ {
+		if _, _, err := full.TryInsert(MustParseHeaderName(fmt.Sprintf("x-%d", i)), MustHeaderValue("v")); err != nil {
+			t.Fatalf("unexpected ErrMaxSizeReached at key %d: %v", i, err)
+		}
+	}
+	if _, _, err := full.TryInsert(MustParseHeaderName("x-overflow"), MustHeaderValue("v")); !errors.Is(err, ErrMaxSizeReached) {
+		t.Fatalf("expected ErrMaxSizeReached on TryInsert, got %v", err)
+	}
+	if _, err := full.TryAppend(MustParseHeaderName("x-overflow"), MustHeaderValue("v")); !errors.Is(err, ErrMaxSizeReached) {
+		t.Fatalf("expected ErrMaxSizeReached on TryAppend, got %v", err)
+	}
+	// Updating or appending to an existing key remains allowed at capacity.
+	if _, existed, err := full.TryInsert(MustParseHeaderName("x-0"), MustHeaderValue("v2")); err != nil || !existed {
+		t.Fatalf("updating existing key at capacity failed: existed=%v err=%v", existed, err)
+	}
+
 	// net/http conversion validates names/values and preserves obs-text error.
 	if _, err := HeaderMapFromHTTP(http.Header{"Bad Key": {"v"}}); !errors.Is(err, ErrInvalidHeaderName) {
 		t.Fatalf("HeaderMapFromHTTP invalid key err = %v", err)
@@ -311,7 +378,7 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 		t.Fatalf("ToHTTPHeader = %v, %v", toHTTP, err)
 	}
 	obsMap := NewHeaderMap()
-	obsMap.Insert(MustHeaderName("X-Obs"), obsVal)
+	obsMap.Insert(MustParseHeaderName("X-Obs"), obsVal)
 	if _, err := obsMap.ToHTTPHeader(); !errors.Is(err, ErrHeaderValueToStr) {
 		t.Fatalf("ToHTTPHeader obs-text err = %v, want ErrHeaderValueToStr", err)
 	}
@@ -340,8 +407,14 @@ func TestVersionAndExtensionsPreservedByResponder(t *testing.T) {
 
 	ext := NewExtensions()
 	ext.Insert(testExtKey{tag: "trace"})
+	extClone := ext.Clone()
+	ext.Insert(testExtKey{tag: "changed"})
+	if tv, ok := GetExtension[testExtKey](extClone); !ok || tv.tag != "trace" {
+		t.Fatalf("Extensions.Clone did not isolate map: %+v, %v", tv, ok)
+	}
+	ext.Insert(testExtKey{tag: "trace"})
 	headers := NewHeaderMap()
-	headers.Insert(MustHeaderName("Content-Type"), MustHeaderValue("text/plain"))
+	headers.Insert(MustParseHeaderName("Content-Type"), MustHeaderValue("text/plain"))
 
 	var got Response[[]byte]
 	r := NewRequestAsyncResponder(func(resp Response[[]byte]) {
@@ -452,18 +525,20 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 	ctxChild := NewWebContext(&dirChild)
 
 	normalBounds := Rect{Position: tao.LogicalPosition{X: 1, Y: 2}, Size: LogicalSize{Width: 300, Height: 400}}
-	childBounds := Rect{Position: tao.LogicalPosition{X: 10, Y: 20}, Size: LogicalSize{Width: 150, Height: 120}}
 
 	h := NewHeaderMap()
-	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("secret"))
+	h.Insert(MustParseHeaderName("X-Token"), MustHeaderValue("secret"))
 
 	bNormal := NewWebViewBuilderWithWebContext(ctxNormal).
 		WithID("normal").
 		WithHTTPSScheme(false).
 		WithBounds(normalBounds).
 		WithURLAndHeaders("https://normal.example", h).
-		WithInitializationScript("window.n = 1;")
+		WithInitializationScript("window.n = 1;").
+		WithDataStoreIdentifier([16]byte{7, 8, 9}).
+		WithAssetLoader("normal")
 	snapNormal := bNormal.Attributes()
+	snapNormalPlat := bNormal.PlatformAttributes()
 
 	fbNormal := &fakeBackend{inner: &fakeInnerWebView{id: "normal"}}
 	if _, err := bNormal.BuildWith(fbNormal, fakeWindowHandle{}); err != nil {
@@ -472,16 +547,29 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 	if fbNormal.newCalls != 1 || fbNormal.childCalls != 0 {
 		t.Fatalf("BuildWith calls new=%d child=%d, want 1, 0", fbNormal.newCalls, fbNormal.childCalls)
 	}
+	// Verify builder storage was cleared upon consume (kills removing attribute clearing mutation).
+	cleared := bNormal.Attributes()
+	clearedPlat := bNormal.PlatformAttributes()
+	if cleared.ID != nil || cleared.Bounds != nil || cleared.Headers != nil ||
+		cleared.InitializationScripts != nil || cleared.CustomProtocols != nil ||
+		clearedPlat.DataStoreIdentifier != nil || clearedPlat.AssetLoaderDomain != nil {
+		t.Fatalf("consumed builder storage was not cleared: attrs=%+v plat=%+v", cleared, clearedPlat)
+	}
 
-	// Mutating the builder and prior snapshot after Build must not affect built state.
+	// Mutating the builder and prior snapshots after Build must not affect built state.
 	bNormal.WithID("mutated").WithHTTPSScheme(true).WithBounds(DefaultRect()).WithInitializationScript("window.n = 2;")
 	*snapNormal.ID = "snap-mutated"
+	*snapNormal.Bounds = DefaultRect()
 	snapNormal.InitializationScripts[0].Script = "mutated"
-	snapNormal.Headers.Insert(MustHeaderName("X-Token"), MustHeaderValue("leaked"))
+	snapNormal.Headers.Insert(MustParseHeaderName("X-Token"), MustHeaderValue("leaked"))
+	snapNormalPlat.DataStoreIdentifier[0] = 99
+	*snapNormalPlat.AssetLoaderDomain = "mutated.assets"
 
 	if *fbNormal.lastAttrs.ID != "normal" || fbNormal.lastPlat.UseHTTPS ||
 		*fbNormal.lastAttrs.Bounds != normalBounds ||
 		fbNormal.lastAttrs.Context != ctxNormal ||
+		fbNormal.lastPlat.DataStoreIdentifier[0] != 7 ||
+		*fbNormal.lastPlat.AssetLoaderDomain != "normal.assets" ||
 		len(fbNormal.lastAttrs.InitializationScripts) != 1 ||
 		fbNormal.lastAttrs.InitializationScripts[0].Script != "window.n = 1;" {
 		t.Fatalf("built normal webview state was mutated: attrs=%+v plat=%+v", fbNormal.lastAttrs, fbNormal.lastPlat)
@@ -494,11 +582,39 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 		t.Fatalf("second BuildWith err = %v, want errBuilderConsumed", err)
 	}
 
-	// Child build uses NewAsChild (NOT New) with distinct context & bounds.
+	// Child build uses NewAsChild (NOT New) with distinct context, bounds, and pointer inputs.
+	proxyPtr := &ProxyConfigHTTP{Endpoint: ProxyEndpoint{Host: "one", Port: "8080"}}
+	sizePtr := &LogicalSize{Width: 100, Height: 80}
+	posPtr := &tao.LogicalPosition{X: 20, Y: 10}
+	insetPtr := &tao.LogicalPosition{X: 20, Y: 5}
 	bChild := NewWebViewBuilderWithWebContext(ctxChild).
 		WithID("child").
 		WithHTTPSScheme(true).
-		WithBounds(childBounds)
+		WithProxyConfig(proxyPtr).
+		WithBounds(Rect{Position: posPtr, Size: sizePtr}).
+		WithTrafficLightInset(insetPtr)
+
+	// Mutating original pointers BEFORE build must not affect snapshot or built child.
+	proxyPtr.Endpoint.Host = "two"
+	sizePtr.Width = 222
+	posPtr.X = 33
+	insetPtr.X = 33
+
+	snapChild := bChild.Attributes()
+	snapChildPlat := bChild.PlatformAttributes()
+	if gotProxy, ok := snapChild.ProxyConfig.(ProxyConfigHTTP); !ok || gotProxy.Endpoint.Host != "one" {
+		t.Fatalf("snapshot ProxyConfig aliased pointer input: %#v", snapChild.ProxyConfig)
+	}
+	if gotSize, ok := snapChild.Bounds.Size.(LogicalSize); !ok || gotSize.Width != 100 {
+		t.Fatalf("snapshot Bounds.Size aliased pointer input: %#v", snapChild.Bounds.Size)
+	}
+	if gotPos, ok := snapChild.Bounds.Position.(tao.LogicalPosition); !ok || gotPos.X != 20 {
+		t.Fatalf("snapshot Bounds.Position aliased pointer input: %#v", snapChild.Bounds.Position)
+	}
+	if gotInset, ok := snapChildPlat.TrafficLightInset.(tao.LogicalPosition); !ok || gotInset.X != 20 {
+		t.Fatalf("snapshot TrafficLightInset aliased pointer input: %#v", snapChildPlat.TrafficLightInset)
+	}
+
 	fbChild := &fakeBackend{inner: &fakeInnerWebView{id: "child"}}
 	if _, err := bChild.BuildAsChildWith(fbChild, fakeWindowHandle{}); err != nil {
 		t.Fatalf("BuildAsChildWith failed: %v", err)
@@ -507,9 +623,16 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 		t.Fatalf("BuildAsChildWith calls new=%d child=%d, want 0, 1", fbChild.newCalls, fbChild.childCalls)
 	}
 	bChild.WithID("other").WithHTTPSScheme(false)
+	wantChildBounds := Rect{Position: tao.LogicalPosition{X: 20, Y: 10}, Size: LogicalSize{Width: 100, Height: 80}}
 	if *fbChild.lastAttrs.ID != "child" || !fbChild.lastPlat.UseHTTPS ||
-		*fbChild.lastAttrs.Bounds != childBounds || fbChild.lastAttrs.Context != ctxChild {
+		*fbChild.lastAttrs.Bounds != wantChildBounds || fbChild.lastAttrs.Context != ctxChild {
 		t.Fatalf("built child webview state mismatch: attrs=%+v plat=%+v", fbChild.lastAttrs, fbChild.lastPlat)
+	}
+	if gotProxy, ok := fbChild.lastAttrs.ProxyConfig.(ProxyConfigHTTP); !ok || gotProxy.Endpoint.Host != "one" {
+		t.Fatalf("built child ProxyConfig mismatch: %#v", fbChild.lastAttrs.ProxyConfig)
+	}
+	if gotInset, ok := fbChild.lastPlat.TrafficLightInset.(tao.LogicalPosition); !ok || gotInset.X != 20 {
+		t.Fatalf("built child TrafficLightInset mismatch: %#v", fbChild.lastPlat.TrafficLightInset)
 	}
 	if fbChild.lastAttrs.Context == fbNormal.lastAttrs.Context {
 		t.Fatal("normal and child contexts must remain distinct")
@@ -547,10 +670,10 @@ func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
 
 func TestBuilderURLHeadersAndScripts(t *testing.T) {
 	h := NewHeaderMap()
-	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("secret"))
+	h.Insert(MustParseHeaderName("X-Token"), MustHeaderValue("secret"))
 
 	b := NewWebViewBuilder().WithURLAndHeaders("https://example.com", h)
-	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("mutated"))
+	h.Insert(MustParseHeaderName("X-Token"), MustHeaderValue("mutated"))
 	if v, _ := b.Attributes().Headers.GetStr("x-token"); !v.Equal(MustHeaderValue("secret")) {
 		t.Fatalf("WithURLAndHeaders did not clone headers: got %q", v.Bytes())
 	}
@@ -643,6 +766,13 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 	_, err = bCtx.BuildWith(fb, fakeWindowHandle{})
 	if !errors.As(err, &dup) || dup.Name != "shared" {
 		t.Fatalf("expected DuplicateCustomProtocolError{shared}, got %T %v", err, err)
+	}
+	// Async custom protocol also records DuplicateCustomProtocolError on Unix context duplicate.
+	bAsyncCtx := NewWebViewBuilderWithWebContext(ctx).
+		WithAsynchronousCustomProtocol("shared", func(WebViewID, Request[[]byte], *RequestAsyncResponder) {})
+	_, err = bAsyncCtx.BuildWith(fb, fakeWindowHandle{})
+	if !errors.As(err, &dup) || dup.Name != "shared" {
+		t.Fatalf("expected async DuplicateCustomProtocolError{shared}, got %T %v", err, err)
 	}
 
 	// On non-Unix, context duplicate is not checked by builder.
@@ -746,8 +876,12 @@ func TestCookiePresencePreserved(t *testing.T) {
 	f := false
 	tr := true
 	exp := time.Unix(1700000000, 0).UTC()
-	maxAge := 30 * time.Second
+	// Value exceeding Go time.Duration's ~292-year limit preserves full i64 seconds.
+	maxAge := CookieDuration{Seconds: 10_000_000_000, Nanos: 500}
 	sameSite := SameSiteLax
+	doubleDotDomain := "..crates.io"
+	singleDotDomain := ".crates.io"
+	plainDomain := "crates.io"
 
 	cases := []struct {
 		name     string
@@ -767,6 +901,7 @@ func TestCookiePresencePreserved(t *testing.T) {
 				Value:       "abc",
 				Expires:     &exp,
 				MaxAge:      &maxAge,
+				Domain:      &doubleDotDomain,
 				Secure:      tc.secure,
 				HTTPOnly:    tc.httpOnly,
 				SameSite:    &sameSite,
@@ -777,15 +912,48 @@ func TestCookiePresencePreserved(t *testing.T) {
 			}
 			got := inner.lastCookie
 			if (got.Secure == nil) != (tc.secure == nil) || (tc.secure != nil && *got.Secure != *tc.secure) {
-				t.Fatalf("Secure mismatch: got %v, want %v", got.Secure, tc.secure)
+				t.Fatalf("SetCookie Secure mismatch: got %v, want %v", got.Secure, tc.secure)
 			}
 			if (got.HTTPOnly == nil) != (tc.httpOnly == nil) || (tc.httpOnly != nil && *got.HTTPOnly != *tc.httpOnly) {
-				t.Fatalf("HTTPOnly mismatch: got %v, want %v", got.HTTPOnly, tc.httpOnly)
+				t.Fatalf("SetCookie HTTPOnly mismatch: got %v, want %v", got.HTTPOnly, tc.httpOnly)
 			}
 			if (got.Partitioned == nil) != (tc.part == nil) || (tc.part != nil && *got.Partitioned != *tc.part) {
-				t.Fatalf("Partitioned mismatch: got %v, want %v", got.Partitioned, tc.part)
+				t.Fatalf("SetCookie Partitioned mismatch: got %v, want %v", got.Partitioned, tc.part)
+			}
+			if got.MaxAge == nil || got.MaxAge.WholeSeconds() != 10_000_000_000 {
+				t.Fatalf("MaxAge lost range: %+v", got.MaxAge)
+			}
+
+			// Verify DeleteCookie preserves HTTPOnly, Secure, and Partitioned too.
+			inner.lastCookie = nil
+			if err := w.DeleteCookie(c); err != nil {
+				t.Fatalf("DeleteCookie failed: %v", err)
+			}
+			del := inner.lastCookie
+			if (del.Secure == nil) != (tc.secure == nil) || (tc.secure != nil && *del.Secure != *tc.secure) {
+				t.Fatalf("DeleteCookie Secure mismatch: got %v, want %v", del.Secure, tc.secure)
+			}
+			if (del.HTTPOnly == nil) != (tc.httpOnly == nil) || (tc.httpOnly != nil && *del.HTTPOnly != *tc.httpOnly) {
+				t.Fatalf("DeleteCookie HTTPOnly mismatch: got %v, want %v", del.HTTPOnly, tc.httpOnly)
+			}
+			if (del.Partitioned == nil) != (tc.part == nil) || (tc.part != nil && *del.Partitioned != *tc.part) {
+				t.Fatalf("DeleteCookie Partitioned mismatch: got %v, want %v", del.Partitioned, tc.part)
 			}
 		})
+	}
+
+	// Leading domain dot strips at most one dot (cookie 0.18.3 src/lib.rs:777-784).
+	if got := (&Cookie{Domain: &plainDomain}).DomainNormalized(); got == nil || *got != "crates.io" {
+		t.Fatalf("DomainNormalized(plain) = %v", got)
+	}
+	if got := (&Cookie{Domain: &singleDotDomain}).DomainNormalized(); got == nil || *got != "crates.io" {
+		t.Fatalf("DomainNormalized(single) = %v", got)
+	}
+	if got := (&Cookie{Domain: &doubleDotDomain}).DomainNormalized(); got == nil || *got != ".crates.io" {
+		t.Fatalf("DomainNormalized(double) = %v, want .crates.io", got)
+	}
+	if got := (&Cookie{}).DomainNormalized(); got != nil {
+		t.Fatalf("DomainNormalized(nil) = %v, want nil", got)
 	}
 }
 
@@ -834,7 +1002,11 @@ func TestWebViewForwardsAllMethods(t *testing.T) {
 	_ = w.SetVisible(true)
 	_ = w.Focus()
 	_ = w.FocusParent()
-	_ = w.Close()
+	wantCloseErr := errors.New("close failed")
+	inner.closeErr = wantCloseErr
+	if err := w.Close(); !errors.Is(err, wantCloseErr) {
+		t.Fatalf("Close() err = %v, want %v", err, wantCloseErr)
+	}
 
 	wantCalls := []string{
 		"ID",
@@ -915,6 +1087,9 @@ func TestEnumsAndDragDropVariants(t *testing.T) {
 }
 
 func TestNewGTKAndDarwinDataStoreBackend(t *testing.T) {
+	prev := currentBackend()
+	t.Cleanup(func() { SetBackend(prev) })
+
 	fb := &fakeBackend{inner: &fakeInnerWebView{id: "g"}}
 	if _, err := NewGTKWith(fb, "vbox"); !errors.Is(err, errNoWebViewBackend) {
 		t.Fatalf("expected errNoWebViewBackend, got %v", err)
@@ -924,8 +1099,39 @@ func TestNewGTKAndDarwinDataStoreBackend(t *testing.T) {
 	if err != nil || w == nil || gtkFB.gtkCalls != 1 || gtkFB.lastWidget != "vbox" {
 		t.Fatalf("NewGTKWith = %v, %v, calls=%d widget=%v", w, err, gtkFB.gtkCalls, gtkFB.lastWidget)
 	}
-	if !gtkFB.lastAttrs.Visible || !gtkFB.lastAttrs.Autoplay {
-		t.Fatalf("NewGTKWith should use default attributes: %+v", gtkFB.lastAttrs)
+	if !gtkFB.lastAttrs.Visible || !gtkFB.lastAttrs.Autoplay || gtkFB.lastAttrs.Devtools {
+		t.Fatalf("NewGTKWith should use release default attributes: %+v", gtkFB.lastAttrs)
+	}
+
+	// Registered backend wrappers (Build, BuildAsChild, BuildGTK, NewGTK).
+	SetBackend(gtkFB)
+	if _, err := NewWebViewBuilder().Build(fakeWindowHandle{}); err != nil || gtkFB.newCalls != 1 {
+		t.Fatalf("registered Build failed: err=%v newCalls=%d", err, gtkFB.newCalls)
+	}
+	if _, err := NewWebViewBuilder().BuildAsChild(fakeWindowHandle{}); err != nil || gtkFB.childCalls != 1 {
+		t.Fatalf("registered BuildAsChild failed: err=%v childCalls=%d", err, gtkFB.childCalls)
+	}
+	if _, err := NewWebViewBuilder().BuildGTK("fixed"); err != nil || gtkFB.gtkCalls != 2 {
+		t.Fatalf("registered BuildGTK failed: err=%v gtkCalls=%d", err, gtkFB.gtkCalls)
+	}
+	if _, err := NewGTK("win"); err != nil || gtkFB.gtkCalls != 3 || gtkFB.lastAttrs.Devtools {
+		t.Fatalf("registered NewGTK failed or wrong devtools default: err=%v gtkCalls=%d devtools=%v", err, gtkFB.gtkCalls, gtkFB.lastAttrs.Devtools)
+	}
+
+	// Backend failure propagation on New, NewAsChild, NewGTK.
+	wantErr := errors.New("backend boom")
+	errFB := &fakeGTKBackend{
+		fakeBackend: fakeBackend{newErr: wantErr, childErr: wantErr},
+		gtkErr:      wantErr,
+	}
+	if _, err := NewWebViewBuilder().BuildWith(errFB, fakeWindowHandle{}); !errors.Is(err, wantErr) {
+		t.Fatalf("BuildWith did not propagate backend error: %v", err)
+	}
+	if _, err := NewWebViewBuilder().BuildAsChildWith(errFB, fakeWindowHandle{}); !errors.Is(err, wantErr) {
+		t.Fatalf("BuildAsChildWith did not propagate backend error: %v", err)
+	}
+	if _, err := NewWebViewBuilder().BuildGTKWith(errFB, "box"); !errors.Is(err, wantErr) {
+		t.Fatalf("BuildGTKWith did not propagate backend error: %v", err)
 	}
 
 	// Darwin data store fallback when backend doesn't implement DarwinDataStoreBackend.
@@ -938,19 +1144,60 @@ func TestNewGTKAndDarwinDataStoreBackend(t *testing.T) {
 		t.Fatalf("RemoveDataStoreWith fallback err = %v", rmErr)
 	}
 
-	// Darwin data store calls forward when implemented.
+	// Registered Darwin data store wrappers forward when implemented.
 	wantID := [16]byte{1, 2, 3, 4}
 	ds := &fakeDarwinDataStoreBackend{ids: [][16]byte{wantID}, removeErr: DataStoreInUseError{}}
+	SetBackend(ds)
 	var gotIDs [][16]byte
-	if err := FetchDataStoreIdentifiersWith(ds, func(ids [][16]byte) { gotIDs = ids }); err != nil {
-		t.Fatalf("FetchDataStoreIdentifiersWith failed: %v", err)
+	if err := FetchDataStoreIdentifiers(func(ids [][16]byte) { gotIDs = ids }); err != nil {
+		t.Fatalf("FetchDataStoreIdentifiers failed: %v", err)
 	}
 	if !reflect.DeepEqual(gotIDs, [][16]byte{wantID}) {
 		t.Fatalf("gotIDs = %v, want %v", gotIDs, [][16]byte{wantID})
 	}
 	rmErr = nil
-	RemoveDataStoreWith(ds, wantID, func(err error) { rmErr = err })
+	RemoveDataStore(wantID, func(err error) { rmErr = err })
 	if ds.removed != wantID || !errors.Is(rmErr, DataStoreInUseError{}) {
-		t.Fatalf("RemoveDataStoreWith removed=%v err=%v", ds.removed, rmErr)
+		t.Fatalf("RemoveDataStore removed=%v err=%v", ds.removed, rmErr)
+	}
+}
+
+func TestBuilderCallbackSetters(t *testing.T) {
+	var hits []string
+	b := NewWebViewBuilder().
+		WithIPCHandler(func(Request[string]) { hits = append(hits, "ipc") }).
+		WithDragDropHandler(func(DragDropEvent) bool { hits = append(hits, "dnd"); return true }).
+		WithNavigationHandler(func(string) bool { hits = append(hits, "nav"); return true }).
+		WithPermissionHandler(func(PermissionKind) PermissionResponse { hits = append(hits, "perm"); return PermissionResponseAllow }).
+		WithDownloadStartedHandler(func(string, *string) bool { hits = append(hits, "dl_start"); return false }).
+		WithDownloadCompletedHandler(func(string, *string, bool) { hits = append(hits, "dl_done") }).
+		WithNewWindowReqHandler(func(string, NewWindowFeatures) NewWindowResponse {
+			hits = append(hits, "newwin")
+			return NewWindowResponseDeny{}
+		}).
+		WithDocumentTitleChangedHandler(func(string) { hits = append(hits, "title") }).
+		WithOnPageLoadHandler(func(PageLoadEvent, string) { hits = append(hits, "load") }).
+		WithOnWebContentProcessTerminateHandler(func() { hits = append(hits, "term") }).
+		WithInputAccessoryViewBuilder(func(any) any { hits = append(hits, "accessory"); return "view" }).
+		OnWebViewCreated(func(any) error { hits = append(hits, "created"); return nil })
+
+	a := b.Attributes()
+	p := b.PlatformAttributes()
+	a.IPCHandler(Request[string]{})
+	a.DragDropHandler(DragDropLeave{})
+	a.NavigationHandler("https://example.com")
+	a.PermissionHandler(PermissionKindCamera)
+	a.DownloadStartedHandler("https://example.com/a", nil)
+	a.DownloadCompletedHandler("https://example.com/a", nil, true)
+	a.NewWindowReqHandler("https://example.com", NewWindowFeatures{})
+	a.DocumentTitleChangedHandler("T")
+	a.OnPageLoadHandler(PageLoadStarted, "https://example.com")
+	p.OnWebContentProcessTerminateHandler()
+	p.InputAccessoryViewBuilder("wv")
+	_ = p.OnWebViewCreated("ctx")
+
+	want := []string{"ipc", "dnd", "nav", "perm", "dl_start", "dl_done", "newwin", "title", "load", "term", "accessory", "created"}
+	if !reflect.DeepEqual(hits, want) {
+		t.Fatalf("callback hits = %v, want %v", hits, want)
 	}
 }

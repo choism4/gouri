@@ -69,6 +69,11 @@ func TestWebContextLifecycle(t *testing.T) {
 	if factory.lastNew == nil || factory.lastNew.dir == nil || *factory.lastNew.dir != "/data/webview" {
 		t.Fatalf("factory.New did not receive copied data directory: %+v", factory.lastNew)
 	}
+	// Mutating the factory's received pointer must not alter ctx.DataDirectory() (kills shared factory dir pointer mutation).
+	*factory.lastNew.dir = "/factory-mutated"
+	if *ctx.DataDirectory() != "/data/webview" {
+		t.Fatal("mutating factory directory pointer altered WebContext internal state")
+	}
 	if ctx.OS() != factory.lastNew {
 		t.Fatal("OS() did not return factory-created impl")
 	}

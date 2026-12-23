@@ -27,8 +27,9 @@
 //     builder must release the previous reference, and Close/builder
 //     consumption must release what it owns.
 //   - Getters returning native handles (Controller, Environment, RawWebView,
-//     Manager, NSWindow, Handle) must return owned retained references per
-//     ARCHITECTURE.md (Retain / AddRef before returning).
+//     Manager, NSWindow) must return owned retained references per
+//     ARCHITECTURE.md (Retain / AddRef before returning). Android's Handle is an
+//     activity ID wrapper (lib.rs:2589-2593), not a retained native handle.
 //   - Callback arguments passed to OnWebViewCreated and
 //     InputAccessoryViewBuilder are borrowed for the duration of the call;
 //     retaining them past return requires explicit native retain.
@@ -382,6 +383,7 @@ func (a *WebViewAttributes) clone() WebViewAttributes {
 	}
 	cp.Bounds = cloneRectPtr(a.Bounds)
 	cp.BackgroundThrottling = cloneThrottlingPtr(a.BackgroundThrottling)
+	cp.ProxyConfig = cloneProxyConfig(a.ProxyConfig)
 	return cp
 }
 
@@ -451,7 +453,78 @@ func (p *PlatformSpecificWebViewAttributes) clone() PlatformSpecificWebViewAttri
 	cp.ExtensionPath = cloneStringPtr(p.ExtensionPath)
 	cp.ProfileName = cloneStringPtr(p.ProfileName)
 	cp.AssetLoaderDomain = cloneStringPtr(p.AssetLoaderDomain)
+	cp.TrafficLightInset = clonePosition(p.TrafficLightInset)
 	return cp
+}
+
+func cloneProxyConfig(cfg ProxyConfig) ProxyConfig {
+	switch v := cfg.(type) {
+	case ProxyConfigHTTP:
+		return v
+	case *ProxyConfigHTTP:
+		if v == nil {
+			return nil
+		}
+		return *v
+	case ProxyConfigSocks5:
+		return v
+	case *ProxyConfigSocks5:
+		if v == nil {
+			return nil
+		}
+		return *v
+	default:
+		return cfg
+	}
+}
+
+func clonePosition(pos tao.Position) tao.Position {
+	switch v := pos.(type) {
+	case tao.LogicalPosition:
+		return v
+	case *tao.LogicalPosition:
+		if v == nil {
+			return nil
+		}
+		return *v
+	case tao.PhysicalPosition:
+		return v
+	case *tao.PhysicalPosition:
+		if v == nil {
+			return nil
+		}
+		return *v
+	default:
+		return pos
+	}
+}
+
+func cloneSize(size Size) Size {
+	switch v := size.(type) {
+	case LogicalSize:
+		return v
+	case *LogicalSize:
+		if v == nil {
+			return nil
+		}
+		return *v
+	case PhysicalSize:
+		return v
+	case *PhysicalSize:
+		if v == nil {
+			return nil
+		}
+		return *v
+	default:
+		return size
+	}
+}
+
+func cloneRect(r Rect) Rect {
+	return Rect{
+		Position: clonePosition(r.Position),
+		Size:     cloneSize(r.Size),
+	}
 }
 
 func cloneRGBAPtr(c *RGBA) *RGBA {
@@ -466,7 +539,7 @@ func cloneRectPtr(r *Rect) *Rect {
 	if r == nil {
 		return nil
 	}
-	v := *r
+	v := cloneRect(*r)
 	return &v
 }
 
@@ -876,11 +949,13 @@ func (b *WebViewBuilder) WithOnPageLoadHandler(handler func(PageLoadEvent, strin
 }
 
 // WithProxyConfig sets a proxy configuration for the webview.
+// Pointer variants (*ProxyConfigHTTP, *ProxyConfigSocks5) are normalized to
+// owned values so caller mutations cannot alias builder or built state.
 func (b *WebViewBuilder) WithProxyConfig(configuration ProxyConfig) *WebViewBuilder {
 	if b.consumed {
 		return b
 	}
-	b.attrs.ProxyConfig = configuration
+	b.attrs.ProxyConfig = cloneProxyConfig(configuration)
 	return b
 }
 
@@ -894,11 +969,12 @@ func (b *WebViewBuilder) WithFocused(focused bool) *WebViewBuilder {
 }
 
 // WithBounds sets the webview bounds for child / gtk::Fixed webviews.
+// Pointer Position/Size variants are normalized to owned values.
 func (b *WebViewBuilder) WithBounds(bounds Rect) *WebViewBuilder {
 	if b.consumed {
 		return b
 	}
-	r := bounds
+	r := cloneRect(bounds)
 	b.attrs.Bounds = &r
 	return b
 }
@@ -944,11 +1020,12 @@ func (b *WebViewBuilder) WithDataStoreIdentifier(identifier [16]byte) *WebViewBu
 }
 
 // WithTrafficLightInset sets the window controls inset (macOS / iOS).
+// Pointer Position variants are normalized to owned values.
 func (b *WebViewBuilder) WithTrafficLightInset(position tao.Position) *WebViewBuilder {
 	if b.consumed {
 		return b
 	}
-	b.platformSpecific.TrafficLightInset = position
+	b.platformSpecific.TrafficLightInset = clonePosition(position)
 	return b
 }
 
