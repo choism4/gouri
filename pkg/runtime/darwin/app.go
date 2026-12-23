@@ -93,8 +93,8 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
-	localOrigins []string // set by WithLocalOrigins
-	optionErr error
+	localOrigins                 []string // set by WithLocalOrigins
+	optionErr                    error
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
 

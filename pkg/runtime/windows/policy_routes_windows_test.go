@@ -193,4 +193,21 @@ func TestConfigurationWithAnUnusedCapabilityList(t *testing.T) {
 	if err := f.app.checkSecurityConfig(cfg); err == nil {
 		t.Error("a policy that ignores the list is accepted")
 	}
+	if err := f.app.Configure(cfg); err == nil {
+		t.Error("Configure accepts it")
+	}
+}
+
+func TestCustomProtocolRequestsCarryTheRuntimeSettings(t *testing.T) {
+	f := newPolicyFixture(t)
+	f.app.SetIPCPolicy(grantRemove(t))
+	WithLocalOrigins("http://127.0.0.1:8080")(f.app)
+	ctx := SchemeTaskContext(&webView2SchemeTask{app: f.app})
+	if !ipc.IsAppOrigin(ctx, "http://127.0.0.1:8080") || ipc.IsAppOrigin(ctx, "http://127.0.0.1:8081") {
+		t.Error("the application's own origins are not on the context")
+	}
+	ipc.ServeDirectIPCHTTP(ctx, f.r.DirectIPCHandler(), http.MethodPost, "gouri://localhost/__ipc__/plugin:fs%7Cremove", map[string]string{"Origin": "gouri://localhost"}, []byte("{}"))
+	if f.ran[removeCmd] != 1 {
+		t.Error("the policy of the runtime is not on the context")
+	}
 }

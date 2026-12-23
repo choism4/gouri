@@ -26,3 +26,32 @@ func TestLinkerFlagMarksTheProgram(t *testing.T) {
 		}
 	}
 }
+
+func TestDevURL(t *testing.T) {
+	const configured, env = "http://localhost:1420", "http://localhost:5173"
+	for _, tc := range []struct {
+		name                       string
+		production, devMode, smoke bool
+		dev, devURL, want          string
+	}{
+		{name: "no signal"},
+		{name: "DevMode", devMode: true, want: configured},
+		{name: "GOURI_DEV", dev: "1", want: configured},
+		{name: "GOURI_DEV=0", dev: "0"},
+		{name: "GOURI_DEV_URL", devURL: env, want: env},
+		{name: "GOURI_DEV_URL before devUrl", dev: "1", devMode: true, devURL: env, want: env},
+		{name: "smoke test", smoke: true, dev: "1", devMode: true},
+		{name: "production", production: true, dev: "1", devMode: true, devURL: env},
+	} {
+		t.Setenv("GOURI_DEV", tc.dev)
+		t.Setenv("GOURI_DEV_URL", tc.devURL)
+		restore := SetProductionForTest(tc.production)
+		if got := DevURL(tc.devMode, tc.smoke, configured); got != tc.want {
+			t.Errorf("%s: DevURL = %q, want %q", tc.name, got, tc.want)
+		}
+		if got := len(Ignored(tc.devMode)); (got == 3) != tc.production || (got == 0) == tc.production {
+			t.Errorf("%s: %d ignored settings reported", tc.name, got)
+		}
+		restore()
+	}
+}
