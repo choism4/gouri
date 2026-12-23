@@ -17,6 +17,272 @@ import (
 	"strings"
 )
 
+// rawKV preserves source order and duplicate object keys for typed serde
+// deserialization (which rejects duplicate struct fields while serde_json::Value
+// keeps the last occurrence).
+type rawKV struct {
+	Key string
+	Val any
+}
+
+type rawObject struct {
+	pairs []rawKV
+}
+
+// json5Float marks a floating-point literal produced by json5 0.4.1 so typed
+// integer deserializers can perform Rust's saturating `f64 as T` cast
+// (json5-0.4.1/src/de.rs:89-200) while generic Value keeps float64.
+type json5Float float64
+
+func rawToGenericValue(v any) any {
+	switch x := v.(type) {
+	case *rawObject:
+		m := make(map[string]any, len(x.pairs))
+		for _, kv := range x.pairs {
+			m[kv.Key] = rawToGenericValue(kv.Val)
+		}
+		return m
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = rawToGenericValue(item)
+		}
+		return out
+	case json5Float:
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return nil
+		}
+		return f
+	default:
+		return v
+	}
+}
+
+// validateTypedRawConfig checks every struct object in a parsed raw JSON/JSON5
+// Config tree for duplicate keys (including camelCase/kebab-case aliases) and
+// converts *rawObject to map[string]any while keeping json5Float intact on
+// typed struct fields and converting generic subtrees (plugins, *.files, etc.)
+// with last-key-wins semantics.
+func validateAndConvertTypedConfig(raw any) (any, error) {
+	return convertTypedStruct(raw, configKeys, configChildSchema)
+}
+
+type structSchema func(canonKey string) (keys map[string]string, child structSchema, isSlice bool, isGeneric bool)
+
+func convertTypedStruct(v any, keys map[string]string, childFn structSchema) (any, error) {
+	obj, ok := v.(*rawObject)
+	if !ok {
+		return rawToGenericValue(v), nil
+	}
+	seen := make(map[string]bool, len(obj.pairs))
+	out := make(map[string]any, len(obj.pairs))
+	for _, kv := range obj.pairs {
+		canon, known := keys[kv.Key]
+		if !known {
+			out[kv.Key] = rawToGenericValue(kv.Val)
+			continue
+		}
+		if seen[canon] {
+			return nil, fmt.Errorf("duplicate field `%s`", canon)
+		}
+		seen[canon] = true
+		if childFn != nil {
+			ck, cc, isSlice, isGeneric := childFn(canon)
+			if isGeneric {
+				out[kv.Key] = rawToGenericValue(kv.Val)
+				continue
+			}
+			if ck != nil {
+				if isSlice {
+					if arr, ok := kv.Val.([]any); ok {
+						res := make([]any, len(arr))
+						for i, item := range arr {
+							cv, err := convertTypedStruct(item, ck, cc)
+							if err != nil {
+								return nil, err
+							}
+							res[i] = cv
+						}
+						out[kv.Key] = res
+						continue
+					}
+				} else {
+					cv, err := convertTypedStruct(kv.Val, ck, cc)
+					if err != nil {
+						return nil, err
+					}
+					out[kv.Key] = cv
+					continue
+				}
+			}
+		}
+		out[kv.Key] = rawPreserveJSON5Float(kv.Val)
+	}
+	return out, nil
+}
+
+func rawPreserveJSON5Float(v any) any {
+	switch x := v.(type) {
+	case *rawObject:
+		m := make(map[string]any, len(x.pairs))
+		for _, kv := range x.pairs {
+			m[kv.Key] = rawPreserveJSON5Float(kv.Val)
+		}
+		return m
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = rawPreserveJSON5Float(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func configChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "app":
+		return appKeys, appChildSchema, false, false
+	case "build":
+		return buildKeys, buildChildSchema, false, false
+	case "bundle":
+		return bundleKeys, bundleChildSchema, false, false
+	case "plugins":
+		return nil, nil, false, true
+	}
+	return nil, nil, false, false
+}
+
+func appChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "windows":
+		return windowKeys, windowChildSchema, true, false
+	case "security":
+		return securityKeys, securityChildSchema, false, false
+	case "trayIcon":
+		return trayIconKeys, nil, false, false
+	case "appDirectoriesOverride":
+		return appDirOverrideKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func windowChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	if canon == "windowEffects" {
+		return windowEffectsKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func securityChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "assetProtocol":
+		return fsScopeKeys, nil, false, false
+	case "headers":
+		return headerConfigKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func buildChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "runner":
+		return runnerKeys, nil, false, false
+	case "beforeDevCommand":
+		return beforeDevKeys, nil, false, false
+	case "beforeBuildCommand", "beforeBundleCommand":
+		return hookCommandKeys, nil, false, false
+	case "windows":
+		return windowsBuildKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func bundleChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "windows":
+		return windowsKeys, windowsBundleChildSchema, false, false
+	case "linux":
+		return linuxKeys, linuxChildSchema, false, false
+	case "macOS":
+		return macKeys, macChildSchema, false, false
+	case "iOS":
+		return iosKeys, nil, false, false
+	case "android":
+		return androidKeys, nil, false, false
+	case "fileAssociations":
+		return fileAssocKeys, nil, true, false
+	}
+	return nil, nil, false, false
+}
+
+func windowsBundleChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "wix":
+		return wixKeys, nil, false, false
+	case "nsis":
+		return nsisKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func linuxChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "appimage":
+		return appImageKeys, nil, false, false
+	case "deb":
+		return debKeys, nil, false, false
+	case "rpm":
+		return rpmKeys, nil, false, false
+	}
+	return nil, nil, false, false
+}
+
+func macChildSchema(canon string) (map[string]string, structSchema, bool, bool) {
+	switch canon {
+	case "dmg":
+		return dmgKeys, nil, false, false
+	case "files":
+		return nil, nil, false, true
+	}
+	return nil, nil, false, false
+}
+
+func json5FloatToU32(f float64) uint32 {
+	if math.IsNaN(f) || f <= 0 {
+		return 0
+	}
+	if f >= float64(math.MaxUint32) {
+		return math.MaxUint32
+	}
+	return uint32(f)
+}
+
+func json5FloatToI32(f float64) int32 {
+	if math.IsNaN(f) {
+		return 0
+	}
+	if f <= float64(math.MinInt32) {
+		return math.MinInt32
+	}
+	if f >= float64(math.MaxInt32) {
+		return math.MaxInt32
+	}
+	return int32(f)
+}
+
+func json5FloatToU8(f float64) uint8 {
+	if math.IsNaN(f) || f <= 0 {
+		return 0
+	}
+	if f >= float64(math.MaxUint8) {
+		return math.MaxUint8
+	}
+	return uint8(f)
+}
+
 func serdeExpectObject(v any) (map[string]any, error) {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -51,6 +317,12 @@ func serdeExpectBool(v any) (bool, error) {
 
 func serdeExpectF64(v any) (float64, error) {
 	switch x := v.(type) {
+	case json5Float:
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, fmt.Errorf("invalid value: floating point number out of range")
+		}
+		return f, nil
 	case float64:
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return 0, fmt.Errorf("invalid value: floating point number out of range")
@@ -67,6 +339,8 @@ func serdeExpectF64(v any) (float64, error) {
 
 func serdeExpectU32(v any) (uint32, error) {
 	switch x := v.(type) {
+	case json5Float:
+		return json5FloatToU32(float64(x)), nil
 	case int64:
 		if x < 0 || x > math.MaxUint32 {
 			return 0, fmt.Errorf("invalid value: integer `%d`, expected u32", x)
@@ -84,6 +358,8 @@ func serdeExpectU32(v any) (uint32, error) {
 
 func serdeExpectI32(v any) (int32, error) {
 	switch x := v.(type) {
+	case json5Float:
+		return json5FloatToI32(float64(x)), nil
 	case int64:
 		if x < math.MinInt32 || x > math.MaxInt32 {
 			return 0, fmt.Errorf("invalid value: integer `%d`, expected i32", x)
@@ -101,6 +377,8 @@ func serdeExpectI32(v any) (int32, error) {
 
 func serdeExpectU8(v any) (uint8, error) {
 	switch x := v.(type) {
+	case json5Float:
+		return json5FloatToU8(float64(x)), nil
 	case int64:
 		if x < 0 || x > math.MaxUint8 {
 			return 0, fmt.Errorf("invalid value: integer `%d`, expected u8", x)
@@ -128,6 +406,8 @@ func serdeTypeName(v any) string {
 		return fmt.Sprintf("integer `%d`", x)
 	case float64:
 		return fmt.Sprintf("floating point `%s`", formatSerdeFloat64(x))
+	case json5Float:
+		return fmt.Sprintf("floating point `%s`", formatSerdeFloat64(float64(x)))
 	case string:
 		return fmt.Sprintf("string %q", x)
 	case []any:

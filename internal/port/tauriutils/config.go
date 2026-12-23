@@ -624,9 +624,13 @@ func DecodeConfigValue(v any) (Config, error) {
 	return out, nil
 }
 
-// UnmarshalConfigJSON parses raw JSON into Config.
+// UnmarshalConfigJSON parses raw JSON into Config (rejecting duplicate struct fields).
 func UnmarshalConfigJSON(raw string) (Config, error) {
-	val, err := decodeStrictJSONValue([]byte(raw))
+	rawVal, err := decodeStrictJSONRaw([]byte(raw))
+	if err != nil {
+		return Config{}, err
+	}
+	val, err := validateAndConvertTypedConfig(rawVal)
 	if err != nil {
 		return Config{}, err
 	}

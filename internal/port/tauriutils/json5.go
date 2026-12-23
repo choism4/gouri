@@ -70,8 +70,18 @@ func json5MsgErr(input string, pos int, msg string) *JSON5Error {
 //   - number -> int64 (for json5::de::is_int) or float64 (non-finite becomes nil, matching serde_json::Value)
 //   - string -> string
 //   - array  -> []any
-//   - object -> map[string]any
+//   - object -> map[string]any (last key wins)
 func ParseJSON5Any(input string) (any, error) {
+	raw, err := ParseJSON5Raw(input)
+	if err != nil {
+		return nil, err
+	}
+	return rawToGenericValue(raw), nil
+}
+
+// ParseJSON5Raw parses a JSON5 string preserving source order, duplicate keys
+// (*rawObject), and json5Float tokens for typed serde deserialization.
+func ParseJSON5Raw(input string) (any, error) {
 	p := &json5Parser{s: input}
 	p.skipWSAndComments()
 	val, err := p.parseValue()
@@ -182,10 +192,10 @@ func (p *json5Parser) parseValue() (any, error) {
 	}
 }
 
-func (p *json5Parser) parseObject() (map[string]any, error) {
+func (p *json5Parser) parseObject() (*rawObject, error) {
 	p.pos++ // '{'
 	p.skipWSAndComments()
-	obj := make(map[string]any)
+	obj := &rawObject{}
 	if !p.eof() && p.s[p.pos] == '}' {
 		p.pos++
 		return obj, nil
@@ -206,7 +216,7 @@ func (p *json5Parser) parseObject() (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		obj[key] = val
+		obj.pairs = append(obj.pairs, rawKV{Key: key, Val: val})
 		p.skipWSAndComments()
 		if p.eof() {
 			return nil, json5ErrAt(p.s, p.pos, "expected ',' or '}'")
@@ -585,11 +595,7 @@ func (p *json5Parser) parseNumber() (any, error) {
 	if err != nil {
 		return nil, json5MsgErr(p.s, start, err.Error())
 	}
-	// serde_json::Value converts non-finite floats (Infinity, -Infinity, NaN) to Null.
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return nil, nil
-	}
-	return f, nil
+	return json5Float(f), nil
 }
 
 func isJSON5HexLiteral(s string) bool {
