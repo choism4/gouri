@@ -23,8 +23,6 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-type object map[string]any
-
 // WebKitGTK is a separate slice. Both probes exercise bare windows on Linux.
 const bareGTK = runtime.GOOS == "linux"
 
@@ -371,7 +369,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 func record(file string, run int) {
 	rec := newRecorder()
 	time.AfterFunc(wholeRun, func() {
-		rec.cut("the run took too long")
+		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})

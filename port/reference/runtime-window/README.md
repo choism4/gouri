@@ -9,6 +9,7 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 | `probe/` | the original, with its `Cargo.lock` |
 | `run.go` | the translation. Nothing of Gouri's public API is used |
 | `trace.go` | the trace, and the comparison |
+| `require.go` | what a trace has to contain before it is compared |
 
 On Windows and macOS the steps are one window with a page; setters and getters called from another thread; tasks for the main
 thread, one of them given from inside another; scripts with and without an answer; a forbidden and an allowed
@@ -28,8 +29,10 @@ echo "$CARGO_TARGET_DIR"
 cargo build --locked --manifest-path probe/Cargo.toml
 go build -o runtime-window .
 mkdir tauri gouri
-probe/target/debug/runtime-window-probe tauri/1.json 1
-./runtime-window gouri/1.json 1
+for run in 1 2 3; do
+  probe/target/debug/runtime-window-probe tauri/$run.json $run
+  ./runtime-window gouri/$run.json $run
+done
 ./runtime-window compare tauri gouri
 ```
 
@@ -41,6 +44,12 @@ The traces have the format of the comparison harness (`e2e/parity`), version 2: 
 application got (`host`), and the answers of the getters after it (`facts`). A getter that fails is `(error)`;
 the text of the error is not compared. `compare` prints the lines that only one side has, `tauri` or `gouri`,
 with step and place.
+
+Two traces can also be equal because both programs did nothing. So `compare` first looks at each trace on its
+own, and ends with the code 2 and the reason unless there are three different runs for each side, all of the
+scenario and of one system, with exactly its steps, `Ready` in the first one and `Exit` at the end. Each step
+needs its events and values, every call has to be `ok`, and `(error)` is allowed only for a window or web view
+that is gone. A wait that ran out is never accepted, also not when both sides have it.
 
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.

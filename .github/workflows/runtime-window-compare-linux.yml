@@ -63,22 +63,6 @@ jobs:
       - name: Check completeness and compare every event and fact
         if: always()
         run: |
-          python3 - <<'PY'
-          import json, pathlib
-          steps = ["launch", "setters", "main thread", "window from the main thread",
-                   "close other", "close inside a callback", "destroy a late window", "exit"]
-          for side in ("tauri", "gouri"):
-              for i in range(1, 4):
-                  path = pathlib.Path(side, f"{i}.json")
-                  t = json.loads(path.read_text())
-                  events = [e["name"] for s in t["steps"] for e in s["streams"]["host"]]
-                  if (t["os"] != "linux" or t["run"] != i or not t["complete"]
-                          or [s["name"] for s in t["steps"]] != steps
-                          or events.count("Ready") != 1 or events.count("Exit") != 1
-                          or "the probe gave up waiting" in events
-                          or t["steps"][-1]["facts"]["exit code"] != 7):
-                      raise SystemExit(f"Incomplete recording in {path}")
-          PY
           ./runtime-window compare tauri gouri
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
