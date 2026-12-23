@@ -449,6 +449,7 @@ the pinned source only.
 | Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
 | Windows: `update_drag_hwnd_rgn_for_undecorated` turns the shadows off for the drag window whatever the new value is, since the value travels in `lparam` and both procedures read `wparam`. With the next change of size all four edges are cut out again | unmodified file with a simulated system | `TestResizingMatchesUpstream`, `TestNativeResizing` |
 | Windows: in a window without a frame the drag window stays over the edges in fullscreen, because only a maximised window is an exception | source | `TestResizingMatchesUpstream` |
+| GTK 3 leaves an existing submenu or icon label unchanged after SetText because the menu item contains a box | muda calls gtk_menu_item_set_label on the item | `TestLateAcceleratorAndBoxLabels`, `TestNativeRecording` |
 | GTK: the border for resizing is multiplied by the scale factor, though positions and sizes are logical, so it is twice as wide with a factor of 2 | unmodified file with simulated signals | `TestGtkMatchesUpstream` |
 | Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |

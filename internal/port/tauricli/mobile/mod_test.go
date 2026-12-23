@@ -8,14 +8,20 @@
 package mobile
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -276,6 +282,12 @@ func TestGetApp(t *testing.T) {
 }
 
 func TestDevHost(t *testing.T) {
+	if TargetIos.PlatformTarget() != "ios" || TargetAndroid.PlatformTarget() != "android" {
+		t.Fatal("wrong platform")
+	}
+	if h := DefaultDevHost(); h.HasOuter != (runtime.GOOS == "windows") || h.IP != nil {
+		t.Fatal(h)
+	}
 	if got, err := ParseDevHost(""); err != nil || got.String() != "<public network address>" {
 		t.Errorf("empty: %v %v", got, err)
 	}
@@ -412,5 +424,134 @@ func TestEnsureInitAndGradlew(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(iosDir, "newapp_iOS", "newapp_iOS.entitlements")); err != nil {
 		t.Errorf("expected renamed entitlements: %v", err)
+	}
+}
+
+func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
+	tauriDir := t.TempDir()
+	h, err := WriteOptions(TargetIos, tauriDir, CliOptions{
+		Features: []string{"f1"},
+		Vars: map[string]string{
+			"MY_API_TOKEN":         "strip-me",
+			"CARGO_REGISTRY_TOKEN": "keep-me",
+		},
+	}, []string{"TAURI_SIGNING_PRIVATE_KEY=strip-too", "TAURI_DEV_HOST=127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+
+	host, _, err := net.SplitHostPort(h.Addr())
+	if err != nil || host != "127.0.0.1" {
+		t.Fatalf("options server bound to %q, want 127.0.0.1", h.Addr())
+	}
+	serverFile := h.ServerFile()
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(serverFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("server file mode = %o, want 0600", info.Mode().Perm())
+		}
+	}
+	raw, err := os.ReadFile(serverFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var srvInfo OptionsServerInfo
+	if err := json.Unmarshal(raw, &srvInfo); err != nil {
+		t.Fatal(err)
+	}
+	if len(srvInfo.Token) != 32 {
+		t.Fatalf("token length = %d, want 32", len(srvInfo.Token))
+	}
+
+	opts, vars, err := ReadOptions(TargetIos, tauriDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(opts.Features, []string{"f1"}) {
+		t.Fatalf("features = %v", opts.Features)
+	}
+	if _, ok := vars["MY_API_TOKEN"]; ok {
+		t.Fatal("MY_API_TOKEN must be stripped")
+	}
+	if _, ok := vars["TAURI_SIGNING_PRIVATE_KEY"]; ok {
+		t.Fatal("TAURI_SIGNING_PRIVATE_KEY must be stripped")
+	}
+	if vars["CARGO_REGISTRY_TOKEN"] != "keep-me" {
+		t.Fatalf("CARGO_REGISTRY_TOKEN = %q, want keep-me", vars["CARGO_REGISTRY_TOKEN"])
+	}
+
+	if _, err := requestOptionsWS(srvInfo.Addr, strings.Repeat("A", 32), nil, nil); err == nil || !strings.Contains(err.Error(), "-32001") {
+		t.Fatalf("expected -32001 for wrong token, got %v", err)
+	}
+	if _, err := requestOptionsWS(srvInfo.Addr, srvInfo.Token, map[string]string{"Origin": "https://example.com"}, nil); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("expected 403 for Origin header, got %v", err)
+	}
+
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(serverFile); !os.IsNotExist(err) {
+		t.Fatalf("expected server file removed after Close, err=%v", err)
+	}
+	if _, err := FetchOptions(TargetIos, tauriDir); err == nil {
+		t.Fatal("FetchOptions must fail after Close")
+	}
+
+	h2, err := WriteOptions(TargetIos, tauriDir, CliOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := `{"addr":"127.0.0.1:1","token":"other"}`
+	if err := os.WriteFile(h2.ServerFile(), []byte(sentinel), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(h2.ServerFile())
+	if err != nil || string(got) != sentinel {
+		t.Fatalf("Close overwrote/removed replaced server file: got=%q err=%v", got, err)
+	}
+}
+
+func TestOptionsConnections(t *testing.T) {
+	root := t.TempDir()
+	h, e := WriteOptions(TargetIos, root, CliOptions{}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h.Close()
+	c, e := net.DialTimeout("tcp", h.Addr(), time.Second)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Close()
+	if _, e = fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", h.Addr()); e != nil {
+		t.Fatal(e)
+	}
+	reader := bufio.NewReader(c)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		line, e := reader.ReadString('\n')
+		if e != nil {
+			t.Fatal(e)
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	if e = h.Close(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = reader.ReadByte(); !errors.Is(e, io.EOF) {
+		t.Fatalf("open connection after Close: %v", e)
+	}
+	if other, e := WriteOptions(TargetIos, root, CliOptions{Config: []json.RawMessage{[]byte("missing.json")}}, nil); e == nil {
+		other.Close()
+		t.Fatal("accepted unserializable options")
 	}
 }

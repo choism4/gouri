@@ -5,12 +5,7 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'port/reference/macos-keyboard/**'
-      - 'internal/port/tao/platform_impl/macos/event_key*.go'
-      - 'internal/port/tao/platform_impl/macos/keycode*.go'
-      - 'internal/port/tao/platform_impl/macos/ffi.go'
-      - 'internal/port/tao/platform_impl/macos/upstream_compare_test.go'
-      - 'internal/port/tao/platform_impl/macos/real_carbon_darwin_test.go'
-      - 'internal/port/tao/platform_impl/macos/testdata/**'
+      - 'internal/port/tao/platform_impl/macos/**'
       - '.github/workflows/macos-keyboard-compare.yml'
   workflow_dispatch:
 
