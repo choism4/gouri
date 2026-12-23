@@ -24,10 +24,7 @@ var (
 	ErrWrongThread = errors.New("runtime: Run must be called on the main thread; call it from the main goroutine")
 	// ErrBusy is the answer to Run while a window or the application is being made on its thread.
 	ErrBusy = errors.New("runtime: Run cannot be called while a window is being made")
-	// ErrLateConfigure is the answer to Configure once the event loop is made. Tauri takes its
-	// configuration while it builds the application, so only a part would still have an effect.
-	ErrLateConfigure = errors.New("runtime: Configure must be called before the first CreateWindow and before Run")
-	// ErrRestart says that the application asked for a restart, which is not connected yet.
+	// ErrRestart says that the application asked for a restart and has no Options.Restart.
 	ErrRestart = errors.New("runtime: restart is not available")
 )
 
@@ -50,6 +47,10 @@ type Options struct {
 	OnExitRequested func() bool
 	// OnWindowDestroyed gets each window once.
 	OnWindowDestroyed func(label string)
+
+	// Restart starts the program again. Run calls it when a restart was asked for and everything is
+	// let go, and then returns, without an error if that worked. The adapter never ends the process.
+	Restart func() error
 
 	// Runtime makes the event loop.
 	Runtime tauriruntime.RuntimeType
@@ -92,6 +93,7 @@ type App struct {
 	config     core.Config
 	configured bool
 	converted  Application
+	built      Application // the configuration that the port has
 	native     *tauri.App
 	handle     tauriruntime.RuntimeHandle
 	proxy      tauriruntime.EventLoopProxy
@@ -132,23 +134,31 @@ func New(collect func() (Options, error)) (*App, error) {
 	})
 }
 
-// Configure takes the configuration and reports what the port cannot take, for example a label.
+// Configure takes the configuration and reports what the port cannot take, for example a label. It
+// works at any time until the application ends. After the first CreateWindow or Run it is for the
+// windows that are made later, and for the configured ones if Run has not begun. A setting that the port has
+// used by then gives a LateConfigureError if it changes, and the log names one that has no effect.
 func (a *App) Configure(cfg core.Config) error {
 	converted, err := ConvertConfig(cfg, a.opts.Settings)
 	if err != nil {
 		return err
 	}
+	cfg.App.Windows = slices.Clone(cfg.App.Windows)
+	var ignored []string
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	switch {
 	case a.phase >= stopping:
-		return a.stopped()
-	case a.phase != collecting:
-		return ErrLateConfigure
+		err = a.stopped()
+	case a.phase == collecting:
+		a.config, a.configured, a.converted = cfg, true, converted
+	default:
+		ignored, err = a.configureLate(cfg, converted)
 	}
-	cfg.App.Windows = slices.Clone(cfg.App.Windows)
-	a.config, a.configured, a.converted = cfg, true, converted
-	return nil
+	a.mu.Unlock()
+	if ignored != nil {
+		a.opts.Logger.Warn("late_configure_ignored", "settings", ignored)
+	}
+	return err
 }
 
 // stopped needs the lock.
@@ -177,6 +187,9 @@ func (a *App) build() error {
 	}
 	a.phase, a.owner = building, id
 	converted, configured := a.converted, a.configured
+	if a.built = converted; !configured {
+		a.built, _ = ConvertConfig(core.Config{}, a.opts.Settings) // what a setting that is not given means
+	}
 	a.mu.Unlock()
 
 	context := &tauri.Context{
@@ -247,7 +260,18 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 // Run makes the configured windows if there is no window yet, turns the event loop until the
 // application quits, and returns. It works once, on the main thread. A failure of the setup hook is
 // its error; a panic of a callback goes through it once everything is let go.
-func (a *App) Run() (err error) {
+func (a *App) Run() error {
+	err := a.run()
+	if err != ErrRestart || a.opts.Restart == nil {
+		return err
+	}
+	if err := a.opts.Restart(); err != nil {
+		return fmt.Errorf("runtime: restart: %w", err)
+	}
+	return nil
+}
+
+func (a *App) run() (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 

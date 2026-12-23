@@ -34,7 +34,8 @@ func TestMain(m *testing.M) {
 
 func playLifecycle(name string) error {
 	var l desktopcontract.Lifecycle
-	app, err := runtime.NewApp(runtime.WithOnWindowDestroyed(l.Destroyed), runtime.WithOnExitRequested(l.ExitRequested))
+	app, err := runtime.NewApp(runtime.WithOnWindowDestroyed(l.Destroyed), runtime.WithOnExitRequested(l.ExitRequested),
+		runtime.WithOnWindowCloseRequested(l.CloseRequested))
 	if err != nil {
 		return err
 	}
@@ -48,10 +49,11 @@ func playLifecycle(name string) error {
 			}
 			return w.Close, nil
 		},
-		Async: main.DispatchMainAsync,
-		Sync:  main.DispatchMainSync,
-		Quit:  app.Quit,
-		Run:   app.Run,
+		RequestClose: app.(interface{ CloseWindow(string) error }).CloseWindow,
+		Async:        main.DispatchMainAsync,
+		Sync:         main.DispatchMainSync,
+		Quit:         app.Quit,
+		Run:          app.Run,
 	})
 }
 

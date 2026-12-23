@@ -16,16 +16,20 @@ import (
 type Lifecycle struct {
 	mu    sync.Mutex
 	trace []string
+	asked chan struct{}
 }
 
-// LifecycleApp is an application that has Destroyed and ExitRequested as its hooks.
+// LifecycleApp is an application that has Destroyed, CloseRequested and ExitRequested as its hooks.
 type LifecycleApp struct {
 	Configure func(core.Config) error
 	Create    func(core.WindowOptions) (closeWindow func() error, err error)
-	Async     func(func())
-	Sync      func(func())
-	Quit      func()
-	Run       func() error
+	// RequestClose closes a window as the user does, so that CloseRequested can refuse. It may
+	// return before that.
+	RequestClose func(label string) error
+	Async        func(func())
+	Sync         func(func())
+	Quit         func()
+	Run          func() error
 }
 
 func (l *Lifecycle) note(format string, args ...any) {
@@ -39,6 +43,17 @@ func (l *Lifecycle) Destroyed(label string) { l.note("destroyed %s", label) }
 
 // ExitRequested is the hook OnExitRequested. It refuses.
 func (l *Lifecycle) ExitRequested() bool { l.note("exit requested"); return false }
+
+// CloseRequested is the hook OnWindowCloseRequested. It refuses for the window "tray", as an
+// application does that hides its window and lives on in the tray.
+func (l *Lifecycle) CloseRequested(label string) bool {
+	l.note("close requested %s", label)
+	if label != "tray" {
+		return true
+	}
+	l.asked <- struct{}{}
+	return false
+}
 
 type scene struct {
 	name string
@@ -117,11 +132,48 @@ var scenes = []scene{
 			_ = second()
 		}, nil
 	}, []string{"new first", "destroyed first", "closed", "still running", "new second", "destroyed second", "returned"}},
+
+	{"in the tray", func(l *Lifecycle, a LifecycleApp) (func(), error) {
+		_, err := l.create(a, "tray")
+		return func() {
+			l.check(a.RequestClose("tray"))
+			<-l.asked
+			a.Sync(func() { l.note("still running") })
+			a.Quit() // the entry of the tray menu
+		}, err
+	}, []string{"new tray", "close requested tray", "still running", "destroyed tray", "returned"}},
+
+	// Tauri would ask with ExitRequested here.
+	{"the user closes the last window", func(l *Lifecycle, a LifecycleApp) (func(), error) {
+		_, err := l.create(a, "main")
+		return func() { l.check(a.RequestClose("main")) }, err
+	}, []string{"new main", "close requested main", "destroyed main", "returned"}},
+
+	{"configured after the first window", func(l *Lifecycle, a LifecycleApp) (func(), error) {
+		first, err := l.create(a, "first")
+		if err != nil {
+			return nil, err
+		}
+		l.check(a.Configure(core.Config{ProductName: "Late",
+			App: core.AppConfig{WithGlobalTauri: true, Windows: []core.WindowOptions{window("configured")}}}))
+		_ = first()
+		return func() {
+			l.check(a.Configure(core.Config{ProductName: "Later"}))
+			l.note("running")
+			a.Quit()
+		}, nil
+	}, []string{"new first", "destroyed first", "running", "destroyed configured", "returned"}},
 }
 
 func window(label string) core.WindowOptions {
 	hidden := false
 	return core.WindowOptions{Label: label, URL: "about:blank", Visible: &hidden}
+}
+
+func (l *Lifecycle) check(err error) {
+	if err != nil {
+		l.note("%v", err)
+	}
 }
 
 func (l *Lifecycle) create(a LifecycleApp, label string) (func() error, error) {
@@ -149,6 +201,7 @@ func (l *Lifecycle) Play(name string, a LifecycleApp) error {
 	if i < 0 {
 		return fmt.Errorf("no scene %q", name)
 	}
+	l.asked = make(chan struct{}, 1)
 	running, err := scenes[i].play(l, a)
 	if err != nil {
 		return err
