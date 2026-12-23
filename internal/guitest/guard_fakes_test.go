@@ -23,6 +23,8 @@ var harmless = []string{
 	"internal/port/dpi", "internal/port/http", "internal/port/tao", "internal/port/tauriruntime",
 	"internal/port/tauriruntime/runtimetest", "internal/port/tauriutils", "internal/port/url",
 	"internal/port/wry",
+	// These two are below windowPackages. TestHarmlessBelowWindows checks that they are plain Go.
+	"internal/port/tao/platform_impl/android", "internal/port/wry/android",
 }
 
 // source is a file of fakePackage that is not a test.
@@ -47,7 +49,7 @@ func realFile(name string, file *ast.File) string {
 		inModule, ok := strings.CutPrefix(p, "github.com/choism4/gouri/")
 		first, _, _ := strings.Cut(p, "/")
 		switch {
-		case ok && slices.Contains(harmless, inModule):
+		case ok && slices.Contains(harmless, inModule), first == "golang.org" && strings.HasPrefix(p, "golang.org/x/net/html"):
 		case p == "C", p == "unsafe", p == "syscall", p == "plugin", p == "os/exec", strings.Contains(first, "."):
 			return "imports " + p
 		}
@@ -226,6 +228,34 @@ func parseSources(dir string) ([]source, error) {
 	return out, nil
 }
 
+// TestHarmlessBelowWindows: a package that is harmless although it is below one of windowPackages has no file
+// that can reach the system. If that changes, it has to leave the list.
+func TestHarmlessBelowWindows(t *testing.T) {
+	root, err := moduleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, dir := range harmless {
+		if !slices.ContainsFunc(windowPackages, func(real string) bool { return strings.HasPrefix(dir, real+"/") }) {
+			continue
+		}
+		sources, err := parseSources(filepath.Join(root, filepath.FromSlash(dir)))
+		if err != nil || len(sources) == 0 {
+			t.Fatalf("%s: %d files, %v", dir, len(sources), err)
+		}
+		for _, s := range sources {
+			checked++
+			if why := realFile("", s.file); why != "" {
+				t.Errorf("%s/%s %s", dir, s.name, why)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Error("nothing checked")
+	}
+}
+
 // TestOnlyNativeSystemIsReal: in fakePackage there is no way to a real system but NativeSystem. The files
 // that are not real themselves lead to no real name, and NativeSystem is the only function or variable that
 // a system exports.
@@ -304,6 +334,8 @@ func (holder) open() { helper() }
 	}{
 		{"fake system", "", "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
 		{"wry itself", `import "` + module + `internal/port/wry"`, "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
+		{"Android's Go half", `import "` + module + `internal/port/wry/android"`, "", "", mark + `New(fakeSystem{}).CreateWindow()`, ""},
+		{"below it", `import "` + module + `internal/port/wry/android/jni"`, "", "", mark, "wry/android/jni"},
 		{"no mark", "", "", "", `New(fakeSystem{}).CreateWindow()`, "without guitest.Require"},
 		{"NativeSystem", "", "", "", mark + `New(NativeSystem()).CreateWindow()`, "NativeSystem"},
 		{"NativeSystem as a value", "", "", "", mark + `f := NativeSystem; New(f())`, "NativeSystem"},
