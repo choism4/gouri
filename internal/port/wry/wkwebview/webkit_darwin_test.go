@@ -42,7 +42,7 @@ func TestNativeClasses(t *testing.T) {
 		c.ui: {"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
 			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
 			"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"},
-		c.window: {"windowWillClose:"},
+		windowDelegateClass(): {"windowWillClose:"},
 	} {
 		for _, method := range methods {
 			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
@@ -52,7 +52,7 @@ func TestNativeClasses(t *testing.T) {
 	}
 	for class, name := range map[pureobjc.Class]string{
 		c.scheme: "WKURLSchemeHandler", c.navigation: "WKNavigationDelegate", c.download: "WKDownloadDelegate",
-		c.ui: "WKUIDelegate", c.window: "NSWindowDelegate",
+		c.ui: "WKUIDelegate", windowDelegateClass(): "NSWindowDelegate",
 	} {
 		// A protocol that the runtime does not know is not adopted; WebKit asks for the methods.
 		if p := pureobjc.GetProtocol(name); p != nil && !get[bool](ID(class), "conformsToProtocol:", p) {
@@ -105,7 +105,7 @@ func exceptionsChild() error {
 			fail("the first message handler is refused")
 		}
 		sys.AutoreleasePool(func() {
-			delegate := newWryWebViewDelegate(controller, func(wry.Request[string]) {})
+			delegate := newWryWebViewDelegate(controller, 0, func(wry.Request[string]) {})
 			if delegate == 0 {
 				fail("no delegate")
 			}
@@ -116,12 +116,66 @@ func exceptionsChild() error {
 		}
 		sys.ControllerRemoveScriptMessageHandler(controller, "ipc")
 
+		if major, _, _ := operatingSystemVersion(); major >= 14 {
+			store := sys.NonPersistentDataStore()
+			defer sys.Release(store)
+			c := &creation{attributes: &wry.WebViewAttributes{}, osMajor: major}
+			for _, c.attributes.ProxyConfig = range nativeProxies {
+				if err := c.setProxy(store); err != nil {
+					fail("%v: %v", c.attributes.ProxyConfig, err)
+				}
+				if n := len(elements(send(store, "proxyConfigurations"))); n != 1 {
+					fail("%v: %d proxies", c.attributes.ProxyConfig, n)
+				}
+			}
+		}
+
 		// An object that is no task refuses the messages of one, and so does a task that WebKit has stopped.
 		if sys.TaskDidReceiveResponse(handler, 0) || sys.TaskDidReceiveData(handler, nil) || sys.TaskDidFinish(handler) {
 			fail("a message has been answered")
 		}
 	})
 	return errors.Join(errs...)
+}
+
+var nativeProxies = []wry.ProxyConfig{
+	wry.ProxyConfigHTTP{Endpoint: wry.ProxyEndpoint{Host: "127.0.0.1", Port: "3128"}},
+	wry.ProxyConfigSocks5{Endpoint: wry.ProxyEndpoint{Host: "localhost", Port: "1080"}},
+}
+
+// TestNativeProxy makes the objects of Network.framework. Nothing connects.
+func TestNativeProxy(t *testing.T) {
+	if major, _, _ := operatingSystemVersion(); major < 14 {
+		t.Skip("needs macOS 14")
+	}
+	for _, socks5 := range []bool{false, true} {
+		endpoint, err := newNWEndpoint(wry.ProxyEndpoint{Host: "localhost", Port: "1080"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		proxy := sys.NewProxyConfig(endpoint, socks5)
+		if proxy == 0 {
+			t.Errorf("SOCKS %v: no configuration", socks5)
+		}
+		sys.Release(proxy)
+		sys.Release(endpoint)
+	}
+}
+
+// TestNativeSender asks for the selectors that say who sent a request; the objects exist only in a page.
+func TestNativeSender(t *testing.T) {
+	if err := objc.LoadFrameworks(); err != nil {
+		t.Fatal(err)
+	}
+	for name, methods := range map[string][]string{
+		"WKURLSchemeTaskImpl": {"_frame"}, "WKFrameInfo": {"isMainFrame", "request", "webView"}, "WKScriptMessage": {"frameInfo"},
+	} {
+		for _, method := range methods {
+			if !get[bool](class(name), "instancesRespondToSelector:", objc.Sel(method)) {
+				t.Errorf("%s has no %s", name, method)
+			}
+		}
+	}
 }
 
 func TestNativeVersion(t *testing.T) {
