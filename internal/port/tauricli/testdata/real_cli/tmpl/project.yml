@@ -1,0 +1,5 @@
+name: my-app
+team: bundleIdPrefix: com.acme.my-apptargets:
+  archs: arm64 x86_64 
+  cond: yes
+end: My App
