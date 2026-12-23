@@ -15,11 +15,15 @@ import (
 // Options.Restart. It does not end this process: Run returns after it, and main ends the process.
 // Tauri writes a failure to the log and exits all the same; here it is an error.
 func Restart() error {
+	return restart(hostProcess{}, environment())
+}
+
+func environment() tauri.Env {
 	env := tauri.Env{ArgsOS: os.Args}
 	if image := os.Getenv("APPIMAGE"); image != "" {
 		env.AppImage = &image
 	}
-	return restart(hostProcess{}, env)
+	return env
 }
 
 func restart(host tauri.ProcessSys, env tauri.Env) error {
@@ -44,9 +48,7 @@ func (s *starting) StartupBinary() (string, error) {
 
 func (s *starting) RunOutput(spec tauri.SpawnSpec) ([]byte, int, error) {
 	stderr, code, err := s.ProcessSys.RunOutput(spec)
-	if err == nil && code == 0 {
-		s.err = nil
-	}
+	s.err = err // Spawn follows if the program ran and failed
 	return stderr, code, err
 }
 

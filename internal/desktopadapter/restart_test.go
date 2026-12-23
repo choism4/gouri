@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,25 @@ func TestRestartTellsTheResult(t *testing.T) {
 		if err != c.want || !reflect.DeepEqual(c.process.calls, c.calls) {
 			t.Errorf("%s: %v after %q, want %v after %q", name, err, c.process.calls, c.want, c.calls)
 		}
+	}
+}
+
+func TestCommandOfARestart(t *testing.T) {
+	t.Setenv("APPIMAGE", "/home/demo.AppImage")
+	if env := environment(); env.AppImage == nil || *env.AppImage != "/home/demo.AppImage" || len(env.ArgsOS) != len(os.Args) {
+		t.Error(env)
+	}
+	t.Setenv("APPIMAGE", "")
+	if env := environment(); env.AppImage != nil {
+		t.Error("an empty APPIMAGE counts")
+	}
+	c := command(tauri.SpawnSpec{Path: "demo"})
+	if c.Stdin != os.Stdin || c.Stdout != os.Stdout || c.Stderr != os.Stderr || c.SysProcAttr != nil {
+		t.Error("the new process does not share the console:", c)
+	}
+	c = command(tauri.SpawnSpec{Path: "demo", NullStdin: true, NullStdout: true, NullStderr: true, NewProcessGroup: true})
+	if c.Stdin != nil || c.Stdout != nil || c.Stderr != nil || (c.SysProcAttr != nil) != (runtime.GOOS != "windows") {
+		t.Error("the new process is not on its own:", c)
 	}
 }
 

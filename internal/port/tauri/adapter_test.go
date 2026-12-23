@@ -329,6 +329,20 @@ func TestAdapterConfigureLate(t *testing.T) {
 			"Running true true", "new last", "destroyed configured", "destroyed last", "returned")
 		d.ended()
 	})
+	// Once Run has begun the list stays, also before the windows are made.
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b, d.Configure(late("Demo", "ignored"))
+		})
+	}, func(d *desk) {
+		d.configure("main")
+		d.Quit()
+		d.run(nil)
+		d.want("new main", "destroyed main", "returned")
+		if d.logged("app.windows") != 1 {
+			t.Error(d.log.String())
+		}
+	})
 	// Without a configuration the first one is late too, and compared with the defaults.
 	onEach(t, nil, func(d *desk) {
 		d.create("main")
