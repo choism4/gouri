@@ -91,7 +91,10 @@ func TestCommittedRustOracleSample(t *testing.T) {
 	}
 
 	for _, tc := range sample.ResolveCases {
-		res, err := ResolveWithBaseScopeID(sample.Manifests, tc.Capabilities, tc.Target, tc.BaseScopeID)
+		res, err := ResolveWithOptions(sample.Manifests, tc.Capabilities, tc.Target, tc.BaseScopeID, ResolveOptions{
+			GlobCompiler:       RecordingOnlyGlobCompiler{},
+			URLPatternCompiler: RecordingOnlyURLPatternCompiler{},
+		})
 		if tc.OK {
 			if err != nil {
 				t.Errorf("resolve %s: unexpected err=%v", tc.Name, err)

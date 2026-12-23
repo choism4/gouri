@@ -142,7 +142,10 @@ func TestCompareWithRustOracle(t *testing.T) {
 		resolvedByKey := map[string]*Resolved{}
 		mismatches := 0
 		for _, tc := range cases {
-			res, err := ResolveWithBaseScopeID(manifests, tc.Capabilities, tc.Target, tc.BaseScopeID)
+			res, err := ResolveWithOptions(manifests, tc.Capabilities, tc.Target, tc.BaseScopeID, ResolveOptions{
+				GlobCompiler:       RecordingOnlyGlobCompiler{},
+				URLPatternCompiler: RecordingOnlyURLPatternCompiler{},
+			})
 			if tc.OK {
 				if err != nil {
 					t.Errorf("%s/%s: go err=%v, rust ok", tc.Name, tc.Target, err)

@@ -13,11 +13,13 @@
 package acl
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -48,6 +50,21 @@ const (
 	TargetAndroid Target = "android"
 	TargetIOS     Target = "iOS"
 )
+
+// UnmarshalJSON accepts only the exact pinned Target spellings from tauri-utils.
+func (t *Target) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch Target(s) {
+	case TargetMacOS, TargetWindows, TargetLinux, TargetAndroid, TargetIOS:
+		*t = Target(s)
+		return nil
+	default:
+		return fmt.Errorf("unknown variant `%s`, expected one of `macOS`, `windows`, `linux`, `android`, `iOS`", s)
+	}
+}
 
 // TargetFromTriple parses a target from a Rust target triple.
 func TargetFromTriple(triple string) Target {
@@ -98,11 +115,21 @@ type rejectAllGlobPattern struct{ raw string }
 func (p rejectAllGlobPattern) AsStr() string       { return p.raw }
 func (p rejectAllGlobPattern) Matches(string) bool { return false }
 
-// RejectAllGlobCompiler is the default fail-closed GlobCompiler. It preserves
-// the raw pattern string for resolution/serialization and refuses every match.
+// RejectAllGlobCompiler is the default fail-closed GlobCompiler when no real
+// glob compiler is configured. It returns an explicit error so Resolve never
+// silently succeeds without real glob matching.
 type RejectAllGlobCompiler struct{}
 
-func (RejectAllGlobCompiler) CompileGlob(pattern string) (GlobPattern, error) {
+func (RejectAllGlobCompiler) CompileGlob(string) (GlobPattern, error) {
+	return nil, errors.New("glob matcher is not configured")
+}
+
+// RecordingOnlyGlobCompiler stores raw glob pattern strings for resolution
+// serialization only and refuses every operational match. Use only in tests
+// that inspect Resolved JSON without evaluating permissions.
+type RecordingOnlyGlobCompiler struct{}
+
+func (RecordingOnlyGlobCompiler) CompileGlob(pattern string) (GlobPattern, error) {
 	return rejectAllGlobPattern{raw: pattern}, nil
 }
 
@@ -122,11 +149,21 @@ type rejectAllURLPattern struct{ raw string }
 func (p rejectAllURLPattern) AsStr() string    { return p.raw }
 func (p rejectAllURLPattern) Test(string) bool { return false }
 
-// RejectAllURLPatternCompiler is the default fail-closed URLPatternCompiler.
-// It preserves the raw pattern string and refuses every URL match.
+// RejectAllURLPatternCompiler is the default fail-closed URLPatternCompiler
+// when no real URL pattern compiler is configured. It returns an explicit error
+// so Resolve never silently succeeds without real URL pattern matching.
 type RejectAllURLPatternCompiler struct{}
 
-func (RejectAllURLPatternCompiler) CompileURLPattern(raw string) (URLPatternMatcher, error) {
+func (RejectAllURLPatternCompiler) CompileURLPattern(string) (URLPatternMatcher, error) {
+	return nil, errors.New("URL pattern matcher is not configured")
+}
+
+// RecordingOnlyURLPatternCompiler stores raw URL pattern strings for resolution
+// serialization only and refuses every operational URL match. Use only in tests
+// that inspect Resolved JSON without evaluating permissions.
+type RecordingOnlyURLPatternCompiler struct{}
+
+func (RecordingOnlyURLPatternCompiler) CompileURLPattern(raw string) (URLPatternMatcher, error) {
 	return rejectAllURLPattern{raw: raw}, nil
 }
 
@@ -460,6 +497,43 @@ type AllowedCommands struct {
 	HasAppACL bool                `json:"has_app_acl"`
 }
 
+// MarshalJSON serializes Commands as a sorted JSON array of strings, matching
+// Rust's HashSet<String> representation in allowed-commands.json.
+func (a AllowedCommands) MarshalJSON() ([]byte, error) {
+	cmds := make([]string, 0, len(a.Commands))
+	for c := range a.Commands {
+		cmds = append(cmds, c)
+	}
+	sort.Strings(cmds)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(struct {
+		Commands  []string `json:"commands"`
+		HasAppACL bool     `json:"has_app_acl"`
+	}{Commands: cmds, HasAppACL: a.HasAppACL}); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}), nil
+}
+
+// UnmarshalJSON decodes allowed-commands.json where commands is an array of strings.
+func (a *AllowedCommands) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Commands  []string `json:"commands"`
+		HasAppACL bool     `json:"has_app_acl"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	set := make(map[string]struct{}, len(raw.Commands))
+	for _, c := range raw.Commands {
+		set[c] = struct{}{}
+	}
+	*a = AllowedCommands{Commands: set, HasAppACL: raw.HasAppACL}
+	return nil
+}
+
 // ReadAllowedCommands reads allowed-commands.json from outDir, returning nil if absent or invalid.
 func ReadAllowedCommands(outDir string) *AllowedCommands {
 	if outDir == "" {
@@ -469,16 +543,9 @@ func ReadAllowedCommands(outDir string) *AllowedCommands {
 	if err != nil {
 		return nil
 	}
-	var raw struct {
-		Commands  []string `json:"commands"`
-		HasAppACL bool     `json:"has_app_acl"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	var out AllowedCommands
+	if err := json.Unmarshal(data, &out); err != nil {
 		return nil
 	}
-	set := make(map[string]struct{}, len(raw.Commands))
-	for _, c := range raw.Commands {
-		set[c] = struct{}{}
-	}
-	return &AllowedCommands{Commands: set, HasAppACL: raw.HasAppACL}
+	return &out
 }

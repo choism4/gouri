@@ -234,8 +234,11 @@ func DefinePermissions(pattern, pkgName, outDir string, finder GlobPathFinder, p
 	}
 	var filtered []string
 	for _, p := range matches {
-		if abs, err := filepath.EvalSymlinks(p); err == nil {
+		if abs, err := filepath.Abs(p); err == nil {
 			p = abs
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
 		}
 		ext := strings.TrimPrefix(filepath.Ext(p), ".")
 		if !slices.Contains(PermissionFileExtensions, ext) {
@@ -251,8 +254,11 @@ func DefinePermissions(pattern, pkgName, outDir string, finder GlobPathFinder, p
 	}
 
 	canonOut := outDir
-	if abs, err := filepath.EvalSymlinks(outDir); err == nil {
+	if abs, err := filepath.Abs(outDir); err == nil {
 		canonOut = abs
+	}
+	if real, err := filepath.EvalSymlinks(canonOut); err == nil {
+		canonOut = real
 	}
 	listed := make([]string, len(filtered))
 	for i, p := range filtered {
