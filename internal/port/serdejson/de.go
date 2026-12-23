@@ -178,6 +178,7 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		if err != nil {
 			return nil, err
 		}
+		p.skipWS()
 		canonical, known := p.names[k]
 		if seen != nil && known {
 			if seen[canonical] {
@@ -185,7 +186,6 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 			}
 			seen[canonical] = true
 		}
-		p.skipWS()
 		if p.pos >= len(p.data) {
 			return nil, p.errf("EOF while parsing an object")
 		}
@@ -212,6 +212,10 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		switch p.data[p.pos] {
 		case ',':
 			p.advance()
+			p.skipWS()
+			if p.pos == len(p.data) {
+				return nil, p.consumed("EOF while parsing a value")
+			}
 		case '}':
 			p.advance()
 			return obj, nil
@@ -513,7 +517,10 @@ func (p *strictJSONParser) skipIgnored() error {
 				continue
 			}
 			if !p.consume(',') {
-				return p.errf("expected comma or container end")
+				if end == ']' {
+					return p.errf("expected `,` or `]`")
+				}
+				return p.errf("expected `,` or `}`")
 			}
 			p.skipWS()
 			if end == '}' {
@@ -543,7 +550,7 @@ func (p *strictJSONParser) skipKey() error {
 	}
 	p.skipWS()
 	if !p.consume(':') {
-		return p.errf("expected colon")
+		return p.errf("expected `:`")
 	}
 	p.skipWS()
 	return nil
