@@ -40,6 +40,9 @@ use core_foundation::{
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
+#[path = "../../../../../internal/port/tao/platform_impl/macos/testdata/view/script.rs"]
+mod script;
+
 mod dpi {
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct LogicalSize<T> {
@@ -64,6 +67,7 @@ mod event {
 
     #[derive(Debug)]
     pub enum Event<'a, T: 'static> {
+        WindowEvent { window_id: crate::script::WindowId, event: crate::script::WindowEvent },
         _Marker(std::marker::PhantomData<(&'a (), T)>),
     }
 
@@ -445,6 +449,7 @@ fn main() {
     let mut args = env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
+            "--view" => return script::run(),
             "--out" => out_path = PathBuf::from(args.next().expect("missing --out value")),
             "--list-layouts" => list_only = true,
             other => panic!("unknown arg: {other}"),
