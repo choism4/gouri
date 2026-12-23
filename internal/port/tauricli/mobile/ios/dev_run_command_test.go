@@ -604,6 +604,7 @@ func TestCancelWhereverItWaits(t *testing.T) {
 		w.run.OpenXcode = func(d string, e *cm.Env) error { _ = open(d, e); return nil }
 		return nil
 	}
+	beforeConfig := []string{"phone list", "simulator list", "prompt", "install question", "runtime check"}
 	for _, tc := range []struct {
 		name    string
 		prepare func(*world, func()) func()
@@ -673,6 +674,9 @@ func TestCancelWhereverItWaits(t *testing.T) {
 			if w.opened != tc.opened {
 				t.Errorf("Xcode opened %d times", w.opened)
 			}
+			if strings.HasPrefix(tc.name, "dev") && slices.Contains(beforeConfig, tc.name[4:]) && len(w.loaded) != 0 {
+				t.Error("went on after the cancellation")
+			}
 			if strings.HasPrefix(tc.name, "dev") && w.coord.kills == 0 {
 				t.Error("beforeDevCommand goes on")
 			}
@@ -688,6 +692,54 @@ func TestCancelWhereverItWaits(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// A build that does not notice the cancellation must not keep the server alive.
+func TestOptionsEndBeforeASlowBuild(t *testing.T) {
+	for _, command := range []string{"dev", "run"} {
+		w := newWorld(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		w.ops.build = func(u.Runner, *cmapplecfg.Config) error {
+			cancel()
+			for deadline := time.Now().Add(5 * time.Second); w.served(); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Errorf("%s: still served", command)
+					break
+				}
+			}
+			return nil
+		}
+		var err error
+		if command == "dev" {
+			err = DevCommand(ctx, DevOptions{}, cm.NoiseLevelPolite, w.dev)
+		} else {
+			err = RunCommand(ctx, RunOptions{NoWatch: true}, cm.NoiseLevelPolite, w.run)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: %v", command, err)
+		}
+	}
+}
+
+func TestErrorsOfPartsAreCleaned(t *testing.T) {
+	w := newWorld(t)
+	leak := errors.New("cannot use PRIVATE_MARKER")
+	w.coord.setup = func(context.Context, *RootDevOptions) error { return leak }
+	w.run.SetupBuild = func(*RootBuildOptions, TauriConfig, BuildDirs) error { return leak }
+	load := w.run.LoadTauriConfig
+	for name, err := range map[string]error{
+		"dev":   DevCommand(context.Background(), DevOptions{}, cm.NoiseLevelPolite, w.dev),
+		"build": RunCommand(context.Background(), RunOptions{}, cm.NoiseLevelPolite, w.run),
+		"run": func() error {
+			w := newWorld(t)
+			w.run.LoadTauriConfig = func(c []string, d string) (DevTauriConfig, error) { cfg, _ := load(c, d); return cfg, leak }
+			return RunCommand(context.Background(), RunOptions{}, cm.NoiseLevelPolite, w.run)
+		}(),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "cannot use") || strings.Contains(err.Error(), "PRIVATE_MARKER") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
 
 func TestCancelledBeforeStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -794,7 +846,7 @@ func TestRunKeepsTheBuildOpen(t *testing.T) {
 	if err := RunCommand(context.Background(), RunOptions{Args: []string{"x"}, NoWatch: true}, cm.NoiseLevelPolite, w.run); err != nil {
 		t.Fatal(err)
 	}
-	if built != 1 || w.tools.ran("xcodebuild sample") != 1 || w.inits != 1 {
+	if built != 1 || w.tools.ran("xcodebuild sample") != 1 || w.tools.ran("xcodebuild") != 2 || w.inits != 1 {
 		t.Errorf("%d device builds, %d xcodebuild calls", built, w.tools.ran("xcodebuild"))
 	}
 	if c := w.tools.calls[slices.IndexFunc(w.tools.calls, func(c u.Command) bool { return slices.Contains(c.Args, "sample") })]; c.Env["TAURI_IOS_APP_NAME"] != "Demo" || c.Env["TAURI_IOS_PROJECT_PATH"] == "" {

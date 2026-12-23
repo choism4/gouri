@@ -207,7 +207,8 @@ func (p *signingPolicy) optionsEnv() []string {
 }
 
 // publishedEnv is the environment for the options server: the public variables
-// of the host, then those the command has set for itself.
+// of the host, then those the command has set for itself. WriteOptions drops
+// secret names from both.
 func (p *signingPolicy) publishedEnv(scoped map[string]string) ([]string, error) {
 	environ := p.optionsEnv()
 	// A path component or heap setting can happen to contain a password.
@@ -219,9 +220,6 @@ func (p *signingPolicy) publishedEnv(scoped map[string]string) ([]string, error)
 		}
 	}
 	for key, v := range scoped {
-		if signingKey(key) || mobile.IsSecretEnvVar(key) {
-			continue
-		}
 		if err := p.check("cli-options-server.json variable "+key, v); err != nil {
 			return nil, err
 		}

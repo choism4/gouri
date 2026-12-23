@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ cd '%s' || exit 1
 tree() {
 	n=$(ls | grep -c '^tree')
 	(sleep 60 & echo $! >"new.$n"; wait) &
-	while ! [ -s "new.$n" ]; do sleep 0.01; done
+	while ! [ -s "new.$n" ]; do [ -e xcrun ] || exit 1; sleep 0.01; done
 	echo "$$ $! $(cat "new.$n")" >"new.$n"
 	mv "new.$n" "tree.$n"
 	[ -e leader-ends ] && exit 0
@@ -58,6 +59,14 @@ esac
 	t.Cleanup(func() {
 		if left, _ := os.ReadDir(temp); len(left) != 0 {
 			t.Errorf("temporary files left: %v", left)
+		}
+	})
+	t.Cleanup(func() {
+		files, _ := filepath.Glob(filepath.Join(bin, "tree.*"))
+		for n := range files {
+			if leader := tree(t, bin, n)[0]; t.Failed() && mobile.ProcessAlive(leader) {
+				_ = syscall.Kill(-leader, syscall.SIGKILL)
+			}
 		}
 	})
 	w := newWorld(t)
@@ -253,9 +262,13 @@ func TestNoWatchReturnsAndLeavesNothing(t *testing.T) {
 	if err := finished(t, done); err != nil {
 		t.Fatal(err)
 	}
-	// The log reader may have been stopped before it wrote its numbers.
-	if _, err := os.Stat(filepath.Join(bin, "tree.0")); err == nil {
-		gone(t, tree(t, bin, 0))
+	// The log reader may have been stopped before it wrote its numbers. One that
+	// goes on writes them soon.
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(bin, "tree.0")); err == nil {
+			gone(t, tree(t, bin, 0))
+			break
+		}
 	}
 	w.released(t)
 	sameGoroutines(t, before)
