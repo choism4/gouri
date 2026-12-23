@@ -197,22 +197,6 @@ func TestGTKRuntimeOptionsAndReferences(t *testing.T) {
 	}
 }
 
-type gtkTestParent struct{ closed bool }
-type gtkTestBuilder struct {
-	*fakeSystem
-	held int
-}
-
-func (s *gtkTestBuilder) retainParent(any) any  { s.held++; return &gtkTestParent{} }
-func (s *gtkTestBuilder) cloneParent(p any) any { return s.retainParent(p) }
-func (s *gtkTestBuilder) releaseParent(p any) {
-	if r, ok := p.(*gtkTestParent); ok && !r.closed {
-		r.closed = true
-		s.held--
-	}
-}
-func (s *gtkTestBuilder) ownWidget(p any) any { return p }
-
 func TestGTKBuilderCopy(t *testing.T) {
 	s := &gtkTestBuilder{fakeSystem: newFakeSystem(OSLinux)}
 	b := newWindowBuilder(s).TransientFor(uintptr(9))

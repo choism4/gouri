@@ -335,3 +335,19 @@ func TestGTKWindowOwners(t *testing.T) {
 		t.Fatalf("owned widgets: %d", s.widgets)
 	}
 }
+
+type gtkTestParent struct{ closed bool }
+type gtkTestBuilder struct {
+	*fakeSystem
+	held int
+}
+
+func (s *gtkTestBuilder) retainParent(any) any  { s.held++; return &gtkTestParent{} }
+func (s *gtkTestBuilder) cloneParent(p any) any { return s.retainParent(p) }
+func (s *gtkTestBuilder) releaseParent(p any) {
+	if r, ok := p.(*gtkTestParent); ok && !r.closed {
+		r.closed = true
+		s.held--
+	}
+}
+func (s *gtkTestBuilder) ownWidget(p any) any { return p }
