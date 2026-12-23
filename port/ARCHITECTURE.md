@@ -31,6 +31,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/*.rs` | `internal/port/wry` |
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
+| `tauri-runtime/src/*.rs` | `internal/port/tauriruntime`, one package for its modules |
 | `tauri-runtime-wry/src/*.rs` | `internal/port/tauriruntimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
@@ -161,6 +162,107 @@ call that can send a message, call a delegate or run a nested loop:
 - **The port does not assume that Go owns the process entry point or the main thread.** The event
   loop gets an explicit `attach` entry besides `run`, as the thread and its loop belong to the host on
   iOS and Android. `init` time locking and `os.Exit` stay in the desktop adapters, not in translated code.
+
+### The runtime contract
+
+`internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
+only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The package
+`runtimetest` below it has these rules as a test: `Check` takes any runtime, so `tauriruntimewry` can run it
+against its own fakes and against real windows. Its `Fake` is a runtime without a window system that keeps
+to the rules, for the tests of what is written against the contract.
+
+**Associated types and generics.** There are no type parameters. The user event is an `any`. The
+associated types are the interfaces themselves, so a runtime can be given a window builder of another
+one: it checks the type and fails with `InvalidArgumentError`. What is called on the type and not on a
+value (`Runtime::new`, `WindowBuilder::new`, `with_config`) is in `RuntimeType`, which tauri holds in
+place of the parameter `R`. A generic closure is a `func`, `Into<String>` a `string`. A method that
+exists on some systems only exists here on all: elsewhere a command does nothing and returns nil, and
+one that has to deliver a value fails with `UnsupportedError`.
+
+**Threads.** The main thread is the one that made the `Runtime`. The methods of `Runtime` belong to it;
+handles, proxies and dispatchers may be used from every goroutine.
+
+| Call | On the main thread | From elsewhere |
+|---|---|---|
+| command, `RunOnMainThread` | runs before it returns, nested in what is running there | queued, does not wait |
+| getter, `CreateWindow`, `CreateWebview`, `Reparent` | runs before it returns | queued, waits for the answer |
+| `Close` and `Destroy` of a window, `RequestExit`, `SendEvent`, `OnWindowEvent`, `OnWebviewEvent` | queued | queued |
+
+So no lock may be held by a caller on the main thread that a handler takes too, and the main thread must
+not wait for a goroutine that calls a getter. A command on a window or webview that is gone does nothing
+and returns nil; a getter fails with `FailedToReceiveMessageError`.
+
+**Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
+the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
+fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
+entry stays until that event has been delivered, with its listeners and webviews, and as upstream what needs
+only the entry goes on until then:
+
+| Between the approved close and `WindowEventDestroyed` | |
+|---|---|
+| another `Close` | asks the listeners and the callback again, with no effect on the window |
+| an event of one of its webviews | is delivered |
+| `Reparent` of a webview out of the window | works, and the webview lives on |
+| `Reparent` into it, `CreateWebview` | fail as for an unknown window |
+
+`CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
+with `FailedToReceiveMessageError` from a handle or dispatcher.
+
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+it fails with the webview taken from the old window, the webview is closed, so its error has to reach
+whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
+method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
+here must not do that. A dispatcher finds its window or webview by an ID that is never used again, not by the
+label.
+
+**Start and end of the loop.** `Run` and `RunReturn` begin with `RunEventReady` and end with `RunEventExit`.
+Each `RunIteration` ends with `RunEventExit` too, although the runtime goes on. On Windows and Linux each one
+also begins with `RunEventReady`, on macOS only the first, as in tao. Whoever acts on either with
+`RunIteration` has to expect it more than once.
+
+**After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
+returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
+in the queue gets `FailedToReceiveMessageError`. A queued command is dropped without a word, as the
+caller has gone on; only what `ReleaseOnMainThread` has queued still runs. This departs from upstream on the main thread: there the windows live as long as any
+handle, and a call goes on to a window whose loop is gone. Go has no such count, so the runtime releases
+them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: after them its methods fail with
+`AlreadyUsedError`.
+
+**Ownership.**
+
+- The runtime owns windows and webviews, from their creation until they are closed or the loop ends.
+  `DetachedWindow`, `DetachedWebview`, handles, proxies and dispatchers own nothing: a copy is `Clone`,
+  there is nothing to close, and they keep nothing alive.
+- A native object in `WebviewAttributes` is in a `NativeRef`: one reference, whatever the number of copies.
+  The first `Release` or `Take` counts for all. It is released on the thread that its maker names, for
+  AppKit, COM and GTK the main thread by way of `ReleaseOnMainThread`, also when a creation fails on a
+  worker. The end of the loop does not end the thread: there the release runs at once, whatever the loop
+  does, and what is still queued when the loop ends runs then. `RunOnMainThread` is not good enough, as it
+  fails after the end. Only a release from another thread after the end has no way to the main thread any
+  more. Then the object is left to the end of the process.
+- A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
+  in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
+  fails. The receiver calls `Take` first, which works once and takes the webview with its window. Whoever keeps one calls `Close`, which does
+  nothing after `Take`, so it can be deferred.
+- What a callback gets is borrowed for the call: `RawWindow`, the argument of `WithWebview`, the opener
+  of a new window. To keep it, make a reference of its own.
+- A sender in an event (`WindowEventCloseRequested`, `RunEventExitRequested`) counts until the event has
+  been delivered; later `Send` fails. The first value decides.
+
+**Listeners** are called on the main thread, after the callback of `Run`, and before it for a requested
+close. The order among them is not defined, so if one lets a window close and another does not, either may
+win. The runtime calls them on a snapshot and without a lock: a listener may register another, which gets
+the next event, and may close the window. As upstream, the contract has no way to remove one: it stays
+until the window is gone. tauri registers one per window and keeps a registry above it, and that is where
+a listener removes itself.
+
+**Nil and zero.** A nil pointer, `func`, `dpi.Position` or `dpi.Size` is Rust's `None`, where the comment of
+the method or field says so. Where it does not, nil is `InvalidArgumentError`, not a crash. A method that
+cannot return an error does nothing then, and `OnWindowEvent` and `OnWebviewEvent` give out an ID without a
+listener. A nil interface or a zero
+`DetachedWindow` is no handle and must not be used. A zero struct has the defaults of upstream only if its
+comment says so; else there is a `New…` or `Default…` function. Enums are in upstream order, so their zero
+value is the first variant and not always the default.
 
 ### Callbacks
 
@@ -390,6 +492,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
