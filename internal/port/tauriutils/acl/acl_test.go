@@ -278,31 +278,47 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ResolveAccess("secret", "main", "main", Origin{}) != nil {
-		t.Fatal("default fail-closed glob matcher must refuse access")
+	if r.ResolveAccess("secret", "main", "main", Origin{}) == nil {
+		t.Fatal("default real glob matcher must allow matching local access")
 	}
-	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
-		t.Fatal("default fail-closed URL pattern matcher must refuse access")
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) == nil {
+		t.Fatal("default real URL pattern matcher must allow matching remote access")
 	}
-	// Independently verify URLPatternCompiler fails closed even when globs match.
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com/any/path"}) == nil {
+		t.Fatal("RemoteURLPattern must treat empty/root pathname as *")
+	}
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://evil.example.org"}) != nil {
+		t.Fatal("default real URL pattern matcher must refuse non-matching remote access")
+	}
+	// Independently verify RejectAllURLPatternCompiler fails closed even when globs match.
 	rGlobOnly, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
-		GlobCompiler: exactGlobCompiler{},
+		GlobCompiler:       exactGlobCompiler{},
+		URLPatternCompiler: RejectAllURLPatternCompiler{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rGlobOnly.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
-		t.Fatal("default fail-closed URL pattern matcher must refuse remote access even when glob matches")
+		t.Fatal("RejectAllURLPatternCompiler must refuse remote access even when glob matches")
 	}
-	// Independently verify GlobCompiler fails closed even when URLPattern matches.
+	// Independently verify RejectAllGlobCompiler fails closed even when URLPattern matches.
 	rURLOnly, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+		GlobCompiler:       RejectAllGlobCompiler{},
 		URLPatternCompiler: exactURLCompiler{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rURLOnly.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
-		t.Fatal("default fail-closed glob matcher must refuse remote access even when URL pattern matches")
+		t.Fatal("RejectAllGlobCompiler must refuse remote access even when URL pattern matches")
+	}
+	// Verify unsupported regex constructs in remote URL patterns are refused at compile time.
+	var badCap Capability
+	if err := json.Unmarshal([]byte(`{"identifier":"bad","local":false,"remote":{"urls":["https://example.com/(\\d+)"]},"windows":["*"],"webviews":["*"],"permissions":["allow-all"]}`), &badCap); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(aclMap, map[string]Capability{"bad": badCap}, TargetMacOS); err == nil {
+		t.Fatal("expected unsupported regex construct in remote URL pattern to fail closed")
 	}
 }
 

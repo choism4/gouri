@@ -159,10 +159,6 @@ func TestCompareWithRustOracle(t *testing.T) {
 					mismatches++
 				}
 			} else {
-				if tc.Name == "err_bad_glob" {
-					// Default fail-closed GlobCompiler stores raw pattern without compiling glob 0.3.1 syntax.
-					continue
-				}
 				if err == nil {
 					t.Errorf("%s/%s: go ok, rust err=%q", tc.Name, tc.Target, tc.Error)
 					mismatches++
@@ -186,15 +182,21 @@ func TestCompareWithRustOracle(t *testing.T) {
 			Allowed bool    `json:"allowed"`
 		}
 		mustReadJSON(t, filepath.Join(dir, "decisions.json"), &decisions)
+		if len(decisions) < 32400 {
+			t.Fatalf("missing decision rows: got %d, want >= 32400", len(decisions))
+		}
 		falseAllows := 0
+		falseRefuses := 0
 		rustAllows := 0
+		goAllows := 0
+		checked := 0
 		for _, d := range decisions {
 			if d.Allowed {
 				rustAllows++
 			}
 			res := resolvedByKey[d.Suite+"/"+string(d.Target)]
 			if res == nil {
-				continue
+				t.Fatalf("missing resolved suite for %s/%s", d.Suite, d.Target)
 			}
 			var orig Origin
 			if d.Origin != nil {
@@ -202,11 +204,21 @@ func TestCompareWithRustOracle(t *testing.T) {
 			}
 			goAllowed := res.ResolveAccess(d.Cmd, d.Win, d.Wv, orig) != nil
 			if goAllowed {
-				falseAllows++
-				t.Errorf("FAIL-CLOSED VIOLATION: %s/%s cmd=%q win=%q wv=%q orig=%v allowed with default matchers", d.Suite, d.Target, d.Cmd, d.Win, d.Wv, d.Origin)
+				goAllows++
 			}
+			if goAllowed != d.Allowed {
+				if goAllowed && !d.Allowed {
+					falseAllows++
+				} else {
+					falseRefuses++
+				}
+				if falseAllows+falseRefuses <= 20 {
+					t.Errorf("DECISION MISMATCH %s/%s cmd=%q win=%q wv=%q orig=%v: go=%v rust=%v", d.Suite, d.Target, d.Cmd, d.Win, d.Wv, d.Origin, goAllowed, d.Allowed)
+				}
+			}
+			checked++
 		}
-		t.Logf("decisions checked=%d rust_allows=%d fail_closed_false_allows=%d", len(decisions), rustAllows, falseAllows)
+		t.Logf("decisions checked=%d rust_allows=%d go_allows=%d false_allows=%d false_refuses=%d", checked, rustAllows, goAllows, falseAllows, falseRefuses)
 	})
 }
 

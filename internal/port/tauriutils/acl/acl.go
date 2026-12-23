@@ -339,10 +339,10 @@ type RemoteURLPattern struct {
 	raw     string
 }
 
-// ParseRemoteURLPattern compiles raw using compiler (RejectAllURLPatternCompiler if nil).
+// ParseRemoteURLPattern compiles raw using compiler (DefaultURLPatternCompiler if nil).
 func ParseRemoteURLPattern(raw string, compiler URLPatternCompiler) (RemoteURLPattern, error) {
 	if compiler == nil {
-		compiler = RejectAllURLPatternCompiler{}
+		compiler = DefaultURLPatternCompiler{}
 	}
 	m, err := compiler.CompileURLPattern(raw)
 	if err != nil {
