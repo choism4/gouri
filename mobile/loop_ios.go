@@ -10,6 +10,7 @@ import "C"
 
 import (
 	"log/slog"
+	"os"
 
 	t "github.com/choism4/gouri/internal/port/tao"
 	p "github.com/choism4/gouri/internal/port/tao/platform"
@@ -24,6 +25,14 @@ func runSample(h appleHost, api ios.Frameworks) {
 		Timer: uintptr(C.gouri_callback(3)), Perform: uintptr(C.gouri_callback(4)),
 		InvalidateObserver: func(id uintptr) { C.gouri_invalidate(C.uintptr_t(id)) },
 	})
+	switch os.Getenv("GOURI_RUNTIME_SAMPLE") {
+	case "1":
+		runIOSRuntime()
+		return
+	case "document":
+		runDocument()
+		return
+	}
 	t.NewEventLoopFromPlatform(loop).Run(func(event t.Event, _ *t.EventLoopWindowTarget, flow *t.ControlFlow) {
 		switch e := event.(type) {
 		case t.EventNewEvents:
@@ -36,6 +45,8 @@ func runSample(h appleHost, api ios.Frameworks) {
 			attachSample(&name)
 		case t.EventWindow:
 			switch e.Event.(type) {
+			case t.WindowEventDestroyed:
+				closeSample(e.WindowId)
 			case t.WindowEventSuspended:
 				C.gouri_sample(0, 1)
 			case t.WindowEventResumed:
@@ -50,7 +61,9 @@ func attachSample(requester *string) {
 	if err != nil {
 		panic(err)
 	}
-	C.gouri_sample(C.uintptr_t(w.(*ios.Window).UIView()), 0)
+	root := w.(*ios.Window).UIView()
+	C.gouri_sample(C.uintptr_t(root), 0)
+	exerciseWebKit(t.NewWindowId(w.Id()), root)
 }
 
 func (h appleHost) Version() ios.NSOperatingSystemVersion {

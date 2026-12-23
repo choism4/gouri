@@ -1,0 +1,13 @@
+<!doctype html><title>frame</title><body>frame<script src="ask.js"></script><script>
+// This document has no key script. It gets the invoke key from its parent, as if the page had leaked it.
+addEventListener('message', async ({ data: { route, key, callback, error } }) => {
+  const from = 'subframe over ' + route
+  if (route === 'scheme') {
+    parent.postMessage(await ask(key, from), '*')
+    return
+  }
+  webkit.messageHandlers.ipc.postMessage(JSON.stringify({
+    cmd: 'secret', callback, error, payload: { from }, options: {}, __TAURI_INVOKE_KEY__: key
+  }))
+})
+</script>

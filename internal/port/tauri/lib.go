@@ -53,9 +53,12 @@ type Context struct {
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
 	Dev                    bool
-	DefaultIcon            *rt.Icon
-	GlobalScripts          []string
-	SetupAssets            func(*App) error
+	// DevRootCertificate is the PEM text of TAURI_DEV_ROOT_CERTIFICATE. The program embeds it, because a phone
+	// does not have the variable at run time.
+	DevRootCertificate []byte
+	DefaultIcon        *rt.Icon
+	GlobalScripts      []string
+	SetupAssets        func(*App) error
 }
 
 type Manager interface {

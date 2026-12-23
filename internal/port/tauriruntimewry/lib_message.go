@@ -699,7 +699,8 @@ type (
 	}
 	WebviewMessageWithWebview struct {
 		isWebviewMessage
-		F func(webview any)
+		F     func(webview any)
+		ready *Reply[error] // iOS needs to know if the borrow was granted.
 	}
 
 	// Devtools.
@@ -711,3 +712,10 @@ type (
 		Reply[bool]
 	}
 )
+
+// A dropped callback must wake a plugin that is waiting for registration.
+func (m WebviewMessageWithWebview) drop() {
+	if m.ready != nil {
+		m.ready.drop()
+	}
+}

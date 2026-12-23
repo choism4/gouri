@@ -5,7 +5,7 @@
 // Translated from tauri-runtime-wry 2.12.5, src/monitor/macos.rs.
 //
 // Ownership contract:
-//   - NSScreen is borrowed from tao::monitor::MonitorHandle; never released.
+//   - The NSScreen is a reference that tao gives away. systemMacOS.WorkArea reads the frames and releases it.
 
 package tauriruntimewry
 

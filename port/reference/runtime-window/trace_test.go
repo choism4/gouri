@@ -19,6 +19,7 @@ import (
 // recorded is a run that has just what the scenario needs, written by the recorder itself.
 func recorded(scenario, system string, size int) *recorder {
 	r := newRecorder()
+	r.scenario = scenario
 	steps := scenarios[scenario](system)
 	r.event("Ready", nil)
 	for i, s := range steps {
@@ -26,6 +27,9 @@ func recorded(scenario, system string, size int) *recorder {
 			r.cut(s.name)
 		}
 		for _, e := range s.events {
+			if e.Data == nil {
+				e.Data = size // any data will do
+			}
 			r.event(e.Name, e.Data)
 		}
 		for _, name := range s.values {
@@ -42,6 +46,9 @@ func recorded(scenario, system string, size int) *recorder {
 		}
 		for name, value := range s.exact {
 			r.fact(name, value, nil)
+		}
+		for name, d := range s.departs {
+			r.fact(name, d.tauri, nil)
 		}
 	}
 	r.event("Exit", nil)
@@ -63,6 +70,11 @@ func put(t *testing.T, dir, side, scenario, system string, r *recorder, run int,
 		t.Fatal(err)
 	}
 	all.Runtime, all.Scenario, all.OS = side, scenario, system
+	for i, s := range scenarios[scenario](system) {
+		for name, d := range s.departs {
+			all.Steps[i].Facts[name] = d.of(side)
+		}
+	}
 	if change != nil {
 		change(&all)
 	}
@@ -248,6 +260,75 @@ func TestStepsOfThePrograms(t *testing.T) {
 		if i >= len(linux) || s.name != linux[i] {
 			t.Errorf("step %d of Linux is %q", i+1, s.name)
 		}
+	}
+}
+
+// The same for the scenario "macos", whose steps are in a list.
+func TestStepsOfTheMacOSPrograms(t *testing.T) {
+	var changes, windows []string
+	for _, s := range macosSteps("darwin")[1:] {
+		if label, ok := strings.CutPrefix(s.name, "window "); !ok {
+			changes = append(changes, s.name)
+		} else if !strings.HasSuffix(label, " ends") {
+			windows = append(windows, label)
+		}
+	}
+	native := append(append(nativeValues("a"), buttonValues("a")...), "a.badge")
+	slices.Sort(native)
+	for file, find := range map[string][3]string{
+		"run_macos.go":       {`\{"([^"]+)", \d+, func|rec\.cut\("([^"]+)"\)`, `\{"([^"]+)", \d+, builder`, `out\["([^"]+)"\]|"([a-z]+ button)"`},
+		"probe/src/macos.rs": {`\("([^"]+)", \d+, Box|rec\.cut\("([^"]+)"\)`, `\("([^"]+)", \d+, new`, `out\.push\(\("([^"]+)"|"([a-z]+ button)"`},
+	} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := func(pattern string) (out []string) {
+			for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(string(data), -1) {
+				if name := strings.Join(m[1:], ""); name != "" {
+					out = append(out, name)
+				}
+			}
+			return
+		}
+		// The red button is after the windows, and is written with its own cut.
+		if got := all(find[0]); !slices.Equal(got, changes) {
+			t.Errorf("%s has the steps %q, not %q", file, got, changes)
+		}
+		if got := all(find[1]); !slices.Equal(got, windows) {
+			t.Errorf("%s has the windows %q, not %q", file, got, windows)
+		}
+		var asked []string
+		for _, name := range all(find[2]) {
+			if !slices.Contains(asked, "a."+name) {
+				asked = append(asked, "a."+name)
+			}
+		}
+		slices.Sort(asked)
+		if !slices.Equal(asked, native) {
+			t.Errorf("%s asks AppKit for %q, not %q", file, asked, native)
+		}
+	}
+}
+
+// A departure is accepted only in its direction: a port that answers what it must refuse is no whole run, and
+// neither is a Tauri that refuses.
+func TestDepartures(t *testing.T) {
+	const scenario = "runtime-window-document-macos"
+	count := 0
+	for i, s := range documentSteps("darwin") {
+		for name, d := range s.departs {
+			count++
+			for side, wrong := range map[string]any{"tauri": d.gouri, "gouri": d.tauri} {
+				dir := three(t, side, scenario, "darwin", 1, func(t *trace) { t.Steps[i].Facts[name] = wrong })
+				if _, err := loadTraces(dir, side, scenario); err == nil {
+					t.Errorf("%s: %q of %q can be %v", side, name, s.name, wrong)
+				}
+			}
+		}
+	}
+	if count != 9 {
+		t.Errorf("%d departures", count)
 	}
 }
 
