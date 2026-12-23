@@ -34,5 +34,9 @@ for name in probe baseline; do
   adb exec-out screencap -p > results/$name-returned.png
   adb logcat -d > results/$name-system.log
   adb logcat -d -v raw Probe:I '*:S' > results/$name.log
+  if [[ $name == probe ]]; then
+    adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
+    test "$(grep -cx signal-ok results/entry.log)" = 1
+  fi
   adb shell am force-stop org.example.$name
 done

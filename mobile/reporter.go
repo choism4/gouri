@@ -1,10 +1,20 @@
-//go:build mobilecheck && ios
+//go:build mobilecheck && (ios || android)
 
 // Original test fixture. Never link this signal interceptor into a shipping app.
 package main
 
 /*
 #include <signal.h>
+#ifdef __ANDROID__
+#cgo android LDFLAGS: -llog
+#include <android/log.h>
+#endif
+
+static void report_result(int ok) {
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "SignalProbe", ok ? "signal-ok" : "signal-failed");
+#endif
+}
 
 // Test only one installation per process. After publication the saved actions
 // are immutable, even if another thread is still returning from the handler.
@@ -64,6 +74,11 @@ func checkReporter() (ok bool) {
 	defer func() {
 		_, fault := recover().(runtime.Error)
 		ok = C.end_reporter() != 0 && fault
+		if ok {
+			C.report_result(1)
+		} else {
+			C.report_result(0)
+		}
 	}()
 	_ = readForReporter(nil)
 	return false

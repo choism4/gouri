@@ -42,6 +42,9 @@ func Probe(op *C.char) (result *C.char) {
 	case "resume", "pause":
 		return C.CString(s)
 	case "callback":
+		if reporterTest != nil && !reporterTest() {
+			return C.CString("signal-failed")
+		}
 		value, _, _ := purego.SyscallN(callback, 41)
 		if value == 42 {
 			return C.CString("callback-ok")
