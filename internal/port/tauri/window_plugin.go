@@ -545,7 +545,7 @@ func hasWindowCommand(cmd string) bool {
 	case "":
 		return true
 	case "desktop":
-		return isDesktopOS(windowGOOS)
+		return isDesktopWindowOS(windowGOOS)
 	default:
 		return os == windowGOOS
 	}

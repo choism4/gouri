@@ -119,7 +119,7 @@ type windowMenuHooks interface {
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
-func isDesktopOS(osName string) bool {
+func isDesktopWindowOS(osName string) bool {
 	switch osName {
 	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
 		return true
@@ -936,7 +936,7 @@ func WindowBuilderFromConfig(manager Manager, config *tauriutils.WindowConfig) (
 		createdByActivityNameSet: config.CreatedByActivityName != nil,
 		requestedBySceneIDSet:    config.RequestedBySceneIdentifier != nil,
 	})}
-	if isDesktopOS(windowGOOS) && config.Parent != nil {
+	if isDesktopWindowOS(windowGOOS) && config.Parent != nil {
 		parent := manager.GetWindow(*config.Parent)
 		if parent == nil {
 			b.Close()
@@ -1224,7 +1224,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	}
 
 	var theme *tauriutils.Theme
-	if isDesktopOS(windowGOOS) {
+	if isDesktopWindowOS(windowGOOS) {
 		theme = s.rtBuilder.GetTheme()
 	}
 	if windowGOOS == "android" && !s.createdByActivityNameSet {
@@ -1261,7 +1261,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 
 	var windowMenu *WindowMenu // owned until the window has it
 	var handler func(rt.RawWindow)
-	if isDesktopOS(windowGOOS) {
+	if isDesktopWindowOS(windowGOOS) {
 		if s.menu != nil {
 			windowMenu = &WindowMenu{Menu: s.menu}
 			s.menu = nil
@@ -1306,7 +1306,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 		}
 	}
 
-	if isDesktopOS(windowGOOS) && s.onMenuEvent != nil {
+	if isDesktopWindowOS(windowGOOS) && s.onMenuEvent != nil {
 		win.OnMenuEvent(s.onMenuEvent)
 	}
 
