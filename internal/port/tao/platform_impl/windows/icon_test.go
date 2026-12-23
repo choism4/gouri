@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+package windows
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tao"
+)
+
+func TestWinIconRecording(t *testing.T) {
+	file, err := os.Open("testdata/winicon/pixels.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var freed int
+	b := IconBackend{iconAPI{create: func(w, h uint32, mask, pix []byte) (HICON, error) {
+		var got [5]byte
+		if _, err := fmt.Fscan(file, &got[0], &got[1], &got[2], &got[3], &got[4]); err != nil {
+			t.Fatal(err)
+		}
+		if len(mask) != 2 || mask[0] != got[0] || mask[1] != 0 || !slices.Equal(pix, got[1:]) || w != 1 || h != 1 {
+			t.Fatal(mask, pix, got)
+		}
+		return 7, nil
+	}, destroy: func(h HICON) {
+		if h != 7 {
+			t.Fatal(h)
+		}
+		freed++
+	}}}
+	for a := 0; a < 256; a++ {
+		data := []byte{1, 2, 3, byte(a)}
+		icon, bad := tao.IconFromRGBA(b, data, 1, 1)
+		if bad != nil || data[0] != 1 {
+			t.Fatal(bad)
+		}
+		raw := icon.Inner().(WinIcon)
+		held := icon.Clone()
+		icon.Close()
+		if raw.AsRawHandle() != 7 || freed != a {
+			t.Fatal("early release")
+		}
+		held.Close()
+		raw.Close()
+		if raw.AsRawHandle() != 0 || freed != a+1 {
+			t.Fatal("bad release")
+		}
+	}
+	if _, bad := b.IconFromRGBA(nil, 0, 1); bad == nil {
+		t.Fatal("zero size")
+	}
+}
+func TestWinIconLoad(t *testing.T) {
+	calls := 0
+	b := IconBackend{iconAPI{load: func(path *string, id uint16, w, h int32) (HICON, error) {
+		calls++
+		if calls == 1 && (path == nil || *path != "한.ico" || id != 0 || w != 32 || h != 16) {
+			t.Fatal("path")
+		}
+		if calls == 2 && (path != nil || id != 42 || w != 0 || h != 0) {
+			t.Fatal("resource")
+		}
+		if calls == 3 {
+			return 0, errors.New("missing")
+		}
+		return 8, nil
+	}, destroy: func(HICON) {}}}
+	p, e := b.IconFromPath("한.ico", &dpi.PhysicalSize{Width: 32, Height: 16})
+	if e != nil {
+		t.Fatal(e)
+	}
+	p.Close()
+	r, e := b.IconFromResource(42, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r.Close()
+	if _, e := b.IconFromResource(0, nil); e == nil {
+		t.Fatal("missing resource")
+	}
+}
+
+type fakeShell struct {
+	calls  []string
+	during func()
+}
+
+func (s *fakeShell) state(h HWND, v uint32) {
+	s.calls = append(s.calls, fmt.Sprint("state=", v))
+	if s.during != nil {
+		s.during()
+	}
+}
+func (s *fakeShell) value(_ HWND, v, total uint64) {
+	s.calls = append(s.calls, fmt.Sprintf("%d/%d", v, total))
+}
+func (s *fakeShell) overlay(_ HWND, h HICON) {
+	s.calls = append(s.calls, fmt.Sprint("overlay=", h))
+	if s.during != nil {
+		s.during()
+	}
+}
+func (s *fakeShell) release() { s.calls = append(s.calls, "release") }
+func TestShellLifetime(t *testing.T) {
+	f := installW1Fake(t)
+	w := f.open()
+	s := &fakeShell{}
+	bar := Taskbar{func() (taskbarList, error) { s.calls = append(s.calls, "open"); return s, nil }}
+	n := uint64(101)
+	for state, want := range map[tao.ProgressState]string{tao.ProgressStateNone: "state=0", tao.ProgressStateNormal: "state=2", tao.ProgressStatePaused: "state=8", tao.ProgressStateError: "state=4", tao.ProgressStateIndeterminate: "state=1"} {
+		s.calls = nil
+		if err := bar.SetProgressBar(w, tao.ProgressBarState{State: &state, Progress: &n}); err != nil || !slices.Equal(s.calls, []string{"open", want, "100/100", "release"}) {
+			t.Fatal(s.calls, err)
+		}
+	}
+	s.calls = nil
+	n = 37
+	if err := bar.SetProgressBar(w, tao.ProgressBarState{Progress: &n}); err != nil || !slices.Equal(s.calls, []string{"open", "37/100", "release"}) {
+		t.Fatal(s.calls, err)
+	}
+	raw, icon := f.icon(55)
+	s.calls = nil
+	s.during = func() {
+		icon.Close()
+		if raw.closed.Load() != 0 {
+			t.Fatal("overlay freed inside call")
+		}
+	}
+	if err := bar.SetOverlayIcon(w, &icon); err != nil || raw.closed.Load() != 1 {
+		t.Fatal(err)
+	}
+	s.during = nil
+	if err := bar.SetOverlayIcon(w, nil); err != nil || !slices.Equal(s.calls, []string{"open", "overlay=55", "release", "open", "overlay=0", "release"}) {
+		t.Fatal(s.calls, err)
+	}
+	s.calls = nil
+	s.during = func() { w.OnNCDestroy() }
+	state := tao.ProgressStateNormal
+	if err := bar.SetProgressBar(w, tao.ProgressBarState{State: &state, Progress: &n}); !errors.Is(err, ErrWindowClosed) || !slices.Equal(s.calls, []string{"open", "state=2", "release"}) {
+		t.Fatal(s.calls, err)
+	}
+	if err := bar.SetOverlayIcon(w, nil); !errors.Is(err, ErrWindowClosed) || len(s.calls) != 3 {
+		t.Fatal("used stale HWND")
+	}
+}
+
+func TestIconClass(t *testing.T) {
+	f := installW1Fake(t)
+	registerWindowClass("Icons", testProc)
+	if f.lastClassName != "Icons" || f.lastClass.HIcon != 0 || f.lastClass.HIconSm != 0 {
+		t.Fatal(f.lastClass)
+	}
+}

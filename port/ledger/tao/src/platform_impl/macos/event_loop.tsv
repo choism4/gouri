@@ -1,34 +1,34 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-53	macos	impl	<PanicInfo as UnwindSafe>	8ba475894ca6	not-applicable	read			Rust type plumbing without behavior.
-54	macos	impl	<PanicInfo as RefUnwindSafe>	a5cacded7936	not-applicable	read			Rust type plumbing without behavior.
-56	macos	method	PanicInfo::is_panicking	c47c404ad791	missing	read			tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
-63	macos	method	PanicInfo::set_panic	c29922ab1d95	missing	read			tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
-68	macos	method	PanicInfo::take	b0aa7ae58b21	missing	read			tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
-79	macos	impl	<EventLoopWindowTarget as Default>	8b6ac27b8791	not-applicable	read			Rust type plumbing without behavior.
-80	macos	method	<EventLoopWindowTarget as Default>::default	0c593625f666	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Creates the channel for user events. Gouri has none; functions go to the main dispatch queue.
-88	macos	method	EventLoopWindowTarget::available_monitors	9460acb4abe8	covered	read		pkg/runtime/darwin/monitor.go#App.AvailableMonitors	
-93	macos	method	EventLoopWindowTarget::monitor_from_point	f3e399691cb4	divergent	read		pkg/runtime/darwin/monitor.go#App.MonitorFromPoint	See monitor from_point.
-98	macos	method	EventLoopWindowTarget::primary_monitor	bd9780067f96	covered	read		pkg/runtime/darwin/monitor.go#App.PrimaryMonitor	
-105	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_05	40f6bf7b2b63	not-applicable	read			Rust type plumbing without behavior.
-111	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_06	a8bedcbeb111	not-applicable	read			Rust type plumbing without behavior.
-117	macos	method	EventLoopWindowTarget::cursor_position	f9bc15c2d1f9	covered	read		pkg/runtime/darwin/title_cursor.go#App.CursorPosition	
-122	macos	method	EventLoopWindowTarget::set_progress_bar	3efca1f065dd	missing	read			No Dock progress bar or badge.
-127	macos	method	EventLoopWindowTarget::set_badge_count	2477c39ea9dd	missing	read			No Dock progress bar or badge.
-132	macos	method	EventLoopWindowTarget::set_badge_label	3372f4474d13	missing	read			No Dock progress bar or badge.
-137	macos	method	EventLoopWindowTarget::set_theme	1d941e1df77b	missing	read			No theme for the whole application.
-161	macos	method	EventLoop::new	bfe7a303a5cc	divergent	read		pkg/runtime/darwin/app_delegate.go#App.initAppOnMain,pkg/runtime/darwin/app_delegate.go#sharedApplication	Same application subclass and delegate; Gouri installs no run-loop observers.
-192	macos	method	EventLoop::window_target	6894dda33c4f	not-applicable	read			Rust accessor.
-196	macos	method	EventLoop::run	bcb8faaa4bde	divergent	read		pkg/runtime/darwin/app.go#App.Run	Gouri runs NSApp directly without a control-flow callback, and does not re-raise panics.
-204	macos	method	EventLoop::run_return	131acc7bae94	divergent	read		pkg/runtime/darwin/app.go#App.Run	Gouri runs NSApp directly without a control-flow callback, and does not re-raise panics.
-246	macos	method	EventLoop::create_proxy	63e0f21f8ea2	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
-252	macos	fn	post_dummy_event	939703af822f	covered	read		pkg/runtime/darwin/app.go#App.Quit	
-272	macos	fn	stop_app_on_panic	5f2ff7f82cfc	missing	read			tao stops the app and re-raises a callback panic from run; Gouri recovers in user callbacks only, and any other panic crosses the Objective-C frame.
-306	macos	impl	<Proxy as Send>	e1a4f825cddb	not-applicable	read			Rust type plumbing without behavior.
-307	macos	impl	<Proxy as Sync>	99434f806276	not-applicable	read			Rust type plumbing without behavior.
-309	macos	impl	<Proxy as Drop>	ccbf963d9fd1	not-applicable	read			Impl header; its method is listed separately.
-310	macos	method	<Proxy as Drop>::drop	ce303ec88fae	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Releases the run-loop source of the proxy. Gouri has no source; it uses the main dispatch queue.
-317	macos	impl	<Proxy as Clone>	b21bccb493f2	not-applicable	read			Impl header; its method is listed separately.
-318	macos	method	<Proxy as Clone>::clone	9284e32c6efe	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Adds another source to the run loop for the copy. Gouri has no source; it uses the main dispatch queue.
-324	macos	method	Proxy::new	6c61ffaa26df	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
-327	macos	fn	Proxy::new::event_loop_proxy_handler	65f8a05b1cc5	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
-342	macos	method	Proxy::send_event	da9ebef000b0	divergent	read		pkg/runtime/darwin/app.go#App.DispatchMainAsync,internal/port/sys/objc/dispatch.go#DispatchMainAsync	Functions are sent to the main dispatch queue instead of events to a run-loop source; there is no closed-loop error.
+53	macos	impl	<PanicInfo as UnwindSafe>	8ba475894ca6	not-applicable	read			Rust marker or extension trait. Its methods have separate rows.
+54	macos	impl	<PanicInfo as RefUnwindSafe>	a5cacded7936	not-applicable	read			Rust marker or extension trait. Its methods have separate rows.
+56	macos	method	PanicInfo::is_panicking	c47c404ad791	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+63	macos	method	PanicInfo::set_panic	c29922ab1d95	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#loopState.stopAppOnPanic	The runtime does not use this translation yet. Native callbacks cannot outlive the owner or unwind into AppKit.
+68	macos	method	PanicInfo::take	b0aa7ae58b21	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.RunReturn	The runtime does not use this translation yet.
+79	macos	impl	<EventLoopWindowTarget as Default>	8b6ac27b8791	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#newEventLoop	The runtime does not use this translation yet. Native installation failure returns an error and unwinds partial ownership.
+80	macos	method	<EventLoopWindowTarget as Default>::default	0c593625f666	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#newEventLoop	The runtime does not use this translation yet. Native installation failure returns an error and unwinds partial ownership.
+88	macos	method	EventLoopWindowTarget::available_monitors	9460acb4abe8	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.AvailableMonitors	The runtime does not use this translation yet.
+93	macos	method	EventLoopWindowTarget::monitor_from_point	f3e399691cb4	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.MonitorFromPoint	The runtime does not use this translation yet.
+98	macos	method	EventLoopWindowTarget::primary_monitor	bd9780067f96	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.PrimaryMonitor	The runtime does not use this translation yet.
+105	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_05	40f6bf7b2b63	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.RawDisplayHandleRWH05	The runtime does not use this translation yet.
+111	macos	method	EventLoopWindowTarget::raw_display_handle_rwh_06	a8bedcbeb111	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.RawDisplayHandleRWH06	The runtime does not use this translation yet.
+117	macos	method	EventLoopWindowTarget::cursor_position	f9bc15c2d1f9	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.CursorPosition	The runtime does not use this translation yet.
+122	macos	method	EventLoopWindowTarget::set_progress_bar	3efca1f065dd	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.SetProgressBar	The runtime does not use this translation yet.
+127	macos	method	EventLoopWindowTarget::set_badge_count	2477c39ea9dd	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.SetBadgeCount	The runtime does not use this translation yet.
+132	macos	method	EventLoopWindowTarget::set_badge_label	3372f4474d13	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.SetBadgeLabel	The runtime does not use this translation yet.
+137	macos	method	EventLoopWindowTarget::set_theme	1d941e1df77b	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoopWindowTarget.SetTheme	The runtime does not use this translation yet.
+161	macos	method	EventLoop::new	bfe7a303a5cc	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#newEventLoop	The runtime does not use this translation yet. Native installation failure returns an error and unwinds partial ownership.
+192	macos	method	EventLoop::window_target	6894dda33c4f	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.WindowTarget	The runtime does not use this translation yet.
+196	macos	method	EventLoop::run	bcb8faaa4bde	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.Run	The runtime does not use this translation yet.
+204	macos	method	EventLoop::run_return	131acc7bae94	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.RunReturn	The runtime does not use this translation yet.
+246	macos	method	EventLoop::create_proxy	63e0f21f8ea2	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.CreateProxy	The runtime does not use this translation yet.
+252	macos	fn	post_dummy_event	939703af822f	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#cocoaLoop.stopAndPost	The runtime does not use this translation yet.
+272	macos	fn	stop_app_on_panic	5f2ff7f82cfc	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#loopState.stopAppOnPanic	The runtime does not use this translation yet. Native callbacks cannot outlive the owner or unwind into AppKit.
+306	macos	impl	<Proxy as Send>	e1a4f825cddb	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.SendEvent	The runtime does not use this translation yet.
+307	macos	impl	<Proxy as Sync>	99434f806276	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.SendEvent	The runtime does not use this translation yet.
+309	macos	impl	<Proxy as Drop>	ccbf963d9fd1	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.Close	The runtime does not use this translation yet. Native callbacks cannot outlive the owner or unwind into AppKit.
+310	macos	method	<Proxy as Drop>::drop	ce303ec88fae	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.Close	The runtime does not use this translation yet. Native callbacks cannot outlive the owner or unwind into AppKit.
+317	macos	impl	<Proxy as Clone>	b21bccb493f2	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.Clone	The runtime does not use this translation yet.
+318	macos	method	<Proxy as Clone>::clone	9284e32c6efe	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.Clone	The runtime does not use this translation yet.
+324	macos	method	Proxy::new	6c61ffaa26df	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#userQueue.proxy	The runtime does not use this translation yet.
+327	macos	fn	Proxy::new::event_loop_proxy_handler	65f8a05b1cc5	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#loadLoop@source	The runtime does not use this translation yet.
+342	macos	method	Proxy::send_event	da9ebef000b0	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#Proxy.SendEvent	The runtime does not use this translation yet.

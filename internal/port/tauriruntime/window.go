@@ -467,6 +467,8 @@ type DetachedWindow struct {
 
 // DetachedWindowWebview is a detached webview associated with a window.
 type DetachedWindowWebview struct {
+	// Webview has the label of the window, as in tauri-runtime-wry, also if the webview was given another.
+	// The events of the webview have its own label.
 	Webview        DetachedWebview
 	UseHTTPSScheme bool
 }
