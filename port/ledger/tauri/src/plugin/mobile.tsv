@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-58	ios,android	fn	register_channel	63fbc88ab01d	unreviewed				
+58	ios,android	fn	register_channel	63fbc88ab01d	translated	unit		internal/port/tauri/ipc/plugin_mobile.go#mobileChannelRegistry.register	Registry in ipc avoids a plugin import cycle. Release replaced entries outside the lock.
 68	android	fn	handle_android_plugin_response	0311d5af3fd3	unreviewed				
 113	android	fn	send_channel_data	09d1191feb42	unreviewed				
 147	ios,android	impl	<ErrorResponse as fmt::Display>	800242faa04d	unreviewed				
