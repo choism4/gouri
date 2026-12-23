@@ -37,6 +37,10 @@ type headerBucket struct {
 // updating/appending an existing key keeps its bucket position, repeated values
 // remain grouped in insertion order, and removing a key moves the last bucket
 // into the removed slot.
+//
+// Always pass HeaderMap by pointer and copy with Clone(). A shallow struct
+// value copy shares index while copying the buckets slice header, so later
+// additions can invalidate lookups through the copy.
 type HeaderMap struct {
 	buckets []headerBucket
 	index   map[HeaderName]int

@@ -626,7 +626,7 @@ fn main() {
     hm.remove("z"); // swap-removes "aa" into "z"'s slot
     let hm_after_remove_first = dump_hm(&hm);
 
-    hm.remove("aa"); // removes last remaining slot
+    hm.remove("m"); // removes last bucket, leaving ["aa": "3"]
     let hm_after_remove_last = dump_hm(&hm);
 
     let _ = write!(

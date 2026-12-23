@@ -19,8 +19,8 @@
 //   - header/map.rs internal Robin Hood / FNV hash table, StandardHeader enum
 //     fast-path, Danger state, Drain, Entry / OccupiedEntry / VacantEntry APIs,
 //     preallocation hints, generic value types (specialized to HeaderValue),
-//     clear, keys/values/value iterators, extend, map equality, and consuming
-//     iteration. HeaderMap maintains a Vec<Bucket>-style slice with swap-remove
+//     clear, keys/values/value iterators, mutable iteration, extend, map
+//     equality, and consuming iteration. HeaderMap maintains a Vec<Bucket>-style slice with swap-remove
 //     matching Rust's deterministic cross-key order, preserves repeated values
 //     grouped in insertion order, reserves capacity before lookup at
 //     MAX_SIZE = 32768 (usable key limit 24576), and provides SetFirst/SetFirstStr
@@ -39,7 +39,8 @@
 //     values of Version, URI, Method, and StatusCode are not upstream defaults;
 //     use constructors and typed setters with validated values.
 //   - extensions.rs get_mut, get_or_insert variants, remove, clear, is_empty,
-//     len, extend, and per-value Clone (Clone copies only the type map).
+//     len, extend, per-value Clone (Clone copies only the type map), and
+//     Rust Clone/Send/Sync bounds on extension values.
 //   - error.rs uses Go Unwrap instead of Rust Error::source delegation; header
 //     errors use sentinel values (the exported InvalidHeaderName struct is not
 //     returned); InvalidURIParts adds Unwrap. Debug/panic strings are not

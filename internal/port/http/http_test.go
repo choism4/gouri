@@ -171,6 +171,7 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 		Header("x-test", "two").
 		Extension(testHTTPExt{tag: "req-a"})
 	rh := rb.HeadersMut()
+	re := rb.head.Extensions
 	if rh == nil {
 		t.Fatal("expected non-nil HeadersMut on valid RequestBuilder")
 	}
@@ -202,6 +203,7 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 	}
 	rb.Header("X-Test", "after").Extension(testHTTPExt{tag: "req-b"}).Method("DELETE")
 	rh.Append(MustParseHeaderName("X-Test"), MustHeaderValue("aliased"))
+	re.Insert(testHTTPExt{tag: "req-ext-aliased"})
 	if vals := builtReq.Headers.GetAllStr("x-test"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("replaced")) {
 		t.Fatalf("built Request headers mutated after build: %v", vals)
 	}
@@ -242,6 +244,7 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 		Header("Content-Type", "text/html").
 		Extension(testHTTPExt{tag: "res-a"})
 	resh := resb.HeadersMut()
+	rese := resb.head.Extensions
 	if resh == nil {
 		t.Fatal("expected non-nil HeadersMut on valid ResponseBuilder")
 	}
@@ -261,6 +264,7 @@ func TestRequestAndResponseBuildersAndDefaults(t *testing.T) {
 	}
 	resb.Header("Content-Type", "after").Extension(testHTTPExt{tag: "res-b"}).Status(500)
 	resh.Append(MustParseHeaderName("Content-Type"), MustHeaderValue("aliased"))
+	rese.Insert(testHTTPExt{tag: "res-ext-aliased"})
 	if vals := builtRes.Headers.GetAllStr("content-type"); len(vals) != 1 || !vals[0].Equal(MustHeaderValue("multipart/byteranges")) {
 		t.Fatalf("built Response headers mutated after build: %v", vals)
 	}

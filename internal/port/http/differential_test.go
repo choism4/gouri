@@ -375,8 +375,17 @@ func TestDifferentialAgainstRustHTTP150(t *testing.T) {
 
 	hm.RemoveStr("z")
 	checkEntries("after_remove_first", hm, fx.HeaderMapOrder.AfterRemoveFirst)
+	if v, ok := hm.GetStr("aa"); !ok || !v.Equal(MustHeaderValue("3")) {
+		t.Fatalf("after swap-remove of z, GetStr(aa) = %q, %v; want '3', true", v.Bytes(), ok)
+	}
 
-	hm.RemoveStr("aa")
+	hm.RemoveStr("m")
+	if _, ok := hm.GetStr("m"); ok {
+		t.Fatal("after removing last bucket m, GetStr(m) must return false")
+	}
+	if hm.Len() != 1 || hm.KeysLen() != 1 {
+		t.Fatalf("after removing last bucket m, Len=%d KeysLen=%d, want 1, 1", hm.Len(), hm.KeysLen())
+	}
 	checkEntries("after_remove_last", hm, fx.HeaderMapOrder.AfterRemoveLast)
 
 	req := NewRequest(struct{}{})

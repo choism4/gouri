@@ -333,7 +333,7 @@
     "after_set_first": [["z","1-replaced"],["z","4"],["b","2"],["aa","3"]],
     "after_remove_middle": [["z","1-replaced"],["z","4"],["m","5"],["aa","3"]],
     "after_remove_first": [["aa","3"],["m","5"]],
-    "after_remove_last": [["m","5"]]
+    "after_remove_last": [["aa","3"]]
   },
   "defaults": {"req_method":"GET","req_uri":"/","req_version":"HTTP/1.1","res_status":200,"res_version":"HTTP/1.1"}
 }
