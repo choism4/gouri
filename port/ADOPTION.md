@@ -274,8 +274,10 @@ user scripts, in their original order and frame scope.
   plugin call, both the transmitted name and the canonical command must
   have Tauri access. Explicit denials remain binding. Scoped calls carry
   independent copies of command and global scope data. An approved call
-  belongs to one view in one window. Cancellation, reparenting or loss of
-  registration invalidates its outstanding reply.
+  belongs to one view in one window and does not run if the view is in another
+  window by then. Once it has run, its reply goes to the page that asked, also
+  if the view has moved, as in Tauri. The end of the document or the view, and
+  cancellation, invalidate the reply. A scheme request then gets 403.
 * Step 7 installs the gates and registers no application commands. Step 8
   must use the same gates before dispatching direct requests or returning
   stored responses. A direct request requires both Origin and the invoke key.

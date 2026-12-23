@@ -83,3 +83,10 @@ func AdapterPairForTest(a *App, p *rt.PendingWebview) (*Webview, error) {
 	}
 	return w, err
 }
+
+// AdapterMoveForTest puts the view into a window with this label, as a reparent does.
+func AdapterMoveForTest(w *Webview, label string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.window = &Window{managerRef: w.window.managerRef, detached: rt.DetachedWindow{ID: w.window.detached.ID, Label: label, Dispatcher: w.window.detached.Dispatcher}}
+}

@@ -99,13 +99,14 @@ const page = {
         { id: h.get('x-gouri-req-id'), ok: true, data: 'sent' }),
         { headers: { 'Tauri-Response': denied ? 'error' : 'ok', 'content-type': 'application/json' } })
     }
+    if (bare) return new Response('from somebody else')
     if (url.includes('/deny?')) return new Response('Command deny not allowed by ACL', { headers: { 'X-Gouri-IPC-Status': 'err' } })
     if (url.includes('/legacy?')) return new Response('{"__gouri_binary_b64__":"AQI="}', { headers: { 'X-Gouri-IPC-Status': 'ok' } })
     seen.push(['direct', init.body])
     return new Response('"sent"', { headers: { 'X-Gouri-IPC-Status': 'ok' } })
   }
 }
-let blocked = false, unknown = 0
+let blocked = false, unknown = 0, bare = false
 const refused = []
 function load(text) {
   new Function('window', 'globalThis', 'fetch', 'console', text)(page, page, page.fetch, { warn() {} })
@@ -121,8 +122,15 @@ load(script('ipc-protocol')
     .replaceAll('__DESKTOP_BASE__', JSON.stringify(base)) + '\nconst processIpcMessage ='))
 page.__TAURI_INTERNALS__.ipc = page.__TAURI_INTERNALS__.postMessage
 const call = page.__GOURI_INVOKE__
+// An answer without the status of the application says nothing about the document.
+bare = true
+for (const count of [2, 3]) {
+  await assert.rejects(call('echo', 1), { name: 'Error', message: 'from somebody else' })
+  assert.equal(announcements, count)
+}
+bare = false
 // Direct requests alone also show that the document is known, so it is not announced any more.
-for (const count of [2, 2]) {
+for (const count of [4, 4]) {
   await call('echo', 1)
   assert.equal(announcements, count)
   seen.pop()

@@ -530,7 +530,7 @@ func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponde
 		if protocol.Policy != nil {
 			deliver := reply
 			reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
-				if _, _, live := checked.For(w); live {
+				if checked.Current(w) {
 					deliver(v, cmd, response, success, failure)
 				}
 			}

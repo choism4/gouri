@@ -88,6 +88,7 @@ func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 		return "", false
 	}
 	q.discardDead()
+	d.window = d.view.WindowLabel() // where the page is now, and where it asks for the reply
 	e.Data = slices.Clone(e.Data)
 	q.mu.Lock()
 	token, ok := q.store.Put(e)

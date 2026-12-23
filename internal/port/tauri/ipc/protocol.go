@@ -192,7 +192,7 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 	if !view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
 			if p.Policy != nil {
-				if _, _, ok := authorized.For(view); !ok {
+				if !authorized.Current(view) {
 					gone()
 					return
 				}
@@ -217,8 +217,15 @@ type AuthorizedInvoke struct {
 	window  string
 }
 
+// Current says whether the answer can still go to the page that asked. Whether the view is in another
+// window by now does not matter: the command has run, and Tauri does not look again either.
+func (a AuthorizedInvoke) Current(view ProtocolView) bool {
+	return a.view != nil && a.view == view && view.IsRegistered() && a.req.DocumentCurrent() && (a.req.Context == nil || a.req.Context.Err() == nil)
+}
+
+// For gives the request to the view that may run it now.
 func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
-	if a.view == nil || a.view != view || !view.IsRegistered() || a.window != view.WindowLabel() || !a.req.DocumentCurrent() || (a.req.Context != nil && a.req.Context.Err() != nil) {
+	if !a.Current(view) || a.window != view.WindowLabel() {
 		return InvokeRequest{}, nil, false
 	}
 	return a.req, a.entries, true

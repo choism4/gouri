@@ -269,6 +269,48 @@ func TestAdapterBoundApp(t *testing.T) {
 	if got := fetch(id); string(got.Body) == big {
 		t.Fatal("a message of a channel outlives its document")
 	}
+	// What happens to the page while its command runs. Every request over the scheme gets an answer.
+	during := func(change func(), answer any) (scheme http.Response[[]byte], message *port.InvokeResponse) {
+		t.Helper()
+		bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { change(); return answer, nil })
+		request, e := http.BuildRequest(http.NewRequestBuilder().URI("ipc://localhost/echo").Method("POST").Header("Origin", origin).
+			Header("Tauri-Invoke-Key", key).Header("Tauri-Callback", "1").Header("Tauri-Error", "2").Header(ipc.HeaderIPCReqID, "id").
+			Header("Content-Type", "application/json").Header(port.DocumentHeader, document), []byte("{}"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		scheme.Status = none
+		tauri.AdapterMoveForTest(w, "main")
+		pending.UriSchemeProtocols["ipc"]("view", request, func(r http.Response[[]byte]) { scheme = r })
+		h := http.NewHeaderMap()
+		h.Insert(http.MustParseHeaderName(ipc.HeaderIPCReqID), http.MustHeaderValue("id"))
+		tauri.AdapterMoveForTest(w, "main")
+		w.OnMessage(port.InvokeRequest{Command: "echo", Sender: sender(), URL: u, InvokeKey: key, Headers: h, Body: port.ProtocolBody{Data: []byte("{}")}},
+			func(_ port.Webview, _ string, r port.InvokeResponse, _, _ port.CallbackFn) { message = &r })
+		return scheme, message
+	}
+	move := func() { tauri.AdapterMoveForTest(w, "next") }
+	got, message := during(move, 1)
+	if want := `{"id":"id","ok":true,"data":1}`; string(got.Body) != want || message == nil || message.Ok.JSON != want {
+		t.Fatalf("the view moved to another window: %v %s, %+v", got.Status, got.Body, message)
+	}
+	if err := d.SetIPCPolicy(c, &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Local: true, Windows: []string{"main", "next"}, AllowedCommands: []string{"echo"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	// The store has room for one of the two. It is read from the new window.
+	_, message = during(move, json.RawMessage("12345"))
+	var stored struct{ Token string }
+	if err := json.Unmarshal([]byte(message.Ok.JSON), &stored); err != nil || stored.Token == "" {
+		t.Fatalf("not stored: %s", message.Ok.JSON)
+	}
+	if got := ask("__ipc_res__/"+stored.Token, "POST"); string(got.Body) != "12345" {
+		t.Fatalf("stored reply after the move: %v %s", got.Status, got.Body)
+	}
+	tauri.AdapterMoveForTest(w, "main")
+	if got, message = during(func() { generation++ }, 1); got.Status.Uint16() != 403 || strings.Contains(string(got.Body), `"ok"`) || message != nil {
+		t.Fatalf("the document ended: %v %s, %+v", got.Status, got.Body, message)
+	}
+	document = announce(t, pending, sender())
 	bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { return nil, context.Canceled })
 	if got := ask("__ipc__/echo", "GET"); string(got.Body) != context.Canceled.Error() {
 		t.Fatal("error text")

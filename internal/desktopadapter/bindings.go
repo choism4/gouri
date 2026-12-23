@@ -161,14 +161,19 @@ type document struct {
 func bindingDocument(v commandView, r port.InvokeRequest) document {
 	return document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
 }
+
+// live says that the page is still there. Its view can be in another window by now.
 func (d document) live() bool {
-	return d.ctx.Err() == nil && d.view.IsRegistered() && d.view.WindowLabel() == d.window && (d.current == nil || d.current())
+	return d.ctx.Err() == nil && d.view.IsRegistered() && (d.current == nil || d.current())
 }
+
+// mayRun is for the time before a command: the permission is for this window.
+func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.window }
 
 func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
 	req.Args = slices.Clone(req.Args)
 	run := func() {
-		if !d.live() {
+		if !d.mayRun() {
 			cancelled()
 			return
 		}
@@ -197,6 +202,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return false
 	}
 	if r.Context == nil {
+		_ = resolver.Reject("the request has no document")
 		return true
 	}
 	headers, ok := publicHeaders(r.Headers)
@@ -251,7 +257,10 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
-	}, func() { /* A departed document has no live callback. */ })
+	}, func() {
+		// The next document does not see it, but the system waits for an answer to its request.
+		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
+	})
 	return true
 }
 

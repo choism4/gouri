@@ -545,9 +545,16 @@ func TestAdapterOutOfOrder(t *testing.T) {
 		if q.read(q.lookup(last), f.d, method).Status.Uint16() != 200 || q.lookup(first) == nil || q.lookup(last) != nil {
 			t.Fatal(method)
 		}
+		// The command began in one window and ends in another: the page there reads its reply.
 		f.v.window = "two"
-		if _, ok := q.put(f.d, e); ok {
+		moved, ok := q.put(f.d, e)
+		now := f.d
+		now.window = "two"
+		if !ok || q.read(q.lookup(moved), f.d, method).Status.Uint16() != 403 || q.read(q.lookup(moved), now, method).Status.Uint16() != 200 {
 			t.Fatal("moved view")
+		}
+		if q.read(q.lookup(first), now, method).Status.Uint16() != 403 {
+			t.Fatal("a reply of the window before")
 		}
 	}
 }
@@ -739,5 +746,19 @@ func TestAdapterDocumentEnd(t *testing.T) {
 	f.d.current = func() bool { calls++; return calls == 1 }
 	if _, ok := q.put(f.d, ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte("data")}); ok || q.store.Len() != 0 || len(q.index) != 0 {
 		t.Error("a reply is stored for a document that is gone")
+	}
+}
+
+// The permission is for the window that the view was in. A command that still waits for its turn does not run
+// when the view is in another one by then.
+func TestAdapterMovedBeforeTheCommand(t *testing.T) {
+	calls := 0
+	f := fixture8(t, BindingOptions{Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse {
+		calls++
+		return core.InvokeResponse{OK: true}
+	}})
+	f.v.run = func(command func()) error { f.v.window = "two"; command(); return nil }
+	if got := f.request(t, "GET", "__ipc__/read"); got.Status.Uint16() != 403 || calls != 0 {
+		t.Fatalf("status %d, %d calls", got.Status.Uint16(), calls)
 	}
 }
