@@ -18,13 +18,18 @@ The port has no dependencies on the public facade. See [the runtime contract](AR
 ## Ownership and selection
 
 Build the same application twice. Initially the ordinary build selects the current backend
-and `-tags gouri_port` selects the adapter. Select at `pkg/runtime.NewApp`.
-Direct imports of the desktop packages retain their existing constructors until the
-compatibility facades replace them in step 14. Use the portable constructor to opt in.
-Do not mix direct and portable constructors in a comparison executable. A process uses exactly one implementation throughout
-its lifetime. Run the two executables separately with isolated profiles and identical inputs.
-A missing runtime, option or platform hook fails the tagged build or setup with a named
-error. Never start a second backend as recovery.
+and `-tags gouri_port` selects the adapter at every public entry point. This includes
+`pkg/runtime.NewApp` and the direct `NewApp` constructors of `darwin`, `windows` and
+`linux`. Android also matches the Linux build constraint and must take the tagged path.
+Run the two executables separately with isolated profiles and identical inputs.
+
+All tagged constructors reserve the same process owner in `internal/desktopadapter`.
+A second or reentrant attempt returns `runtime.ErrPortOwnerExists`. A failed attempt
+releases its reservation. Successful construction owns the process for its lifetime.
+Until the adapter is connected, each entry point returns a nil app and
+`runtime.ErrPortUnavailable`. Callers can check both errors with `errors.Is`.
+A missing platform hook names the missing operation. Never start a second backend
+as recovery.
 
 Collect options and validated configuration before building. On the owning OS thread,
 materialize the app once at first CreateWindow or Run, whichever comes first. A pre-Run
