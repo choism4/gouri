@@ -7,10 +7,10 @@
 package tauri
 
 import (
+	_ "embed"
 	"encoding/json"
-	"fmt"
-	"math"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -126,137 +126,10 @@ func windowPluginOSName() string {
 	}
 }
 
-// windowDragScriptTemplate mirrors src/window/scripts/drag.js verbatim.
-const windowDragScriptTemplate = `// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
-// SPDX-License-Identifier: Apache-2.0
-// SPDX-License-Identifier: MIT
-
-;(function () {
-  //-----------------------//
-  // drag on mousedown and maximize on double click on Windows and Linux
-  // while macOS maximization should be on mouseup and if the mouse
-  // moves after the double click, it should be cancelled (see https://github.com/tauri-apps/tauri/issues/8306)
-  //-----------------------//
-  const TAURI_DRAG_REGION_ATTR = 'data-tauri-drag-region'
-  const CLICKABLE_TAGS = new Set([
-    'A',
-    'BUTTON',
-    'INPUT',
-    'SELECT',
-    'TEXTAREA',
-    'LABEL',
-    'SUMMARY'
-  ])
-  const INTERACTIVE_ROLES = new Set([
-    'button',
-    'link',
-    'menuitem',
-    'tab',
-    'checkbox',
-    'radio',
-    'switch',
-    'option'
-  ])
-
-  function isClickableElement(el) {
-    return (
-      CLICKABLE_TAGS.has(el.tagName)
-      || (el.hasAttribute('contenteditable')
-        && el.getAttribute('contenteditable') !== 'false')
-      || (el.hasAttribute('tabindex') && el.getAttribute('tabindex') !== '-1')
-      || INTERACTIVE_ROLES.has(el.getAttribute('role'))
-    )
-  }
-
-  // Walk the composed path from target upward.
-  //
-  // Supported values for data-tauri-drag-region:
-  //   (bare / no value / "true") -> self: only direct clicks on this element trigger drag
-  //   "deep"                   -> deep: clicks anywhere in the subtree trigger drag
-  //   "false"                  -> disabled: drag is blocked here (and for ancestors)
-  //
-  // Clickable elements (buttons, links, etc.) normally block dragging,
-  // but if they themselves carry data-tauri-drag-region they act as drag regions.
-  function isDragRegion(composedPath) {
-    for (const el of composedPath) {
-      if (!(el instanceof HTMLElement)) continue
-
-      const attr = el.getAttribute(TAURI_DRAG_REGION_ATTR)
-
-      // clickable without explicit drag region → blocks drag
-      if (isClickableElement(el) && attr === null) return false
-      // no attr → keep walking up
-      if (attr === null) continue
-      // explicitly disabled
-      if (attr === 'false') return false
-      // subtree drag — any descendant triggers
-      if (attr === 'deep') return true
-      // bare or "true" attr — only direct clicks on this element
-      if (attr === '' || attr === 'true') return el === composedPath[0]
-    }
-
-    return false
-  }
-
-  const osName = __TEMPLATE_os_name__
-
-  // initial mousedown position for macOS
-  let initialX = 0
-  let initialY = 0
-
-  document.addEventListener('mousedown', (e) => {
-    if (
-      // was left mouse button
-      e.button === 0
-      // and was normal click to drag or double click to maximize
-      && (e.detail === 1 || e.detail === 2)
-      // and is drag region
-      && isDragRegion(e.composedPath())
-    ) {
-      // macOS maximization happens on ` + "`mouseup`" + `,
-      // so we save needed state and early return
-      if (osName === 'macos' && e.detail === 2) {
-        initialX = e.clientX
-        initialY = e.clientY
-        return
-      }
-
-      // prevents text cursor
-      e.preventDefault()
-
-      // fix #2549: double click on drag region edge causes content to maximize without window sizing change
-      // https://github.com/tauri-apps/tauri/issues/2549#issuecomment-1250036908
-      e.stopImmediatePropagation()
-
-      // start dragging if the element has a ` + "`tauri-drag-region`" + ` data attribute and maximize on double-clicking it
-      const cmd = e.detail === 2 ? 'internal_toggle_maximize' : 'start_dragging'
-      window.__TAURI_INTERNALS__.invoke('plugin:window|' + cmd)
-    }
-  })
-
-  // on macOS we maximize on mouseup instead, to match the system behavior where maximization can be canceled
-  // if the mouse moves outside the data-tauri-drag-region
-  if (osName === 'macos') {
-    document.addEventListener('mouseup', (e) => {
-      if (
-        // was left mouse button
-        e.button === 0
-        // and was double click
-        && e.detail === 2
-        // and the cursor hasn't moved from initial mousedown
-        && e.clientX === initialX
-        && e.clientY === initialY
-        // and the event path contains a drag region (with no clickable element in between)
-        && isDragRegion(e.composedPath())
-      ) {
-        window.__TAURI_INTERNALS__.invoke(
-          'plugin:window|internal_toggle_maximize'
-        )
-      }
-    })
-  }
-})()
-`
+// windowDragScriptTemplate is src/window/scripts/drag.js, byte for byte.
+//
+//go:embed scripts/window_drag.js
+var windowDragScriptTemplate string
 
 // RenderWindowInitScript renders the drag.js init script for osName.
 func RenderWindowInitScript(osName string) string {
@@ -275,19 +148,6 @@ func windowPlugin() (*Plugin, error) {
 	}, nil
 }
 
-// getWindowCommand resolves the optional `label` command argument matching
-// src/window/plugin.rs:14-21.
-func getWindowCommand(invoking *Window, label *string) (*Window, error) {
-	if label != nil && *label != "" {
-		w := invoking.GetWindow(*label)
-		if w == nil {
-			return nil, &Error{Kind: ErrKindWindowNotFound}
-		}
-		return w, nil
-	}
-	return invoking, nil
-}
-
 func windowFromInvoke(inv ipc.Invoke) (*Window, error) {
 	wv, ok := inv.Message.Webview().(*Webview)
 	if !ok || wv == nil || wv.Window() == nil {
@@ -296,1194 +156,451 @@ func windowFromInvoke(inv ipc.Invoke) (*Window, error) {
 	return wv.Window(), nil
 }
 
-func cmdItem(inv *ipc.Invoke, key string) ipc.CommandItem {
-	pl := "window"
-	return ipc.CommandItem{
-		Plugin:  &pl,
-		Name:    inv.Message.Command(),
-		Key:     key,
-		Message: &inv.Message,
+// decodeArgument is CommandArg for the argument key. Without the value, or with null, an optional
+// one is nil.
+func decodeArgument[T any](inv ipc.Invoke, key string, isOptional bool, decode func(any) (T, error)) (*T, error) {
+	item := ipc.CommandItem{Name: inv.Message.Command(), Key: key, Message: &inv.Message}
+	var raw json.RawMessage
+	var err error
+	if isOptional {
+		raw, _, err = item.DeserializeOption()
+	} else {
+		raw, err = item.DeserializeJSON()
 	}
+	var out *T
+	if err == nil && raw != nil {
+		var v any
+		if v, err = serdejson.Parse(raw); err == nil {
+			var value T
+			value, err = decode(v)
+			out = &value
+		}
+	}
+	if err != nil {
+		return nil, &Error{Kind: ErrKindInvalidArgs, Arg0: item.Name, Arg1: key, Cause: err}
+	}
+	return out, nil
 }
 
-func decodeOptLabel(inv ipc.Invoke) (*string, error) {
-	raw, ok, err := cmdItem(&inv, "label").DeserializeOption()
-	if err != nil {
-		return nil, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: "label", Cause: err}
-	}
-	if !ok {
-		return nil, nil
-	}
-	s, err := decodeString(raw)
-	if err != nil {
-		return nil, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: "label", Cause: err}
-	}
-	return &s, nil
+func decodeScalar[T any](v any) (T, error) {
+	var out T
+	err := ipc.DecodeValue(v, &out)
+	return out, err
 }
 
-func decodeRequiredArg[T any](inv ipc.Invoke, key string, fn func(json.RawMessage) (T, error)) (T, error) {
-	var zero T
-	raw, err := cmdItem(&inv, key).DeserializeJSON()
-	if err != nil {
-		return zero, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: key, Cause: err}
-	}
-	v, err := fn(raw)
-	if err != nil {
-		return zero, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: key, Cause: err}
-	}
-	return v, nil
-}
-
-func decodeOptionalArg[T any](inv ipc.Invoke, key string, fn func(json.RawMessage) (T, error)) (*T, error) {
-	raw, ok, err := cmdItem(&inv, key).DeserializeOption()
-	if err != nil {
-		return nil, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: key, Cause: err}
-	}
-	if !ok {
-		return nil, nil
-	}
-	v, err := fn(raw)
-	if err != nil {
-		return nil, &Error{Kind: ErrKindInvalidArgs, Arg0: inv.Message.Command(), Arg1: key, Cause: err}
-	}
-	return &v, nil
-}
-
-func decodeBool(raw json.RawMessage) (bool, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
-		return false, err
-	}
-	b, ok := v.(bool)
-	if !ok {
-		return false, fmt.Errorf("invalid type: expected a boolean")
-	}
-	return b, nil
-}
-func decodeString(raw json.RawMessage) (string, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
+// decodeTitle is &str, which serde names differently.
+func decodeTitle(v any) (string, error) {
+	if _, err := expectString("a borrowed string")(v); err != nil {
 		return "", err
 	}
-	return serdejson.String(v)
+	return v.(string), nil
 }
-func expectF64(v any) (float64, error) {
-	switch n := v.(type) {
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) {
-			return 0, fmt.Errorf("invalid floating point value")
+
+// decodeAs checks the shape and then leaves the value to the decoder of the type.
+func decodeAs[T any, P interface {
+	*T
+	json.Unmarshaler
+}](s shape) func(any) (T, error) {
+	return func(v any) (T, error) {
+		var out T
+		v, err := s(v)
+		if err != nil {
+			return out, err
 		}
-		return n, nil
-	case int64:
-		return float64(n), nil
-	case uint64:
-		return float64(n), nil
-	default:
-		return 0, fmt.Errorf("invalid type: expected a number")
-	}
-}
-func expectU32(v any) (uint32, error) {
-	switch n := v.(type) {
-	case uint64:
-		if n > math.MaxUint32 {
-			return 0, fmt.Errorf("integer out of u32 range")
+		text, err := serdejson.Marshal(v)
+		if err == nil {
+			err = P(&out).UnmarshalJSON([]byte(text))
 		}
-		return uint32(n), nil
-	case int64:
-		if n < 0 || n > math.MaxUint32 {
-			return 0, fmt.Errorf("integer out of u32 range")
-		}
-		return uint32(n), nil
-	default:
-		return 0, fmt.Errorf("invalid type: expected u32")
+		return out, err
 	}
 }
-func expectI32(v any) (int32, error) {
-	switch n := v.(type) {
-	case int64:
-		if n < math.MinInt32 || n > math.MaxInt32 {
-			return 0, fmt.Errorf("integer out of i32 range")
-		}
-		return int32(n), nil
-	case uint64:
-		if n > math.MaxInt32 {
-			return 0, fmt.Errorf("integer out of i32 range")
-		}
-		return int32(n), nil
-	default:
-		return 0, fmt.Errorf("invalid type: expected i32")
-	}
+
+// decodePair returns the two fields of a struct that has the shape of coordinates.
+func decodePair[T any](v any, a, b string) (x, y T) {
+	fields, _ := serdejson.Struct(v, serdejson.Field{Name: a}, serdejson.Field{Name: b})
+	_ = ipc.DecodeValue(fields[a], &x)
+	_ = ipc.DecodeValue(fields[b], &y)
+	return x, y
 }
-func decodeF64(raw json.RawMessage) (float64, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
-		return 0, err
-	}
-	return expectF64(v)
-}
-func decodeI64(raw json.RawMessage) (int64, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
-		return 0, err
-	}
-	switch n := v.(type) {
-	case int64:
-		return n, nil
-	case uint64:
-		if n > math.MaxInt64 {
-			return 0, fmt.Errorf("integer out of i64 range")
-		}
-		return int64(n), nil
-	default:
-		return 0, fmt.Errorf("invalid type: expected i64")
-	}
-}
-func decodeSingleExternallyTagged(raw json.RawMessage) (string, any, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
-		return "", nil, err
-	}
-	obj, ok := v.(*serdejson.Object)
-	if !ok {
-		return "", nil, fmt.Errorf("invalid type: expected a map")
-	}
-	if len(obj.Pairs) != 1 {
-		return "", nil, fmt.Errorf("expected single externally tagged variant")
-	}
-	return obj.Pairs[0].Key, obj.Pairs[0].Val, nil
-}
-func decodeSize(raw json.RawMessage) (dpi.Size, error) {
-	tag, val, err := decodeSingleExternallyTagged(raw)
+
+func decodeSize(v any) (dpi.Size, error) {
+	v, err := sizeShape(v)
 	if err != nil {
 		return nil, err
 	}
-	fields, err := serdejson.Struct(val, serdejson.Field{Name: "width"}, serdejson.Field{Name: "height"})
-	if err != nil {
-		return nil, err
-	}
-	switch tag {
-	case "Physical":
-		w, err := expectU32(fields["width"])
-		if err != nil {
-			return nil, err
-		}
-		h, err := expectU32(fields["height"])
-		if err != nil {
-			return nil, err
-		}
+	p := v.(*serdejson.Object).Pairs[0]
+	if p.Key == "Physical" {
+		w, h := decodePair[uint32](p.Val, "width", "height")
 		return dpi.PhysicalSize{Width: w, Height: h}, nil
-	case "Logical":
-		w, err := expectF64(fields["width"])
-		if err != nil {
-			return nil, err
-		}
-		h, err := expectF64(fields["height"])
-		if err != nil {
-			return nil, err
-		}
-		return dpi.LogicalSize{Width: w, Height: h}, nil
-	default:
-		return nil, fmt.Errorf("unknown variant `%s`, expected `Physical` or `Logical`", tag)
 	}
+	w, h := decodePair[float64](p.Val, "width", "height")
+	return dpi.LogicalSize{Width: w, Height: h}, nil
 }
-func decodePosition(raw json.RawMessage) (dpi.Position, error) {
-	tag, val, err := decodeSingleExternallyTagged(raw)
+
+func decodePosition(v any) (dpi.Position, error) {
+	v, err := positionShape(v)
 	if err != nil {
 		return nil, err
 	}
-	fields, err := serdejson.Struct(val, serdejson.Field{Name: "x"}, serdejson.Field{Name: "y"})
-	if err != nil {
-		return nil, err
-	}
-	switch tag {
-	case "Physical":
-		x, err := expectI32(fields["x"])
-		if err != nil {
-			return nil, err
-		}
-		y, err := expectI32(fields["y"])
-		if err != nil {
-			return nil, err
-		}
+	p := v.(*serdejson.Object).Pairs[0]
+	if p.Key == "Physical" {
+		x, y := decodePair[int32](p.Val, "x", "y")
 		return dpi.PhysicalPosition{X: x, Y: y}, nil
-	case "Logical":
-		x, err := expectF64(fields["x"])
-		if err != nil {
-			return nil, err
-		}
-		y, err := expectF64(fields["y"])
-		if err != nil {
-			return nil, err
-		}
-		return dpi.LogicalPosition{X: x, Y: y}, nil
-	default:
-		return nil, fmt.Errorf("unknown variant `%s`, expected `Physical` or `Logical`", tag)
 	}
+	x, y := decodePair[float64](p.Val, "x", "y")
+	return dpi.LogicalPosition{X: x, Y: y}, nil
 }
-func decodePhysPosF64(raw json.RawMessage) (dpi.PhysicalPositionF64, error) {
-	fields, err := serdejson.DecodeNamedStruct(raw, "PhysicalPosition", serdejson.Field{Name: "x"}, serdejson.Field{Name: "y"})
+
+func decodePoint(v any) (dpi.PhysicalPositionF64, error) {
+	v, err := pointShape(v)
 	if err != nil {
 		return dpi.PhysicalPositionF64{}, err
 	}
-	x, err := expectF64(fields["x"])
-	if err != nil {
-		return dpi.PhysicalPositionF64{}, err
-	}
-	y, err := expectF64(fields["y"])
-	if err != nil {
-		return dpi.PhysicalPositionF64{}, err
-	}
+	x, y := decodePair[float64](v, "x", "y")
 	return dpi.PhysicalPositionF64{X: x, Y: y}, nil
 }
-func decodeConstraints(raw json.RawMessage) (rt.WindowSizeConstraints, error) {
-	var c rt.WindowSizeConstraints
-	err := c.UnmarshalJSON(raw)
-	return c, err
-}
-func decodeTheme(raw json.RawMessage) (tauriutils.Theme, error) {
-	s, err := decodeString(raw)
-	if err != nil {
-		return "", err
-	}
-	return tauriutils.ParseTheme(s), nil
-}
-func decodeWindowConfig(raw json.RawMessage) (tauriutils.WindowConfig, error) {
-	wrapped := `{"identifier":"_","app":{"windows":[` + string(raw) + `]}}`
-	cfg, err := tauriutils.UnmarshalConfigJSON(wrapped)
-	if err != nil {
-		return tauriutils.WindowConfig{}, err
-	}
-	if len(cfg.App.Windows) != 1 {
-		return tauriutils.WindowConfig{}, fmt.Errorf("expected one window config")
-	}
-	return cfg.App.Windows[0], nil
-}
-func expectU8(v any) (uint8, error) {
-	u, err := expectU32(v)
-	if err != nil || u > math.MaxUint8 {
-		return 0, fmt.Errorf("invalid type: expected u8")
-	}
-	return uint8(u), nil
+
+func decodeTheme(v any) (tauriutils.Theme, error) {
+	s, err := decodeScalar[string](v)
+	return tauriutils.ParseTheme(s), err
 }
 
-func decodeColor(raw json.RawMessage) (Color, error) {
-	v, err := serdejson.Parse(raw)
+func decodeTitleBarStyle(v any) (tauriutils.TitleBarStyle, error) {
+	s, err := decodeScalar[string](v)
+	return tauriutils.ParseTitleBarStyle(s), err
+}
+
+func decodeColor(v any) (Color, error) {
+	cfg, err := configWith("backgroundColor", v)
 	if err != nil {
 		return Color{}, err
 	}
-	if v == nil {
-		return Color{}, fmt.Errorf("invalid type: null, expected a color")
+	if cfg.BackgroundColor == nil {
+		return Color{}, ipc.InvalidType(v, "a color")
 	}
-	switch x := v.(type) {
-	case string:
-		return tauriutils.ParseColor(x)
-	case []any:
-		if len(x) == 3 || len(x) == 4 {
-			r, err1 := expectU8(x[0])
-			g, err2 := expectU8(x[1])
-			b, err3 := expectU8(x[2])
-			a := uint8(255)
-			var err4 error
-			if len(x) == 4 {
-				a, err4 = expectU8(x[3])
-			}
-			if err1 == nil && err2 == nil && err3 == nil && err4 == nil {
-				return Color{R: r, G: g, B: b, A: a}, nil
-			}
-		}
-	case *serdejson.Object:
-		// Note: tauriutils.decodeColor matches map[string]any rather than
-		// *serdejson.Object, so handle the object form directly here.
-		fields, err := serdejson.Struct(x,
-			serdejson.Field{Name: "red"},
-			serdejson.Field{Name: "green"},
-			serdejson.Field{Name: "blue"},
-			serdejson.Field{Name: "alpha", Optional: true},
-		)
-		if err == nil {
-			r, errR := expectU8(fields["red"])
-			g, errG := expectU8(fields["green"])
-			b, errB := expectU8(fields["blue"])
-			a := uint8(255)
-			var errA error
-			if av, ok := fields["alpha"]; ok && av != nil {
-				a, errA = expectU8(av)
-			}
-			if errR == nil && errG == nil && errB == nil && errA == nil {
-				return Color{R: r, G: g, B: b, A: a}, nil
-			}
-		}
+	return *cfg.BackgroundColor, nil
+}
+
+func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
+	v, err := effectsShape(v)
+	if err != nil {
+		return tauriutils.WindowEffectsConfig{}, err
 	}
-	return Color{}, fmt.Errorf("data did not match any variant of untagged enum InnerColor")
+	cfg, err := configWith("windowEffects", v)
+	if err != nil {
+		return tauriutils.WindowEffectsConfig{}, err
+	}
+	return *cfg.WindowEffects, nil
 }
-func decodeUserAttention(raw json.RawMessage) (rt.UserAttentionType, error) {
-	var u rt.UserAttentionType
-	err := u.UnmarshalJSON(raw)
-	return u, err
+
+func decodeWindowConfig(v any) (tauriutils.WindowConfig, error) {
+	v, err := windowConfigShape(v)
+	if err != nil {
+		return tauriutils.WindowConfig{}, err
+	}
+	return configWith("", v)
 }
-func decodeCursorIcon(raw json.RawMessage) (rt.CursorIcon, error) {
-	var c rt.CursorIcon
-	err := c.UnmarshalJSON(raw)
-	return c, err
-}
-func decodeResizeDir(raw json.RawMessage) (rt.ResizeDirection, error) {
-	var d rt.ResizeDirection
-	err := d.UnmarshalJSON(raw)
-	return d, err
-}
-func decodeProgressBarState(raw json.RawMessage) (ProgressBarState, error) {
-	var p rt.ProgressBarState
-	if err := p.UnmarshalJSON(raw); err != nil {
+
+func decodeProgress(v any) (ProgressBarState, error) {
+	v, err := progressShape(v)
+	if err != nil {
 		return ProgressBarState{}, err
 	}
-	return ProgressBarState{Status: p.Status, Progress: p.Progress}, nil
-}
-func decodeTitleBarStyle(raw json.RawMessage) (tauriutils.TitleBarStyle, error) {
-	s, err := decodeString(raw)
-	if err != nil {
-		return "", err
-	}
-	return tauriutils.ParseTitleBarStyle(s), nil
-}
-func decodeEffectsConfig(raw json.RawMessage) (tauriutils.WindowEffectsConfig, error) {
-	v, err := serdejson.Parse(raw)
-	if err != nil {
-		return tauriutils.WindowEffectsConfig{}, err
-	}
-	if v == nil {
-		return tauriutils.WindowEffectsConfig{}, fmt.Errorf("invalid type: null, expected WindowEffectsConfig")
-	}
-	wrapped := `{"identifier":"_","app":{"windows":[{"windowEffects":` + string(raw) + `}]}}`
-	cfg, err := tauriutils.UnmarshalConfigJSON(wrapped)
-	if err != nil {
-		return tauriutils.WindowEffectsConfig{}, err
-	}
-	if len(cfg.App.Windows) != 1 || cfg.App.Windows[0].WindowEffects == nil {
-		return tauriutils.WindowEffectsConfig{}, fmt.Errorf("expected WindowEffectsConfig")
-	}
-	return *cfg.App.Windows[0].WindowEffects, nil
-}
-func decodeJsImage(raw json.RawMessage) (image.JsImage, error) {
-	var j image.JsImage
-	err := j.UnmarshalJSON(raw)
-	return j, err
-}
-
-func resolveOK(inv ipc.Invoke, val any) bool {
-	body, err := ipc.MarshalIpcResponse(val)
-	if err != nil {
-		_ = inv.Resolver.Reject(ipc.InvokeErrorFromError(err))
-		return true
-	}
-	_ = inv.Resolver.Resolve(ipc.NewResponse(body))
-	return true
-}
-
-func resolveResult(inv ipc.Invoke, val any, err error) bool {
-	if err != nil {
-		_ = inv.Resolver.Reject(ipc.InvokeErrorFromError(err))
-		return true
-	}
-	return resolveOK(inv, val)
-}
-
-func resolveUnit(inv ipc.Invoke, err error) bool {
-	if err != nil {
-		_ = inv.Resolver.Reject(ipc.InvokeErrorFromError(err))
-		return true
-	}
-	_ = inv.Resolver.Resolve(ipc.NewResponse(ipc.NewInvokeResponseBodyJSON("null")))
-	return true
-}
-
-func isDesktopOnlyWindowCmd(cmd string) bool {
-	for _, p := range WindowPluginCommands {
-		if p.Command == cmd {
-			return p.OS == "desktop" || p.OS == "darwin" || p.OS == "windows"
+	var out ProgressBarState
+	for _, p := range v.(*serdejson.Object).Pairs {
+		if p.Val == nil {
+			continue
+		}
+		switch p.Key {
+		case "status":
+			text, err := serdejson.Marshal(p.Val)
+			if err != nil {
+				return out, err
+			}
+			out.Status = new(ProgressBarStatus)
+			if err := out.Status.UnmarshalJSON([]byte(text)); err != nil {
+				return out, err
+			}
+		case "progress":
+			out.Progress = new(uint64)
+			_ = ipc.DecodeValue(p.Val, out.Progress)
 		}
 	}
-	return false
+	return out, nil
+}
+
+// windowCommand decodes the arguments of a command that come after label, in the order of the
+// function upstream. What it returns runs with the window that label names, so that a bad argument
+// is reported before a window that is missing.
+type windowCommand func(inv ipc.Invoke) (func(*Window) (any, error), error)
+
+func getter[T any](get func(*Window) (T, error)) windowCommand {
+	return func(ipc.Invoke) (func(*Window) (any, error), error) {
+		return func(w *Window) (any, error) { return get(w) }, nil
+	}
+}
+
+func action(do func(*Window) error) windowCommand {
+	return func(ipc.Invoke) (func(*Window) (any, error), error) {
+		return func(w *Window) (any, error) { return nil, do(w) }, nil
+	}
+}
+
+func setter[T any](decode func(any) (T, error), set func(*Window, T) error) windowCommand {
+	return func(inv ipc.Invoke) (func(*Window) (any, error), error) {
+		value, err := decodeArgument(inv, "value", false, decode)
+		if err != nil {
+			return nil, err
+		}
+		return func(w *Window) (any, error) { return nil, set(w, *value) }, nil
+	}
+}
+
+func optionSetter[T any](decode func(any) (T, error), set func(*Window, *T) error) windowCommand {
+	return func(inv ipc.Invoke) (func(*Window) (any, error), error) {
+		value, err := decodeArgument(inv, "value", true, decode)
+		if err != nil {
+			return nil, err
+		}
+		return func(w *Window) (any, error) { return nil, set(w, value) }, nil
+	}
+}
+
+func sizeOrNil(set func(*Window, dpi.Size) error) func(*Window, *dpi.Size) error {
+	return func(w *Window, size *dpi.Size) error {
+		if size == nil {
+			return set(w, nil)
+		}
+		return set(w, *size)
+	}
+}
+
+func position(get func(*Window) (dpi.PhysicalPosition, error)) windowCommand {
+	return getter(func(w *Window) (physicalPositionJSON, error) {
+		v, err := get(w)
+		return physicalPositionJSON{X: v.X, Y: v.Y}, err
+	})
+}
+
+func size(get func(*Window) (dpi.PhysicalSize, error)) windowCommand {
+	return getter(func(w *Window) (physicalSizeJSON, error) {
+		v, err := get(w)
+		return physicalSizeJSON{Width: v.Width, Height: v.Height}, err
+	})
+}
+
+func monitorFromPoint(inv ipc.Invoke) (func(*Window) (any, error), error) {
+	x, err := decodeArgument(inv, "x", false, decodeScalar[float64])
+	if err != nil {
+		return nil, err
+	}
+	y, err := decodeArgument(inv, "y", false, decodeScalar[float64])
+	if err != nil {
+		return nil, err
+	}
+	return func(w *Window) (any, error) { return w.MonitorFromPoint(*x, *y) }, nil
+}
+
+// iconSetter takes the image from the resources of the webview that calls, after the window is found.
+func iconSetter(isOptional bool, set func(*Window, *image.Image) error) windowCommand {
+	return func(inv ipc.Invoke) (func(*Window) (any, error), error) {
+		value, err := decodeArgument(inv, "value", isOptional, decodeAs[image.JsImage](imageShape))
+		if err != nil {
+			return nil, err
+		}
+		return func(w *Window) (any, error) {
+			if value == nil {
+				return nil, set(w, nil)
+			}
+			img, err := value.IntoImg(inv.Message.Webview().(*Webview).ResourcesTable())
+			if err != nil {
+				return nil, err
+			}
+			return nil, set(w, img)
+		}, nil
+	}
+}
+
+func toggleMaximize(w *Window) error {
+	maximized, err := w.IsMaximized()
+	if err != nil {
+		return err
+	}
+	if maximized {
+		return w.Unmaximize()
+	}
+	return w.Maximize()
+}
+
+func internalToggleMaximize(w *Window) error {
+	if resizable, err := w.IsResizable(); err != nil || !resizable {
+		return err
+	}
+	maximized, err := w.IsMaximized()
+	if err != nil {
+		return err
+	}
+	if maximized {
+		return w.Unmaximize()
+	}
+	if maximizable, err := w.IsMaximizable(); err != nil || !maximizable {
+		return err
+	}
+	return w.Maximize()
+}
+
+// windowCommands has every command with a label. create and get_all_windows have none.
+var windowCommands = map[string]windowCommand{
+	"scale_factor":       getter((*Window).ScaleFactor),
+	"inner_position":     position((*Window).InnerPosition),
+	"outer_position":     position((*Window).OuterPosition),
+	"inner_size":         size((*Window).InnerSize),
+	"outer_size":         size((*Window).OuterSize),
+	"is_focused":         getter((*Window).IsFocused),
+	"is_resizable":       getter((*Window).IsResizable),
+	"is_visible":         getter((*Window).IsVisible),
+	"is_enabled":         getter((*Window).IsEnabled),
+	"title":              getter((*Window).Title),
+	"theme":              getter((*Window).Theme),
+	"activity_name":      getter((*Window).ActivityName),
+	"scene_identifier":   getter((*Window).SceneIdentifier),
+	"current_monitor":    getter((*Window).CurrentMonitor),
+	"primary_monitor":    getter((*Window).PrimaryMonitor),
+	"available_monitors": getter((*Window).AvailableMonitors),
+	"monitor_from_point": monitorFromPoint,
+
+	"set_resizable":         setter(decodeScalar[bool], (*Window).SetResizable),
+	"set_title":             setter(decodeTitle, (*Window).SetTitle),
+	"show":                  action((*Window).Show),
+	"hide":                  action((*Window).Hide),
+	"close":                 action((*Window).Close),
+	"destroy":               action((*Window).Destroy),
+	"set_content_protected": setter(decodeScalar[bool], (*Window).SetContentProtected),
+	"set_size":              setter(decodeSize, (*Window).SetSize),
+	"set_min_size":          optionSetter(decodeSize, sizeOrNil((*Window).SetMinSize)),
+	"set_max_size":          optionSetter(decodeSize, sizeOrNil((*Window).SetMaxSize)),
+	"set_position":          setter(decodePosition, (*Window).SetPosition),
+	"set_size_constraints":  setter(decodeAs[rt.WindowSizeConstraints](constraintsShape), (*Window).SetSizeConstraints),
+	"set_focus":             action((*Window).SetFocus),
+	"set_focusable":         setter(decodeScalar[bool], (*Window).SetFocusable),
+	"set_enabled":           setter(decodeScalar[bool], (*Window).SetEnabled),
+	"set_background_color":  optionSetter(decodeColor, (*Window).SetBackgroundColor),
+	"set_theme":             optionSetter(decodeTheme, (*Window).SetTheme),
+
+	"is_fullscreen":    getter((*Window).IsFullscreen),
+	"is_minimized":     getter((*Window).IsMinimized),
+	"is_maximized":     getter((*Window).IsMaximized),
+	"is_decorated":     getter((*Window).IsDecorated),
+	"is_maximizable":   getter((*Window).IsMaximizable),
+	"is_minimizable":   getter((*Window).IsMinimizable),
+	"is_closable":      getter((*Window).IsClosable),
+	"is_always_on_top": getter((*Window).IsAlwaysOnTop),
+	"cursor_position": getter(func(w *Window) (physicalPositionF64JSON, error) {
+		v, err := w.CursorPosition()
+		return physicalPositionF64JSON{X: v.X, Y: v.Y}, err
+	}),
+
+	"center":                        action((*Window).Center),
+	"request_user_attention":        optionSetter(decodeAs[rt.UserAttentionType](attentionShape), (*Window).RequestUserAttention),
+	"set_maximizable":               setter(decodeScalar[bool], (*Window).SetMaximizable),
+	"set_minimizable":               setter(decodeScalar[bool], (*Window).SetMinimizable),
+	"set_closable":                  setter(decodeScalar[bool], (*Window).SetClosable),
+	"maximize":                      action((*Window).Maximize),
+	"unmaximize":                    action((*Window).Unmaximize),
+	"minimize":                      action((*Window).Minimize),
+	"unminimize":                    action((*Window).Unminimize),
+	"set_decorations":               setter(decodeScalar[bool], (*Window).SetDecorations),
+	"set_shadow":                    setter(decodeScalar[bool], (*Window).SetShadow),
+	"set_effects":                   optionSetter(decodeEffects, (*Window).SetEffects),
+	"set_always_on_top":             setter(decodeScalar[bool], (*Window).SetAlwaysOnTop),
+	"set_always_on_bottom":          setter(decodeScalar[bool], (*Window).SetAlwaysOnBottom),
+	"set_fullscreen":                setter(decodeScalar[bool], (*Window).SetFullscreen),
+	"set_fullscreen_on_monitor":     setter(decodePoint, (*Window).SetFullscreenOnMonitor),
+	"set_simple_fullscreen":         setter(decodeScalar[bool], (*Window).SetSimpleFullscreen),
+	"set_skip_taskbar":              setter(decodeScalar[bool], (*Window).SetSkipTaskbar),
+	"set_cursor_grab":               setter(decodeScalar[bool], (*Window).SetCursorGrab),
+	"set_cursor_visible":            setter(decodeScalar[bool], (*Window).SetCursorVisible),
+	"set_cursor_icon":               setter(decodeAs[rt.CursorIcon](scalar[string]), (*Window).SetCursorIcon),
+	"set_cursor_position":           setter(decodePosition, (*Window).SetCursorPosition),
+	"set_ignore_cursor_events":      setter(decodeScalar[bool], (*Window).SetIgnoreCursorEvents),
+	"start_dragging":                action((*Window).StartDragging),
+	"start_resize_dragging":         setter(decodeAs[rt.ResizeDirection](directionShape), (*Window).StartResizeDragging),
+	"set_progress_bar":              setter(decodeProgress, (*Window).SetProgressBar),
+	"set_badge_count":               optionSetter(decodeScalar[int64], (*Window).SetBadgeCount),
+	"set_badge_label":               optionSetter(decodeScalar[string], (*Window).SetBadgeLabel),
+	"set_visible_on_all_workspaces": setter(decodeScalar[bool], (*Window).SetVisibleOnAllWorkspaces),
+	"set_title_bar_style":           setter(decodeTitleBarStyle, (*Window).SetTitleBarStyle),
+	"set_overlay_icon":              iconSetter(true, (*Window).SetOverlayIcon),
+	"set_icon":                      iconSetter(false, func(w *Window, img *image.Image) error { return w.SetIcon(*img) }),
+	"toggle_maximize":               action(toggleMaximize),
+	"internal_toggle_maximize":      action(internalToggleMaximize),
+}
+
+func hasWindowCommand(cmd string) bool {
+	i := slices.IndexFunc(WindowPluginCommands, func(p WindowPluginPermission) bool { return p.Command == cmd })
+	if i < 0 {
+		return false
+	}
+	switch os := WindowPluginCommands[i].OS; os {
+	case "":
+		return true
+	case "desktop":
+		return isDesktopOS(windowGOOS)
+	default:
+		return os == windowGOOS
+	}
 }
 
 func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 	cmd := inv.Message.Command()
-	if cmd == "" {
+	if !hasWindowCommand(cmd) {
 		return false
 	}
-	if !isDesktopOS(windowGOOS) && isDesktopOnlyWindowCmd(cmd) {
-		return false
+	value, err := runWindowCommand(inv, cmd)
+	var body ipc.InvokeResponseBody
+	if err == nil {
+		body, err = ipc.MarshalIpcResponse(value)
 	}
-
-	// get_all_windows takes only AppHandle.
-	if cmd == "get_all_windows" {
-		win, err := windowFromInvoke(inv)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		wins := win.AppHandle().Windows()
-		labels := make([]string, 0, len(wins))
-		for k := range wins {
-			labels = append(labels, k)
-		}
-		sort.Strings(labels)
-		return resolveOK(inv, labels)
+	if err != nil {
+		_ = inv.Resolver.Reject(ipc.InvokeErrorFromError(err))
+	} else {
+		_ = inv.Resolver.Resolve(ipc.NewResponse(body))
 	}
+	return true
+}
 
-	// create takes invoking window and options: WindowConfig.
-	if cmd == "create" {
-		win, err := windowFromInvoke(inv)
+func runWindowCommand(inv ipc.Invoke, cmd string) (any, error) {
+	win, err := windowFromInvoke(inv)
+	if err != nil {
+		return nil, err
+	}
+	switch cmd {
+	case "get_all_windows":
+		return slices.Sorted(maps.Keys(win.Windows())), nil
+	case "create":
+		cfg, err := decodeArgument(inv, "options", false, decodeWindowConfig)
 		if err != nil {
-			return resolveUnit(inv, err)
+			return nil, err
 		}
-		cfg, err := decodeRequiredArg(inv, "options", decodeWindowConfig)
+		b, err := WindowBuilderFromConfig(win, cfg)
 		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		b, err := WindowBuilderFromConfig(win, &cfg)
-		if err != nil {
-			return resolveUnit(inv, err)
+			return nil, err
 		}
 		_, err = b.Build()
-		return resolveUnit(inv, err)
+		return nil, err
 	}
-
-	// All remaining commands resolve optional `label` against invoking window.
-	targetWin := func() (*Window, error) {
-		invWin, err := windowFromInvoke(inv)
-		if err != nil {
-			return nil, err
-		}
-		lbl, err := decodeOptLabel(inv)
-		if err != nil {
-			return nil, err
-		}
-		return getWindowCommand(invWin, lbl)
+	label, err := decodeArgument(inv, "label", true, decodeScalar[string])
+	if err != nil {
+		return nil, err
 	}
-
-	switch cmd {
-	// Getters (all platforms)
-	case "scale_factor":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.ScaleFactor()
-		return resolveResult(inv, v, err)
-	case "inner_position":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.InnerPosition()
-		return resolveResult(inv, physicalPositionJSON{X: v.X, Y: v.Y}, err)
-	case "outer_position":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.OuterPosition()
-		return resolveResult(inv, physicalPositionJSON{X: v.X, Y: v.Y}, err)
-	case "inner_size":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.InnerSize()
-		return resolveResult(inv, physicalSizeJSON{Width: v.Width, Height: v.Height}, err)
-	case "outer_size":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.OuterSize()
-		return resolveResult(inv, physicalSizeJSON{Width: v.Width, Height: v.Height}, err)
-	case "is_focused":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsFocused()
-		return resolveResult(inv, v, err)
-	case "is_resizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsResizable()
-		return resolveResult(inv, v, err)
-	case "is_visible":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsVisible()
-		return resolveResult(inv, v, err)
-	case "is_enabled":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsEnabled()
-		return resolveResult(inv, v, err)
-	case "title":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.Title()
-		return resolveResult(inv, v, err)
-	case "theme":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.Theme()
-		return resolveResult(inv, v, err)
-	case "activity_name":
-		if windowGOOS != "android" {
-			return false
-		}
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.ActivityName()
-		return resolveResult(inv, v, err)
-	case "scene_identifier":
-		if windowGOOS != "ios" {
-			return false
-		}
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.SceneIdentifier()
-		return resolveResult(inv, v, err)
-	case "current_monitor":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.CurrentMonitor()
-		return resolveResult(inv, v, err)
-	case "primary_monitor":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.PrimaryMonitor()
-		return resolveResult(inv, v, err)
-	case "available_monitors":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.AvailableMonitors()
-		return resolveResult(inv, v, err)
-	case "monitor_from_point":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		x, err := decodeRequiredArg(inv, "x", decodeF64)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		y, err := decodeRequiredArg(inv, "y", decodeF64)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.MonitorFromPoint(x, y)
-		return resolveResult(inv, v, err)
-
-	// Setters (all platforms)
-	case "set_resizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetResizable(v))
-	case "set_title":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeString)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetTitle(v))
-	case "show":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Show())
-	case "hide":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Hide())
-	case "close":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Close())
-	case "destroy":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Destroy())
-	case "set_content_protected":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetContentProtected(v))
-	case "set_size":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeSize)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetSize(v))
-	case "set_min_size":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeSize)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		if v == nil {
-			return resolveUnit(inv, w.SetMinSize(nil))
-		}
-		return resolveUnit(inv, w.SetMinSize(*v))
-	case "set_max_size":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeSize)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		if v == nil {
-			return resolveUnit(inv, w.SetMaxSize(nil))
-		}
-		return resolveUnit(inv, w.SetMaxSize(*v))
-	case "set_position":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodePosition)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetPosition(v))
-	case "set_size_constraints":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeConstraints)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetSizeConstraints(v))
-	case "set_focus":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetFocus())
-	case "set_focusable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetFocusable(v))
-	case "set_enabled":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetEnabled(v))
-	case "set_background_color":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeColor)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetBackgroundColor(v))
-	case "set_theme":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeTheme)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetTheme(v))
-
-	// Desktop getters
-	case "is_fullscreen":
-		if !isDesktopOS(windowGOOS) {
-			return false
-		}
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsFullscreen()
-		return resolveResult(inv, v, err)
-	case "is_minimized":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsMinimized()
-		return resolveResult(inv, v, err)
-	case "is_maximized":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsMaximized()
-		return resolveResult(inv, v, err)
-	case "is_decorated":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsDecorated()
-		return resolveResult(inv, v, err)
-	case "is_maximizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsMaximizable()
-		return resolveResult(inv, v, err)
-	case "is_minimizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsMinimizable()
-		return resolveResult(inv, v, err)
-	case "is_closable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsClosable()
-		return resolveResult(inv, v, err)
-	case "cursor_position":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.CursorPosition()
-		return resolveResult(inv, physicalPositionF64JSON{X: v.X, Y: v.Y}, err)
-	case "is_always_on_top":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := w.IsAlwaysOnTop()
-		return resolveResult(inv, v, err)
-
-	// Desktop setters & actions
-	case "center":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Center())
-	case "request_user_attention":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeUserAttention)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.RequestUserAttention(v))
-	case "set_maximizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetMaximizable(v))
-	case "set_minimizable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetMinimizable(v))
-	case "set_closable":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetClosable(v))
-	case "maximize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Maximize())
-	case "unmaximize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Unmaximize())
-	case "minimize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Minimize())
-	case "unminimize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.Unminimize())
-	case "set_decorations":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetDecorations(v))
-	case "set_shadow":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetShadow(v))
-	case "set_effects":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeEffectsConfig)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetEffects(v))
-	case "set_always_on_top":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetAlwaysOnTop(v))
-	case "set_always_on_bottom":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetAlwaysOnBottom(v))
-	case "set_fullscreen":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetFullscreen(v))
-	case "set_fullscreen_on_monitor":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodePhysPosF64)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetFullscreenOnMonitor(v))
-	case "set_simple_fullscreen":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetSimpleFullscreen(v))
-	case "set_skip_taskbar":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetSkipTaskbar(v))
-	case "set_cursor_grab":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetCursorGrab(v))
-	case "set_cursor_visible":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetCursorVisible(v))
-	case "set_cursor_icon":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeCursorIcon)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetCursorIcon(v))
-	case "set_cursor_position":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodePosition)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetCursorPosition(v))
-	case "set_ignore_cursor_events":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetIgnoreCursorEvents(v))
-	case "start_dragging":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.StartDragging())
-	case "start_resize_dragging":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeResizeDir)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.StartResizeDragging(v))
-	case "set_badge_count":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeI64)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetBadgeCount(v))
-	case "set_badge_label":
-		if windowGOOS != "darwin" {
-			return false
-		}
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeString)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetBadgeLabel(v))
-	case "set_progress_bar":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeProgressBarState)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetProgressBar(v))
-	case "set_overlay_icon":
-		if windowGOOS != "windows" {
-			return false
-		}
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeOptionalArg(inv, "value", decodeJsImage)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		if v == nil {
-			return resolveUnit(inv, w.SetOverlayIcon(nil))
-		}
-		wv, ok := inv.Message.Webview().(*Webview)
-		if !ok || wv == nil {
-			return resolveUnit(inv, &Error{Kind: ErrKindWindowNotFound})
-		}
-		img, err := v.IntoImg(wv.ResourcesTable())
-		if err != nil {
-			return resolveUnit(inv, &Error{Kind: ErrKindImageFromResource, Cause: err})
-		}
-		return resolveUnit(inv, w.SetOverlayIcon(img))
-	case "set_icon":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeJsImage)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		wv, ok := inv.Message.Webview().(*Webview)
-		if !ok || wv == nil {
-			return resolveUnit(inv, &Error{Kind: ErrKindWindowNotFound})
-		}
-		img, err := v.IntoImg(wv.ResourcesTable())
-		if err != nil {
-			return resolveUnit(inv, &Error{Kind: ErrKindImageFromResource, Cause: err})
-		}
-		return resolveUnit(inv, w.SetIcon(*img))
-	case "set_visible_on_all_workspaces":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeBool)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetVisibleOnAllWorkspaces(v))
-	case "set_title_bar_style":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		v, err := decodeRequiredArg(inv, "value", decodeTitleBarStyle)
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		return resolveUnit(inv, w.SetTitleBarStyle(v))
-	case "toggle_maximize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		maxed, err := w.IsMaximized()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		if maxed {
-			return resolveUnit(inv, w.Unmaximize())
-		}
-		return resolveUnit(inv, w.Maximize())
-	case "internal_toggle_maximize":
-		w, err := targetWin()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		res, err := w.IsResizable()
-		if err != nil {
-			return resolveUnit(inv, err)
-		}
-		if res {
-			maxed, err := w.IsMaximized()
-			if err != nil {
-				return resolveUnit(inv, err)
-			}
-			if maxed {
-				return resolveUnit(inv, w.Unmaximize())
-			}
-			maximizable, err := w.IsMaximizable()
-			if err != nil {
-				return resolveUnit(inv, err)
-			}
-			if maximizable {
-				return resolveUnit(inv, w.Maximize())
-			}
-		}
-		return resolveUnit(inv, nil)
-	default:
-		return false
+	run, err := windowCommands[cmd](inv)
+	if err != nil {
+		return nil, err
 	}
+	if label != nil && *label != "" {
+		if win = win.GetWindow(*label); win == nil {
+			return nil, &Error{Kind: ErrKindWindowNotFound}
+		}
+	}
+	return run(win)
 }

@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-13	macos,windows,linux,ios,android	fn	get_window	ee7fd108c048	translated	unit		internal/port/tauri/window_plugin.go#getWindowCommand	command handler tested; not yet independently reviewed
+13	macos,windows,linux,ios,android	fn	get_window	ee7fd108c048	translated	unit		internal/port/tauri/window_plugin.go#runWindowCommand	command handler tested; not yet independently reviewed
 22	macos,windows,linux,ios,android	macro	getter!	11dfb72fa331	not-applicable	read			Rust macro expanding commands in handleWindowPluginInvoke
 31	macos,windows,linux,ios,android	macro	setter!	14afacd5fbcb	not-applicable	read			Rust macro expanding commands in handleWindowPluginInvoke
 61	macos,windows,linux,ios,android	fn	commands::get_all_windows	77d5f8c83f62	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed

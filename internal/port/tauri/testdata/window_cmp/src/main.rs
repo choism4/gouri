@@ -15,7 +15,7 @@ use tauri::{
   test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
   utils::config::WindowConfig,
   webview::InvokeRequest,
-  window::{Color, EffectsBuilder, Monitor, ProgressBarState},
+  window::{Color, EffectsBuilder, Monitor},
 };
 
 fn invoke_win(
@@ -49,43 +49,264 @@ fn invoke_json(
   invoke_win(webview, cmd, InvokeBody::Json(payload))
 }
 
+fn ipc_row(
+  webview: &tauri::WebviewWindow<MockRuntime>,
+  case_id: &str,
+  cmd: &str,
+  body: InvokeBody,
+) -> Value {
+  let (key, sent) = match &body {
+    InvokeBody::Json(v) => ("json", v.clone()),
+    InvokeBody::Raw(v) => ("raw", json!(v)),
+  };
+  let (ok, value) = invoke_win(webview, cmd, body);
+  json!({ "kind": "ipc", "case": case_id, "cmd": cmd, key: sent, "ok": ok, "value": value })
+}
+
+fn decode_row<T: serde::de::DeserializeOwned + serde::Serialize>(name: &str, input: Value) -> Value {
+  let (ok, value) = match serde_json::from_value::<T>(input.clone()) {
+    Ok(v) => (true, serde_json::to_value(&v).unwrap()),
+    Err(e) => (false, json!(e.to_string())),
+  };
+  json!({ "kind": "decode", "type": name, "input": input, "ok": ok, "value": value })
+}
+
+/// One value of every kind that JSON has, and the edges of the integers.
+fn anything() -> Vec<Value> {
+  vec![
+    json!(null), json!(true), json!(0), json!(-1), json!(256), json!(2147483648u32),
+    json!(4294967296u64), json!(u64::MAX), json!(i64::MIN), json!(1.5), json!(1e300), json!("x"),
+    json!("a\"b\\\n\u{1}é"), json!([]), json!([1, 2]), json!({}), json!({"a": 1}),
+  ]
+}
+
+fn argument_cases() -> Vec<(&'static str, Vec<Value>)> {
+  let with = |more: Vec<Value>| anything().into_iter().chain(more).collect::<Vec<_>>();
+  let pair = |tag: &str, a: &str, b: &str| {
+    vec![
+      json!({tag: {a: 1, b: 2}}), json!({tag: {a: 1.5, b: 2}}), json!({tag: {a: 1, b: -2}}),
+      json!({tag: {a: 4294967296u64, b: 2}}), json!({tag: {a: "x", b: true}}), json!({tag: {a: 1}}),
+      json!({tag: {b: 1}}), json!({tag: {a: 1, b: 2, "c": 3}}), json!({tag: [1, 2]}), json!({tag: [1]}),
+      json!({tag: [1, 2, 3]}), json!({tag: []}), json!({tag: null}), json!({tag: "x"}), json!({tag: 7}),
+      json!({tag: {a: null, b: 2}}),
+    ]
+  };
+  let sizes: Vec<Value> = [pair("Physical", "width", "height"), pair("Logical", "width", "height")]
+    .concat()
+    .into_iter()
+    .chain([json!("Physical"), json!("physical"), json!({"physical": {}}),
+      json!({"Physical": {"width": 1, "height": 2}, "Logical": {"width": 1, "height": 2}})])
+    .collect();
+  let positions: Vec<Value> = [pair("Physical", "x", "y"), pair("Logical", "x", "y")].concat();
+  let points: Vec<Value> = pair("p", "x", "y").into_iter().map(|v| v["p"].clone()).collect();
+  let units = |key: &str| {
+    vec![
+      json!({key: {"Physical": 1}}), json!({key: {"Logical": 1.5}}), json!({key: {"Physical": 1.5}}),
+      json!({key: {"Physical": 2147483648u32}}), json!({key: {"Physical": -0.0}}), json!({key: {"Logical": "x"}}),
+      json!({key: {"Physical": null}}), json!({key: "Physical"}), json!({key: "x"}), json!({key: {}}),
+      json!({key: {"Pixels": 1}}), json!({key: 1}), json!({key: null}),
+    ]
+  };
+  vec![
+    ("set_resizable", anything()),
+    ("set_title", anything()),
+    ("set_theme", anything()),
+    ("set_title_bar_style", anything()),
+    ("set_cursor_icon", with(vec![json!("NotAllowed"), json!("zoomin"), json!("ZOOMOUT")])),
+    ("set_badge_count", anything()),
+    ("set_size", with(sizes.clone())),
+    ("set_min_size", with(sizes)),
+    ("set_position", with(positions)),
+    ("set_fullscreen_on_monitor", with(points)),
+    ("set_size_constraints", with([units("minWidth"), units("maxHeight"), vec![
+      json!({"minWidth": {"Physical": 1}, "minHeight": {"Physical": 2}, "maxWidth": {"Logical": 3}, "maxHeight": {"Logical": 4}}),
+      json!([null, {"Physical": 2}, null, null]), json!([null, null, null, null, null]),
+    ]].concat())),
+    ("set_background_color", with(vec![
+      json!("#ff"), json!("#12345678"), json!("fff"), json!([1, 2, 3]), json!([1, 2, 3, 4, 5]), json!([1, 2, 256]),
+      json!([1, 2, "x"]), json!({"red": 1, "green": 2, "blue": 3}), json!({"red": 1, "green": 2, "blue": 3, "alpha": 4}),
+      json!({"red": 1, "green": 2, "blue": 3, "alpha": null}), json!({"red": 1, "green": 2}),
+      json!({"red": 1, "green": 2, "blue": 256}), json!({"red": 1, "green": 2, "blue": 3, "other": 4}),
+    ])),
+    ("request_user_attention", with(vec![
+      json!({"type": "Critical"}), json!({"type": "Informational"}), json!({"type": "critical"}), json!({"type": 1}),
+      json!({"type": null}), json!({"type": "Critical", "more": 1}), json!(["Critical"]), json!(["Critical", 1]), json!(["x"]),
+    ])),
+    ("start_resize_dragging", with(vec![
+      json!("West"), json!("west"), json!({"East": null}), json!({"East": 1}), json!({"Up": null}), json!({"East": null, "West": null}),
+    ])),
+    ("set_progress_bar", with(vec![
+      json!({"status": "none"}), json!({"status": "error", "progress": 3}), json!({"status": "Normal"}), json!({"status": 1}),
+      json!({"status": null, "progress": null}), json!({"progress": -1}), json!({"progress": 1.5}), json!({"progress": "x"}),
+      json!({"status": {"paused": null}}), json!({"desktop_filename": 1}), json!(["normal", 5]), json!(["normal"]), json!(["normal", 5, 6]),
+    ])),
+    ("set_icon", with(vec![
+      json!({"rgba": [1, 2, 3, 4], "width": 1, "height": 1}), json!({"rgba": [1, 2, 3, 4], "width": 1}),
+      json!({"rgba": [256], "width": 1, "height": 1}), json!([1, 2, 256]),
+    ])),
+    ("set_effects", vec![
+      json!(true), json!("x"), json!(1), json!([]), json!({}), json!({"effects": null}), json!({"effects": "blur"}),
+      json!({"effects": ["nope"]}), json!({"effects": [1]}), json!({"effects": [], "state": "nope"}),
+      json!({"effects": [], "radius": "x"}), json!({"effects": [], "color": "#zz"}), json!({"effects": [], "color": {"red": 1}}),
+      json!({"effects": [], "interactive": null}), json!({"effects": [], "more": 1}),
+    ]),
+    ("set_shadow", vec![json!(true), json!("x")]),
+  ]
+}
+
+fn effects_values() -> Vec<Value> {
+  vec![
+    json!({"effects": ["blur", "mica"], "state": "active", "radius": 8, "color": [1, 2, 3, 4], "interactive": true}),
+    json!({"effects": [], "color": {"red": 1, "green": 2, "blue": 3}}),
+    json!({"effects": [], "color": {"red": 1, "green": 2, "blue": 3, "alpha": 4}}),
+    json!({"effects": [], "color": "#010203"}),
+    json!({"effects": [], "color": null, "radius": null, "state": null}),
+    json!({"effects": [{"blur": null}], "state": {"inactive": null}}),
+    json!([["blur"], "active", 8.5, [1, 2, 3], true]),
+    json!([["blur"], "active", 8.5, [1, 2, 3]]),
+    json!([["blur"], "active"]),
+  ]
+}
+
+fn window_config_values() -> Vec<Value> {
+  let mut out = vec![
+    json!({}),
+    json!({"label": "a", "backgroundColor": {"red": 1, "green": 2, "blue": 3}}),
+    json!({"backgroundColor": {"red": 1, "green": 2, "blue": 3, "alpha": 4}, "windowEffects": {"effects": ["blur"], "color": {"red": 9, "green": 8, "blue": 7}}}),
+    json!({"nope": 1}),
+    json!({"windowClassname": "c", "window-classname": "c"}),
+    json!({"minWidth": 1, "min-width": 2}),
+    json!({"width": "x", "height": "y"}),
+    json!({"preventOverflow": {"width": 1, "height": 2}}),
+    json!({"preventOverflow": {"width": 1}}),
+    json!({"trafficLightPosition": {"x": 1, "y": 2.5}}),
+    json!({"trafficLightPosition": {"x": 1}}),
+    json!({"trafficLightPosition": {"x": 1, "y": "b"}}),
+    json!({"trafficLightPosition": {"x": 1, "y": 2, "z": 3}}),
+    json!({"trafficLightPosition": [1, 2]}),
+    json!({"windowEffects": {"radius": 1}}),
+    json!({"dataStoreIdentifier": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}),
+    json!({"dataStoreIdentifier": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]}),
+    json!({"dataStoreIdentifier": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 256]}),
+    json!({"proxyUrl": "http://localhost:1"}),
+    json!({"scrollBarStyle": "fluentOverlay", "backgroundThrottling": "suspend"}),
+    json!({"scrollBarStyle": {"fluentOverlay": null}, "titleBarStyle": "OVERLAY", "theme": "dark"}),
+    json!({"url": "https://example.com/a"}),
+    json!({"url": "a/b.html"}),
+    json!(["a", false]),
+  ];
+  for field in WINDOW_CONFIG_FIELDS {
+    for value in [json!(null), json!(true), json!(1), json!(-1), json!(1.5), json!("x"), json!([]), json!({})] {
+      out.push(json!({ *field: value }));
+    }
+  }
+  out
+}
+
+const WINDOW_CONFIG_FIELDS: &[&str] = &[
+  "label", "create", "url", "userAgent", "user-agent", "dragDropEnabled", "drag-drop-enabled",
+  "center", "x", "y", "width", "height", "minWidth", "min-width", "minHeight", "min-height",
+  "maxWidth", "max-width", "maxHeight", "max-height", "preventOverflow", "prevent-overflow",
+  "resizable", "maximizable", "minimizable", "closable", "title", "fullscreen", "focus",
+  "focusable", "transparent", "maximized", "visible", "decorations", "alwaysOnBottom",
+  "always-on-bottom", "alwaysOnTop", "always-on-top", "visibleOnAllWorkspaces",
+  "visible-on-all-workspaces", "contentProtected", "content-protected", "skipTaskbar",
+  "skip-taskbar", "windowClassname", "noRedirectionBitmap", "no-redirection-bitmap", "theme",
+  "titleBarStyle", "title-bar-style", "trafficLightPosition", "traffic-light-position",
+  "hiddenTitle", "hidden-title", "acceptFirstMouse", "accept-first-mouse", "tabbingIdentifier",
+  "tabbing-identifier", "additionalBrowserArgs", "additional-browser-args", "shadow",
+  "windowEffects", "window-effects", "incognito", "parent", "proxyUrl", "proxy-url",
+  "zoomHotkeysEnabled", "zoom-hotkeys-enabled", "browserExtensionsEnabled",
+  "browser-extensions-enabled", "useHttpsScheme", "use-https-scheme", "devtools",
+  "backgroundColor", "background-color", "backgroundThrottling", "background-throttling",
+  "javascriptDisabled", "javascript-disabled", "allowLinkPreview", "allow-link-preview",
+  "disableInputAccessoryView", "disable-input-accessory-view", "disable_input_accessory_view",
+  "dataDirectory", "data-directory", "dataStoreIdentifier", "data-store-identifier",
+  "scrollBarStyle", "scroll-bar-style", "limitNavigationsToAppBoundDomains",
+  "limit-navigations-to-app-bound-domains", "activityName", "activity-name",
+  "createdByActivityName", "created-by-activity-name", "requestedBySceneIdentifier",
+  "requested-by-scene-identifier", "generalAutofillEnabled", "general-autofill-enabled",
+];
+
 fn main() {
   let mut ctx = mock_context(noop_assets());
   for cmd in [
-    "plugin:window|get_all_windows",
-    "plugin:window|create",
-    "plugin:window|scale_factor",
-    "plugin:window|inner_position",
-    "plugin:window|outer_position",
-    "plugin:window|inner_size",
-    "plugin:window|outer_size",
-    "plugin:window|is_focused",
-    "plugin:window|is_resizable",
-    "plugin:window|is_visible",
-    "plugin:window|is_enabled",
-    "plugin:window|title",
-    "plugin:window|theme",
-    "plugin:window|monitor_from_point",
-    "plugin:window|set_resizable",
-    "plugin:window|set_title",
-    "plugin:window|set_size",
-    "plugin:window|set_min_size",
-    "plugin:window|set_max_size",
-    "plugin:window|set_position",
-    "plugin:window|set_background_color",
-    "plugin:window|set_theme",
-    "plugin:window|set_effects",
-    "plugin:window|set_title_bar_style",
-    "plugin:window|set_badge_count",
-    "plugin:window|set_progress_bar",
-    "plugin:window|set_cursor_icon",
-    "plugin:window|start_resize_dragging",
-    "plugin:window|request_user_attention",
-    "plugin:window|toggle_maximize",
-    "plugin:window|internal_toggle_maximize",
+    "get_all_windows",
+    "create",
+    "scale_factor",
+    "inner_position",
+    "outer_position",
+    "inner_size",
+    "outer_size",
+    "is_focused",
+    "is_resizable",
+    "is_visible",
+    "is_enabled",
+    "title",
+    "theme",
+    "set_resizable",
+    "set_title",
+    "show",
+    "hide",
+    "set_content_protected",
+    "set_size",
+    "set_min_size",
+    "set_max_size",
+    "set_position",
+    "set_size_constraints",
+    "set_focus",
+    "set_focusable",
+    "set_enabled",
+    "set_background_color",
+    "set_theme",
+    "current_monitor",
+    "primary_monitor",
+    "monitor_from_point",
+    "available_monitors",
+    "is_fullscreen",
+    "is_minimized",
+    "is_maximized",
+    "is_decorated",
+    "is_maximizable",
+    "is_minimizable",
+    "is_closable",
+    "cursor_position",
+    "is_always_on_top",
+    "center",
+    "request_user_attention",
+    "set_maximizable",
+    "set_minimizable",
+    "set_closable",
+    "maximize",
+    "unmaximize",
+    "minimize",
+    "unminimize",
+    "set_decorations",
+    "set_shadow",
+    "set_effects",
+    "set_always_on_top",
+    "set_always_on_bottom",
+    "set_fullscreen",
+    "set_fullscreen_on_monitor",
+    "set_simple_fullscreen",
+    "set_skip_taskbar",
+    "set_cursor_grab",
+    "set_cursor_visible",
+    "set_cursor_icon",
+    "set_cursor_position",
+    "set_ignore_cursor_events",
+    "start_dragging",
+    "start_resize_dragging",
+    "set_progress_bar",
+    "set_badge_count",
+    "set_icon",
+    "set_visible_on_all_workspaces",
+    "set_title_bar_style",
+    "toggle_maximize",
+    "internal_toggle_maximize",
   ] {
     ctx.runtime_authority_mut().__allow_command(
-      cmd.to_string(),
+      format!("plugin:window|{cmd}"),
       tauri_utils::acl::ExecutionContext::Local,
     );
   }
@@ -182,7 +403,7 @@ fn main() {
   }));
 
   // 7. Window plugin IPC cases (good and bad arguments)
-  let mut ipc_cases: Vec<(&str, &str, InvokeBody)> = vec![
+  let ipc_cases: Vec<(&str, &str, InvokeBody)> = vec![
     ("get_all_windows_ok", "plugin:window|get_all_windows", InvokeBody::Json(json!({}))),
     ("scale_factor_ok", "plugin:window|scale_factor", InvokeBody::Json(json!({}))),
     ("scale_factor_empty_label", "plugin:window|scale_factor", InvokeBody::Json(json!({"label": ""}))),
@@ -247,50 +468,68 @@ fn main() {
     ("internal_toggle_maximize_ok", "plugin:window|internal_toggle_maximize", InvokeBody::Json(json!({}))),
   ];
 
-  // Check WindowEffectsConfig deserialization directly (MockRuntime returns a
-  // null native NSWindow handle, so calling apply_vibrancy via set_effects
-  // with non-null effects crashes inside window-vibrancy on macOS).
-  let eff_cfg_ok = serde_json::from_value::<tauri::utils::config::WindowEffectsConfig>(json!({
-    "effects": ["blur"],
-    "state": "active",
-    "radius": 8.0,
-    "color": [1, 2, 3, 4],
-    "interactive": true
-  }))
-  .is_ok();
-  rec(json!({
-    "kind": "ipc_serde_only",
-    "case": "set_effects_ok",
-    "cmd": "plugin:window|set_effects",
-    "ok": eff_cfg_ok,
-  }));
-
-  let eff_cfg_null_ok =
-    serde_json::from_value::<Option<tauri::utils::config::WindowEffectsConfig>>(Value::Null)
-      .is_ok();
-  rec(json!({
-    "kind": "ipc_serde_only",
-    "case": "set_effects_null",
-    "cmd": "plugin:window|set_effects",
-    "ok": eff_cfg_null_ok,
-  }));
-  // Check ProgressBarState deserialization explicitly
-  let _ = serde_json::from_value::<ProgressBarState>(json!({"status": "normal", "progress": 50})).unwrap();
-
-  for (case_id, cmd, body) in ipc_cases.drain(..) {
-    let (ok, val) = invoke_win(&wv, cmd, body);
-    rec(json!({
-      "kind": "ipc",
-      "case": case_id,
-      "cmd": cmd,
-      "ok": ok,
-      "value": val,
-    }));
+  for (case_id, cmd, body) in ipc_cases {
+    rec(ipc_row(&wv, case_id, cmd, body));
   }
 
-  let _ = invoke_json(&wv, "plugin:window|get_all_windows", json!({}));
+  // The same for every kind of argument, with many bad values each, and with the errors verbatim.
+  for (cmd, values) in argument_cases() {
+    for (i, value) in values.into_iter().enumerate() {
+      rec(ipc_row(
+        &wv,
+        &format!("{cmd}/{i}"),
+        &format!("plugin:window|{cmd}"),
+        InvokeBody::Json(json!({ "value": value })),
+      ));
+    }
+  }
+  for cmd in [
+    "is_fullscreen", "is_minimized", "is_maximized", "is_decorated", "is_maximizable",
+    "is_minimizable", "is_closable", "is_always_on_top", "cursor_position", "current_monitor",
+    "primary_monitor", "available_monitors", "show", "hide", "set_focus", "center", "maximize",
+    "unmaximize", "minimize", "unminimize", "start_dragging",
+  ] {
+    rec(ipc_row(&wv, cmd, &format!("plugin:window|{cmd}"), InvokeBody::Json(json!({}))));
+  }
+  // Both arguments are decoded before the window is looked up, label first.
+  for (i, (cmd, body)) in [
+    ("set_title", json!({"label": "missing", "value": 42})),
+    ("set_title", json!({"label": "missing", "value": "x"})),
+    ("set_title", json!({"label": "missing"})),
+    ("set_title", json!({"label": 1, "value": 42})),
+    ("set_title", json!({"label": null, "value": "x"})),
+    ("set_title", json!({"label": "second", "value": "x"})),
+    ("set_title", json!([1, 2])),
+    ("set_title", json!("x")),
+    ("set_min_size", json!({"label": "missing", "value": 42})),
+    ("monitor_from_point", json!({"x": "bad", "y": 20})),
+    ("monitor_from_point", json!({"label": "missing", "x": "bad", "y": 20})),
+    ("monitor_from_point", json!({"label": "missing", "x": 1, "y": null})),
+    ("monitor_from_point", json!({"label": "missing", "x": 1, "y": 2})),
+    ("monitor_from_point", json!({"label": 7, "x": "bad", "y": 2})),
+    ("set_icon", json!({"label": "missing", "value": true})),
+    ("set_icon", json!({"label": "missing", "value": 9})),
+    ("create", json!({})),
+    ("create", json!({"options": {"label": "missing-parent", "parent": "nope"}})),
+    ("create", json!({"options": {"label": "main"}})),
+    ("create", json!({"options": {"label": "coloured", "backgroundColor": {"red": 1, "green": 2, "blue": 3}}})),
+  ]
+  .into_iter()
+  .enumerate()
+  {
+    rec(ipc_row(&wv, &format!("order/{i}"), &format!("plugin:window|{cmd}"), InvokeBody::Json(body)));
+  }
 
-  // 8. Check windows list after create_ok
+  // What serde_json makes of the two config types. set_effects with effects is not called: on macOS
+  // it gives the null NSWindow of MockRuntime to window-vibrancy, which crashes.
+  for value in effects_values() {
+    rec(decode_row::<tauri::utils::config::WindowEffectsConfig>("WindowEffectsConfig", value));
+  }
+  for value in window_config_values() {
+    rec(decode_row::<WindowConfig>("WindowConfig", value));
+  }
+
+    // 8. Check windows list after create_ok
   let (ok, wins) = invoke_json(&wv, "plugin:window|get_all_windows", json!({}));
   let mut win_labels: Vec<String> = wins
     .as_array()

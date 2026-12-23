@@ -84,8 +84,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1076	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::manager_owned	25e74d4038da	translated	unit		internal/port/tauri/lib.go#managerRef.manager	translated against tauriruntime fake; not yet independently reviewed
 1080	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::runtime	3eb1751f6e00	translated	unit		internal/port/tauri/window_mod.go#Window.Dispatcher	translated against tauriruntime fake; not yet independently reviewed
 1084	macos,windows,linux,ios,android	method	<Window as ManagerBase<R>>::managed_app_handle	c5fea134cca1	translated	unit		internal/port/tauri/lib.go#managerRef.AppHandle	translated against tauriruntime fake; not yet independently reviewed
-1089	android	method	<Window as ManagerBase<R>>::activity_name	007ce4913603	missing	read			deferred mobile ManagerBase hook
-1094	ios	method	<Window as ManagerBase<R>>::scene_identifier	f84ae9a0de8a	missing	read			deferred mobile ManagerBase hook
+1089	android	method	<Window as ManagerBase<R>>::activity_name	007ce4913603	translated	unit		internal/port/tauri/lib.go#managerActivityName	used by the builder for a new window
+1094	ios	method	<Window as ManagerBase<R>>::scene_identifier	f84ae9a0de8a	translated	unit		internal/port/tauri/lib.go#managerSceneIdentifier	used by the builder for a new window
 1099	macos,windows,linux,ios,android	impl	<Window as CommandArg<,R>>	2cb2584e5bb0	not-applicable	read			Rust trait impl header
 1101	macos,windows,linux,ios,android	method	<Window as CommandArg<,R>>::from_command	c19393f362e1	translated	unit		internal/port/tauri/window_plugin.go#windowFromInvoke	translated against tauriruntime fake; not yet independently reviewed
 1109	macos,windows,linux,ios,android	method	Window::new	c23594880050	translated	unit		internal/port/tauri/window_mod.go#newWindow	translated against tauriruntime fake; not yet independently reviewed
@@ -111,7 +111,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1462	windows,linux	handler	Window::hide_menu::run_on_main_thread	15088eccb030	translated	unit		internal/port/tauri/window_mod.go#Window.HideMenu	translated against tauriruntime fake; not yet independently reviewed
 1488	macos,windows,linux	method	Window::show_menu	e68b8667b00e	translated	unit		internal/port/tauri/window_mod.go#Window.ShowMenu	translated against tauriruntime fake; not yet independently reviewed
 1494	windows,linux	handler	Window::show_menu::run_on_main_thread	ea650f8d3da2	translated	unit		internal/port/tauri/window_mod.go#Window.ShowMenu	translated against tauriruntime fake; not yet independently reviewed
-1520	macos,windows,linux	method	Window::is_menu_visible	3a6997f297d1	translated	unit		internal/port/tauri/window_mod.go#Window.IsMenuVisible	guards dropped closure via finalizer token
+1520	macos,windows,linux	method	Window::is_menu_visible	3a6997f297d1	translated	unit		internal/port/tauri/window_mod.go#Window.IsMenuVisible	a dropped closure answers false when the event loop ends
 1527	windows,linux	handler	Window::is_menu_visible::run_on_main_thread	45616f403025	translated	unit		internal/port/tauri/window_mod.go#Window.IsMenuVisible	translated against tauriruntime fake; not yet independently reviewed
 1551	macos,windows,linux	method	Window::popup_menu	94dc79face73	translated	unit		internal/port/tauri/window_mod.go#Window.PopupMenu	translated against tauriruntime fake; not yet independently reviewed
 1558	macos,windows,linux	method	Window::popup_menu_at	bc604a5c6087	translated	unit		internal/port/tauri/window_mod.go#Window.PopupMenuAt	translated against tauriruntime fake; not yet independently reviewed
