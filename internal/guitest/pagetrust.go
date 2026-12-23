@@ -158,6 +158,11 @@ document.body.appendChild(f);
 try { f.contentWindow.eval(` + string(inFrame) + `); } catch (e) {}
 setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 </script></body>`
+	// Another document right before it: the webview may announce the first load
+	// only after the application asked for the second.
+	if err := w.LoadHTML("<!doctype html>", ""); err != nil {
+		return err
+	}
 	if err := w.LoadHTML(document, ""); err != nil {
 		return err
 	}

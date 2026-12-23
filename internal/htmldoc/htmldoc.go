@@ -6,23 +6,32 @@ package htmldoc
 // Tracker follows the navigations of one webview. All methods are called on
 // the thread that owns the webview.
 type Tracker struct {
-	expected bool
+	expected int // loads that were announced and have not started
 	loading  bool
 	token    uint64
 	current  bool
 }
 
 // Expect announces that the application asked the webview to load an HTML string.
-func (t *Tracker) Expect() { t.expected = true }
+// It can do so again before the webview reports the start of the first load.
+func (t *Tracker) Expect() { t.expected++ }
 
-// Cancel forgets a load that was announced and has not started.
-func (t *Tracker) Cancel() { t.expected = false }
+// Failed takes back the last Expect: the webview did not accept the load.
+func (t *Tracker) Failed() {
+	if t.expected > 0 {
+		t.expected--
+	}
+}
+
+// Cancel forgets the loads that were announced and have not started.
+func (t *Tracker) Cancel() { t.expected = 0 }
 
 // Started records the start of navigation token. blank tells whether it can be
-// the announced load, judged by its address.
+// an announced load, judged by its address.
 func (t *Tracker) Started(token uint64, blank bool) {
-	if t.expected && blank {
-		t.expected, t.loading, t.token = false, true, token
+	if t.expected > 0 && blank {
+		t.expected--
+		t.loading, t.token = true, token
 		return
 	}
 	if token == t.token {

@@ -67,3 +67,40 @@ func TestOtherCommitKeepsThePendingLoad(t *testing.T) {
 		t.Fatal("the announced document is not own after another page")
 	}
 }
+
+func TestSecondLoadBeforeTheFirstStarted(t *testing.T) {
+	// The webview announces a load later than the application asked for it.
+	for _, tokens := range [][2]uint64{{2, 3}, {0, 0}} {
+		var tr Tracker
+		tr.Expect()
+		tr.Expect()
+		tr.Started(tokens[0], true)
+		tr.Started(tokens[1], true)
+		tr.Committed(tokens[1])
+		if !tr.Current() {
+			t.Fatalf("tokens %v: the second document is not own", tokens)
+		}
+		tr.Started(9, true)
+		tr.Committed(9)
+		if tr.Current() {
+			t.Fatalf("tokens %v: a blank page after both loads counts as own", tokens)
+		}
+	}
+}
+
+func TestFailedLoadIsForgotten(t *testing.T) {
+	var tr Tracker
+	tr.Expect()
+	tr.Expect()
+	tr.Failed()
+	tr.Started(1, true)
+	tr.Committed(1)
+	if !tr.Current() {
+		t.Fatal("the load before the failed one is not own")
+	}
+	tr.Started(2, true)
+	tr.Committed(2)
+	if tr.Current() {
+		t.Fatal("a blank page took the place of the failed load")
+	}
+}

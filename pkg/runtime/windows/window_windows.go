@@ -1367,6 +1367,7 @@ func (w *Window) LoadHTML(html, _ string) error {
 		w.mu.Unlock()
 		w.htmlDoc.Expect()
 		if err := wv.NavigateToString(html); err != nil {
+			w.htmlDoc.Failed()
 			w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
 		}
 	})
@@ -2564,6 +2565,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		}
 		w.htmlDoc.Expect()
 		if err := wv.NavigateToString(pendingHTML); err != nil {
+			w.htmlDoc.Failed()
 			w.app.logger.Error("webview2_navigate_html_failed", "window", w.id, "error", err.Error())
 		}
 	} else if pendingURL != "" {
