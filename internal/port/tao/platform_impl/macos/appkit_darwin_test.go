@@ -7,7 +7,7 @@ import (
 
 	pureobjc "github.com/ebitengine/purego/objc"
 
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
 // TestNativeClasses registers the three classes and asks the runtime about them. It makes

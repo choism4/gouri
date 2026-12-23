@@ -14,6 +14,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 108	macos	fn	create_input_context	62ccfe6b766c	translated	unit		internal/port/tao/platform_impl/macos/util.go#createInputContext	The runtime does not use it yet.
 115	macos	fn	open_emoji_picker	0c591e30a782	translated	unit		internal/port/tao/platform_impl/macos/util.go#openEmojiPicker	The runtime does not use it yet.
 121	macos	fn	yes	f67971e4973f	not-applicable	read			One-line Rust helper.
-125	macos	fn	toggle_style_mask	bae9f9f8adeb	translated	unit		internal/port/tao/platform_impl/macos/util.go#toggleStyleMask	The runtime does not use it yet.
+125	macos	fn	toggle_style_mask	bae9f9f8adeb	translated	unit		internal/port/tao/platform_impl/macos/util.go#toggleStyleMask	The runtime does not use it yet. The code in use: tao makes the view first responder afterwards; Gouri does not.
 143	macos	fn	is_main_thread	8a58d601c486	translated	unit		internal/port/tao/platform_impl/macos/util.go#isMainThread	The runtime does not use it yet.
 147	macos	fn	restore_display_mode	c0da8f00397a	translated	unit		internal/port/tao/platform_impl/macos/util.go#restoreDisplayMode	The runtime does not use it yet.

@@ -8,7 +8,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 133	macos	fn	is_arrow_key	a4177223a5ee	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 150	macos	selector	TaoView::[viewDidMoveToWindow]	e01376ced3e5	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewDidMoveToWindow	The runtime does not use it yet.
 172	macos	selector	TaoView::[frameDidChange:]	6d133ae14448	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewFrameDidChange	The runtime does not use it yet.
-193	macos	selector	TaoView::[drawRect:]	795ff713a1c5	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewDrawRect	The runtime does not use it yet.
+193	macos	selector	TaoView::[drawRect:]	795ff713a1c5	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewDrawRect	The runtime does not use it yet. The code in use: tao repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
 209	macos	selector	TaoView::[acceptsFirstResponder]	43b230d31f68	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewAcceptsFirstResponder	The runtime does not use it yet.
 217	macos	selector	TaoView::[touchBar]	bca9dbf86039	missing	read			Gouri's container is a plain NSView: no window-level keyboard, mouse, wheel, pressure or IME events and no cursor rectangles.
 222	macos	selector	TaoView::[resetCursorRects]	9ee67c79382e	translated	unit		internal/port/tao/platform_impl/macos/view.go#viewResetCursorRects	The runtime does not use it yet.

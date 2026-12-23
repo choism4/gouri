@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 35	macos	method	Id::dummy	b1939fc07eca	not-applicable	read			Placeholder id for upstream unit tests of the public API.
-42	macos	fn	get_window_id	794d29cb5263	translated	unit		internal/port/tao/platform_impl/macos/window.go#getWindowId	The runtime does not use it yet.
+42	macos	fn	get_window_id	794d29cb5263	translated	unit		internal/port/tao/platform_impl/macos/window.go#getWindowId	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
 62	macos	selector	TaoWindow::[setStyleMask:]	4fe4b1692d76	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowSetStyleMask	The runtime does not use it yet.
 72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowCanBecomeMain	The runtime does not use it yet.
 77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowCanBecomeKey	The runtime does not use it yet.
 82	macos	selector	TaoWindow::[sendEvent:]	c5a5f6ea0a25	translated	unit		internal/port/tao/platform_impl/macos/window.go#windowSendEvent	The runtime does not use it yet.
-102	macos	method	Window::new	dfa159b40493	translated	unit		internal/port/tao/platform_impl/macos/window.go#NewWindow	The runtime does not use it yet.
-115	macos	method	Window::id	850d1dd80d32	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet.
-116	macos	handler	Window::id::get_on_main	848c36383736	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet.
+102	macos	method	Window::new	dfa159b40493	translated	unit		internal/port/tao/platform_impl/macos/window.go#NewWindow	The runtime does not use it yet. The code in use: See window_delegate create_window.
+115	macos	method	Window::id	850d1dd80d32	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
+116	macos	handler	Window::id::get_on_main	848c36383736	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Id	The runtime does not use it yet. The code in use: tao identifies a window by its NSWindow pointer; Gouri by its label.
 119	macos	method	Window::set_title	9167ce657a3e	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitle	The runtime does not use it yet.
 122	macos	handler	Window::set_title::get_on_main	640b24f7f4b6	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetTitle	The runtime does not use it yet.
 125	macos	method	Window::title	a3bd91a92fe0	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Title	The runtime does not use it yet.
@@ -165,5 +165,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 642	macos	method	<Window as WindowExtMacOS>::set_badge_label	8c8999457359	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
 645	macos	handler	<Window as WindowExtMacOS>::set_badge_label::get_on_main	ae9a089fafa9	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.SetBadgeLabel	The runtime does not use it yet.
 649	macos	impl	<Window as Drop>	70e9c4448e7f	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet.
-650	macos	method	<Window as Drop>::drop	acd19ebe7883	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet.
-653	macos	handler	<Window as Drop>::drop::get_on_main	c4fbe5df848d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet.
+650	macos	method	<Window as Drop>::drop	acd19ebe7883	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet. The code in use: tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
+653	macos	handler	<Window as Drop>::drop::get_on_main	c4fbe5df848d	translated	unit		internal/port/tao/platform_impl/macos/window.go#Window.Close	The runtime does not use it yet. The code in use: tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
