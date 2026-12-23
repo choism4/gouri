@@ -99,7 +99,8 @@ func TestRunnerTransitions(t *testing.T) {
 			f := installLoopFake(t)
 			r, got := newTestRunner(nil)
 			r.runnerState = from
-			before := r.lastEventsCleared
+			before := time.Now().Add(-time.Minute) // the clock of Windows can stand still in between
+			r.lastEventsCleared = before
 			if panicOf(func() { r.moveStateTo(runnerState(to)) }) != nil {
 				*got = append(*got, mustFail)
 			}
