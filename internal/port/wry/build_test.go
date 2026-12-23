@@ -486,7 +486,7 @@ func TestDifferentialAgainstRealBuildScript(t *testing.T) {
 		rErr := cmd.Run()
 
 		gEnvMap := makeEnv(goOut)
-		gRes, gErr := Main(mapEnv(gEnvMap))
+		gRes, gErr := renderManifest(mapEnv(gEnvMap), false)
 
 		if sc.wantFail {
 			if rErr == nil {
@@ -660,4 +660,25 @@ func TestDifferentialAgainstRealBuildScript(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestCheckedIPCRender(t *testing.T) {
+	d := t.TempDir()
+	if _, err := RenderAndroidKotlin(d, "org.example", "probe", nil); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(filepath.Join(d, "Ipc.kt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"addJavascriptInterface", "@JavascriptInterface", `setOf("*")`} {
+		if strings.Contains(string(src), bad) {
+			t.Fatal(bad)
+		}
+	}
+	for _, want := range []string{"!main", "setOf(allowed)", "origin.host == null", "WEB_MESSAGE_LISTENER", "origin.toString(), main"} {
+		if !strings.Contains(string(src), want) {
+			t.Fatal(want)
+		}
+	}
 }

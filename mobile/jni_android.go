@@ -26,7 +26,10 @@ static uintptr_t local(JNIEnv *e,uintptr_t o){return (uintptr_t)(*e)->NewLocalRe
 static void release(JNIEnv *e,uintptr_t o){(*e)->DeleteGlobalRef(e,(jobject)o);}
 static jmethodID method(JNIEnv *e,uintptr_t o,char *n,char *s){
  jclass c=(*e)->GetObjectClass(e,(jobject)o);
- return c ? (*e)->GetMethodID(e,c,n,s) : NULL;
+ if (!c) return NULL;
+ jmethodID m=(*e)->GetMethodID(e,c,n,s);
+ (*e)->DeleteLocalRef(e,c);
+ return m;
 }
 static uintptr_t objectCall(JNIEnv *e,uintptr_t o,jmethodID m,uintptr_t a){
  jvalue arg={.l=(jobject)a};
@@ -234,7 +237,7 @@ func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 		if err != nil {
 			return err
 		}
-		if e.stringValue(name) == "a3.ProbeActivity" {
+		if class := e.stringValue(name); class == "a3.ProbeActivity" || class == "MainActivity" {
 			return setupWeb(e, activity)
 		}
 		got, err := e.integer(activity, "setupForTest", "()I", 0)
@@ -258,6 +261,12 @@ func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	switch op {
 	case "onFirstActivityCreateWry":
 		return ui.start()
+	case "buildPage":
+		id, err := e.integer(r, "getId", "()I", 0)
+		if err == nil {
+			go buildPage(id)
+		}
+		return err
 	case "buildView":
 		id, err := e.integer(r, "getId", "()I", 0)
 		if err == nil {
@@ -514,19 +523,45 @@ func (e env) HeightPixels(m a.Ref) (int32, error) { return e.field(m, "heightPix
 // A borrowed intent never escapes the UI callback. Copy UTF-16 before
 // leaving the local frame, including non-BMP text and embedded NULs.
 func (e env) stringValue(s a.Ref) string {
+	text, _ := e.readString(s)
+	return text
+}
+
+// jni-rs uses JavaStr::to_bytes for request headers. Preserve JNI modified
+// UTF-8 here, while page URLs and IPC payloads use decoded Java text.
+func (e env) headerBytes(s a.Ref) (string, error) {
 	if s == 0 {
-		return ""
+		return "", errors.New("null Java header")
+	}
+	ptr := C.chars(e.raw, C.uintptr_t(s))
+	if ptr != nil {
+		defer C.done(e.raw, C.uintptr_t(s), ptr)
+	}
+	if err := e.check("GetStringUTFChars"); err != nil {
+		return "", err
+	}
+	if ptr == nil {
+		return "", errors.New("missing header bytes")
+	}
+	return C.GoString(ptr), nil
+}
+func (e env) readString(s a.Ref) (string, error) {
+	if s == 0 {
+		return "", errors.New("null Java string")
 	}
 	n := C.length(e.raw, C.uintptr_t(s))
-	if C.clearException(e.raw) != 0 || n <= 0 {
-		return ""
+	if C.clearException(e.raw) != 0 {
+		return "", errors.New("GetStringLength failed")
+	}
+	if n == 0 {
+		return "", nil
 	}
 	buf := make([]uint16, int(n))
 	C.copyString(e.raw, C.uintptr_t(s), n, (*C.jchar)(unsafe.Pointer(&buf[0])))
 	if C.clearException(e.raw) != 0 {
-		return ""
+		return "", errors.New("GetStringRegion failed")
 	}
-	return string(utf16.Decode(buf))
+	return string(utf16.Decode(buf)), nil
 }
 
 type intentReader struct {

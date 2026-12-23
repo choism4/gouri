@@ -79,6 +79,7 @@ type InnerWebView struct {
 	id       string
 	attrs    wry.WebViewAttributes
 	platform wry.PlatformSpecificWebViewAttributes
+	origin   string
 }
 
 // WindowHandle borrows a local manager from the frame opened by New.
@@ -124,9 +125,13 @@ func (p *MainPipe) New(w wry.HasWindowHandle, a *wry.WebViewAttributes, pl *wry.
 		if protocol, _, ok := strings.Cut(raw, "://"); ok {
 			if _, found := a.CustomProtocols[protocol]; found {
 				raw = wry.ApplyURIWorkAround(raw, v.scheme(), protocol)
+				v.origin = trustedOrigin(raw)
 			}
 		}
 		v.attrs.URL = &raw
+	}
+	if v.platform.AssetLoaderDomain != nil {
+		v.origin = trustedOrigin("https://" + *v.platform.AssetLoaderDomain + "/")
 	}
 	if a.ID != nil {
 		v.id = *a.ID
@@ -164,9 +169,12 @@ func (v *InnerWebView) scheme() string {
 // Request is the mod.rs custom-protocol closure. A4 supplies the response
 // injector and calls this off the UI thread.
 func (v *InnerWebView) Request(req wry.Request[[]byte], documentStart bool, inject func(wry.Response[[]byte], []wry.InitializationScript) wry.Response[[]byte]) (wry.Response[[]byte], bool) {
+	return v.request(req, documentStart, inject, nil)
+}
+func (v *InnerWebView) request(req wry.Request[[]byte], documentStart bool, inject func(wry.Response[[]byte], []wry.InitializationScript) wry.Response[[]byte], expected *binding) (wry.Response[[]byte], bool) {
 	v.pipe.mu.Lock()
 	owner := v.pipe.proxies[v.activity]
-	if owner == nil || owner.view != v || owner.instance == nil {
+	if owner == nil || owner.retiring || owner.view != v || owner.instance == nil || (expected != nil && owner.instance != expected) {
 		v.pipe.mu.Unlock()
 		return wry.Response[[]byte]{}, false
 	}
