@@ -1,23 +1,63 @@
 // Copyright cargo-mobile2 contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// Translated from cargo-mobile2 0.22.5, src/apple/target.rs (target metadata
-// and discovery; xcodebuild/simctl/archive/export belong to later slices C3/C5/C7).
+// Translated from cargo-mobile2 0.22.5, src/apple/target.rs.
+//
+// Explicitly retired (Rust-only):
+//   - Target.Check (invokes `cargo check --target <rust-triple>`)
+//   - Target.CompileLib (invokes `cargo build --target <rust-triple>` to produce a staticlib)
+// A Go project runs `go vet` / `go build` or `-buildmode=c-archive` for the target
+// GOOS/GOARCH instead. All Xcode/simctl/agvtool operations go through util.Runner.
 
 package apple
 
-import cm "github.com/choism4/gouri/internal/port/cargomobile2"
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	"github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
+	"github.com/choism4/gouri/internal/port/cargomobile2/apple/deps"
+	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
+	"github.com/choism4/gouri/internal/port/cargomobile2/apple/systemprofile"
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+)
+
+type configAlias = config.Config
+type envAlias = cm.Env
+type noiseAlias = cm.NoiseLevel
+type profileAlias = cm.Profile
 
 // DefaultTargetKey mirrors Target::DEFAULT_KEY.
 const DefaultTargetKey = "aarch64"
 
+type minXcodeReq struct {
+	major uint32
+	minor uint32
+	msg   string
+}
+
+var x86SimulatorMinXcode = minXcodeReq{
+	major: 11,
+	minor: 0,
+	msg:   "iOS Simulator doesn't support Metal until",
+}
+
 // Target mirrors cargo_mobile2::apple::target::Target.
 type Target struct {
-	Key    string
-	Triple string
-	Arch   string
-	SDK    string
-	alias  string
+	Key             string
+	Triple          string
+	Arch            string
+	SDK             string
+	alias           string
+	minXcodeVersion *minXcodeReq
 }
 
 // allTargets is ordered by BTreeMap key order ("aarch64", "aarch64-sim", "x86_64").
@@ -37,10 +77,11 @@ var allTargets = []Target{
 		alias:  "arm64e-sim",
 	},
 	{
-		Key:    "x86_64",
-		Triple: "x86_64-apple-ios",
-		Arch:   "x86_64",
-		SDK:    "iphonesimulator",
+		Key:             "x86_64",
+		Triple:          "x86_64-apple-ios",
+		Arch:            "x86_64",
+		SDK:             "iphonesimulator",
+		minXcodeVersion: &x86SimulatorMinXcode,
 	},
 }
 
@@ -108,3 +149,662 @@ func (TargetSet) ForName(n string) (Target, bool) { return ForName(n) }
 func (TargetSet) Default() Target                 { return DefaultTarget() }
 
 var _ cm.TargetSet[Target] = TargetSet{}
+
+func verbosity(noiseLevel cm.NoiseLevel) (string, bool) {
+	if noiseLevel.Pedantic() {
+		return "", false
+	}
+	return "-quiet", true
+}
+
+// VersionCheckErrorKind tags VersionCheckError.
+type VersionCheckErrorKind int
+
+const (
+	ErrVersionLookupFailed VersionCheckErrorKind = iota
+	ErrVersionTooLow
+)
+
+// VersionCheckError mirrors cargo_mobile2::apple::target::VersionCheckError.
+type VersionCheckError struct {
+	Kind      VersionCheckErrorKind
+	Msg       string
+	HaveMajor uint32
+	HaveMinor uint32
+	NeedMajor uint32
+	NeedMinor uint32
+	Cause     error
+}
+
+func (e *VersionCheckError) Error() string {
+	switch e.Kind {
+	case ErrVersionLookupFailed:
+		return fmt.Sprintf("Failed to lookup Xcode version: %v", e.Cause)
+	case ErrVersionTooLow:
+		return fmt.Sprintf("Installed Xcode version too low (%s Xcode %d.%d; you have Xcode %d.%d.); please upgrade and try again",
+			e.Msg, e.NeedMajor, e.NeedMinor, e.HaveMajor, e.HaveMinor)
+	default:
+		return "Xcode version check failed"
+	}
+}
+
+func (e *VersionCheckError) Unwrap() error { return e.Cause }
+
+func (e *VersionCheckError) Report() util.Report {
+	switch e.Kind {
+	case ErrVersionLookupFailed:
+		return util.ReportError("Failed to lookup Xcode version", e.Cause)
+	case ErrVersionTooLow:
+		return util.ReportActionRequest(
+			"Installed Xcode version too low; please upgrade and try again",
+			fmt.Sprintf("%s Xcode %d.%d; you have Xcode %d.%d.", e.Msg, e.NeedMajor, e.NeedMinor, e.HaveMajor, e.HaveMinor),
+		)
+	default:
+		return util.ReportError("Failed to lookup Xcode version", e.Error())
+	}
+}
+
+// CheckError mirrors cargo_mobile2::apple::target::CheckError.
+type CheckError struct {
+	Retired *deps.RetiredError
+}
+
+func (e *CheckError) Error() string { return e.Retired.Error() }
+func (e *CheckError) Unwrap() error { return e.Retired }
+func (e *CheckError) Report() util.Report {
+	return util.ReportError("Failed to run `cargo check`", e.Retired)
+}
+
+// CompileLibError mirrors cargo_mobile2::apple::target::CompileLibError.
+type CompileLibError struct {
+	Retired *deps.RetiredError
+}
+
+func (e *CompileLibError) Error() string { return e.Retired.Error() }
+func (e *CompileLibError) Unwrap() error { return e.Retired }
+func (e *CompileLibError) Report() util.Report {
+	return util.ReportError("Failed to run `cargo build`", e.Retired)
+}
+
+// SdkErrorKind tags SdkError.
+type SdkErrorKind int
+
+const (
+	SdkErrXcodePath SdkErrorKind = iota
+	SdkErrParseSdkSettings
+	SdkErrMissingSdkVersion
+	SdkErrIO
+	SdkErrParseRuntimes
+	SdkErrNotInstalled
+)
+
+// SdkError mirrors cargo_mobile2::apple::target::SdkError.
+type SdkError struct {
+	Kind    SdkErrorKind
+	Context string
+	Version string
+	Cause   error
+}
+
+func (e *SdkError) Error() string {
+	switch e.Kind {
+	case SdkErrXcodePath:
+		return fmt.Sprintf("failed to find xcode path: %s", e.Cause)
+	case SdkErrParseSdkSettings:
+		return fmt.Sprintf("failed to parse Xcode SDKSettings.plist: %v", e.Cause)
+	case SdkErrMissingSdkVersion:
+		return "SDKSettings.plist missing Version"
+	case SdkErrIO:
+		return fmt.Sprintf("%s: %v", e.Context, e.Cause)
+	case SdkErrParseRuntimes:
+		return fmt.Sprintf("failed to parse installed runtimes: %v", e.Cause)
+	case SdkErrNotInstalled:
+		return fmt.Sprintf("Xcode Simulator SDK %s is not installed, please open Xcode", e.Version)
+	default:
+		return "SDK validation error"
+	}
+}
+
+func (e *SdkError) Unwrap() error { return e.Cause }
+
+func (e *SdkError) Report() util.Report {
+	return util.ReportError("Failed to validate SDK installation", e.Error())
+}
+
+// BuildError mirrors cargo_mobile2::apple::target::BuildError.
+type BuildError struct {
+	Context string
+	SdkErr  *SdkError
+	Cause   error
+}
+
+func (e *BuildError) Error() string {
+	if e.SdkErr != nil {
+		return e.SdkErr.Error()
+	}
+	return fmt.Sprintf("%s: %v", e.Context, e.Cause)
+}
+
+func (e *BuildError) Unwrap() error {
+	if e.SdkErr != nil {
+		return e.SdkErr
+	}
+	return e.Cause
+}
+
+func (e *BuildError) Report() util.Report {
+	return util.ReportError("Failed to build via `xcodebuild`", e.Error())
+}
+
+// ArchiveErrorKind tags ArchiveError.
+type ArchiveErrorKind int
+
+const (
+	ArchiveErrSetVersionFailed ArchiveErrorKind = iota
+	ArchiveErrArchiveFailed
+	ArchiveErrSdk
+)
+
+// ArchiveError mirrors cargo_mobile2::apple::target::ArchiveError.
+type ArchiveError struct {
+	Kind   ArchiveErrorKind
+	SdkErr *SdkError
+	Cause  error
+}
+
+func (e *ArchiveError) Error() string {
+	switch e.Kind {
+	case ArchiveErrSetVersionFailed:
+		return fmt.Sprintf("Failed to set app version number: %v", e.Cause)
+	case ArchiveErrArchiveFailed:
+		return fmt.Sprintf("Failed to archive via `xcodebuild`: %v", e.Cause)
+	case ArchiveErrSdk:
+		return e.SdkErr.Error()
+	default:
+		return "archive error"
+	}
+}
+
+func (e *ArchiveError) Unwrap() error {
+	if e.SdkErr != nil {
+		return e.SdkErr
+	}
+	return e.Cause
+}
+
+func (e *ArchiveError) Report() util.Report {
+	switch e.Kind {
+	case ArchiveErrSetVersionFailed:
+		return util.ReportError("Failed to set app version number", e.Cause)
+	case ArchiveErrArchiveFailed:
+		return util.ReportError("Failed to archive via `xcodebuild`", e.Cause)
+	case ArchiveErrSdk:
+		return util.ReportError("SDK validation failed", e.SdkErr.Error())
+	default:
+		return util.ReportError("Failed to archive via `xcodebuild`", e.Error())
+	}
+}
+
+// ExportError mirrors cargo_mobile2::apple::target::ExportError.
+type ExportError struct {
+	Cause error
+}
+
+func (e *ExportError) Error() string { return e.Cause.Error() }
+func (e *ExportError) Unwrap() error { return e.Cause }
+func (e *ExportError) Report() util.Report {
+	return util.ReportError("Failed to export archive via `xcodebuild`", e.Cause)
+}
+
+// XcodebuildOptions mirrors cargo_mobile2::apple::target::XcodebuildOptions.
+type XcodebuildOptions struct {
+	allowProvisioningUpdates  bool
+	skipCodesign              bool
+	authenticationCredentials *AuthCredentials
+}
+
+func (o XcodebuildOptions) args() []string {
+	var args []string
+	if o.skipCodesign {
+		args = append(args,
+			"CODE_SIGNING_REQUIRED=NO",
+			"CODE_SIGNING_ALLOWED=NO",
+			`CODE_SIGN_IDENTITY=""`,
+			`CODE_SIGN_ENTITLEMENTS=""`,
+		)
+	}
+	if o.allowProvisioningUpdates {
+		args = append(args, "-allowProvisioningUpdates")
+	}
+	if c := o.authenticationCredentials; c != nil {
+		args = append(args,
+			"-authenticationKeyID", c.KeyID,
+			"-authenticationKeyPath", c.KeyPath,
+			"-authenticationKeyIssuerID", c.KeyIssuerID,
+		)
+	}
+	return args
+}
+
+// ExportConfig mirrors cargo_mobile2::apple::target::ExportConfig.
+type ExportConfig struct {
+	xcodebuildOptions XcodebuildOptions
+}
+
+func NewExportConfig() ExportConfig { return ExportConfig{} }
+func (c ExportConfig) AllowProvisioningUpdates() ExportConfig {
+	c.xcodebuildOptions.allowProvisioningUpdates = true
+	return c
+}
+func (c ExportConfig) AuthenticationCredentials(creds AuthCredentials) ExportConfig {
+	c.xcodebuildOptions.authenticationCredentials = &creds
+	return c
+}
+
+// BuildConfig mirrors cargo_mobile2::apple::target::BuildConfig.
+type BuildConfig struct {
+	xcodebuildOptions XcodebuildOptions
+}
+
+func NewBuildConfig() BuildConfig { return BuildConfig{} }
+func (c BuildConfig) AllowProvisioningUpdates() BuildConfig {
+	c.xcodebuildOptions.allowProvisioningUpdates = true
+	return c
+}
+func (c BuildConfig) SkipCodesign() BuildConfig {
+	c.xcodebuildOptions.skipCodesign = true
+	return c
+}
+func (c BuildConfig) AuthenticationCredentials(creds AuthCredentials) BuildConfig {
+	c.xcodebuildOptions.authenticationCredentials = &creds
+	return c
+}
+
+// ArchiveConfig mirrors cargo_mobile2::apple::target::ArchiveConfig.
+type ArchiveConfig struct {
+	xcodebuildOptions XcodebuildOptions
+}
+
+func NewArchiveConfig() ArchiveConfig { return ArchiveConfig{} }
+func (c ArchiveConfig) AllowProvisioningUpdates() ArchiveConfig {
+	c.xcodebuildOptions.allowProvisioningUpdates = true
+	return c
+}
+func (c ArchiveConfig) SkipCodesign() ArchiveConfig {
+	c.xcodebuildOptions.skipCodesign = true
+	return c
+}
+func (c ArchiveConfig) AuthenticationCredentials(creds AuthCredentials) ArchiveConfig {
+	c.xcodebuildOptions.authenticationCredentials = &creds
+	return c
+}
+
+// MinXcodeVersionSatisfied mirrors Target::min_xcode_version_satisfied using runner.
+func (t Target) MinXcodeVersionSatisfied(runner util.Runner) error {
+	if t.minXcodeVersion == nil {
+		return nil
+	}
+	info, err := systemprofile.NewDeveloperTools(runner)
+	if err != nil {
+		return &VersionCheckError{Kind: ErrVersionLookupFailed, Cause: err}
+	}
+	if info.AtLeast(t.minXcodeVersion.major, t.minXcodeVersion.minor) {
+		return nil
+	}
+	return &VersionCheckError{
+		Kind:      ErrVersionTooLow,
+		Msg:       t.minXcodeVersion.msg,
+		HaveMajor: info.Major,
+		HaveMinor: info.Minor,
+		NeedMajor: t.minXcodeVersion.major,
+		NeedMinor: t.minXcodeVersion.minor,
+	}
+}
+
+// Check mirrors Target::check. Explicitly retired (Rust-only `cargo check`).
+func (t Target) Check(_ *config.Config, _ *config.Metadata, _ *cm.Env, _ cm.NoiseLevel) error {
+	return &CheckError{
+		Retired: &deps.RetiredError{
+			Step:   "cargo check",
+			Reason: "invokes cargo check for a Rust target triple; a Go project runs go vet or go build for the target GOOS/GOARCH instead",
+		},
+	}
+}
+
+// CompileLib mirrors Target::compile_lib. Explicitly retired (Rust-only `cargo build`).
+func (t Target) CompileLib(_ *config.Config, _ *config.Metadata, _ cm.NoiseLevel, _ bool, _ cm.Profile, _ *cm.Env, _ map[string]string) error {
+	return &CompileLibError{
+		Retired: &deps.RetiredError{
+			Step:   "cargo build",
+			Reason: "invokes cargo build to produce a Rust staticlib (.a); a Go project builds a Go library or archive (e.g. -buildmode=c-archive) instead",
+		},
+	}
+}
+
+type simctlRuntimeList struct {
+	Runtimes []simctlRuntime `json:"runtimes"`
+}
+
+type simctlRuntime struct {
+	IsAvailable bool   `json:"isAvailable"`
+	Version     string `json:"version"`
+}
+
+// ParseSDKSettingsVersion extracts the top-level XML plist "Version" string value
+// from SDKSettings.plist bytes without cgo or external tools.
+func ParseSDKSettingsVersion(data []byte) (string, error) {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	inRootDict := false
+	dictDepth := 0
+	var lastKey string
+	expectString := false
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
+		}
+		switch el := tok.(type) {
+		case xml.StartElement:
+			switch el.Name.Local {
+			case "plist":
+				continue
+			case "dict":
+				dictDepth++
+				if dictDepth == 1 {
+					inRootDict = true
+				}
+			case "key":
+				if inRootDict && dictDepth == 1 {
+					var k string
+					if err := dec.DecodeElement(&k, &el); err != nil {
+						return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
+					}
+					lastKey = k
+					expectString = (lastKey == "Version")
+				}
+			case "string":
+				if inRootDict && dictDepth == 1 && expectString {
+					var v string
+					if err := dec.DecodeElement(&v, &el); err != nil {
+						return "", &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
+					}
+					return v, nil
+				}
+				expectString = false
+			default:
+				if inRootDict && dictDepth == 1 && expectString {
+					// Version key exists but is not a string.
+					return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+				}
+			}
+		case xml.EndElement:
+			if el.Name.Local == "dict" {
+				dictDepth--
+				if dictDepth == 0 {
+					inRootDict = false
+				}
+			}
+		}
+	}
+	return "", &SdkError{Kind: SdkErrMissingSdkVersion}
+}
+
+// ValidateSDK mirrors Target::validate_sdk using runner and reading SDKSettings.plist.
+func (t Target) ValidateSDK(runner util.Runner) error {
+	return t.ValidateSDKWithReader(runner, os.ReadFile)
+}
+
+// ValidateSDKWithReader mirrors Target::validate_sdk with an injectable plist file reader.
+func (t Target) ValidateSDKWithReader(runner util.Runner, readFile func(string) ([]byte, error)) error {
+	if t.SDK != "iphonesimulator" {
+		return nil
+	}
+	devDir, err := deps.XcodeDeveloperDir(runner)
+	if err != nil {
+		return &SdkError{Kind: SdkErrXcodePath, Cause: err}
+	}
+	sdkSettingsPath := filepath.Join(
+		devDir,
+		"Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/SDKSettings.plist",
+	)
+	data, err := readFile(sdkSettingsPath)
+	if err != nil {
+		return &SdkError{Kind: SdkErrParseSdkSettings, Cause: err}
+	}
+	version, err := ParseSDKSettingsVersion(data)
+	if err != nil {
+		return err
+	}
+
+	out, err := util.RunCommand(runner, util.Command{
+		Program: "xcrun",
+		Args:    []string{"simctl", "list", "runtimes", "--json"},
+	})
+	if err != nil {
+		return &SdkError{
+			Kind:    SdkErrIO,
+			Context: "failed to list installed runtimes with `xcrun simctl list runtimes --json`",
+			Cause:   err,
+		}
+	}
+	var runtimes simctlRuntimeList
+	if err := json.Unmarshal(out.Stdout, &runtimes); err != nil {
+		return &SdkError{Kind: SdkErrParseRuntimes, Cause: err}
+	}
+
+	// Upstream quirk preserved: lexicographic string comparison `runtime.version >= version`.
+	found := false
+	var available []string
+	for _, rt := range runtimes.Runtimes {
+		if rt.IsAvailable {
+			available = append(available, rt.Version)
+		}
+		if (rt.Version == version || rt.Version >= version) && rt.IsAvailable {
+			found = true
+		}
+	}
+	if !found {
+		slog.Debug("installed runtimes", "versions", strings.Join(available, ", "))
+		return &SdkError{Kind: SdkErrNotInstalled, Version: version}
+	}
+	return nil
+}
+
+func intelSimDestination(runner util.Runner, workspacePath, scheme string) (string, error) {
+	destinations, err := ListDestinations(runner, workspacePath, scheme)
+	if err != nil {
+		return "", err
+	}
+	var best *Destination
+	for i := range destinations {
+		d := &destinations[i]
+		if d.Platform == nil || *d.Platform != "iOS Simulator" {
+			continue
+		}
+		if best == nil {
+			best = d
+			continue
+		}
+		curOS := ""
+		if d.OS != nil {
+			curOS = *d.OS
+		}
+		bestOS := ""
+		if best.OS != nil {
+			bestOS = *best.OS
+		}
+		if curOS >= bestOS {
+			best = d
+		}
+	}
+	name := "iPhone 13"
+	if best != nil && best.Name != nil {
+		name = *best.Name
+	}
+	return fmt.Sprintf("platform=iOS Simulator,name=%s", name), nil
+}
+
+// BuildArgs builds the xcodebuild arguments for Target.Build (pure helper for testing).
+func (t Target) BuildArgs(targetDevice *device.Device, cfg *config.Config, profile cm.Profile, buildCfg BuildConfig, goarch string, simDest string) []string {
+	args := buildCfg.xcodebuildOptions.args()
+	if t.IsMacOS() {
+		args = append(args, "-arch", t.Arch)
+	}
+	var destination string
+	if targetDevice != nil {
+		destination = fmt.Sprintf("id=%s", targetDevice.ID())
+	} else if goarch == "amd64" && t.SDK == "iphonesimulator" {
+		destination = simDest
+	}
+	if destination != "" {
+		args = append(args, "-destination", destination)
+	}
+	if goarch == "amd64" && t.SDK == "iphonesimulator" {
+		// On Intel we must force ARCHS when targeting the simulator.
+		args = append(args, "ARCHS=x86_64")
+	}
+	args = append(args,
+		"-scheme", cfg.Scheme(),
+		"-workspace", cfg.WorkspacePath(),
+		"-sdk", t.SDK,
+		"-configuration", profile.String(),
+		"build",
+	)
+	return args
+}
+
+// Build mirrors Target::build using runner.
+func (t Target) Build(runner util.Runner, targetDevice *device.Device, cfg *config.Config, env *cm.Env, _ cm.NoiseLevel, profile cm.Profile, buildCfg BuildConfig, goarch string) error {
+	return t.BuildWithReader(runner, os.ReadFile, targetDevice, cfg, env, profile, buildCfg, goarch)
+}
+
+// BuildWithReader mirrors Target::build with an injectable SDKSettings.plist reader.
+func (t Target) BuildWithReader(runner util.Runner, readFile func(string) ([]byte, error), targetDevice *device.Device, cfg *config.Config, env *cm.Env, profile cm.Profile, buildCfg BuildConfig, goarch string) error {
+	if err := t.ValidateSDKWithReader(runner, readFile); err != nil {
+		return &BuildError{SdkErr: err.(*SdkError)}
+	}
+	simDest := ""
+	if targetDevice == nil && goarch == "amd64" && t.SDK == "iphonesimulator" {
+		dest, err := intelSimDestination(runner, cfg.WorkspacePath(), cfg.Scheme())
+		if err != nil {
+			return &BuildError{Context: "failed to list simulator destinations", Cause: err}
+		}
+		simDest = dest
+	}
+	args := t.BuildArgs(targetDevice, cfg, profile, buildCfg, goarch, simDest)
+	cmdEnv := env.ExplicitEnv()
+	cmdEnv["FORCE_COLOR"] = "--force-color"
+	_, err := util.RunCommand(runner, util.Command{
+		Program:      "xcodebuild",
+		Args:         args,
+		Env:          cmdEnv,
+		InheritStdio: true,
+	})
+	if err != nil {
+		return &BuildError{Context: "failed to execute xcodebuild", Cause: err}
+	}
+	return nil
+}
+
+// ArchiveArgs builds the xcodebuild arguments for Target.Archive (pure helper for testing).
+func (t Target) ArchiveArgs(cfg *config.Config, noiseLevel cm.NoiseLevel, profile cm.Profile, archiveCfg ArchiveConfig, goarch string, simDest string) []string {
+	args := archiveCfg.xcodebuildOptions.args()
+	if v, ok := verbosity(noiseLevel); ok {
+		args = append(args, v)
+	}
+	if t.IsMacOS() {
+		args = append(args, "-arch", t.Arch)
+	}
+	if goarch == "amd64" && t.SDK == "iphonesimulator" {
+		args = append(args, "-destination", simDest, "ARCHS=x86_64")
+	}
+	archivePath := filepath.Join(cfg.ArchiveDir(), cfg.Scheme())
+	args = append(args,
+		"-scheme", cfg.Scheme(),
+		"-workspace", cfg.WorkspacePath(),
+		"-sdk", t.SDK,
+		"-configuration", profile.String(),
+		"-allowProvisioningUpdates",
+		"archive",
+		"-archivePath", archivePath,
+	)
+	return args
+}
+
+// Archive mirrors Target::archive using runner.
+func (t Target) Archive(runner util.Runner, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, profile cm.Profile, newVersion *string, archiveCfg ArchiveConfig, goarch string) error {
+	return t.ArchiveWithReader(runner, os.ReadFile, cfg, env, noiseLevel, profile, newVersion, archiveCfg, goarch)
+}
+
+// ArchiveWithReader mirrors Target::archive with an injectable SDKSettings.plist reader.
+func (t Target) ArchiveWithReader(runner util.Runner, readFile func(string) ([]byte, error), cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, profile cm.Profile, newVersion *string, archiveCfg ArchiveConfig, goarch string) error {
+	if err := t.ValidateSDKWithReader(runner, readFile); err != nil {
+		return &ArchiveError{Kind: ArchiveErrSdk, SdkErr: err.(*SdkError)}
+	}
+	if newVersion != nil {
+		_, err := util.RunCommand(runner, util.Command{
+			Program:      "xcrun",
+			Args:         []string{"agvtool", "new-version", "-all", *newVersion},
+			Dir:          cfg.ProjectDir(),
+			InheritStdio: true,
+		})
+		if err != nil {
+			return &ArchiveError{Kind: ArchiveErrSetVersionFailed, Cause: err}
+		}
+	}
+	simDest := ""
+	if goarch == "amd64" && t.SDK == "iphonesimulator" {
+		dest, err := intelSimDestination(runner, cfg.WorkspacePath(), cfg.Scheme())
+		if err != nil {
+			return &ArchiveError{Kind: ArchiveErrArchiveFailed, Cause: err}
+		}
+		simDest = dest
+	}
+	args := t.ArchiveArgs(cfg, noiseLevel, profile, archiveCfg, goarch, simDest)
+	_, err := util.RunCommand(runner, util.Command{
+		Program:      "xcodebuild",
+		Args:         args,
+		Env:          env.ExplicitEnv(),
+		InheritStdio: true,
+	})
+	if err != nil {
+		return &ArchiveError{Kind: ArchiveErrArchiveFailed, Cause: err}
+	}
+	return nil
+}
+
+// ExportArgs builds the xcodebuild arguments for Target.Export (pure helper for testing).
+func (t Target) ExportArgs(cfg *config.Config, noiseLevel cm.NoiseLevel, exportCfg ExportConfig) []string {
+	args := exportCfg.xcodebuildOptions.args()
+	if v, ok := verbosity(noiseLevel); ok {
+		args = append(args, v)
+	}
+	// Super fun discrepancy in expectation of `-archivePath` value: `.xcarchive` is required here.
+	archivePath := filepath.Join(cfg.ArchiveDir(), cfg.Scheme()+".xcarchive")
+	args = append(args,
+		"-exportArchive",
+		"-archivePath", archivePath,
+		"-exportOptionsPlist", cfg.ExportPlistPath(),
+		"-exportPath", cfg.ExportDir(),
+	)
+	return args
+}
+
+// Export mirrors Target::export using runner.
+func (t Target) Export(runner util.Runner, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, exportCfg ExportConfig) error {
+	args := t.ExportArgs(cfg, noiseLevel, exportCfg)
+	_, err := util.RunCommand(runner, util.Command{
+		Program:      "xcodebuild",
+		Args:         args,
+		Env:          env.ExplicitEnv(),
+		InheritStdio: true,
+	})
+	if err != nil {
+		return &ExportError{Cause: err}
+	}
+	return nil
+}

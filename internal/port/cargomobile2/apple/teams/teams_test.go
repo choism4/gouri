@@ -1,0 +1,140 @@
+package teams
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+)
+
+type fakeRunner struct {
+	calls []util.Command
+	fn    func(util.Command) (util.CommandOutput, error)
+}
+
+func (f *fakeRunner) Run(cmd util.Command) (util.CommandOutput, error) {
+	f.calls = append(f.calls, cmd)
+	out, err := f.fn(cmd)
+	return util.CheckExitCode(cmd, out, err)
+}
+
+func makeSyntheticCertPEM(t *testing.T, subject pkix.Name) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      subject,
+		NotBefore:    time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+func TestFindDevelopmentTeams(t *testing.T) {
+	certOrg := makeSyntheticCertPEM(t, pkix.Name{
+		CommonName:         "Apple Development: Example User (TESTTEAM01)",
+		Organization:       []string{"Example Org"},
+		OrganizationalUnit: []string{"TESTTEAM01"},
+	})
+	certCNNew := makeSyntheticCertPEM(t, pkix.Name{
+		CommonName:         "Apple Development: Beta User (TESTTEAM02)",
+		OrganizationalUnit: []string{"TESTTEAM02"},
+	})
+	certCNOld := makeSyntheticCertPEM(t, pkix.Name{
+		CommonName:         "Apple Developer: Alpha User (TESTTEAM03)",
+		OrganizationalUnit: []string{"TESTTEAM03"},
+	})
+	certRaw := makeSyntheticCertPEM(t, pkix.Name{
+		CommonName:         "Custom Cert Name",
+		OrganizationalUnit: []string{"TESTTEAM04"},
+	})
+	certNoCN := makeSyntheticCertPEM(t, pkix.Name{
+		OrganizationalUnit: []string{"TESTTEAM05"},
+	})
+	certNoOU := makeSyntheticCertPEM(t, pkix.Name{
+		CommonName: "No OU Cert",
+	})
+	dupOrg := append([]byte(nil), certOrg...)
+
+	newPEM := append(append(append([]byte(nil), certOrg...), certCNNew...), certNoCN...)
+	oldPEM := append(append(append(append([]byte(nil), certCNOld...), certRaw...), certNoOU...), dupOrg...)
+
+	r := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
+		if len(cmd.Args) == 5 && cmd.Args[4] == "Development:" {
+			return util.CommandOutput{Stdout: newPEM}, nil
+		}
+		if len(cmd.Args) == 5 && cmd.Args[4] == "Developer:" {
+			return util.CommandOutput{Stdout: oldPEM}, nil
+		}
+		return util.CommandOutput{}, errors.New("unexpected command")
+	}}
+
+	teams, err := FindDevelopmentTeams(r)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(r.calls) != 2 || r.calls[0].Args[4] != "Development:" || r.calls[1].Args[4] != "Developer:" {
+		t.Fatalf("unexpected call order: %+v", r.calls)
+	}
+	want := []Team{
+		{Name: "Alpha User", ID: "TESTTEAM03"},
+		{Name: "Beta User", ID: "TESTTEAM02"},
+		{Name: "Custom Cert Name", ID: "TESTTEAM04"},
+		{Name: "Example Org", ID: "TESTTEAM01"},
+	}
+	if len(teams) != len(want) {
+		t.Fatalf("got %+v, want %+v", teams, want)
+	}
+	for i := range want {
+		if teams[i] != want[i] {
+			t.Fatalf("teams[%d] = %+v, want %+v", i, teams[i], want[i])
+		}
+	}
+}
+
+func TestTeamsErrors(t *testing.T) {
+	if _, err := TeamFromX509(nil); err == nil || err.Error() != "skipping cert, missing common name" {
+		t.Fatalf("nil cert err = %v", err)
+	}
+	if _, err := TeamsFromPEM([]byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
+		t.Fatalf("non-cert PEM err = %v", err)
+	}
+	if _, err := TeamsFromPEM([]byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n")); err == nil || !strings.Contains(err.Error(), "Failed to parse X509 cert") {
+		t.Fatalf("corrupt DER err = %v", err)
+	}
+
+	r1 := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		return util.CommandOutput{}, errors.New("denied")
+	}}
+	if _, err := FindDevelopmentTeams(r1); err == nil || !strings.Contains(err.Error(), "Failed to run `security` command") {
+		t.Fatalf("first command error = %v", err)
+	}
+
+	call := 0
+	r2 := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
+		call++
+		if call == 1 {
+			return util.CommandOutput{}, nil
+		}
+		return util.CommandOutput{}, errors.New("second failed")
+	}}
+	if _, err := FindDevelopmentTeams(r2); err == nil || !strings.Contains(err.Error(), "second failed") {
+		t.Fatalf("second command error = %v", err)
+	}
+}
