@@ -225,6 +225,7 @@ func (c *core) createWindow(pending *rt.PendingWindow, after func(rt.RawWindow))
 			if err != nil {
 				return rt.DetachedWindow{}, err
 			}
+			view.Label = pending.Label
 			detached.Webview = &rt.DetachedWindowWebview{Webview: view, UseHTTPSScheme: https}
 		}
 		return detached, nil

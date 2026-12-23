@@ -1,0 +1,268 @@
+// Copyright Gouri contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+)
+
+// The trace has the format of the comparison harness, version 2.
+type trace struct {
+	Format    int    `json:"format"`
+	Runtime   string `json:"runtime"`
+	OS        string `json:"os"`
+	Scenario  string `json:"scenario"`
+	Run       int    `json:"run"`
+	RunID     string `json:"runId"`
+	Recording string `json:"recording"`
+	Build     string `json:"build"`
+	Steps     []step `json:"steps"`
+	Complete  bool   `json:"complete"`
+}
+
+type step struct {
+	Name    string             `json:"name"`
+	Streams map[string][]event `json:"streams"`
+	Facts   map[string]any     `json:"facts"`
+	Millis  int64              `json:"millis"`
+}
+
+type event struct {
+	Name string `json:"name"`
+	Data any    `json:"data,omitempty"`
+}
+
+// How long nothing may happen before a step is over, and how long to wait at most.
+const (
+	quiet    = 500 * time.Millisecond
+	patience = 20 * time.Second
+	wholeRun = 120 * time.Second
+)
+
+type recorder struct {
+	mu     sync.Mutex
+	steps  []step
+	name   string
+	events []event
+	last   time.Time
+	facts  map[string]any
+}
+
+func newRecorder() *recorder {
+	return &recorder{name: "launch", last: time.Now(), events: []event{}, facts: map[string]any{}}
+}
+
+// plain makes of a value what reading it from JSON gives.
+func plain(v any) any {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	var out any
+	if err := json.Unmarshal(data, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func (r *recorder) event(name string, data any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last = time.Now()
+	r.events = append(r.events, event{name, plain(data)})
+}
+
+func (r *recorder) fact(name string, value any, err error) {
+	if err != nil {
+		value = "(error)"
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.facts[name] = plain(value)
+}
+
+// cut ends the step and begins the next.
+func (r *recorder) cut(next string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.steps = append(r.steps, step{Name: r.name, Streams: map[string][]event{"host": r.events}, Facts: r.facts})
+	r.name, r.events, r.facts, r.last = next, []event{}, map[string]any{}, time.Now()
+}
+
+// settle waits for the event, unless it has no name, and then until nothing more happens. Data nil stands
+// for any data.
+func (r *recorder) settle(wanted event) {
+	wanted.Data = plain(wanted.Data)
+	seen := func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		there := wanted.Name == "" || slices.ContainsFunc(r.events, func(e event) bool {
+			return e.Name == wanted.Name && (wanted.Data == nil || reflect.DeepEqual(e.Data, wanted.Data))
+		})
+		return there && time.Since(r.last) > quiet
+	}
+	for begin := time.Now(); time.Since(begin) < patience; {
+		time.Sleep(20 * time.Millisecond)
+		if seen() {
+			return
+		}
+	}
+	r.event("the probe gave up waiting", nil)
+}
+
+func (r *recorder) save(file string, run int, complete bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id := fmt.Sprintf("gouri-%d-%d", os.Getpid(), run)
+	data, err := json.MarshalIndent(trace{
+		Format: 2, Runtime: "gouri", OS: runtime.GOOS, Scenario: "runtime-window", Run: run,
+		RunID: id, Recording: id, Build: "gouri", Steps: r.steps, Complete: complete,
+	}, "", "  ")
+	if err == nil {
+		err = os.WriteFile(file, append(data, '\n'), 0o644)
+	}
+	if err != nil {
+		panic(err)
+	}
+}
+
+func loadTraces(dir, runtimeName string) ([]trace, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var out []trace
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		var t trace
+		if err := json.Unmarshal(data, &t); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		switch {
+		case t.Format != 2 || t.Runtime != runtimeName || len(t.Steps) == 0:
+			return nil, fmt.Errorf("%s is not a trace of %s", file, runtimeName)
+		case !t.Complete:
+			return nil, fmt.Errorf("%s was cut off in the step %q", file, t.Steps[len(t.Steps)-1].Name)
+		}
+		out = append(out, t)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no traces in %s", dir)
+	}
+	return out, nil
+}
+
+// ordered brings neighbouring events that have no order of their own into one: Focused, which the system or
+// the focus listener of a web view reports, comes before what a page does, and the result of a script before a
+// message of a page. Tauri itself has both orders; see the README. Any other order counts.
+func ordered(events []event) []event {
+	page := func(e event) bool {
+		return e.Name == "protocol" || e.Name == "page load" || e.Name == "title" || e.Name == "ipc"
+	}
+	focused := func(e event) bool {
+		data, _ := e.Data.(map[string]any)
+		return e.Name == "WindowEvent" && data["event"] == "Focused"
+	}
+	out := slices.Clone(events)
+	for i := range out {
+		for j := i; j > 0; j-- {
+			a, b := out[j-1], out[j]
+			if !(focused(b) && page(a) || b.Name == "result" && a.Name == "ipc") {
+				break
+			}
+			out[j-1], out[j] = b, a
+		}
+	}
+	return out
+}
+
+// lines describes a trace, each value with its step and place.
+func lines(t trace) []string {
+	var out []string
+	text := func(v any) string { data, _ := json.Marshal(v); return string(data) }
+	for i, s := range t.Steps {
+		out = append(out, fmt.Sprintf("%02d %s", i, s.Name))
+		for j, e := range ordered(s.Streams["host"]) {
+			out = append(out, fmt.Sprintf("%02d %s: event %02d %s %s", i, s.Name, j, e.Name, text(e.Data)))
+		}
+		names := make([]string, 0, len(s.Facts))
+		for name := range s.Facts {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			out = append(out, fmt.Sprintf("%02d %s: %s = %s", i, s.Name, name, text(s.Facts[name])))
+		}
+	}
+	return out
+}
+
+// differences lists what only one of the two traces has.
+func differences(tauri, gouri trace) []string {
+	a, b := lines(tauri), lines(gouri)
+	var out []string
+	for _, line := range a {
+		if !slices.Contains(b, line) {
+			out = append(out, "tauri  "+line)
+		}
+	}
+	for _, line := range b {
+		if !slices.Contains(a, line) {
+			out = append(out, "gouri  "+line)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y string) int { // by step
+		return slices.Compare([]byte(x[7:9]), []byte(y[7:9]))
+	})
+	return out
+}
+
+// compareDirs says whether each run of Gouri equals one whole run of Tauri. It returns the exit code.
+func compareDirs(tauriDir, gouriDir string) int {
+	tauri, err := loadTraces(tauriDir, "tauri")
+	if err != nil {
+		fmt.Println(err)
+		return 2
+	}
+	gouri, err := loadTraces(gouriDir, "gouri")
+	if err != nil {
+		fmt.Println(err)
+		return 2
+	}
+	code := 0
+	for _, g := range gouri {
+		var nearest []string
+		for i, t := range tauri {
+			if d := differences(t, g); i == 0 || len(d) < len(nearest) {
+				nearest = d
+			}
+		}
+		if len(nearest) == 0 {
+			fmt.Printf("run %d of Gouri equals a run of Tauri: %d steps, %d values\n", g.Run, len(g.Steps), len(lines(g))-len(g.Steps))
+			continue
+		}
+		code = 1
+		fmt.Printf("run %d of Gouri differs from the nearest run of Tauri in %d lines:\n", g.Run, len(nearest))
+		for _, line := range nearest {
+			fmt.Println("  " + line)
+		}
+	}
+	for i := 1; i < len(tauri); i++ {
+		if d := differences(tauri[0], tauri[i]); len(d) > 0 {
+			fmt.Printf("for comparison, the runs %d and %d of Tauri differ in %d lines\n", tauri[0].Run, tauri[i].Run, len(d))
+		}
+	}
+	return code
+}

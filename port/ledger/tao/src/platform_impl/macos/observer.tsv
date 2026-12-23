@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-135	macos	fn	control_flow_handler	c021bd1d048c	missing	read			Gouri installs no run-loop observers or wake-up timer.
-156	macos	fn	control_flow_begin_handler	ed0cb7cfa590	missing	read			Gouri installs no run-loop observers or wake-up timer.
-179	macos	fn	control_flow_end_handler	720494008e89	missing	read			Gouri installs no run-loop observers or wake-up timer.
-203	macos	method	RunLoop::get	91c68e459a63	missing	read			Gouri installs no run-loop observers or wake-up timer.
-207	macos	method	RunLoop::add_observer	1a023b6747ad	missing	read			Gouri installs no run-loop observers or wake-up timer.
-226	macos	fn	setup_control_flow_observers	aef21fdf6f5c	missing	read			Gouri installs no run-loop observers or wake-up timer.
-255	macos	impl	<EventLoopWaker as Drop>	5d1f86e4837c	not-applicable	read			Impl header.
-256	macos	method	<EventLoopWaker as Drop>::drop	dd28401a8e38	missing	read			Gouri installs no run-loop observers or wake-up timer.
-264	macos	impl	<EventLoopWaker as Default>	9b6622e298b1	not-applicable	read			Impl header.
-265	macos	method	<EventLoopWaker as Default>::default	aecb5d3a1f05	missing	read			Gouri installs no run-loop observers or wake-up timer.
-266	macos	fn	<EventLoopWaker as Default>::default::wakeup_main_loop	a4465a5cd3ea	missing	read			Gouri installs no run-loop observers or wake-up timer.
-287	macos	method	EventLoopWaker::stop	8730eb5b39ec	missing	read			Gouri installs no run-loop observers or wake-up timer.
-291	macos	method	EventLoopWaker::start	bab0efc9670a	missing	read			Gouri installs no run-loop observers or wake-up timer.
-295	macos	method	EventLoopWaker::start_at	5a58cf7caaef	missing	read			Gouri installs no run-loop observers or wake-up timer.
+135	macos	fn	control_flow_handler	c021bd1d048c	translated	unit		internal/port/tao/platform_impl/macos/observer.go#loopState.observe	The runtime does not use this translation yet.
+156	macos	fn	control_flow_begin_handler	ed0cb7cfa590	translated	unit		internal/port/tao/platform_impl/macos/observer.go#loopState.observe@afterWaiting	The runtime does not use this translation yet.
+179	macos	fn	control_flow_end_handler	720494008e89	translated	unit		internal/port/tao/platform_impl/macos/observer.go#loopState.observe@beforeWaiting	The runtime does not use this translation yet.
+203	macos	method	RunLoop::get	91c68e459a63	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.setupObservers	The runtime does not use this translation yet.
+207	macos	method	RunLoop::add_observer	1a023b6747ad	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.setupObservers	The runtime does not use this translation yet.
+226	macos	fn	setup_control_flow_observers	aef21fdf6f5c	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.setupObservers	The runtime does not use this translation yet.
+255	macos	impl	<EventLoopWaker as Drop>	5d1f86e4837c	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.disposeCF	The runtime does not use this translation yet. Invalidate observers before releasing them to avoid stale callbacks.
+256	macos	method	<EventLoopWaker as Drop>::drop	dd28401a8e38	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.disposeCF	The runtime does not use this translation yet. Invalidate observers before releasing them to avoid stale callbacks.
+264	macos	impl	<EventLoopWaker as Default>	9b6622e298b1	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.setupTimer	The runtime does not use this translation yet.
+265	macos	method	<EventLoopWaker as Default>::default	aecb5d3a1f05	translated	unit		internal/port/tao/platform_impl/macos/observer.go#runLoop.setupTimer	The runtime does not use this translation yet.
+266	macos	fn	<EventLoopWaker as Default>::default::wakeup_main_loop	a4465a5cd3ea	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#loadLoop@timer	The runtime does not use this translation yet.
+287	macos	method	EventLoopWaker::stop	8730eb5b39ec	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.cleared@timerStop	The runtime does not use this translation yet.
+291	macos	method	EventLoopWaker::start	bab0efc9670a	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.launched@timerStart	The runtime does not use this translation yet.
+295	macos	method	EventLoopWaker::start_at	5a58cf7caaef	translated	unit		internal/port/tao/platform_impl/macos/observer.go#loopState.startAt	The runtime does not use this translation yet.
