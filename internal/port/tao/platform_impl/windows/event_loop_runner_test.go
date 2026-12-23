@@ -5,6 +5,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -99,7 +100,7 @@ func TestRunnerTransitions(t *testing.T) {
 			f := installLoopFake(t)
 			r, got := newTestRunner(nil)
 			r.runnerState = from
-			before := time.Now().Add(-time.Minute) // the clock of Windows can stand still in between
+			before := sys.InstantNow().Add(-time.Minute)
 			r.lastEventsCleared = before
 			if panicOf(func() { r.moveStateTo(runnerState(to)) }) != nil {
 				*got = append(*got, mustFail)
@@ -110,7 +111,7 @@ func TestRunnerTransitions(t *testing.T) {
 			if r.runnerState != runnerState(to) {
 				t.Errorf("%d to %d: state %d", from, to, r.runnerState)
 			}
-			if slices.Contains(events, cleared) != r.lastEventsCleared.After(before) {
+			if slices.Contains(events, cleared) != (r.lastEventsCleared.Compare(before) > 0) {
 				t.Errorf("%d to %d: the start of the next wait is %v", from, to, r.lastEventsCleared.Sub(before))
 			}
 			// NewEvents asks for the WM_PAINT that ends the turn.
@@ -121,6 +122,35 @@ func TestRunnerTransitions(t *testing.T) {
 			if calls := f.take(); len(calls) != paints || paints == 1 && calls[0] != "RedrawWindow(0x900)" {
 				t.Errorf("%d to %d: calls %v", from, to, calls)
 			}
+		}
+	}
+}
+
+// The messages of upstream's log crate have its name in front, as port/ARCHITECTURE.md
+// asks.
+func TestRunnerLog(t *testing.T) {
+	installLoopFake(t)
+	var out strings.Builder
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	r, _ := newTestRunner(nil)
+	r.poll()
+	r.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(1)})
+	r.poll()
+	r.redrawEventsCleared()
+	want := []string{
+		`msg="tao: RedrawRequested dispatched without explicit MainEventsCleared"`,
+		`msg="tao: NewEvents emitted without explicit RedrawEventsCleared"`,
+		`msg="tao: RedrawEventsCleared emitted without explicit MainEventsCleared"`,
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("log %q", lines)
+	}
+	for i, w := range want {
+		if !strings.Contains(lines[i], "level=DEBUG "+w) {
+			t.Errorf("line %q, want %s", lines[i], w)
 		}
 	}
 }
@@ -165,6 +195,12 @@ func TestRunnerBuffersWithoutAHandler(t *testing.T) {
 	if r.runnerState != stateUninitialized || !r.shouldBuffer() || !r.controlFlow.Equal(tao.ControlFlowPoll{}) {
 		t.Errorf("after reset: %+v", r)
 	}
+	// The reset leaves what is buffered to the next run.
+	r.sendEvent(user("between"))
+	r.resetRunner()
+	r.setEventHandler(func(e tao.Event, _ *tao.ControlFlow) { got = append(got, eventName(e)) })
+	r.poll()
+	wantEvents(t, "next run", &got, "New(Init)", "User(between)")
 }
 
 func TestRunnerRedrawRequested(t *testing.T) {
@@ -187,6 +223,7 @@ func TestRunnerRedrawRequested(t *testing.T) {
 }
 
 func TestRunnerCatchUnwind(t *testing.T) {
+	installLoopFake(t)
 	r := newEventLoopRunner(0, 0)
 	if !r.catchUnwind(func() {}) || r.takePanicError() != nil {
 		t.Error("no panic")
@@ -254,15 +291,16 @@ func TestRunnerControlFlow(t *testing.T) {
 	}
 	r.controlFlow, set = tao.ControlFlowWait{}, nil
 	r.sendEvent(user(2))
-	if r.controlFlow == nil {
-		t.Error("nil control flow")
+	if r.controlFlow == nil || !r.controlFlow.Equal(tao.DefaultControlFlow()) {
+		t.Errorf("control flow %v of a handler that sets nil", r.controlFlow)
 	}
 }
 
 func TestRunnerStartCause(t *testing.T) {
 	installLoopFake(t)
-	start := time.Now().Add(-time.Second)
-	past, future := time.Now().Add(-time.Millisecond), time.Now().Add(time.Hour)
+	now := sys.InstantNow()
+	start := now.Add(-time.Second)
+	past, future := now.Add(-time.Millisecond), now.Add(time.Hour)
 	for _, tc := range []struct {
 		flow tao.ControlFlow
 		want tao.StartCause
@@ -282,6 +320,95 @@ func TestRunnerStartCause(t *testing.T) {
 			t.Errorf("%v: %#v, want %#v", tc.flow, got, tc.want)
 		}
 	}
+}
+
+// A handler that asks for the same wait again gets all of it, however short it is and
+// however soon it asks.
+func TestRunnerWaitsAgain(t *testing.T) {
+	const interval, frames = 5 * time.Millisecond, 100
+	f := &clockFake{loopFake: installLoopFake(t)}
+	sys = f
+	began := f.now
+	var r *eventLoopRunner
+	r, got := newTestRunner(func(e tao.Event, cf *tao.ControlFlow) {
+		if _, ok := e.(tao.EventNewEvents); ok {
+			*cf = tao.ControlFlowWaitUntil{Instant: sys.InstantNow().Add(interval)}
+		}
+	})
+	r.poll()
+	r.redrawEventsCleared()
+	for i := range frames {
+		until := r.controlFlow.(tao.ControlFlowWaitUntil).Instant
+		if left := until.Sub(f.now); left != interval {
+			t.Fatalf("wait %d: %v left of %v", i, left, interval)
+		}
+		f.now = until
+		*got = nil
+		r.poll()
+		r.redrawEventsCleared()
+		if (*got)[0] != "New(ResumeTimeReached)" {
+			t.Fatalf("wait %d: %v", i, *got)
+		}
+	}
+	if d := f.now.Sub(began); d != frames*interval {
+		t.Errorf("%d waits of %v took %v", frames, interval, d)
+	}
+}
+
+// A moment that stays the same is not moved by what happens before it.
+func TestRunnerKeepsTheMoment(t *testing.T) {
+	f := &clockFake{loopFake: installLoopFake(t)}
+	l := newLoop(t, f.loopFake)
+	sys = f
+	until := f.now.Add(time.Second)
+	var causes []tao.StartCause
+	r := l.target.runner
+	r.setEventHandler(func(e tao.Event, cf *tao.ControlFlow) {
+		if e, ok := e.(tao.EventNewEvents); ok {
+			causes = append(causes, e.Cause)
+		}
+		*cf = tao.ControlFlowWaitUntil{Instant: until}
+	})
+	r.poll()
+	for _, after := range []time.Duration{0, 1, 300 * time.Millisecond, time.Second - 1, time.Second, time.Hour} {
+		r.redrawEventsCleared()
+		processControlFlow(r)
+		if f.until != until {
+			t.Errorf("the wait thread waits %v longer", f.until.Sub(until))
+		}
+		start := r.lastEventsCleared
+		f.now = until.Add(after - time.Second)
+		r.sendEvent(tao.EventUser{Event: after}) // an unrelated message
+		r.poll()
+		want := tao.StartCause(tao.StartCauseWaitCancelled{Start: start, RequestedResume: &until})
+		if after >= time.Second {
+			want = tao.StartCauseResumeTimeReached{Start: start, RequestedResume: until}
+		}
+		if got := causes[len(causes)-1]; !got.Equal(want) {
+			t.Errorf("after %v: %#v, want %#v", after, got, want)
+		}
+	}
+	// The event loop waits for the last bit itself, and not longer.
+	f.now, f.step = until.Add(-5), 1
+	r.runnerState = stateHandlingMainEvents // no NewEvents, which would read the clock
+	ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
+	if f.now != until.Add(1) {
+		t.Errorf("waited until %v after the moment", f.now.Add(-1).Sub(until))
+	}
+	r.resetRunner()
+}
+
+// clockFake has a clock that tests set.
+type clockFake struct {
+	*loopFake
+	now  tao.Instant
+	step time.Duration // added by each reading
+}
+
+func (f *clockFake) InstantNow() tao.Instant {
+	now := f.now
+	f.now = f.now.Add(f.step)
+	return now
 }
 
 func scaleFactorChanged(w HWND, size *dpi.PhysicalSize) tao.Event {
@@ -312,6 +439,7 @@ func TestRunnerBufferedScaleFactor(t *testing.T) {
 			f := installW1Fake(t)
 			w := f.open()
 			var r *eventLoopRunner
+			f.style = WS_CAPTION
 			size := dpi.PhysicalSize{Width: 10, Height: 20}
 			seen := false
 			r = newEventLoopRunner(loopWindow, 0)
@@ -342,10 +470,74 @@ func TestRunnerBufferedScaleFactor(t *testing.T) {
 			if !seen || size.Width != 99 {
 				t.Errorf("seen %v, the sender's size %v", seen, size)
 			}
-			if got := slices.ContainsFunc(f.take(), func(c string) bool { return strings.HasPrefix(c, "SetWindowPos") }); got != tc.want {
-				t.Errorf("resized %v, want %v", got, tc.want)
+			// The size is that of the inside: the frame comes on top.
+			var want []string
+			if tc.want {
+				want = []string{"AdjustWindowRect with a caption", fmt.Sprintf("SetWindowPos(0,0,%dx%d,0x4216)", int32(tc.size.Width)+f.adjDelta.Right-f.adjDelta.Left, int32(tc.size.Height)+f.adjDelta.Bottom-f.adjDelta.Top)}
+			}
+			var got []string
+			for _, c := range f.take() {
+				if strings.HasPrefix(c, "SetWindowPos") {
+					got = append(got, c)
+				} else if strings.HasPrefix(c, "AdjustWindowRect") {
+					var style uint32
+					_, _ = fmt.Sscanf(c[strings.Index(c, "style="):], "style=%v", &style)
+					if style&WS_CAPTION != 0 {
+						c = "AdjustWindowRect with a caption"
+					}
+					got = append(got, c)
+				}
+			}
+			wantCalls(t, "resized", got, want...)
+		})
+	}
+}
+
+// The window of a scale factor event is also known while the windows are painted, when
+// ownedWindowsSet is empty.
+func TestRunnerScaleFactorDuringTheRedraw(t *testing.T) {
+	for _, reused := range []bool{false, true} {
+		f := installW1Fake(t)
+		w := f.open()
+		f.windows[loopWindow] = &fakeHWND{}
+		r := newEventLoopRunner(loopWindow, 0)
+		r.registerWindow(w.hwnd, w)
+		size := dpi.PhysicalSize{Width: 10, Height: 20}
+		r.setEventHandler(func(e tao.Event, _ *tao.ControlFlow) {
+			switch e := e.(type) {
+			case tao.EventRedrawRequested:
+				r.sendEvent(scaleFactorChanged(w.hwnd, &size))
+			case tao.EventWindow:
+				e.Event.(tao.WindowEventScaleFactorChanged).NewInnerSize.Width = 300
 			}
 		})
+		r.runnerState = stateHandlingRedrawEvents
+		r.ownedWindows(func(h HWND) { r.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(h)}) })
+		if reused {
+			f.destroy(w)
+			r.removeWindow(w.hwnd)
+			if next := f.open(); next.hwnd != w.hwnd {
+				t.Fatal("want the same handle")
+			} else {
+				r.registerWindow(next.hwnd, next)
+			}
+		}
+		f.take()
+		r.redrawEventsCleared()
+		r.poll()
+		resized := slices.ContainsFunc(f.take(), func(c string) bool { return strings.HasPrefix(c, "SetWindowPos") })
+		if resized == reused {
+			t.Errorf("handle reused %v: resized %v", reused, resized)
+		}
+		if p := r.takePanicError(); p != nil {
+			t.Errorf("panic %v", p.value)
+		}
+	}
+	r := newEventLoopRunner(0, 0)
+	r.registerWindow(1, nil)
+	r.removeWindow(1)
+	if len(r.windows) != 0 {
+		t.Error("a removed window stays")
 	}
 }
 
@@ -384,6 +576,9 @@ func TestRunnerOwnedWindows(t *testing.T) {
 	})
 	if len(got) > 3 {
 		t.Errorf("visited %#x after both were destroyed", got)
+	}
+	if len(r.ownedWindowsSet) != 2 {
+		t.Errorf("windows %v: those that are gone stay", r.ownedWindowsSet)
 	}
 	if got := visit(nil); !reflect.DeepEqual(got, []HWND{0x500, 0x600}) {
 		t.Errorf("visited %#x", got)

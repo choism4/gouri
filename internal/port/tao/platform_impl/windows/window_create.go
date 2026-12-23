@@ -381,11 +381,14 @@ func CreateWindow(target *EventLoopWindowTarget, attrs tao.WindowAttributes, plA
 		return nil, ErrNotEventLoopThread
 	}
 	hooks.TryWindowTheme = TryWindowTheme
-	hooks.ExecuteInThread = func(f func()) {
-		if err := executor.ExecuteInThreadAndWait(f); err != nil {
+	hooks.ExecuteInThread = func(f func()) error {
+		err := executor.ExecuteInThreadAndWait(f)
+		if err != nil {
 			slog.Error("tao: a function for the thread of a window did not run", "err", err)
 		}
+		return err
 	}
+
 	return InitWindow(attrs, plAttrs, hooks, InitOptions{
 		WndProc:                 sys.PublicWindowProc(),
 		EventLoopPreferredTheme: target.preferredTheme.Load,

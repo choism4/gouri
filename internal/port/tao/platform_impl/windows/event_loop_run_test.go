@@ -4,6 +4,7 @@ package windows
 
 import (
 	"errors"
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
@@ -46,6 +48,7 @@ type loopFake struct {
 	windows map[HWND]func(msg MSG)
 
 	postFails  bool
+	until      tao.Instant // the last one sent to the wait thread
 	createErr  error
 	noAnswer   bool // the wait thread does not say its id
 	destroyErr bool // DestroyWindow fails
@@ -109,6 +112,10 @@ func (f *loopFake) SetProcessDpiAwarenessContext(uintptr) (bool, bool) {
 func (f *loopFake) GetWindowsBuildVersion() uint32 { return 22621 }
 func (f *loopFake) RegisterClassEx(c *WNDCLASSEXW, name []uint16) bool {
 	f.record("RegisterClassEx(%s,%#x)", wcharToString(trimNUL(name)), c.LpfnWndProc)
+	if c.CbSize != uint32(unsafe.Sizeof(*c)) { // Windows refuses the class
+		f.t.Errorf("size %d of the class", c.CbSize)
+		return false
+	}
 	return true
 }
 func (f *loopFake) CreateWindowEx(ex uint32, class, title []uint16, style uint32, _, _, _, _ int32, _ HWND, _ HMENU, _ HINSTANCE, d *InitData) (HWND, error) {
@@ -243,9 +250,11 @@ func (f *loopFake) PostMessage(h HWND, msg uint32, w, l uintptr) bool {
 func (f *loopFake) PostThreadMessage(id, msg uint32, _, l uintptr) bool {
 	f.record("PostThreadMessage(%d,%#x)", id, msg)
 	if msg == waitUntilMsg && !f.postFails {
-		if _, ok := waitUntilInstants.take(l); !ok {
+		until, ok := waitUntilInstants.take(l)
+		if !ok {
 			f.t.Error("no instant")
 		}
+		f.until = until
 	}
 	return !f.postFails
 }
@@ -446,20 +455,23 @@ func TestRunExitAndPoll(t *testing.T) {
 func TestRunWaitUntil(t *testing.T) {
 	f := installLoopFake(t)
 	l := newLoop(t, f)
-	until := time.Now().Add(20 * time.Millisecond)
+	until := f.InstantNow().Add(20 * time.Millisecond)
 	f.idle = func() { f.PostMessage(loopWindow, newEventsMsg, 0, 0) } // the wait thread, early
-	var reached time.Time
+	var reached tao.Instant
 	events, _ := f.run(l, func(e string, cf *tao.ControlFlow) {
 		switch e {
 		case "New(Init)":
 			*cf = tao.ControlFlowWaitUntil{Instant: until}
 		case "New(ResumeTimeReached)":
-			reached = time.Now()
+			reached = f.InstantNow()
 			*cf = tao.ControlFlowExit
 		}
 	})
-	if reached.Before(until) || slices.Contains(events, "New(WaitCancelled)") {
-		t.Errorf("resumed %v early, events %v", until.Sub(reached), events)
+	if f.until != until {
+		t.Errorf("the wait thread waits %v longer than asked", f.until.Sub(until))
+	}
+	if reached.Compare(until) < 0 || slices.Contains(events, "New(WaitCancelled)") {
+		t.Errorf("resumed %v after the moment, events %v", reached.Sub(until), events)
 	}
 	calls := f.take()
 	set, cancel := slices.Index(calls, "PostThreadMessage(77,0xc105)"), slices.Index(calls, "PostThreadMessage(77,0xc106)")
@@ -480,7 +492,7 @@ func TestNewEventsRestoresAnInternalPaint(t *testing.T) {
 		l := newLoop(t, f)
 		r := l.target.runner
 		r.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
-		r.controlFlow = tao.ControlFlowWaitUntil{Instant: time.Now().Add(time.Hour)}
+		r.controlFlow = tao.ControlFlowWaitUntil{Instant: f.InstantNow().Add(time.Hour)}
 		f.update = update
 		f.post(MSG{Hwnd: 0x55, Message: WM_KEYDOWN})
 		ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
@@ -601,7 +613,7 @@ func TestExecutor(t *testing.T) {
 		func() error { return e.ExecuteInThread(func() { ran = -1 }) },
 		func() error { return e.ExecuteInThreadAndWait(func() { ran = -1 }) },
 	} {
-		if err := other(fn); !errors.Is(err, ErrThreadGone) {
+		if err := other(fn); !errors.Is(err, ErrMessageQueueFull) || errors.Is(err, ErrThreadGone) {
 			t.Errorf("queue full: %v", err)
 		}
 	}
@@ -680,12 +692,13 @@ func TestUserEvents(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 	f.postFails = false
+	// The refused event does not come with the next wake-up either.
 	// A wake-up without an event, as another process can send it, does not block.
 	f.post(MSG{Hwnd: loopWindow, Message: wakeupMsg})
 	_ = p.SendEvent(nil)
 	events, _ := f.run(l, func(_ string, cf *tao.ControlFlow) { *cf = tao.ControlFlowWait{} })
-	if n := len(slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e != "User(<nil>)" })); n != 1 {
-		t.Errorf("events %v", events)
+	if got := slices.DeleteFunc(events, func(e string) bool { return !strings.HasPrefix(e, "User") }); !slices.Equal(got, []string{"User(<nil>)"}) {
+		t.Errorf("events %v", got)
 	}
 }
 
@@ -699,8 +712,8 @@ func TestCloseDuringARun(t *testing.T) {
 			t.Error("closed under the run")
 		}
 	})
-	if !l.closed || f.take()[0] == "" {
-		t.Error("not closed after the run")
+	if calls := f.take(); !l.closed || !slices.Contains(calls, "DestroyWindow(0x900)") {
+		t.Errorf("not closed after the run: %v", calls)
 	}
 	l.Close()
 	wantCalls(t, "second close", f.take())
@@ -721,10 +734,119 @@ func TestCloseDuringARun(t *testing.T) {
 	// Whoever waits is released even if the window cannot be destroyed.
 	f.destroyErr = true
 	l.Close()
-	if !l.target.thread.closed {
-		t.Error("still open")
+	if !l.target.thread.closed || len(threadMsgTargets) != 0 {
+		t.Errorf("closed %v, data of %d windows", l.target.thread.closed, len(threadMsgTargets))
 	}
-	delete(threadMsgTargets, loopWindow)
+
+	// WM_NCDESTROY is skipped while a panic is waiting, here from a wake-up that came
+	// after the run.
+	f.destroyErr = false
+	l = newLoop(t, f)
+	f.run(l, func(_ string, cf *tao.ControlFlow) { *cf = tao.ControlFlowExit })
+	ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
+	if l.target.runner.panicError == nil {
+		t.Fatal("no panic is waiting")
+	}
+	l.Close()
+	if !l.target.thread.closed || len(threadMsgTargets) != 0 {
+		t.Errorf("closed %v, data of %d windows", l.target.thread.closed, len(threadMsgTargets))
+	}
+	// The handle can belong to the next event loop by then. Its data goes with its
+	// WM_NCDESTROY, whoever destroyed the window.
+	next := newLoop(t, f)
+	defer func() {
+		ThreadEventTargetCallback(loopWindow, WM_NCDESTROY, 0, 0)
+		if len(threadMsgTargets) != 0 || !next.target.thread.closed {
+			t.Error("the data of a destroyed window stays")
+		}
+		next.Close()
+	}()
+	removeEventTargetWindowData(l.target.thread)
+	if threadMsgTargets[loopWindow] == nil {
+		t.Error("the data of another event loop is gone")
+	}
+}
+
+// A function that arrives while a panic is waiting does not run, and whoever waits for it
+// is told, in the pump and in a modal loop.
+func TestFunctionsSkippedByAPanic(t *testing.T) {
+	for _, modal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("modal %v", modal), func(t *testing.T) {
+			f := installLoopFake(t)
+			l := newLoop(t, f)
+			if modal {
+				_ = l.CreateProxy().SendEvent("bad")
+			}
+			e := l.Target().Executor()
+			ran := false
+			result := make(chan error, 1)
+			go func() { result <- e.ExecuteInThreadAndWait(func() { ran = true }) }()
+			f.waitForQueue(execMsg)
+			if modal {
+				// The loop of DefWindowProc dispatches both messages before it returns.
+				f.windows[0x77] = func(MSG) {
+					var m MSG
+					for range 2 {
+						f.next(&m)
+						f.TranslateMessage(&m)
+						f.DispatchMessage(&m)
+					}
+				}
+				f.mu.Lock()
+				f.queue = append([]MSG{{Hwnd: 0x77, Message: 0xA1}}, f.queue...)
+				f.mu.Unlock()
+			}
+			if p := panicOf(func() {
+				f.run(l, func(e string, _ *tao.ControlFlow) {
+					if !modal && e == "New(Init)" || e == "User(bad)" {
+						panic("app")
+					}
+				})
+			}); p != "app" {
+				t.Errorf("panic %v", p)
+			}
+			// The function has been reported already, without a second run.
+			select {
+			case err := <-result:
+				if !errors.Is(err, ErrFunctionPanicked) || ran {
+					t.Errorf("error %v, ran %v", err, ran)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("still waiting")
+			}
+			// Only the message of a function can take one.
+			if err := l.target.thread.postFunction(&queuedFunction{run: func() {}}); err != nil {
+				t.Fatal(err)
+			}
+			id := l.target.thread.nextID
+			l.target.runner.panicError = &panicError{"waiting"}
+			ThreadEventTargetCallback(loopWindow, wakeupMsg, id, 0)
+			if len(l.target.thread.pending()) != 1 {
+				t.Error("taken by another message")
+			}
+			ThreadEventTargetCallback(loopWindow, execMsg, id+1, 0)
+			ThreadEventTargetCallback(loopWindow, execMsg, id, 0)
+			if len(l.target.thread.pending()) != 0 {
+				t.Error("a skipped function stays")
+			}
+			l.target.runner.takePanicError()
+		})
+	}
+}
+
+// A panic of LoopDestroyed comes after the last message and is not raised, as upstream.
+func TestPanicInLoopDestroyed(t *testing.T) {
+	f := installLoopFake(t)
+	l := newLoop(t, f)
+	events, code := f.run(l, func(e string, cf *tao.ControlFlow) {
+		*cf = tao.ControlFlowExitWithCode{Code: 3}
+		if e == "LoopDestroyed" {
+			panic("late")
+		}
+	})
+	if code != 3 || events[len(events)-1] != "LoopDestroyed" || l.target.runner.panicError != nil {
+		t.Errorf("code %d, events %v", code, events)
+	}
 }
 
 func TestEndSession(t *testing.T) {
@@ -736,6 +858,10 @@ func TestEndSession(t *testing.T) {
 	r.runnerState = stateIdle
 	if got := ThreadEventTargetCallback(loopWindow, WM_ENDSESSION, 0, 0); got != 0 || len(events) != 0 {
 		t.Errorf("cancelled shutdown: %d, %v", got, events)
+	}
+	// Only TRUE itself counts, as upstream.
+	if ThreadEventTargetCallback(loopWindow, WM_ENDSESSION, 2, 0); len(events) != 0 {
+		t.Errorf("wParam 2: %v", events)
 	}
 	wantCalls(t, "cancelled", f.take())
 	if got := ThreadEventTargetCallback(loopWindow, WM_ENDSESSION, 1, 0); got != 0 {
@@ -880,6 +1006,10 @@ type waitFake struct {
 	translated MSG
 }
 
+// waitNow is the time of waitFake.
+var waitNow = tao.Instant{}.Add(1000 * time.Hour)
+
+func (f *waitFake) InstantNow() tao.Instant    { return waitNow }
 func (f *waitFake) GetCurrentThreadId() uint32 { return 5 }
 func (f *waitFake) GetMessage(msg *MSG, _ HWND, _, _ uint32) bool {
 	f.log("GetMessage")
@@ -892,7 +1022,7 @@ func (f *waitFake) GetMessage(msg *MSG, _ HWND, _, _ uint32) bool {
 }
 func (f *waitFake) PeekMessage(msg *MSG, _ HWND, _, _, remove uint32) bool {
 	f.log("PeekMessage(%d)", remove)
-	if len(f.peek) == 0 {
+	if len(f.peek) == 0 || remove == PM_NOREMOVE {
 		return false
 	}
 	*msg, f.peek = f.peek[0], f.peek[1:]
@@ -914,11 +1044,7 @@ func (f *waitFake) PostMessage(h HWND, msg uint32, _, _ uintptr) bool {
 	return true
 }
 func (f *waitFake) MsgWaitForMultipleObjectsEx(ms, mask, flags uint32) uint32 {
-	unit := "short"
-	if ms > 3500_000 && ms < 3600_000 {
-		unit = "one hour"
-	}
-	f.log("MsgWait(%s,%#x,%d)", unit, mask, flags)
+	f.log("MsgWait(%d,%#x,%d)", ms, mask, flags)
 	r := f.waits[0]
 	f.waits = f.waits[1:]
 	return r
@@ -927,10 +1053,10 @@ func (f *waitFake) MsgWaitForMultipleObjectsEx(ms, mask, flags uint32) uint32 {
 func TestWaitThread(t *testing.T) {
 	const start = "PostThreadMessage(9,0xc104,0,5)"
 	const wake = "PostMessage(0x900,0xc103)"
-	hour := "MsgWait(one hour,0x4bf,4)"
+	hour := "MsgWait(3599999,0x4bf,4)" // 1 ms less, for the loop to wait precisely
 	until := func(d time.Duration) func(*MSG) bool {
 		return func(m *MSG) bool {
-			*m = MSG{Message: waitUntilMsg, LParam: waitUntilInstants.put(time.Now().Add(d))}
+			*m = MSG{Message: waitUntilMsg, LParam: waitUntilInstants.put(waitNow.Add(d))}
 			return true
 		}
 	}
@@ -943,6 +1069,14 @@ func TestWaitThread(t *testing.T) {
 		"the time comes": {
 			[]func(*MSG) bool{until(time.Hour)}, nil, []uint32{WAIT_TIMEOUT},
 			[]string{start, "GetMessage", "Dispatch(0xc105)", hour, wake, "GetMessage"},
+		},
+		"it is now": {
+			[]func(*MSG) bool{until(0)}, nil, nil,
+			[]string{start, "GetMessage", "Dispatch(0xc105)", wake, "GetMessage"},
+		},
+		"less than 1 ms": {
+			[]func(*MSG) bool{until(1)}, nil, []uint32{WAIT_TIMEOUT},
+			[]string{start, "GetMessage", "Dispatch(0xc105)", "MsgWait(0,0x4bf,4)", wake, "GetMessage"},
 		},
 		"it is past": {
 			[]func(*MSG) bool{until(-time.Second)}, nil, nil,
@@ -963,7 +1097,8 @@ func TestWaitThread(t *testing.T) {
 			sys = f
 			defer func() { sys = old }()
 			waitThread(9, loopWindow)
-			wantCalls(t, "calls", f.take(), tc.want...)
+			// The queue is there before the event loop learns where to send messages.
+			wantCalls(t, "calls", f.take(), append([]string{"PeekMessage(0)"}, tc.want...)...)
 			if len(waitUntilInstants.values) != 0 {
 				t.Error("instants left")
 			}

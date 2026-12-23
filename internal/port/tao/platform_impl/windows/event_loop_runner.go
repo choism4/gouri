@@ -23,7 +23,6 @@ import (
 	"log/slog"
 	"maps"
 	"runtime/debug"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -38,14 +37,18 @@ type eventLoopRunner struct {
 
 	controlFlow       tao.ControlFlow
 	runnerState       runnerState
-	lastEventsCleared time.Time
+	lastEventsCleared tao.Instant
 
 	// eventHandler is nil while it runs, and when there is none.
 	eventHandler func(tao.Event, *tao.ControlFlow)
 	eventBuffer  []bufferedEvent
 
 	// ownedWindowsSet has the Window of each handle, nil if the owner did not give it.
+	// It is empty during ownedWindows, as upstream's is.
 	ownedWindowsSet map[HWND]*Window
+	// windows is not in upstream: ownedWindowsSet for looking up a handle, which is
+	// also right during ownedWindows.
+	windows map[HWND]*Window
 
 	panicError *panicError
 }
@@ -90,8 +93,9 @@ func newEventLoopRunner(threadMsgTarget HWND, waitThreadID uint32) *eventLoopRun
 		waitThreadID:      waitThreadID,
 		runnerState:       stateUninitialized,
 		controlFlow:       tao.ControlFlowPoll{},
-		lastEventsCleared: time.Now(),
+		lastEventsCleared: sys.InstantNow(),
 		ownedWindowsSet:   map[HWND]*Window{},
+		windows:           map[HWND]*Window{},
 	}
 }
 
@@ -148,9 +152,15 @@ func (r *eventLoopRunner) catchUnwind(f func()) (ok bool) {
 	return true
 }
 
-func (r *eventLoopRunner) registerWindow(window HWND, w *Window) { r.ownedWindowsSet[window] = w }
+func (r *eventLoopRunner) registerWindow(window HWND, w *Window) {
+	r.ownedWindowsSet[window] = w
+	r.windows[window] = w
+}
 
-func (r *eventLoopRunner) removeWindow(window HWND) { delete(r.ownedWindowsSet, window) }
+func (r *eventLoopRunner) removeWindow(window HWND) {
+	delete(r.ownedWindowsSet, window)
+	delete(r.windows, window)
+}
 
 // ownedWindows calls f for every window. f may add windows, which are not visited. If it
 // removes one, that has no effect, as upstream, unless the window is gone.
@@ -175,7 +185,7 @@ func (r *eventLoopRunner) poll() { r.moveStateTo(stateHandlingMainEvents) }
 func (r *eventLoopRunner) sendEvent(event tao.Event) {
 	if _, ok := event.(tao.EventRedrawRequested); ok {
 		if r.runnerState != stateHandlingRedrawEvents {
-			slog.Debug("RedrawRequested dispatched without explicit MainEventsCleared")
+			slog.Debug("tao: RedrawRequested dispatched without explicit MainEventsCleared")
 			r.moveStateTo(stateHandlingRedrawEvents)
 		}
 		r.callEventHandler(event)
@@ -302,7 +312,7 @@ func (r *eventLoopRunner) moveStateTo(newState runnerState) {
 		case stateHandlingRedrawEvents:
 			r.callEventHandler(tao.EventMainEventsCleared{})
 		case stateIdle:
-			slog.Debug("RedrawEventsCleared emitted without explicit MainEventsCleared")
+			slog.Debug("tao: RedrawEventsCleared emitted without explicit MainEventsCleared")
 			r.callEventHandler(tao.EventMainEventsCleared{})
 			r.callRedrawEventsCleared()
 		case stateDestroyed:
@@ -316,7 +326,7 @@ func (r *eventLoopRunner) moveStateTo(newState runnerState) {
 		case stateIdle:
 			r.callRedrawEventsCleared()
 		case stateHandlingMainEvents:
-			slog.Debug("NewEvents emitted without explicit RedrawEventsCleared")
+			slog.Debug("tao: NewEvents emitted without explicit RedrawEventsCleared")
 			r.callRedrawEventsCleared()
 			r.callNewEvents(false)
 		case stateDestroyed:
@@ -339,7 +349,7 @@ func (r *eventLoopRunner) callNewEvents(init bool) {
 			startCause = tao.StartCausePoll{}
 		case tao.ControlFlowWaitUntil:
 			requestedResume := c.Instant
-			if time.Now().Before(requestedResume) {
+			if sys.InstantNow().Compare(requestedResume) < 0 {
 				startCause = tao.StartCauseWaitCancelled{RequestedResume: &requestedResume, Start: r.lastEventsCleared}
 			} else {
 				startCause = tao.StartCauseResumeTimeReached{RequestedResume: requestedResume, Start: r.lastEventsCleared}
@@ -355,7 +365,7 @@ func (r *eventLoopRunner) callNewEvents(init bool) {
 
 func (r *eventLoopRunner) callRedrawEventsCleared() {
 	r.callEventHandler(tao.EventRedrawEventsCleared{})
-	r.lastEventsCleared = time.Now()
+	r.lastEventsCleared = sys.InstantNow()
 }
 
 func (r *eventLoopRunner) bufferedEventFromEvent(event tao.Event) bufferedEvent {
@@ -365,7 +375,7 @@ func (r *eventLoopRunner) bufferedEventFromEvent(event tao.Event) bufferedEvent 
 				windowID:     e.WindowId,
 				scaleFactor:  s.ScaleFactor,
 				newInnerSize: *s.NewInnerSize,
-				window:       r.ownedWindowsSet[hwndOf(e.WindowId)],
+				window:       r.windows[hwndOf(e.WindowId)],
 			}
 		}
 	}

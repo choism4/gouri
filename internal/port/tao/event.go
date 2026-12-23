@@ -21,7 +21,6 @@ import (
 	"math"
 	"net/url"
 	"reflect"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
@@ -213,6 +212,9 @@ func (EventLoopDestroyed) Equal(other Event) bool {
 }
 
 // EventOpened is Event::Opened { urls }.
+// On Android only URL.String() reliably represents each delivered URL.
+// The serialized suffix is opaque, so Host, Path, Fragment and Query()
+// do not expose its components. Equality compares the exact strings.
 type EventOpened struct {
 	URLs []*url.URL
 }
@@ -275,8 +277,8 @@ type StartCause interface {
 
 // StartCauseResumeTimeReached is StartCause::ResumeTimeReached.
 type StartCauseResumeTimeReached struct {
-	Start           time.Time
-	RequestedResume time.Time
+	Start           Instant
+	RequestedResume Instant
 }
 
 func (StartCauseResumeTimeReached) isStartCause() {}
@@ -287,8 +289,8 @@ func (s StartCauseResumeTimeReached) Equal(other StartCause) bool {
 
 // StartCauseWaitCancelled is StartCause::WaitCancelled.
 type StartCauseWaitCancelled struct {
-	Start           time.Time
-	RequestedResume *time.Time
+	Start           Instant
+	RequestedResume *Instant
 }
 
 func (StartCauseWaitCancelled) isStartCause() {}

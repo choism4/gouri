@@ -1464,7 +1464,7 @@ func TestNewMethodsAfterAClose(t *testing.T) {
 		}
 		f := installProcFake(t)
 		w := f.create(nil)
-		w.hooks.ExecuteInThread = func(run func()) { w.Close(); run() }
+		w.hooks.ExecuteInThread = func(run func()) error { w.Close(); run(); return nil }
 		f.during = func(call string) {
 			if call == "ReleaseCapture" {
 				w.Close()

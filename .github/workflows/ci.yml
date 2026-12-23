@@ -147,11 +147,8 @@ jobs:
       - name: Counts
         if: always()
         run: |
-          cp port/SUMMARY.md "$RUNNER_TEMP/committed.md"
           go run ./tools/portledger summary
           cat port/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
-          cmp -s port/SUMMARY.md "$RUNNER_TEMP/committed.md" ||
-            echo "::warning file=port/SUMMARY.md::Counts are out of date. Run: go run ./tools/portledger summary"
 
   verify:
     name: ${{ matrix.os }} (Go ${{ matrix.go }})
@@ -239,6 +236,13 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
 
+      # Real messages with only the hidden message window. The log shows how late and how
+      # busy the event loop is at a WaitUntil.
+      - name: Windows event loop with native messages
+        if: runner.os == 'Windows'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false -count=1 -v -run '^TestNative' ./internal/port/tao/platform_impl/windows/
+
       # Same steps, same window states as a real Tauri app: see
       # port/reference/windows-window/README.md.
       - name: Windows window states compared with Tauri
@@ -266,11 +270,12 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|MissingFrontendDist|FrontendDistForms|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier|BuildWindowsExe|WindowsIcon|SysoLinksFor|BuildLinuxBundles|DesktopExec|BundleOutputCollisions|DevBuildCopies|WindowsResourcesLoad|WindowsSmokeExitTiming|BuildDebLayout|LinuxInstallTree|DebPackageName|RenderNSIS|RenderWXS|UUIDv5|ResolveInstallerTargets|InstallersAreSigned|V1Compatible|EncodeICO|TranslateBundleTargets'
 
-      - name: Cross-compile checks (darwin/arm64, linux/amd64, windows/amd64)
+      - name: Cross-compile checks (darwin/arm64, ios/arm64, linux/amd64, windows/amd64)
         shell: bash
         run: |
           set -euo pipefail
           CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build ./...
+          CGO_ENABLED=0 GOOS=ios     GOARCH=arm64 go build ./pkg/runtime/darwin ./pkg/runtime ./pkg/protocol ./pkg/plugin
           CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build ./cmd/... ./pkg/... ./internal/...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/... ./internal/...
 

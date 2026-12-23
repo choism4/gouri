@@ -92,7 +92,7 @@ func TestEventLoopDefaultsErrorsAndForwarding(t *testing.T) {
 	if (ControlFlowExitWithCode{Code: 1}).Equal(ControlFlowExitWithCode{Code: 2}) {
 		t.Error("different exit codes should not be equal")
 	}
-	now := time.Now()
+	now := InstantNow()
 	if !(ControlFlowWaitUntil{Instant: now}).Equal(ControlFlowWaitUntil{Instant: now}) {
 		t.Error("equal WaitUntil should be equal")
 	}

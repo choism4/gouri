@@ -120,6 +120,7 @@ func expectFired(t *testing.T, fired <-chan string, want string) {
 
 func TestWindowsMenuAcceleratorFiresWithWindowFocus(t *testing.T) {
 	guitest.Require(t)
+	guitest.LockDesktop(t)
 	win, fired := setupAcceleratorMenu(t, "accel-native")
 	hwnd := win.HWND()
 	bringToForeground(t, hwnd)
@@ -211,6 +212,7 @@ func threadFocus(hwnd uintptr) uintptr {
 
 func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	guitest.Require(t)
+	guitest.LockDesktop(t)
 	win, fired := setupAcceleratorMenu(t, "accel-webview")
 	hwnd := win.HWND()
 	child := findWebViewInputChild(t, hwnd)

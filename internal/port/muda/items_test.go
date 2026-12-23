@@ -294,6 +294,38 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 	})
 }
 
+// What is noted for the time of an attach is gone after it. A child left behind would double the search
+// for cycles at every level.
+func TestAttachLeavesNoBorrow(t *testing.T) {
+	forMenus(t, func(t *testing.T, b *fakeBackend, m menuLike) {
+		borrow := func() (out platformBorrow) {
+			look := func(c children) { out = *c.borrow }
+			switch m := m.(type) {
+			case *Menu:
+				m.withChildren(look)
+			case *Submenu:
+				m.withChildren(look)
+			}
+			return out
+		}
+		child := NewSubmenu(b, "", true)
+		defer child.Close()
+		for _, want := range []error{errors.New("no"), nil} {
+			b.attachErr = want
+			b.during = func(string) {
+				if now := borrow(); !now.busy || now.pending == nil {
+					t.Errorf("during an attach: %+v", now)
+				}
+			}
+			equal(t, "Append", m.Append(child), want)
+			b.during = nil
+			if after := borrow(); after.busy || after.pending != nil {
+				t.Errorf("after an attach that returned %v: %+v", want, after)
+			}
+		}
+	})
+}
+
 func TestMenuIdentifiersAndCasts(t *testing.T) {
 	b := newFakeBackend(t)
 	menu, submenu := NewMenuWithID(b, NewMenuId("m")), NewSubmenuWithID(b, NewMenuId("s"), "", true)
