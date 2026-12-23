@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -36,6 +37,8 @@ type fakeContextMenu struct {
 	atCalls    int
 }
 
+func (m *fakeContextMenu) HPopupMenu() (uintptr, error) { return 0, errors.ErrUnsupported }
+
 func (m *fakeContextMenu) Popup(w *Window) error {
 	m.popupCalls++
 	m.popupWin = w
@@ -47,6 +50,12 @@ func (m *fakeContextMenu) PopupAt(w *Window, pos dpi.Position) error {
 	m.popupAtWin = w
 	m.popupAtPos = pos
 	return m.popupAtErr
+}
+
+func (m *fakeContextMenu) popupInner(w *Window, pos dpi.Position) error { return m.PopupAt(w, pos) }
+
+func (m *fakeContextMenu) innerContextOwned() (muda.ContextMenu, error) {
+	return nil, errors.ErrUnsupported
 }
 
 func assertSingleBuilderCall(t *testing.T, b *fakeRTBuilder, want string) {
