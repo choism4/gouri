@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-23	macos,windows,linux,ios,android	impl	<IconMenuItemBuilder as Default>	a296e5a50f7b	unreviewed				
-24	macos,windows,linux,ios,android	method	<IconMenuItemBuilder as Default>::default	52e8ef372196	unreviewed				
-38	macos,windows,linux,ios,android	method	IconMenuItemBuilder::new	7fd71778d9d2	unreviewed				
-43	macos,windows,linux,ios,android	method	IconMenuItemBuilder::id	6362eab16d17	unreviewed				
-51	macos,windows,linux,ios,android	method	IconMenuItemBuilder::text	375b9d5cafeb	unreviewed				
-57	macos,windows,linux,ios,android	method	IconMenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
-63	macos,windows,linux,ios,android	method	IconMenuItemBuilder::icon	84eefff1bba4	unreviewed				
-87	macos,windows,linux,ios,android	method	IconMenuItemBuilder::native_icon	e7360bf3a209	unreviewed				
-96	macos,windows,linux,ios,android	method	IconMenuItemBuilder::accelerator	b2ce4a57718e	unreviewed				
-112	macos,windows,linux,ios,android	method	IconMenuItemBuilder::key_accelerator	2c89a891269a	unreviewed				
-131	macos,windows,linux,ios,android	method	IconMenuItemBuilder::styled_text	1ca6ea272360	unreviewed				
-145	macos,windows,linux,ios,android	method	IconMenuItemBuilder::build	3d7d1290d154	unreviewed				
+23	macos,windows,linux,ios,android	impl	<IconMenuItemBuilder as Default>	a296e5a50f7b	not-applicable	read			Impl header or Rust marker trait.
+24	macos,windows,linux,ios,android	method	<IconMenuItemBuilder as Default>::default	52e8ef372196	translated	unit		internal/port/muda/builder_icon.go#NewIconMenuItemBuilder	Runtime does not use it yet.
+38	macos,windows,linux,ios,android	method	IconMenuItemBuilder::new	7fd71778d9d2	translated	unit		internal/port/muda/builder_icon.go#NewIconMenuItemBuilder	Runtime does not use it yet.
+43	macos,windows,linux,ios,android	method	IconMenuItemBuilder::id	6362eab16d17	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.ID	Runtime does not use it yet.
+51	macos,windows,linux,ios,android	method	IconMenuItemBuilder::text	375b9d5cafeb	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.Text	Runtime does not use it yet.
+57	macos,windows,linux,ios,android	method	IconMenuItemBuilder::enabled	97b882dbd8f4	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.Enabled	Runtime does not use it yet.
+63	macos,windows,linux,ios,android	method	IconMenuItemBuilder::icon	84eefff1bba4	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.Icon	Takes a clone of the icon. Runtime does not use it yet.
+87	macos,windows,linux,ios,android	method	IconMenuItemBuilder::native_icon	e7360bf3a209	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.NativeIcon	Runtime does not use it yet.
+96	macos,windows,linux,ios,android	method	IconMenuItemBuilder::accelerator	b2ce4a57718e	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.Accelerator,internal/port/muda/builder_icon.go#IconMenuItemBuilder.AcceleratorString	A second method parses a string; the system is an argument. Runtime does not use it yet.
+112	macos,windows,linux,ios,android	method	IconMenuItemBuilder::key_accelerator	2c89a891269a	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.KeyAccelerator,internal/port/muda/builder_icon.go#IconMenuItemBuilder.KeyAcceleratorString	A second method parses a string; the system is an argument. Runtime does not use it yet.
+131	macos,windows,linux,ios,android	method	IconMenuItemBuilder::styled_text	1ca6ea272360	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.StyledText	Runtime does not use it yet.
+145	macos,windows,linux,ios,android	method	IconMenuItemBuilder::build	3d7d1290d154	translated	unit		internal/port/muda/builder_icon.go#IconMenuItemBuilder.Build	Leaves the builder empty. Runtime does not use it yet.
