@@ -674,9 +674,19 @@ func (h handle) FindClass(_, _ any, name string) (any, error) {
 	return name, nil
 }
 
-func (h handle) RunOnAndroidContext(f func(env, activity, webview any)) {
-	if f != nil && h.c.fake.goos() == "android" {
-		_ = h.RunOnMainThread(func() { f("env", "activity", nil) })
+func (h handle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {
+	if f == nil || h.c.fake.goos() != "android" || h.c.send(message{
+		run:  func() { f("env", "activity", nil) },
+		drop: func() { drop(dropped) },
+	}) != nil {
+		drop(dropped)
+	}
+}
+
+// drop tells that a closure never will run.
+func drop(dropped []func()) {
+	for _, f := range dropped {
+		f()
 	}
 }
 

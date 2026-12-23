@@ -678,6 +678,7 @@ func (c *Context) handleWebviewMessage(windowID tauriruntime.WindowID, window *s
 		if release != nil {
 			defer release()
 		}
+		m.take()
 		m.F(platform)
 
 	// Devtools.
