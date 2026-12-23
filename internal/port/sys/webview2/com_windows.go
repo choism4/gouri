@@ -1,6 +1,6 @@
 //go:build windows
 
-package windows
+package webview2
 
 import (
 	"errors"
@@ -18,28 +18,28 @@ import (
 )
 
 // webView2Loader wraps either WebView2Loader.dll or Evergreen Runtime's EmbeddedBrowserWebView.dll.
-type webView2Loader struct {
+type WebView2Loader struct {
 	handle     syscall.Handle
-	dllPath    string
+	DLLPath    string
 	createEnv  uintptr // CreateCoreWebView2EnvironmentWithOptions
 	createInt  uintptr // CreateWebViewEnvironmentWithOptionsInternal (fallback)
-	isInternal bool
+	IsInternal bool
 }
 
 var (
 	loaderOnce sync.Once
-	loaderInst *webView2Loader
+	loaderInst *WebView2Loader
 	loaderErr  error
 )
 
-func loadWebView2Loader() (*webView2Loader, error) {
+func LoadWebView2Loader() (*WebView2Loader, error) {
 	loaderOnce.Do(func() {
 		loaderInst, loaderErr = discoverAndLoadWebView2()
 	})
 	return loaderInst, loaderErr
 }
 
-func discoverAndLoadWebView2() (*webView2Loader, error) {
+func discoverAndLoadWebView2() (*WebView2Loader, error) {
 	exePath, _ := os.Executable()
 	cwd, _ := os.Getwd()
 
@@ -62,9 +62,9 @@ func discoverAndLoadWebView2() (*webView2Loader, error) {
 			errs = append(errs, fmt.Sprintf("%s: missing CreateCoreWebView2EnvironmentWithOptions: %v", cand, err))
 			continue
 		}
-		return &webView2Loader{
+		return &WebView2Loader{
 			handle:    h,
-			dllPath:   cand,
+			DLLPath:   cand,
 			createEnv: proc,
 		}, nil
 	}
@@ -81,11 +81,11 @@ func discoverAndLoadWebView2() (*webView2Loader, error) {
 			errs = append(errs, fmt.Sprintf("%s: missing CreateWebViewEnvironmentWithOptionsInternal: %v", ebDLL, err))
 			continue
 		}
-		return &webView2Loader{
+		return &WebView2Loader{
 			handle:     h,
-			dllPath:    ebDLL,
+			DLLPath:    ebDLL,
 			createInt:  proc,
-			isInternal: true,
+			IsInternal: true,
 		}, nil
 	}
 
@@ -160,14 +160,14 @@ func discoverEmbeddedWebViewDLLs() []string {
 	return out
 }
 
-func (l *webView2Loader) targetCompatibleVersion() string {
+func (l *WebView2Loader) TargetCompatibleVersion() string {
 	if l == nil {
 		return DefaultTargetCompatibleBrowserVersion
 	}
-	return ExtractWebView2RuntimeVersion(l.dllPath)
+	return ExtractWebView2RuntimeVersion(l.DLLPath)
 }
 
-func (l *webView2Loader) CreateEnvironmentWithOptions(
+func (l *WebView2Loader) CreateEnvironmentWithOptions(
 	browserExecutableFolder string,
 	userDataFolder string,
 	envOptions uintptr,
@@ -176,7 +176,7 @@ func (l *webView2Loader) CreateEnvironmentWithOptions(
 	if l == nil {
 		return errors.New("windows: WebView2 loader is nil")
 	}
-	if l.isInternal {
+	if l.IsInternal {
 		// CreateWebViewEnvironmentWithOptionsInternal(checkRunningInstance=1, runtimeType=0, userDataFolder, envOptions, handler)
 		userDataPtr := syswin32.UTF16PtrOrNil(userDataFolder)
 		r1, _, _ := syswin32.ComSyscall(
@@ -188,7 +188,7 @@ func (l *webView2Loader) CreateEnvironmentWithOptions(
 			completedHandler,
 		)
 		runtime.KeepAlive(userDataPtr)
-		if !SucceededHRESULT(r1) {
+		if !syswin32.SucceededHRESULT(r1) {
 			return fmt.Errorf("CreateWebViewEnvironmentWithOptionsInternal failed: HRESULT 0x%08x", uint32(r1))
 		}
 		return nil
@@ -205,7 +205,7 @@ func (l *webView2Loader) CreateEnvironmentWithOptions(
 	)
 	runtime.KeepAlive(browserPtr)
 	runtime.KeepAlive(userDataPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("CreateCoreWebView2EnvironmentWithOptions failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -227,7 +227,7 @@ func (e *ICoreWebView2Environment) QueryInterface3() (*ICoreWebView2Environment3
 		uintptr(unsafe.Pointer(&iid)),
 		uintptr(unsafe.Pointer(&out)),
 	)
-	if !SucceededHRESULT(r1) || out == nil {
+	if !syswin32.SucceededHRESULT(r1) || out == nil {
 		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Environment3) failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return out, nil
@@ -242,7 +242,7 @@ func (e3 *ICoreWebView2Environment3) CreateCoreWebView2CompositionController(par
 		parentHWND,
 		handler,
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("CreateCoreWebView2CompositionController failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -255,14 +255,14 @@ func (e *ICoreWebView2Environment) CreateCoreWebView2Controller(parentHWND uintp
 		parentHWND,
 		handler,
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("CreateCoreWebView2Controller failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
 }
 
 func (e *ICoreWebView2Environment) CreateWebResourceResponse(
-	content *IStream,
+	content *syswin32.IStream,
 	statusCode int,
 	reasonPhrase string,
 	headers string,
@@ -281,7 +281,7 @@ func (e *ICoreWebView2Environment) CreateWebResourceResponse(
 	)
 	runtime.KeepAlive(reasonPtr)
 	runtime.KeepAlive(headersPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return nil, fmt.Errorf("CreateWebResourceResponse failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return resp, nil
@@ -302,7 +302,7 @@ func (c *ICoreWebView2Controller) QueryInterface2() (*ICoreWebView2Controller2, 
 		uintptr(unsafe.Pointer(&iid)),
 		uintptr(unsafe.Pointer(&out)),
 	)
-	if !SucceededHRESULT(r1) || out == nil {
+	if !syswin32.SucceededHRESULT(r1) || out == nil {
 		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Controller2) failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return out, nil
@@ -317,7 +317,7 @@ func (c2 *ICoreWebView2Controller2) GetDefaultBackgroundColor() (COREWEBVIEW2_CO
 		uintptr(unsafe.Pointer(c2)),
 		uintptr(unsafe.Pointer(&out)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return out, fmt.Errorf("GetDefaultBackgroundColor failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return out, nil
@@ -329,7 +329,7 @@ func (c2 *ICoreWebView2Controller2) PutDefaultBackgroundColor(color COREWEBVIEW2
 		uintptr(unsafe.Pointer(c2)),
 		color.Pack(),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutDefaultBackgroundColor failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -350,7 +350,7 @@ func (cc *ICoreWebView2CompositionController) QueryController() (*ICoreWebView2C
 		uintptr(unsafe.Pointer(&iid)),
 		uintptr(unsafe.Pointer(&out)),
 	)
-	if !SucceededHRESULT(r1) || out == nil {
+	if !syswin32.SucceededHRESULT(r1) || out == nil {
 		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Controller) failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return out, nil
@@ -362,13 +362,13 @@ func (cc *ICoreWebView2CompositionController) PutRootVisualTarget(visual uintptr
 		uintptr(unsafe.Pointer(cc)),
 		visual,
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutRootVisualTarget failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
 }
 
-func (cc *ICoreWebView2CompositionController) SendMouseInput(eventKind, virtualKeys, mouseData uint32, point POINT) error {
+func (cc *ICoreWebView2CompositionController) SendMouseInput(eventKind, virtualKeys, mouseData uint32, point syswin32.POINT) error {
 	if cc == nil {
 		return errors.New("nil ICoreWebView2CompositionController")
 	}
@@ -395,7 +395,7 @@ func (cc *ICoreWebView2CompositionController) SendMouseInput(eventKind, virtualK
 			uintptr(point.Pack64()),
 		)
 	}
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("SendMouseInput failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -411,7 +411,7 @@ func (cc *ICoreWebView2CompositionController) SendPointerInput(eventKind uint32,
 		uintptr(eventKind),
 		pointerInfo,
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("SendPointerInput failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -427,7 +427,7 @@ func (cc *ICoreWebView2CompositionController) GetCursor() (uintptr, error) {
 		uintptr(unsafe.Pointer(cc)),
 		uintptr(unsafe.Pointer(&hCursor)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return 0, fmt.Errorf("GetCursor failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return hCursor, nil
@@ -443,7 +443,7 @@ func (cc *ICoreWebView2CompositionController) GetSystemCursorId() (uint32, error
 		uintptr(unsafe.Pointer(cc)),
 		uintptr(unsafe.Pointer(&id)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return 0, fmt.Errorf("GetSystemCursorId failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return id, nil
@@ -460,7 +460,7 @@ func (cc *ICoreWebView2CompositionController) AddCursorChanged(handler uintptr) 
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddCursorChanged failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -477,8 +477,8 @@ func (cc *ICoreWebView2CompositionController) RemoveCursorChanged(token EventReg
 	)
 }
 
-func newCompositionControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2CompositionController)) uintptr {
-	return newCOMHandler(IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
+func NewCompositionControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2CompositionController)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
 		if fn != nil {
 			var ctrl *ICoreWebView2CompositionController
 			if arg2 != 0 {
@@ -486,7 +486,7 @@ func newCompositionControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWeb
 			}
 			fn(arg1, ctrl)
 		}
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
@@ -495,7 +495,7 @@ func (d *IDCompositionDevice) Release() uint32 { return syswin32.ComRelease(unsa
 
 func (d *IDCompositionDevice) Commit() error {
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.Commit, uintptr(unsafe.Pointer(d)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionDevice.Commit failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -514,7 +514,7 @@ func (d *IDCompositionDevice) CreateTargetForHwnd(hwnd uintptr, topMost bool) (*
 		tm,
 		uintptr(unsafe.Pointer(&target)),
 	)
-	if !SucceededHRESULT(r1) || target == nil {
+	if !syswin32.SucceededHRESULT(r1) || target == nil {
 		return nil, fmt.Errorf("IDCompositionDevice.CreateTargetForHwnd failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return target, nil
@@ -527,7 +527,7 @@ func (d *IDCompositionDevice) CreateVisual() (*IDCompositionVisual, error) {
 		uintptr(unsafe.Pointer(d)),
 		uintptr(unsafe.Pointer(&visual)),
 	)
-	if !SucceededHRESULT(r1) || visual == nil {
+	if !syswin32.SucceededHRESULT(r1) || visual == nil {
 		return nil, fmt.Errorf("IDCompositionDevice.CreateVisual failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return visual, nil
@@ -542,7 +542,7 @@ func (t *IDCompositionTarget) SetRoot(visual *IDCompositionVisual) error {
 		uintptr(unsafe.Pointer(t)),
 		uintptr(unsafe.Pointer(visual)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionTarget.SetRoot failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -553,7 +553,7 @@ func (v *IDCompositionVisual) Release() uint32 { return syswin32.ComRelease(unsa
 
 func (v *IDCompositionVisual) SetContent(content uintptr) error {
 	r1, _, _ := syswin32.ComSyscall(v.Vtbl.SetContent, uintptr(unsafe.Pointer(v)), content)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionVisual.SetContent failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -571,7 +571,7 @@ func (v *IDCompositionVisual) AddVisual(child uintptr, insertAbove bool, refVisu
 		above,
 		refVisual,
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionVisual.AddVisual failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -579,7 +579,7 @@ func (v *IDCompositionVisual) AddVisual(child uintptr, insertAbove bool, refVisu
 
 func (v *IDCompositionVisual) RemoveVisual(child uintptr) error {
 	r1, _, _ := syswin32.ComSyscall(v.Vtbl.RemoveVisual, uintptr(unsafe.Pointer(v)), child)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionVisual.RemoveVisual failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -587,7 +587,7 @@ func (v *IDCompositionVisual) RemoveVisual(child uintptr) error {
 
 func (v *IDCompositionVisual) RemoveAllVisuals() error {
 	r1, _, _ := syswin32.ComSyscall(v.Vtbl.RemoveAllVisuals, uintptr(unsafe.Pointer(v)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("IDCompositionVisual.RemoveAllVisuals failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -599,13 +599,13 @@ func (c *ICoreWebView2Controller) PutIsVisible(visible bool) error {
 		v = 1
 	}
 	r1, _, _ := syswin32.ComSyscall(c.Vtbl.PutIsVisible, uintptr(unsafe.Pointer(c)), v)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutIsVisible failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
 }
 
-func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
+func (c *ICoreWebView2Controller) PutBounds(rect syswin32.RECT) error {
 	var r1 uintptr
 	if runtime.GOARCH == "arm64" {
 		// Windows ARM64 AAPCS64 passes 16-byte RECT by value in two 64-bit registers (x1, x2).
@@ -625,21 +625,17 @@ func (c *ICoreWebView2Controller) PutBounds(rect RECT) error {
 			uintptr(unsafe.Pointer(&rect)),
 		)
 	}
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutBounds failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
 }
 
-// COREWEBVIEW2_MOVE_FOCUS_REASON values.
-const (
-	COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC = 0
-)
 
 // MoveFocus moves keyboard focus into the WebView2 content.
 func (c *ICoreWebView2Controller) MoveFocus(reason uint32) error {
 	r1, _, _ := syswin32.ComSyscall(c.Vtbl.MoveFocus, uintptr(unsafe.Pointer(c)), uintptr(reason))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("MoveFocus failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -651,7 +647,7 @@ func (c *ICoreWebView2Controller) NotifyParentWindowPositionChanged() {
 
 func (c *ICoreWebView2Controller) Close() error {
 	r1, _, _ := syswin32.ComSyscall(c.Vtbl.Close, uintptr(unsafe.Pointer(c)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("ICoreWebView2Controller.Close failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -664,7 +660,7 @@ func (c *ICoreWebView2Controller) GetCoreWebView2() (*ICoreWebView2, error) {
 		uintptr(unsafe.Pointer(c)),
 		uintptr(unsafe.Pointer(&wv)),
 	)
-	if !SucceededHRESULT(r1) || wv == nil {
+	if !syswin32.SucceededHRESULT(r1) || wv == nil {
 		return nil, fmt.Errorf("GetCoreWebView2 failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return wv, nil
@@ -685,7 +681,7 @@ func (w *ICoreWebView2) QueryInterface4() (*ICoreWebView2_4, error) {
 		uintptr(unsafe.Pointer(&iid)),
 		uintptr(unsafe.Pointer(&out)),
 	)
-	if !SucceededHRESULT(r1) || out == nil {
+	if !syswin32.SucceededHRESULT(r1) || out == nil {
 		return nil, fmt.Errorf("QueryInterface(ICoreWebView2_4) failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return out, nil
@@ -697,7 +693,7 @@ func (w *ICoreWebView2) GetSource() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(w.Vtbl.GetSource, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -711,7 +707,7 @@ func (w *ICoreWebView2) AddNavigationStarting(handler uintptr) (EventRegistratio
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddNavigationStarting failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -733,7 +729,7 @@ func (w *ICoreWebView2) AddNewWindowRequested(handler uintptr) (EventRegistratio
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddNewWindowRequested failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -757,7 +753,7 @@ func (w4 *ICoreWebView2_4) AddDownloadStarting(handler uintptr) (EventRegistrati
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddDownloadStarting failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -778,7 +774,7 @@ func (w *ICoreWebView2) GetSettings() (*ICoreWebView2Settings, error) {
 		uintptr(unsafe.Pointer(w)),
 		uintptr(unsafe.Pointer(&settings)),
 	)
-	if !SucceededHRESULT(r1) || settings == nil {
+	if !syswin32.SucceededHRESULT(r1) || settings == nil {
 		return nil, fmt.Errorf("GetSettings failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return settings, nil
@@ -792,7 +788,7 @@ func (w *ICoreWebView2) Navigate(rawURL string) error {
 		uintptr(unsafe.Pointer(urlPtr)),
 	)
 	runtime.KeepAlive(urlPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("Navigate(%q) failed: HRESULT 0x%08x", rawURL, uint32(r1))
 	}
 	return nil
@@ -800,7 +796,7 @@ func (w *ICoreWebView2) Navigate(rawURL string) error {
 
 func (w *ICoreWebView2) Reload() error {
 	r1, _, _ := syswin32.ComSyscall(w.Vtbl.Reload, uintptr(unsafe.Pointer(w)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("Reload failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -814,7 +810,7 @@ func (w *ICoreWebView2) NavigateToString(html string) error {
 		uintptr(unsafe.Pointer(htmlPtr)),
 	)
 	runtime.KeepAlive(htmlPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("NavigateToString failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -828,7 +824,7 @@ func (w *ICoreWebView2) AddNavigationCompleted(handler uintptr) (EventRegistrati
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddNavigationCompleted failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -850,7 +846,7 @@ func (w *ICoreWebView2) AddProcessFailed(handler uintptr) (EventRegistrationToke
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddProcessFailed failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -867,7 +863,7 @@ func (w *ICoreWebView2) RemoveProcessFailed(token EventRegistrationToken) {
 func (w *ICoreWebView2) AddWindowCloseRequested(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
 	r1, _, _ := syswin32.ComSyscall(w.Vtbl.AddWindowCloseRequested, uintptr(unsafe.Pointer(w)), handler, uintptr(unsafe.Pointer(&token)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddWindowCloseRequested failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -877,17 +873,17 @@ func (w *ICoreWebView2) RemoveWindowCloseRequested(token EventRegistrationToken)
 	_, _, _ = syswin32.ComSyscall(w.Vtbl.RemoveWindowCloseRequested, uintptr(unsafe.Pointer(w)), uintptr(token.Value))
 }
 
-func newWindowCloseRequestedHandler(fn func()) uintptr {
-	return newCOMHandler(IIDCoreWebView2WindowCloseRequestedEventHandler, func(_, _ uintptr) uintptr {
+func NewWindowCloseRequestedHandler(fn func()) uintptr {
+	return NewCOMHandler(IIDCoreWebView2WindowCloseRequestedEventHandler, func(_, _ uintptr) uintptr {
 		fn()
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
 func (w *ICoreWebView2) AddContainsFullScreenElementChanged(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
 	r1, _, _ := syswin32.ComSyscall(w.Vtbl.AddContainsFullScreenElementChanged, uintptr(unsafe.Pointer(w)), handler, uintptr(unsafe.Pointer(&token)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddContainsFullScreenElementChanged failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -900,14 +896,14 @@ func (w *ICoreWebView2) RemoveContainsFullScreenElementChanged(token EventRegist
 func (w *ICoreWebView2) GetContainsFullScreenElement() (bool, error) {
 	var val int32
 	r1, _, _ := syswin32.ComSyscall(w.Vtbl.GetContainsFullScreenElement, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(&val)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return false, fmt.Errorf("GetContainsFullScreenElement failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return val != 0, nil
 }
 
-func newContainsFullScreenElementChangedHandler(fn func(sender *ICoreWebView2)) uintptr {
-	return newCOMHandler(IIDCoreWebView2ContainsFullScreenElementChangedEventHandler, func(sender, _ uintptr) uintptr {
+func NewContainsFullScreenElementChangedHandler(fn func(sender *ICoreWebView2)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2ContainsFullScreenElementChangedEventHandler, func(sender, _ uintptr) uintptr {
 		if fn != nil {
 			var wv *ICoreWebView2
 			if sender != 0 {
@@ -915,7 +911,7 @@ func newContainsFullScreenElementChangedHandler(fn func(sender *ICoreWebView2)) 
 			}
 			fn(wv)
 		}
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
@@ -929,7 +925,7 @@ func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 		0,
 	)
 	runtime.KeepAlive(jsPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("AddScriptToExecuteOnDocumentCreated failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -944,7 +940,7 @@ func (w *ICoreWebView2) ExecuteScript(js string) error {
 		0,
 	)
 	runtime.KeepAlive(jsPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("ExecuteScript failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -958,7 +954,7 @@ func (w *ICoreWebView2) AddWebMessageReceived(handler uintptr) (EventRegistratio
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddWebMessageReceived failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -980,7 +976,7 @@ func (w *ICoreWebView2) AddWebResourceRequested(handler uintptr) (EventRegistrat
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddWebResourceRequested failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -1003,7 +999,7 @@ func (w *ICoreWebView2) AddWebResourceRequestedFilter(uriPattern string, resourc
 		resourceContext,
 	)
 	runtime.KeepAlive(patPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("AddWebResourceRequestedFilter(%q) failed: HRESULT 0x%08x", uriPattern, uint32(r1))
 	}
 	return nil
@@ -1046,7 +1042,7 @@ func (s *ICoreWebView2Settings) PutIsStatusBarEnabled(enabled bool) {
 func (s *ICoreWebView2Settings) GetIsStatusBarEnabled() (bool, error) {
 	var v int32
 	r1, _, _ := syswin32.ComSyscall(s.Vtbl.GetIsStatusBarEnabled, uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(&v)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return false, fmt.Errorf("get_IsStatusBarEnabled failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return v != 0, nil
@@ -1072,7 +1068,7 @@ func (s *ICoreWebView2Settings) QuerySettings2() (*ICoreWebView2Settings2, error
 		uintptr(unsafe.Pointer(&iid)),
 		uintptr(unsafe.Pointer(&s2)),
 	)
-	if !SucceededHRESULT(r1) || s2 == nil {
+	if !syswin32.SucceededHRESULT(r1) || s2 == nil {
 		return nil, fmt.Errorf("QueryInterface(ICoreWebView2Settings2) failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return s2, nil
@@ -1088,7 +1084,7 @@ func (s2 *ICoreWebView2Settings2) PutUserAgent(userAgent string) error {
 		uintptr(unsafe.Pointer(uaPtr)),
 	)
 	runtime.KeepAlive(uaPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutUserAgent failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -1104,7 +1100,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) GetSource() string {
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
 	)
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1117,7 +1113,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) TryGetWebMessageAsString() (s
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
 	)
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return "", false
 	}
 	return syswin32.TakeCOMString(raw), true
@@ -1130,7 +1126,7 @@ func (a *ICoreWebView2WebMessageReceivedEventArgs) GetWebMessageAsJson() (string
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&raw)),
 	)
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return "", false
 	}
 	return syswin32.TakeCOMString(raw), true
@@ -1151,7 +1147,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) GetRequest() (*ICoreWebView
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&req)),
 	)
-	if !SucceededHRESULT(r1) || req == nil {
+	if !syswin32.SucceededHRESULT(r1) || req == nil {
 		return nil, fmt.Errorf("GetRequest failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return req, nil
@@ -1163,7 +1159,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) PutResponse(resp *ICoreWebV
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(resp)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutResponse failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -1176,7 +1172,7 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) GetDeferral() (*ICoreWebVie
 		uintptr(unsafe.Pointer(a)),
 		uintptr(unsafe.Pointer(&def)),
 	)
-	if !SucceededHRESULT(r1) || def == nil {
+	if !syswin32.SucceededHRESULT(r1) || def == nil {
 		return nil, fmt.Errorf("GetDeferral failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return def, nil
@@ -1187,7 +1183,7 @@ func (r *ICoreWebView2WebResourceRequest) Release() uint32 { return syswin32.Com
 func (r *ICoreWebView2WebResourceRequest) GetUri() string {
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(r.Vtbl.GetUri, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1196,16 +1192,16 @@ func (r *ICoreWebView2WebResourceRequest) GetUri() string {
 func (r *ICoreWebView2WebResourceRequest) GetMethod() string {
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(r.Vtbl.GetMethod, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return "GET"
 	}
 	return syswin32.TakeCOMString(raw)
 }
 
-func (r *ICoreWebView2WebResourceRequest) GetContent() *IStream {
-	var s *IStream
+func (r *ICoreWebView2WebResourceRequest) GetContent() *syswin32.IStream {
+	var s *syswin32.IStream
 	r1, _, _ := syswin32.ComSyscall(r.Vtbl.GetContent, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&s)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return nil
 	}
 	return s
@@ -1214,7 +1210,7 @@ func (r *ICoreWebView2WebResourceRequest) GetContent() *IStream {
 func (r *ICoreWebView2WebResourceRequest) GetHeaders() *ICoreWebView2HttpRequestHeaders {
 	var h *ICoreWebView2HttpRequestHeaders
 	r1, _, _ := syswin32.ComSyscall(r.Vtbl.GetHeaders, uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(&h)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return nil
 	}
 	return h
@@ -1227,7 +1223,7 @@ func (h *ICoreWebView2HttpRequestHeaders) Release() uint32 { return syswin32.Com
 func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 	var iter *ICoreWebView2HttpHeadersCollectionIterator
 	r1, _, _ := syswin32.ComSyscall(h.Vtbl.GetIterator, uintptr(unsafe.Pointer(h)), uintptr(unsafe.Pointer(&iter)))
-	if !SucceededHRESULT(r1) || iter == nil {
+	if !syswin32.SucceededHRESULT(r1) || iter == nil {
 		return nil
 	}
 	defer iter.Release()
@@ -1236,7 +1232,7 @@ func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 	for {
 		var hasCurrent int32
 		r1, _, _ = syswin32.ComSyscall(iter.Vtbl.GetHasCurrentHeader, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasCurrent)))
-		if !SucceededHRESULT(r1) || hasCurrent == 0 {
+		if !syswin32.SucceededHRESULT(r1) || hasCurrent == 0 {
 			break
 		}
 		var namePtr, valPtr *uint16
@@ -1246,7 +1242,7 @@ func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 			uintptr(unsafe.Pointer(&namePtr)),
 			uintptr(unsafe.Pointer(&valPtr)),
 		)
-		if SucceededHRESULT(r1) {
+		if syswin32.SucceededHRESULT(r1) {
 			name := syswin32.TakeCOMString(namePtr)
 			val := syswin32.TakeCOMString(valPtr)
 			if name != "" {
@@ -1255,7 +1251,7 @@ func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 		}
 		var hasNext int32
 		r1, _, _ = syswin32.ComSyscall(iter.Vtbl.MoveNext, uintptr(unsafe.Pointer(iter)), uintptr(unsafe.Pointer(&hasNext)))
-		if !SucceededHRESULT(r1) || hasNext == 0 {
+		if !syswin32.SucceededHRESULT(r1) || hasNext == 0 {
 			break
 		}
 	}
@@ -1275,7 +1271,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetIsSuccess() bool {
 	}
 	var ok int32
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetIsSuccess, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
-	return SucceededHRESULT(r1) && ok != 0
+	return syswin32.SucceededHRESULT(r1) && ok != 0
 }
 
 func (a *ICoreWebView2NavigationCompletedEventArgs) GetWebErrorStatus() uint32 {
@@ -1284,7 +1280,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetWebErrorStatus() uint32 {
 	}
 	var status uint32
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetWebErrorStatus, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&status)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return 0
 	}
 	return status
@@ -1296,7 +1292,7 @@ func (a *ICoreWebView2NavigationCompletedEventArgs) GetNavigationId() uint64 {
 	}
 	var id uint64
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetNavigationId, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&id)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return 0
 	}
 	return id
@@ -1308,7 +1304,7 @@ func (a *ICoreWebView2NavigationStartingEventArgs) GetUri() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1320,7 +1316,7 @@ func (a *ICoreWebView2NavigationStartingEventArgs) GetIsRedirected() bool {
 	}
 	var ok int32
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetIsRedirected, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&ok)))
-	return SucceededHRESULT(r1) && ok != 0
+	return syswin32.SucceededHRESULT(r1) && ok != 0
 }
 
 func (a *ICoreWebView2NavigationStartingEventArgs) PutCancel(cancel bool) {
@@ -1340,7 +1336,7 @@ func (a *ICoreWebView2NewWindowRequestedEventArgs) GetUri() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetUri, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1363,7 +1359,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) GetDownloadOperation() (*ICoreW
 	}
 	var op *ICoreWebView2DownloadOperation
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetDownloadOperation, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&op)))
-	if !SucceededHRESULT(r1) || op == nil {
+	if !syswin32.SucceededHRESULT(r1) || op == nil {
 		return nil, fmt.Errorf("GetDownloadOperation failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return op, nil
@@ -1386,7 +1382,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) GetResultFilePath() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1399,7 +1395,7 @@ func (a *ICoreWebView2DownloadStartingEventArgs) PutResultFilePath(path string) 
 	pPtr := syswin32.UTF16Ptr(path)
 	r1, _, _ := syswin32.ComSyscall(a.Vtbl.PutResultFilePath, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(pPtr)))
 	runtime.KeepAlive(pPtr)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("PutResultFilePath failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -1427,7 +1423,7 @@ func (d *ICoreWebView2DownloadOperation) AddStateChanged(handler uintptr) (Event
 		handler,
 		uintptr(unsafe.Pointer(&token)),
 	)
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return token, fmt.Errorf("AddStateChanged failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return token, nil
@@ -1443,7 +1439,7 @@ func (d *ICoreWebView2DownloadOperation) GetUri() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.GetUri, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1455,7 +1451,7 @@ func (d *ICoreWebView2DownloadOperation) GetResultFilePath() string {
 	}
 	var raw *uint16
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.GetResultFilePath, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&raw)))
-	if !SucceededHRESULT(r1) || raw == nil {
+	if !syswin32.SucceededHRESULT(r1) || raw == nil {
 		return ""
 	}
 	return syswin32.TakeCOMString(raw)
@@ -1467,7 +1463,7 @@ func (d *ICoreWebView2DownloadOperation) GetState() uint32 {
 	}
 	var state uint32
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.GetState, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&state)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
 	}
 	return state
@@ -1479,7 +1475,7 @@ func (d *ICoreWebView2DownloadOperation) GetInterruptReason() uint32 {
 	}
 	var reason uint32
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.GetInterruptReason, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&reason)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return 0
 	}
 	return reason
@@ -1489,7 +1485,7 @@ func (d *ICoreWebView2Deferral) Release() uint32 { return syswin32.ComRelease(un
 
 func (d *ICoreWebView2Deferral) Complete() error {
 	r1, _, _ := syswin32.ComSyscall(d.Vtbl.Complete, uintptr(unsafe.Pointer(d)))
-	if !SucceededHRESULT(r1) {
+	if !syswin32.SucceededHRESULT(r1) {
 		return fmt.Errorf("ICoreWebView2Deferral.Complete failed: HRESULT 0x%08x", uint32(r1))
 	}
 	return nil
@@ -1501,11 +1497,6 @@ func (d *ICoreWebView2Deferral) Complete() error {
 // containing only C-layout pointers (vtable pointer + numeric handle ID), so Go's
 // garbage collector never moves or scans the COM pointers held by WebView2.
 
-type unmanagedCOMStub struct {
-	vtbl uintptr
-	id   uintptr
-}
-
 type unmanagedDualCOMStub struct {
 	vtblPrimary   uintptr // ICoreWebView2EnvironmentOptions
 	vtblSecondary uintptr // ICoreWebView2EnvironmentOptions4
@@ -1513,42 +1504,42 @@ type unmanagedDualCOMStub struct {
 }
 
 type comHandlerEntry struct {
-	iid      GUID
+	iid      syswin32.GUID
 	refCount atomic.Int32
 	stubPtr  unsafe.Pointer
 	invoke   func(arg1, arg2 uintptr) uintptr
 }
 
-type customSchemeEntry struct {
+type CustomSchemeEntry struct {
 	refCount           atomic.Int32
 	stubPtr            unsafe.Pointer
 	schemeName         string
 	treatAsSecure      bool
 	hasAuthority       bool
 	allowedOrigins     []string
-	schemeNameCalls    atomic.Int32
-	hasAuthorityCalls  atomic.Int32
+	SchemeNameCalls    atomic.Int32
+	HasAuthorityCalls  atomic.Int32
 	treatAsSecureCalls atomic.Int32
 	allowedOriginCalls atomic.Int32
 }
 
-type envOptionsEntry struct {
+type EnvOptionsEntry struct {
 	refCount            atomic.Int32
 	stubPtr             unsafe.Pointer
 	additionalArgs      string
 	language            string
 	targetVersion       string
 	allowSSO            bool
-	schemeRegistrations []uintptr // unmanaged customSchemeEntry pointers (owned)
-	customSchemeQueries atomic.Int32
+	SchemeRegistrations []uintptr // unmanaged customSchemeEntry pointers (owned)
+	CustomSchemeQueries atomic.Int32
 }
 
 var (
 	comObjMu      sync.RWMutex
 	comNextID     atomic.Uintptr
 	comHandlers   = make(map[uintptr]*comHandlerEntry)
-	comSchemes    = make(map[uintptr]*customSchemeEntry)
-	comEnvOptions = make(map[uintptr]*envOptionsEntry)
+	comSchemes    = make(map[uintptr]*CustomSchemeEntry)
+	comEnvOptions = make(map[uintptr]*EnvOptionsEntry)
 
 	comVtablesOnce     sync.Once
 	comHandlerVtblAddr uintptr
@@ -1607,13 +1598,13 @@ func initCOMVtables() {
 	})
 }
 
-func newCOMHandler(iid GUID, invoke func(arg1, arg2 uintptr) uintptr) uintptr {
+func NewCOMHandler(iid syswin32.GUID, invoke func(arg1, arg2 uintptr) uintptr) uintptr {
 	initCOMVtables()
 	id := comNextID.Add(1)
-	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(unmanagedCOMStub{}))
-	stub := (*unmanagedCOMStub)(raw)
-	stub.vtbl = comHandlerVtblAddr
-	stub.id = id
+	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(syswin32.UnmanagedCOMStub{}))
+	stub := (*syswin32.UnmanagedCOMStub)(raw)
+	stub.Vtbl = comHandlerVtblAddr
+	stub.ID = id
 
 	entry := &comHandlerEntry{
 		iid:     iid,
@@ -1632,30 +1623,30 @@ func lookupCOMHandler(this uintptr) *comHandlerEntry {
 	if this == 0 {
 		return nil
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	comObjMu.RLock()
-	entry := comHandlers[stub.id]
+	entry := comHandlers[stub.ID]
 	comObjMu.RUnlock()
 	return entry
 }
 
 func comHandlerQueryInterface(this, riid, ppvObject uintptr) uintptr {
 	if ppvObject == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
 	ppv := (*uintptr)(syswin32.PtrFromUintptr(ppvObject))
 	*ppv = 0
 	entry := lookupCOMHandler(this)
 	if entry == nil || riid == 0 {
-		return HRESULT_E_NOINTERFACE
+		return syswin32.HRESULT_E_NOINTERFACE
 	}
-	iid := *(*GUID)(syswin32.PtrFromUintptr(riid))
-	if iid.Equal(IIDUnknown) || iid.Equal(entry.iid) {
+	iid := *(*syswin32.GUID)(syswin32.PtrFromUintptr(riid))
+	if iid.Equal(syswin32.IIDUnknown) || iid.Equal(entry.iid) {
 		*ppv = this
 		entry.refCount.Add(1)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
-	return HRESULT_E_NOINTERFACE
+	return syswin32.HRESULT_E_NOINTERFACE
 }
 
 func comHandlerAddRef(this uintptr) uintptr {
@@ -1670,8 +1661,8 @@ func comHandlerRelease(this uintptr) uintptr {
 	if this == 0 {
 		return 0
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
-	id := stub.id
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	id := stub.ID
 	comObjMu.RLock()
 	entry := comHandlers[id]
 	comObjMu.RUnlock()
@@ -1692,35 +1683,35 @@ func comHandlerRelease(this uintptr) uintptr {
 func comHandlerInvoke(this, arg1, arg2 uintptr) uintptr {
 	entry := lookupCOMHandler(this)
 	if entry == nil || entry.invoke == nil {
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	return entry.invoke(arg1, arg2)
 }
 
-func newEnvCompletedHandler(fn func(hr uintptr, env *ICoreWebView2Environment)) uintptr {
-	return newCOMHandler(IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, func(arg1, arg2 uintptr) uintptr {
+func NewEnvCompletedHandler(fn func(hr uintptr, env *ICoreWebView2Environment)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, func(arg1, arg2 uintptr) uintptr {
 		var env *ICoreWebView2Environment
 		if arg2 != 0 {
 			env = (*ICoreWebView2Environment)(syswin32.PtrFromUintptr(arg2))
 		}
 		fn(arg1, env)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
-func newControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2Controller)) uintptr {
-	return newCOMHandler(IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
+func NewControllerCompletedHandler(fn func(hr uintptr, ctrl *ICoreWebView2Controller)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler, func(arg1, arg2 uintptr) uintptr {
 		var ctrl *ICoreWebView2Controller
 		if arg2 != 0 {
 			ctrl = (*ICoreWebView2Controller)(syswin32.PtrFromUintptr(arg2))
 		}
 		fn(arg1, ctrl)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
-func newWebMessageReceivedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)) uintptr {
-	return newCOMHandler(IIDCoreWebView2WebMessageReceivedEventHandler, func(arg1, arg2 uintptr) uintptr {
+func NewWebMessageReceivedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2WebMessageReceivedEventHandler, func(arg1, arg2 uintptr) uintptr {
 		var sender *ICoreWebView2
 		var args *ICoreWebView2WebMessageReceivedEventArgs
 		if arg1 != 0 {
@@ -1730,12 +1721,12 @@ func newWebMessageReceivedHandler(fn func(sender *ICoreWebView2, args *ICoreWebV
 			args = (*ICoreWebView2WebMessageReceivedEventArgs)(syswin32.PtrFromUintptr(arg2))
 		}
 		fn(sender, args)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
-func newWebResourceRequestedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2WebResourceRequestedEventArgs)) uintptr {
-	return newCOMHandler(IIDCoreWebView2WebResourceRequestedEventHandler, func(arg1, arg2 uintptr) uintptr {
+func NewWebResourceRequestedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2WebResourceRequestedEventArgs)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2WebResourceRequestedEventHandler, func(arg1, arg2 uintptr) uintptr {
 		var sender *ICoreWebView2
 		var args *ICoreWebView2WebResourceRequestedEventArgs
 		if arg1 != 0 {
@@ -1745,12 +1736,12 @@ func newWebResourceRequestedHandler(fn func(sender *ICoreWebView2, args *ICoreWe
 			args = (*ICoreWebView2WebResourceRequestedEventArgs)(syswin32.PtrFromUintptr(arg2))
 		}
 		fn(sender, args)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
-func newNavigationCompletedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)) uintptr {
-	return newCOMHandler(IIDCoreWebView2NavigationCompletedEventHandler, func(arg1, arg2 uintptr) uintptr {
+func NewNavigationCompletedHandler(fn func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2NavigationCompletedEventHandler, func(arg1, arg2 uintptr) uintptr {
 		var sender *ICoreWebView2
 		var args *ICoreWebView2NavigationCompletedEventArgs
 		if arg1 != 0 {
@@ -1760,32 +1751,32 @@ func newNavigationCompletedHandler(fn func(sender *ICoreWebView2, args *ICoreWeb
 			args = (*ICoreWebView2NavigationCompletedEventArgs)(syswin32.PtrFromUintptr(arg2))
 		}
 		fn(sender, args)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
-func newProcessFailedHandler(fn func(sender *ICoreWebView2)) uintptr {
-	return newCOMHandler(IIDCoreWebView2ProcessFailedEventHandler, func(arg1, _ uintptr) uintptr {
+func NewProcessFailedHandler(fn func(sender *ICoreWebView2)) uintptr {
+	return NewCOMHandler(IIDCoreWebView2ProcessFailedEventHandler, func(arg1, _ uintptr) uintptr {
 		var sender *ICoreWebView2
 		if arg1 != 0 {
 			sender = (*ICoreWebView2)(syswin32.PtrFromUintptr(arg1))
 		}
 		fn(sender)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	})
 }
 
 // --- ICoreWebView2CustomSchemeRegistration COM Implementation ---
 
-func newCustomSchemeRegistrationCOM(scheme string, allSchemes ...string) uintptr {
+func NewCustomSchemeRegistrationCOM(scheme string, allSchemes ...string) uintptr {
 	initCOMVtables()
 	id := comNextID.Add(1)
-	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(unmanagedCOMStub{}))
-	stub := (*unmanagedCOMStub)(raw)
-	stub.vtbl = comSchemeVtblAddr
-	stub.id = id
+	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(syswin32.UnmanagedCOMStub{}))
+	stub := (*syswin32.UnmanagedCOMStub)(raw)
+	stub.Vtbl = comSchemeVtblAddr
+	stub.ID = id
 
-	entry := &customSchemeEntry{
+	entry := &CustomSchemeEntry{
 		stubPtr:        raw,
 		schemeName:     scheme,
 		treatAsSecure:  true,
@@ -1800,38 +1791,38 @@ func newCustomSchemeRegistrationCOM(scheme string, allSchemes ...string) uintptr
 	return uintptr(raw)
 }
 
-func lookupCustomScheme(this uintptr) *customSchemeEntry {
+func LookupCustomScheme(this uintptr) *CustomSchemeEntry {
 	if this == 0 {
 		return nil
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	comObjMu.RLock()
-	entry := comSchemes[stub.id]
+	entry := comSchemes[stub.ID]
 	comObjMu.RUnlock()
 	return entry
 }
 
 func comSchemeQueryInterface(this, riid, ppvObject uintptr) uintptr {
 	if ppvObject == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
 	ppv := (*uintptr)(syswin32.PtrFromUintptr(ppvObject))
 	*ppv = 0
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil || riid == 0 {
-		return HRESULT_E_NOINTERFACE
+		return syswin32.HRESULT_E_NOINTERFACE
 	}
-	iid := *(*GUID)(syswin32.PtrFromUintptr(riid))
-	if iid.Equal(IIDUnknown) || iid.Equal(IIDCoreWebView2CustomSchemeRegistration) {
+	iid := *(*syswin32.GUID)(syswin32.PtrFromUintptr(riid))
+	if iid.Equal(syswin32.IIDUnknown) || iid.Equal(IIDCoreWebView2CustomSchemeRegistration) {
 		*ppv = this
 		entry.refCount.Add(1)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
-	return HRESULT_E_NOINTERFACE
+	return syswin32.HRESULT_E_NOINTERFACE
 }
 
 func comSchemeAddRef(this uintptr) uintptr {
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
 		return 0
 	}
@@ -1842,8 +1833,8 @@ func comSchemeRelease(this uintptr) uintptr {
 	if this == 0 {
 		return 0
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
-	id := stub.id
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	id := stub.ID
 	comObjMu.RLock()
 	entry := comSchemes[id]
 	comObjMu.RUnlock()
@@ -1863,24 +1854,24 @@ func comSchemeRelease(this uintptr) uintptr {
 
 func comSchemeGetSchemeName(this, outName uintptr) uintptr {
 	if outName == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
-	entry.schemeNameCalls.Add(1)
+	entry.SchemeNameCalls.Add(1)
 	*(**uint16)(syswin32.PtrFromUintptr(outName)) = syswin32.CoTaskMemAllocUTF16(entry.schemeName)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemeGetTreatAsSecure(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	entry.treatAsSecureCalls.Add(1)
 	var v int32
@@ -1888,32 +1879,32 @@ func comSchemeGetTreatAsSecure(this, outVal uintptr) uintptr {
 		v = 1
 	}
 	*(*int32)(syswin32.PtrFromUintptr(outVal)) = v
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemePutTreatAsSecure(this, val uintptr) uintptr {
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	entry.treatAsSecure = val != 0
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemeGetAllowedOrigins(this, outCount, outOrigins uintptr) uintptr {
 	if outCount == 0 || outOrigins == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	entry.allowedOriginCalls.Add(1)
 	n := len(entry.allowedOrigins)
 	*(*uint32)(syswin32.PtrFromUintptr(outCount)) = uint32(n)
 	if n == 0 {
 		*(*uintptr)(syswin32.PtrFromUintptr(outOrigins)) = 0
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	arrRaw := syswin32.CoTaskMemAlloc(uintptr(n) * unsafe.Sizeof(uintptr(0)))
 	arr := unsafe.Slice((**uint16)(arrRaw), n)
@@ -1921,18 +1912,18 @@ func comSchemeGetAllowedOrigins(this, outCount, outOrigins uintptr) uintptr {
 		arr[i] = syswin32.CoTaskMemAllocUTF16(origin)
 	}
 	*(*uintptr)(syswin32.PtrFromUintptr(outOrigins)) = uintptr(arrRaw)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemeSetAllowedOrigins(this, count, origins uintptr) uintptr {
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	n := int(uint32(count))
 	if n == 0 || origins == 0 {
 		entry.allowedOrigins = nil
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	src := unsafe.Slice((**uint16)(syswin32.PtrFromUintptr(origins)), n)
 	out := make([]string, 0, n)
@@ -1942,38 +1933,38 @@ func comSchemeSetAllowedOrigins(this, count, origins uintptr) uintptr {
 		}
 	}
 	entry.allowedOrigins = out
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemeGetHasAuthorityComponent(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
-	entry.hasAuthorityCalls.Add(1)
+	entry.HasAuthorityCalls.Add(1)
 	var v int32
 	if entry.hasAuthority {
 		v = 1
 	}
 	*(*int32)(syswin32.PtrFromUintptr(outVal)) = v
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comSchemePutHasAuthorityComponent(this, val uintptr) uintptr {
-	entry := lookupCustomScheme(this)
+	entry := LookupCustomScheme(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	entry.hasAuthority = val != 0
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 // --- ICoreWebView2EnvironmentOptions + ICoreWebView2EnvironmentOptions4 Dual COM Object ---
 
-func newEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) uintptr {
+func NewEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) uintptr {
 	initCOMVtables()
 	id := comNextID.Add(1)
 	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(unmanagedDualCOMStub{}))
@@ -2009,19 +2000,19 @@ func newEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) ui
 
 	regs := make([]uintptr, 0, len(normalized))
 	for _, s := range normalized {
-		regs = append(regs, newCustomSchemeRegistrationCOM(s, normalized...))
+		regs = append(regs, NewCustomSchemeRegistrationCOM(s, normalized...))
 	}
 
 	resolvedTargetVersion := strings.TrimSpace(targetVersion)
-	if !isFourPartVersion(resolvedTargetVersion) {
+	if !IsFourPartVersion(resolvedTargetVersion) {
 		resolvedTargetVersion = DefaultTargetCompatibleBrowserVersion
 	}
 
-	entry := &envOptionsEntry{
+	entry := &EnvOptionsEntry{
 		stubPtr:             raw,
 		additionalArgs:      additionalArgs,
 		targetVersion:       resolvedTargetVersion,
-		schemeRegistrations: regs,
+		SchemeRegistrations: regs,
 	}
 	entry.refCount.Store(1)
 
@@ -2031,7 +2022,7 @@ func newEnvOptionsCOM(schemes []string, additionalArgs, targetVersion string) ui
 	return uintptr(raw)
 }
 
-func lookupEnvOptionsPrimary(this uintptr) *envOptionsEntry {
+func LookupEnvOptionsPrimary(this uintptr) *EnvOptionsEntry {
 	if this == 0 {
 		return nil
 	}
@@ -2052,31 +2043,31 @@ func secondaryAddrFromPrimary(thisPrimary uintptr) uintptr {
 
 func comEnvOptQueryInterface(this, riid, ppvObject uintptr) uintptr {
 	if ppvObject == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
 	ppv := (*uintptr)(syswin32.PtrFromUintptr(ppvObject))
 	*ppv = 0
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil || riid == 0 {
-		return HRESULT_E_NOINTERFACE
+		return syswin32.HRESULT_E_NOINTERFACE
 	}
-	iid := *(*GUID)(syswin32.PtrFromUintptr(riid))
+	iid := *(*syswin32.GUID)(syswin32.PtrFromUintptr(riid))
 	switch {
-	case iid.Equal(IIDUnknown), iid.Equal(IIDCoreWebView2EnvironmentOptions):
+	case iid.Equal(syswin32.IIDUnknown), iid.Equal(IIDCoreWebView2EnvironmentOptions):
 		*ppv = this
 		entry.refCount.Add(1)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	case iid.Equal(IIDCoreWebView2EnvironmentOptions4):
 		*ppv = secondaryAddrFromPrimary(this)
 		entry.refCount.Add(1)
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	default:
-		return HRESULT_E_NOINTERFACE
+		return syswin32.HRESULT_E_NOINTERFACE
 	}
 }
 
 func comEnvOptAddRef(this uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
 		return 0
 	}
@@ -2100,7 +2091,7 @@ func comEnvOptRelease(this uintptr) uintptr {
 		comObjMu.Lock()
 		delete(comEnvOptions, id)
 		comObjMu.Unlock()
-		for _, regPtr := range entry.schemeRegistrations {
+		for _, regPtr := range entry.SchemeRegistrations {
 			syswin32.ComRelease(syswin32.PtrFromUintptr(regPtr))
 		}
 		syswin32.CoTaskMemFree(entry.stubPtr)
@@ -2123,162 +2114,179 @@ func comEnvOpt4Release(thisSecondary uintptr) uintptr {
 
 func comEnvOptGetAdditionalArgs(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	if entry.additionalArgs == "" {
 		*(**uint16)(syswin32.PtrFromUintptr(outVal)) = nil
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	*(**uint16)(syswin32.PtrFromUintptr(outVal)) = syswin32.CoTaskMemAllocUTF16(entry.additionalArgs)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptPutAdditionalArgs(this, val uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	if val != 0 {
 		entry.additionalArgs = syswin32.UTF16PtrToString((*uint16)(syswin32.PtrFromUintptr(val)))
 	} else {
 		entry.additionalArgs = ""
 	}
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptGetLanguage(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	if entry.language == "" {
 		*(**uint16)(syswin32.PtrFromUintptr(outVal)) = nil
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	*(**uint16)(syswin32.PtrFromUintptr(outVal)) = syswin32.CoTaskMemAllocUTF16(entry.language)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptPutLanguage(this, val uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	if val != 0 {
 		entry.language = syswin32.UTF16PtrToString((*uint16)(syswin32.PtrFromUintptr(val)))
 	} else {
 		entry.language = ""
 	}
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptGetTargetVersion(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	ver := entry.targetVersion
-	if !isFourPartVersion(ver) {
+	if !IsFourPartVersion(ver) {
 		ver = DefaultTargetCompatibleBrowserVersion
 	}
 	*(**uint16)(syswin32.PtrFromUintptr(outVal)) = syswin32.CoTaskMemAllocUTF16(ver)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptPutTargetVersion(this, val uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	if val != 0 {
 		entry.targetVersion = syswin32.UTF16PtrToString((*uint16)(syswin32.PtrFromUintptr(val)))
 	} else {
 		entry.targetVersion = ""
 	}
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptGetAllowSSO(this, outVal uintptr) uintptr {
 	if outVal == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	var v int32
 	if entry.allowSSO {
 		v = 1
 	}
 	*(*int32)(syswin32.PtrFromUintptr(outVal)) = v
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOptPutAllowSSO(this, val uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(this)
+	entry := LookupEnvOptionsPrimary(this)
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
 	entry.allowSSO = val != 0
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOpt4GetCustomSchemes(thisSecondary, outCount, outRegs uintptr) uintptr {
 	if outCount == 0 || outRegs == 0 {
-		return HRESULT_E_POINTER
+		return syswin32.HRESULT_E_POINTER
 	}
-	entry := lookupEnvOptionsPrimary(primaryAddrFromSecondary(thisSecondary))
+	entry := LookupEnvOptionsPrimary(primaryAddrFromSecondary(thisSecondary))
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
-	entry.customSchemeQueries.Add(1)
-	n := len(entry.schemeRegistrations)
+	entry.CustomSchemeQueries.Add(1)
+	n := len(entry.SchemeRegistrations)
 	*(*uint32)(syswin32.PtrFromUintptr(outCount)) = uint32(n)
 	if n == 0 {
 		*(*uintptr)(syswin32.PtrFromUintptr(outRegs)) = 0
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	arrRaw := syswin32.CoTaskMemAlloc(uintptr(n) * unsafe.Sizeof(uintptr(0)))
 	arr := unsafe.Slice((*uintptr)(arrRaw), n)
-	for i, regPtr := range entry.schemeRegistrations {
+	for i, regPtr := range entry.SchemeRegistrations {
 		syswin32.ComAddRef(syswin32.PtrFromUintptr(regPtr))
 		arr[i] = regPtr
 	}
 	*(*uintptr)(syswin32.PtrFromUintptr(outRegs)) = uintptr(arrRaw)
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
 }
 
 func comEnvOpt4SetCustomSchemes(thisSecondary, count, regs uintptr) uintptr {
-	entry := lookupEnvOptionsPrimary(primaryAddrFromSecondary(thisSecondary))
+	entry := LookupEnvOptionsPrimary(primaryAddrFromSecondary(thisSecondary))
 	if entry == nil {
-		return HRESULT_E_FAIL
+		return syswin32.HRESULT_E_FAIL
 	}
-	for _, old := range entry.schemeRegistrations {
+	for _, old := range entry.SchemeRegistrations {
 		syswin32.ComRelease(syswin32.PtrFromUintptr(old))
 	}
-	entry.schemeRegistrations = nil
+	entry.SchemeRegistrations = nil
 
 	n := int(uint32(count))
 	if n == 0 || regs == 0 {
-		return HRESULT_S_OK
+		return syswin32.HRESULT_S_OK
 	}
 	src := unsafe.Slice((*uintptr)(syswin32.PtrFromUintptr(regs)), n)
-	entry.schemeRegistrations = make([]uintptr, 0, n)
+	entry.SchemeRegistrations = make([]uintptr, 0, n)
 	for _, p := range src {
 		if p != 0 {
 			syswin32.ComAddRef(syswin32.PtrFromUintptr(p))
-			entry.schemeRegistrations = append(entry.schemeRegistrations, p)
+			entry.SchemeRegistrations = append(entry.SchemeRegistrations, p)
 		}
 	}
-	return HRESULT_S_OK
+	return syswin32.HRESULT_S_OK
+}
+
+func CreateDCompositionDevice() (*IDCompositionDevice, error) {
+	if err := syswin32.ProcDCompositionCreateDevice.Find(); err != nil {
+		return nil, fmt.Errorf("dcomp.dll DCompositionCreateDevice unavailable: %w", err)
+	}
+	iid := IIDDCompositionDevice
+	var dev *IDCompositionDevice
+	hr, _, _ := syswin32.ProcDCompositionCreateDevice.Call(
+		0, // nullptr DXGI device -> system default desktop composition device
+		uintptr(unsafe.Pointer(&iid)),
+		uintptr(unsafe.Pointer(&dev)),
+	)
+	if !syswin32.SucceededHRESULT(hr) || dev == nil {
+		return nil, fmt.Errorf("DCompositionCreateDevice failed: HRESULT 0x%08x", uint32(hr))
+	}
+	return dev, nil
 }

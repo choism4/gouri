@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	syswv2 "github.com/choism4/gouri/internal/port/sys/webview2"
 )
 
 // ErrWindowClosed is returned when operating on a closed Window.
@@ -1601,7 +1602,7 @@ func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 		}
 	}
 
-	handler := newControllerCompletedHandler(func(hr uintptr, ctrl *ICoreWebView2Controller) {
+	handler := syswv2.NewControllerCompletedHandler(func(hr uintptr, ctrl *ICoreWebView2Controller) {
 		if !SucceededHRESULT(hr) || ctrl == nil {
 			w.mu.Lock()
 			closed := w.closed
@@ -1655,7 +1656,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 	}
 	defer env3.Release()
 
-	dev, err := createDCompositionDevice()
+	dev, err := syswv2.CreateDCompositionDevice()
 	if err != nil {
 		w.app.logger.Warn("windows_dcomp_unavailable", "window", w.id, "error", err.Error())
 		return false
@@ -1694,7 +1695,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 		return false
 	}
 
-	handler := newCompositionControllerCompletedHandler(func(hr uintptr, compCtrl *ICoreWebView2CompositionController) {
+	handler := syswv2.NewCompositionControllerCompletedHandler(func(hr uintptr, compCtrl *ICoreWebView2CompositionController) {
 		if !SucceededHRESULT(hr) || compCtrl == nil {
 			wvVis.Release()
 			rootVis.Release()
@@ -1741,7 +1742,7 @@ func (w *Window) tryInitDirectCompositionControllerOnMain(env *ICoreWebView2Envi
 		}
 		_ = dev.Commit()
 
-		cursorHandlerPtr := newCOMHandler(IIDCoreWebView2CursorChangedEventHandler, func(_, _ uintptr) uintptr {
+		cursorHandlerPtr := syswv2.NewCOMHandler(IIDCoreWebView2CursorChangedEventHandler, func(_, _ uintptr) uintptr {
 			w.syncCompositionCursorOnMain()
 			return HRESULT_S_OK
 		})
@@ -1837,7 +1838,7 @@ func (w *Window) handleCompositionMouseMessage(hwnd, msg, wParam, lParam uintptr
 		_, _, _ = syswin32.ProcSetCapture.Call(hwnd)
 	}
 	_ = compCtrl.SendMouseInput(ev.Kind, ev.VirtualKeys, ev.MouseData, ev.Point)
-	if ev.IsButtonUp && ev.VirtualKeys&coreWebView2MouseButtonsMask == 0 {
+	if ev.IsButtonUp && ev.VirtualKeys&syswv2.CoreWebView2MouseButtonsMask == 0 {
 		if captured, _, _ := syswin32.ProcGetCapture.Call(); captured == hwnd {
 			_, _, _ = syswin32.ProcReleaseCapture.Call()
 		}
@@ -1999,7 +2000,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		w.app.logger.Error("webview2_add_filter_failed", "window", w.id, "scheme", "*", "error", fErr.Error())
 	}
 
-	resHandlerPtr := newWebResourceRequestedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebResourceRequestedEventArgs) {
+	resHandlerPtr := syswv2.NewWebResourceRequestedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebResourceRequestedEventArgs) {
 		w.onWebResourceRequested(env, args)
 	})
 	resTok, rErr := wv.AddWebResourceRequested(resHandlerPtr)
@@ -2012,7 +2013,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		msgTok        EventRegistrationToken
 	)
 	if !ipcDisabled {
-		msgHandlerPtr = newWebMessageReceivedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs) {
+		msgHandlerPtr = syswv2.NewWebMessageReceivedHandler(func(_ *ICoreWebView2, args *ICoreWebView2WebMessageReceivedEventArgs) {
 			w.onWebMessageReceived(args)
 		})
 		var mErr error
@@ -2022,7 +2023,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		}
 	}
 
-	navStartHandlerPtr := newCOMHandler(IIDCoreWebView2NavigationStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+	navStartHandlerPtr := syswv2.NewCOMHandler(IIDCoreWebView2NavigationStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 		if argsPtr != 0 {
 			args := (*ICoreWebView2NavigationStartingEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 			w.onNavigationStarting(args)
@@ -2034,7 +2035,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		w.app.logger.Error("webview2_add_nav_starting_handler_failed", "window", w.id, "error", nsErr.Error())
 	}
 
-	newWinHandlerPtr := newCOMHandler(IIDCoreWebView2NewWindowRequestedEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+	newWinHandlerPtr := syswv2.NewCOMHandler(IIDCoreWebView2NewWindowRequestedEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 		if argsPtr != 0 {
 			args := (*ICoreWebView2NewWindowRequestedEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 			w.onNewWindowRequested(args)
@@ -2051,7 +2052,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		dlStartTok        EventRegistrationToken
 	)
 	if wv4, qErr := wv.QueryInterface4(); qErr == nil && wv4 != nil {
-		dlStartHandlerPtr = newCOMHandler(IIDCoreWebView2DownloadStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+		dlStartHandlerPtr = syswv2.NewCOMHandler(IIDCoreWebView2DownloadStartingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 			if argsPtr != 0 {
 				args := (*ICoreWebView2DownloadStartingEventArgs)(syswin32.PtrFromUintptr(argsPtr))
 				w.onDownloadStarting(args)
@@ -2066,7 +2067,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		wv4.Release()
 	}
 
-	navHandlerPtr := newNavigationCompletedHandler(func(_ *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs) {
+	navHandlerPtr := syswv2.NewNavigationCompletedHandler(func(_ *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs) {
 		// Navigations can recreate WebView2's child windows (and their drop targets).
 		if dErr := w.installDropTargets(); dErr != nil {
 			w.app.logger.Error("windows_drop_target_install_failed", "window", w.id, "error", dErr.Error())
@@ -2115,7 +2116,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if nErr != nil {
 		w.app.logger.Error("webview2_add_nav_handler_failed", "window", w.id, "error", nErr.Error())
 	}
-	procFailedHandlerPtr := newProcessFailedHandler(func(_ *ICoreWebView2) {
+	procFailedHandlerPtr := syswv2.NewProcessFailedHandler(func(_ *ICoreWebView2) {
 		if w.app != nil {
 			if cb := w.app.getOnWebContentProcessTerminate(); cb != nil {
 				callVoidCallbackSafe(w.app.Logger(), "on_web_content_process_terminate_panic", func() {
@@ -2126,7 +2127,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	})
 	// DOM window.close() raises WindowCloseRequested; route it through WM_CLOSE so
 	// it runs the close-requested flow like the close button (wry does the same).
-	closeReqHandlerPtr := newWindowCloseRequestedHandler(func() {
+	closeReqHandlerPtr := syswv2.NewWindowCloseRequestedHandler(func() {
 		if hwnd := w.HWND(); hwnd != 0 {
 			_, _, _ = syswin32.ProcPostMessageW.Call(hwnd, WM_CLOSE, 0, 0)
 		}
@@ -2135,7 +2136,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	if crErr != nil {
 		w.app.logger.Error("webview2_add_window_close_requested_failed", "window", w.id, "error", crErr.Error())
 	}
-	fullScreenHandlerPtr := newContainsFullScreenElementChangedHandler(func(sender *ICoreWebView2) {
+	fullScreenHandlerPtr := syswv2.NewContainsFullScreenElementChangedHandler(func(sender *ICoreWebView2) {
 		if w == nil || w.app == nil || sender == nil {
 			return
 		}
@@ -2478,7 +2479,7 @@ func (w *Window) onDownloadStarting(args *ICoreWebView2DownloadStartingEventArgs
 		stateH   uintptr
 		doneOnce atomic.Bool
 	)
-	stateH = newCOMHandler(IIDCoreWebView2StateChangedEventHandler, func(_, _ uintptr) uintptr {
+	stateH = syswv2.NewCOMHandler(IIDCoreWebView2StateChangedEventHandler, func(_, _ uintptr) uintptr {
 		state := op.GetState()
 		if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
 			return HRESULT_S_OK

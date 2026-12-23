@@ -1,42 +1,42 @@
-package windows
+package webview2
 
 import (
+	"path/filepath"
 	"strings"
 
-	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
-
 
 // Standard COM and Microsoft Edge WebView2 interface identifiers (IIDs) from WebView2.h.
 var (
-	IIDCoreWebView2Environment                                                = MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
-	IIDCoreWebView2Environment3                                               = MustParseGUID("{80A22AE3-BE7C-4CE2-AFE1-5A50056CDEEB}")
-	IIDCoreWebView2EnvironmentOptions                                         = MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
-	IIDCoreWebView2EnvironmentOptions4                                        = MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
-	IIDCoreWebView2CustomSchemeRegistration                                   = MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
-	IIDCoreWebView2Controller                                                 = MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
-	IIDCoreWebView2Controller2                                                = MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
-	IIDCoreWebView2CompositionController                                      = MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
-	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler    = MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
-	IIDCoreWebView2CursorChangedEventHandler                                  = MustParseGUID("{9DA43CCC-26E1-4DAD-B56C-D8961C94C571}")
-	IIDDCompositionDevice                                                     = MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
-	IIDDCompositionTarget                                                     = MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
-	IIDDCompositionVisual                                                     = MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
-	IIDCoreWebView2                                              = MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
-	IIDCoreWebView2_4                                            = MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
-	IIDCoreWebView2Settings2                                     = MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
-	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler = MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
-	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler  = MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
-	IIDCoreWebView2WebMessageReceivedEventHandler                = MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
-	IIDCoreWebView2WebResourceRequestedEventHandler              = MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
-	IIDCoreWebView2NavigationStartingEventHandler                = MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
-	IIDCoreWebView2NavigationCompletedEventHandler               = MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
-	IIDCoreWebView2WindowCloseRequestedEventHandler              = MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
-	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler  = MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
-	IIDCoreWebView2ProcessFailedEventHandler                     = MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
-	IIDCoreWebView2NewWindowRequestedEventHandler                = MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
-	IIDCoreWebView2DownloadStartingEventHandler                  = MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
-	IIDCoreWebView2StateChangedEventHandler                      = MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
+	IIDCoreWebView2Environment                                                = syswin32.MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
+	IIDCoreWebView2Environment3                                               = syswin32.MustParseGUID("{80A22AE3-BE7C-4CE2-AFE1-5A50056CDEEB}")
+	IIDCoreWebView2EnvironmentOptions                                         = syswin32.MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
+	IIDCoreWebView2EnvironmentOptions4                                        = syswin32.MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
+	IIDCoreWebView2CustomSchemeRegistration                                   = syswin32.MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
+	IIDCoreWebView2Controller                                                 = syswin32.MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
+	IIDCoreWebView2Controller2                                                = syswin32.MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
+	IIDCoreWebView2CompositionController                                      = syswin32.MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
+	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler    = syswin32.MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
+	IIDCoreWebView2CursorChangedEventHandler                                  = syswin32.MustParseGUID("{9DA43CCC-26E1-4DAD-B56C-D8961C94C571}")
+	IIDDCompositionDevice                                                     = syswin32.MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
+	IIDDCompositionTarget                                                     = syswin32.MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
+	IIDDCompositionVisual                                                     = syswin32.MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
+	IIDCoreWebView2                                              = syswin32.MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
+	IIDCoreWebView2_4                                            = syswin32.MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
+	IIDCoreWebView2Settings2                                     = syswin32.MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
+	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler = syswin32.MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
+	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler  = syswin32.MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
+	IIDCoreWebView2WebMessageReceivedEventHandler                = syswin32.MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
+	IIDCoreWebView2WebResourceRequestedEventHandler              = syswin32.MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
+	IIDCoreWebView2NavigationStartingEventHandler                = syswin32.MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
+	IIDCoreWebView2NavigationCompletedEventHandler               = syswin32.MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	IIDCoreWebView2WindowCloseRequestedEventHandler              = syswin32.MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
+	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler  = syswin32.MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
+	IIDCoreWebView2ProcessFailedEventHandler                     = syswin32.MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
+	IIDCoreWebView2NewWindowRequestedEventHandler                = syswin32.MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
+	IIDCoreWebView2DownloadStartingEventHandler                  = syswin32.MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
+	IIDCoreWebView2StateChangedEventHandler                      = syswin32.MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
 )
 
 // Common COM HRESULT codes.
@@ -75,8 +75,8 @@ const (
 	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON uint32 = 0x0010
 	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1     uint32 = 0x0020
 	COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2     uint32 = 0x0040
-	coreWebView2MouseVirtualKeysMask                    uint32 = 0x007F
-	coreWebView2MouseButtonsMask                        uint32 = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON |
+	CoreWebView2MouseVirtualKeysMask                    uint32 = 0x007F
+	CoreWebView2MouseButtonsMask                        uint32 = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON |
 		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON |
 		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON |
 		COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1 |
@@ -110,25 +110,16 @@ func (c COREWEBVIEW2_COLOR) Pack() uintptr {
 	return uintptr(c.A) | uintptr(c.R)<<8 | uintptr(c.G)<<16 | uintptr(c.B)<<24
 }
 
-// WebView2ColorFromHex parses a CSS hex color (#RGB/#RGBA/#RRGGBB/#RRGGBBAA)
-// into a COREWEBVIEW2_COLOR.
-func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
-	r, g, b, a, ok := core.ParseHexColor(raw)
-	if !ok {
-		return COREWEBVIEW2_COLOR{}, false
-	}
-	return COREWEBVIEW2_COLOR{A: a, R: r, G: g, B: b}, true
-}
 
 // COMHandlerVtbl matches WebView2 completion and event handler interfaces (4 slots).
 type COMHandlerVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	Invoke uintptr
 }
 
 // ICoreWebView2EnvironmentVtbl matches ICoreWebView2Environment in WebView2.h (8 slots).
 type ICoreWebView2EnvironmentVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	CreateCoreWebView2Controller     uintptr
 	CreateWebResourceResponse        uintptr
 	GetBrowserVersionInfo            uintptr
@@ -149,7 +140,7 @@ type ICoreWebView2Environment3Vtbl struct {
 
 // ICoreWebView2EnvironmentOptionsVtbl matches ICoreWebView2EnvironmentOptions in WebView2.h (11 slots).
 type ICoreWebView2EnvironmentOptionsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetAdditionalBrowserArguments             uintptr
 	PutAdditionalBrowserArguments             uintptr
 	GetLanguage                               uintptr
@@ -162,14 +153,14 @@ type ICoreWebView2EnvironmentOptionsVtbl struct {
 
 // ICoreWebView2EnvironmentOptions4Vtbl matches ICoreWebView2EnvironmentOptions4 in WebView2.h (5 slots).
 type ICoreWebView2EnvironmentOptions4Vtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetCustomSchemeRegistrations uintptr
 	SetCustomSchemeRegistrations uintptr
 }
 
 // ICoreWebView2CustomSchemeRegistrationVtbl matches ICoreWebView2CustomSchemeRegistration in WebView2.h (10 slots).
 type ICoreWebView2CustomSchemeRegistrationVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetSchemeName            uintptr
 	GetTreatAsSecure         uintptr
 	PutTreatAsSecure         uintptr
@@ -181,7 +172,7 @@ type ICoreWebView2CustomSchemeRegistrationVtbl struct {
 
 // ICoreWebView2ControllerVtbl matches ICoreWebView2Controller in WebView2.h (26 slots).
 type ICoreWebView2ControllerVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetIsVisible                      uintptr
 	PutIsVisible                      uintptr
 	GetBounds                         uintptr
@@ -216,7 +207,7 @@ type ICoreWebView2Controller2Vtbl struct {
 
 // ICoreWebView2CompositionControllerVtbl matches ICoreWebView2CompositionController in WebView2.h (11 slots).
 type ICoreWebView2CompositionControllerVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetRootVisualTarget uintptr // 3
 	PutRootVisualTarget uintptr // 4
 	SendMouseInput      uintptr // 5
@@ -229,7 +220,7 @@ type ICoreWebView2CompositionControllerVtbl struct {
 
 // IDCompositionDeviceVtbl matches IDCompositionDevice in dcomp.h (slots 0..7).
 type IDCompositionDeviceVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	Commit                  uintptr // 3
 	WaitForCommitCompletion uintptr // 4
 	GetFrameStatistics      uintptr // 5
@@ -239,13 +230,13 @@ type IDCompositionDeviceVtbl struct {
 
 // IDCompositionTargetVtbl matches IDCompositionTarget in dcomp.h (4 slots).
 type IDCompositionTargetVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	SetRoot uintptr // 3
 }
 
 // IDCompositionVisualVtbl matches IDCompositionVisual in dcomp.h (slots 0..19).
 type IDCompositionVisualVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	SetOffsetX1                uintptr // 3
 	SetOffsetX2                uintptr // 4
 	SetOffsetY1                uintptr // 5
@@ -267,7 +258,7 @@ type IDCompositionVisualVtbl struct {
 
 // ICoreWebView2Vtbl matches ICoreWebView2 in WebView2.h (61 slots through RemoveWindowCloseRequested).
 type ICoreWebView2Vtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetSettings                            uintptr // 3
 	GetSource                              uintptr // 4
 	Navigate                               uintptr // 5
@@ -354,7 +345,7 @@ type ICoreWebView2_4Vtbl struct {
 
 // ICoreWebView2SettingsVtbl matches ICoreWebView2Settings in WebView2.h (21 slots).
 type ICoreWebView2SettingsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetIsScriptEnabled                uintptr // 3
 	PutIsScriptEnabled                uintptr // 4
 	GetIsWebMessageEnabled            uintptr // 5
@@ -384,7 +375,7 @@ type ICoreWebView2Settings2Vtbl struct {
 
 // ICoreWebView2WebMessageReceivedEventArgsVtbl matches ICoreWebView2WebMessageReceivedEventArgs in WebView2.h (6 slots).
 type ICoreWebView2WebMessageReceivedEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetSource                uintptr // 3
 	GetWebMessageAsJson      uintptr // 4
 	TryGetWebMessageAsString uintptr // 5
@@ -392,7 +383,7 @@ type ICoreWebView2WebMessageReceivedEventArgsVtbl struct {
 
 // ICoreWebView2WebResourceRequestedEventArgsVtbl matches ICoreWebView2WebResourceRequestedEventArgs in WebView2.h (8 slots).
 type ICoreWebView2WebResourceRequestedEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetRequest         uintptr // 3
 	GetResponse        uintptr // 4
 	PutResponse        uintptr // 5
@@ -402,7 +393,7 @@ type ICoreWebView2WebResourceRequestedEventArgsVtbl struct {
 
 // ICoreWebView2WebResourceRequestVtbl matches ICoreWebView2WebResourceRequest in WebView2.h (10 slots).
 type ICoreWebView2WebResourceRequestVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetUri     uintptr // 3
 	PutUri     uintptr // 4
 	GetMethod  uintptr // 5
@@ -414,7 +405,7 @@ type ICoreWebView2WebResourceRequestVtbl struct {
 
 // ICoreWebView2WebResourceResponseVtbl matches ICoreWebView2WebResourceResponse in WebView2.h (10 slots).
 type ICoreWebView2WebResourceResponseVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetContent      uintptr // 3
 	PutContent      uintptr // 4
 	GetHeaders      uintptr // 5
@@ -426,7 +417,7 @@ type ICoreWebView2WebResourceResponseVtbl struct {
 
 // ICoreWebView2HttpRequestHeadersVtbl matches ICoreWebView2HttpRequestHeaders in WebView2.h (9 slots).
 type ICoreWebView2HttpRequestHeadersVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetHeader    uintptr // 3
 	GetHeaders   uintptr // 4
 	Contains     uintptr // 5
@@ -437,7 +428,7 @@ type ICoreWebView2HttpRequestHeadersVtbl struct {
 
 // ICoreWebView2HttpHeadersCollectionIteratorVtbl matches ICoreWebView2HttpHeadersCollectionIterator in WebView2.h (6 slots).
 type ICoreWebView2HttpHeadersCollectionIteratorVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetCurrentHeader    uintptr // 3
 	GetHasCurrentHeader uintptr // 4
 	MoveNext            uintptr // 5
@@ -445,7 +436,7 @@ type ICoreWebView2HttpHeadersCollectionIteratorVtbl struct {
 
 // ICoreWebView2NavigationStartingEventArgsVtbl matches ICoreWebView2NavigationStartingEventArgs in WebView2.h (10 slots).
 type ICoreWebView2NavigationStartingEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetUri             uintptr // 3
 	GetIsUserInitiated uintptr // 4
 	GetIsRedirected    uintptr // 5
@@ -457,7 +448,7 @@ type ICoreWebView2NavigationStartingEventArgsVtbl struct {
 
 // ICoreWebView2NavigationCompletedEventArgsVtbl matches ICoreWebView2NavigationCompletedEventArgs in WebView2.h (6 slots).
 type ICoreWebView2NavigationCompletedEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetIsSuccess      uintptr // 3
 	GetWebErrorStatus uintptr // 4
 	GetNavigationId   uintptr // 5
@@ -465,7 +456,7 @@ type ICoreWebView2NavigationCompletedEventArgsVtbl struct {
 
 // ICoreWebView2NewWindowRequestedEventArgsVtbl matches ICoreWebView2NewWindowRequestedEventArgs in WebView2.h (10 slots).
 type ICoreWebView2NewWindowRequestedEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetUri             uintptr // 3
 	PutNewWindow       uintptr // 4
 	GetNewWindow       uintptr // 5
@@ -477,7 +468,7 @@ type ICoreWebView2NewWindowRequestedEventArgsVtbl struct {
 
 // ICoreWebView2DownloadStartingEventArgsVtbl matches ICoreWebView2DownloadStartingEventArgs in WebView2.h (11 slots).
 type ICoreWebView2DownloadStartingEventArgsVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	GetDownloadOperation uintptr // 3
 	GetCancel            uintptr // 4
 	PutCancel            uintptr // 5
@@ -490,7 +481,7 @@ type ICoreWebView2DownloadStartingEventArgsVtbl struct {
 
 // ICoreWebView2DownloadOperationVtbl matches ICoreWebView2DownloadOperation in WebView2.h (22 slots).
 type ICoreWebView2DownloadOperationVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	AddBytesReceivedChanged       uintptr // 3
 	RemoveBytesReceivedChanged    uintptr // 4
 	AddEstimatedEndTimeChanged    uintptr // 5
@@ -514,7 +505,7 @@ type ICoreWebView2DownloadOperationVtbl struct {
 
 // ICoreWebView2DeferralVtbl matches ICoreWebView2Deferral in WebView2.h (4 slots).
 type ICoreWebView2DeferralVtbl struct {
-	IUnknownVtbl
+	syswin32.IUnknownVtbl
 	Complete uintptr // 3
 }
 
@@ -568,24 +559,6 @@ type (
 	ICoreWebView2Deferral struct{ Vtbl *ICoreWebView2DeferralVtbl }
 )
 
-// ComputeCreateWindowParams computes Win32 extended style and initial top-left
-// coordinates for CreateWindowExW. Both normal and smoke-test modes use a real
-// standard overlapped top-level window (exStyle=0) at valid non-negative screen
-// coordinates so WebView2's CreateCoreWebView2Controller never rejects the HWND
-// with ERROR_INVALID_WINDOW_HANDLE (0x80070578).
-func ComputeCreateWindowParams(_ bool, outerW, outerH, screenW, screenH int) (exStyle uint32, x, y int32) {
-	if screenW > 0 && outerW > 0 {
-		if cx := (screenW - outerW) / 2; cx > 0 {
-			x = int32(cx)
-		}
-	}
-	if screenH > 0 && outerH > 0 {
-		if cy := (screenH - outerH) / 2; cy > 0 {
-			y = int32(cy)
-		}
-	}
-	return 0, x, y
-}
 
 // DefaultWebView2BrowserArguments are the additional Chromium switches every Gouri
 // WebView2 environment is created with. msWebOOUI removes the text-selection "mini
@@ -647,14 +620,14 @@ func ExtractWebView2RuntimeVersion(dllPath string) string {
 	normalized := strings.ReplaceAll(strings.TrimSpace(dllPath), "\\", "/")
 	parts := strings.Split(normalized, "/")
 	for i := len(parts) - 1; i >= 0; i-- {
-		if isFourPartVersion(parts[i]) {
+		if IsFourPartVersion(parts[i]) {
 			return parts[i]
 		}
 	}
 	return DefaultTargetCompatibleBrowserVersion
 }
 
-func isFourPartVersion(s string) bool {
+func IsFourPartVersion(s string) bool {
 	if s == "" {
 		return false
 	}
@@ -716,7 +689,7 @@ type MouseInputEvent struct {
 	Kind           uint32
 	VirtualKeys    uint32
 	MouseData      uint32
-	Point          POINT
+	Point          syswin32.POINT
 	IsScreenCoords bool
 	IsButtonDown   bool
 	IsButtonUp     bool
@@ -728,43 +701,43 @@ type MouseInputEvent struct {
 // TranslateWin32MouseMessage maps a Win32 mouse window message into a
 // MouseInputEvent for DirectComposition WebView2 input forwarding.
 func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, bool) {
-	pointFromLParam := func(lp uintptr) POINT {
-		return POINT{
+	pointFromLParam := func(lp uintptr) syswin32.POINT {
+		return syswin32.POINT{
 			X: int32(int16(uint16(lp & 0xFFFF))),
 			Y: int32(int16(uint16((lp >> 16) & 0xFFFF))),
 		}
 	}
-	vkeys := uint32(wParam) & coreWebView2MouseVirtualKeysMask
+	vkeys := uint32(wParam) & CoreWebView2MouseVirtualKeysMask
 
 	switch msg {
-	case WM_MOUSEMOVE:
+	case syswin32.WM_MOUSEMOVE:
 		return MouseInputEvent{
 			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE,
 			VirtualKeys: vkeys,
 			Point:       pointFromLParam(lParam),
 			IsMouseMove: true,
 		}, true
-	case WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN:
+	case syswin32.WM_LBUTTONDOWN, syswin32.WM_RBUTTONDOWN, syswin32.WM_MBUTTONDOWN:
 		return MouseInputEvent{
 			Kind:         uint32(msg),
 			VirtualKeys:  vkeys,
 			Point:        pointFromLParam(lParam),
 			IsButtonDown: true,
 		}, true
-	case WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP:
+	case syswin32.WM_LBUTTONUP, syswin32.WM_RBUTTONUP, syswin32.WM_MBUTTONUP:
 		return MouseInputEvent{
 			Kind:        uint32(msg),
 			VirtualKeys: vkeys,
 			Point:       pointFromLParam(lParam),
 			IsButtonUp:  true,
 		}, true
-	case WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK, WM_MBUTTONDBLCLK:
+	case syswin32.WM_LBUTTONDBLCLK, syswin32.WM_RBUTTONDBLCLK, syswin32.WM_MBUTTONDBLCLK:
 		return MouseInputEvent{
 			Kind:        uint32(msg),
 			VirtualKeys: vkeys,
 			Point:       pointFromLParam(lParam),
 		}, true
-	case WM_XBUTTONDOWN:
+	case syswin32.WM_XBUTTONDOWN:
 		return MouseInputEvent{
 			Kind:         COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN,
 			VirtualKeys:  vkeys,
@@ -773,7 +746,7 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 			IsButtonDown: true,
 			RetVal:       1,
 		}, true
-	case WM_XBUTTONUP:
+	case syswin32.WM_XBUTTONUP:
 		return MouseInputEvent{
 			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP,
 			VirtualKeys: vkeys,
@@ -782,7 +755,7 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 			IsButtonUp:  true,
 			RetVal:      1,
 		}, true
-	case WM_XBUTTONDBLCLK:
+	case syswin32.WM_XBUTTONDBLCLK:
 		return MouseInputEvent{
 			Kind:        COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOUBLE_CLICK,
 			VirtualKeys: vkeys,
@@ -790,7 +763,7 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 			Point:       pointFromLParam(lParam),
 			RetVal:      1,
 		}, true
-	case WM_MOUSEWHEEL:
+	case syswin32.WM_MOUSEWHEEL:
 		return MouseInputEvent{
 			Kind:           COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL,
 			VirtualKeys:    vkeys,
@@ -798,7 +771,7 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 			Point:          pointFromLParam(lParam),
 			IsScreenCoords: true,
 		}, true
-	case WM_MOUSEHWHEEL:
+	case syswin32.WM_MOUSEHWHEEL:
 		return MouseInputEvent{
 			Kind:           COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL,
 			VirtualKeys:    vkeys,
@@ -806,7 +779,7 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 			Point:          pointFromLParam(lParam),
 			IsScreenCoords: true,
 		}, true
-	case WM_MOUSELEAVE:
+	case syswin32.WM_MOUSELEAVE:
 		return MouseInputEvent{
 			Kind:         COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE,
 			IsMouseLeave: true,
@@ -820,5 +793,77 @@ func TranslateWin32MouseMessage(msg, wParam, lParam uintptr) (MouseInputEvent, b
 // HRESULT represents an expected cancellation (E_ABORT or a window already closed)
 // rather than an actionable runtime error.
 func IsHarmlessControllerAbort(hr uintptr, windowClosed bool) bool {
-	return windowClosed || uint32(hr) == uint32(HRESULT_E_ABORT)
+	return windowClosed || uint32(hr) == uint32(syswin32.HRESULT_E_ABORT)
 }
+
+// BuildWebView2LoaderCandidates returns the ordered search list of candidate paths
+// for WebView2Loader.dll: explicit GOURI_WEBVIEW2_LOADER, next to exe, cwd subdirs,
+// and standard system DLL search fallback.
+func BuildWebView2LoaderCandidates(envLoader, exePath, cwd string, envLookup func(string) string) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	add := func(p string) {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			return
+		}
+		key := strings.ToLower(trimmed)
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+
+	if envLoader != "" {
+		add(envLoader)
+	}
+	if exePath != "" {
+		exeDir := filepath.Dir(exePath)
+		add(filepath.Join(exeDir, "WebView2Loader.dll"))
+		add(filepath.Join(exeDir, "lib", "WebView2Loader.dll"))
+	}
+	if cwd != "" {
+		add(filepath.Join(cwd, "WebView2Loader.dll"))
+		add(filepath.Join(cwd, "lib", "WebView2Loader.dll"))
+		add(filepath.Join(cwd, "bin", "WebView2Loader.dll"))
+	}
+	if envLookup != nil {
+		if sysRoot := strings.TrimSpace(envLookup("SystemRoot")); sysRoot != "" {
+			add(filepath.Join(sysRoot, "System32", "WebView2Loader.dll"))
+		}
+	}
+	// Bare filename delegates to Windows' default DLL search path (PATH / KnownDLLs).
+	add("WebView2Loader.dll")
+	return out
+}
+
+// BuildEmbeddedWebViewRoots returns standard Evergreen Microsoft Edge WebView2 Runtime
+// application root directories where EmbeddedBrowserWebView.dll can be discovered when
+// no standalone WebView2Loader.dll is bundled.
+func BuildEmbeddedWebViewRoots(envLookup func(string) string) []string {
+	if envLookup == nil {
+		return nil
+	}
+	var roots []string
+	seen := make(map[string]struct{})
+	addRoot := func(base string) {
+		trimmed := strings.TrimSpace(base)
+		if trimmed == "" {
+			return
+		}
+		p := filepath.Join(trimmed, "Microsoft", "EdgeWebView", "Application")
+		key := strings.ToLower(p)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		roots = append(roots, p)
+	}
+	addRoot(envLookup("ProgramFiles(x86)"))
+	addRoot(envLookup("ProgramFiles"))
+	addRoot(envLookup("LOCALAPPDATA"))
+	return roots
+}
+
+const COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC = 0

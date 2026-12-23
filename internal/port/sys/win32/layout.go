@@ -407,6 +407,13 @@ type OPENFILENAMEW struct {
 	FlagsEx           uint32
 }
 
+// UnmanagedCOMStub is a C-layout COM object header allocated via CoTaskMemAlloc
+// containing a vtable pointer and an opaque numeric handle ID.
+type UnmanagedCOMStub struct {
+	Vtbl uintptr
+	ID   uintptr
+}
+
 // IUnknownVtbl defines the base 3 COM vtable slots inherited by every COM interface.
 type IUnknownVtbl struct {
 	QueryInterface uintptr

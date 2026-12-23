@@ -137,23 +137,23 @@ func lookupDropTarget(this uintptr) *dropTargetEntry {
 	if this == 0 {
 		return nil
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	dropMu.Lock()
 	defer dropMu.Unlock()
-	return dropTargets[stub.id]
+	return dropTargets[stub.ID]
 }
 
 func newDropTarget(win *Window, parent uintptr) uintptr {
 	initDropTargetVtbl()
-	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(unmanagedCOMStub{}))
-	stub := (*unmanagedCOMStub)(raw)
-	stub.vtbl = dropVtblAddr
+	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(syswin32.UnmanagedCOMStub{}))
+	stub := (*syswin32.UnmanagedCOMStub)(raw)
+	stub.Vtbl = dropVtblAddr
 	entry := &dropTargetEntry{stub: raw, win: win, parent: parent}
 	entry.refs.Store(1)
 	dropMu.Lock()
 	dropNextID++
-	stub.id = dropNextID
-	dropTargets[stub.id] = entry
+	stub.ID = dropNextID
+	dropTargets[stub.ID] = entry
 	dropMu.Unlock()
 	return uintptr(raw)
 }
@@ -189,9 +189,9 @@ func dropTargetRelease(this uintptr) uintptr {
 	if rem > 0 {
 		return uintptr(rem)
 	}
-	stub := (*unmanagedCOMStub)(syswin32.PtrFromUintptr(this))
+	stub := (*syswin32.UnmanagedCOMStub)(syswin32.PtrFromUintptr(this))
 	dropMu.Lock()
-	delete(dropTargets, stub.id)
+	delete(dropTargets, stub.ID)
 	dropMu.Unlock()
 	syswin32.CoTaskMemFree(e.stub)
 	return 0

@@ -22,6 +22,7 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	syswv2 "github.com/choism4/gouri/internal/port/sys/webview2"
 )
 
 var (
@@ -657,7 +658,7 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 	a.envCreating = true
 	a.envMu.Unlock()
 
-	loader, err := loadWebView2Loader()
+	loader, err := syswv2.LoadWebView2Loader()
 	if err != nil {
 		a.finishWebView2Environment(nil, err)
 		return
@@ -677,11 +678,11 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 	}
 	a.mu.RUnlock()
 
-	envOpts := newEnvOptionsCOM(schemes, DefaultWebView2BrowserArguments, loader.targetCompatibleVersion())
-	envOptsEntry := lookupEnvOptionsPrimary(envOpts)
+	envOpts := syswv2.NewEnvOptionsCOM(schemes, DefaultWebView2BrowserArguments, loader.TargetCompatibleVersion())
+	envOptsEntry := syswv2.LookupEnvOptionsPrimary(envOpts)
 	defer syswin32.ComRelease(syswin32.PtrFromUintptr(envOpts))
 
-	handler := newEnvCompletedHandler(func(hr uintptr, env *ICoreWebView2Environment) {
+	handler := syswv2.NewEnvCompletedHandler(func(hr uintptr, env *ICoreWebView2Environment) {
 		if !SucceededHRESULT(hr) || env == nil {
 			a.finishWebView2Environment(nil, fmt.Errorf("windows: WebView2 environment creation failed: HRESULT 0x%08x", uint32(hr)))
 			return
@@ -689,18 +690,18 @@ func (a *App) ensureWebView2EnvironmentOnMain(cb func(env *ICoreWebView2Environm
 		if a.traceLifecycle() {
 			var schemeQueries, schemeNameCalls, hasAuthorityCalls int32
 			if envOptsEntry != nil {
-				schemeQueries = envOptsEntry.customSchemeQueries.Load()
-				for _, regPtr := range envOptsEntry.schemeRegistrations {
-					if reg := lookupCustomScheme(regPtr); reg != nil {
-						schemeNameCalls += reg.schemeNameCalls.Load()
-						hasAuthorityCalls += reg.hasAuthorityCalls.Load()
+				schemeQueries = envOptsEntry.CustomSchemeQueries.Load()
+				for _, regPtr := range envOptsEntry.SchemeRegistrations {
+					if reg := syswv2.LookupCustomScheme(regPtr); reg != nil {
+						schemeNameCalls += reg.SchemeNameCalls.Load()
+						hasAuthorityCalls += reg.HasAuthorityCalls.Load()
 					}
 				}
 			}
 			a.logger.Info("webview2_env_ready",
-				"loader", loader.dllPath,
-				"isInternal", loader.isInternal,
-				"targetVersion", loader.targetCompatibleVersion(),
+				"loader", loader.DLLPath,
+				"isInternal", loader.IsInternal,
+				"targetVersion", loader.TargetCompatibleVersion(),
 				"customSchemeQueries", schemeQueries,
 				"schemeNameCalls", schemeNameCalls,
 				"hasAuthorityCalls", hasAuthorityCalls,

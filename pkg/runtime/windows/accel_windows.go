@@ -8,6 +8,7 @@ import (
 	"sync"
 	"unsafe"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	syswv2 "github.com/choism4/gouri/internal/port/sys/webview2"
 )
 
 // Menu accelerators (muda src/platform_impl/windows): each window gets an ACCEL
@@ -204,7 +205,7 @@ func attachAcceleratorForwarding(hwnd uintptr, ctrl *ICoreWebView2Controller) er
 	if hwnd == 0 || ctrl == nil {
 		return nil
 	}
-	handler := newCOMHandler(iidAcceleratorKeyPressedEventHandler, func(_, args uintptr) uintptr {
+	handler := syswv2.NewCOMHandler(iidAcceleratorKeyPressedEventHandler, func(_, args uintptr) uintptr {
 		if args == 0 {
 			return HRESULT_S_OK
 		}

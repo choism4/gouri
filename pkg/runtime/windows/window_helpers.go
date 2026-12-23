@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // DragDropPosition represents a 2D cursor position during a native OS file drag-and-drop operation.
@@ -342,3 +344,33 @@ func extractLargestPNGFromICO(data []byte) ([]byte, bool) {
 	return best, len(best) > 0
 }
 
+
+// WebView2ColorFromHex parses a CSS hex color (#RGB/#RGBA/#RRGGBB/#RRGGBBAA)
+// into a COREWEBVIEW2_COLOR.
+func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
+	r, g, b, a, ok := core.ParseHexColor(raw)
+	if !ok {
+		return COREWEBVIEW2_COLOR{}, false
+	}
+	return COREWEBVIEW2_COLOR{A: a, R: r, G: g, B: b}, true
+}
+
+
+// ComputeCreateWindowParams computes Win32 extended style and initial top-left
+// coordinates for CreateWindowExW. Both normal and smoke-test modes use a real
+// standard overlapped top-level window (exStyle=0) at valid non-negative screen
+// coordinates so WebView2's CreateCoreWebView2Controller never rejects the HWND
+// with ERROR_INVALID_WINDOW_HANDLE (0x80070578).
+func ComputeCreateWindowParams(_ bool, outerW, outerH, screenW, screenH int) (exStyle uint32, x, y int32) {
+	if screenW > 0 && outerW > 0 {
+		if cx := (screenW - outerW) / 2; cx > 0 {
+			x = int32(cx)
+		}
+	}
+	if screenH > 0 && outerH > 0 {
+		if cy := (screenH - outerH) / 2; cy > 0 {
+			y = int32(cy)
+		}
+	}
+	return 0, x, y
+}
