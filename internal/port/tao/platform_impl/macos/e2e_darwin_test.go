@@ -39,6 +39,10 @@ func TestMain(m *testing.M) {
 	if child, ok := children[os.Getenv(childVariable)]; ok {
 		runApplication(child)
 	}
+	if os.Getenv("M5_REAL_CARBON") == "1" {
+		mainThreadRan = true
+		mainThreadRealLog, mainThreadRealErr = runRealCarbonCurrentLayout()
+	}
 	os.Exit(m.Run())
 }
 

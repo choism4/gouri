@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	macos	fn	apply_effects	50e7dc710a2c	translated	unit		internal/port/tauri/vibrancy/macos.go#ApplyEffectsMacOS	Not wired into the runtime or checked by another reviewer yet.
+117	macos	fn	clear_effects	40474ff84349	translated	unit		internal/port/tauri/vibrancy/macos.go#ClearEffectsMacOS	Not wired into the runtime or checked by another reviewer yet.

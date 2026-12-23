@@ -31,11 +31,13 @@ func (b *backend) object(action muda.MenuItemAction) *object {
 	b.next++
 	return &object{b: b, id: b.next, action: action}
 }
-func (b *backend) NewMenu() muda.PlatformMenu                              { return b.object(muda.MenuItemAction{}) }
+func (b *backend) NewMenu() (muda.PlatformMenu, error)                     { return b.object(muda.MenuItemAction{}), nil }
 func (b *backend) NewMenuItem(a muda.MenuItemAction) muda.PlatformMenuItem { return b.object(a) }
-func (b *backend) NewSubmenu(a muda.MenuItemAction) muda.PlatformMenuItem  { return b.object(a) }
-func (b *backend) AppName() (string, bool)                                 { return "App", true }
-func (b *backend) DispatchOnMainThread(fn func())                          { fn() }
+func (b *backend) NewSubmenu(a muda.MenuItemAction) (muda.PlatformMenuItem, error) {
+	return b.object(a), nil
+}
+func (b *backend) AppName() (string, bool)        { return "App", true }
+func (b *backend) DispatchOnMainThread(fn func()) { fn() }
 
 type row struct {
 	id   int
@@ -159,13 +161,13 @@ func (o *object) Close() {
 	o.b.open--
 }
 
-func (o *object) String() string          { return fmt.Sprintf("bitmap%d", o.id) }
-func (o *object) Text() (string, bool)    { return "", false }
-func (o *object) IsEnabled() (bool, bool) { return false, false }
-func (o *object) IsChecked() (bool, bool) { return o.checked, true }
-func (o *object) SetChecked(checked bool) { o.checked = checked }
-func (o *object) SetEnabled(bool)         {}
-func (o *object) SetIcon(*muda.IconType)  {}
+func (o *object) String() string               { return fmt.Sprintf("bitmap%d", o.id) }
+func (o *object) Text() (string, bool)         { return "", false }
+func (o *object) IsEnabled() (bool, bool)      { return false, false }
+func (o *object) IsChecked() (bool, bool)      { return o.checked, true }
+func (o *object) SetChecked(checked bool)      { o.checked = checked }
+func (o *object) SetEnabled(bool)              {}
+func (o *object) SetIcon(*muda.IconType) error { return nil }
 func (o *object) SetText(string, *muda.MenuAccelerator) {
 }
 func (o *object) SetStyledText(string, []muda.StyledTextPart, *muda.MenuAccelerator) {}
@@ -316,9 +318,10 @@ func TestBackendsCanUseTheSharedCode(t *testing.T) {
 
 			// The menu lives in the tray after the application let go of it.
 			menu.Close()
-			removed, ok := func() (muda.MenuItemKind, bool) { m, _ := tray.AsMenu(); return m.RemoveAt(1) }()
-			if !ok {
-				t.Fatal("nothing removed")
+			m, _ := tray.AsMenu()
+			removed, err := m.RemoveAt(1)
+			if removed == nil || err != nil {
+				t.Fatal("nothing removed", err)
 			}
 			check(t, "native menu", native.show(), strings.Replace(test.want, "Bold checked\n", "", 1))
 			tray.Close()

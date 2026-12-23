@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
@@ -167,7 +166,7 @@ func TestEventMapNonuserToStaticAndClone(t *testing.T) {
 	}
 
 	// StartCauseWaitCancelled Equal compares time values, not pointer addresses.
-	now := time.Now()
+	now := InstantNow()
 	t1, t2 := now, now
 	sc1 := StartCauseWaitCancelled{Start: now, RequestedResume: &t1}
 	sc2 := StartCauseWaitCancelled{Start: now, RequestedResume: &t2}

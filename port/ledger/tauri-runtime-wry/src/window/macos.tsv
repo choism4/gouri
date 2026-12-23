@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 9	macos	impl	<tao::window::Window as super::WindowExt>	9b520c3bb573	not-applicable	read			Impl header.
-12	macos	method	<tao::window::Window as super::WindowExt>::set_enabled	687453a6aeb1	divergent	read		pkg/runtime/darwin/window_behaviour.go#Window.setBehaviourFlagOnMain@windowFlagEnabled	Gouri attaches at most one sheet and closes it when the window is enabled again; upstream adds a sheet on each call.
-34	macos	method	<tao::window::Window as super::WindowExt>::is_enabled	a872e0c1896d	covered	read		pkg/runtime/darwin/window_behaviour.go#enabledOnMain	
-39	macos	method	<tao::window::Window as super::WindowExt>::center	af5752918568	covered	read		pkg/runtime/darwin/window.go#Window.Center	
+12	macos	method	<tao::window::Window as super::WindowExt>::set_enabled	687453a6aeb1	translated	unit		internal/port/tauriruntimewry/window_macos.go#WindowSetEnabledMacOS	Not wired into the runtime or checked by another reviewer yet; preserves upstream sheet-per-call quirk.
+34	macos	method	<tao::window::Window as super::WindowExt>::is_enabled	a872e0c1896d	translated	unit		internal/port/tauriruntimewry/window_macos.go#WindowIsEnabledMacOS	Not wired into the runtime or checked by another reviewer yet.
+39	macos	method	<tao::window::Window as super::WindowExt>::center	af5752918568	translated	unit		internal/port/tauriruntimewry/window_macos.go#WindowCenterMacOS	Not wired into the runtime or checked by another reviewer yet.

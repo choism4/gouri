@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -200,16 +199,18 @@ func TestDownloadGetsItsDelegate(t *testing.T) {
 func home(t *testing.T, files ...string) string {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	if err := os.Mkdir(filepath.Join(dir, "Downloads"), 0o700); err != nil {
+	dir = paths.Join(dir, "Downloads")
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range files {
-		file := filepath.Join(dir, "Downloads", name)
-		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, nil, 0o600)); err != nil {
+		file := paths.Join(dir, name)
+		folder, _ := paths.Parent(file)
+		if err := errors.Join(os.MkdirAll(folder, 0o700), os.WriteFile(file, nil, 0o600)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return dir + "/Downloads/"
+	return dir + "/"
 }
 
 func (f *fake) download(url string) ID {
@@ -279,9 +280,22 @@ func TestDownloadDir(t *testing.T) {
 	if d := downloadDir(); d != "/h/Downloads" {
 		t.Error(d)
 	}
-	for _, c := range [][3]string{{"/a", "b", "/a/b"}, {"/", "b", "/b"}, {"/a", "/b", "/b"}, {"", "b", "b"}} {
-		if got := pushPath(c[0], c[1]); got != c[2] {
-			t.Errorf("%q + %q = %q", c[0], c[1], got)
+}
+
+// TestDownloadPathsAreThoseOfUnix also on Windows, where the tests run too: a name that begins with a slash
+// replaces the folder, and a backslash or a drive is a part of the name.
+func TestDownloadPathsAreThoseOfUnix(t *testing.T) {
+	t.Setenv("HOME", "/no such home")
+	f := newFake(t)
+	v, _ := f.webview(func(o *options) { o.DownloadStartedHandler = func(string, *string) bool { return true } })
+	download := f.download("a:b")
+	defer f.drop(download)
+	for name, want := range map[string]string{
+		"b": "/no such home/Downloads/b", "/no such folder/b": "/no such folder/b",
+		`\b`: `/no such home/Downloads/\b`, `c:\b`: `/no such home/Downloads/c:\b`, "..": "/no such home/Downloads/..",
+	} {
+		if to := f.answer(func(b ID) { downloadDecideDestination(v.downloadDelegate, download, name, b) }); to != want {
+			t.Errorf("%q goes to %v, want %q", name, to, want)
 		}
 	}
 }

@@ -34,13 +34,19 @@ func (b *Backend) action(self id) {
 		muda.SendMenuEvent(muda.MenuEvent{Id: click.ID})
 	case muda.MenuItemActionToggle:
 		if state, ok := click.CheckState.Upgrade(); ok {
-			var checked bool
-			state.Mut(func(s *muda.CheckMenuItemState) {
-				s.Checked = !s.Checked
-				checked = s.Checked
+			err := owner.WithMut(func(muda.PlatformMenuItem) {
+				var checked bool
+				state.Mut(func(s *muda.CheckMenuItemState) {
+					s.Checked = !s.Checked
+					checked = s.Checked
+				})
+				item.SetChecked(checked)
 			})
-			item.SetChecked(checked)
 			state.Close()
+			if err != nil { // upstream panics before it changes anything
+				slog.Error("muda: a check item was clicked while it was being changed", "error", err)
+				return
+			}
 		}
 		muda.SendMenuEvent(muda.MenuEvent{Id: click.ID})
 	default:

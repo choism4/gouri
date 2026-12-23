@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	macos	fn	apply_vibrancy	1332bc537b46	translated	unit		internal/port/windowvibrancy/macos_vibrancy.go#ApplyVibrancyMacOS	Not wired into the runtime or checked by another reviewer yet.
+65	macos	fn	clear_vibrancy	25f76493a72f	translated	unit		internal/port/windowvibrancy/macos_vibrancy.go#ClearVibrancyMacOS	Not wired into the runtime or checked by another reviewer yet.

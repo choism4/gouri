@@ -14,7 +14,8 @@ import (
 )
 
 // createNS is MenuItemKind::create_ns: a new instance of kind for the NSMenu with the number menuID. The
-// result is to be released.
+// result is to be released. package muda has borrowed kind and what is in it, so nothing changes it until
+// the instance is among those that the setters reach.
 func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, err error) {
 	args := kind.PlatformAttachArgs()
 	defer args.Close()
@@ -24,16 +25,6 @@ func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, er
 	if !ok {
 		return 0, muda.ErrClosed
 	}
-	if item.busy {
-		return 0, muda.ErrBusy
-	}
-	defer item.borrow()()
-	defer func() {
-		// Those of an instance that was not made, or that came when it was in nsMenus already.
-		for missed, ok := item.nextMissed(); ok; missed, ok = item.nextMissed() {
-			missed.item.Close()
-		}
-	}()
 	if !b.kit.isMainThread() {
 		return 0, errNotOnMainThread
 	}
@@ -108,17 +99,7 @@ func (p *PlatformMenuItem) createNSSubmenu(args muda.PlatformAttachArgs, childre
 		kit.release(nsItem)
 	}
 
-	menu := p.b.newNSMenuRef(number, nsSubmenu)
-	// Children that were removed since the caller listed them, and those that are removed while this goes
-	// on. Upstream would have panicked. RemoveAt must not find the new menu before, because its positions
-	// are those of the menus that are up to date.
-	for missed, ok := p.nextMissed(); ok; missed, ok = p.nextMissed() {
-		withItem(missed.item, func(child *PlatformMenuItem, descendants []muda.MenuItemKind) {
-			child.removeInstanceForParentAtPosition(menu, missed.position, descendants)
-		})
-		missed.item.Close()
-	}
-	p.nsMenus[menuID] = append(p.nsMenus[menuID], menu)
+	p.nsMenus[menuID] = append(p.nsMenus[menuID], p.b.newNSMenuRef(number, nsSubmenu))
 	p.file(menuID, nsMenuItem)
 	return nsMenuItem, nil
 }
@@ -239,38 +220,38 @@ const menuItemIconSize = 18
 // menuItemSetIconType is menuitem_set_icon_type with the two functions it calls. The error is where
 // upstream panics; the item then keeps its image.
 func (b *Backend) menuItemSetIconType(menuItem id, icon *muda.IconType) error {
-	switch {
-	case icon != nil && icon.Custom != nil:
-		inner, ok := icon.Custom.Inner().(*PlatformIcon)
-		if !ok {
-			break
-		}
-		nsImage, err := inner.toNSImage(b.kit, menuItemIconSize)
-		if err != nil {
-			return err
-		}
-		b.kit.send(menuItem, "setImage:", nsImage)
-		b.kit.release(nsImage)
-		return nil
-	case icon != nil && icon.Native != nil:
-		b.menuItemSetNativeIcon(menuItem, *icon.Native)
-		return nil
+	nsImage, err := b.iconImage(icon)
+	if err != nil {
+		return err
 	}
-	b.kit.send(menuItem, "setImage:", id(0))
+	b.kit.send(menuItem, "setImage:", nsImage)
+	b.kit.release(nsImage)
 	return nil
 }
 
-// menuItemSetNativeIcon changes the size of the image that all users of that name share. As upstream.
-func (b *Backend) menuItemSetNativeIcon(menuItem id, icon muda.NativeIconValue) {
-	nsImageClass := b.kit.class("NSImage")
-	var nsImage id
-	if icon.Kind == muda.NativeIconRaw {
-		nsImage = b.kit.send(nsImageClass, "imageNamed:", icon.Raw)
-	} else {
-		nsImage = b.kit.send(nsImageClass, "imageNamed:", b.kit.constant(namedImg(icon.Kind)))
+// iconImage returns the image of icon, to be released. It is 0 for no icon and for an unknown name.
+func (b *Backend) iconImage(icon *muda.IconType) (id, error) {
+	switch {
+	case icon != nil && icon.Custom != nil:
+		if inner, ok := icon.Custom.Inner().(*PlatformIcon); ok {
+			return inner.toNSImage(b.kit, menuItemIconSize)
+		}
+	case icon != nil && icon.Native != nil:
+		return b.nativeIconImage(*icon.Native), nil
 	}
+	return 0, nil
+}
+
+// nativeIconImage changes the size of the image that all users of that name share. As upstream.
+func (b *Backend) nativeIconImage(icon muda.NativeIconValue) id {
+	var name any = icon.Raw
+	if icon.Kind != muda.NativeIconRaw {
+		name = b.kit.constant(namedImg(icon.Kind))
+	}
+	nsImage := b.kit.send(b.kit.class("NSImage"), "imageNamed:", name)
 	if nsImage != 0 {
+		b.kit.retain(nsImage)
 		b.kit.send(nsImage, "setSize:", nsSize{menuItemIconSize, menuItemIconSize})
 	}
-	b.kit.send(menuItem, "setImage:", nsImage)
+	return nsImage
 }
