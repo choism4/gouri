@@ -483,28 +483,33 @@ func TestCloseWhileWorkIsQueued(t *testing.T) {
 			op := operations(t, f)[i]
 			// Minimized without the flag: SetMinimized corrects the flag first.
 			f.iconic = strings.HasPrefix(op.name, "SetMinimized")
-			queued := make(chan func())
+			type work struct {
+				run     func()
+				release chan struct{} // the method goes on when this is closed
+			}
+			queued := make(chan work)
 			used := false
 			w.hooks.ExecuteInThread = func(fn func()) {
 				used = true
-				done := make(chan struct{})
-				queued <- func() { fn(); close(done) }
-				<-done
+				release := make(chan struct{})
+				queued <- work{fn, release}
+				<-release
 			}
 			result := make(chan error, 1)
 			go func() { result <- op.run(w); close(queued) }()
-			for work := range queued {
+			for item := range queued {
 				before := snapshot(w)
 				w.Close()
 				f.take()
 				if len(f.queue) != 0 {
 					t.Error("destruction posted under a running method")
 				}
-				work()
+				item.run()
 				wantCalls(t, "queued work", f.take())
 				if after := snapshot(w); !strings.Contains(op.name, "Constraints") && !strings.Contains(op.name, "Fullscreen") && after != before {
 					t.Errorf("state changed from\n%s to\n%s", before, after)
 				}
+				close(item.release)
 			}
 			err := <-result
 			if used && !op.noError && !errors.Is(err, ErrWindowClosed) {
