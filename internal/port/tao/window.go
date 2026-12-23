@@ -25,6 +25,7 @@ package tao
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
@@ -113,13 +114,21 @@ type PlatformWindow interface {
 	IsMaximizable() bool
 	IsClosable() bool
 	IsDecorated() bool
-	// SetFullscreen returns an error where upstream panics (e.g. missing
-	// monitor, failed mode switch, or dead window thread).
+	// SetFullscreen enters, changes or leaves (nil) fullscreen. The caller
+	// retains ownership of fullscreen (and any Exclusive VideoMode); if the
+	// platform stores it, it must call Clone() to take its own reference.
+	// Returns an error where upstream panics (e.g. missing monitor, failed mode
+	// switch, or dead window thread).
 	SetFullscreen(fullscreen *Fullscreen) error
+	// Fullscreen returns a retained copy of the current fullscreen mode
+	// (matching upstream). If Exclusive is non-nil, the caller owns that
+	// VideoMode reference and must call Exclusive.Close() when done.
 	Fullscreen() *Fullscreen
 	SetDecorations(decorations bool)
 	SetAlwaysOnBottom(alwaysOnBottom bool)
 	SetAlwaysOnTop(alwaysOnTop bool)
+	// SetWindowIcon sets the window icon. The caller retains ownership of
+	// windowIcon; if the platform keeps it, it must call Clone().
 	SetWindowIcon(windowIcon *Icon)
 	SetImePosition(position dpi.Position)
 	SetProgressBar(progress ProgressBarState)
@@ -153,6 +162,7 @@ type PlatformWindow interface {
 // Window represents a window.
 type Window struct {
 	window PlatformWindow
+	closed atomic.Bool
 }
 
 // WrapWindow wraps an existing platform window.
@@ -165,20 +175,24 @@ func (w *Window) Inner() PlatformWindow {
 	return w.window
 }
 
-func (Window) String() string {
+func (*Window) String() string {
 	return "Window { .. }"
 }
 
 // Close matches Window's Drop implementation followed by dropping the inner
 // platform_impl::Window: if the window is in exclusive fullscreen, it calls
-// SetFullscreen(nil) first, then calls window.Close() unconditionally.
+// SetFullscreen(nil) first, releases the retained VideoMode returned by
+// Fullscreen(), then calls window.Close() unconditionally.
+// Guarded by closed (set before SetFullscreen) so a second call or a reentrant
+// Close from inside SetFullscreen cannot close the window twice.
 func (w *Window) Close() error {
-	if w == nil || w.window == nil {
+	if w == nil || w.window == nil || w.closed.Swap(true) {
 		return nil
 	}
 	var fsErr error
 	if fs := w.Fullscreen(); fs != nil && fs.IsExclusive() {
 		fsErr = w.SetFullscreen(nil)
+		fs.Exclusive.Close()
 	}
 	w.window.Close()
 	return fsErr
@@ -247,7 +261,9 @@ type WindowBuilder struct {
 	PlatformSpecific PlatformSpecificWindowBuilderAttributes
 }
 
-// String matches WindowBuilder's fmt::Debug output (omitting PlatformSpecific).
+// String returns a debug representation of WindowBuilder (omitting
+// PlatformSpecific, as upstream Debug does). The exact formatting follows Go
+// %+v rather than Rust's fmt::Debug.
 func (b WindowBuilder) String() string {
 	return fmt.Sprintf("WindowBuilder { window: %+v }", b.Window)
 }
@@ -424,7 +440,8 @@ func (b WindowBuilder) WithAlwaysOnTop(alwaysOnTop bool) WindowBuilder {
 	return b
 }
 
-// WithWindowIcon sets the window icon.
+// WithWindowIcon sets the window icon. The caller retains ownership of
+// windowIcon; if the backend keeps it after Build, it must call Clone().
 func (b WindowBuilder) WithWindowIcon(windowIcon *Icon) WindowBuilder {
 	b.Window.WindowIcon = windowIcon
 	return b
@@ -757,13 +774,13 @@ func unitOrDefault(u, fallback dpi.PixelUnit) dpi.PixelUnit {
 }
 
 // MinSizePhysical returns a physical size representing the minimum constraints,
-// falling back to PixelUnitMin for unset values.
+// falling back to PixelUnitMin() for unset values.
 func (c WindowSizeConstraints) MinSizePhysical(scaleFactor float64) (dpi.PhysicalSize, error) {
-	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalU32(scaleFactor)
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin()).ToPhysicalU32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalU32(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin()).ToPhysicalU32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSize{}, err
 	}
@@ -771,13 +788,13 @@ func (c WindowSizeConstraints) MinSizePhysical(scaleFactor float64) (dpi.Physica
 }
 
 // MinSizePhysicalI32 returns a PhysicalSize<i32> representing the minimum
-// constraints, falling back to PixelUnitMin for unset values.
+// constraints, falling back to PixelUnitMin() for unset values.
 func (c WindowSizeConstraints) MinSizePhysicalI32(scaleFactor float64) (dpi.PhysicalSizeI32, error) {
-	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalI32(scaleFactor)
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin()).ToPhysicalI32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeI32{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalI32(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin()).ToPhysicalI32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeI32{}, err
 	}
@@ -785,13 +802,13 @@ func (c WindowSizeConstraints) MinSizePhysicalI32(scaleFactor float64) (dpi.Phys
 }
 
 // MinSizePhysicalF64 returns a PhysicalSize<f64> representing the minimum
-// constraints, falling back to PixelUnitMin for unset values.
+// constraints, falling back to PixelUnitMin() for unset values.
 func (c WindowSizeConstraints) MinSizePhysicalF64(scaleFactor float64) (dpi.PhysicalSizeF64, error) {
-	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalF64(scaleFactor)
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin()).ToPhysicalF64(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeF64{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin()).ToPhysicalF64(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeF64{}, err
 	}
@@ -799,13 +816,13 @@ func (c WindowSizeConstraints) MinSizePhysicalF64(scaleFactor float64) (dpi.Phys
 }
 
 // MinSizeLogical returns a logical size representing the minimum constraints,
-// falling back to PixelUnitMin for unset values.
+// falling back to PixelUnitMin() for unset values.
 func (c WindowSizeConstraints) MinSizeLogical(scaleFactor float64) (dpi.LogicalSize, error) {
-	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToLogicalF64(scaleFactor)
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin()).ToLogicalF64(scaleFactor)
 	if err != nil {
 		return dpi.LogicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToLogicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin()).ToLogicalF64(scaleFactor)
 	if err != nil {
 		return dpi.LogicalSize{}, err
 	}
@@ -813,13 +830,13 @@ func (c WindowSizeConstraints) MinSizeLogical(scaleFactor float64) (dpi.LogicalS
 }
 
 // MaxSizePhysical returns a physical size representing the maximum constraints,
-// falling back to PixelUnitMax for unset values.
+// falling back to PixelUnitMax() for unset values.
 func (c WindowSizeConstraints) MaxSizePhysical(scaleFactor float64) (dpi.PhysicalSize, error) {
-	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalU32(scaleFactor)
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax()).ToPhysicalU32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalU32(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax()).ToPhysicalU32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSize{}, err
 	}
@@ -827,13 +844,13 @@ func (c WindowSizeConstraints) MaxSizePhysical(scaleFactor float64) (dpi.Physica
 }
 
 // MaxSizePhysicalI32 returns a PhysicalSize<i32> representing the maximum
-// constraints, falling back to PixelUnitMax for unset values.
+// constraints, falling back to PixelUnitMax() for unset values.
 func (c WindowSizeConstraints) MaxSizePhysicalI32(scaleFactor float64) (dpi.PhysicalSizeI32, error) {
-	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalI32(scaleFactor)
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax()).ToPhysicalI32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeI32{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalI32(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax()).ToPhysicalI32(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeI32{}, err
 	}
@@ -841,13 +858,13 @@ func (c WindowSizeConstraints) MaxSizePhysicalI32(scaleFactor float64) (dpi.Phys
 }
 
 // MaxSizePhysicalF64 returns a PhysicalSize<f64> representing the maximum
-// constraints, falling back to PixelUnitMax for unset values.
+// constraints, falling back to PixelUnitMax() for unset values.
 func (c WindowSizeConstraints) MaxSizePhysicalF64(scaleFactor float64) (dpi.PhysicalSizeF64, error) {
-	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalF64(scaleFactor)
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax()).ToPhysicalF64(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeF64{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax()).ToPhysicalF64(scaleFactor)
 	if err != nil {
 		return dpi.PhysicalSizeF64{}, err
 	}
@@ -855,13 +872,13 @@ func (c WindowSizeConstraints) MaxSizePhysicalF64(scaleFactor float64) (dpi.Phys
 }
 
 // MaxSizeLogical returns a logical size representing the maximum constraints,
-// falling back to PixelUnitMax for unset values.
+// falling back to PixelUnitMax() for unset values.
 func (c WindowSizeConstraints) MaxSizeLogical(scaleFactor float64) (dpi.LogicalSize, error) {
-	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToLogicalF64(scaleFactor)
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax()).ToLogicalF64(scaleFactor)
 	if err != nil {
 		return dpi.LogicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToLogicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax()).ToLogicalF64(scaleFactor)
 	if err != nil {
 		return dpi.LogicalSize{}, err
 	}

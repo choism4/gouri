@@ -170,8 +170,8 @@ func NewNoIconFromRGBA(rgba []byte, width, height uint32) (NoIcon, BadIcon) {
 }
 
 // PlatformIcon is the platform_impl::PlatformIcon interface consumed by Icon.
-// Close releases any native icon resource (e.g. owned HICON on Windows); it
-// must be called once by the owner.
+// Close releases any native icon resource (e.g. owned HICON on Windows). It
+// is invoked by Icon.Close only once the last cloned Icon handle is released.
 type PlatformIcon interface {
 	fmt.Stringer
 	Close()
@@ -182,14 +182,32 @@ type IconBackend interface {
 	IconFromRGBA(rgba []byte, width, height uint32) (PlatformIcon, BadIcon)
 }
 
-// Icon is an icon used for the window titlebar, taskbar, etc.
+// Icon is a reference-counted handle to a platform icon used for the window
+// titlebar, taskbar, etc. (matching upstream Arc<Owned<HICON>>).
+// Call Clone() when sharing ownership across multiple lifetimes; each handle
+// must be released once with Close(). The platform Close is called only when
+// the last reference is released.
 type Icon struct {
-	inner PlatformIcon
+	inner    PlatformIcon
+	ref      *sharedRef
+	released bool
 }
 
-// NewIcon wraps a platform icon.
+// NewIcon wraps a platform icon with reference count 1.
 func NewIcon(inner PlatformIcon) Icon {
-	return Icon{inner: inner}
+	if inner == nil {
+		return Icon{}
+	}
+	return Icon{inner: inner, ref: newSharedRef()}
+}
+
+// Clone returns a new Icon handle sharing the same underlying PlatformIcon.
+func (i Icon) Clone() Icon {
+	if i.inner == nil {
+		return Icon{}
+	}
+	i.ref.retain()
+	return Icon{inner: i.inner, ref: i.ref}
 }
 
 // Inner returns the underlying platform icon.
@@ -197,12 +215,15 @@ func (i Icon) Inner() PlatformIcon {
 	return i.inner
 }
 
-// Close releases the underlying platform icon resource.
+// Close releases this handle's reference. The underlying platform icon is
+// closed once the final reference is released. Repeated calls on the same
+// Icon value are no-ops.
 func (i *Icon) Close() {
-	if i == nil || i.inner == nil {
+	if i == nil || i.inner == nil || i.released {
 		return
 	}
-	i.inner.Close()
+	i.released = true
+	i.ref.release(i.inner.Close)
 }
 
 func (i Icon) String() string {
@@ -222,5 +243,5 @@ func IconFromRGBA(backend IconBackend, rgba []byte, width, height uint32) (Icon,
 	if err != nil {
 		return Icon{}, err
 	}
-	return Icon{inner: inner}, nil
+	return NewIcon(inner), nil
 }

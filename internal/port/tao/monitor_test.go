@@ -41,12 +41,12 @@ func (m fakeMonitor) Compare(other PlatformMonitorHandle) int {
 }
 
 type fakeVideoMode struct {
-	size    dpi.PhysicalSize
-	bpp     uint16
-	refresh uint16
-	monitor MonitorHandle
-	debug   string
-	closed  bool
+	size       dpi.PhysicalSize
+	bpp        uint16
+	refresh    uint16
+	monitor    MonitorHandle
+	debug      string
+	closeCount int
 }
 
 func (v *fakeVideoMode) String() string         { return v.debug }
@@ -58,7 +58,7 @@ func (v *fakeVideoMode) Equal(o PlatformVideoMode) bool {
 	ov, ok := o.(*fakeVideoMode)
 	return ok && v.size == ov.size && v.bpp == ov.bpp && v.refresh == ov.refresh && v.monitor.Equal(ov.monitor)
 }
-func (v *fakeVideoMode) Close() { v.closed = true }
+func (v *fakeVideoMode) Close() { v.closeCount++ }
 
 func TestVideoModeDisplayOrderingAndClose(t *testing.T) {
 	m1 := NewMonitorHandle(fakeMonitor{id: 1, name: "M1", hasName: true, size: dpi.PhysicalSize{Width: 1920, Height: 1080}, pos: dpi.PhysicalPosition{X: 0, Y: 0}, scaleFactor: 1.0})
@@ -103,9 +103,18 @@ func TestVideoModeDisplayOrderingAndClose(t *testing.T) {
 		t.Error("Equal() mismatch")
 	}
 
+	vClone := v1080_60_32.Clone()
 	v1080_60_32.Close()
-	if !f1080.closed {
-		t.Error("VideoMode.Close() did not call platform Close()")
+	if f1080.closeCount != 0 {
+		t.Fatalf("closing first VideoMode copy closed platform mode (closeCount=%d)", f1080.closeCount)
+	}
+	v1080_60_32.Close()
+	if f1080.closeCount != 0 {
+		t.Fatalf("double-closing first VideoMode copy closed platform mode (closeCount=%d)", f1080.closeCount)
+	}
+	vClone.Close()
+	if f1080.closeCount != 1 {
+		t.Errorf("expected VideoMode closed exactly once, got %d", f1080.closeCount)
 	}
 
 	if name, ok := m1.Name(); !ok || name != "M1" {

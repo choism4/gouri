@@ -11,14 +11,26 @@
 // - LogicalInsets, PhysicalInsets, Insets
 // - serde Serialize/Deserialize impls
 // - mint conversions
-// - From<(X, X)> / From<[X; 2]> tuple and array trait impls
+// - From<(X, X)> / From<[X; 2]> tuple and array trait impls (replaced by
+//   Go field access; tuple conversions are used upstream at e.g. tao
+//   windows/window.rs:194, 240, 471 and wry webkitgtk/mod.rs:980-981).
+//
+// Note on i32/u32 logical inputs (e.g. tao linux/window.rs:460-469 and
+// tauri-runtime-wry monitor/linux.rs:14): construct LogicalPosition or
+// LogicalSize (float64) and call ToPhysical*; converting integer values
+// exactly to float64 yields the same result.
 //
 // Departure from upstream panics: functions that assert
 // validate_scale_factor(scale_factor) or f64::clamp bounds return an error
 // instead of panicking.
 //
 // Note on upstream constants: PhysicalUnit::MAX, MIN and ZERO in dpi 0.1.2
-// have type LogicalUnit<f64> (lines 248-252); kept verbatim here.
+// have type LogicalUnit<f64> (lines 248-252); kept verbatim here as functions
+// so callers cannot mutate shared package globals.
+//
+// Explicit target-typed names (ToPhysicalI32, ToPhysicalU32, ToLogicalF64,
+// etc.) are used instead of ambiguous short aliases because Rust infers i32
+// for Position and u32 for Size.
 
 package dpi
 
@@ -159,15 +171,14 @@ type LogicalUnitI32 struct{ Value int32 }
 // LogicalUnitF32 is dpi::LogicalUnit<f32>.
 type LogicalUnitF32 struct{ Value float32 }
 
-// LogicalUnit constants from dpi::LogicalUnit.
-var (
-	// LogicalUnitMax represents a maximum logical unit equal to f64::MAX.
-	LogicalUnitMax = LogicalUnit{Value: math.MaxFloat64}
-	// LogicalUnitMin represents a minimum logical unit equal to f64::MIN (-f64::MAX).
-	LogicalUnitMin = LogicalUnit{Value: -math.MaxFloat64}
-	// LogicalUnitZero represents a logical unit of 0.0.
-	LogicalUnitZero = LogicalUnit{Value: 0.0}
-)
+// LogicalUnitMax returns LogicalUnit::MAX (f64::MAX).
+func LogicalUnitMax() LogicalUnit { return LogicalUnit{Value: math.MaxFloat64} }
+
+// LogicalUnitMin returns LogicalUnit::MIN (f64::MIN, i.e. -math.MaxFloat64).
+func LogicalUnitMin() LogicalUnit { return LogicalUnit{Value: -math.MaxFloat64} }
+
+// LogicalUnitZero returns LogicalUnit::ZERO (0.0).
+func LogicalUnitZero() LogicalUnit { return LogicalUnit{Value: 0.0} }
 
 // ToPhysicalU32 is LogicalUnit<f64>::to_physical::<u32>.
 func (u LogicalUnit) ToPhysicalU32(scaleFactor float64) (PhysicalUnitU32, error) {
@@ -232,13 +243,14 @@ type PhysicalUnitF32 struct{ Value float32 }
 // PhysicalUnitF64 is dpi::PhysicalUnit<f64>.
 type PhysicalUnitF64 struct{ Value float64 }
 
-// PhysicalUnit constants from dpi::PhysicalUnit (upstream lines 248-252:
-// their type in dpi 0.1.2 is LogicalUnit<f64>).
-var (
-	PhysicalUnitMax  = LogicalUnit{Value: math.MaxFloat64}
-	PhysicalUnitMin  = LogicalUnit{Value: -math.MaxFloat64}
-	PhysicalUnitZero = LogicalUnit{Value: 0.0}
-)
+// PhysicalUnitMax returns PhysicalUnit::MAX (type LogicalUnit<f64> in dpi 0.1.2).
+func PhysicalUnitMax() LogicalUnit { return LogicalUnit{Value: math.MaxFloat64} }
+
+// PhysicalUnitMin returns PhysicalUnit::MIN (type LogicalUnit<f64> in dpi 0.1.2).
+func PhysicalUnitMin() LogicalUnit { return LogicalUnit{Value: -math.MaxFloat64} }
+
+// PhysicalUnitZero returns PhysicalUnit::ZERO (type LogicalUnit<f64> in dpi 0.1.2).
+func PhysicalUnitZero() LogicalUnit { return LogicalUnit{Value: 0.0} }
 
 // ToLogicalF64 is PhysicalUnit<i32>::to_logical::<f64>.
 func (u PhysicalUnit) ToLogicalF64(scaleFactor float64) (LogicalUnit, error) {
@@ -369,15 +381,14 @@ func (u LogicalPixelUnit) ToPhysicalU32(scaleFactor float64) (PhysicalUnitU32, e
 	return u.Unit.ToPhysicalU32(scaleFactor)
 }
 
-// PixelUnit constants from dpi::PixelUnit.
-var (
-	// PixelUnitMax is PixelUnit::MAX (LogicalUnit(f64::MAX)).
-	PixelUnitMax PixelUnit = LogicalPixelUnit{Unit: LogicalUnitMax}
-	// PixelUnitMin is PixelUnit::MIN (LogicalUnit(f64::MIN), i.e. -math.MaxFloat64).
-	PixelUnitMin PixelUnit = LogicalPixelUnit{Unit: LogicalUnitMin}
-	// PixelUnitZero is PixelUnit::ZERO (LogicalUnit(0.0)).
-	PixelUnitZero PixelUnit = LogicalPixelUnit{Unit: LogicalUnitZero}
-)
+// PixelUnitMax returns PixelUnit::MAX (LogicalUnit(f64::MAX)).
+func PixelUnitMax() PixelUnit { return LogicalPixelUnit{Unit: LogicalUnitMax()} }
+
+// PixelUnitMin returns PixelUnit::MIN (LogicalUnit(f64::MIN), i.e. -math.MaxFloat64).
+func PixelUnitMin() PixelUnit { return LogicalPixelUnit{Unit: LogicalUnitMin()} }
+
+// PixelUnitZero returns PixelUnit::ZERO (LogicalUnit(0.0)).
+func PixelUnitZero() PixelUnit { return LogicalPixelUnit{Unit: LogicalUnitZero()} }
 
 // ---------------------------------------------------------------------------
 // LogicalPosition / PhysicalPosition / Position
@@ -394,11 +405,6 @@ type LogicalPositionI32 struct{ X, Y int32 }
 
 // LogicalPositionU32 is dpi::LogicalPosition<u32>.
 type LogicalPositionU32 struct{ X, Y uint32 }
-
-// ToPhysical is LogicalPosition<f64>::to_physical::<i32>.
-func (p LogicalPosition) ToPhysical(scaleFactor float64) (PhysicalPosition, error) {
-	return p.ToPhysicalI32(scaleFactor)
-}
 
 // ToPhysicalI32 is LogicalPosition<f64>::to_physical::<i32>.
 func (p LogicalPosition) ToPhysicalI32(scaleFactor float64) (PhysicalPosition, error) {
@@ -433,7 +439,6 @@ func (p LogicalPosition) ToPhysicalF64(scaleFactor float64) (PhysicalPositionF64
 }
 
 // ToLogical* on LogicalPosition do not validate scaleFactor, matching dpi::Position::to_logical.
-func (p LogicalPosition) ToLogical(float64) (LogicalPosition, error) { return p, nil }
 func (p LogicalPosition) ToLogicalF64(float64) (LogicalPosition, error) {
 	return p, nil
 }
@@ -461,12 +466,12 @@ func (LogicalPosition) isPosition() {}
 
 // LogicalPositionFromPhysical is LogicalPosition<f64>::from_physical(PhysicalPosition<i32>, scaleFactor).
 func LogicalPositionFromPhysical(physical PhysicalPosition, scaleFactor float64) (LogicalPosition, error) {
-	return physical.ToLogical(scaleFactor)
+	return physical.ToLogicalF64(scaleFactor)
 }
 
 // LogicalPositionFromPhysicalF64 is LogicalPosition<f64>::from_physical(PhysicalPosition<f64>, scaleFactor).
 func LogicalPositionFromPhysicalF64(physical PhysicalPositionF64, scaleFactor float64) (LogicalPosition, error) {
-	return physical.ToLogical(scaleFactor)
+	return physical.ToLogicalF64(scaleFactor)
 }
 
 // PhysicalPosition is dpi::PhysicalPosition<i32>.
@@ -480,11 +485,6 @@ type PhysicalPositionF32 struct{ X, Y float32 }
 
 // PhysicalPositionF64 is dpi::PhysicalPosition<f64>.
 type PhysicalPositionF64 struct{ X, Y float64 }
-
-// ToLogical is PhysicalPosition<i32>::to_logical::<f64>.
-func (p PhysicalPosition) ToLogical(scaleFactor float64) (LogicalPosition, error) {
-	return p.ToLogicalF64(scaleFactor)
-}
 
 // ToLogicalF64 is PhysicalPosition<i32>::to_logical::<f64>.
 func (p PhysicalPosition) ToLogicalF64(scaleFactor float64) (LogicalPosition, error) {
@@ -528,7 +528,6 @@ func (p PhysicalPosition) ToLogicalU32(scaleFactor float64) (LogicalPositionU32,
 }
 
 // ToPhysical* on PhysicalPosition do not validate scaleFactor, matching dpi::Position::to_physical.
-func (p PhysicalPosition) ToPhysical(float64) (PhysicalPosition, error) { return p, nil }
 func (p PhysicalPosition) ToPhysicalI32(float64) (PhysicalPosition, error) {
 	return p, nil
 }
@@ -553,11 +552,6 @@ func (p PhysicalPosition) CastF64() PhysicalPositionF64 {
 }
 
 func (PhysicalPosition) isPosition() {}
-
-// ToLogical is PhysicalPosition<f64>::to_logical::<f64>.
-func (p PhysicalPositionF64) ToLogical(scaleFactor float64) (LogicalPosition, error) {
-	return p.ToLogicalF64(scaleFactor)
-}
 
 // ToLogicalF64 is PhysicalPosition<f64>::to_logical::<f64>.
 func (p PhysicalPositionF64) ToLogicalF64(scaleFactor float64) (LogicalPosition, error) {
@@ -590,7 +584,7 @@ func (p PhysicalPositionF64) CastI32() PhysicalPosition {
 
 // PhysicalPositionFromLogical is PhysicalPosition<i32>::from_logical(LogicalPosition<f64>, scaleFactor).
 func PhysicalPositionFromLogical(logical LogicalPosition, scaleFactor float64) (PhysicalPosition, error) {
-	return logical.ToPhysical(scaleFactor)
+	return logical.ToPhysicalI32(scaleFactor)
 }
 
 // PhysicalPositionF64FromLogical is PhysicalPosition<f64>::from_logical(LogicalPosition<f64>, scaleFactor).
@@ -601,12 +595,10 @@ func PhysicalPositionF64FromLogical(logical LogicalPosition, scaleFactor float64
 // Position is the dpi::Position enum: PhysicalPosition or LogicalPosition.
 type Position interface {
 	isPosition()
-	ToPhysical(scaleFactor float64) (PhysicalPosition, error)
 	ToPhysicalI32(scaleFactor float64) (PhysicalPosition, error)
 	ToPhysicalU32(scaleFactor float64) (PhysicalPositionU32, error)
 	ToPhysicalF32(scaleFactor float64) (PhysicalPositionF32, error)
 	ToPhysicalF64(scaleFactor float64) (PhysicalPositionF64, error)
-	ToLogical(scaleFactor float64) (LogicalPosition, error)
 	ToLogicalF64(scaleFactor float64) (LogicalPosition, error)
 	ToLogicalF32(scaleFactor float64) (LogicalPositionF32, error)
 	ToLogicalI32(scaleFactor float64) (LogicalPositionI32, error)
@@ -628,11 +620,6 @@ type LogicalSizeI32 struct{ Width, Height int32 }
 
 // LogicalSizeU32 is dpi::LogicalSize<u32>.
 type LogicalSizeU32 struct{ Width, Height uint32 }
-
-// ToPhysical is LogicalSize<f64>::to_physical::<u32>.
-func (s LogicalSize) ToPhysical(scaleFactor float64) (PhysicalSize, error) {
-	return s.ToPhysicalU32(scaleFactor)
-}
 
 // ToPhysicalU32 is LogicalSize<f64>::to_physical::<u32>.
 func (s LogicalSize) ToPhysicalU32(scaleFactor float64) (PhysicalSize, error) {
@@ -679,7 +666,6 @@ func (s LogicalSize) ToPhysicalF64(scaleFactor float64) (PhysicalSizeF64, error)
 }
 
 // ToLogical* on LogicalSize do not validate scaleFactor, matching dpi::Size::to_logical.
-func (s LogicalSize) ToLogical(float64) (LogicalSize, error) { return s, nil }
 func (s LogicalSize) ToLogicalF64(float64) (LogicalSize, error) {
 	return s, nil
 }
@@ -707,12 +693,12 @@ func (LogicalSize) isSize() {}
 
 // LogicalSizeFromPhysical is LogicalSize<f64>::from_physical(PhysicalSize<u32>, scaleFactor).
 func LogicalSizeFromPhysical(physical PhysicalSize, scaleFactor float64) (LogicalSize, error) {
-	return physical.ToLogical(scaleFactor)
+	return physical.ToLogicalF64(scaleFactor)
 }
 
 // LogicalSizeFromPhysicalF64 is LogicalSize<f64>::from_physical(PhysicalSize<f64>, scaleFactor).
 func LogicalSizeFromPhysicalF64(physical PhysicalSizeF64, scaleFactor float64) (LogicalSize, error) {
-	return physical.ToLogical(scaleFactor)
+	return physical.ToLogicalF64(scaleFactor)
 }
 
 // PhysicalSize is dpi::PhysicalSize<u32>.
@@ -721,16 +707,17 @@ type PhysicalSize struct{ Width, Height uint32 }
 // PhysicalSizeI32 is dpi::PhysicalSize<i32>.
 type PhysicalSizeI32 struct{ Width, Height int32 }
 
+// CastU32 is PhysicalSize<i32>::cast::<u32> (also matching From<PhysicalSize<i32>>
+// for Size, used at wry webview2/mod.rs:1657).
+func (s PhysicalSizeI32) CastU32() PhysicalSize {
+	return PhysicalSize{Width: PixelU32(float64(s.Width)), Height: PixelU32(float64(s.Height))}
+}
+
 // PhysicalSizeF32 is dpi::PhysicalSize<f32>.
 type PhysicalSizeF32 struct{ Width, Height float32 }
 
 // PhysicalSizeF64 is dpi::PhysicalSize<f64>.
 type PhysicalSizeF64 struct{ Width, Height float64 }
-
-// ToLogical is PhysicalSize<u32>::to_logical::<f64>.
-func (s PhysicalSize) ToLogical(scaleFactor float64) (LogicalSize, error) {
-	return s.ToLogicalF64(scaleFactor)
-}
 
 // ToLogicalF64 is PhysicalSize<u32>::to_logical::<f64>.
 func (s PhysicalSize) ToLogicalF64(scaleFactor float64) (LogicalSize, error) {
@@ -777,7 +764,6 @@ func (s PhysicalSize) ToLogicalU32(scaleFactor float64) (LogicalSizeU32, error) 
 }
 
 // ToPhysical* on PhysicalSize do not validate scaleFactor, matching dpi::Size::to_physical.
-func (s PhysicalSize) ToPhysical(float64) (PhysicalSize, error) { return s, nil }
 func (s PhysicalSize) ToPhysicalU32(float64) (PhysicalSize, error) {
 	return s, nil
 }
@@ -803,8 +789,8 @@ func (s PhysicalSize) CastF64() PhysicalSizeF64 {
 
 func (PhysicalSize) isSize() {}
 
-// ToLogical is PhysicalSize<f64>::to_logical::<f64>.
-func (s PhysicalSizeF64) ToLogical(scaleFactor float64) (LogicalSize, error) {
+// ToLogicalF64 is PhysicalSize<f64>::to_logical::<f64>.
+func (s PhysicalSizeF64) ToLogicalF64(scaleFactor float64) (LogicalSize, error) {
 	if err := checkScale(scaleFactor); err != nil {
 		return LogicalSize{}, err
 	}
@@ -813,7 +799,7 @@ func (s PhysicalSizeF64) ToLogical(scaleFactor float64) (LogicalSize, error) {
 
 // PhysicalSizeFromLogical is PhysicalSize<u32>::from_logical(LogicalSize<f64>, scaleFactor).
 func PhysicalSizeFromLogical(logical LogicalSize, scaleFactor float64) (PhysicalSize, error) {
-	return logical.ToPhysical(scaleFactor)
+	return logical.ToPhysicalU32(scaleFactor)
 }
 
 // PhysicalSizeI32FromLogical is PhysicalSize<i32>::from_logical(LogicalSize<f64>, scaleFactor).
@@ -829,12 +815,10 @@ func PhysicalSizeF64FromLogical(logical LogicalSize, scaleFactor float64) (Physi
 // Size is the dpi::Size enum: PhysicalSize or LogicalSize.
 type Size interface {
 	isSize()
-	ToLogical(scaleFactor float64) (LogicalSize, error)
 	ToLogicalF64(scaleFactor float64) (LogicalSize, error)
 	ToLogicalF32(scaleFactor float64) (LogicalSizeF32, error)
 	ToLogicalI32(scaleFactor float64) (LogicalSizeI32, error)
 	ToLogicalU32(scaleFactor float64) (LogicalSizeU32, error)
-	ToPhysical(scaleFactor float64) (PhysicalSize, error)
 	ToPhysicalU32(scaleFactor float64) (PhysicalSize, error)
 	ToPhysicalI32(scaleFactor float64) (PhysicalSizeI32, error)
 	ToPhysicalF32(scaleFactor float64) (PhysicalSizeF32, error)

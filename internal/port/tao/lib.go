@@ -3,22 +3,68 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from tao 0.37.3, src/lib.rs (extract_width_height).
+// Also contains sharedRef, a tiny atomic reference counter used by Icon and
+// VideoMode so copied/cloned handles match upstream Arc / retain semantics.
 
 package tao
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 )
 
+// sharedRef tracks shared ownership of a native handle (like Rust Arc /
+// Retained). It starts at count 1; Clone increments it, and release calls
+// destroy exactly once when the count reaches 0.
+type sharedRef struct {
+	count atomic.Int64
+}
+
+func newSharedRef() *sharedRef {
+	r := &sharedRef{}
+	r.count.Store(1)
+	return r
+}
+
+func (r *sharedRef) retain() {
+	if r == nil {
+		return
+	}
+	r.count.Add(1)
+}
+
+func (r *sharedRef) release(destroy func()) {
+	if r == nil {
+		return
+	}
+	if r.count.Add(-1) == 0 && destroy != nil {
+		destroy()
+	}
+}
+
 // ExtractWidthHeight is tao::extract_width_height (src/lib.rs:185).
+// Pointer forms (*dpi.PhysicalSize, *dpi.LogicalSize) are also accepted so
+// passing a pointer to a size never panics.
 func ExtractWidthHeight(size dpi.Size) (dpi.PixelUnit, dpi.PixelUnit) {
 	switch s := size.(type) {
 	case dpi.PhysicalSize:
 		return dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: dpi.PixelI32(float64(s.Width))}},
 			dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: dpi.PixelI32(float64(s.Height))}}
+	case *dpi.PhysicalSize:
+		if s == nil {
+			panic("ExtractWidthHeight called with nil *dpi.PhysicalSize")
+		}
+		return dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: dpi.PixelI32(float64(s.Width))}},
+			dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: dpi.PixelI32(float64(s.Height))}}
 	case dpi.LogicalSize:
+		return dpi.LogicalPixelUnit{Unit: dpi.LogicalUnit{Value: s.Width}},
+			dpi.LogicalPixelUnit{Unit: dpi.LogicalUnit{Value: s.Height}}
+	case *dpi.LogicalSize:
+		if s == nil {
+			panic("ExtractWidthHeight called with nil *dpi.LogicalSize")
+		}
 		return dpi.LogicalPixelUnit{Unit: dpi.LogicalUnit{Value: s.Width}},
 			dpi.LogicalPixelUnit{Unit: dpi.LogicalUnit{Value: s.Height}}
 	default:

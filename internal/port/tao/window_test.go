@@ -49,6 +49,7 @@ type recordingWindow struct {
 	calls      []callRecord
 	fullscreen *Fullscreen
 	fsErr      error
+	onSetFS    func(*Fullscreen)
 	mon        MonitorHandle
 	rawMon     PlatformMonitorHandle
 }
@@ -112,6 +113,9 @@ func (w *recordingWindow) IsClosable() bool      { w.rec("IsClosable", nil); ret
 func (w *recordingWindow) IsDecorated() bool     { w.rec("IsDecorated", nil); return false }
 func (w *recordingWindow) SetFullscreen(fs *Fullscreen) error {
 	w.rec("SetFullscreen", fs)
+	if w.onSetFS != nil {
+		w.onSetFS(fs)
+	}
 	if w.fsErr != nil {
 		return w.fsErr
 	}
@@ -518,20 +522,52 @@ func TestWindowForwardingAllMethods(t *testing.T) {
 
 func TestWindowCloseOrder(t *testing.T) {
 	m := NewMonitorHandle(fakeMonitor{id: 1, name: "M1"})
-	mode := NewVideoMode(&fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60, monitor: m})
+	rawMode := &fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60, monitor: m}
+	mode := NewVideoMode(rawMode)
 
 	// Exclusive fullscreen: Fullscreen() -> SetFullscreen(nil) -> Close().
+	// Close also releases the retained VideoMode returned by Fullscreen().
 	rw := &recordingWindow{fullscreen: &Fullscreen{Exclusive: &mode}}
-	if err := WrapWindow(rw).Close(); err != nil {
+	win := WrapWindow(rw)
+	if err := win.Close(); err != nil {
 		t.Fatalf("Close error: %v", err)
 	}
 	got := []string{rw.calls[0].name, rw.calls[1].name, rw.calls[2].name}
 	if !reflect.DeepEqual(got, []string{"Fullscreen", "SetFullscreen", "Close"}) || rw.calls[1].arg != (*Fullscreen)(nil) {
 		t.Errorf("exclusive Close call order = %+v, want Fullscreen -> SetFullscreen(nil) -> Close", rw.calls)
 	}
+	if rawMode.closeCount != 1 {
+		t.Errorf("expected retained exclusive VideoMode released once, got %d", rawMode.closeCount)
+	}
+
+	// Second Close call is a no-op.
+	if err := win.Close(); err != nil {
+		t.Fatalf("second Close error: %v", err)
+	}
+	if len(rw.calls) != 3 {
+		t.Errorf("second Close should be a no-op, got calls %+v", rw.calls)
+	}
+
+	// Reentrant Close inside SetFullscreen(nil) is a no-op.
+	reRawMode := &fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60, monitor: m}
+	reMode := NewVideoMode(reRawMode)
+	reRW := &recordingWindow{fullscreen: &Fullscreen{Exclusive: &reMode}}
+	reWin := WrapWindow(reRW)
+	reRW.onSetFS = func(*Fullscreen) { _ = reWin.Close() }
+	if err := reWin.Close(); err != nil {
+		t.Fatalf("reentrant Close error: %v", err)
+	}
+	reNames := make([]string, len(reRW.calls))
+	for i, c := range reRW.calls {
+		reNames[i] = c.name
+	}
+	if !reflect.DeepEqual(reNames, []string{"Fullscreen", "SetFullscreen", "Close"}) {
+		t.Errorf("reentrant Close calls = %v, want [Fullscreen SetFullscreen Close]", reNames)
+	}
 
 	// Exclusive fullscreen with SetFullscreen error still calls Close().
-	rwErr := &recordingWindow{fullscreen: &Fullscreen{Exclusive: &mode}, fsErr: errors.New("restore failed")}
+	errMode := NewVideoMode(&fakeVideoMode{size: dpi.PhysicalSize{Width: 1920, Height: 1080}, bpp: 32, refresh: 60, monitor: m})
+	rwErr := &recordingWindow{fullscreen: &Fullscreen{Exclusive: &errMode}, fsErr: errors.New("restore failed")}
 	if err := WrapWindow(rwErr).Close(); err == nil {
 		t.Error("expected Close to return SetFullscreen error")
 	}
@@ -661,6 +697,9 @@ func TestWindowSizeConstraints(t *testing.T) {
 	}
 	if got, err := c.MaxSizePhysical(2.0); err != nil || got != (dpi.PhysicalSize{Width: 1000, Height: math.MaxUint32}) {
 		t.Errorf("MaxSizePhysical = (%+v, %v)", got, err)
+	}
+	if got, err := c.MaxSizePhysicalI32(2.0); err != nil || got != (dpi.PhysicalSizeI32{Width: 1000, Height: math.MaxInt32}) {
+		t.Errorf("MaxSizePhysicalI32 = (%+v, %v), want (1000, MaxInt32)", got, err)
 	}
 	if got, err := c.MaxSizeLogical(2.0); err != nil || got != (dpi.LogicalSize{Width: 500, Height: math.MaxFloat64}) {
 		t.Errorf("MaxSizeLogical = (%+v, %v)", got, err)

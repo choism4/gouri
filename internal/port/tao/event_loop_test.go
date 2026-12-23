@@ -96,6 +96,9 @@ func TestEventLoopDefaultsErrorsAndForwarding(t *testing.T) {
 	if !(ControlFlowWaitUntil{Instant: now}).Equal(ControlFlowWaitUntil{Instant: now}) {
 		t.Error("equal WaitUntil should be equal")
 	}
+	if (ControlFlowWaitUntil{Instant: now}).Equal(ControlFlowWaitUntil{Instant: now.Add(time.Second)}) {
+		t.Error("different WaitUntil instants must not be equal")
+	}
 	if DefaultDeviceEventFilter() != DeviceEventFilterUnfocused {
 		t.Error("DefaultDeviceEventFilter() should be Unfocused")
 	}

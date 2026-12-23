@@ -41,15 +41,15 @@ type (
 	Size                = dpi.Size
 )
 
-var (
-	LogicalUnitMax   = dpi.LogicalUnitMax
-	LogicalUnitMin   = dpi.LogicalUnitMin
-	LogicalUnitZero  = dpi.LogicalUnitZero
-	PhysicalUnitMax  = dpi.PhysicalUnitMax
-	PhysicalUnitMin  = dpi.PhysicalUnitMin
-	PhysicalUnitZero = dpi.PhysicalUnitZero
-	PixelUnitMax     = dpi.PixelUnitMax
-	PixelUnitMin     = dpi.PixelUnitMin
-	PixelUnitZero    = dpi.PixelUnitZero
-	SizeClamp        = dpi.SizeClamp
-)
+func LogicalUnitMax() LogicalUnit   { return dpi.LogicalUnitMax() }
+func LogicalUnitMin() LogicalUnit   { return dpi.LogicalUnitMin() }
+func LogicalUnitZero() LogicalUnit  { return dpi.LogicalUnitZero() }
+func PhysicalUnitMax() LogicalUnit  { return dpi.PhysicalUnitMax() }
+func PhysicalUnitMin() LogicalUnit  { return dpi.PhysicalUnitMin() }
+func PhysicalUnitZero() LogicalUnit { return dpi.PhysicalUnitZero() }
+func PixelUnitMax() PixelUnit       { return dpi.PixelUnitMax() }
+func PixelUnitMin() PixelUnit       { return dpi.PixelUnitMin() }
+func PixelUnitZero() PixelUnit      { return dpi.PixelUnitZero() }
+func SizeClamp(input, min, max Size, scaleFactor float64) (Size, error) {
+	return dpi.SizeClamp(input, min, max, scaleFactor)
+}

@@ -114,18 +114,24 @@ func TestLogicalUnity(t *testing.T) {
 	if got, err := LogicalUnitFromPhysicalF64(PhysicalUnitF64{2.0}, 2.0); err != nil || got != logUnit {
 		t.Errorf("LogicalUnitFromPhysicalF64(2, 2) = (%+v, %v)", got, err)
 	}
-	if LogicalUnitMin.Value != -math.MaxFloat64 || LogicalUnitMax.Value != math.MaxFloat64 || LogicalUnitZero.Value != 0 {
+	if LogicalUnitMin().Value != -math.MaxFloat64 || LogicalUnitMax().Value != math.MaxFloat64 || LogicalUnitZero().Value != 0 {
 		t.Error("LogicalUnit constants mismatch")
 	}
-	if PhysicalUnitMin.Value != -math.MaxFloat64 || PhysicalUnitMax.Value != math.MaxFloat64 || PhysicalUnitZero.Value != 0 {
+	if PhysicalUnitMin().Value != -math.MaxFloat64 || PhysicalUnitMax().Value != math.MaxFloat64 || PhysicalUnitZero().Value != 0 {
 		t.Error("PhysicalUnit constants mismatch")
+	}
+	if got, err := PixelUnitMax().ToLogicalF64(0); err != nil || got != LogicalUnitMax() {
+		t.Errorf("PixelUnitMax().ToLogicalF64(0) = (%+v, %v)", got, err)
+	}
+	if got, err := PixelUnitZero().ToLogicalF64(0); err != nil || got != LogicalUnitZero() {
+		t.Errorf("PixelUnitZero().ToLogicalF64(0) = (%+v, %v)", got, err)
 	}
 	if _, err := logUnit.ToPhysicalF64(0); err == nil {
 		t.Error("expected error for scale factor 0")
 	}
 	// Identity branches on PixelUnit do not validate scale factor.
-	if got, err := PixelUnitMin.ToLogicalF64(0); err != nil || got != LogicalUnitMin {
-		t.Errorf("PixelUnitMin.ToLogicalF64(0) = (%+v, %v)", got, err)
+	if got, err := PixelUnitMin().ToLogicalF64(0); err != nil || got != LogicalUnitMin() {
+		t.Errorf("PixelUnitMin().ToLogicalF64(0) = (%+v, %v)", got, err)
 	}
 	if got, err := (PhysicalPixelUnit{Unit: PhysicalUnit{-5}}).ToPhysicalU32(0); err != nil || got != (PhysicalUnitU32{0}) {
 		t.Errorf("PhysicalPixelUnit(-5).ToPhysicalU32(0) = (%+v, %v)", got, err)
@@ -185,14 +191,14 @@ func TestPhysicalPosition(t *testing.T) {
 	if got, err := PhysicalPositionFromLogical(LogicalPosition{2.0, 4.0}, 0.5); err != nil || got != (PhysicalPosition{1, 2}) {
 		t.Errorf("from_logical(2,4 @ 0.5) = (%+v, %v)", got, err)
 	}
-	if got, err := (PhysicalPosition{3, -5}).ToLogical(2.0); err != nil || got != (LogicalPosition{1.5, -2.5}) {
-		t.Errorf("PhysicalPosition.ToLogical(2.0) = (%+v, %v)", got, err)
+	if got, err := (PhysicalPosition{3, -5}).ToLogicalF64(2.0); err != nil || got != (LogicalPosition{1.5, -2.5}) {
+		t.Errorf("PhysicalPosition.ToLogicalF64(2.0) = (%+v, %v)", got, err)
 	}
 	if got, err := (PhysicalPosition{3, 5}).ToLogicalI32(2.0); err != nil || got != (LogicalPositionI32{2, 3}) {
 		t.Errorf("PhysicalPosition.ToLogicalI32(2.0) = (%+v, %v)", got, err)
 	}
-	if got, err := (PhysicalPositionF64{2.5, 5.5}).ToLogical(2.0); err != nil || got != (LogicalPosition{1.25, 2.75}) {
-		t.Errorf("PhysicalPositionF64.ToLogical(2.0) = (%+v, %v)", got, err)
+	if got, err := (PhysicalPositionF64{2.5, 5.5}).ToLogicalF64(2.0); err != nil || got != (LogicalPosition{1.25, 2.75}) {
+		t.Errorf("PhysicalPositionF64.ToLogicalF64(2.0) = (%+v, %v)", got, err)
 	}
 	if got, err := PhysicalPositionF64FromLogical(LogicalPosition{1.25, 2.75}, 2.0); err != nil || got != (PhysicalPositionF64{2.5, 5.5}) {
 		t.Errorf("PhysicalPositionF64FromLogical = (%+v, %v)", got, err)
@@ -201,11 +207,11 @@ func TestPhysicalPosition(t *testing.T) {
 
 func TestLogicalSize(t *testing.T) {
 	logSize := LogicalSize{Width: 1.0, Height: 2.0}
-	if got, err := logSize.ToPhysical(1.0); err != nil || got != (PhysicalSize{1, 2}) {
-		t.Errorf("ToPhysical(1.0) = (%+v, %v)", got, err)
+	if got, err := logSize.ToPhysicalU32(1.0); err != nil || got != (PhysicalSize{1, 2}) {
+		t.Errorf("ToPhysicalU32(1.0) = (%+v, %v)", got, err)
 	}
-	if got, err := logSize.ToPhysical(2.0); err != nil || got != (PhysicalSize{2, 4}) {
-		t.Errorf("ToPhysical(2.0) = (%+v, %v)", got, err)
+	if got, err := logSize.ToPhysicalU32(2.0); err != nil || got != (PhysicalSize{2, 4}) {
+		t.Errorf("ToPhysicalU32(2.0) = (%+v, %v)", got, err)
 	}
 	if got := logSize.CastU32(); got != (LogicalSizeU32{1, 2}) {
 		t.Errorf("CastU32 = %+v", got)
@@ -232,6 +238,9 @@ func TestPhysicalSize(t *testing.T) {
 	if got, err := PhysicalSizeI32FromLogical(LogicalSize{-1.5, 2.5}, 1.0); err != nil || got != (PhysicalSizeI32{-2, 3}) {
 		t.Errorf("PhysicalSizeI32FromLogical(-1.5, 2.5) = (%+v, %v)", got, err)
 	}
+	if got := (PhysicalSizeI32{Width: -5, Height: 120}).CastU32(); got != (PhysicalSize{0, 120}) {
+		t.Errorf("PhysicalSizeI32.CastU32(-5, 120) = %+v, want (0, 120)", got)
+	}
 	if got, err := (PhysicalSize{3, 5}).ToLogicalF32(2.0); err != nil || got != (LogicalSizeF32{1.5, 2.5}) {
 		t.Errorf("PhysicalSize.ToLogicalF32(2.0) = (%+v, %v)", got, err)
 	}
@@ -243,23 +252,23 @@ func TestPhysicalSize(t *testing.T) {
 func TestSize(t *testing.T) {
 	var p Size = PhysicalSize{1, 2}
 	var l Size = LogicalSize{1.0, 2.0}
-	if got, err := p.ToLogical(1.0); err != nil || got != (LogicalSize{1.0, 2.0}) {
-		t.Errorf("p.ToLogical(1.0) = (%+v, %v)", got, err)
+	if got, err := p.ToLogicalF64(1.0); err != nil || got != (LogicalSize{1.0, 2.0}) {
+		t.Errorf("p.ToLogicalF64(1.0) = (%+v, %v)", got, err)
 	}
-	if got, err := p.ToLogical(2.0); err != nil || got != (LogicalSize{0.5, 1.0}) {
-		t.Errorf("p.ToLogical(2.0) = (%+v, %v)", got, err)
+	if got, err := p.ToLogicalF64(2.0); err != nil || got != (LogicalSize{0.5, 1.0}) {
+		t.Errorf("p.ToLogicalF64(2.0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToLogical(0); err != nil || got != (LogicalSize{1.0, 2.0}) {
-		t.Errorf("l.ToLogical(0) = (%+v, %v)", got, err)
+	if got, err := l.ToLogicalF64(0); err != nil || got != (LogicalSize{1.0, 2.0}) {
+		t.Errorf("l.ToLogicalF64(0) = (%+v, %v)", got, err)
 	}
-	if got, err := p.ToPhysical(0); err != nil || got != (PhysicalSize{1, 2}) {
-		t.Errorf("p.ToPhysical(0) = (%+v, %v)", got, err)
+	if got, err := p.ToPhysicalU32(0); err != nil || got != (PhysicalSize{1, 2}) {
+		t.Errorf("p.ToPhysicalU32(0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToPhysical(1.0); err != nil || got != (PhysicalSize{1, 2}) {
-		t.Errorf("l.ToPhysical(1.0) = (%+v, %v)", got, err)
+	if got, err := l.ToPhysicalU32(1.0); err != nil || got != (PhysicalSize{1, 2}) {
+		t.Errorf("l.ToPhysicalU32(1.0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToPhysical(2.0); err != nil || got != (PhysicalSize{2, 4}) {
-		t.Errorf("l.ToPhysical(2.0) = (%+v, %v)", got, err)
+	if got, err := l.ToPhysicalU32(2.0); err != nil || got != (PhysicalSize{2, 4}) {
+		t.Errorf("l.ToPhysicalU32(2.0) = (%+v, %v)", got, err)
 	}
 
 	small := PhysicalSize{1, 2}
@@ -278,6 +287,8 @@ func TestSize(t *testing.T) {
 		{"fractional exact half rounds away from zero", LogicalSize{2.5, 3.5}, PhysicalSize{0, 0}, PhysicalSize{100, 100}, PhysicalSize{3, 4}},
 		{"fractional min bound not rounded before compare", LogicalSize{10.2, 20.2}, LogicalSize{10.4, 20.4}, LogicalSize{30.0, 30.0}, PhysicalSize{10, 20}},
 		{"fractional min bound >= .5 rounds up", LogicalSize{10.2, 20.2}, LogicalSize{10.6, 20.6}, LogicalSize{30.0, 30.0}, PhysicalSize{11, 21}},
+		// Kills `if x > max` mutated to `if x >= max+1` (report-pr143-26802d2 B1).
+		{"value less than one above max clamps to max", LogicalSize{100.7, 100.7}, PhysicalSize{0, 0}, PhysicalSize{100, 100}, PhysicalSize{100, 100}},
 	} {
 		got, err := SizeClamp(tc.in, tc.min, tc.max, 1.0)
 		if err != nil || got != tc.want {
@@ -295,23 +306,23 @@ func TestSize(t *testing.T) {
 func TestPosition(t *testing.T) {
 	var p Position = PhysicalPosition{1, 2}
 	var l Position = LogicalPosition{1.0, 2.0}
-	if got, err := p.ToLogical(1.0); err != nil || got != (LogicalPosition{1.0, 2.0}) {
-		t.Errorf("p.ToLogical(1.0) = (%+v, %v)", got, err)
+	if got, err := p.ToLogicalF64(1.0); err != nil || got != (LogicalPosition{1.0, 2.0}) {
+		t.Errorf("p.ToLogicalF64(1.0) = (%+v, %v)", got, err)
 	}
-	if got, err := p.ToLogical(2.0); err != nil || got != (LogicalPosition{0.5, 1.0}) {
-		t.Errorf("p.ToLogical(2.0) = (%+v, %v)", got, err)
+	if got, err := p.ToLogicalF64(2.0); err != nil || got != (LogicalPosition{0.5, 1.0}) {
+		t.Errorf("p.ToLogicalF64(2.0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToLogical(0); err != nil || got != (LogicalPosition{1.0, 2.0}) {
-		t.Errorf("l.ToLogical(0) = (%+v, %v)", got, err)
+	if got, err := l.ToLogicalF64(0); err != nil || got != (LogicalPosition{1.0, 2.0}) {
+		t.Errorf("l.ToLogicalF64(0) = (%+v, %v)", got, err)
 	}
-	if got, err := p.ToPhysical(0); err != nil || got != (PhysicalPosition{1, 2}) {
-		t.Errorf("p.ToPhysical(0) = (%+v, %v)", got, err)
+	if got, err := p.ToPhysicalI32(0); err != nil || got != (PhysicalPosition{1, 2}) {
+		t.Errorf("p.ToPhysicalI32(0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToPhysical(1.0); err != nil || got != (PhysicalPosition{1, 2}) {
-		t.Errorf("l.ToPhysical(1.0) = (%+v, %v)", got, err)
+	if got, err := l.ToPhysicalI32(1.0); err != nil || got != (PhysicalPosition{1, 2}) {
+		t.Errorf("l.ToPhysicalI32(1.0) = (%+v, %v)", got, err)
 	}
-	if got, err := l.ToPhysical(2.0); err != nil || got != (PhysicalPosition{2, 4}) {
-		t.Errorf("l.ToPhysical(2.0) = (%+v, %v)", got, err)
+	if got, err := l.ToPhysicalI32(2.0); err != nil || got != (PhysicalPosition{2, 4}) {
+		t.Errorf("l.ToPhysicalI32(2.0) = (%+v, %v)", got, err)
 	}
 	if got, err := l.ToPhysicalF64(1.5); err != nil || got != (PhysicalPositionF64{1.5, 3.0}) {
 		t.Errorf("l.ToPhysicalF64(1.5) = (%+v, %v)", got, err)

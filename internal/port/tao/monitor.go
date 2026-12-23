@@ -19,7 +19,8 @@ import (
 
 // PlatformVideoMode is the platform_impl::VideoMode interface consumed by
 // VideoMode. Close releases any retained native display mode (e.g.
-// CGDisplayMode on macOS); it must be called once by the owner.
+// CGDisplayMode on macOS); it is invoked by VideoMode.Close only once the last
+// cloned handle is released.
 type PlatformVideoMode interface {
 	fmt.Stringer
 	Size() dpi.PhysicalSize
@@ -30,14 +31,32 @@ type PlatformVideoMode interface {
 	Close()
 }
 
-// VideoMode describes a fullscreen video mode of a monitor.
+// VideoMode is a reference-counted handle to a fullscreen video mode of a
+// monitor (matching upstream Retained CGDisplayMode on macOS).
+// Call Clone() when sharing ownership across multiple lifetimes; each handle
+// must be released once with Close().
 type VideoMode struct {
 	videoMode PlatformVideoMode
+	ref       *sharedRef
+	released  bool
 }
 
-// NewVideoMode wraps a platform video mode.
+// NewVideoMode wraps a platform video mode with reference count 1.
 func NewVideoMode(videoMode PlatformVideoMode) VideoMode {
-	return VideoMode{videoMode: videoMode}
+	if videoMode == nil {
+		return VideoMode{}
+	}
+	return VideoMode{videoMode: videoMode, ref: newSharedRef()}
+}
+
+// Clone returns a new VideoMode handle sharing the same underlying
+// PlatformVideoMode.
+func (m VideoMode) Clone() VideoMode {
+	if m.videoMode == nil {
+		return VideoMode{}
+	}
+	m.ref.retain()
+	return VideoMode{videoMode: m.videoMode, ref: m.ref}
 }
 
 // Inner returns the underlying platform video mode.
@@ -45,12 +64,15 @@ func (m VideoMode) Inner() PlatformVideoMode {
 	return m.videoMode
 }
 
-// Close releases any retained native video mode resource.
+// Close releases this handle's reference. The underlying platform video mode
+// is closed once the final reference is released. Repeated calls on the same
+// VideoMode value are no-ops.
 func (m *VideoMode) Close() {
-	if m == nil || m.videoMode == nil {
+	if m == nil || m.videoMode == nil || m.released {
 		return
 	}
-	m.videoMode.Close()
+	m.released = true
+	m.ref.release(m.videoMode.Close)
 }
 
 // DebugString delegates formatting to the underlying platform video mode.

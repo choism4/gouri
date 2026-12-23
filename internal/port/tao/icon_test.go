@@ -12,12 +12,12 @@ import (
 )
 
 type fakePlatformIcon struct {
-	label  string
-	closed bool
+	label      string
+	closeCount int
 }
 
 func (f *fakePlatformIcon) String() string { return f.label }
-func (f *fakePlatformIcon) Close()         { f.closed = true }
+func (f *fakePlatformIcon) Close()         { f.closeCount++ }
 
 type fakeIconBackend struct {
 	err    BadIcon
@@ -80,6 +80,15 @@ func TestRgbaIconValidationOrderAndCopy(t *testing.T) {
 		t.Errorf("ByteCountNotDivisibleBy4 = %q, want %q", got, want)
 	}
 
+	// Non-square 2x3 icon (kills width * width mutation).
+	rectRGBA := make([]byte, 2*3*4)
+	if _, err := NewRgbaIconFromRGBA(rectRGBA, 2, 3); err != nil {
+		t.Errorf("valid 2x3 icon failed: %v", err)
+	}
+	if _, err := NewRgbaIconFromRGBA(make([]byte, 2*2*4), 2, 3); err == nil {
+		t.Error("expected mismatch for 16 bytes on 2x3 icon")
+	}
+
 	// Dimensions vs pixel count mismatch.
 	_, err = NewRgbaIconFromRGBA(make([]byte, 8), 2, 2)
 	if got, want := err.Error(), "The specified dimensions (2x2) don't match the number of pixels supplied by the `rgba` argument (2). For those dimensions, the expected pixel count is 4."; got != want {
@@ -129,9 +138,19 @@ func TestIconFromRGBACopyAndClose(t *testing.T) {
 	if got := (Icon{}).String(); got != "<nil>" {
 		t.Errorf("zero Icon.String() = %q, want <nil>", got)
 	}
+	icon2 := icon.Clone()
 	icon.Close()
-	if !backend.last.closed {
-		t.Error("Icon.Close() did not call platform icon Close()")
+	if backend.last.closeCount != 0 {
+		t.Fatalf("closing first Icon copy closed platform icon (closeCount=%d)", backend.last.closeCount)
+	}
+	// Closing the same handle twice must not release the other copy's ref.
+	icon.Close()
+	if backend.last.closeCount != 0 {
+		t.Fatalf("double-closing first Icon copy closed platform icon (closeCount=%d)", backend.last.closeCount)
+	}
+	icon2.Close()
+	if backend.last.closeCount != 1 {
+		t.Errorf("expected platform icon closed exactly once, got %d", backend.last.closeCount)
 	}
 
 	wantErr := BadIconOsError{Err: errors.New("denied")}
