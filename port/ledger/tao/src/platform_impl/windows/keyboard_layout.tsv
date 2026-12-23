@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	windows	static	LAYOUT_CACHE	04d4ddcd4a1b	unreviewed				
-23	windows	fn	get_agnostic_mods	309b4becaa5a	unreviewed				
-27	windows	fn	key_pressed	45c2cec47781	unreviewed				
-50	windows	static	NUMPAD_KEYCODES	ae0d5a24f9b8	unreviewed				
-83	windows	method	WindowsModifiers::active_modifiers	4a67cf0894da	unreviewed				
-115	windows	method	WindowsModifiers::apply_to_kbd_state	95725fc4c459	unreviewed				
-147	windows	method	WindowsModifiers::remove_only_ctrl	06750600337f	unreviewed				
-186	windows	method	Layout::get_key	40bd9d85852a	unreviewed				
-241	windows	method	LayoutCache::get_current_layout	5231dffa6da0	unreviewed				
-252	windows	method	LayoutCache::get_agnostic_mods	4ac984be315f	unreviewed				
-272	windows	method	LayoutCache::prepare_layout	8da8c1258881	unreviewed				
-429	windows	method	LayoutCache::to_unicode_string	4728b75d53b0	unreviewed				
-476	windows	fn	get_or_insert_str	ca8c2b4dcd62	unreviewed				
-499	windows	fn	is_numpad_specific	dfa584592615	unreviewed				
-520	windows	fn	keycode_to_vkey	ef12ad6290c4	unreviewed				
-734	windows	fn	vkey_to_non_char_key	852346705e3f	unreviewed				
+20	windows	static	LAYOUT_CACHE	04d4ddcd4a1b	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#GetAgnosticMods	Package-level globalLayoutCache guarded by globalLayoutCacheMu; exercised by GetAgnosticMods; runtime does not call it yet.
+23	windows	fn	get_agnostic_mods	309b4becaa5a	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#GetAgnosticMods	Translated and unit tested; runtime does not call it yet.
+27	windows	fn	key_pressed	45c2cec47781	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#keyPressed	Translated and unit tested; runtime does not call it yet.
+50	windows	static	NUMPAD_KEYCODES	ae0d5a24f9b8	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#LayoutCache.PrepareLayout	Package-level map numpadKeycodes used by PrepareLayout; runtime does not call it yet.
+83	windows	method	WindowsModifiers::active_modifiers	4a67cf0894da	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#ActiveModifiers	Translated and unit tested; runtime does not call it yet.
+115	windows	method	WindowsModifiers::apply_to_kbd_state	95725fc4c459	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#WindowsModifiers.ApplyToKbdState	Translated and unit tested; runtime does not call it yet.
+147	windows	method	WindowsModifiers::remove_only_ctrl	06750600337f	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#WindowsModifiers.RemoveOnlyCtrl	Translated and unit tested; runtime does not call it yet.
+186	windows	method	Layout::get_key	40bd9d85852a	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#Layout.GetKey	Translated and unit tested; runtime does not call it yet.
+241	windows	method	LayoutCache::get_current_layout	5231dffa6da0	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#LayoutCache.GetCurrentLayout	Translated and unit tested; runtime does not call it yet.
+252	windows	method	LayoutCache::get_agnostic_mods	4ac984be315f	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#LayoutCache.GetAgnosticMods	Translated and unit tested; runtime does not call it yet.
+272	windows	method	LayoutCache::prepare_layout	8da8c1258881	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#LayoutCache.PrepareLayout	Translated and unit tested on 5 synthetic layouts; real OS layout DLL recording pending; runtime does not call it yet.
+429	windows	method	LayoutCache::to_unicode_string	4728b75d53b0	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#toUnicodeString	Translated and unit tested; runtime does not call it yet.
+476	windows	fn	get_or_insert_str	ca8c2b4dcd62	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#getOrInsertStr	Translated using Go map interning (no Box::leak) and unit tested; runtime does not call it yet.
+499	windows	fn	is_numpad_specific	dfa584592615	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#isNumpadSpecific	Translated and unit tested; runtime does not call it yet.
+520	windows	fn	keycode_to_vkey	ef12ad6290c4	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#keycodeToVkey	Translated including ShiftLeft/ShiftRight swap quirk and unit tested; runtime does not call it yet.
+734	windows	fn	vkey_to_non_char_key	852346705e3f	translated	unit		internal/port/tao/platform_impl/windows/keyboard_layout.go#vkeyToNonCharKey	Translated and unit tested; runtime does not call it yet.

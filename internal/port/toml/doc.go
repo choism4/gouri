@@ -1,4 +1,4 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -13,8 +13,21 @@
 //   - toml_writer 1.0.6+spec-1.1.0
 //
 // This package has no build tags, zero external dependencies, and does not use
-// cgo or regexp. It matches toml 1.0.6+spec-1.1.0's exact behavior, including
+// cgo or regexp. It tracks toml 1.0.6+spec-1.1.0's behavior, including the
 // TOML 1.1 features enabled by that crate (optional seconds in datetimes,
 // trailing commas and newlines in inline tables, \xHH and \e escapes in basic
-// strings) and its ASCII bare-key restriction.
+// strings), its ASCII bare-key restriction, and its recursion limit of 80.
+// Float formatting breaks exact shortest-decimal ties away from zero to match
+// Rust core::num::flt2dec.
+//
+// Go-only additions:
+//   - Reflection-based Decode, Unmarshal, and Marshal in de.go.
+//   - Omitted fields in a reused destination struct retain their existing values.
+//
+// Omissions:
+//   - The optional `unbounded` feature flag (recursionLimit = 80 is always enforced).
+//   - Custom serde Deserialize/Serialize visitors, tagged/untagged enums, and
+//     flatten/alias/rename_all derive attributes (callers can adapt *Table/Entries).
+//   - Full error display text parity on invalid inputs (on toml-test 1.5.0 UTF-8
+//     failures, 68/353 full error displays match and 351/353 error lines match).
 package toml

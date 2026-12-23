@@ -1,9 +1,9 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
 // Translated from toml 1.0.6+spec-1.1.0 (src/de/parser/document.rs,
-// inline_table.rs, array.rs, value.rs, key.rs) and toml_parser
+// inline_table.rs, array.rs, value.rs, key.rs, mod.rs) and toml_parser
 // 1.0.9+spec-1.1.0 (src/lexer/mod.rs, src/decoder/string.rs,
 // src/decoder/scalar.rs).
 
@@ -48,9 +48,13 @@ type tableHeader struct {
 	isArray bool
 }
 
+// recursionLimit mirrors LIMIT in toml-1.0.6+spec-1.1.0/src/de/parser/mod.rs:71.
+const recursionLimit = 80
+
 type parser struct {
-	src string
-	pos int
+	src   string
+	pos   int
+	depth int
 }
 
 func (p *parser) eof() bool {
@@ -140,6 +144,7 @@ func (p *parser) errAt(msg string, start, end int) *Error {
 
 func (p *parser) parseDocument() (*Table, error) {
 	root := NewTable()
+	root.input = p.src
 	current := root
 	var currentHeader *tableHeader
 
@@ -231,6 +236,7 @@ func (p *parser) parseDocument() (*Table, error) {
 			// Start new table (check duplicate & preserve implicit children)
 			next := NewTable()
 			next.span = hdr.span
+			next.input = p.src
 			if !hdr.isArray {
 				parent, err := p.descendPath(root, hdr.path, false)
 				if err != nil {
@@ -328,6 +334,7 @@ func (p *parser) descendPath(table *Table, path []keyPart, dotted bool) (*Table,
 			nt.implicit = true
 			nt.dotted = dotted
 			nt.span = k.span
+			nt.input = p.src
 			cur.Set(k.name, nt)
 			cur.setKeySpan(k.name, k.span)
 			cur.setValSpan(k.name, k.span)
@@ -414,6 +421,9 @@ func (p *parser) parseDottedKey() ([]keyPart, keyPart, error) {
 			continue
 		}
 		break
+	}
+	if recursionLimit <= len(parts)-1 {
+		return nil, keyPart{}, p.errAt("recursion limit", parts[0].span.Start, parts[len(parts)-1].span.End)
 	}
 	last := parts[len(parts)-1]
 	return parts[:len(parts)-1], last, nil
@@ -759,6 +769,13 @@ func (p *parser) parseMLLiteralString() (string, error) {
 }
 
 func (p *parser) parseArray() (*ArrayValue, error) {
+	openPos := p.pos
+	p.depth++
+	if p.depth > recursionLimit {
+		p.depth--
+		return nil, p.errAt("recursion limit", openPos, openPos+1)
+	}
+	defer func() { p.depth-- }()
 	p.pos++ // skip '['
 	arr := &ArrayValue{}
 	needComma := false
@@ -785,20 +802,28 @@ func (p *parser) parseArray() (*ArrayValue, error) {
 		if needComma {
 			return nil, p.errAt("missing comma between array elements, expected `,`", p.pos, p.pos)
 		}
-		v, _, err := p.parseValue()
+		v, vSpan, err := p.parseValue()
 		if err != nil {
 			return nil, err
 		}
 		arr.Items = append(arr.Items, v)
+		arr.itemSpans = append(arr.itemSpans, vSpan)
 		needComma = true
 	}
 }
 
 func (p *parser) parseInlineTable() (*Table, error) {
 	start := p.pos
+	p.depth++
+	if p.depth > recursionLimit {
+		p.depth--
+		return nil, p.errAt("recursion limit", start, start+1)
+	}
+	defer func() { p.depth-- }()
 	p.pos++ // skip '{'
 	tbl := NewTable()
 	tbl.inline = true
+	tbl.input = p.src
 	needComma := false
 	for {
 		// TOML 1.1 (toml 1.0.6+spec-1.1.0) allows newlines and comments in inline tables
@@ -901,14 +926,16 @@ func (p *parser) parseScalar() (Value, error) {
 		return BooleanValue(false), nil
 	}
 
-	// Special floats
+	// Special floats (preserve sign of NaN matching toml 1.0.6+spec-1.1.0).
 	switch raw {
 	case "inf", "+inf":
 		return FloatValue(math.Inf(1)), nil
 	case "-inf":
 		return FloatValue(math.Inf(-1)), nil
-	case "nan", "+nan", "-nan":
+	case "nan", "+nan":
 		return FloatValue(math.NaN()), nil
+	case "-nan":
+		return FloatValue(math.Float64frombits(0xfff8000000000000)), nil
 	}
 
 	// Try datetime if it has ':' or date pattern YYYY-MM-DD
@@ -1079,11 +1106,13 @@ func (p *parser) parseFloat(raw string, start int) (float64, error) {
 	clean := strings.ReplaceAll(raw, "_", "")
 	f, err := strconv.ParseFloat(clean, 64)
 	if err != nil {
-		// strconv.ParseFloat returns ErrRange for overflow -> inf, matching Rust?
-		// Rust rejects overflow floats? No, Rust parses "1e999" as f64::INFINITY via str::parse!
-		// Wait: check if toml-test expects rejection or inf for overflow.
+		// Match toml 1.0.6+spec-1.1.0 src/de/deserializer/value.rs:107-114:
+		// overflow to ±Inf is an error; subnormal underflow to 0.0 is allowed.
 		_ = sign
-		if !math.IsInf(f, 0) {
+		if math.IsInf(f, 0) {
+			return 0, p.errAt("floating-point number overflowed", start, p.pos)
+		}
+		if numErr, ok := err.(*strconv.NumError); !ok || numErr.Err != strconv.ErrRange {
 			return 0, p.errAt("invalid float", start, p.pos)
 		}
 	}
