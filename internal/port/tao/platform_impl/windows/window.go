@@ -2,8 +2,32 @@
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 //
-// Translated from tao 0.37.3, src/platform_impl/windows/window.rs: the methods
-// that go through WindowState, and position_on_monitor.
+// Translated from tao 0.37.3, src/platform_impl/windows/window.rs.
+// Creation, class registration, InitData and forceWindowActive live in
+// window_create.go, Drop for Window in window_lifetime.go.
+//
+// Not translated here (deferred to W6 / W2 / COM slices):
+// - set_cursor_icon, set_cursor_grab, set_cursor_visible, cursor_position,
+//   set_cursor_position (W6)
+// - handle_os_dragging, drag_window, drag_resize_window, begin_resize_drag,
+//   ResizeDirection::to_win32 (W6)
+// - set_ime_position_physical, set_ime_position, reset_dead_keys (W6)
+// - request_user_attention (W2)
+// - set_progress_bar, set_overlay_icon, com_initialized, taskbar_mark_fullscreen,
+//   set_skip_taskbar COM implementation (COM slice; exposed via Hooks)
+// - raw_window_handle_* / raw_display_handle_* (Rust crate interop)
+//
+// Departures from upstream:
+// - Panics on failed Win32 calls (GetWindowRect, ClientToScreen, GetClientRect,
+//   adjust_window_rect, ChangeDisplaySettingsExW, missing monitor) return errors.
+// - Closable handle clones (tao.Icon, tao.VideoMode) are checked for empty
+//   handles after Clone() and return ErrEmptyHandle if already released.
+// - A window can be closed while one of its methods runs, by a handler or by another
+//   thread. The method then stops before its next change of the state or of the native
+//   window and returns ErrWindowClosed if it returns errors. The same goes for every
+//   call after Close; one without an error result does nothing then, or returns the
+//   zero value if it would have to ask Windows. In Rust neither can be written.
+// - A handler that changes the same thing as the method it interrupts wins.
 
 package windows
 
@@ -12,7 +36,27 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
+)
+
+// WindowID is tao::platform_impl::windows::WindowId.
+type WindowID uintptr
+
+// WinIconHandle is implemented by platform icons that carry a Windows HICON.
+type WinIconHandle interface {
+	tao.PlatformIcon
+	AsRawHandle() HICON
+}
+
+// Errors returned by Window methods where upstream panics or requires a live handle.
+var (
+	ErrThreadGone       = errors.New("the thread of the window does not run anymore")
+	ErrEmptyHandle      = errors.New("handle is empty or already closed")
+	ErrWindowClosed     = errors.New("window was closed")
+	ErrInvalidIcon      = errors.New("icon does not implement WinIconHandle")
+	ErrInvalidVideoMode = errors.New("video mode is not a Windows VideoMode")
+	ErrInvalidMonitor   = errors.New("monitor is not a Windows MonitorHandle")
 )
 
 // Fullscreen is the tao::window::Fullscreen enum. Exclusive is set for
@@ -61,19 +105,46 @@ type Hooks struct {
 	// It reports nothing itself: SetFullscreen notices that f has not run and returns
 	// ErrThreadGone; for the methods without a result the owner has to tell.
 	ExecuteInThread func(f func())
-	// ForceWindowActive is force_window_active.
+	// ForceWindowActive replaces force_window_active. When nil, the translated one
+	// runs.
 	ForceWindowActive func(hwnd HWND)
 	// TaskbarMarkFullscreen is taskbar_mark_fullscreen (ITaskbarList2). It is a
 	// hook until the COM slice lands.
 	TaskbarMarkFullscreen func(hwnd HWND, fullscreen bool)
+	// SetSkipTaskbar is set_skip_taskbar (ITaskbarList). It is a hook until the
+	// COM slice lands.
+	SetSkipTaskbar func(hwnd HWND, skip bool) error
+	// TryWindowTheme is dark_mode::try_window_theme (deferred to W2).
+	// When nil, ThemeLight is returned.
+	TryWindowTheme func(hwnd HWND, preferred *tao.Theme, redrawTitleBar bool) tao.Theme
 }
 
-// Window is the state machine around one HWND. The HWND is owned by the caller,
-// which also routes messages to the On... methods.
+// Window is the state machine around one HWND. Its owner routes the messages of the
+// HWND to the On... methods, those that change anything through Dispatch.
+//
+// A copy of a Window is the same window: it shares the state and the owner, and
+// closing one copy closes all.
 type Window struct {
+	*sharedWindow
+}
+
+// sharedWindow is what upstream's Window and WindowData have in common.
+type sharedWindow struct {
 	hwnd  HWND
 	state WindowState
 	hooks Hooks
+	life  *lifetime // also in state
+}
+
+// newWindow connects hwnd, a state and a new lifetime.
+func newWindow(hwnd HWND, hooks Hooks) *Window {
+	shared := &sharedWindow{hwnd: hwnd, hooks: hooks}
+	shared.life = &lifetime{
+		postDestroy: func() { sys.PostMessage(hwnd, DestroyMsgID(), 0, 0) },
+		release:     shared.releaseState,
+	}
+	shared.state.life = shared.life
+	return &Window{shared}
 }
 
 // NewWindow wraps hwnd and brings it in line with flags. It is the WindowState
@@ -82,7 +153,7 @@ type Window struct {
 // for it, so attach runs between construction and the first native call.
 // extraStyle holds style bits to keep that no flag describes.
 func NewWindow(hwnd HWND, flags WindowFlags, extraStyle uint32, hooks Hooks, attach func(*Window)) *Window {
-	w := &Window{hwnd: hwnd, hooks: hooks}
+	w := newWindow(hwnd, hooks)
 	w.state.extraStyle = extraStyle
 	if attach != nil {
 		attach(w)
@@ -94,7 +165,48 @@ func NewWindow(hwnd HWND, flags WindowFlags, extraStyle uint32, hooks Hooks, att
 // State returns the shared state.
 func (w *Window) State() *WindowState { return &w.state }
 
+// HWND returns the underlying window handle.
+func (w *Window) HWND() HWND { return w.hwnd }
+
+// HInstance returns the module handle that owns the window class.
+func (w *Window) HInstance() HINSTANCE { return getInstanceHandle() }
+
+// ID returns the unique WindowID (the HWND value).
+func (w *Window) ID() WindowID { return WindowID(w.hwnd) }
+
+// SetTitle sets the window title text.
+func (w *Window) SetTitle(text string) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	wide := encodeWide(text)
+	sys.SetWindowText(w.hwnd, wide)
+}
+
+// Title returns the window title text.
+func (w *Window) Title() string {
+	if !w.begin() {
+		return ""
+	}
+	defer w.end()
+
+	length := max(sys.GetWindowTextLength(w.hwnd), 0)
+	if w.isClosed() {
+		return ""
+	}
+	buf := make([]uint16, int(length)+1)
+	sys.GetWindowText(w.hwnd, buf)
+	return wcharToString(buf[:length])
+}
+
 func (w *Window) setFlag(flag WindowFlags, value bool) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
 	w.hooks.ExecuteInThread(func() {
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(flag, value) })
 	})
@@ -108,6 +220,11 @@ func (w *Window) SetVisible(visible bool) { w.setFlag(Visible, visible) }
 // SetFocus brings the window to the foreground. As upstream, it does nothing for a
 // hidden or a minimized window.
 func (w *Window) SetFocus() {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
 	windowFlags := w.state.WindowFlags()
 
 	isVisible := windowFlags.Contains(Visible)
@@ -115,12 +232,332 @@ func (w *Window) SetFocus() {
 	isForeground := w.hwnd == sys.GetForegroundWindow()
 
 	if isVisible && !isMinimized && !isForeground {
+		w.forceActive()
+	}
+}
+
+func (w *Window) forceActive() {
+	if w.hooks.ForceWindowActive != nil {
 		w.hooks.ForceWindowActive(w.hwnd)
+	} else {
+		forceWindowActive(w.hwnd, w.life.open)
 	}
 }
 
 // SetFocusable sets whether the window can be activated.
 func (w *Window) SetFocusable(focusable bool) { w.setFlag(Focusable, focusable) }
+
+// IsFocused reports whether the window is active and has keyboard focus.
+func (w *Window) IsFocused() bool { return w.state.HasActiveFocus() }
+
+// RequestRedraw requests an internal paint message.
+func (w *Window) RequestRedraw() {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	sys.RedrawWindow(w.hwnd, RDW_INTERNALPAINT)
+}
+
+// OuterPosition returns the top-left corner of the window in screen coordinates.
+func (w *Window) OuterPosition() (dpi.PhysicalPosition, error) {
+	if !w.begin() {
+		return dpi.PhysicalPosition{}, ErrWindowClosed
+	}
+	defer w.end()
+
+	rect, ok := getWindowRect(w.hwnd)
+	if !ok {
+		return dpi.PhysicalPosition{}, errors.New("Unexpected GetWindowRect failure")
+	}
+	return dpi.PhysicalPosition{X: rect.Left, Y: rect.Top}, nil
+}
+
+// InnerPosition returns the top-left corner of the client area in screen coordinates.
+func (w *Window) InnerPosition() (dpi.PhysicalPosition, error) {
+	if !w.begin() {
+		return dpi.PhysicalPosition{}, ErrWindowClosed
+	}
+	defer w.end()
+
+	pos, ok := sys.ClientToScreen(w.hwnd, POINT{})
+	if !ok {
+		return dpi.PhysicalPosition{}, errors.New("Unexpected ClientToScreen failure")
+	}
+	return dpi.PhysicalPosition{X: pos.X, Y: pos.Y}, nil
+}
+
+// SetOuterPosition moves the window's top-left corner to position.
+func (w *Window) SetOuterPosition(position dpi.Position) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	phys, err := position.ToPhysicalI32(w.ScaleFactor())
+	if err != nil {
+		return err
+	}
+
+	w.hooks.ExecuteInThread(func() {
+		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
+	})
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+
+	sys.SetWindowPos(
+		w.hwnd,
+		0,
+		phys.X,
+		phys.Y,
+		0,
+		0,
+		SWP_ASYNCWINDOWPOS|SWP_NOZORDER|SWP_NOSIZE|SWP_NOACTIVATE,
+	)
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	sys.InvalidateRgn(w.hwnd)
+	return nil
+}
+
+// InnerSize returns the client area size in physical pixels.
+func (w *Window) InnerSize() (dpi.PhysicalSize, error) {
+	if !w.begin() {
+		return dpi.PhysicalSize{}, ErrWindowClosed
+	}
+	defer w.end()
+
+	rect, err := clientRect(w.hwnd)
+	if err != nil {
+		return dpi.PhysicalSize{}, err
+	}
+	return dpi.PhysicalSize{
+		Width:  uint32(rect.Right - rect.Left),
+		Height: uint32(rect.Bottom - rect.Top),
+	}, nil
+}
+
+// OuterSize returns the outer window size in physical pixels.
+func (w *Window) OuterSize() (dpi.PhysicalSize, error) {
+	if !w.begin() {
+		return dpi.PhysicalSize{}, ErrWindowClosed
+	}
+	defer w.end()
+
+	rect, err := windowRect(w.hwnd)
+	if err != nil {
+		return dpi.PhysicalSize{}, err
+	}
+	return dpi.PhysicalSize{
+		Width:  uint32(rect.Right - rect.Left),
+		Height: uint32(rect.Bottom - rect.Top),
+	}, nil
+}
+
+// SetInnerSize resizes the window's client area.
+func (w *Window) SetInnerSize(size dpi.Size) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	scaleFactor := w.ScaleFactor()
+	phys, err := size.ToPhysicalI32(scaleFactor)
+	if err != nil {
+		return err
+	}
+	desiredWidth, desiredHeight := phys.Width, phys.Height
+
+	w.state.mu.Lock()
+	windowFlags := w.state.windowFlags
+	w.state.mu.Unlock()
+
+	// Undecorated windows with shadows have hidden offsets that must be added
+	// to the requested client size.
+	if windowFlags.UndecoratedWithShadows() {
+		widthOffset, heightOffset, err := windowSizeOffsets(w.hwnd)
+		if err != nil {
+			return err
+		}
+		desiredWidth += widthOffset
+		desiredHeight += heightOffset
+	}
+
+	w.hooks.ExecuteInThread(func() {
+		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Maximized, false) })
+	})
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+
+	return setInnerSizePhysical(w.hwnd, desiredWidth, desiredHeight, windowFlags.Contains(MarkerDecorations), w.life.open)
+}
+
+func (w *Window) reapplyInnerSize(oldConstraints tao.WindowSizeConstraints, change uint64) error {
+	size, err := w.InnerSize()
+	if err != nil {
+		w.restoreConstraintsIfCurrent(oldConstraints, change)
+		return err
+	}
+	if err := w.SetInnerSize(size); err != nil {
+		if !errors.Is(err, ErrWindowClosed) {
+			w.restoreConstraintsIfCurrent(oldConstraints, change)
+		}
+		return err
+	}
+	return nil
+}
+
+func (w *Window) restoreConstraintsIfCurrent(old tao.WindowSizeConstraints, change uint64) {
+	w.state.mu.Lock()
+	if w.state.constraintChanges == change {
+		w.state.sizeConstraints = old
+	}
+	w.state.mu.Unlock()
+}
+
+// SetMinInnerSize sets or clears (nil) the minimum inner size constraint.
+func (w *Window) SetMinInnerSize(size dpi.Size) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	var minW, minH dpi.PixelUnit
+	if size != nil {
+		minW, minH = tao.ExtractWidthHeight(size)
+	}
+
+	w.state.mu.Lock()
+	old := w.state.sizeConstraints
+	w.state.sizeConstraints.MinWidth = minW
+	w.state.sizeConstraints.MinHeight = minH
+	w.state.constraintChanges++
+	change := w.state.constraintChanges
+	w.state.mu.Unlock()
+
+	return w.reapplyInnerSize(old, change)
+}
+
+// SetMaxInnerSize sets or clears (nil) the maximum inner size constraint.
+func (w *Window) SetMaxInnerSize(size dpi.Size) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	var maxW, maxH dpi.PixelUnit
+	if size != nil {
+		maxW, maxH = tao.ExtractWidthHeight(size)
+	}
+
+	w.state.mu.Lock()
+	old := w.state.sizeConstraints
+	w.state.sizeConstraints.MaxWidth = maxW
+	w.state.sizeConstraints.MaxHeight = maxH
+	w.state.constraintChanges++
+	change := w.state.constraintChanges
+	w.state.mu.Unlock()
+
+	return w.reapplyInnerSize(old, change)
+}
+
+// SetInnerSizeConstraints replaces the window size constraints and re-checks them.
+func (w *Window) SetInnerSizeConstraints(constraints tao.WindowSizeConstraints) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	w.state.mu.Lock()
+	old := w.state.sizeConstraints
+	w.state.sizeConstraints = constraints
+	w.state.constraintChanges++
+	change := w.state.constraintChanges
+	w.state.mu.Unlock()
+
+	return w.reapplyInnerSize(old, change)
+}
+
+// ScaleFactor returns the cached scale factor (updated by WM_DPICHANGED in W2).
+func (w *Window) ScaleFactor() float64 {
+	w.state.mu.Lock()
+	defer w.state.mu.Unlock()
+	return w.state.scaleFactor
+}
+
+// applySizeConstraints fills mmi from WindowState.sizeConstraints, matching the
+// WM_GETMINMAXINFO branch of event_loop.rs. Provided here so W1 tests exercise
+// size limits and undecorated shadow offsets end to end; W2 wires WM_GETMINMAXINFO
+// to call it.
+func (w *Window) applySizeConstraints(mmi *MINMAXINFO) error {
+	w.state.mu.Lock()
+	windowFlags := w.state.windowFlags
+	sizeConstraints := w.state.sizeConstraints
+	scaleFactor := w.state.scaleFactor
+	w.state.mu.Unlock()
+
+	isDecorated := windowFlags.Contains(MarkerDecorations)
+	var widthOffset, heightOffset int32
+	if windowFlags.UndecoratedWithShadows() && (sizeConstraints.HasMin() || sizeConstraints.HasMax()) {
+		var err error
+		widthOffset, heightOffset, err = windowSizeOffsets(w.hwnd)
+		if err != nil {
+			return err
+		}
+	}
+
+	if sizeConstraints.HasMin() {
+		minWUnit := sizeConstraints.MinWidth
+		if minWUnit == nil {
+			minWUnit = dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: sys.GetSystemMetrics(SM_CXMINTRACK)}}
+		}
+		minHUnit := sizeConstraints.MinHeight
+		if minHUnit == nil {
+			minHUnit = dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: sys.GetSystemMetrics(SM_CYMINTRACK)}}
+		}
+		minW, err := minWUnit.ToPhysicalU32(scaleFactor)
+		if err != nil {
+			return err
+		}
+		minH, err := minHUnit.ToPhysicalU32(scaleFactor)
+		if err != nil {
+			return err
+		}
+		adj := adjustSize(w.hwnd, tao.PhysicalSize{Width: minW.Value, Height: minH.Value}, isDecorated)
+		mmi.PtMinTrackSize = POINT{
+			X: int32(adj.Width) + widthOffset,
+			Y: int32(adj.Height) + heightOffset,
+		}
+	}
+	if sizeConstraints.HasMax() {
+		maxWUnit := sizeConstraints.MaxWidth
+		if maxWUnit == nil {
+			maxWUnit = dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: sys.GetSystemMetrics(SM_CXMAXTRACK)}}
+		}
+		maxHUnit := sizeConstraints.MaxHeight
+		if maxHUnit == nil {
+			maxHUnit = dpi.PhysicalPixelUnit{Unit: dpi.PhysicalUnit{Value: sys.GetSystemMetrics(SM_CYMAXTRACK)}}
+		}
+		maxW, err := maxWUnit.ToPhysicalU32(scaleFactor)
+		if err != nil {
+			return err
+		}
+		maxH, err := maxHUnit.ToPhysicalU32(scaleFactor)
+		if err != nil {
+			return err
+		}
+		adj := adjustSize(w.hwnd, tao.PhysicalSize{Width: maxW.Value, Height: maxH.Value}, isDecorated)
+		mmi.PtMaxTrackSize = POINT{
+			X: int32(adj.Width) + widthOffset,
+			Y: int32(adj.Height) + heightOffset,
+		}
+	}
+	return nil
+}
 
 // SetResizable sets whether the user can resize the window.
 func (w *Window) SetResizable(resizable bool) { w.setFlag(Resizable, resizable) }
@@ -139,9 +576,17 @@ func (w *Window) SetIgnoreCursorEvents(ignore bool) { w.setFlag(IgnoreCursorEven
 
 // SetMinimized minimizes or restores the window.
 func (w *Window) SetMinimized(minimized bool) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
 	isMinimized := w.IsMinimized()
 
 	w.hooks.ExecuteInThread(func() {
+		if w.isClosed() {
+			return
+		}
 		w.state.SetWindowFlagsInPlace(func(f *WindowFlags) { f.Set(Minimized, isMinimized) })
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) { f.Set(Minimized, minimized) })
 	})
@@ -157,7 +602,14 @@ func (w *Window) IsMaximized() bool { return w.hasFlag(Maximized) }
 func (w *Window) IsAlwaysOnTop() bool { return w.hasFlag(AlwaysOnTop) }
 
 // IsMinimized reports whether the window is minimized.
-func (w *Window) IsMinimized() bool { return sys.IsIconic(w.hwnd) }
+func (w *Window) IsMinimized() bool {
+	if !w.begin() {
+		return false
+	}
+	defer w.end()
+
+	return sys.IsIconic(w.hwnd)
+}
 
 // IsResizable reports whether the user can resize the window.
 func (w *Window) IsResizable() bool { return w.hasFlag(Resizable) }
@@ -174,12 +626,47 @@ func (w *Window) IsClosable() bool { return w.hasFlag(Closable) }
 // IsDecorated reports whether the window has a native frame.
 func (w *Window) IsDecorated() bool { return w.hasFlag(MarkerDecorations) }
 
+// IsVisible reports whether the window is visible according to IsWindowVisible.
+func (w *Window) IsVisible() bool {
+	if !w.begin() {
+		return false
+	}
+	defer w.end()
+
+	return isVisible(w.hwnd)
+}
+
 // Fullscreen returns the fullscreen mode, nil for none.
 func (w *Window) Fullscreen() *Fullscreen { return w.state.Fullscreen() }
 
-// ErrThreadGone is returned when an operation never ran because the thread that owns
-// the window has stopped.
-var ErrThreadGone = errors.New("the thread of the window does not run anymore")
+// FullscreenTao returns a retained tao.Fullscreen copy of the current fullscreen
+// mode. If Exclusive is non-nil, the caller owns that VideoMode handle and must
+// call Exclusive.Close() when done.
+func (w *Window) FullscreenTao() *tao.Fullscreen {
+	w.state.mu.Lock()
+	fs := w.state.fullscreen.clone()
+	var modeClone tao.VideoMode
+	if fs.isExclusive() && w.state.fullscreenMode.Inner() != nil {
+		modeClone = w.state.fullscreenMode.Clone()
+	}
+	w.state.mu.Unlock()
+
+	if fs == nil {
+		return nil
+	}
+	if fs.isExclusive() {
+		if modeClone.Inner() != nil {
+			return &tao.Fullscreen{Exclusive: &modeClone}
+		}
+		wrapped := fs.Exclusive.ToTaoVideoMode()
+		return &tao.Fullscreen{Exclusive: &wrapped}
+	}
+	if fs.Monitor != 0 {
+		mh := fs.Monitor.ToTaoMonitorHandle()
+		return &tao.Fullscreen{Monitor: &mh}
+	}
+	return &tao.Fullscreen{}
+}
 
 // SetFullscreen enters, changes or (nil) leaves fullscreen. It keeps no reference
 // to its argument.
@@ -187,12 +674,54 @@ var ErrThreadGone = errors.New("the thread of the window does not run anymore")
 // Upstream panics when the monitor of the display mode is gone or the mode cannot
 // be changed. Here the previous fullscreen state is kept and the error is returned.
 func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
+	return w.setFullscreenInternal(fullscreen, tao.VideoMode{})
+}
+
+// SetFullscreenTao enters, changes or (nil) leaves fullscreen using the shared
+// tao.Fullscreen type. When Exclusive is set, it clones the VideoMode handle and
+// checks for an empty handle before touching state or calling Windows.
+func (w *Window) SetFullscreenTao(fullscreen *tao.Fullscreen) error {
+	if fullscreen == nil {
+		return w.setFullscreenInternal(nil, tao.VideoMode{})
+	}
+	if fullscreen.IsExclusive() {
+		cloned := fullscreen.Exclusive.Clone()
+		if cloned.Inner() == nil {
+			return ErrEmptyHandle
+		}
+		vm, ok := videoModeFromPlatform(cloned.Inner())
+		if !ok {
+			cloned.Close()
+			return ErrInvalidVideoMode
+		}
+		return w.setFullscreenInternal(&Fullscreen{Exclusive: vm}, cloned)
+	}
+	var mh MonitorHandle
+	if fullscreen.Monitor != nil && fullscreen.Monitor.Inner() != nil {
+		m, ok := monitorHandleFromPlatform(fullscreen.Monitor.Inner())
+		if !ok {
+			return ErrInvalidMonitor
+		}
+		mh = m
+	}
+	return w.setFullscreenInternal(&Fullscreen{Monitor: mh}, tao.VideoMode{})
+}
+
+// setFullscreenInternal takes over newMode.
+func (w *Window) setFullscreenInternal(fullscreen *Fullscreen, newMode tao.VideoMode) error {
+	if !w.begin() {
+		newMode.Close()
+		return ErrWindowClosed
+	}
+	defer w.end()
+
 	w.state.mu.Lock()
 	oldFullscreen := w.state.fullscreen
 
 	// Return if we already in the same fullscreen mode
 	if oldFullscreen.equal(fullscreen) {
 		w.state.mu.Unlock()
+		newMode.Close()
 		return nil
 	}
 	// Return if saved Borderless(monitor) is the same as current monitor when requested fullscreen is Borderless(None)
@@ -200,11 +729,14 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		fullscreen.isBorderless() && fullscreen.Monitor == 0 &&
 		oldFullscreen.Monitor == currentMonitor(w.hwnd) {
 		w.state.mu.Unlock()
+		newMode.Close()
 		return nil
 	}
 
 	fullscreen = fullscreen.clone()
+	oldMode := w.state.fullscreenMode
 	w.state.fullscreen = fullscreen
+	w.state.fullscreenMode = newMode
 	w.state.fullscreenChanges++
 	change := w.state.fullscreenChanges
 	w.state.mu.Unlock()
@@ -218,11 +750,16 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		return w.state.fullscreenChanges != change
 	}
 	keepOld := func() {
+		var toClose tao.VideoMode
 		w.state.mu.Lock()
-		defer w.state.mu.Unlock()
 		if w.state.fullscreenChanges == change {
+			toClose = w.state.fullscreenMode
 			w.state.fullscreen = oldFullscreen
+			w.state.fullscreenMode = oldMode
+			oldMode = tao.VideoMode{}
 		}
+		w.state.mu.Unlock()
+		toClose.Close()
 	}
 
 	err := ErrThreadGone
@@ -230,10 +767,20 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		if errors.Is(err, ErrThreadGone) {
 			keepOld()
 		}
+		oldMode.Close()
 	}()
 	w.hooks.ExecuteInThread(func() {
+		if w.isClosed() {
+			err = ErrWindowClosed
+			keepOld()
+			return
+		}
 		if err = changeVideoMode(oldFullscreen, fullscreen); err != nil {
 			keepOld()
+			return
+		}
+		if w.isClosed() {
+			err = ErrWindowClosed
 			return
 		}
 
@@ -248,6 +795,10 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		sys.PeekMessageNoRemove()
 		// It also delivers messages other threads have sent, and changing the display
 		// mode sends some of its own.
+		if w.isClosed() {
+			err = ErrWindowClosed
+			return
+		}
 		if superseded() {
 			return
 		}
@@ -257,6 +808,10 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 			f.Set(MarkerExclusiveFullscreen, fullscreen.isExclusive())
 			f.Set(MarkerBorderlessFullscreen, fullscreen.isBorderless())
 		})
+		if w.isClosed() {
+			err = ErrWindowClosed
+			return
+		}
 		if superseded() {
 			return
 		}
@@ -282,6 +837,10 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 
 			sys.SetWindowPos(w.hwnd, 0, position.X, position.Y, int32(size.Width), int32(size.Height),
 				SWP_ASYNCWINDOWPOS|SWP_NOZORDER)
+			if w.isClosed() {
+				err = ErrWindowClosed
+				return
+			}
 			sys.InvalidateRgn(w.hwnd)
 		} else {
 			w.state.mu.Lock()
@@ -290,6 +849,10 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 			w.state.mu.Unlock()
 			if saved != nil {
 				sys.SetWindowPlacement(w.hwnd, saved.Placement)
+				if w.isClosed() {
+					err = ErrWindowClosed
+					return
+				}
 				sys.InvalidateRgn(w.hwnd)
 			}
 		}
@@ -297,7 +860,12 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		if superseded() {
 			return
 		}
-		w.hooks.TaskbarMarkFullscreen(w.hwnd, fullscreen != nil)
+		if w.hooks.TaskbarMarkFullscreen != nil {
+			w.hooks.TaskbarMarkFullscreen(w.hwnd, fullscreen != nil)
+			if w.isClosed() {
+				err = ErrWindowClosed
+			}
+		}
 	})
 	return err
 }
@@ -338,6 +906,173 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) { w.setFlag(AlwaysOnTop, alway
 // SetRTL mirrors the window layout.
 func (w *Window) SetRTL(rtl bool) { w.setFlag(RightToLeftLayout, rtl) }
 
+// AvailableMonitors is Window::available_monitors.
+func (w *Window) AvailableMonitors() []MonitorHandle { return AvailableMonitors() }
+
+// PrimaryMonitor is Window::primary_monitor.
+func (w *Window) PrimaryMonitor() (MonitorHandle, bool) { return PrimaryMonitor(), true }
+
+// MonitorFromPoint is Window::monitor_from_point.
+func (w *Window) MonitorFromPoint(x, y float64) (MonitorHandle, bool) { return FromPoint(x, y) }
+
+// CurrentMonitor is Window::current_monitor.
+func (w *Window) CurrentMonitor() (MonitorHandle, bool) {
+	if !w.begin() {
+		return 0, false
+	}
+	defer w.end()
+
+	return currentMonitor(w.hwnd), true
+}
+
+// SetWindowIcon sets or clears (nil) the small (titlebar) window icon.
+// The caller retains ownership of icon; this clones it and checks for an empty
+// handle after cloning.
+func (w *Window) SetWindowIcon(icon *tao.Icon) error {
+	return w.setIcon(icon, ICON_SMALL)
+}
+
+// SetTaskbarIcon sets or clears (nil) the big (taskbar) window icon.
+// The caller retains ownership of icon; this clones it and checks for an empty
+// handle after cloning.
+func (w *Window) SetTaskbarIcon(icon *tao.Icon) error {
+	return w.setIcon(icon, ICON_BIG)
+}
+
+func (w *Window) setIcon(icon *tao.Icon, iconType uintptr) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	cloned, handle, err := cloneIcon(icon)
+	if err != nil {
+		return err
+	}
+	slot := &w.state.windowIcon
+	if iconType == ICON_BIG {
+		slot = &w.state.taskbarIcon
+	}
+	return w.install(slot, cloned, handle, iconType)
+}
+
+// cloneIcon returns a handle of its own to icon and the HICON in it, both empty for
+// nil.
+func cloneIcon(icon *tao.Icon) (tao.Icon, HICON, error) {
+	if icon == nil {
+		return tao.Icon{}, 0, nil
+	}
+	cloned := icon.Clone()
+	if cloned.Inner() == nil {
+		return tao.Icon{}, 0, ErrEmptyHandle
+	}
+	raw, ok := cloned.Inner().(WinIconHandle)
+	if !ok {
+		cloned.Close()
+		return tao.Icon{}, 0, ErrInvalidIcon
+	}
+	return cloned, raw.AsRawHandle(), nil
+}
+
+// SetUndecoratedShadow toggles the drop shadow for an undecorated window.
+func (w *Window) SetUndecoratedShadow(shadow bool) { w.setFlag(MarkerUndecoratedShadow, shadow) }
+
+// HasUndecoratedShadow reports whether MarkerUndecoratedShadow is set.
+func (w *Window) HasUndecoratedShadow() bool { return w.hasFlag(MarkerUndecoratedShadow) }
+
+// SetContentProtection sets the window display affinity.
+func (w *Window) SetContentProtection(enabled bool) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	affinity := WDA_NONE
+	if enabled {
+		affinity = WDA_EXCLUDEFROMCAPTURE
+	}
+	sys.SetWindowDisplayAffinity(w.hwnd, affinity)
+}
+
+// SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set.
+func (w *Window) SetSkipTaskbar(skip bool) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+
+	w.state.mu.Lock()
+	w.state.skipTaskbar = skip
+	w.state.mu.Unlock()
+	if w.hooks.SetSkipTaskbar == nil {
+		return nil
+	}
+	if err := w.hooks.SetSkipTaskbar(w.hwnd, skip); err != nil {
+		return err
+	}
+	if w.isClosed() {
+		return ErrWindowClosed
+	}
+	return nil
+}
+
+// SetBackgroundColor stores background_color and forces a repaint.
+func (w *Window) SetBackgroundColor(color *tao.RGBA) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	var copied *tao.RGBA
+	if color != nil {
+		c := *color
+		copied = &c
+	}
+	w.state.mu.Lock()
+	w.state.backgroundColor = copied
+	w.state.mu.Unlock()
+
+	sys.InvalidateRect(w.hwnd, true)
+	sys.UpdateWindow(w.hwnd)
+}
+
+// Theme returns the current window theme.
+func (w *Window) Theme() tao.Theme {
+	w.state.mu.Lock()
+	defer w.state.mu.Unlock()
+	return w.state.currentTheme
+}
+
+// SetTheme sets preferred_theme and sends ChangeThemeMsgID if it changed.
+func (w *Window) SetTheme(theme *tao.Theme) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+
+	w.state.mu.Lock()
+	if equalThemePtr(w.state.preferredTheme, theme) {
+		w.state.mu.Unlock()
+		return
+	}
+	if theme != nil {
+		t := *theme
+		w.state.preferredTheme = &t
+	} else {
+		w.state.preferredTheme = nil
+	}
+	w.state.mu.Unlock()
+
+	sys.SendMessage(w.hwnd, ChangeThemeMsgID(), 0, 0)
+}
+
+func equalThemePtr(a, b *tao.Theme) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // positionOnMonitor converts position to physical pixels with the scale factor of
 // a monitor and returns it with its distance to the monitor's origin, or false if
 // the monitor doesn't contain it. A dpi of 0 is an error.
@@ -346,6 +1081,18 @@ func positionOnMonitor(position tao.Position, dpi uint32, origin tao.PhysicalPos
 	if err != nil {
 		return tao.PhysicalPosition{}, 0, false, err
 	}
+	return positionOnMonitorPhysical(p, origin, size, frameThickness)
+}
+
+func positionOnMonitorDPI(position dpi.Position, dpiVal uint32, origin tao.PhysicalPosition, size tao.PhysicalSize, frameThickness int32) (tao.PhysicalPosition, float64, bool, error) {
+	p, err := position.ToPhysicalI32(dpiToScaleFactor(dpiVal))
+	if err != nil {
+		return tao.PhysicalPosition{}, 0, false, err
+	}
+	return positionOnMonitorPhysical(tao.PhysicalPosition{X: p.X, Y: p.Y}, origin, size, frameThickness)
+}
+
+func positionOnMonitorPhysical(p, origin tao.PhysicalPosition, size tao.PhysicalSize, frameThickness int32) (tao.PhysicalPosition, float64, bool, error) {
 	x, y, width, height := origin.X, origin.Y, int32(size.Width), int32(size.Height)
 
 	// Only the starting position x needs to be accounted
