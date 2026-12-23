@@ -646,6 +646,21 @@ func (b *WebViewBuilder) replaceNative(field *any, reference any) *WebViewBuilde
 	return b
 }
 
+// ThreadChecker is a WebViewBackend whose native references belong to one thread.
+type ThreadChecker interface {
+	// CheckThread is an error away from that thread.
+	CheckThread() error
+}
+
+// checkThread refuses a build on the wrong thread before the builder gives up its native references,
+// so that Close can release them on the right one. Upstream has dropped the builder then.
+func (b *WebViewBuilder) checkThread(wb WebViewBackend) error {
+	if c, ok := wb.(ThreadChecker); ok && !b.consumed {
+		return c.CheckThread()
+	}
+	return nil
+}
+
 // Close drops a builder that is not built, and with it the native references it owns.
 // After Build, or a second time, it does nothing.
 func (b *WebViewBuilder) Close() {
@@ -1349,6 +1364,9 @@ func (b *WebViewBuilder) Build(window HasWindowHandle) (*WebView, error) {
 
 // BuildWith consumes the builder and creates a WebView using wb.
 func (b *WebViewBuilder) BuildWith(wb WebViewBackend, window HasWindowHandle) (*WebView, error) {
+	if err := b.checkThread(wb); err != nil {
+		return nil, err
+	}
 	attrs, plat, err := b.takeState()
 	if err != nil {
 		return nil, err
@@ -1372,6 +1390,9 @@ func (b *WebViewBuilder) BuildAsChild(window HasWindowHandle) (*WebView, error) 
 
 // BuildAsChildWith consumes the builder and creates a child WebView using wb.
 func (b *WebViewBuilder) BuildAsChildWith(wb WebViewBackend, window HasWindowHandle) (*WebView, error) {
+	if err := b.checkThread(wb); err != nil {
+		return nil, err
+	}
 	attrs, plat, err := b.takeState()
 	if err != nil {
 		return nil, err
@@ -1396,6 +1417,9 @@ func (b *WebViewBuilder) BuildGTK(widget any) (*WebView, error) {
 // BuildGTKWith consumes the builder and creates a WebView inside a GTK
 // container using wb.
 func (b *WebViewBuilder) BuildGTKWith(wb WebViewBackend, widget any) (*WebView, error) {
+	if err := b.checkThread(wb); err != nil {
+		return nil, err
+	}
 	attrs, plat, err := b.takeState()
 	if err != nil {
 		return nil, err

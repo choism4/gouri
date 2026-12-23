@@ -219,6 +219,9 @@ func movePrimaryContentView(sys MacOSLiquidGlassSys, container, content, glass u
 	if target == 0 {
 		target = glass
 	}
+	// Moving content can run code of the application that gives the glass another content view.
+	sys.Retain(target)
+	defer sys.Release(target)
 	if radius > 0.0 {
 		applyCornerRadiusLayer(sys, target, radius)
 	}

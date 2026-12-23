@@ -37,6 +37,7 @@ type network interface {
 	DataStoreSetProxyConfiguration(store, config ID) bool
 }
 
+// nw is nil where Network is not called yet, which is iOS.
 var nw = nativeNetwork()
 
 // newEndpoint is TryFrom<ProxyEndpoint> for nw_endpoint_t. The caller owns the endpoint.
@@ -55,20 +56,21 @@ func newEndpoint(endpoint wry.ProxyEndpoint) (ID, error) {
 //
 // Upstream panics if there is no endpoint, and gives neither the endpoint nor the configuration back.
 func setProxy(store ID, osMajor int, config wry.ProxyConfig) error {
+	if config == nil {
+		return nil
+	}
+	if nw == nil || osMajor < half.firstWithDataStores() || !nw.Load() {
+		return ErrProxyUnsupported
+	}
 	var endpoint wry.ProxyEndpoint
 	var create func(ID) ID
 	switch config := config.(type) {
-	case nil:
-		return nil
 	case wry.ProxyConfigHTTP:
 		endpoint, create = config.Endpoint, nw.ProxyConfigCreateHTTPConnect
 	case wry.ProxyConfigSocks5:
 		endpoint, create = config.Endpoint, nw.ProxyConfigCreateSocksv5
 	default:
 		return errors.New("wkwebview: unknown kind of proxy")
-	}
-	if osMajor < half.firstWithDataStores() || !nw.Load() {
-		return ErrProxyUnsupported
 	}
 	e, err := newEndpoint(endpoint)
 	if err != nil {

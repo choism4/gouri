@@ -180,6 +180,8 @@ func viewsChild() error {
 			expect("apply", err, nil)
 			glass := sys.ViewWithTag(container, NSViewTagGlassView)
 			expect("glass found", glass != 0, true)
+			responds := get[bool](glass, "respondsToSelector:", objc.Sel("setEffectIsInteractive:"))
+			expect("interactive", sys.SetEffectIsInteractive(glass, true), responds)
 			expect("subviews", get[uint](send(container, "subviews"), "count"), uint(2))
 			expect("glass radius", get[float64](glass, "cornerRadius"), radius)
 			expect("box radius", sys.LayerCornerRadius(sys.GetAssociatedObject(container, BackgroundViewKey)), radius)

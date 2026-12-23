@@ -91,7 +91,7 @@ func TestProxy(t *testing.T) {
 			if c.want == nil {
 				return
 			}
-			checkOrder(t, n.log, "ConfigurationDisallowContentJavaScript", "EndpointCreateHost", "ConfigurationSetMediaTypes", "InitWryWebView")
+			checkOrder(t, n.log, "ConfigurationPreferences", "EndpointCreateHost", "DataStoreSetProxyConfiguration", "setValue:forKey: preferences allowsPictureInPictureMediaPlayback", "ConfigurationDisallowContentJavaScript", "InitWryWebView")
 			// The store has the only reference to the configuration, and that the only one to the endpoint.
 			for _, o := range n.objects {
 				if (o.kind == "endpoint" || o.kind == "proxy") && o.refs != 1 {
@@ -142,11 +142,56 @@ func TestProxyErrors(t *testing.T) {
 			if c.prepare != nil {
 				c.prepare(n)
 			}
-			v, err := n.make(w, false, isOption(c.config))
+			v, err := n.make(w, false, isOption(c.config), func(o *options) { o.JavaScriptDisabled = true })
 			if v != nil || !errors.Is(err, c.want) || len(proxyCalls(n.log)) != c.calls {
 				t.Errorf("%v, %v, %q", v, err, proxyCalls(n.log))
 			}
+			// The preferences can be those of a configuration of the caller. An error leaves them alone.
+			for _, call := range n.log {
+				if strings.Contains(call, "allowsPictureInPicture") || strings.Contains(call, "DisallowContentJavaScript") {
+					t.Errorf("%s before the error", call)
+				}
+			}
 		})
+	}
+}
+
+// Where Network is not called yet, on iOS, a proxy is an error and not a panic.
+func TestProxyWithoutNetwork(t *testing.T) {
+	newFakeNetwork(t)
+	nw = nil
+	for _, osMajor := range []int{13, 17} {
+		for _, config := range []wry.ProxyConfig{socks, viaHTTP} {
+			if err := setProxy(1, osMajor, config); !errors.Is(err, ErrProxyUnsupported) {
+				t.Errorf("%d: %v", osMajor, err)
+			}
+		}
+		if err := setProxy(1, osMajor, nil); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A build on another thread leaves the builder and its configuration alone, so that the main thread can close it.
+func TestBuilderAwayFromTheMainThread(t *testing.T) {
+	f := newFake(t)
+	config := NewOwned(f.NewConfiguration())
+	b := wry.NewWebViewBuilder().WithWebViewConfiguration(config)
+	f.threads = true
+	for _, build := range []func(wry.WebViewBackend, wry.HasWindowHandle) (*wry.WebView, error){b.BuildWith, b.BuildAsChildWith} {
+		done := make(chan error)
+		go func() { _, err := build(Backend{}, nil); done <- err }()
+		if err := <-done; !errors.Is(err, wry.NotMainThreadError{}) {
+			t.Error(err)
+		}
+	}
+	f.threads = false
+	if config.Get() == 0 {
+		t.Error("another thread released the configuration")
+	}
+	b.Close()
+	if config.Get() != 0 {
+		t.Error("Close did not release the configuration")
 	}
 }
 

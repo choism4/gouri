@@ -170,6 +170,7 @@ type fakeMacGlass struct {
 	bgPtr       uintptr
 	glassPtr    uintptr
 	assoc       map[string]uintptr
+	retained    int
 	released    []uintptr
 	found       uintptr
 	removed     []uintptr
@@ -191,7 +192,7 @@ func (f *fakeMacGlass) SetTransparent(uintptr, bool)    {}
 func (f *fakeMacGlass) SetBorderWidth(uintptr, float64) {}
 func (f *fakeMacGlass) WindowBackgroundColor() uintptr  { return 0x66 }
 func (f *fakeMacGlass) SetFillColor(uintptr, uintptr)   {}
-func (f *fakeMacGlass) Retain(uintptr)                  {}
+func (f *fakeMacGlass) Retain(uintptr)                  { f.retained++ }
 func (f *fakeMacGlass) InitGlassEffectView(NSRect, int64) uintptr {
 	if f.glassPtr != 0 {
 		return f.glassPtr
@@ -276,7 +277,7 @@ func TestMacOSVersionBoundariesAndOwnership(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(mg.released) != 2 || mg.assoc[BackgroundViewKey] != 0x222 || mg.assoc[MovedContentKey] != 0x777 {
+	if len(mg.released) != 3 || mg.retained != 1 || mg.assoc[BackgroundViewKey] != 0x222 || mg.assoc[MovedContentKey] != 0x777 {
 		t.Fatalf("ApplyLiquidGlass released=%v assoc=%v", mg.released, mg.assoc)
 	}
 	mg.found = 0x333

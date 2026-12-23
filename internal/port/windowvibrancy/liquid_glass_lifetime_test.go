@@ -18,6 +18,8 @@ type views struct {
 	calls   []string
 	// onRemove runs while a view is taken out of its superview, as code of the application can.
 	onRemove func(uintptr)
+	// content is the content view of every glass, or 0.
+	content uintptr
 }
 
 type view struct {
@@ -95,7 +97,7 @@ func (s *views) InitGlassEffectView(_ NSRect, tag int64) uintptr {
 	}
 	return s.add("glass", tag)
 }
-func (s *views) GlassContentView(uintptr) uintptr { return 0 }
+func (s *views) GlassContentView(uintptr) uintptr { return s.content }
 
 func (s *views) AddSubview(parent, child uintptr) {
 	s.insert(parent, child, len(s.on(parent, "AddSubview").subviews))
@@ -274,6 +276,27 @@ func TestBackgroundClearedInsideClear(t *testing.T) {
 		}
 		check(t, "left over", append(s.leftOver("box"), s.leftOver("glass")...), "[]")
 	}
+}
+
+// Code of the application that runs while the content moves can replace the content view of the glass.
+func TestGlassContentReplacedDuringMove(t *testing.T) {
+	s := newViews(t)
+	container, page := s.add("container", -1), s.add("page", -1)
+	s.AddSubview(container, page)
+	s.content = s.add("content", -1)
+	s.onRemove = func(id uintptr) {
+		if id == page {
+			s.onRemove = nil
+			s.Release(s.content)
+		}
+	}
+	o := opaque()
+	o.ContentView = page
+	if err := ApplyLiquidGlassMacOS(s, container, o); err != nil {
+		t.Fatal(err)
+	}
+	check(t, "content views left", s.leftOver("content"), "[]")
+	check(t, "references of the page", s.objects[page].refs, 1) // of the test
 }
 
 func TestNoGlassLeavesNoBackground(t *testing.T) {

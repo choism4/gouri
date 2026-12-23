@@ -370,6 +370,14 @@ func take(field *ID) ID {
 // Backend is this package for wry.SetBackend.
 type Backend struct{}
 
+// CheckThread implements wry.ThreadChecker.
+func (Backend) CheckThread() error {
+	if !sys.IsMainThread() {
+		return wry.NotMainThreadError{}
+	}
+	return nil
+}
+
 // New implements wry.WebViewBackend.
 func (Backend) New(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
 	return result(New(window, attrs, platform))

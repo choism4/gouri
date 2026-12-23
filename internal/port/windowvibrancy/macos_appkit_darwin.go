@@ -134,10 +134,7 @@ func (appKit) InitGlassEffectView(bounds NSRect, tag int64) uintptr {
 	if view == 0 {
 		return 0
 	}
-	glassViews[view] = &GlassEffectViewTagged{
-		Tag:                      tag,
-		RespondsToSetInteractive: get[bool](view, "respondsToSelector:", objc.Sel("setEffectIsInteractive:")),
-	}
+	glassViews[view] = &GlassEffectViewTagged{Tag: tag}
 	return send(view, "initWithFrame:", native(bounds))
 }
 func (appKit) SetGlassStyle(glass uintptr, style NSGlassEffectViewStyle) {
@@ -149,7 +146,11 @@ func (appKit) SetCornerRadius(glass uintptr, radius float64) {
 func (appKit) SetTintColor(glass, color uintptr) { send(glass, "setTintColor:", color) }
 func (appKit) SetEffectIsInteractive(glass uintptr, on bool) bool {
 	v := glassViews[glass]
-	if v == nil || !v.SetEffectIsInteractive(on) {
+	if v == nil {
+		return false
+	}
+	v.RespondsToSetInteractive = get[bool](glass, "respondsToSelector:", objc.Sel("setEffectIsInteractive:"))
+	if !v.SetEffectIsInteractive(on) {
 		return false
 	}
 	send(glass, "setEffectIsInteractive:", on)

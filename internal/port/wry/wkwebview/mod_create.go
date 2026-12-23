@@ -127,8 +127,8 @@ func nsViewOf(window wry.HasWindowHandle) (ID, error) {
 
 // New is InnerWebView::new. The web view becomes the content of the window.
 //
-// The reference in platform.WebViewConfiguration, an Owned, is used up in every case, as
-// upstream moves the attributes in.
+// The reference in platform.WebViewConfiguration, an Owned, is used up, also by an error, as
+// upstream moves the attributes in. Only away from the main thread it stays with the caller.
 func New(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (*InnerWebView, error) {
 	return newWithHandle(window, attributes, platform, false)
 }
@@ -141,7 +141,7 @@ func NewAsChild(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, p
 func newWithHandle(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes, isChild bool) (w *InnerWebView, err error) {
 	if !sys.IsMainThread() {
 		// Main thread first, unlike upstream: a reference may only be released there. The one
-		// in platform is lost.
+		// in platform stays with the caller. A builder asks CheckThread before it gives up its own.
 		return nil, wry.NotMainThreadError{}
 	}
 	var given Owned
@@ -271,6 +271,12 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 
 	half.configure(c)
 
+	if macProxy {
+		if err := setProxy(w.dataStore, c.osMajor, attributes.ProxyConfig); err != nil {
+			return nil, err
+		}
+	}
+
 	// NOTE: Private API on macOS — allowsPictureInPictureMediaPlayback is a private KVC key on
 	// WKPreferences.
 	sys.SetBoolForKey(preferences, "allowsPictureInPictureMediaPlayback", true)
@@ -281,11 +287,6 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	// allowsInlineMediaPlayback, which is iOS only and left for slice I4, belongs here.
 	if h, ok := half.(interface{ afterJavaScript(*creation) }); ok {
 		h.afterJavaScript(c)
-	}
-	if macProxy {
-		if err := setProxy(w.dataStore, c.osMajor, attributes.ProxyConfig); err != nil {
-			return nil, err
-		}
 	}
 	if attributes.Autoplay {
 		const WKAudiovisualMediaTypeNone = 0
