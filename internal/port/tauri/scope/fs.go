@@ -71,6 +71,7 @@ type Scope struct {
 	forbidden   map[string]*glob.Pattern
 	matchOpts   glob.MatchOptions
 	isWindows   bool
+	resolveFn   func(string, bool) (string, error) // test seam; nil uses tryResolveSymlinkAndCanonicalize
 
 	listenersMu sync.Mutex
 	listeners   map[ScopeEventID]func(Event)
@@ -353,11 +354,18 @@ func (s *Scope) ForbidFile(path string) error {
 	return nil
 }
 
+func (s *Scope) resolvePath(path string) (string, error) {
+	if s.resolveFn != nil {
+		return s.resolveFn(path, s.isWindows)
+	}
+	return tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+}
+
 // IsAllowed reports whether path is allowed by this scope.
 // Returns false if path is explicitly forbidden, neither allowed nor forbidden,
 // or if symlink resolution/canonicalization fails.
 func (s *Scope) IsAllowed(path string) bool {
-	resolved, err := tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+	resolved, err := s.resolvePath(path)
 	if err != nil {
 		return false
 	}
@@ -371,7 +379,7 @@ func (s *Scope) IsAllowed(path string) bool {
 // IsForbidden reports whether path is explicitly forbidden by this scope.
 // Returns true if symlink resolution/canonicalization fails (e.g., unreadable link).
 func (s *Scope) IsForbidden(path string) bool {
-	resolved, err := tryResolveSymlinkAndCanonicalize(path, s.isWindows)
+	resolved, err := s.resolvePath(path)
 	if err != nil {
 		return true
 	}

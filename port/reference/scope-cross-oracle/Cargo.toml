@@ -1,0 +1,8 @@
+[package]
+name = "scope-cross-oracle"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+glob = "=0.3.4"
+serde_json = "1"

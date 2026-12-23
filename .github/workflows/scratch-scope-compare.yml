@@ -1,0 +1,37 @@
+name: Scratch Scope Cross-OS Compare
+
+on:
+  push:
+    branches:
+      - choism4/scratch-scope-win-linux-ci
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust scope-cross-oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/scope-oracle-out"
+          mkdir -p "$OUT"
+          cargo run --release --manifest-path port/reference/scope-cross-oracle/Cargo.toml -- "$OUT"
+
+      - name: Run Go internal/port/tauri/scope comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/scope-oracle-out"
+          PART2_ORACLE_DIR="$OUT" CGO_ENABLED=0 go test -v -count=1 ./internal/port/tauri/scope/...

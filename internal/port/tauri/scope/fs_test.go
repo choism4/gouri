@@ -5,6 +5,7 @@
 package scope
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -260,5 +261,21 @@ func TestHiddenFilesCaseInsensitiveDotDotAndSymlinks(t *testing.T) {
 	pats := s.AllowedPatternStrings()
 	if !slices.IsSorted(pats) {
 		t.Fatalf("AllowedPatternStrings not sorted: %v", pats)
+	}
+}
+
+func TestIsForbiddenReturnsTrueOnResolveError(t *testing.T) {
+	s := newEmptyForOS(false)
+	if err := s.AllowDirectory("/allow", true); err != nil {
+		t.Fatal(err)
+	}
+	s.resolveFn = func(string, bool) (string, error) {
+		return "", errors.New("simulated readlink/canonicalize error")
+	}
+	if !s.IsForbidden("/allow/file.txt") {
+		t.Fatal("IsForbidden must return true when resolution fails")
+	}
+	if s.IsAllowed("/allow/file.txt") {
+		t.Fatal("IsAllowed must return false when resolution fails")
 	}
 }
