@@ -256,6 +256,10 @@ func (c *creation) newNSView(delegates Delegates, given ID) (_ *InnerWebView, er
 	if attributes.JavaScriptDisabled {
 		sys.ConfigurationDisallowContentJavaScript(config)
 	}
+	// allowsInlineMediaPlayback, which is iOS only and left for slice I4, belongs here.
+	if h, ok := half.(interface{ afterJavaScript(*creation) }); ok {
+		h.afterJavaScript(c)
+	}
 	if attributes.Autoplay {
 		const WKAudiovisualMediaTypeNone = 0
 		sys.ConfigurationSetMediaTypesRequiringUserActionForPlayback(config, WKAudiovisualMediaTypeNone)

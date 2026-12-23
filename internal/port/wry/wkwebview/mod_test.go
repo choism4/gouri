@@ -305,6 +305,23 @@ func TestQuirkFocusParentOfAFullWebView(t *testing.T) {
 	}
 }
 
+// iosLike has the step that macOS lacks.
+type iosLike struct {
+	platformHalf
+	f *fake
+}
+
+func (h iosLike) afterJavaScript(*creation) { h.f.log = append(h.f.log, "afterJavaScript") }
+
+func TestPlatformStepAfterJavaScript(t *testing.T) {
+	f := newFake(t)
+	saved := half
+	t.Cleanup(func() { half = saved })
+	half = iosLike{half, f}
+	f.webview(func(o *options) { o.JavaScriptDisabled, o.Autoplay = true, true })
+	checkOrder(t, f.log, "ConfigurationDisallowContentJavaScript", "afterJavaScript", "ConfigurationSetMediaTypes")
+}
+
 func TestErrors(t *testing.T) {
 	f := newFake(t)
 	w := f.window()
