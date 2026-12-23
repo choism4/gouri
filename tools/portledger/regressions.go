@@ -45,27 +45,39 @@ var evidenceLevel = map[string]int{
 	"live": 3,
 }
 
-// checkRegressions compares ledger rows at baseRev against targetRev (or the
-// working tree when targetRev is empty). A row with an unchanged hash fails if
-// it drops from a checked status back to unreviewed/missing or loses evidence
-// level/scope, unless allowed by an Allow-Ledger-Regression line in a commit
-// message in baseRev..targetRev (or baseRev..HEAD when targetRev is empty).
-func checkRegressions(root, baseRev, targetRev string) ([]string, error) {
+// checkRegressions compares ledger rows at baseRev (or git merge-base of
+// baseRev and the target commit when useMergeBase is true) against targetRev
+// (or the working tree when targetRev is empty). A row with an unchanged hash
+// fails if it drops from a checked status back to unreviewed/missing or loses
+// evidence level/scope, unless allowed by an Allow-Ledger-Regression line in a
+// commit message in compareBase..target.
+func checkRegressions(root, baseRev, targetRev string, useMergeBase bool) ([]string, error) {
 	if baseRev == "" {
 		return nil, fmt.Errorf("check-regressions requires -base <commit>")
 	}
-	baseRows, err := readLedgerRowsAtCommit(root, baseRev)
+	effectiveTarget := targetRev
+	if effectiveTarget == "" {
+		effectiveTarget = "HEAD"
+	}
+	compareBase := baseRev
+	if useMergeBase {
+		mb, err := gitOutput(root, "merge-base", baseRev, effectiveTarget)
+		if err != nil {
+			return nil, err
+		}
+		compareBase = strings.TrimSpace(string(mb))
+	}
+	baseRows, err := readLedgerRowsAtCommit(root, compareBase)
 	if err != nil {
 		return nil, err
 	}
 	var targetRows map[ledgerRowKey]ledgerRowSummary
-	commitRange := baseRev + "..HEAD"
+	commitRange := compareBase + ".." + effectiveTarget
 	if targetRev != "" {
 		targetRows, err = readLedgerRowsAtCommit(root, targetRev)
 		if err != nil {
 			return nil, err
 		}
-		commitRange = baseRev + ".." + targetRev
 	} else {
 		l, err := openLedger(root)
 		if err != nil {
@@ -288,11 +300,11 @@ func readAllowedRegressions(root, commitRange string) (map[string]bool, error) {
 		if !ok {
 			continue
 		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
+		entry := strings.TrimSpace(rest)
+		if entry == "" {
 			continue
 		}
-		allow[fields[0]] = true
+		allow[entry] = true
 	}
 	return allow, nil
 }

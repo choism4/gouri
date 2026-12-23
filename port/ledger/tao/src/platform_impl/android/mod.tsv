@@ -74,7 +74,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 800	android	method	Window::is_minimized	b35d3a9099bd	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsMinimized	100% covered in android tests.
 804	android	method	Window::is_visible	901a1b550438	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsVisible	100% covered in android tests.
 809	android	method	Window::is_resizable	538b51447c10	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsResizable	100% covered in android tests.
-814	android	method	Window::is_minimizable	cb4e45003fb1	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsMinimizable	100% covered in android tests.
+814	android	method	Window::is_minimizable	cb4e45003fb1	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsMinimizable	100% covered in android tests. Omits upstream warn! (matches neighboring Android stubs in mod.go).
 819	android	method	Window::is_maximizable	610be58fd314	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsMaximizable	100% covered in android tests.
 824	android	method	Window::is_closable	a4183f7182b0	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsClosable	100% covered in android tests.
 829	android	method	Window::is_decorated	f25f5a7bad1d	translated	unit		internal/port/tao/platform_impl/android/mod.go#Window.IsDecorated	100% covered in android tests.

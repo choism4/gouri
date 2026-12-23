@@ -40,11 +40,12 @@ func run(args []string) error {
 	profile := fs.String("coverprofile", "", "check: also require that the tests in this go test profile run the code of every row with unit evidence")
 	baseRev := fs.String("base", "", "check-regressions: base commit to compare against")
 	targetRev := fs.String("target", "", "check-regressions: target commit (defaults to working tree)")
+	noMergeBase := fs.Bool("no-merge-base", false, "check-regressions: compare directly against -base instead of git merge-base")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
 	if args[0] == "check-regressions" {
-		problems, err := checkRegressions(*root, *baseRev, *targetRev)
+		problems, err := checkRegressions(*root, *baseRev, *targetRev, !*noMergeBase)
 		if err != nil {
 			return err
 		}

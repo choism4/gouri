@@ -148,6 +148,8 @@ jobs:
         with:
           path: .portledger-cache/*.crate
           key: portledger-${{ hashFiles('port/upstream.json') }}
+      - name: Tests of portledger tool
+        run: go test ./tools/portledger
       - name: Check for ledger regressions against PR base
         if: github.event_name == 'pull_request'
         env:

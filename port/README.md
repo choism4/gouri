@@ -65,7 +65,7 @@ ARCHITECTURE.md) and does not make a row `divergent`.
 go run ./tools/portledger check            # what CI runs; downloads the crates once
 go run ./tools/portledger check -offline   # rows and Go references only
 go run ./tools/portledger check -coverprofile cover.out   # and that `unit` rows are run by a test
-go run ./tools/portledger check-regressions -base <commit>  # fail on status/evidence regressions with unchanged hash
+go run ./tools/portledger check-regressions -base <commit>  # fail on status/evidence regressions vs merge-base
 go run ./tools/portledger update           # after changing upstream.json: add rows, keep reviews
 go run ./tools/portledger mark < rows.tsv  # file, id (with * wildcards), status, evidence, go, note, checker
 go run ./tools/portledger list             # the entries as the scanner sees them, for counting by hand
@@ -81,12 +81,17 @@ checker and have no note; a `translated` row must point into `internal/port` too
 test runs the `internal/port` code a `unit` row names, as CI does. `check` cannot tell
 whether a review is right, nor whether the checker is really somebody else.
 
-`check-regressions -base <commit>` fails when a row whose upstream `hash` did not change
-moves from a checked status (`translated`, `ported`, `covered`, `divergent`, `not-applicable`)
-back to `unreviewed` or `missing`, or loses evidence level or scope (for example `unit` to
-`read`, or `read:macos,windows` to `read:macos`). The Port ledger CI job runs it against the
-pull request base. When such a change is intentional, name it in a commit message line:
-`Allow-Ledger-Regression: port/ledger/<crate>/<file>.tsv#<id>` (or just the `.tsv` path).
+`check-regressions -base <commit>` compares against the `git merge-base` of `<commit>` and the
+target (`HEAD` when `-target` is omitted; pass `-no-merge-base` for a raw diff against `<commit>`).
+It fails when a row whose upstream `hash` did not change moves from a checked status
+(`translated`, `ported`, `covered`, `divergent`, `not-applicable`) back to `unreviewed` or
+`missing`, or loses evidence level or scope (for example `unit` to `read`, or
+`read:macos,windows` to `read:macos`). Removed `.tsv` files and renamed row IDs (even with an
+unchanged hash) are skipped. The Port ledger CI job runs it against the pull request base
+(where the checked-out merge commit's merge-base with the base is the base itself). When such a
+change is intentional, name it in a commit message line:
+`Allow-Ledger-Regression: port/ledger/<crate>/<file>.tsv#<id>` (or just the `.tsv` path). Spaces
+inside `<id>` are preserved.
 
 `SUMMARY.md` is not committed (it is in `.gitignore`) so that parallel slices do not
 conflict on it; run `go run ./tools/portledger summary` to generate it locally. CI
