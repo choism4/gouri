@@ -2,9 +2,9 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 31	linux	fn	dispatch_on_main_thread	b0176489b660	translated	read		internal/port/muda/platform_impl/gtk/mod.go#Backend.DispatchOnMainThread	Internal GTK backend. Native integration requires Linux CI.
 47	linux	method	PlatformMenu::new	20a35341850d	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#Backend.NewMenu	Internal GTK backend. Native integration requires Linux CI.
 56	linux	method	PlatformMenu::destroy	48baca8e5618	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Destroy	Internal GTK backend. Native integration requires Linux CI.
-76	linux	method	PlatformMenu::attach	05d94ae9ebad	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Attach	Internal GTK backend. Native integration requires Linux CI.
+76	linux	method	PlatformMenu::attach	05d94ae9ebad	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Attach	Look up the current accelerator group on each attach, even in a popup created before the first window.
 98	linux	method	PlatformMenu::remove_at	e7f12714131f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.RemoveAt	Internal GTK backend. Native integration requires Linux CI.
-114	linux	method	PlatformMenu::init_for_gtk_window	ed214bfdfdda	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#InitForWindow	Hold a menu owner while displayed. Use full window pointers to avoid truncated pointer collisions. Destroy signals retire the group without retaining the window.
+114	linux	method	PlatformMenu::init_for_gtk_window	ed214bfdfdda	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#InitForWindow	The last Menu owner destroys the bar. Use full window pointers to avoid collisions and disconnect on window destruction.
 161	linux	method	PlatformMenu::attach_menubar_to_window	9115b3f911b0	translated	read		internal/port/muda/platform_impl/gtk/native_linux.go#Load	Internal GTK backend. Native integration requires Linux CI.
 192	linux	method	PlatformMenu::remove_for_gtk_window	9bc8576e4986	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#RemoveForWindow	Internal GTK backend. Native integration requires Linux CI.
 219	linux	method	PlatformMenu::hide_for_gtk_window	64d72820ea8f	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#SetVisible	Internal GTK backend. Native integration requires Linux CI.
@@ -19,7 +19,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 365	linux	method	PlatformMenuItem::destroy	9764077b7577	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#container.Destroy	Internal GTK backend. Native integration requires Linux CI.
 387	linux	method	PlatformMenuItem::register_accelerator	f69ad720b9cc	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#instance.register	Internal GTK backend. Native integration requires Linux CI.
 420	linux	method	PlatformMenuItem::text	caa7f367cf44	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.Text	Internal GTK backend. Native integration requires Linux CI.
-435	linux	method	PlatformMenuItem::set_text	4ffb335c7832	divergent	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetText	Use the box label directly for custom widgets so GTK does not replace a live child under the stored pointer.
+435	linux	method	PlatformMenuItem::set_text	4ffb335c7832	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetText	Upstream quirk. GTK ignores set_label on a menu item with a box child, leaving existing submenu and icon labels unchanged.
 444	linux	method	PlatformMenuItem::set_styled_text	a26284ee7a09	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetStyledText	Internal GTK backend. Native integration requires Linux CI.
 453	linux	method	PlatformMenuItem::is_enabled	2e6cc117d8a6	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.IsEnabled	Internal GTK backend. Native integration requires Linux CI.
 468	linux	method	PlatformMenuItem::set_enabled	ae76a8cccdfc	translated	unit		internal/port/muda/platform_impl/gtk/mod.go#item.SetEnabled	Internal GTK backend. Native integration requires Linux CI.

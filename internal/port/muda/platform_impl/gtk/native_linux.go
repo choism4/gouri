@@ -24,7 +24,6 @@ var Load = sync.OnceValues(func() (*Backend, error) {
 	var boxType func() uintptr
 	var stackType func() uintptr
 	var fixedType func() uintptr
-	var labelType func() uintptr
 	var normal func(string) uintptr
 	var toggle func(string) uintptr
 	var separator func() uintptr
@@ -39,8 +38,6 @@ var Load = sync.OnceValues(func() (*Backend, error) {
 	var labelKey func(uintptr, uint32, uint32)
 	var underline func(uintptr, int32)
 	var align func(uintptr, float32)
-	var labelText func(uintptr, string)
-	var itemText func(uintptr, string)
 	var all func(uintptr)
 	var image func() uintptr
 	var setPix func(uintptr, uintptr)
@@ -105,7 +102,6 @@ var Load = sync.OnceValues(func() (*Backend, error) {
 		"gtk_box_get_type":                      &boxType,
 		"gtk_stack_get_type":                    &stackType,
 		"gtk_fixed_get_type":                    &fixedType,
-		"gtk_label_get_type":                    &labelType,
 		"gtk_menu_item_new_with_mnemonic":       &normal,
 		"gtk_check_menu_item_new_with_mnemonic": &toggle,
 		"gtk_separator_menu_item_new":           &separator,
@@ -120,8 +116,7 @@ var Load = sync.OnceValues(func() (*Backend, error) {
 		"gtk_accel_label_set_accel":             &labelKey,
 		"gtk_label_set_use_underline":           &underline,
 		"gtk_label_set_xalign":                  &align,
-		"gtk_label_set_label":                   &labelText,
-		"gtk_menu_item_set_label":               &itemText,
+		"gtk_menu_item_set_label":               &b.label,
 		"gtk_widget_show_all":                   &all,
 		"gtk_image_new":                         &image,
 		"gtk_image_set_from_pixbuf":             &setPix,
@@ -179,13 +174,6 @@ var Load = sync.OnceValues(func() (*Backend, error) {
 			return muda.ErrUnsupportedGtkContainer
 		}
 		return nil
-	}
-	b.label = func(p uintptr, s string) {
-		if is(p, labelType()) != 0 {
-			labelText(p, s)
-		} else {
-			itemText(p, s)
-		}
 	}
 	b.labelKey = func(p uintptr, k, m uint32) { labelKey(child(p), k, m) }
 	b.create = func(r *instance, text string, check, sep, custom bool) uintptr {

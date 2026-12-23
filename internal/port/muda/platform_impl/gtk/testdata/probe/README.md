@@ -28,5 +28,9 @@ The locked dependencies are the unmodified crates. Set GTK_RECORDING to the
 absolute path of work/gtk.txt when running TestNativeRecording under another
 Xvfb session. This compares text, check synchronization and events, sensitivity,
 visibility, tray rectangle availability and icon replacement and cleanup.
+The popup predates the first window. The trace reads visible submenu and icon
+labels, submenu child counts and accelerator closures in that popup and two
+bars, then checks the second bar after removing the first. TestNativeNotify
+also exercises signal and idle callbacks and their GLib destroy notifiers.
 It does not inspect pixels on a panel, inject user input, test a compositor or
 exercise interactive About and clipboard actions.

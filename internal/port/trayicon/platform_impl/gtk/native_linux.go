@@ -11,7 +11,7 @@ import (
 )
 
 func safeDirectory(st os.FileInfo) bool {
-	return st.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid()) && st.Mode().Perm()&0022 == 0
+	return st.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid())
 }
 
 // Load returns a diagnostic instead of the upstream dynamic-loader panic.

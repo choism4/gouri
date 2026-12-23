@@ -67,6 +67,9 @@ func TestIndicator(t *testing.T) {
 	m.Close()
 	i := v.(*indicator)
 	alias := *i
+	if _, ok := i.Rect(); ok {
+		t.Fatal("GTK has no tray rectangle")
+	}
 	if refs != 1 || title != name || i.AppIndicator() != 42 || path != filepath.Join(dir, "tray-icon-demo-0.png") || theme != dir || desc != "icon" {
 		t.Fatal(path, desc, title)
 	}
@@ -92,26 +95,49 @@ func TestIndicator(t *testing.T) {
 	old := path
 	i.SetTempDirPath(&next)
 	blocked := filepath.Join(next, "tray-icon-demo-1.png")
-	if err := os.WriteFile(blocked, []byte("untouched"), 0600); err != nil {
+	if err := os.Mkdir(blocked, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := i.SetIcon(&img); err == nil {
-		t.Fatal("overwrote existing file")
-	}
-	if data, _ := os.ReadFile(blocked); string(data) != "untouched" {
-		t.Fatal("clobbered")
+		t.Fatal("rename over directory")
 	}
 	if _, err := os.Stat(old); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(blocked); err != nil {
+	entries, err := os.ReadDir(next)
+	if err != nil || len(entries) != 1 {
+		t.Fatal("failed publish leaked", entries, err)
+	}
+	// A failed destination can stay blocked. Retry advances to a stale icon.
+	stale := filepath.Join(next, "tray-icon-demo-2.png")
+	if err := os.WriteFile(stale, []byte("stale"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := i.SetIcon(&img); err != nil {
 		t.Fatal(err)
 	}
-	if _, e := os.Stat(old); !os.IsNotExist(e) || theme != next || path != blocked || desc != "tray icon" {
+	if _, e := os.Stat(old); !os.IsNotExist(e) || theme != next || path != stale || desc != "tray icon" {
 		t.Fatal(path, e)
+	}
+	if runtime.GOOS != "windows" {
+		target := filepath.Join(next, "target")
+		if err := os.WriteFile(target, []byte("original"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(next, "tray-icon-demo-3.png")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		if err := i.SetIcon(&img); err != nil {
+			t.Fatal(err)
+		}
+		st, e := os.Lstat(link)
+		if e != nil || path != link || !st.Mode().IsRegular() || st.Mode().Perm() != 0600 {
+			t.Fatal(st, e)
+		}
+		if data, e := os.ReadFile(target); e != nil || string(data) != "original" {
+			t.Fatal("followed link", e)
+		}
 	}
 	i.SetTitle(nil)
 	i.SetVisible(false)
@@ -119,8 +145,8 @@ func TestIndicator(t *testing.T) {
 	if err := i.SetMenu(nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := held.WithPlatform(func(muda.PlatformContainer) {}); err != nil {
-		t.Fatal("displayed menu released", err)
+	if err := held.WithPlatform(func(muda.PlatformContainer) {}); !errors.Is(err, muda.ErrClosed) || menus != 1 {
+		t.Fatal("nil retained the old menu or called the setter", err)
 	}
 	prev := held
 	replacement, err := muda.NewMenu(&menu.Backend{})
@@ -155,5 +181,91 @@ func TestTempPreference(t *testing.T) {
 	}
 	if _, _, err := tempIconPath(&d, "../../other", 1); err == nil {
 		t.Fatal("unsafe name")
+	}
+}
+
+func TestDirectoryPolicy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permissions")
+	}
+	d := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", d)
+	base := filepath.Join(d, "tray-icon")
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(base, 0775); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := tempIconPath(nil, "a", 0); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(d, "linked")
+	if err := os.Symlink(base, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := tempIconPath(&link, "a", 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	t.Setenv("TMPDIR", d)
+	if _, _, err := tempIconPath(nil, "a", 0); err == nil {
+		t.Fatal("shared writable fallback")
+	}
+	if err := os.Remove(base); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(d, base); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := tempIconPath(nil, "a", 0); err == nil {
+		t.Fatal("symlink fallback")
+	}
+}
+
+// The name is intentionally shared across restarts and even across processes.
+// Dropping the first tray must leave the second tray's replacement in place.
+func TestRestartAndConcurrentTray(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tray-icon-same-0.png")
+	if err := os.WriteFile(path, []byte("stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{
+		newIndicator: func(string, string, uint32) uintptr { return 42 },
+		status:       func(uintptr, uint32) {}, theme: func(uintptr, string) {},
+		icon: func(_ uintptr, p, _ string) {
+			if p != path {
+				t.Fatal(p)
+			}
+		}, unref: func(uintptr) {},
+	}
+	img, bad := trayicon.IconFromRGBA(b, []byte{1, 2, 3, 255}, 1, 1)
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	defer img.Close()
+	create := func() trayicon.PlatformTrayIcon {
+		i, err := b.NewTrayIcon(trayicon.NewTrayIconId("same"), trayicon.TrayIconAttributes{TempDirPath: &dir, Icon: &img})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	first := create()
+	second := create()
+	first.Close()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = png.Decode(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.Close()
+	if files, e := os.ReadDir(dir); e != nil || len(files) != 0 {
+		t.Fatal(files, e)
 	}
 }

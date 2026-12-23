@@ -69,7 +69,10 @@ func (b *Backend) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAttribu
 	}
 	return i, nil
 }
-func (i *indicator) SetIcon(v *trayicon.Icon) error { return i.replace(v, i.counter+1, "tray icon") }
+func (i *indicator) SetIcon(v *trayicon.Icon) error {
+	i.counter++ // Upstream advances even when writing fails. A retry uses the next name.
+	return i.replace(v, i.counter, "tray icon")
+}
 
 // Prepare first. On I/O failure the shared setter contract requires that the
 // previously displayed file still exists, unlike remove-before-write upstream.
@@ -80,9 +83,9 @@ func (i *indicator) replace(v *trayicon.Icon, n uint32, description string) erro
 	}
 	f := ownedFile{path: path}
 	if v != nil {
-		// Do not truncate a symlink, another tray's icon, or a file planted
-		// in the shared temporary directory.
-		out, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		// A stale icon must be replaceable. Publish a private file by rename
+		// so opening it never follows an existing destination symlink.
+		out, e := os.CreateTemp(parent, ".tray-icon-*")
 		if e != nil {
 			return e
 		}
@@ -93,22 +96,29 @@ func (i *indicator) replace(v *trayicon.Icon, n uint32, description string) erro
 		if err := out.Close(); e == nil {
 			e = err
 		}
+		if e == nil {
+			e = os.Rename(out.Name(), path)
+		}
 		if e != nil {
-			f.remove()
+			_ = os.Remove(out.Name())
 			return e
 		}
 	}
 	i.file.remove()
 	i.file = f
-	i.counter = n
 	i.b.theme(i.ptr, parent)
 	i.b.icon(i.ptr, path, description)
 	return nil
 }
 func (i *indicator) SetMenu(m muda.ContextMenu) error {
-	// None makes no set_menu call upstream. The old menu is still displayed,
-	// so keep its owner until a real replacement or native disposal.
+	// AppIndicator owns its own widget reference. None drops the menu owner
+	// without calling the native setter, emptying it on the last Close.
 	if m == nil {
+		old := i.menu
+		i.menu = nil
+		if old != nil {
+			old.Close()
+		}
 		return nil
 	}
 	keep := m.CloneContextMenu()
@@ -194,7 +204,8 @@ func tempIconPath(dir *string, id string, counter uint32) (string, string, error
 		return "", "", errors.New("invalid tray filename")
 	}
 	base := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(base) {
+	fallback := dir == nil && !filepath.IsAbs(base)
+	if fallback {
 		base = os.TempDir()
 	}
 	base = filepath.Join(base, "tray-icon")
@@ -204,12 +215,14 @@ func tempIconPath(dir *string, id string, counter uint32) (string, string, error
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return "", "", err
 	}
-	st, err := os.Lstat(base)
-	if err != nil {
-		return "", "", err
-	}
-	if !st.IsDir() || !safeDirectory(st) {
-		return "", "", errors.New("unsafe tray icon directory")
+	if fallback {
+		st, err := os.Lstat(base)
+		if err != nil {
+			return "", "", err
+		}
+		if !st.IsDir() || st.Mode().Perm()&0022 != 0 || !safeDirectory(st) {
+			return "", "", errors.New("unsafe tray icon directory")
+		}
 	}
 	return base, filepath.Join(base, fmt.Sprintf("tray-icon-%s-%d.png", id, counter)), nil
 }

@@ -6,6 +6,7 @@ package gtk_test
 import (
 	"fmt"
 	"github.com/choism4/gouri/internal/guitest"
+	kt "github.com/choism4/gouri/internal/port/keyboardtypes"
 	"github.com/choism4/gouri/internal/port/muda"
 	mgtk "github.com/choism4/gouri/internal/port/muda/platform_impl/gtk"
 	"github.com/choism4/gouri/internal/port/sys/gobject"
@@ -34,7 +35,10 @@ func TestNativeRecording(t *testing.T) {
 	var init func(uintptr, uintptr) int32
 	var window func(int32) uintptr
 	var destroy func(uintptr)
-	type list struct{ data uintptr }
+	type list struct {
+		data       uintptr
+		next, prev *list
+	}
 	var children func(uintptr) *list
 	var free func(*list)
 	var active func(uintptr) int32
@@ -53,9 +57,9 @@ func TestNativeRecording(t *testing.T) {
 	c := muda.NewCheckMenuItem(b, "initial", true, false, nil)
 	defer c.Close()
 	check(m.Append(c))
-	check(mgtk.InitForWindow(m, w, 0))
 	p, e := mgtk.Context(m)
 	check(e)
+	check(mgtk.InitForWindow(m, w, 0))
 	check(c.SetText("&Open_A"))
 	check(c.SetChecked(true))
 	check(c.SetEnabled(false))
@@ -71,7 +75,56 @@ func TestNativeRecording(t *testing.T) {
 	set(item, 0)
 	_, sent = muda.MenuEventReceiver().TryRecv()
 	trace += fmt.Sprintf("%t %t\n", c.IsChecked(), sent)
+	var submenu, child func(uintptr) uintptr
+	var text func(uintptr) string
+	var keys func(uintptr) *list
+	check(gobject.Bind("libgtk-3.so.0", map[string]any{"gtk_menu_item_get_submenu": &submenu, "gtk_bin_get_child": &child, "gtk_label_get_text": &text, "gtk_widget_list_accel_closures": &keys}))
+	values := func(l *list) []uintptr {
+		if l != nil {
+			defer free(l)
+		}
+		var v []uintptr
+		for ; l != nil; l = l.next {
+			v = append(v, l.data)
+		}
+		return v
+	}
+	label := func(w uintptr) string {
+		v := values(children(child(w)))
+		return text(v[len(v)-1])
+	}
+	inspect := func(shell uintptr) {
+		v := values(children(shell))
+		if len(v) != 3 {
+			t.Fatal("expected three rows", len(v))
+		}
+		trace += fmt.Sprintf("%s %d %s %d\n", label(v[1]), len(values(children(submenu(v[1])))), label(v[2]), len(values(keys(v[2]))))
+	}
+	sub, e := muda.NewSubmenu(b, "Sub", true)
+	check(e)
+	defer sub.Close()
+	check(sub.Append(c))
+	key := muda.NewAccelerator(kt.ModifiersControl, kt.CodeKeyA)
+	image, badImage := muda.IconFromRGBA(b, []byte{10, 20, 30, 255}, 1, 1)
+	if badImage != nil {
+		t.Fatal(badImage)
+	}
+	defer image.Close()
+	row := muda.NewIconMenuItem(b, "Image", true, &image, &key)
+	defer row.Close()
+	check(m.Append(sub))
+	check(m.Append(row))
+	other := window(0)
+	defer destroy(other)
+	check(mgtk.InitForWindow(m, other, 0))
+	check(sub.SetText("ChangedSub"))
+	check(row.SetText("ChangedImage"))
+	inspect(p)
+	inspect(mgtk.Menubar(m, w))
+	inspect(mgtk.Menubar(m, other))
 	check(mgtk.RemoveForWindow(m, w))
+	inspect(mgtk.Menubar(m, other))
+	check(mgtk.RemoveForWindow(m, other))
 	tray, e := tgtk.Load()
 	check(e)
 	icon, bad := trayicon.IconFromRGBA(tray, []byte{1, 2, 3, 255}, 1, 1)

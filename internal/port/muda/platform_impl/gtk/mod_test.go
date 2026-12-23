@@ -6,6 +6,7 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	kt "github.com/choism4/gouri/internal/port/keyboardtypes"
 	"github.com/choism4/gouri/internal/port/muda"
+	"slices"
 	"testing"
 )
 
@@ -15,6 +16,10 @@ type widget struct {
 	icon                     bool
 	cb                       func(uintptr)
 	key                      uint32
+	destroyed, widget, boxed bool
+	signal                   string
+	child                    uintptr
+	order                    []uintptr
 }
 type fixture struct {
 	*Backend
@@ -28,12 +33,12 @@ func fake(t *testing.T) *fixture {
 	m := f.widgets
 	n := uintptr(2)
 	newWidget := func() uintptr { n++; m[n] = new(widget); return n }
-	b.menu = newWidget
-	b.bar = newWidget
+	b.menu = func() uintptr { p := newWidget(); m[p].widget = true; return p }
+	b.bar = b.menu
 	b.group = newWidget
 	b.sink = func(p uintptr) uintptr { return p }
 	b.unref = func(p uintptr) {
-		if m[p] == nil || m[p].cb != nil || m[p].key != 0 {
+		if m[p] == nil || (m[p].widget && !m[p].destroyed) || m[p].cb != nil || m[p].key != 0 {
 			t.Fatal("invalid release", p)
 		}
 		delete(m, p)
@@ -55,23 +60,38 @@ func fake(t *testing.T) *fixture {
 	}
 	b.checked = func(p uintptr) int32 { return m[p].active }
 	b.getLabel = func(p uintptr) string { return m[p].text }
-	b.label = func(p uintptr, s string) { m[p].text = s }
+	b.label = func(p uintptr, s string) {
+		if !m[p].boxed {
+			m[p].text = s
+		}
+	}
 	b.create = func(r *instance, s string, _, _, custom bool) uintptr {
-		p := newWidget()
+		p := b.menu()
 		m[p].text = s
 		if custom {
+			m[p].boxed = true
 			r.box = p
-			r.label = p
+			r.label = p + 10000
 		}
 		return p
 	}
-	b.insert = func(uintptr, uintptr, int32) {}
-	b.submenu = func(uintptr, uintptr) {}
-	b.destroy = func(uintptr) {}
-	b.pixbuf = func(muda.RgbaIcon, bool) (uintptr, error) { return newWidget(), nil }
+	b.insert = func(p, i uintptr, pos int32) { m[p].order = slices.Insert(m[p].order, int(pos), i) }
+	b.submenu = func(p, c uintptr) { m[p].child = c }
+	b.destroy = func(p uintptr) {
+		if m[p].destroyed {
+			t.Fatal("double destroy")
+		}
+		m[p].destroyed = true
+	}
+	b.pixbuf = func(_ muda.RgbaIcon, scaled bool) (uintptr, error) {
+		if !scaled {
+			t.Fatal("unscaled")
+		}
+		return newWidget(), nil
+	}
 	b.image = func(r *instance, i *muda.IconType, _ uintptr) { m[r.ptr].icon = i != nil }
 	b.mount = func(uintptr, uintptr, uintptr) error { return nil }
-	b.connect = func(p uintptr, _ string, cb func(uintptr)) uintptr { m[p].cb = cb; return p }
+	b.connect = func(p uintptr, sig string, cb func(uintptr)) uintptr { m[p].signal = sig; m[p].cb = cb; return p }
 	b.disconnect = func(p, id uintptr) {
 		if p != id || m[p].cb == nil {
 			t.Fatal("bad disconnect")
@@ -174,7 +194,7 @@ func TestOccurrences(t *testing.T) {
 	for p, v := range f.widgets {
 		if v.text == "A___B" {
 			checks++
-			if v.active != 1 || v.enabled != 0 || v.key != 'a' {
+			if v.signal != "toggled" || v.active != 1 || v.enabled != 0 || v.key != 'a' {
 				t.Fatal("stale occurrence")
 			}
 			click = p
@@ -229,10 +249,12 @@ func TestOccurrences(t *testing.T) {
 		t.Fatal(count)
 	}
 	m.Close()
-	if f.widgets[2].cb == nil {
-		t.Fatal("visible menu lost")
+	if c.IsChecked() {
+		t.Fatal("toggle state lost after last occurrence")
 	}
-	f.widgets[2].cb(2)
+	if f.widgets[2].cb != nil || f.groups != 0 {
+		t.Fatal("last menu left bar attached")
+	}
 }
 func TestPredefined(t *testing.T) {
 	f := fake(t)
@@ -254,5 +276,52 @@ func TestPredefined(t *testing.T) {
 	}
 	if f.edits != 1 || f.events != 0 {
 		t.Fatal(f.edits)
+	}
+}
+
+func TestLateAcceleratorAndBoxLabels(t *testing.T) {
+	f := fake(t)
+	b := f.Backend
+	m, e := muda.NewMenu(b)
+	require(t, e)
+	popup, e := Context(m)
+	require(t, e)
+	require(t, InitForWindow(m, 1, 0))
+	sub, e := muda.NewSubmenu(b, "&Sub", true)
+	require(t, e)
+	defer sub.Close()
+	a := muda.NewAccelerator(kt.ModifiersControl, kt.CodeKeyA)
+	icon := muda.NewIconMenuItem(b, "image", true, nil, &a)
+	defer icon.Close()
+	require(t, m.Append(icon))
+	require(t, m.Insert(sub, 0))
+	require(t, sub.SetText("changed"))
+	require(t, icon.SetText("changed"))
+	for _, p := range []uintptr{popup, Menubar(m, 1)} {
+		rows := f.widgets[p].order
+		if len(rows) != 2 || f.widgets[rows[0]].child == 0 || f.widgets[rows[0]].text != "_Sub" || f.widgets[rows[1]].text != "image" || f.widgets[rows[1]].key != 'a' {
+			t.Fatal(rows)
+		}
+	}
+	clone := m.Clone()
+	m.Close()
+	if f.groups != 1 {
+		t.Fatal("premature drop")
+	}
+	clone.Close()
+	if f.groups != 0 {
+		t.Fatal("bar retained")
+	}
+	a = muda.NewAccelerator(kt.ModifiersAlt|kt.ModifiersSuper, kt.CodeKeyZ)
+	b.keyName = func(name string) uint32 {
+		if name != "z" {
+			t.Fatal(name)
+		}
+		return 'z'
+	}
+	k, e := b.accelerator(&muda.MenuAccelerator{Physical: &a})
+	require(t, e)
+	if k.mods != 8|1<<26 {
+		t.Fatal(k)
 	}
 }

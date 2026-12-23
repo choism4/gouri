@@ -42,8 +42,8 @@ func (b *Backend) DispatchOnMainThread(fn func()) { b.idle(func() bool { fn(); r
 func (b *Backend) AppName() (string, bool)        { return "", false }
 
 // A shell owns one GTK reference and its ordered occurrences. An item can
-// appear twice in the same shell. A window retains a menu clone until detach
-// or destroy, while the window itself is borrowed only up to destroy.
+// appear twice in the same shell. The last Menu owner destroys all bars.
+// Windows are borrowed up to their destroy signal.
 type container struct {
 	b       *Backend
 	shells  []*shell
@@ -53,7 +53,6 @@ type container struct {
 type shell struct {
 	owner                      *container
 	ptr, group, window, signal uintptr
-	keep                       muda.ContextMenu
 	rows                       []*instance
 }
 type item struct {
@@ -66,6 +65,7 @@ type instance struct {
 	item                           *item
 	ptr, signal, box, label, image uintptr
 	sub                            *shell
+	group                          uintptr
 	key                            shortcut
 	action                         muda.MenuItemAction
 	pre                            muda.PredefinedMenuItemType
@@ -110,10 +110,6 @@ func (s *shell) close() {
 	s.rows = nil
 	b.destroy(p)
 	b.unref(p)
-	if s.keep != nil {
-		s.keep.Close()
-		s.keep = nil
-	}
 }
 func (c *container) Destroy(_ []muda.MenuItemKind) {
 	for len(c.shells) > 0 {
@@ -215,7 +211,6 @@ func InitForWindow(m *muda.Menu, w, parent uintptr) error {
 			c.group = b.group()
 		}
 		s := c.newShell(w, c.group)
-		s.keep = m.CloneContextMenu()
 		b.addGroup(w, c.group)
 		s.signal = b.connect(w, "destroy", func(uintptr) { s.close() })
 		if err := s.populate(m.Items()); err != nil {
@@ -255,7 +250,7 @@ func SetVisible(m *muda.Menu, w uintptr, v bool) error {
 	})
 }
 
-// Menubar returns a borrow valid until window destruction or removal.
+// Menubar returns a borrow valid until window destruction, removal or the last Menu.Close.
 func Menubar(m *muda.Menu, w uintptr) (ptr uintptr) {
 	_ = m.WithPlatform(func(p muda.PlatformContainer) {
 		if c, ok := p.(*container); ok {
@@ -330,7 +325,7 @@ func (r *instance) close() {
 }
 func (r *instance) register(k shortcut) {
 	b := r.item.b
-	g := r.parent.group
+	g := r.group
 	if g != 0 {
 		if r.key.key != 0 {
 			b.removeKey(r.ptr, g, r.key.key, r.key.mods)
@@ -352,11 +347,9 @@ func (i *item) Text() (string, bool) {
 }
 func (i *item) SetText(s string, _ *muda.MenuAccelerator) {
 	for _, r := range i.instances {
-		p := r.ptr
-		if r.label != 0 {
-			p = r.label
-		}
-		i.b.label(p, ToGTK(s))
+		// muda calls gtk_menu_item_set_label even for a box child. GTK
+		// leaves the visible submenu or icon label unchanged in that case.
+		i.b.label(r.ptr, ToGTK(s))
 	}
 }
 func (i *item) SetStyledText(s string, _ []muda.StyledTextPart, a *muda.MenuAccelerator) {
@@ -453,7 +446,13 @@ func (s *shell) attach(k muda.MenuItemKind, pos int) (*instance, error) {
 	b := i.b
 	a := k.PlatformAttachArgs()
 	defer a.Close()
-	r := &instance{item: i, parent: s, action: k.ClickAction()}
+	// Top-level popups can predate the first window. Capture the current
+	// group per attachment. Older rows retain their original registration.
+	group := s.group
+	if s.owner.context == s {
+		group = s.owner.group
+	}
+	r := &instance{item: i, parent: s, group: group, action: k.ClickAction()}
 	_, sub := k.(muda.MenuItemKindSubmenu)
 	_, withIcon := k.(muda.MenuItemKindIcon)
 	toggle := r.action.Kind == muda.MenuItemActionToggle
@@ -505,7 +504,7 @@ func (s *shell) attach(k muda.MenuItemKind, pos int) (*instance, error) {
 		r.register(key)
 	}
 	if sub {
-		r.sub = i.newShell(0, s.group)
+		r.sub = i.newShell(0, group)
 		b.submenu(r.ptr, r.sub.ptr)
 		if e := r.sub.populate(k.Items()); e != nil {
 			r.close()
