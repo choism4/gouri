@@ -220,7 +220,21 @@ fn init(w: &WebView) {
   let b = b.with_navigation_handler(move |url| go(url)).with_ipc_handler(create(ipc));
   let b = b.on_webview_created(move |ctx| c(ctx));
   thread::spawn(move || wait());
+  thread::Builder::new().spawn({ let h = h.clone(); move || watch(h) });
+  spawn(async move { poll().await });
   dispatch_on_main_thread(move || d());
+}
+fn run_elsewhere(&self) {
+  self.thread_executor.execute_in_thread(move || { set(1); });
+  self.window.get_on_main(|w| w.show());
+  handle.run_on_main_thread(move || e())?;
+  handle.listen(NAME, move |event| f(event));
+  proxy.send_event(Message::CreateWindow(id, Box::new(move |target| create(target, 1))));
+  self.run_on_main_thread(f);
+  update(list.iter().map(|x| x + 1));
+}
+fn stored() -> Attributes {
+  Attributes { load: Some(Box::new(move |url| { Arc::new(|| inner()); })), block: Some(&RcBlock::new(|| g())), n: Some(1) }
 }
 pub fn spawn(f: F) {}`}))
 	all := " " + osAll.String()
@@ -234,7 +248,19 @@ pub fn spawn(f: F) {}`}))
 		"handler init::with_navigation_handler" + all,
 		"handler init::on_webview_created" + all,
 		"handler init::spawn" + all,
+		"handler init::spawn#2" + all,
+		"handler init::spawn#3" + all,
 		"handler init::dispatch_on_main_thread" + all,
+		"fn run_elsewhere" + all,
+		"handler run_elsewhere::execute_in_thread" + all,
+		"handler run_elsewhere::get_on_main" + all,
+		"handler run_elsewhere::run_on_main_thread" + all,
+		"handler run_elsewhere::listen" + all,
+		"handler run_elsewhere::Box::new" + all,
+		"fn stored" + all,
+		"handler stored::Some" + all,
+		"handler stored::Arc::new" + all,
+		"block stored::RcBlock" + all,
 		"fn spawn" + all,
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -306,12 +332,18 @@ fn show(m: u32) { match m { WM_SIZE => resize(), WM_CLOSE => close(), } }
 		t.Errorf("only comments moved: %v, want %v", got, want)
 	}
 
+	one, two := "#[cfg(feature = \"a\")]\nfn size() { one() }", "#[cfg(not(feature = \"a\"))]\nfn size() { two() }"
+	reordered := strings.NewReplacer(one, two, two, one).Replace(v1)
+	if got := notes(reordered); got["size"] != "two" || got["size#2"] != "one" {
+		t.Errorf("reordered variants keep the wrong reviews: %v", got)
+	}
+
 	swapped := strings.NewReplacer("one()", "two()", "two()", "one()").Replace(v1)
 	if got := problems(t, root, up(swapped)); len(got) != 2 {
 		t.Errorf("swapped variants: problems = %q, want two", got)
 	}
-	if got := notes(swapped); got["size"] != "two" || got["size#2"] != "one" {
-		t.Errorf("swapped variants keep the wrong reviews: %v", got)
+	if got := notes(swapped); got["size"] != "" || got["size#2"] != "" {
+		t.Errorf("a body under another cfg keeps its review: %v", got)
 	}
 
 	changed := strings.Replace(v1, "resize()", "resize_later()", 1)
@@ -320,6 +352,64 @@ fn show(m: u32) { match m { WM_SIZE => resize(), WM_CLOSE => close(), } }
 	}
 	if got := notes(changed); got["show"] != "" || got["show::on WM_SIZE"] != "" || got["show::on WM_CLOSE"] != "arm" {
 		t.Errorf("changed arm: %v, want only WM_CLOSE to keep its review", got)
+	}
+}
+
+// TestHashCoversTheWholeEntry changes one thing at a time and names the entries whose
+// review must end.
+func TestHashCoversTheWholeEntry(t *testing.T) {
+	const src = `
+#[cfg(feature = "abc")]
+unsafe extern "system" fn wndproc(msg: u32) {
+  match msg {
+    WM_SIZE if wide() => resize(),
+    _ if msg == *EXEC_MSG_ID => { exec() }
+    _ if msg == *USER_EVENT_MSG_ID => user(),
+    _ => {
+      #[cfg(feature = "drag")]
+      if msg == *DRAG_MSG_ID { drag() }
+    }
+  }
+}
+#[cfg(feature = "menu")]
+mod menu { impl Menu { fn show(&self) { self.queue.exec_async(move || pop()); } } }
+`
+	hashes := func(src string) map[string]string {
+		m := map[string]string{}
+		for _, e := range scan(t, map[string]string{"src/lib.rs": src}) {
+			m[e.ID] = e.Hash
+		}
+		return m
+	}
+	before := hashes(src)
+	const exec, user, drag = "wndproc::on EXEC_MSG_ID", "wndproc::on USER_EVENT_MSG_ID", "wndproc::on DRAG_MSG_ID"
+	inWndproc := []string{"wndproc", "wndproc::on WM_SIZE", exec, user, drag}
+	for _, tc := range []struct {
+		old, new string
+		want     []string
+	}{
+		{"exec()", "other()", []string{"wndproc", exec}},
+		{"user()", "other()", []string{"wndproc", user}},
+		{"wide()", "narrow()", []string{"wndproc", "wndproc::on WM_SIZE"}},
+		{`feature = "abc"`, `feature = "def"`, inWndproc},
+		{`extern "system"`, `extern "C"`, []string{"wndproc"}},
+		{`feature = "drag"`, `feature = "drop"`, []string{"wndproc", drag}},
+		{`feature = "menu"`, `feature = "tray"`, []string{"menu::Menu::show", "menu::Menu::show::exec_async"}},
+		{"pop()", "other()", []string{"menu::Menu::show", "menu::Menu::show::exec_async"}},
+	} {
+		after := hashes(strings.Replace(src, tc.old, tc.new, 1))
+		if len(after) != 7 || len(before) != 7 {
+			t.Fatalf("entries: %v", after)
+		}
+		changed := map[string]bool{}
+		for _, id := range tc.want {
+			changed[id] = true
+		}
+		for id := range before {
+			if got := after[id] != before[id]; got != changed[id] {
+				t.Errorf("%s -> %s: hash of %s changed: %v, want %v", tc.old, tc.new, id, got, changed[id])
+			}
+		}
 	}
 }
 
@@ -383,6 +473,75 @@ func TestCheck(t *testing.T) {
 	}
 	if got := problems(t, root, up); len(got) != 1 {
 		t.Errorf("deleted Go file: problems = %q, want one", got)
+	}
+}
+
+func TestCheckCoverage(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
+	write(t, root, "internal/port/w.go", `package port
+
+func Ran(m int) {
+	switch m {
+	case WM_SIZE:
+		a()
+	case WM_CLOSE:
+		b()
+	}
+}
+
+func NotRun() { a() }
+
+type T struct{}
+
+var computed = func() int { return 1 }
+`)
+	write(t, root, "internal/port/w_test.go", "package port\n\nfunc TestUpstream(t *testing.T) {}\n\nfunc helper() {}\n")
+	write(t, root, "pkg/user.go", "package pkg\n\nfunc Use() {}\n")
+	// As two test binaries report it: the second did not run anything.
+	const profile = `mode: set
+example.com/m/internal/port/w.go:3.17,4.11 1 1
+example.com/m/internal/port/w.go:5.15,6.6 1 1
+example.com/m/internal/port/w.go:7.16,8.6 1 0
+example.com/m/internal/port/w.go:12.15,12.20 1 0
+example.com/m/internal/port/w.go:16.28,16.38 1 1
+example.com/m/internal/port/w.go:5.15,6.6 1 0
+`
+	c, err := readCoverage(strings.NewReader(profile), "example.com/m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const p = "internal/port/w.go#"
+	for _, tc := range []struct{ evidence, refs, want string }{
+		{"unit", p + "Ran", ""},
+		{"unit", p + "Ran,pkg/user.go#Use", ""},
+		{"unit", p + "Ran@WM_SIZE", ""},
+		{"unit", p + "Ran@WM_CLOSE", "no test runs " + p + "Ran@WM_CLOSE"},
+		{"unit", p + "NotRun", "no test runs " + p + "NotRun"},
+		{"unit:windows", p + "NotRun", "no test runs"},
+		{"unit", p + "Ran," + p + "NotRun", "no test runs " + p + "NotRun"},
+		{"unit", p + "T", "no test runs"},
+		{"unit", "internal/port/w_test.go#TestUpstream", ""},
+		{"unit", "internal/port/w_test.go#helper", "needs a function"},
+		{"unit", "pkg/user.go#Use", "needs a function"},
+		{"read", p + "NotRun", ""},
+		{"live", p + "NotRun", ""},
+	} {
+		write(t, root, "port/ledger/c/src/lib.tsv", header+"\n1\twindows\tfn\tf\th\tdivergent\t"+tc.evidence+"\t\t"+tc.refs+"\tnote\n")
+		l, err := openLedger(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := l.checkRows(); len(got) != 0 {
+			t.Fatalf("%s: %q", tc.refs, got)
+		}
+		got := l.checkCoverage(c)
+		if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
+			t.Errorf("%s %s: problems = %q, want %q", tc.evidence, tc.refs, got, tc.want)
+		}
+	}
+	if _, err := readCoverage(strings.NewReader("mode: set\nnonsense\n"), "m"); err == nil {
+		t.Error("no error for a broken profile")
 	}
 }
 

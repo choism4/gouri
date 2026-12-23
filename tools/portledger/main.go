@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 )
 
+const modulePath = "github.com/choism4/gouri"
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "portledger:", err)
@@ -34,6 +36,7 @@ func run(args []string) error {
 	root := fs.String("root", ".", "repository root")
 	cache := fs.String("cache", defaultCache(), "directory for the downloaded upstream crates")
 	offline := fs.Bool("offline", false, "check: only validate the rows and their Go references, without the upstream sources")
+	profile := fs.String("coverprofile", "", "check: also require that the tests in this go test profile run the code of every row with unit evidence")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -56,6 +59,18 @@ func run(args []string) error {
 				return err
 			}
 			problems = append(l.checkUpstream(up), problems...)
+		}
+		if *profile != "" {
+			f, err := os.Open(*profile)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			c, err := readCoverage(f, modulePath)
+			if err != nil {
+				return err
+			}
+			problems = append(problems, l.checkCoverage(c)...)
 		}
 		for i, p := range problems {
 			if i == 50 {

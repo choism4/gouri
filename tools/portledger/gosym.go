@@ -18,8 +18,10 @@ type goSymbols struct {
 }
 
 type symbol struct {
-	line   int
-	tokens map[string]int // identifiers and string literals inside, with first line
+	from, to coverPos
+	isFunc   bool                // with a body
+	isTest   bool                // that go test runs
+	tokens   map[string]coverPos // identifiers and string literals inside, where they are first
 }
 
 func newGoSymbols(root string) *goSymbols {
@@ -29,28 +31,40 @@ func newGoSymbols(root string) *goSymbols {
 // resolve takes "pkg/x/y.go#Type.Method", "pkg/x/y.go#Func" or either with
 // "@TOKEN", which must occur inside the declaration (a case label, a selector).
 func (g *goSymbols) resolve(ref string) (string, error) {
+	file, s, tok, err := g.lookup(ref)
+	if err != nil {
+		return "", err
+	}
+	line := s.from.line
+	if tok != "" {
+		line = s.tokens[tok].line
+	}
+	return fmt.Sprintf("%s:%d", file, line), nil
+}
+
+// lookup is resolve in parts. token is "" if ref has none.
+func (g *goSymbols) lookup(ref string) (file string, s symbol, token string, err error) {
 	file, sym, ok := strings.Cut(ref, "#")
 	if !ok || !strings.HasSuffix(file, ".go") {
-		return "", fmt.Errorf("Go reference %q must look like path/file.go#Symbol", ref)
+		return "", s, "", fmt.Errorf("Go reference %q must look like path/file.go#Symbol", ref)
 	}
-	sym, tok, hasTok := strings.Cut(sym, "@")
+	sym, token, hasTok := strings.Cut(sym, "@")
 	if _, done := g.files[file]; !done {
 		g.files[file], g.errs[file] = parseSymbols(filepath.Join(g.root, filepath.FromSlash(file)))
 	}
 	if err := g.errs[file]; err != nil {
-		return "", fmt.Errorf("Go reference %q: %w", ref, err)
+		return "", s, "", fmt.Errorf("Go reference %q: %w", ref, err)
 	}
-	s, ok := g.files[file][sym]
+	s, ok = g.files[file][sym]
 	if !ok {
-		return "", fmt.Errorf("Go reference %q: %s has no symbol %s", ref, file, sym)
+		return "", s, "", fmt.Errorf("Go reference %q: %s has no symbol %s", ref, file, sym)
 	}
-	line := s.line
 	if hasTok {
-		if line, ok = s.tokens[tok]; !ok {
-			return "", fmt.Errorf("Go reference %q: %s does not mention %s", ref, sym, tok)
+		if _, ok = s.tokens[token]; !ok {
+			return "", s, "", fmt.Errorf("Go reference %q: %s does not mention %s", ref, sym, token)
 		}
 	}
-	return fmt.Sprintf("%s:%d", file, line), nil
+	return file, s, token, nil
 }
 
 func parseSymbols(path string) (map[string]symbol, error) {
@@ -60,8 +74,16 @@ func parseSymbols(path string) (map[string]symbol, error) {
 		return nil, err
 	}
 	out := map[string]symbol{}
+	pos := func(p gotoken.Pos) coverPos {
+		at := fset.Position(p)
+		return coverPos{at.Line, at.Column}
+	}
 	add := func(name string, n ast.Node) {
-		s := symbol{line: fset.Position(n.Pos()).Line, tokens: map[string]int{}}
+		s := symbol{from: pos(n.Pos()), to: pos(n.End()), tokens: map[string]coverPos{}}
+		if f, ok := n.(*ast.FuncDecl); ok {
+			s.isFunc = f.Body != nil
+			s.isTest = s.isFunc && f.Recv == nil && strings.HasPrefix(name, "Test")
+		}
 		ast.Inspect(n, func(n ast.Node) bool {
 			var t string
 			switch x := n.(type) {
@@ -72,7 +94,7 @@ func parseSymbols(path string) (map[string]symbol, error) {
 			}
 			if t != "" {
 				if _, ok := s.tokens[t]; !ok {
-					s.tokens[t] = fset.Position(n.Pos()).Line
+					s.tokens[t] = pos(n.Pos())
 				}
 			}
 			return true

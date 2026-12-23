@@ -61,7 +61,8 @@ jobs:
           } | tee -a "$GITHUB_OUTPUT"
 
   # Compares the port ledger with the pinned upstream sources: an upstream function
-  # without a row, or a ported row whose Go symbol is gone, fails. The offline half
+  # without a row, a ported row whose Go symbol is gone, or unit evidence for translated
+  # code that no test runs, fails. The offline half
   # also runs as a normal test in verify. See port/README.md.
   port-ledger:
     name: Port ledger
@@ -78,7 +79,9 @@ jobs:
         with:
           path: .portledger-cache/*.crate
           key: portledger-${{ hashFiles('port/upstream.json') }}
-      - run: go run ./tools/portledger check
+      - name: Tests of the translated code, with coverage
+        run: go test -coverpkg=./internal/port/... -coverprofile="$RUNNER_TEMP/port.cov" ./internal/port/...
+      - run: go run ./tools/portledger check -coverprofile="$RUNNER_TEMP/port.cov"
       - name: Counts
         if: always()
         run: |
