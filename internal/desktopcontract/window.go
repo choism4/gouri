@@ -3,7 +3,6 @@ package desktopcontract
 
 import (
 	"fmt"
-	"runtime"
 
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -45,21 +44,7 @@ func CheckWindowDefaults(app interface {
 	}
 	wantW := int(1024*scale + 0.5)
 	wantH := int(768*scale + 0.5)
-	// On Windows a framed window is limited by the monitor work area.
-	if runtime.GOOS == "windows" {
-		if m, mErr := app.CurrentMonitor(w.ID()); mErr == nil && m != nil && m.WorkArea.Size.Width > 0 && m.WorkArea.Size.Height > 0 {
-			if outerW, outerH, oErr := app.WindowOuterSize(w.ID()); oErr == nil {
-				frameW := max(0, outerW-width)
-				frameH := max(0, outerH-height)
-				if wantW+frameW > m.WorkArea.Size.Width {
-					wantW = max(1, m.WorkArea.Size.Width-frameW)
-				}
-				if wantH+frameH > m.WorkArea.Size.Height {
-					wantH = max(1, m.WorkArea.Size.Height-frameH)
-				}
-			}
-		}
-	}
+	wantW, wantH = clampDefaultWindowSize(w, wantW, wantH)
 	if width != wantW || height != wantH {
 		return fmt.Errorf("default size %dx%d at %g, want %dx%d", width, height, scale, wantW, wantH)
 	}
