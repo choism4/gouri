@@ -60,28 +60,29 @@ func (o NewOptions) toInitOptions() InitOptions {
 }
 
 // New mirrors tauri_cli::plugin::new::command.
-func New(options NewOptions) error {
+func New(options NewOptions) (InitResult, error) {
 	cwd := options.Cwd
 	if cwd == "" {
 		var err error
 		cwd, err = os.Getwd()
 		if err != nil {
-			return fmt.Errorf("failed to get current directory: %w", err)
+			return InitResult{}, fmt.Errorf("failed to get current directory: %w", err)
 		}
 	}
+	var rawTarget string
 	if options.Directory != nil {
-		target := joinPath(cwd, *options.Directory)
-		if err := os.MkdirAll(target, 0o755); err != nil {
-			return fmt.Errorf("failed to create crate directory %s: %w", target, err)
-		}
-		options.Directory = &target
+		rawTarget = joinPath(cwd, *options.Directory)
 	} else {
-		target := joinPath(cwd, "tauri-plugin-"+options.PluginName)
-		if err := os.MkdirAll(target, 0o755); err != nil {
-			return fmt.Errorf("failed to create crate directory %s: %w", target, err)
-		}
-		options.Directory = &target
+		rawTarget = joinPath(cwd, "tauri-plugin-"+options.PluginName)
 	}
+	target, err := resolvePathThroughOS(rawTarget)
+	if err != nil {
+		return InitResult{}, fmt.Errorf("failed to resolve crate directory %s: %w", rawTarget, err)
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return InitResult{}, fmt.Errorf("failed to create crate directory %s: %w", target, err)
+	}
+	options.Directory = &target
 	return Init(options.toInitOptions())
 }
 

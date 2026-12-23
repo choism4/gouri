@@ -96,38 +96,52 @@ func (o *InitOptions) log(msg string) {
 	}
 }
 
+// InitResult reports the outcome of New and Init when err is nil.
+type InitResult struct {
+	// Skipped is true when the target directory was already non-empty and
+	// initialization returned without writing any files.
+	Skipped bool
+	// Directory is the resolved target directory that was inspected or populated.
+	Directory string
+}
+
 // Init mirrors tauri_cli::plugin::init::command.
 //
 // Atomicity is per file: writes use no-replace hard links from temporary files,
 // so existing files are never overwritten, but earlier writes are not rolled
 // back if a later write fails or the process is killed mid-run. If a previous
 // run leaves a partial directory behind, a retry sees a non-empty directory,
-// reports that it was skipped, and returns nil without writing missing files
-// (such as permissions/default.toml). To recover from an incomplete tree,
-// remove the partial directory and rerun Init or New.
-func Init(options InitOptions) error {
+// returns InitResult{Skipped: true, Directory: ...} with nil error, logs that
+// it was skipped, and leaves missing files (such as permissions/default.toml)
+// unwritten. To recover from an incomplete tree, remove the partial directory
+// and rerun Init or New.
+func Init(options InitOptions) (InitResult, error) {
 	options.load()
+
+	templateTargetPath, err := resolvePathThroughOS(options.Directory)
+	if err != nil {
+		return InitResult{}, fmt.Errorf("failed to resolve target directory %s: %w", options.Directory, err)
+	}
 
 	var pluginName string
 	if options.PluginName == nil {
-		inferred, err := InferPluginName(options.Directory)
+		inferred, err := InferPluginName(templateTargetPath)
 		if err != nil {
-			return err
+			return InitResult{}, err
 		}
 		pluginName = inferred
 	} else {
 		pluginName = *options.PluginName
 	}
 
-	templateTargetPath := options.Directory
 	metadata, err := CratesMetadata()
 	if err != nil {
-		return err
+		return InitResult{}, err
 	}
 
 	entries, err := os.ReadDir(templateTargetPath)
 	if err != nil {
-		return fmt.Errorf("failed to read target directory %s: %w", templateTargetPath, err)
+		return InitResult{}, fmt.Errorf("failed to read target directory %s: %w", templateTargetPath, err)
 	}
 	if len(entries) > 0 {
 		msg := fmt.Sprintf("Plugin dir (%q) not empty; skipped.", templateTargetPath)
@@ -135,7 +149,7 @@ func Init(options InitOptions) error {
 		if options.Out != nil {
 			_, _ = fmt.Fprintln(options.Out, msg)
 		}
-		return nil
+		return InitResult{Skipped: true, Directory: templateTargetPath}, nil
 	}
 
 	var tauriDep, tauriExampleDep, tauriBuildDep, tauriPluginDep string
@@ -176,7 +190,7 @@ func Init(options InitOptions) error {
 	if options.Android || options.Mobile {
 		id, err := PromptAndroidPackageID(pluginName, options.PromptInput)
 		if err != nil {
-			return err
+			return InitResult{}, err
 		}
 		pluginID = id
 		data.Insert("android_package_id", pluginID)
@@ -188,7 +202,7 @@ func Init(options InitOptions) error {
 
 	pluginFS, err := fs.Sub(templates.Plugin, TemplateRoot)
 	if err != nil {
-		return fmt.Errorf("failed to open embedded plugin templates: %w", err)
+		return InitResult{}, fmt.Errorf("failed to open embedded plugin templates: %w", err)
 	}
 
 	var pending []*pendingFile
@@ -269,25 +283,25 @@ func Init(options InitOptions) error {
 		return pf, nil
 	})
 	if err != nil {
-		return fmt.Errorf("failed to render plugin template: %w", err)
+		return InitResult{}, fmt.Errorf("failed to render plugin template: %w", err)
 	}
 
 	if err := commitPendingFiles(pending); err != nil {
-		return fmt.Errorf("failed to render plugin template: %w", err)
+		return InitResult{}, fmt.Errorf("failed to render plugin template: %w", err)
 	}
 
 	permissionsDir := filepath.Join(templateTargetPath, "permissions")
 	if err := os.Mkdir(permissionsDir, 0o755); err != nil {
-		return fmt.Errorf("failed to create `permissions` directory %s: %w", permissionsDir, err)
+		return InitResult{}, fmt.Errorf("failed to create `permissions` directory %s: %w", permissionsDir, err)
 	}
 	defaultPermissions := "[default]\n" +
 		"description = \"Default permissions for the plugin\"\n" +
 		"permissions = [\"allow-ping\"]\n"
 	defaultPermPath := filepath.Join(permissionsDir, "default.toml")
 	if err := writeFileAtomic(defaultPermPath, []byte(defaultPermissions), 0o644, true); err != nil {
-		return fmt.Errorf("failed to write default permissions file %s: %w", defaultPermPath, err)
+		return InitResult{}, fmt.Errorf("failed to write default permissions file %s: %w", defaultPermPath, err)
 	}
-	return nil
+	return InitResult{Skipped: false, Directory: templateTargetPath}, nil
 }
 
 // PluginNameData mirrors plugin_name_data in src/plugin/init.rs.
@@ -376,6 +390,83 @@ func isASCIIAlpha(c byte) bool {
 
 func isASCIIDigit(c byte) bool {
 	return c >= '0' && c <= '9'
+}
+
+// resolvePathThroughOS resolves p through the operating system before any
+// lexical cleaning so intermediate symlinks followed by ".." (such as
+// "bridge/../out9") map to the same directory the OS kernel opens. If p does
+// not yet exist, it walks back one trailing component at a time until an
+// existing prefix can be resolved with filepath.EvalSymlinks, then reattaches
+// the missing suffix components without collapsing "..".
+func resolvePathThroughOS(p string) (string, error) {
+	if p == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		p = wd
+	}
+	var tail []string
+	cur := p
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = rustPathJoin(resolved, tail[i])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent, name, ok := splitLastComponentNoClean(cur)
+		if !ok {
+			return "", err
+		}
+		tail = append(tail, name)
+		cur = parent
+	}
+}
+
+func splitLastComponentNoClean(p string) (parent, name string, ok bool) {
+	isSep := func(c byte) bool {
+		return c == '/' || (filepath.Separator == '\\' && c == '\\')
+	}
+	vol := filepath.VolumeName(p)
+	end := len(p)
+	for end > len(vol) && isSep(p[end-1]) {
+		end--
+	}
+	if end <= len(vol) {
+		return "", "", false
+	}
+	sepIdx := -1
+	for i := end - 1; i >= len(vol); i-- {
+		if isSep(p[i]) {
+			sepIdx = i
+			break
+		}
+	}
+	if sepIdx < 0 {
+		if vol != "" {
+			return vol, p[len(vol):end], true
+		}
+		return ".", p[:end], true
+	}
+	name = p[sepIdx+1 : end]
+	if name == "" {
+		return "", "", false
+	}
+	pEnd := sepIdx
+	for pEnd > len(vol) && isSep(p[pEnd-1]) {
+		pEnd--
+	}
+	if pEnd <= len(vol) {
+		parent = p[:sepIdx+1]
+	} else {
+		parent = p[:pEnd]
+	}
+	return parent, name, true
 }
 
 // resolveTauriPath mirrors crate::helpers::resolve_tauri_path.

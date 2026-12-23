@@ -8,6 +8,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -54,7 +55,14 @@ func ParsePluginIosFramework(s string) (PluginIosFramework, error) {
 // If Cargo.toml exists in directory, parses [package].name; otherwise uses
 // the directory base name. Strips a leading "tauri-plugin-" prefix if present.
 func InferPluginName(directory string) (string, error) {
-	cargoTOMLPath := filepath.Join(directory, "Cargo.toml")
+	resolvedDir, err := resolvePathThroughOS(directory)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("failed to resolve directory %s: %w", directory, err)
+		}
+		resolvedDir = directory
+	}
+	cargoTOMLPath := rustPathJoin(resolvedDir, "Cargo.toml")
 	var name string
 	if _, err := os.Stat(cargoTOMLPath); err == nil {
 		contents, err := os.ReadFile(cargoTOMLPath)

@@ -188,7 +188,7 @@ func TestPluginNameData(t *testing.T) {
 func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	cwd := t.TempDir()
 	// Full mobile + xcode + github-workflows + tauri + relative tauri-path.
-	err := New(NewOptions{
+	res, err := New(NewOptions{
 		PluginName:      "core-demo",
 		Mobile:          true,
 		IOSFramework:    PluginIosFrameworkXcode,
@@ -202,6 +202,9 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if res.Skipped {
+		t.Fatal("expected fresh New not to be skipped")
 	}
 	root := filepath.Join(cwd, "tauri-plugin-core-demo")
 
@@ -254,13 +257,25 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	}
 	var logs []string
 	var skipOut bytes.Buffer
-	if err := Init(InitOptions{
+	skipRes, err := Init(InitOptions{
 		PluginName: strPtr("core-demo"),
 		Directory:  root,
 		Out:        &skipOut,
 		Log:        func(s string) { logs = append(logs, s) },
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !skipRes.Skipped {
+		t.Fatal("expected second Init on non-empty dir to return Skipped=true")
+	}
+	// Also verify Skipped=true when both Log and Out are nil.
+	skipNilRes, err := Init(InitOptions{
+		PluginName: strPtr("core-demo"),
+		Directory:  root,
+	})
+	if err != nil || !skipNilRes.Skipped {
+		t.Fatalf("Init(non-empty, nil Log/Out) = (%+v, %v), want Skipped=true", skipNilRes, err)
 	}
 	if got, _ := os.ReadFile(readmePath); string(got) != "USER-EDIT\n" {
 		t.Fatalf("second Init modified README.md: %q", string(got))
@@ -277,7 +292,7 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	if err := os.MkdirAll(bareDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Init(InitOptions{PluginName: strPtr("bare"), NoAPI: true, NoExample: true, Directory: bareDir}); err != nil {
+	if _, err := Init(InitOptions{PluginName: strPtr("bare"), NoAPI: true, NoExample: true, Directory: bareDir}); err != nil {
 		t.Fatal(err)
 	}
 	for _, omitted := range []string{"guest-js", "package.json", "tsconfig.json", "rollup.config.js", "examples"} {
@@ -291,7 +306,7 @@ func TestNewAndInitVariantsAndSafety(t *testing.T) {
 	if err := os.MkdirAll(basicExDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Init(InitOptions{PluginName: strPtr("basic"), NoAPI: true, Directory: basicExDir}); err != nil {
+	if _, err := Init(InitOptions{PluginName: strPtr("basic"), NoAPI: true, Directory: basicExDir}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(basicExDir, "examples/vanilla/src-tauri/Cargo.toml")); err != nil {
@@ -476,7 +491,7 @@ func TestPromptAndroidPackageIDNoTerminal(t *testing.T) {
 	}
 
 	cwd := t.TempDir()
-	err := New(NewOptions{
+	_, err := New(NewOptions{
 		PluginName: "light-kit",
 		Mobile:     true,
 		Cwd:        cwd,
@@ -511,7 +526,7 @@ func TestPromptAndroidPackageIDNoTerminal(t *testing.T) {
 
 	// Keyword refusal writes zero files.
 	kwDir := t.TempDir()
-	if err := New(NewOptions{
+	if _, err := New(NewOptions{
 		PluginName:  "light-kit",
 		Mobile:      true,
 		Cwd:         kwDir,
@@ -526,7 +541,7 @@ func TestPromptAndroidPackageIDNoTerminal(t *testing.T) {
 	// Cancelled prompt error writes zero files.
 	cancelDir := t.TempDir()
 	sentinel := errors.New("interrupted")
-	if err := New(NewOptions{
+	if _, err := New(NewOptions{
 		PluginName:  "light-kit",
 		Mobile:      true,
 		Cwd:         cancelDir,
@@ -552,7 +567,7 @@ func TestNewResolvedRelativeDirectoryAndResolveTauriPath(t *testing.T) {
 	}
 	t.Chdir(procDir)
 
-	if err := New(NewOptions{
+	if _, err := New(NewOptions{
 		PluginName: "same",
 		Directory:  strPtr("target"),
 		Cwd:        altCwd,
@@ -574,7 +589,7 @@ func TestNewResolvedRelativeDirectoryAndResolveTauriPath(t *testing.T) {
 			t.Fatalf("resolveTauriPath = %q, want %q", got, want)
 		}
 		pathDir := t.TempDir()
-		if err := New(NewOptions{
+		if _, err := New(NewOptions{
 			PluginName: "echo",
 			TauriPath:  strPtr("./rust/../tauri"),
 			Cwd:        pathDir,
@@ -711,5 +726,144 @@ func TestPluginTemplatesGitAttributesNoCRLF(t *testing.T) {
 	attr := runGit("check-attr", "text", "--", filepath.ToSlash(tplRel))
 	if !strings.Contains(attr, "text: unset") {
 		t.Fatalf("expected text: unset, got %q", attr)
+	}
+}
+
+func TestSymlinkBridgeDotDotTargetAndSkipResult(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink directory privilege varies on Windows runners")
+	}
+	cwd := t.TempDir()
+	realInner := filepath.Join(cwd, "real", "inner")
+	if err := os.MkdirAll(realInner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realInner, filepath.Join(cwd, "bridge")); err != nil {
+		t.Fatal(err)
+	}
+	decoyDir := filepath.Join(cwd, "out9")
+	if err := os.MkdirAll(decoyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	decoyFile := filepath.Join(decoyDir, "mine")
+	if err := os.WriteFile(decoyFile, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// New with -d bridge/../out9 must write all 43 files into real/out9, not cwd/out9.
+	res, err := New(NewOptions{
+		PluginName: "pluto-review9",
+		Directory:  strPtr("bridge/../out9"),
+		Cwd:        cwd,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	realOut9, err := filepath.EvalSymlinks(filepath.Join(cwd, "real", "out9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Skipped || res.Directory != realOut9 {
+		t.Fatalf("New(bridge/../out9) = %+v, want Skipped=false Directory=%q", res, realOut9)
+	}
+	// Verify file count in real/out9 (43) and decoy out9 untouched (only mine).
+	var realFiles int
+	if err := filepath.WalkDir(realOut9, func(p string, d os.DirEntry, wErr error) error {
+		if wErr != nil {
+			return wErr
+		}
+		if !d.IsDir() {
+			realFiles++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if realFiles != 43 {
+		t.Fatalf("expected 43 files under real/out9, got %d", realFiles)
+	}
+	if _, err := os.Stat(filepath.Join(realOut9, "permissions", "default.toml")); err != nil {
+		t.Fatalf("missing permissions/default.toml under real/out9: %v", err)
+	}
+	decoyEntries, err := os.ReadDir(decoyDir)
+	if err != nil || len(decoyEntries) != 1 || decoyEntries[0].Name() != "mine" {
+		t.Fatalf("decoy out9 was modified: entries=%v err=%v", decoyEntries, err)
+	}
+	if got, _ := os.ReadFile(decoyFile); string(got) != "keep" {
+		t.Fatalf("decoy mine modified: %q", string(got))
+	}
+
+	// Re-running New with nil Log and nil Out must report Skipped=true via InitResult.
+	skipRes, err := New(NewOptions{
+		PluginName: "pluto-review9",
+		Directory:  strPtr("bridge/../out9"),
+		Cwd:        cwd,
+	})
+	if err != nil || !skipRes.Skipped || skipRes.Directory != realOut9 {
+		t.Fatalf("second New(bridge/../out9) = (%+v, %v), want Skipped=true Directory=%q", skipRes, err, realOut9)
+	}
+
+	// InferPluginName must read real/out9/Cargo.toml, not decoy cwd/out9/Cargo.toml.
+	if err := os.WriteFile(filepath.Join(decoyDir, "Cargo.toml"), []byte("[package]\nname = \"tauri-plugin-wrong\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inferred, err := InferPluginName(cwd + "/bridge/../out9")
+	if err != nil || inferred != "pluto-review9" {
+		t.Fatalf("InferPluginName(bridge/../out9) = (%q, %v), want pluto-review9", inferred, err)
+	}
+
+	// Direct Init on bridge/../fresh must write under real/fresh even when cwd/fresh is occupied.
+	realFresh := filepath.Join(cwd, "real", "fresh")
+	if err := os.MkdirAll(realFresh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	decoyFresh := filepath.Join(cwd, "fresh")
+	if err := os.MkdirAll(decoyFresh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(decoyFresh, "mine"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	freshRes, err := Init(InitOptions{
+		PluginName: strPtr("fresh-demo"),
+		Directory:  cwd + "/bridge/../fresh",
+	})
+	if err != nil || freshRes.Skipped {
+		t.Fatalf("Init(bridge/../fresh) = (%+v, %v), want Skipped=false", freshRes, err)
+	}
+	if _, err := os.Stat(filepath.Join(realFresh, "Cargo.toml")); err != nil {
+		t.Fatalf("expected Cargo.toml in real/fresh: %v", err)
+	}
+	if fe, err := os.ReadDir(decoyFresh); err != nil || len(fe) != 1 || fe[0].Name() != "mine" {
+		t.Fatalf("decoy fresh was modified: entries=%v err=%v", fe, err)
+	}
+
+	// AndroidInit and IOSInit must resolve bridge/../fresh rather than decoy cwd/fresh.
+	if err := os.MkdirAll(filepath.Join(decoyFresh, "android"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(decoyFresh, "ios"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := AndroidInit(AndroidInitOptions{
+		PluginName:  strPtr("fresh-demo"),
+		OutDir:      cwd + "/bridge/../fresh",
+		Cwd:         cwd + "/bridge/../fresh",
+		PromptInput: func(_, def string) (string, error) { return def, nil },
+	}); err != nil {
+		t.Fatalf("AndroidInit(bridge/../fresh) unexpected error: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(realFresh, "android", "build.gradle.kts")); err != nil {
+		t.Fatalf("expected android/build.gradle.kts under real/fresh: %v", err)
+	}
+	if err := IOSInit(IOSInitOptions{
+		PluginName: strPtr("fresh-demo"),
+		OutDir:     cwd + "/bridge/../fresh",
+		Cwd:        cwd + "/bridge/../fresh",
+	}); err != nil {
+		t.Fatalf("IOSInit(bridge/../fresh) unexpected error: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(realFresh, "ios", "Package.swift")); err != nil {
+		t.Fatalf("expected ios/Package.swift under real/fresh: %v", err)
 	}
 }

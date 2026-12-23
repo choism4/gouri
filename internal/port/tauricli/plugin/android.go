@@ -54,7 +54,10 @@ func AndroidInit(options AndroidInitOptions) error {
 		pluginName = *options.PluginName
 	}
 
-	outDir := options.OutDir
+	outDir, err := resolvePathThroughOS(options.OutDir)
+	if err != nil {
+		return fmt.Errorf("failed to resolve output directory %s: %w", options.OutDir, err)
+	}
 	if _, err := os.Lstat(filepath.Join(outDir, "android")); err == nil {
 		return fmt.Errorf("Android folder already exists")
 	} else if !os.IsNotExist(err) {
