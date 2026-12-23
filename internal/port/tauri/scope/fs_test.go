@@ -102,6 +102,12 @@ func TestPushPatternGeneratedPathsAndWindowsVerbatim(t *testing.T) {
 	if simplified, ok := stripVerbatimDisk(`\\?\C:\path\to\dir\**`); !ok || simplified != `C:\path\to\dir\**` {
 		t.Fatalf("stripVerbatimDisk=%q ok=%v", simplified, ok)
 	}
+	if simplified, ok := stripVerbatimDisk(`\\?\C:`); !ok || simplified != `C:` {
+		t.Fatalf("stripVerbatimDisk bare disk=%q ok=%v", simplified, ok)
+	}
+	if _, ok := stripVerbatimDisk(`\\?\C:foo`); ok {
+		t.Fatalf("stripVerbatimDisk must NOT strip Prefix::Verbatim \\\\?\\C:foo")
+	}
 	if _, ok := stripVerbatimDisk(`\\?\UNC\localhost\c$\`); ok {
 		t.Fatalf("stripVerbatimDisk must NOT strip verbatim UNC")
 	}
@@ -553,5 +559,123 @@ func TestHasWildcardOutsideVerbatimPrefix(t *testing.T) {
 		if got := hasWildcardOutsideVerbatimPrefix(tc.path); got != tc.want {
 			t.Errorf("hasWildcardOutsideVerbatimPrefix(%q) = %v, want %v", tc.path, got, tc.want)
 		}
+	}
+}
+
+func TestScopeReviewAuditEdgeCases(t *testing.T) {
+	// String() includes sorted allowed and forbidden patterns, and event IDs start at 0.
+	s := newEmptyForOS(false)
+	if id0, id1 := s.nextEventID(), s.nextEventID(); id0 != 0 || id1 != 1 {
+		t.Fatalf("nextEventID = (%d, %d), want (0, 1)", id0, id1)
+	}
+	if err := s.AllowDirectory("/base", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForbidDirectory("/base/secret", true); err != nil {
+		t.Fatal(err)
+	}
+	if str := s.String(); !strings.Contains(str, "/base") || !strings.Contains(str, "/base/secret/**") {
+		t.Fatalf("unexpected String(): %s", str)
+	}
+	if s.IsAllowed("/base/secret/deep/file") || !s.IsForbidden("/base/secret/deep/file") {
+		t.Fatal("recursive ForbidDirectory must deny nested path")
+	}
+	// Non-existent path inside allowed tree matches; outside does not.
+	if !s.IsAllowed("/base/does/not/exist.txt") || s.IsAllowed("/other/does/not/exist.txt") {
+		t.Fatal("non-existent path check mismatch")
+	}
+	// ASCII case-insensitive vs non-ASCII case-sensitive (glob 0.3.4 MatchOptions).
+	if !s.IsAllowed("/BASE/file.txt") {
+		t.Fatal("expected ASCII case-insensitive match")
+	}
+	if err := s.AllowFile("/base/café.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForbidFile("/base/only.txt"); err != nil {
+		t.Fatal(err)
+	}
+	cs := newEmptyForOS(false)
+	if err := cs.AllowFile("/cafe/café.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if cs.IsAllowed("/cafe/CAFÉ.txt") {
+		t.Fatal("non-ASCII case folding must NOT match under glob 0.3.4")
+	}
+	// Trailing separator in escapedPatternWith avoids doubling separator.
+	p1, err := escapedPatternWith("/dir/", "*", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p1.AsStr() != "/dir/*" {
+		t.Fatalf("escapedPatternWith trailing sep = %q, want /dir/*", p1.AsStr())
+	}
+	p2, err := escapedPatternWith("/dir", "*", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.AsStr() != "/dir/*" {
+		t.Fatalf("escapedPatternWith no trailing sep = %q, want /dir/*", p2.AsStr())
+	}
+	// Explicit RequireLiteralLeadingDot=true overrides Windows default.
+	trueVal := true
+	ws, err := newForOS(nil, staticConfig{allow: []string{`/w/a.txt`}, requireDt: &trueVal}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ws.matchOpts.RequireLiteralLeadingDot {
+		t.Fatal("explicit RequireLiteralLeadingDot=true ignored in Windows mode")
+	}
+	// Parent symlink canonicalization for non-existent child path.
+	tmp := t.TempDir()
+	realTmp, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	realDir := filepath.Join(realTmp, "real")
+	if err := os.MkdirAll(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(realTmp, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	ps := newEmptyForOS(false)
+	if err := ps.AllowDirectory(linkDir, true); err != nil {
+		t.Fatal(err)
+	}
+	missingViaReal := filepath.Join(realDir, "future.txt")
+	if !ps.IsAllowed(missingViaReal) {
+		t.Fatalf("canonicalize_parent did not allow non-existent file under real target %s", missingViaReal)
+	}
+	// Read-only symlink target that resolves to a forbidden file must be denied.
+	secret := filepath.Join(realDir, "secret.key")
+	if err := os.WriteFile(secret, []byte("k"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pub := filepath.Join(realTmp, "pub")
+	if err := os.MkdirAll(pub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sneaky := filepath.Join(pub, "sneaky.key")
+	if err := os.Symlink(secret, sneaky); err != nil {
+		t.Fatal(err)
+	}
+	ss := newEmptyForOS(false)
+	if err := ss.AllowDirectory(pub, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.ForbidFile(secret); err != nil {
+		t.Fatal(err)
+	}
+	if ss.IsAllowed(sneaky) || !ss.IsForbidden(sneaky) {
+		t.Fatal("symlink to forbidden file must be denied")
+	}
+	// Broken symlink inside pub pointing to a missing path under secret must follow readlink (kills S12).
+	brokenEscape := filepath.Join(pub, "broken-escape.txt")
+	if err := os.Symlink(filepath.Join(realDir, "missing-secret.txt"), brokenEscape); err != nil {
+		t.Fatal(err)
+	}
+	if ss.IsAllowed(brokenEscape) {
+		t.Fatal("broken symlink pointing outside allowed dir must be denied")
 	}
 }

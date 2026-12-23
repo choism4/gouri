@@ -559,7 +559,9 @@ func ensureWindowsVerbatim(p string) string {
 }
 
 func stripVerbatimDisk(p string) (string, bool) {
-	if len(p) >= 6 && strings.HasPrefix(p, `\\?\`) && isASCIIAlpha(p[4]) && p[5] == ':' {
+	// Only an exact drive prefix (\\?\C: or \\?\C:\...) is Prefix::VerbatimDisk;
+	// \\?\C:foo is Prefix::Verbatim("C:foo") per rustc windows_prefix.rs:94.
+	if len(p) >= 6 && strings.HasPrefix(p, `\\?\`) && isASCIIAlpha(p[4]) && p[5] == ':' && (len(p) == 6 || p[6] == '\\') {
 		return p[4:], true
 	}
 	return p, false
