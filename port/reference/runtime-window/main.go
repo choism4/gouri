@@ -15,7 +15,7 @@ import (
 func main() {
 	args := os.Args[1:]
 	if len(args) == 3 && args[0] == "compare" {
-		os.Exit(compareDirs(args[1], args[2]))
+		os.Exit(compareDirs("runtime-window", args[1], args[2]))
 	}
 	run := 1
 	if len(args) == 2 {
