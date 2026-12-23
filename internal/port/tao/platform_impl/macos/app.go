@@ -29,6 +29,25 @@ func (s *loopState) deviceEvents(kind uint, x, y float64, button uint32) {
 	}
 }
 
+// applicationEvent is what sendEvent: looks at.
+type applicationEvent struct {
+	kind           uint
+	flags          NSEventModifierFlags
+	deltaX, deltaY float64
+	button         uint32
+}
+
+// sendEvent handles sendEvent: of the application. The event goes on either to the key window
+// or to the superclass.
+func (s *loopState) sendEvent(e applicationEvent, toKeyWindow, toSuper func()) {
+	if commandKeyUp(e.kind, e.flags) {
+		toKeyWindow()
+		return
+	}
+	s.deviceEvents(e.kind, e.deltaX, e.deltaY, e.button)
+	toSuper()
+}
+
 // Command-key releases bypass normal application dispatch, including when
 // there is no key window.
 func commandKeyUp(kind uint, flags NSEventModifierFlags) bool {

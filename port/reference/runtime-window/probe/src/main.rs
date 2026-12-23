@@ -24,6 +24,9 @@ use tauri_runtime::{
 use tauri_runtime_wry::{WindowBuilderWrapper, Wry, WryHandle};
 use tauri_utils::config::WebviewUrl;
 
+#[cfg(windows)]
+mod graphics;
+
 type Rt = Wry<String>;
 type Window = DetachedWindow<String, Rt>;
 type Webview = DetachedWebview<String, Rt>;
@@ -267,6 +270,7 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
     r.event("result", result.into());
   }));
   ok("post", page.dispatcher.eval_script("window.ipc.postMessage('evaluated')"));
+  rec.settle(Some(("result", Value::Null)));
   rec.settle(Some(("ipc", json!({"label": "main", "body": "evaluated", "uri": address("first.html")}))));
   rec.cut("navigation");
 
@@ -354,6 +358,8 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   rec.fact("late.visible", late.dispatcher.is_visible());
   ok("destroy", late.dispatcher.destroy());
   rec.settle(Some(("ExitRequested", Value::Null)));
+  #[cfg(windows)]
+  graphics::step(&rec, &handle);
   rec.cut("exit");
 
   ok("exit", handle.request_exit(7));

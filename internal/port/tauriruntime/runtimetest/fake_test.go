@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -70,6 +71,7 @@ func newWindow(t *testing.T, f *Fake, r *FakeRuntime) (rt.DetachedWindow, rt.Det
 
 // TestFakeState: setters change what the getters and the State say.
 func TestFakeState(t *testing.T) {
+	guitest.Headless(t, "Fake has no windows")
 	f := &Fake{}
 	r := newRuntime(t, f)
 	w, view := newWindow(t, f, r)
@@ -160,6 +162,7 @@ func TestFakeState(t *testing.T) {
 // TestFakeHasEverything calls every method with zero values: none is missing, crashes or hangs, before
 // and after the end.
 func TestFakeHasEverything(t *testing.T) {
+	guitest.Headless(t, "Fake has no windows")
 	for _, goos := range []string{"darwin", "windows", "linux", "ios", "android"} {
 		exits := 0
 		f := &Fake{GOOS: goos, Exit: func(int32) { exits++ }}

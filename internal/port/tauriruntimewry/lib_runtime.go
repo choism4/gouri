@@ -220,7 +220,7 @@ func (w *Wry) SetActivateIgnoringOtherApps(ignore bool) {
 
 func (w *Wry) SetDockVisibility(visible bool) {
 	if w.onMacOS() {
-		w.context.system.SetDockVisibility(w.context.mainThread.WindowTarget, visible)
+		w.context.system.SetDockVisibility(w.eventLoop, visible)
 	}
 }
 
@@ -264,6 +264,8 @@ func (w *Wry) RunIteration(callback func(tauriruntime.RunEvent)) error {
 	if err := w.start(callback); err != nil {
 		return err
 	}
+	w.context.enter()
+	defer w.context.leave()
 	defer func() { w.running = false }()
 	_, err := w.context.system.RunReturn(w.eventLoop, w.context.eventHandler(callback, true))
 	return err
@@ -290,17 +292,18 @@ func (w *Wry) run(callback func(tauriruntime.RunEvent)) (int32, error) {
 		return 0, err
 	}
 	w.used = true
-	defer w.end()
+	defer w.context.whenIdle(w.end)
 	return w.context.system.RunReturn(w.eventLoop, w.context.eventHandler(callback, false))
 }
 
-// Close drops a runtime that was not run.
+// Close drops a runtime that was not run. Rust does not let anybody drop it inside one of its own calls. In
+// Go a callback can call Close there; the runtime then ends as soon as that call returns.
 func (w *Wry) Close() {
-	if w.used || w.running || !w.context.onMainThread() {
+	if w.used || !w.context.onMainThread() {
 		return
 	}
 	w.used = true
-	w.end()
+	w.context.whenIdle(w.end)
 }
 
 // end drops the fields of a runtime: the context and the event loop.

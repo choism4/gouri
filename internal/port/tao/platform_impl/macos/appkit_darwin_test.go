@@ -55,12 +55,14 @@ func TestNativeClasses(t *testing.T) {
 	}
 	// The runtime knows which methods a text input client must have. An input context for
 	// a view without one of them raises an exception.
-	for _, m := range pureobjc.GetProtocol("NSTextInputClient").CopyMethodDescriptionList(true, true) {
-		if !get[bool](ID(c.view), "instancesRespondToSelector:", objc.Sel(m.Name())) {
-			t.Errorf("the view does not respond to %s", m.Name())
+	if protocol := pureobjc.GetProtocol("NSTextInputClient"); protocol != nil {
+		for _, m := range protocol.CopyMethodDescriptionList(true, true) {
+			if !get[bool](ID(c.view), "instancesRespondToSelector:", objc.Sel(m.Name())) {
+				t.Errorf("the view does not respond to %s", m.Name())
+			}
 		}
 	}
-	if !get[bool](ID(c.delegate), "conformsToProtocol:", pureobjc.GetProtocol("NSWindowDelegate")) {
+	if protocol := pureobjc.GetProtocol("NSWindowDelegate"); protocol != nil && !get[bool](ID(c.delegate), "conformsToProtocol:", protocol) {
 		t.Error("the delegate does not adopt NSWindowDelegate")
 	}
 }
@@ -128,4 +130,35 @@ func TestNativeValues(t *testing.T) {
 		}
 		sys.Release(cursor)
 	})
+}
+
+// TestLoopClassesWithoutProtocol registers the classes of the event loop where the runtime does and does not know
+// NSApplicationDelegate. macOS 15 does not. It makes no application and no window.
+func TestLoopClassesWithoutProtocol(t *testing.T) {
+	if err := objc.LoadFrameworks(); err != nil {
+		t.Fatal(err)
+	}
+	for suffix, lookup := range map[string]func(string) *pureobjc.Protocol{
+		"TestThere":    pureobjc.GetProtocol,
+		"TestNotThere": func(string) *pureobjc.Protocol { return nil },
+	} {
+		var a runLoopAPI
+		if err := a.registerClasses(suffix, lookup); err != nil {
+			t.Errorf("%s: %v", suffix, err)
+			continue
+		}
+		for _, method := range []string{
+			"applicationDidFinishLaunching:", "applicationWillTerminate:", "application:openURLs:",
+			"application:willContinueUserActivityWithType:", "application:continueUserActivity:restorationHandler:",
+			"applicationShouldHandleReopen:hasVisibleWindows:", "applicationSupportsSecureRestorableState:",
+		} {
+			if !get[bool](ID(a.delegateClass), "instancesRespondToSelector:", objc.Sel(method)) {
+				t.Errorf("%s: no %s", suffix, method)
+			}
+		}
+		if protocol := pureobjc.GetProtocol("NSApplicationDelegate"); protocol != nil &&
+			get[bool](ID(a.delegateClass), "conformsToProtocol:", protocol) != (lookup("NSApplicationDelegate") != nil) {
+			t.Errorf("%s: adoption", suffix)
+		}
+	}
 }
