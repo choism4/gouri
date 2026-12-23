@@ -133,6 +133,28 @@ call that can send a message, call a delegate or run a nested loop:
 - A slice has a test that closes the window from inside each operation it adds
   (`TestE2EHookClosesWindow`, `TestDarwinHookClosesWindow`).
 
+**RefCell in the runtime.** tauri-runtime-wry keeps its windows in a `RefCell` and borrows it for a whole
+message, native calls included. If the system calls back into the application meanwhile, and the application
+into the runtime, Rust panics. `tauriruntimewry` does not refuse such a call with `ErrBusy` as the menu types
+do (see Panics), because a command of the runtime has no way to report that, and a real application gets
+there: a resize handler that sets the title is enough. Instead:
+
+- A message takes what it needs out of the store (`sharedWindow`, `webviewWrapper`, a snapshot of the
+  listeners), and no lock and no other claim is held while tao, wry or the application run.
+- A call from inside runs at once and sees the state of that moment.
+- After a native call the message looks the window or web view up again before it writes to the store. If it
+  is gone or has moved, that is the newer state, and the message ends.
+
+**What is being made has an owner.** In Rust a local owns a new window or web view until it is in the store, so
+a panic in `after_window_creation` drops it, and the runtime cannot be dropped inside one of its own calls. In
+Go `createWindow` and the like release it in a deferred function unless it was handed over, and `Wry.Close`
+from a callback takes effect when the outermost call of the runtime returns.
+
+So the same calls come in the same order wherever upstream does not panic, and where it does, the call goes
+through. This also covers the mutexes that upstream holds over such calls and that would hang: the one of the
+web contexts while a web view is made, the one of the plugins during an event, and the window ID of a web view
+that is moved. The one lock that is left, of the message queue, is never held over a call.
+
 ### Threads and the event loop
 
 - AppKit, Win32 windows, WebView2 and GTK objects belong to one thread. The runtime locks it in
@@ -208,7 +230,9 @@ only the entry goes on until then:
 `CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
 with `FailedToReceiveMessageError` from a handle or dispatcher.
 
-`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview and
+before the main thread does anything else. What the system calls back until then finds the webview in its old
+window: it can be used and closed there, and then `Reparent` returns nil. If
 it fails with the webview taken from the old window, the webview is closed, so its error has to reach
 whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
 method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
@@ -555,6 +579,12 @@ the pinned source only.
 | macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
 | macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
 | macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
+| The first window, web view and event listener have the ID 0, and the map from the IDs of tao to those of the runtime never loses an entry | source | `TestOneWindowFromInitToExit` |
+| Each `run_iteration` ends with `RunEvent::Exit`, and except on macOS each begins with `RunEvent::Ready` | source | `TestRunIteration`, `TestReadyOfEveryIteration` |
+| A window with its own web view gives out that web view with the label of the window, whatever label the web view was given. The events have the right one | source | `runtimetest`, rule `Create` |
+| Only the first web context of a process can be automated, and that one is never dropped | source | `TestAutomation` |
+| Linux: a web context registers a custom scheme once, so the handler of the first web view answers for later ones | source | `TestProtocolsOnLinux` |
+| Windows: with several web views in a window, the focus goes to the one that had it last, and `is_focused` is true while the window has it or one of them | source | `TestFocusOnWindows` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -565,16 +595,28 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
+| Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
+| Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
 | The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
 | The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
 | The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
+| macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |
+| macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |
+| macOS: after a panic the loop can run again | The lock of the handler is poisoned, so tao cannot. Read in the source | `TestLoopPanicAndRestart` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 | macOS: `Window.NSWindow` is `ErrKindInvalidWindowHandle` for a view that is in no window | It panics (`expect("view to be installed in window")`). Read in the source | `TestWindowParentGatingAndMenuRollbackAndHandles` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
+| iOS (`tauricli/mobile/ios`): in Go build mode (`BuildPhaseGoCArchive`), `project.yml` omits `fileGroups: [../../src]` when `<root>/src` does not exist; when `<root>/src` exists (and always in `BuildPhaseUpstreamRust`), `fileGroups` is emitted verbatim | `tauri-cli` unconditionally emits `fileGroups: [{{join file-groups}}]` pointing at `<root>/src`. Go projects without a `src/` directory fail XcodeGen 2.49.1 validation (`Spec validation error: Invalid file group "../../src"`), seen in PR #229 run `51344772032`. XcodeGen `fileGroups` is a flat list of paths with no `excludes` filter, so emitting `../..` would expose build output, `gen/`, `node_modules/`, and secrets; `go-sources.xcfilelist` lists the Go build inputs instead | `TestDepartureMissingSrcFileGroups` |
+| A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
+| When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
+| `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
+| A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
 
 ## What stays and what goes
 

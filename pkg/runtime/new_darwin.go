@@ -11,6 +11,10 @@ import (
 )
 
 func newPlatformApp(opts AppOptions) (core.App, error) {
+	return darwin.NewApp(platformOptions(opts)...)
+}
+
+func platformOptions(opts AppOptions) []darwin.Option {
 	var dOpts []darwin.Option
 	if opts.Logger != nil {
 		dOpts = append(dOpts, darwin.WithLogger(opts.Logger))
@@ -27,32 +31,11 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.AssetProvider != nil {
 		dOpts = append(dOpts, darwin.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
-	schemeAdapter := func(handlerFn ProtocolHandlerFunc) darwin.SchemeHandlerFunc {
-		asyncMode := opts.DevMode
-		return func(task darwin.SchemeTask) {
-			if task == nil {
-				return
-			}
-			run := func() {
-				ctx := context.Background()
-				if label := task.WindowLabel(); label != "" {
-					ctx = ipc.WithWindowLabel(ctx, label)
-				}
-				status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
-				_ = task.Respond(status, headers, body)
-			}
-			if asyncMode {
-				go run()
-				return
-			}
-			run()
-		}
-	}
 	if opts.ProtocolHandler != nil {
-		dOpts = append(dOpts, darwin.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler)))
+		dOpts = append(dOpts, darwin.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler, opts.DevMode)))
 	}
 	for scheme, fn := range opts.ExtraProtocolHandlers {
-		dOpts = append(dOpts, darwin.WithSchemeHandler(scheme, schemeAdapter(fn)))
+		dOpts = append(dOpts, darwin.WithSchemeHandler(scheme, schemeAdapter(fn, opts.DevMode)))
 	}
 	if opts.SmokeTest {
 		dOpts = append(dOpts, darwin.WithSmokeTest(opts.SmokeTimeout))
@@ -112,5 +95,26 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	if opts.IPCPolicy != nil {
 		dOpts = append(dOpts, darwin.WithIPCPolicy(opts.IPCPolicy))
 	}
-	return darwin.NewApp(dOpts...)
+	return dOpts
+}
+
+func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) darwin.SchemeHandlerFunc {
+	return func(task darwin.SchemeTask) {
+		if task == nil {
+			return
+		}
+		run := func() {
+			ctx := context.Background()
+			if label := task.WindowLabel(); label != "" {
+				ctx = ipc.WithWindowLabel(ctx, label)
+			}
+			status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
+			_ = task.Respond(status, headers, body)
+		}
+		if asyncMode {
+			go run()
+			return
+		}
+		run()
+	}
 }

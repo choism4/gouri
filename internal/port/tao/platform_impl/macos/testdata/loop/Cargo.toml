@@ -1,0 +1,13 @@
+[package]
+name = "macos-loop-reference"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tao = { version = "=0.37.3", default-features = false, features = ["rwh_06"] }
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"

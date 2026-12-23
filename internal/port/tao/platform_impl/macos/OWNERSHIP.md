@@ -86,3 +86,48 @@ once, so each operation has to stand three things:
   first for that, which nobody can see, since it never runs at once.
 - `SetSimpleFullscreen` returns false for a window that is on no screen, before it changes anything.
 - `VideoModes` leaves out a mode whose pixel encoding it does not know. Upstream panics.
+
+## Application and event loop
+
+Create the loop on the locked initial thread before creating windows. The
+application singleton and registered Objective-C classes belong to the process.
+The loop owns the delegate. The delegate property on the application is weak.
+Only the current main-thread loop receives callbacks. Setting the delegate does
+not change the existing window delegate or view ownership.
+
+* Each call to RunReturn holds a handler until LoopDestroyed or a panic.
+  Every panic is logged with its place where it happens. The first one stops the
+  application and posts a dummy event. It resumes in Go after the native run
+  call returns, or at the start of the next RunReturn if no run was on. AppKit
+  does not return from terminate:, so applicationWillTerminate: ends the process
+  with code 2 if there is a panic. A second RunReturn replaces the handler
+  but keeps the control flow, including a previous exit code, as in tao.
+* The owner closes the loop explicitly after its last run. Copies share the
+  same state. A close inside a callback requests a stop and delays disposal
+  until the native call returns. Disposal disconnects senders, detaches the
+  delegate if still installed, releases it, invalidates and releases the timer
+  and observers, and closes undelivered wrappers on the main thread.
+* Each proxy clone creates a separate source. A plain copy shares that source.
+  Proxy.Close and loop disposal serialize with SendEvent. Invalidation removes
+  the run loop's reference before releasing the creator's reference. No CF
+  context contains a Go pointer. Proxies are the only cross-thread API.
+* QueueEvent transfers the wrapper. A DPI proxy keeps its own window reference
+  through delivery. A callback can close the window, in which case the loop
+  discards any resize reply. An interrupted batch drops every remaining proxy.
+  Redraw requests contain only the ID.
+* A call of the delegate while the handler runs waits in the queue. If it came
+  too late for the pass, the loop is woken after the handler has returned; the
+  loop of a dialog would use up an earlier wake. Window and user events that
+  come during a dialog in the last events of a pass have no such wake, as in
+  tao: under Wait they stay until something else happens. Without a handler, between two runs, user
+  events stay in their queue and all other events are dropped, as in tao.
+* One loop per process is what is tested. After the first loop is closed another
+  one can be created, but nothing shows that AppKit reports the launch again,
+  without which it does not start.
+* The Dock tile owns its content view, which retains the progress indicator.
+  Its state is removed at dealloc. An asynchronous update copies the progress
+  and state before it is queued. It draws for the loop that is current then, and
+  does nothing without one; tao needs no loop for this.
+
+The view supplies drawRect through HandleRedraw and queues its other events
+in order. Text input, pointer and drag events from the view belong to M5.

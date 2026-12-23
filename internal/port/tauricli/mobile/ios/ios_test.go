@@ -738,6 +738,7 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 						}
 					}
 					for _, badSub := range []string{
+						"fileGroups:",
 						"Externals/x86_64",
 						"Externals/${PLATFORM_NAME}/x86_64",
 						"LIBRARY_SEARCH_PATHS[arch=x86_64]",
@@ -759,6 +760,218 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestDepartureMissingSrcFileGroups(t *testing.T) {
+	newApp := func(t *testing.T, root string) *app.App {
+		t.Helper()
+		lib := "my_app"
+		a, err := app.FromRaw(root, app.Raw{
+			Name:         "my-app",
+			LibName:      &lib,
+			StylizedName: strPtr("My App"),
+			Identifier:   "com.acme.my-app",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+
+	writeNoise := func(t *testing.T, root string) {
+		t.Helper()
+		for _, p := range []string{"node_modules/pkg/index.js", "build/out.txt", ".env"} {
+			full := filepath.Join(root, p)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte("ignored"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	runInit := func(t *testing.T, root string, mode BuildPhaseMode, tpl *string) string {
+		t.Helper()
+		ver := "1.2.3"
+		bin, args := "", []string(nil)
+		if mode == BuildPhaseUpstreamRust {
+			bin, args = "node", []string{"tauri", "ios", "xcode-script"}
+		}
+		if err := Init(InitCommandOptions{
+			App:                newApp(t, root),
+			TauriConfig:        TauriConfig{Version: &ver, Bundle: BundleConfig{IOS: IOSBundleConfig{Template: tpl}}},
+			TauriDir:           root,
+			Runner:             &fakeRunner{},
+			Wrapper:            cmutil.DefaultTextWrapper(),
+			GOOS:               "darwin",
+			GOARCH:             "arm64",
+			DeviceCtlAvailable: true,
+			CI:                 true,
+			SkipTargetsInstall: true,
+			BuildPhaseMode:     mode,
+			Binary:             bin,
+			BuildArgs:          args,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(root, "gen", "apple", "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	// 1. Go mode without src/: fileGroups omitted; noise excluded from xcfilelist.
+	t.Run("go_without_src", func(t *testing.T) {
+		root := t.TempDir()
+		writeMinimalGoModule(t, root)
+		writeNoise(t, root)
+		yml := runInit(t, root, BuildPhaseGoCArchive, nil)
+		if strings.Contains(yml, "fileGroups:") || strings.Contains(yml, "../../src") {
+			t.Fatalf("expected fileGroups omitted without src/:\n%s", yml)
+		}
+		if !strings.Contains(yml, "iOS: 15.0\nconfigs:\n") {
+			t.Fatalf("expected clean configs block right after options:\n%s", yml)
+		}
+		for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+			raw, err := os.ReadFile(filepath.Join(root, "gen", "apple", "Externals", sdk, "go-sources.xcfilelist"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			list := string(raw)
+			for _, bad := range []string{"node_modules", "build/out.txt", ".env"} {
+				if strings.Contains(list, bad) {
+					t.Fatalf("%s go-sources.xcfilelist leaked %q:\n%s", sdk, bad, list)
+				}
+			}
+		}
+	})
+
+	// 2. Go mode with src/ directory: fileGroups: [../../src] preserved verbatim.
+	t.Run("go_with_src", func(t *testing.T) {
+		root := t.TempDir()
+		writeMinimalGoModule(t, root)
+		writeNoise(t, root)
+		if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "src", "main.ts"), []byte("export {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		yml := runInit(t, root, BuildPhaseGoCArchive, nil)
+		if !strings.Contains(yml, "fileGroups: [../../src]\n") {
+			t.Fatalf("expected fileGroups: [../../src] when src/ exists:\n%s", yml)
+		}
+		for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+			raw, err := os.ReadFile(filepath.Join(root, "gen", "apple", "Externals", sdk, "go-sources.xcfilelist"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			list := string(raw)
+			for _, bad := range []string{"main.ts", "node_modules", "build/out.txt", ".env"} {
+				if strings.Contains(list, bad) {
+					t.Fatalf("%s go-sources.xcfilelist leaked %q:\n%s", sdk, bad, list)
+				}
+			}
+		}
+	})
+
+	// 3. Upstream mode with src/: project.yml is byte-for-byte identical to upstream fixture.
+	t.Run("upstream_with_src_exact", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		got := runInit(t, root, BuildPhaseUpstreamRust, nil)
+		want, err := os.ReadFile(filepath.Join("..", "..", "testdata", "real_cli", "basic", "apple", "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Fatalf("upstream project.yml mismatch with src/:\nGOT:\n%s\nWANT:\n%s", got, want)
+		}
+	})
+
+	// 4. Regular file named src (not a dir): omit fileGroups.
+	t.Run("go_with_src_file", func(t *testing.T) {
+		root := t.TempDir()
+		writeMinimalGoModule(t, root)
+		if err := os.WriteFile(filepath.Join(root, "src"), []byte("not a dir"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		yml := runInit(t, root, BuildPhaseGoCArchive, nil)
+		if strings.Contains(yml, "fileGroups:") {
+			t.Fatalf("expected fileGroups omitted when src is a file:\n%s", yml)
+		}
+	})
+
+	// 5. Symlinked src: broken symlink omits fileGroups; valid symlink to dir keeps it.
+	if runtime.GOOS != "windows" {
+		t.Run("go_with_src_symlinks", func(t *testing.T) {
+			broken := t.TempDir()
+			writeMinimalGoModule(t, broken)
+			if err := os.Symlink(filepath.Join(broken, "missing"), filepath.Join(broken, "src")); err != nil {
+				t.Fatal(err)
+			}
+			if yml := runInit(t, broken, BuildPhaseGoCArchive, nil); strings.Contains(yml, "fileGroups:") {
+				t.Fatalf("expected fileGroups omitted for broken src symlink:\n%s", yml)
+			}
+
+			valid := t.TempDir()
+			writeMinimalGoModule(t, valid)
+			realDir := filepath.Join(valid, "frontend")
+			if err := os.MkdirAll(realDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(realDir, filepath.Join(valid, "src")); err != nil {
+				t.Fatal(err)
+			}
+			if yml := runInit(t, valid, BuildPhaseGoCArchive, nil); !strings.Contains(yml, "fileGroups: [../../src]\n") {
+				t.Fatalf("expected fileGroups: [../../src] for valid src symlink:\n%s", yml)
+			}
+		})
+	}
+
+	// 6. Custom templates in Go mode: upstream placeholder omitted without src/, preserved with src/, custom literal kept.
+	t.Run("go_custom_templates", func(t *testing.T) {
+		upRaw, err := os.ReadFile(filepath.Join("..", "..", "templates", "mobile", "ios", "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		customPath := filepath.Join(t.TempDir(), "custom.yml")
+		customLiteral := strings.Replace(string(upRaw), UpstreamFileGroupsLine, "fileGroups: [docs]", 1)
+		if err := os.WriteFile(customPath, []byte(customLiteral), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rootNoSrc := t.TempDir()
+		writeMinimalGoModule(t, rootNoSrc)
+		if yml := runInit(t, rootNoSrc, BuildPhaseGoCArchive, &customPath); !strings.Contains(yml, "fileGroups: [docs]\n") {
+			t.Fatalf("expected custom literal fileGroups preserved:\n%s", yml)
+		}
+
+		noFGPath := filepath.Join(t.TempDir(), "no_fg.yml")
+		noFG := strings.Replace(string(upRaw), UpstreamFileGroupsLine+"\n", "", 1)
+		if err := os.WriteFile(noFGPath, []byte(noFG), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rootNoFG := t.TempDir()
+		writeMinimalGoModule(t, rootNoFG)
+		if yml := runInit(t, rootNoFG, BuildPhaseGoCArchive, &noFGPath); strings.Contains(yml, "fileGroups:") {
+			t.Fatalf("expected template without fileGroups to succeed unchanged:\n%s", yml)
+		}
+
+		crlfPath := filepath.Join(t.TempDir(), "crlf.yml")
+		crlf := strings.Replace(string(upRaw), UpstreamFileGroupsLine+"\n", UpstreamFileGroupsLine+"\r\n", 1)
+		if err := os.WriteFile(crlfPath, []byte(crlf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rootCRLF := t.TempDir()
+		writeMinimalGoModule(t, rootCRLF)
+		if yml := runInit(t, rootCRLF, BuildPhaseGoCArchive, &crlfPath); strings.Contains(yml, "fileGroups:") {
+			t.Fatalf("expected CRLF fileGroups line omitted without src/:\n%s", yml)
+		}
+	})
 }
 
 func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
@@ -1586,6 +1799,62 @@ func TestGoBuildInputsPerArchTagsAndVendor(t *testing.T) {
 			if _, err := os.Stat(resolved); err != nil {
 				t.Errorf("workspace %s entry %q does not resolve (%s): %v", sdk, line, resolved, err)
 			}
+		}
+	}
+}
+
+func TestGoBuildInputsNativeSourceWithoutCgo(t *testing.T) {
+	// A real project whose import "C" file is excluded by build tags fails with
+	// an actionable hint explaining what to check or move.
+	root := t.TempDir()
+	genDir := filepath.Join(root, "gen", "apple")
+	files := map[string]string{
+		"go.mod":            "module example.com/objcnotag\n\ngo 1.26\n",
+		"app.go":            "package main\n\nfunc main() {}\n",
+		"cgo_only_linux.go": "//go:build linux\n\npackage main\n\nimport \"C\"\n",
+		"helper.m":          "void helper(void) {}\n",
+	}
+	for rel, content := range files {
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := WriteGoBuildInputs(root, genDir)
+	if err == nil {
+		t.Fatal("expected WriteGoBuildInputs to fail for .m file without active import \"C\"")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"Objective-C source files not allowed when not using cgo or SWIG: helper.m",
+		"even with CGO_ENABLED=1",
+		"import \"C\"",
+		"check build tags",
+		"move standalone native files",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+
+	// Moving the standalone native file outside the Go package directory
+	// (matching the fixed CI sample layout) succeeds cleanly for both SDKs.
+	subDir := filepath.Join(root, "ci_stub")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(root, "helper.m"), filepath.Join(subDir, "helper.m")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteGoBuildInputs(root, genDir); err != nil {
+		t.Fatalf("expected WriteGoBuildInputs to succeed with helper.m in subdir: %v", err)
+	}
+	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+		raw, err := os.ReadFile(filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "helper.m") {
+			t.Errorf("%s list must not include unimported ci_stub/helper.m:\n%s", sdk, raw)
 		}
 	}
 }
