@@ -9,7 +9,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"encoding/json"
+
 	"fmt"
 	"strings"
 	"testing"
@@ -106,25 +106,27 @@ func TestParseInvokeRequestIsolation(t *testing.T) {
 
 type protocolTestView struct {
 	calls     int
-	last      ProtocolRequest
+	last      InvokeRequest
 	reply     ProtocolReply
 	channel   uint32
 	js        string
 	badFormat bool
 }
 
+func (v *protocolTestView) Label() string       { return "main" }
+func (v *protocolTestView) IsRegistered() bool  { return true }
 func (v *protocolTestView) WindowLabel() string { return "main" }
 func (v *protocolTestView) IsLocalURL(u *url.URL) bool {
 	return u.Scheme() == "tauri" && u.HostStr() == "localhost"
 }
-func (v *protocolTestView) Dispatch(r ProtocolRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
+func (v *protocolTestView) Dispatch(r InvokeRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
 	v.calls++
 	v.last = r
 	done(v.reply)
 	done(v.reply)
 }
 func (v *protocolTestView) SendChannel(id uint32, b ProtocolBody) error { v.channel = id; return nil }
-func (v *protocolTestView) FormatCallback(id uint32, b json.RawMessage) (string, error) {
+func (v *protocolTestView) FormatRaw(id uint32, b string) (string, error) {
 	if v.badFormat && id == 1 {
 		return "", fmt.Errorf("bad response")
 	}
@@ -342,5 +344,42 @@ func TestMessageErrors(t *testing.T) {
 		if v.js != "console.error("+string(jsonString(tc[1]))+")" || v.calls != 0 {
 			t.Fatalf("%s", v.js)
 		}
+	}
+}
+
+type pendingView struct {
+	protocolTestView
+	live     bool
+	complete func(ProtocolReply)
+}
+
+func (v *pendingView) IsRegistered() bool { return v.live }
+func (v *pendingView) Dispatch(_ InvokeRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
+	v.complete = done
+}
+func TestDelayedMessage(t *testing.T) {
+	p, _ := protocolFixture(t)
+	old, next := &pendingView{live: true}, &pendingView{live: true}
+	current := old
+	p.Lookup = func(string) ProtocolView { return current }
+	r, e := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost"), `["echo",1,2,null,null,"1234ahdsjkl123"]`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p.MessageHandler()("main", r)
+	if old.complete == nil {
+		t.Fatal("no request")
+	}
+	old.live = false
+	current = next
+	old.complete(ProtocolReply{Body: ProtocolBody{Data: []byte("true")}})
+	if old.js != "" || next.js != "" {
+		t.Fatal("late delivery")
+	}
+	p.MessageHandler()("main", r)
+	next.complete(ProtocolReply{Body: ProtocolBody{Data: []byte("true")}})
+	next.complete(ProtocolReply{Body: ProtocolBody{Data: []byte("false")}})
+	if next.js != "1:true" {
+		t.Fatal(next.js)
 	}
 }

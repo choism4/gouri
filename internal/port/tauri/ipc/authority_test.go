@@ -205,6 +205,11 @@ func TestAccessMessage(t *testing.T) {
 		}
 	}
 }
+
+type builtCapability acl.CapabilityFile
+
+func (c builtCapability) Build() (acl.CapabilityFile, error) { return acl.CapabilityFile(c), nil }
+
 func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	m := map[string]acl.Manifest{"demo": {Permissions: map[string]acl.Permission{
 		"read": {Identifier: "read", Commands: acl.Commands{Allow: []string{"read"}}}, "global": {Identifier: "global"}, "deny": {Identifier: "deny", Commands: acl.Commands{Deny: []string{"read"}}},
@@ -215,7 +220,7 @@ func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"identifier":"cap-%d","windows":["main"],"permissions":[{"identifier":"demo:%s","allow":[%d],"deny":[3]}]}`, id, permission, id)), &cap); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.AddCapability(acl.CapabilityFile{Kind: acl.CapabilityFileSingle, Capability: cap}); err != nil {
+		if err := a.AddCapability(builtCapability{Kind: acl.CapabilityFileSingle, Capability: cap}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -269,5 +274,35 @@ func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	add(6, "deny")
 	if resolve() != nil {
 		t.Fatal("late denial")
+	}
+}
+
+func TestCacheRetryAndCopies(t *testing.T) {
+	id := uint64(1)
+	raw := acl.ResolvedScope{Allow: []acl.Value{acl.MapValue(map[string]acl.Value{"k": acl.ListValue([]acl.Value{acl.StringValue("original")})})}}
+	a := testAuthority(t, nil, &acl.Resolved{CommandScope: map[uint64]acl.ResolvedScope{id: raw}})
+	raw.Allow[0].Map["k"].List[0] = acl.StringValue("changed")
+	entries := []acl.ResolvedCommand{{ScopeID: &id}}
+	calls := 0
+	decode := func(v acl.Value) (string, error) {
+		calls++
+		if calls == 1 {
+			v.Map["k"].List[0] = acl.NullValue()
+			return "", fmt.Errorf("try again")
+		}
+		return v.Map["k"].List[0].String, nil
+	}
+	if _, e := ResolveCommandScope(a, entries, decode); e == nil || e.Error() != "error deserializing scope: try again" {
+		t.Fatal(e)
+	}
+	for range 2 {
+		s, e := ResolveCommandScope(a, entries, decode)
+		if e != nil || *s.Allows()[0] != "original" {
+			t.Fatal(e, s)
+		}
+		s.Allows()[0] = nil
+	}
+	if calls != 2 {
+		t.Fatal(calls)
 	}
 }

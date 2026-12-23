@@ -42,7 +42,7 @@ type ProtocolBody struct {
 	Raw  bool
 	Data []byte
 }
-type ProtocolRequest struct {
+type InvokeRequest struct {
 	Command         string
 	Callback, Error uint32
 	URL             *url.URL
@@ -51,20 +51,22 @@ type ProtocolRequest struct {
 	InvokeKey       string
 }
 type ProtocolReply struct {
-	Body   ProtocolBody
-	Failed bool
+	Body  ProtocolBody
+	IsErr bool
 }
 
-// ProtocolView is the seam for the manager, InvokeResolver, Channel and
+// ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
-// Dispatch may answer asynchronously. FormatCallback takes validated JSON.
+// Dispatch may answer asynchronously. FormatRaw takes validated JSON.
 type ProtocolView interface {
+	Label() string
+	IsRegistered() bool
 	WindowLabel() string
 	IsLocalURL(*url.URL) bool
-	Dispatch(ProtocolRequest, []acl.ResolvedCommand, func(ProtocolReply))
+	Dispatch(InvokeRequest, []acl.ResolvedCommand, func(ProtocolReply))
 	SendChannel(uint32, ProtocolBody) error
-	FormatCallback(uint32, json.RawMessage) (string, error)
+	FormatRaw(uint32, string) (string, error)
 	Eval(string) error
 }
 
@@ -78,7 +80,10 @@ type Protocol struct {
 	Isolation    *[32]byte
 }
 
+// MessageHandler returns the postMessage transport for an installed manager.
 func (p Protocol) MessageHandler() func(string, http.Request[string]) { return p.handleIPCMessage }
+
+// Get returns the custom protocol handler for POST and preflight requests.
 func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]byte])) {
 	return func(label string, r http.Request[[]byte], respond func(http.Response[[]byte])) {
 		send := func(res http.Response[[]byte]) {
@@ -95,7 +100,7 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 		switch r.Method {
 		case http.MethodPOST:
 			view := p.Lookup(label)
-			if view == nil {
+			if view == nil || !view.IsRegistered() || view.Label() != label {
 				fail(http.StatusInternalServerError, "failed to acquire webview reference")
 				return
 			}
@@ -106,7 +111,7 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			}
 			p.onMessage(view, label, req, func(reply ProtocolReply) {
 				status, kind := responseOK, jsonType
-				if reply.Failed {
+				if reply.IsErr {
 					status = responseError
 				} else if reply.Body.Raw {
 					kind = rawType
@@ -131,7 +136,7 @@ func setHeader(h *http.HeaderMap, k, v string) {
 
 // Adapter for the checks in webview/mod.rs:2005–2109. Locality comes from
 // the manager's configured URLs and protocols, never a flag sent by JavaScript.
-func (p Protocol) onMessage(view ProtocolView, label string, req ProtocolRequest, respond func(ProtocolReply)) {
+func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, respond func(ProtocolReply)) {
 	local := view.IsLocalURL(req.URL)
 	// Security: do not print either key in diagnostics.
 	if p.InvokeKey == "" || req.InvokeKey != p.InvokeKey || p.Authority == nil {
@@ -161,7 +166,7 @@ func (p Protocol) onMessage(view ProtocolView, label string, req ProtocolRequest
 			}
 			msg = p.Authority.ResolveAccessMessage(key, name, window, label, o)
 		}
-		respond(ProtocolReply{Failed: true, Body: ProtocolBody{Data: jsonString(msg)}})
+		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(msg)}})
 		return
 	}
 	var once sync.Once
@@ -177,6 +182,8 @@ func jsonString(s string) []byte {
 
 // serde derives are case sensitive, reject repeated known fields, ignore
 // unknown keys and accept structs as positional sequences.
+// Go syntax and typed decoding errors do not all have serde_json's visitor
+// wording or byte positions. Transport header errors are explicit below.
 func protocolFields(data []byte, names ...string) (map[string]json.RawMessage, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	start, err := dec.Token()
@@ -289,7 +296,7 @@ func messageHeaders(data []byte) (*http.HeaderMap, error) {
 	}
 	return h, nil
 }
-func (p Protocol) parseMessage(data []byte) (req ProtocolRequest, blocked bool, err error) {
+func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, err error) {
 	defer func() {
 		if err == nil || strings.HasPrefix(err.Error(), "isolation pattern error: ") {
 			return
@@ -362,7 +369,7 @@ func (p Protocol) parseMessage(data []byte) (req ProtocolRequest, blocked bool, 
 }
 func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	view := p.Lookup(label)
-	if view == nil {
+	if view == nil || !view.IsRegistered() || view.Label() != label {
 		return
 	}
 	req, blocked, err := p.parseMessage([]byte(r.Body))
@@ -377,8 +384,12 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	}
 	callback, failure, cmd := req.Callback, req.Error, req.Command
 	p.onMessage(view, label, req, func(reply ProtocolReply) {
+		// A delayed response must not reach a replacement with the same label.
+		if !view.IsRegistered() {
+			return
+		}
 		data := reply.Body.Data
-		if reply.Failed {
+		if reply.IsErr {
 			p.responderEval(view, failure, failure, data)
 			return
 		}
@@ -394,9 +405,9 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	})
 }
 func (p Protocol) responderEval(view ProtocolView, id, failure uint32, data []byte) {
-	js, err := view.FormatCallback(id, data)
+	js, err := view.FormatRaw(id, string(data))
 	if err != nil {
-		js, err = view.FormatCallback(failure, jsonString(err.Error()))
+		js, err = view.FormatRaw(failure, string(jsonString(err.Error())))
 		if err != nil {
 			return
 		}
@@ -487,7 +498,7 @@ func readCallback(h *http.HeaderMap, name, what string) (uint32, error) {
 	}
 	return uint32(n), nil
 }
-func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req ProtocolRequest, err error) {
+func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest, err error) {
 	path := strings.TrimPrefix(r.URI.Path(), "/")
 	req.Command = lossyCommand(url.PercentDecodeStr(path))
 	body := slices.Clone(r.Body)

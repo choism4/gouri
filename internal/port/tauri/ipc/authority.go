@@ -120,7 +120,18 @@ func (a *RuntimeAuthority) AllowCommand(cmd string, context acl.ExecutionContext
 	all, _ := (acl.DefaultGlobCompiler{}).CompileGlob("*")
 	a.rules.AllowedCommands[cmd] = []acl.ResolvedCommand{{Context: context, Windows: []acl.GlobPattern{all}}}
 }
-func (a *RuntimeAuthority) AddCapability(file acl.CapabilityFile) error {
+
+// AddCapability accepts the RuntimeCapability.Build contract in capability_builder.rs.
+func (a *RuntimeAuthority) AddCapability(builder interface {
+	Build() (acl.CapabilityFile, error)
+}) error {
+	file, err := builder.Build()
+	if err != nil {
+		return err
+	}
+	return a.addCapabilityInner(file)
+}
+func (a *RuntimeAuthority) addCapabilityInner(file acl.CapabilityFile) error {
 	caps := map[string]acl.Capability{}
 	for _, c := range file.All() {
 		caps[c.Identifier] = c
@@ -341,7 +352,9 @@ func Matches[T, I any](s CommandScope[T], input I, test ScopeObjectMatch[T, I]) 
 	return len(s.allow) == 0
 }
 
-// ScopeObject may capture the app handle. A nil decoder uses JSON deserialization.
+// ScopeObject may capture the app handle. A nil decoder uses encoding/json.
+// Supply the plugin decoder for custom defaults, required fields or enums.
+// Decoders run under the authority lock and must not call back into it.
 type ScopeObject[T any] func(acl.Value) (T, error)
 
 func deserialize[T any](v acl.Value) (t T, err error) {
