@@ -23,9 +23,6 @@ const (
 )
 
 var (
-	winClassesOnce sync.Once
-	winClassesErr  error
-
 	hwndRegistryMu sync.RWMutex
 	hwndWindows    = make(map[uintptr]*Window)
 	hwndDispatch   = make(map[uintptr]*App)
@@ -41,7 +38,7 @@ func init() {
 // Run pins the calling goroutine to the OS main thread, initializes COM STA and Win32
 // windowing, opens configured windows if none have been created yet, and pumps the
 // Win32 message loop until Quit() is called or all windows close.
-func (a *App) Run() error {
+func (a *App) Run() (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -55,6 +52,18 @@ func (a *App) Run() error {
 	if err := a.ensureMainThreadInit(); err != nil {
 		return err
 	}
+	var watchdog *time.Timer
+	// Also if a function of the app panics: what is left on this thread when it ends can crash the process.
+	defer func() {
+		a.running.Store(false)
+		if watchdog != nil {
+			watchdog.Stop()
+		}
+		a.cleanupOnExit()
+		if err == nil {
+			err = a.getRunErr()
+		}
+	}()
 
 	a.mu.RLock()
 	needDefaultWindows := len(a.windows) == 0 && a.hasCfg && len(a.cfg.App.Windows) > 0
@@ -68,12 +77,10 @@ func (a *App) Run() error {
 
 	for _, wOpts := range cfgWindows {
 		if _, err := a.CreateWindow(wOpts); err != nil {
-			a.cleanupOnExit()
 			return fmt.Errorf("create configured window %q: %w", wOpts.Label, err)
 		}
 	}
 
-	var watchdog *time.Timer
 	if smokeTest {
 		if smokeTimeout <= 0 {
 			smokeTimeout = 10 * time.Second
@@ -99,10 +106,10 @@ func (a *App) Run() error {
 		switch int32(ret) {
 		case 0:
 			// WM_QUIT received.
-			goto done
+			return nil
 		case -1:
 			a.setRunErr(errors.New("windows: GetMessageW returned -1"))
-			goto done
+			return nil
 		default:
 			if translateAccelerator(&msg) {
 				continue
@@ -111,14 +118,6 @@ func (a *App) Run() error {
 			_, _, _ = syswin32.ProcDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 		}
 	}
-
-done:
-	a.running.Store(false)
-	if watchdog != nil {
-		watchdog.Stop()
-	}
-	a.cleanupOnExit()
-	return a.getRunErr()
 }
 
 // Quit cleanly exits the Win32 message loop from any goroutine.
@@ -218,7 +217,7 @@ func (a *App) DispatchMainSync(fn func()) {
 	_ = a.dispatchMainSync(fn)
 }
 
-func (a *App) ensureMainThreadInit() error {
+func (a *App) ensureMainThreadInit() (err error) {
 	a.initMu.Lock()
 	defer a.initMu.Unlock()
 	if a.mainInited {
@@ -230,17 +229,20 @@ func (a *App) ensureMainThreadInit() error {
 	syswin32.EnableProcessDPIAwareness()
 	a.applyAppUserModelID()
 
-	comInited, err := syswin32.CoInitializeSTA()
-	if err != nil {
+	defer func() {
+		if err != nil {
+			a.closeApartment()
+		}
+	}()
+	if a.comInited, err = syswin32.CoInitializeSTA(); err != nil {
 		return err
 	}
-	a.comInited = comInited
 	if err := oleInitialize(); err != nil {
 		return err
 	}
 	a.oleInited = true
 
-	if err := registerWin32WindowClasses(); err != nil {
+	if err := registerWindowClasses(); err != nil {
 		return err
 	}
 
@@ -301,10 +303,6 @@ func (a *App) cleanupOnExit() {
 	a.initMu.Lock()
 	dHWND := a.dispatchHWND
 	a.dispatchHWND = 0
-	comInited := a.comInited
-	a.comInited = false
-	oleInited := a.oleInited
-	a.oleInited = false
 	a.mainInited = false
 	a.initMu.Unlock()
 
@@ -315,63 +313,65 @@ func (a *App) cleanupOnExit() {
 		_, _, _ = syswin32.ProcDestroyWindow.Call(dHWND)
 	}
 
-	// Without the pair of oleInitialize the apartment outlives Run. Windows then closes it
-	// while the thread ends and releases the drop targets that OLE still has, which is a call
-	// into Go on a thread that the Go runtime has already given up: a crash without a message.
-	if oleInited {
-		_, _, _ = procOleUninitialize.Call()
-	}
-	if comInited {
-		syswin32.CoUninitialize()
-	}
+	a.initMu.Lock()
+	a.closeApartment()
+	a.initMu.Unlock()
 
 	if tempDir != "" {
 		_ = os.RemoveAll(tempDir)
 	}
 }
 
+// closeApartment gives back what ensureMainThreadInit has initialized. Otherwise Windows closes the
+// apartment while the thread ends and releases the drop targets that OLE still has, which is a call into
+// Go on a thread that the Go runtime has already given up: a crash without a message. Needs a.initMu.
+func (a *App) closeApartment() {
+	if a.oleInited {
+		a.oleInited = false
+		_, _, _ = procOleUninitialize.Call()
+	}
+	if a.comInited {
+		a.comInited = false
+		syswin32.CoUninitialize()
+	}
+}
+
 // --- Win32 Window Class Registration & WndProcs ---
 
+var registerWindowClasses = registerWin32WindowClasses // a test lets it fail
+
+// registerWin32WindowClasses runs for every app: Windows can drop the classes of a process when its last
+// thread with a window ends.
 func registerWin32WindowClasses() error {
-	winClassesOnce.Do(func() {
-		hInst := syswin32.GetModuleHandle()
-		cursor, _, _ := syswin32.ProcLoadCursorW.Call(0, IDC_ARROW)
-		iconLarge, iconSmall := syswin32.LoadAppIcons(hInst)
-
-		mainClassName := syswin32.UTF16Ptr(gouriWindowClassName)
-		mainCls := WNDCLASSEXW{
-			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
-			Style:         CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
-			LpfnWndProc:   syscall.NewCallback(gouriWindowProc),
-			HInstance:     hInst,
-			HIcon:         iconLarge,
-			HCursor:       cursor,
-			HbrBackground: 0,
-			LpszClassName: mainClassName,
-			HIconSm:       iconSmall,
+	const errorClassAlreadyExists = syscall.Errno(1410)
+	register := func(name string, class WNDCLASSEXW) error {
+		className := syswin32.UTF16Ptr(name)
+		class.CbSize = uint32(unsafe.Sizeof(class))
+		class.LpszClassName = className
+		atom, _, err := syswin32.ProcRegisterClassExW.Call(uintptr(unsafe.Pointer(&class)))
+		runtime.KeepAlive(className)
+		if atom == 0 && err != errorClassAlreadyExists {
+			return fmt.Errorf("RegisterClassExW(%s): %v", name, err)
 		}
-		if atom, _, err := syswin32.ProcRegisterClassExW.Call(uintptr(unsafe.Pointer(&mainCls))); atom == 0 {
-			runtime.KeepAlive(mainClassName)
-			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriWindowClassName, err)
-			return
-		}
-		runtime.KeepAlive(mainClassName)
-
-		dispatchClassName := syswin32.UTF16Ptr(gouriDispatchClassName)
-		dispatchCls := WNDCLASSEXW{
-			CbSize:        uint32(unsafe.Sizeof(WNDCLASSEXW{})),
-			LpfnWndProc:   syscall.NewCallback(gouriDispatchProc),
-			HInstance:     hInst,
-			LpszClassName: dispatchClassName,
-		}
-		if atom, _, err := syswin32.ProcRegisterClassExW.Call(uintptr(unsafe.Pointer(&dispatchCls))); atom == 0 {
-			runtime.KeepAlive(dispatchClassName)
-			winClassesErr = fmt.Errorf("RegisterClassExW(%s): %v", gouriDispatchClassName, err)
-			return
-		}
-		runtime.KeepAlive(dispatchClassName)
+		return nil
+	}
+	hInst := syswin32.GetModuleHandle()
+	cursor, _, _ := syswin32.ProcLoadCursorW.Call(0, IDC_ARROW)
+	iconLarge, iconSmall := syswin32.LoadAppIcons(hInst)
+	if err := register(gouriWindowClassName, WNDCLASSEXW{
+		Style:       CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
+		LpfnWndProc: syscall.NewCallback(gouriWindowProc),
+		HInstance:   hInst,
+		HIcon:       iconLarge,
+		HCursor:     cursor,
+		HIconSm:     iconSmall,
+	}); err != nil {
+		return err
+	}
+	return register(gouriDispatchClassName, WNDCLASSEXW{
+		LpfnWndProc: syscall.NewCallback(gouriDispatchProc),
+		HInstance:   hInst,
 	})
-	return winClassesErr
 }
 
 func gouriDispatchProc(hwnd, msg, wParam, lParam uintptr) uintptr {
