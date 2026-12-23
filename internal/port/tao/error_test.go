@@ -11,7 +11,7 @@ import (
 )
 
 func TestNotSupportedError(t *testing.T) {
-	err := newNotSupportedError()
+	err := NewNotSupportedError()
 	if got := err.Error(); got != "the requested operation is not supported by Tao" {
 		t.Errorf("Error() = %q", got)
 	}
@@ -30,14 +30,14 @@ func TestOsErrorFormattingAndUnwrap(t *testing.T) {
 		t.Error("errors.Is(err, base) = false, want true")
 	}
 
-	macroErr := osError(base)
+	macroErr := NewOsErrorFromCaller(base)
 	if !strings.Contains(macroErr.Error(), "error_test.go:") || !strings.HasSuffix(macroErr.Error(), ": access denied") {
-		t.Errorf("osError() = %q, expected caller location and message", macroErr.Error())
+		t.Errorf("NewOsErrorFromCaller() = %q, expected caller location and message", macroErr.Error())
 	}
 }
 
 func TestExternalErrorVariants(t *testing.T) {
-	var ext ExternalError = ExternalErrorNotSupported{Err: newNotSupportedError()}
+	var ext ExternalError = ExternalErrorNotSupported{Err: NewNotSupportedError()}
 	if got := ext.Error(); got != "the requested operation is not supported by Tao" {
 		t.Errorf("NotSupported Error() = %q", got)
 	}

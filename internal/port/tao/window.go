@@ -5,14 +5,29 @@
 // Translated from tao 0.37.3, src/window.rs.
 //
 // Duplicate note: internal/port/tao/platform_impl/windows/window.go already
-// defines its own Fullscreen struct for slice 0. Slice 3 leaves it untouched.
+// defines its own Fullscreen struct for slice 0. Slice 3 leaves it untouched;
+// W1 removes it.
 //
 // Missing / deferred items:
 // - raw-window-handle (rwh_04, rwh_05, rwh_06) trait impls are Rust crate
 //   interop and not translated.
 // - Drop::drop is represented as Close() per port/ARCHITECTURE.md.
+// - Platform-specific cfg guards on set_progress_bar, set_theme,
+//   set_content_protection and set_visible_on_all_workspaces are interface
+//   methods on PlatformWindow; unsupported platforms must implement them as
+//   no-ops.
+//
+// Thread affinity: Window operations delegate to the platform window, which
+// must run or dispatch onto the owning event-loop thread per
+// port/ARCHITECTURE.md. Close must be called once on the owning thread.
 
 package tao
+
+import (
+	"fmt"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+)
 
 // ProgressState represents the taskbar/dock progress bar state.
 type ProgressState int
@@ -45,7 +60,6 @@ type PlatformWindowId interface {
 	Equal(other PlatformWindowId) bool
 	Compare(other PlatformWindowId) int
 	String() string
-	isPlatformWindowId()
 }
 
 // PlatformSpecificWindowBuilderAttributes is
@@ -62,19 +76,20 @@ type PlatformWindowBackend interface {
 }
 
 // PlatformWindow is the platform_impl::Window interface consumed by Window.
+// Methods must run on or dispatch to the owning event-loop thread.
 type PlatformWindow interface {
 	Id() PlatformWindowId
 	ScaleFactor() float64
 	RequestRedraw()
 
-	InnerPosition() (PhysicalPosition, error)
-	OuterPosition() (PhysicalPosition, error)
-	SetOuterPosition(position Position)
-	InnerSize() PhysicalSize
-	SetInnerSize(size Size)
-	OuterSize() PhysicalSize
-	SetMinInnerSize(minSize Size)
-	SetMaxInnerSize(maxSize Size)
+	InnerPosition() (dpi.PhysicalPosition, error)
+	OuterPosition() (dpi.PhysicalPosition, error)
+	SetOuterPosition(position dpi.Position)
+	InnerSize() dpi.PhysicalSize
+	SetInnerSize(size dpi.Size)
+	OuterSize() dpi.PhysicalSize
+	SetMinInnerSize(minSize dpi.Size)
+	SetMaxInnerSize(maxSize dpi.Size)
 	SetInnerSizeConstraints(constraints WindowSizeConstraints)
 
 	SetTitle(title string)
@@ -98,13 +113,15 @@ type PlatformWindow interface {
 	IsMaximizable() bool
 	IsClosable() bool
 	IsDecorated() bool
-	SetFullscreen(fullscreen *Fullscreen)
+	// SetFullscreen returns an error where upstream panics (e.g. missing
+	// monitor, failed mode switch, or dead window thread).
+	SetFullscreen(fullscreen *Fullscreen) error
 	Fullscreen() *Fullscreen
 	SetDecorations(decorations bool)
 	SetAlwaysOnBottom(alwaysOnBottom bool)
 	SetAlwaysOnTop(alwaysOnTop bool)
 	SetWindowIcon(windowIcon *Icon)
-	SetImePosition(position Position)
+	SetImePosition(position dpi.Position)
 	SetProgressBar(progress ProgressBarState)
 	RequestUserAttention(requestType *UserAttentionType)
 	Theme() Theme
@@ -114,18 +131,23 @@ type PlatformWindow interface {
 	SetBackgroundColor(color *RGBA)
 
 	SetCursorIcon(cursor CursorIcon)
-	SetCursorPosition(position Position) ExternalError
+	SetCursorPosition(position dpi.Position) ExternalError
 	SetCursorGrab(grab bool) ExternalError
 	SetCursorVisible(visible bool)
 	DragWindow() ExternalError
 	DragResizeWindow(direction ResizeDirection) ExternalError
 	SetIgnoreCursorEvents(ignore bool) ExternalError
-	CursorPosition() (PhysicalPositionF64, ExternalError)
+	CursorPosition() (dpi.PhysicalPositionF64, ExternalError)
 
 	CurrentMonitor() (MonitorHandle, bool)
 	MonitorFromPoint(x, y float64) (MonitorHandle, bool)
 	AvailableMonitors() []PlatformMonitorHandle
 	PrimaryMonitor() (MonitorHandle, bool)
+
+	// Close destroys the native window and releases platform resources
+	// (matching platform_impl::Window Drop). Must be called once on the owning
+	// thread.
+	Close()
 }
 
 // Window represents a window.
@@ -133,19 +155,33 @@ type Window struct {
 	window PlatformWindow
 }
 
+// WrapWindow wraps an existing platform window.
+func WrapWindow(platform PlatformWindow) *Window {
+	return &Window{window: platform}
+}
+
+// Inner returns the underlying platform window for platform extension methods.
+func (w *Window) Inner() PlatformWindow {
+	return w.window
+}
+
 func (Window) String() string {
 	return "Window { .. }"
 }
 
-// Close matches Window's Drop implementation: if the window is in exclusive
-// fullscreen, it restores the desktop video mode by calling SetFullscreen(nil).
-func (w *Window) Close() {
+// Close matches Window's Drop implementation followed by dropping the inner
+// platform_impl::Window: if the window is in exclusive fullscreen, it calls
+// SetFullscreen(nil) first, then calls window.Close() unconditionally.
+func (w *Window) Close() error {
 	if w == nil || w.window == nil {
-		return
+		return nil
 	}
+	var fsErr error
 	if fs := w.Fullscreen(); fs != nil && fs.IsExclusive() {
-		w.SetFullscreen(nil)
+		fsErr = w.SetFullscreen(nil)
 	}
+	w.window.Close()
+	return fsErr
 }
 
 // RGBA is a color in RGBA format with each component in 0..255 inclusive.
@@ -158,9 +194,19 @@ type WindowId struct {
 	inner PlatformWindowId
 }
 
+// NewWindowId wraps a platform window ID.
+func NewWindowId(inner PlatformWindowId) WindowId {
+	return WindowId{inner: inner}
+}
+
 // WindowIdDummy returns a dummy WindowId produced by dummyFn.
 func WindowIdDummy(dummyFn func() PlatformWindowId) WindowId {
 	return WindowId{inner: dummyFn()}
+}
+
+// Inner returns the underlying platform window ID.
+func (id WindowId) Inner() PlatformWindowId {
+	return id.inner
 }
 
 // Equal reports whether id and other identify the same window.
@@ -197,14 +243,20 @@ type WindowBuilder struct {
 	// Window holds the attributes to use to create the window.
 	Window WindowAttributes
 
-	platformSpecific PlatformSpecificWindowBuilderAttributes
+	// PlatformSpecific holds platform-specific window builder configuration.
+	PlatformSpecific PlatformSpecificWindowBuilderAttributes
+}
+
+// String matches WindowBuilder's fmt::Debug output (omitting PlatformSpecific).
+func (b WindowBuilder) String() string {
+	return fmt.Sprintf("WindowBuilder { window: %+v }", b.Window)
 }
 
 // WindowAttributes holds the attributes used when creating a window.
 type WindowAttributes struct {
-	InnerSize              Size
+	InnerSize              dpi.Size
 	InnerSizeConstraints   WindowSizeConstraints
-	Position               Position
+	Position               dpi.Position
 	Resizable              bool
 	Minimizable            bool
 	Maximizable            bool
@@ -262,22 +314,22 @@ func NewWindowBuilder() WindowBuilder {
 }
 
 // WithInnerSize requests the window to be of specific dimensions.
-func (b WindowBuilder) WithInnerSize(size Size) WindowBuilder {
+func (b WindowBuilder) WithInnerSize(size dpi.Size) WindowBuilder {
 	b.Window.InnerSize = size
 	return b
 }
 
 // WithMinInnerSize sets a minimum dimension size for the window.
-func (b WindowBuilder) WithMinInnerSize(minSize Size) WindowBuilder {
-	width, height := extractWidthHeight(minSize)
+func (b WindowBuilder) WithMinInnerSize(minSize dpi.Size) WindowBuilder {
+	width, height := ExtractWidthHeight(minSize)
 	b.Window.InnerSizeConstraints.MinWidth = width
 	b.Window.InnerSizeConstraints.MinHeight = height
 	return b
 }
 
 // WithMaxInnerSize sets a maximum dimension size for the window.
-func (b WindowBuilder) WithMaxInnerSize(maxSize Size) WindowBuilder {
-	width, height := extractWidthHeight(maxSize)
+func (b WindowBuilder) WithMaxInnerSize(maxSize dpi.Size) WindowBuilder {
+	width, height := ExtractWidthHeight(maxSize)
 	b.Window.InnerSizeConstraints.MaxWidth = width
 	b.Window.InnerSizeConstraints.MaxHeight = height
 	return b
@@ -290,7 +342,7 @@ func (b WindowBuilder) WithInnerSizeConstraints(constraints WindowSizeConstraint
 }
 
 // WithPosition sets a desired initial position for the window.
-func (b WindowBuilder) WithPosition(position Position) WindowBuilder {
+func (b WindowBuilder) WithPosition(position dpi.Position) WindowBuilder {
 	b.Window.Position = position
 	return b
 }
@@ -420,7 +472,7 @@ func (b WindowBuilder) WithBackgroundColor(color RGBA) WindowBuilder {
 // Build builds the window via backend and requests an initial redraw on
 // success.
 func (b WindowBuilder) Build(backend PlatformWindowBackend, windowTarget *EventLoopWindowTarget) (*Window, error) {
-	window, err := backend.NewWindow(windowTarget.p, b.Window, b.platformSpecific)
+	window, err := backend.NewWindow(windowTarget.p, b.Window, b.PlatformSpecific)
 	if err != nil {
 		return nil, err
 	}
@@ -454,42 +506,42 @@ func (w *Window) RequestRedraw() {
 // Position and size functions.
 
 // InnerPosition returns the position of the top-left corner of the client area.
-func (w *Window) InnerPosition() (PhysicalPosition, error) {
+func (w *Window) InnerPosition() (dpi.PhysicalPosition, error) {
 	return w.window.InnerPosition()
 }
 
 // OuterPosition returns the position of the top-left corner of the window.
-func (w *Window) OuterPosition() (PhysicalPosition, error) {
+func (w *Window) OuterPosition() (dpi.PhysicalPosition, error) {
 	return w.window.OuterPosition()
 }
 
 // SetOuterPosition modifies the position of the window.
-func (w *Window) SetOuterPosition(position Position) {
+func (w *Window) SetOuterPosition(position dpi.Position) {
 	w.window.SetOuterPosition(position)
 }
 
 // InnerSize returns the physical size of the window's client area.
-func (w *Window) InnerSize() PhysicalSize {
+func (w *Window) InnerSize() dpi.PhysicalSize {
 	return w.window.InnerSize()
 }
 
 // SetInnerSize modifies the inner size of the window.
-func (w *Window) SetInnerSize(size Size) {
+func (w *Window) SetInnerSize(size dpi.Size) {
 	w.window.SetInnerSize(size)
 }
 
 // OuterSize returns the physical size of the entire window.
-func (w *Window) OuterSize() PhysicalSize {
+func (w *Window) OuterSize() dpi.PhysicalSize {
 	return w.window.OuterSize()
 }
 
 // SetMinInnerSize sets a minimum dimension size for the window.
-func (w *Window) SetMinInnerSize(minSize Size) {
+func (w *Window) SetMinInnerSize(minSize dpi.Size) {
 	w.window.SetMinInnerSize(minSize)
 }
 
 // SetMaxInnerSize sets a maximum dimension size for the window.
-func (w *Window) SetMaxInnerSize(maxSize Size) {
+func (w *Window) SetMaxInnerSize(maxSize dpi.Size) {
 	w.window.SetMaxInnerSize(maxSize)
 }
 
@@ -500,34 +552,36 @@ func (w *Window) SetInnerSizeConstraints(constraints WindowSizeConstraints) {
 
 // Misc. attribute functions.
 
-func (w *Window) SetTitle(title string)                     { w.window.SetTitle(title) }
-func (w *Window) Title() string                             { return w.window.Title() }
-func (w *Window) SetVisible(visible bool)                   { w.window.SetVisible(visible) }
-func (w *Window) SetFocus()                                 { w.window.SetFocus() }
-func (w *Window) SetFocusable(focusable bool)               { w.window.SetFocusable(focusable) }
-func (w *Window) IsFocused() bool                           { return w.window.IsFocused() }
-func (w *Window) IsAlwaysOnTop() bool                       { return w.window.IsAlwaysOnTop() }
-func (w *Window) SetResizable(resizable bool)               { w.window.SetResizable(resizable) }
-func (w *Window) SetMinimizable(minimizable bool)           { w.window.SetMinimizable(minimizable) }
-func (w *Window) SetMaximizable(maximizable bool)           { w.window.SetMaximizable(maximizable) }
-func (w *Window) SetClosable(closable bool)                 { w.window.SetClosable(closable) }
-func (w *Window) SetMinimized(minimized bool)               { w.window.SetMinimized(minimized) }
-func (w *Window) SetMaximized(maximized bool)               { w.window.SetMaximized(maximized) }
-func (w *Window) IsMaximized() bool                         { return w.window.IsMaximized() }
-func (w *Window) IsMinimized() bool                         { return w.window.IsMinimized() }
-func (w *Window) IsVisible() bool                           { return w.window.IsVisible() }
-func (w *Window) IsResizable() bool                         { return w.window.IsResizable() }
-func (w *Window) IsMinimizable() bool                       { return w.window.IsMinimizable() }
-func (w *Window) IsMaximizable() bool                       { return w.window.IsMaximizable() }
-func (w *Window) IsClosable() bool                          { return w.window.IsClosable() }
-func (w *Window) IsDecorated() bool                         { return w.window.IsDecorated() }
-func (w *Window) SetFullscreen(fullscreen *Fullscreen)      { w.window.SetFullscreen(fullscreen) }
+func (w *Window) SetTitle(title string)           { w.window.SetTitle(title) }
+func (w *Window) Title() string                   { return w.window.Title() }
+func (w *Window) SetVisible(visible bool)         { w.window.SetVisible(visible) }
+func (w *Window) SetFocus()                       { w.window.SetFocus() }
+func (w *Window) SetFocusable(focusable bool)     { w.window.SetFocusable(focusable) }
+func (w *Window) IsFocused() bool                 { return w.window.IsFocused() }
+func (w *Window) IsAlwaysOnTop() bool             { return w.window.IsAlwaysOnTop() }
+func (w *Window) SetResizable(resizable bool)     { w.window.SetResizable(resizable) }
+func (w *Window) SetMinimizable(minimizable bool) { w.window.SetMinimizable(minimizable) }
+func (w *Window) SetMaximizable(maximizable bool) { w.window.SetMaximizable(maximizable) }
+func (w *Window) SetClosable(closable bool)       { w.window.SetClosable(closable) }
+func (w *Window) SetMinimized(minimized bool)     { w.window.SetMinimized(minimized) }
+func (w *Window) SetMaximized(maximized bool)     { w.window.SetMaximized(maximized) }
+func (w *Window) IsMaximized() bool               { return w.window.IsMaximized() }
+func (w *Window) IsMinimized() bool               { return w.window.IsMinimized() }
+func (w *Window) IsVisible() bool                 { return w.window.IsVisible() }
+func (w *Window) IsResizable() bool               { return w.window.IsResizable() }
+func (w *Window) IsMinimizable() bool             { return w.window.IsMinimizable() }
+func (w *Window) IsMaximizable() bool             { return w.window.IsMaximizable() }
+func (w *Window) IsClosable() bool                { return w.window.IsClosable() }
+func (w *Window) IsDecorated() bool               { return w.window.IsDecorated() }
+func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
+	return w.window.SetFullscreen(fullscreen)
+}
 func (w *Window) Fullscreen() *Fullscreen                   { return w.window.Fullscreen() }
 func (w *Window) SetDecorations(decorations bool)           { w.window.SetDecorations(decorations) }
 func (w *Window) SetAlwaysOnBottom(alwaysOnBottom bool)     { w.window.SetAlwaysOnBottom(alwaysOnBottom) }
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool)           { w.window.SetAlwaysOnTop(alwaysOnTop) }
 func (w *Window) SetWindowIcon(windowIcon *Icon)            { w.window.SetWindowIcon(windowIcon) }
-func (w *Window) SetImePosition(position Position)          { w.window.SetImePosition(position) }
+func (w *Window) SetImePosition(position dpi.Position)      { w.window.SetImePosition(position) }
 func (w *Window) SetProgressBar(progress ProgressBarState)  { w.window.SetProgressBar(progress) }
 func (w *Window) RequestUserAttention(t *UserAttentionType) { w.window.RequestUserAttention(t) }
 func (w *Window) Theme() Theme                              { return w.window.Theme() }
@@ -539,7 +593,7 @@ func (w *Window) SetBackgroundColor(color *RGBA)            { w.window.SetBackgr
 // Cursor functions.
 
 func (w *Window) SetCursorIcon(cursor CursorIcon) { w.window.SetCursorIcon(cursor) }
-func (w *Window) SetCursorPosition(position Position) ExternalError {
+func (w *Window) SetCursorPosition(position dpi.Position) ExternalError {
 	return w.window.SetCursorPosition(position)
 }
 func (w *Window) SetCursorGrab(grab bool) ExternalError { return w.window.SetCursorGrab(grab) }
@@ -551,7 +605,7 @@ func (w *Window) DragResizeWindow(dir ResizeDirection) ExternalError {
 func (w *Window) SetIgnoreCursorEvents(ignore bool) ExternalError {
 	return w.window.SetIgnoreCursorEvents(ignore)
 }
-func (w *Window) CursorPosition() (PhysicalPositionF64, ExternalError) {
+func (w *Window) CursorPosition() (dpi.PhysicalPositionF64, ExternalError) {
 	return w.window.CursorPosition()
 }
 
@@ -669,14 +723,14 @@ func DefaultUserAttentionType() UserAttentionType { return UserAttentionTypeInfo
 
 // WindowSizeConstraints holds optional min/max width and height constraints.
 type WindowSizeConstraints struct {
-	MinWidth  PixelUnit
-	MinHeight PixelUnit
-	MaxWidth  PixelUnit
-	MaxHeight PixelUnit
+	MinWidth  dpi.PixelUnit
+	MinHeight dpi.PixelUnit
+	MaxWidth  dpi.PixelUnit
+	MaxHeight dpi.PixelUnit
 }
 
 // NewWindowSizeConstraints constructs a WindowSizeConstraints value.
-func NewWindowSizeConstraints(minWidth, minHeight, maxWidth, maxHeight PixelUnit) WindowSizeConstraints {
+func NewWindowSizeConstraints(minWidth, minHeight, maxWidth, maxHeight dpi.PixelUnit) WindowSizeConstraints {
 	return WindowSizeConstraints{
 		MinWidth:  minWidth,
 		MinHeight: minHeight,
@@ -695,7 +749,7 @@ func (c WindowSizeConstraints) HasMax() bool {
 	return c.MaxWidth != nil || c.MaxHeight != nil
 }
 
-func unitOrDefault(u, fallback PixelUnit) PixelUnit {
+func unitOrDefault(u, fallback dpi.PixelUnit) dpi.PixelUnit {
 	if u != nil {
 		return u
 	}
@@ -704,90 +758,118 @@ func unitOrDefault(u, fallback PixelUnit) PixelUnit {
 
 // MinSizePhysical returns a physical size representing the minimum constraints,
 // falling back to PixelUnitMin for unset values.
-func (c WindowSizeConstraints) MinSizePhysical(scaleFactor float64) (PhysicalSize, error) {
-	w, err := unitOrDefault(c.MinWidth, PixelUnitMin).ToPhysicalU32(scaleFactor)
+func (c WindowSizeConstraints) MinSizePhysical(scaleFactor float64) (dpi.PhysicalSize, error) {
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalU32(scaleFactor)
 	if err != nil {
-		return PhysicalSize{}, err
+		return dpi.PhysicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, PixelUnitMin).ToPhysicalU32(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalU32(scaleFactor)
 	if err != nil {
-		return PhysicalSize{}, err
+		return dpi.PhysicalSize{}, err
 	}
-	return PhysicalSize{Width: w.Value, Height: h.Value}, nil
+	return dpi.PhysicalSize{Width: w.Value, Height: h.Value}, nil
+}
+
+// MinSizePhysicalI32 returns a PhysicalSize<i32> representing the minimum
+// constraints, falling back to PixelUnitMin for unset values.
+func (c WindowSizeConstraints) MinSizePhysicalI32(scaleFactor float64) (dpi.PhysicalSizeI32, error) {
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalI32(scaleFactor)
+	if err != nil {
+		return dpi.PhysicalSizeI32{}, err
+	}
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalI32(scaleFactor)
+	if err != nil {
+		return dpi.PhysicalSizeI32{}, err
+	}
+	return dpi.PhysicalSizeI32{Width: w.Value, Height: h.Value}, nil
 }
 
 // MinSizePhysicalF64 returns a PhysicalSize<f64> representing the minimum
 // constraints, falling back to PixelUnitMin for unset values.
-func (c WindowSizeConstraints) MinSizePhysicalF64(scaleFactor float64) (PhysicalSizeF64, error) {
-	w, err := unitOrDefault(c.MinWidth, PixelUnitMin).ToPhysicalF64(scaleFactor)
+func (c WindowSizeConstraints) MinSizePhysicalF64(scaleFactor float64) (dpi.PhysicalSizeF64, error) {
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToPhysicalF64(scaleFactor)
 	if err != nil {
-		return PhysicalSizeF64{}, err
+		return dpi.PhysicalSizeF64{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, PixelUnitMin).ToPhysicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToPhysicalF64(scaleFactor)
 	if err != nil {
-		return PhysicalSizeF64{}, err
+		return dpi.PhysicalSizeF64{}, err
 	}
-	return PhysicalSizeF64{Width: w.Value, Height: h.Value}, nil
+	return dpi.PhysicalSizeF64{Width: w.Value, Height: h.Value}, nil
 }
 
 // MinSizeLogical returns a logical size representing the minimum constraints,
 // falling back to PixelUnitMin for unset values.
-func (c WindowSizeConstraints) MinSizeLogical(scaleFactor float64) (LogicalSize, error) {
-	w, err := unitOrDefault(c.MinWidth, PixelUnitMin).ToLogicalF64(scaleFactor)
+func (c WindowSizeConstraints) MinSizeLogical(scaleFactor float64) (dpi.LogicalSize, error) {
+	w, err := unitOrDefault(c.MinWidth, dpi.PixelUnitMin).ToLogicalF64(scaleFactor)
 	if err != nil {
-		return LogicalSize{}, err
+		return dpi.LogicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MinHeight, PixelUnitMin).ToLogicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MinHeight, dpi.PixelUnitMin).ToLogicalF64(scaleFactor)
 	if err != nil {
-		return LogicalSize{}, err
+		return dpi.LogicalSize{}, err
 	}
-	return LogicalSize{Width: w.Value, Height: h.Value}, nil
+	return dpi.LogicalSize{Width: w.Value, Height: h.Value}, nil
 }
 
 // MaxSizePhysical returns a physical size representing the maximum constraints,
 // falling back to PixelUnitMax for unset values.
-func (c WindowSizeConstraints) MaxSizePhysical(scaleFactor float64) (PhysicalSize, error) {
-	w, err := unitOrDefault(c.MaxWidth, PixelUnitMax).ToPhysicalU32(scaleFactor)
+func (c WindowSizeConstraints) MaxSizePhysical(scaleFactor float64) (dpi.PhysicalSize, error) {
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalU32(scaleFactor)
 	if err != nil {
-		return PhysicalSize{}, err
+		return dpi.PhysicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, PixelUnitMax).ToPhysicalU32(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalU32(scaleFactor)
 	if err != nil {
-		return PhysicalSize{}, err
+		return dpi.PhysicalSize{}, err
 	}
-	return PhysicalSize{Width: w.Value, Height: h.Value}, nil
+	return dpi.PhysicalSize{Width: w.Value, Height: h.Value}, nil
+}
+
+// MaxSizePhysicalI32 returns a PhysicalSize<i32> representing the maximum
+// constraints, falling back to PixelUnitMax for unset values.
+func (c WindowSizeConstraints) MaxSizePhysicalI32(scaleFactor float64) (dpi.PhysicalSizeI32, error) {
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalI32(scaleFactor)
+	if err != nil {
+		return dpi.PhysicalSizeI32{}, err
+	}
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalI32(scaleFactor)
+	if err != nil {
+		return dpi.PhysicalSizeI32{}, err
+	}
+	return dpi.PhysicalSizeI32{Width: w.Value, Height: h.Value}, nil
 }
 
 // MaxSizePhysicalF64 returns a PhysicalSize<f64> representing the maximum
 // constraints, falling back to PixelUnitMax for unset values.
-func (c WindowSizeConstraints) MaxSizePhysicalF64(scaleFactor float64) (PhysicalSizeF64, error) {
-	w, err := unitOrDefault(c.MaxWidth, PixelUnitMax).ToPhysicalF64(scaleFactor)
+func (c WindowSizeConstraints) MaxSizePhysicalF64(scaleFactor float64) (dpi.PhysicalSizeF64, error) {
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToPhysicalF64(scaleFactor)
 	if err != nil {
-		return PhysicalSizeF64{}, err
+		return dpi.PhysicalSizeF64{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, PixelUnitMax).ToPhysicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToPhysicalF64(scaleFactor)
 	if err != nil {
-		return PhysicalSizeF64{}, err
+		return dpi.PhysicalSizeF64{}, err
 	}
-	return PhysicalSizeF64{Width: w.Value, Height: h.Value}, nil
+	return dpi.PhysicalSizeF64{Width: w.Value, Height: h.Value}, nil
 }
 
 // MaxSizeLogical returns a logical size representing the maximum constraints,
 // falling back to PixelUnitMax for unset values.
-func (c WindowSizeConstraints) MaxSizeLogical(scaleFactor float64) (LogicalSize, error) {
-	w, err := unitOrDefault(c.MaxWidth, PixelUnitMax).ToLogicalF64(scaleFactor)
+func (c WindowSizeConstraints) MaxSizeLogical(scaleFactor float64) (dpi.LogicalSize, error) {
+	w, err := unitOrDefault(c.MaxWidth, dpi.PixelUnitMax).ToLogicalF64(scaleFactor)
 	if err != nil {
-		return LogicalSize{}, err
+		return dpi.LogicalSize{}, err
 	}
-	h, err := unitOrDefault(c.MaxHeight, PixelUnitMax).ToLogicalF64(scaleFactor)
+	h, err := unitOrDefault(c.MaxHeight, dpi.PixelUnitMax).ToLogicalF64(scaleFactor)
 	if err != nil {
-		return LogicalSize{}, err
+		return dpi.LogicalSize{}, err
 	}
-	return LogicalSize{Width: w.Value, Height: h.Value}, nil
+	return dpi.LogicalSize{Width: w.Value, Height: h.Value}, nil
 }
 
 // Clamp clamps desiredSize based on the constraints set.
-func (c WindowSizeConstraints) Clamp(desiredSize Size, scaleFactor float64) (Size, error) {
+func (c WindowSizeConstraints) Clamp(desiredSize dpi.Size, scaleFactor float64) (dpi.Size, error) {
 	minSize, err := c.MinSizePhysicalF64(scaleFactor)
 	if err != nil {
 		return nil, err
@@ -798,9 +880,9 @@ func (c WindowSizeConstraints) Clamp(desiredSize Size, scaleFactor float64) (Siz
 	}
 	// Upstream converts PhysicalSize<f64> into Size::Physical(PhysicalSize<u32>)
 	// before calling Size::clamp, which rounds and saturates each bound.
-	minU32 := PhysicalSize{Width: pixelU32(minSize.Width), Height: pixelU32(minSize.Height)}
-	maxU32 := PhysicalSize{Width: pixelU32(maxSize.Width), Height: pixelU32(maxSize.Height)}
-	return SizeClamp(desiredSize, minU32, maxU32, scaleFactor)
+	minU32 := dpi.PhysicalSize{Width: dpi.PixelU32(minSize.Width), Height: dpi.PixelU32(minSize.Height)}
+	maxU32 := dpi.PhysicalSize{Width: dpi.PixelU32(maxSize.Width), Height: dpi.PixelU32(maxSize.Height)}
+	return dpi.SizeClamp(desiredSize, minU32, maxU32, scaleFactor)
 }
 
 // ResizeDirection defines the orientation that a window resize will be performed.
@@ -818,10 +900,10 @@ const (
 	ResizeDirectionWest
 )
 
-// hitTest is tao::window::hit_test (upstream: windows, linux).
+// HitTest is tao::window::hit_test (upstream: windows, linux).
 // A point outside the window still hits the nearest edge, and overlapping
 // opposite edges return (_, false).
-func hitTest(left, top, right, bottom, cx, cy, borderX, borderY int32) (ResizeDirection, bool) {
+func HitTest(left, top, right, bottom, cx, cy, borderX, borderY int32) (ResizeDirection, bool) {
 	const (
 		bitLeft        = 0b0001
 		bitRight       = 0b0010

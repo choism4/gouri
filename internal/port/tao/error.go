@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Translated from tao 0.37.3, src/error.rs.
+//
+// Go additions: ExternalErrorNotSupported, ExternalErrorOs and OsError
+// implement Unwrap() error for compatibility with errors.Is / errors.As.
+// Upstream implements Error::source() with its default None return.
 
 package tao
 
@@ -54,7 +58,8 @@ type OsError struct {
 	err  error
 }
 
-func newNotSupportedError() NotSupportedError {
+// NewNotSupportedError constructs a NotSupportedError.
+func NewNotSupportedError() NotSupportedError {
 	return NotSupportedError{}
 }
 
@@ -64,8 +69,9 @@ func NewOsError(line uint32, file string, err error) OsError {
 	return OsError{line: line, file: file, err: err}
 }
 
-// osError is the os_error! macro.
-func osError(err error) OsError {
+// NewOsErrorFromCaller is the os_error! macro, capturing the calling file and
+// line number.
+func NewOsErrorFromCaller(err error) OsError {
 	_, file, line, _ := runtime.Caller(1)
 	return NewOsError(uint32(line), file, err)
 }

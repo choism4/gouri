@@ -6,24 +6,28 @@
 //
 // Duplicate note: internal/port/tao/platform_impl/windows/monitor.go already
 // defines its own concrete VideoMode and MonitorHandle types for slice 0.
-// Slice 3 leaves them untouched.
+// Slice 3 leaves them untouched; W1 adapts them to these interfaces.
 
 package tao
 
 import (
 	"cmp"
 	"fmt"
+
+	"github.com/choism4/gouri/internal/port/dpi"
 )
 
 // PlatformVideoMode is the platform_impl::VideoMode interface consumed by
-// VideoMode.
+// VideoMode. Close releases any retained native display mode (e.g.
+// CGDisplayMode on macOS); it must be called once by the owner.
 type PlatformVideoMode interface {
 	fmt.Stringer
-	Size() PhysicalSize
+	Size() dpi.PhysicalSize
 	BitDepth() uint16
 	RefreshRate() uint16
 	Monitor() MonitorHandle
 	Equal(other PlatformVideoMode) bool
+	Close()
 }
 
 // VideoMode describes a fullscreen video mode of a monitor.
@@ -34,6 +38,19 @@ type VideoMode struct {
 // NewVideoMode wraps a platform video mode.
 func NewVideoMode(videoMode PlatformVideoMode) VideoMode {
 	return VideoMode{videoMode: videoMode}
+}
+
+// Inner returns the underlying platform video mode.
+func (m VideoMode) Inner() PlatformVideoMode {
+	return m.videoMode
+}
+
+// Close releases any retained native video mode resource.
+func (m *VideoMode) Close() {
+	if m == nil || m.videoMode == nil {
+		return
+	}
+	m.videoMode.Close()
 }
 
 // DebugString delegates formatting to the underlying platform video mode.
@@ -73,7 +90,7 @@ func (m VideoMode) Compare(other VideoMode) int {
 }
 
 // Size returns the resolution of this video mode.
-func (m VideoMode) Size() PhysicalSize {
+func (m VideoMode) Size() dpi.PhysicalSize {
 	return m.videoMode.Size()
 }
 
@@ -109,8 +126,8 @@ func (m VideoMode) String() string {
 type PlatformMonitorHandle interface {
 	fmt.Stringer
 	Name() (string, bool)
-	Size() PhysicalSize
-	Position() PhysicalPosition
+	Size() dpi.PhysicalSize
+	Position() dpi.PhysicalPosition
 	ScaleFactor() float64
 	VideoModes() []VideoMode
 	Equal(other PlatformMonitorHandle) bool
@@ -125,6 +142,11 @@ type MonitorHandle struct {
 // NewMonitorHandle wraps a platform monitor handle.
 func NewMonitorHandle(inner PlatformMonitorHandle) MonitorHandle {
 	return MonitorHandle{inner: inner}
+}
+
+// Inner returns the underlying platform monitor handle.
+func (m MonitorHandle) Inner() PlatformMonitorHandle {
+	return m.inner
 }
 
 // Equal reports whether m and other refer to the same monitor.
@@ -164,13 +186,13 @@ func (m MonitorHandle) Name() (string, bool) {
 }
 
 // Size returns the monitor's resolution.
-func (m MonitorHandle) Size() PhysicalSize {
+func (m MonitorHandle) Size() dpi.PhysicalSize {
 	return m.inner.Size()
 }
 
 // Position returns the top-left corner position of the monitor relative to the
 // larger full screen area.
-func (m MonitorHandle) Position() PhysicalPosition {
+func (m MonitorHandle) Position() dpi.PhysicalPosition {
 	return m.inner.Position()
 }
 

@@ -4,9 +4,13 @@
 //
 // Translated from tao 0.37.3, src/icon.rs.
 //
-// Departure: upstream implements Error::source for BadIcon by returning
-// Some(self). Go's errors.Unwrap would loop infinitely if Unwrap returned self,
-// so Unwrap is only implemented on BadIconOsError.
+// Departures:
+// - Upstream implements Error::source for BadIcon by returning Some(self).
+//   Go's errors.Unwrap would loop infinitely if Unwrap returned self, so
+//   Unwrap is only implemented on BadIconOsError.
+// - BadIconOsError formats Err with %v instead of Rust's {:?}.
+// - NewRgbaIconFromRGBA copies rgba so platform backends (e.g. Windows
+//   in-place RGBA->BGRA swap) cannot mutate the caller's slice.
 
 package tao
 
@@ -21,7 +25,7 @@ type Pixel struct {
 	R, G, B, A uint8
 }
 
-const pixelSize = int(unsafe.Sizeof(Pixel{}))
+const PixelSize = int(unsafe.Sizeof(Pixel{}))
 
 // BadIcon is an error produced when using IconFromRGBA with invalid arguments.
 type BadIcon interface {
@@ -109,36 +113,38 @@ func (e BadIconOsError) Error() string {
 
 func (e BadIconOsError) Unwrap() error { return e.Err }
 
-type rgbaIcon struct {
-	rgba   []byte
-	width  uint32
-	height uint32
+// RgbaIcon holds validated, caller-isolated 32bpp RGBA pixel data.
+type RgbaIcon struct {
+	RGBA   []byte
+	Width  uint32
+	Height uint32
 }
 
-// For platforms which don't have window icons (e.g. web).
-type noIcon struct{}
+// NoIcon is for platforms which don't have window icons (e.g. web, iOS).
+type NoIcon struct{}
 
-// newRgbaIconFromRGBA validates 32bpp RGBA data and builds an rgbaIcon.
+// NewRgbaIconFromRGBA validates 32bpp RGBA data and builds an RgbaIcon owning
+// a copy of rgba.
 //
 // The length of rgba must be divisible by 4, and width * height must equal
 // len(rgba) / 4. Otherwise this returns a BadIcon error.
-func newRgbaIconFromRGBA(rgba []byte, width, height uint32) (rgbaIcon, BadIcon) {
+func NewRgbaIconFromRGBA(rgba []byte, width, height uint32) (RgbaIcon, BadIcon) {
 	if width == 0 || height == 0 {
-		return rgbaIcon{}, BadIconDimensionsZero{Width: width, Height: height}
+		return RgbaIcon{}, BadIconDimensionsZero{Width: width, Height: height}
 	}
 
-	if len(rgba)%pixelSize != 0 {
-		return rgbaIcon{}, BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
+	if len(rgba)%PixelSize != 0 {
+		return RgbaIcon{}, BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
 	}
 
 	hi, widthXHeight := bits.Mul(uint(width), uint(height))
 	if hi != 0 {
-		return rgbaIcon{}, BadIconDimensionsMultiplyOverflow{Width: width, Height: height}
+		return RgbaIcon{}, BadIconDimensionsMultiplyOverflow{Width: width, Height: height}
 	}
 
-	pixelCount := uint(len(rgba)) / uint(pixelSize)
+	pixelCount := uint(len(rgba)) / uint(PixelSize)
 	if pixelCount != widthXHeight {
-		return rgbaIcon{}, BadIconDimensionsVsPixelCount{
+		return RgbaIcon{}, BadIconDimensionsVsPixelCount{
 			Width:        width,
 			Height:       height,
 			WidthXHeight: widthXHeight,
@@ -146,27 +152,32 @@ func newRgbaIconFromRGBA(rgba []byte, width, height uint32) (rgbaIcon, BadIcon) 
 		}
 	}
 
-	return rgbaIcon{
-		rgba:   rgba,
-		width:  width,
-		height: height,
+	owned := make([]byte, len(rgba))
+	copy(owned, rgba)
+	return RgbaIcon{
+		RGBA:   owned,
+		Width:  width,
+		Height: height,
 	}, nil
 }
 
-// newNoIconFromRGBA validates RGBA input without retaining pixel data.
-func newNoIconFromRGBA(rgba []byte, width, height uint32) (noIcon, BadIcon) {
-	if _, err := newRgbaIconFromRGBA(rgba, width, height); err != nil {
-		return noIcon{}, err
+// NewNoIconFromRGBA validates RGBA input without retaining pixel data.
+func NewNoIconFromRGBA(rgba []byte, width, height uint32) (NoIcon, BadIcon) {
+	if _, err := NewRgbaIconFromRGBA(rgba, width, height); err != nil {
+		return NoIcon{}, err
 	}
-	return noIcon{}, nil
+	return NoIcon{}, nil
 }
 
 // PlatformIcon is the platform_impl::PlatformIcon interface consumed by Icon.
+// Close releases any native icon resource (e.g. owned HICON on Windows); it
+// must be called once by the owner.
 type PlatformIcon interface {
 	fmt.Stringer
+	Close()
 }
 
-// IconBackend creates a platform-specific icon from validated or raw RGBA bytes.
+// IconBackend creates a platform-specific icon from RGBA bytes.
 type IconBackend interface {
 	IconFromRGBA(rgba []byte, width, height uint32) (PlatformIcon, BadIcon)
 }
@@ -174,6 +185,24 @@ type IconBackend interface {
 // Icon is an icon used for the window titlebar, taskbar, etc.
 type Icon struct {
 	inner PlatformIcon
+}
+
+// NewIcon wraps a platform icon.
+func NewIcon(inner PlatformIcon) Icon {
+	return Icon{inner: inner}
+}
+
+// Inner returns the underlying platform icon.
+func (i Icon) Inner() PlatformIcon {
+	return i.inner
+}
+
+// Close releases the underlying platform icon resource.
+func (i *Icon) Close() {
+	if i == nil || i.inner == nil {
+		return
+	}
+	i.inner.Close()
 }
 
 func (i Icon) String() string {
@@ -184,8 +213,12 @@ func (i Icon) String() string {
 }
 
 // IconFromRGBA creates an Icon from 32bpp RGBA data via backend.
+// A copy of rgba is passed to backend so platforms may transform it in place
+// without mutating the caller's slice.
 func IconFromRGBA(backend IconBackend, rgba []byte, width, height uint32) (Icon, BadIcon) {
-	inner, err := backend.IconFromRGBA(rgba, width, height)
+	owned := make([]byte, len(rgba))
+	copy(owned, rgba)
+	inner, err := backend.IconFromRGBA(owned, width, height)
 	if err != nil {
 		return Icon{}, err
 	}
