@@ -129,3 +129,18 @@ establish physical-device behavior or store readiness.
   project.yml. The reference CLI renders the complete templates. See [Tauri licenses](licenses/tauri),
   identical in both published crates.
 * The executable Go fixture, JNI adapter, Swift host and test harness are original.
+
+## Observations from the first paired runs
+
+* [Android API 35, x86-64](https://github.com/choism4/gouri/actions/runs/51251395996/job/158311406917)
+  passed with both apps. Go logged an initial resume before the first report. Tauri's
+  window trace began with the first report. Both then logged portrait and landscape
+  hello/42, pause, resume and eight further successful reports.
+* [iPhone 16 Pro simulator, arm64](https://github.com/choism4/gouri/actions/runs/51251395996/job/158311406715)
+  captured both apps with the same payloads and six successful reports each after
+  resume. That job failed a separate XCTest assertion on Tauri's application frame.
+  It remained 402 by 874 in accessibility coordinates despite the rotated screenshot
+  and six landscape page reports. Replaying compare.py against the exported logs passed.
+  XCTest now checks device orientation and the comparator checks the WebView viewport.
+* Both Go logs contained callback-ok. On both platforms a page report arrived after pause
+  and before resume. Pause does not prove all web or Go execution stopped immediately.

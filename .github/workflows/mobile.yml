@@ -70,4 +70,9 @@ jobs:
         if: always()
         with:
           name: mobile-${{ matrix.platform }}
-          path: mobile/results
+          path: |
+            mobile/results/*.log
+            mobile/results/*.png
+            mobile/results/screens/*.png
+            mobile/results/screens/manifest.json
+          if-no-files-found: error

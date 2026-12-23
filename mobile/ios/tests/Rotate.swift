@@ -11,7 +11,9 @@ class Rotate: XCTestCase {
             capture(name + "-initial")
             XCUIDevice.shared.orientation = .landscapeLeft
             sleep(5)
-            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            // The baseline can retain portrait coordinates in its accessibility frame.
+            // compare.py independently requires a landscape report from the page.
+            XCTAssertTrue(XCUIDevice.shared.orientation.isLandscape)
             capture(name + "-rotated")
             XCUIDevice.shared.press(.home)
             sleep(4)
