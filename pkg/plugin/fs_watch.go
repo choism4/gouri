@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -391,30 +392,62 @@ func (p *FSPlugin) deliverWatchEvent(ch *ipc.Channel[FSWatchEvent], ev FSWatchEv
 
 // takeWatchSnapshot scans roots. prev is the snapshot before it, if any; it saves asking
 // again for the creation time of the files already in there.
+//
+// A file that is renamed after its folder was listed and before it is looked at is in the
+// scan under neither name, and would be reported as removed now and created later. So a
+// scan is repeated when something it listed is gone. In a folder where that keeps
+// happening the last scan has to do.
 func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[string]fsSnapshotEntry) map[string]fsSnapshotEntry {
-	snap := make(map[string]fsSnapshotEntry)
-	defer func() {
-		for path, e := range snap {
-			if old, ok := prev[path]; ok && os.SameFile(old.info, e.info) {
-				e.born = old.born
-			} else {
-				e.born = birthTime(path, e.info)
-			}
-			snap[path] = e
+	const attempts = 3
+	var snap map[string]fsSnapshotEntry
+	for i := 0; i < attempts; i++ {
+		var complete bool
+		if snap, complete = p.scanWatchRoots(roots, recursive); complete {
+			break
 		}
-	}()
+	}
+	for path, e := range snap {
+		if old, ok := prev[path]; ok && os.SameFile(old.info, e.info) {
+			e.born = old.born
+		} else {
+			e.born = birthTime(path, e.info)
+		}
+		snap[path] = e
+	}
+	return snap
+}
+
+// scanWatchRoots makes one scan. It is not complete if an entry was gone when its turn
+// came.
+func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool) (snap map[string]fsSnapshotEntry, complete bool) {
+	snap = make(map[string]fsSnapshotEntry)
+	complete = true
+	// add looks at one listed entry and reports whether it is in scope.
+	add := func(path string, d fs.DirEntry) bool {
+		if p.beforeWatchStat != nil {
+			p.beforeWatchStat(path)
+		}
+		fi, err := d.Info()
+		if err != nil {
+			complete = complete && !errors.Is(err, fs.ErrNotExist)
+			return true
+		}
+		if !p.isWithinAllowedDirs(path) {
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+				complete = false // gone, so its scope cannot be told
+			}
+			return false
+		}
+		snap[path] = fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano(), info: fi}
+		return true
+	}
 	for _, root := range roots {
 		info, err := os.Stat(root)
 		if err != nil {
 			continue
 		}
 		if !info.IsDir() {
-			snap[root] = fsSnapshotEntry{
-				isDir:   false,
-				size:    info.Size(),
-				modTime: info.ModTime().UnixNano(),
-				info:    info,
-			}
+			snap[root] = fsSnapshotEntry{size: info.Size(), modTime: info.ModTime().UnixNano(), info: info}
 			continue
 		}
 
@@ -424,51 +457,28 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool, prev map[st
 				continue
 			}
 			for _, entry := range entries {
-				child := filepath.Join(root, entry.Name())
-				if !p.isWithinAllowedDirs(child) {
-					continue
-				}
-				fi, err := entry.Info()
-				if err != nil {
-					continue
-				}
-				snap[child] = fsSnapshotEntry{
-					isDir:   fi.IsDir(),
-					size:    fi.Size(),
-					modTime: fi.ModTime().UnixNano(),
-					info:    fi,
-				}
+				add(filepath.Join(root, entry.Name()), entry)
 			}
 			continue
 		}
 
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				if path != root && errors.Is(walkErr, fs.ErrNotExist) {
+					complete = false
+				}
 				return nil
 			}
 			if path == root {
 				return nil
 			}
-			if !p.isWithinAllowedDirs(path) {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			fi, err := d.Info()
-			if err != nil {
-				return nil
-			}
-			snap[path] = fsSnapshotEntry{
-				isDir:   fi.IsDir(),
-				size:    fi.Size(),
-				modTime: fi.ModTime().UnixNano(),
-				info:    fi,
+			if !add(path, d) && d.IsDir() {
+				return filepath.SkipDir
 			}
 			return nil
 		})
 	}
-	return snap
+	return snap, complete
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {

@@ -76,3 +76,37 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 		}
 	}
 }
+
+// The file gets its new name after the scan has listed the old one.
+func TestFSWatchSeesRenameDuringAScan(t *testing.T) {
+	for _, recursive := range []bool{true, false} {
+		dir := t.TempDir()
+		a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+		if err := os.WriteFile(a, []byte("hello"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := NewFSPlugin(WithFSAllowedDirs(dir))
+		defer p.Close()
+		first := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		renamed := false
+		p.beforeWatchStat = func(path string) {
+			if !renamed {
+				renamed = true
+				if err := os.Rename(a, b); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		// Windows lists the file with its data, so the scan still has the old name.
+		var got []FSWatchEvent
+		for range 2 {
+			next := p.takeWatchSnapshot([]string{dir}, recursive, first)
+			got = append(got, diffWatchSnapshots(first, next)...)
+			first = next
+		}
+		want := []FSWatchEvent{{Type: map[string]any{"modify": map[string]any{"kind": "name"}}, Paths: []string{a, b}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("recursive=%v: events = %v, want %v", recursive, got, want)
+		}
+	}
+}
