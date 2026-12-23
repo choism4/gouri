@@ -9,6 +9,12 @@
 // RevokeDragDrop, windowData has one until it is dropped, and the object has the
 // FileDropHandler. All of it belongs to the thread of the window.
 //
+// The thread lives as long as the process, or its owner closes its apartment before it ends:
+// one OleUninitialize for each OleInitialize, of which each window with drag and drop makes
+// one and, as upstream, never undoes it. Otherwise Windows closes the apartment while the
+// thread ends, and releases a drop target that OLE still holds. Rust can run there. Go
+// cannot, and the process crashes without a message.
+//
 // Departures from upstream:
 // - A null data object counts as something that is not a file. Upstream panics in a COM
 //   method, which ends the process.
