@@ -428,9 +428,13 @@ func (p *FSPlugin) handleReadDir(ctx context.Context, payload json.RawMessage) (
 	}
 	out := make([]FSDirEntry, 0, len(dirEntries))
 	for _, entry := range dirEntries {
-		isSymlink := isLinkMode(entry.Type())
-		isDir := entry.IsDir()
-		isFile := entry.Type().IsRegular()
+		mode, err := entryMode(filepath.Join(resolved, entry.Name()), entry.Type())
+		if err != nil {
+			return nil, mapFSError("readDir", args.Path, err)
+		}
+		isSymlink := mode&os.ModeSymlink != 0
+		isDir := mode.IsDir()
+		isFile := mode.IsRegular()
 		out = append(out, FSDirEntry{
 			Name:        entry.Name(),
 			IsDirectory: isDir,

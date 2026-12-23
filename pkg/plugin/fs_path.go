@@ -20,7 +20,10 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 		return "", os.ErrInvalid
 	}
 	root, rest := splitFSRoot(path)
-	current := root
+	current, err := canonicalRoot(root)
+	if err != nil {
+		return "", err
+	}
 	links := 0
 	for len(rest) > 0 {
 		var part string
@@ -44,7 +47,11 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if isLinkMode(info.Mode()) && (followFinal || rest != "") {
+		mode, err := entryMode(next, info.Mode())
+		if err != nil {
+			return "", err
+		}
+		if mode&os.ModeSymlink != 0 && (followFinal || rest != "") {
 			links++
 			if links > 40 {
 				return "", errors.New("too many symbolic links")
@@ -57,7 +64,11 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 				return "", os.ErrInvalid
 			}
 			if filepath.IsAbs(target) {
-				current, target = splitFSRoot(target)
+				root, target = splitFSRoot(target)
+				current, err = canonicalRoot(root)
+				if err != nil {
+					return "", err
+				}
 			} else if filepath.VolumeName(target) != "" || os.IsPathSeparator(target[0]) {
 				return "", os.ErrInvalid
 			}
@@ -67,7 +78,7 @@ func resolveFSPath(path string, followFinal bool) (string, error) {
 			rest = target
 			continue
 		}
-		if rest != "" && !info.IsDir() {
+		if rest != "" && !mode.IsDir() {
 			return "", syscall.ENOTDIR
 		}
 		current, err = diskPath(next)
@@ -82,12 +93,6 @@ func splitFSRoot(path string) (string, string) {
 	path = filepath.FromSlash(path)
 	n := len(filepath.VolumeName(path))
 	return path[:n] + string(filepath.Separator), strings.TrimLeft(path[n:], string(filepath.Separator))
-}
-
-// Go reports Windows junctions as irregular reparse points. Readlink
-// recognizes junctions and rejects unsupported tags.
-func isLinkMode(mode os.FileMode) bool {
-	return mode&os.ModeSymlink != 0 || runtime.GOOS == "windows" && mode&os.ModeIrregular != 0
 }
 
 func isMissingPath(err error) bool {

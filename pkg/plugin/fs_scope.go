@@ -119,6 +119,9 @@ func normalizeScopePattern(pat string) string {
 		parts = append(parts, c)
 	}
 	joined := strings.Join(parts, "/")
+	if runtime.GOOS == "windows" && strings.HasPrefix(slash, "//") {
+		return "//" + joined
+	}
 	if abs {
 		joined = "/" + joined
 	}
@@ -140,6 +143,9 @@ func resolvePatternLiteralPrefix(pat string) string {
 	prefix := strings.Join(parts[:n], "/")
 	if prefix == "" {
 		return pat
+	}
+	if runtime.GOOS == "windows" && len(prefix) == 2 && prefix[1] == ':' && n < len(parts) {
+		prefix += "/"
 	}
 	real, err := resolvePathWithSymlinks(filepath.FromSlash(prefix))
 	if err != nil {

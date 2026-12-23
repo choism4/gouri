@@ -414,8 +414,12 @@ func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, snap map[string
 		if err != nil {
 			continue
 		}
-		snap[child] = fsSnapshotEntry{isDir: info.IsDir(), size: info.Size(), modTime: info.ModTime().UnixNano()}
-		if recursive && info.IsDir() && !isLinkMode(info.Mode()) {
+		mode, err := entryMode(child, info.Mode())
+		if err != nil {
+			continue
+		}
+		snap[child] = fsSnapshotEntry{isDir: mode.IsDir(), size: info.Size(), modTime: info.ModTime().UnixNano()}
+		if recursive && mode.IsDir() {
 			p.snapshotDirectory(child, true, snap)
 		}
 	}

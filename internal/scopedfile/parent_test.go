@@ -62,3 +62,73 @@ func TestOpenRequiresResolvedName(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectoryOperationsRequireResolvedParents(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, alias := filepath.Join(root, "dir"), filepath.Join(root, "alias")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	original := filepath.Join(dir, "note")
+	if err := os.WriteFile(original, []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path, other := filepath.Join(alias, "note"), filepath.Join(alias, "other")
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"metadata", func() error { _, err := Lstat(path); return err }},
+		{"readDir", func() error { _, err := ReadDir(alias); return err }},
+		{"mkdir", func() error { return Mkdir(other, 0700, false) }},
+		{"atomic", func() error { return WriteAtomic(path, nil, 0600) }},
+		{"rename", func() error { return Rename(path, other) }},
+		{"moveFrom", func() error { return Rename(path, filepath.Join(root, "moved")) }},
+		{"moveTo", func() error { return Rename(original, other) }},
+		{"remove", func() error { return Remove(path, false) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.run(); err == nil {
+				t.Fatal("expected unresolved parent to be refused")
+			}
+		})
+	}
+	if b, err := os.ReadFile(original); err != nil || string(b) != "ok" {
+		t.Fatalf("original changed: %q %v", b, err)
+	}
+}
+
+func TestParentIdentityAndCleanup(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(root, "other")
+	if err := os.Mkdir(other, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if r, err := checkedRoot(other, f); err == nil {
+		r.Close()
+		t.Fatal("expected directory mismatch")
+	}
+	if err := WriteAtomic(other, []byte("text"), 0600); err == nil {
+		t.Fatal("replaced a directory")
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != "other" {
+		t.Fatalf("cleanup: %v %v", entries, err)
+	}
+	if err := Remove(filepath.Join(root, "missing", "file"), true); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -124,3 +124,59 @@ func TestWindowsJunctionScope(t *testing.T) {
 		t.Fatal("expected refusal for watch")
 	}
 }
+
+func TestWindowsReparseKinds(t *testing.T) {
+	const cloud = 0x9000001a
+	const folder = syscall.FILE_ATTRIBUTE_DIRECTORY
+	for _, tc := range []struct {
+		tag, attrs uint32
+		mounted    bool
+		want       os.FileMode
+	}{
+		{cloud, folder, false, os.ModeDir}, {cloud, 0, false, 0}, {mountPointTag, folder, false, os.ModeSymlink}, {mountPointTag, folder, true, os.ModeDir},
+	} {
+		if got := reparseMode(os.ModeIrregular, tc.tag, tc.attrs, tc.mounted); got != tc.want {
+			t.Errorf("%#x: %v want %v", tc.tag, got, tc.want)
+		}
+	}
+}
+
+func TestWindowsSubstScope(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_OS") != "Windows" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+		t.Skip("temporary subst mapping only on a GitHub-hosted Windows runner")
+	}
+	root := t.TempDir()
+	real := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(real, []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var drive string
+	for letter := 'Z'; letter >= 'D'; letter-- {
+		candidate := string(letter) + ":"
+		if err := exec.Command("subst", candidate, root).Run(); err == nil {
+			drive = candidate
+			break
+		}
+	}
+	if drive == "" {
+		t.Fatal("could not assign a temporary drive")
+	}
+	defer func() {
+		if err := exec.Command("subst", drive, "/D").Run(); err != nil {
+			t.Errorf("remove temporary drive: %v", err)
+		}
+	}()
+	base := drive + string(filepath.Separator)
+	alias := filepath.Join(base, "note.txt")
+	p := NewFSPlugin()
+	raw, _ := json.Marshal(alias)
+	allow := filepath.Join(base, "**")
+	if got, err := p.handleReadTextFile(scopeContext(allow, ""), raw); err != nil || got != "ok" {
+		t.Fatalf("read %v, %v", got, err)
+	}
+	for _, deny := range []string{real, alias} {
+		if _, err := p.handleReadTextFile(scopeContext(allow, deny), raw); err == nil {
+			t.Errorf("did not apply %q", deny)
+		}
+	}
+}

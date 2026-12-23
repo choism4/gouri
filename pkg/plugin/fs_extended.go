@@ -27,20 +27,23 @@ type FSFileInfo struct {
 	Mode        uint32 `json:"mode"`
 }
 
-func fileInfoFromOS(info os.FileInfo) FSFileInfo {
-	mode := info.Mode()
+func fileInfoFromOS(path string, info os.FileInfo) (FSFileInfo, error) {
+	mode, err := entryMode(path, info.Mode())
+	if err != nil {
+		return FSFileInfo{}, err
+	}
 	mtime := info.ModTime().UnixMilli()
 	return FSFileInfo{
 		IsFile:      mode.IsRegular(),
-		IsDirectory: info.IsDir(),
-		IsSymlink:   isLinkMode(mode),
+		IsDirectory: mode.IsDir(),
+		IsSymlink:   mode&os.ModeSymlink != 0,
 		Size:        info.Size(),
 		Mtime:       &mtime,
 		Atime:       &mtime,
 		Birthtime:   &mtime,
 		Readonly:    mode.Perm()&0o200 == 0,
 		Mode:        uint32(mode.Perm()),
-	}
+	}, nil
 }
 
 func (p *FSPlugin) handleReadFile(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -218,7 +221,7 @@ func (p *FSPlugin) handleStat(ctx context.Context, payload json.RawMessage) (any
 	if err != nil {
 		return nil, mapFSError("stat", args.Path, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(resolved, info)
 }
 
 func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -234,7 +237,7 @@ func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (an
 	if err != nil {
 		return nil, mapFSError("lstat", args.Path, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(resolved, info)
 }
 
 type openFileArgs struct {
@@ -426,7 +429,7 @@ func (p *FSPlugin) handleFstatHandle(_ context.Context, payload json.RawMessage)
 	if err != nil {
 		return nil, codedErrf(ErrCodeInternal, "fs fstat handle %d: %v", args.RID, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(f.Name(), info)
 }
 
 func (p *FSPlugin) handleCloseHandle(_ context.Context, payload json.RawMessage) (any, error) {

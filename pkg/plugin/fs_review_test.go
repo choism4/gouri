@@ -169,3 +169,52 @@ func TestScopeLinkLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameReplacesLinkEntry(t *testing.T) {
+	root := t.TempDir()
+	a, b, link := filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(root, "link")
+	for _, path := range []string{a, b} {
+		if err := os.WriteFile(path, []byte(filepath.Base(path)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(b, link); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(renameArgs{OldPath: a, NewPath: link})
+	if _, err := NewFSPlugin(WithFSAllowedDirs(root)).handleRename(context.Background(), raw); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{b: "b", link: "a"} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Fatalf("read %q: %q %v", path, data, err)
+		}
+	}
+}
+
+func TestSearchOnlyFolderCommands(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Unix search permissions")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0311); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	p := NewFSPlugin(WithFSAllowedDirs(dir))
+	path := filepath.Join(dir, "note")
+	raw, _ := json.Marshal(map[string]string{"path": path, "contents": "test"})
+	ctx := context.Background()
+	if _, err := p.handleWriteTextFile(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := p.handleExists(ctx, raw); err != nil || ok != true {
+		t.Fatalf("exists %v %v", ok, err)
+	}
+	if _, err := p.handleStat(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.handleRemove(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+}

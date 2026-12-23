@@ -10,14 +10,32 @@ import (
 	"strings"
 )
 
-// os.Root has no constructor taking an open descriptor. Compare identities
-// before using the root so a second lookup cannot silently change parents.
-func parentRoot(dir string) (*os.Root, error) {
-	f, err := Open(dir, os.O_RDONLY|directoryFlag, 0)
+type parent interface {
+	Close() error
+	Mkdir(string, os.FileMode) error
+	Lstat(string) (os.FileInfo, error)
+	OpenFile(string, int, os.FileMode) (*os.File, error)
+	Rename(string, string) error
+	Remove(string) error
+	RemoveAll(string) error
+}
+
+func parentRoot(dir string) (parent, error) {
+	f, err := Open(dir, searchFlag, 0)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	root, err := checkedRoot(dir, f)
+	if err != nil {
+		return searchParent(f, err)
+	}
+	f.Close()
+	return root, nil
+}
+
+// os.Root has no constructor taking an open descriptor. Compare identities
+// before using the root so a second lookup cannot silently change parents.
+func checkedRoot(dir string, f *os.File) (*os.Root, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -35,14 +53,14 @@ func parentRoot(dir string) (*os.Root, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, os.ErrPermission
+		return nil, errors.New("directory identity changed")
 	}
 	return root, nil
 }
 
 func Mkdir(path string, mode os.FileMode, recursive bool) error {
 	if recursive {
-		f, err := Open(path, os.O_RDONLY|directoryFlag, 0)
+		f, err := Open(path, searchFlag, 0)
 		if err == nil {
 			defer f.Close()
 			info, e := f.Stat()
@@ -113,12 +131,12 @@ func Rename(old, name string) error {
 		defer root.Close()
 		return root.Rename(filepath.Base(old), filepath.Base(name))
 	}
-	from, err := Open(a, os.O_RDONLY|directoryFlag, 0)
+	from, err := Open(a, searchFlag, 0)
 	if err != nil {
 		return err
 	}
 	defer from.Close()
-	to, err := Open(b, os.O_RDONLY|directoryFlag, 0)
+	to, err := Open(b, searchFlag, 0)
 	if err != nil {
 		return err
 	}
