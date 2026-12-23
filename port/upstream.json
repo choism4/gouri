@@ -11,7 +11,8 @@
    "paths": ["src/mobile/ios/mod.rs", "src/mobile/ios/project.rs"],
    "dead": ["src/main.rs"]},
   {"name": "tauri-runtime", "version": "2.12.4", "sha256": "60c2b14bd5265b63993cdc34ad526fb836e0fd0cf64a4634a895db0784844d5e", "reference": true},
-  {"name": "tauri-utils", "version": "2.10.4", "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad", "reference": true},
+  {"name": "tauri-utils", "version": "2.10.4", "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad",
+   "paths": ["src/platform.rs", "src/platform/"]},
   {"name": "window-vibrancy", "version": "0.8.1", "sha256": "111e51caca442cafd9bab396628ac4d814880eaea4e63dfd76a12e9f342b5580", "reference": true},
   {"name": "webview2-com", "version": "0.39.1", "sha256": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6", "reference": true}
 ]
