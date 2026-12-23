@@ -5,13 +5,17 @@ package darwin
 import (
 	"errors"
 	"fmt"
-	"strings"
+	"math"
 	"sync"
 	"sync/atomic"
 
-	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/internal/port/tao"
+	taomacos "github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // ErrWindowClosed is returned when operating on a closed Window.
@@ -33,76 +37,36 @@ type Window struct {
 	dragDropEnabled      bool
 	acceptFirstMouse     bool
 	hasIPCResponseScheme bool
-	transparent          bool
 
-	mu               sync.Mutex
-	closed           bool
-	nsWindow         pureobjc.ID
-	contentView      pureobjc.ID
-	webView          pureobjc.ID
-	ucc              pureobjc.ID
-	msgHandler       pureobjc.ID
-	winDelegate      pureobjc.ID
-	navDelegate      pureobjc.ID
-	uiDelegate       pureobjc.ID
-	bgActivityToken  pureobjc.ID
-	lastNavURL       string
-	trafficLightPos  *objc.NSPoint
-	hasCustomBG      bool
-	bgColor          [4]float64
+	// tao owns the native window, its delegate and its view. It is set once, before
+	// anyone else sees the Window, and does nothing after its Close.
+	tao *taomacos.Window
+
+	mu       sync.Mutex
+	closed   bool
+	nsWindow pureobjc.ID // borrowed from tao
+	// trafficLightPos is where the application wants the buttons of the title bar.
+	trafficLightPos *dpi.Position
+
+	// The web view and what belongs to it: made by createWebViewOnMain, released by
+	// closeWebViewOnMain. Nobody may use them once closed is set.
+	contentView     pureobjc.ID
+	webView         pureobjc.ID
+	ucc             pureobjc.ID
+	msgHandler      pureobjc.ID
+	navDelegate     pureobjc.ID
+	uiDelegate      pureobjc.ID
+	bgActivityToken pureobjc.ID
+	lastNavURL      string
+
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
-	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
-	// notMaximizable mirrors tao's maximizable ivar for windows without a zoom
-	// button (undecorated). Guarded by mu.
-	notMaximizable bool
 
-	// Fullscreen state, guarded by mu and only changed on the main thread
-	// (mirrors tao's in_fullscreen_transition / target_fullscreen / saved_style).
-	// fsSavedMask and fsSavedLevel hold the style mask and level to apply when
-	// fullscreen ends. They are the desired state, not a snapshot: SetResizable,
-	// SetDecorations and SetAlwaysOnTop update them while the window is
-	// fullscreen or animating, as tao defers resizable/decorations changes.
-	fsTransition bool
-	fsTarget     *bool
-	fsSavedMask  uintptr
-	fsHasSaved   bool
-	fsSavedLevel uintptr
-	fsLevelSaved bool
-	// fsSettled counts finished fullscreen transitions (entered, exited or failed).
-	fsSettled atomic.Uint64
-}
-
-// fullscreenDeferLocked reports whether style mask and level changes must wait
-// until fullscreen ends: the window is fullscreen, animating, or carries state
-// to restore. Caller holds w.mu.
-func (w *Window) fullscreenDeferLocked(mask uintptr) bool {
-	return mask&nsWindowStyleMaskFullScreen != 0 || w.fsTransition || w.fsHasSaved || w.fsLevelSaved
-}
-
-// deferMaskChangeLocked records set/clear bits in the mask restored when
-// fullscreen ends. Caller holds w.mu.
-func (w *Window) deferMaskChangeLocked(mask, set, clear uintptr) {
-	saved := mask &^ nsWindowStyleMaskFullScreen
-	if w.fsHasSaved {
-		saved = w.fsSavedMask
-	}
-	w.fsSavedMask = (saved | set) &^ clear
-	w.fsHasSaved = true
-}
-
-// noteEffectiveAppearanceOnMain emits tauri://theme-changed when the web view's
-// effective appearance switches between light and dark.
-func (w *Window) noteEffectiveAppearanceOnMain(view pureobjc.ID) {
-	theme := appearanceThemeOnMain(view)
-	w.mu.Lock()
-	if w.closed || theme == w.lastTheme {
-		w.mu.Unlock()
-		return
-	}
-	w.lastTheme = theme
-	w.mu.Unlock()
-	w.emitEvent("tauri://theme-changed", theme)
+	// Main thread only.
+	creating           bool // createWindowOnMain is not done yet
+	holdEvents         bool
+	heldEvents         []taomacos.EventWrapper
+	liveResizeObserver pureobjc.ID
 }
 
 // ID returns the window label/identifier.
@@ -137,7 +101,7 @@ func (w *Window) NSWindow() uintptr {
 
 // liveHandlesOnMain returns the window's native handles if the window is still
 // open. It must be called on the main thread: closing a window releases the handles
-// in a later turn of the main queue (cleanupWindowObjects), so a handle read here
+// in a later turn of the main queue (teardownOnMain), so a handle read here
 // stays valid until the calling main-thread closure returns, even if a hook that
 // AppKit runs inside one of its calls closes the window. Such a window must not be
 // ordered in again, so check isClosed before a call that would do that.
@@ -215,236 +179,160 @@ func withRetained(nsWin, wv pureobjc.ID, fn func(nsWin, webView pureobjc.ID)) {
 
 // SetTitle updates the native NSWindow title on the main thread.
 func (w *Window) SetTitle(title string) {
-	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("setTitle:"), objc.NSString(title))
-		// AppKit resets standard window buttons after title updates (tao set_title).
-		w.reapplyTrafficLightPositionOnMain()
-	})
+	_ = w.onMainAsync(func(_, _ pureobjc.ID) { w.tao.SetTitle(title) })
 }
 
-// SetSize resizes the content area to width x height physical pixels, converted
-// with the window's current backing scale factor (tao set_inner_size).
+// SetSize resizes the content area to width x height physical pixels.
 func (w *Window) SetSize(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
 	}
-	_ = w.onMainAsync(func(nsWin, _ pureobjc.ID) {
-		scale := windowScaleOnMain(nsWin)
-		nsWin.Send(objc.Sel("setContentSize:"), objc.NSMakeSize(float64(width)/scale, float64(height)/scale))
-	})
+	size := dpi.PhysicalSize{Width: uint32(width), Height: uint32(height)}
+	_ = w.onMainAsync(func(_, _ pureobjc.ID) { w.tao.SetInnerSize(size) })
 }
 
 // Show makes the native NSWindow visible in front of the application's other windows.
-// Like tao's set_visible it does not activate the application; Focus does.
+// It does not activate the application; Focus does.
 func (w *Window) Show() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
-		w.reapplyTrafficLightPositionOnMain()
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetVisible(true) })
 }
 
 // Focus makes the native NSWindow key, orders it to front, and activates the
-// application. Like tao's set_focus it does nothing while the window is hidden or
-// minimized: call Show and Unminimize first.
+// application. It does nothing while the window is hidden or minimized: call Show and
+// Unminimize first.
 func (w *Window) Focus() error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		if objc.SendBool(nsWin, objc.Sel("isMiniaturized")) || !objc.SendBool(nsWin, objc.Sel("isVisible")) {
+		if w.app != nil && w.app.smokeTest { // without taking the keyboard from others
+			if objc.SendBool(nsWin, objc.Sel("isVisible")) && !w.tao.IsMinimized() {
+				w.tao.SetVisible(true)
+			}
 			return
 		}
-		nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
-		w.reapplyTrafficLightPositionOnMain()
-		if w.app != nil && !w.app.smokeTest {
-			nsApp := w.app.nsApp
-			if nsApp == 0 {
-				nsApp = sharedApplication()
-			}
-			if nsApp != 0 {
-				nsApp.Send(objc.Sel("activateIgnoringOtherApps:"), true)
-			}
-		}
+		w.tao.SetFocus()
 	})
 }
 
 // Hide removes the native NSWindow from the screen window list on the main thread.
 func (w *Window) Hide() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("orderOut:"), pureobjc.ID(0))
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetVisible(false) })
+}
+
+// query runs fn on the main thread and returns what it does, or the zero value if the
+// window is closed.
+func query[T any](w *Window, fn func() T) (v T) {
+	_ = w.onMainSync(func(_, _ pureobjc.ID) { v = fn() })
+	return v
 }
 
 // IsVisible reports whether the native NSWindow is currently visible on screen.
-func (w *Window) IsVisible() bool {
-	var visible bool
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		visible = objc.SendBool(nsWin, objc.Sel("isVisible"))
-	})
-	return visible
-}
+func (w *Window) IsVisible() bool { return query(w, w.tao.IsVisible) }
 
 // SetPosition moves the window so its outer top-left corner is at (x, y) physical
-// pixels, measured from the top-left corner of the primary screen and converted
-// with the window's current scale factor (tao set_outer_position).
+// pixels, measured from the top-left corner of the primary screen.
 func (w *Window) SetPosition(x, y int) error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		scale := windowScaleOnMain(nsWin)
-		lx, ly := float64(x)/scale, float64(y)/scale
-		topY := ly
-		if h, ok := primaryScreenHeightOnMain(); ok {
-			topY = h - ly
-		}
-		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(lx, topY))
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		w.tao.SetOuterPosition(dpi.PhysicalPosition{X: int32(x), Y: int32(y)})
 	})
 }
 
 // StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
 func (w *Window) StartDragging() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsApp := sharedApplication()
-		if nsApp == 0 {
-			return
-		}
-		event := nsApp.Send(objc.Sel("currentEvent"))
-		if event != 0 {
-			nsWin.Send(objc.Sel("performWindowDragWithEvent:"), event)
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		if err := w.tao.DragWindow(); err != nil {
+			w.app.Logger().Warn("window_drag_failed", "window", w.id, "error", err.Error())
 		}
 	})
 }
 
 // ToggleMaximize toggles the native NSWindow zoomed/maximized state on the main thread.
 func (w *Window) ToggleMaximize() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMaximized(!w.tao.IsMaximized()) })
 }
 
 // Minimize miniaturizes the native NSWindow on the main thread.
 func (w *Window) Minimize() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("miniaturize:"), pureobjc.ID(0))
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMinimized(true) })
 }
 
 // Unminimize deminiaturizes the native NSWindow on the main thread.
 func (w *Window) Unminimize() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		nsWin.Send(objc.Sel("deminiaturize:"), pureobjc.ID(0))
-		w.reapplyTrafficLightPositionOnMain()
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMinimized(false) })
 }
 
-// Maximize zooms/maximizes the native NSWindow if it is not already zoomed.
+// Maximize maximizes the native NSWindow if it is not already. The window follows from the
+// main loop.
 func (w *Window) Maximize() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		if !objc.SendBool(nsWin, objc.Sel("isZoomed")) {
-			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
-		}
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMaximized(true) })
 }
 
-// Unmaximize un-zooms the native NSWindow if it is currently zoomed.
+// Unmaximize gives the native NSWindow its old size back if it is maximized.
 func (w *Window) Unmaximize() error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		if objc.SendBool(nsWin, objc.Sel("isZoomed")) {
-			nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
-		}
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMaximized(false) })
 }
 
 // IsMaximized reports whether the native NSWindow is currently zoomed/maximized.
-func (w *Window) IsMaximized() bool {
-	var zoomed bool
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		zoomed = objc.SendBool(nsWin, objc.Sel("isZoomed"))
-	})
-	return zoomed
-}
+func (w *Window) IsMaximized() bool { return query(w, w.tao.IsMaximized) }
 
 // IsMinimized reports whether the native NSWindow is currently miniaturized.
-func (w *Window) IsMinimized() bool {
-	var minimized bool
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		minimized = objc.SendBool(nsWin, objc.Sel("isMiniaturized"))
-	})
-	return minimized
-}
+func (w *Window) IsMinimized() bool { return query(w, w.tao.IsMinimized) }
 
-// IsFullscreen reports whether the native NSWindow is currently in macOS full screen mode.
+// IsFullscreen reports whether the window is in full screen mode or on its way there.
 func (w *Window) IsFullscreen() bool {
-	var fs bool
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		fs = (mask & nsWindowStyleMaskFullScreen) != 0
-	})
-	return fs
+	return query(w, func() bool { return w.tao.Fullscreen() != nil })
 }
 
-// SetFullscreen enters or exits macOS full screen mode if the current state differs.
+// SetFullscreen enters or exits macOS full screen mode if the current state differs. The
+// window follows from the main loop.
 func (w *Window) SetFullscreen(fullscreen bool) error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		w.setFullscreenOnMain(nsWin, fullscreen)
-	})
+	var target *tao.Fullscreen
+	if fullscreen {
+		target = &tao.Fullscreen{}
+	}
+	var err error
+	if closed := w.onMainSync(func(_, _ pureobjc.ID) { err = w.tao.SetFullscreen(target) }); closed != nil {
+		return closed
+	}
+	if errors.Is(err, taomacos.ErrWindowClosed) { // by a hook, inside
+		return ErrWindowClosed
+	}
+	return err
 }
 
 // IsFocused reports whether the native NSWindow is currently the key window.
-func (w *Window) IsFocused() bool {
-	var focused bool
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		focused = objc.SendBool(nsWin, objc.Sel("isKeyWindow"))
-	})
-	return focused
-}
+func (w *Window) IsFocused() bool { return query(w, w.tao.IsFocused) }
 
-// InnerSize returns the content area size in physical pixels (tao inner_size).
+// InnerSize returns the size of the web view in physical pixels.
 func (w *Window) InnerSize() (int, int) {
-	var width, height int
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		width, height = windowContentSizeOnMain(nsWin)
-	})
-	return width, height
+	var size dpi.PhysicalSize
+	_ = w.onMainSync(func(_, webView pureobjc.ID) { size = w.webViewSizeOnMain(webView) })
+	return int(size.Width), int(size.Height)
 }
 
-// OuterSize returns the window frame size in physical pixels (tao outer_size).
+// OuterSize returns the window frame size in physical pixels.
 func (w *Window) OuterSize() (int, int) {
-	var width, height int
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		frame := objc.SendRect(nsWin, objc.Sel("frame"))
-		scale := windowScaleOnMain(nsWin)
-		width = toPhysical(frame.Size.Width, scale)
-		height = toPhysical(frame.Size.Height, scale)
-	})
-	return width, height
+	size := query(w, w.tao.OuterSize)
+	return int(size.Width), int(size.Height)
+}
+
+func (w *Window) position(get func() (dpi.PhysicalPosition, error)) (int, int) {
+	pos := query(w, func() dpi.PhysicalPosition { p, _ := get(); return p })
+	return int(pos.X), int(pos.Y)
 }
 
 // InnerPosition returns the top-left corner of the content area in physical
 // pixels, measured from the top-left corner of the primary screen.
-func (w *Window) InnerPosition() (int, int) {
-	var x, y int
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		x, y = windowInnerPositionOnMain(nsWin)
-	})
-	return x, y
-}
+func (w *Window) InnerPosition() (int, int) { return w.position(w.tao.InnerPosition) }
 
 // OuterPosition returns the top-left corner of the window frame in physical
 // pixels, measured from the top-left corner of the primary screen.
-func (w *Window) OuterPosition() (int, int) {
-	var x, y int
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		x, y = windowOuterPositionOnMain(nsWin)
-	})
-	return x, y
-}
+func (w *Window) OuterPosition() (int, int) { return w.position(w.tao.OuterPosition) }
 
 // ScaleFactor returns the display backing scale factor for the native NSWindow.
 func (w *Window) ScaleFactor() float64 {
-	var scale float64
-	_ = w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		scale = objc.SendFloat64(nsWin, objc.Sel("backingScaleFactor"))
-	})
-	if scale <= 0 {
-		return 1.0
+	if scale := query(w, w.tao.ScaleFactor); scale > 0 {
+		return scale
 	}
-	return scale
+	return 1.0
 }
 
 // Center centers the native NSWindow on its screen.
@@ -455,44 +343,18 @@ func (w *Window) Center() error {
 }
 
 // SetResizable enables or disables user resizing of the native NSWindow.
-// In fullscreen the change is applied when fullscreen ends (as tao does).
+// In fullscreen the change is applied when fullscreen ends.
 func (w *Window) SetResizable(resizable bool) error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		w.mu.Lock()
-		if w.fullscreenDeferLocked(mask) {
-			if resizable {
-				w.deferMaskChangeLocked(mask, nsWindowStyleMaskResizable, 0)
-			} else {
-				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskResizable)
-			}
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if resizable {
-			mask |= nsWindowStyleMaskResizable
-		} else {
-			mask &^= nsWindowStyleMaskResizable
-		}
-		nsWin.Send(objc.Sel("setStyleMask:"), mask)
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetResizable(resizable) })
 }
 
-// SetTheme sets the NSWindow appearance to dark ("dark"), light ("light"), or system default ("").
+// SetTheme sets the appearance to dark ("dark"), light ("light"), or system default ("").
+// As in Tauri it is that of the whole application, and setting it causes no
+// tauri://theme-changed.
 func (w *Window) SetTheme(theme string) error {
-	normalized := strings.ToLower(strings.TrimSpace(theme))
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		setWindowThemeOnMain(nsWin, normalized)
-		w.mu.Lock()
-		hasCustomBG := w.hasCustomBG
-		bg := w.bgColor
-		transparent := w.transparent
-		w.mu.Unlock()
-		if hasCustomBG {
-			applyNSBackgroundColorOnMain(nsWin, bg[0], bg[1], bg[2], bg[3], transparent)
-		}
-		w.reapplyTrafficLightPositionOnMain()
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		w.tao.SetTheme(taoTheme(theme))
+		w.reapplyTrafficLightsOnMain()
 	})
 }
 
@@ -503,131 +365,62 @@ func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
 	if err != nil {
 		return err
 	}
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
-		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	w.hasCustomBG = true
-	w.bgColor = rgba
-	transparent := w.transparent
-	w.mu.Unlock()
-
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		applyNSBackgroundColorOnMain(nsWin, rgba[0], rgba[1], rgba[2], rgba[3], transparent)
-	})
+	channel := func(v float64) uint8 { return uint8(math.Round(v * 255)) }
+	color := tao.RGBA{R: channel(rgba[0]), G: channel(rgba[1]), B: channel(rgba[2]), A: channel(rgba[3])}
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetBackgroundColor(&color) })
 }
 
-// SetMinSize sets the minimum content area size in physical pixels, converted with
-// the window's current scale factor (tao set_min_inner_size).
+// SetMinSize sets the minimum content area size in physical pixels.
 // Passing 0, 0 removes any minimum size constraint.
 func (w *Window) SetMinSize(width, height int) error {
 	if width < 0 || height < 0 {
 		return fmt.Errorf("darwin: min size must be non-negative (%d, %d)", width, height)
 	}
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		scale := windowScaleOnMain(nsWin)
-		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(width)/scale, float64(height)/scale))
-	})
+	var size dpi.Size
+	if width > 0 || height > 0 {
+		size = dpi.PhysicalSize{Width: uint32(width), Height: uint32(height)}
+	}
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetMinInnerSize(size) })
 }
 
-// SetAlwaysOnTop sets whether the native NSWindow floats above standard windows.
-// A floating level blocks fullscreen, so while the window is fullscreen the
-// level is applied when fullscreen ends.
+// SetAlwaysOnTop sets whether the native NSWindow floats above standard windows. As in
+// Tauri, entering fullscreen ends it.
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
-	level := nsNormalWindowLevel
-	if alwaysOnTop {
-		level = nsFloatingWindowLevel
-	}
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		w.mu.Lock()
-		if w.fullscreenDeferLocked(mask) {
-			w.fsSavedLevel, w.fsLevelSaved = level, true
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		nsWin.Send(objc.Sel("setLevel:"), level)
-	})
+	return w.onMainSync(func(_, _ pureobjc.ID) { w.tao.SetAlwaysOnTop(alwaysOnTop) })
 }
 
 // SetDecorations enables or disables native macOS title bar chrome on the NSWindow.
-// In fullscreen the change is applied when fullscreen ends (as tao does).
+// In fullscreen the change is applied when fullscreen ends.
 func (w *Window) SetDecorations(decorations bool) error {
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		w.mu.Lock()
-		if w.fullscreenDeferLocked(mask) {
-			if decorations {
-				w.deferMaskChangeLocked(mask, nsWindowStyleMaskTitled, 0)
-			} else {
-				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskTitled)
-			}
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		if decorations {
-			mask |= nsWindowStyleMaskTitled
-		} else {
-			mask &^= nsWindowStyleMaskTitled
-		}
-		nsWin.Send(objc.Sel("setStyleMask:"), mask)
-		w.reapplyTrafficLightPositionOnMain()
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		w.tao.SetDecorations(decorations)
+		w.reapplyTrafficLightsOnMain()
 	})
 }
 
 // SetTitleBarStyle configures the macOS title bar appearance ("visible",
-// "transparent", or "overlay") and preserves any configured traffic light inset.
+// "transparent", or "overlay").
 func (w *Window) SetTitleBarStyle(style string) error {
-	normalized := strings.ToLower(strings.TrimSpace(style))
-	switch normalized {
-	case "", "visible", "transparent", "overlay":
-	default:
+	transparent, fullsize, ok := titleBarStyle(style)
+	if !ok {
 		return fmt.Errorf("darwin: invalid titleBarStyle %q (want \"visible\", \"transparent\", or \"overlay\")", style)
 	}
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		overlay := normalized == "overlay"
-		transparentBar := overlay || normalized == "transparent"
-		w.mu.Lock()
-		deferred := w.fullscreenDeferLocked(mask)
-		if deferred {
-			if overlay {
-				w.deferMaskChangeLocked(mask, nsWindowStyleMaskFullSizeContentView, 0)
-			} else {
-				w.deferMaskChangeLocked(mask, 0, nsWindowStyleMaskFullSizeContentView)
-			}
-		}
-		w.mu.Unlock()
-		if !deferred {
-			if overlay {
-				mask |= nsWindowStyleMaskFullSizeContentView
-			} else {
-				mask &^= nsWindowStyleMaskFullSizeContentView
-			}
-			nsWin.Send(objc.Sel("setStyleMask:"), mask)
-		}
-		nsWin.Send(objc.Sel("setTitlebarAppearsTransparent:"), transparentBar)
-		w.reapplyTrafficLightPositionOnMain()
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		w.tao.SetTitlebarTransparent(transparent)
+		w.tao.SetFullsizeContentView(fullsize)
+		w.reapplyTrafficLightsOnMain()
 	})
 }
 
 // SetTrafficLightPosition positions the standard macOS window buttons (close,
 // miniaturize, zoom) at custom titlebar coordinates (x, y from top-left).
 func (w *Window) SetTrafficLightPosition(x, y float64) error {
-	pos := objc.NSMakePoint(x, y)
-	w.mu.Lock()
-	if w.closed || w.nsWindow == 0 {
+	var pos dpi.Position = dpi.LogicalPosition{X: x, Y: y}
+	return w.onMainSync(func(_, _ pureobjc.ID) {
+		w.mu.Lock()
+		w.trafficLightPos = &pos
 		w.mu.Unlock()
-		return ErrWindowClosed
-	}
-	w.trafficLightPos = &pos
-	w.mu.Unlock()
-
-	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		applyTrafficLightPositionOnMain(nsWin, pos)
+		w.reapplyTrafficLightsOnMain()
 	})
 }
 
@@ -678,157 +471,73 @@ func (w *Window) closeRequested() bool {
 	return !w.jsCloseListener.Load()
 }
 
-// Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.
+// Close closes the window and releases what belongs to it.
 func (w *Window) Close() error {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return nil
-	}
-	w.mu.Unlock()
-
-	w.emitDestroyed()
-	if w.app != nil && w.app.directInflight != nil {
-		w.app.directInflight.CancelWindow(w.id)
-	}
-
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
-		return nil
-	}
-	w.closed = true
-	nsWin := w.nsWindow
-	cv := w.contentView
-	wv := w.webView
-	ucc := w.ucc
-	mh := w.msgHandler
-	del := w.winDelegate
-	navDel := w.navDelegate
-	uiDel := w.uiDelegate
-	bgAct := w.bgActivityToken
-	w.nsWindow = 0
-	w.contentView = 0
-	w.webView = 0
-	w.ucc = 0
-	w.msgHandler = 0
-	w.winDelegate = 0
-	w.navDelegate = 0
-	w.uiDelegate = 0
-	w.bgActivityToken = 0
-	w.mu.Unlock()
-
-	remaining := w.app.removeWindow(w)
-
-	w.runOnMain(func() {
-		cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, true)
-	})
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.close(w.runOnMain)
 	return nil
 }
 
-func (w *Window) cleanupFromDelegate() {
-	w.mu.Lock()
-	if w.closed {
-		w.mu.Unlock()
+// close marks the window closed, takes it from the app and has run call the rest on the main
+// thread.
+func (w *Window) close(run func(func())) {
+	if w.markedClosed() {
 		return
 	}
-	w.mu.Unlock()
-
 	w.emitDestroyed()
 	if w.app != nil && w.app.directInflight != nil {
 		w.app.directInflight.CancelWindow(w.id)
 	}
-
 	w.mu.Lock()
-	if w.closed {
+	if w.closed { // by the hook
 		w.mu.Unlock()
 		return
 	}
 	w.closed = true
-	nsWin := w.nsWindow
-	cv := w.contentView
-	wv := w.webView
-	ucc := w.ucc
-	mh := w.msgHandler
-	del := w.winDelegate
-	navDel := w.navDelegate
-	uiDel := w.uiDelegate
-	bgAct := w.bgActivityToken
-	w.nsWindow = 0
-	w.contentView = 0
-	w.webView = 0
-	w.ucc = 0
-	w.msgHandler = 0
-	w.winDelegate = 0
-	w.navDelegate = 0
-	w.uiDelegate = 0
-	w.bgActivityToken = 0
 	w.mu.Unlock()
 
 	remaining := w.app.removeWindow(w)
-	cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct, false)
+	run(w.teardownOnMain)
 	if remaining == 0 && w.app.running.Load() {
 		w.app.Quit()
 	}
 }
 
-func cleanupWindowObjects(nsWin, cv, wv, ucc, mh, del, navDel, uiDel, bgAct pureobjc.ID, closeWindow bool) {
-	if bgAct != 0 {
-		if procInfoCls := objc.Class("NSProcessInfo"); procInfoCls != 0 {
-			procInfo := pureobjc.ID(procInfoCls).Send(objc.Sel("processInfo"))
-			if procInfo != 0 && objc.RespondsToSelector(procInfo, objc.Sel("endActivity:")) {
-				procInfo.Send(objc.Sel("endActivity:"), bgAct)
-			}
-		}
-		objc.Release(bgAct)
+func (w *Window) markedClosed() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
+}
+
+// abortOnMain ends a window that could not be finished. The application never had it.
+func (w *Window) abortOnMain() {
+	w.mu.Lock()
+	w.closed = true
+	w.mu.Unlock()
+	w.creating = false
+	w.teardownOnMain()
+}
+
+// teardownOnMain closes the native window and lets go of everything. It runs once.
+func (w *Window) teardownOnMain() {
+	w.mu.Lock()
+	nsWin := w.nsWindow
+	w.nsWindow = 0
+	w.mu.Unlock()
+	if nsWin == 0 {
+		return
 	}
-	if ucc != 0 {
-		ucc.Send(objc.Sel("removeScriptMessageHandlerForName:"), objc.NSString(gouriMessageHandlerName))
+	// A hook can close the window from inside a native call that AppKit or a caller further
+	// up this stack is making with it, so it stays until that has returned.
+	objc.Retain(nsWin)
+	delete(taoEvents.windows, nsWin)
+	closeEvents(w.heldEvents)
+	w.heldEvents = nil
+	w.unwatchLiveResizeOnMain()
+	w.tao.Close()
+	if !w.creating { // else createWindowOnMain does it, when createWebViewOnMain is done
+		w.closeWebViewOnMain()
 	}
-	if mh != 0 {
-		msgHandlerMu.Lock()
-		delete(msgHandlerWindows, mh)
-		msgHandlerMu.Unlock()
-	}
-	if del != 0 {
-		winDelegateMu.Lock()
-		delete(delegateWindows, del)
-		winDelegateMu.Unlock()
-	}
-	if navDel != 0 {
-		navDelegateMu.Lock()
-		delete(navDelegateWindows, navDel)
-		navDelegateMu.Unlock()
-	}
-	if uiDel != 0 {
-		uiDelegateMu.Lock()
-		delete(uiDelegateWindows, uiDel)
-		uiDelegateMu.Unlock()
-	}
-	if nsWin != 0 {
-		nonFocusableWindows.Delete(nsWin)
-		nsWin.Send(objc.Sel("setDelegate:"), pureobjc.ID(0))
-		if closeWindow {
-			nsWin.Send(objc.Sel("close"))
-		}
-		nsWin.Send(objc.Sel("setContentView:"), pureobjc.ID(0))
-	}
-	if wv != 0 {
-		wv.Send(objc.Sel("setNavigationDelegate:"), pureobjc.ID(0))
-		wv.Send(objc.Sel("setUIDelegate:"), pureobjc.ID(0))
-		unregisterDragView(wv)
-		wv.Send(objc.Sel("removeFromSuperview"))
-	}
-	// A hook can close the window from inside a native call that a caller further up
-	// this stack is making with these objects, so release them when it has returned.
-	objc.DispatchMainAsync(func() {
-		for _, id := range []pureobjc.ID{ucc, mh, del, navDel, uiDel, wv, cv, nsWin} {
-			objc.Release(id)
-		}
-	})
+	objc.DispatchMainAsync(func() { objc.Release(nsWin) })
 }
 
 func (w *Window) runOnMain(fn func()) {
@@ -838,4 +547,3 @@ func (w *Window) runOnMain(fn func()) {
 	}
 	objc.DispatchMainAsync(fn)
 }
-

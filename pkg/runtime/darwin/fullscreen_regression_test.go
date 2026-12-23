@@ -4,6 +4,8 @@ package darwin
 
 import (
 	"log/slog"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,28 +32,79 @@ func activateForFullscreen(app *App) {
 	})
 }
 
-// fullscreenStep requests fullscreen=want and waits until AppKit reports a
-// finished transition (did-enter, did-exit or did-fail callbacks) that leaves
-// the window in the wanted state. Waiting on the callbacks instead of polling
-// the style mask keeps the next request from racing the animation.
-func fullscreenStep(w *Window, label string, want bool) error {
-	start := w.fsSettled.Load()
+const (
+	nsWindowStyleMaskMiniaturizable      = uintptr(1 << 2)
+	nsWindowStyleMaskResizable           = uintptr(1 << 3)
+	nsWindowStyleMaskFullScreen          = uintptr(1 << 14)
+	nsWindowStyleMaskFullSizeContentView = uintptr(1 << 15)
+
+	nsWindowTitleHidden = uintptr(1)
+
+	// The levels of tao's ffi.rs.
+	nsNormalWindowLevel   = uintptr(0)
+	nsFloatingWindowLevel = uintptr(5)
+)
+
+// fullscreenWatch counts the fullscreen transitions that AppKit reports.
+type fullscreenWatch struct{ started, ended atomic.Int64 }
+
+var (
+	fullscreenWatches sync.Map // observer -> *fullscreenWatch
+
+	fullscreenWatchClass = sync.OnceValues(func() (pureobjc.Class, error) {
+		count := func(field func(*fullscreenWatch) *atomic.Int64) func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) {
+			return func(self pureobjc.ID, _ pureobjc.SEL, _ pureobjc.ID) {
+				if w, ok := fullscreenWatches.Load(self); ok {
+					field(w.(*fullscreenWatch)).Add(1)
+				}
+			}
+		}
+		return pureobjc.RegisterClass("GouriTestFullscreenWatch", pureobjc.GetClass("NSObject"), nil, nil, []pureobjc.MethodDef{
+			{Cmd: objc.Sel("started:"), Fn: count(func(w *fullscreenWatch) *atomic.Int64 { return &w.started })},
+			{Cmd: objc.Sel("ended:"), Fn: count(func(w *fullscreenWatch) *atomic.Int64 { return &w.ended })},
+		})
+	})
+)
+
+// watchFullscreen counts the transitions of nsWin, for the rest of the process.
+func watchFullscreen(nsWin pureobjc.ID) (*fullscreenWatch, error) {
+	cls, err := fullscreenWatchClass()
+	if err != nil {
+		return nil, err
+	}
+	watch := &fullscreenWatch{}
+	objc.DispatchMainSync(func() {
+		observer := pureobjc.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		fullscreenWatches.Store(observer, watch)
+		for name, sel := range map[string]string{
+			"NSWindowWillEnterFullScreenNotification": "started:", "NSWindowWillExitFullScreenNotification": "started:",
+			"NSWindowDidEnterFullScreenNotification": "ended:", "NSWindowDidExitFullScreenNotification": "ended:",
+		} {
+			notificationCenter().Send(objc.Sel("addObserver:selector:name:object:"), observer, objc.Sel(sel), objc.NSString(name), nsWin)
+		}
+	})
+	return watch, nil
+}
+
+// fullscreenStep requests fullscreen=want and waits until AppKit reports a finished
+// transition that leaves the window in the wanted state. Waiting on the notifications
+// instead of polling the style mask keeps the next request from racing the animation.
+func fullscreenStep(w *Window, watch *fullscreenWatch, label string, want bool) error {
+	nsWin, _ := nativeHandles(w)
+	start := watch.ended.Load()
 	if err := w.SetFullscreen(want); err != nil {
 		return err
 	}
-	ok := waitFor(30*time.Second, func() bool {
-		if w.fsSettled.Load() == start {
-			return false
-		}
-		w.mu.Lock()
-		busy := w.fsTransition || w.fsTarget != nil
-		w.mu.Unlock()
-		return !busy && w.IsFullscreen() == want
-	})
-	if !ok {
-		return scenarioErrorf("%s: fullscreen=%v never settled (fullscreen=%v, transitions=%d)", label, want, w.IsFullscreen(), w.fsSettled.Load()-start)
+	if !waitFor(30*time.Second, func() bool {
+		return watch.ended.Load() > start && nativeFullscreen(nsWin) == want && w.IsFullscreen() == want
+	}) {
+		return scenarioErrorf("%s: fullscreen=%v never settled (fullscreen=%v, transitions=%d)", label, want, w.IsFullscreen(), watch.ended.Load()-start)
 	}
 	return nil
+}
+
+func nativeFullscreen(nsWin pureobjc.ID) bool {
+	return styleMaskOf(nsWin)&nsWindowStyleMaskFullScreen != 0
 }
 
 func styleMaskOf(nsWin pureobjc.ID) uintptr {
@@ -86,10 +139,9 @@ func closeAndWait(app *App, w *Window, label string) error {
 	return nil
 }
 
-// tao parity: toggleFullScreen: is ignored without Titled|Resizable and while a
-// transition animation runs. Undecorated windows must still enter fullscreen and
-// get their style back afterwards, a request made mid-transition must win, and
-// resizable/always-on-top changes made while fullscreen must survive the exit.
+// Undecorated windows must enter fullscreen and get their style back afterwards, a request
+// made in the middle of a transition must win, and resizable changes made in fullscreen
+// must survive the exit. A window on top loses that in fullscreen, as in tao.
 func scenarioFullscreen(app *App, _ *slog.Logger) error {
 	activateForFullscreen(app)
 	cases := []core.WindowOptions{
@@ -103,35 +155,43 @@ func scenarioFullscreen(app *App, _ *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		origMask, origLevel := styleMaskOf(nsWin), levelOf(nsWin)
-
-		if err := fullscreenStep(w, label, true); err != nil {
+		watch, err := watchFullscreen(nsWin)
+		if err != nil {
 			return err
 		}
-		if err := fullscreenStep(w, label, false); err != nil {
+		origMask := styleMaskOf(nsWin)
+		if want := map[bool]uintptr{false: nsNormalWindowLevel, true: nsFloatingWindowLevel}[opts.AlwaysOnTop]; levelOf(nsWin) != want {
+			return scenarioErrorf("%s: window level %d, want %d", label, levelOf(nsWin), want)
+		}
+
+		if err := fullscreenStep(w, watch, label, true); err != nil {
+			return err
+		}
+		if err := fullscreenStep(w, watch, label, false); err != nil {
 			return err
 		}
 		if got := styleMaskOf(nsWin); got != origMask {
 			return scenarioErrorf("%s: style mask %#x after fullscreen, want %#x", label, got, origMask)
 		}
-		if got := levelOf(nsWin); got != origLevel {
-			return scenarioErrorf("%s: window level %d after fullscreen, want %d", label, got, origLevel)
+		if got := levelOf(nsWin); got != nsNormalWindowLevel {
+			return scenarioErrorf("%s: window level %d after fullscreen, want %d", label, got, nsNormalWindowLevel)
 		}
 
-		// Ask to leave while the enter animation runs. Requests made on the main
-		// thread right after toggleFullScreen: cannot race the will-enter callback.
-		start := w.fsSettled.Load()
-		objc.DispatchMainSync(func() {
-			w.setFullscreenOnMain(nsWin, true)
-			w.setFullscreenOnMain(nsWin, false)
-		})
+		// Ask to leave while the enter animation runs.
+		started, ended := watch.started.Load(), watch.ended.Load()
+		if err := w.SetFullscreen(true); err != nil {
+			return err
+		}
+		if !waitFor(10*time.Second, func() bool { return watch.started.Load() > started }) {
+			return scenarioErrorf("%s: the transition never started", label)
+		}
+		if err := w.SetFullscreen(false); err != nil {
+			return err
+		}
 		if !waitFor(30*time.Second, func() bool {
-			w.mu.Lock()
-			busy := w.fsTransition || w.fsTarget != nil
-			w.mu.Unlock()
-			return w.fsSettled.Load() >= start+2 && !busy && !w.IsFullscreen()
+			return watch.ended.Load() >= ended+2 && !w.IsFullscreen() && !nativeFullscreen(nsWin)
 		}) {
-			return scenarioErrorf("%s: exit requested during the enter animation was lost (fullscreen=%v, transitions=%d)", label, w.IsFullscreen(), w.fsSettled.Load()-start)
+			return scenarioErrorf("%s: exit requested during the enter animation was lost (fullscreen=%v, transitions=%d)", label, w.IsFullscreen(), watch.ended.Load()-ended)
 		}
 		if got := styleMaskOf(nsWin); got != origMask {
 			return scenarioErrorf("%s: style mask %#x after mid-transition exit, want %#x", label, got, origMask)
@@ -141,52 +201,27 @@ func scenarioFullscreen(app *App, _ *slog.Logger) error {
 		}
 	}
 
-	// Changes made while fullscreen are the desired state on exit (tao keeps
-	// resizable/decorations as desired state instead of restoring a snapshot).
 	w, nsWin, err := openFullscreenWindow(app, core.WindowOptions{Label: "fs-desired", Width: 360, Height: 240, Resizable: true})
 	if err != nil {
 		return err
 	}
-	if err := fullscreenStep(w, "fs-desired", true); err != nil {
+	watch, err := watchFullscreen(nsWin)
+	if err != nil {
+		return err
+	}
+	if err := fullscreenStep(w, watch, "fs-desired", true); err != nil {
 		return err
 	}
 	if err := w.SetResizable(false); err != nil {
 		return err
 	}
-	if err := w.SetAlwaysOnTop(true); err != nil {
-		return err
-	}
-	if err := fullscreenStep(w, "fs-desired", false); err != nil {
+	if err := fullscreenStep(w, watch, "fs-desired", false); err != nil {
 		return err
 	}
 	if mask := styleMaskOf(nsWin); mask&nsWindowStyleMaskResizable != 0 {
 		return scenarioErrorf("fs-desired: SetResizable(false) made while fullscreen was reverted (mask %#x)", mask)
 	}
-	if level := levelOf(nsWin); level != nsFloatingWindowLevel {
-		return scenarioErrorf("fs-desired: SetAlwaysOnTop(true) made while fullscreen was reverted (level %d)", level)
-	}
-	if err := closeAndWait(app, w, "fs-desired"); err != nil {
-		return err
-	}
-
-	// An always-on-top window turned normal while fullscreen stays normal.
-	w, nsWin, err = openFullscreenWindow(app, core.WindowOptions{Label: "fs-desired-top", Width: 360, Height: 240, Resizable: true, AlwaysOnTop: true})
-	if err != nil {
-		return err
-	}
-	if err := fullscreenStep(w, "fs-desired-top", true); err != nil {
-		return err
-	}
-	if err := w.SetAlwaysOnTop(false); err != nil {
-		return err
-	}
-	if err := fullscreenStep(w, "fs-desired-top", false); err != nil {
-		return err
-	}
-	if level := levelOf(nsWin); level != nsNormalWindowLevel {
-		return scenarioErrorf("fs-desired-top: SetAlwaysOnTop(false) made while fullscreen was reverted (level %d)", level)
-	}
-	return closeAndWait(app, w, "fs-desired-top")
+	return closeAndWait(app, w, "fs-desired")
 }
 
 func TestDarwinFullscreenUndecoratedAndMidTransition(t *testing.T) {

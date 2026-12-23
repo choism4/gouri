@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	taomacos "github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
@@ -181,38 +183,37 @@ func scenarioWindowEnvEvents(app *App, _ *slog.Logger) error {
 		}
 	}
 
+	// Tauri reports a theme that the system has changed, not one that the application has
+	// set. The delegate gets the notification of the system, as it does in tao.
 	if err := w.SetTheme("dark"); err != nil {
 		return err
 	}
+	select {
+	case ev := <-events:
+		return scenarioErrorf("SetTheme caused %s %s", ev.Name, ev.Detail)
+	case <-time.After(time.Second):
+	}
+	nsWin, _ := nativeHandles(w)
+	objc.DispatchMainSync(func() {
+		aqua := pureobjc.ID(objc.Class("NSAppearance")).Send(objc.Sel("appearanceNamed:"), objc.NSString("NSAppearanceNameAqua"))
+		sharedApplication().Send(objc.Sel("setAppearance:"), aqua)
+		nsWin.Send(objc.Sel("delegate")).Send(objc.Sel("effectiveAppearanceDidChange:"), pureobjc.ID(0))
+	})
 	ev, err := next("gouri://tauri://theme-changed")
 	if err != nil {
-		return err
-	}
-	if string(ev.Detail) != `"dark"` {
-		return scenarioErrorf("theme-changed detail = %s, want \"dark\"", ev.Detail)
-	}
-	if err := w.SetTheme("light"); err != nil {
-		return err
-	}
-	if ev, err = next("gouri://tauri://theme-changed"); err != nil {
 		return err
 	}
 	if string(ev.Detail) != `"light"` {
 		return scenarioErrorf("theme-changed detail = %s, want \"light\"", ev.Detail)
 	}
 
-	// AppKit posts NSWindowDidChangeBackingPropertiesNotification when the window
-	// moves to a display with another scale factor; post it with a different old
-	// scale so the real delegate dispatch runs.
-	nsWin, _ := nativeHandles(w)
+	// There is no second display with another scale to move the window to, so this is the
+	// event that tao makes of such a move.
 	scale := w.ScaleFactor()
+	iw, ih := w.InnerSize()
 	objc.DispatchMainSync(func() {
-		info := pureobjc.ID(objc.Class("NSMutableDictionary")).Send(objc.Sel("dictionary"))
-		old := pureobjc.ID(objc.Class("NSNumber")).Send(objc.Sel("numberWithDouble:"), scale+1)
-		info.Send(objc.Sel("setObject:forKey:"), old, objc.NSString("NSBackingPropertyOldScaleFactorKey"))
-		pureobjc.ID(objc.Class("NSNotificationCenter")).Send(objc.Sel("defaultCenter")).Send(
-			objc.Sel("postNotificationName:object:userInfo:"),
-			objc.NSString("NSWindowDidChangeBackingPropertiesNotification"), nsWin, info)
+		size := dpi.LogicalSize{Width: float64(iw) / scale, Height: float64(ih) / scale}
+		taoEvents.QueueEvent(taomacos.NewDpiChangedProxy(taomacos.ID(objc.Retain(nsWin)), size, scale))
 	})
 	if ev, err = next("gouri://tauri://scale-change"); err != nil {
 		return err
@@ -227,7 +228,6 @@ func scenarioWindowEnvEvents(app *App, _ *slog.Logger) error {
 	if err := json.Unmarshal(ev.Detail, &detail); err != nil {
 		return err
 	}
-	iw, ih := w.InnerSize()
 	if detail.ScaleFactor != scale || detail.Size.Width != iw || detail.Size.Height != ih {
 		return scenarioErrorf("scale-change detail %s, want scale %v size %dx%d", ev.Detail, scale, iw, ih)
 	}

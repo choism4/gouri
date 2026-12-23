@@ -305,6 +305,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 
+Two things on macOS are Gouri's own and have no counterpart in Tauri: the live resize hook, which watches the
+notifications of the window, and `skipTaskbar`, which takes the window out of the Window menu.
+
 ## What stays and what goes
 
 | Gouri today | Decision |

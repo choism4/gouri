@@ -77,3 +77,17 @@ once, so each operation has to stand three things:
   first for that, which nobody can see, since it never runs at once.
 - `SetSimpleFullscreen` returns false for a window that is on no screen, before it changes anything.
 - `VideoModes` leaves out a mode whose pixel encoding it does not know. Upstream panics.
+
+## The runtime
+
+`Window` in `pkg/runtime/darwin` holds the one `Window` of this package and no reference of its own to the
+native objects. The addresses it hands out are borrowed.
+
+- **Closing** marks the window closed, takes it out of the event table, closes this package's window and then
+  ends the web view. The native window is kept until the next turn of the main loop, since AppKit may be in the
+  middle of a call to it.
+- **Events** are delivered at once, except those of a window under construction, which wait until the application
+  can find it. `Destroyed` without a call to `Close` means that someone else has closed the native window. It is
+  still inside its `close` then, so the rest follows in the next turn.
+- **The web view** and everything that belongs to it are made by `createWebViewOnMain` and released by
+  `closeWebViewOnMain`. If a hook closes the window in between, creation finishes first and then releases them.

@@ -1148,11 +1148,7 @@ func (d *WindowDelegate) emitStaticScaleFactorChangedEvent() {
 	if d.closed() {
 		return
 	}
-	appState.QueueEvent(&DpiChangedProxy{
-		window:        &ownedRef{sys.Retain(d.nsWindow)},
-		SuggestedSize: suggestedSize,
-		ScaleFactor:   scaleFactor,
-	})
+	appState.QueueEvent(NewDpiChangedProxy(sys.Retain(d.nsWindow), suggestedSize, scaleFactor))
 }
 
 func (d *WindowDelegate) emitResizeEvent() {

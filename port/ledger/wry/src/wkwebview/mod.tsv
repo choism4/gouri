@@ -12,7 +12,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 782	macos,ios	method	InnerWebView::eval	7e6fbf05e564	divergent	read		pkg/runtime/darwin/webview.go#Window.Eval	wry's scripts wait for the first commit; Gouri evaluates at once, so an early script runs in the blank page. No result callback.
 793	macos,ios	block	InnerWebView::eval::RcBlock	82529255df2e	missing	read			Script results cannot be read back.
 827	macos,ios	block	InnerWebView::eval::RcBlock#2	a0f7a75bcb21	not-applicable	read			Only compiled with the tracing feature.
-850	macos,ios	method	InnerWebView::init	da75d68b44de	divergent	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain@addUserScript:	Always main frame only; wry follows the flag of each script.
+850	macos,ios	method	InnerWebView::init	da75d68b44de	divergent	read		pkg/runtime/darwin/webview.go#Window.createWebViewOnMain@addUserScript:	Always main frame only; wry follows the flag of each script.
 864	macos,ios	method	InnerWebView::load_url	0b1aaf231d9e	divergent	read		pkg/runtime/darwin/webview.go#Window.LoadURL	Same request, without custom headers.
 868	macos,ios	method	InnerWebView::load_url_with_headers	37cecae2126f	missing	read			No request headers.
 872	macos,ios	method	InnerWebView::load_html	2e87b5b9301c	covered	read		pkg/runtime/darwin/webview.go#Window.LoadHTML	
@@ -25,7 +25,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 908	macos,ios	block	InnerWebView::clear_all_browsing_data::RcBlock	d60d85968b5f	missing	read			No history, print or browsing data control.
 914	macos,ios	method	InnerWebView::navigate_to_url	c476b6bcb79a	divergent	read		pkg/runtime/darwin/webview.go#Window.LoadURL	Same request, without custom headers.
 932	macos,ios	method	InnerWebView::navigate_to_string	b59367011c1e	covered	read		pkg/runtime/darwin/webview.go#Window.LoadHTML	
-941	macos,ios	method	InnerWebView::set_user_agent	fadc5e5250bc	covered	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain@setCustomUserAgent:	
+941	macos,ios	method	InnerWebView::set_user_agent	fadc5e5250bc	covered	read		pkg/runtime/darwin/webview.go#Window.createWebViewOnMain@setCustomUserAgent:	
 949	macos,ios	method	InnerWebView::print	da8aca35258f	missing	read			No history, print or browsing data control.
 953	macos,ios	method	InnerWebView::print_with_options	db4ce8a8f620	missing	read			No history, print or browsing data control.
 992	macos,ios	method	InnerWebView::open_devtools	95ef42ebb8ce	missing	read			Only "Inspect Element" is enabled, in development.
@@ -56,6 +56,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1449	macos,ios	fn	url_from_webview	2000c94730c0	covered	read		pkg/runtime/darwin/webview_delegates.go#extractWebViewURL	
 1476	macos,ios	fn	platform_webview_version	2ca3fa24dd80	missing	read			No web view version query.
 1506	macos,ios	impl	<InnerWebView as Drop>	2f3374da5716	not-applicable	read			Rust marker trait or impl header.
-1507	macos,ios	method	<InnerWebView as Drop>::drop	2a8b3e325cf4	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	Same handler removal; wry leaks one retain of the web view and controller on purpose, Gouri releases them.
+1507	macos,ios	method	<InnerWebView as Drop>::drop	2a8b3e325cf4	divergent	read		pkg/runtime/darwin/webview.go#Window.closeWebViewOnMain	Same handler removal; wry leaks one retain of the web view and controller on purpose, Gouri releases them.
 1538	macos,ios	fn	window_position	4d79ade285ed	missing	read			Only used to place child web views.
 1559	macos,ios	fn	wait_for_blocking_operation	736c623454be	missing	read			Only used by the cookie calls.

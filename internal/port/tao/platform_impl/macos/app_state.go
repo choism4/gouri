@@ -31,6 +31,11 @@ type DpiChangedProxy struct {
 	ScaleFactor   float64
 }
 
+// NewDpiChangedProxy takes over a reference to window.
+func NewDpiChangedProxy(window ID, suggestedSize dpi.LogicalSize, scaleFactor float64) *DpiChangedProxy {
+	return &DpiChangedProxy{window: &ownedRef{window}, SuggestedSize: suggestedSize, ScaleFactor: scaleFactor}
+}
+
 // NsWindow is alive until the event, or a copy of it, is closed, and 0 after that. It is for
 // the main thread.
 func (p *DpiChangedProxy) NsWindow() ID { return p.window.get() }

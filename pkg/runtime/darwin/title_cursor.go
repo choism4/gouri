@@ -14,8 +14,8 @@ import (
 // Title returns the native NSWindow title (tao Window::title).
 func (w *Window) Title() (string, error) {
 	var title string
-	err := w.onMainSync(func(nsWin, _ pureobjc.ID) {
-		title = objc.GoString(nsWin.Send(objc.Sel("title")))
+	err := w.onMainSync(func(_, _ pureobjc.ID) {
+		title = w.tao.Title()
 	})
 	return title, err
 }

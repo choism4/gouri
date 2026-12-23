@@ -317,6 +317,7 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 		a.removeWindow(win)
 		return nil, ErrWindowClosed
 	}
+	win.releaseEvents()
 
 	targetURL := a.resolveInitialURL(opts)
 	if targetURL != "" {

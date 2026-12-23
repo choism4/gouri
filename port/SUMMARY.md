@@ -11,18 +11,18 @@ be replaced; nobody claims that it behaves the same.
 
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| tao | macos | 649 | 0 | 12 | 73 | 94 | 215 | 255 | 0 |
+| tao | macos | 649 | 0 | 362 | 19 | 22 | 145 | 101 | 0 |
 | tao | windows | 562 | 30 | 182 | 32 | 76 | 128 | 114 | 0 |
-| tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
+| tao | linux | 279 | 0 | 12 | 0 | 0 | 0 | 0 | 267 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
 | wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
 | wry | linux | 142 | 0 | 8 | 0 | 0 | 0 | 0 | 134 |
 | wry | shared | 89 | 0 | 85 | 1 | 1 | 1 | 1 | 0 |
-| tauri-runtime-wry | macos | 37 | 0 | 0 | 10 | 4 | 13 | 10 | 0 |
+| tauri-runtime-wry | macos | 37 | 0 | 0 | 11 | 3 | 13 | 10 | 0 |
 | tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
-| tauri-runtime-wry | shared | 445 | 0 | 0 | 49 | 121 | 82 | 193 | 0 |
+| tauri-runtime-wry | shared | 445 | 0 | 0 | 64 | 106 | 82 | 193 | 0 |
 | muda | macos | 99 | 0 | 0 | 0 | 0 | 0 | 0 | 99 |
 | muda | windows | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 172 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **578** | **225** | **402** | **580** | **688** | **3396** |
+| **total** | | **5899** | **30** | **940** | **187** | **314** | **510** | **534** | **3384** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

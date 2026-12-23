@@ -44,7 +44,7 @@ func scenarioDragDropEnabled(app *App, _ *slog.Logger) error {
 		return scenarioErrorf("dragDropEnabled=false window still intercepts drags")
 	}
 	if lookupDragWindow(offView) != off {
-		return scenarioErrorf("dragDropEnabled=false window lost its view registration (theme events need it)")
+		return scenarioErrorf("dragDropEnabled=false window lost its view registration (acceptsFirstMouse: needs it)")
 	}
 	if err := on.Close(); err != nil {
 		return err
