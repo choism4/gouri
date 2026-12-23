@@ -28,6 +28,13 @@ func systemDirectory(name string) (string, error) {
 	}
 	return syscall.UTF16ToString(buf[:n]), nil
 }
+
+// Rust returns ErrorKind::NotFound with a custom message for a PATH miss.
+type programNotFound struct{}
+
+func (programNotFound) Error() string { return "program not found" }
+func (programNotFound) Unwrap() error { return os.ErrNotExist }
+
 func resolve(program, system string, env map[string]string) (string, error) {
 	if program == "" || strings.HasSuffix(program, "/") || strings.HasSuffix(program, "\\") {
 		return "", errors.New("program path has no file name")
@@ -36,6 +43,13 @@ func resolve(program, system string, env map[string]string) (string, error) {
 		if !strings.EqualFold(filepath.Ext(program), ".exe") {
 			if _, err := os.Lstat(program + ".exe"); err == nil {
 				program += ".exe"
+			} else if filepath.Ext(program) == "" {
+				// os/exec would try PATHEXT even on an absolute path.
+				// A final dot denotes the exact extensionless Win32 name.
+				if _, err := os.Stat(program); err != nil {
+					return "", err
+				}
+				program += "."
 			}
 		}
 		return filepath.Abs(program)
@@ -67,7 +81,7 @@ func resolve(program, system string, env map[string]string) (string, error) {
 			return filepath.Abs(path)
 		}
 	}
-	return "", errors.New("program not found")
+	return "", programNotFound{}
 }
 
 func batchLine(path string, args []string) (string, error) {
