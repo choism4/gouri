@@ -1,32 +1,60 @@
-# Slice C6: tauri-cli 2.12.6 `android build`
+# Slice C6 · Android build
 
-Translates `tauri-cli 2.12.6` `src/mobile/android/build.rs` (plus the build-setup checks
-from `src/build.rs:150-275` and `open_and_wait` / `configure_cargo` adaptations from
-`src/mobile/android/mod.rs`) into `internal/port/tauricli/mobile/android/build.go`.
-Branched from `choism4/port-c2-android-init` (PR #184) and not yet wired to `cmd/gouri`.
+This is an internal translation of tauri-cli 2.12.6 `src/mobile/android/build.rs`
+and the Android part of `src/build.rs::setup`. Public CLI wiring is pending.
+The ledger entries are in `port/ledger/tauri-cli/src/{mobile/android/build,build}.tsv`.
 
-## What was translated
+## Build inputs
 
-- `BuildOptions`, `RootBuildOptions`, `ToRootBuildOptions`, `ParseBuildArgs` (`-d`/`--debug`, repeatable multi-value `-t`/`--target`, comma-delimited `-f`/`--features`, repeatable `-c`/`--config`, `--split-per-abi`, `--apk`, `--aab`, `SkipBundle`, `-o`/`--open`, `--ci` with `CI` env default, `--ignore-version-mismatches`, and `-- <args>`).
-- `ResolveBuildTargets`: defaults to `SupportedGoTargets` (`aarch64`/`arm64-v8a`, `x86_64`); unknown targets return the exact upstream error text; Rust-only ABIs (`armv7`, `i686`) return an explicit Go-support error.
-- `MergeAndroidConfig`: RFC 7396-style deep merge in overlay order (base → `tauri.android.conf.json` → `-c` overlays); inline JSON strings and `.json` files work directly; `.json5`/`.toml` files delegate to an optional `parseExtra` callback.
-- `SetupAndroidBuild`: optional package-version mismatch check (`--ignore-version-mismatches`), default `com.tauri.dev` refusal (exact upstream message), ASCII identifier character check, `.app` and `tauri-app` warnings, `beforeBuildCommand` hook run in `dirs.Frontend`, and `frontendDist` validation.
-- `NDKClangPath` and `GoBuildCommand`: builds `go build -buildmode=c-shared` for each Go ABI target with `GOOS=android`, `GOARCH`, `CGO_ENABLED=1`, `CGO_LDFLAGS` containing `-Wl,-z,max-page-size=16384`, and `CC=<ndk>/toolchains/llvm/prebuilt/<host>/bin/<triple><minSdk>-clang(.cmd)` scoped strictly to the Go build subprocess.
-- Signing secret hygiene: `IsSigningSecretKey`, `SanitizeEnvForLog`, `RedactSecrets`, `ValidateNoSigningSecretsInArgs`, `ValidateNoSigningSecretsInFile`. Signing keys and passwords are never written to `tauri.properties` or `tauri.conf.json`, never passed on command lines, and redacted from logs.
-- `RunBuild`: exact sequence from `src/mobile/android/build.rs` using `util.Runner` and injectable hooks (`AcquireLock`, `WriteOptions`, `Resources`, `OpenAndroidStudio`, `LogFinished`), reusing `cmandroid.BuildAPK` and `cmandroid.BuildAAB` with `FormatFinished`.
-- Ledger rows recorded in `port/ledger/tauri-cli/src/mobile/android/build.tsv`.
+- `ParseBuildArgs` accepts stacked short flags, attached values, repeated targets,
+  features and overlays, and preserves arguments after `--`. The CI environment
+  default accepts `true` and `false`. Errors and help differ from clap.
+- Give `RunBuild` the platform-adjusted base in `RawConfigJSON` and the original
+  CLI overlays. It composes patches before applying merge-patch deletion to the
+  base. Inline JSON is strict. A .json file can also contain JSON5. Explicit
+  .json5 and .toml files require the parser callback. Each parsed overlay goes
+  to the options server in order for the build Gradle starts. The Android
+  metadata reader handles the fields needed here, without full schema validation.
+  CLI features precede build.features in both Go tags and IDE options.
+- The hook runs as one script through `sh -c` or `cmd /S /C`. Its default directory
+  is the frontend. Relative hook directories resolve from the Tauri directory.
+  The first selected target supplies TAURI_ENV_TARGET_TRIPLE, TAURI_ENV_ARCH,
+  TAURI_ENV_PLATFORM and TAURI_ENV_FAMILY. TAURI_ENV_DEBUG is present only in
+  debug. TAURI_ENV_PLATFORM_VERSION accepts a host override or uses the macOS
+  product version, Windows GetVersion (manifest dependent), or VERSION_ID from
+  os-release. These probes can differ from os_info and fall back to Unknown.
+- Setup checks Unicode alphanumerics. The earlier cargo-mobile2 app constructor
+  separately requires ASCII. The frontend check follows links, checks node_modules
+  and src-tauri, and checks the target directory from --target-dir, OutDir or
+  the project default. It does not run Cargo metadata.
+- Go builds one c-shared library per supported ABI (aarch64 / arm64-v8a and
+  x86_64) with NDK clang for minSdkVersion. The link flags preserve existing
+  CGO_LDFLAGS and add `-Wl,-z,max-page-size=16384`. Gradle builds both formats
+  by default. Lock and options lifetimes cover packaging. Opening the Android IDE
+  is an injected callback that returns without the upstream wait loop.
 
-## Differences from upstream
+## Signing boundary
 
-- `rustup target add` and `configure_cargo` are retired; `first_target.build` is replaced by `GoBuildCommand` (`go build -buildmode=c-shared`) per Go ABI target (`aarch64`, `x86_64`).
-- `GOOS`, `GOARCH`, `CGO_ENABLED`, `CGO_LDFLAGS`, and `CC` are stripped from the Gradle environment so host tools and Gradle never inherit cross-compile variables.
-- `open_and_wait` invokes the injectable `OpenAndroidStudio` callback and returns instead of sleeping for 24 hours.
-- `command` (CLI entry) is intentionally left unwired to `cmd/gouri` for a later integration slice.
+One policy per RunBuild snapshots nonempty signing values from the process
+and supplied environment (keys recognized by IsSigningSecretKey), and from
+SigningEnv except ignored Go cross variables. It keeps overridden values too.
+Only Gradle receives signing variables. Commands replace the parent environment
+so GOOS, GOARCH, CGO_ENABLED, CGO_LDFLAGS and CC stay scoped to Go compilation.
+The policy checks tool arguments and IDE options before delivery and checks
+properties, configuration, Gradle edits and copied assets before each write.
+Refusing a later file does not roll back earlier safe writes.
 
-## Not proven (requires real Gradle or a 16 KiB device)
+Diagnostics and returned errors are filtered. Hook and compiler stdout and
+stderr become visible after each subprocess exits, through callbacks or the
+standard streams. Matching includes literal values and their Go JSON spellings,
+longest first. JSON configuration and options also get decoded string checks.
+Even one-character values count and may block unrelated builds or suppress
+diagnostics. Empty values, unknown keys, arbitrary transformations, fragments
+split across outputs and independent writes by tools or callbacks are outside
+this guarantee. Keep credentials out of scripts and configuration.
 
-- Real signed APK/AAB assembly, keystore decryption, and R8/ProGuard shrinking with Gradle.
-- Play Store bundle validation and split-per-ABI installation across devices.
-- Runtime execution and ELF `PT_LOAD` 16 KiB page-size loading on a 16 KiB Android kernel/device.
-- Public `cmd/gouri` CLI wiring and real `.json5`/`.toml` overlay parser wiring.
-- Launching Android Studio interactively (`-o`/`--open`).
+## Evidence limits
+
+Tests use fake tools and synthetic values. They do not establish signing,
+Gradle assembly, device page-size compatibility, Play Store validation,
+interactive IDE startup or the public CLI.

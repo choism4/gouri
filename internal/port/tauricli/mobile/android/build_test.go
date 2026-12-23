@@ -24,7 +24,7 @@ func TestParseBuildArgs(t *testing.T) {
 	// CI env var sets CI=true by default.
 	opts, err := ParseBuildArgs(nil, func(k string) (string, bool) {
 		if k == "CI" {
-			return "1", true
+			return "true", true
 		}
 		return "", false
 	})
@@ -186,7 +186,7 @@ func TestSetupAndroidBuildChecks(t *testing.T) {
 		FrontendDistDir:    "/app/dist",
 	}
 	deps := BuildDeps{
-		Runner:                  runner,
+		Runner: runner, HostGOOS: "linux", Environ: []string{},
 		CheckMismatchedPackages: func(string, string) error { return mismatchErr },
 		Stat: func(p string) (os.FileInfo, error) {
 			if filepath.ToSlash(p) == "/app/dist" {
@@ -208,7 +208,7 @@ func TestSetupAndroidBuildChecks(t *testing.T) {
 	if len(errs) != 1 || len(warns) != 2 {
 		t.Fatalf("errs=%v warns=%v", errs, warns)
 	}
-	if hookCmd.Program != "npm" || !slices.Equal(hookCmd.Args, []string{"run", "build"}) || hookCmd.Dir != "/app" || hookCmd.Env["TAURI_ENV_DEBUG"] != "true" || hookCmd.Env["TAURI_ENV_PLATFORM"] != "android" {
+	if hookCmd.Program != "sh" || !slices.Equal(hookCmd.Args, []string{"-c", "npm run build"}) || hookCmd.Dir != "/app" || hookCmd.Env["TAURI_ENV_DEBUG"] != "true" || hookCmd.Env["TAURI_ENV_PLATFORM"] != "android" {
 		t.Fatalf("unexpected beforeBuildCommand: %+v", hookCmd)
 	}
 
@@ -389,10 +389,10 @@ func TestRunBuildOrderUnixAndWindowsAndSecretHygiene(t *testing.T) {
 				GoSrcDir:   tauriDir,
 				HostGOOS:   tc.hostGOOS,
 				HostGOARCH: "amd64",
-				SigningEnv: signingEnv,
-				Info:       func(m string) { logs = append(logs, m) },
-				Warn:       func(m string) { logs = append(logs, m) },
-				Error:      func(m string) { logs = append(logs, m) },
+				SigningEnv: signingEnv, Environ: []string{},
+				Info:  func(m string) { logs = append(logs, m) },
+				Warn:  func(m string) { logs = append(logs, m) },
+				Error: func(m string) { logs = append(logs, m) },
 			}
 
 			// Default (neither --apk nor --aab) builds BOTH APK and AAB in release mode.
@@ -406,7 +406,7 @@ func TestRunBuildOrderUnixAndWindowsAndSecretHygiene(t *testing.T) {
 
 			// Exact call order: beforeBuild -> go(arm64) -> go(x86_64) -> lock -> write_options -> gradlew(APK) -> gradlew(AAB) -> finished(APK) -> finished(AAB) -> open -> defer close/unlock.
 			wantEvents := []string{
-				"run:npm",
+				"run:" + map[string]string{"linux": "sh", "windows": "cmd"}[tc.hostGOOS],
 				"run:go",
 				"run:go",
 				"lock:lock.android",
@@ -426,6 +426,14 @@ func TestRunBuildOrderUnixAndWindowsAndSecretHygiene(t *testing.T) {
 			// Verify exact commands, args, and scoped env isolation.
 			if len(recorded) != 5 {
 				t.Fatalf("expected 5 commands, got %d: %+v", len(recorded), recorded)
+			}
+			hook := recorded[0]
+			wantShell := []string{"-c", "npm run build"}
+			if tc.hostGOOS == "windows" {
+				wantShell = []string{"/S", "/C", "npm run build"}
+			}
+			if !slices.Equal(hook.Args, wantShell) || hook.Dir != root {
+				t.Fatalf("hook args %q, cwd %s", hook.Args, hook.Dir)
 			}
 			goArm, goX64, gradleAPK, gradleAAB := recorded[1], recorded[2], recorded[3], recorded[4]
 			if goArm.Env["GOOS"] != "android" || goArm.Env["GOARCH"] != "arm64" || goArm.Env["CGO_ENABLED"] != "1" ||
