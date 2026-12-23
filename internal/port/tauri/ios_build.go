@@ -12,7 +12,6 @@ package tauri
 import (
 	"embed"
 	"fmt"
-	"path/filepath"
 	"runtime"
 
 	"github.com/choism4/gouri/internal/port/swiftrs"
@@ -34,9 +33,7 @@ func LinkIOS(hostOS string, deps swiftrs.Deps) ([]string, error) {
 	if hostOS != "darwin" && hostOS != "macos" {
 		return nil, nil
 	}
-	if deps.Env == nil {
-		deps.Env = swiftrs.OSEnv{}
-	}
+	deps = deps.WithDefaults()
 	targetOS, ok := deps.Env.Lookup("CARGO_CFG_TARGET_OS")
 	if !ok {
 		return nil, fmt.Errorf("CARGO_CFG_TARGET_OS is not set")
@@ -48,7 +45,7 @@ func LinkIOS(hostOS string, deps swiftrs.Deps) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("CARGO_MANIFEST_DIR is not set")
 	}
-	libPath := filepath.Join(manifestDir, "mobile/ios-api")
+	libPath := swiftrs.JoinPath(manifestDir, "mobile/ios-api")
 	lines, err := tauriutils.LinkAppleLibrary("Tauri", libPath, hostOS, deps)
 	if err != nil {
 		return lines, err

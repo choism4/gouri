@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Brendan Allan and The swift-rs contributors
+// Copyright (c) 2023 The swift-rs Developers
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 // Translated from swift-rs 1.0.9, src-rs/build.rs (lines 1-574).
@@ -10,8 +10,10 @@
 package swiftrs
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +46,12 @@ type Env interface {
 	Unset(key string) error
 }
 
+// Environer is an optional extension implemented by Env values that can expose
+// their full KEY=VALUE snapshot for child processes without leaking ambient vars.
+type Environer interface {
+	Environ() []string
+}
+
 // Deps supplies host, environment, command runner, and filesystem hooks.
 type Deps struct {
 	Env      Env
@@ -53,12 +61,82 @@ type Deps struct {
 	ReadDir  func(path string) ([]os.DirEntry, error)
 }
 
-// OSEnv backs Env with os.LookupEnv, os.Setenv, and os.Unsetenv.
+// OSEnv backs Env with os.LookupEnv, os.Setenv, os.Unsetenv, and os.Environ.
 type OSEnv struct{}
 
 func (OSEnv) Lookup(key string) (string, bool) { return os.LookupEnv(key) }
 func (OSEnv) Set(key, value string) error      { return os.Setenv(key, value) }
 func (OSEnv) Unset(key string) error           { return os.Unsetenv(key) }
+func (OSEnv) Environ() []string                { return os.Environ() }
+
+// WithUnsetEnv returns an Env view that hides key from both Lookup and Environ
+// without mutating the underlying Env or host process environment.
+func WithUnsetEnv(base Env, key string) Env {
+	return unsetEnv{base: base, key: key}
+}
+
+type unsetEnv struct {
+	base Env
+	key  string
+}
+
+func (u unsetEnv) Lookup(k string) (string, bool) {
+	if k == u.key {
+		return "", false
+	}
+	return u.base.Lookup(k)
+}
+
+func (u unsetEnv) Set(k, v string) error {
+	return u.base.Set(k, v)
+}
+
+func (u unsetEnv) Unset(k string) error {
+	return u.base.Unset(k)
+}
+
+func (u unsetEnv) Environ() []string {
+	prefix := u.key + "="
+	baseEnv := envSlice(u.base)
+	out := make([]string, 0, len(baseEnv))
+	for _, kv := range baseEnv {
+		if strings.HasPrefix(kv, prefix) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+func envSlice(env Env) []string {
+	if env == nil {
+		return []string{}
+	}
+	if e, ok := env.(Environer); ok {
+		return e.Environ()
+	}
+	return []string{}
+}
+
+// JoinPath mirrors Rust PathBuf::join on POSIX/Windows without cleaning or
+// canonicalizing "." or ".." components or symlinks. If elem is absolute it
+// replaces base entirely.
+func JoinPath(base, elem string) string {
+	if elem == "" {
+		return base
+	}
+	if filepath.IsAbs(elem) {
+		return elem
+	}
+	if base == "" {
+		return elem
+	}
+	sep := string(os.PathSeparator)
+	if strings.HasSuffix(base, sep) || strings.HasSuffix(base, "/") {
+		return base + elem
+	}
+	return base + sep + elem
+}
 
 // DefaultDeps returns Deps wired to the real operating system.
 func DefaultDeps() Deps {
@@ -71,7 +149,8 @@ func DefaultDeps() Deps {
 	}
 }
 
-func (d Deps) withDefaults() Deps {
+// WithDefaults fills each unset field of d independently with OS defaults.
+func (d Deps) WithDefaults() Deps {
 	def := DefaultDeps()
 	if d.Env == nil {
 		d.Env = def.Env
@@ -116,19 +195,52 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+func lookupInEnvPath(prog string, env []string) (string, error) {
+	if strings.ContainsRune(prog, os.PathSeparator) || strings.ContainsRune(prog, '/') {
+		return prog, nil
+	}
+	var pathVal string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			pathVal = v
+		}
+	}
+	if pathVal == "" {
+		return "", &exec.Error{Name: prog, Err: exec.ErrNotFound}
+	}
+	for _, dir := range filepath.SplitList(pathVal) {
+		if dir == "" {
+			dir = "."
+		}
+		candidate := JoinPath(dir, prog)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return candidate, nil
+		}
+	}
+	return "", &exec.Error{Name: prog, Err: exec.ErrNotFound}
+}
+
 func execRunner(spec CmdSpec) (CmdResult, error) {
-	cmd := exec.Command(spec.Program, spec.Args...)
+	prog := spec.Program
+	if spec.Env != nil {
+		var err error
+		prog, err = lookupInEnvPath(prog, spec.Env)
+		if err != nil {
+			return CmdResult{}, err
+		}
+	}
+	cmd := exec.Command(prog, spec.Args...)
 	cmd.Dir = spec.Dir
 	if spec.Env != nil {
 		cmd.Env = spec.Env
 	}
-	var stdout, stderr strings.Builder
+	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	res := CmdResult{
-		Stdout: []byte(stdout.String()),
-		Stderr: []byte(stderr.String()),
+		Stdout: stdout.Bytes(),
+		Stderr: stderr.Bytes(),
 	}
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
@@ -150,16 +262,183 @@ func envOrErr(env Env, key string) (string, error) {
 
 type swiftTargetInfo struct {
 	Target struct {
-		Triple                string `json:"triple"`
-		UnversionedTriple     string `json:"unversionedTriple"`
-		ModuleTriple          string `json:"moduleTriple"`
-		LibrariesRequireRPath bool   `json:"librariesRequireRPath"`
-	} `json:"target"`
+		Triple                string
+		UnversionedTriple     string
+		ModuleTriple          string
+		LibrariesRequireRPath bool
+	}
 	Paths struct {
-		RuntimeLibraryPaths       []string `json:"runtimeLibraryPaths"`
-		RuntimeLibraryImportPaths []string `json:"runtimeLibraryImportPaths"`
-		RuntimeResourcePath       string   `json:"runtimeResourcePath"`
-	} `json:"paths"`
+		RuntimeLibraryPaths       []string
+		RuntimeLibraryImportPaths []string
+		RuntimeResourcePath       string
+	}
+}
+
+func parseJSONString(dec *json.Decoder) (string, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return "", err
+	}
+	s, ok := tok.(string)
+	if !ok {
+		return "", fmt.Errorf("expected string, got %T", tok)
+	}
+	return s, nil
+}
+
+func parseJSONBool(dec *json.Decoder) (bool, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return false, err
+	}
+	b, ok := tok.(bool)
+	if !ok {
+		return false, fmt.Errorf("expected bool, got %T", tok)
+	}
+	return b, nil
+}
+
+func parseJSONStringArray(dec *json.Decoder) ([]string, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '[' {
+		return nil, fmt.Errorf("expected array, got %v", tok)
+	}
+	out := []string{}
+	for dec.More() {
+		s, err := parseJSONString(dec)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func skipJSONValue(dec *json.Decoder) error {
+	var raw json.RawMessage
+	return dec.Decode(&raw)
+}
+
+func parseObjectFields(dec *json.Decoder, label string, handle func(key string, dec *json.Decoder) error, required []string) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return fmt.Errorf("%s: expected object, got %v", label, tok)
+	}
+	seen := make(map[string]bool)
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return fmt.Errorf("%s: expected string key, got %T", label, keyTok)
+		}
+		if seen[key] {
+			return fmt.Errorf("%s: duplicate field %q", label, key)
+		}
+		seen[key] = true
+		if err := handle(key, dec); err != nil {
+			return err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return err
+	}
+	for _, req := range required {
+		if !seen[req] {
+			return fmt.Errorf("%s: missing field `%s`", label, req)
+		}
+	}
+	return nil
+}
+
+// parseSwiftTargetInfo strictly validates the schema expected by swift-rs 1.0.9
+// (src-rs/build.rs:6-29): exact case-sensitive field names, no nulls, no
+// duplicate keys, both objects and all 7 fields required, unknown extra fields allowed.
+func parseSwiftTargetInfo(data []byte) (swiftTargetInfo, error) {
+	var info swiftTargetInfo
+	dec := json.NewDecoder(bytes.NewReader(data))
+	err := parseObjectFields(dec, "swiftTargetInfo", func(key string, dec *json.Decoder) error {
+		switch key {
+		case "target":
+			return parseObjectFields(dec, "target", func(k string, d *json.Decoder) error {
+				switch k {
+				case "triple":
+					v, err := parseJSONString(d)
+					if err != nil {
+						return fmt.Errorf("target.triple: %w", err)
+					}
+					info.Target.Triple = v
+				case "unversionedTriple":
+					v, err := parseJSONString(d)
+					if err != nil {
+						return fmt.Errorf("target.unversionedTriple: %w", err)
+					}
+					info.Target.UnversionedTriple = v
+				case "moduleTriple":
+					v, err := parseJSONString(d)
+					if err != nil {
+						return fmt.Errorf("target.moduleTriple: %w", err)
+					}
+					info.Target.ModuleTriple = v
+				case "librariesRequireRPath":
+					v, err := parseJSONBool(d)
+					if err != nil {
+						return fmt.Errorf("target.librariesRequireRPath: %w", err)
+					}
+					info.Target.LibrariesRequireRPath = v
+				default:
+					return skipJSONValue(d)
+				}
+				return nil
+			}, []string{"triple", "unversionedTriple", "moduleTriple", "librariesRequireRPath"})
+		case "paths":
+			return parseObjectFields(dec, "paths", func(k string, d *json.Decoder) error {
+				switch k {
+				case "runtimeLibraryPaths":
+					v, err := parseJSONStringArray(d)
+					if err != nil {
+						return fmt.Errorf("paths.runtimeLibraryPaths: %w", err)
+					}
+					info.Paths.RuntimeLibraryPaths = v
+				case "runtimeLibraryImportPaths":
+					v, err := parseJSONStringArray(d)
+					if err != nil {
+						return fmt.Errorf("paths.runtimeLibraryImportPaths: %w", err)
+					}
+					info.Paths.RuntimeLibraryImportPaths = v
+				case "runtimeResourcePath":
+					v, err := parseJSONString(d)
+					if err != nil {
+						return fmt.Errorf("paths.runtimeResourcePath: %w", err)
+					}
+					info.Paths.RuntimeResourcePath = v
+				default:
+					return skipJSONValue(d)
+				}
+				return nil
+			}, []string{"runtimeLibraryPaths", "runtimeLibraryImportPaths", "runtimeResourcePath"})
+		default:
+			return skipJSONValue(dec)
+		}
+	}, []string{"target", "paths"})
+	if err != nil {
+		return swiftTargetInfo{}, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return swiftTargetInfo{}, fmt.Errorf("unexpected trailing JSON token: %v", err)
+	}
+	return info, nil
 }
 
 type rustTargetOS int
@@ -358,9 +637,24 @@ func (l *SwiftLinker) WithPackage(name, path string) *SwiftLinker {
 	return l
 }
 
+func formatCmdOutput(stdout, stderr []byte) string {
+	var parts []string
+	if s := strings.TrimSpace(string(stderr)); s != "" {
+		parts = append(parts, "stderr: "+s)
+	}
+	if s := strings.TrimSpace(string(stdout)); s != "" {
+		parts = append(parts, "stdout: "+s)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, "; ") + ")"
+}
+
 // Link executes the SwiftLinker steps and returns the emitted cargo lines.
 func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
-	deps = deps.withDefaults()
+	deps = deps.WithDefaults()
+	childEnv := envSlice(deps.Env)
 	var lines []string
 
 	rustTgt, err := readRustTarget(deps.Env)
@@ -371,15 +665,17 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 	if err != nil {
 		return lines, err
 	}
+	// Upstream ignores target-info exit status and parses stdout directly.
 	infoRes, err := deps.Run(CmdSpec{
 		Program: "swift",
 		Args:    []string{"-target", infoTarget, "-print-target-info"},
+		Env:     childEnv,
 	})
 	if err != nil {
 		return lines, fmt.Errorf("failed to run swift -print-target-info: %w", err)
 	}
-	var swiftEnv swiftTargetInfo
-	if err := json.Unmarshal(infoRes.Stdout, &swiftEnv); err != nil {
+	swiftEnv, err := parseSwiftTargetInfo(infoRes.Stdout)
+	if err != nil {
 		return lines, fmt.Errorf("failed to parse swift target info: %w", err)
 	}
 	for _, p := range swiftEnv.Paths.RuntimeLibraryPaths {
@@ -395,15 +691,17 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 		configuration = "debug"
 	}
 
-	// link_clang_rt
-	clangSearch, err := clangLinkSearchPath(deps)
+	rustTgt, err = readRustTarget(deps.Env)
 	if err != nil {
 		return lines, err
 	}
-	lines = append(lines,
-		"cargo:rustc-link-lib=clang_rt."+rustTgt.sdk.clangLibExtension(),
-		"cargo:rustc-link-search="+clangSearch,
-	)
+	// Emit clang_rt link-lib before searching for clang's path (matches swift-rs src-rs/build.rs:390-395).
+	lines = append(lines, "cargo:rustc-link-lib=clang_rt."+rustTgt.sdk.clangLibExtension())
+	clangSearch, err := clangLinkSearchPath(deps, childEnv)
+	if err != nil {
+		return lines, err
+	}
+	lines = append(lines, "cargo:rustc-link-search="+clangSearch)
 
 	for _, pkg := range l.packages {
 		manifestDir, err := envOrErr(deps.Env, "CARGO_MANIFEST_DIR")
@@ -414,15 +712,16 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 		if err != nil {
 			return lines, err
 		}
-		packagePath := filepath.Join(manifestDir, pkg.path)
-		outPath := filepath.Join(outDir, "swift-rs", pkg.name)
+		packagePath := JoinPath(manifestDir, pkg.path)
+		outPath := JoinPath(JoinPath(outDir, "swift-rs"), pkg.name)
 
 		sdkRes, err := deps.Run(CmdSpec{
 			Program: "xcrun",
 			Args:    []string{"--sdk", rustTgt.sdk.String(), "--show-sdk-path"},
+			Env:     childEnv,
 		})
 		if err != nil || sdkRes.ExitCode != 0 {
-			return lines, fmt.Errorf("Failed to get SDK path with `xcrun --sdk %s --show-sdk-path`", rustTgt.sdk.String())
+			return lines, fmt.Errorf("Failed to get SDK path with `xcrun --sdk %s --show-sdk-path`%s", rustTgt.sdk.String(), formatCmdOutput(sdkRes.Stdout, sdkRes.Stderr))
 		}
 		sdkPath := strings.TrimSpace(string(sdkRes.Stdout))
 
@@ -432,7 +731,7 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 			return lines, err
 		}
 
-		xcodeMajor, hasXcode := xcodeMajorVersion(deps)
+		xcodeMajor, hasXcode := xcodeMajorVersion(deps, childEnv)
 		xcode27 := hasXcode && xcodeMajor >= 27
 		crossCompiling := rustTgt.os != osMacOS
 		useTriple := crossCompiling && xcode27
@@ -457,16 +756,17 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 			Program: "swift",
 			Args:    args,
 			Dir:     pkg.path,
+			Env:     childEnv,
 		})
 		if err != nil || buildRes.ExitCode != 0 {
-			return lines, fmt.Errorf("Failed to compile swift package %s", pkg.name)
+			return lines, fmt.Errorf("Failed to compile swift package %s%s", pkg.name, formatCmdOutput(buildRes.Stdout, buildRes.Stderr))
 		}
 
 		var searchPath string
 		if xcode27 {
 			libFile := "lib" + pkg.name + ".a"
-			direct := filepath.Join(outPath, configuration)
-			if deps.Exists(filepath.Join(direct, libFile)) {
+			direct := JoinPath(outPath, configuration)
+			if deps.Exists(JoinPath(direct, libFile)) {
 				searchPath = direct
 			} else if found, ok := xcode27ProductsDir(deps, outPath, configuration, libFile); ok {
 				searchPath = found
@@ -474,11 +774,11 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 				searchPath = direct
 			}
 		} else {
-			searchPath = filepath.Join(outPath, arch+"-apple-macosx", configuration)
+			searchPath = JoinPath(JoinPath(outPath, arch+"-apple-macosx"), configuration)
 		}
 
 		if xcode27 {
-			if warn := globalizeCdeclSymbols(deps, filepath.Join(searchPath, "lib"+pkg.name+".a"), pkg.name); warn != "" {
+			if warn := globalizeCdeclSymbols(deps, childEnv, JoinPath(searchPath, "lib"+pkg.name+".a"), pkg.name); warn != "" {
 				lines = append(lines, warn)
 			}
 		}
@@ -493,7 +793,7 @@ func (l *SwiftLinker) Link(deps Deps) ([]string, error) {
 	return lines, nil
 }
 
-func clangLinkSearchPath(deps Deps) (string, error) {
+func clangLinkSearchPath(deps Deps, childEnv []string) (string, error) {
 	clang := "/usr/bin/clang"
 	if v, ok := deps.Env.Lookup("SWIFT_RS_CLANG"); ok {
 		clang = v
@@ -501,24 +801,30 @@ func clangLinkSearchPath(deps Deps) (string, error) {
 	res, err := deps.Run(CmdSpec{
 		Program: clang,
 		Args:    []string{"--print-search-dirs"},
+		Env:     childEnv,
 	})
 	if err != nil || res.ExitCode != 0 {
-		return "", fmt.Errorf("Can't get search paths from clang")
+		return "", fmt.Errorf("Can't get search paths from clang%s", formatCmdOutput(res.Stdout, res.Stderr))
 	}
 	for _, line := range strings.Split(string(res.Stdout), "\n") {
 		line = strings.TrimRight(line, "\r")
 		if strings.Contains(line, "libraries: =") {
-			parts := strings.SplitN(line, "=", 2)
+			// Match upstream swift-rs src-rs/build.rs:412: line.split('=').nth(1).unwrap().
+			parts := strings.Split(line, "=")
+			if len(parts) < 2 {
+				continue
+			}
 			return parts[1] + "/lib/darwin", nil
 		}
 	}
 	return "", fmt.Errorf("clang is missing search paths")
 }
 
-func xcodeMajorVersion(deps Deps) (int, bool) {
+func xcodeMajorVersion(deps Deps, childEnv []string) (int, bool) {
 	res, err := deps.Run(CmdSpec{
 		Program: "xcrun",
 		Args:    []string{"xcodebuild", "-version"},
+		Env:     childEnv,
 	})
 	if err != nil || res.ExitCode != 0 {
 		return 0, false
@@ -562,8 +868,8 @@ func clampIOSDeploymentTarget(triple string, minMajor int) string {
 func xcode27ProductsDir(deps Deps, outPath, configuration, libFile string) (string, bool) {
 	configLower := strings.ToLower(configuration)
 	bases := []string{
-		filepath.Join(outPath, "Products"),
-		filepath.Join(outPath, "out", "Products"),
+		JoinPath(outPath, "Products"),
+		JoinPath(JoinPath(outPath, "out"), "Products"),
 	}
 	for _, base := range bases {
 		entries, err := deps.ReadDir(base)
@@ -572,8 +878,8 @@ func xcode27ProductsDir(deps Deps, outPath, configuration, libFile string) (stri
 		}
 		for _, entry := range entries {
 			name := strings.ToLower(entry.Name())
-			candidate := filepath.Join(base, entry.Name())
-			if strings.HasPrefix(name, configLower) && deps.Exists(filepath.Join(candidate, libFile)) {
+			candidate := JoinPath(base, entry.Name())
+			if strings.HasPrefix(name, configLower) && deps.Exists(JoinPath(candidate, libFile)) {
 				return candidate, true
 			}
 		}
@@ -609,11 +915,11 @@ func isCNamedExport(bare string) bool {
 	return !strings.Contains(bare, "block_copy_helper") && !strings.Contains(bare, "block_destroy_helper")
 }
 
-func globalizeCdeclSymbols(deps Deps, archive, packageName string) string {
+func globalizeCdeclSymbols(deps Deps, childEnv []string, archive, packageName string) string {
 	if !deps.Exists(archive) {
 		return ""
 	}
-	nmRes, err := deps.Run(CmdSpec{Program: "nm", Args: []string{archive}})
+	nmRes, err := deps.Run(CmdSpec{Program: "nm", Args: []string{archive}, Env: childEnv})
 	if err != nil {
 		return ""
 	}
@@ -658,7 +964,7 @@ func globalizeCdeclSymbols(deps Deps, archive, packageName string) string {
 	if len(syms) == 0 {
 		return ""
 	}
-	objcopy, ok := rustupLLVMObjcopy(deps)
+	objcopy, ok := rustupLLVMObjcopy(deps, childEnv)
 	if !ok {
 		return "cargo:warning=swift-rs: llvm-objcopy not found (run `rustup component add llvm-tools`); @_cdecl symbols stay internalized on Xcode 27"
 	}
@@ -667,18 +973,18 @@ func globalizeCdeclSymbols(deps Deps, archive, packageName string) string {
 		args = append(args, "--globalize-symbol="+s)
 	}
 	args = append(args, archive)
-	_, _ = deps.Run(CmdSpec{Program: objcopy, Args: args})
+	_, _ = deps.Run(CmdSpec{Program: objcopy, Args: args, Env: childEnv})
 	return ""
 }
 
-func rustupLLVMObjcopy(deps Deps) (string, bool) {
-	res, err := deps.Run(CmdSpec{Program: "rustc", Args: []string{"--print", "sysroot"}})
+func rustupLLVMObjcopy(deps Deps, childEnv []string) (string, bool) {
+	res, err := deps.Run(CmdSpec{Program: "rustc", Args: []string{"--print", "sysroot"}, Env: childEnv})
 	if err != nil || res.ExitCode != 0 {
 		return "", false
 	}
 	sysroot := strings.TrimSpace(string(res.Stdout))
 	host := deps.HostArch + "-apple-darwin"
-	p := filepath.Join(sysroot, "lib/rustlib", host, "bin/llvm-objcopy")
+	p := JoinPath(JoinPath(JoinPath(sysroot, "lib/rustlib"), host), "bin/llvm-objcopy")
 	if deps.Exists(p) {
 		return p, true
 	}

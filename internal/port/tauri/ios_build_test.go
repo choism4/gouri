@@ -27,6 +27,17 @@ func (e *fakeEnv) Lookup(k string) (string, bool) {
 }
 func (e *fakeEnv) Set(k, v string) error { e.m[k] = v; return nil }
 func (e *fakeEnv) Unset(k string) error  { delete(e.m, k); return nil }
+func (e *fakeEnv) Environ() []string {
+	out := make([]string, 0, len(e.m))
+	for k, v := range e.m {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
+func fullSwiftInfoJSON() []byte {
+	return []byte(`{"target":{"triple":"arm64-apple-ios13.0","unversionedTriple":"arm64-apple-ios","moduleTriple":"arm64-apple-ios","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["/rlib"],"runtimeLibraryImportPaths":["/rlib"],"runtimeResourcePath":"/res"}}`)
+}
 
 func TestEmbeddedIOSAPIFilesIncludingDotfiles(t *testing.T) {
 	gi, err := fs.ReadFile(IOSAPIFiles, "mobile/ios-api/.gitignore")
@@ -74,49 +85,45 @@ func TestEmbeddedIOSAPIFilesIncludingDotfiles(t *testing.T) {
 	}
 }
 
-func TestLinkIOSControlFlow(t *testing.T) {
-	// Non-macOS host is a no-op.
+func TestLinkIOSControlFlowAndOrder(t *testing.T) {
 	lines, err := LinkIOS("linux", swiftrs.Deps{})
 	if err != nil || len(lines) != 0 {
 		t.Fatalf("expected no-op on linux, got %v %v", lines, err)
 	}
 
-	// Unset CARGO_CFG_TARGET_OS errors.
-	if _, err := LinkIOS("darwin", swiftrs.Deps{Env: &fakeEnv{m: map[string]string{}}}); err == nil {
-		t.Fatal("expected error for unset CARGO_CFG_TARGET_OS")
+	if _, err := LinkIOS("darwin", swiftrs.Deps{Env: &fakeEnv{m: map[string]string{}}}); err == nil || !strings.Contains(err.Error(), "CARGO_CFG_TARGET_OS") {
+		t.Fatalf("expected CARGO_CFG_TARGET_OS error, got %v", err)
 	}
 
-	// Non-iOS target is a no-op.
 	lines, err = LinkIOS("darwin", swiftrs.Deps{Env: &fakeEnv{m: map[string]string{"CARGO_CFG_TARGET_OS": "macos"}}})
 	if err != nil || len(lines) != 0 {
 		t.Fatalf("expected no-op for macos target, got %v %v", lines, err)
 	}
 
-	// Unset CARGO_MANIFEST_DIR errors explicitly.
 	if _, err := LinkIOS("darwin", swiftrs.Deps{Env: &fakeEnv{m: map[string]string{"CARGO_CFG_TARGET_OS": "ios"}}}); err == nil || !strings.Contains(err.Error(), "CARGO_MANIFEST_DIR is not set") {
 		t.Fatalf("expected CARGO_MANIFEST_DIR error, got %v", err)
 	}
 
-	// Full iOS invocation calls LinkAppleLibrary("Tauri", "<manifest>/mobile/ios-api") and emits ios_library_path.
+	// Preserve jump/.. without cleaning and verify exact directive order with ios_library_path LAST.
 	env := &fakeEnv{m: map[string]string{
 		"CARGO_CFG_TARGET_OS":   "ios",
 		"CARGO_CFG_TARGET_ARCH": "aarch64",
 		"TARGET":                "aarch64-apple-ios",
 		"DEBUG":                 "true",
-		"CARGO_MANIFEST_DIR":    "/repo",
+		"CARGO_MANIFEST_DIR":    "/repo/jump/..",
 		"OUT_DIR":               "/out",
 	}}
 	deps := swiftrs.Deps{
 		Env:      env,
 		HostArch: "aarch64",
 		Exists: func(p string) bool {
-			return p == "/repo/mobile/ios-api/Package.swift"
+			return p == "/repo/jump/../mobile/ios-api/Package.swift"
 		},
 		Run: func(spec swiftrs.CmdSpec) (swiftrs.CmdResult, error) {
 			switch spec.Program {
 			case "swift":
 				if slices.Contains(spec.Args, "-print-target-info") {
-					return swiftrs.CmdResult{Stdout: []byte(`{"target":{},"paths":{"runtimeLibraryPaths":["/rlib"]}}`)}, nil
+					return swiftrs.CmdResult{Stdout: fullSwiftInfoJSON()}, nil
 				}
 				return swiftrs.CmdResult{}, nil
 			case "/usr/bin/clang":
@@ -134,16 +141,22 @@ func TestLinkIOSControlFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LinkIOS: %v", err)
 	}
-	if !slices.Contains(lines, "cargo:rustc-link-lib=static=Tauri") {
-		t.Fatalf("missing static Tauri link directive in %v", lines)
+	want := []string{
+		"cargo:rustc-link-search=native=/rlib",
+		"cargo:rustc-link-lib=clang_rt.ios",
+		"cargo:rustc-link-search=/c/lib/darwin",
+		"cargo:rerun-if-changed=/repo/jump/../mobile/ios-api",
+		"cargo:rustc-link-search=native=/out/swift-rs/Tauri/arm64-apple-macosx/debug",
+		"cargo:rustc-link-lib=static=Tauri",
+		"cargo:ios_library_path=/repo/jump/../mobile/ios-api",
 	}
-	if !slices.Contains(lines, "cargo:ios_library_path=/repo/mobile/ios-api") {
-		t.Fatalf("missing ios_library_path directive in %v", lines)
+	if !slices.Equal(lines, want) {
+		t.Fatalf("LinkIOS lines:\ngot =%v\nwant=%v", lines, want)
 	}
 }
 
-// TestIOSDifferentialAgainstRealBuildScript runs on a macOS runner when
-// GOURI_REAL_TAURI_BUILD_BIN points to a binary compiled from unmodified
+// TestIOSDifferentialAgainstRealBuildScript runs on an Apple silicon macOS machine
+// when GOURI_REAL_TAURI_BUILD_BIN points to a binary compiled from unmodified
 // tauri 2.12.7 build.rs and GOURI_REAL_TAURI_MANIFEST points to the extracted crate.
 func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 	bin := os.Getenv("GOURI_REAL_TAURI_BUILD_BIN")
@@ -152,6 +165,7 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 		t.Skip("set GOURI_REAL_TAURI_BUILD_BIN and GOURI_REAL_TAURI_MANIFEST to compare against real tauri 2.12.7 build.rs on macOS")
 	}
 
+	// Keep only anchored cargo: lines belonging to this Swift package, preserving exact order.
 	filter := func(lines []string, outDir string) []string {
 		var out []string
 		for _, l := range lines {
@@ -159,18 +173,19 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 				strings.HasPrefix(l, "cargo:rustc-link-lib=") ||
 				strings.HasPrefix(l, "cargo:rustc-link-search=") ||
 				strings.HasPrefix(l, "cargo:warning=swift-rs:") ||
-				strings.Contains(l, "mobile/ios-api") {
+				(strings.HasPrefix(l, "cargo:rerun-if-changed=") && strings.Contains(l, "mobile/ios-api")) {
 				out = append(out, strings.ReplaceAll(l, outDir, "__OUT__"))
 			}
 		}
-		slices.Sort(out)
 		return out
 	}
 
 	scenarios := []struct {
-		name     string
-		env      map[string]string
-		wantFail bool
+		name          string
+		env           map[string]string
+		wantFail      bool
+		wantRustStage string
+		wantGoStage   string
 	}{
 		{
 			name: "macos_target_noop",
@@ -202,8 +217,10 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 			},
 		},
 		{
-			name:     "ios_missing_manifest",
-			wantFail: true,
+			name:          "ios_missing_manifest",
+			wantFail:      true,
+			wantRustStage: "build.rs:341",
+			wantGoStage:   "CARGO_MANIFEST_DIR",
 			env: map[string]string{
 				"CARGO_CFG_TARGET_OS":   "ios",
 				"CARGO_CFG_TARGET_ARCH": "aarch64",
@@ -217,7 +234,12 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 		t.Run(sc.name, func(t *testing.T) {
 			rOut, gOut := t.TempDir(), t.TempDir()
 			buildEnv := func(out string) map[string]string {
-				m := make(map[string]string, len(sc.env)+1)
+				m := make(map[string]string, len(sc.env)+5)
+				for _, pass := range []string{"PATH", "HOME", "TMPDIR", "DEVELOPER_DIR"} {
+					if v, ok := os.LookupEnv(pass); ok {
+						m[pass] = v
+					}
+				}
 				for k, v := range sc.env {
 					m[k] = v
 				}
@@ -228,12 +250,6 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 			cmd := exec.Command(bin)
 			cmd.Dir = manifest
 			cmd.Env = nil
-			// Preserve PATH/HOME/TMPDIR for swift/xcrun/clang on macOS.
-			for _, pass := range []string{"PATH", "HOME", "TMPDIR", "DEVELOPER_DIR"} {
-				if v, ok := os.LookupEnv(pass); ok {
-					cmd.Env = append(cmd.Env, pass+"="+v)
-				}
-			}
 			for k, v := range rEnv {
 				cmd.Env = append(cmd.Env, k+"="+v)
 			}
@@ -243,13 +259,6 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 			rErr := cmd.Run()
 
 			gEnv := buildEnv(gOut)
-			for _, pass := range []string{"PATH", "HOME", "TMPDIR", "DEVELOPER_DIR"} {
-				if v, ok := os.LookupEnv(pass); ok {
-					if _, set := gEnv[pass]; !set {
-						gEnv[pass] = v
-					}
-				}
-			}
 			gLines, gErr := LinkIOS("darwin", swiftrs.Deps{Env: &fakeEnv{m: gEnv}})
 
 			if sc.wantFail {
@@ -258,6 +267,12 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 				}
 				if gErr == nil {
 					t.Fatal("Go LinkIOS unexpectedly succeeded")
+				}
+				if sc.wantRustStage != "" && !strings.Contains(rStderr.String(), sc.wantRustStage) {
+					t.Fatalf("real build.rs failed at unexpected stage: want %q, stderr=%q", sc.wantRustStage, rStderr.String())
+				}
+				if sc.wantGoStage != "" && !strings.Contains(gErr.Error(), sc.wantGoStage) {
+					t.Fatalf("Go LinkIOS failed at unexpected stage: want %q, err=%v", sc.wantGoStage, gErr)
 				}
 				return
 			}
@@ -273,7 +288,7 @@ func TestIOSDifferentialAgainstRealBuildScript(t *testing.T) {
 			if !slices.Equal(rGot, gGot) {
 				rj, _ := json.Marshal(rGot)
 				gj, _ := json.Marshal(gGot)
-				t.Fatalf("directives mismatch:\nrust=%s\ngo  =%s", rj, gj)
+				t.Fatalf("directives mismatch (order-sensitive):\nrust=%s\ngo  =%s", rj, gj)
 			}
 		})
 	}

@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Brendan Allan and The swift-rs contributors
+// Copyright (c) 2023 The swift-rs Developers
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
@@ -40,6 +40,14 @@ func (e *fakeEnv) Unset(k string) error {
 	return nil
 }
 
+func (e *fakeEnv) Environ() []string {
+	out := make([]string, 0, len(e.m))
+	for k, v := range e.m {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
 type fakeDirEntry struct {
 	name string
 }
@@ -50,7 +58,60 @@ func (d fakeDirEntry) Type() os.FileMode          { return os.ModeDir }
 func (d fakeDirEntry) Info() (os.FileInfo, error) { return nil, nil }
 
 func baseSwiftInfoJSON() []byte {
-	return []byte(`{"target":{"triple":"arm64-apple-ios13.0","unversionedTriple":"arm64-apple-ios","moduleTriple":"arm64-apple-ios","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["/usr/lib/swift","/sdk/usr/lib/swift"],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/res"}}`)
+	return []byte(`{"target":{"triple":"arm64-apple-ios13.0","unversionedTriple":"arm64-apple-ios","moduleTriple":"arm64-apple-ios","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["/usr/lib/swift","/sdk/usr/lib/swift"],"runtimeLibraryImportPaths":["/sdk/usr/lib/swift"],"runtimeResourcePath":"/usr/lib/swift"},"extraField":{"ignored":true}}`)
+}
+
+func TestJoinPath(t *testing.T) {
+	cases := []struct {
+		base, elem, want string
+	}{
+		{"/repo", "mobile/ios-api", "/repo/mobile/ios-api"},
+		{"/repo/", "mobile/ios-api", "/repo/mobile/ios-api"},
+		{"/repo", "/repo/mobile/ios-api", "/repo/mobile/ios-api"},
+		{"/repo", "/other/pkg", "/other/pkg"},
+		{"/repo/jump/..", "mobile/ios-api", "/repo/jump/../mobile/ios-api"},
+		{"/repo/a", "", "/repo/a"},
+		{"", "mobile/ios-api", "mobile/ios-api"},
+	}
+	for _, tc := range cases {
+		if got := JoinPath(tc.base, tc.elem); got != tc.want {
+			t.Errorf("JoinPath(%q, %q) = %q, want %q", tc.base, tc.elem, got, tc.want)
+		}
+	}
+}
+
+func TestParseSwiftTargetInfoStrict(t *testing.T) {
+	// Valid full object with unknown extra fields succeeds (librariesRequireRPath: false is valid).
+	if _, err := parseSwiftTargetInfo(baseSwiftInfoJSON()); err != nil {
+		t.Fatalf("expected valid target info to parse: %v", err)
+	}
+
+	invalid := []struct {
+		name string
+		json string
+	}{
+		{"empty_object", `{}`},
+		{"missing_paths", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false}}`},
+		{"missing_target", `{"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"null_target", `{"target":null,"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_triple", `{"target":{"unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_unversioned", `{"target":{"triple":"a","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_module", `{"target":{"triple":"a","unversionedTriple":"b","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_rpath_bool", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c"},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"null_rpath_bool", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":null},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_runtime_lib_paths", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_import_paths", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"missing_resource_path", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[]}}`},
+		{"null_array", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":null,"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"case_mismatch_key", `{"Target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"duplicate_top_key", `{"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"target":{"triple":"a","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+		{"duplicate_nested_key", `{"target":{"triple":"a","triple":"a2","unversionedTriple":"b","moduleTriple":"c","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":[],"runtimeLibraryImportPaths":[],"runtimeResourcePath":"/r"}}`},
+	}
+	for _, tc := range invalid {
+		if _, err := parseSwiftTargetInfo([]byte(tc.json)); err == nil {
+			t.Errorf("%s: expected error for invalid target info %s", tc.name, tc.json)
+		}
+	}
 }
 
 func TestTargetTriplesAndSDKs(t *testing.T) {
@@ -92,7 +153,6 @@ func TestTargetTriplesAndSDKs(t *testing.T) {
 		}
 	}
 
-	// Unsupported OS and missing env vars
 	if _, err := readRustTarget(newFakeEnv(map[string]string{"CARGO_CFG_TARGET_ARCH": "aarch64", "CARGO_CFG_TARGET_OS": "linux", "TARGET": "x"})); err == nil {
 		t.Fatal("expected error for unexpected target OS")
 	}
@@ -135,15 +195,16 @@ func TestClampIOSDeploymentTarget(t *testing.T) {
 	}
 }
 
-func TestLinkPreXcode27(t *testing.T) {
+func TestLinkPreXcode27AndMixedArchAndAbsolutePkg(t *testing.T) {
+	// Host is aarch64, target is x86_64 simulator; package path is absolute with jump/..
 	var calls []CmdSpec
 	env := newFakeEnv(map[string]string{
-		"CARGO_CFG_TARGET_ARCH": "aarch64",
+		"CARGO_CFG_TARGET_ARCH": "x86_64",
 		"CARGO_CFG_TARGET_OS":   "ios",
-		"TARGET":                "aarch64-apple-ios-sim",
+		"TARGET":                "x86_64-apple-ios",
 		"DEBUG":                 "true",
-		"CARGO_MANIFEST_DIR":    "/repo",
-		"OUT_DIR":               "/out",
+		"CARGO_MANIFEST_DIR":    "/repo/jump/..",
+		"OUT_DIR":               "/out/link/..",
 		"SWIFT_RS_CLANG":        "/opt/clang",
 	})
 	deps := Deps{
@@ -154,11 +215,13 @@ func TestLinkPreXcode27(t *testing.T) {
 			switch spec.Program {
 			case "swift":
 				if slices.Contains(spec.Args, "-print-target-info") {
-					return CmdResult{Stdout: baseSwiftInfoJSON()}, nil
+					// Return valid JSON with nonzero exit status: upstream still consumes stdout.
+					return CmdResult{Stdout: baseSwiftInfoJSON(), ExitCode: 1}, nil
 				}
 				return CmdResult{}, nil
 			case "/opt/clang":
-				return CmdResult{Stdout: []byte("programs: =/p\nlibraries: =/clang/lib\n")}, nil
+				// Upstream split('=').nth(1) truncates at the second '='.
+				return CmdResult{Stdout: []byte("programs: =/p\nlibraries: =/prefix=ver\n")}, nil
 			case "xcrun":
 				if slices.Contains(spec.Args, "--show-sdk-path") {
 					return CmdResult{Stdout: []byte("/sdk/iphonesimulator\n")}, nil
@@ -172,7 +235,8 @@ func TestLinkPreXcode27(t *testing.T) {
 		ReadDir: func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist },
 	}
 
-	lines, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "mobile/ios-api").Link(deps)
+	absPkg := "/repo/jump/../mobile/ios-api"
+	lines, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", absPkg).Link(deps)
 	if err != nil {
 		t.Fatalf("Link: %v", err)
 	}
@@ -180,15 +244,14 @@ func TestLinkPreXcode27(t *testing.T) {
 		"cargo:rustc-link-search=native=/usr/lib/swift",
 		"cargo:rustc-link-search=native=/sdk/usr/lib/swift",
 		"cargo:rustc-link-lib=clang_rt.iossim",
-		"cargo:rustc-link-search=/clang/lib/lib/darwin",
-		"cargo:rerun-if-changed=/repo/mobile/ios-api",
-		"cargo:rustc-link-search=native=/out/swift-rs/Tauri/arm64-apple-macosx/debug",
+		"cargo:rustc-link-search=/prefix/lib/darwin",
+		"cargo:rerun-if-changed=/repo/jump/../mobile/ios-api",
+		"cargo:rustc-link-search=native=/out/link/../swift-rs/Tauri/arm64-apple-macosx/debug",
 		"cargo:rustc-link-lib=static=Tauri",
 	}
 	if !slices.Equal(lines, wantLines) {
 		t.Fatalf("lines:\ngot =%v\nwant=%v", lines, wantLines)
 	}
-	// Verify legacy -Xswiftc flags (not --triple)
 	var swiftBuild CmdSpec
 	for _, c := range calls {
 		if c.Program == "swift" && c.Args[0] == "build" {
@@ -198,11 +261,16 @@ func TestLinkPreXcode27(t *testing.T) {
 	if !slices.Contains(swiftBuild.Args, "-Xswiftc") || slices.Contains(swiftBuild.Args, "--triple") {
 		t.Fatalf("expected legacy -Xswiftc flags, got %v", swiftBuild.Args)
 	}
-	if swiftBuild.Dir != "mobile/ios-api" {
-		t.Fatalf("swift build Dir = %q, want mobile/ios-api", swiftBuild.Dir)
+	// Host arch (arm64), NOT target arch (x86_64), must be passed to --arch.
+	archIdx := slices.Index(swiftBuild.Args, "--arch")
+	if archIdx < 0 || swiftBuild.Args[archIdx+1] != "arm64" {
+		t.Fatalf("expected host --arch arm64, got %v", swiftBuild.Args)
 	}
-	if !slices.Contains(swiftBuild.Args, "arm64-apple-ios13.0-simulator") {
-		t.Fatalf("expected unclamped ios13.0 target, got %v", swiftBuild.Args)
+	if swiftBuild.Dir != absPkg {
+		t.Fatalf("swift build Dir = %q, want %q", swiftBuild.Dir, absPkg)
+	}
+	if !slices.Contains(swiftBuild.Args, "x86_64-apple-ios13.0-simulator") {
+		t.Fatalf("expected target x86_64-apple-ios13.0-simulator, got %v", swiftBuild.Args)
 	}
 }
 
@@ -221,7 +289,7 @@ func TestLinkXcode27AndGlobalize(t *testing.T) {
 		"0000000000000008 T _dup_sym",
 		"0000000000000009 t _not-c-name",
 		"0000000000000010 T _already_global",
-		"0000000000000011 t _register_plugin", // already in candidates
+		"0000000000000011 t _register_plugin",
 		"0000000000000012 t _on_webview_created",
 		"0000000000000013 t _run_plugin_command",
 	}, "\n")
@@ -290,7 +358,6 @@ func TestLinkXcode27AndGlobalize(t *testing.T) {
 		}
 	}
 
-	// Case 1: out/Products layout + objcopy present
 	lines, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "mobile/ios-api").Link(makeDeps(true, false))
 	if err != nil {
 		t.Fatalf("Link xcode27: %v", err)
@@ -313,7 +380,6 @@ func TestLinkXcode27AndGlobalize(t *testing.T) {
 		t.Fatalf("objcopyArgs = %v, want %v", objcopyArgs, wantObjcopy)
 	}
 
-	// Case 2: direct layout + missing objcopy warns
 	lines2, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "mobile/ios-api").Link(makeDeps(false, true))
 	if err != nil {
 		t.Fatalf("Link xcode27 direct: %v", err)
@@ -326,7 +392,7 @@ func TestLinkXcode27AndGlobalize(t *testing.T) {
 	}
 }
 
-func TestLinkErrorPaths(t *testing.T) {
+func TestLinkErrorPathsAndDiagnostics(t *testing.T) {
 	baseEnv := func() *fakeEnv {
 		return newFakeEnv(map[string]string{
 			"CARGO_CFG_TARGET_ARCH": "aarch64",
@@ -337,7 +403,6 @@ func TestLinkErrorPaths(t *testing.T) {
 			"OUT_DIR":               "/out",
 		})
 	}
-	// Missing DEBUG
 	e := baseEnv()
 	_ = e.Unset("DEBUG")
 	if _, err := NewSwiftLinker("10.13").WithIOS("13.0").Link(Deps{
@@ -347,23 +412,30 @@ func TestLinkErrorPaths(t *testing.T) {
 		t.Fatal("expected error for missing DEBUG")
 	}
 
-	// Missing libraries: = line in clang
-	if _, err := clangLinkSearchPath(Deps{
+	// Partial lines include clang_rt link-lib before clang search fails.
+	lines, err := NewSwiftLinker("10.13").WithIOS("13.0").Link(Deps{
 		Env: baseEnv(),
-		Run: func(CmdSpec) (CmdResult, error) { return CmdResult{Stdout: []byte("programs: =/p\n")}, nil },
-	}); err == nil {
+		Run: func(spec CmdSpec) (CmdResult, error) {
+			if spec.Program == "swift" {
+				return CmdResult{Stdout: baseSwiftInfoJSON()}, nil
+			}
+			return CmdResult{Stdout: []byte("programs: =/p\n")}, nil
+		},
+	})
+	if err == nil {
 		t.Fatal("expected error when clang omits libraries line")
 	}
+	if !slices.Contains(lines, "cargo:rustc-link-lib=clang_rt.ios") {
+		t.Fatalf("expected clang_rt.ios emitted before search error, got %v", lines)
+	}
 
-	// Non-zero clang exit
 	if _, err := clangLinkSearchPath(Deps{
 		Env: baseEnv(),
 		Run: func(CmdSpec) (CmdResult, error) { return CmdResult{ExitCode: 1}, nil },
-	}); err == nil {
+	}, nil); err == nil {
 		t.Fatal("expected error when clang fails")
 	}
 
-	// xcrun --show-sdk-path fails
 	if _, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "p").Link(Deps{
 		Env: baseEnv(),
 		Run: func(spec CmdSpec) (CmdResult, error) {
@@ -373,13 +445,12 @@ func TestLinkErrorPaths(t *testing.T) {
 			if spec.Program == "/usr/bin/clang" {
 				return CmdResult{Stdout: []byte("libraries: =/c\n")}, nil
 			}
-			return CmdResult{ExitCode: 1}, nil
+			return CmdResult{ExitCode: 1, Stderr: []byte("sdk not found")}, nil
 		},
-	}); err == nil {
-		t.Fatal("expected error when xcrun fails")
+	}); err == nil || !strings.Contains(err.Error(), "sdk not found") {
+		t.Fatalf("expected xcrun stderr in error, got %v", err)
 	}
 
-	// swift build fails
 	if _, err := NewSwiftLinker("10.13").WithIOS("13.0").WithPackage("Tauri", "p").Link(Deps{
 		Env: baseEnv(),
 		Run: func(spec CmdSpec) (CmdResult, error) {
@@ -387,22 +458,21 @@ func TestLinkErrorPaths(t *testing.T) {
 				return CmdResult{Stdout: baseSwiftInfoJSON()}, nil
 			}
 			if spec.Program == "swift" {
-				return CmdResult{ExitCode: 1}, nil
+				return CmdResult{ExitCode: 1, Stderr: []byte("error: cannot find type Foo")}, nil
 			}
 			if spec.Program == "/usr/bin/clang" {
 				return CmdResult{Stdout: []byte("libraries: =/c\n")}, nil
 			}
 			return CmdResult{Stdout: []byte("/sdk\n")}, nil
 		},
-	}); err == nil {
-		t.Fatal("expected error when swift build fails")
+	}); err == nil || !strings.Contains(err.Error(), "cannot find type Foo") {
+		t.Fatalf("expected swift stderr in error, got %v", err)
 	}
 
-	// xcodeMajorVersion bad formats
-	if _, ok := xcodeMajorVersion(Deps{Run: func(CmdSpec) (CmdResult, error) { return CmdResult{Stdout: []byte("Bad\n")}, nil }}); ok {
+	if _, ok := xcodeMajorVersion(Deps{Run: func(CmdSpec) (CmdResult, error) { return CmdResult{Stdout: []byte("Bad\n")}, nil }}, nil); ok {
 		t.Fatal("expected !ok for non-Xcode version line")
 	}
-	if _, ok := xcodeMajorVersion(Deps{Run: func(CmdSpec) (CmdResult, error) { return CmdResult{ExitCode: 1}, nil }}); ok {
+	if _, ok := xcodeMajorVersion(Deps{Run: func(CmdSpec) (CmdResult, error) { return CmdResult{ExitCode: 1}, nil }}, nil); ok {
 		t.Fatal("expected !ok when xcodebuild fails")
 	}
 }

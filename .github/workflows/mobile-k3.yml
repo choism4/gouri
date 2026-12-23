@@ -88,8 +88,11 @@ jobs:
           glob = "=0.3.3"
           heck = "=0.5.0"
           tauri-utils = { version = "=2.10.4", features = ["build-2"] }
+          swift-rs = { version = "=1.0.9", features = ["build"] }
           TOML
-          cargo build --manifest-path "$RUNNER/Cargo.toml" --bin tauri-build-script
+          cargo generate-lockfile --manifest-path "$RUNNER/Cargo.toml"
+          grep -q 'name = "swift-rs"' "$RUNNER/Cargo.lock"
+          cargo build --locked --manifest-path "$RUNNER/Cargo.toml" --bin tauri-build-script
           CGO_ENABLED=0 GOURI_REAL_TAURI_BUILD_BIN="$RUNNER/target/debug/tauri-build-script" \
           GOURI_REAL_TAURI_MANIFEST="$TAURI_MANIFEST" \
           go test -count=1 -v ./internal/port/swiftrs/... ./internal/port/tauriutils/... ./internal/port/tauri/...
@@ -97,6 +100,7 @@ jobs:
           bash scripts/gate1.sh --cgo-only
 
       - name: Link all 8 Swift sources and SwiftRs symbols into c-archive test apps (sim and device arm64)
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           WORK="$RUNNER_TEMP/k3-link"
@@ -118,6 +122,11 @@ jobs:
           func (e mapEnv) Lookup(k string) (string, bool) { v, ok := e[k]; return v, ok }
           func (e mapEnv) Set(k, v string) error          { e[k] = v; return nil }
           func (e mapEnv) Unset(k string) error           { delete(e, k); return nil }
+          func (e mapEnv) Environ() []string {
+            out := make([]string, 0, len(e))
+            for k, v := range e { out = append(out, k+"="+v) }
+            return out
+          }
           func main() {
             target := os.Args[1]
             outDir := os.Args[2]
@@ -195,10 +204,10 @@ jobs:
           int main(void) { return required_syms[0] == 0 ? 1 : 0; }
           C
 
-          for pair in "aarch64-apple-ios-sim iphonesimulator arm64-apple-ios15.0-simulator" "aarch64-apple-ios iphoneos arm64-apple-ios15.0"; do
+          for pair in "aarch64-apple-ios-sim iphonesimulator arm64-apple-ios15.0-simulator IOSSIMULATOR" "aarch64-apple-ios iphoneos arm64-apple-ios15.0 IOS"; do
             set -- $pair
-            target="$1"; sdk="$2"; triple="$3"
-            echo "=== Linking $target ($sdk, $triple) ==="
+            target="$1"; sdk="$2"; triple="$3"; want_platform="$4"
+            echo "=== Linking $target ($sdk, $triple, platform=$want_platform) ==="
             sub="$WORK/$target"
             mkdir -p "$sub"
             directives="$sub/directives.txt"
@@ -225,8 +234,21 @@ jobs:
               -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
               -framework QuartzCore -framework CoreGraphics -lobjc -lc++ \
               -o "$sub/k3-link-test"
-            nm -gU "$sub/k3-link-test" | grep -E ' _(k3_go_probe|log_stdout|register_plugin|on_webview_created|run_plugin_command|retain_object|release_object|data_from_bytes|string_from_bytes)$' || true
-            nm -m "$sub/k3-link-test" | grep -E ' _(k3_go_probe|log_stdout|register_plugin|on_webview_created|run_plugin_command|retain_object|release_object|data_from_bytes|string_from_bytes)$' | sort -u
+            nm_out="$sub/nm-gu.txt"
+            nm -gU "$sub/k3-link-test" > "$nm_out"
+            for sym in _k3_go_probe _log_stdout _register_plugin _on_webview_created _run_plugin_command _retain_object _release_object _data_from_bytes _string_from_bytes; do
+              if ! grep -Eq " ${sym}\$" "$nm_out"; then
+                echo "MISSING required exported symbol: $sym" >&2
+                exit 1
+              fi
+              echo "OK symbol: $sym"
+            done
+            vtool_out="$(xcrun vtool -show-build "$sub/k3-link-test")"
+            echo "$vtool_out"
+            if ! echo "$vtool_out" | grep -Eq "platform ${want_platform}\$"; then
+              echo "WRONG platform in $sub/k3-link-test, expected $want_platform" >&2
+              exit 1
+            fi
             file "$sub/k3-link-test"
           done
           rm -rf "$TMP_MAIN"

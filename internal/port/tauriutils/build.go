@@ -11,8 +11,8 @@ package tauriutils
 
 import (
 	"fmt"
-	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/swiftrs"
 )
@@ -26,40 +26,16 @@ func LinkAppleLibrary(name, source string, hostOS string, deps swiftrs.Deps) ([]
 	if hostOS != "darwin" && hostOS != "macos" {
 		return nil, nil
 	}
-	if deps.Env == nil || deps.Exists == nil {
-		def := swiftrs.DefaultDeps()
-		if deps.Env == nil {
-			deps.Env = def.Env
-		}
-		if deps.Exists == nil {
-			deps.Exists = def.Exists
-		}
-		if deps.Run == nil {
-			deps.Run = def.Run
-		}
-		if deps.ReadDir == nil {
-			deps.ReadDir = def.ReadDir
-		}
-		if deps.HostArch == "" {
-			deps.HostArch = def.HostArch
-		}
-	}
-	if deps.Exists(filepath.Join(source, "Package.swift")) {
+	deps = deps.WithDefaults()
+	if deps.Exists(swiftrs.JoinPath(source, "Package.swift")) {
 		return linkSwiftLibrary(name, source, deps)
 	}
 	return linkXcodeLibrary(name, source, deps)
 }
 
 func linkSwiftLibrary(name, source string, deps swiftrs.Deps) ([]string, error) {
-	sdkRoot, hadSDKRoot := deps.Env.Lookup("SDKROOT")
-	if err := deps.Env.Unset("SDKROOT"); err != nil {
-		return nil, err
-	}
-	defer func() {
-		if hadSDKRoot {
-			_ = deps.Env.Set("SDKROOT", sdkRoot)
-		}
-	}()
+	// Hide SDKROOT from child processes without mutating the caller's Env or host process globals.
+	deps.Env = swiftrs.WithUnsetEnv(deps.Env, "SDKROOT")
 
 	macosMin := "10.13"
 	if v, ok := deps.Env.Lookup("MACOSX_DEPLOYMENT_TARGET"); ok {
@@ -102,7 +78,7 @@ func linkXcodeLibrary(name, source string, deps swiftrs.Deps) ([]string, error) 
 	if !ok {
 		return nil, fmt.Errorf("OUT_DIR is not set")
 	}
-	derivedDataPath := filepath.Join(outDir, "derivedData-"+name)
+	derivedDataPath := swiftrs.JoinPath(outDir, "derivedData-"+name)
 
 	pathEnv, _ := deps.Env.Lookup("PATH")
 	res, err := deps.Run(swiftrs.CmdSpec{
@@ -124,10 +100,16 @@ func linkXcodeLibrary(name, source string, deps swiftrs.Deps) ([]string, error) 
 		return nil, fmt.Errorf("failed to run xcodebuild: %w", err)
 	}
 	if res.ExitCode != 0 {
-		return nil, fmt.Errorf("xcodebuild exited with status %d", res.ExitCode)
+		msg := fmt.Sprintf("xcodebuild exited with status %d", res.ExitCode)
+		if s := strings.TrimSpace(string(res.Stderr)); s != "" {
+			msg += " (stderr: " + s + ")"
+		} else if s := strings.TrimSpace(string(res.Stdout)); s != "" {
+			msg += " (stdout: " + s + ")"
+		}
+		return nil, fmt.Errorf("%s", msg)
 	}
 
-	libOutDir := filepath.Join(derivedDataPath, "Build", "Products", configuration+"-"+sdk)
+	libOutDir := swiftrs.JoinPath(swiftrs.JoinPath(swiftrs.JoinPath(derivedDataPath, "Build"), "Products"), configuration+"-"+sdk)
 	// Note upstream double colon on the framework search directive (tauri-utils 2.10.4 src/build.rs:90).
 	return []string{
 		"cargo::rustc-link-search=framework=" + libOutDir,

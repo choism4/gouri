@@ -5,8 +5,10 @@
 package tauriutils
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/swiftrs"
@@ -22,6 +24,17 @@ func (e *fakeEnv) Lookup(k string) (string, bool) {
 }
 func (e *fakeEnv) Set(k, v string) error { e.m[k] = v; return nil }
 func (e *fakeEnv) Unset(k string) error  { delete(e.m, k); return nil }
+func (e *fakeEnv) Environ() []string {
+	out := make([]string, 0, len(e.m))
+	for k, v := range e.m {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
+func fullSwiftInfoJSON() []byte {
+	return []byte(`{"target":{"triple":"arm64-apple-ios13.0","unversionedTriple":"arm64-apple-ios","moduleTriple":"arm64-apple-ios","librariesRequireRPath":false},"paths":{"runtimeLibraryPaths":["/rlib"],"runtimeLibraryImportPaths":["/rlib"],"runtimeResourcePath":"/res"}}`)
+}
 
 func TestNonMacOSNoop(t *testing.T) {
 	lines, err := LinkAppleLibrary("Tauri", "/pkg", "linux", swiftrs.Deps{})
@@ -30,8 +43,9 @@ func TestNonMacOSNoop(t *testing.T) {
 	}
 }
 
-func TestLinkSwiftLibraryRestoresSDKROOT(t *testing.T) {
-	var sawSDKRootDuringBuild bool
+func TestLinkSwiftLibraryHidesSDKROOTWithoutMutatingHost(t *testing.T) {
+	t.Setenv("SDKROOT", "/ambient")
+	var childEnvs [][]string
 	var infoTargets []string
 	env := &fakeEnv{m: map[string]string{
 		"SDKROOT":               "/orig/sdk",
@@ -41,22 +55,21 @@ func TestLinkSwiftLibraryRestoresSDKROOT(t *testing.T) {
 		"DEBUG":                 "false",
 		"CARGO_MANIFEST_DIR":    "/repo",
 		"OUT_DIR":               "/out",
+		"PATH":                  "/custom/bin",
 	}}
 	deps := swiftrs.Deps{
 		Env:      env,
 		HostArch: "aarch64",
 		Exists: func(p string) bool {
-			return p == filepath.Join("/repo/mobile/ios-api", "Package.swift")
+			return p == "/repo/jump/../mobile/ios-api/Package.swift"
 		},
 		Run: func(spec swiftrs.CmdSpec) (swiftrs.CmdResult, error) {
-			if _, ok := env.Lookup("SDKROOT"); ok {
-				sawSDKRootDuringBuild = true
-			}
+			childEnvs = append(childEnvs, spec.Env)
 			switch spec.Program {
 			case "swift":
 				if slices.Contains(spec.Args, "-print-target-info") {
 					infoTargets = append(infoTargets, spec.Args[1])
-					return swiftrs.CmdResult{Stdout: []byte(`{"target":{},"paths":{"runtimeLibraryPaths":["/rlib"]}}`)}, nil
+					return swiftrs.CmdResult{Stdout: fullSwiftInfoJSON()}, nil
 				}
 				return swiftrs.CmdResult{}, nil
 			case "/usr/bin/clang":
@@ -71,15 +84,26 @@ func TestLinkSwiftLibraryRestoresSDKROOT(t *testing.T) {
 		},
 	}
 
-	lines, err := LinkAppleLibrary("Tauri", "/repo/mobile/ios-api", "darwin", deps)
+	lines, err := LinkAppleLibrary("Tauri", "/repo/jump/../mobile/ios-api", "darwin", deps)
 	if err != nil {
 		t.Fatalf("LinkAppleLibrary: %v", err)
 	}
-	if sawSDKRootDuringBuild {
-		t.Fatal("SDKROOT must be cleared while running SwiftLinker")
+	for i, ce := range childEnvs {
+		for _, kv := range ce {
+			if strings.HasPrefix(kv, "SDKROOT=") {
+				t.Fatalf("child env %d leaked %q", i, kv)
+			}
+		}
+		if !slices.Contains(ce, "PATH=/custom/bin") {
+			t.Fatalf("child env %d missing requested PATH: %v", i, ce)
+		}
 	}
+	// Neither the caller's Env nor the host process ambient SDKROOT may be mutated.
 	if got, ok := env.Lookup("SDKROOT"); !ok || got != "/orig/sdk" {
-		t.Fatalf("SDKROOT not restored: got=%q ok=%v", got, ok)
+		t.Fatalf("caller SDKROOT mutated: got=%q ok=%v", got, ok)
+	}
+	if got := os.Getenv("SDKROOT"); got != "/ambient" {
+		t.Fatalf("host process SDKROOT mutated: got=%q", got)
 	}
 	if !slices.Equal(infoTargets, []string{"arm64-apple-ios13.0"}) {
 		t.Fatalf("default iOS min target = %v, want [arm64-apple-ios13.0]", infoTargets)
@@ -100,26 +124,24 @@ func TestLinkSwiftLibraryRestoresSDKROOT(t *testing.T) {
 	}}
 	macDeps := deps
 	macDeps.Env = macEnv
-	if _, err := LinkAppleLibrary("Tauri", "/repo/mobile/ios-api", "darwin", macDeps); err != nil {
+	if _, err := LinkAppleLibrary("Tauri", "/repo/jump/../mobile/ios-api", "darwin", macDeps); err != nil {
 		t.Fatalf("LinkAppleLibrary macos default: %v", err)
 	}
 	if !slices.Equal(infoTargets, []string{"arm64-apple-macosx10.13"}) {
 		t.Fatalf("default macOS min target = %v, want [arm64-apple-macosx10.13]", infoTargets)
 	}
-
-	// When SDKROOT was originally unset, it must remain unset.
-	delete(env.m, "SDKROOT")
-	env.m["MACOSX_DEPLOYMENT_TARGET"] = "11.0"
-	env.m["IPHONEOS_DEPLOYMENT_TARGET"] = "15.0"
-	if _, err := LinkAppleLibrary("Tauri", "/repo/mobile/ios-api", "macos", deps); err != nil {
-		t.Fatalf("LinkAppleLibrary without SDKROOT: %v", err)
-	}
-	if _, ok := env.Lookup("SDKROOT"); ok {
-		t.Fatal("SDKROOT should remain unset")
-	}
 }
 
-func TestLinkXcodeLibraryTargetsAndFlags(t *testing.T) {
+func TestLinkXcodeLibraryIndependentDefaultsAndFlags(t *testing.T) {
+	// Leaving Run nil while providing Env and Exists must NOT panic (fills Run independently).
+	_, err := LinkAppleLibrary("NoSuchScheme", t.TempDir(), "darwin", swiftrs.Deps{
+		Env:    &fakeEnv{m: map[string]string{"TARGET": "aarch64-apple-ios", "OUT_DIR": t.TempDir(), "PATH": "/nonexistent"}},
+		Exists: func(string) bool { return false },
+	})
+	if err == nil || !strings.Contains(err.Error(), "failed to run xcodebuild") {
+		t.Fatalf("expected clean xcodebuild exec error without panic, got %v", err)
+	}
+
 	cases := []struct {
 		target, debug, wantConfig, wantSDK, wantArch string
 	}{
@@ -175,7 +197,6 @@ func TestLinkXcodeLibraryTargetsAndFlags(t *testing.T) {
 		}
 	}
 
-	// Unsupported target is a no-op
 	lines, err := LinkAppleLibrary("MyLib", "/src", "darwin", swiftrs.Deps{
 		Env:    &fakeEnv{m: map[string]string{"TARGET": "x86_64-unknown-linux-gnu"}},
 		Exists: func(string) bool { return false },
@@ -184,7 +205,6 @@ func TestLinkXcodeLibraryTargetsAndFlags(t *testing.T) {
 		t.Fatalf("expected no-op for linux target, got lines=%v err=%v", lines, err)
 	}
 
-	// Missing TARGET and OUT_DIR error
 	if _, err := LinkAppleLibrary("MyLib", "/src", "darwin", swiftrs.Deps{
 		Env:    &fakeEnv{m: map[string]string{}},
 		Exists: func(string) bool { return false },
@@ -198,12 +218,13 @@ func TestLinkXcodeLibraryTargetsAndFlags(t *testing.T) {
 		t.Fatal("expected error for missing OUT_DIR")
 	}
 
-	// xcodebuild non-zero exit errors
 	if _, err := LinkAppleLibrary("MyLib", "/src", "darwin", swiftrs.Deps{
 		Env:    &fakeEnv{m: map[string]string{"TARGET": "aarch64-apple-ios", "OUT_DIR": "/out"}},
 		Exists: func(string) bool { return false },
-		Run:    func(swiftrs.CmdSpec) (swiftrs.CmdResult, error) { return swiftrs.CmdResult{ExitCode: 65}, nil },
-	}); err == nil {
-		t.Fatal("expected error on xcodebuild exit 65")
+		Run: func(swiftrs.CmdSpec) (swiftrs.CmdResult, error) {
+			return swiftrs.CmdResult{ExitCode: 65, Stderr: []byte("build failed detail")}, nil
+		},
+	}); err == nil || !strings.Contains(err.Error(), "build failed detail") {
+		t.Fatalf("expected xcodebuild stderr in error, got %v", err)
 	}
 }
