@@ -1252,3 +1252,21 @@ func TestBuilderCallbackSetters(t *testing.T) {
 		t.Fatalf("callback hits = %v, want %v", hits, want)
 	}
 }
+
+type androidHandleBackend struct {
+	InnerWebView
+	id int32
+}
+
+func (v *androidHandleBackend) Handle() any { return v.id }
+func TestAndroidHandleForwarding(t *testing.T) {
+	for _, id := range []int32{-9, 0, 34} {
+		v := NewWebView(&androidHandleBackend{id: id})
+		if got := v.Handle(); got != id {
+			t.Fatalf("handle = %v, want %d", got, id)
+		}
+	}
+	if NewWebView(&fakeInnerWebView{}).Handle() != nil {
+		t.Fatal("unexpected Android handle")
+	}
+}

@@ -228,3 +228,23 @@ func BundleTypeFromMarker(marker string, goos string) (BundleType, bool) {
 		return "", false
 	}
 }
+
+// CurrentExe returns the canonical path captured at startup.
+func CurrentExe() (string, error) { return startupBinary.cloned() }
+
+// ResourceDir resolves the running application's resources. Android assets
+// use a URI even when there is no executable path available.
+func ResourceDir(pkg PackageInfo, env Env) (string, error) {
+	return resourceDir(runtime.GOOS, CurrentExe, pkg, env)
+}
+
+func resourceDir(goos string, current func() (string, error), pkg PackageInfo, env Env) (string, error) {
+	if goos == "android" {
+		return AndroidAssetProtocolURIPrefix, nil
+	}
+	exe, err := current()
+	if err != nil {
+		return "", err
+	}
+	return resourceDirFromOS(goos, exe, pkg, env, isCargoOutputDirectory)
+}

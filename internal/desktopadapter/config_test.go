@@ -1,0 +1,572 @@
+package desktopadapter
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+var update = flag.Bool("update", false, "write testdata/converted.json")
+
+type configCase struct {
+	Name                              string
+	Base, Macos, Windows, Linux       json.RawMessage
+	MacosText, WindowsText, LinuxText string
+}
+
+func cases(t *testing.T) []configCase {
+	t.Helper()
+	var list []configCase
+	readJSON(t, "testdata/cases.json", &list)
+	return list
+}
+
+func readJSON(t *testing.T, name string, into any) {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err == nil {
+		d := json.NewDecoder(bytes.NewReader(data))
+		d.UseNumber()
+		err = d.Decode(into)
+	}
+	if err != nil {
+		t.Fatal(name, err)
+	}
+}
+
+// parse reads the case as an application does that embeds gouri*.conf.json.
+func (c configCase) parse(goos string) (core.Config, error) {
+	files := fstest.MapFS{core.ConfigFileName: {Data: c.Base}}
+	for _, f := range []struct {
+		goos, text string
+		patch      json.RawMessage
+	}{{"darwin", c.MacosText, c.Macos}, {"windows", c.WindowsText, c.Windows}, {"linux", c.LinuxText, c.Linux}} {
+		data := []byte(f.text)
+		if f.text == "" {
+			data = f.patch
+		}
+		if data != nil {
+			files[core.PlatformConfigFileName(f.goos)] = &fstest.MapFile{Data: data}
+		}
+	}
+	return core.ParseConfigFS(files, goos)
+}
+
+type answer struct {
+	Config map[string]any `json:"config,omitempty"`
+	Error  string         `json:"error,omitempty"`
+}
+
+func convertCase(t *testing.T, c configCase, goos string) answer {
+	t.Helper()
+	cfg, err := c.parse(goos)
+	if err != nil {
+		return answer{Error: err.Error()}
+	}
+	app, err := ConvertConfig(cfg, Settings{GOOS: goos})
+	if err != nil {
+		return answer{Error: err.Error()}
+	}
+	return answer{Config: pruned(t, app.Config)}
+}
+
+// pruned is prune of the recorder: it leaves out what has its default value.
+func pruned(t *testing.T, c tauriutils.Config) map[string]any {
+	t.Helper()
+	window := toMap(t, tauriutils.DefaultWindowConfig())
+	var prune func(value, def map[string]any)
+	prune = func(value, def map[string]any) {
+		for key, v := range value {
+			d, known := def[key]
+			if key != "label" && known && reflect.DeepEqual(v, d) {
+				delete(value, key)
+				continue
+			}
+			if list, ok := v.([]any); ok && key == "windows" {
+				for _, w := range list {
+					prune(w.(map[string]any), window)
+				}
+			} else if v, ok := v.(map[string]any); ok && key != "plugins" && known {
+				d, _ := d.(map[string]any)
+				prune(v, d)
+			}
+		}
+	}
+	value := toMap(t, c)
+	prune(value, toMap(t, tauriutils.DefaultConfig()))
+	return value
+}
+
+func toMap(t *testing.T, v any) map[string]any {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := json.NewDecoder(strings.NewReader(string(data)))
+	d.UseNumber()
+	var out map[string]any
+	if err := d.Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+var systems = []string{"darwin", "windows", "linux"}
+
+// TestConvertedConfigs holds every result of the conversion, and every refusal, for the three
+// systems.
+func TestConvertedConfigs(t *testing.T) {
+	got := map[string]map[string]answer{}
+	for _, c := range cases(t) {
+		if got[c.Name] != nil {
+			t.Fatalf("case %q twice", c.Name)
+		}
+		got[c.Name] = map[string]answer{}
+		for _, goos := range systems {
+			got[c.Name][goos] = convertCase(t, c, goos)
+		}
+	}
+	data, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, '\n')
+	const file = "testdata/converted.json"
+	if *update {
+		if err := os.WriteFile(file, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	var want map[string]map[string]answer
+	readJSON(t, file, &want)
+	if len(want) != len(got) {
+		t.Errorf("%d cases, %d recorded", len(got), len(want))
+	}
+	for name := range got {
+		for _, goos := range systems {
+			g, _ := json.Marshal(got[name][goos])
+			w, _ := json.Marshal(want[name][goos])
+			if string(g) != string(w) {
+				t.Errorf("%s on %s:\n got %s\nwant %s", name, goos, g, w)
+			}
+		}
+	}
+}
+
+// Where Gouri answers other than Tauri does. Each entry is a promise of the public API, a limit
+// of core.ParseConfig or a setting that only the gouri command reads.
+var deliberate = []struct{ path, reason string }{
+	{`app\.windows`, "without windows core makes one, Tauri makes none"},
+	{`app\.windows\[\d+\]\.url`, "the page of the application keeps its address gouri://localhost/"},
+	{`app\.windows\[\d+\]\.(width|height)`, "the default size is 1024 x 768"},
+	{`app\.windows\[\d+\]\.title`, "the default title is the product name"},
+	{`app\.windows\[\d+\]\.label`, "labels are trimmed, and the second window is window-1"},
+	{`app\.windows\[\d+\]\.resizable`, "a configured window without the key is not resizable"},
+	{`app\.windows\[\d+\]\.center`, "every window opens centered"},
+	{`app\.windows\[\d+\]\.theme`, "a theme that is not known means the system theme, for Tauri light"},
+	{`app\.windows\[\d+\]\.decorations`, "on Linux the title bar goes with hiddenTitle or a titleBarStyle"},
+	{`app\.windows\[\d+\]\.backgroundColor`, "on Linux a transparent window has no background color"},
+	{`version`, "the default version is 0.1.0, and any text is a version"},
+	{`build\.frontendDist`, "the default directory is ./dist"},
+}
+
+// Cases that only one of the two takes, with a part of the message.
+// A platform file matters on its system only.
+var refusals = map[string]struct{ gouri, tauri string }{
+	"platform file is not JSON":            {"gouri.macos.conf.json", "unable to parse JSON Tauri config file"},
+	"platform file is a list":              {"cannot unmarshal array", "invalid type: integer"},
+	"platform file removes the identifier": {"identifier is required", "missing field `identifier`"},
+	"label with a space":                   {`window label "my window" must include only`, ""},
+	"label with a dot":                     {`window label "a.b" must include only`, ""},
+	"label twice":                          {`duplicate window label "a"`, ""},
+	"short color with alpha":               {"", "Invalid hex color length"},
+	"wrong color":                          {`backgroundColor "red"`, "Invalid hex color"},
+	"unknown throttling":                   {`backgroundThrottling "never"`, "unknown variant `never`"},
+	"negative width":                       {"width must be non-negative", ""},
+	"broken pixel":                         {"cannot unmarshal number 800.5", ""},
+	"width is text":                        {"cannot unmarshal string", "invalid type: string"},
+	"wrong address":                        {`window "main": invalid URL "http://"`, ""},
+	"wrong development address":            {"", "relative URL without a base"},
+	"short version":                        {"", "must be a semver string"},
+	"no product name":                      {"productName is required", ""},
+	"no identifier":                        {"identifier is required", "missing field `identifier`"},
+	"wrong identifier":                     {`identifier "org.example/demo"`, ""},
+	"unknown key":                          {"unsupported key(s) app.windows[0].colour", "unknown field `colour`"},
+	"key only Tauri has":                   {"unsupported key(s) app.windows[0].closable", ""},
+	"key only Gouri has":                   {"", "unknown field `disableIpc`"},
+}
+
+type recording struct {
+	Tauri    map[string]map[string]answer
+	Accepted map[string]map[string]json.RawMessage
+}
+
+// TestConfigsLikeTauri compares the result of every case with what the published tauri-utils reads
+// from the same files, platform files included.
+func TestConfigsLikeTauri(t *testing.T) {
+	var rec recording
+	readJSON(t, "testdata/recording.json", &rec)
+	used := map[string]bool{}
+	for _, c := range cases(t) {
+		for _, goos := range systems {
+			own, tauri := convertCase(t, c, goos), rec.Tauri[c.Name][goos]
+			if tauri.Config == nil && tauri.Error == "" {
+				t.Fatalf("%s on %s is not recorded", c.Name, goos)
+			}
+			if own.Error != "" || tauri.Error != "" {
+				want, known := refusals[c.Name]
+				if !known || !refusedAs(own.Error, want.gouri) || !refusedAs(tauri.Error, want.tauri) {
+					t.Errorf("%s on %s: Gouri %q, Tauri %q", c.Name, goos, own.Error, tauri.Error)
+				}
+				continue
+			}
+			for _, path := range differences("", own.Config, tauri.Config) {
+				reason := ""
+				for _, d := range deliberate {
+					if regexp.MustCompile("^" + d.path + "$").MatchString(path) {
+						reason = d.reason
+						used[d.path] = true
+					}
+				}
+				if reason == "" {
+					t.Errorf("%s on %s: %s differs from Tauri", c.Name, goos, path)
+				}
+			}
+		}
+	}
+	for _, d := range deliberate {
+		if !used[d.path] {
+			t.Errorf("no case shows the difference %s", d.path)
+		}
+	}
+}
+
+func refusedAs(message, part string) bool {
+	if part == "" {
+		return message == ""
+	}
+	return strings.Contains(message, part)
+}
+
+func differences(path string, a, b any) []string {
+	// prune leaves out an object that has only defaults.
+	if _, ok := a.(map[string]any); ok && b == nil {
+		b = map[string]any{}
+	} else if _, ok := b.(map[string]any); ok && a == nil {
+		a = map[string]any{}
+	}
+	if x, ok := a.(map[string]any); ok {
+		if y, ok := b.(map[string]any); ok {
+			var out []string
+			keys := map[string]bool{}
+			for k := range x {
+				keys[k] = true
+			}
+			for k := range y {
+				keys[k] = true
+			}
+			for k := range keys {
+				out = append(out, differences(strings.TrimPrefix(path+"."+k, "."), x[k], y[k])...)
+			}
+			return out
+		}
+	}
+	if x, ok := a.([]any); ok {
+		if y, ok := b.([]any); ok && len(x) == len(y) {
+			var out []string
+			for i := range x {
+				out = append(out, differences(fmt.Sprintf("%s[%d]", path, i), x[i], y[i])...)
+			}
+			return out
+		}
+	}
+	if reflect.DeepEqual(a, b) {
+		return nil
+	}
+	return []string{path}
+}
+
+// TestTauriReadsConvertedConfigs says that the result means the same to the published crate.
+func TestTauriReadsConvertedConfigs(t *testing.T) {
+	var rec recording
+	readJSON(t, "testdata/recording.json", &rec)
+	n := 0
+	for _, c := range cases(t) {
+		for _, goos := range systems {
+			if convertCase(t, c, goos).Config == nil {
+				continue
+			}
+			n++
+			got := string(rec.Accepted[c.Name][goos])
+			if c.Name == "short version" {
+				if !strings.Contains(got, "must be a semver string") {
+					t.Errorf("%s on %s: %s", c.Name, goos, got)
+				}
+			} else if got != `"same"` {
+				t.Errorf("%s on %s: %s", c.Name, goos, got)
+			}
+		}
+	}
+	if n < 90 {
+		t.Errorf("only %d configurations", n)
+	}
+}
+
+// Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
+var notConverted = []string{
+	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.Targets",
+	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
+	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
+	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
+	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.NSIS.InstallMode",
+	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
+	"App.Windows[].Center",          // see ConvertWindow
+}
+
+// TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails
+// here until it is converted or on the list above.
+func TestEveryFieldIsConverted(t *testing.T) {
+	base := func() core.Config {
+		no := false
+		return core.Config{
+			ProductName: "p", Identifier: "i",
+			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}},
+			App: core.AppConfig{
+				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
+				Security: core.SecurityConfig{AssetProtocol: &core.AssetProtocolConfig{Scope: core.FsScopeConfig{RequireLiteralLeadingDot: &no}}},
+			},
+			Bundle: core.BundleConfig{
+				Resources: core.BundleResources{{Source: "a"}},
+				MacOS:     &core.MacOSBundleConfig{InfoPlist: &core.InfoPlistConfig{}},
+				Linux:     &core.LinuxBundleConfig{Deb: &core.DebConfig{}},
+				Windows:   &core.WindowsBundleConfig{Wix: &core.WixConfig{}, NSIS: &core.NSISConfig{}},
+			},
+			Plugins: &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{Windows: &core.UpdaterWindowsConfig{}}},
+		}
+	}
+	// Values that mean something, where any text or number would be ignored.
+	special := map[string]any{
+		"Build.DevURL": "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
+		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
+		"App.Windows[].BackgroundThrottling": "disabled",
+	}
+	result := func(cfg core.Config) string {
+		app, err := ConvertConfig(cfg, Settings{GOOS: "darwin"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%s %+v %v %v", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil)
+	}
+	before := result(base())
+
+	var ignored []string
+	n := 0
+	var walk func(path string, at func(*core.Config) reflect.Value)
+	walk = func(path string, at func(*core.Config) reflect.Value) {
+		probe := base()
+		v := at(&probe)
+		switch {
+		case v.Kind() == reflect.Struct:
+			for i := range v.NumField() {
+				walk(strings.TrimPrefix(path+"."+v.Type().Field(i).Name, "."), func(c *core.Config) reflect.Value { return at(c).Field(i) })
+			}
+			return
+		case v.Kind() == reflect.Pointer && v.Type().Elem().Kind() == reflect.Struct:
+			walk(path, func(c *core.Config) reflect.Value { return at(c).Elem() })
+			return
+		case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Struct:
+			walk(path+"[]", func(c *core.Config) reflect.Value { return at(c).Index(0) })
+			return
+		}
+		n++
+		if s, ok := special[path]; ok {
+			v.Set(reflect.ValueOf(s))
+		} else {
+			change(t, path, v)
+		}
+		if result(probe) == before {
+			ignored = append(ignored, path)
+		}
+	}
+	walk("", func(c *core.Config) reflect.Value { return reflect.ValueOf(c).Elem() })
+
+	slices.Sort(ignored)
+	want := slices.Sorted(slices.Values(notConverted))
+	if !slices.Equal(ignored, want) {
+		t.Errorf("ignored fields:\n got %q\nwant %q", ignored, want)
+	}
+	if n < 80 {
+		t.Errorf("only %d fields", n)
+	}
+}
+
+// change gives v another value.
+func change(t *testing.T, path string, v reflect.Value) {
+	t.Helper()
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(v.String() + "other")
+	case reflect.Bool:
+		v.SetBool(!v.Bool())
+	case reflect.Int:
+		v.SetInt(v.Int() + 7)
+	case reflect.Uint8:
+		v.SetUint(v.Uint() + 1)
+	case reflect.Float64:
+		v.SetFloat(v.Float() + 0.5)
+	case reflect.Pointer: // *bool, where nil is another word for one of the two
+		b := v.IsNil() || !v.Elem().Bool()
+		if v.IsNil() {
+			b = false
+		}
+		v.Set(reflect.ValueOf(&b))
+	case reflect.Slice:
+		v.Set(reflect.Append(v, reflect.ValueOf("other")))
+	case reflect.Map:
+		if v.Type().Elem().Kind() == reflect.Interface {
+			v.Set(reflect.ValueOf(map[string]any{"other": 1}))
+		} else {
+			v.Set(reflect.ValueOf(map[string]json.RawMessage{"other": json.RawMessage(`1`)}))
+		}
+	case reflect.Interface:
+		v.Set(reflect.ValueOf(fstest.MapFS{}))
+	default:
+		t.Fatalf("%s: no other value for %s", path, v.Type())
+	}
+}
+
+// TestConfigMadeInCode has what core.ParseConfig never lets through. The current backends take it.
+func TestConfigMadeInCode(t *testing.T) {
+	app, err := ConvertConfig(core.Config{}, Settings{GOOS: "darwin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(app.Config.App.Windows) != 0 || app.Config.ProductName != nil || app.Package.Version != "0.1.0" || app.Assets != nil {
+		t.Errorf("empty configuration: %+v", app)
+	}
+
+	odd := core.WindowOptions{Width: -1, Height: -1, MinWidth: -1, MinHeight: -1, Theme: "blue", BackgroundColor: "red", BackgroundThrottling: "never", TitleBarStyle: "x"}
+	w, err := ConvertWindow(nil, odd, Settings{GOOS: "darwin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := ConvertWindow(nil, core.WindowOptions{}, Settings{GOOS: "darwin"})
+	if !reflect.DeepEqual(w, want) {
+		t.Errorf("unknown values:\n got %+v\nwant %+v", w, want)
+	}
+	if c := w.Config; c.Label != "main" || c.Title != "Gouri" || c.Width != 1024 || c.Height != 768 || c.Resizable || !c.Visible {
+		t.Errorf("defaults %+v", c)
+	}
+
+	named, err := ConvertWindow(&core.Config{ProductName: "Demo"}, core.WindowOptions{Title: " "}, Settings{})
+	if err != nil || named.Config.Title != " " {
+		t.Errorf("CreateWindow replaces only an empty title: %q %v", named.Config.Title, err)
+	}
+	_, err = ConvertConfig(core.Config{App: core.AppConfig{Windows: []core.WindowOptions{{}, {}}}}, Settings{})
+	if err == nil || !strings.Contains(err.Error(), `duplicate window label "main"`) {
+		t.Error("two windows without a label:", err)
+	}
+
+	app, err = ConvertConfig(core.Config{ProductName: "Demo", Identifier: " org.example.demo ", App: core.AppConfig{
+		Windows:  []core.WindowOptions{{Theme: " DARK "}},
+		Security: core.SecurityConfig{AssetProtocol: &core.AssetProtocolConfig{Scope: core.FsScopeConfig{Deny: []string{"secret"}}}},
+	}}, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := app.Config
+	if app.Package.CrateName != "Demo" || c.Identifier != "org.example.demo" || c.Build.FrontendDist.Directory != core.DefaultFrontendDist {
+		t.Errorf("crate %q, identifier %q, frontend %+v", app.Package.CrateName, c.Identifier, c.Build.FrontendDist)
+	}
+	if w := c.App.Windows[0]; w.Title != "Demo" || w.Theme == nil || *w.Theme != tauriutils.ThemeDark {
+		t.Errorf("title %q, theme %v", w.Title, w.Theme)
+	}
+	if deny := c.App.Security.AssetProtocol.Scope.Deny; !reflect.DeepEqual(deny, []string{"secret"}) {
+		t.Errorf("a scope that only denies lost its paths: %q", deny)
+	}
+
+	bad := &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`{`)}}
+	if _, err := ConvertConfig(core.Config{Plugins: bad}, Settings{}); err == nil || !strings.Contains(err.Error(), "config: plugins:") {
+		t.Error("broken plugin configuration:", err)
+	}
+}
+
+func TestWindowLabel(t *testing.T) {
+	for label, want := range map[string]string{"": "main", "  ": "main", " a ": "a", "창-1": "창-1", "ä/ٲ:_": "ä/ٲ:_"} {
+		if w, err := ConvertWindow(nil, core.WindowOptions{Label: label}, Settings{}); err != nil || w.Config.Label != want {
+			t.Errorf("%q gives %q, %v", label, w.Config.Label, err)
+		}
+	}
+	for _, label := range []string{"a b", "a.b", "a\n b", "*", "a👍"} {
+		_, err := ConvertConfig(core.Config{App: core.AppConfig{Windows: []core.WindowOptions{{Label: label}}}}, Settings{})
+		var refused InvalidLabelError
+		if !errors.As(err, &refused) || refused.Label != label || !strings.Contains(err.Error(), "alphanumeric") {
+			t.Errorf("%q: %v", label, err)
+		}
+	}
+}
+
+func TestWindowSettings(t *testing.T) {
+	for _, tc := range []struct{ own, app, want string }{{"", "", ""}, {" ", " App ", "App"}, {" Own ", "App", "Own"}} {
+		w, err := ConvertWindow(nil, core.WindowOptions{UserAgent: tc.own}, Settings{UserAgent: tc.app})
+		if got := w.Config.UserAgent; err != nil || (got == nil) != (tc.want == "") || got != nil && *got != tc.want {
+			t.Errorf("%+v: %v %v", tc, got, err)
+		}
+	}
+	for name, want := range map[string]string{"sidebar": "sidebar", " HudWindow ": "hudWindow", "under-window": "appearanceBased", "mica": "appearanceBased"} {
+		for _, goos := range systems {
+			w, err := ConvertWindow(nil, core.WindowOptions{Vibrancy: name}, Settings{GOOS: goos})
+			if e := w.Config.WindowEffects; err != nil || (e != nil) != (goos == "darwin") || e != nil && (len(e.Effects) != 1 || string(e.Effects[0]) != want) {
+				t.Errorf("vibrancy %q on %s: %+v %v", name, goos, e, err)
+			}
+		}
+	}
+	for goos, want := range map[string]bool{"darwin": true, "windows": true, "linux": false} {
+		for _, o := range []core.WindowOptions{{HiddenTitle: true}, {TitleBarStyle: "overlay"}} {
+			if w, err := ConvertWindow(nil, o, Settings{GOOS: goos}); err != nil || w.Config.Decorations != want {
+				t.Errorf("%+v on %s: decorations %v, %v", o, goos, w.Config.Decorations, err)
+			}
+		}
+	}
+	w, err := ConvertWindow(nil, core.WindowOptions{DisableIPC: true}, Settings{})
+	if err != nil || !w.DisableIPC {
+		t.Error("DisableIPC lost", err)
+	}
+}
+
+// TestConvertedConfigIsACopy changes the source afterwards.
+func TestConvertedConfigIsACopy(t *testing.T) {
+	dot := true
+	cfg := core.Config{ProductName: "p",
+		Build:   core.BuildConfig{FrontendDistFiles: []string{"a"}},
+		App:     core.AppConfig{Security: core.SecurityConfig{AssetProtocol: &core.AssetProtocolConfig{Scope: core.FsScopeConfig{Allow: []string{"a"}, Deny: []string{"a"}, RequireLiteralLeadingDot: &dot}}}},
+		Bundle:  core.BundleConfig{Icon: []string{"a"}, ExternalBin: []string{"a"}, Resources: core.BundleResources{{Source: "a"}}},
+		Plugins: &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`"a"`)}},
+	}
+	app, err := ConvertConfig(cfg, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := tauriutils.MarshalConfigJSON(app.Config)
+	scope := cfg.App.Security.AssetProtocol.Scope
+	cfg.Build.FrontendDistFiles[0], scope.Allow[0], scope.Deny[0], dot = "b", "b", "b", false
+	cfg.Bundle.Icon[0], cfg.Bundle.ExternalBin[0], cfg.Bundle.Resources[0].Source = "b", "b", "b"
+	cfg.Plugins.Other["own"][1] = 'b'
+	if after := tauriutils.MarshalConfigJSON(app.Config); after != before {
+		t.Errorf("changed with its source:\n%s\n%s", before, after)
+	}
+}
