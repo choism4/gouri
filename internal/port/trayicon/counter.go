@@ -23,3 +23,7 @@ func NewCounter() *Counter {
 func (c *Counter) Next() uint32 {
 	return c.n.Add(1)
 }
+
+// NextInternalID takes the next number of the counter that also makes unique ids (COUNTER). The Windows
+// backend uses it for the uID of an icon.
+func NextInternalID() uint32 { return defaultCounter.Next() }

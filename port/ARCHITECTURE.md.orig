@@ -1,0 +1,501 @@
+# Port architecture
+
+How tao, wry, tauri-runtime-wry, muda, tray-icon and the parts of tauri above them become Go.
+The rules here were tried on one slice first: tao's Windows window state, in
+[`internal/port/tao/platform_impl/windows`](../internal/port/tao/platform_impl/windows).
+
+## Goal and limits
+
+- A reviewer can open an upstream file and its Go file side by side and compare them function by
+  function. That beats idiomatic structure whenever the two conflict.
+- `CGO_ENABLED=0` on macOS, Windows and Linux. System calls go through `syscall` and purego.
+- `pkg/core/interfaces.go` does not change. Nothing found so far needs it to.
+- `main` works after every pull request, and the documented Go and JavaScript API keeps working.
+  Exported helpers that were implementation detail may go with the code they served; the pull
+  request says so as a breaking change.
+- An application behaves as it does on Tauri, also where we would have designed it differently. A
+  defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
+  only reasons to depart are a crash, memory unsafety or a security problem.
+
+## Package layout
+
+Upstream paths are kept, including `platform_impl`, so the Go path follows from the Rust path.
+
+| Upstream | Go package |
+|---|---|
+| `tao/src/*.rs` | `internal/port/tao` |
+| `tao/src/platform_impl/windows/*.rs` | `internal/port/tao/platform_impl/windows` |
+| `tao/src/platform_impl/{macos,linux}/*.rs` | `internal/port/tao/platform_impl/{macos,linux}` |
+| `wry/src/*.rs` | `internal/port/wry` |
+| `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
+| `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
+| `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
+| app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
+| the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
+| `objc2` and its framework crates | `internal/port/sys/objc` |
+
+One Rust file is one Go file with the same name (`window_state.rs` → `window_state.go`). A Rust
+file too long for one Go file is split as `window.go`, `window_create.go`, never merged with
+another. `internal/` keeps the translation out of the public API; `pkg/runtime/{darwin,windows,linux}`
+stay the public packages and end up as adapters.
+
+Every translated file starts with the upstream copyright and SPDX lines and
+`Translated from <crate> <version>, src/<file>.`, and says what part is missing. Each crate
+directory carries the upstream license text. Code that is not in upstream says so where it stands.
+
+### Build tags
+
+The operating system calls of a package are behind one interface (`win32` in the slice) with a
+real implementation in a tagged file. The logic has no build tag. This is what lets a test on any
+machine check the exact order of the native calls, without opening a window.
+
+| Code | Constraint |
+|---|---|
+| Windows calls | `//go:build windows` |
+| macOS calls | `//go:build darwin && !ios` |
+| Linux desktop calls | `//go:build linux && !android` |
+| shared logic | none, and no import of a tagged package |
+
+`GOOS=ios` also satisfies `darwin`, and `GOOS=android` also satisfies `linux`, both in build tags
+and in `_darwin.go` / `_linux.go` file names. So new files use neither suffix without the explicit
+exclusion. The existing `pkg/runtime/{darwin,linux}` files do not exclude mobile yet; the split
+slices below add it. Code that iOS and macOS share upstream (much of `wkwebview`) goes into files
+tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as upstream does with
+`cfg(target_os = "macos")`.
+
+## From Rust to Go
+
+### Types
+
+| Rust | Go |
+|---|---|
+| `snake_case` method, `CamelCase` type | same name in Go case, exported only if another package uses it |
+| fieldless enum | typed integer constants in upstream order |
+| enum with data, closed set, matched often | interface with an unexported marker method and one struct per variant; type switch with a `default` that reports an unknown variant |
+| enum with data, two or three variants, compared | struct with a documented invariant (`Fullscreen`), plus an `equal` method |
+| `Option<T>` | pointer for structs, `(T, bool)` for lookups; zero value only if upstream's `None` is not distinguishable anyway |
+| `Result<T, E>` | `(T, error)`; an ignored result (`let _ =`) stays ignored |
+| `bitflags!` | unsigned integer type with the same bit values and `Contains`, `Intersects`, `Set` |
+| trait used for dispatch | interface declared where it is consumed |
+| trait used as an extension (`WindowExtWindows`) | plain methods |
+| generic event type `T` | dropped; the user event is always the runtime's message type |
+| `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
+| `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
+| `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
+
+### Ownership and Drop
+
+Go has no destructors, and finalizers run late on another thread, so they are never used for native
+objects. A type with a `Drop` implementation gets a `close` method with the same steps in the same
+order. The owner calls it on the owning thread, exactly once, from the place where upstream drops
+the value. A Rust guard value (`ImeContext`, a lock) becomes `defer`.
+
+Go copies a struct with `=`, which moves or borrows in Rust, so a closable handle that is passed by value
+must not depend on which copy is closed:
+
+- One handle has one release flag, on the heap. Plain copies share it: they are the same handle, and
+  closing any of them, or several, releases it once.
+- Only `Clone` makes a new handle, with a flag of its own, and adds one to the reference count.
+- `Clone` never raises the count from zero, as the object is already being released then. It returns an
+  empty handle instead, and the caller checks for that after cloning.
+- Where upstream holds a `Weak`, Go holds a weak reference too, not a counted one, and getting the object
+  from it can fail.
+
+### Locks and reentrancy
+
+Native calls can call back into the window procedure or a delegate before they return.
+
+- Upstream's `Arc<Mutex<State>>` becomes a struct with its own mutex.
+- No lock is held across a call that can send messages or call a delegate. Upstream drops the guard
+  explicitly in these places (`WindowState::set_window_flags`); keep the unlock in the same spot.
+- Go mutexes, like parking_lot's, are not reentrant: a missed case is a deadlock, not a race. The
+  fake operating system in tests sends the same messages back, so a missed unlock hangs the test.
+- State that only the main thread touches needs no mutex but says so in a comment.
+
+The application runs in there too: a focus or resize handler may close the window whose method is
+still on the stack. In tao this cannot happen, because events are buffered while a handler or a
+window operation runs; in Gouri it can until the event loop slices are in. So after every native
+call that can send a message, call a delegate or run a nested loop:
+
+- Do not use a native object read before it. Hold a reference of your own for as long as you use the
+  object (`hold` in `com_hold_windows.go`, `withRetained` in `pkg/runtime/darwin`), and get it from
+  the owner under its lock.
+- Look again whether the window is still open before a call that would create, attach or show
+  something. A held reference is safe to call but may belong to a closed window.
+- If a handler changed the same state meanwhile, its change is the newer one. Do not finish the
+  older one over it (`WindowState.SetWindowFlags`, `Window.superseded`).
+- Creating a window counts. It can be closed before the constructor returns, and must not be
+  registered afterwards.
+- A slice has a test that closes the window from inside each operation it adds
+  (`TestE2EHookClosesWindow`, `TestDarwinHookClosesWindow`).
+
+### Threads and the event loop
+
+- AppKit, Win32 windows, WebView2 and GTK objects belong to one thread. The runtime locks it in
+  `init` with `runtime.LockOSThread`.
+- `EventLoopThreadExecutor::execute_in_thread` is a hook: run now when on the owning thread,
+  otherwise hand over. Upstream then returns without waiting. The window slice waits, because its
+  methods return the errors that upstream panics with. That is only right for callers that can wait: if
+  the owning thread is itself waiting for the caller, both hang. Where that can happen (a worker the
+  owner joins, a native callback on another thread), post the function as upstream does and do not
+  return a result.
+- **A rejected function is an error, not a success.** The loop can end before a function is handed over
+  or while it is queued; then it never runs, not even later. The dispatcher returns an error
+  (`errWindowThreadGone` in `pkg/runtime/windows/dispatcher.go`, tao's `ErrThreadGone`), and every method that can return an error returns that one.
+  Nothing the function should have set may be used, a window it should have made above all.
+  Getters without an error return the zero value, and commands without one do nothing.
+- Translated code never starts a goroutine that touches native objects.
+- **Menu snapshots reach the native side later than upstream.** On Windows and macOS muda's
+  `dispatch_on_main_thread` runs the function at once, on the calling thread, despite its name. Here
+  `DispatchOnMainThread` hands it to the owner thread. So after a snapshot of a check item is activated,
+  the native check mark changes in a later turn, and with the state it has by then. What the last
+  snapshot or queued action leaves behind (state, icon, native item) is also released there.
+- A window is created and entered in the list of the app in one turn on its thread
+  (`createAndRegisterOnMain`), so nothing sees it half registered.
+- Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
+  application between native callbacks. Gouri calls handlers inside them. The event loop slices
+  introduce the queue; until then new code must not add handlers called from inside a callback.
+- **The port does not assume that Go owns the process entry point or the main thread.** The event
+  loop gets an explicit `attach` entry besides `run`, as the thread and its loop belong to the host on
+  iOS and Android. `init` time locking and `os.Exit` stay in the desktop adapters, not in translated code.
+
+### Callbacks
+
+- `syscall.NewCallback` and `purego.NewCallback` slots are never freed and there are 2000 of them.
+  Create them once at package level, one per distinct behaviour, and find the object from the handle
+  or `self`. Never create one per window or per call.
+- One per behaviour, not per signature: a callback is not told which vtable slot or message it was
+  called through. Two COM methods with the same signature on the same object need two Go functions.
+- `syscall.NewCallback` on Windows amd64 and arm64 takes a function with exactly one result, of the
+  size of a pointer and not floating point (`uintptr`), and arguments that are each at most the size
+  of a pointer and not floating point. Anything else panics when the callback is created. A larger
+  struct arrives as a pointer on amd64. On arm64 that holds only above 16 bytes; up to there it arrives
+  in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
+  to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
+  and a callback cannot read it. See Struct layout.
+- Check the argument and result classes of every Objective-C method against purego before
+  translating it.
+- Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
+  `dealloc` or at close, not through a pointer stored in an ivar.
+- Every Objective-C callback body and every main-thread closure runs in an autorelease pool that is
+  pushed and popped on the same thread.
+
+### Memory
+
+- The Go collector does not see references held by native code. There are two ways to let native code
+  keep something longer than the call:
+  - **An opaque ID.** Give it a number and look the Go value up in a map. Prefer this wherever
+    native only hands the value back (`lParam`, a context argument). The ID is not an address, so
+    nothing has to be pinned.
+  - **A pinned address**, when native reads or calls through the memory itself, as with a COM object
+    implemented in Go. A map keeps the value alive but does **not** promise that it stays at its
+    address. Pin the object with `runtime.Pinner`, and separately everything it points to that native
+    follows, such as the vtable, unless that is a package variable. Keep the `Pinner` itself reachable
+    as long, for instance in the live map next to the object: an unreachable `Pinner` unpins. Unpin
+    when the last native reference is released, not when Go is done with it.
+- A Go pointer becomes a `uintptr` only inside the argument list of the call. Helpers that take
+  `uintptr` arguments need `//go:uintptrescapes` (`comSyscall`), because a callback during the call can
+  grow and move the goroutine stack while native code still writes to the old address.
+- Never store a `uintptr` that came from a Go pointer, except in the native structure of a pinned
+  object.
+- Bytes from native memory are copied before the callback returns, unless native ownership is
+  retained explicitly.
+
+### COM
+
+- `AddRef` and `Release` follow the `windows` crate: a getter returns an owned reference, storing a
+  clone adds one, dropping releases. Each `clone()` in Rust is one `AddRef` in Go.
+- A Go object implementing a COM interface starts with a pointer to a static vtable, keeps its own
+  count, and is pinned and in a live map together with its `Pinner` until the count reaches zero.
+  The COM objects in today's `pkg/runtime/windows` are only in a map; W3 pins them.
+- A vtable slot has its own Go function even if another slot has the same signature.
+- `QueryInterface` answers exactly the interfaces upstream implements.
+
+### Objective-C
+
+- `Retained<T>` is an owned reference: `Retain` for values from getters, nothing for `alloc`/`new`/`copy`,
+  one `Release` at the point of drop.
+- `Weak<T>` becomes a map lookup that can fail, not a stored pointer.
+- `MainThreadMarker` becomes the `OnMain` suffix.
+
+### Struct layout
+
+- Structs passed by pointer are declared field by field, with a size test (`TestStructSizes`) and offset
+  tests when they have pointers.
+- Structs passed by value depend on the architecture, their size **and their fields**.
+  - Windows amd64: 1, 2, 4 or 8 bytes go in one integer register or stack slot, anything else as a
+    pointer to a copy.
+  - Windows arm64: a struct of one to four fields that are all `float` or all `double` goes in SIMD
+    registers, one per field, which `SyscallN` cannot fill. Otherwise up to 8 bytes take **one** integer
+    register and 9 to 16 bytes take two; a `POINT` is one register, and the next argument follows right
+    after it. If the registers left do not hold all of it, it goes on the stack whole. More than 16
+    bytes go as a pointer to a copy. `PutBounds` shows both cases for a `RECT`, which is 16 bytes of
+    integers; do not copy it for another type without counting.
+    ([Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions),
+    parameter passing, stages B and C.)
+  - macOS: purego handles structs, but `NSRect` results differ between arm64 and amd64
+    (`objc_msgSend_stret`).
+- Each new signature gets a test on both architectures.
+
+### Panics
+
+- A Go panic must not unwind through a native frame: it would crash the process or corrupt the
+  native stack. Every callback recovers, logs, and returns the value that means "not handled".
+- Upstream catches panics in the window procedure and raises them again from the event loop. The
+  loop slices do the same.
+- **Where upstream panics on a failed system call, Go returns an error** and leaves the state as it was
+  before the call. A message handler has no caller to return to: it logs, skips only what needs the
+  failed result and lets the system go on as requested. Rules that do not depend on it still apply: when
+  `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
+  the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
+  row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and changes
+  nothing. The menu and tray types have `WithPlatform` for `borrow` and `WithPlatformMut` for `borrow_mut`,
+  and a platform package uses the one that upstream uses there. A call that upstream refuses before it
+  borrows returns that error, such as removing an item that is in another menu.
+- **`SetText`, `SetStyledText` and `SetEnabled` of a submenu work while it is borrowed**, where upstream
+  panics. They have no error to return, and a change that is lost without a word would be worse. They are
+  safe because they only change the state and properties of native items that exist: they add and remove
+  nothing, and free nothing that the borrower uses. `SetIcon` and `SetNativeIcon` can report it and do.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
+
+### Logging
+
+- `log::error!` and the like become `slog` calls of the same level on the default logger, with the crate
+  name in front of the message. Log after unlocking: a handler is code of the application.
+
+## Upstream quirks
+
+Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
+"Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
+[reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
+it. "muda" means a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml`, on macOS recorded in or run from
+[platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
+that package are compared with. "Source" means it was read in the pinned source only.
+
+| Quirk | Seen in | Test |
+|---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
+| Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
+| Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
+| Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
+| Windows: `SetSize` may go below the minimum size, and shrinks a fullscreen window | Tauri | `size-*` and `min-size*` scenarios, `TestE2EWindowGeometryIsPhysicalAndRoundTrips` |
+| Showing does not activate a visible window or restore a minimized one; focusing does nothing for a hidden or minimized one | Tauri on Windows, source on macOS | `show-*`, `focus-*` and `second-instance*` scenarios, `TestSetFocus`, `TestDarwinShowAndFocusAreSeparate` |
+| Windows: creating a hidden window takes the foreground, because its web view gets the focus | Tauri | `created-hidden` |
+| Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
+| Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
+| Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
+| Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
+| Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
+| Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
+| Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
+| `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
+| An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| Windows: for an item that is in a menu and in a submenu of it, changes reach the row in the submenu only, and removing it from the menu can leave its row there | muda | `TestQuirkItemInMenuAndSubmenu`, `TestLeftoverRowOfASubmenu`, scenario "one item in several places" |
+| Windows: two root menus on one window share its subclass. The items of the first do nothing any more, a theme goes to the second, and removing either ends the messages of both | muda | `TestQuirkTwoMenusOnOneWindow`, scenario "two menus on one window" |
+| Windows: a click brings back 16 bits of the command ID, so after 65536 items the wrong item or none is found | source | `TestQuirkCommandIDsHave16Bits` |
+| Windows: an item disabled before it is added is grayed, one disabled later has `MF_DISABLED` without `MF_GRAYED` | muda | `TestTextAndState`, scenario "enabled and checked" |
+| Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
+| Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
+| Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
+| macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
+| macOS: when a child of a submenu cannot be created, the instances of the children before it are never freed, and setters go on changing them | muda | `TestQuirkFailedChildLeaks`, scripts |
+| macOS: a submenu that left the menu bar while it was the Windows or Help menu stays that menu of the application | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
+| macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
+| macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
+
+Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
+structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
+
+## What stays and what goes
+
+| Gouri today | Decision |
+|---|---|
+| `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
+| `pkg/runtime/darwin/objc` (moved to `internal/port/sys/objc`); COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/objc`, `internal/port/sys/win32`, `internal/port/sys/webview2`) |
+| `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
+| window, event loop and frame code inside them | replaced file by file by the tao slices |
+| web view creation, handlers and custom schemes | replaced by the wry slices |
+| menus and tray in `pkg/runtime` and `pkg/plugin/{menu,tray}` | replaced by one muda and one tray-icon port behind the same plugins |
+| direct IPC and binary responses | stay; upstream has no equivalent |
+| Linux web view media loopback and similar Gouri-only workarounds | stay until their slice shows whether they are still needed |
+
+### Swapping one module
+
+1. **Translate.** New files under `internal/port`, upstream tests, call-order tests. Nothing uses them.
+   Rows become `translated`, with a note that the runtime does not call them yet. The evidence is
+   `unit` only where a test runs that function, which CI checks, and `read` otherwise.
+2. **Swap.** The adapter creates the translated object and forwards to it, and the code it replaces is
+   deleted in the same pull request. There is no switch between old and new: two owners of one
+   native state is exactly the kind of bug the port removes. All writers of a state move together (in
+   the first slice: style bits, show state and fullscreen). Rows stay `translated`.
+3. **Prove.** Run a real Tauri app through the operations of the slice on a runner, record what the
+   operating system reports, and hold Gouri to the record (`port/reference`). Only then does the
+   evidence become `live`.
+4. **Check.** Someone who did not translate it compares each function with upstream. Only that makes a
+   row `ported`, with the name of the checker.
+
+Small slices do the first three at once. A swap that breaks a Gate 4 test is reverted, not patched.
+
+Shared files make swaps collide, translations do not. So any number of translation slices can run at
+once, but only one swap per system and crate at a time.
+
+### Checklist for a slice
+
+Copy it into the pull request and answer every line.
+
+- [ ] **Translated from**: crate, version and files; which functions are left out and why.
+- [ ] **Upstream tests** in those files: carried over, or the reason each one is not.
+- [ ] **Reentrancy points**: every native call that can send a message, call a delegate or run a nested
+      loop, what is held across it and what is checked after it; the test that closes the window there.
+- [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
+      releases it. New callbacks, one per behaviour.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
+      memory unsafety or security.
+- [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
+      what stays unproven.
+- [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed
+      exported names listed as breaking.
+
+## Slices
+
+`T` translates, `S` also swaps. One row is one pull request.
+
+| # | Slice | Upstream | Needs |
+|---|---|---|---|
+| 0 | **done here:** window state, styles, fullscreen, placement (S) | tao windows `window_state`, parts of `window`, `event_loop` | |
+| 1 | Split `pkg/runtime/windows` into window, web view and adapter files; move COM and WebView2 bindings to `sys` (moves only) | | 0 |
+| 2 | The same for `pkg/runtime/darwin`, with `!ios` tags | | |
+| 3 | tao shared types: `event`, `event_loop`, `window` attributes, `monitor`, `icon`, `error` (T) | tao `src/*.rs` | |
+| 4 | wry shared types, `permissions`, `custom_protocol_workaround` (T) | wry `src/*.rs` | |
+| W1 | Window creation, size limits, position, monitors, DPI, undecorated shadow (S) | tao windows `window`, `monitor`, `dpi`, `util` | 1, 3 |
+| W2 | Event queue, exit, session end, taskbar restart, focus, theme, nested frame refreshes (retain marker) (S) | tao windows `event_loop`, `runner`, `dark_mode` | W1 |
+| W3 | WebView2 container window, environment, settings, theme, DevTools (S) | wry `webview2/mod` first half | 1, 4 |
+| W4 | WebView2 handlers: permission, new window, download, custom protocol, cookies, zoom, print (S) | wry `webview2/mod` second half | W3 |
+| W5 | Resize border of undecorated windows (S) | runtime-wry `undecorated_resizing` | W1, W3 |
+| W6 | Keyboard, IME, cursor, dragging (S) | tao windows `keyboard*`, `keycode`, `ime` | W2 |
+| M1 | Window and window delegate: creation, fullscreen in all modes, maximize, size limits (S) | tao macos `window`, `window_delegate`, `monitor`, `util` | 2, 3 |
+| M2 | App state, observers, event queue, delegate, exit, Dock (S) | tao macos `app_state`, `observer`, `event_loop`, `app_delegate`, `dock` | M1 |
+| M3 | WKWebView configuration, element fullscreen, scripts, custom protocol (S) | wry `wkwebview/mod`, `url_scheme_handler` | 2, 4 |
+| M4 | WKWebView delegates: popups, permission, downloads, navigation, parent view keys, mouse buttons (S) | the rest of wry `wkwebview` | M3 |
+| M5 | View, keyboard, IME, cursor (S) | tao macos `view`, `event`, `keycode` | M2 |
+| U1 | Menu: shared types, accelerators (T), then Windows (S), then macOS (S): three pull requests | muda | 1 for Windows, 2 for macOS |
+| U2 | Tray: Windows (S), macOS (S): two pull requests | tray-icon | U1 |
+| R1 | Runtime messages and window events (S) | runtime-wry `lib` | W2, M2, W4, M4 |
+| R2 | App and manager: exit requests, more than one web view per window, on-page-load order (S) | tauri | R1 |
+| L… | Linux in the same order | tao, wry `linux` / `webkitgtk`, muda and tray-icon `gtk` / `ksni` | R1 for the shared part, nothing for translation |
+
+Four workers without shared files:
+
+| | Lane A: Windows window | Lane B: Windows web view | Lane C: macOS window | Lane D: macOS web view |
+|---|---|---|---|---|
+| Round 1 | 1 | 4 | 2 | 3 |
+| Round 2 | W1 | W3 | M1 | M3 |
+| Round 3 | W2 | W4 | M2 | M4 |
+| Round 4 | W6 | W5 | M5 | U1 shared |
+| Round 5 | U1 Windows | R1 | U1 macOS | L translation |
+
+After slices 1 and 2, lanes A and B edit different files of `pkg/runtime/windows`, and C and D of
+`pkg/runtime/darwin`, except for the explicitly shared adapter points below. Ledger rows live in one
+file per upstream file, so lanes do not meet there.
+
+Windows shared files and owning lanes after slice 1:
+
+| File / symbol | Owner | Why it is shared |
+|---|---|---|
+| `window_windows.go` (`type Window`, `SetBackgroundColor`, `Window.Close`, `cleanupFromDestroy`, `SetTheme`, `refreshAutoThemeOnMain`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `Window.Close` and `cleanupFromDestroy` tear down both HWND and COM resources; `SetTheme` and `refreshAutoThemeOnMain` coordinate DWM theme with backdrop/redraw state |
+| `event_loop_windows.go` (`gouriWindowProc`, `gouriDispatchProc` with `winMainDispatcher`, `App.cleanupOnExit`) | Lane A (window) | `gouriWindowProc` calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`); `gouriDispatchProc` and `winMainDispatcher` dispatch both window and web view UI-thread closures; `App.cleanupOnExit` tears down windows, `env`, dispatch HWND, and COM |
+| `window_create_windows.go` (`createWindowOnMain`) | Lane A (window) | Ends by starting the web view environment/controller |
+| `window_helpers.go` (`WebView2ColorFromRGBA`, `WebView2ColorFromHex`) | Lane B (web view) | Color conversion helpers sit next to window helpers to keep `pkg/core` out of `internal/port/sys` |
+| `app_windows.go` (`type App`, `env*` fields, forwarding methods `WindowWebViewHWND`, `AttachNativeChildView`, `DetachNativeChildView`, `WindowComposition*`, `AttachCompositionVisual`, `CommitComposition`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds WebView2 environment state and forwards both window and web view operations |
+| `accel_windows.go` (accelerator hook) | Shared adapter | Connects Win32 window accelerator tables with WebView2 `AcceleratorKeyPressed` forwarding |
+| `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
+| `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
+
+macOS shared files and owning lanes after slice 2:
+
+| File / symbol | Owner | Why it is shared |
+|---|---|---|
+| `window.go` (`type Window`, `ID`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `emitEvent`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers serve both lanes; `emitEvent` calls `Window.Eval` (`webview.go`); `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go`) |
+| `window_native.go` (`App.createWindowOnMain`) | Lane C (window) | Creates both `NSWindow` and `WKWebView`, calling `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView` |
+| `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
+| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:` |
+| `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
+| `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
+| `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
+
+## Open pull requests
+
+Read, not changed. The JavaScript modules, plugin commands and Gate 4 tests in these are written
+against the public API and survive the port. The native parts are the kind of per-symptom code the
+port replaces.
+
+| Pull request | Worth keeping | Superseded by |
+|---|---|---|
+| #80 maximum size and constraints | plugin commands, compat module, tests | native part: W1, M1 |
+| #81 monitors | `main` already has monitor commands; compare the tests, then close | W1, M1 for the native part |
+| #82 attention, focused window, close event | commands, compat module, tests | native part: W2, M2 |
+| #83 cursor | commands, compat module, tests | native part: W6, M5; the Windows clip and hide rules are already translated in slice 0 |
+| #84 resize drag | commands, tests; the macOS part, as tao has no resize drag there | Windows part: W6 |
+| #85 theme | commands, tests | native part: W2, M2 |
+| #87 background color | color parsing, commands, tests | native part: W3, M3 |
+| #92 shadow, title bar style, simple fullscreen | commands, compat events, tests | native part: W1, M1 |
+| #94 app show, hide, Dock, exit | commands, tests | native part: M2; `exit` also needs R2 |
+| #96 fullscreen on a monitor | command, tests | native part: slice 0 already takes a monitor on Windows; M1 on macOS. It also contains flag and monitor code `main` already has |
+| #99, #103 image, clipboard image | all; outside the ported crates | |
+| #90, #97, #100, #102, #105, #106, #107, #108 | all; plugins, outside the ported crates | |
+| #109, #110, #111, #112, #113 installers | all; tauri-bundler, not part of this port | |
+| #115 compat refactor, #116 dev watch, #117 Gate 4 retry | all | |
+| #68 gofmt | redo last; it touches files the slices move | |
+| #126 mobile scaffold | its findings on iOS linking and build tags, and the native templates | see below |
+
+## Mobile
+
+Not ported now. The enumeration covers the iOS and Android entries of the same crates, all
+`unreviewed`, so the size is known. The rules above keep the way open: explicit `!ios` and
+`!android`, no Go-owned main thread in translated code, and no desktop package imported by shared
+logic.
+
+#126 recorded one hard limit: Go links `ios/arm64` only with an external linker and cgo, and purego
+needs cgo there. Go source for iOS can stay free of cgo, but the final link cannot.
+
+Outside a function-by-function translation:
+
+- the Kotlin sources of wry and tauri (activity, web view client, plugin manager) and the Swift
+  sources of tauri (plugin API), which the Rust side calls through JNI and C symbols. They would be
+  used as they are, with their licenses, not translated to Go;
+- the Xcode and Gradle project templates, and the mobile commands of tauri-cli (`init`, `dev`, `build`);
+- code signing, provisioning, entitlements, manifests and store packaging;
+- the official plugins' mobile halves, each with its own Kotlin or Swift code;
+- the iOS link step.
+
+## What cannot be translated directly
+
+| Upstream | Why | Instead |
+|---|---|---|
+| `Drop` for native handles | no destructors | explicit `close` on the owning thread |
+| Panics that cross the event loop | unwinding through native frames | recover in the callback, raise again from the loop |
+| `Send` / `Sync`, `MainThreadMarker` | not expressible in Go's type system | `OnMain` names and hooks |
+| Callbacks with floating point arguments on Windows | `syscall.NewCallback` does not support them | none needed so far; check per handler |
+| `WM_DPICHANGED` giving the app a mutable size | a Go handler gets a value | the handler returns the size it wants |
+| Generic user events | one runtime, one type | the runtime's message type |
+| raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
+| Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
+| `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |

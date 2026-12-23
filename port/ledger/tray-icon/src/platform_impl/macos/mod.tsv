@@ -1,40 +1,40 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-34	macos	method	TrayIcon::new	773ad0da1148	unreviewed				
-49	macos	method	TrayIcon::create	e303a810f82b	unreviewed				
-95	macos	method	TrayIcon::remove	d27e951d907f	unreviewed				
-106	macos	method	TrayIcon::set_icon	7cb46a9549ea	unreviewed				
-116	macos	method	TrayIcon::set_menu	cc4965097e2f	unreviewed				
-130	macos	method	TrayIcon::set_tooltip	b0f65730d6f4	unreviewed				
-141	macos	method	TrayIcon::set_tooltip_inner	432401c623c7	unreviewed				
-153	macos	method	TrayIcon::set_title	fd437932ad23	unreviewed				
-163	macos	method	TrayIcon::set_title_inner	858799bf9fac	unreviewed				
-176	macos	method	TrayIcon::set_visible	d25d5bac2ceb	unreviewed				
-190	macos	method	TrayIcon::set_icon_as_template	5d33a4a154bd	unreviewed				
-201	macos	method	TrayIcon::set_icon_with_as_template	66db3776a4b8	unreviewed				
-221	macos	method	TrayIcon::set_show_menu_on_left_click	63bdfdb7e93e	unreviewed				
-228	macos	method	TrayIcon::set_show_menu_on_right_click	ad710965464d	unreviewed				
-235	macos	method	TrayIcon::show_menu	ed8e621107f6	unreviewed				
-250	macos	method	TrayIcon::rect	2c13fb1ee796	unreviewed				
-257	macos	method	TrayIcon::ns_status_item	6bf675015985	unreviewed				
-262	macos	impl	<TrayIcon as Drop>	cf97cd9a22e5	unreviewed				
-263	macos	method	<TrayIcon as Drop>::drop	feea2886b34c	unreviewed				
-268	macos	fn	set_icon_for_ns_status_item_button	4466be680ca1	unreviewed				
-320	macos	selector	TrayTarget::[mouseDown:]	d5691c16296a	unreviewed				
-334	macos	selector	TrayTarget::[mouseUp:]	321044c59613	unreviewed				
-350	macos	selector	TrayTarget::[rightMouseDown:]	8d7aaae4a354	unreviewed				
-364	macos	selector	TrayTarget::[rightMouseUp:]	878e79c7fdc9	unreviewed				
-377	macos	selector	TrayTarget::[otherMouseDown:]	d76d5436c738	unreviewed				
-393	macos	selector	TrayTarget::[otherMouseUp:]	745f45cbffd5	unreviewed				
-409	macos	selector	TrayTarget::[mouseEntered:]	4687c0432c45	unreviewed				
-414	macos	selector	TrayTarget::[mouseExited:]	1e75a44a4abd	unreviewed				
-419	macos	selector	TrayTarget::[mouseMoved:]	9089321cfc8c	unreviewed				
-427	macos	selector	TrayTarget::[updateTrackingAreas]	9d38f3838d98	unreviewed				
-461	macos	method	TrayTarget::update_dimensions	e7a6b7fe00f4	unreviewed				
-468	macos	fn	on_tray_click	d2ed47d6df65	unreviewed				
-496	macos	fn	get_tray_rect	8bcd07ea8d05	unreviewed				
-511	macos	fn	send_mouse_event	56c1bac42d36	unreviewed				
-534	macos	branch	send_mouse_event::on MouseEventType::Click	b9cdfbba049b	unreviewed				
-544	macos	branch	send_mouse_event::on MouseEventType::Enter	5278a5c321d9	unreviewed				
-549	macos	branch	send_mouse_event::on MouseEventType::Leave	38cecfad928f	unreviewed				
-554	macos	branch	send_mouse_event::on MouseEventType::Move	19f86882fe73	unreviewed				
-589	macos	fn	flip_window_screen_coordinates	92c2a1dceacb	unreviewed				
+34	macos	method	TrayIcon::new	773ad0da1148	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#Backend.NewTrayIcon	An icon or menu that is closed is an error. The strings are copied. Not observed in a running application yet. Runtime does not use it yet.
+49	macos	method	TrayIcon::create	e303a810f82b	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.create	A status item without a button, and a menu that is open elsewhere or being changed, are errors; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+95	macos	method	TrayIcon::remove	d27e951d907f	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.remove	Not observed in a running application yet. Runtime does not use it yet.
+106	macos	method	TrayIcon::set_icon	7cb46a9549ea	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetIcon,internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.setIcon	Not observed in a running application yet. Runtime does not use it yet.
+116	macos	method	TrayIcon::set_menu	cc4965097e2f	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetMenu,internal/port/trayicon/platform_impl/macos/mod.go#Backend.menuOf,internal/port/trayicon/platform_impl/macos/mod_target.go#trayTarget.setMenu	A menu that is open elsewhere or being changed is ErrBusy, where upstream panics, and the tray icon keeps the one it has. Not observed in a running application yet. Runtime does not use it yet.
+130	macos	method	TrayIcon::set_tooltip	b0f65730d6f4	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetTooltip	Not observed in a running application yet. Runtime does not use it yet.
+141	macos	method	TrayIcon::set_tooltip_inner	432401c623c7	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#Backend.setTooltipInner	Not observed in a running application yet. Runtime does not use it yet.
+153	macos	method	TrayIcon::set_title	fd437932ad23	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetTitle	Not observed in a running application yet. Runtime does not use it yet.
+163	macos	method	TrayIcon::set_title_inner	858799bf9fac	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#Backend.setTitleInner	Not observed in a running application yet. Runtime does not use it yet.
+176	macos	method	TrayIcon::set_visible	d25d5bac2ceb	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetVisible	Not observed in a running application yet. Runtime does not use it yet.
+190	macos	method	TrayIcon::set_icon_as_template	5d33a4a154bd	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetIconAsTemplate	Without a button it does nothing; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+201	macos	method	TrayIcon::set_icon_with_as_template	66db3776a4b8	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetIconWithAsTemplate	Not observed in a running application yet. Runtime does not use it yet.
+221	macos	method	TrayIcon::set_show_menu_on_left_click	63bdfdb7e93e	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetShowMenuOnLeftClick	Runtime does not use it yet.
+228	macos	method	TrayIcon::set_show_menu_on_right_click	ad710965464d	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.SetShowMenuOnRightClick	Runtime does not use it yet.
+235	macos	method	TrayIcon::show_menu	ed8e621107f6	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.ShowMenu,internal/port/trayicon/platform_impl/macos/mod.go#Backend.popUp	Without a button it does nothing; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+250	macos	method	TrayIcon::rect	2c13fb1ee796	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.Rect	Without a button, or with a scale factor that dpi refuses, there is no place; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+257	macos	method	TrayIcon::ns_status_item	6bf675015985	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#NSStatusItem	A function; its result is an owner of the status item that the caller closes. Runtime does not use it yet.
+262	macos	impl	<TrayIcon as Drop>	cf97cd9a22e5	not-applicable	read			Impl header or Rust marker trait.
+263	macos	method	<TrayIcon as Drop>::drop	feea2886b34c	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#TrayIcon.Close,internal/port/trayicon/platform_impl/macos/mod.go#Backend.onMainThread	Off the main thread it is left to the main thread; the upstream type is not Send. Runtime does not use it yet.
+268	macos	fn	set_icon_for_ns_status_item_button	4466be680ca1	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#Backend.setIconForNSStatusItemButton	No button, or an image that AppKit does not accept, is an error; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+320	macos	selector	TrayTarget::[mouseDown:]	d5691c16296a	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+334	macos	selector	TrayTarget::[mouseUp:]	321044c59613	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+350	macos	selector	TrayTarget::[rightMouseDown:]	8d7aaae4a354	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+364	macos	selector	TrayTarget::[rightMouseUp:]	878e79c7fdc9	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+377	macos	selector	TrayTarget::[otherMouseDown:]	d76d5436c738	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+393	macos	selector	TrayTarget::[otherMouseUp:]	745f45cbffd5	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+409	macos	selector	TrayTarget::[mouseEntered:]	4687c0432c45	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+414	macos	selector	TrayTarget::[mouseExited:]	1e75a44a4abd	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+419	macos	selector	TrayTarget::[mouseMoved:]	9089321cfc8c	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent,internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.callback	A panic of the event handler is logged. Not observed in a running application yet. Runtime does not use it yet.
+427	macos	selector	TrayTarget::[updateTrackingAreas]	9d38f3838d98	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeUpdateTrackingAreas	Runtime does not use it yet.
+461	macos	method	TrayTarget::update_dimensions	e7a6b7fe00f4	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.updateDimensions	Without a button it does nothing; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+468	macos	fn	on_tray_click	d2ed47d6df65	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.onTrayClick,internal/port/trayicon/platform_impl/macos/mod.go#Backend.popUp	Without a button it does nothing; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+496	macos	fn	get_tray_rect	8bcd07ea8d05	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.getTrayRect	A scale factor that dpi refuses is an error; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+511	macos	fn	send_mouse_event	56c1bac42d36	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.sendMouseEvent	An event without a window is logged and not sent; upstream panics. Not observed in a running application yet. Runtime does not use it yet.
+534	macos	branch	send_mouse_event::on MouseEventType::Click	b9cdfbba049b	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent	The kind of event is chosen by the caller. Runtime does not use it yet.
+544	macos	branch	send_mouse_event::on MouseEventType::Enter	5278a5c321d9	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent	The kind of event is chosen by the caller. Runtime does not use it yet.
+549	macos	branch	send_mouse_event::on MouseEventType::Leave	38cecfad928f	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent	The kind of event is chosen by the caller. Runtime does not use it yet.
+554	macos	branch	send_mouse_event::on MouseEventType::Move	19f86882fe73	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.nativeMouseEvent	The kind of event is chosen by the caller. Runtime does not use it yet.
+589	macos	fn	flip_window_screen_coordinates	92c2a1dceacb	translated	unit		internal/port/trayicon/platform_impl/macos/mod_target.go#Backend.flipWindowScreenCoordinates	Runtime does not use it yet.

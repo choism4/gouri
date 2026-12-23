@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-66	windows	method	Win32Brush::null	9be55984e1ac	unreviewed				
-70	windows	method	Win32Brush::get_or_set	d34b7714343e	unreviewed				
-78	windows	impl	<Win32Brush as Drop>	d4354fcf566f	unreviewed				
-79	windows	method	<Win32Brush as Drop>::drop	fe312cfae5ab	unreviewed				
-84	windows	fn	background_brush	25cab8417394	unreviewed				
-92	windows	fn	selected_background_brush	eaae17a195d6	unreviewed				
-101	windows	fn	draw	bea1450f98d4	unreviewed				
-105	windows	branch	draw::on WM_NCACTIVATE	6744b96c4a51	unreviewed				
-105	windows	branch	draw::on WM_NCPAINT	6744b96c4a51	unreviewed				
-140	windows	branch	draw::on WM_UAHDRAWMENU	a897bd293f5f	unreviewed				
-165	windows	branch	draw::on WM_UAHDRAWMENUITEM	bfa18f397c32	unreviewed				
-270	windows	fn	should_use_dark_mode	4aca346939a3	unreviewed				
-274	windows	static	HUXTHEME	0bc6e9cb5ad7	unreviewed				
-276	windows	fn	should_apps_use_dark_mode	435a27552b93	unreviewed				
-296	windows	fn	is_dark_mode_allowed_for_window	50ee16a12931	unreviewed				
-319	windows	fn	is_high_contrast	132f044ddee7	unreviewed				
+66	windows	method	Win32Brush::null	9be55984e1ac	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#getOrSet	The runtime does not call it yet.
+70	windows	method	Win32Brush::get_or_set	d34b7714343e	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#getOrSet	One pair of brushes for the process; upstream has one for each thread. The runtime does not call it yet.
+78	windows	impl	<Win32Brush as Drop>	d4354fcf566f	not-applicable	read			Upstream deletes the brushes when the thread ends. Here they last as long as the process.
+79	windows	method	<Win32Brush as Drop>::drop	fe312cfae5ab	not-applicable	read			Upstream deletes the brushes when the thread ends. Here they last as long as the process.
+84	windows	fn	background_brush	25cab8417394	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#backgroundBrush	The runtime does not call it yet.
+92	windows	fn	selected_background_brush	eaae17a195d6	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#selectedBackgroundBrush	The runtime does not call it yet.
+101	windows	fn	draw	bea1450f98d4	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#draw	The runtime does not call it yet.
+105	windows	branch	draw::on WM_NCACTIVATE	6744b96c4a51	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#draw@WM_NCACTIVATE	The runtime does not call it yet.
+105	windows	branch	draw::on WM_NCPAINT	6744b96c4a51	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#draw@WM_NCPAINT	The runtime does not call it yet.
+140	windows	branch	draw::on WM_UAHDRAWMENU	a897bd293f5f	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#draw@WM_UAHDRAWMENU	The runtime does not call it yet.
+165	windows	branch	draw::on WM_UAHDRAWMENUITEM	bfa18f397c32	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#draw@WM_UAHDRAWMENUITEM	The runtime does not call it yet.
+270	windows	fn	should_use_dark_mode	4aca346939a3	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#shouldUseDarkMode	The runtime does not call it yet.
+274	windows	static	HUXTHEME	0bc6e9cb5ad7	translated	live		internal/port/muda/platform_impl/windows/sys_windows.go#uxthemeOrdinal	The runtime does not call it yet.
+276	windows	fn	should_apps_use_dark_mode	435a27552b93	translated	live		internal/port/muda/platform_impl/windows/sys_windows.go#system.ShouldAppsUseDarkMode	The runtime does not call it yet.
+296	windows	fn	is_dark_mode_allowed_for_window	50ee16a12931	translated	read		internal/port/muda/platform_impl/windows/sys_windows.go#system.IsDarkModeAllowedForWindow	The runtime does not call it yet.
+319	windows	fn	is_high_contrast	132f044ddee7	translated	unit		internal/port/muda/platform_impl/windows/dark_menu_bar.go#isHighContrast	The runtime does not call it yet.

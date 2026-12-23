@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	windows	fn	encode_wide	6ed51f1ab3b3	unreviewed				
-15	windows	fn	get_instance_handle	3ce81457a1b7	unreviewed				
-31	windows	fn	get_window_long	5fc0d18a1636	unreviewed				
-41	windows	fn	set_window_long	882996083723	unreviewed				
+7	windows	fn	encode_wide	6ed51f1ab3b3	translated	unit		internal/port/trayicon/platform_impl/windows/util.go#encodeWide	The runtime does not call it yet.
+15	windows	fn	get_instance_handle	3ce81457a1b7	translated	live		internal/port/muda/platform_impl/windows/sys_windows.go#system.GetInstanceHandle	That of the menu package. Upstream also works in a DLL, which Go does not build without Cgo. The runtime does not call it yet.
+31	windows	fn	get_window_long	5fc0d18a1636	translated	live		internal/port/trayicon/platform_impl/windows/sys_windows.go#system.GetWindowLongPtrW	The runtime does not call it yet.
+41	windows	fn	set_window_long	882996083723	translated	live		internal/port/trayicon/platform_impl/windows/sys_windows.go#system.SetWindowLongPtrW	The runtime does not call it yet.

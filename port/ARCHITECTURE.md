@@ -295,6 +295,13 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
   to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
   and a callback cannot read it. See Struct layout.
+- A Go callback runs on the stack of the goroutine that made the native call, and Windows reports a nil
+  pointer on that same stack, which takes 13 KB on a Xeon with AMX where Go keeps 5 free: the process
+  ends, and `recover` never runs. So translated code causes no hardware fault inside a callback: native
+  code gets numbers and not addresses, a pointer from a message is checked before it is read, and an
+  object is looked up again after a handler ran. `recover` in a callback is for ordinary panics; around
+  code of the application only a frame of 32 KB that stays open makes it hold for faults too, because the
+  collector undoes a stack that was merely grown (golang/go#81238).
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -371,6 +378,25 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -382,9 +408,12 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Muda" means a program with the published crate did the same, recorded in or run from
+it. "muda" and "tray-icon" mean a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml` and `tray-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Source" means it was read in the pinned source only.
+that package and [those of the tray](../internal/port/trayicon/platform_impl/macos/testdata) are compared
+with. "Source" means it was read in
+the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
@@ -420,6 +449,19 @@ that package are compared with. "Source" means it was read in the pinned source 
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| Windows: for an item that is in a menu and in a submenu of it, changes reach the row in the submenu only, and removing it from the menu can leave its row there | muda | `TestQuirkItemInMenuAndSubmenu`, `TestLeftoverRowOfASubmenu`, scenario "one item in several places" |
+| Windows: two root menus on one window share its subclass. The items of the first do nothing any more, a theme goes to the second, and removing either ends the messages of both | muda | `TestQuirkTwoMenusOnOneWindow`, scenario "two menus on one window" |
+| Windows: when the window does not take the subclass with the menu, the menu is shown without an error and its items do nothing | source | `TestQuirkRefusedSubclass` |
+| Windows: a click brings back 16 bits of the command ID, so after 65536 items the wrong item or none is found | source | `TestQuirkCommandIDsHave16Bits` |
+| Windows: an item disabled before it is added is grayed, one disabled later has `MF_DISABLED` without `MF_GRAYED` | muda | `TestTextAndState`, scenario "enabled and checked" |
+| Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
+| Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
+| Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| Windows: `set_tooltip` of a tray icon with a GUID does not send the GUID, so the shell looks for the icon by its window and number. The other calls send it | tray-icon | `TestQuirkTooltipWithoutTheGUID`, scenario "an icon with a GUID" |
+| Windows: a tray tooltip of 128 UTF-16 units or more is copied without the zero at the end | tray-icon | `TestQuirkLongTooltip`, scenario "tooltips" |
+| Windows: the first move over a tray icon sends Enter without starting the timer for Leave, and the timer uses up the position it looks at. A cursor that jumps off the icon after that sends no Leave, and the next visit begins with Move instead of Enter | tray-icon | `TestTimer`, `TestQuirkCursorCannotBeRead`, scenarios "the cursor leaves without a move on the icon" and "the timer looks once for each move" |
+| Windows: `set_visible` of a tray icon returns no error when the shell refuses, and `new` returns an icon that the shell has refused. It is added when the taskbar starts again | tray-icon | scenarios "an icon that the shell refuses", "the shell refuses the icon at first" and "the taskbar is not there yet" |
+| Windows: when the shell does not know the place of a tray icon, clicks and moves are lost and the menu does not open | tray-icon | scenario "the place of the icon" |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
@@ -428,6 +470,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
 | macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
 | macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
+| macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
+| macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
+| macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.

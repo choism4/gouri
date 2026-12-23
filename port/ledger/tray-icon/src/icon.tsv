@@ -8,7 +8,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 124	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	not-applicable	read		internal/port/trayicon/icon.go#Icon	Rust trait impl; Icon.String carries the translated/unit row
 125	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	translated	unit		internal/port/trayicon/icon.go#Icon.String	not used by the runtime yet; not reviewed by another checker yet
 135	macos,windows,linux,ios,android	method	Icon::from_rgba	604810404269	translated	unit		internal/port/trayicon/icon.go#IconFromRGBA	not used by the runtime yet; not reviewed by another checker yet
-149	windows	method	Icon::from_path	9d11f158c653	missing	read			belongs to Windows platform slice; backend can wrap via NewIcon
-165	windows	method	Icon::from_resource	4824b246c836	missing	read			belongs to Windows platform slice; backend can wrap via NewIcon
-173	windows	method	Icon::from_resource_name	f1441f4325b3	missing	read			belongs to Windows platform slice; backend can wrap via NewIcon
-183	windows	method	Icon::from_handle	ba9eab4623c3	missing	read			belongs to Windows platform slice; backend can wrap via NewIcon
+149	windows	method	Icon::from_path	9d11f158c653	translated	unit		internal/port/trayicon/platform_impl/windows/lib.go#Backend.IconFromPath	The runtime does not call it yet.
+165	windows	method	Icon::from_resource	4824b246c836	translated	unit		internal/port/trayicon/platform_impl/windows/lib.go#Backend.IconFromResource	The runtime does not call it yet.
+173	windows	method	Icon::from_resource_name	f1441f4325b3	translated	unit		internal/port/trayicon/platform_impl/windows/lib.go#Backend.IconFromResourceName	The runtime does not call it yet.
+183	windows	method	Icon::from_handle	ba9eab4623c3	translated	unit		internal/port/trayicon/platform_impl/windows/lib.go#Backend.IconFromHandle	The runtime does not call it yet.

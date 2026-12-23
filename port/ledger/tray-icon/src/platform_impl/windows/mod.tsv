@@ -1,49 +1,49 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-53	windows	static	S_U_TASKBAR_RESTART	efc55cccc093	unreviewed				
-72	windows	method	TrayUserData::set_tray_visible	107463127980	unreviewed				
-96	windows	method	TrayIcon::new	cd9c870bc56a	unreviewed				
-177	windows	method	TrayIcon::set_icon	ae7b076911f0	unreviewed				
-208	windows	method	TrayIcon::set_menu	83b1ec01f523	unreviewed				
-230	windows	method	TrayIcon::set_tooltip	821c036b843b	unreviewed				
-263	windows	method	TrayIcon::set_show_menu_on_left_click	0d41c8a1da16	unreviewed				
-274	windows	method	TrayIcon::set_show_menu_on_right_click	cae965ee8490	unreviewed				
-285	windows	method	TrayIcon::show_menu	4d21b91c32a4	unreviewed				
-295	windows	method	TrayIcon::set_title	736b5c8c0538	unreviewed				
-297	windows	method	TrayIcon::set_visible	f70fe74b2830	unreviewed				
-304	windows	method	TrayIcon::rect	33c10ef50448	unreviewed				
-308	windows	method	TrayIcon::hwnd	191c3d084e71	unreviewed				
-313	windows	impl	<TrayIcon as Drop>	af856dd2ced5	unreviewed				
-314	windows	method	<TrayIcon as Drop>::drop	33030b8f923e	unreviewed				
-328	windows	fn	tray_proc	00fb78668ff0	unreviewed				
-336	windows	branch	tray_proc::on WM_NCCREATE	92726e1e31eb	unreviewed				
-345	windows	branch	tray_proc::on WM_CREATE	7c3183e3336c	unreviewed				
-346	windows	branch	tray_proc::on WM_CREATE#2	ed3727fcd39e	unreviewed				
-354	windows	branch	tray_proc::on WM_DESTROY	bed134950f14	unreviewed				
-358	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYMENU	95a93acf39bc	unreviewed				
-362	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYICON	65677770874d	unreviewed				
-366	windows	branch	tray_proc::on WM_USER_SHOW_TRAYICON	f41cdecd94d2	unreviewed				
-367	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYTOOLTIP	52f2c6585d19	unreviewed				
-371	windows	branch	tray_proc::on S_U_TASKBAR_RESTART	fdf13cdbb667	unreviewed				
-382	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_LEFT_CLICK	34d6df809ea0	unreviewed				
-385	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_RIGHT_CLICK	a9a2b6fc313c	unreviewed				
-389	windows	branch	tray_proc::on WM_USER_TRAYICON	a68b89c68c32	unreviewed				
-418	windows	branch	tray_proc::on WM_LBUTTONDOWN	30142b7fad1a	unreviewed				
-425	windows	branch	tray_proc::on WM_RBUTTONDOWN	fe670946e67e	unreviewed				
-432	windows	branch	tray_proc::on WM_MBUTTONDOWN	afeb389e9146	unreviewed				
-439	windows	branch	tray_proc::on WM_LBUTTONUP	10d0b7fbf3ff	unreviewed				
-446	windows	branch	tray_proc::on WM_RBUTTONUP	f2f601c67bc5	unreviewed				
-453	windows	branch	tray_proc::on WM_MBUTTONUP	c1d8f0d1a494	unreviewed				
-460	windows	branch	tray_proc::on WM_LBUTTONDBLCLK	5ad384d30a47	unreviewed				
-466	windows	branch	tray_proc::on WM_RBUTTONDBLCLK	655b2322591b	unreviewed				
-472	windows	branch	tray_proc::on WM_MBUTTONDBLCLK	a01a1e732e2b	unreviewed				
-478	windows	branch	tray_proc::on WM_MOUSEMOVE	898fd1220a61	unreviewed				
-482	windows	branch	tray_proc::on WM_MOUSEMOVE#2	5f5cf1a12ead	unreviewed				
-510	windows	branch	tray_proc::on WM_TIMER	df6ef95286e6	unreviewed				
-546	windows	fn	tray_timer_proc	cebc9a07ca9f	unreviewed				
-551	windows	fn	show_tray_menu	38493bdfda63	unreviewed				
-571	windows	fn	register_tray_icon	9e6ab729135c	unreviewed				
-623	windows	fn	remove_tray_icon	a9629d4e2575	unreviewed				
-645	windows	fn	apply_guid	9f1d3b561055	unreviewed				
-653	windows	fn	get_tray_rect	abd0ebefb4c1	unreviewed				
-677	windows	impl	<Rect as From<RECT>>	e001f82a357c	unreviewed				
-678	windows	method	<Rect as From<RECT>>::from	1b6b8f6a76ce	unreviewed				
+53	windows	static	S_U_TASKBAR_RESTART	efc55cccc093	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#newTrayIcon	Not a global: each icon asks for the number of the message, which is the same every time. The runtime does not call it yet.
+72	windows	method	TrayUserData::set_tray_visible	107463127980	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayUserData.setTrayVisible	The runtime does not call it yet.
+96	windows	method	TrayIcon::new	cd9c870bc56a	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#newTrayIcon	Gives up the icon and the menu when no window can be made, where upstream leaks them. A menu that is closed or being changed is an error; upstream panics. The runtime does not call it yet.
+177	windows	method	TrayIcon::set_icon	ae7b076911f0	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetIcon	The runtime does not call it yet.
+208	windows	method	TrayIcon::set_menu	83b1ec01f523	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetMenu	A menu that is closed or being changed is an error, the old one too, and nothing has changed; upstream panics. The runtime does not call it yet.
+230	windows	method	TrayIcon::set_tooltip	821c036b843b	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetTooltip	Quirk: does not send the GUID. The runtime does not call it yet.
+263	windows	method	TrayIcon::set_show_menu_on_left_click	0d41c8a1da16	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetShowMenuOnLeftClick	The runtime does not call it yet.
+274	windows	method	TrayIcon::set_show_menu_on_right_click	cae965ee8490	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetShowMenuOnRightClick	The runtime does not call it yet.
+285	windows	method	TrayIcon::show_menu	4d21b91c32a4	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.ShowMenu	A menu that is being changed is not shown, with a line in the log; upstream panics. The runtime does not call it yet.
+295	windows	method	TrayIcon::set_title	736b5c8c0538	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetTitle	Does nothing, as upstream. The runtime does not call it yet.
+297	windows	method	TrayIcon::set_visible	f70fe74b2830	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.SetVisible	Quirk: no error when the shell refuses. The runtime does not call it yet.
+304	windows	method	TrayIcon::rect	33c10ef50448	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.Rect	The runtime does not call it yet.
+308	windows	method	TrayIcon::hwnd	191c3d084e71	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.Hwnd	The runtime does not call it yet.
+313	windows	impl	<TrayIcon as Drop>	af856dd2ced5	not-applicable	read		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.Close	Rust trait impl; Close has the row
+314	windows	method	<TrayIcon as Drop>::drop	33030b8f923e	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#TrayIcon.Close	Destroys nothing when the window is gone already. On another thread it leaves the work to the window. The runtime does not call it yet.
+328	windows	fn	tray_proc	00fb78668ff0	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc	The window has a number and not the address of its data; unknown numbers do nothing. The runtime does not call it yet.
+336	windows	branch	tray_proc::on WM_NCCREATE	92726e1e31eb	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_NCCREATE	The runtime does not call it yet.
+345	windows	branch	tray_proc::on WM_CREATE	7c3183e3336c	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_CREATE	The runtime does not call it yet.
+346	windows	branch	tray_proc::on WM_CREATE#2	ed3727fcd39e	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_CREATE	The runtime does not call it yet.
+354	windows	branch	tray_proc::on WM_DESTROY	bed134950f14	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_DESTROY	The runtime does not call it yet.
+358	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYMENU	95a93acf39bc	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_UPDATE_TRAYMENU	The message brings a number, not an address. The runtime does not call it yet.
+362	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYICON	65677770874d	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_UPDATE_TRAYICON	The message brings a number, not an address. The runtime does not call it yet.
+366	windows	branch	tray_proc::on WM_USER_SHOW_TRAYICON	f41cdecd94d2	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_SHOW_TRAYICON	The runtime does not call it yet.
+367	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYTOOLTIP	52f2c6585d19	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_UPDATE_TRAYTOOLTIP	The message brings a number, not an address. The runtime does not call it yet.
+371	windows	branch	tray_proc::on S_U_TASKBAR_RESTART	fdf13cdbb667	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@taskbarRestart	The runtime does not call it yet.
+382	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_LEFT_CLICK	34d6df809ea0	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_SHOW_MENU_ON_LEFT_CLICK	The runtime does not call it yet.
+385	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_RIGHT_CLICK	a9a2b6fc313c	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_SHOW_MENU_ON_RIGHT_CLICK	The runtime does not call it yet.
+389	windows	branch	tray_proc::on WM_USER_TRAYICON	a68b89c68c32	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_USER_TRAYICON	Stops when the handler has closed the icon; upstream goes on with freed data. The runtime does not call it yet.
+418	windows	branch	tray_proc::on WM_LBUTTONDOWN	30142b7fad1a	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_LBUTTONDOWN	The runtime does not call it yet.
+425	windows	branch	tray_proc::on WM_RBUTTONDOWN	fe670946e67e	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_RBUTTONDOWN	The runtime does not call it yet.
+432	windows	branch	tray_proc::on WM_MBUTTONDOWN	afeb389e9146	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_MBUTTONDOWN	The runtime does not call it yet.
+439	windows	branch	tray_proc::on WM_LBUTTONUP	10d0b7fbf3ff	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_LBUTTONUP	The runtime does not call it yet.
+446	windows	branch	tray_proc::on WM_RBUTTONUP	f2f601c67bc5	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_RBUTTONUP	The runtime does not call it yet.
+453	windows	branch	tray_proc::on WM_MBUTTONUP	c1d8f0d1a494	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_MBUTTONUP	The runtime does not call it yet.
+460	windows	branch	tray_proc::on WM_LBUTTONDBLCLK	5ad384d30a47	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_LBUTTONDBLCLK	The runtime does not call it yet.
+466	windows	branch	tray_proc::on WM_RBUTTONDBLCLK	655b2322591b	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_RBUTTONDBLCLK	The runtime does not call it yet.
+472	windows	branch	tray_proc::on WM_MBUTTONDBLCLK	a01a1e732e2b	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_MBUTTONDBLCLK	The runtime does not call it yet.
+478	windows	branch	tray_proc::on WM_MOUSEMOVE	898fd1220a61	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_MOUSEMOVE	The runtime does not call it yet.
+482	windows	branch	tray_proc::on WM_MOUSEMOVE#2	5f5cf1a12ead	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_MOUSEMOVE	Quirk: Enter starts no timer. The runtime does not call it yet.
+510	windows	branch	tray_proc::on WM_TIMER	df6ef95286e6	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayProc@WM_TIMER	Quirk: the position is used up before it is known whether the cursor has left. The runtime does not call it yet.
+546	windows	fn	tray_timer_proc	cebc9a07ca9f	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#trayTimerProc	The runtime does not call it yet.
+551	windows	fn	show_tray_menu	38493bdfda63	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#showTrayMenu	The runtime does not call it yet.
+571	windows	fn	register_tray_icon	9e6ab729135c	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#registerTrayIcon	The runtime does not call it yet.
+623	windows	fn	remove_tray_icon	a9629d4e2575	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#removeTrayIcon	The runtime does not call it yet.
+645	windows	fn	apply_guid	9f1d3b561055	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#applyGUID	The runtime does not call it yet.
+653	windows	fn	get_tray_rect	abd0ebefb4c1	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#getTrayRect	The runtime does not call it yet.
+677	windows	impl	<Rect as From<RECT>>	e001f82a357c	not-applicable	read		internal/port/trayicon/platform_impl/windows/mod.go#fromRECT	Rust trait impl; the method has the row
+678	windows	method	<Rect as From<RECT>>::from	1b6b8f6a76ce	translated	unit		internal/port/trayicon/platform_impl/windows/mod.go#fromRECT	The runtime does not call it yet.

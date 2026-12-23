@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-18	windows	trait-fn	trait ContextMenu::hpopupmenu	1d96221fa9ea	unreviewed				
-30	windows	trait-fn	trait ContextMenu::show_context_menu_for_hwnd	318bec3e4b03	unreviewed				
-45	windows	trait-fn	trait ContextMenu::attach_menu_subclass_for_hwnd	42fb736f144f	unreviewed				
-55	windows	trait-fn	trait ContextMenu::detach_menu_subclass_from_hwnd	de7b473f4578	unreviewed				
+18	windows	trait-fn	trait ContextMenu::hpopupmenu	1d96221fa9ea	translated	unit		internal/port/muda/platform_impl/windows/items.go#Hpopupmenu	A function for both kinds of menus, not a method of the interface. The runtime does not call it yet.
+30	windows	trait-fn	trait ContextMenu::show_context_menu_for_hwnd	318bec3e4b03	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowContextMenuForHwnd	A function for both kinds of menus, not a method of the interface. The runtime does not call it yet.
+45	windows	trait-fn	trait ContextMenu::attach_menu_subclass_for_hwnd	42fb736f144f	translated	unit		internal/port/muda/platform_impl/windows/items.go#AttachMenuSubclassForHwnd	A function for both kinds of menus, not a method of the interface. The runtime does not call it yet.
+55	windows	trait-fn	trait ContextMenu::detach_menu_subclass_from_hwnd	de7b473f4578	translated	unit		internal/port/muda/platform_impl/windows/items.go#DetachMenuSubclassFromHwnd	A function for both kinds of menus, not a method of the interface. The runtime does not call it yet.
 74	linux	trait-fn	trait ContextMenu::show_context_menu_for_gtk_window	c9f3a0d1dec0	unreviewed				
 94	linux	trait-fn	trait ContextMenu::gtk_context_menu	98d5a4625f49	unreviewed				
 109	linux	trait-fn	trait ContextMenu::gtk_context_menu#2	4235a3f9a474	unreviewed				
-121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	3e6c5850bcd3	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet.
+121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	3e6c5850bcd3	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
 132	macos	trait-fn	trait ContextMenu::ns_menu	5eba78c9e371	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
 135	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu	a71103a3b01e	unreviewed				
 140	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu_unchecked	a272bad2110d	unreviewed				
