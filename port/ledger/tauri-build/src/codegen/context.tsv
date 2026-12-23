@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos,windows,linux,ios,android	impl	<CodegenContext as Default>	20bb87279712	translated	unit		internal/port/tauribuild/codegen_context.go#DefaultCodegenContext	Unchecked by independent reviewer
+26	macos,windows,linux,ios,android	method	<CodegenContext as Default>::default	52068b01628a	translated	unit		internal/port/tauribuild/codegen_context.go#DefaultCodegenContext	Unchecked by independent reviewer
+37	macos,windows,linux,ios,android	method	CodegenContext::new	07b4818de42f	translated	unit		internal/port/tauribuild/codegen_context.go#NewCodegenContext	Unchecked by independent reviewer
+48	macos,windows,linux,ios,android	method	CodegenContext::config_path	96492ad751bd	translated	unit		internal/port/tauribuild/codegen_context.go#CodegenContext.ConfigPath	Unchecked by independent reviewer
+65	macos,windows,linux,ios,android	method	CodegenContext::out_file	7d3eaa616639	translated	unit		internal/port/tauribuild/codegen_context.go#CodegenContext.OutFile	Unchecked by independent reviewer
+72	macos,windows,linux,ios,android	method	CodegenContext::capability	fa06203f60ba	translated	unit		internal/port/tauribuild/codegen_context.go#CodegenContext.Capability	Unchecked by independent reviewer
+84	macos,windows,linux,ios,android	method	CodegenContext::try_build	444b27b3f969	translated	unit		internal/port/tauribuild/codegen_context.go#CodegenContext.tryBuild	Unchecked; delegates tauri-codegen to CodegenRunner and enforces WriteRoot containment
