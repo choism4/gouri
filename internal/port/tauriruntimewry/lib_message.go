@@ -57,6 +57,9 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
+// Recv is the receiver of the channel, for a message that another package has made.
+func (r Reply[T]) Recv() (T, error) { return r.recv() }
+
 // result is the Result<T> that some getters answer with.
 type result[T any] struct {
 	value T
@@ -80,6 +83,9 @@ func dropMessage(message Message) {
 		d.drop()
 	}
 }
+
+// DropMessage is the drop of a message that another package has made and does not send.
+func DropMessage(message Message) { dropMessage(message) }
 
 // getter sends the message made with a new channel and waits for the answer.
 func getter[T any](c *Context, message func(tx Reply[T]) Message) (T, error) {
