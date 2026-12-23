@@ -1,0 +1,10 @@
+[package]
+name = "record-webview"
+edition = "2021"
+version = "0.0.0"
+publish = false
+[workspace]
+[dependencies]
+tauri = {version="=2.12.7",default-features=false,features=["test","unstable"]}
+tauri-runtime = "=2.12.4"
+serde_json = "1"

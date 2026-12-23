@@ -1,229 +1,229 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-101	macos,windows,linux,ios,android	method	WebviewWindowBuilder::new	7c179c8e3e37	unreviewed				
-150	macos,windows,linux,ios,android	method	WebviewWindowBuilder::from_config	5bc15e0f79da	unreviewed				
-191	macos,windows,linux	method	WebviewWindowBuilder::on_menu_event	cf520b6a42d2	unreviewed				
-235	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_web_resource_request	059214c45612	unreviewed				
-266	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_navigation	e78708238f84	unreviewed				
-315	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_new_window	c0ea62d269a8	unreviewed				
-326	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_document_title_changed	eaaf5b13720c	unreviewed				
-332	macos,windows,linux,ios,android	handler	WebviewWindowBuilder::on_document_title_changed::on_document_title_changed	716517b39083	unreviewed				
-384	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_download	216d2ea006e5	unreviewed				
-421	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_page_load	b8184c632bad	unreviewed				
-425	macos,windows,linux,ios,android	handler	WebviewWindowBuilder::on_page_load::on_page_load	e06ec4305e7d	unreviewed				
-475	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_permission_request	3b728e0e362c	unreviewed				
-489	macos,windows,linux,ios,android	method	WebviewWindowBuilder::build	86f0ec7f87dd	unreviewed				
-500	macos,windows,linux	method	WebviewWindowBuilder::menu	dd8917f9650c	unreviewed				
-507	macos,windows,linux	method	WebviewWindowBuilder::center	188cab97cd30	unreviewed				
-521	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow	cde80632abdd	unreviewed				
-535	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow_with_margin	453640bf1c42	unreviewed				
-548	macos,windows,linux	method	WebviewWindowBuilder::maximizable	a6ecab189183	unreviewed				
-559	macos,windows,linux	method	WebviewWindowBuilder::minimizable	0d15fc0c85f9	unreviewed				
-572	macos,windows,linux	method	WebviewWindowBuilder::closable	451b4b2ed4c6	unreviewed				
-579	macos,windows,linux	method	WebviewWindowBuilder::fullscreen	b1102b906563	unreviewed				
-586	macos,windows,linux	method	WebviewWindowBuilder::focused	482d8ef68f35	unreviewed				
-594	macos,windows,linux	method	WebviewWindowBuilder::maximized	365b4e5e48d2	unreviewed				
-601	macos,windows,linux	method	WebviewWindowBuilder::decorations	51a42986f68c	unreviewed				
-608	macos,windows,linux	method	WebviewWindowBuilder::always_on_bottom	0b672c25a4dd	unreviewed				
-615	macos,windows,linux	method	WebviewWindowBuilder::always_on_top	dede8630bf07	unreviewed				
-622	macos,windows,linux	method	WebviewWindowBuilder::visible_on_all_workspaces	dc4a93ee6e6e	unreviewed				
-630	macos,windows,linux	method	WebviewWindowBuilder::icon	838dd9bd1cca	unreviewed				
-641	macos,windows,linux	method	WebviewWindowBuilder::skip_taskbar	aae3946ce1a3	unreviewed				
-648	macos,windows,linux	method	WebviewWindowBuilder::window_classname	b4afb62d41c1	unreviewed				
-658	macos,windows,linux	method	WebviewWindowBuilder::no_redirection_bitmap	30bcda923a90	unreviewed				
-673	macos,windows,linux	method	WebviewWindowBuilder::shadow	a6e2eaba7a63	unreviewed				
-689	macos,windows,linux	method	WebviewWindowBuilder::parent	ffd11ae148ce	unreviewed				
-703	windows	method	WebviewWindowBuilder::owner	1e3b15a17ae9	unreviewed				
-718	windows	method	WebviewWindowBuilder::owner_raw	450a8d40d1fc	unreviewed				
-730	windows	method	WebviewWindowBuilder::parent_raw	327b8b57c7b7	unreviewed				
-740	macos	method	WebviewWindowBuilder::parent_raw#2	825c48d69f9d	unreviewed				
-755	linux	method	WebviewWindowBuilder::transient_for	ea6a22788e66	unreviewed				
-771	linux	method	WebviewWindowBuilder::transient_for_raw	90f0f7978ef7	unreviewed				
-781	windows	method	WebviewWindowBuilder::drag_and_drop	3b6d864159ed	unreviewed				
-789	macos	method	WebviewWindowBuilder::title_bar_style	7f91c541b5a4	unreviewed				
-799	macos	method	WebviewWindowBuilder::traffic_light_position	94e841063aa7	unreviewed				
-818	macos	method	WebviewWindowBuilder::allow_link_preview	0266b0f0f6a5	unreviewed				
-826	macos	method	WebviewWindowBuilder::hidden_title	2695a966a736	unreviewed				
-839	macos	method	WebviewWindowBuilder::tabbing_identifier	163245b88016	unreviewed				
-852	macos,windows,linux	method	WebviewWindowBuilder::effects	928199195289	unreviewed				
-862	macos,windows,linux,ios,android	method	WebviewWindowBuilder::position	dd30a1cce214	unreviewed				
-869	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size	cf21869dc782	unreviewed				
-876	macos,windows,linux,ios,android	method	WebviewWindowBuilder::min_inner_size	bc7a5ae9a16d	unreviewed				
-883	macos,windows,linux,ios,android	method	WebviewWindowBuilder::max_inner_size	fea553ab43fd	unreviewed				
-890	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size_constraints	34fe46020f5e	unreviewed				
-901	macos,windows,linux,ios,android	method	WebviewWindowBuilder::resizable	43b6dd95d5c5	unreviewed				
-908	macos,windows,linux,ios,android	method	WebviewWindowBuilder::title	024ce2f11c0d	unreviewed				
-919	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focus	aa2ada029396	unreviewed				
-927	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focusable	9e8504a65351	unreviewed				
-934	macos,windows,linux,ios,android	method	WebviewWindowBuilder::visible	07d094f6ec10	unreviewed				
-945	macos,windows,linux,ios,android	method	WebviewWindowBuilder::theme	b5ce270c28a3	unreviewed				
-952	macos,windows,linux,ios,android	method	WebviewWindowBuilder::content_protected	299c061f66ef	unreviewed				
-962	macos,windows,linux,ios,android	method	WebviewWindowBuilder::accept_first_mouse	3df484b986e8	unreviewed				
-1008	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script	668d4d8b471a	unreviewed				
-1053	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script_for_all_frames	04cddd0f9a7b	unreviewed				
-1062	macos,windows,linux,ios,android	method	WebviewWindowBuilder::user_agent	be6327021d2b	unreviewed				
-1080	macos,windows,linux,ios,android	method	WebviewWindowBuilder::additional_browser_args	2912076f2f7e	unreviewed				
-1089	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_directory	a774bc781855	unreviewed				
-1098	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_drag_drop_handler	d45095801a1f	unreviewed				
-1108	macos,windows,linux,ios,android	method	WebviewWindowBuilder::enable_clipboard_access	92a52b6d62a5	unreviewed				
-1119	macos,windows,linux,ios,android	method	WebviewWindowBuilder::incognito	fa47bfe85da2	unreviewed				
-1126	macos,windows,linux,ios,android	method	WebviewWindowBuilder::auto_resize	60e1f4be7017	unreviewed				
-1135	macos,windows,linux,ios,android	method	WebviewWindowBuilder::proxy_url	c1881198da77	unreviewed				
-1146	macos,windows,linux,ios,android	method	WebviewWindowBuilder::transparent	bfbdd408740d	unreviewed				
-1165	macos,windows,linux,ios,android	method	WebviewWindowBuilder::zoom_hotkeys_enabled	4d6a916cd52f	unreviewed				
-1177	macos,windows,linux,ios,android	method	WebviewWindowBuilder::browser_extensions_enabled	4d59d149281d	unreviewed				
-1189	macos,windows,linux,ios,android	method	WebviewWindowBuilder::extensions_path	3b28e432b15b	unreviewed				
-1200	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_store_identifier	401320a83184	unreviewed				
-1217	macos,windows,linux,ios,android	method	WebviewWindowBuilder::use_https_scheme	fef8d9dcfea1	unreviewed				
-1232	macos,windows,linux,ios,android	method	WebviewWindowBuilder::devtools	e2acc8aef023	unreviewed				
-1248	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_color	9d736b4a5ba6	unreviewed				
-1269	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_throttling	0922479d9555	unreviewed				
-1276	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_javascript	dc9eb5ecf849	unreviewed				
-1295	macos,windows,linux,ios,android	method	WebviewWindowBuilder::scroll_bar_style	c3f5d560c333	unreviewed				
-1318	macos,windows,linux,ios,android	method	WebviewWindowBuilder::general_autofill_enabled	a374840f65de	unreviewed				
-1358	ios	method	WebviewWindowBuilder::with_input_accessory_view_builder	8679299eb8b8	unreviewed				
-1422	macos,windows,linux,ios,android	method	WebviewWindowBuilder::limit_navigations_to_app_bound_domains	bbd83a6b9e69	unreviewed				
-1432	windows	method	WebviewWindowBuilder::with_environment	bfe0cf438af4	unreviewed				
-1452	linux	method	WebviewWindowBuilder::with_related_view	6d560abb1ba2	unreviewed				
-1460	macos	method	WebviewWindowBuilder::with_webview_configuration	e1f80739348a	unreviewed				
-1481	macos,windows,linux	method	WebviewWindowBuilder::window_features	a2e440f95fe0	unreviewed				
-1527	android	method	WebviewWindowBuilder::activity_name	08d6db78e487	unreviewed				
-1535	android	method	WebviewWindowBuilder::created_by_activity_name	0d09c39c57e1	unreviewed				
-1549	ios	method	WebviewWindowBuilder::requested_by_scene_identifier	58334921e4aa	unreviewed				
-1565	macos,windows,linux,ios,android	impl	<WebviewWindow as AsRef<Webview<R>>>	1ce49ad78e47	unreviewed				
-1566	macos,windows,linux,ios,android	method	<WebviewWindow as AsRef<Webview<R>>>::as_ref	cb07aad53e90	unreviewed				
-1571	macos,windows,linux,ios,android	impl	<WebviewWindow as Clone>	5e65f54f402b	unreviewed				
-1572	macos,windows,linux,ios,android	method	<WebviewWindow as Clone>::clone	5e2253fc2de6	unreviewed				
-1580	macos,windows,linux,ios,android	impl	<WebviewWindow as Eq>	95c4a66219cd	unreviewed				
-1581	macos,windows,linux,ios,android	impl	<WebviewWindow as PartialEq>	91b46660be49	unreviewed				
-1583	macos,windows,linux,ios,android	method	<WebviewWindow as PartialEq>::eq	ee4ef3fba307	unreviewed				
-1588	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasWindowHandle>	c710bb11a707	unreviewed				
-1589	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasWindowHandle>::window_handle	e7b8bff0dc50	unreviewed				
-1598	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasDisplayHandle>	13a587fc9776	unreviewed				
-1599	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasDisplayHandle>::display_handle	93997f4f5df7	unreviewed				
-1606	macos,windows,linux,ios,android	impl	<WebviewWindow as CommandArg<,R>>	56500f224389	unreviewed				
-1608	macos,windows,linux,ios,android	method	<WebviewWindow as CommandArg<,R>>::from_command	2e8c2775c4de	unreviewed				
-1624	macos,windows,linux,ios,android	method	WebviewWindow::builder	e58d051c1dea	unreviewed				
-1633	macos,windows,linux,ios,android	method	WebviewWindow::run_on_main_thread	7453404f120c	unreviewed				
-1638	macos,windows,linux,ios,android	method	WebviewWindow::label	f9c6976853d4	unreviewed				
-1643	macos,windows,linux,ios,android	method	WebviewWindow::on_window_event	4492fc8ececa	unreviewed				
-1648	macos,windows,linux,ios,android	method	WebviewWindow::on_webview_event	2b9e70677e17	unreviewed				
-1690	macos,windows,linux,ios,android	method	WebviewWindow::resolve_command_scope	910c47f493d9	unreviewed				
-1739	macos,windows,linux	method	WebviewWindow::on_menu_event	0df845fa723c	unreviewed				
-1747	macos,windows,linux	method	WebviewWindow::menu	e1f430afeb56	unreviewed				
-1758	macos,windows,linux	method	WebviewWindow::set_menu	7494c58d9530	unreviewed				
-1768	macos,windows,linux	method	WebviewWindow::remove_menu	1afe53c30594	unreviewed				
-1777	macos,windows,linux	method	WebviewWindow::hide_menu	439916689fc8	unreviewed				
-1786	macos,windows,linux	method	WebviewWindow::show_menu	e60ffc41ff8a	unreviewed				
-1795	macos,windows,linux	method	WebviewWindow::is_menu_visible	b00072a9ec20	unreviewed				
-1800	macos,windows,linux	method	WebviewWindow::popup_menu	58789b3bda0f	unreviewed				
-1807	macos,windows,linux	method	WebviewWindow::popup_menu_at	0fa43cbc6a11	unreviewed				
-1819	macos,windows,linux,ios,android	method	WebviewWindow::scale_factor	01612e7031e9	unreviewed				
-1824	macos,windows,linux,ios,android	method	WebviewWindow::inner_position	9ec1fd79e593	unreviewed				
-1829	macos,windows,linux,ios,android	method	WebviewWindow::outer_position	695b3a988401	unreviewed				
-1836	macos,windows,linux,ios,android	method	WebviewWindow::inner_size	af4a8ba64006	unreviewed				
-1843	macos,windows,linux,ios,android	method	WebviewWindow::outer_size	9a672765f09e	unreviewed				
-1848	macos,windows,linux,ios,android	method	WebviewWindow::is_fullscreen	d77ebf98ae59	unreviewed				
-1853	macos,windows,linux,ios,android	method	WebviewWindow::is_minimized	b4580a63b1bb	unreviewed				
-1858	macos,windows,linux,ios,android	method	WebviewWindow::is_maximized	350892f28962	unreviewed				
-1863	macos,windows,linux,ios,android	method	WebviewWindow::is_focused	afe3e4b07602	unreviewed				
-1868	macos,windows,linux,ios,android	method	WebviewWindow::is_decorated	dc76b00b664e	unreviewed				
-1873	macos,windows,linux,ios,android	method	WebviewWindow::is_resizable	f4ddaaf8290b	unreviewed				
-1878	macos,windows,linux,ios,android	method	WebviewWindow::is_enabled	5463c0ef8544	unreviewed				
-1887	macos,windows,linux,ios,android	method	WebviewWindow::is_always_on_top	60d1033d86c2	unreviewed				
-1896	macos,windows,linux,ios,android	method	WebviewWindow::is_maximizable	38cb27efc0f0	unreviewed				
-1905	macos,windows,linux,ios,android	method	WebviewWindow::is_minimizable	49e69879250c	unreviewed				
-1914	macos,windows,linux,ios,android	method	WebviewWindow::is_closable	f6ee0f9fd78a	unreviewed				
-1919	macos,windows,linux,ios,android	method	WebviewWindow::is_visible	94d8cfecac42	unreviewed				
-1924	macos,windows,linux,ios,android	method	WebviewWindow::title	8bb96927696d	unreviewed				
-1931	macos,windows,linux,ios,android	method	WebviewWindow::current_monitor	95bb83dbd1a2	unreviewed				
-1938	macos,windows,linux,ios,android	method	WebviewWindow::primary_monitor	eb16a4721530	unreviewed				
-1943	macos,windows,linux,ios,android	method	WebviewWindow::monitor_from_point	f013527c0a1d	unreviewed				
-1948	macos,windows,linux,ios,android	method	WebviewWindow::available_monitors	14f1ae534ba6	unreviewed				
-1954	macos	method	WebviewWindow::ns_window	dd41c5024a91	unreviewed				
-1960	macos	method	WebviewWindow::ns_view	73a1726709eb	unreviewed				
-1966	windows	method	WebviewWindow::hwnd	1da8680a7705	unreviewed				
-1980	linux	method	WebviewWindow::gtk_window	859ea8bdebdd	unreviewed				
-1994	linux	method	WebviewWindow::default_vbox	4e73eaf4a2f9	unreviewed				
-2000	android	method	WebviewWindow::activity_name	50b375375907	unreviewed				
-2009	macos,windows,linux,ios,android	method	WebviewWindow::theme	501fc7809138	unreviewed				
-2025	macos,windows,linux	method	WebviewWindow::cursor_position	1017161c0ca2	unreviewed				
-2034	macos,windows,linux	method	WebviewWindow::center	4a9e820efdba	unreviewed				
-2049	macos,windows,linux	method	WebviewWindow::request_user_attention	3a4309cfad30	unreviewed				
-2063	macos,windows,linux	method	WebviewWindow::set_maximizable	aeab1afa7f2c	unreviewed				
-2072	macos,windows,linux	method	WebviewWindow::set_minimizable	93aec54fcfbc	unreviewed				
-2083	macos,windows,linux	method	WebviewWindow::set_closable	f9c93c051643	unreviewed				
-2088	macos,windows,linux	method	WebviewWindow::maximize	c130660aff2e	unreviewed				
-2093	macos,windows,linux	method	WebviewWindow::unmaximize	c25aa37f3229	unreviewed				
-2098	macos,windows,linux	method	WebviewWindow::minimize	88595b4d188a	unreviewed				
-2103	macos,windows,linux	method	WebviewWindow::unminimize	f157c3587fdb	unreviewed				
-2110	macos,windows,linux	method	WebviewWindow::set_decorations	b66892ef231e	unreviewed				
-2123	macos,windows,linux	method	WebviewWindow::set_shadow	ab1b015baf58	unreviewed				
-2155	macos,windows,linux	method	WebviewWindow::set_effects	e63c59b5665c	unreviewed				
-2163	macos,windows,linux	method	WebviewWindow::set_always_on_bottom	ed8cc5a3f494	unreviewed				
-2168	macos,windows,linux	method	WebviewWindow::set_always_on_top	831d2e051749	unreviewed				
-2173	macos,windows,linux	method	WebviewWindow::set_visible_on_all_workspaces	1e97d6c277b0	unreviewed				
-2183	macos,windows,linux	method	WebviewWindow::set_fullscreen	78b3d5407adb	unreviewed				
-2191	macos,windows,linux	method	WebviewWindow::set_fullscreen_on_monitor	8ead7430529a	unreviewed				
-2205	macos,windows,linux	method	WebviewWindow::set_simple_fullscreen	bea576f5775e	unreviewed				
-2210	macos,windows,linux	method	WebviewWindow::set_icon	4186f86ecf6d	unreviewed				
-2219	macos,windows,linux	method	WebviewWindow::set_skip_taskbar	3a52c158712f	unreviewed				
-2232	macos,windows,linux	method	WebviewWindow::set_cursor_grab	86031791bbb2	unreviewed				
-2245	macos,windows,linux	method	WebviewWindow::set_cursor_visible	91197207d176	unreviewed				
-2250	macos,windows,linux	method	WebviewWindow::set_cursor_icon	df35fcc208a4	unreviewed				
-2255	macos,windows,linux	method	WebviewWindow::set_cursor_position	97aeaf2e365c	unreviewed				
-2260	macos,windows,linux	method	WebviewWindow::set_ignore_cursor_events	f40b3644a778	unreviewed				
-2265	macos,windows,linux	method	WebviewWindow::start_dragging	a626e94b3bd0	unreviewed				
-2274	windows	method	WebviewWindow::set_overlay_icon	29b4f3af3427	unreviewed				
-2284	macos,windows,linux	method	WebviewWindow::set_badge_count	86f70217db06	unreviewed				
-2291	macos	method	WebviewWindow::set_badge_label	d00983b7346b	unreviewed				
-2302	macos,windows,linux	method	WebviewWindow::set_progress_bar	fc88d7802b38	unreviewed				
-2310	macos,windows,linux	method	WebviewWindow::set_title_bar_style	37d60d09fc44	unreviewed				
-2319	macos,windows,linux,ios,android	method	WebviewWindow::set_resizable	9806702ac2f0	unreviewed				
-2324	macos,windows,linux,ios,android	method	WebviewWindow::set_enabled	83b384bd893c	unreviewed				
-2329	macos,windows,linux,ios,android	method	WebviewWindow::set_title	2639012bc6af	unreviewed				
-2334	macos,windows,linux,ios,android	method	WebviewWindow::show	c4cdba30681c	unreviewed				
-2339	macos,windows,linux,ios,android	method	WebviewWindow::hide	1e803e866b27	unreviewed				
-2344	macos,windows,linux,ios,android	method	WebviewWindow::close	8e96b50f29f5	unreviewed				
-2349	macos,windows,linux,ios,android	method	WebviewWindow::destroy	d7f183dce412	unreviewed				
-2354	macos,windows,linux,ios,android	method	WebviewWindow::set_content_protected	7b2d36a2141c	unreviewed				
-2359	macos,windows,linux,ios,android	method	WebviewWindow::set_size	ee8d772d2b43	unreviewed				
-2364	macos,windows,linux,ios,android	method	WebviewWindow::set_min_size	5061368dbadf	unreviewed				
-2369	macos,windows,linux,ios,android	method	WebviewWindow::set_max_size	7f2a1202cd3d	unreviewed				
-2374	macos,windows,linux,ios,android	method	WebviewWindow::set_size_constraints	ebc63fb0c36c	unreviewed				
-2382	macos,windows,linux,ios,android	method	WebviewWindow::set_position	982789ba93e8	unreviewed				
-2387	macos,windows,linux,ios,android	method	WebviewWindow::set_focus	f2e7ce90755d	unreviewed				
-2397	macos,windows,linux,ios,android	method	WebviewWindow::set_focusable	a7e2cef60611	unreviewed				
-2411	macos,windows,linux,ios,android	method	WebviewWindow::set_background_color	1a1655b78605	unreviewed				
-2422	macos,windows,linux,ios,android	method	WebviewWindow::set_theme	9ae58946d7c2	unreviewed				
-2433	macos,windows,linux	method	WebviewWindow::print	3361caf9f29e	unreviewed				
-2498	macos,windows,linux,ios,android	method	WebviewWindow::with_webview	b6a1228c4716	unreviewed				
-2506	macos,windows,linux,ios,android	method	WebviewWindow::url	be6001aae601	unreviewed				
-2511	macos,windows,linux,ios,android	method	WebviewWindow::navigate	70b4c726b272	unreviewed				
-2516	macos,windows,linux,ios,android	method	WebviewWindow::reload	8bfe5aadc7af	unreviewed				
-2558	macos,windows,linux,ios,android	method	WebviewWindow::convert_file_src	a9cb7224d660	unreviewed				
-2567	macos,windows,linux,ios,android	method	WebviewWindow::on_message	bf91e5270ea8	unreviewed				
-2576	macos,windows,linux,ios,android	method	WebviewWindow::eval	4e346e87fbcf	unreviewed				
-2584	macos,windows,linux,ios,android	method	WebviewWindow::eval_with_callback	24e13e5eb1f2	unreviewed				
-2613	macos,windows,linux,ios,android	method	WebviewWindow::open_devtools	791b23b79b71	unreviewed				
-2646	macos,windows,linux,ios,android	method	WebviewWindow::close_devtools	ccf7f8caf118	unreviewed				
-2677	macos,windows,linux,ios,android	method	WebviewWindow::is_devtools_open	0c84609a30ed	unreviewed				
-2688	macos,windows,linux,ios,android	method	WebviewWindow::set_zoom	e4e2175e873e	unreviewed				
-2693	macos,windows,linux,ios,android	method	WebviewWindow::clear_all_browsing_data	c4839478c14c	unreviewed				
-2710	macos,windows,linux,ios,android	method	WebviewWindow::cookies_for_url	2896a01a1721	unreviewed				
-2735	macos,windows,linux,ios,android	method	WebviewWindow::cookies	2cf8d13eb955	unreviewed				
-2744	macos,windows,linux,ios,android	method	WebviewWindow::set_cookie	ec96069f27cb	unreviewed				
-2753	macos,windows,linux,ios,android	method	WebviewWindow::delete_cookie	e86730c7ce99	unreviewed				
-2758	macos,windows,linux,ios,android	impl	<WebviewWindow as Listener<R>>	33245559d344	unreviewed				
-2776	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::listen	32ef284ae425	unreviewed				
-2793	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::once	0e723b53b857	unreviewed				
-2831	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::unlisten	3d00a51e0c27	unreviewed				
-2836	macos,windows,linux,ios,android	impl	<WebviewWindow as Emitter<R>>	3363cd520753	unreviewed				
-2838	macos,windows,linux,ios,android	impl	<WebviewWindow as Manager<R>>	c11d1ae37806	unreviewed				
-2839	macos,windows,linux,ios,android	method	<WebviewWindow as Manager<R>>::resources_table	48c94ea01bdd	unreviewed				
-2848	macos,windows,linux,ios,android	impl	<WebviewWindow as ManagerBase<R>>	6ff2d64eb43c	unreviewed				
-2849	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager	9b466ad69ef3	unreviewed				
-2853	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager_owned	b4bda4df6fbb	unreviewed				
-2857	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::runtime	8fe1c650400e	unreviewed				
-2861	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::managed_app_handle	74b21ceeba61	unreviewed				
-2866	android	method	<WebviewWindow as ManagerBase<R>>::activity_name	c1df8bc4153c	unreviewed				
-2871	ios	method	<WebviewWindow as ManagerBase<R>>::scene_identifier	dea744733eb7	unreviewed				
+101	macos,windows,linux,ios,android	method	WebviewWindowBuilder::new	7c179c8e3e37	translated	read		internal/port/tauri/webview_webview_window.go#NewWebviewWindowBuilder	Internal only, awaiting independent review.
+150	macos,windows,linux,ios,android	method	WebviewWindowBuilder::from_config	5bc15e0f79da	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilderFromConfig	Internal only, awaiting independent review.
+191	macos,windows,linux	method	WebviewWindowBuilder::on_menu_event	cf520b6a42d2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnMenuEvent	Internal only, awaiting independent review.
+235	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_web_resource_request	059214c45612	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnWebResourceRequest	Internal only, awaiting independent review.
+266	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_navigation	e78708238f84	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnNavigation	Internal only, awaiting independent review.
+315	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_new_window	c0ea62d269a8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnNewWindow	Internal only, awaiting independent review.
+326	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_document_title_changed	eaaf5b13720c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnDocumentTitleChanged	Internal only, awaiting independent review.
+332	macos,windows,linux,ios,android	handler	WebviewWindowBuilder::on_document_title_changed::on_document_title_changed	716517b39083	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnDocumentTitleChanged	Internal only, awaiting independent review.
+384	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_download	216d2ea006e5	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnDownload	Internal only, awaiting independent review.
+421	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_page_load	b8184c632bad	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnPageLoad	Internal only, awaiting independent review.
+425	macos,windows,linux,ios,android	handler	WebviewWindowBuilder::on_page_load::on_page_load	e06ec4305e7d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnPageLoad	Internal only, awaiting independent review.
+475	macos,windows,linux,ios,android	method	WebviewWindowBuilder::on_permission_request	3b728e0e362c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OnPermissionRequest	Internal only, awaiting independent review.
+489	macos,windows,linux,ios,android	method	WebviewWindowBuilder::build	86f0ec7f87dd	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Build	Fail when a synchronous ready hook removes the window or its paired view. Check both identities before returning.
+500	macos,windows,linux	method	WebviewWindowBuilder::menu	dd8917f9650c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Menu	Internal only, awaiting independent review.
+507	macos,windows,linux	method	WebviewWindowBuilder::center	188cab97cd30	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Center	Internal only, awaiting independent review.
+521	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow	cde80632abdd	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.PreventOverflow	Internal only, awaiting independent review.
+535	macos,windows,linux	method	WebviewWindowBuilder::prevent_overflow_with_margin	453640bf1c42	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.PreventOverflowWithMargin	Internal only, awaiting independent review.
+548	macos,windows,linux	method	WebviewWindowBuilder::maximizable	a6ecab189183	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Maximizable	Internal only, awaiting independent review.
+559	macos,windows,linux	method	WebviewWindowBuilder::minimizable	0d15fc0c85f9	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Minimizable	Internal only, awaiting independent review.
+572	macos,windows,linux	method	WebviewWindowBuilder::closable	451b4b2ed4c6	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Closable	Internal only, awaiting independent review.
+579	macos,windows,linux	method	WebviewWindowBuilder::fullscreen	b1102b906563	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Fullscreen	Internal only, awaiting independent review.
+586	macos,windows,linux	method	WebviewWindowBuilder::focused	482d8ef68f35	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Focused	Internal only, awaiting independent review.
+594	macos,windows,linux	method	WebviewWindowBuilder::maximized	365b4e5e48d2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Maximized	Internal only, awaiting independent review.
+601	macos,windows,linux	method	WebviewWindowBuilder::decorations	51a42986f68c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Decorations	Internal only, awaiting independent review.
+608	macos,windows,linux	method	WebviewWindowBuilder::always_on_bottom	0b672c25a4dd	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AlwaysOnBottom	Internal only, awaiting independent review.
+615	macos,windows,linux	method	WebviewWindowBuilder::always_on_top	dede8630bf07	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AlwaysOnTop	Internal only, awaiting independent review.
+622	macos,windows,linux	method	WebviewWindowBuilder::visible_on_all_workspaces	dc4a93ee6e6e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.VisibleOnAllWorkspaces	Internal only, awaiting independent review.
+630	macos,windows,linux	method	WebviewWindowBuilder::icon	838dd9bd1cca	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Icon	Internal only, awaiting independent review.
+641	macos,windows,linux	method	WebviewWindowBuilder::skip_taskbar	aae3946ce1a3	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.SkipTaskbar	Internal only, awaiting independent review.
+648	macos,windows,linux	method	WebviewWindowBuilder::window_classname	b4afb62d41c1	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WindowClassname	Internal only, awaiting independent review.
+658	macos,windows,linux	method	WebviewWindowBuilder::no_redirection_bitmap	30bcda923a90	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.NoRedirectionBitmap	Internal only, awaiting independent review.
+673	macos,windows,linux	method	WebviewWindowBuilder::shadow	a6e2eaba7a63	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Shadow	Internal only, awaiting independent review.
+689	macos,windows,linux	method	WebviewWindowBuilder::parent	ffd11ae148ce	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Parent	Internal only, awaiting independent review.
+703	windows	method	WebviewWindowBuilder::owner	1e3b15a17ae9	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Owner	Internal only, awaiting independent review.
+718	windows	method	WebviewWindowBuilder::owner_raw	450a8d40d1fc	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.OwnerRaw	Internal only, awaiting independent review.
+730	windows	method	WebviewWindowBuilder::parent_raw	327b8b57c7b7	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ParentRaw	Internal only, awaiting independent review.
+740	macos	method	WebviewWindowBuilder::parent_raw#2	825c48d69f9d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ParentRaw	Internal only, awaiting independent review.
+755	linux	method	WebviewWindowBuilder::transient_for	ea6a22788e66	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.TransientFor	Internal only, awaiting independent review.
+771	linux	method	WebviewWindowBuilder::transient_for_raw	90f0f7978ef7	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.TransientForRaw	Internal only, awaiting independent review.
+781	windows	method	WebviewWindowBuilder::drag_and_drop	3b6d864159ed	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.DragAndDrop	Internal only, awaiting independent review.
+789	macos	method	WebviewWindowBuilder::title_bar_style	7f91c541b5a4	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.TitleBarStyle	Internal only, awaiting independent review.
+799	macos	method	WebviewWindowBuilder::traffic_light_position	94e841063aa7	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.TrafficLightPosition	Internal only, awaiting independent review.
+818	macos	method	WebviewWindowBuilder::allow_link_preview	0266b0f0f6a5	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AllowLinkPreview	Internal only, awaiting independent review.
+826	macos	method	WebviewWindowBuilder::hidden_title	2695a966a736	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.HiddenTitle	Internal only, awaiting independent review.
+839	macos	method	WebviewWindowBuilder::tabbing_identifier	163245b88016	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.TabbingIdentifier	Internal only, awaiting independent review.
+852	macos,windows,linux	method	WebviewWindowBuilder::effects	928199195289	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Effects	Internal only, awaiting independent review.
+862	macos,windows,linux,ios,android	method	WebviewWindowBuilder::position	dd30a1cce214	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Position	Internal only, awaiting independent review.
+869	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size	cf21869dc782	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.InnerSize	Internal only, awaiting independent review.
+876	macos,windows,linux,ios,android	method	WebviewWindowBuilder::min_inner_size	bc7a5ae9a16d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.MinInnerSize	Internal only, awaiting independent review.
+883	macos,windows,linux,ios,android	method	WebviewWindowBuilder::max_inner_size	fea553ab43fd	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.MaxInnerSize	Internal only, awaiting independent review.
+890	macos,windows,linux,ios,android	method	WebviewWindowBuilder::inner_size_constraints	34fe46020f5e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.InnerSizeConstraints	Internal only, awaiting independent review.
+901	macos,windows,linux,ios,android	method	WebviewWindowBuilder::resizable	43b6dd95d5c5	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Resizable	Internal only, awaiting independent review.
+908	macos,windows,linux,ios,android	method	WebviewWindowBuilder::title	024ce2f11c0d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Title	Internal only, awaiting independent review.
+919	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focus	aa2ada029396	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Focus	Internal only, awaiting independent review.
+927	macos,windows,linux,ios,android	method	WebviewWindowBuilder::focusable	9e8504a65351	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Focusable	Internal only, awaiting independent review.
+934	macos,windows,linux,ios,android	method	WebviewWindowBuilder::visible	07d094f6ec10	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Visible	Internal only, awaiting independent review.
+945	macos,windows,linux,ios,android	method	WebviewWindowBuilder::theme	b5ce270c28a3	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Theme	Internal only, awaiting independent review.
+952	macos,windows,linux,ios,android	method	WebviewWindowBuilder::content_protected	299c061f66ef	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ContentProtected	Internal only, awaiting independent review.
+962	macos,windows,linux,ios,android	method	WebviewWindowBuilder::accept_first_mouse	3df484b986e8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AcceptFirstMouse	Internal only, awaiting independent review.
+1008	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script	668d4d8b471a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.InitializationScript	Internal only, awaiting independent review.
+1053	macos,windows,linux,ios,android	method	WebviewWindowBuilder::initialization_script_for_all_frames	04cddd0f9a7b	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.InitializationScriptForAllFrames	Internal only, awaiting independent review.
+1062	macos,windows,linux,ios,android	method	WebviewWindowBuilder::user_agent	be6327021d2b	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.UserAgent	Internal only, awaiting independent review.
+1080	macos,windows,linux,ios,android	method	WebviewWindowBuilder::additional_browser_args	2912076f2f7e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AdditionalBrowserArgs	Internal only, awaiting independent review.
+1089	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_directory	a774bc781855	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.DataDirectory	Internal only, awaiting independent review.
+1098	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_drag_drop_handler	d45095801a1f	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.DisableDragDropHandler	Internal only, awaiting independent review.
+1108	macos,windows,linux,ios,android	method	WebviewWindowBuilder::enable_clipboard_access	92a52b6d62a5	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.EnableClipboardAccess	Internal only, awaiting independent review.
+1119	macos,windows,linux,ios,android	method	WebviewWindowBuilder::incognito	fa47bfe85da2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Incognito	Internal only, awaiting independent review.
+1126	macos,windows,linux,ios,android	method	WebviewWindowBuilder::auto_resize	60e1f4be7017	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.AutoResize	Internal only, awaiting independent review.
+1135	macos,windows,linux,ios,android	method	WebviewWindowBuilder::proxy_url	c1881198da77	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ProxyURL	Internal only, awaiting independent review.
+1146	macos,windows,linux,ios,android	method	WebviewWindowBuilder::transparent	bfbdd408740d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Transparent	Internal only, awaiting independent review.
+1165	macos,windows,linux,ios,android	method	WebviewWindowBuilder::zoom_hotkeys_enabled	4d6a916cd52f	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ZoomHotkeysEnabled	Internal only, awaiting independent review.
+1177	macos,windows,linux,ios,android	method	WebviewWindowBuilder::browser_extensions_enabled	4d59d149281d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.BrowserExtensionsEnabled	Internal only, awaiting independent review.
+1189	macos,windows,linux,ios,android	method	WebviewWindowBuilder::extensions_path	3b28e432b15b	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ExtensionsPath	Internal only, awaiting independent review.
+1200	macos,windows,linux,ios,android	method	WebviewWindowBuilder::data_store_identifier	401320a83184	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.DataStoreIdentifier	Internal only, awaiting independent review.
+1217	macos,windows,linux,ios,android	method	WebviewWindowBuilder::use_https_scheme	fef8d9dcfea1	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.UseHTTPSScheme	Internal only, awaiting independent review.
+1232	macos,windows,linux,ios,android	method	WebviewWindowBuilder::devtools	e2acc8aef023	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.Devtools	Internal only, awaiting independent review.
+1248	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_color	9d736b4a5ba6	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.BackgroundColor	Internal only, awaiting independent review.
+1269	macos,windows,linux,ios,android	method	WebviewWindowBuilder::background_throttling	0922479d9555	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.BackgroundThrottling	Internal only, awaiting independent review.
+1276	macos,windows,linux,ios,android	method	WebviewWindowBuilder::disable_javascript	dc9eb5ecf849	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.DisableJavaScript	Internal only, awaiting independent review.
+1295	macos,windows,linux,ios,android	method	WebviewWindowBuilder::scroll_bar_style	c3f5d560c333	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ScrollBarStyle	Internal only, awaiting independent review.
+1318	macos,windows,linux,ios,android	method	WebviewWindowBuilder::general_autofill_enabled	a374840f65de	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.GeneralAutofillEnabled	Internal only, awaiting independent review.
+1358	ios	method	WebviewWindowBuilder::with_input_accessory_view_builder	8679299eb8b8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WithInputAccessoryViewBuilder	Internal only, awaiting independent review.
+1422	macos,windows,linux,ios,android	method	WebviewWindowBuilder::limit_navigations_to_app_bound_domains	bbd83a6b9e69	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.LimitNavigationsToAppBoundDomains	Internal only, awaiting independent review.
+1432	windows	method	WebviewWindowBuilder::with_environment	bfe0cf438af4	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WithEnvironment	Internal only, awaiting independent review.
+1452	linux	method	WebviewWindowBuilder::with_related_view	6d560abb1ba2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WithRelatedView	Internal only, awaiting independent review.
+1460	macos	method	WebviewWindowBuilder::with_webview_configuration	e1f80739348a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WithWebviewConfiguration	Internal only, awaiting independent review.
+1481	macos,windows,linux	method	WebviewWindowBuilder::window_features	a2e440f95fe0	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.WindowFeatures	Retained opener references release on the owning main thread.
+1527	android	method	WebviewWindowBuilder::activity_name	08d6db78e487	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.ActivityName	Internal only, awaiting independent review.
+1535	android	method	WebviewWindowBuilder::created_by_activity_name	0d09c39c57e1	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.CreatedByActivityName	Internal only, awaiting independent review.
+1549	ios	method	WebviewWindowBuilder::requested_by_scene_identifier	58334921e4aa	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowBuilder.RequestedBySceneIdentifier	Internal only, awaiting independent review.
+1565	macos,windows,linux,ios,android	impl	<WebviewWindow as AsRef<Webview<R>>>	1ce49ad78e47	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1566	macos,windows,linux,ios,android	method	<WebviewWindow as AsRef<Webview<R>>>::as_ref	cb07aad53e90	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.AsRef	Internal only, awaiting independent review.
+1571	macos,windows,linux,ios,android	impl	<WebviewWindow as Clone>	5e65f54f402b	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1572	macos,windows,linux,ios,android	method	<WebviewWindow as Clone>::clone	5e2253fc2de6	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Clone	Internal only, awaiting independent review.
+1580	macos,windows,linux,ios,android	impl	<WebviewWindow as Eq>	95c4a66219cd	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1581	macos,windows,linux,ios,android	impl	<WebviewWindow as PartialEq>	91b46660be49	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1583	macos,windows,linux,ios,android	method	<WebviewWindow as PartialEq>::eq	ee4ef3fba307	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Equal	Internal only, awaiting independent review.
+1588	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasWindowHandle>	c710bb11a707	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1589	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasWindowHandle>::window_handle	e7b8bff0dc50	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.WindowHandle	Internal only, awaiting independent review.
+1598	macos,windows,linux,ios,android	impl	<WebviewWindow as raw_window_handle::HasDisplayHandle>	13a587fc9776	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1599	macos,windows,linux,ios,android	method	<WebviewWindow as raw_window_handle::HasDisplayHandle>::display_handle	93997f4f5df7	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.DisplayHandle	Internal only, awaiting independent review.
+1606	macos,windows,linux,ios,android	impl	<WebviewWindow as CommandArg<,R>>	56500f224389	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+1608	macos,windows,linux,ios,android	method	<WebviewWindow as CommandArg<,R>>::from_command	2e8c2775c4de	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindowFromCommand	Internal only, awaiting independent review.
+1624	macos,windows,linux,ios,android	method	WebviewWindow::builder	e58d051c1dea	translated	read		internal/port/tauri/webview_webview_window.go#NewWebviewWindowBuilder	Internal only, awaiting independent review.
+1633	macos,windows,linux,ios,android	method	WebviewWindow::run_on_main_thread	7453404f120c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.RunOnMainThread	Internal only, awaiting independent review.
+1638	macos,windows,linux,ios,android	method	WebviewWindow::label	f9c6976853d4	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Label	Internal only, awaiting independent review.
+1643	macos,windows,linux,ios,android	method	WebviewWindow::on_window_event	4492fc8ececa	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OnWindowEvent	Internal only, awaiting independent review.
+1648	macos,windows,linux,ios,android	method	WebviewWindow::on_webview_event	2b9e70677e17	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OnWebviewEvent	Internal only, awaiting independent review.
+1690	macos,windows,linux,ios,android	method	WebviewWindow::resolve_command_scope	910c47f493d9	translated	read		internal/port/tauri/webview_webview_window.go#ResolveWebviewWindowCommandScope	Internal only, awaiting independent review.
+1739	macos,windows,linux	method	WebviewWindow::on_menu_event	0df845fa723c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OnMenuEvent	Internal only, awaiting independent review.
+1747	macos,windows,linux	method	WebviewWindow::menu	e1f430afeb56	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Menu	Internal only, awaiting independent review.
+1758	macos,windows,linux	method	WebviewWindow::set_menu	7494c58d9530	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetMenu	Internal only, awaiting independent review.
+1768	macos,windows,linux	method	WebviewWindow::remove_menu	1afe53c30594	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.RemoveMenu	Internal only, awaiting independent review.
+1777	macos,windows,linux	method	WebviewWindow::hide_menu	439916689fc8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.HideMenu	Internal only, awaiting independent review.
+1786	macos,windows,linux	method	WebviewWindow::show_menu	e60ffc41ff8a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ShowMenu	Internal only, awaiting independent review.
+1795	macos,windows,linux	method	WebviewWindow::is_menu_visible	b00072a9ec20	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsMenuVisible	Internal only, awaiting independent review.
+1800	macos,windows,linux	method	WebviewWindow::popup_menu	58789b3bda0f	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.PopupMenu	Internal only, awaiting independent review.
+1807	macos,windows,linux	method	WebviewWindow::popup_menu_at	0fa43cbc6a11	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.PopupMenuAt	Internal only, awaiting independent review.
+1819	macos,windows,linux,ios,android	method	WebviewWindow::scale_factor	01612e7031e9	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ScaleFactor	Internal only, awaiting independent review.
+1824	macos,windows,linux,ios,android	method	WebviewWindow::inner_position	9ec1fd79e593	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.InnerPosition	Internal only, awaiting independent review.
+1829	macos,windows,linux,ios,android	method	WebviewWindow::outer_position	695b3a988401	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OuterPosition	Internal only, awaiting independent review.
+1836	macos,windows,linux,ios,android	method	WebviewWindow::inner_size	af4a8ba64006	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.InnerSize	Internal only, awaiting independent review.
+1843	macos,windows,linux,ios,android	method	WebviewWindow::outer_size	9a672765f09e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OuterSize	Internal only, awaiting independent review.
+1848	macos,windows,linux,ios,android	method	WebviewWindow::is_fullscreen	d77ebf98ae59	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsFullscreen	Internal only, awaiting independent review.
+1853	macos,windows,linux,ios,android	method	WebviewWindow::is_minimized	b4580a63b1bb	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsMinimized	Internal only, awaiting independent review.
+1858	macos,windows,linux,ios,android	method	WebviewWindow::is_maximized	350892f28962	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsMaximized	Internal only, awaiting independent review.
+1863	macos,windows,linux,ios,android	method	WebviewWindow::is_focused	afe3e4b07602	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsFocused	Internal only, awaiting independent review.
+1868	macos,windows,linux,ios,android	method	WebviewWindow::is_decorated	dc76b00b664e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsDecorated	Internal only, awaiting independent review.
+1873	macos,windows,linux,ios,android	method	WebviewWindow::is_resizable	f4ddaaf8290b	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsResizable	Internal only, awaiting independent review.
+1878	macos,windows,linux,ios,android	method	WebviewWindow::is_enabled	5463c0ef8544	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsEnabled	Internal only, awaiting independent review.
+1887	macos,windows,linux,ios,android	method	WebviewWindow::is_always_on_top	60d1033d86c2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsAlwaysOnTop	Internal only, awaiting independent review.
+1896	macos,windows,linux,ios,android	method	WebviewWindow::is_maximizable	38cb27efc0f0	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsMaximizable	Internal only, awaiting independent review.
+1905	macos,windows,linux,ios,android	method	WebviewWindow::is_minimizable	49e69879250c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsMinimizable	Internal only, awaiting independent review.
+1914	macos,windows,linux,ios,android	method	WebviewWindow::is_closable	f6ee0f9fd78a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsClosable	Internal only, awaiting independent review.
+1919	macos,windows,linux,ios,android	method	WebviewWindow::is_visible	94d8cfecac42	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsVisible	Internal only, awaiting independent review.
+1924	macos,windows,linux,ios,android	method	WebviewWindow::title	8bb96927696d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Title	Internal only, awaiting independent review.
+1931	macos,windows,linux,ios,android	method	WebviewWindow::current_monitor	95bb83dbd1a2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.CurrentMonitor	Internal only, awaiting independent review.
+1938	macos,windows,linux,ios,android	method	WebviewWindow::primary_monitor	eb16a4721530	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.PrimaryMonitor	Internal only, awaiting independent review.
+1943	macos,windows,linux,ios,android	method	WebviewWindow::monitor_from_point	f013527c0a1d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.MonitorFromPoint	Internal only, awaiting independent review.
+1948	macos,windows,linux,ios,android	method	WebviewWindow::available_monitors	14f1ae534ba6	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.AvailableMonitors	Internal only, awaiting independent review.
+1954	macos	method	WebviewWindow::ns_window	dd41c5024a91	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.NSWindow	Internal only, awaiting independent review.
+1960	macos	method	WebviewWindow::ns_view	73a1726709eb	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.NSView	Internal only, awaiting independent review.
+1966	windows	method	WebviewWindow::hwnd	1da8680a7705	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.HWND	Internal only, awaiting independent review.
+1980	linux	method	WebviewWindow::gtk_window	859ea8bdebdd	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.GTKWindow	Internal only, awaiting independent review.
+1994	linux	method	WebviewWindow::default_vbox	4e73eaf4a2f9	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.DefaultVBox	Internal only, awaiting independent review.
+2000	android	method	WebviewWindow::activity_name	50b375375907	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ActivityName	Internal only, awaiting independent review.
+2009	macos,windows,linux,ios,android	method	WebviewWindow::theme	501fc7809138	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Theme	Internal only, awaiting independent review.
+2025	macos,windows,linux	method	WebviewWindow::cursor_position	1017161c0ca2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.CursorPosition	Internal only, awaiting independent review.
+2034	macos,windows,linux	method	WebviewWindow::center	4a9e820efdba	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Center	Internal only, awaiting independent review.
+2049	macos,windows,linux	method	WebviewWindow::request_user_attention	3a4309cfad30	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.RequestUserAttention	Internal only, awaiting independent review.
+2063	macos,windows,linux	method	WebviewWindow::set_maximizable	aeab1afa7f2c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetMaximizable	Internal only, awaiting independent review.
+2072	macos,windows,linux	method	WebviewWindow::set_minimizable	93aec54fcfbc	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetMinimizable	Internal only, awaiting independent review.
+2083	macos,windows,linux	method	WebviewWindow::set_closable	f9c93c051643	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetClosable	Internal only, awaiting independent review.
+2088	macos,windows,linux	method	WebviewWindow::maximize	c130660aff2e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Maximize	Internal only, awaiting independent review.
+2093	macos,windows,linux	method	WebviewWindow::unmaximize	c25aa37f3229	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Unmaximize	Internal only, awaiting independent review.
+2098	macos,windows,linux	method	WebviewWindow::minimize	88595b4d188a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Minimize	Internal only, awaiting independent review.
+2103	macos,windows,linux	method	WebviewWindow::unminimize	f157c3587fdb	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Unminimize	Internal only, awaiting independent review.
+2110	macos,windows,linux	method	WebviewWindow::set_decorations	b66892ef231e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetDecorations	Internal only, awaiting independent review.
+2123	macos,windows,linux	method	WebviewWindow::set_shadow	ab1b015baf58	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetShadow	Internal only, awaiting independent review.
+2155	macos,windows,linux	method	WebviewWindow::set_effects	e63c59b5665c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetEffects	Internal only, awaiting independent review.
+2163	macos,windows,linux	method	WebviewWindow::set_always_on_bottom	ed8cc5a3f494	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetAlwaysOnBottom	Internal only, awaiting independent review.
+2168	macos,windows,linux	method	WebviewWindow::set_always_on_top	831d2e051749	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetAlwaysOnTop	Internal only, awaiting independent review.
+2173	macos,windows,linux	method	WebviewWindow::set_visible_on_all_workspaces	1e97d6c277b0	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetVisibleOnAllWorkspaces	Internal only, awaiting independent review.
+2183	macos,windows,linux	method	WebviewWindow::set_fullscreen	78b3d5407adb	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetFullscreen	Internal only, awaiting independent review.
+2191	macos,windows,linux	method	WebviewWindow::set_fullscreen_on_monitor	8ead7430529a	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetFullscreenOnMonitor	Internal only, awaiting independent review.
+2205	macos,windows,linux	method	WebviewWindow::set_simple_fullscreen	bea576f5775e	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetSimpleFullscreen	Internal only, awaiting independent review.
+2210	macos,windows,linux	method	WebviewWindow::set_icon	4186f86ecf6d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetIcon	Internal only, awaiting independent review.
+2219	macos,windows,linux	method	WebviewWindow::set_skip_taskbar	3a52c158712f	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetSkipTaskbar	Internal only, awaiting independent review.
+2232	macos,windows,linux	method	WebviewWindow::set_cursor_grab	86031791bbb2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetCursorGrab	Internal only, awaiting independent review.
+2245	macos,windows,linux	method	WebviewWindow::set_cursor_visible	91197207d176	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetCursorVisible	Internal only, awaiting independent review.
+2250	macos,windows,linux	method	WebviewWindow::set_cursor_icon	df35fcc208a4	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetCursorIcon	Internal only, awaiting independent review.
+2255	macos,windows,linux	method	WebviewWindow::set_cursor_position	97aeaf2e365c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetCursorPosition	Internal only, awaiting independent review.
+2260	macos,windows,linux	method	WebviewWindow::set_ignore_cursor_events	f40b3644a778	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetIgnoreCursorEvents	Internal only, awaiting independent review.
+2265	macos,windows,linux	method	WebviewWindow::start_dragging	a626e94b3bd0	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.StartDragging	Internal only, awaiting independent review.
+2274	windows	method	WebviewWindow::set_overlay_icon	29b4f3af3427	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetOverlayIcon	Internal only, awaiting independent review.
+2284	macos,windows,linux	method	WebviewWindow::set_badge_count	86f70217db06	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetBadgeCount	Internal only, awaiting independent review.
+2291	macos	method	WebviewWindow::set_badge_label	d00983b7346b	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetBadgeLabel	Internal only, awaiting independent review.
+2302	macos,windows,linux	method	WebviewWindow::set_progress_bar	fc88d7802b38	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetProgressBar	Internal only, awaiting independent review.
+2310	macos,windows,linux	method	WebviewWindow::set_title_bar_style	37d60d09fc44	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetTitleBarStyle	Internal only, awaiting independent review.
+2319	macos,windows,linux,ios,android	method	WebviewWindow::set_resizable	9806702ac2f0	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetResizable	Internal only, awaiting independent review.
+2324	macos,windows,linux,ios,android	method	WebviewWindow::set_enabled	83b384bd893c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetEnabled	Internal only, awaiting independent review.
+2329	macos,windows,linux,ios,android	method	WebviewWindow::set_title	2639012bc6af	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetTitle	Internal only, awaiting independent review.
+2334	macos,windows,linux,ios,android	method	WebviewWindow::show	c4cdba30681c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Show	Internal only, awaiting independent review.
+2339	macos,windows,linux,ios,android	method	WebviewWindow::hide	1e803e866b27	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Hide	Internal only, awaiting independent review.
+2344	macos,windows,linux,ios,android	method	WebviewWindow::close	8e96b50f29f5	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.Close	Internal only, awaiting independent review.
+2349	macos,windows,linux,ios,android	method	WebviewWindow::destroy	d7f183dce412	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Destroy	Internal only, awaiting independent review.
+2354	macos,windows,linux,ios,android	method	WebviewWindow::set_content_protected	7b2d36a2141c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetContentProtected	Internal only, awaiting independent review.
+2359	macos,windows,linux,ios,android	method	WebviewWindow::set_size	ee8d772d2b43	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetSize	Internal only, awaiting independent review.
+2364	macos,windows,linux,ios,android	method	WebviewWindow::set_min_size	5061368dbadf	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetMinSize	Internal only, awaiting independent review.
+2369	macos,windows,linux,ios,android	method	WebviewWindow::set_max_size	7f2a1202cd3d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetMaxSize	Internal only, awaiting independent review.
+2374	macos,windows,linux,ios,android	method	WebviewWindow::set_size_constraints	ebc63fb0c36c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetSizeConstraints	Internal only, awaiting independent review.
+2382	macos,windows,linux,ios,android	method	WebviewWindow::set_position	982789ba93e8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetPosition	Internal only, awaiting independent review.
+2387	macos,windows,linux,ios,android	method	WebviewWindow::set_focus	f2e7ce90755d	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetFocus	Internal only, awaiting independent review.
+2397	macos,windows,linux,ios,android	method	WebviewWindow::set_focusable	a7e2cef60611	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetFocusable	Internal only, awaiting independent review.
+2411	macos,windows,linux,ios,android	method	WebviewWindow::set_background_color	1a1655b78605	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetBackgroundColor	Internal only, awaiting independent review.
+2422	macos,windows,linux,ios,android	method	WebviewWindow::set_theme	9ae58946d7c2	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetTheme	Internal only, awaiting independent review.
+2433	macos,windows,linux	method	WebviewWindow::print	3361caf9f29e	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Print	Internal only, awaiting independent review.
+2498	macos,windows,linux,ios,android	method	WebviewWindow::with_webview	b6a1228c4716	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.WithWebview	Internal only, awaiting independent review.
+2506	macos,windows,linux,ios,android	method	WebviewWindow::url	be6001aae601	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.URL	Internal only, awaiting independent review.
+2511	macos,windows,linux,ios,android	method	WebviewWindow::navigate	70b4c726b272	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Navigate	Internal only, awaiting independent review.
+2516	macos,windows,linux,ios,android	method	WebviewWindow::reload	8bfe5aadc7af	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Reload	Internal only, awaiting independent review.
+2558	macos,windows,linux,ios,android	method	WebviewWindow::convert_file_src	a9cb7224d660	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ConvertFileSrc	Internal only, awaiting independent review.
+2567	macos,windows,linux,ios,android	method	WebviewWindow::on_message	bf91e5270ea8	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OnMessage	Internal only, awaiting independent review.
+2576	macos,windows,linux,ios,android	method	WebviewWindow::eval	4e346e87fbcf	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.Eval	Internal only, awaiting independent review.
+2584	macos,windows,linux,ios,android	method	WebviewWindow::eval_with_callback	24e13e5eb1f2	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.EvalWithCallback	Internal only, awaiting independent review.
+2613	macos,windows,linux,ios,android	method	WebviewWindow::open_devtools	791b23b79b71	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.OpenDevtools	Internal only, awaiting independent review.
+2646	macos,windows,linux,ios,android	method	WebviewWindow::close_devtools	ccf7f8caf118	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.CloseDevtools	Internal only, awaiting independent review.
+2677	macos,windows,linux,ios,android	method	WebviewWindow::is_devtools_open	0c84609a30ed	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.IsDevtoolsOpen	Internal only, awaiting independent review.
+2688	macos,windows,linux,ios,android	method	WebviewWindow::set_zoom	e4e2175e873e	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetZoom	Internal only, awaiting independent review.
+2693	macos,windows,linux,ios,android	method	WebviewWindow::clear_all_browsing_data	c4839478c14c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ClearAllBrowsingData	Internal only, awaiting independent review.
+2710	macos,windows,linux,ios,android	method	WebviewWindow::cookies_for_url	2896a01a1721	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.CookiesForURL	Internal only, awaiting independent review.
+2735	macos,windows,linux,ios,android	method	WebviewWindow::cookies	2cf8d13eb955	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.Cookies	Internal only, awaiting independent review.
+2744	macos,windows,linux,ios,android	method	WebviewWindow::set_cookie	ec96069f27cb	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SetCookie	Internal only, awaiting independent review.
+2753	macos,windows,linux,ios,android	method	WebviewWindow::delete_cookie	e86730c7ce99	translated	unit		internal/port/tauri/webview_webview_window.go#WebviewWindow.DeleteCookie	Internal only, awaiting independent review.
+2758	macos,windows,linux,ios,android	impl	<WebviewWindow as Listener<R>>	33245559d344	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+2776	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::listen	32ef284ae425	translated	read		internal/port/tauri/lib.go#managerRef.Listen	Internal only, awaiting independent review.
+2793	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::once	0e723b53b857	translated	read		internal/port/tauri/lib.go#managerRef.Once	Internal only, awaiting independent review.
+2831	macos,windows,linux,ios,android	method	<WebviewWindow as Listener<R>>::unlisten	3d00a51e0c27	translated	read		internal/port/tauri/lib.go#managerRef.Unlisten	Internal only, awaiting independent review.
+2836	macos,windows,linux,ios,android	impl	<WebviewWindow as Emitter<R>>	3363cd520753	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+2838	macos,windows,linux,ios,android	impl	<WebviewWindow as Manager<R>>	c11d1ae37806	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+2839	macos,windows,linux,ios,android	method	<WebviewWindow as Manager<R>>::resources_table	48c94ea01bdd	translated	read		internal/port/tauri/lib.go#managerRef.ResourcesTable	Internal only, awaiting independent review.
+2848	macos,windows,linux,ios,android	impl	<WebviewWindow as ManagerBase<R>>	6ff2d64eb43c	not-applicable	read			Rust trait declaration. Go uses methods on the handle.
+2849	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager	9b466ad69ef3	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only, awaiting independent review.
+2853	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::manager_owned	b4bda4df6fbb	translated	read		internal/port/tauri/lib.go#managerRef.manager	Internal only, awaiting independent review.
+2857	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::runtime	8fe1c650400e	translated	read		internal/port/tauri/app.go#AppHandle.RuntimeHandle	Internal only, awaiting independent review.
+2861	macos,windows,linux,ios,android	method	<WebviewWindow as ManagerBase<R>>::managed_app_handle	74b21ceeba61	translated	read		internal/port/tauri/lib.go#managerRef.AppHandle	Internal only, awaiting independent review.
+2866	android	method	<WebviewWindow as ManagerBase<R>>::activity_name	c1df8bc4153c	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.ActivityName	Internal only, awaiting independent review.
+2871	ios	method	<WebviewWindow as ManagerBase<R>>::scene_identifier	dea744733eb7	translated	read		internal/port/tauri/webview_webview_window.go#WebviewWindow.SceneIdentifier	Internal only, awaiting independent review.
