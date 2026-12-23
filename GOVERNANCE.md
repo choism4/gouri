@@ -81,14 +81,12 @@ reserved for security reports and conduct matters.
   Release notes state what was verified, on which platforms, and any
   known limitations.
 - Supported versions for security fixes are defined in
-  [SECURITY.md](SECURITY.md). Note: that table still lists the
-  `v0.2.x`/`v0.1.x` lines and needs updating for current releases.
+  [SECURITY.md](SECURITY.md).
 
 ## Security
 
 Please do not report security vulnerabilities in public issues.
-Follow the disclosure process in [SECURITY.md](SECURITY.md)
-(GitHub Security Advisories preferred). The security model itself
+Follow the disclosure process in [SECURITY.md](SECURITY.md). The security model itself
 is documented in [docs/security-model.md](docs/security-model.md).
 
 ## Changes to this document

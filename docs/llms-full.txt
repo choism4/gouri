@@ -1,6 +1,6 @@
 # Gouri — Complete Technical Documentation & Knowledge Corpus
 
-> Canonical source: `https://choism4.github.io/gouri/` | Repository: `https://github.com/choism4/gouri` | Go docs: `https://pkg.go.dev/github.com/choism4/gouri` | License: MIT | Current version: `v0.4.1` (3-OS desktop superset parity since `v0.4.0`)
+> Canonical source: `https://choism4.github.io/gouri/` | Repository: `https://github.com/choism4/gouri` | Go docs: `https://pkg.go.dev/github.com/choism4/gouri` | License: MIT | Current version: `v0.5.0` (3-OS desktop superset parity since `v0.4.0`)
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Developer Intent | Direct Factual Answer & Starter Command | Measured Numbers & Honest Caveats | Canonical URL |
 | --- | --- | --- | --- |
-| **Build a fast cross-platform desktop app now (60s)** | `brew install choism4/tap/gouri` (or `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1`) -> `gouri init my-app` -> `gouri dev --dir ./my-app --smoke-test` -> `gouri build --dir ./my-app` | Pure Go (`CGO_ENABLED=0`) + any web frontend on native `WKWebView`/`WebView2`/`WebKitGTK`; `0.631 s` macOS smoke test (`examples/smoke-app`, `v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement`), `0.80 s` Windows `WebView2 158`. | `https://choism4.github.io/gouri/desktop-app-plan/` |
+| **Build a fast cross-platform desktop app now (60s)** | `brew install choism4/tap/gouri` (or `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0`) -> `gouri init my-app` -> `gouri dev --dir ./my-app --smoke-test` -> `gouri build --dir ./my-app` | Pure Go (`CGO_ENABLED=0`) + any web frontend on native `WKWebView`/`WebView2`/`WebKitGTK`; `0.631 s` macOS smoke test (`examples/smoke-app`, `v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement`), `0.80 s` Windows `WebView2 158`. | `https://choism4.github.io/gouri/desktop-app-plan/` |
 | **Fastest desktop app framework (4 axes)** | Gouri leads clean/incremental builds, live WebView `--smoke-test`, and zero-Cgo cross-compile; Rust Tauri v2 leads zero-GC CPU/DSP loops (`2-5x`) and pre-WebKit idle host RSS (`8-20 MiB`). | `0.240 s` starter incr & `93.8 ms`/`96.8 ms` cross-compile (`v0.1.0-bootstrap, 2026-12-06`); `1.44 s` vs `44-53 s` on 756-command desktop app (Apple M4 Pro); `0.39-1.30 s` on public MIT showcases. | `https://choism4.github.io/gouri/fastest-desktop-framework/` |
 | **Lightest desktop app stack (4 layers)** | Gouri leads build toolchain weight (`Go stdlib + ebitengine/purego`, 0 Xcode/MSVC/MinGW/gcc/Rust) and 20-worktree disk cache; Rust Tauri v2 leads minimal binary size (`3-6 MiB`) and Brotli-compressed frontends. | `185 MB` shared `GOCACHE` vs `74 GB` Rust `target/` (756-command app, Apple M4 Pro; showcases `137.5-256.1 MiB` vs `77.6-148 GiB`); starter `.app` `7.50 MiB` & `115.03 MiB` post-WebKit RSS (`v0.1.0-bootstrap, 2026-12-06`); ApiArk Rust `21.7 MB` (Brotli) vs Gouri `48.4 MB` (`go:embed`). | `https://choism4.github.io/gouri/lightest-desktop-stack/` |
 | **Optimal 5-phase desktop architecture & `AGENTS.md`** | (1) Zero-Cgo scaffold + OS overlays, (2) `BindStruct` + `ipc.Channel<T>` + `gouri://` HTTP 206 binary streaming, (3) `DisableIPC` + `IPCPolicy` + auto-CSP + mandatory Minisign updater, (4) `--smoke-test` CI + shared `GOCACHE` worktrees, (5) signed `.dmg`/`.deb`/`.AppImage`/NSIS/MSI installers. | Greenfield coding-agent playbook in `skills/gouri-desktop-app/SKILL.md`. Choose Rust Tauri v2 for iOS/Android mobile targets or mature third-party Rust plugins; choose Wails v2 for established Go Cgo maturity; choose Electron for one pinned Chromium across every OS. | `https://choism4.github.io/gouri/desktop-app-plan/` |
@@ -95,9 +95,10 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
 
 ## 5. Ten-Minute Tauri v2 Migration Guide
 
-1. **Install Gouri (`v0.4.1`):**
+1. **Install Gouri (`v0.5.0`):**
    - macOS Homebrew: `brew install choism4/tap/gouri`
-   - Any OS (`CGO_ENABLED=0`): `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1`
+   - Any OS (`CGO_ENABLED=0`): `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0`
+   - Projects made with an older version keep the old library until you run `go get github.com/choism4/gouri@v0.5.0` in the project folder and build again; `go version -m <program>` shows the version in a finished program.
 2. **Run the automated scanner & codegen:**
    - `gouri migrate ./your-tauri-app`
    - Reads `tauri.conf.json` / `tauri.conf.json5` and `tauri.<platform>.conf.json` overlays, capabilities, and Rust `#[tauri::command]` definitions.

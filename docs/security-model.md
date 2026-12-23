@@ -3,8 +3,7 @@
 This document describes what Gouri protects, how, and — just as
 importantly — what it does not protect. If you find a gap between this
 document and the implementation, that gap is a bug: please report it
-through the process in [../SECURITY.md](../SECURITY.md) (GitHub
-Security Advisories preferred; see that file for the email fallback).
+through the process in [../SECURITY.md](../SECURITY.md).
 
 ## Architecture in brief
 
@@ -209,8 +208,7 @@ Honesty about limits matters more than a long feature list:
 ## Reporting
 
 Report vulnerabilities privately via
-[../SECURITY.md](../SECURITY.md) — GitHub Security Advisories
-preferred, email fallback listed there. Please include reproduction
+[../SECURITY.md](../SECURITY.md). Please include reproduction
 steps and the affected platform and version. We aim to acknowledge
 reports within 48 hours and coordinate a fix before public
 disclosure.

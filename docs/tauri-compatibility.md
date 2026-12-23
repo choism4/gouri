@@ -6,7 +6,8 @@
 > conformance surface list (`js/@gouri-apps/tauri-compat/conformance/`),
 > including an explicit unsupported-exports list; do not read
 > "Implemented" as "bug-for-bug identical".
-> Last reviewed against gouri `v0.4.1` (2026-12-16).
+> Last complete review: gouri `v0.4.1` (2026-12-16). Capabilities and page
+> origins are updated for `v0.5.0`.
 
 Gouri ships a Tauri v2 compatibility layer (`@gouri-apps/tauri-compat`) so an
 existing Tauri v2 frontend can keep its `@tauri-apps/*` imports — via build
