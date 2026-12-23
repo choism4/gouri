@@ -8,8 +8,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 48	macos,windows,linux,ios,android	method	<State as PartialEq>::eq	2900b354b8a1	not-applicable	read			Go generic State[T] allows uncomparable T
 53	macos,windows,linux,ios,android	impl	<State as std::fmt::Debug>	7b28cb569e26	not-applicable	read			Go uses %+v formatting
 54	macos,windows,linux,ios,android	method	<State as std::fmt::Debug>::fmt	ef81d14d07e3	not-applicable	read			Go uses %+v formatting
-59	macos,windows,linux,ios,android	impl	<State as CommandArg<,R>>	88cecad8f802	unreviewed				command extraction awaits ipc/command slice; error message in StateFromCommandError
-61	macos,windows,linux,ios,android	method	<State as CommandArg<,R>>::from_command	d8a608620c76	translated	unit		internal/port/tauri/state.go#StateFromCommandError	error message matched; wiring awaits ipc/command slice
+59	macos,windows,linux,ios,android	impl	<State as CommandArg<,R>>	88cecad8f802	translated	unit		internal/port/tauri/state.go#StateFromCommand	Translated as StateFromCommand[T]; not wired into the runtime or independently checked yet.
+61	macos,windows,linux,ios,android	method	<State as CommandArg<,R>>::from_command	d8a608620c76	translated	unit		internal/port/tauri/state.go#StateFromCommand	Translated as StateFromCommand[T]; not wired into the runtime or independently checked yet.
 79	macos,windows,linux,ios,android	impl	<IdentHash as std::hash::Hasher>	5171351e81d1	not-applicable	read			Go map keys directly on reflect.Type
 80	macos,windows,linux,ios,android	method	<IdentHash as std::hash::Hasher>::finish	76cb479cde7a	not-applicable	read			Go map keys directly on reflect.Type
 84	macos,windows,linux,ios,android	method	<IdentHash as std::hash::Hasher>::write	16ed82d891f2	not-applicable	read			Go map keys directly on reflect.Type

@@ -98,6 +98,7 @@ func (f *fakeUser32) ClipCursor(r *RECT) bool {
 	return true
 }
 func (f *fakeUser32) EnableMenuItem(_ uintptr, _, flags uint32) { f.log("EnableClose(%v)", flags == 0) }
+func (f *fakeUser32) EnableWindow(HWND, bool) bool              { return true }
 func (f *fakeUser32) GetActiveWindow() HWND                     { return f.active }
 func (f *fakeUser32) GetForegroundWindow() HWND                 { return f.front }
 func (f *fakeUser32) GetClientRect(HWND) (RECT, bool) {

@@ -23,7 +23,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 194	windows	impl	<Window as WindowExtWindows>	cdd91aca98b5	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 196	windows	method	<Window as WindowExtWindows>::hinstance	e50aac5d4266	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 201	windows	method	<Window as WindowExtWindows>::hwnd	6a204c0dd108	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-206	windows	method	<Window as WindowExtWindows>::set_enable	635c7eb454c6	covered	read		pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled	
+206	windows	method	<Window as WindowExtWindows>::set_enable	635c7eb454c6	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetEnable	Translated via win32.EnableWindow; not wired into the runtime or independently checked yet.
 213	windows	method	<Window as WindowExtWindows>::set_taskbar_icon	b8e92a293c8d	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 218	windows	method	<Window as WindowExtWindows>::theme	c3e0a2b29a3b	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 223	windows	method	<Window as WindowExtWindows>::reset_dead_keys	79384c7ed9e4	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
