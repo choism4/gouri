@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -186,14 +187,19 @@ func TestGetConfig(t *testing.T) {
 }
 
 func TestSigningFromEnvAndMerging(t *testing.T) {
+	var logBuf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, nil)))
+	defer slog.SetDefault(prev)
+
 	se := SigningFromEnv(func(k string) (string, bool) {
 		if k == "IOS_CERTIFICATE" {
 			return "fake", true
 		}
 		return "", false
 	})
-	if se.HasCertificate {
-		t.Fatal("cert without password must be ignored")
+	if se.HasCertificate || !strings.Contains(logBuf.String(), "IOS_CERTIFICATE_PASSWORD") {
+		t.Fatalf("cert without password must warn and be ignored (se=%+v log=%q)", se, logBuf.String())
 	}
 	se = SigningFromEnv(func(k string) (string, bool) {
 		if k == "IOS_CERTIFICATE" || k == "IOS_CERTIFICATE_PASSWORD" {
@@ -300,11 +306,19 @@ func TestPbxprojAndSynchronizeExportOptions(t *testing.T) {
 		t.Fatalf("user exportOpts overwritten: %#v", userOpts)
 	}
 
+	// 2b. sdk-specific CODE_SIGN_IDENTITY[sdk=iphoneos*] must also not overwrite user ExportOptions.plist
+	pbxManual.SetBuildSetting("DB_RELEASE", `"CODE_SIGN_IDENTITY[sdk=iphoneos*]"`, PbxprojQuote("Apple Distribution: SDK (TESTTEAM01)"))
+	SynchronizeExportOptions("com.example.test", pbxManual.XCBuildConfiguration["DB_RELEASE"], userOpts, ProjectConfig{})
+	if userOpts["signingCertificate"] != "iOS Distribution" {
+		t.Fatalf("sdk-specific identity overwrote user signingCertificate: %#v", userOpts)
+	}
+
 	// 3. Env signing overrides user ExportOptions.plist while keeping widget profile
 	envID := "Apple Distribution: Env (TESTTEAM02)"
 	envProfile := "env-profile-uuid"
 	envTeam := "TESTTEAM02"
 	pbxManual.SetBuildSetting("DB_RELEASE", "CODE_SIGN_IDENTITY", PbxprojQuote(envID))
+	pbxManual.SetBuildSetting("DB_RELEASE", `"CODE_SIGN_IDENTITY[sdk=iphoneos*]"`, PbxprojQuote(envID))
 	SynchronizeExportOptions("com.example.test", pbxManual.XCBuildConfiguration["DB_RELEASE"], userOpts, ProjectConfig{
 		CodeSignIdentity:        &envID,
 		TeamID:                  &envTeam,
@@ -534,12 +548,16 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 		t.Fatalf("main.mm overwritten: %q", b)
 	}
 
-	// Custom template DOES overwrite project.yml.
+	// Custom template DOES overwrite project.yml (and verifies macos-vendor-sdks quirk).
 	tpl := filepath.Join(root, "custom.yml")
-	_ = os.WriteFile(tpl, []byte("name: {{app.name}}\ncustom: true\n"), 0o644)
+	_ = os.WriteFile(tpl, []byte("name: {{app.name}}\ncustom: true\nmacsdks: {{join macos-vendor-sdks}}\n"), 0o644)
 	cfg, _ := cmapplecfg.FromRaw(a, &cmapplecfg.Raw{DevelopmentTeam: strPtr("TESTTEAM01")})
 	podVer := "1.0"
-	meta := cmapplecfg.Metadata{Supported: true, IOS: cmapplecfg.Platform{Pods: []cmutil.Pod{{Name: "DemoPod", Version: &podVer}}}}
+	meta := cmapplecfg.Metadata{
+		Supported: true,
+		IOS:       cmapplecfg.Platform{Pods: []cmutil.Pod{{Name: "DemoPod", Version: &podVer}}},
+		MacOS:     cmapplecfg.Platform{VendorFrameworks: []string{"MacFw.xcframework"}, VendorSDKs: []string{"MacSdk.framework"}},
+	}
 	r.calls = nil
 	if err := Generate(GenerateOptions{
 		TauriConfig:        TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{Template: &tpl}}},
@@ -555,8 +573,8 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(yml); string(b) != "name: edit-app\ncustom: true\n" {
-		t.Fatalf("custom template not written: %q", b)
+	if b, _ := os.ReadFile(yml); string(b) != "name: edit-app\ncustom: true\nmacsdks: MacFw.xcframework\n" {
+		t.Fatalf("custom template not written / quirk broken: %q", b)
 	}
 	sawPod := false
 	for _, c := range r.calls {
