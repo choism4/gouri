@@ -449,7 +449,11 @@ func TestDepartureQueuedCallsAfterClose(t *testing.T) {
 				}
 				f.since()
 				f.drain()
-				equal(t, c.call, contains(f.since(), c.call), !closed)
+				log := f.since()
+				equal(t, c.call, contains(log, c.call), !closed)
+				if closed && len(log) != 0 {
+					t.Errorf("the closed window got %v", log)
+				}
 				w.Close()
 			})
 		}
