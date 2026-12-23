@@ -1,7 +1,7 @@
 name: Mobile comparison
 on:
   pull_request:
-    paths: ['scripts/gate1.sh', 'scripts/check-native.go', 'mobile/**', '.github/workflows/mobile.yml']
+    paths: ['scripts/gate1.sh', 'scripts/check-native.go', 'mobile/**', '!mobile/*.md', '.github/workflows/mobile.yml']
   workflow_dispatch:
 permissions:
   contents: read
