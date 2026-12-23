@@ -131,9 +131,9 @@ func TestAttach(t *testing.T) {
 	equal(t, "bar", s.shape(m.hmenu.handle), want)
 	equal(t, "popup", s.shape(Hpopupmenu(menu)), want)
 
-	removed, ok := menu.RemoveAt(0)
-	if !ok {
-		t.Fatal("nothing removed")
+	removed, err := menu.RemoveAt(0)
+	if err != nil || removed == nil {
+		t.Fatalf("removed %v, %v", removed, err)
 	}
 	removed.Close()
 	s.expect("RemoveMenu(menu1, item)", "RemoveMenu(popup1, item)", "DrawMenuBar(window1)", "DestroyAcceleratorTable(table1)")
@@ -252,30 +252,30 @@ func TestTextAndState(t *testing.T) {
 	equal(t, "IsEnabled", item.IsEnabled(), false)
 	s.expect()
 
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	s.expect(`SetMenuItemInfo(menu1, item, "new")`, `SetMenuItemInfo(popup1, item, "new")`)
-	item.SetEnabled(true)
+	must(t, item.SetEnabled(true))
 	s.expect("EnableMenuItem(menu1, item, 0)", "EnableMenuItem(popup1, item, 0)")
 	equal(t, "IsEnabled", item.IsEnabled(), true)
-	item.SetEnabled(false) // not grayed, unlike the state it was attached with
+	must(t, item.SetEnabled(false)) // not grayed, unlike the state it was attached with
 	s.expect("EnableMenuItem(menu1, item, 2)", "EnableMenuItem(popup1, item, 2)")
 	equal(t, "IsEnabled", item.IsEnabled(), false)
 
-	check.SetText("other")
+	must(t, check.SetText("other"))
 	s.expect(`SetMenuItemInfo(menu1, item, "other\tF5")`, `SetMenuItemInfo(popup1, item, "other\tF5")`,
 		`SetMenuItemInfo(menu2, item, "other\tF5")`, `SetMenuItemInfo(popup2, item, "other\tF5")`)
 	equal(t, "IsChecked", check.IsChecked(), false)
-	check.SetChecked(true)
+	must(t, check.SetChecked(true))
 	s.expect("CheckMenuItem(menu1, item, 8)", "CheckMenuItem(popup1, item, 8)", "CheckMenuItem(menu2, item, 8)", "CheckMenuItem(popup2, item, 8)")
 	equal(t, "IsChecked", check.IsChecked(), true)
-	check.SetChecked(false)
+	must(t, check.SetChecked(false))
 	equal(t, "IsChecked", check.IsChecked(), false)
 	s.take()
 
 	must(t, check.SetAccelerator(nil))
 	s.expect(`SetMenuItemInfo(menu1, item, "other")`, `SetMenuItemInfo(popup1, item, "other")`,
 		`SetMenuItemInfo(menu2, item, "other")`, `SetMenuItemInfo(popup2, item, "other")`, "DestroyAcceleratorTable(table1)")
-	check.SetStyledText([]muda.StyledTextPart{{Text: "sty"}, {Text: "led"}})
+	must(t, check.SetStyledText([]muda.StyledTextPart{{Text: "sty"}, {Text: "led"}}))
 	equal(t, "styled text", check.Text(), "styled")
 }
 
@@ -289,7 +289,7 @@ func TestQuirkItemInMenuAndSubmenu(t *testing.T) {
 	menu := newMenuOf(b, sub, item)
 	defer closeEach(item, sub, menu)
 	m, _ := native(menu)
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	equal(t, "bar", s.shape(m.hmenu.handle), "[sub[new] item]")
 	must(t, menu.Remove(item))
 	equal(t, "bar after the removal", s.shape(m.hmenu.handle), "[sub[] item]")
@@ -344,7 +344,7 @@ func TestAcceleratorTables(t *testing.T) {
 	setKey(t, j, "KeyK")
 	equal(t, "menu", s.keys(menu), "4b")
 	equal(t, "other", s.keys(other), "4b")
-	j.SetEnabled(false)
+	must(t, j.SetEnabled(false))
 	equal(t, "menu", s.keys(menu), "4b")
 
 	super, err := muda.ParseAcceleratorFor("Super+KeyL", muda.TargetOSWindows)
@@ -709,7 +709,7 @@ func TestCheckingRedrawsTheMenuBar(t *testing.T) {
 	defer closeEach(menu, check)
 	must(t, InitForHwnd(menu, w.number))
 	s.take()
-	check.SetChecked(true)
+	must(t, check.SetChecked(true))
 	s.expect("CheckMenuItem(menu1, item, 8)", "CheckMenuItem(popup1, item, 8)", "DrawMenuBar(window1)")
 }
 
@@ -733,7 +733,7 @@ func TestDisablingRedrawsTheMenuBar(t *testing.T) {
 	defer closeEach(menu, item)
 	must(t, InitForHwnd(menu, w.number))
 	s.take()
-	item.SetEnabled(false)
+	must(t, item.SetEnabled(false))
 	s.expect("EnableMenuItem(menu1, item, 2)", "EnableMenuItem(popup1, item, 2)", "DrawMenuBar(window1)")
 }
 
@@ -868,7 +868,7 @@ func TestCallsFromInsideACall(t *testing.T) {
 		equal(t, "Haccel inside", Haccel(menu), 0)
 		equal(t, "ShowContextMenuForHwnd inside", ShowContextMenuForHwnd(menu, w.number, nil), false)
 		equal(t, "Append inside", menu.Append(extra), muda.ErrBusy)
-		item.SetText("changed inside")
+		must(t, item.SetText("changed inside"))
 	})
 	text, _ := platformItemOf(menu, 0).Text()
 	equal(t, "text", text, "changed inside")

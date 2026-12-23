@@ -75,8 +75,9 @@
 //
 // SetMenu, DrawMenuBar, SendMessageW, ShowWindow, SetForegroundWindow and TrackPopupMenu run window
 // procedures before they return, and TrackPopupMenu runs a message loop. DrawMenuBar is the last step
-// wherever upstream has it earlier (attach_item), so that a handler finds the change complete. Two
-// changes of one item can be nested; the inner one is newer and stays. No lock is held in any system call.
+// wherever upstream has it earlier (attach_item), so that a handler finds the change complete. A
+// change of an item that is being changed is ErrBusy (PlatformItemRef.WithMut), and a click on such a
+// check item does nothing. No lock is held in any system call.
 //
 // # Departures
 //

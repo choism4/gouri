@@ -688,21 +688,24 @@ func (r *scenarioRunner) run(w []string) {
 	case "remove":
 		r.result(r.objects[w[1]].(interface{ Remove(muda.IsMenuItem) error }).Remove(r.objects[w[2]].(muda.IsMenuItem)))
 	case "removeat":
-		removed, ok := r.objects[w[1]].(interface {
-			RemoveAt(int) (muda.MenuItemKind, bool)
+		removed, err := r.objects[w[1]].(interface {
+			RemoveAt(int) (muda.MenuItemKind, error)
 		}).RemoveAt(number(2, 10))
-		if ok {
+		if err != nil {
+			panic(err)
+		}
+		if removed != nil {
 			removed.Close()
 		}
-		r.printf("%v", ok)
+		r.printf("%v", removed != nil)
 
 	// Items.
 	case "settext":
-		r.objects[w[1]].(interface{ SetText(string) }).SetText(w[2])
+		made(0, r.objects[w[1]].(interface{ SetText(string) error }).SetText(w[2]))
 	case "setenabled":
-		r.objects[w[1]].(interface{ SetEnabled(bool) }).SetEnabled(enabled(2))
+		made(0, r.objects[w[1]].(interface{ SetEnabled(bool) error }).SetEnabled(enabled(2)))
 	case "setchecked":
-		r.objects[w[1]].(*muda.CheckMenuItem).SetChecked(w[2] == "checked")
+		made(0, r.objects[w[1]].(*muda.CheckMenuItem).SetChecked(w[2] == "checked"))
 	case "setaccelerator":
 		r.result(setAcceleratorSpec(r.objects[w[1]].(acceleratorItem), w[2]))
 	case "seticon":

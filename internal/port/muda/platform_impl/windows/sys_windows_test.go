@@ -113,7 +113,7 @@ func TestNativeCloseInsideMessages(t *testing.T) {
 		for operation, do := range map[string]func(menu *muda.Menu, item *muda.MenuItem, w HWND){
 			"init":   func(menu *muda.Menu, _ *muda.MenuItem, w HWND) { _ = InitForHwnd(menu, w) },
 			"append": func(menu *muda.Menu, item *muda.MenuItem, w HWND) { _ = menu.Append(item) },
-			"text":   func(_ *muda.Menu, item *muda.MenuItem, _ HWND) { item.SetText("new") },
+			"text":   func(_ *muda.Menu, item *muda.MenuItem, _ HWND) { _ = item.SetText("new") },
 			"hide":   func(menu *muda.Menu, _ *muda.MenuItem, w HWND) { _ = HideForHwnd(menu, w) },
 			"theme": func(menu *muda.Menu, _ *muda.MenuItem, w HWND) {
 				_ = SetThemeForHwnd(menu, w, muda.MenuThemeDark)
@@ -173,7 +173,7 @@ func TestNativeLeaks(t *testing.T) {
 		w := createTestWindow("leaks")
 		must(t, InitForHwndWithTheme(menu, w, muda.MenuThemeDark))
 		System.ShowWindow(w, 5)
-		picture.SetNativeIcon(ptr(muda.NativeIconFromKind(muda.NativeIconInfo)))
+		must(t, picture.SetNativeIcon(ptr(muda.NativeIconFromKind(muda.NativeIconInfo))))
 		win32Call(tDestroyWindow, w)
 		closeEach(menu, sub, picture, item, icon)
 		pump(0)

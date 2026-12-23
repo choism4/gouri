@@ -37,9 +37,9 @@ func TestWindowDestroyedFirst(t *testing.T) {
 
 	// The other window has the bar, so only its number is gone.
 	equal(t, "bar and menu of the submenu alive", [2]bool{m.hmenu.alive(), n.hmenu.alive()}, [2]bool{false, true})
-	inner.SetEnabled(false)
+	must(t, inner.SetEnabled(false))
 	s.expect("EnableMenuItem(menu1, item, 2)", "EnableMenuItem(popup1, item, 2)")
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	s.expect(`SetMenuItemInfo(popup2, item, "new")`, "DrawMenuBar(window2)")
 	equal(t, "popup", s.shape(Hpopupmenu(menu)), "[sub[inner!] new]")
 
@@ -58,9 +58,9 @@ func TestWindowDestroyedFirst(t *testing.T) {
 		equal(t, "the window with the old number", call(menu, next.number), muda.ErrNotInitialized)
 	}
 	s.expect()
-	inner.SetEnabled(true)
+	must(t, inner.SetEnabled(true))
 	s.expect("EnableMenuItem(popup1, item, 0)")
-	sub.SetText("sub 2")
+	must(t, sub.SetText("sub 2"))
 	equal(t, "text of the submenu", sub.Text(), "sub 2")
 	equal(t, "text of its item", inner.Text(), "inner")
 	equal(t, "text of the item", item.Text(), "new")
@@ -106,7 +106,7 @@ func TestNestedSubmenuSurvivesTheWindow(t *testing.T) {
 	_, o := native(outer)
 	_, i := native(inner)
 	equal(t, "outer and inner alive", [2]bool{o.hmenu.alive(), i.hmenu.alive()}, [2]bool{false, true})
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	equal(t, "popup of the outer submenu", s.shape(Hpopupmenu(outer)), "[inner[new]]")
 	must(t, menu.Remove(outer))
 	equal(t, "inner alive", i.hmenu.alive(), false)
@@ -150,7 +150,7 @@ func TestNumberOfADeadSubmenu(t *testing.T) {
 	equal(t, "calls", strings.Join(s.take(), " "), "Create(menu3) Create(menu4) Create(menu5) DestroyMenu(menu3) DestroyMenu(menu4) "+
 		`Create(popup3) Create(popup4) Create(popup5) DestroyMenu(popup3) DestroyMenu(popup4) AppendMenu(menu5, 0x0, item, "inner") AppendMenu(popup5, 0x0, item, "inner")`)
 	must(t, menu.Insert(alive, 0))
-	alive.SetText("changed")
+	must(t, alive.SetText("changed"))
 	equal(t, "popup", s.shape(Hpopupmenu(menu)), "[changed[inner] dead]")
 	must(t, menu.Remove(dead))
 	equal(t, "popup", s.shape(Hpopupmenu(menu)), "[changed[inner]]")
@@ -193,7 +193,7 @@ func TestNoMenuFromWindows(t *testing.T) {
 	must(t, InitForHwnd(menu, w.number))
 	equal(t, "ShowContextMenuForHwnd", ShowContextMenuForHwnd(menu, w.number, nil), false)
 	equal(t, "Hpopupmenu", Hpopupmenu(menu), 0)
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	equal(t, "text", item.Text(), "new")
 	must(t, menu.Remove(sub))
 	closeEach(menu, sub, item)
@@ -288,9 +288,9 @@ func TestCloseInsideEveryCall(t *testing.T) {
 		"append icon":   func(st *stage) { _ = st.menu.Append(st.icon) },
 		"remove item":   func(st *stage) { _ = st.menu.Remove(st.check) },
 		"remove sub":    func(st *stage) { _ = st.menu.Remove(st.sub) },
-		"text":          func(st *stage) { st.check.SetText("new") },
-		"enabled":       func(st *stage) { st.sub.SetEnabled(false) },
-		"checked":       func(st *stage) { st.check.SetChecked(true) },
+		"text":          func(st *stage) { _ = st.check.SetText("new") },
+		"enabled":       func(st *stage) { _ = st.sub.SetEnabled(false) },
+		"checked":       func(st *stage) { _ = st.check.SetChecked(true) },
 		"icon":          func(st *stage) { _ = st.sub.SetNativeIcon(ptr(muda.NativeIconFromKind(muda.NativeIconInfo))) },
 		"accelerator": func(st *stage) {
 			a, _ := muda.ParseAcceleratorFor("F5", muda.TargetOSWindows)
@@ -314,15 +314,19 @@ func TestCloseInsideEveryCall(t *testing.T) {
 		"close window": func(st *stage) { st.destroy(st.w1) },
 	}
 	actions := map[string]func(*stage){
-		"close the menu":        func(st *stage) { st.menu.Close() },
-		"close everything":      func(st *stage) { st.close() },
-		"destroy both windows":  func(st *stage) { st.destroy(st.w1); st.destroy(st.w2) },
-		"destroy and close":     func(st *stage) { st.destroy(st.w1); st.close() },
-		"close and destroy":     func(st *stage) { st.close(); st.destroy(st.w1); st.destroy(st.w2) },
-		"remove from windows":   func(st *stage) { _ = RemoveForHwnd(st.menu, st.w1.number); _ = RemoveForHwnd(st.menu, st.w2.number) },
-		"empty the menu":        func(st *stage) { emptyMenu(st.menu) },
-		"empty and drop items":  func(st *stage) { emptyMenu(st.menu); closeEach(st.check, st.sub, st.icon, st.item) },
-		"change the same item":  func(st *stage) { st.check.SetText("inside"); _ = st.sub.SetIcon(nil); _ = st.check.SetAccelerator(nil) },
+		"close the menu":       func(st *stage) { st.menu.Close() },
+		"close everything":     func(st *stage) { st.close() },
+		"destroy both windows": func(st *stage) { st.destroy(st.w1); st.destroy(st.w2) },
+		"destroy and close":    func(st *stage) { st.destroy(st.w1); st.close() },
+		"close and destroy":    func(st *stage) { st.close(); st.destroy(st.w1); st.destroy(st.w2) },
+		"remove from windows":  func(st *stage) { _ = RemoveForHwnd(st.menu, st.w1.number); _ = RemoveForHwnd(st.menu, st.w2.number) },
+		"empty the menu":       func(st *stage) { emptyMenu(st.menu) },
+		"empty and drop items": func(st *stage) { emptyMenu(st.menu); closeEach(st.check, st.sub, st.icon, st.item) },
+		"change the same item": func(st *stage) {
+			_ = st.check.SetText("inside")
+			_ = st.sub.SetIcon(nil)
+			_ = st.check.SetAccelerator(nil)
+		},
 		"put it on another":     func(st *stage) { _ = InitForHwnd(st.menu, st.s.newWindow().number) },
 		"replace on one window": func(st *stage) { _ = RemoveForHwnd(st.menu, st.w1.number); _ = InitForHwnd(st.menu, st.w1.number) },
 	}
@@ -368,16 +372,16 @@ func TestCloseInsideEveryCall(t *testing.T) {
 
 func emptyMenu(menu *muda.Menu) {
 	for {
-		removed, ok := menu.RemoveAt(0)
-		if !ok {
+		removed, err := menu.RemoveAt(0)
+		if err != nil || removed == nil {
 			return
 		}
 		removed.Close()
 	}
 }
 
-// A newer accelerator that is set while the older one is drawn stays.
-func TestNestedAcceleratorWins(t *testing.T) {
+// Upstream panics for each of these.
+func TestNestedChangeIsBusy(t *testing.T) {
 	s := newFakeSys(t)
 	b := s.backend()
 	w := s.newWindow()
@@ -387,10 +391,43 @@ func TestNestedAcceleratorWins(t *testing.T) {
 	must(t, InitForHwnd(menu, w.number))
 	s.during = func(string) {
 		s.during = nil
-		setKey(t, item, "KeyB")
+		key, err := muda.ParseAcceleratorFor("KeyB", muda.TargetOSWindows)
+		must(t, err)
+		equal(t, "SetAccelerator", item.SetAccelerator(&key), muda.ErrBusy)
+		equal(t, "SetText", item.SetText("inside"), muda.ErrBusy)
+		equal(t, "SetEnabled", item.SetEnabled(false), muda.ErrBusy)
 	}
 	setKey(t, item, "KeyA")
-	equal(t, "keys", s.keys(menu), "42")
+	equal(t, "keys", s.keys(menu), "41")
+	text, _ := platformItemOf(menu, 0).Text()
+	equal(t, "text", text, "item")
+}
+
+// A click on a check item that is being changed does nothing. Upstream panics.
+func TestClickOnABusyCheckItem(t *testing.T) {
+	s := newFakeSys(t)
+	b := s.backend()
+	w := s.newWindow()
+	check := muda.NewCheckMenuItemWithID(b, muda.NewMenuId("check"), "check", true, false, nil)
+	menu := newMenuOf(b, check)
+	defer closeEach(menu, check)
+	must(t, InitForHwnd(menu, w.number))
+	s.during = func(string) {
+		s.during = nil
+		s.click(w, Hpopupmenu(menu), 0)
+	}
+	must(t, check.SetText("new"))
+	equalList(t, "events", events())
+	equal(t, "IsChecked", check.IsChecked(), false)
+
+	// The click holds the item too.
+	s.during = func(string) {
+		s.during = nil
+		equal(t, "SetChecked inside a click", check.SetChecked(false), muda.ErrBusy)
+	}
+	s.click(w, Hpopupmenu(menu), 0)
+	equalList(t, "events", events(), "check")
+	equal(t, "IsChecked", check.IsChecked(), true)
 }
 
 // The handler of an event runs inside the click, and may close all of it. A process can set a handler
@@ -509,7 +546,7 @@ func TestNumbersAreReusedAtOnce(t *testing.T) {
 	stranger, next := s.make("menu"), s.newWindow()
 	equal(t, "numbers", [2]uintptr{stranger.number, next.number}, [2]uintptr{bar, w.number})
 	s.take()
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	s.expect(`SetMenuItemInfo(popup1, item, "new")`)
 	equal(t, "IsVisibleOnHwnd", IsVisibleOnHwnd(first, next.number), false)
 	equal(t, "HideForHwnd", HideForHwnd(first, next.number), muda.ErrNotInitialized)
@@ -619,7 +656,7 @@ func TestTagThatCannotBeRead(t *testing.T) {
 	equal(t, "parents", len(platformItemOf(menu, 0).parents), 2)
 	equal(t, "text", other.Text(), "other")
 	s.take()
-	item.SetText("left out")
+	must(t, item.SetText("left out"))
 	s.expect("DrawMenuBar(window1)")
 
 	// The same with the menu of the submenu only.
@@ -636,7 +673,7 @@ func TestTagThatCannotBeRead(t *testing.T) {
 	// It works again, and nothing was lost.
 	must(t, InitForHwnd(menu, second.number))
 	must(t, menu.Append(other))
-	item.SetText("new")
+	must(t, item.SetText("new"))
 	equal(t, "menu bar", s.shape(s.GetMenu(second.number)), "[new sub[] other]")
 
 	// Closed meanwhile, the menus stay until the next one is made. Submenus in them are not destroyed.

@@ -438,8 +438,6 @@ type PlatformMenuItem struct {
 	hbitmap           *ownedBitmap
 	subclassedWindows subclassedWindows
 	closed            bool
-	// accelChanges counts the calls of SetAccelerator, to notice a nested one.
-	accelChanges uint
 
 	// The rest is for submenus. hmenu is what the row of this item opens, in every menu it is in.
 	isSubmenu  bool
@@ -636,12 +634,7 @@ func (i *PlatformMenuItem) SetAccelerator(text string, accelerator *muda.MenuAcc
 	if err != nil {
 		return err
 	}
-	i.accelChanges++
-	change := i.accelChanges
 	i.SetText(text, accelerator)
-	if change != i.accelChanges {
-		return nil // set again while the menu bar was drawn
-	}
 	i.accel = accel
 	for _, entry := range i.acceleratorTables.sorted() {
 		if accel != nil {
@@ -751,8 +744,8 @@ func (i *PlatformMenuItem) DetachMenuSubclassFromHwnd(hwnd HWND) {
 }
 
 // attachItem is attach_item and the end of attach, which adds the child to the list. Upstream draws the
-// menu bars before it knows the new parent. That is last here, because a handler may change the item or
-// click on it meanwhile.
+// menu bars before it knows the new parent. That is last here, because a handler may click on
+// the item meanwhile.
 func attachItem(sys Sys, hmenu, hpopupmenu *container, windows *windowSet, tables acceleratorTables, children *[]muda.PlatformItemRef, item muda.MenuItemKind, op muda.AddOp) error {
 	ref := item.Platform()
 	child := platformItem(ref)
@@ -1076,7 +1069,7 @@ func menuSubclassProcFn(sys Sys, hwnd HWND, msg uint32, wparam, lparam, uidSubcl
 			return forward()
 		}
 		defer w.release()
-		handleItemActivate(w, platformItem(selected))
+		handleItemActivate(w, selected)
 		return 0
 
 	case (msg == WM_UAHDRAWMENUITEM || msg == WM_UAHDRAWMENU) && uidSubclass == menuSubclassID:
@@ -1122,25 +1115,32 @@ func (m *PlatformMenu) shouldUseDark(hwnd HWND) bool {
 func dispatchSelection(w *window, selected muda.PlatformItemRef, ok bool) bool {
 	if ok {
 		defer selected.Close()
-		handleItemActivate(w, platformItem(selected))
+		handleItemActivate(w, selected)
 	}
 	return ok
 }
 
-// handleItemActivate is handle_item_activate. The caller owns item and w, which may be gone.
-func handleItemActivate(w *window, item *PlatformMenuItem) {
+// handleItemActivate is handle_item_activate. The caller owns selected and w, which may be gone.
+func handleItemActivate(w *window, selected muda.PlatformItemRef) {
+	item := platformItem(selected)
 	switch click := item.click; click.Kind {
 	case muda.MenuItemActionEmit:
 		muda.SendMenuEvent(muda.MenuEvent{Id: click.ID})
 	case muda.MenuItemActionToggle:
 		if state, ok := click.CheckState.Upgrade(); ok {
-			var checked bool
-			state.Mut(func(s *muda.CheckMenuItemState) {
-				s.Checked = !s.Checked
-				checked = s.Checked
+			err := selected.WithMut(func(muda.PlatformMenuItem) {
+				var checked bool
+				state.Mut(func(s *muda.CheckMenuItemState) {
+					s.Checked = !s.Checked
+					checked = s.Checked
+				})
+				item.SetChecked(checked)
 			})
 			state.Close()
-			item.SetChecked(checked)
+			if err != nil { // upstream panics before it changes a row
+				slog.Error("muda: a check item was clicked while it was being changed", "error", err)
+				return
+			}
 		}
 		muda.SendMenuEvent(muda.MenuEvent{Id: click.ID})
 	case muda.MenuItemActionPredefined:

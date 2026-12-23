@@ -70,7 +70,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	f701878078da	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_NCACTIVATE	The runtime does not call it yet.
 1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	f701878078da	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_NCPAINT	The runtime does not call it yet.
 1112	windows	fn	dispatch_selection	0a9a7b2dff67	translated	unit		internal/port/muda/platform_impl/windows/mod.go#dispatchSelection	The runtime does not call it yet.
-1125	windows	fn	handle_item_activate	7014995cf05e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#handleItemActivate	The runtime does not call it yet.
+1125	windows	fn	handle_item_activate	7014995cf05e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#handleItemActivate	A click on a check item that is being changed does nothing and is logged; upstream panics. The runtime does not call it yet.
 1151	windows	fn	run_predefined	75a0952c093a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#runPredefined	Does nothing with a window that is gone. The runtime does not call it yet.
 1182	windows	method	MenuTheme::should_use_dark	4b78306e85e7	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.shouldUseDark	The runtime does not call it yet.
 1201	windows	method	EditCommand::run	c68b3daf1858	translated	unit		internal/port/muda/platform_impl/windows/mod.go#runEditCommand	The runtime does not call it yet.
