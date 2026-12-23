@@ -12,6 +12,18 @@ on:
       - 'internal/port/wry/**'
       - 'internal/port/sys/**'
       - '.github/workflows/runtime-window-compare.yml'
+      - '!**/*.md'
+      # Code of the other platforms.
+      - '!internal/port/tao/platform_impl/android/**'
+      - '!internal/port/tao/platform_impl/ios/**'
+      - '!internal/port/tao/platform_impl/linux/**'
+      - '!internal/port/tao/platform_impl/macos/**'
+      - '!internal/port/wry/android/**'
+      - '!internal/port/wry/src/**'
+      - '!internal/port/wry/webkitgtk/**'
+      - '!internal/port/wry/wkwebview/**'
+      - '!internal/port/sys/gobject/**'
+      - '!internal/port/sys/objc/**'
   workflow_dispatch:
 
 permissions:
@@ -43,6 +55,8 @@ jobs:
           go build -o runtime-window.exe .
           cargo build --locked --manifest-path probe/Cargo.toml
           mkdir tauri gouri
+      - name: Tests of the comparison itself
+        run: go test -count=1 .
       - name: Read both Win32 icon slots and activate the taskbar
         env:
           GOURI_GUI_TESTS: "1"

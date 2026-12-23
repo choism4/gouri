@@ -6,9 +6,10 @@ on:
       - 'internal/port/tauri/mobile/ios-api/**'
       - 'internal/port/tauri/ios_build*.go'
       - 'internal/port/tauri/LICENSE-*'
-      - 'internal/port/tauriutils/**'
+      - 'internal/port/tauriutils/build*.go'
+      - 'internal/port/tauriutils/LICENSE-APACHE-2.0'
+      - 'internal/port/tauriutils/LICENSE-MIT'
       - 'internal/port/swiftrs/**'
-      - '.gitattributes'
       - '.github/workflows/mobile-k3.yml'
       - '!internal/port/**/*.md'
   workflow_dispatch:
@@ -20,7 +21,8 @@ concurrency:
 
 jobs:
   k3-verify:
-    if: github.event.action != 'closed'
+    # port-ledger into main changes with every merge: start this by hand there.
+    if: github.event.action != 'closed' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
