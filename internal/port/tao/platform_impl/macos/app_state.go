@@ -2,8 +2,8 @@
 // Copyright 2021-2023 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 //
-// Translated from tao 0.37.3, src/platform_impl/macos/event.rs: EventWrapper and
-// Event dispatch translated from src/platform_impl/macos/app_state.rs.
+// Translated from tao 0.37.3, src/platform_impl/macos/app_state.rs.
+// EventWrapper and EventProxy are from event.rs.
 
 package macos
 
@@ -51,7 +51,9 @@ type AppState interface {
 type noAppState struct{}
 
 func (noAppState) QueueEvent(w EventWrapper) { w.Close() }
-func (noAppState) QueueRedraw(tao.WindowId)  {}
+
+func (noAppState) QueueRedraw(tao.WindowId) {}
+
 func (noAppState) HandleRedraw(tao.WindowId) {}
 
 var appState AppState = noAppState{}
@@ -60,9 +62,8 @@ var appState AppState = noAppState{}
 // first window is created.
 func SetAppState(s AppState) { appState = s }
 
-// SetProgressIndicator is set_progress_indicator of progress_bar.rs, which draws in the
-// Dock and is not translated yet. It is set like AppState.
-var SetProgressIndicator = func(tao.ProgressBarState) {}
+// SetProgressIndicator is set_progress_indicator of progress_bar.rs, which draws in the Dock.
+var SetProgressIndicator = setProgressIndicator
 
 type handler struct {
 	ready, inCallback bool
@@ -83,11 +84,13 @@ func (s *loopState) dispatch(e tao.Event) {
 		s.flow = flow
 	}
 }
+
 func (s *loopState) batch(f func()) {
 	s.inCallback = true
 	defer func() { s.inCallback = false }()
 	f()
 }
+
 func (s *loopState) exit() int32 {
 	s.batch(func() { s.dispatch(tao.EventLoopDestroyed{}) })
 	s.callback = nil
@@ -96,6 +99,7 @@ func (s *loopState) exit() int32 {
 	}
 	return 0
 }
+
 func (s *loopState) launched() {
 	s.native.activate(s.aux.policy, s.aux.ignore)
 	if !s.aux.visible {
@@ -105,6 +109,7 @@ func (s *loopState) launched() {
 	s.native.arm(timerStart)
 	s.batch(func() { s.dispatch(tao.EventNewEvents{Cause: tao.StartCauseInit{}}) })
 }
+
 func (s *loopState) wakeup() {
 	if s.firstPanic != nil || !s.ready || s.inCallback {
 		return
@@ -123,6 +128,7 @@ func (s *loopState) wakeup() {
 	}
 	s.batch(func() { s.dispatch(tao.EventNewEvents{Cause: cause}) })
 }
+
 func (s *loopState) QueueRedraw(id tao.WindowId) {
 	for _, v := range s.redraw {
 		if id == v {
@@ -133,6 +139,7 @@ func (s *loopState) QueueRedraw(id tao.WindowId) {
 	s.redraw = append(s.redraw, id)
 	s.native.wake()
 }
+
 func (s *loopState) HandleRedraw(id tao.WindowId) {
 	defer s.stopAppOnPanic()
 	if s.inCallback {
@@ -141,6 +148,7 @@ func (s *loopState) HandleRedraw(id tao.WindowId) {
 	}
 	s.batch(func() { s.dispatch(tao.EventRedrawRequested{WindowId: id}) })
 }
+
 func (s *loopState) QueueEvent(e EventWrapper) {
 	if !isMainThread() {
 		panic("Event queued from different thread")
@@ -151,6 +159,7 @@ func (s *loopState) QueueEvent(e EventWrapper) {
 	}
 	s.events = append(s.events, e)
 }
+
 func (s *loopState) QueueEvents(events []EventWrapper) {
 	if !isMainThread() {
 		panic("Events queued from different thread")
@@ -159,6 +168,7 @@ func (s *loopState) QueueEvents(events []EventWrapper) {
 		s.QueueEvent(e)
 	}
 }
+
 func (s *loopState) deliver(w EventWrapper) {
 	defer w.Close()
 	switch e := w.(type) {
@@ -172,12 +182,15 @@ func (s *loopState) deliver(w EventWrapper) {
 		old := orZero(e.SuggestedSize.ToPhysicalU32(e.ScaleFactor))
 		size := old
 		s.dispatch(tao.EventWindow{WindowId: tao.NewWindowId(getWindowId(window)), Event: tao.WindowEventScaleFactorChanged{ScaleFactor: e.ScaleFactor, NewInnerSize: &size}})
-		if size != old {
+		// The proxy still retains the object, but a callback can close it.
+		// Never manipulate a closed AppKit window (see WindowState.closed).
+		if state := windows[window]; size != old && state != nil && !state.closed {
 			logical := orZero(size.ToLogicalF64(e.ScaleFactor))
 			sys.WindowSetContentSize(window, NSSize{Width: logical.Width, Height: logical.Height})
 		}
 	}
 }
+
 func (s *loopState) drain() {
 	for {
 		e, ok := s.queue.pop()
@@ -206,6 +219,7 @@ func (s *loopState) drain() {
 	}
 	s.dispatch(tao.EventRedrawEventsCleared{})
 }
+
 func (s *loopState) cleared() {
 	if s.firstPanic != nil || !s.ready || s.inCallback {
 		return

@@ -6,8 +6,9 @@
 package macos
 
 import (
-	"github.com/choism4/gouri/internal/port/tao"
 	"time"
+
+	"github.com/choism4/gouri/internal/port/tao"
 )
 
 func (s *loopState) dock(show bool) {

@@ -6,11 +6,12 @@
 package macos
 
 import (
-	"github.com/choism4/gouri/internal/port/dpi"
-	"github.com/choism4/gouri/internal/port/tao"
 	"os"
 	"strconv"
 	"sync"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tao"
 )
 
 type PlatformSpecificEventLoopAttributes struct{}
@@ -48,6 +49,7 @@ type loopSystem interface {
 	application(string)
 	policy(ActivationPolicy)
 	ownsDelegate() bool
+	progress(tao.ProgressBarState)
 }
 
 var newLoopSystem func() loopSystem
@@ -82,7 +84,9 @@ func newEventLoop(n loopSystem) (*EventLoop, error) {
 }
 
 func (l *EventLoop) WindowTarget() tao.PlatformEventLoopWindowTarget { return l.target }
-func (l *EventLoop) Run(f tao.EventHandler)                          { os.Exit(int(l.RunReturn(f))) }
+
+func (l *EventLoop) Run(f tao.EventHandler) { os.Exit(int(l.RunReturn(f))) }
+
 func (l *EventLoop) RunReturn(f tao.EventHandler) (code int32) {
 	s := l.loopState
 	if !isMainThread() || s.closed || s.running || f == nil {
@@ -128,12 +132,13 @@ func (l *EventLoop) Close() {
 	}
 	s.dispose()
 }
+
 func (s *loopState) dispose() {
 	s.closed = true
 	s.queue.close()
 	currentLoop = nil
 	SetAppState(s.previous)
-	s.native.dispose()
+	sys.AutoreleasePool(s.native.dispose)
 	for _, e := range s.events {
 		e.Close()
 	}
@@ -146,6 +151,8 @@ func (s *loopState) stopAppOnPanic() {
 	if p := recover(); p != nil && s.firstPanic == nil {
 		s.firstPanic = p
 		if s.running {
+			// Even a second panic while stopping must stay on the Go side.
+			defer recoverCallback("stop application after panic")
 			s.native.stopAndPost()
 		}
 	}
@@ -165,7 +172,9 @@ type Proxy struct {
 }
 
 func (l *EventLoop) CreateProxy() tao.PlatformEventLoopProxy { return l.queue.proxy() }
-func (p *Proxy) Clone() tao.PlatformEventLoopProxy           { return p.q.proxy() }
+
+func (p *Proxy) Clone() tao.PlatformEventLoopProxy { return p.q.proxy() }
+
 func (q *userQueue) proxy() *Proxy {
 	q.Lock()
 	defer q.Unlock()
@@ -180,6 +189,7 @@ func (q *userQueue) proxy() *Proxy {
 	}
 	return p
 }
+
 func (p *Proxy) SendEvent(e any) error {
 	q := p.q
 	q.Lock()
@@ -192,7 +202,9 @@ func (p *Proxy) SendEvent(e any) error {
 	q.native.wake()
 	return nil
 }
+
 func (p *Proxy) Close() { q := p.q; q.Lock(); defer q.Unlock(); q.release(p.source) }
+
 func (q *userQueue) release(p *proxySource) {
 	if p.ref != 0 {
 		q.native.releaseSource(p.ref)
@@ -200,6 +212,7 @@ func (q *userQueue) release(p *proxySource) {
 		delete(q.sources, p)
 	}
 }
+
 func (q *userQueue) close() {
 	q.Lock()
 	defer q.Unlock()
@@ -209,6 +222,7 @@ func (q *userQueue) close() {
 		q.release(p)
 	}
 }
+
 func (q *userQueue) pop() (any, bool) {
 	q.Lock()
 	defer q.Unlock()
@@ -220,6 +234,7 @@ func (q *userQueue) pop() (any, bool) {
 	q.items = q.items[1:]
 	return e, true
 }
+
 func (*EventLoopWindowTarget) AvailableMonitors() []tao.PlatformMonitorHandle {
 	var out []tao.PlatformMonitorHandle
 	for _, m := range availableMonitors() {
@@ -227,9 +242,11 @@ func (*EventLoopWindowTarget) AvailableMonitors() []tao.PlatformMonitorHandle {
 	}
 	return out
 }
+
 func (*EventLoopWindowTarget) PrimaryMonitor() (tao.MonitorHandle, bool) {
 	return tao.NewMonitorHandle(primaryMonitor()), true
 }
+
 func (*EventLoopWindowTarget) MonitorFromPoint(x, y float64) (tao.PlatformMonitorHandle, bool) {
 	m, ok := monitorFromPoint(x, y)
 	if !ok {
@@ -237,12 +254,17 @@ func (*EventLoopWindowTarget) MonitorFromPoint(x, y float64) (tao.PlatformMonito
 	}
 	return m, true
 }
+
 func (*EventLoopWindowTarget) CursorPosition() (dpi.PhysicalPositionF64, tao.ExternalError) {
 	return cursorPosition()
 }
+
 func (*EventLoopWindowTarget) SetDeviceEventFilter(tao.DeviceEventFilter) {}
-func (*EventLoopWindowTarget) SetProgressBar(p tao.ProgressBarState)      { SetProgressIndicator(p) }
-func (*EventLoopWindowTarget) SetBadgeLabel(l *string)                    { setBadgeLabel(l) }
+
+func (*EventLoopWindowTarget) SetProgressBar(p tao.ProgressBarState) { SetProgressIndicator(p) }
+
+func (*EventLoopWindowTarget) SetBadgeLabel(l *string) { setBadgeLabel(l) }
+
 func (*EventLoopWindowTarget) SetBadgeCount(count *int64, _ *string) {
 	if count == nil {
 		setBadgeLabel(nil)
@@ -251,4 +273,21 @@ func (*EventLoopWindowTarget) SetBadgeCount(count *int64, _ *string) {
 	v := strconv.FormatInt(*count, 10)
 	setBadgeLabel(&v)
 }
+
 func (*EventLoopWindowTarget) SetTheme(t *tao.Theme) { setNSTheme(t) }
+
+// NSScreen transfers one retained reference to the caller, like into_raw.
+func (m MonitorHandle) NSScreen() (ID, bool) { v := m.nsScreen(); return v, v != 0 }
+
+func (m MonitorHandle) NativeID() uint32 { return m.NativeIdentifier() }
+
+// AppKit display handles have no fields in either raw-window-handle version.
+type AppKitDisplayHandle struct{}
+
+func (*EventLoopWindowTarget) RawDisplayHandleRWH05() AppKitDisplayHandle {
+	return AppKitDisplayHandle{}
+}
+
+func (*EventLoopWindowTarget) RawDisplayHandleRWH06() (AppKitDisplayHandle, error) {
+	return AppKitDisplayHandle{}, nil
+}

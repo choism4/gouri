@@ -1,0 +1,8 @@
+[package]
+name = "macos-loop-reference"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tao = { version = "=0.37.3", default-features = false, features = ["rwh_06"] }
