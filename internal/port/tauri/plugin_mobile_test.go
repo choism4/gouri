@@ -23,6 +23,7 @@ import (
 )
 
 type mobileJNI struct {
+	null  string
 	trace []string
 	fail  string
 	id    int32
@@ -49,6 +50,9 @@ func (e *mobileJNI) New(c pluginRef, s string, args ...pluginRef) (pluginRef, er
 func (e *mobileJNI) Call(r pluginRef, name, sig string, args ...pluginArg) (pluginValue, error) {
 	switch name {
 	case "getPluginManager":
+		if e.null == "manager" {
+			return pluginValue{}, e.mark(name)
+		}
 		if r != 1 || sig != "()Lapp/tauri/plugin/PluginManager;" || len(args) != 0 {
 			panic("manager")
 		}
@@ -80,6 +84,9 @@ type mobileRuntime struct {
 func (h mobileRuntime) FindClass(env, activity any, name string) (any, error) {
 	if env != h.e || activity != pluginRef(1) {
 		panic("class")
+	}
+	if h.e.null == "class" {
+		return pluginRef(0), h.e.mark("class " + name)
 	}
 	return pluginRef(3), h.e.mark("class " + name)
 }
@@ -730,7 +737,7 @@ func TestMobilePathDispatch(t *testing.T) {
 	if err := p.Initialize(h, nil); err != nil {
 		t.Fatal(err)
 	}
-	if p.InitializationScript.Script != path.InitScript("ios") {
+	if !p.InitializationScript.ForMainFrameOnly || p.InitializationScript.Script != path.InitScript("ios") {
 		t.Fatal("wrong separators")
 	}
 	for _, c := range []struct{ cmd, input, want string }{
@@ -748,6 +755,83 @@ func TestMobilePathDispatch(t *testing.T) {
 		r := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, v ipc.InvokeResponse, _, _ ipc.CallbackFn) { got = v; n++ }, c.cmd, 1, 2)
 		if !p.ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(nil, c.cmd, ipc.NewInvokeBodyJSON(json.RawMessage(c.input)), nil), Resolver: r}) || n != 1 || got.IsErr || got.Ok.JSON == "" || c.want != "" && got.Ok.JSON != c.want {
 			t.Errorf("%s: %+v", c.cmd, got)
+		}
+	}
+}
+
+func TestMissingMobileObjects(t *testing.T) {
+	guitest.Headless(t, "Simulated JNI null references")
+	if _, err := borrowAndroid(&mobileJNI{}, pluginRef(0), pluginRef(1)); err == nil {
+		t.Fatal("missing activity")
+	}
+	for _, name := range []string{"class", "manager"} {
+		e := &mobileJNI{null: name}
+		if _, err := mobileAPI(e, nil).RegisterAndroidPlugin("app.tauri", "PathPlugin"); err == nil {
+			t.Fatal(name)
+		}
+	}
+	if err := androidWebviewCreated(rt.CreationContext{Env: &mobileJNI{null: "manager"}, Activity: pluginRef(1), Webview: pluginRef(2)}); err == nil {
+		t.Fatal("null manager")
+	}
+}
+
+func TestMobileRunCommandFailure(t *testing.T) {
+	guitest.Headless(t, "Fake Swift dispatcher fails before registration")
+	v, _ := testView(t)
+	v.AppHandle().core.context.IOS = &fakeSwift{failure: errors.New("failed dispatch")}
+	replies := 0
+	resolver := ipc.NewInvokeResolver(v, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+		replies++
+		if !r.IsErr || !strings.Contains(string(r.Err.Value), "failed dispatch") {
+			t.Error(r)
+		}
+	}, "run", 1, 2)
+	v.invokeMobile("ios", "example", "run", ipc.NewInvokeBodyJSON(json.RawMessage(`{}`)), resolver)
+	if replies != 1 {
+		t.Fatal(replies)
+	}
+}
+
+type homePlugin struct{}
+
+func (homePlugin) RunMobilePlugin(cmd string, _ any, dst any) error {
+	if cmd != "getHomeDir" {
+		return errors.New("unexpected directory")
+	}
+	return json.Unmarshal([]byte(`{"path":"/home"}`), dst)
+}
+func TestAndroidPathDispatch(t *testing.T) {
+	guitest.Headless(t, "Fake directory provider and JNI registration")
+	h := mobileAPI(&mobileJNI{}, nil).handle
+	h.core.state = NewStateManager()
+	p := mobilePathPlugin("android")
+	if err := p.Initialize(h, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !p.InitializationScript.ForMainFrameOnly {
+		t.Fatal("script in subframes")
+	}
+	h.Path().Env.GOOS = "android"
+	h.Path().Android = homePlugin{}
+	for _, tc := range []struct{ cmd, input, want string }{
+		{"resolve_directory", `{"directory":18}`, "error"},
+		{"resolve_directory", `{"directory":21,"path":"part"}`, `"/home/part"`},
+		{"resolve_directory", `{}`, "error"},
+		{"extname", `{"path":"filename"}`, "error"},
+		{"unknown", `{}`, "skip"},
+	} {
+		n := 0
+		var reply ipc.InvokeResponse
+		r := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, v ipc.InvokeResponse, _, _ ipc.CallbackFn) { reply = v; n++ }, tc.cmd, 1, 2)
+		ok := p.ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(nil, tc.cmd, ipc.NewInvokeBodyJSON(json.RawMessage(tc.input)), nil), Resolver: r})
+		if tc.want == "skip" {
+			if ok || n != 0 {
+				t.Fatal("swallowed unknown command")
+			}
+			continue
+		}
+		if !ok || n != 1 || reply.IsErr != (tc.want == "error") || !reply.IsErr && reply.Ok.JSON != tc.want {
+			t.Error(tc, n, reply)
 		}
 	}
 }

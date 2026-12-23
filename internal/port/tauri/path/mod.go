@@ -187,7 +187,13 @@ func (b BaseDirectory) Variable() string {
 }
 
 // BaseDirectoryFromVariable mirrors BaseDirectory::from_variable.
-func BaseDirectoryFromVariable(variable string) (BaseDirectory, bool) {
+func BaseDirectoryFromVariable(variable, goos string) (BaseDirectory, bool) {
+	if goos == "android" {
+		switch variable {
+		case "$DESKTOP", "$EXE", "$FONT", "$RUNTIME", "$TEMPLATE":
+			return 0, false
+		}
+	}
 	switch variable {
 	case "$AUDIO":
 		return BaseDirectoryAudio, true
@@ -292,7 +298,7 @@ func (r *PathResolver) Parse(p string) (string, error) {
 	if len(comps) > 0 {
 		first := comps[0]
 		if first.Kind == rustpath.Normal {
-			if base, ok := BaseDirectoryFromVariable(first.Text); ok {
+			if base, ok := BaseDirectoryFromVariable(first.Text, goos); ok {
 				resolved, err := r.resolvePath(base, "", false)
 				if err != nil {
 					return "", err
@@ -455,7 +461,7 @@ func (r *PathResolver) resolveOverridePath(p string) (string, error) {
 	comps := allComponents(sys, p)
 	if len(comps) > 0 && comps[0].Kind == rustpath.Normal && strings.HasPrefix(comps[0].Text, "$") {
 		variable := comps[0].Text
-		base, ok := BaseDirectoryFromVariable(variable)
+		base, ok := BaseDirectoryFromVariable(variable, goos)
 		if !ok {
 			return "", &InvalidAppDirectoriesOverrideError{
 				Path:   p,

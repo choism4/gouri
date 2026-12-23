@@ -50,12 +50,12 @@ func TestBaseDirectoryValuesAndVariables(t *testing.T) {
 		if tc.dir.Variable() != tc.v {
 			t.Errorf("%v.Variable() = %q, want %q", tc.dir, tc.dir.Variable(), tc.v)
 		}
-		got, ok := BaseDirectoryFromVariable(tc.v)
+		got, ok := BaseDirectoryFromVariable(tc.v, "linux")
 		if !ok || got != tc.dir {
 			t.Errorf("FromVariable(%q) = (%v, %v), want (%v, true)", tc.v, got, ok, tc.dir)
 		}
 	}
-	if _, ok := BaseDirectoryFromVariable("$NOPE"); ok {
+	if _, ok := BaseDirectoryFromVariable("$NOPE", "linux"); ok {
 		t.Fatal("expected false for unknown variable")
 	}
 }

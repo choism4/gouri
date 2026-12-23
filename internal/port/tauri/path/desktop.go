@@ -365,6 +365,8 @@ func (r *PathResolver) LocalDataDir() (string, error) {
 
 func (r *PathResolver) DesktopDir() (string, error) {
 	switch r.effectiveGOOS() {
+	case "android":
+		return "", ErrUnknownPath
 	case "darwin":
 		h, ok := r.homeDirRaw()
 		if !ok {
@@ -416,6 +418,8 @@ func (r *PathResolver) DownloadDir() (string, error) {
 
 func (r *PathResolver) ExecutableDir() (string, error) {
 	switch r.effectiveGOOS() {
+	case "android":
+		return "", ErrUnknownPath
 	case "darwin", "windows":
 		return "", ErrUnknownPath
 	default:
@@ -425,6 +429,8 @@ func (r *PathResolver) ExecutableDir() (string, error) {
 
 func (r *PathResolver) FontDir() (string, error) {
 	switch r.effectiveGOOS() {
+	case "android":
+		return "", ErrUnknownPath
 	case "darwin":
 		h, ok := r.homeDirRaw()
 		if !ok {
@@ -487,6 +493,8 @@ func (r *PathResolver) PublicDir() (string, error) {
 
 func (r *PathResolver) RuntimeDir() (string, error) {
 	switch r.effectiveGOOS() {
+	case "android":
+		return "", ErrUnknownPath
 	case "darwin", "windows":
 		return "", ErrUnknownPath
 	default:
@@ -496,6 +504,8 @@ func (r *PathResolver) RuntimeDir() (string, error) {
 
 func (r *PathResolver) TemplateDir() (string, error) {
 	switch r.effectiveGOOS() {
+	case "android":
+		return "", ErrUnknownPath
 	case "darwin":
 		return "", ErrUnknownPath
 	case "windows":

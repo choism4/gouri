@@ -89,3 +89,30 @@ func TestAndroidURIExtension(t *testing.T) {
 		t.Fatal(ext, err, p)
 	}
 }
+
+func TestAndroidDesktopVariables(t *testing.T) {
+	p := &androidPaths{response: `{"path":"/dir"}`}
+	r := &PathResolver{Android: p, Env: OSEnv{GOOS: "android", Getenv: func(string) (string, bool) { return "/desktop", true }, ReadFile: func(string) ([]byte, error) {
+		return []byte("XDG_DESKTOP_DIR=\"/desktop\"\nXDG_TEMPLATES_DIR=\"/templates\"\n"), nil
+	}}}
+	for name, method := range map[string]func() (string, error){"$DESKTOP": r.DesktopDir, "$EXE": r.ExecutableDir, "$FONT": r.FontDir, "$RUNTIME": r.RuntimeDir, "$TEMPLATE": r.TemplateDir} {
+		for _, raw := range []string{name, name + "/x"} {
+			if got, err := r.Parse(raw); err != nil || got != raw {
+				t.Errorf("Parse(%s) = %q, %v", raw, got, err)
+			}
+			var e *InvalidAppDirectoriesOverrideError
+			if _, err := r.resolveOverridePath(raw); !errors.As(err, &e) || e.Reason != "unknown base directory variable `"+name+"`" {
+				t.Errorf("override %s = %v", raw, err)
+			}
+		}
+		if _, err := method(); !errors.Is(err, ErrUnknownPath) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if p.command != "" {
+		t.Fatal("unexpected Android lookup", p.command)
+	}
+	if got, err := r.Parse("$HOME/x"); got != "/dir/x" || err != nil || p.command != "getHomeDir" {
+		t.Fatal(got, err, p.command)
+	}
+}
