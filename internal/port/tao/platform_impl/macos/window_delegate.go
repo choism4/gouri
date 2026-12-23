@@ -687,7 +687,6 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) (err error)
 		}
 		options := change.before
 		d.savePresentationOpts = &options
-		defer func() { change.running = false }()
 
 		sys.AppSetPresentationOptions(NSApplicationPresentationFullScreen |
 			NSApplicationPresentationHideDock |
@@ -1052,7 +1051,6 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 			// Closed on the way in. Only an established session leaves the screen as it is.
 			presentation.undo()
 		}
-		presentation.running = false
 
 		return true
 	}
