@@ -28,15 +28,21 @@ func (e fakeNSEvent) CharactersIgnoringModifiers() string { return e.charsIg }
 func (e fakeNSEvent) ModifierFlags() NSEventModifierFlags { return e.flags }
 
 type fakeMacKeySys struct {
-	inputNull   bool
-	dataNull    bool
-	kbdType     uint8
-	translateRC int32
-	translate   []uint16
-	releases    int
-	lastOpts    uint32
-	lastAction  uint16
-	lastMods    uint32
+	inputNull    bool
+	dataNull     bool
+	kbdType      uint8
+	translateRC  int32
+	translate    []uint16
+	releases     int
+	lastLayout   uintptr
+	lastVK       uint16
+	lastAction   uint16
+	lastMods     uint32
+	lastKbdType  uint32
+	lastOpts     uint32
+	lastDeadIn   uint32
+	lastOutLen   int
+	sawDeadState bool
 }
 
 func installFakeMacKeySys(t *testing.T, f *fakeMacKeySys) *fakeMacKeySys {
@@ -70,10 +76,19 @@ func (f *fakeMacKeySys) CFRelease(p uintptr) {
 	}
 }
 func (f *fakeMacKeySys) LMGetKbdType() uint8 { return f.kbdType }
-func (f *fakeMacKeySys) UCKeyTranslate(_ uintptr, _ uint16, action uint16, mods uint32, _ uint32, opts uint32, _ *uint32, out []uint16) (int, int32) {
+func (f *fakeMacKeySys) UCKeyTranslate(layout uintptr, vk uint16, action uint16, mods uint32, kbdType uint32, opts uint32, deadKeyState *uint32, out []uint16) (int, int32) {
+	f.lastLayout = layout
+	f.lastVK = vk
 	f.lastAction = action
 	f.lastMods = mods
+	f.lastKbdType = kbdType
 	f.lastOpts = opts
+	f.lastOutLen = len(out)
+	if deadKeyState != nil {
+		f.sawDeadState = true
+		f.lastDeadIn = *deadKeyState
+		*deadKeyState = 0xDEAD // prove next call starts from 0, not previous output
+	}
 	if f.translateRC != 0 {
 		return 0, f.translateRC
 	}
@@ -338,21 +353,49 @@ func TestMacOSModifierlessCharErrorsAndCFReleaseAndMods(t *testing.T) {
 		t.Fatalf("len=0: k=%v releases=%d", k, f.releases)
 	}
 
-	// 5. Success verifies kUCKeyActionDisplay, modifier=0, kUCKeyTranslateNoDeadKeysBit, and CFRelease.
-	f = installFakeMacKeySys(t, &fakeMacKeySys{translate: utf16.Encode([]rune("é"))})
+	// 5. Success verifies literal Carbon arguments, initial dead state 0, buffer length 16, and CFRelease.
+	f = installFakeMacKeySys(t, &fakeMacKeySys{kbdType: 40, translate: utf16.Encode([]rune("é"))})
 	if k := GetModifierlessChar(0x0E); !k.Equal(tao.KeyCharacter{Text: "é"}) ||
-		f.releases != 1 || f.lastAction != kUCKeyActionDisplay || f.lastMods != 0 || f.lastOpts != kUCKeyTranslateNoDeadKeysBit {
-		t.Fatalf("ok: k=%v releases=%d action=%d mods=%d opts=%d", k, f.releases, f.lastAction, f.lastMods, f.lastOpts)
+		f.releases != 1 || f.lastLayout != 0x202 || f.lastVK != 0x0E ||
+		f.lastAction != 3 || f.lastMods != 0 || f.lastKbdType != 40 || f.lastOpts != 1 ||
+		!f.sawDeadState || f.lastDeadIn != 0 || f.lastOutLen != 16 {
+		t.Fatalf("ok: k=%v releases=%d layout=%#x vk=%#x action=%d mods=%d kbd=%d opts=%d sawDead=%v deadIn=%#x outLen=%d",
+			k, f.releases, f.lastLayout, f.lastVK, f.lastAction, f.lastMods, f.lastKbdType, f.lastOpts,
+			f.sawDeadState, f.lastDeadIn, f.lastOutLen)
+	}
+	// Second call must start with deadKeyState == 0 again (not 0xDEAD left from previous call).
+	f.lastDeadIn = 0xBEEF
+	if k := GetModifierlessChar(0x0E); !k.Equal(tao.KeyCharacter{Text: "é"}) || f.lastDeadIn != 0 {
+		t.Fatalf("second call deadIn=%#x, want 0", f.lastDeadIn)
 	}
 
-	// 6. All 16 EventMods combinations.
+	// 6. All 16 EventMods combinations using literal macOS NSEventModifierFlags bits.
+	const (
+		litShift   NSEventModifierFlags = 1 << 17
+		litControl NSEventModifierFlags = 1 << 18
+		litOption  NSEventModifierFlags = 1 << 19
+		litCommand NSEventModifierFlags = 1 << 20
+	)
 	for bits := uint32(0); bits < 16; bits++ {
-		got := EventMods(fakeNSEvent{flags: rustFlagsToNS(bits)})
+		var nsFlags NSEventModifierFlags
+		if bits&1 != 0 {
+			nsFlags |= litShift
+		}
+		if bits&2 != 0 {
+			nsFlags |= litControl
+		}
+		if bits&4 != 0 {
+			nsFlags |= litOption
+		}
+		if bits&8 != 0 {
+			nsFlags |= litCommand
+		}
+		got := EventMods(fakeNSEvent{flags: nsFlags})
 		if got.ShiftKey() != (bits&1 != 0) ||
 			got.ControlKey() != (bits&2 != 0) ||
 			got.AltKey() != (bits&4 != 0) ||
 			got.SuperKey() != (bits&8 != 0) {
-			t.Fatalf("EventMods bits=%#x got=%#x", bits, got)
+			t.Fatalf("EventMods bits=%#x nsFlags=%#x got=%#x", bits, nsFlags, got)
 		}
 	}
 
@@ -395,15 +438,60 @@ func TestMacOSModifierlessCharErrorsAndCFReleaseAndMods(t *testing.T) {
 		t.Fatalf("expected Dead(None), got %v", ev.LogicalKey)
 	}
 
-	// 10. Option+A with non-empty characters uses charactersIgnoringModifiers ("a"), not "å".
+	// 10. Option+A with literal bit 19 and non-empty characters uses charactersIgnoringModifiers ("a"), not "å".
 	f = installFakeMacKeySys(t, &fakeMacKeySys{translate: utf16.Encode([]rune("a"))})
 	evOpt := CreateKeyEvent(fakeNSEvent{
 		keyCode: 0x00,
 		chars:   "å",
 		charsIg: "a",
-		flags:   NSEventModifierFlagOption,
+		flags:   1 << 19,
 	}, true, false, false, nil)
 	if !evOpt.LogicalKey.Equal(tao.KeyCharacter{Text: "a"}) {
 		t.Fatalf("Option+A logicalKey = %v, want Char('a')", evOpt.LogicalKey)
+	}
+	if got, ok := evOpt.TextWithAllModifiers(); !ok || got != "å" {
+		t.Fatalf("Option+A TextWithAllModifiers = (%q, %v), want ('å', true)", got, ok)
+	}
+
+	// 11. TextWithAllModifiers on Ctrl, release, inIME, and keyOverride.
+	evCtrl := CreateKeyEvent(fakeNSEvent{
+		keyCode: 0x00,
+		chars:   "\x01",
+		charsIg: "a",
+		flags:   1 << 18,
+	}, true, false, false, nil)
+	if got, ok := evCtrl.TextWithAllModifiers(); !ok || got != "\x01" {
+		t.Fatalf("Ctrl+A TextWithAllModifiers = (%q, %v), want ('\\x01', true)", got, ok)
+	}
+	evRel := CreateKeyEvent(fakeNSEvent{
+		keyCode: 0x00,
+		chars:   "a",
+		charsIg: "a",
+	}, false, false, false, nil)
+	if got, ok := evRel.TextWithAllModifiers(); !ok || got != "a" {
+		t.Fatalf("release A TextWithAllModifiers = (%q, %v), want ('a', true)", got, ok)
+	}
+	if evRel.Text != nil {
+		t.Fatalf("release A Text = %v, want nil", *evRel.Text)
+	}
+	evIME := CreateKeyEvent(fakeNSEvent{
+		keyCode: 0x00,
+		chars:   "a",
+		charsIg: "a",
+	}, true, false, true, nil)
+	if got, ok := evIME.TextWithAllModifiers(); !ok || got != "a" {
+		t.Fatalf("inIME A TextWithAllModifiers = (%q, %v), want ('a', true)", got, ok)
+	}
+	if evIME.Text != nil {
+		t.Fatalf("inIME A Text = %v, want nil", *evIME.Text)
+	}
+	enterOverride := tao.NewKeyCode(tao.KeyCodeKindEnter)
+	evOvr := CreateKeyEvent(fakeNSEvent{
+		keyCode: 0x00,
+		chars:   "a",
+		charsIg: "a",
+	}, true, false, false, &enterOverride)
+	if _, ok := evOvr.TextWithAllModifiers(); ok {
+		t.Fatal("override TextWithAllModifiers should be absent")
 	}
 }
