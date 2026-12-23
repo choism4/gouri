@@ -131,7 +131,7 @@ func (w *Window) WebViewHWND() uintptr {
 		return 0
 	}
 	var child uintptr
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		cls := utf16Ptr("Chrome_WidgetWin_0")
 		child, _, _ = procFindWindowExW.Call(hwnd, 0, uintptr(unsafe.Pointer(cls)), 0)
 		runtime.KeepAlive(cls)
@@ -152,7 +152,7 @@ func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) er
 	if hwnd == 0 {
 		return ErrWindowClosed
 	}
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		style := getWindowLongStyle(childHWND)
 		if style&WS_CLIPSIBLINGS == 0 {
 			setWindowLongStyle(childHWND, style|WS_CLIPSIBLINGS)
@@ -164,7 +164,6 @@ func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) er
 		}
 		_, _, _ = procSetWindowPos.Call(childHWND, insertAfter, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 	})
-	return nil
 }
 
 // DetachChildView detaches childHWND from this window on the UI main thread.
@@ -175,10 +174,9 @@ func (w *Window) DetachChildView(childHWND uintptr) error {
 	if w.HWND() == 0 {
 		return ErrWindowClosed
 	}
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		_, _, _ = procSetParent.Call(childHWND, 0)
 	})
-	return nil
 }
 
 // CompositionDevice returns the IDCompositionDevice* (as uintptr) if DirectComposition is active.
@@ -217,21 +215,18 @@ func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrde
 	if visual == 0 {
 		return errors.New("windows: composition visual must not be zero")
 	}
-	var opErr error
-	w.app.dispatchMainSync(func() {
-		if _, opErr = w.open(); opErr != nil {
-			return
+	return w.app.onMain(func() error {
+		if _, err := w.open(); err != nil {
+			return err
 		}
 		root := hold(w, &w.dcompRootVisual)
 		if root == nil {
-			opErr = errCompositionInactive
-			return
+			return errCompositionInactive
 		}
 		defer root.Release()
 		dev := hold(w, &w.dcompDevice)
 		if dev == nil {
-			opErr = errCompositionInactive
-			return
+			return errCompositionInactive
 		}
 		defer dev.Release()
 		wvVis := hold(w, &w.dcompWebVisual)
@@ -242,32 +237,27 @@ func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrde
 			ref = uintptr(unsafe.Pointer(wvVis))
 		}
 		if err := root.AddVisual(visual, insertAbove, ref); err != nil {
-			opErr = err
-			return
+			return err
 		}
-		opErr = dev.Commit()
+		return dev.Commit()
 	})
-	return opErr
 }
 
 var errCompositionInactive = errors.New("windows: DirectComposition is not active on this window")
 
 // CommitComposition commits pending DirectComposition visual tree changes.
 func (w *Window) CommitComposition() error {
-	var opErr error
-	w.app.dispatchMainSync(func() {
-		if _, opErr = w.open(); opErr != nil {
-			return
+	return w.app.onMain(func() error {
+		if _, err := w.open(); err != nil {
+			return err
 		}
 		dev := hold(w, &w.dcompDevice)
 		if dev == nil {
-			opErr = errCompositionInactive
-			return
+			return errCompositionInactive
 		}
 		defer dev.Release()
-		opErr = dev.Commit()
+		return dev.Commit()
 	})
-	return opErr
 }
 
 // Reload reloads the active document inside WebView2.
@@ -278,14 +268,13 @@ func (w *Window) Reload() error {
 		return ErrWindowClosed
 	}
 	w.mu.Unlock()
-	w.app.dispatchMainAsync(func() {
+	return w.app.dispatchMainAsync(func() {
 		w.withWebView(func(wv *ICoreWebView2) {
 			if err := wv.Reload(); err != nil {
 				w.app.logger.Error("webview2_reload_failed", "window", w.id, "error", err.Error())
 			}
 		})
 	})
-	return nil
 }
 
 // SetTitle updates the Win32 window title on the main thread.
@@ -298,7 +287,7 @@ func (w *Window) SetTitle(title string) {
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
-	w.app.dispatchMainAsync(func() {
+	_ = w.app.dispatchMainAsync(func() {
 		_, _, _ = procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(utf16Ptr(title))))
 	})
 }
@@ -318,7 +307,7 @@ func (w *Window) SetSize(width, height int) {
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
-	w.app.dispatchMainAsync(func() {
+	_ = w.app.dispatchMainAsync(func() {
 		if w.native.IsMaximized() {
 			w.native.SetMaximized(false)
 		}
@@ -348,7 +337,7 @@ func (w *Window) SetPosition(x, y int) error {
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		if w.native.IsMaximized() {
 			w.native.SetMaximized(false)
 		}
@@ -361,7 +350,6 @@ func (w *Window) SetPosition(x, y int) error {
 		)
 		w.notifyControllerMoved()
 	})
-	return nil
 }
 
 // open returns the HWND, or ErrWindowClosed once the window is closed.
@@ -383,8 +371,7 @@ func (w *Window) Show() error {
 	if err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.showOnMain(hwnd) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.showOnMain(hwnd) })
 }
 
 // showOnMain makes the window and its web view visible.
@@ -407,8 +394,7 @@ func (w *Window) Focus() error {
 	if w.app.smokeTest {
 		return nil
 	}
-	w.app.dispatchMainSync(w.native.SetFocus)
-	return nil
+	return w.app.dispatchMainSync(w.native.SetFocus)
 }
 
 // Hide hides the window (tao set_visible). As in Tauri the web view is not told: the
@@ -422,10 +408,9 @@ func (w *Window) Hide() error {
 	w.wantVis = false
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		w.native.SetVisible(false)
 	})
-	return nil
 }
 
 // IsVisible reports whether the Win32 window is currently visible.
@@ -439,7 +424,7 @@ func (w *Window) IsVisible() bool {
 	w.mu.Unlock()
 
 	var visible bool
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		r1, _, _ := procIsWindowVisible.Call(hwnd)
 		visible = r1 != 0
 	})
@@ -456,7 +441,7 @@ func (w *Window) StartDragging() error {
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		// Post, never send: WM_NCLBUTTONDOWN/HTCAPTION enters the modal move loop,
 		// and StartDragging is invoked from inside the WebView2 WebMessageReceived
 		// callback. Sending would run that nested loop inside the COM event handler
@@ -467,7 +452,6 @@ func (w *Window) StartDragging() error {
 		_, _, _ = procReleaseCapture.Call()
 		_, _, _ = procPostMessageW.Call(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MakePointsLParam(pt.X, pt.Y))
 	})
-	return nil
 }
 
 // ToggleMaximize toggles maximized vs restored state on the Win32 window.
@@ -475,8 +459,7 @@ func (w *Window) ToggleMaximize() error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetMaximized(!w.native.IsMaximized()) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetMaximized(!w.native.IsMaximized()) })
 }
 
 // Minimize minimizes the Win32 window to the taskbar.
@@ -484,8 +467,7 @@ func (w *Window) Minimize() error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetMinimized(true) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetMinimized(true) })
 }
 
 // Unminimize restores a minimized Win32 window.
@@ -493,8 +475,7 @@ func (w *Window) Unminimize() error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetMinimized(false) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetMinimized(false) })
 }
 
 // Maximize maximizes the Win32 window.
@@ -502,8 +483,7 @@ func (w *Window) Maximize() error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetMaximized(true) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetMaximized(true) })
 }
 
 // Unmaximize restores a maximized Win32 window.
@@ -511,8 +491,7 @@ func (w *Window) Unmaximize() error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetMaximized(false) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetMaximized(false) })
 }
 
 // IsMaximized reports whether the Win32 window is currently maximized.
@@ -543,20 +522,20 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 	if fullscreen {
 		mode = &taowin.Fullscreen{} // borderless on the current monitor
 	}
-	w.app.dispatchMainSync(func() {
+	return w.app.onMain(func() error {
 		if (w.native.Fullscreen() != nil) == fullscreen {
-			return
+			return nil
 		}
-		if err = w.native.SetFullscreen(mode); err != nil {
-			return
+		if err := w.native.SetFullscreen(mode); err != nil {
+			return err
 		}
-		if _, err = w.open(); err != nil {
-			return
+		if _, err := w.open(); err != nil {
+			return err
 		}
 		w.applyDwmChromeOnMain(hwnd)
 		w.resizeWebViewToClient()
+		return nil
 	})
-	return err
 }
 
 // IsFocused reports whether the Win32 window is currently the active foreground window.
@@ -570,7 +549,7 @@ func (w *Window) IsFocused() bool {
 	w.mu.Unlock()
 
 	var focused bool
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		fg, _, _ := procGetForegroundWindow.Call()
 		focused = fg == hwnd
 	})
@@ -588,7 +567,7 @@ func (w *Window) InnerSize() (int, int) {
 	w.mu.Unlock()
 
 	var width, height int
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
 		if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			width = int(rc.Right - rc.Left)
@@ -609,7 +588,7 @@ func (w *Window) OuterSize() (int, int) {
 	w.mu.Unlock()
 
 	var width, height int
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
 		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			width = int(rc.Right - rc.Left)
@@ -631,7 +610,7 @@ func (w *Window) InnerPosition() (int, int) {
 	w.mu.Unlock()
 
 	var x, y int
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		pt := POINT{X: 0, Y: 0}
 		if ok, _, _ := procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt))); ok != 0 {
 			x = int(pt.X)
@@ -653,7 +632,7 @@ func (w *Window) OuterPosition() (int, int) {
 	w.mu.Unlock()
 
 	var x, y int
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		var rc RECT
 		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); ok != 0 {
 			x = int(rc.Left)
@@ -674,7 +653,7 @@ func (w *Window) ScaleFactor() float64 {
 	w.mu.Unlock()
 
 	var scale float64
-	w.app.dispatchMainSync(func() {
+	_ = w.app.dispatchMainSync(func() {
 		scale = ScaleFactorFromDPI(getWindowDPI(hwnd))
 	})
 	if scale <= 0 {
@@ -693,7 +672,7 @@ func (w *Window) Center() error {
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		var winRC RECT
 		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&winRC))); ok == 0 {
 			return
@@ -717,7 +696,6 @@ func (w *Window) Center() error {
 		)
 		w.notifyControllerMoved()
 	})
-	return nil
 }
 
 // SetResizable enables or disables user resizing of the Win32 window.
@@ -771,13 +749,12 @@ func (w *Window) SetTheme(theme string) error {
 	redrawBG := !w.hasCustomBG && !w.transparent
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		setDwmDarkMode(hwnd, darkVal)
 		if redrawBG {
 			_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
 		}
 	})
-	return nil
 }
 
 // refreshAutoThemeOnMain updates DWM dark mode and backdrop painting when the
@@ -832,12 +809,11 @@ func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
 	w.bgColor = color
 	w.mu.Unlock()
 
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		w.withController(w.applyController2BackgroundColorOnMain)
 		_, _, _ = procInvalidateRect.Call(hwnd, 0, 1)
 		_, _, _ = procUpdateWindow.Call(hwnd)
 	})
-	return nil
 }
 
 // SetIcon sets the runtime window icon from tightly-packed 32-bit top-down RGBA
@@ -866,15 +842,12 @@ func (w *Window) SetIcon(rgba []byte, width, height int) error {
 		copied = append([]byte(nil), rgba...)
 	}
 
-	var opErr error
-	w.app.dispatchMainSync(func() {
+	return w.app.onMain(func() error {
 		if clearIcon {
-			opErr = w.applyIconHandleOnMain(0)
-			return
+			return w.applyIconHandleOnMain(0)
 		}
-		opErr = w.applyIconRGBAOnMain(copied, width, height)
+		return w.applyIconRGBAOnMain(copied, width, height)
 	})
-	return opErr
 }
 
 // SetIconBytes decodes encoded PNG or ICO bytes and applies the resulting icon
@@ -967,8 +940,7 @@ func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) error {
 	if _, err := w.open(); err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() { w.native.SetAlwaysOnTop(alwaysOnTop) })
-	return nil
+	return w.app.dispatchMainSync(func() { w.native.SetAlwaysOnTop(alwaysOnTop) })
 }
 
 // SetDecorations enables or disables the native Win32 title bar and window frame chrome.
@@ -1064,14 +1036,13 @@ func (w *Window) Eval(js string) error {
 	}
 	w.mu.Unlock()
 
-	w.app.dispatchMainAsync(func() {
+	return w.app.dispatchMainAsync(func() {
 		w.withWebView(func(wv *ICoreWebView2) {
 			if err := wv.ExecuteScript(js); err != nil {
 				w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
 			}
 		})
 	})
-	return nil
 }
 
 // LoadURL navigates the WebView2 instance to rawURL (supports gouri://, http://, https://, file://, about:).
@@ -1097,14 +1068,13 @@ func (w *Window) LoadURL(rawURL string) error {
 	}
 	w.mu.Unlock()
 
-	w.app.dispatchMainAsync(func() {
+	return w.app.dispatchMainAsync(func() {
 		w.withWebView(func(wv *ICoreWebView2) {
 			if err := wv.Navigate(rawURL); err != nil {
 				w.app.logger.Error("load_url_failed", "window", w.id, "url", rawURL, "error", err.Error())
 			}
 		})
 	})
-	return nil
 }
 
 // LoadHTML loads an inline HTML string into the WebView2 instance via NavigateToString.
@@ -1123,14 +1093,13 @@ func (w *Window) LoadHTML(html, _ string) error {
 	}
 	w.mu.Unlock()
 
-	w.app.dispatchMainAsync(func() {
+	return w.app.dispatchMainAsync(func() {
 		w.withWebView(func(wv *ICoreWebView2) {
 			if err := wv.NavigateToString(html); err != nil {
 				w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
 			}
 		})
 	})
-	return nil
 }
 
 type windowCOMResources struct {
@@ -1199,7 +1168,8 @@ func (w *Window) Close() error {
 
 	remaining := w.app.removeWindow(w)
 
-	w.app.dispatchMainAsync(func() {
+	// Rejected only while the app ends, when Windows frees what is left.
+	_ = w.app.dispatchMainAsync(func() {
 		cleanupWin32AndCOM(res, true)
 	})
 	if remaining == 0 && w.app.running.Load() {
@@ -1507,7 +1477,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	taowin.NewWindow(hwnd, flags, extraStyle, taowin.Hooks{
-		ExecuteInThread:       a.dispatchMainSync,
+		ExecuteInThread:       func(f func()) { _ = a.dispatchMainSync(f) },
 		ForceWindowActive:     forceWindowActive,
 		TaskbarMarkFullscreen: markTaskbarFullscreenWindow,
 	}, func(native *taowin.Window) {
@@ -1590,7 +1560,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 
 func (w *Window) initWebView2ControllerOnMain(env *ICoreWebView2Environment) {
 	if !w.app.isMainThread() {
-		w.app.dispatchMainAsync(func() {
+		_ = w.app.dispatchMainAsync(func() {
 			w.initWebView2ControllerOnMain(env)
 		})
 		return
@@ -3041,8 +3011,7 @@ func (t *webView2SchemeTask) respond(statusCode int, headers map[string]string, 
 		}
 	}
 
-	t.app.dispatchMainAsync(complete)
-	return nil
+	return t.app.dispatchMainAsync(complete)
 }
 
 func (t *webView2SchemeTask) Fail(err error) {

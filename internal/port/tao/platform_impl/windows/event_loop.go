@@ -8,7 +8,10 @@
 
 package windows
 
-import "sync"
+import (
+	"log/slog"
+	"sync"
+)
 
 // SetRetainStateOnSizeMsgID is SET_RETAIN_STATE_ON_SIZE_MSG_ID. WPARAM is a bool
 // specifying the MarkerRetainStateOnSize flag.
@@ -32,11 +35,23 @@ func (w *Window) OnExitSizeMove() {
 // covering exactly one monitor and an always-on-bottom window at the bottom. The
 // window procedure must return 0 without calling DefWindowProcW.
 func (w *Window) OnWindowPosChanging(windowPos *WINDOWPOS) {
+	if !w.onWindowPosChanging(windowPos) {
+		slog.Error("tao: GetWindowRect failed in WM_WINDOWPOSCHANGING", "hwnd", w.hwnd)
+	}
+}
+
+// onWindowPosChanging returns false if the window rectangle cannot be read. Upstream
+// panics then. A window procedure has no caller to return an error to, so the move
+// goes on as requested.
+func (w *Window) onWindowPosChanging(windowPos *WINDOWPOS) bool {
 	w.state.mu.Lock()
 	defer w.state.mu.Unlock()
 
+	readable := true
 	if fullscreen := w.state.fullscreen; fullscreen != nil {
-		if newRect, ok := w.requestedRect(windowPos); ok {
+		newRect, moves, ok := w.requestedRect(windowPos)
+		readable = ok
+		if moves {
 			newMonitor := sys.MonitorFromRect(newRect, MONITOR_DEFAULTTONULL)
 			if fullscreen.isExclusive() {
 				coverMonitor(windowPos, fullscreen.Exclusive.Monitor)
@@ -50,30 +65,26 @@ func (w *Window) OnWindowPosChanging(windowPos *WINDOWPOS) {
 	if w.state.windowFlags.Contains(AlwaysOnBottom) {
 		windowPos.HwndInsertAfter = HWND_BOTTOM
 	}
+	return readable
 }
 
-// requestedRect is the rectangle the window will have after windowPos, false if it
-// neither moves nor resizes.
-func (w *Window) requestedRect(p *WINDOWPOS) (RECT, bool) {
+// requestedRect is the rectangle the window will have after p. moves is false if p
+// neither moves nor resizes it, or if ok is false because GetWindowRect failed.
+func (w *Window) requestedRect(p *WINDOWPOS) (rect RECT, moves, ok bool) {
 	newRect := RECT{Left: p.X, Top: p.Y, Right: p.X + p.Cx, Bottom: p.Y + p.Cy}
 	noMove, noSize := p.Flags&SWP_NOMOVE != 0, p.Flags&SWP_NOSIZE != 0
-	if noMove && noSize {
-		return RECT{}, false
-	}
 	if !noMove && !noSize {
-		return newRect, true
+		return newRect, true, true
 	}
 
-	// Upstream panics here. A window procedure has no caller to return an error to,
-	// so for an unreadable window the move goes on as requested.
 	curRect, ok := sys.GetWindowRect(w.hwnd)
-	if !ok {
-		return RECT{}, false
+	if !ok || noMove && noSize {
+		return RECT{}, false, ok
 	}
 	if noMove {
-		return RECT{Left: curRect.Left, Top: curRect.Top, Right: curRect.Left + p.Cx, Bottom: curRect.Top + p.Cy}, true
+		return RECT{Left: curRect.Left, Top: curRect.Top, Right: curRect.Left + p.Cx, Bottom: curRect.Top + p.Cy}, true, true
 	}
-	return RECT{Left: p.X, Top: p.Y, Right: p.X - curRect.Left + curRect.Right, Bottom: p.Y - curRect.Top + curRect.Bottom}, true
+	return RECT{Left: p.X, Top: p.Y, Right: p.X - curRect.Left + curRect.Right, Bottom: p.Y - curRect.Top + curRect.Bottom}, true, true
 }
 
 func coverMonitor(p *WINDOWPOS, monitor MonitorHandle) {

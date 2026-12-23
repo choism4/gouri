@@ -117,8 +117,7 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 	}
 	w.mu.Unlock()
 
-	var err error
-	w.app.dispatchMainSync(func() {
+	return w.app.onMain(func() error {
 		switch flag {
 		case windowFlagEnabled:
 			_, _, _ = procEnableWindow.Call(hwnd, boolArg(value))
@@ -134,13 +133,13 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 				affinity = wdaExcludeFromCapture
 			}
 			if r, _, e := procSetWindowDisplayAffinity.Call(hwnd, affinity); r == 0 {
-				err = fmt.Errorf("SetWindowDisplayAffinity: %v", e)
+				return fmt.Errorf("SetWindowDisplayAffinity: %v", e)
 			}
 		case windowFlagSkipTaskbar:
-			err = setTaskbarTab(hwnd, !value)
+			return setTaskbarTab(hwnd, !value)
 		}
+		return nil
 	})
-	return err
 }
 
 func boolArg(v bool) uintptr {
@@ -151,11 +150,11 @@ func boolArg(v bool) uintptr {
 }
 
 // enabled reports IsWindowEnabled.
-func (w *Window) enabled(hwnd uintptr) bool {
+func (w *Window) enabled(hwnd uintptr) (bool, error) {
 	var on bool
-	w.app.dispatchMainSync(func() {
+	err := w.app.dispatchMainSync(func() {
 		r, _, _ := procIsWindowEnabled.Call(hwnd)
 		on = r != 0
 	})
-	return on
+	return on, err
 }

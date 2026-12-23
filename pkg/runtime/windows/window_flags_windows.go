@@ -23,12 +23,11 @@ func (w *Window) setFrameFlag(set func()) error {
 	if err != nil {
 		return err
 	}
-	w.app.dispatchMainSync(func() {
+	return w.app.dispatchMainSync(func() {
 		set()
 		w.applyDwmChromeOnMain(hwnd)
 		w.resizeWebViewToClient()
 	})
-	return nil
 }
 
 // Flag reads a boolean window flag. As in tao, all but "enabled" come from the
@@ -52,7 +51,7 @@ func (w *Window) Flag(flag string) (bool, error) {
 	case windowFlagAlwaysOnTop:
 		return w.native.IsAlwaysOnTop(), nil
 	case windowFlagEnabled:
-		return w.enabled(hwnd), nil
+		return w.enabled(hwnd)
 	default:
 		return false, fmt.Errorf("windows: unknown window flag %q", flag)
 	}

@@ -24,10 +24,10 @@ func (w *Window) Title() (string, error) {
 	w.mu.Unlock()
 
 	var title string
-	w.app.dispatchMainSync(func() {
+	err := w.app.dispatchMainSync(func() {
 		title = windowText(hwnd)
 	})
-	return title, nil
+	return title, err
 }
 
 // windowText reads hwnd's text with GetWindowTextLengthW + GetWindowTextW.

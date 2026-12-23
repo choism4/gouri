@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,9 +16,6 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
-
-// referenceDir holds the scenarios and what Tauri did with them.
-const referenceDir = "../../../port/reference/windows-window"
 
 var (
 	procGetPixel  = gdi32DLL.NewProc("GetPixel")
@@ -35,57 +33,29 @@ func TestE2EMatchesTauri(t *testing.T) {
 		// meanwhile. CI gives it a step of its own.
 		t.Skip("needs the desktop for itself; set GOURI_TAURI_REFERENCE=1")
 	}
-	scenarios := referenceLines(t, "scenarios.txt")
-	want := map[string][]string{}
-	for _, l := range referenceLines(t, "tauri.txt") {
-		if strings.Contains(l, " | placement-length-0 | ") {
-			continue // about Windows, not about the window
-		}
-		name, _, _ := strings.Cut(l, " | ")
-		want[name] = append(want[name], l)
+	scenarios, err := parseReference(referenceLines(t, "scenarios.txt"), referenceLines(t, "tauri.txt"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	h := startE2EApp(t)
 	// Closing the last window ends the app. Hidden, so that Windows does not activate
 	// it when the window under test goes away; the Tauri app has no such window.
 	hidden := false
 	h.openWindow(t, "keep-alive", "<p>keep</p>", core.WindowOptions{Visible: &hidden})
-	for _, line := range scenarios {
-		head, steps, _ := strings.Cut(line, ": ")
-		name, options, _ := strings.Cut(head, " [")
-		if want[name] == nil {
-			t.Errorf("tauri.txt has no scenario %q", name)
-			continue
-		}
-		t.Run(name, func(t *testing.T) {
-			if strings.Contains(steps, "restart-explorer") && os.Getenv("GOURI_RESTART_EXPLORER") != "1" {
-				// It would disturb whatever else runs on the desktop.
-				steps, _, _ = strings.Cut(steps, " | restart-explorer")
-			}
-			got := h.runScenario(t, name, strings.TrimSuffix(options, "]"), strings.Split(steps, " | "))
-			for i, g := range got {
-				if i >= len(want[name]) {
-					t.Fatalf("tauri.txt ends before %q", g)
-				}
-				if g != want[name][i] {
-					t.Errorf("\nGouri %s\nTauri %s", g, want[name][i])
-				}
+	for _, sc := range scenarios {
+		t.Run(sc.name, func(t *testing.T) {
+			restart := slices.Index(sc.steps, "restart-explorer")
+			sc := sc.without(func(i int, step string) bool {
+				// placement-length-0 is about Windows, not about the window. Restarting
+				// Explorer would disturb whatever else runs on the desktop.
+				return step == "placement-length-0" ||
+					restart >= 0 && i >= restart && os.Getenv("GOURI_RESTART_EXPLORER") != "1"
+			})
+			for _, d := range referenceDiff(h.runScenario(t, sc.name, sc.options, sc.steps), sc.want) {
+				t.Error(d)
 			}
 		})
 	}
-}
-
-func referenceLines(t *testing.T, file string) (lines []string) {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(referenceDir, file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
-			lines = append(lines, l)
-		}
-	}
-	return lines
 }
 
 func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string) (out []string) {
@@ -179,8 +149,6 @@ func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string)
 			err = w.Eval("document.addEventListener('visibilitychange', () => { if (document.hidden) document.body.style.background = 'rgb(30,10,200)' })")
 		case "taskbar":
 			note = taskbarNote(t)
-		case "placement-length-0":
-			continue
 		default:
 			t.Fatalf("unknown step %q", step)
 		}
@@ -230,7 +198,7 @@ func (h *e2eApp) referenceState(w *Window, first **RECT) string {
 		}
 	}
 	resizable, _ := w.Flag(windowFlagResizable)
-	enabled := w.enabled(hwnd)
+	enabled, _ := w.enabled(hwnd)
 	exStyle, _, _ := procGetWindowLongPtrW.Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE, -20
 	return fmt.Sprintf("visible=%d zoomed=%d iconic=%d enabled=%d foreground=%d rect=%s style=%08x ex=%08x api: visible=%d maximized=%d minimized=%d fullscreen=%d resizable=%d enabled=%d",
 		b01(s.visible), b01(s.zoomed), b01(iconic), b01(enabled), b01(fg == hwnd), place,

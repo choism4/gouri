@@ -3,7 +3,9 @@
 package windows
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,6 +31,9 @@ type fakeUser32 struct {
 	win       *Window
 	onSize    func() // an application's resize hook, run by WM_SIZE
 	onBounds  func() // the same, for the WM_SIZE of a move to other bounds
+	onPeek    func() // a message another thread sent, delivered by PeekMessage
+	onDisplay func() // WM_DISPLAYCHANGE, sent while the mode changes
+	noRect    bool   // GetWindowRect fails
 	front     HWND
 	calls     []string
 	rect      RECT
@@ -53,6 +58,14 @@ func (f *fakeUser32) log(format string, args ...any) {
 	f.calls = append(f.calls, fmt.Sprintf(format, args...))
 }
 
+// run calls *hook once, if there is one.
+func run(hook *func()) {
+	if h := *hook; h != nil {
+		*hook = nil
+		h()
+	}
+}
+
 func (f *fakeUser32) take() []string {
 	c := f.calls
 	f.calls = nil
@@ -61,6 +74,7 @@ func (f *fakeUser32) take() []string {
 
 func (f *fakeUser32) ChangeDisplaySettingsEx(name []uint16, mode *DEVMODEW, _ uint32) int32 {
 	f.log("ChangeDisplaySettingsEx(name=%d, mode=%v)", len(name), mode != nil)
+	run(&f.onDisplay)
 	return f.changeRes
 }
 func (f *fakeUser32) ClientToScreen(_ HWND, p POINT) (POINT, bool) {
@@ -94,7 +108,7 @@ func (f *fakeUser32) GetSystemMetrics(i int32) int32 {
 	return map[int32]int32{SM_CXVIRTUALSCREEN: 5760, SM_CYVIRTUALSCREEN: 2160}[i]
 }
 func (f *fakeUser32) GetWindowPlacement(HWND) (WINDOWPLACEMENT, bool) { return f.placement, true }
-func (f *fakeUser32) GetWindowRect(HWND) (RECT, bool)                 { return f.rect, true }
+func (f *fakeUser32) GetWindowRect(HWND) (RECT, bool)                 { return f.rect, !f.noRect }
 func (f *fakeUser32) InvalidateRgn(HWND)                              {}
 func (f *fakeUser32) IsIconic(HWND) bool                              { return f.iconic }
 func (f *fakeUser32) MonitorFromRect(r RECT, _ uint32) MonitorHandle {
@@ -108,7 +122,7 @@ func (f *fakeUser32) MonitorFromRect(r RECT, _ uint32) MonitorHandle {
 func (f *fakeUser32) MonitorFromWindow(HWND, uint32) MonitorHandle {
 	return f.MonitorFromRect(f.rect, 0)
 }
-func (f *fakeUser32) PeekMessageNoRemove()                {}
+func (f *fakeUser32) PeekMessageNoRemove()                { run(&f.onPeek) }
 func (f *fakeUser32) RegisterWindowMessage(string) uint32 { return retainMsg }
 func (f *fakeUser32) SendMessage(_ HWND, msg uint32, wParam, _ uintptr) {
 	if msg == retainMsg {
@@ -322,6 +336,11 @@ func TestExclusiveFullscreen(t *testing.T) {
 	if c := f.take(); c[1] != "ZOrder(-1)" {
 		t.Errorf("exclusive fullscreen is not topmost: %v", c)
 	}
+	same := *mode
+	if err := w.SetFullscreen(&Fullscreen{Exclusive: &same}); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, "the same mode again", f.take())
 	if err := w.SetFullscreen(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -391,6 +410,9 @@ func TestCursorFlags(t *testing.T) {
 		}
 	}
 	set(CursorGrabbed, true)
+	if m.CursorFlags() != CursorGrabbed {
+		t.Errorf("flags = %#x, want %#x", m.CursorFlags(), CursorGrabbed)
+	}
 	wantCalls(t, "grab", f.take(), "ClipCursor({100 100 900 700})")
 	set(CursorHidden, true)
 	wantCalls(t, "hide outside the window", f.take())
@@ -569,6 +591,159 @@ func TestChangesFromAResizeHook(t *testing.T) {
 				t.Errorf("moved %v, restored %v; want both %v", moved, restored, inBounds)
 			}
 		})
+	}
+}
+
+// PeekMessage delivers messages other threads have sent, and changing the display mode
+// sends WM_DISPLAYCHANGE, so a handler can run before any flag has changed.
+func TestFullscreenChangedBeforeTheFrame(t *testing.T) {
+	mode := &VideoMode{Monitor: leftMonitor}
+	for _, tc := range []struct {
+		name        string
+		hook        func(*fakeUser32) *func()
+		first, then *Fullscreen
+		want        []string
+	}{
+		{"left again in PeekMessage", func(f *fakeUser32) *func() { return &f.onPeek }, &Fullscreen{}, nil,
+			[]string{"Taskbar(false)"}},
+		{"left again while the mode changes", func(f *fakeUser32) *func() { return &f.onDisplay }, &Fullscreen{Exclusive: mode}, nil,
+			[]string{"ChangeDisplaySettingsEx(name=3, mode=true)", "ChangeDisplaySettingsEx(name=0, mode=false)", "Taskbar(false)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, f := newTestWindow(t, normalFlags|Visible)
+			before := w.state.WindowFlags()
+			f.take()
+			*tc.hook(f) = func() {
+				if err := w.SetFullscreen(tc.then); err != nil {
+					t.Error(err)
+				}
+			}
+			if err := w.SetFullscreen(tc.first); err != nil {
+				t.Fatal(err)
+			}
+			wantCalls(t, "calls", f.take(), tc.want...)
+			if got := w.state.WindowFlags(); w.Fullscreen() != nil || got != before {
+				t.Errorf("fullscreen %v, flags %#x; want none, %#x", w.Fullscreen(), got, before)
+			}
+		})
+	}
+	t.Run("another mode in PeekMessage", func(t *testing.T) {
+		w, f := newTestWindow(t, normalFlags|Visible)
+		f.onPeek = func() { _ = w.SetFullscreen(&Fullscreen{Monitor: sideMonitor}) }
+		if err := w.SetFullscreen(&Fullscreen{Exclusive: mode}); err != nil {
+			t.Fatal(err)
+		}
+		if f.rect != monitors[sideMonitor] || w.hasFlag(MarkerExclusiveFullscreen) || !w.hasFlag(MarkerBorderlessFullscreen) || w.Fullscreen().Monitor != sideMonitor {
+			t.Errorf("rect %v, flags %#x, fullscreen %+v; want borderless on the side monitor", f.rect, w.state.WindowFlags(), w.Fullscreen())
+		}
+	})
+}
+
+// TestFlagSetters checks every setter that only changes one flag: the style bits it
+// owns, the getter, and that nothing else changes.
+func TestFlagSetters(t *testing.T) {
+	const shown = normalStyle | WS_VISIBLE
+	for _, tc := range []struct {
+		name    string
+		set     func(*Window, bool)
+		get     func(*Window) bool // nil if upstream has none
+		on, off [2]uint32          // style and extended style
+		initial bool
+		flag    WindowFlags
+		menu    string // EnableClose when off
+	}{
+		{"focusable", (*Window).SetFocusable, nil, [2]uint32{shown, normalEx}, [2]uint32{shown, normalEx | WS_EX_NOACTIVATE}, true, Focusable, "true"},
+		{"resizable", (*Window).SetResizable, (*Window).IsResizable, [2]uint32{shown, normalEx}, [2]uint32{shown &^ WS_THICKFRAME, normalEx}, true, Resizable, "true"},
+		{"minimizable", (*Window).SetMinimizable, (*Window).IsMinimizable, [2]uint32{shown, normalEx}, [2]uint32{shown &^ WS_MINIMIZEBOX, normalEx}, true, Minimizable, "true"},
+		{"maximizable", (*Window).SetMaximizable, (*Window).IsMaximizable, [2]uint32{shown, normalEx}, [2]uint32{shown &^ WS_MAXIMIZEBOX, normalEx}, true, Maximizable, "true"},
+		{"closable", (*Window).SetClosable, (*Window).IsClosable, [2]uint32{shown, normalEx}, [2]uint32{shown, normalEx}, true, Closable, "false"},
+		{"decorations", (*Window).SetDecorations, (*Window).IsDecorated, [2]uint32{shown, normalEx}, [2]uint32{shown, normalEx}, true, MarkerDecorations, "true"},
+		{"always on top", (*Window).SetAlwaysOnTop, (*Window).IsAlwaysOnTop, [2]uint32{shown, normalEx | WS_EX_TOPMOST}, [2]uint32{shown, normalEx}, false, AlwaysOnTop, "true"},
+		{"ignore cursor", (*Window).SetIgnoreCursorEvents, nil, [2]uint32{shown, normalEx | WS_EX_TRANSPARENT | WS_EX_LAYERED}, [2]uint32{shown, normalEx}, false, IgnoreCursorEvent, "true"},
+		{"right to left", (*Window).SetRTL, nil, [2]uint32{shown, normalEx | WS_EX_LAYOUTRTL | WS_EX_RTLREADING | WS_EX_RIGHT}, [2]uint32{shown, normalEx}, false, RightToLeftLayout, "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, f := newTestWindow(t, normalFlags|Visible)
+			before := w.state.WindowFlags()
+			f.take()
+			for _, value := range []bool{!tc.initial, tc.initial} {
+				if tc.get != nil && tc.get(w) == value {
+					t.Fatalf("already %v", value)
+				}
+				tc.set(w, value)
+				styles, enableClose := tc.off, tc.menu
+				if value {
+					styles, enableClose = tc.on, "true"
+				}
+				got := strings.Join(f.take(), " ")
+				want := []string{style(styles[0]) + " " + ex(styles[1]) + " FrameChanged(activate=false)", "EnableClose(" + enableClose + ")"}
+				for _, s := range want {
+					if !strings.Contains(got, s) {
+						t.Errorf("set to %v: no %s in\n%s", value, s, got)
+					}
+				}
+				if tc.get != nil && tc.get(w) != value {
+					t.Errorf("reads %v after setting %v", !value, value)
+				}
+				if changed := w.state.WindowFlags() ^ before; value == tc.initial && changed != 0 || value != tc.initial && changed != tc.flag {
+					t.Errorf("set to %v: flags changed by %#x", value, changed)
+				}
+				tc.set(w, value)
+				wantCalls(t, "the same value again", f.take())
+			}
+		})
+	}
+}
+
+func TestShadowFlags(t *testing.T) {
+	for _, tc := range []struct {
+		flags                   WindowFlags
+		undecoratedShadow, some bool
+	}{
+		{0, false, false},
+		{MarkerDecorations, false, true},
+		{MarkerUndecoratedShadow, true, true},
+		{MarkerDecorations | MarkerUndecoratedShadow, false, true},
+	} {
+		if u, c := tc.flags.UndecoratedWithShadows(), tc.flags.ContainsShadow(); u != tc.undecoratedShadow || c != tc.some {
+			t.Errorf("%#x: %v, %v; want %v, %v", tc.flags, u, c, tc.undecoratedShadow, tc.some)
+		}
+	}
+}
+
+func TestSizeMoveMarker(t *testing.T) {
+	w, f := newTestWindow(t, normalFlags|Visible)
+	before := w.state.WindowFlags()
+	f.take()
+	w.OnEnterSizeMove()
+	if got := w.state.WindowFlags(); got != before|MarkerInSizeMove {
+		t.Errorf("entered: %#x, want %#x", got, before|MarkerInSizeMove)
+	}
+	w.OnExitSizeMove()
+	if got := w.state.WindowFlags(); got != before {
+		t.Errorf("left: %#x, want %#x", got, before)
+	}
+	wantCalls(t, "the marker is not applied to the window", f.take())
+}
+
+func TestWindowPosChangingWithoutAWindowRect(t *testing.T) {
+	w, f := newTestWindow(t, normalFlags|Visible|AlwaysOnBottom)
+	if err := w.SetFullscreen(&Fullscreen{}); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(old)
+
+	f.noRect = true
+	p := WINDOWPOS{X: 2000, Flags: SWP_NOSIZE}
+	w.OnWindowPosChanging(&p)
+	if want := (WINDOWPOS{X: 2000, Flags: SWP_NOSIZE, HwndInsertAfter: HWND_BOTTOM}); p != want {
+		t.Errorf("request became %+v, want %+v", p, want)
+	}
+	if n := strings.Count(log.String(), "GetWindowRect failed"); n != 1 {
+		t.Errorf("logged %d times:\n%s", n, log.String())
 	}
 }
 

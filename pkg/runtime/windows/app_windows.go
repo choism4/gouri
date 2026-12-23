@@ -270,8 +270,9 @@ func (a *App) SetMenu(items []core.MenuItem) error {
 	a.mu.Unlock()
 	// Existing windows get the new bar now; windows created later get it at creation.
 	for _, w := range a.Windows() {
-		w := w
-		a.dispatchMainSync(func() { a.applyCoreMenuOnMain(w) })
+		if err := a.dispatchMainSync(func() { a.applyCoreMenuOnMain(w) }); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -306,16 +307,33 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	}
 
 	var win *Window
-	var createErr error
-	a.dispatchMainSync(func() {
-		if err := a.ensureMainThreadInit(); err != nil {
-			createErr = err
-			return
+	if err := a.onMain(func() (err error) {
+		win, err = a.createAndRegisterOnMain(opts)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+
+	targetURL := a.resolveInitialURL(opts)
+	if targetURL != "" {
+		if err := win.LoadURL(targetURL); err != nil {
+			_ = win.Close()
+			return nil, err
 		}
-		win, createErr = a.createWindowOnMain(opts)
-	})
-	if createErr != nil {
-		return nil, createErr
+	}
+
+	return win, nil
+}
+
+// createAndRegisterOnMain creates a window and puts it on the list. Both happen in one
+// go on the UI thread, so that cleanupOnExit, which runs there too, finds every window.
+func (a *App) createAndRegisterOnMain(opts core.WindowOptions) (*Window, error) {
+	if err := a.ensureMainThreadInit(); err != nil {
+		return nil, err
+	}
+	win, err := a.createWindowOnMain(opts)
+	if err != nil {
+		return nil, err
 	}
 
 	a.mu.Lock()
@@ -333,15 +351,6 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 		a.removeWindow(win)
 		return nil, errClosedDuringCreation
 	}
-
-	targetURL := a.resolveInitialURL(opts)
-	if targetURL != "" {
-		if err := win.LoadURL(targetURL); err != nil {
-			_ = win.Close()
-			return nil, err
-		}
-	}
-
 	return win, nil
 }
 
@@ -460,7 +469,7 @@ done:
 func (a *App) Quit() {
 	a.quitOnce.Do(func() {
 		close(a.quitCh)
-		a.dispatchMainAsync(func() {
+		_ = a.dispatchMainAsync(func() {
 			_, _, _ = procPostQuitMessage.Call(0)
 		})
 	})
@@ -495,42 +504,58 @@ func (a *App) postDispatchWakeup() {
 	}
 }
 
-func (a *App) dispatchMainAsync(fn func()) {
+// dispatchMainAsync runs fn on the UI thread: now when already there, otherwise later.
+// It returns errWindowThreadGone if the UI thread takes no more work.
+func (a *App) dispatchMainAsync(fn func()) error {
 	if fn == nil {
-		return
+		return nil
 	}
 	if a.isMainThread() {
 		fn()
-		return
+		return nil
 	}
-	a.dispatcher.Dispatch(fn)
+	return a.dispatcher.Dispatch(fn)
 }
 
-func (a *App) dispatchMainSync(fn func()) {
+// dispatchMainSync runs fn on the UI thread and waits for it. It returns
+// errWindowThreadGone if fn has not run and never will. A caller that can return an
+// error must pass it on, and one that cannot must not take the results of fn for real.
+func (a *App) dispatchMainSync(fn func()) error {
 	if fn == nil {
-		return
+		return nil
 	}
 	if a.mainThreadID.Load() == 0 || a.isMainThread() {
 		fn()
-		return
+		return nil
 	}
-	a.dispatcher.DispatchSync(fn)
+	return a.dispatcher.DispatchSync(fn)
+}
+
+// onMain is dispatchMainSync for a function with an error of its own.
+func (a *App) onMain(fn func() error) error {
+	var err error
+	if gone := a.dispatchMainSync(func() { err = fn() }); gone != nil {
+		return gone
+	}
+	return err
 }
 
 // DispatchMainAsync schedules fn to execute asynchronously on the Win32 UI main thread.
+// Once the app has left its message loop, fn is dropped.
 func (a *App) DispatchMainAsync(fn func()) {
 	if a == nil {
 		return
 	}
-	a.dispatchMainAsync(fn)
+	_ = a.dispatchMainAsync(fn)
 }
 
-// DispatchMainSync executes fn synchronously on the Win32 UI main thread.
+// DispatchMainSync executes fn synchronously on the Win32 UI main thread. Once the app
+// has left its message loop, it returns without having run fn.
 func (a *App) DispatchMainSync(fn func()) {
 	if a == nil {
 		return
 	}
-	a.dispatchMainSync(fn)
+	_ = a.dispatchMainSync(fn)
 }
 
 func (a *App) ensureMainThreadInit() error {
@@ -1994,6 +2019,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 					})
 				}
 			}
+			return 0
 		case WM_EXITSIZEMOVE:
 			win.native.OnExitSizeMove()
 			if win.app != nil {
@@ -2003,6 +2029,7 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 					})
 				}
 			}
+			return 0
 		case WM_MOVE:
 			win.notifyControllerMoved()
 			x, y := ParseWMMove(lParam)
@@ -2185,96 +2212,4 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 
 	r1, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
 	return r1
-}
-
-type winMainDispatcher struct {
-	mu     sync.Mutex
-	queue  []func()
-	wakeup func()
-	stopCh chan struct{}
-	closed bool
-}
-
-func newWinMainDispatcher(wakeup func()) *winMainDispatcher {
-	return &winMainDispatcher{
-		wakeup: wakeup,
-		stopCh: make(chan struct{}),
-	}
-}
-
-func (d *winMainDispatcher) enqueue(fn func()) bool {
-	if fn == nil {
-		return false
-	}
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return false
-	}
-	d.queue = append(d.queue, fn)
-	wakeup := d.wakeup
-	d.mu.Unlock()
-	if wakeup != nil {
-		wakeup()
-	}
-	return true
-}
-
-func (d *winMainDispatcher) Dispatch(fn func()) {
-	d.enqueue(fn)
-}
-
-func (d *winMainDispatcher) DispatchSync(fn func()) {
-	if fn == nil {
-		return
-	}
-	done := make(chan struct{})
-	var panicVal any
-	if !d.enqueue(func() {
-		defer func() {
-			panicVal = recover()
-			close(done)
-		}()
-		fn()
-	}) {
-		return
-	}
-	select {
-	case <-done:
-		if panicVal != nil {
-			panic(panicVal)
-		}
-	case <-d.stopCh:
-		select {
-		case <-done:
-			if panicVal != nil {
-				panic(panicVal)
-			}
-		default:
-		}
-	}
-}
-
-func (d *winMainDispatcher) Drain() int {
-	d.mu.Lock()
-	if len(d.queue) == 0 {
-		d.mu.Unlock()
-		return 0
-	}
-	batch := d.queue
-	d.queue = nil
-	d.mu.Unlock()
-	for _, fn := range batch {
-		fn()
-	}
-	return len(batch)
-}
-
-func (d *winMainDispatcher) Close() {
-	d.mu.Lock()
-	if !d.closed {
-		d.closed = true
-		close(d.stopCh)
-	}
-	d.mu.Unlock()
 }

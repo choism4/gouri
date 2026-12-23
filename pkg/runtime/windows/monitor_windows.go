@@ -84,32 +84,32 @@ func (a *App) CurrentMonitor(label string) (*core.MonitorInfo, error) {
 		return nil, ErrWindowClosed
 	}
 	var out *core.MonitorInfo
-	a.dispatchMainSync(func() {
+	err = a.dispatchMainSync(func() {
 		hMon, _, _ := procMonitorFromWindow.Call(hwnd, MONITOR_DEFAULTTONEAREST)
 		if info, ok := monitorInfoFromHandle(hMon); ok {
 			out = info
 		}
 	})
-	return out, nil
+	return out, err
 }
 
 // PrimaryMonitor returns the primary Win32 display monitor.
 func (a *App) PrimaryMonitor() (*core.MonitorInfo, error) {
 	var out *core.MonitorInfo
-	a.dispatchMainSync(func() {
+	err := a.dispatchMainSync(func() {
 		// Point (0, 0) is always on the primary monitor in Win32 virtual screen coordinates.
 		hMon, _, _ := procMonitorFromPoint.Call(0, MONITOR_DEFAULTTONEAREST)
 		if info, ok := monitorInfoFromHandle(hMon); ok {
 			out = info
 		}
 	})
-	return out, nil
+	return out, err
 }
 
 // AvailableMonitors returns all connected Win32 display monitors.
 func (a *App) AvailableMonitors() ([]core.MonitorInfo, error) {
 	var out []core.MonitorInfo
-	a.dispatchMainSync(func() {
+	err := a.dispatchMainSync(func() {
 		enumMonitorsMu.Lock()
 		enumMonitorsList = nil
 		_, _, _ = procEnumDisplayMonitors.Call(0, 0, ensureEnumMonitorsCallback(), 0)
@@ -117,13 +117,13 @@ func (a *App) AvailableMonitors() ([]core.MonitorInfo, error) {
 		enumMonitorsList = nil
 		enumMonitorsMu.Unlock()
 	})
-	return out, nil
+	return out, err
 }
 
 // MonitorFromPoint returns the display monitor containing physical point (x, y).
 func (a *App) MonitorFromPoint(x, y float64) (*core.MonitorInfo, error) {
 	var out *core.MonitorInfo
-	a.dispatchMainSync(func() {
+	err := a.dispatchMainSync(func() {
 		// Win32 POINT (two int32 values) is packed into one 64-bit register on x64/arm64.
 		ptPacked := uintptr(uint64(uint32(int32(x))) | (uint64(uint32(int32(y))) << 32))
 		hMon, _, _ := procMonitorFromPoint.Call(ptPacked, MONITOR_DEFAULTTONULL)
@@ -131,5 +131,5 @@ func (a *App) MonitorFromPoint(x, y float64) (*core.MonitorInfo, error) {
 			out = info
 		}
 	})
-	return out, nil
+	return out, err
 }

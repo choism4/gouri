@@ -127,8 +127,7 @@ func RunOnWindowThread(hwnd uintptr, fn func()) error {
 	if w == nil || w.app == nil {
 		return fmt.Errorf("windows: HWND %#x: %w", hwnd, ErrNotGouriWindow)
 	}
-	w.app.dispatchMainSync(fn)
-	return nil
+	return w.app.dispatchMainSync(fn)
 }
 
 // SetWindowMenuBar attaches hMenu (0 removes the bar) to hwnd. Must run on the

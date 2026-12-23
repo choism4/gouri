@@ -58,6 +58,8 @@ type Hooks struct {
 	// It must not return before f has returned, unless f will never run because the
 	// thread is gone. Upstream posts f and returns at once when called from another
 	// thread. Methods here report errors that f finds, so they have to wait for it.
+	// It reports nothing itself: SetFullscreen notices that f has not run and returns
+	// ErrThreadGone; for the methods without a result the owner has to tell.
 	ExecuteInThread func(f func())
 	// ForceWindowActive is force_window_active.
 	ForceWindowActive func(hwnd HWND)
@@ -175,7 +177,9 @@ func (w *Window) IsDecorated() bool { return w.hasFlag(MarkerDecorations) }
 // Fullscreen returns the fullscreen mode, nil for none.
 func (w *Window) Fullscreen() *Fullscreen { return w.state.Fullscreen() }
 
-var errWindowThreadGone = errors.New("the thread of the window does not run anymore")
+// ErrThreadGone is returned when an operation never ran because the thread that owns
+// the window has stopped.
+var ErrThreadGone = errors.New("the thread of the window does not run anymore")
 
 // SetFullscreen enters, changes or (nil) leaves fullscreen. It keeps no reference
 // to its argument.
@@ -221,9 +225,9 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		}
 	}
 
-	err := errWindowThreadGone
+	err := ErrThreadGone
 	defer func() {
-		if errors.Is(err, errWindowThreadGone) {
+		if errors.Is(err, ErrThreadGone) {
 			keepOld()
 		}
 	}()
@@ -242,6 +246,11 @@ func (w *Window) SetFullscreen(fullscreen *Fullscreen) error {
 		// fine, taking control back from the DWM and ensuring that the SetWindowPos call
 		// below goes through.
 		sys.PeekMessageNoRemove()
+		// It also delivers messages other threads have sent, and changing the display
+		// mode sends some of its own.
+		if superseded() {
+			return
+		}
 
 		// Update window style
 		w.state.SetWindowFlags(w.hwnd, func(f *WindowFlags) {
