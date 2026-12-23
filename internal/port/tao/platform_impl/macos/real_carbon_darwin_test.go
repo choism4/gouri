@@ -30,14 +30,6 @@ func init() {
 	runtime.LockOSThread()
 }
 
-func TestMain(m *testing.M) {
-	if os.Getenv("M5_REAL_CARBON") == "1" {
-		mainThreadRan = true
-		mainThreadRealLog, mainThreadRealErr = runRealCarbonCurrentLayout()
-	}
-	os.Exit(m.Run())
-}
-
 func TestMacOSRealCarbonCurrentLayout(t *testing.T) {
 	if os.Getenv("M5_REAL_CARBON") != "1" {
 		t.Skip("M5_REAL_CARBON != 1")
