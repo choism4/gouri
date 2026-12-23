@@ -42,7 +42,9 @@ import (
 
 // Errors of the event loop.
 var (
-	ErrNotMainThread = errors.New("Initializing the event loop outside of the main thread is a significant " +
+	// ErrNotEventLoopThread is not in upstream, where EventLoopWindowTarget is not Send.
+	ErrNotEventLoopThread = errors.New("the window is created on another thread than the one of the event loop")
+	ErrNotMainThread      = errors.New("Initializing the event loop outside of the main thread is a significant " +
 		"cross-platform compatibility hazard. If you absolutely need to create an " +
 		"EventLoop on a different thread, you can use the " +
 		"`EventLoopBuilderExtWindows::any_thread` function.")

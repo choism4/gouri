@@ -6,14 +6,9 @@
 // init, register_window_class, force_window_active) and mod.rs (Parent,
 // PlatformSpecificWindowBuilderAttributes).
 //
-// Not translated here (deferred to W2 / W6):
-// - Drag and drop (OleInitialize, FileDropHandler, RegisterDragDrop) in
-//   create_window_data (W6); exposed via InitOptions.OnCreateWindowData.
-// - KeyEventBuilder, EventLoopRunner and WindowData allocation (W2); exposed
-//   via InitOptions callbacks.
-// - dark_mode::allow_dark_mode_for_window and try_window_theme (W2); exposed
-//   via hooks/InitOptions.
-// - public_window_callback (W2); passed via InitOptions.WndProc.
+// CreateWindow is Window::new for the windows of an event loop. InitWindow is also for
+// an owner with a window procedure of its own, which supplies through InitOptions what
+// the event loop is for CreateWindow.
 //
 // Departures from upstream:
 // - Failed Win32 calls that make upstream panic return errors, see window.go.
@@ -79,9 +74,10 @@ func DefaultPlatformSpecificWindowBuilderAttributes() PlatformSpecificWindowBuil
 	}
 }
 
-// InitOptions supplies the W2/W6 plug-in points used by InitWindow.
+// InitOptions is what InitWindow needs from the owner of the window. CreateWindow fills
+// it in from the event loop.
 type InitOptions struct {
-	// WndProc is public_window_callback (deferred to W2). It is required, because only
+	// WndProc is public_window_callback. It is required, because only
 	// a window procedure can carry out the destruction a Window asks for. It has to
 	//   - hand WM_NCCREATE and WM_CREATE to InitData.OnNCCreate and OnCreate, and make
 	//     the creation fail when they return an error;
@@ -94,17 +90,19 @@ type InitOptions struct {
 	// native call that sends it messages. The router keeps it until WM_NCDESTROY, also
 	// when InitWindow returns an error: the window may exist until then.
 	Attach func(*Window)
-	// EventLoopPreferredTheme returns the event loop's preferred_theme (W2).
+	// EventLoopPreferredTheme returns the event loop's preferred_theme.
 	EventLoopPreferredTheme func() *tao.Theme
-	// OnRegisterWindow is runner_shared.register_window (W2). WM_DESTROY undoes it.
+	// OnRegisterWindow is runner_shared.register_window. WM_DESTROY undoes it.
 	OnRegisterWindow func(HWND)
-	// OnCreateWindowData is the plug-in point for W6 drag-and-drop
-	// (OleInitialize, FileDropHandler, RegisterDragDrop) and W2 WindowData.
+	// OnCreateWindowData is create_window_data up to OnRegisterWindow: the drop target.
 	OnCreateWindowData func(*Window) error
-	// TakePanicError is runner_shared.take_panic_error (W2).
+	// TakePanicError is runner_shared.take_panic_error.
 	TakePanicError func() any
-	// AllowDarkModeForWindow is dark_mode::allow_dark_mode_for_window (W2).
+	// AllowDarkModeForWindow is dark_mode::allow_dark_mode_for_window.
 	AllowDarkModeForWindow func(hwnd HWND, isDarkMode bool)
+
+	// target is InitData::event_loop. PublicWindowCallback needs it.
+	target *EventLoopWindowTarget
 }
 
 // InitData carries inputs and outputs across CreateWindowExW's WM_NCCREATE and
@@ -117,6 +115,8 @@ type InitData struct {
 	Options     InitOptions
 
 	Window *Window
+	// userdata is what on_nccreate returns, for windows of an event loop.
+	userdata *windowData
 
 	// created is the Window createWindow has made, also when a later step failed.
 	created *Window
@@ -205,8 +205,6 @@ func (d *InitData) createWindow(hwnd HWND) (*Window, error) {
 }
 
 // createWindowData implements InitData::create_window_data.
-// Drag-and-drop (W6) and EventLoopRunner/KeyEventBuilder (W2) plug in via
-// Options.OnCreateWindowData and Options.OnRegisterWindow.
 func (d *InitData) createWindowData(win *Window) error {
 	if d.Options.OnCreateWindowData != nil {
 		if err := d.Options.OnCreateWindowData(win); err != nil {
@@ -219,6 +217,38 @@ func (d *InitData) createWindowData(win *Window) error {
 	if d.Options.OnRegisterWindow != nil {
 		d.Options.OnRegisterWindow(win.hwnd)
 	}
+	if d.Options.target != nil {
+		return d.createLoopWindowData(d.Options.target, win)
+	}
+	return nil
+}
+
+// createLoopWindowData is create_window_data for a window of an event loop. On an error
+// PublicWindowCallback undoes what it has done.
+func (d *InitData) createLoopWindowData(target *EventLoopWindowTarget, win *Window) error {
+	d.userdata = &windowData{
+		window:          win,
+		runner:          target.runner,
+		keyEventBuilder: NewKeyEventBuilder(),
+		preferredTheme:  target.preferredTheme,
+	}
+	if d.PlAttribs.DragAndDrop {
+		// It is ok if the initialize result is S_FALSE because it might happen that
+		// multiple windows are created on the same thread.
+		switch sys.OleInitialize() {
+		case OLE_E_WRONGCOMPOBJ:
+			return errors.New("OleInitialize failed! Result was: `OLE_E_WRONGCOMPOBJ`")
+		case RPC_E_CHANGED_MODE:
+			return errors.New("OleInitialize failed! Result was: `RPC_E_CHANGED_MODE`. " +
+				"Make sure other crates are not using multithreaded COM library " +
+				"on the same thread or disable drag and drop support.")
+		}
+		d.userdata.fileDropHandler = NewFileDropHandler(win.hwnd, target.runner.sendEvent)
+		if hr := sys.RegisterDragDrop(win.hwnd, d.userdata.fileDropHandler); int32(hr) < 0 {
+			return fmt.Errorf("RegisterDragDrop failed: HRESULT %#08x", hr)
+		}
+	}
+	target.runner.registerWindow(win.hwnd, win)
 	return nil
 }
 
@@ -339,6 +369,35 @@ func ownInputs(attrs *tao.WindowAttributes, plAttrs *PlatformSpecificWindowBuild
 		taskbarIcon.Close()
 		mode.Close()
 	}, nil
+}
+
+// CreateWindow is Window::new: it creates a window whose messages become events of the
+// event loop. It must run on the thread of the event loop. The owner supplies the hooks
+// that are not translated yet; ExecuteInThread and TryWindowTheme are those of the event
+// loop.
+func CreateWindow(target *EventLoopWindowTarget, attrs tao.WindowAttributes, plAttrs PlatformSpecificWindowBuilderAttributes, hooks Hooks) (*Window, error) {
+	executor := target.Executor()
+	if !executor.InEventLoopThread() {
+		return nil, ErrNotEventLoopThread
+	}
+	hooks.TryWindowTheme = TryWindowTheme
+	hooks.ExecuteInThread = func(f func()) {
+		if err := executor.ExecuteInThreadAndWait(f); err != nil {
+			slog.Error("tao: a function for the thread of a window did not run", "err", err)
+		}
+	}
+	return InitWindow(attrs, plAttrs, hooks, InitOptions{
+		WndProc:                 sys.PublicWindowProc(),
+		EventLoopPreferredTheme: target.preferredTheme.Load,
+		TakePanicError: func() any {
+			if err := target.runner.takePanicError(); err != nil {
+				return err.value
+			}
+			return nil
+		},
+		AllowDarkModeForWindow: AllowDarkModeForWindow,
+		target:                 target,
+	})
 }
 
 // InitWindow implements tao's Windows init function. It must run on the thread that will

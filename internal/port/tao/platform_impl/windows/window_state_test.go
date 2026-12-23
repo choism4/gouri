@@ -132,6 +132,7 @@ func (f *fakeUser32) RegisterWindowMessage(name string) uint32 {
 		"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg,
 		"Tao::WakeupMsg": wakeupMsg, "Tao::ExecMsg": execMsg, "Tao::ProcessNewEvents": newEventsMsg,
 		"Tao::SendWaitThreadId": waitThreadIDMsg, "Tao::WaitUntil": waitUntilMsg, "Tao::CancelWaitUntil": cancelWaitMsg,
+		"TaskbarCreated": taskbarMsg,
 	}[name]
 }
 func (f *fakeUser32) SendMessage(_ HWND, msg uint32, wParam, _ uintptr) {

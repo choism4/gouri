@@ -15,8 +15,7 @@ import (
 // WindowState is what the window procedure and the Window methods share.
 //
 // Upstream wraps the whole struct in Arc<Mutex<..>>; here the mutex is a field
-// and exported methods take it. The modifiers_state field
-// arrives with update_modifiers in W2.
+// and exported methods take it.
 type WindowState struct {
 	mu sync.Mutex
 
@@ -43,6 +42,9 @@ type WindowState struct {
 	preferredTheme *tao.Theme
 
 	windowFlags WindowFlags
+
+	modifiersState tao.ModifiersState
+	dragging       bool // DragWindow has started a drag that has not ended
 
 	// flagChanges, fullscreenChanges and constraintChanges detect reentrant updates,
 	// see SetWindowFlags and SetFullscreen.
@@ -72,6 +74,7 @@ type SavedWindow struct {
 
 // MouseProperties is the cursor part of WindowState.
 type MouseProperties struct {
+	Cursor       tao.CursorIcon
 	cursorFlags  CursorFlags
 	LastPosition *tao.PhysicalPosition
 	CaptureCount uint32
