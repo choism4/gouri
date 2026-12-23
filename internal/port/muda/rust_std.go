@@ -82,6 +82,9 @@ func rustDebugString(s string) string {
 	return b.String()
 }
 
+// RustToUppercase is rustToUppercase for the platform packages, whose menu labels need it.
+func RustToUppercase(s string) string { return rustToUppercase(s) }
+
 // rustToUppercase is str::to_uppercase, which unlike strings.ToUpper turns "ﬁ" into "FI".
 func rustToUppercase(s string) string {
 	var b strings.Builder
