@@ -82,6 +82,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
+| `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
