@@ -12,9 +12,20 @@
 //
 // Platform backends (src/webview2, src/wkwebview, src/webkitgtk, src/android)
 // are not implemented here; where lib.rs and web_context.rs forward to a
-// platform backend, this package declares interfaces only.
+// platform backend, this package declares interfaces only. *WebView does not
+// implement the per-platform extension interfaces (WebViewExtWindows,
+// WebViewExtUnix, WebViewExtDarwin, WebViewExtMacOS, WebViewExtIOS,
+// WebViewExtAndroid); those extension impl rows belong to platform adapters.
 //
 // src/inject_initialization_scripts.rs is not translated here: upstream compiles
 // it only on Android (and unit tests) and relies on the dom_query HTML5 parser
-// crate, which has no Go stdlib equivalent and is not in go.mod.
+// crate, which has no Go stdlib equivalent and is not in go.mod. When the Android
+// slice translates it, all seven upstream tests are required:
+//   - tests::test_no_scripts_returns_original_response
+//   - tests::test_non_html_response_not_modified
+//   - tests::test_inject_single_script
+//   - tests::test_inject_multiple_scripts
+//   - tests::test_inject_script_creates_head_if_missing
+//   - tests::test_inject_script_creates_html_structure_if_missing
+//   - tests::test_csp_header_updated_with_script_hashes
 package wry

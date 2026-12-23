@@ -5,13 +5,33 @@
 // Translated from wry 0.57.4, src/lib.rs (shared types, attributes, builder,
 // drag-and-drop events, and backend interfaces).
 //
+// HTTP and cookie types are split into lib_http.go.
 // Platform backends (webview2, wkwebview, webkitgtk, android) are not
 // implemented here. Where lib.rs forwards to InnerWebView or platform
-// extension traits, this file declares interfaces without implementing them.
+// extension traits, this file declares interfaces without implementing them;
+// *WebView does not implement the extension interfaces.
 //
 // Re-exported PrintMargin / PrintOptions (from src/wkwebview/mod.rs) and
 // ScrollBarStyle (from src/webview2/mod.rs) are declared here so callers and
 // PlatformSpecificWebViewAttributes do not need platform-tagged imports.
+//
+// Native lifetime contract (following port/ARCHITECTURE.md):
+//   - No Go finalizers are used for native handles. Callers invoke
+//     WebView.Close() (which calls InnerWebView.Close()) on the owning thread
+//     exactly once.
+//   - Native objects stored in PlatformSpecificWebViewAttributes
+//     (WebViewConfiguration, Environment, RelatedView), NewWindowOpener, and
+//     NewWindowResponseCreate are currently typed as any because this package
+//     carries no platform tags. When platform slices bind concrete types,
+//     storing a reference must retain/AddRef it, overwriting a field on a
+//     builder must release the previous reference, and Close/builder
+//     consumption must release what it owns.
+//   - Getters returning native handles (Controller, Environment, RawWebView,
+//     Manager, NSWindow, Handle) must return owned retained references per
+//     ARCHITECTURE.md (Retain / AddRef before returning).
+//   - Callback arguments passed to OnWebViewCreated and
+//     InputAccessoryViewBuilder are borrowed for the duration of the call;
+//     retaining them past return requires explicit native retain.
 
 package wry
 
@@ -19,17 +39,20 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"runtime"
-	"sort"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
-// errNoWebViewBackend is returned when Build, BuildAsChild, BuildGTK, or
-// WebViewVersion is called with no platform WebViewBackend registered.
-var errNoWebViewBackend = errors.New("no webview backend registered")
+var (
+	// errNoWebViewBackend is returned when Build, BuildAsChild, BuildGTK,
+	// NewGTK, or WebViewVersion is called with no compatible WebViewBackend.
+	errNoWebViewBackend = errors.New("no webview backend registered")
+	// errBuilderConsumed is returned when Build, BuildAsChild, or BuildGTK is
+	// called more than once on the same WebViewBuilder.
+	errBuilderConsumed = errors.New("webview builder already consumed")
+)
 
 // checkContextProtocol reports whether the target OS checks
 // WebContext.IsCustomProtocolRegistered inside WebViewBuilder's custom
@@ -48,18 +71,18 @@ func isUnixDesktop() bool {
 }
 
 // LogicalSize is dpi::LogicalSize<f64>.
-// Declared locally until internal/port/tao/dpi.go adds LogicalSize and Size.
+// TEMPORARY shim: will be replaced by internal/port/dpi once slice 3 lands.
 type LogicalSize struct {
 	Width  float64
 	Height float64
 }
 
 // PhysicalSize is dpi::PhysicalSize<u32>.
-// Declared locally until internal/port/tao/dpi.go adds Size.
+// TEMPORARY shim: will be replaced by internal/port/dpi once slice 3 lands.
 type PhysicalSize tao.PhysicalSize
 
 // Size is the dpi::Size enum: either PhysicalSize or LogicalSize.
-// Declared locally until internal/port/tao/dpi.go adds Size.
+// TEMPORARY shim: will be replaced by internal/port/dpi once slice 3 lands.
 type Size interface {
 	// ToPhysical is Size::to_physical::<u32>. The error is for an invalid scale
 	// factor, for which upstream panics.
@@ -95,218 +118,15 @@ func pixelU32(f float64) uint32 {
 	return uint32(f)
 }
 
-// HeaderEntry is a single (name, value) header pair with an ASCII-lowercased name.
-type HeaderEntry struct {
-	Name  string
-	Value string
-}
-
-// HeaderMap models http::HeaderMap from Rust's http crate (re-exported by wry).
-//
-// Unlike net/http.Header, header names are ASCII-lowercased rather than
-// MIME-canonicalized, and multi-value headers are preserved in insertion order.
-// Use HeaderMapFromHTTP / ToHTTPHeader to convert at net/http boundaries.
-type HeaderMap map[string][]string
-
-// NewHeaderMap creates an empty HeaderMap.
-func NewHeaderMap() HeaderMap {
-	return make(HeaderMap)
-}
-
-// asciiLower converts ASCII 'A'..'Z' to 'a'..'z' without Unicode folding,
-// matching Rust's str::to_ascii_lowercase / http::HeaderName behavior.
-func asciiLower(s string) string {
-	var b []byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c >= 'A' && c <= 'Z' {
-			if b == nil {
-				b = []byte(s)
-			}
-			b[i] = c + ('a' - 'A')
-		}
-	}
-	if b == nil {
-		return s
-	}
-	return string(b)
-}
-
-// Insert replaces all values for name with value (ASCII-lowercasing name),
-// matching HeaderMap::insert.
-func (m HeaderMap) Insert(name, value string) {
-	m[asciiLower(name)] = []string{value}
-}
-
-// Append adds value to the list for name (ASCII-lowercasing name), preserving
-// insertion order and matching HeaderMap::append.
-func (m HeaderMap) Append(name, value string) {
-	k := asciiLower(name)
-	m[k] = append(m[k], value)
-}
-
-// Get returns the first value associated with name, matching HeaderMap::get.
-func (m HeaderMap) Get(name string) (string, bool) {
-	vals := m[asciiLower(name)]
-	if len(vals) == 0 {
-		return "", false
-	}
-	return vals[0], true
-}
-
-// GetAll returns a copy of all values for name in insertion order, matching
-// HeaderMap::get_all.
-func (m HeaderMap) GetAll(name string) []string {
-	vals := m[asciiLower(name)]
-	if len(vals) == 0 {
-		return nil
-	}
-	out := make([]string, len(vals))
-	copy(out, vals)
-	return out
-}
-
-// ContainsKey reports whether name is present in m with at least one value.
-func (m HeaderMap) ContainsKey(name string) bool {
-	return len(m[asciiLower(name)]) > 0
-}
-
-// Remove deletes all values for name and returns the first value if present,
-// matching HeaderMap::remove.
-func (m HeaderMap) Remove(name string) (string, bool) {
-	k := asciiLower(name)
-	vals := m[k]
-	delete(m, k)
-	if len(vals) == 0 {
-		return "", false
-	}
-	return vals[0], true
-}
-
-// Len returns the total number of (name, value) pairs stored in m, matching
-// HeaderMap::len (not HeaderMap::keys_len).
-func (m HeaderMap) Len() int {
-	n := 0
-	for _, vals := range m {
-		n += len(vals)
-	}
-	return n
-}
-
-// KeysLen returns the number of distinct header names with at least one value,
-// matching HeaderMap::keys_len.
-func (m HeaderMap) KeysLen() int {
-	n := 0
-	for _, vals := range m {
-		if len(vals) > 0 {
-			n++
-		}
-	}
-	return n
-}
-
-// IsEmpty reports whether m contains no header values.
-func (m HeaderMap) IsEmpty() bool {
-	return m.Len() == 0
-}
-
-// Clone returns a deep copy of m (nil stays nil).
-func (m HeaderMap) Clone() HeaderMap {
-	if m == nil {
-		return nil
-	}
-	cp := make(HeaderMap, len(m))
-	for k, vals := range m {
-		if vals == nil {
-			continue
-		}
-		v := make([]string, len(vals))
-		copy(v, vals)
-		cp[k] = v
-	}
-	return cp
-}
-
-// Entries returns all (name, value) pairs sorted by lowercased name with
-// values kept in insertion order.
-func (m HeaderMap) Entries() []HeaderEntry {
-	if len(m) == 0 {
-		return nil
-	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var out []HeaderEntry
-	for _, k := range keys {
-		for _, v := range m[k] {
-			out = append(out, HeaderEntry{Name: k, Value: v})
-		}
-	}
-	return out
-}
-
-// HeaderMapFromHTTP converts a net/http.Header into a HeaderMap by
-// ASCII-lowercasing keys and preserving value order within each key. When
-// distinct keys fold to the same lowercased name, they are appended in sorted
-// key order for deterministic output.
-func HeaderMapFromHTTP(h http.Header) HeaderMap {
-	if h == nil {
-		return nil
-	}
-	m := make(HeaderMap, len(h))
-	keys := make([]string, 0, len(h))
-	for k := range h {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		lower := asciiLower(k)
-		for _, v := range h[k] {
-			m[lower] = append(m[lower], v)
-		}
-	}
-	return m
-}
-
-// ToHTTPHeader converts m into a net/http.Header using Add (which applies
-// MIME header key canonicalization).
-func (m HeaderMap) ToHTTPHeader() http.Header {
-	if m == nil {
-		return nil
-	}
-	h := make(http.Header, len(m))
-	for _, entry := range m.Entries() {
-		h.Add(entry.Name, entry.Value)
-	}
-	return h
-}
-
-// Request models http::Request<T> for custom protocols and IPC handlers.
-// URI preserves the raw URI string without re-encoding via net/url.URL.
-type Request[T any] struct {
-	Method  string
-	URI     string
-	Headers HeaderMap
-	Body    T
-}
-
-// Response models http::Response<T> for custom protocols.
-type Response[T any] struct {
-	Status  int
-	Headers HeaderMap
-	Body    T
-}
-
 // HasWindowHandle corresponds to raw_window_handle::HasWindowHandle.
+// Platform adapters bridge this to NativeHandle.
 type HasWindowHandle interface {
 	WindowHandle() (any, error)
 }
 
 // InputAccessoryViewBuilder is the iOS-only builder function for overriding
-// the keyboard accessory view. Upstream receives &UIView and returns
-// Option<Retained<UIView>>.
+// the keyboard accessory view. Upstream receives &UIView (borrowed for the
+// call) and returns Option<Retained<UIView>> (owned by the caller if non-nil).
 type InputAccessoryViewBuilder func(view any) any
 
 // PrintMargin is wkwebview::PrintMargin (re-exported by wry on macOS/iOS).
@@ -359,8 +179,10 @@ func DefaultRect() Rect {
 //
 // See WebViewBuilder.WithAsynchronousCustomProtocol.
 // Upstream enforces single-call semantics through FnOnce; here sync.Once
-// guarantees the underlying callback runs at most once even if Respond is
-// called concurrently.
+// guarantees the underlying callback runs at most once per pointer. Do not copy
+// a RequestAsyncResponder by value (that would duplicate the sync.Once guard).
+// Callers transfer ownership of response headers, extensions, and body bytes to
+// Respond and must not mutate them after calling Respond.
 type RequestAsyncResponder struct {
 	once      sync.Once
 	responder func(Response[[]byte])
@@ -371,8 +193,9 @@ func NewRequestAsyncResponder(fn func(Response[[]byte])) *RequestAsyncResponder 
 	return &RequestAsyncResponder{responder: fn}
 }
 
-// Respond resolves the request with the given response.
-// Calling Respond more than once (or on a nil receiver) is a no-op.
+// Respond resolves the request with all parts of response (Status, Version,
+// Headers, Extensions, Body). Calling Respond more than once (or on a nil
+// receiver) is a no-op.
 func (r *RequestAsyncResponder) Respond(response Response[[]byte]) {
 	if r == nil {
 		return
@@ -401,7 +224,8 @@ func (NewWindowResponseAllow) newWindowResponse() {}
 
 // NewWindowResponseCreate allows the window to be opened with the given
 // platform webview instance (webkit2gtk::WebView on Linux, ICoreWebView2 on
-// Windows, Retained<WKWebView> on macOS).
+// Windows, Retained<WKWebView> on macOS). Transfers an owned reference to the
+// backend when concrete platform types are bound.
 // Upstream cfg: not(any(target_os = "android", target_os = "ios")).
 type NewWindowResponseCreate struct {
 	WebView any
@@ -415,7 +239,8 @@ type NewWindowResponseDeny struct{}
 func (NewWindowResponseDeny) newWindowResponse() {}
 
 // NewWindowOpener holds information about the webview that initiated a new
-// window request.
+// window request. Native fields are borrowed for the callback unless explicitly
+// retained by the callee per port/ARCHITECTURE.md.
 type NewWindowOpener struct {
 	// WebView is the instance of the webview that initiated the new window request.
 	// Linux: webkit2gtk::WebView; Windows: ICoreWebView2; macOS: Retained<WKWebView>.
@@ -457,7 +282,7 @@ type WebViewAttributes struct {
 	Transparent                  bool
 	BackgroundColor              *RGBA
 	URL                          *string
-	Headers                      HeaderMap
+	Headers                      *HeaderMap
 	ZoomHotkeysEnabled           bool
 	HTML                         *string
 	InitializationScripts        []InitializationScript
@@ -485,13 +310,10 @@ type WebViewAttributes struct {
 	GeneralAutofillEnabled       bool
 }
 
-// DefaultWebViewAttributes returns WebViewAttributes::default().
-//
-// Departure from upstream: upstream sets devtools to cfg!(debug_assertions)
-// (true in debug builds, false in release builds). Go has no equivalent
-// compile-time debug flag, so Devtools defaults to false here; callers that
-// want devtools enabled call WithDevtools(true).
-func DefaultWebViewAttributes() WebViewAttributes {
+// NewWebViewAttributes returns WebViewAttributes::default() using
+// devtoolsDefault for the devtools field (upstream uses cfg!(debug_assertions):
+// true in debug builds, false in release builds).
+func NewWebViewAttributes(devtoolsDefault bool) WebViewAttributes {
 	return WebViewAttributes{
 		ID:                           nil,
 		Context:                      nil,
@@ -511,7 +333,7 @@ func DefaultWebViewAttributes() WebViewAttributes {
 		DownloadCompletedHandler:     nil,
 		NewWindowReqHandler:          nil,
 		Clipboard:                    false,
-		Devtools:                     false,
+		Devtools:                     devtoolsDefault,
 		ZoomHotkeysEnabled:           false,
 		AcceptFirstMouse:             false,
 		BackForwardNavigationGesture: false,
@@ -532,8 +354,43 @@ func DefaultWebViewAttributes() WebViewAttributes {
 	}
 }
 
+// DefaultWebViewAttributes returns release-mode WebViewAttributes::default()
+// (Devtools: false). Call NewWebViewAttributes(true) for debug-mode defaults.
+func DefaultWebViewAttributes() WebViewAttributes {
+	return NewWebViewAttributes(false)
+}
+
+func (a *WebViewAttributes) clone() WebViewAttributes {
+	cp := *a
+	cp.ID = cloneStringPtr(a.ID)
+	// Context intentionally preserves pointer identity (shared WebContext).
+	cp.Context = a.Context
+	cp.UserAgent = cloneStringPtr(a.UserAgent)
+	cp.BackgroundColor = cloneRGBAPtr(a.BackgroundColor)
+	cp.URL = cloneStringPtr(a.URL)
+	cp.Headers = a.Headers.Clone()
+	cp.HTML = cloneStringPtr(a.HTML)
+	if a.InitializationScripts != nil {
+		cp.InitializationScripts = make([]InitializationScript, len(a.InitializationScripts))
+		copy(cp.InitializationScripts, a.InitializationScripts)
+	}
+	if a.CustomProtocols != nil {
+		cp.CustomProtocols = make(map[string]CustomProtocolHandler, len(a.CustomProtocols))
+		for k, v := range a.CustomProtocols {
+			cp.CustomProtocols[k] = v
+		}
+	}
+	cp.Bounds = cloneRectPtr(a.Bounds)
+	cp.BackgroundThrottling = cloneThrottlingPtr(a.BackgroundThrottling)
+	return cp
+}
+
 // PlatformSpecificWebViewAttributes combines the platform-specific builder
 // fields from upstream's cfg-gated PlatformSpecificWebViewAttributes structs.
+//
+// When platform slices bind concrete native handles to WebViewConfiguration,
+// Environment, or RelatedView, replacing a field must release any previously
+// held reference and building must transfer ownership to the backend.
 type PlatformSpecificWebViewAttributes struct {
 	// Darwin (macOS / iOS)
 	DataStoreIdentifier                 *[16]byte
@@ -580,26 +437,88 @@ func DefaultPlatformSpecificWebViewAttributes() PlatformSpecificWebViewAttribute
 	}
 }
 
+func (p *PlatformSpecificWebViewAttributes) clone() PlatformSpecificWebViewAttributes {
+	cp := *p
+	if p.DataStoreIdentifier != nil {
+		id := *p.DataStoreIdentifier
+		cp.DataStoreIdentifier = &id
+	}
+	cp.AdditionalBrowserArgs = cloneStringPtr(p.AdditionalBrowserArgs)
+	if p.Theme != nil {
+		t := *p.Theme
+		cp.Theme = &t
+	}
+	cp.ExtensionPath = cloneStringPtr(p.ExtensionPath)
+	cp.ProfileName = cloneStringPtr(p.ProfileName)
+	cp.AssetLoaderDomain = cloneStringPtr(p.AssetLoaderDomain)
+	return cp
+}
+
+func cloneRGBAPtr(c *RGBA) *RGBA {
+	if c == nil {
+		return nil
+	}
+	v := *c
+	return &v
+}
+
+func cloneRectPtr(r *Rect) *Rect {
+	if r == nil {
+		return nil
+	}
+	v := *r
+	return &v
+}
+
+func cloneThrottlingPtr(p *BackgroundThrottlingPolicy) *BackgroundThrottlingPolicy {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
 // WebViewBuilder constructs a WebView from attributes and platform options.
+//
+// Like Rust's WebViewBuilder, building consumes the builder: subsequent calls
+// to Build, BuildAsChild, or BuildGTK return errBuilderConsumed, and every
+// built WebView receives an independent deep copy of mutable attributes (while
+// preserving the shared WebContext pointer identity).
 type WebViewBuilder struct {
 	attrs            WebViewAttributes
 	platformSpecific PlatformSpecificWebViewAttributes
 	// err records errors before Build is called. Matches Rust's
 	// self.error = self.error.and(err), where the first error is kept.
-	err error
+	err      error
+	consumed bool
 }
 
-// NewWebViewBuilder creates a new WebViewBuilder with default attributes.
+// NewWebViewBuilder creates a new WebViewBuilder with release-mode default
+// attributes (Devtools: false). Use NewWebViewBuilderWithDefaults(true) for
+// debug-mode defaults.
 func NewWebViewBuilder() *WebViewBuilder {
+	return NewWebViewBuilderWithDefaults(false)
+}
+
+// NewWebViewBuilderWithDefaults creates a new WebViewBuilder with an explicit
+// devtools default (matching Rust's cfg!(debug_assertions)).
+func NewWebViewBuilderWithDefaults(devtoolsDefault bool) *WebViewBuilder {
 	return &WebViewBuilder{
-		attrs:            DefaultWebViewAttributes(),
+		attrs:            NewWebViewAttributes(devtoolsDefault),
 		platformSpecific: DefaultPlatformSpecificWebViewAttributes(),
 	}
 }
 
-// NewWebViewBuilderWithWebContext creates a new WebViewBuilder with a shared WebContext.
+// NewWebViewBuilderWithWebContext creates a new WebViewBuilder with a shared
+// WebContext and release-mode devtools default.
 func NewWebViewBuilderWithWebContext(webContext *WebContext) *WebViewBuilder {
-	attrs := DefaultWebViewAttributes()
+	return NewWebViewBuilderWithWebContextAndDefaults(webContext, false)
+}
+
+// NewWebViewBuilderWithWebContextAndDefaults creates a new WebViewBuilder with
+// a shared WebContext and an explicit devtools default.
+func NewWebViewBuilderWithWebContextAndDefaults(webContext *WebContext, devtoolsDefault bool) *WebViewBuilder {
+	attrs := NewWebViewAttributes(devtoolsDefault)
 	attrs.Context = webContext
 	return &WebViewBuilder{
 		attrs:            attrs,
@@ -607,16 +526,17 @@ func NewWebViewBuilderWithWebContext(webContext *WebContext) *WebViewBuilder {
 	}
 }
 
-// Attributes returns the builder's cross-platform attributes.
-// This is a Go helper for platform subpackages and tests.
-func (b *WebViewBuilder) Attributes() *WebViewAttributes {
-	return &b.attrs
+// Attributes returns a deep copy snapshot of the builder's cross-platform
+// attributes (preserving WebContext pointer identity). Mutating the returned
+// struct cannot affect the builder or any built WebView.
+func (b *WebViewBuilder) Attributes() WebViewAttributes {
+	return b.attrs.clone()
 }
 
-// PlatformAttributes returns the builder's platform-specific attributes.
-// This is a Go helper for platform subpackages and tests.
-func (b *WebViewBuilder) PlatformAttributes() *PlatformSpecificWebViewAttributes {
-	return &b.platformSpecific
+// PlatformAttributes returns a deep copy snapshot of the builder's
+// platform-specific attributes.
+func (b *WebViewBuilder) PlatformAttributes() PlatformSpecificWebViewAttributes {
+	return b.platformSpecific.clone()
 }
 
 // recordError matches Rust's `self.error = self.error.and(Err(err))`:
@@ -627,8 +547,32 @@ func (b *WebViewBuilder) recordError(err error) {
 	}
 }
 
+// takeState consumes the builder, detaching its storage and returning an
+// independent deep copy of attrs and platformSpecific (keeping Context pointer
+// identity).
+func (b *WebViewBuilder) takeState() (WebViewAttributes, PlatformSpecificWebViewAttributes, error) {
+	if b.consumed {
+		return WebViewAttributes{}, PlatformSpecificWebViewAttributes{}, errBuilderConsumed
+	}
+	b.consumed = true
+	err := b.err
+	attrs := b.attrs.clone()
+	plat := b.platformSpecific.clone()
+	// Detach storage so nothing retained via the builder aliases the built WebView.
+	b.attrs = WebViewAttributes{}
+	b.platformSpecific = PlatformSpecificWebViewAttributes{}
+	b.err = nil
+	if err != nil {
+		return WebViewAttributes{}, PlatformSpecificWebViewAttributes{}, err
+	}
+	return attrs, plat, nil
+}
+
 // WithID sets an id passed when this webview makes requests in certain callbacks.
 func (b *WebViewBuilder) WithID(id WebViewID) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	v := id
 	b.attrs.ID = &v
 	return b
@@ -637,12 +581,18 @@ func (b *WebViewBuilder) WithID(id WebViewID) *WebViewBuilder {
 // WithBackForwardNavigationGestures sets whether horizontal swipe gestures
 // trigger backward and forward page navigation.
 func (b *WebViewBuilder) WithBackForwardNavigationGestures(gesture bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.BackForwardNavigationGesture = gesture
 	return b
 }
 
 // WithTransparent sets whether the WebView should be transparent.
 func (b *WebViewBuilder) WithTransparent(transparent bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Transparent = transparent
 	return b
 }
@@ -650,6 +600,9 @@ func (b *WebViewBuilder) WithTransparent(transparent bool) *WebViewBuilder {
 // WithBackgroundColor specifies the webview background color (ignored if
 // transparent is true).
 func (b *WebViewBuilder) WithBackgroundColor(backgroundColor RGBA) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	c := backgroundColor
 	b.attrs.BackgroundColor = &c
 	return b
@@ -657,12 +610,18 @@ func (b *WebViewBuilder) WithBackgroundColor(backgroundColor RGBA) *WebViewBuild
 
 // WithVisible sets whether the WebView should be visible.
 func (b *WebViewBuilder) WithVisible(visible bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Visible = visible
 	return b
 }
 
 // WithAutoplay sets whether all media can be played without user interaction.
 func (b *WebViewBuilder) WithAutoplay(autoplay bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Autoplay = autoplay
 	return b
 }
@@ -675,6 +634,9 @@ func (b *WebViewBuilder) WithInitializationScript(js string) *WebViewBuilder {
 // WithInitializationScriptForMainOnly adds an initialization script targeting
 // either the main frame only or all frames. Empty scripts are ignored.
 func (b *WebViewBuilder) WithInitializationScriptForMainOnly(js string, forMainFrameOnly bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	if js != "" {
 		b.attrs.InitializationScripts = append(b.attrs.InitializationScripts, InitializationScript{
 			Script:           js,
@@ -692,6 +654,9 @@ func (b *WebViewBuilder) WithInitializationScriptForMainOnly(js string, forMainF
 // protocol already registered on the WebContext also records
 // DuplicateCustomProtocolError (not ContextDuplicateCustomProtocolError).
 func (b *WebViewBuilder) WithCustomProtocol(name string, handler SyncCustomProtocolHandler) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	if checkContextProtocol() && b.attrs.Context != nil && b.attrs.Context.IsCustomProtocolRegistered(name) {
 		b.recordError(DuplicateCustomProtocolError{Name: name})
 		return b
@@ -714,6 +679,9 @@ func (b *WebViewBuilder) WithCustomProtocol(name string, handler SyncCustomProto
 //
 // See WithCustomProtocol for the duplicate-registration upstream quirks.
 func (b *WebViewBuilder) WithAsynchronousCustomProtocol(name string, handler CustomProtocolHandler) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	if checkContextProtocol() && b.attrs.Context != nil && b.attrs.Context.IsCustomProtocolRegistered(name) {
 		b.recordError(DuplicateCustomProtocolError{Name: name})
 		return b
@@ -731,18 +699,27 @@ func (b *WebViewBuilder) WithAsynchronousCustomProtocol(name string, handler Cus
 
 // WithIPCHandler sets the IPC handler for window.ipc.postMessage calls.
 func (b *WebViewBuilder) WithIPCHandler(handler func(Request[string])) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.IPCHandler = handler
 	return b
 }
 
 // WithDragDropHandler sets the handler for incoming DragDropEvent values.
 func (b *WebViewBuilder) WithDragDropHandler(handler func(DragDropEvent) bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.DragDropHandler = handler
 	return b
 }
 
 // WithURLAndHeaders sets the initial URL and headers.
-func (b *WebViewBuilder) WithURLAndHeaders(rawURL string, headers HeaderMap) *WebViewBuilder {
+func (b *WebViewBuilder) WithURLAndHeaders(rawURL string, headers *HeaderMap) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	u := rawURL
 	b.attrs.URL = &u
 	b.attrs.Headers = headers.Clone()
@@ -751,6 +728,9 @@ func (b *WebViewBuilder) WithURLAndHeaders(rawURL string, headers HeaderMap) *We
 
 // WithURL sets the initial URL and clears any previously set headers.
 func (b *WebViewBuilder) WithURL(rawURL string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	u := rawURL
 	b.attrs.URL = &u
 	b.attrs.Headers = nil
@@ -758,13 +738,19 @@ func (b *WebViewBuilder) WithURL(rawURL string) *WebViewBuilder {
 }
 
 // WithHeaders sets headers used when loading the requested URL.
-func (b *WebViewBuilder) WithHeaders(headers HeaderMap) *WebViewBuilder {
+func (b *WebViewBuilder) WithHeaders(headers *HeaderMap) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Headers = headers.Clone()
 	return b
 }
 
 // WithHTML sets the initial HTML string (ignored if URL is provided).
 func (b *WebViewBuilder) WithHTML(html string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	h := html
 	b.attrs.HTML = &h
 	return b
@@ -772,6 +758,9 @@ func (b *WebViewBuilder) WithHTML(html string) *WebViewBuilder {
 
 // WithUserAgent sets a custom User-Agent string.
 func (b *WebViewBuilder) WithUserAgent(userAgent string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	ua := userAgent
 	b.attrs.UserAgent = &ua
 	return b
@@ -779,48 +768,72 @@ func (b *WebViewBuilder) WithUserAgent(userAgent string) *WebViewBuilder {
 
 // WithDevtools enables or disables browser devtools.
 func (b *WebViewBuilder) WithDevtools(devtools bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Devtools = devtools
 	return b
 }
 
 // WithHotkeysZoom sets whether page zooming by hotkeys or gestures is enabled.
 func (b *WebViewBuilder) WithHotkeysZoom(zoom bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.ZoomHotkeysEnabled = zoom
 	return b
 }
 
 // WithNavigationHandler sets the callback deciding if a URL may navigate.
 func (b *WebViewBuilder) WithNavigationHandler(callback func(string) bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.NavigationHandler = callback
 	return b
 }
 
 // WithPermissionHandler sets the handler for webview permission requests.
 func (b *WebViewBuilder) WithPermissionHandler(handler func(PermissionKind) PermissionResponse) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.PermissionHandler = handler
 	return b
 }
 
 // WithDownloadStartedHandler sets the handler for incoming downloads.
 func (b *WebViewBuilder) WithDownloadStartedHandler(handler func(url string, path *string) bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.DownloadStartedHandler = handler
 	return b
 }
 
 // WithDownloadCompletedHandler sets the handler for finished downloads.
 func (b *WebViewBuilder) WithDownloadCompletedHandler(handler func(url string, path *string, success bool)) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.DownloadCompletedHandler = handler
 	return b
 }
 
 // WithClipboard enables clipboard access on Linux and Windows.
 func (b *WebViewBuilder) WithClipboard(clipboard bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Clipboard = clipboard
 	return b
 }
 
 // WithNewWindowReqHandler sets the handler for window.open requests.
 func (b *WebViewBuilder) WithNewWindowReqHandler(callback func(url string, features NewWindowFeatures) NewWindowResponse) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.NewWindowReqHandler = callback
 	return b
 }
@@ -828,42 +841,63 @@ func (b *WebViewBuilder) WithNewWindowReqHandler(callback func(url string, featu
 // WithAcceptFirstMouse sets whether clicking an inactive window clicks through
 // to the webview (macOS).
 func (b *WebViewBuilder) WithAcceptFirstMouse(acceptFirstMouse bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.AcceptFirstMouse = acceptFirstMouse
 	return b
 }
 
 // WithDocumentTitleChangedHandler sets the handler for document title changes.
 func (b *WebViewBuilder) WithDocumentTitleChangedHandler(callback func(string)) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.DocumentTitleChangedHandler = callback
 	return b
 }
 
 // WithIncognito runs the WebView in incognito mode (ignores WebContext).
 func (b *WebViewBuilder) WithIncognito(incognito bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Incognito = incognito
 	return b
 }
 
 // WithOnPageLoadHandler sets the handler for page loading events.
 func (b *WebViewBuilder) WithOnPageLoadHandler(handler func(PageLoadEvent, string)) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.OnPageLoadHandler = handler
 	return b
 }
 
 // WithProxyConfig sets a proxy configuration for the webview.
 func (b *WebViewBuilder) WithProxyConfig(configuration ProxyConfig) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.ProxyConfig = configuration
 	return b
 }
 
 // WithFocused sets whether the webview should be focused when created.
 func (b *WebViewBuilder) WithFocused(focused bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.Focused = focused
 	return b
 }
 
 // WithBounds sets the webview bounds for child / gtk::Fixed webviews.
 func (b *WebViewBuilder) WithBounds(bounds Rect) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	r := bounds
 	b.attrs.Bounds = &r
 	return b
@@ -871,6 +905,9 @@ func (b *WebViewBuilder) WithBounds(bounds Rect) *WebViewBuilder {
 
 // WithBackgroundThrottling sets the background throttling policy.
 func (b *WebViewBuilder) WithBackgroundThrottling(policy BackgroundThrottlingPolicy) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	p := policy
 	b.attrs.BackgroundThrottling = &p
 	return b
@@ -878,12 +915,18 @@ func (b *WebViewBuilder) WithBackgroundThrottling(policy BackgroundThrottlingPol
 
 // WithJavaScriptDisabled disables JavaScript.
 func (b *WebViewBuilder) WithJavaScriptDisabled() *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.JavaScriptDisabled = true
 	return b
 }
 
 // WithGeneralAutofillEnabled controls browser-level general autofill behavior.
 func (b *WebViewBuilder) WithGeneralAutofillEnabled(enabled bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.attrs.GeneralAutofillEnabled = enabled
 	return b
 }
@@ -892,6 +935,9 @@ func (b *WebViewBuilder) WithGeneralAutofillEnabled(enabled bool) *WebViewBuilde
 
 // WithDataStoreIdentifier sets a custom data store identifier (macOS >= 14, iOS >= 17).
 func (b *WebViewBuilder) WithDataStoreIdentifier(identifier [16]byte) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	id := identifier
 	b.platformSpecific.DataStoreIdentifier = &id
 	return b
@@ -899,12 +945,18 @@ func (b *WebViewBuilder) WithDataStoreIdentifier(identifier [16]byte) *WebViewBu
 
 // WithTrafficLightInset sets the window controls inset (macOS / iOS).
 func (b *WebViewBuilder) WithTrafficLightInset(position tao.Position) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.TrafficLightInset = position
 	return b
 }
 
 // WithAllowLinkPreview sets whether link previews are shown on long press (macOS / iOS).
 func (b *WebViewBuilder) WithAllowLinkPreview(allowLinkPreview bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.AllowLinkPreview = allowLinkPreview
 	return b
 }
@@ -912,6 +964,9 @@ func (b *WebViewBuilder) WithAllowLinkPreview(allowLinkPreview bool) *WebViewBui
 // WithOnWebContentProcessTerminateHandler sets a handler for web content
 // process termination (macOS / iOS).
 func (b *WebViewBuilder) WithOnWebContentProcessTerminateHandler(handler func()) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.OnWebContentProcessTerminateHandler = handler
 	return b
 }
@@ -919,7 +974,12 @@ func (b *WebViewBuilder) WithOnWebContentProcessTerminateHandler(handler func())
 // --- WebViewBuilderExtMacos ---
 
 // WithWebViewConfiguration sets the WKWebViewConfiguration for the new webview (macOS).
+// When M3 binds concrete retained Objective-C handles, replacing a non-nil
+// configuration must release the previous reference.
 func (b *WebViewBuilder) WithWebViewConfiguration(configuration any) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.WebViewConfiguration = configuration
 	return b
 }
@@ -928,12 +988,18 @@ func (b *WebViewBuilder) WithWebViewConfiguration(configuration any) *WebViewBui
 
 // WithInputAccessoryViewBuilder sets the keyboard accessory view builder (iOS).
 func (b *WebViewBuilder) WithInputAccessoryViewBuilder(builder InputAccessoryViewBuilder) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.InputAccessoryViewBuilder = builder
 	return b
 }
 
 // WithLimitNavigationsToAppBoundDomains limits navigations to App-Bound Domains (iOS).
 func (b *WebViewBuilder) WithLimitNavigationsToAppBoundDomains(limitNavigations bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.LimitNavigationsToAppBoundDomains = limitNavigations
 	return b
 }
@@ -942,6 +1008,9 @@ func (b *WebViewBuilder) WithLimitNavigationsToAppBoundDomains(limitNavigations 
 
 // WithAdditionalBrowserArgs passes additional browser args to WebView2 (Windows).
 func (b *WebViewBuilder) WithAdditionalBrowserArgs(additionalArgs string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	args := additionalArgs
 	b.platformSpecific.AdditionalBrowserArgs = &args
 	return b
@@ -949,18 +1018,27 @@ func (b *WebViewBuilder) WithAdditionalBrowserArgs(additionalArgs string) *WebVi
 
 // WithBrowserAcceleratorKeys sets whether browser accelerator keys are enabled (Windows).
 func (b *WebViewBuilder) WithBrowserAcceleratorKeys(enabled bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.BrowserAcceleratorKeys = enabled
 	return b
 }
 
 // WithDefaultContextMenus sets whether default context menus are enabled (Windows).
 func (b *WebViewBuilder) WithDefaultContextMenus(enabled bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.DefaultContextMenus = enabled
 	return b
 }
 
 // WithTheme sets the WebView2 theme (Windows).
 func (b *WebViewBuilder) WithTheme(theme Theme) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	t := theme
 	b.platformSpecific.Theme = &t
 	return b
@@ -969,37 +1047,57 @@ func (b *WebViewBuilder) WithTheme(theme Theme) *WebViewBuilder {
 // WithHTTPSScheme selects https://<scheme>.<host> instead of http://<scheme>.<host>
 // for custom protocols (Windows & Android).
 func (b *WebViewBuilder) WithHTTPSScheme(enabled bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.UseHTTPS = enabled
 	return b
 }
 
 // WithScrollBarStyle sets the native scrollbar style for WebView2 (Windows).
 func (b *WebViewBuilder) WithScrollBarStyle(style ScrollBarStyle) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.ScrollBarStyle = style
 	return b
 }
 
 // WithBrowserExtensionsEnabled sets whether extensions are enabled (Windows).
 func (b *WebViewBuilder) WithBrowserExtensionsEnabled(enabled bool) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.BrowserExtensionsEnabled = enabled
 	return b
 }
 
 // WithExtensionsPath sets the unpacked extensions path (Windows & Unix).
 func (b *WebViewBuilder) WithExtensionsPath(path string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	p := path
 	b.platformSpecific.ExtensionPath = &p
 	return b
 }
 
 // WithEnvironment sets the WebView2 environment (Windows).
+// When W3 binds concrete COM pointers, replacing a non-nil environment must
+// Release the previous reference.
 func (b *WebViewBuilder) WithEnvironment(environment any) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.Environment = environment
 	return b
 }
 
 // WithProfileName sets the WebView2 profile name (Windows).
 func (b *WebViewBuilder) WithProfileName(name string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	n := name
 	b.platformSpecific.ProfileName = &n
 	return b
@@ -1008,20 +1106,28 @@ func (b *WebViewBuilder) WithProfileName(name string) *WebViewBuilder {
 // --- WebViewBuilderExtAndroid ---
 
 // OnWebViewCreated registers the Android on_webview_created callback.
+// The context argument passed to f is borrowed for the duration of the call.
 func (b *WebViewBuilder) OnWebViewCreated(f func(any) error) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.OnWebViewCreated = f
 	return b
 }
 
 // WithAssetLoader registers the Android WebViewAssetLoader domain for protocol.
 // Upstream inserts directly into custom_protocols without duplicate checking
-// and responds with an empty body.
+// and responds with Response::builder().body(Vec::new()).unwrap() (HTTP 200 OK,
+// HTTP/1.1, empty headers and body).
 func (b *WebViewBuilder) WithAssetLoader(protocol string) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	if b.attrs.CustomProtocols == nil {
 		b.attrs.CustomProtocols = make(map[string]CustomProtocolHandler)
 	}
 	b.attrs.CustomProtocols[protocol] = func(_ WebViewID, _ Request[[]byte], responder *RequestAsyncResponder) {
-		responder.Respond(Response[[]byte]{})
+		responder.Respond(DefaultResponse([]byte{}))
 	}
 	domain := protocol + ".assets"
 	b.platformSpecific.AssetLoaderDomain = &domain
@@ -1032,6 +1138,9 @@ func (b *WebViewBuilder) WithAssetLoader(protocol string) *WebViewBuilder {
 
 // WithRelatedView sets the related webkit2gtk::WebView (Unix).
 func (b *WebViewBuilder) WithRelatedView(webview any) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
 	b.platformSpecific.RelatedView = webview
 	return b
 }
@@ -1039,15 +1148,17 @@ func (b *WebViewBuilder) WithRelatedView(webview any) *WebViewBuilder {
 // --- Backend interfaces and builder build methods ---
 
 // InnerWebView is the platform webview interface that WebView forwards to.
+// Close must be called on the owning thread exactly once (matching Drop in
+// webview2/mod.rs, wkwebview/mod.rs, and webkitgtk/mod.rs).
 type InnerWebView interface {
 	ID() WebViewID
 	URL() (string, error)
 	Eval(js string, callback func(string)) error
 	Print() error
-	CookiesForURL(url string) ([]*http.Cookie, error)
-	Cookies() ([]*http.Cookie, error)
-	SetCookie(cookie *http.Cookie) error
-	DeleteCookie(cookie *http.Cookie) error
+	CookiesForURL(url string) ([]Cookie, error)
+	Cookies() ([]Cookie, error)
+	SetCookie(cookie *Cookie) error
+	DeleteCookie(cookie *Cookie) error
 	OpenDevtools()
 	CloseDevtools()
 	IsDevtoolsOpen() bool
@@ -1059,7 +1170,7 @@ type InnerWebView interface {
 	GoBack() error
 	CanGoForward() (bool, error)
 	CanGoBack() (bool, error)
-	LoadURLWithHeaders(url string, headers HeaderMap) error
+	LoadURLWithHeaders(url string, headers *HeaderMap) error
 	LoadHTML(html string) error
 	ClearAllBrowsingData() error
 	Bounds() (Rect, error)
@@ -1067,10 +1178,13 @@ type InnerWebView interface {
 	SetVisible(visible bool) error
 	Focus() error
 	FocusParent() error
+	Close() error
 }
 
 // WebViewBackend creates platform InnerWebView instances and reports the
-// platform webview engine version.
+// platform webview engine version. Backends receive independent copies of
+// attrs and platformAttrs (preserving WebContext pointer identity) and own any
+// native references transferred to them.
 type WebViewBackend interface {
 	New(window HasWindowHandle, attrs *WebViewAttributes, platformAttrs *PlatformSpecificWebViewAttributes) (InnerWebView, error)
 	NewAsChild(window HasWindowHandle, attrs *WebViewAttributes, platformAttrs *PlatformSpecificWebViewAttributes) (InnerWebView, error)
@@ -1083,13 +1197,28 @@ type WebViewGTKBackend interface {
 	NewGTK(widget any, attrs *WebViewAttributes, platformAttrs *PlatformSpecificWebViewAttributes) (InnerWebView, error)
 }
 
+// DarwinDataStoreBackend is an optional extension of WebViewBackend for the
+// static WKWebsiteDataStore methods on WebViewExtDarwin (lib.rs:2489-2510,
+// wkwebview/mod.rs:1392-1446).
+//
+// Implementations must enforce main-thread execution:
+//   - FetchDataStoreIdentifiers returns NotMainThreadError immediately off the
+//     main thread and invokes cb at most once.
+//   - RemoveDataStore invokes cb(NotMainThreadError{}) immediately off the main
+//     thread, and cb(DataStoreInUseError{}) on a native removal error.
+type DarwinDataStoreBackend interface {
+	FetchDataStoreIdentifiers(cb func([][16]byte)) error
+	RemoveDataStore(uuid [16]byte, cb func(error))
+}
+
 var (
 	backendMu sync.RWMutex
 	backend   WebViewBackend
 )
 
 // SetBackend installs the package-level WebViewBackend used by Build,
-// BuildAsChild, BuildGTK, and WebViewVersion.
+// BuildAsChild, BuildGTK, NewGTK, FetchDataStoreIdentifiers, RemoveDataStore,
+// and WebViewVersion.
 func SetBackend(b WebViewBackend) {
 	backendMu.Lock()
 	backend = b
@@ -1109,60 +1238,113 @@ func (b *WebViewBuilder) Build(window HasWindowHandle) (*WebView, error) {
 	return b.BuildWith(currentBackend(), window)
 }
 
-// BuildWith creates a WebView using the explicitly supplied backend.
+// BuildWith consumes the builder and creates a WebView using wb.
 func (b *WebViewBuilder) BuildWith(wb WebViewBackend, window HasWindowHandle) (*WebView, error) {
-	if b.err != nil {
-		return nil, b.err
+	attrs, plat, err := b.takeState()
+	if err != nil {
+		return nil, err
 	}
 	if wb == nil {
 		return nil, errNoWebViewBackend
 	}
-	inner, err := wb.New(window, &b.attrs, &b.platformSpecific)
+	inner, err := wb.New(window, &attrs, &plat)
 	if err != nil {
 		return nil, err
 	}
 	return &WebView{webview: inner}, nil
 }
 
-// BuildAsChild creates a child WebView via the registered WebViewBackend.
+// BuildAsChild consumes the builder and creates a child WebView via the
+// registered WebViewBackend.
 func (b *WebViewBuilder) BuildAsChild(window HasWindowHandle) (*WebView, error) {
 	return b.BuildAsChildWith(currentBackend(), window)
 }
 
-// BuildAsChildWith creates a child WebView using the explicitly supplied backend.
+// BuildAsChildWith consumes the builder and creates a child WebView using wb.
 func (b *WebViewBuilder) BuildAsChildWith(wb WebViewBackend, window HasWindowHandle) (*WebView, error) {
-	if b.err != nil {
-		return nil, b.err
+	attrs, plat, err := b.takeState()
+	if err != nil {
+		return nil, err
 	}
 	if wb == nil {
 		return nil, errNoWebViewBackend
 	}
-	inner, err := wb.NewAsChild(window, &b.attrs, &b.platformSpecific)
+	inner, err := wb.NewAsChild(window, &attrs, &plat)
 	if err != nil {
 		return nil, err
 	}
 	return &WebView{webview: inner}, nil
 }
 
-// BuildGTK creates a WebView inside a GTK container widget (WebViewBuilderExtUnix::build_gtk).
+// BuildGTK consumes the builder and creates a WebView inside a GTK container
+// widget (WebViewBuilderExtUnix::build_gtk).
 func (b *WebViewBuilder) BuildGTK(widget any) (*WebView, error) {
 	return b.BuildGTKWith(currentBackend(), widget)
 }
 
-// BuildGTKWith creates a WebView inside a GTK container using wb.
+// BuildGTKWith consumes the builder and creates a WebView inside a GTK
+// container using wb.
 func (b *WebViewBuilder) BuildGTKWith(wb WebViewBackend, widget any) (*WebView, error) {
-	if b.err != nil {
-		return nil, b.err
+	attrs, plat, err := b.takeState()
+	if err != nil {
+		return nil, err
 	}
 	gtkBackend, ok := wb.(WebViewGTKBackend)
 	if !ok || gtkBackend == nil {
 		return nil, errNoWebViewBackend
 	}
-	inner, err := gtkBackend.NewGTK(widget, &b.attrs, &b.platformSpecific)
+	inner, err := gtkBackend.NewGTK(widget, &attrs, &plat)
 	if err != nil {
 		return nil, err
 	}
 	return &WebView{webview: inner}, nil
+}
+
+// NewGTK is WebViewExtUnix::new_gtk: creates a WebView with default attributes
+// inside widget via the registered WebViewBackend.
+func NewGTK(widget any) (*WebView, error) {
+	return NewWebViewBuilder().BuildGTK(widget)
+}
+
+// NewGTKWith creates a WebView with default attributes inside widget using wb.
+func NewGTKWith(wb WebViewBackend, widget any) (*WebView, error) {
+	return NewWebViewBuilder().BuildGTKWith(wb, widget)
+}
+
+// FetchDataStoreIdentifiers calls WebViewExtDarwin::fetch_data_store_identifiers
+// via the registered WebViewBackend.
+func FetchDataStoreIdentifiers(cb func([][16]byte)) error {
+	return FetchDataStoreIdentifiersWith(currentBackend(), cb)
+}
+
+// FetchDataStoreIdentifiersWith calls DarwinDataStoreBackend.FetchDataStoreIdentifiers
+// on wb, returning errNoWebViewBackend if wb does not implement it.
+func FetchDataStoreIdentifiersWith(wb WebViewBackend, cb func([][16]byte)) error {
+	ds, ok := wb.(DarwinDataStoreBackend)
+	if !ok || ds == nil {
+		return errNoWebViewBackend
+	}
+	return ds.FetchDataStoreIdentifiers(cb)
+}
+
+// RemoveDataStore calls WebViewExtDarwin::remove_data_store via the registered
+// WebViewBackend.
+func RemoveDataStore(uuid [16]byte, cb func(error)) {
+	RemoveDataStoreWith(currentBackend(), uuid, cb)
+}
+
+// RemoveDataStoreWith calls DarwinDataStoreBackend.RemoveDataStore on wb.
+// If wb does not implement DarwinDataStoreBackend and cb is non-nil, cb is
+// invoked once with errNoWebViewBackend.
+func RemoveDataStoreWith(wb WebViewBackend, uuid [16]byte, cb func(error)) {
+	ds, ok := wb.(DarwinDataStoreBackend)
+	if !ok || ds == nil {
+		if cb != nil {
+			cb(errNoWebViewBackend)
+		}
+		return
+	}
+	ds.RemoveDataStore(uuid, cb)
 }
 
 // WebView wraps an InnerWebView and forwards all cross-platform operations to it.
@@ -1207,22 +1389,23 @@ func (w *WebView) Print() error {
 }
 
 // CookiesForURL returns cookies for the specified URL.
-func (w *WebView) CookiesForURL(url string) ([]*http.Cookie, error) {
+func (w *WebView) CookiesForURL(url string) ([]Cookie, error) {
 	return w.webview.CookiesForURL(url)
 }
 
 // Cookies returns all cookies (always empty on Android).
-func (w *WebView) Cookies() ([]*http.Cookie, error) {
+func (w *WebView) Cookies() ([]Cookie, error) {
 	return w.webview.Cookies()
 }
 
-// SetCookie sets a cookie for the webview.
-func (w *WebView) SetCookie(cookie *http.Cookie) error {
+// SetCookie sets a cookie for the webview, preserving omitted vs explicit false
+// for Secure, HTTPOnly, and Partitioned.
+func (w *WebView) SetCookie(cookie *Cookie) error {
 	return w.webview.SetCookie(cookie)
 }
 
 // DeleteCookie deletes a cookie for the webview.
-func (w *WebView) DeleteCookie(cookie *http.Cookie) error {
+func (w *WebView) DeleteCookie(cookie *Cookie) error {
 	return w.webview.DeleteCookie(cookie)
 }
 
@@ -1285,7 +1468,7 @@ func (w *WebView) CanGoBack() (bool, error) {
 }
 
 // LoadURLWithHeaders navigates to url using the specified headers.
-func (w *WebView) LoadURLWithHeaders(url string, headers HeaderMap) error {
+func (w *WebView) LoadURLWithHeaders(url string, headers *HeaderMap) error {
 	return w.webview.LoadURLWithHeaders(url, headers)
 }
 
@@ -1322,6 +1505,12 @@ func (w *WebView) Focus() error {
 // FocusParent attempts to move focus back to the parent window.
 func (w *WebView) FocusParent() error {
 	return w.webview.FocusParent()
+}
+
+// Close releases the underlying platform webview on its owning thread.
+// Call exactly once; no finalizer is used (per port/ARCHITECTURE.md).
+func (w *WebView) Close() error {
+	return w.webview.Close()
 }
 
 // DragDropEvent is the sealed interface for wry::DragDropEvent.
@@ -1385,6 +1574,11 @@ func DefaultMemoryUsageLevel() MemoryUsageLevel {
 	return MemoryUsageLevelNormal
 }
 
+// Extension interfaces below are declarations only; *WebView does not
+// implement them in this shared package. Getters returning native handles
+// must return owned retained references per port/ARCHITECTURE.md.
+// Per-platform Reparent methods have distinct names to avoid signature conflicts.
+
 // WebViewExtWindows declares the Windows-specific WebView extension methods.
 type WebViewExtWindows interface {
 	Controller() any
@@ -1392,19 +1586,20 @@ type WebViewExtWindows interface {
 	RawWebView() any
 	SetTheme(theme Theme) error
 	SetMemoryUsageLevel(level MemoryUsageLevel) error
-	Reparent(hwnd uintptr) error
+	ReparentHWND(hwnd uintptr) error
 	HWND() uintptr
 }
 
 // WebViewExtUnix declares the Linux/BSD-specific WebView extension methods.
+// Note: WebViewExtUnix::new_gtk is provided as package function NewGTK.
 type WebViewExtUnix interface {
 	RawWebView() any
-	Reparent(widget any) error
+	ReparentWidget(widget any) error
 }
 
 // WebViewExtDarwin declares the macOS/iOS-specific WebView extension methods.
-// Upstream also includes associated functions fetch_data_store_identifiers and
-// remove_data_store (no receiver); those belong on platform backend packages.
+// Static associated functions fetch_data_store_identifiers and
+// remove_data_store are declared on optional interface DarwinDataStoreBackend.
 type WebViewExtDarwin interface {
 	PrintWithOptions(options *PrintOptions) error
 }
@@ -1414,7 +1609,7 @@ type WebViewExtMacOS interface {
 	RawWebView() any
 	Manager() any
 	NSWindow() any
-	Reparent(window any) error
+	ReparentNSWindow(window any) error
 	PrintWithOptions(options *PrintOptions) error
 	SetTrafficLightInset(position tao.Position) error
 }

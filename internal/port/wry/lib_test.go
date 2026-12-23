@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Tests for lib.go (carries over upstream tests::should_get_webview_version
-// via a fake backend and adds tests for defaults, conversions, header/URL
-// handling, builder semantics, and WebView forwarding).
+// Tests for lib.go and lib_http.go (carries over upstream test
+// tests::should_get_webview_version via a fake backend and adds tests for
+// defaults, builder ownership/consumption, HTTP validation, cookies,
+// conversions, optional backend interfaces, and WebView forwarding).
 
 package wry
 
@@ -13,9 +14,11 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
@@ -28,11 +31,13 @@ type fakeInnerWebView struct {
 	id         WebViewID
 	calls      []string
 	evalNilCB  bool
-	lastCBRes  string
 	devtools   bool
 	lastBounds Rect
 	lastColor  RGBA
-	lastHeader HeaderMap
+	lastHeader *HeaderMap
+	lastCookie *Cookie
+	cookies    []Cookie
+	closed     int
 }
 
 func (f *fakeInnerWebView) log(s string)         { f.calls = append(f.calls, s) }
@@ -47,20 +52,27 @@ func (f *fakeInnerWebView) Eval(js string, cb func(string)) error {
 	return nil
 }
 func (f *fakeInnerWebView) Print() error { f.log("Print"); return nil }
-func (f *fakeInnerWebView) CookiesForURL(u string) ([]*http.Cookie, error) {
+func (f *fakeInnerWebView) CookiesForURL(u string) ([]Cookie, error) {
 	f.log("CookiesForURL:" + u)
-	return nil, nil
+	return f.cookies, nil
 }
-func (f *fakeInnerWebView) Cookies() ([]*http.Cookie, error) { f.log("Cookies"); return nil, nil }
-func (f *fakeInnerWebView) SetCookie(c *http.Cookie) error   { f.log("SetCookie:" + c.Name); return nil }
-func (f *fakeInnerWebView) DeleteCookie(c *http.Cookie) error {
+func (f *fakeInnerWebView) Cookies() ([]Cookie, error) { f.log("Cookies"); return f.cookies, nil }
+func (f *fakeInnerWebView) SetCookie(c *Cookie) error {
+	f.log("SetCookie:" + c.Name)
+	cp := *c
+	f.lastCookie = &cp
+	return nil
+}
+func (f *fakeInnerWebView) DeleteCookie(c *Cookie) error {
 	f.log("DeleteCookie:" + c.Name)
+	cp := *c
+	f.lastCookie = &cp
 	return nil
 }
 func (f *fakeInnerWebView) OpenDevtools()        { f.log("OpenDevtools"); f.devtools = true }
 func (f *fakeInnerWebView) CloseDevtools()       { f.log("CloseDevtools"); f.devtools = false }
 func (f *fakeInnerWebView) IsDevtoolsOpen() bool { f.log("IsDevtoolsOpen"); return f.devtools }
-func (f *fakeInnerWebView) Zoom(s float64) error { f.log("Zoom"); return nil }
+func (f *fakeInnerWebView) Zoom(float64) error   { f.log("Zoom"); return nil }
 func (f *fakeInnerWebView) SetBackgroundColor(c RGBA) error {
 	f.log("SetBackgroundColor")
 	f.lastColor = c
@@ -72,7 +84,7 @@ func (f *fakeInnerWebView) GoForward() error            { f.log("GoForward"); re
 func (f *fakeInnerWebView) GoBack() error               { f.log("GoBack"); return nil }
 func (f *fakeInnerWebView) CanGoForward() (bool, error) { f.log("CanGoForward"); return true, nil }
 func (f *fakeInnerWebView) CanGoBack() (bool, error)    { f.log("CanGoBack"); return false, nil }
-func (f *fakeInnerWebView) LoadURLWithHeaders(u string, h HeaderMap) error {
+func (f *fakeInnerWebView) LoadURLWithHeaders(u string, h *HeaderMap) error {
 	f.log("LoadURLWithHeaders:" + u)
 	f.lastHeader = h
 	return nil
@@ -81,9 +93,10 @@ func (f *fakeInnerWebView) LoadHTML(html string) error  { f.log("LoadHTML:" + ht
 func (f *fakeInnerWebView) ClearAllBrowsingData() error { f.log("ClearAllBrowsingData"); return nil }
 func (f *fakeInnerWebView) Bounds() (Rect, error)       { f.log("Bounds"); return f.lastBounds, nil }
 func (f *fakeInnerWebView) SetBounds(r Rect) error      { f.log("SetBounds"); f.lastBounds = r; return nil }
-func (f *fakeInnerWebView) SetVisible(v bool) error     { f.log("SetVisible"); return nil }
+func (f *fakeInnerWebView) SetVisible(bool) error       { f.log("SetVisible"); return nil }
 func (f *fakeInnerWebView) Focus() error                { f.log("Focus"); return nil }
 func (f *fakeInnerWebView) FocusParent() error          { f.log("FocusParent"); return nil }
+func (f *fakeInnerWebView) Close() error                { f.log("Close"); f.closed++; return nil }
 
 type fakeBackend struct {
 	version    string
@@ -113,15 +126,44 @@ func (b *fakeBackend) WebViewVersion() (string, error) {
 
 type fakeGTKBackend struct {
 	fakeBackend
-	gtkCalls int
+	gtkCalls   int
+	lastWidget any
 }
 
-func (b *fakeGTKBackend) NewGTK(_ any, a *WebViewAttributes, p *PlatformSpecificWebViewAttributes) (InnerWebView, error) {
+func (b *fakeGTKBackend) NewGTK(widget any, a *WebViewAttributes, p *PlatformSpecificWebViewAttributes) (InnerWebView, error) {
 	b.gtkCalls++
+	b.lastWidget = widget
 	b.lastAttrs = a
 	b.lastPlat = p
 	return b.inner, nil
 }
+
+type fakeDarwinDataStoreBackend struct {
+	fakeBackend
+	ids       [][16]byte
+	fetchErr  error
+	removeErr error
+	removed   [16]byte
+}
+
+func (b *fakeDarwinDataStoreBackend) FetchDataStoreIdentifiers(cb func([][16]byte)) error {
+	if b.fetchErr != nil {
+		return b.fetchErr
+	}
+	if cb != nil {
+		cb(b.ids)
+	}
+	return nil
+}
+
+func (b *fakeDarwinDataStoreBackend) RemoveDataStore(uuid [16]byte, cb func(error)) {
+	b.removed = uuid
+	if cb != nil {
+		cb(b.removeErr)
+	}
+}
+
+type testExtKey struct{ tag string }
 
 // Upstream test: tests::should_get_webview_version (run against a fake backend
 // because slice 4 implements no platform backend).
@@ -150,6 +192,12 @@ func TestSizeToPhysical(t *testing.T) {
 		t.Fatalf("PhysicalSize.ToPhysical = %v, %v", ps, err)
 	}
 
+	// Non-unit scale factor catches missing width or height scaling.
+	scaled, err := (LogicalSize{Width: 100.5, Height: 50.25}).ToPhysical(2.0)
+	if err != nil || scaled != (tao.PhysicalSize{Width: 201, Height: 101}) {
+		t.Fatalf("LogicalSize.ToPhysical(2.0) = %v, %v; want {201 101}", scaled, err)
+	}
+
 	got, err := (LogicalSize{Width: 10.5, Height: 2.5}).ToPhysical(1.0)
 	if err != nil || got != (tao.PhysicalSize{Width: 11, Height: 3}) {
 		t.Fatalf("LogicalSize.ToPhysical rounding half away from zero = %v, %v", got, err)
@@ -170,71 +218,151 @@ func TestSizeToPhysical(t *testing.T) {
 	}
 }
 
-func TestHeaderMapSemantics(t *testing.T) {
+func TestHeaderNameValueAndMapValidation(t *testing.T) {
+	// Invalid names rejected per http 1.5.0 HEADER_CHARS.
+	for _, bad := range []string{"", "bad name", "bad:name", "\u212a-key", "café", strings.Repeat("a", maxHeaderNameLen+1)} {
+		if _, err := ParseHeaderName(bad); !errors.Is(err, ErrInvalidHeaderName) {
+			t.Fatalf("ParseHeaderName(%q) err = %v, want ErrInvalidHeaderName", bad, err)
+		}
+	}
+	// Valid max length and ASCII lowercasing.
+	maxName, err := ParseHeaderName(strings.Repeat("A", maxHeaderNameLen))
+	if err != nil || len(maxName.String()) != maxHeaderNameLen || maxName.String()[0] != 'a' {
+		t.Fatalf("max-length ParseHeaderName failed: err=%v len=%d", err, len(maxName.String()))
+	}
+
+	// HeaderValue accepts visible ASCII, HTAB, and obs-text >= 128; rejects CTL and DEL.
+	if _, err := ParseHeaderValue("ok\tvalue"); err != nil {
+		t.Fatalf("unexpected error for HTAB: %v", err)
+	}
+	for _, bad := range [][]byte{[]byte("a\nb"), []byte("a\rb"), {0}, {127}} {
+		if _, err := ParseHeaderValueBytes(bad); !errors.Is(err, ErrInvalidHeaderValue) {
+			t.Fatalf("ParseHeaderValueBytes(%v) err = %v, want ErrInvalidHeaderValue", bad, err)
+		}
+	}
+	obsVal, err := ParseHeaderValueBytes([]byte{'o', 'k', 0x80})
+	if err != nil {
+		t.Fatalf("obs-text should be accepted by ParseHeaderValueBytes: %v", err)
+	}
+	if _, err := obsVal.ToStr(); !errors.Is(err, ErrHeaderValueToStr) {
+		t.Fatalf("obs-text ToStr() err = %v, want ErrHeaderValueToStr", err)
+	}
+	obsVal.SetSensitive(true)
+	if !obsVal.IsSensitive() || !obsVal.Clone().IsSensitive() {
+		t.Fatal("sensitive flag not preserved")
+	}
+
 	m := NewHeaderMap()
 	if !m.IsEmpty() || m.Len() != 0 || m.KeysLen() != 0 {
 		t.Fatal("expected new HeaderMap to be empty")
 	}
 
-	m.Insert("X-Custom", "first")
-	m.Append("x-custom", "second")
-	m.Insert("Content-Type", "text/plain")
-	// Kelvin sign U+212A must NOT Unicode-fold to ASCII 'k'.
-	m.Insert("\u212a-Key", "kelvin")
-
-	if m.Len() != 4 || m.KeysLen() != 3 {
-		t.Fatalf("Len=%d KeysLen=%d, want 4, 3", m.Len(), m.KeysLen())
+	name := MustHeaderName("X-Custom")
+	if _, existed := m.Insert(name, MustHeaderValue("first")); existed {
+		t.Fatal("first Insert should return existed=false")
 	}
-	if v, ok := m.Get("X-CUSTOM"); !ok || v != "first" {
-		t.Fatalf("Get(X-CUSTOM) = %q, %v; want first, true", v, ok)
+	if !m.Append(name, MustHeaderValue("second")) {
+		t.Fatal("Append on existing key should return true")
 	}
-	if !reflect.DeepEqual(m.GetAll("x-custom"), []string{"first", "second"}) {
-		t.Fatalf("GetAll = %v", m.GetAll("x-custom"))
+	if m.Append(MustHeaderName("X-New"), MustHeaderValue("only")) {
+		t.Fatal("Append on new key should return false")
 	}
-	if !m.ContainsKey("\u212a-key") || m.ContainsKey("k-key") {
-		t.Fatal("asciiLower must not Unicode-fold U+212A to 'k'")
+	prev, existed := m.Insert(name, MustHeaderValue("replaced"))
+	if !existed || !prev.Equal(MustHeaderValue("first")) {
+		t.Fatalf("Insert replacing multi-value should return first value 'first', got %q, %v", prev.Bytes(), existed)
+	}
+	if m.Len() != 2 || m.KeysLen() != 2 {
+		t.Fatalf("Len=%d KeysLen=%d, want 2, 2", m.Len(), m.KeysLen())
+	}
+	if v, ok := m.GetStr("x-CUSTOM"); !ok || !v.Equal(MustHeaderValue("replaced")) {
+		t.Fatalf("case-insensitive GetStr failed: %q, %v", v.Bytes(), ok)
+	}
+	if _, ok := m.GetStr("\u212a-invalid"); ok {
+		t.Fatal("GetStr must return false for invalid name")
+	}
+	if !m.ContainsKeyStr("X-NEW") || m.ContainsKeyStr("bad name") {
+		t.Fatal("ContainsKeyStr mismatch")
 	}
 
 	cp := m.Clone()
-	cp.Insert("x-custom", "mutated")
-	if v, _ := m.Get("x-custom"); v != "first" {
-		t.Fatalf("Clone did not isolate map: got %q", v)
+	cp.Insert(name, MustHeaderValue("mutated"))
+	if v, _ := m.Get(name); !v.Equal(MustHeaderValue("replaced")) {
+		t.Fatal("Clone did not isolate HeaderMap")
 	}
 
-	// Entries are sorted by lowercased key with insertion order per key.
-	entries := m.Entries()
-	if len(entries) != 4 ||
-		entries[0] != (HeaderEntry{Name: "content-type", Value: "text/plain"}) ||
-		entries[1] != (HeaderEntry{Name: "x-custom", Value: "first"}) ||
-		entries[2] != (HeaderEntry{Name: "x-custom", Value: "second"}) ||
-		entries[3] != (HeaderEntry{Name: "\u212a-key", Value: "kelvin"}) {
-		t.Fatalf("unexpected Entries: %+v", entries)
+	removed, ok := m.RemoveStr("X-Custom")
+	if !ok || !removed.Equal(MustHeaderValue("replaced")) || m.ContainsKey(name) {
+		t.Fatalf("RemoveStr failed: %q %v", removed.Bytes(), ok)
 	}
 
-	if v, ok := m.Remove("X-Custom"); !ok || v != "first" {
-		t.Fatalf("Remove = %q, %v; want first, true", v, ok)
+	// net/http conversion validates names/values and preserves obs-text error.
+	if _, err := HeaderMapFromHTTP(http.Header{"Bad Key": {"v"}}); !errors.Is(err, ErrInvalidHeaderName) {
+		t.Fatalf("HeaderMapFromHTTP invalid key err = %v", err)
 	}
-	if m.ContainsKey("x-custom") {
-		t.Fatal("expected x-custom removed")
+	if _, err := HeaderMapFromHTTP(http.Header{"X-Bad": {"a\nb"}}); !errors.Is(err, ErrInvalidHeaderValue) {
+		t.Fatalf("HeaderMapFromHTTP invalid value err = %v", err)
+	}
+	fromHTTP, err := HeaderMapFromHTTP(http.Header{"X-Foo": {"1", "2"}})
+	if err != nil {
+		t.Fatalf("HeaderMapFromHTTP unexpected error: %v", err)
+	}
+	toHTTP, err := fromHTTP.ToHTTPHeader()
+	if err != nil || !reflect.DeepEqual(toHTTP["X-Foo"], []string{"1", "2"}) {
+		t.Fatalf("ToHTTPHeader = %v, %v", toHTTP, err)
+	}
+	obsMap := NewHeaderMap()
+	obsMap.Insert(MustHeaderName("X-Obs"), obsVal)
+	if _, err := obsMap.ToHTTPHeader(); !errors.Is(err, ErrHeaderValueToStr) {
+		t.Fatalf("ToHTTPHeader obs-text err = %v, want ErrHeaderValueToStr", err)
 	}
 
-	// HeaderMapFromHTTP folds colliding keys deterministically (sorted key order).
-	h := http.Header{
-		"X-Foo": []string{"1", "2"},
-		"x-foo": []string{"3"},
+	var nilMap *HeaderMap
+	if nilMap.Clone() != nil {
+		t.Fatal("expected nil Clone")
 	}
-	fromHTTP := HeaderMapFromHTTP(h)
-	if !reflect.DeepEqual(fromHTTP.GetAll("x-foo"), []string{"1", "2", "3"}) {
-		t.Fatalf("HeaderMapFromHTTP = %v", fromHTTP.GetAll("x-foo"))
+	if h, err := nilMap.ToHTTPHeader(); h != nil || err != nil {
+		t.Fatalf("expected nil, nil from nil ToHTTPHeader, got %v, %v", h, err)
 	}
-	roundTrip := fromHTTP.ToHTTPHeader()
-	if !reflect.DeepEqual(roundTrip["X-Foo"], []string{"1", "2", "3"}) {
-		t.Fatalf("ToHTTPHeader = %v", roundTrip)
+	if h, err := HeaderMapFromHTTP(nil); h != nil || err != nil {
+		t.Fatalf("expected nil, nil from HeaderMapFromHTTP(nil), got %v, %v", h, err)
+	}
+}
+
+func TestVersionAndExtensionsPreservedByResponder(t *testing.T) {
+	if HTTPVersion09.String() != "HTTP/0.9" ||
+		HTTPVersion10.String() != "HTTP/1.0" ||
+		HTTPVersion11.String() != "HTTP/1.1" ||
+		HTTPVersion2.String() != "HTTP/2.0" ||
+		HTTPVersion3.String() != "HTTP/3.0" ||
+		DefaultHTTPVersion() != HTTPVersion11 {
+		t.Fatal("HTTP Version constants or String() mismatch")
 	}
 
-	var nilMap HeaderMap
-	if nilMap.Clone() != nil || nilMap.ToHTTPHeader() != nil || HeaderMapFromHTTP(nil) != nil {
-		t.Fatal("expected nil conversion helpers to preserve nil")
+	ext := NewExtensions()
+	ext.Insert(testExtKey{tag: "trace"})
+	headers := NewHeaderMap()
+	headers.Insert(MustHeaderName("Content-Type"), MustHeaderValue("text/plain"))
+
+	var got Response[[]byte]
+	r := NewRequestAsyncResponder(func(resp Response[[]byte]) {
+		got = resp
+	})
+	r.Respond(Response[[]byte]{
+		Status:     http.StatusCreated,
+		Version:    HTTPVersion2,
+		Headers:    headers,
+		Extensions: ext,
+		Body:       []byte("hello"),
+	})
+
+	if got.Status != http.StatusCreated || got.Version != HTTPVersion2 || string(got.Body) != "hello" {
+		t.Fatalf("response parts mismatch: %+v", got)
+	}
+	if v, ok := got.Headers.GetStr("content-type"); !ok || !v.Equal(MustHeaderValue("text/plain")) {
+		t.Fatalf("response header missing: %v, %v", v, ok)
+	}
+	if tv, ok := GetExtension[testExtKey](got.Extensions); !ok || tv.tag != "trace" {
+		t.Fatalf("response extension lost: %+v, %v", tv, ok)
 	}
 }
 
@@ -276,6 +404,17 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("default Bounds = %+v, want %+v", a.Bounds, wantBounds)
 	}
 
+	// Explicit debug vs release devtools default.
+	if !NewWebViewAttributes(true).Devtools {
+		t.Fatal("expected NewWebViewAttributes(true).Devtools == true")
+	}
+	if NewWebViewAttributes(false).Devtools {
+		t.Fatal("expected NewWebViewAttributes(false).Devtools == false")
+	}
+	if !NewWebViewBuilderWithDefaults(true).Attributes().Devtools {
+		t.Fatal("expected NewWebViewBuilderWithDefaults(true).Devtools == true")
+	}
+
 	p := DefaultPlatformSpecificWebViewAttributes()
 	if !p.AllowLinkPreview || !p.BrowserAcceleratorKeys || !p.DefaultContextMenus {
 		t.Fatalf("expected AllowLinkPreview/BrowserAcceleratorKeys/DefaultContextMenus true: %+v", p)
@@ -288,7 +427,7 @@ func TestDefaults(t *testing.T) {
 
 func TestRequestAsyncResponderOnce(t *testing.T) {
 	var calls atomic.Int32
-	r := NewRequestAsyncResponder(func(resp Response[[]byte]) {
+	r := NewRequestAsyncResponder(func(Response[[]byte]) {
 		calls.Add(1)
 	})
 	var wg sync.WaitGroup
@@ -296,7 +435,7 @@ func TestRequestAsyncResponderOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r.Respond(Response[[]byte]{Status: 200})
+			r.Respond(DefaultResponse([]byte(nil)))
 		}()
 	}
 	wg.Wait()
@@ -304,17 +443,116 @@ func TestRequestAsyncResponderOnce(t *testing.T) {
 		t.Fatalf("responder called %d times, want 1", calls.Load())
 	}
 	var nilResp *RequestAsyncResponder
-	nilResp.Respond(Response[[]byte]{Status: 200})
+	nilResp.Respond(DefaultResponse([]byte(nil)))
+}
+
+func TestBuilderOwnershipConsumptionAndDistinctBuildPaths(t *testing.T) {
+	ctxNormal := NewWebContext(nil)
+	dirChild := "/child-data"
+	ctxChild := NewWebContext(&dirChild)
+
+	normalBounds := Rect{Position: tao.LogicalPosition{X: 1, Y: 2}, Size: LogicalSize{Width: 300, Height: 400}}
+	childBounds := Rect{Position: tao.LogicalPosition{X: 10, Y: 20}, Size: LogicalSize{Width: 150, Height: 120}}
+
+	h := NewHeaderMap()
+	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("secret"))
+
+	bNormal := NewWebViewBuilderWithWebContext(ctxNormal).
+		WithID("normal").
+		WithHTTPSScheme(false).
+		WithBounds(normalBounds).
+		WithURLAndHeaders("https://normal.example", h).
+		WithInitializationScript("window.n = 1;")
+	snapNormal := bNormal.Attributes()
+
+	fbNormal := &fakeBackend{inner: &fakeInnerWebView{id: "normal"}}
+	if _, err := bNormal.BuildWith(fbNormal, fakeWindowHandle{}); err != nil {
+		t.Fatalf("BuildWith failed: %v", err)
+	}
+	if fbNormal.newCalls != 1 || fbNormal.childCalls != 0 {
+		t.Fatalf("BuildWith calls new=%d child=%d, want 1, 0", fbNormal.newCalls, fbNormal.childCalls)
+	}
+
+	// Mutating the builder and prior snapshot after Build must not affect built state.
+	bNormal.WithID("mutated").WithHTTPSScheme(true).WithBounds(DefaultRect()).WithInitializationScript("window.n = 2;")
+	*snapNormal.ID = "snap-mutated"
+	snapNormal.InitializationScripts[0].Script = "mutated"
+	snapNormal.Headers.Insert(MustHeaderName("X-Token"), MustHeaderValue("leaked"))
+
+	if *fbNormal.lastAttrs.ID != "normal" || fbNormal.lastPlat.UseHTTPS ||
+		*fbNormal.lastAttrs.Bounds != normalBounds ||
+		fbNormal.lastAttrs.Context != ctxNormal ||
+		len(fbNormal.lastAttrs.InitializationScripts) != 1 ||
+		fbNormal.lastAttrs.InitializationScripts[0].Script != "window.n = 1;" {
+		t.Fatalf("built normal webview state was mutated: attrs=%+v plat=%+v", fbNormal.lastAttrs, fbNormal.lastPlat)
+	}
+	if tok, ok := fbNormal.lastAttrs.Headers.GetStr("x-token"); !ok || !tok.Equal(MustHeaderValue("secret")) {
+		t.Fatalf("built headers mutated: %v, %v", tok, ok)
+	}
+	// Builder is consumed and cannot be built again.
+	if _, err := bNormal.BuildWith(fbNormal, fakeWindowHandle{}); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("second BuildWith err = %v, want errBuilderConsumed", err)
+	}
+
+	// Child build uses NewAsChild (NOT New) with distinct context & bounds.
+	bChild := NewWebViewBuilderWithWebContext(ctxChild).
+		WithID("child").
+		WithHTTPSScheme(true).
+		WithBounds(childBounds)
+	fbChild := &fakeBackend{inner: &fakeInnerWebView{id: "child"}}
+	if _, err := bChild.BuildAsChildWith(fbChild, fakeWindowHandle{}); err != nil {
+		t.Fatalf("BuildAsChildWith failed: %v", err)
+	}
+	if fbChild.childCalls != 1 || fbChild.newCalls != 0 {
+		t.Fatalf("BuildAsChildWith calls new=%d child=%d, want 0, 1", fbChild.newCalls, fbChild.childCalls)
+	}
+	bChild.WithID("other").WithHTTPSScheme(false)
+	if *fbChild.lastAttrs.ID != "child" || !fbChild.lastPlat.UseHTTPS ||
+		*fbChild.lastAttrs.Bounds != childBounds || fbChild.lastAttrs.Context != ctxChild {
+		t.Fatalf("built child webview state mismatch: attrs=%+v plat=%+v", fbChild.lastAttrs, fbChild.lastPlat)
+	}
+	if fbChild.lastAttrs.Context == fbNormal.lastAttrs.Context {
+		t.Fatal("normal and child contexts must remain distinct")
+	}
+	if _, err := bChild.BuildAsChildWith(fbChild, fakeWindowHandle{}); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("second BuildAsChildWith err = %v, want errBuilderConsumed", err)
+	}
+
+	// GTK build uses NewGTK, isolates CustomProtocols map, and consumes the builder.
+	bGTK := NewWebViewBuilderWithWebContext(ctxNormal).
+		WithID("gtk").
+		WithCustomProtocol("p1", func(WebViewID, Request[[]byte]) Response[[]byte] {
+			return DefaultResponse([]byte("p1"))
+		})
+	snapGTK := bGTK.Attributes()
+	fbGTK := &fakeGTKBackend{fakeBackend: fakeBackend{inner: &fakeInnerWebView{id: "gtk"}}}
+	if _, err := bGTK.BuildGTKWith(fbGTK, "box"); err != nil {
+		t.Fatalf("BuildGTKWith failed: %v", err)
+	}
+	if fbGTK.gtkCalls != 1 || fbGTK.newCalls != 0 || fbGTK.childCalls != 0 {
+		t.Fatalf("BuildGTKWith calls gtk=%d new=%d child=%d, want 1, 0, 0", fbGTK.gtkCalls, fbGTK.newCalls, fbGTK.childCalls)
+	}
+	bGTK.WithID("gtk-mutated").WithCustomProtocol("p2", func(WebViewID, Request[[]byte]) Response[[]byte] {
+		return DefaultResponse([]byte("p2"))
+	})
+	delete(snapGTK.CustomProtocols, "p1")
+	if *fbGTK.lastAttrs.ID != "gtk" || fbGTK.lastAttrs.Context != ctxNormal ||
+		len(fbGTK.lastAttrs.CustomProtocols) != 1 || fbGTK.lastAttrs.CustomProtocols["p1"] == nil {
+		t.Fatalf("built gtk webview state was mutated: attrs=%+v", fbGTK.lastAttrs)
+	}
+	if _, err := bGTK.BuildGTKWith(fbGTK, "box"); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("second BuildGTKWith err = %v, want errBuilderConsumed", err)
+	}
 }
 
 func TestBuilderURLHeadersAndScripts(t *testing.T) {
 	h := NewHeaderMap()
-	h.Insert("X-Token", "secret")
+	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("secret"))
 
 	b := NewWebViewBuilder().WithURLAndHeaders("https://example.com", h)
-	h.Insert("X-Token", "mutated")
-	if v, _ := b.Attributes().Headers.Get("x-token"); v != "secret" {
-		t.Fatalf("WithURLAndHeaders did not clone headers: got %q", v)
+	h.Insert(MustHeaderName("X-Token"), MustHeaderValue("mutated"))
+	if v, _ := b.Attributes().Headers.GetStr("x-token"); !v.Equal(MustHeaderValue("secret")) {
+		t.Fatalf("WithURLAndHeaders did not clone headers: got %q", v.Bytes())
 	}
 
 	// WithURL clears any previously set headers.
@@ -327,8 +565,8 @@ func TestBuilderURLHeadersAndScripts(t *testing.T) {
 	if *b.Attributes().URL != "https://other.example" {
 		t.Fatal("WithHeaders should not modify URL")
 	}
-	if v, _ := b.Attributes().Headers.Get("x-token"); v != "mutated" {
-		t.Fatalf("WithHeaders got %q, want mutated", v)
+	if v, _ := b.Attributes().Headers.GetStr("x-token"); !v.Equal(MustHeaderValue("mutated")) {
+		t.Fatalf("WithHeaders got %q, want mutated", v.Bytes())
 	}
 
 	// Empty initialization scripts are ignored.
@@ -354,19 +592,19 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 	b := NewWebViewBuilder().
 		WithCustomProtocol("foo", func(id WebViewID, _ Request[[]byte]) Response[[]byte] {
 			called = append(called, "first:"+id)
-			return Response[[]byte]{Status: 200, Body: []byte("one")}
+			return DefaultResponse([]byte("one"))
 		}).
 		WithCustomProtocol("foo", func(id WebViewID, _ Request[[]byte]) Response[[]byte] {
 			called = append(called, "second:"+id)
-			return Response[[]byte]{Status: 200, Body: []byte("two")}
+			return DefaultResponse([]byte("two"))
 		}).
 		WithAsynchronousCustomProtocol("bar", func(id WebViewID, _ Request[[]byte], r *RequestAsyncResponder) {
 			called = append(called, "bar1:"+id)
-			r.Respond(Response[[]byte]{Status: 200})
+			r.Respond(DefaultResponse([]byte(nil)))
 		}).
 		WithAsynchronousCustomProtocol("bar", func(id WebViewID, _ Request[[]byte], r *RequestAsyncResponder) {
 			called = append(called, "bar2:"+id)
-			r.Respond(Response[[]byte]{Status: 200})
+			r.Respond(DefaultResponse([]byte(nil)))
 		})
 
 	// First handler stays registered.
@@ -378,18 +616,15 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 		t.Fatalf("expected first handler to stay registered: body=%q called=%v", gotBody, called)
 	}
 
-	// First error wins on Build / BuildAsChild / BuildGTK.
+	// First error wins; builder is consumed on build attempt.
 	fb := &fakeGTKBackend{fakeBackend: fakeBackend{inner: &fakeInnerWebView{id: "x"}}}
 	_, err := b.BuildWith(fb, fakeWindowHandle{})
 	var dup DuplicateCustomProtocolError
 	if !errors.As(err, &dup) || dup.Name != "foo" {
 		t.Fatalf("BuildWith err = %T %v, want DuplicateCustomProtocolError{foo}", err, err)
 	}
-	if _, err := b.BuildAsChildWith(fb, fakeWindowHandle{}); !errors.As(err, &dup) || dup.Name != "foo" {
-		t.Fatalf("BuildAsChildWith err = %v", err)
-	}
-	if _, err := b.BuildGTKWith(fb, nil); !errors.As(err, &dup) || dup.Name != "foo" {
-		t.Fatalf("BuildGTKWith err = %v", err)
+	if _, err := b.BuildAsChildWith(fb, fakeWindowHandle{}); !errors.Is(err, errBuilderConsumed) {
+		t.Fatalf("consumed BuildAsChildWith err = %v, want errBuilderConsumed", err)
 	}
 	if fb.newCalls != 0 || fb.childCalls != 0 || fb.gtkCalls != 0 {
 		t.Fatal("backend must not be called when builder has recorded error")
@@ -403,7 +638,7 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 	}
 	bCtx := NewWebViewBuilderWithWebContext(ctx).
 		WithCustomProtocol("shared", func(WebViewID, Request[[]byte]) Response[[]byte] {
-			return Response[[]byte]{}
+			return DefaultResponse([]byte(nil))
 		})
 	_, err = bCtx.BuildWith(fb, fakeWindowHandle{})
 	if !errors.As(err, &dup) || dup.Name != "shared" {
@@ -414,7 +649,7 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 	checkContextProtocol = func() bool { return false }
 	bNonUnix := NewWebViewBuilderWithWebContext(ctx).
 		WithCustomProtocol("shared", func(WebViewID, Request[[]byte]) Response[[]byte] {
-			return Response[[]byte]{Status: 204}
+			return DefaultResponse([]byte(nil))
 		})
 	if _, err := bNonUnix.BuildWith(fb, fakeWindowHandle{}); err != nil {
 		t.Fatalf("unexpected error on non-Unix: %v", err)
@@ -422,6 +657,9 @@ func TestBuilderCustomProtocolDuplicatesAndFirstErrorWins(t *testing.T) {
 }
 
 func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
+	wantProxy := ProxyConfigSocks5{Endpoint: ProxyEndpoint{Host: "127.0.0.1", Port: "1080"}}
+	wantInset := tao.LogicalPosition{X: 10, Y: 12}
+
 	b := NewWebViewBuilder().
 		WithID("main").
 		WithBackForwardNavigationGestures(true).
@@ -436,14 +674,14 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 		WithClipboard(true).
 		WithAcceptFirstMouse(true).
 		WithIncognito(true).
-		WithProxyConfig(ProxyConfigSocks5{Endpoint: ProxyEndpoint{Host: "127.0.0.1", Port: "1080"}}).
+		WithProxyConfig(wantProxy).
 		WithFocused(false).
 		WithBounds(DefaultRect()).
 		WithBackgroundThrottling(BackgroundThrottlingSuspend).
 		WithJavaScriptDisabled().
 		WithGeneralAutofillEnabled(false).
 		WithDataStoreIdentifier([16]byte{1, 2, 3}).
-		WithTrafficLightInset(tao.LogicalPosition{X: 10, Y: 12}).
+		WithTrafficLightInset(wantInset).
 		WithAllowLinkPreview(false).
 		WithWebViewConfiguration("cfg").
 		WithLimitNavigationsToAppBoundDomains(true).
@@ -458,6 +696,10 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 		WithEnvironment("env").
 		WithProfileName("prof").
 		WithRelatedView("rel").
+		// Register custom protocol first to verify WithAssetLoader overwrites it without error.
+		WithCustomProtocol("app", func(WebViewID, Request[[]byte]) Response[[]byte] {
+			return Response[[]byte]{Status: http.StatusNotFound, Body: []byte("old")}
+		}).
 		WithAssetLoader("app")
 
 	a := b.Attributes()
@@ -468,10 +710,11 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 		!a.ZoomHotkeysEnabled || !a.Clipboard || !a.AcceptFirstMouse || !a.Incognito ||
 		a.Focused || *a.Bounds != DefaultRect() ||
 		*a.BackgroundThrottling != BackgroundThrottlingSuspend ||
-		!a.JavaScriptDisabled || a.GeneralAutofillEnabled {
+		!a.JavaScriptDisabled || a.GeneralAutofillEnabled ||
+		a.ProxyConfig != wantProxy {
 		t.Fatalf("builder attributes mismatch: %+v", a)
 	}
-	if p.DataStoreIdentifier[0] != 1 || p.AllowLinkPreview ||
+	if p.DataStoreIdentifier[0] != 1 || p.TrafficLightInset != wantInset || p.AllowLinkPreview ||
 		p.WebViewConfiguration != "cfg" || !p.LimitNavigationsToAppBoundDomains ||
 		*p.AdditionalBrowserArgs != "--flag" || p.BrowserAcceleratorKeys ||
 		p.DefaultContextMenus || *p.Theme != ThemeDark || !p.UseHTTPS ||
@@ -481,12 +724,68 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 		t.Fatalf("platform attributes mismatch: %+v", p)
 	}
 
+	// Verify asset loader overwrote "app", responds exactly once with 200 OK, empty headers and body.
+	var invoked int
 	var got Response[[]byte]
 	a.CustomProtocols["app"]("main", Request[[]byte]{}, NewRequestAsyncResponder(func(r Response[[]byte]) {
+		invoked++
 		got = r
 	}))
-	if len(got.Body) != 0 {
-		t.Fatalf("asset loader expected empty response body, got %v", got)
+	if invoked != 1 {
+		t.Fatalf("asset loader responder invoked %d times, want 1", invoked)
+	}
+	if got.Status != http.StatusOK || got.Version != HTTPVersion11 || !got.Headers.IsEmpty() || len(got.Body) != 0 {
+		t.Fatalf("asset loader response = %+v, want 200 OK HTTP/1.1 empty headers/body", got)
+	}
+}
+
+func TestCookiePresencePreserved(t *testing.T) {
+	inner := &fakeInnerWebView{id: "c1"}
+	w := NewWebView(inner)
+
+	f := false
+	tr := true
+	exp := time.Unix(1700000000, 0).UTC()
+	maxAge := 30 * time.Second
+	sameSite := SameSiteLax
+
+	cases := []struct {
+		name     string
+		secure   *bool
+		httpOnly *bool
+		part     *bool
+	}{
+		{"omitted", nil, nil, nil},
+		{"explicit_false", &f, &f, &f},
+		{"explicit_true", &tr, &tr, &tr},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Cookie{
+				Name:        "session",
+				Value:       "abc",
+				Expires:     &exp,
+				MaxAge:      &maxAge,
+				Secure:      tc.secure,
+				HTTPOnly:    tc.httpOnly,
+				SameSite:    &sameSite,
+				Partitioned: tc.part,
+			}
+			if err := w.SetCookie(c); err != nil {
+				t.Fatalf("SetCookie failed: %v", err)
+			}
+			got := inner.lastCookie
+			if (got.Secure == nil) != (tc.secure == nil) || (tc.secure != nil && *got.Secure != *tc.secure) {
+				t.Fatalf("Secure mismatch: got %v, want %v", got.Secure, tc.secure)
+			}
+			if (got.HTTPOnly == nil) != (tc.httpOnly == nil) || (tc.httpOnly != nil && *got.HTTPOnly != *tc.httpOnly) {
+				t.Fatalf("HTTPOnly mismatch: got %v, want %v", got.HTTPOnly, tc.httpOnly)
+			}
+			if (got.Partitioned == nil) != (tc.part == nil) || (tc.part != nil && *got.Partitioned != *tc.part) {
+				t.Fatalf("Partitioned mismatch: got %v, want %v", got.Partitioned, tc.part)
+			}
+		})
 	}
 }
 
@@ -512,8 +811,8 @@ func TestWebViewForwardsAllMethods(t *testing.T) {
 	_ = w.Print()
 	_, _ = w.CookiesForURL("https://example.com")
 	_, _ = w.Cookies()
-	_ = w.SetCookie(&http.Cookie{Name: "a"})
-	_ = w.DeleteCookie(&http.Cookie{Name: "a"})
+	_ = w.SetCookie(&Cookie{Name: "a"})
+	_ = w.DeleteCookie(&Cookie{Name: "a"})
 	w.OpenDevtools()
 	if !w.IsDevtoolsOpen() {
 		t.Fatal("expected devtools open")
@@ -535,6 +834,7 @@ func TestWebViewForwardsAllMethods(t *testing.T) {
 	_ = w.SetVisible(true)
 	_ = w.Focus()
 	_ = w.FocusParent()
+	_ = w.Close()
 
 	wantCalls := []string{
 		"ID",
@@ -565,9 +865,13 @@ func TestWebViewForwardsAllMethods(t *testing.T) {
 		"SetVisible",
 		"Focus",
 		"FocusParent",
+		"Close",
 	}
 	if !reflect.DeepEqual(inner.calls, wantCalls) {
 		t.Fatalf("forwarded calls mismatch:\ngot:  %v\nwant: %v", inner.calls, wantCalls)
+	}
+	if inner.closed != 1 {
+		t.Fatalf("Close called %d times, want 1", inner.closed)
 	}
 }
 
@@ -586,6 +890,9 @@ func TestEnumsAndDragDropVariants(t *testing.T) {
 	}
 	if DefaultScrollBarStyle() != ScrollBarStyleDefault || ScrollBarStyleDefault != 0 || ScrollBarStyleFluentOverlay != 1 {
 		t.Fatal("ScrollBarStyle mismatch")
+	}
+	if SameSiteStrict != 0 || SameSiteLax != 1 || SameSiteNone != 2 {
+		t.Fatal("SameSite enum order mismatch")
 	}
 
 	events := []DragDropEvent{
@@ -607,14 +914,43 @@ func TestEnumsAndDragDropVariants(t *testing.T) {
 	}
 }
 
-func TestBuildGTKRequiresGTKBackend(t *testing.T) {
+func TestNewGTKAndDarwinDataStoreBackend(t *testing.T) {
 	fb := &fakeBackend{inner: &fakeInnerWebView{id: "g"}}
-	if _, err := NewWebViewBuilder().BuildGTKWith(fb, nil); !errors.Is(err, errNoWebViewBackend) {
+	if _, err := NewGTKWith(fb, "vbox"); !errors.Is(err, errNoWebViewBackend) {
 		t.Fatalf("expected errNoWebViewBackend, got %v", err)
 	}
 	gtkFB := &fakeGTKBackend{fakeBackend: *fb}
-	w, err := NewWebViewBuilder().BuildGTKWith(gtkFB, "vbox")
-	if err != nil || w == nil || gtkFB.gtkCalls != 1 {
-		t.Fatalf("BuildGTKWith = %v, %v, calls=%d", w, err, gtkFB.gtkCalls)
+	w, err := NewGTKWith(gtkFB, "vbox")
+	if err != nil || w == nil || gtkFB.gtkCalls != 1 || gtkFB.lastWidget != "vbox" {
+		t.Fatalf("NewGTKWith = %v, %v, calls=%d widget=%v", w, err, gtkFB.gtkCalls, gtkFB.lastWidget)
+	}
+	if !gtkFB.lastAttrs.Visible || !gtkFB.lastAttrs.Autoplay {
+		t.Fatalf("NewGTKWith should use default attributes: %+v", gtkFB.lastAttrs)
+	}
+
+	// Darwin data store fallback when backend doesn't implement DarwinDataStoreBackend.
+	if err := FetchDataStoreIdentifiersWith(fb, nil); !errors.Is(err, errNoWebViewBackend) {
+		t.Fatalf("FetchDataStoreIdentifiersWith err = %v", err)
+	}
+	var rmErr error
+	RemoveDataStoreWith(fb, [16]byte{9}, func(err error) { rmErr = err })
+	if !errors.Is(rmErr, errNoWebViewBackend) {
+		t.Fatalf("RemoveDataStoreWith fallback err = %v", rmErr)
+	}
+
+	// Darwin data store calls forward when implemented.
+	wantID := [16]byte{1, 2, 3, 4}
+	ds := &fakeDarwinDataStoreBackend{ids: [][16]byte{wantID}, removeErr: DataStoreInUseError{}}
+	var gotIDs [][16]byte
+	if err := FetchDataStoreIdentifiersWith(ds, func(ids [][16]byte) { gotIDs = ids }); err != nil {
+		t.Fatalf("FetchDataStoreIdentifiersWith failed: %v", err)
+	}
+	if !reflect.DeepEqual(gotIDs, [][16]byte{wantID}) {
+		t.Fatalf("gotIDs = %v, want %v", gotIDs, [][16]byte{wantID})
+	}
+	rmErr = nil
+	RemoveDataStoreWith(ds, wantID, func(err error) { rmErr = err })
+	if ds.removed != wantID || !errors.Is(rmErr, DataStoreInUseError{}) {
+		t.Fatalf("RemoveDataStoreWith removed=%v err=%v", ds.removed, rmErr)
 	}
 }

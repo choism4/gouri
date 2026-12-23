@@ -5,20 +5,61 @@
 // Translated from wry 0.57.4, src/web_context.rs.
 //
 // Upstream uses webkitgtk::WebContextImpl on GTK and a no-op unit struct
-// elsewhere. Here WebContextImpl is an interface with a default no-op
-// implementation so this file stays untagged and testable on every system.
+// elsewhere. Construction goes through WebContextFactory so the Linux slice
+// supplies both real persistent and ephemeral GTK contexts, and an ephemeral
+// context can only come from factory.NewEphemeral() (never an arbitrary
+// existing WebContextImpl).
 
 package wry
+
+import "sync"
 
 // WebContextImpl is the platform backend hook for WebContext.
 type WebContextImpl interface {
 	SetAllowsAutomation(flag bool)
 }
 
+// WebContextFactory constructs platform WebContextImpl instances for
+// WebContext.
+type WebContextFactory interface {
+	New(dataDirectory *string) WebContextImpl
+	NewEphemeral() WebContextImpl
+}
+
 // noopWebContextImpl matches upstream's #[cfg(not(gtk))] WebContextImpl.
 type noopWebContextImpl struct{}
 
 func (noopWebContextImpl) SetAllowsAutomation(bool) {}
+
+type noopWebContextFactory struct{}
+
+func (noopWebContextFactory) New(*string) WebContextImpl   { return noopWebContextImpl{} }
+func (noopWebContextFactory) NewEphemeral() WebContextImpl { return noopWebContextImpl{} }
+
+var (
+	webContextFactoryMu sync.RWMutex
+	webContextFactory   WebContextFactory = noopWebContextFactory{}
+)
+
+// SetWebContextFactory installs the platform WebContextFactory used by
+// NewWebContext, NewEphemeralWebContext, and DefaultWebContext. Passing nil
+// restores the default no-op factory.
+func SetWebContextFactory(f WebContextFactory) {
+	webContextFactoryMu.Lock()
+	if f == nil {
+		webContextFactory = noopWebContextFactory{}
+	} else {
+		webContextFactory = f
+	}
+	webContextFactoryMu.Unlock()
+}
+
+func currentWebContextFactory() WebContextFactory {
+	webContextFactoryMu.RLock()
+	f := webContextFactory
+	webContextFactoryMu.RUnlock()
+	return f
+}
 
 // WebContext is a context that is shared between multiple WebViews.
 //
@@ -34,39 +75,45 @@ type WebContext struct {
 	customProtocols map[string]struct{}
 }
 
-// NewWebContext creates a new WebContext with a no-op platform implementation.
+// NewWebContext creates a new WebContext via the registered WebContextFactory.
 //
 // dataDirectory sets a custom user data path (nil for the platform default).
 // On Windows, webview instances with different CoreWebView2EnvironmentOptions
 // must have different data directories.
 func NewWebContext(dataDirectory *string) *WebContext {
-	return NewWebContextWithImpl(dataDirectory, nil)
+	return NewWebContextWithFactory(dataDirectory, currentWebContextFactory())
 }
 
-// NewWebContextWithImpl creates a new WebContext with the given platform
-// implementation. Passing nil for impl uses the default no-op implementation.
-// This constructor is a Go helper so platform packages and tests can supply
-// WebContextImpl without build tags in this package.
-func NewWebContextWithImpl(dataDirectory *string, impl WebContextImpl) *WebContext {
-	if impl == nil {
-		impl = noopWebContextImpl{}
+// NewWebContextWithFactory creates a new WebContext using f (defaulting to the
+// no-op factory when f is nil).
+func NewWebContextWithFactory(dataDirectory *string, f WebContextFactory) *WebContext {
+	if f == nil {
+		f = noopWebContextFactory{}
 	}
+	dir := cloneStringPtr(dataDirectory)
 	return &WebContext{
-		dataDirectory:   cloneStringPtr(dataDirectory),
-		os:              impl,
+		dataDirectory:   dir,
+		os:              f.New(cloneStringPtr(dir)),
 		customProtocols: make(map[string]struct{}),
 	}
 }
 
-// NewEphemeralWebContext creates an ephemeral WebContext with no data directory.
-// Upstream cfg: gtk (pub(crate) fn new_ephemeral).
-func NewEphemeralWebContext(impl WebContextImpl) *WebContext {
-	if impl == nil {
-		impl = noopWebContextImpl{}
+// NewEphemeralWebContext creates an ephemeral WebContext via the registered
+// WebContextFactory. Upstream cfg: gtk (pub(crate) fn new_ephemeral).
+func NewEphemeralWebContext() *WebContext {
+	return NewEphemeralWebContextWithFactory(currentWebContextFactory())
+}
+
+// NewEphemeralWebContextWithFactory creates an ephemeral WebContext using
+// f.NewEphemeral() (defaulting to the no-op factory when f is nil). It does
+// not accept an arbitrary existing WebContextImpl.
+func NewEphemeralWebContextWithFactory(f WebContextFactory) *WebContext {
+	if f == nil {
+		f = noopWebContextFactory{}
 	}
 	return &WebContext{
 		dataDirectory:   nil,
-		os:              impl,
+		os:              f.NewEphemeral(),
 		customProtocols: make(map[string]struct{}),
 	}
 }

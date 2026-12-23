@@ -12,22 +12,51 @@ import (
 )
 
 type fakeWebContextImpl struct {
-	calls []bool
+	ephemeral bool
+	dir       *string
+	calls     []bool
 }
 
 func (f *fakeWebContextImpl) SetAllowsAutomation(flag bool) {
 	f.calls = append(f.calls, flag)
 }
 
+type fakeWebContextFactory struct {
+	newCalls       int
+	ephemeralCalls int
+	lastNew        *fakeWebContextImpl
+	lastEphemeral  *fakeWebContextImpl
+}
+
+func (f *fakeWebContextFactory) New(dataDirectory *string) WebContextImpl {
+	f.newCalls++
+	impl := &fakeWebContextImpl{ephemeral: false, dir: cloneStringPtr(dataDirectory)}
+	f.lastNew = impl
+	return impl
+}
+
+func (f *fakeWebContextFactory) NewEphemeral() WebContextImpl {
+	f.ephemeralCalls++
+	impl := &fakeWebContextImpl{ephemeral: true}
+	f.lastEphemeral = impl
+	return impl
+}
+
 func TestWebContextLifecycle(t *testing.T) {
+	prev := currentWebContextFactory()
+	t.Cleanup(func() { SetWebContextFactory(prev) })
+
+	factory := &fakeWebContextFactory{}
+	SetWebContextFactory(factory)
+
 	def := DefaultWebContext()
-	if def.DataDirectory() != nil {
-		t.Fatalf("DefaultWebContext().DataDirectory() = %v, want nil", *def.DataDirectory())
+	if def.DataDirectory() != nil || factory.newCalls != 1 || factory.ephemeralCalls != 0 {
+		t.Fatalf("DefaultWebContext() unexpected state: dir=%v new=%d eph=%d",
+			def.DataDirectory(), factory.newCalls, factory.ephemeralCalls)
 	}
 
 	dir := "/data/webview"
-	impl := &fakeWebContextImpl{}
-	ctx := NewWebContextWithImpl(&dir, impl)
+	ctx := NewWebContext(&dir)
 	dir = "/mutated"
 	gotDir := ctx.DataDirectory()
 	if gotDir == nil || *gotDir != "/data/webview" {
@@ -35,22 +64,36 @@ func TestWebContextLifecycle(t *testing.T) {
 	}
 	*gotDir = "/mutated-again"
 	if *ctx.DataDirectory() != "/data/webview" {
-		t.Fatalf("mutating returned DataDirectory altered internal state")
+		t.Fatal("mutating returned DataDirectory altered internal state")
 	}
-	if ctx.OS() != impl {
-		t.Fatalf("OS() did not return injected impl")
+	if factory.lastNew == nil || factory.lastNew.dir == nil || *factory.lastNew.dir != "/data/webview" {
+		t.Fatalf("factory.New did not receive copied data directory: %+v", factory.lastNew)
+	}
+	if ctx.OS() != factory.lastNew {
+		t.Fatal("OS() did not return factory-created impl")
 	}
 
 	ctx.SetAllowsAutomation(true)
 	ctx.SetAllowsAutomation(false)
-	if len(impl.calls) != 2 || !impl.calls[0] || impl.calls[1] {
-		t.Fatalf("SetAllowsAutomation calls = %v, want [true false]", impl.calls)
+	if len(factory.lastNew.calls) != 2 || !factory.lastNew.calls[0] || factory.lastNew.calls[1] {
+		t.Fatalf("SetAllowsAutomation calls = %v, want [true false]", factory.lastNew.calls)
 	}
 
-	eph := NewEphemeralWebContext(impl)
+	eph := NewEphemeralWebContext()
 	if eph.DataDirectory() != nil {
-		t.Fatalf("NewEphemeralWebContext().DataDirectory() != nil")
+		t.Fatal("NewEphemeralWebContext().DataDirectory() != nil")
 	}
+	if factory.ephemeralCalls != 1 || eph.OS() != factory.lastEphemeral || !factory.lastEphemeral.ephemeral {
+		t.Fatalf("expected NewEphemeralWebContext to use factory.NewEphemeral: calls=%d os=%#v",
+			factory.ephemeralCalls, eph.OS())
+	}
+
+	// Explicit nil factory falls back to no-op safely.
+	SetWebContextFactory(nil)
+	noopCtx := NewWebContextWithFactory(nil, nil)
+	noopEph := NewEphemeralWebContextWithFactory(nil)
+	noopCtx.SetAllowsAutomation(true)
+	noopEph.SetAllowsAutomation(true)
 }
 
 func TestWebContextCustomProtocols(t *testing.T) {
