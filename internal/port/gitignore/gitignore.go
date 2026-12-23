@@ -386,7 +386,12 @@ func firstErr(errs []error) error {
 
 // AddLine parses and adds a single gitignore line (matching
 // ignore::GitignoreBuilder::add_line, src/gitignore.rs:455-530).
+// Once a regex-build limit has been hit, AddLine stops compiling further rules
+// immediately and Builder.Build() returns an empty matcher with that error.
 func (b *Builder) AddLine(from, line string) error {
+	if b.buildErr != nil {
+		return nil
+	}
 	if strings.HasPrefix(line, "#") {
 		return nil
 	}
@@ -432,35 +437,33 @@ func (b *Builder) AddLine(from, line string) error {
 	if strings.HasSuffix(g.actual, "/**") {
 		g.actual = g.actual + "/*"
 	}
-	compiled, err := parseGlob(g.actual, globOptions{
+	remaining := maxCombinedNFABytes - b.totalNFABytes
+	compiled, err := parseGlobWithBudget(g.actual, globOptions{
 		caseInsensitive:    b.caseInsensitive,
 		literalSeparator:   true,
 		backslashEscape:    true,
 		emptyAlternates:    false,
 		allowUnclosedClass: b.allowUnclosedClass,
-	})
+	}, remaining)
 	if err != nil {
 		// Regex-build failures (nesting limit, NFA size limit) fail the WHOLE
-		// matcher in Builder.Build() matching ignore 0.4.33 / globset 0.4.20.
+		// matcher in Builder.Build() and stop compiling immediately, matching
+		// ignore 0.4.33 / globset 0.4.20 (fail-closed).
 		if isBuildError(err) {
-			if b.buildErr == nil {
-				b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), err)
-			}
+			b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), err)
+			b.globs = nil
 			return nil
 		}
 		return err
 	}
 	b.totalNFABytes += compiled.nfaBytes
-	if b.totalNFABytes > maxCombinedNFABytes && b.buildErr == nil {
-		b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), ErrNFASizeLimit)
-	}
 	g.compiled = compiled
 	b.globs = append(b.globs, g)
 	return nil
 }
 
 // Build finalizes the Gitignore matcher. If any pattern triggered a regex-set
-// build failure (nesting depth > 248 or combined estimated NFA size > 10 MiB),
+// build failure (nesting depth > 100 or combined pre-compile cost > 10 MiB),
 // Build returns an empty matcher and that error (fail-closed, matching ignore 0.4.33).
 func (b *Builder) Build() (*Gitignore, error) {
 	if b.buildErr != nil {

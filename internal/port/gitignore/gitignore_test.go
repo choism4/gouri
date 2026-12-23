@@ -394,58 +394,82 @@ func TestReview170BlockersAndComplexity(t *testing.T) {
 }
 
 func TestBuildLimitsAndParentDotAndWindowsDrive(t *testing.T) {
-	// 1. Nesting limit 248 succeeds (2 rules, safe.txt ignored); 249 fails closed (0 rules, safe.txt protected).
+	// 1. Nesting limit (generated regex AST depth <= 100) fails closed with unrelated *.txt rule.
 	dir := t.TempDir()
-	okRule := "*.txt\n" + strings.Repeat("{", 248) + "other" + strings.Repeat("}", 248) + "\n"
+	// Plain nested braces around `other`: depth = 1 (outer) + 1 (concat with **/) + max(4, 97+1) = 100 -> ok; 98 -> 101 > 100 -> fail.
+	okRule := "*.txt\n" + strings.Repeat("{", 97) + "other" + strings.Repeat("}", 97) + "\n"
 	okPath := filepath.Join(dir, "ok.gitignore")
 	if err := os.WriteFile(okPath, []byte(okRule), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	giOK, errs := New(okPath, runtime.GOOS == "windows")
 	if len(errs) != 0 || giOK.Len() != 2 {
-		t.Fatalf("depth 248 should build 2 rules with no error, got len=%d errs=%v", giOK.Len(), errs)
+		t.Fatalf("depth 97 plain braces should build 2 rules with no error, got len=%d errs=%v", giOK.Len(), errs)
 	}
 	if !giOK.MatchedPathOrAnyParents(filepath.Join(dir, "safe.txt"), false).IsIgnore() {
-		t.Fatalf("depth 248 should ignore safe.txt via unrelated *.txt rule")
+		t.Fatalf("expected safe.txt ignored via unrelated *.txt rule")
 	}
 
-	badRule := "*.txt\n" + strings.Repeat("{", 249) + "other" + strings.Repeat("}", 249) + "\n"
-	badPath := filepath.Join(dir, "bad.gitignore")
-	if err := os.WriteFile(badPath, []byte(badRule), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	giBad, errs := New(badPath, runtime.GOOS == "windows")
-	if len(errs) == 0 || !errors.Is(errs[0], ErrRegexNestLimit) || giBad.Len() != 0 {
-		t.Fatalf("depth 249 must fail closed with 0 rules and ErrRegexNestLimit, got len=%d errs=%v", giBad.Len(), errs)
-	}
-	if giBad.MatchedPathOrAnyParents(filepath.Join(dir, "safe.txt"), false).IsIgnore() {
-		t.Fatalf("depth 249 must protect safe.txt (empty matcher)")
+	// Plain braces at 98 (Rust fails at 249), `{a,` at 50 (Rust fails at 125),
+	// and `{ab` at 50 / 60 (Rust fails at 125) must all fail closed.
+	for _, tc := range []struct {
+		name string
+		rule string
+	}{
+		{"plain98", "*.txt\n" + strings.Repeat("{", 98) + "other" + strings.Repeat("}", 98) + "\n"},
+		{"alt50", "*.txt\n" + strings.Repeat("{a,", 50) + "z" + strings.Repeat("}", 50) + "\n"},
+		{"alt125", "*.txt\n" + strings.Repeat("{a,", 125) + "z" + strings.Repeat("}", 125) + "\n"},
+		{"concat50", "*.txt\n" + strings.Repeat("{ab", 50) + "z" + strings.Repeat("}", 50) + "\n"},
+		{"concat60", "*.txt\n" + strings.Repeat("{ab", 60) + "z" + strings.Repeat("}", 60) + "\n"},
+	} {
+		p := filepath.Join(dir, tc.name+".gitignore")
+		if err := os.WriteFile(p, []byte(tc.rule), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		giBad, errs := New(p, runtime.GOOS == "windows")
+		if len(errs) == 0 || !errors.Is(errs[0], ErrRegexNestLimit) || giBad.Len() != 0 {
+			t.Fatalf("%s must fail closed with 0 rules and ErrRegexNestLimit, got len=%d errs=%v", tc.name, giBad.Len(), errs)
+		}
+		if giBad.MatchedPathOrAnyParents(filepath.Join(dir, "safe.txt"), false).IsIgnore() {
+			t.Fatalf("%s must protect safe.txt (empty matcher)", tc.name)
+		}
 	}
 
-	// 1b. Combined 10 MiB NFA size limit fails closed (unrelated rule also dropped).
-	bSize := NewBuilder(".")
-	_ = bSize.AddLine("", "*.txt")
-	// Each class instruction is estimated at 280 bytes; add a single rule just under 10 MiB then push over.
-	bigPat := strings.Repeat("a", 50000)
-	if err := bSize.AddLine("", bigPat); err != nil {
-		t.Fatal(err)
+	// 1b. Combined 10 MiB conservative pre-compile budget fails closed on all four d305 families
+	// and stops compiling immediately.
+	for _, tc := range []struct {
+		name string
+		rule string
+	}{
+		{"lines12000_q", "*.txt\n" + strings.Repeat("a?b\n", 12000)},
+		{"class33000", "*.txt\n" + strings.Repeat("[acegikmoqsuwyACEGIKMOQSUWY02468]", 33000) + "z\n"},
+		{"alt35000", "*.txt\n" + strings.Repeat("{ab,cd}", 35000) + "z\n"},
+		{"dstar30000", "*.txt\n" + strings.Repeat("a/**/", 30000) + "z\n"},
+	} {
+		b := NewBuilder(".")
+		_ = b.AddString("", tc.rule)
+		gi, err := b.Build()
+		if !errors.Is(err, ErrNFASizeLimit) || gi.Len() != 0 {
+			t.Fatalf("%s must fail closed with ErrNFASizeLimit and 0 rules, got len=%d err=%v", tc.name, gi.Len(), err)
+		}
+		if gi.MatchedPathOrAnyParents("safe.txt", false).IsIgnore() {
+			t.Fatalf("%s must protect safe.txt", tc.name)
+		}
 	}
-	if gi, err := bSize.Build(); err != nil || gi.Len() != 2 {
-		t.Fatalf("expected under-limit set to succeed, got len=%d err=%v", gi.Len(), err)
-	}
-	bOver := NewBuilder(".")
-	_ = bOver.AddLine("", "*.txt")
-	for i := 0; i < 8; i++ {
-		if err := bOver.AddLine("", bigPat); err != nil {
+
+	// 1c. 1,000 ordinary lines still build and match.
+	bOrd := NewBuilder(".")
+	for i := 0; i < 1000; i++ {
+		if err := bOrd.AddLine("", fmt.Sprintf("build/out-%d/*.tmp", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	giOver, err := bOver.Build()
-	if !errors.Is(err, ErrNFASizeLimit) || giOver.Len() != 0 {
-		t.Fatalf("expected over-limit set to fail closed with ErrNFASizeLimit and 0 rules, got len=%d err=%v", giOver.Len(), err)
+	giOrd, err := bOrd.Build()
+	if err != nil || giOrd.Len() != 1000 {
+		t.Fatalf("1,000 ordinary lines should succeed, got len=%d err=%v", giOrd.Len(), err)
 	}
-	if giOver.MatchedPathOrAnyParents("safe.txt", false).IsIgnore() {
-		t.Fatalf("over-limit set must protect safe.txt")
+	if !giOrd.Matched("build/out-999/a.tmp", false).IsIgnore() {
+		t.Fatalf("expected build/out-999/a.tmp ignored")
 	}
 
 	// 2. Trailing /. paths follow Rust std::path::Path::parent: a/b/. -> parent is a, gen/. -> parent is "".
@@ -482,15 +506,15 @@ func TestBuildLimitsAndParentDotAndWindowsDrive(t *testing.T) {
 		t.Fatalf("C:\\proj\\gen\\keep.txt should be whitelisted")
 	}
 
-	// 4. Nested alternatives up to depth 248 compile without quadratic patch copying.
-	deepOK := strings.Repeat("{a,", 248) + "z" + strings.Repeat("}", 248)
+	// 4. Nested alternatives up to depth 30 compile without quadratic patch copying.
+	deepOK := strings.Repeat("{a,", 30) + "z" + strings.Repeat("}", 30)
 	var msBefore, msAfter runtime.MemStats
 	runtime.ReadMemStats(&msBefore)
 	if _, err := parseGlob(deepOK, globOptions{literalSeparator: true, backslashEscape: true, allowUnclosedClass: true}); err != nil {
-		t.Fatalf("depth 248 parseGlob failed: %v", err)
+		t.Fatalf("depth 30 parseGlob failed: %v", err)
 	}
 	runtime.ReadMemStats(&msAfter)
-	if delta := msAfter.TotalAlloc - msBefore.TotalAlloc; delta > 4<<20 {
+	if delta := msAfter.TotalAlloc - msBefore.TotalAlloc; delta > 1<<20 {
 		t.Fatalf("nested compile allocated too much memory: %d bytes", delta)
 	}
 }

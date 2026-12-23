@@ -18,14 +18,17 @@
 // list so nested alternatives compile in O(tokens) time and memory.
 //
 // Fail-closed build limits:
-//   - Regex syntax nesting depth > 248 returns ErrRegexNestLimit from Build()
-//     (matching the 248-ok / 249-error boundary of ignore 0.4.33 on nested
-//     braces).
-//   - Combined estimated NFA size > 10 MiB returns ErrNFASizeLimit from Build().
-//     Because Go does not link regex-automata, the per-instruction estimate
-//     (280 bytes per byte class, 32 bytes per other instruction) is conservative:
-//     Go may refuse a rule set earlier than Rust, never later, so a file Rust
-//     protects is never left writable.
+//   - Generated regex AST nesting depth (counting outer wrappers, groups,
+//     alternation, concatenation, repetition, and classes) above 100 returns
+//     ErrRegexNestLimit from Build() and stops compiling further rules.
+//   - Combined pre-compile cost above 10 MiB (1024 bytes per rule plus
+//     per-operator weights measured at >= 2x ignore 0.4.33 / globset 0.4.20's
+//     implied NFA bytes) returns ErrNFASizeLimit from Build() and stops
+//     compiling further rules. Because Go does not link regex-automata, this
+//     is a conservative upper bound verified against measured single-operator,
+//     two-operator mixture, and randomized near-limit rule sets rather than an
+//     exact simulation of regex-automata's byte layout; it refuses early on
+//     very large sets (preserving existing files).
 //   - Both errors cause Builder.Build() and New() to return an empty matcher
 //     with zero rules, matching ignore 0.4.33 (src/gitignore.rs:103-117).
 //

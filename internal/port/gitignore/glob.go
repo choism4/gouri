@@ -11,9 +11,9 @@
 //
 // Compilation uses an arena-backed singly-linked patch list so nested
 // alternatives compile in O(tokens) time and memory without recopying child
-// patch lists. Regex-build limits (syntax nesting depth <= 248 and combined
-// NFA size <= 10 MiB) fail at the set boundary in Builder.Build(), returning
-// an empty matcher (fail-closed) matching ignore 0.4.33 and globset 0.4.20.
+// patch lists. Regex-build limits (syntax nesting depth <= 100 and combined
+// pre-compile cost <= 10 MiB) fail at the set boundary in Builder.Build(),
+// returning an empty matcher (fail-closed) matching ignore 0.4.33 and globset 0.4.20.
 
 package gitignore
 
@@ -24,14 +24,38 @@ import (
 )
 
 const (
-	// maxRegexNestDepth matches the effective nesting limit observed with
-	// ignore 0.4.33 / globset 0.4.20 / regex-syntax (default nest_limit 250):
-	// 248 nested brace groups succeed and 249 fail at build time.
-	maxRegexNestDepth = 248
+	// maxRegexNestDepth is a conservative cap on the AST depth of the regex
+	// that globset::Tokens::to_regex_with would emit (counting groups,
+	// alternation, concatenation, repetition, classes, and outer wrappers).
+	// Refusing above 100 stays well below regex-syntax's nest_limit of 250.
+	maxRegexNestDepth = 100
 
 	// maxCombinedNFABytes mirrors globset 0.4.20's nfa_size_limit of 10 MiB
-	// across the combined regex set (src/lib.rs:289-297).
+	// across the combined regex set (src/lib.rs:289-297), charged using a
+	// conservative pre-compile cost model measured at >= 2x Rust's implied
+	// bytes per rule/operator (single-line and multi-line).
 	maxCombinedNFABytes = 10 * (1 << 20)
+
+	// Conservative pre-compile cost weights (bytes) derived from binary
+	// searching ignore 0.4.33 / globset 0.4.20:
+	//   - rule fixed:       1024  (measured empty-alt multi-line: 484 B/rule, 2x = 968)
+	//   - literal byte:       32  (measured single-line: < 11 B/byte)
+	//   - '?' (any):         320  (measured multi-line a?b minus rule: ~144 B, 2x = 288)
+	//   - '*' (zeroOrMore):  320  (measured single-line *: 120 B, multi-line a*b minus rule: ~184 B)
+	//   - '**' (any form):   640  (measured single-line a/**/: 312 B, 2x = 624)
+	//   - class base:        128  (plus 64 per single byte or byte range)
+	//   - class entry:        64  (16-range class: 128+16*64=1152 vs 2*312=624)
+	//   - alt non-empty:     256  (measured {ab,cd}: 252 B, 2*256+4*32=640 vs 2*252=504)
+	//   - alt empty:          64
+	costPerRule        = 1024
+	costPerLiteralByte = 32
+	costPerAny         = 320
+	costPerStar        = 320
+	costPerDoubleStar  = 640
+	costClassBase      = 128
+	costClassEntry     = 64
+	costAltBranch      = 256
+	costAltEmpty       = 64
 )
 
 // Glob syntax errors matching globset::ErrorKind.
@@ -118,20 +142,111 @@ type compiledGlob struct {
 	nfaBytes int64
 }
 
-// estimatedNFABytes conservatively estimates the bytes a glob contributes to
-// globset's 10 MiB regex-automata NFA size budget. Because Go does not link
-// regex-automata, this estimate is intentionally conservative so Build fails
-// closed (protecting files) whenever Rust might reject the set.
-func estimatedNFABytes(prog []nfaInst) int64 {
+// estimateRuleCost computes the conservative pre-compile byte cost of a
+// parsed glob token sequence (plus costPerRule overhead) before any NFA
+// instructions are allocated.
+func estimateRuleCost(tokens []token, emptyAlternates bool) int64 {
+	return costPerRule + estimateTokensCost(tokens, emptyAlternates)
+}
+
+func estimateTokensCost(tokens []token, emptyAlternates bool) int64 {
 	var total int64
-	for i := range prog {
-		if prog[i].op == opClass {
-			total += 280
-		} else {
-			total += 32
+	for _, tok := range tokens {
+		switch tok.kind {
+		case tokLiteral:
+			rl := utf8.RuneLen(tok.lit)
+			if rl < 1 {
+				rl = 1
+			}
+			total += int64(rl) * costPerLiteralByte
+		case tokAny:
+			total += costPerAny
+		case tokZeroOrMore:
+			total += costPerStar
+		case tokRecursivePrefix, tokRecursiveSuffix, tokRecursiveZeroOrMore:
+			total += costPerDoubleStar
+		case tokClass:
+			total += costClassBase + int64(len(tok.ranges))*costClassEntry
+		case tokAlternates:
+			for _, alt := range tok.alternates {
+				if altEmitsGroup(alt, emptyAlternates) {
+					total += costAltBranch + estimateTokensCost(alt, emptyAlternates)
+				} else {
+					total += costAltEmpty
+				}
+			}
 		}
 	}
 	return total
+}
+
+// regexSyntaxDepth computes a conservative upper bound on the AST nesting depth
+// of the regex emitted by globset::Tokens::to_regex_with (including outer
+// wrapper, groups, alternation, concatenation, repetition, and classes).
+func regexSyntaxDepth(tokens []token, emptyAlternates bool) int {
+	// Outer `^...$` wrapper adds 1 level around the sequence.
+	return 1 + seqSyntaxDepth(tokens, emptyAlternates)
+}
+
+func seqSyntaxDepth(tokens []token, emptyAlternates bool) int {
+	emitted := 0
+	maxChild := 0
+	for _, tok := range tokens {
+		d, ok := tokSyntaxDepth(tok, emptyAlternates)
+		if !ok {
+			continue
+		}
+		emitted++
+		if d > maxChild {
+			maxChild = d
+		}
+	}
+	if emitted >= 2 {
+		return 1 + maxChild
+	}
+	return maxChild
+}
+
+func tokSyntaxDepth(tok token, emptyAlternates bool) (int, bool) {
+	switch tok.kind {
+	case tokLiteral:
+		return 0, true
+	case tokAny:
+		return 1, true
+	case tokZeroOrMore:
+		return 2, true
+	case tokRecursivePrefix, tokRecursiveZeroOrMore:
+		// (?:/?|.*/) or (?:/|/.*/): group + alternation + concat + repetition
+		return 4, true
+	case tokRecursiveSuffix:
+		// /.*: concat + repetition
+		return 2, true
+	case tokClass:
+		return 1, true
+	case tokAlternates:
+		emittedBranches := 0
+		maxBranch := 0
+		for _, alt := range tok.alternates {
+			if !altEmitsGroup(alt, emptyAlternates) && !emptyAlternates {
+				continue
+			}
+			emittedBranches++
+			bd := seqSyntaxDepth(alt, emptyAlternates)
+			if bd > maxBranch {
+				maxBranch = bd
+			}
+		}
+		if emittedBranches == 0 {
+			return 0, false
+		}
+		d := maxBranch + 1 // non-capturing group (?:...)
+		if emittedBranches >= 2 {
+			d++ // alternation |
+		}
+		return d, true
+	default:
+		return 0, false
+	}
 }
 
 type globParser struct {
@@ -149,6 +264,10 @@ type globParser struct {
 }
 
 func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
+	return parseGlobWithBudget(pattern, opts, maxCombinedNFABytes)
+}
+
+func parseGlobWithBudget(pattern string, opts globOptions, remaining int64) (*compiledGlob, error) {
 	p := &globParser{
 		glob:     pattern,
 		runes:    []rune(pattern),
@@ -166,15 +285,19 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 		glob: pattern,
 		opts: opts,
 	}
-	// Check regex nesting depth BEFORE expanding alternatives so pathological
-	// nesting fails cheaply without allocating NFA instructions.
-	if err := checkNestDepth(tokens, 0, opts.emptyAlternates); err != nil {
-		return nil, err
+	// Check generated regex AST nesting depth BEFORE expanding or compiling.
+	if regexSyntaxDepth(tokens, opts.emptyAlternates) > maxRegexNestDepth {
+		return nil, ErrRegexNestLimit
+	}
+	// Charge conservative pre-compile cost BEFORE allocating any NFA instructions.
+	cost := estimateRuleCost(tokens, opts.emptyAlternates)
+	if cost > remaining {
+		return nil, ErrNFASizeLimit
 	}
 	// Special case matching globset::Tokens::to_regex_with: single `**` matches everything.
 	if len(tokens) == 1 && tokens[0].kind == tokRecursivePrefix {
 		cg.matchAll = true
-		cg.nfaBytes = 64
+		cg.nfaBytes = cost
 		return cg, nil
 	}
 	c := &nfaCompiler{opts: opts}
@@ -186,7 +309,7 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 	c.patchList(pend, matchIdx)
 	cg.prog = c.prog
 	cg.start = start
-	cg.nfaBytes = estimatedNFABytes(c.prog)
+	cg.nfaBytes = cost
 	return cg, nil
 }
 
@@ -194,34 +317,6 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 // compilation (Builder.Build) rather than per-line glob token parsing.
 func isBuildError(err error) bool {
 	return errors.Is(err, ErrRegexNestLimit) || errors.Is(err, ErrNFASizeLimit)
-}
-
-func checkNestDepth(tokens []token, depth int, emptyAlternates bool) error {
-	for _, tok := range tokens {
-		if tok.kind != tokAlternates {
-			continue
-		}
-		hasEmitted := false
-		for _, alt := range tok.alternates {
-			if altEmitsGroup(alt, emptyAlternates) {
-				hasEmitted = true
-				break
-			}
-		}
-		if !hasEmitted {
-			continue
-		}
-		nextDepth := depth + 1
-		if nextDepth > maxRegexNestDepth {
-			return ErrRegexNestLimit
-		}
-		for _, alt := range tok.alternates {
-			if err := checkNestDepth(alt, nextDepth, emptyAlternates); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func altEmitsGroup(tokens []token, emptyAlternates bool) bool {
