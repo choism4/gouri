@@ -1,0 +1,2064 @@
+{
+  "accepted": {
+    "asset scope empty": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "asset scope list": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "asset scope object": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "broken pixel": {},
+    "build": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "build files": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "bundle": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "bundle resource map": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "color without a number sign": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "explicit defaults": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "full window": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "gouri address": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "key only Gouri has": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "key only Tauri has": {},
+    "label twice": {},
+    "label with a dot": {},
+    "label with a space": {},
+    "long color with alpha": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "missing window values": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "negative width": {},
+    "no identifier": {},
+    "no product name": {},
+    "one minimum": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "platform file is a list": {
+      "darwin": "same",
+      "windows": "same"
+    },
+    "platform file is not JSON": {
+      "linux": "same",
+      "windows": "same"
+    },
+    "platform file removes the identifier": {
+      "darwin": "same",
+      "linux": "same"
+    },
+    "platform file removes the windows": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "platform files": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "plugins": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "short color": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "short color with alpha": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "short version": {
+      "darwin": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      },
+      "linux": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      },
+      "windows": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      }
+    },
+    "smallest": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "transparent title bar": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "two windows without label": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "unknown key": {},
+    "unknown theme": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "unknown throttling": {},
+    "unknown title bar style": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "wide character label": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "width is text": {},
+    "wrong address": {},
+    "wrong color": {},
+    "wrong development address": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "wrong identifier": {},
+    "zero size": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    }
+  },
+  "tauri": {
+    "asset scope empty": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "asset scope list": {
+      "darwin": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": [
+                  "$APPDATA/**"
+                ]
+              }
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": [
+                  "$APPDATA/**"
+                ]
+              }
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": [
+                  "$APPDATA/**"
+                ]
+              }
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "asset scope object": {
+      "darwin": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": {
+                  "allow": [
+                    "$HOME/**"
+                  ],
+                  "deny": [
+                    "$HOME/.ssh/**"
+                  ],
+                  "requireLiteralLeadingDot": false
+                }
+              }
+            },
+            "withGlobalTauri": true
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": {
+                  "allow": [
+                    "$HOME/**"
+                  ],
+                  "deny": [
+                    "$HOME/.ssh/**"
+                  ],
+                  "requireLiteralLeadingDot": false
+                }
+              }
+            },
+            "withGlobalTauri": true
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "security": {
+              "assetProtocol": {
+                "enable": true,
+                "scope": {
+                  "allow": [
+                    "$HOME/**"
+                  ],
+                  "deny": [
+                    "$HOME/.ssh/**"
+                  ],
+                  "requireLiteralLeadingDot": false
+                }
+              }
+            },
+            "withGlobalTauri": true
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "broken pixel": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "build": {
+      "darwin": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": "npm run build",
+            "beforeDevCommand": {
+              "cwd": "web",
+              "script": "npm run dev",
+              "wait": true
+            },
+            "devUrl": "http://localhost:5173/app",
+            "frontendDist": "../out"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": "npm run build",
+            "beforeDevCommand": {
+              "cwd": "web",
+              "script": "npm run dev",
+              "wait": true
+            },
+            "devUrl": "http://localhost:5173/app",
+            "frontendDist": "../out"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": "npm run build",
+            "beforeDevCommand": {
+              "cwd": "web",
+              "script": "npm run dev",
+              "wait": true
+            },
+            "devUrl": "http://localhost:5173/app",
+            "frontendDist": "../out"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "build files": {
+      "darwin": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": {
+              "cwd": "web",
+              "script": "npm run build"
+            },
+            "beforeDevCommand": "npm run dev",
+            "frontendDist": [
+              "index.html",
+              "app.js"
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": {
+              "cwd": "web",
+              "script": "npm run build"
+            },
+            "beforeDevCommand": "npm run dev",
+            "frontendDist": [
+              "index.html",
+              "app.js"
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "build": {
+            "beforeBuildCommand": {
+              "cwd": "web",
+              "script": "npm run build"
+            },
+            "beforeDevCommand": "npm run dev",
+            "frontendDist": [
+              "index.html",
+              "app.js"
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "bundle": {
+      "darwin": {
+        "config": {
+          "bundle": {
+            "copyright": "c",
+            "externalBin": [
+              "bin/helper"
+            ],
+            "homepage": "https://example.org",
+            "icon": [
+              "a.png",
+              "b.ico"
+            ],
+            "longDescription": "long",
+            "publisher": "Example",
+            "resources": [
+              "data/*",
+              "x.bin"
+            ],
+            "shortDescription": "short"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "bundle": {
+            "copyright": "c",
+            "externalBin": [
+              "bin/helper"
+            ],
+            "homepage": "https://example.org",
+            "icon": [
+              "a.png",
+              "b.ico"
+            ],
+            "longDescription": "long",
+            "publisher": "Example",
+            "resources": [
+              "data/*",
+              "x.bin"
+            ],
+            "shortDescription": "short"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "bundle": {
+            "copyright": "c",
+            "externalBin": [
+              "bin/helper"
+            ],
+            "homepage": "https://example.org",
+            "icon": [
+              "a.png",
+              "b.ico"
+            ],
+            "longDescription": "long",
+            "publisher": "Example",
+            "resources": [
+              "data/*",
+              "x.bin"
+            ],
+            "shortDescription": "short"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "bundle resource map": {
+      "darwin": {
+        "config": {
+          "bundle": {
+            "resources": {
+              "a.bin": "data/a.bin",
+              "b.bin": ""
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "bundle": {
+            "resources": {
+              "a.bin": "data/a.bin",
+              "b.bin": ""
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "bundle": {
+            "resources": {
+              "a.bin": "data/a.bin",
+              "b.bin": ""
+            }
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "color without a number sign": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  171,
+                  205,
+                  239,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  171,
+                  205,
+                  239,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  171,
+                  205,
+                  239,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "explicit defaults": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light",
+                "title": "T",
+                "url": "https://example.org/"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light",
+                "title": "T",
+                "url": "https://example.org/"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light",
+                "title": "T",
+                "url": "https://example.org/"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "full window": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "acceptFirstMouse": true,
+                "alwaysOnTop": true,
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  255
+                ],
+                "backgroundThrottling": "suspend",
+                "center": true,
+                "decorations": false,
+                "dragDropEnabled": false,
+                "fullscreen": true,
+                "height": 480.0,
+                "hiddenTitle": true,
+                "label": "tools/a-b:c_1",
+                "maximizable": false,
+                "minHeight": 240.0,
+                "minWidth": 320.0,
+                "minimizable": false,
+                "shadow": false,
+                "skipTaskbar": true,
+                "theme": "dark",
+                "title": "Tools",
+                "titleBarStyle": "Overlay",
+                "trafficLightPosition": {
+                  "x": 12.5,
+                  "y": 14.0
+                },
+                "transparent": true,
+                "url": "tools.html?x=1#top",
+                "userAgent": "Demo/1",
+                "visible": false,
+                "width": 640.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "mainBinaryName": "demo-bin",
+          "productName": "Demo",
+          "version": "2.3.4"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "acceptFirstMouse": true,
+                "alwaysOnTop": true,
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  255
+                ],
+                "backgroundThrottling": "suspend",
+                "center": true,
+                "decorations": false,
+                "dragDropEnabled": false,
+                "fullscreen": true,
+                "height": 480.0,
+                "hiddenTitle": true,
+                "label": "tools/a-b:c_1",
+                "maximizable": false,
+                "minHeight": 240.0,
+                "minWidth": 320.0,
+                "minimizable": false,
+                "shadow": false,
+                "skipTaskbar": true,
+                "theme": "dark",
+                "title": "Tools",
+                "titleBarStyle": "Overlay",
+                "trafficLightPosition": {
+                  "x": 12.5,
+                  "y": 14.0
+                },
+                "transparent": true,
+                "url": "tools.html?x=1#top",
+                "userAgent": "Demo/1",
+                "visible": false,
+                "width": 640.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "mainBinaryName": "demo-bin",
+          "productName": "Demo",
+          "version": "2.3.4"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "acceptFirstMouse": true,
+                "alwaysOnTop": true,
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  255
+                ],
+                "backgroundThrottling": "suspend",
+                "center": true,
+                "decorations": false,
+                "dragDropEnabled": false,
+                "fullscreen": true,
+                "height": 480.0,
+                "hiddenTitle": true,
+                "label": "tools/a-b:c_1",
+                "maximizable": false,
+                "minHeight": 240.0,
+                "minWidth": 320.0,
+                "minimizable": false,
+                "shadow": false,
+                "skipTaskbar": true,
+                "theme": "dark",
+                "title": "Tools",
+                "titleBarStyle": "Overlay",
+                "trafficLightPosition": {
+                  "x": 12.5,
+                  "y": 14.0
+                },
+                "transparent": true,
+                "url": "tools.html?x=1#top",
+                "userAgent": "Demo/1",
+                "visible": false,
+                "width": 640.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "mainBinaryName": "demo-bin",
+          "productName": "Demo",
+          "version": "2.3.4"
+        }
+      }
+    },
+    "gouri address": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "gouri://localhost/a%20b"
+              },
+              {
+                "label": "about",
+                "url": "about:blank"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "gouri://localhost/a%20b"
+              },
+              {
+                "label": "about",
+                "url": "about:blank"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "gouri://localhost/a%20b"
+              },
+              {
+                "label": "about",
+                "url": "about:blank"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "key only Gouri has": {
+      "darwin": {
+        "error": "unknown field `disableIpc`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      },
+      "linux": {
+        "error": "unknown field `disableIpc`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      },
+      "windows": {
+        "error": "unknown field `disableIpc`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      }
+    },
+    "key only Tauri has": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "label twice": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a"
+              },
+              {
+                "label": "a"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a"
+              },
+              {
+                "label": "a"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a"
+              },
+              {
+                "label": "a"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "label with a dot": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a.b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a.b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "a.b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "label with a space": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "my window"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "my window"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "my window"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "long color with alpha": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  68
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  68
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  17,
+                  34,
+                  51,
+                  68
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "missing window values": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "main"
+              },
+              {
+                "label": " side "
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "main"
+              },
+              {
+                "label": " side "
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              },
+              {
+                "label": "main"
+              },
+              {
+                "label": " side "
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "negative width": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": -1.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": -1.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": -1.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "no identifier": {
+      "darwin": {
+        "error": "missing field `identifier`"
+      },
+      "linux": {
+        "error": "missing field `identifier`"
+      },
+      "windows": {
+        "error": "missing field `identifier`"
+      }
+    },
+    "no product name": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo"
+        }
+      }
+    },
+    "one minimum": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "minHeight": 200.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "minHeight": 200.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "minHeight": 200.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "platform file is a list": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "error": "invalid type: integer `1`, expected a string"
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "platform file is not JSON": {
+      "darwin": {
+        "error": "unable to parse JSON Tauri config file at /tauri.macos.conf.json because EOF while parsing an object at line 1 column 1"
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "platform file removes the identifier": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "error": "missing field `identifier`"
+      }
+    },
+    "platform file removes the windows": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "platform files": {
+      "darwin": {
+        "config": {
+          "app": {
+            "macOSPrivateApi": true,
+            "security": {
+              "csp": "default-src 'self'"
+            },
+            "windows": [
+              {
+                "label": "mac",
+                "title": "Mac",
+                "titleBarStyle": "Transparent"
+              }
+            ]
+          },
+          "build": {
+            "devUrl": "http://localhost:5173/"
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo Mac",
+          "version": "1.0.0"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "security": {
+              "csp": "default-src 'self'"
+            },
+            "windows": [
+              {
+                "height": 500.0,
+                "label": "main",
+                "title": "Base",
+                "width": 700.0
+              },
+              {
+                "label": "second",
+                "title": "S"
+              }
+            ]
+          },
+          "build": {
+            "devUrl": "http://localhost:5173/"
+          },
+          "identifier": "org.example.linux",
+          "plugins": {
+            "own": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          },
+          "productName": "Demo",
+          "version": "1.0.0"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "height": 500.0,
+                "label": "main",
+                "title": "Base",
+                "width": 700.0
+              },
+              {
+                "label": "second",
+                "title": "S"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "plugins": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "plugins": {
+            "own": {
+              "big": 9007199254740993,
+              "empty": [],
+              "float": 1.5,
+              "huge": 18446744073709551615,
+              "no": null,
+              "off": false,
+              "one": 1.0,
+              "small": -3,
+              "text": "é"
+            },
+            "updater": {
+              "endpoints": [
+                "https://example.org/u"
+              ],
+              "pubkey": "KEY",
+              "windows": {
+                "installMode": "quiet"
+              }
+            }
+          },
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo",
+          "plugins": {
+            "own": {
+              "big": 9007199254740993,
+              "empty": [],
+              "float": 1.5,
+              "huge": 18446744073709551615,
+              "no": null,
+              "off": false,
+              "one": 1.0,
+              "small": -3,
+              "text": "é"
+            },
+            "updater": {
+              "endpoints": [
+                "https://example.org/u"
+              ],
+              "pubkey": "KEY",
+              "windows": {
+                "installMode": "quiet"
+              }
+            }
+          },
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "plugins": {
+            "own": {
+              "big": 9007199254740993,
+              "empty": [],
+              "float": 1.5,
+              "huge": 18446744073709551615,
+              "no": null,
+              "off": false,
+              "one": 1.0,
+              "small": -3,
+              "text": "é"
+            },
+            "updater": {
+              "endpoints": [
+                "https://example.org/u"
+              ],
+              "pubkey": "KEY",
+              "windows": {
+                "installMode": "quiet"
+              }
+            }
+          },
+          "productName": "Demo"
+        }
+      }
+    },
+    "short color": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  170,
+                  187,
+                  204,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  170,
+                  187,
+                  204,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "backgroundColor": [
+                  170,
+                  187,
+                  204,
+                  255
+                ],
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "short color with alpha": {
+      "darwin": {
+        "error": "Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff"
+      },
+      "linux": {
+        "error": "Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff"
+      },
+      "windows": {
+        "error": "Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff"
+      }
+    },
+    "short version": {
+      "darwin": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      },
+      "linux": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      },
+      "windows": {
+        "error": "`tauri.conf.json > version` must be a semver string"
+      }
+    },
+    "smallest": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "transparent title bar": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "titleBarStyle": "Transparent"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "titleBarStyle": "Transparent"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "titleBarStyle": "Transparent"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "two windows without label": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "title": "a"
+              },
+              {
+                "label": "main",
+                "title": "b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "title": "a"
+              },
+              {
+                "label": "main",
+                "title": "b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "title": "a"
+              },
+              {
+                "label": "main",
+                "title": "b"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "unknown key": {
+      "darwin": {
+        "error": "unknown field `colour`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      },
+      "linux": {
+        "error": "unknown field `colour`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      },
+      "windows": {
+        "error": "unknown field `colour`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
+      }
+    },
+    "unknown theme": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "theme": "light"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "unknown throttling": {
+      "darwin": {
+        "error": "unknown variant `never`, expected one of `disabled`, `suspend`, `throttle`"
+      },
+      "linux": {
+        "error": "unknown variant `never`, expected one of `disabled`, `suspend`, `throttle`"
+      },
+      "windows": {
+        "error": "unknown variant `never`, expected one of `disabled`, `suspend`, `throttle`"
+      }
+    },
+    "unknown title bar style": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "wide character label": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "창-ä٣",
+                "title": "T"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "창-ä٣",
+                "title": "T"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "창-ä٣",
+                "title": "T"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "width is text": {
+      "darwin": {
+        "error": "invalid type: string \"800\", expected f64"
+      },
+      "linux": {
+        "error": "invalid type: string \"800\", expected f64"
+      },
+      "windows": {
+        "error": "invalid type: string \"800\", expected f64"
+      }
+    },
+    "wrong address": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "http://"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "http://"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "url": "http://"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "wrong color": {
+      "darwin": {
+        "error": "Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff"
+      },
+      "linux": {
+        "error": "Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff"
+      },
+      "windows": {
+        "error": "Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff"
+      }
+    },
+    "wrong development address": {
+      "darwin": {
+        "error": "relative URL without a base: \"not an address\""
+      },
+      "linux": {
+        "error": "relative URL without a base: \"not an address\""
+      },
+      "windows": {
+        "error": "relative URL without a base: \"not an address\""
+      }
+    },
+    "wrong identifier": {
+      "darwin": {
+        "config": {
+          "identifier": "org.example/demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "identifier": "org.example/demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "identifier": "org.example/demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "zero size": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "height": 0.0,
+                "label": "main",
+                "width": 0.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "height": 0.0,
+                "label": "main",
+                "width": 0.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "height": 0.0,
+                "label": "main",
+                "width": 0.0
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    }
+  }
+}

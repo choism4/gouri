@@ -2,6 +2,7 @@ name: macOS keyboard compare
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'port/reference/macos-keyboard/**'
       - 'internal/port/tao/platform_impl/macos/**'
@@ -18,6 +19,7 @@ concurrency:
 jobs:
   compare:
     name: Compare unmodified tao 0.37.3 macOS keyboard with Go
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -62,8 +64,12 @@ jobs:
           set -euo pipefail
           out_dir="$RUNNER_TEMP/m5-compare"
           mkdir -p "$out_dir"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/m5-target"
+          echo "$CARGO_TARGET_DIR"
           cargo build --release --locked
-          bin="target/release/tao-macos-keyboard-probe"
+          bin="$CARGO_TARGET_DIR/release/tao-macos-keyboard-probe"
+          "$bin" --view > "$out_dir/view.tsv"
+          cmp "$out_dir/view.tsv" "$GITHUB_WORKSPACE/internal/port/tao/platform_impl/macos/testdata/view/answers.tsv"
           if command -v leaks >/dev/null 2>&1; then
             set +e
             leaks --atExit -- "$bin" --out "$out_dir/macos_keyboard.tsv" > "$out_dir/leaks.txt" 2>&1
@@ -90,7 +96,7 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go test -v -count=1 -run TestUpstreamMacOSKeyboardCompare ./internal/port/tao/platform_impl/macos/...
+          go test -v -count=1 -run 'TestUpstreamMacOSKeyboardCompare|TestViewScripts' ./internal/port/tao/platform_impl/macos/...
 
       - name: Verify real purego Carbon ABI and retain count on main thread
         env:

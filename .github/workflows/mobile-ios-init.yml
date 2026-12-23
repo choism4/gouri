@@ -2,13 +2,23 @@ name: Mobile iOS init
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauricli/mobile/ios/**'
-      - 'internal/port/tauricli/templates/**'
+      - 'internal/port/tauricli/templates/embed.go'
+      - 'internal/port/tauricli/templates/mobile/ios/**'
       - 'internal/port/handlebars/**'
-      - 'internal/port/cargomobile2/**'
+      - 'internal/port/cargomobile2/*.go'
+      - 'internal/port/cargomobile2/apple/**'
+      - 'internal/port/cargomobile2/bicycle/**'
+      - 'internal/port/cargomobile2/config/**'
+      - 'internal/port/cargomobile2/os/**'
+      - 'internal/port/cargomobile2/reserved_names/**'
+      - 'internal/port/cargomobile2/templating/**'
+      - 'internal/port/cargomobile2/util/**'
       - '.github/workflows/mobile-ios-init.yml'
       - 'mobile/native_ios.m'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -22,6 +32,7 @@ concurrency:
 jobs:
   xcodegen-sim-build:
     name: iOS init XcodeGen simulator and device build
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:

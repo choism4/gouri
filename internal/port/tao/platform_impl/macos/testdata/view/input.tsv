@@ -1,0 +1,37 @@
+# Korean 2-set 한글
+down	5	g	m=ㅎ
+up	5	g	-
+down	40	k	m=하
+down	1	s	m=한
+down	15	r	i=한,m=ㄱ
+down	46	m	m=그
+down	3	f	m=글
+down	49	 	i=글
+up	49	 	-
+# Japanese candidate navigation
+down	40	k	m=k
+down	0	a	m=か
+down	49	 	m=蚊
+down	125		-
+down	123		-
+down	36		i=蚊
+# Accent dead key
+down	14		m=´
+up	14		-
+down	14	é	i=é
+repeat	14	é	i=é
+up	14	é	-
+# Cancel, unmark and repeat
+down	0	a	m=한😀
+down	0	a	cmd
+down	0	a	m=한
+down	0	a	u
+down	0	a	i=a
+repeat	0	a	i=a
+up	0	a	-
+repeat	0	a	i=a
+# Both shifts
+shift	56		-
+shift	60		-
+shift	56		-
+release	60		-

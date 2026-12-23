@@ -8,6 +8,7 @@ package main
 #include <stdlib.h>
 #include <stdint.h>
 void gouri_log_stdout(void);
+void gouri_sample(uintptr_t,int);
 int gouri_main_thread(void);
 uintptr_t gouri_shared_app(void);
 int gouri_ui_main(int, uintptr_t, uintptr_t, uintptr_t);
@@ -23,6 +24,7 @@ import "C"
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime"
 	"unsafe"
@@ -31,8 +33,6 @@ import (
 	ios "github.com/choism4/gouri/internal/port/tao/platform_impl/ios"
 	"github.com/ebitengine/purego"
 )
-
-var bootstrap ios.Bootstrap
 
 type appleHost struct{}
 
@@ -43,10 +43,8 @@ func (appleHost) OperatingSystemVersion() (int, int, int) {
 	C.gouri_version(&a, &b, &c)
 	return int(a), int(b), int(c)
 }
-func (appleHost) Prepare()    {} // I2 registers delegates and control-flow observers here.
-func (appleHost) WillLaunch() {} // I2 installs the handler before entering UIKit.
 
-func nsStrings() ios.NSStringRust {
+func (appleHost) Strings() ios.NSStringRust {
 	return ios.NSStringRust{
 		Alloc: func() uintptr { return uintptr(C.gouri_string_alloc()) },
 		InitWithUTF8String: func(obj uintptr, s string) uintptr {
@@ -102,5 +100,14 @@ func start_app() {
 	if major <= 0 || api.CFRunLoopGetMain() == 0 || api.DefaultMode == 0 || api.CommonModes == 0 {
 		panic("invalid iOS bootstrap")
 	}
-	bootstrap.Run(host, nsStrings(), api)
+	runSample(host, api)
+}
+
+//export gouri_event
+func gouri_event(kind C.int, a, b, c C.uintptr_t) {
+	ios.GuardCallback(func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		nativeEvent(int(kind), uintptr(a), uintptr(b), uintptr(c))
+	}, func(failure any) { slog.Error("tao: UIKit callback failed", "panic", failure); C.gouri_sample(0, 4) })
 }

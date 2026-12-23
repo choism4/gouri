@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-66	macos,windows,linux,ios,android	method	AboutMetadata::full_version	9655b6419791	unreviewed				
-90	macos,windows,linux,ios,android	macro	from_cargo_metadata!	c96d3fa1276f	unreviewed				
-118	windows,linux,ios,android	fn	from_cargo_metadata!::non_empty	91ee14ef3268	unreviewed				
-142	macos,windows,linux,ios,android	method	AboutMetadataBuilder::new	7fd71778d9d2	unreviewed				
-147	macos,windows,linux,ios,android	method	AboutMetadataBuilder::name	4c91071cfed3	unreviewed				
-152	macos,windows,linux,ios,android	method	AboutMetadataBuilder::version	85ea39d8d4ea	unreviewed				
-161	macos,windows,linux,ios,android	method	AboutMetadataBuilder::short_version	8d0818485ec3	unreviewed				
-170	macos,windows,linux,ios,android	method	AboutMetadataBuilder::authors	37070bc6d171	unreviewed				
-179	macos,windows,linux,ios,android	method	AboutMetadataBuilder::comments	3a024595d882	unreviewed				
-184	macos,windows,linux,ios,android	method	AboutMetadataBuilder::copyright	6026626c0f48	unreviewed				
-193	macos,windows,linux,ios,android	method	AboutMetadataBuilder::license	1faf93c737b0	unreviewed				
-202	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website	79895deb696b	unreviewed				
-211	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website_label	c985a0de35c9	unreviewed				
-220	macos,windows,linux,ios,android	method	AboutMetadataBuilder::credits	03bef3ff2db1	unreviewed				
-229	macos,windows,linux,ios,android	method	AboutMetadataBuilder::icon	309e6119b148	unreviewed				
-235	macos,windows,linux,ios,android	method	AboutMetadataBuilder::build	f3c73939b8e7	unreviewed				
-244	macos,windows,linux,ios,android	test	tests::test_build_from_metadata	f039b5fc2d5e	unreviewed				
+66	macos,windows,linux,ios,android	method	AboutMetadata::full_version	9655b6419791	translated	unit		internal/port/muda/about_metadata.go#AboutMetadata.FullVersion	Runtime does not use it yet.
+90	macos,windows,linux,ios,android	macro	from_cargo_metadata!	c96d3fa1276f	not-applicable	read			Reads the variables of cargo while compiling; a Go program has none.
+118	windows,linux,ios,android	fn	from_cargo_metadata!::non_empty	91ee14ef3268	not-applicable	read			Part of from_cargo_metadata!.
+142	macos,windows,linux,ios,android	method	AboutMetadataBuilder::new	7fd71778d9d2	translated	unit		internal/port/muda/about_metadata.go#NewAboutMetadataBuilder	Runtime does not use it yet.
+147	macos,windows,linux,ios,android	method	AboutMetadataBuilder::name	4c91071cfed3	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Name	Runtime does not use it yet.
+152	macos,windows,linux,ios,android	method	AboutMetadataBuilder::version	85ea39d8d4ea	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Version	Runtime does not use it yet.
+161	macos,windows,linux,ios,android	method	AboutMetadataBuilder::short_version	8d0818485ec3	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.ShortVersion	Runtime does not use it yet.
+170	macos,windows,linux,ios,android	method	AboutMetadataBuilder::authors	37070bc6d171	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Authors	Runtime does not use it yet.
+179	macos,windows,linux,ios,android	method	AboutMetadataBuilder::comments	3a024595d882	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Comments	Runtime does not use it yet.
+184	macos,windows,linux,ios,android	method	AboutMetadataBuilder::copyright	6026626c0f48	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Copyright	Runtime does not use it yet.
+193	macos,windows,linux,ios,android	method	AboutMetadataBuilder::license	1faf93c737b0	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.License	Runtime does not use it yet.
+202	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website	79895deb696b	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Website	Runtime does not use it yet.
+211	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website_label	c985a0de35c9	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.WebsiteLabel	Runtime does not use it yet.
+220	macos,windows,linux,ios,android	method	AboutMetadataBuilder::credits	03bef3ff2db1	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Credits	Runtime does not use it yet.
+229	macos,windows,linux,ios,android	method	AboutMetadataBuilder::icon	309e6119b148	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Icon	Takes a clone of the icon. Runtime does not use it yet.
+235	macos,windows,linux,ios,android	method	AboutMetadataBuilder::build	f3c73939b8e7	translated	unit		internal/port/muda/about_metadata.go#AboutMetadataBuilder.Build	Leaves the builder empty. Runtime does not use it yet.
+244	macos,windows,linux,ios,android	test	tests::test_build_from_metadata	f039b5fc2d5e	not-applicable	read			Tests from_cargo_metadata!.

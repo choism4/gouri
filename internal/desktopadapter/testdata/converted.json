@@ -1,0 +1,2874 @@
+{
+  "asset scope empty": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "asset scope list": {
+    "darwin": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": [
+                "$APPDATA/**"
+              ]
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": [
+                "$APPDATA/**"
+              ]
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": [
+                "$APPDATA/**"
+              ]
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "asset scope object": {
+    "darwin": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": {
+                "allow": [
+                  "$HOME/**"
+                ],
+                "deny": [
+                  "$HOME/.ssh/**"
+                ],
+                "requireLiteralLeadingDot": false
+              }
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ],
+          "withGlobalTauri": true
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": {
+                "allow": [
+                  "$HOME/**"
+                ],
+                "deny": [
+                  "$HOME/.ssh/**"
+                ],
+                "requireLiteralLeadingDot": false
+              }
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ],
+          "withGlobalTauri": true
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "security": {
+            "assetProtocol": {
+              "enable": true,
+              "scope": {
+                "allow": [
+                  "$HOME/**"
+                ],
+                "deny": [
+                  "$HOME/.ssh/**"
+                ],
+                "requireLiteralLeadingDot": false
+              }
+            }
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ],
+          "withGlobalTauri": true
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "broken pixel": {
+    "darwin": {
+      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
+    },
+    "linux": {
+      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
+    },
+    "windows": {
+      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
+    }
+  },
+  "build": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": "npm run build",
+          "beforeDevCommand": {
+            "cwd": "web",
+            "script": "npm run dev",
+            "wait": true
+          },
+          "devUrl": "http://localhost:5173/app",
+          "frontendDist": "../out"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": "npm run build",
+          "beforeDevCommand": {
+            "cwd": "web",
+            "script": "npm run dev",
+            "wait": true
+          },
+          "devUrl": "http://localhost:5173/app",
+          "frontendDist": "../out"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": "npm run build",
+          "beforeDevCommand": {
+            "cwd": "web",
+            "script": "npm run dev",
+            "wait": true
+          },
+          "devUrl": "http://localhost:5173/app",
+          "frontendDist": "../out"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "build files": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": {
+            "cwd": "web",
+            "script": "npm run build"
+          },
+          "beforeDevCommand": "npm run dev",
+          "frontendDist": [
+            "index.html",
+            "app.js"
+          ]
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": {
+            "cwd": "web",
+            "script": "npm run build"
+          },
+          "beforeDevCommand": "npm run dev",
+          "frontendDist": [
+            "index.html",
+            "app.js"
+          ]
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "beforeBuildCommand": {
+            "cwd": "web",
+            "script": "npm run build"
+          },
+          "beforeDevCommand": "npm run dev",
+          "frontendDist": [
+            "index.html",
+            "app.js"
+          ]
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "bundle": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "copyright": "c",
+          "externalBin": [
+            "bin/helper"
+          ],
+          "homepage": "https://example.org",
+          "icon": [
+            "a.png",
+            "b.ico"
+          ],
+          "longDescription": "long",
+          "publisher": "Example",
+          "resources": [
+            "data/*",
+            "x.bin"
+          ],
+          "shortDescription": "short"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "copyright": "c",
+          "externalBin": [
+            "bin/helper"
+          ],
+          "homepage": "https://example.org",
+          "icon": [
+            "a.png",
+            "b.ico"
+          ],
+          "longDescription": "long",
+          "publisher": "Example",
+          "resources": [
+            "data/*",
+            "x.bin"
+          ],
+          "shortDescription": "short"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "copyright": "c",
+          "externalBin": [
+            "bin/helper"
+          ],
+          "homepage": "https://example.org",
+          "icon": [
+            "a.png",
+            "b.ico"
+          ],
+          "longDescription": "long",
+          "publisher": "Example",
+          "resources": [
+            "data/*",
+            "x.bin"
+          ],
+          "shortDescription": "short"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "bundle resource map": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "resources": {
+            "a.bin": "data/a.bin",
+            "b.bin": ""
+          }
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "resources": {
+            "a.bin": "data/a.bin",
+            "b.bin": ""
+          }
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "bundle": {
+          "resources": {
+            "a.bin": "data/a.bin",
+            "b.bin": ""
+          }
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "color without a number sign": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                171,
+                205,
+                239,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                171,
+                205,
+                239,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                171,
+                205,
+                239,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "explicit defaults": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "label": "main",
+              "theme": "light",
+              "title": "T",
+              "url": "https://example.org/"
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "label": "main",
+              "theme": "light",
+              "title": "T",
+              "url": "https://example.org/"
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "label": "main",
+              "theme": "light",
+              "title": "T",
+              "url": "https://example.org/"
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "full window": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "acceptFirstMouse": true,
+              "alwaysOnTop": true,
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                255
+              ],
+              "backgroundThrottling": "suspend",
+              "center": true,
+              "decorations": false,
+              "dragDropEnabled": false,
+              "fullscreen": true,
+              "height": 480.0,
+              "hiddenTitle": true,
+              "label": "tools/a-b:c_1",
+              "maximizable": false,
+              "minHeight": 240.0,
+              "minWidth": 320.0,
+              "minimizable": false,
+              "shadow": false,
+              "skipTaskbar": true,
+              "theme": "dark",
+              "title": "Tools",
+              "titleBarStyle": "Overlay",
+              "trafficLightPosition": {
+                "x": 12.5,
+                "y": 14.0
+              },
+              "transparent": true,
+              "url": "gouri://localhost/tools.html?x=1#top",
+              "userAgent": "Demo/1",
+              "visible": false,
+              "width": 640.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "mainBinaryName": "demo-bin",
+        "productName": "Demo",
+        "version": "2.3.4"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "acceptFirstMouse": true,
+              "alwaysOnTop": true,
+              "backgroundThrottling": "suspend",
+              "center": true,
+              "decorations": false,
+              "dragDropEnabled": false,
+              "fullscreen": true,
+              "height": 480.0,
+              "hiddenTitle": true,
+              "label": "tools/a-b:c_1",
+              "maximizable": false,
+              "minHeight": 240.0,
+              "minWidth": 320.0,
+              "minimizable": false,
+              "shadow": false,
+              "skipTaskbar": true,
+              "theme": "dark",
+              "title": "Tools",
+              "titleBarStyle": "Overlay",
+              "trafficLightPosition": {
+                "x": 12.5,
+                "y": 14.0
+              },
+              "transparent": true,
+              "url": "gouri://localhost/tools.html?x=1#top",
+              "userAgent": "Demo/1",
+              "visible": false,
+              "width": 640.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "mainBinaryName": "demo-bin",
+        "productName": "Demo",
+        "version": "2.3.4"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "acceptFirstMouse": true,
+              "alwaysOnTop": true,
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                255
+              ],
+              "backgroundThrottling": "suspend",
+              "center": true,
+              "decorations": false,
+              "dragDropEnabled": false,
+              "fullscreen": true,
+              "height": 480.0,
+              "hiddenTitle": true,
+              "label": "tools/a-b:c_1",
+              "maximizable": false,
+              "minHeight": 240.0,
+              "minWidth": 320.0,
+              "minimizable": false,
+              "shadow": false,
+              "skipTaskbar": true,
+              "theme": "dark",
+              "title": "Tools",
+              "titleBarStyle": "Overlay",
+              "trafficLightPosition": {
+                "x": 12.5,
+                "y": 14.0
+              },
+              "transparent": true,
+              "url": "gouri://localhost/tools.html?x=1#top",
+              "userAgent": "Demo/1",
+              "visible": false,
+              "width": 640.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "mainBinaryName": "demo-bin",
+        "productName": "Demo",
+        "version": "2.3.4"
+      }
+    }
+  },
+  "gouri address": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/a%20b",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "about",
+              "resizable": false,
+              "title": "Demo",
+              "url": "about:blank",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/a%20b",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "about",
+              "resizable": false,
+              "title": "Demo",
+              "url": "about:blank",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/a%20b",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "about",
+              "resizable": false,
+              "title": "Demo",
+              "url": "about:blank",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "key only Gouri has": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0,
+              "windowEffects": {
+                "effects": [
+                  "sidebar"
+                ],
+                "interactive": false
+              }
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "key only Tauri has": {
+    "darwin": {
+      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    },
+    "linux": {
+      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    },
+    "windows": {
+      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    }
+  },
+  "label twice": {
+    "darwin": {
+      "error": "config: duplicate window label \"a\""
+    },
+    "linux": {
+      "error": "config: duplicate window label \"a\""
+    },
+    "windows": {
+      "error": "config: duplicate window label \"a\""
+    }
+  },
+  "label with a dot": {
+    "darwin": {
+      "error": "config: app.windows[0]: window label \"a.b\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    },
+    "linux": {
+      "error": "config: app.windows[0]: window label \"a.b\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    },
+    "windows": {
+      "error": "config: app.windows[0]: window label \"a.b\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    }
+  },
+  "label with a space": {
+    "darwin": {
+      "error": "config: app.windows[1]: window label \"my window\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    },
+    "linux": {
+      "error": "config: app.windows[1]: window label \"my window\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    },
+    "windows": {
+      "error": "config: app.windows[1]: window label \"my window\" must include only alphanumeric characters, `-`, `/`, `:` and `_`"
+    }
+  },
+  "long color with alpha": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                68
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                68
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                68
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "missing window values": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "side",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "side",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "side",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "negative width": {
+    "darwin": {
+      "error": "config: window \"main\" width must be non-negative, got -1"
+    },
+    "linux": {
+      "error": "config: window \"main\" width must be non-negative, got -1"
+    },
+    "windows": {
+      "error": "config: window \"main\" width must be non-negative, got -1"
+    }
+  },
+  "no identifier": {
+    "darwin": {
+      "error": "config: identifier is required"
+    },
+    "linux": {
+      "error": "config: identifier is required"
+    },
+    "windows": {
+      "error": "config: identifier is required"
+    }
+  },
+  "no product name": {
+    "darwin": {
+      "error": "config: productName is required"
+    },
+    "linux": {
+      "error": "config: productName is required"
+    },
+    "windows": {
+      "error": "config: productName is required"
+    }
+  },
+  "one minimum": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "minHeight": 200.0,
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "minHeight": 200.0,
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "minHeight": 200.0,
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "platform file is a list": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "error": "parse config JSON: json: cannot unmarshal array into Go value of type core.Config"
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "platform file is not JSON": {
+    "darwin": {
+      "error": "gouri.macos.conf.json: parse platform config JSON: unexpected EOF"
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "platform file removes the identifier": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "error": "config: identifier is required"
+    }
+  },
+  "platform file removes the windows": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "platform files": {
+    "darwin": {
+      "config": {
+        "app": {
+          "macOSPrivateApi": true,
+          "security": {
+            "csp": "default-src 'self'"
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "mac",
+              "title": "Mac",
+              "titleBarStyle": "Transparent",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "devUrl": "http://localhost:5173/",
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo Mac",
+        "version": "1.0.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "security": {
+            "csp": "default-src 'self'"
+          },
+          "windows": [
+            {
+              "center": true,
+              "height": 500.0,
+              "label": "main",
+              "title": "Base",
+              "url": "gouri://localhost/",
+              "width": 700.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "second",
+              "resizable": false,
+              "title": "S",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "devUrl": "http://localhost:5173/",
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.linux",
+        "plugins": {
+          "own": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "productName": "Demo",
+        "version": "1.0.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 500.0,
+              "label": "main",
+              "title": "Base",
+              "url": "gouri://localhost/",
+              "width": 700.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "second",
+              "resizable": false,
+              "title": "S",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "plugins": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "plugins": {
+          "own": {
+            "big": 9007199254740993,
+            "empty": [],
+            "float": 1.5,
+            "huge": 18446744073709551615,
+            "no": null,
+            "off": false,
+            "one": 1.0,
+            "small": -3,
+            "text": "é"
+          },
+          "updater": {
+            "endpoints": [
+              "https://example.org/u"
+            ],
+            "pubkey": "KEY",
+            "windows": {
+              "installMode": "quiet"
+            }
+          }
+        },
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "plugins": {
+          "own": {
+            "big": 9007199254740993,
+            "empty": [],
+            "float": 1.5,
+            "huge": 18446744073709551615,
+            "no": null,
+            "off": false,
+            "one": 1.0,
+            "small": -3,
+            "text": "é"
+          },
+          "updater": {
+            "endpoints": [
+              "https://example.org/u"
+            ],
+            "pubkey": "KEY",
+            "windows": {
+              "installMode": "quiet"
+            }
+          }
+        },
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "plugins": {
+          "own": {
+            "big": 9007199254740993,
+            "empty": [],
+            "float": 1.5,
+            "huge": 18446744073709551615,
+            "no": null,
+            "off": false,
+            "one": 1.0,
+            "small": -3,
+            "text": "é"
+          },
+          "updater": {
+            "endpoints": [
+              "https://example.org/u"
+            ],
+            "pubkey": "KEY",
+            "windows": {
+              "installMode": "quiet"
+            }
+          }
+        },
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "short color": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                170,
+                187,
+                204,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                170,
+                187,
+                204,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                170,
+                187,
+                204,
+                255
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "short color with alpha": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                136
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                136
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "backgroundColor": [
+                17,
+                34,
+                51,
+                136
+              ],
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "short version": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "1.2"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "1.2"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "1.2"
+      }
+    }
+  },
+  "smallest": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "transparent title bar": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "titleBarStyle": "Transparent",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "decorations": false,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "titleBarStyle": "Transparent",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "titleBarStyle": "Transparent",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "two windows without label": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "a",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "b",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "a",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "b",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "a",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            },
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "window-1",
+              "resizable": false,
+              "title": "b",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "unknown key": {
+    "darwin": {
+      "error": "config: unsupported key(s) app.windows[0].colour; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    },
+    "linux": {
+      "error": "config: unsupported key(s) app.windows[0].colour; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    },
+    "windows": {
+      "error": "config: unsupported key(s) app.windows[0].colour; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
+    }
+  },
+  "unknown theme": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "unknown throttling": {
+    "darwin": {
+      "error": "config: window \"main\" backgroundThrottling \"never\" must be \"disabled\", \"suspend\", or \"throttle\""
+    },
+    "linux": {
+      "error": "config: window \"main\" backgroundThrottling \"never\" must be \"disabled\", \"suspend\", or \"throttle\""
+    },
+    "windows": {
+      "error": "config: window \"main\" backgroundThrottling \"never\" must be \"disabled\", \"suspend\", or \"throttle\""
+    }
+  },
+  "unknown title bar style": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "wide character label": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "창-ä٣",
+              "title": "T",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "창-ä٣",
+              "title": "T",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "창-ä٣",
+              "title": "T",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "width is text": {
+    "darwin": {
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+    },
+    "linux": {
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+    },
+    "windows": {
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+    }
+  },
+  "wrong address": {
+    "darwin": {
+      "error": "config: app.windows[0]: window \"main\": invalid URL \"http://\": empty host"
+    },
+    "linux": {
+      "error": "config: app.windows[0]: window \"main\": invalid URL \"http://\": empty host"
+    },
+    "windows": {
+      "error": "config: app.windows[0]: window \"main\": invalid URL \"http://\": empty host"
+    }
+  },
+  "wrong color": {
+    "darwin": {
+      "error": "config: window \"main\" backgroundColor \"red\" must be #RGB, #RGBA, #RRGGBB, or #RRGGBBAA"
+    },
+    "linux": {
+      "error": "config: window \"main\" backgroundColor \"red\" must be #RGB, #RGBA, #RRGGBB, or #RRGGBBAA"
+    },
+    "windows": {
+      "error": "config: window \"main\" backgroundColor \"red\" must be #RGB, #RGBA, #RRGGBB, or #RRGGBBAA"
+    }
+  },
+  "wrong development address": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "wrong identifier": {
+    "darwin": {
+      "error": "config: identifier \"org.example/demo\" must contain only alphanumeric characters (A-Z, a-z, 0-9), hyphens (-), and periods (.)"
+    },
+    "linux": {
+      "error": "config: identifier \"org.example/demo\" must contain only alphanumeric characters (A-Z, a-z, 0-9), hyphens (-), and periods (.)"
+    },
+    "windows": {
+      "error": "config: identifier \"org.example/demo\" must contain only alphanumeric characters (A-Z, a-z, 0-9), hyphens (-), and periods (.)"
+    }
+  },
+  "zero size": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "center": true,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  }
+}

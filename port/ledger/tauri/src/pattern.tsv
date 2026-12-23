@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+53	macos,windows,linux,ios,android	impl	<PatternObject as From<&Pattern>>	876a69e174a4	not-applicable	read			Rust trait impl header; covered by PatternObjectFrom
+54	macos,windows,linux,ios,android	method	<PatternObject as From<&Pattern>>::from	2f00ea4062f3	translated	unit		internal/port/tauri/pattern.go#PatternObjectFrom	not yet wired into runtime or independently checked
+85	macos,windows,linux,ios,android	fn	format_real_schema	a1c205e9ad3b	translated	unit		internal/port/tauri/pattern.go#FormatRealSchemaForOS	not yet wired into runtime or independently checked

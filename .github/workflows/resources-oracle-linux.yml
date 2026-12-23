@@ -1,0 +1,62 @@
+name: Resources oracle (Linux)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'internal/port/tauribuild/testdata/resources-oracle/**'
+      - 'internal/port/tauribuild/testdata/resources_oracle*.jsonl'
+      - 'internal/port/tauribuild/resources_oracle_test.go'
+      - '.github/workflows/resources-oracle-linux.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  record-and-compare:
+    name: Record and compare unmodified tauri-utils 2.10.4 on Linux
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify tauri-utils 2.10.4 checksum against port/upstream.json
+        run: |
+          set -euo pipefail
+          expected=$(python3 -c "import json; print([x['sha256'] for x in json.load(open('port/upstream.json')) if x['name']=='tauri-utils' and x['version']=='2.10.4'][0].lower())")
+          index_cksum=$(curl -fsSL https://index.crates.io/ta/ur/tauri-utils | python3 -c "import json,sys; print([json.loads(l)['cksum'] for l in sys.stdin if l.strip() and json.loads(l)['vers']=='2.10.4'][0].lower())")
+          if [ "$index_cksum" != "$expected" ]; then
+            echo "registry index cksum $index_cksum != port/upstream.json sha256 $expected" >&2
+            exit 1
+          fi
+          echo "Verified tauri-utils 2.10.4 sha256: $index_cksum"
+
+      - name: Build and run unmodified tauri-utils 2.10.4 oracle
+        working-directory: internal/port/tauribuild/testdata/resources-oracle
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/resources-oracle"
+          mkdir -p "$out_dir"
+          cargo run --locked --release -- ../resources_oracle.jsonl "$out_dir/resources_oracle_linux.jsonl"
+          wc -l "$out_dir/resources_oracle_linux.jsonl"
+
+      - name: Upload Linux oracle recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resources-oracle-linux
+          path: ${{ runner.temp }}/resources-oracle/resources_oracle_linux.jsonl
+          if-no-files-found: warn
+
+      - name: Compare against committed Linux recording
+        run: |
+          set -euo pipefail
+          diff -u internal/port/tauribuild/testdata/resources_oracle_linux.jsonl "$RUNNER_TEMP/resources-oracle/resources_oracle_linux.jsonl"

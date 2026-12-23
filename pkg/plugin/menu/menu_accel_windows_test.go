@@ -3,7 +3,9 @@
 package menu
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -21,7 +23,6 @@ import (
 var (
 	accelTestUser32             = syscall.NewLazyDLL("user32.dll")
 	procAccelSendInput          = accelTestUser32.NewProc("SendInput")
-	procAccelSetForeground      = accelTestUser32.NewProc("SetForegroundWindow")
 	procAccelSetFocus           = accelTestUser32.NewProc("SetFocus")
 	procAccelGetForeground      = accelTestUser32.NewProc("GetForegroundWindow")
 	procAccelGetFocus           = accelTestUser32.NewProc("GetFocus")
@@ -66,31 +67,37 @@ func pressChord(t *testing.T, vks ...uint16) {
 	}
 }
 
-// bringToForeground makes hwnd the foreground window so injected keys reach its
-// thread. SetForegroundWindow is refused to a process that did not receive the
-// last input event; a synthetic Alt press lifts that lock (documented in the
-// SetForegroundWindow remarks).
-func bringToForeground(t *testing.T, hwnd uintptr) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		procAccelSetForeground.Call(hwnd)
-		if fg, _, _ := procAccelGetForeground.Call(); fg == hwnd {
-			return
+// pageFocus is what the page itself says about its state, the last of these words.
+type pageFocus struct{ state atomic.Value }
+
+const (
+	pageLoaded  = "page-loaded"
+	pageFocused = "page-focused"
+)
+
+const pageFocusHTML = `<!doctype html><html><body><input id=t autofocus><script>
+const tell = () => window.chrome.webview.postMessage(JSON.stringify(
+	{id: 'focus', cmd: document.hasFocus() ? 'page-focused' : 'page-loaded'}))
+addEventListener('load', () => { tell(); addEventListener('focus', tell); addEventListener('blur', tell) })
+</script></body></html>`
+
+func (p *pageFocus) route(_ context.Context, raw []byte) (string, error) {
+	for _, word := range []string{pageLoaded, pageFocused} {
+		if strings.Contains(string(raw), word) {
+			p.state.Store(word)
 		}
-		// Only while another window is foreground: an Alt tap in our own window
-		// would enter menu-bar mode and swallow the chord under test.
-		pressChord(t, 0x12) // VK_MENU
-		time.Sleep(100 * time.Millisecond)
 	}
-	fg, _, _ := procAccelGetForeground.Call()
-	t.Fatalf("window %#x never became the foreground window (foreground is %#x)", hwnd, fg)
+	return "", nil
 }
 
-func setupAcceleratorMenu(t *testing.T, label string) (*winrt.Window, <-chan string) {
+func (p *pageFocus) loaded() bool  { return p.state.Load() != nil }
+func (p *pageFocus) focused() bool { return p.state.Load() == pageFocused }
+
+func setupAcceleratorMenu(t *testing.T, label string) (*winrt.Window, <-chan string, *pageFocus) {
 	t.Helper()
-	_, win := startRuntimeWindowFull(t, label)
-	if err := win.LoadHTML("<!doctype html><html><body><input id=t autofocus></body></html>", ""); err != nil {
+	page := &pageFocus{}
+	_, win := startRuntimeWindowFull(t, label, winrt.WithRouter(page.route))
+	if err := win.LoadHTML(pageFocusHTML, ""); err != nil {
 		t.Fatalf("LoadHTML: %v", err)
 	}
 	item := NewMenuItem(MenuItemOptions{ID: "custom-k", Text: "Custom", Accelerator: "CmdOrCtrl+Shift+K"})
@@ -103,7 +110,7 @@ func setupAcceleratorMenu(t *testing.T, label string) (*winrt.Window, <-chan str
 	if n := winrt.WindowAcceleratorCount(win.HWND()); n != 1 {
 		t.Fatalf("accelerators on window = %d, want 1", n)
 	}
-	return win, fired
+	return win, fired, page
 }
 
 func expectFired(t *testing.T, fired <-chan string, want string) {
@@ -120,10 +127,9 @@ func expectFired(t *testing.T, fired <-chan string, want string) {
 
 func TestWindowsMenuAcceleratorFiresWithWindowFocus(t *testing.T) {
 	guitest.Require(t)
-	guitest.LockDesktop(t)
-	win, fired := setupAcceleratorMenu(t, "accel-native")
+	win, fired, _ := setupAcceleratorMenu(t, "accel-native")
 	hwnd := win.HWND()
-	bringToForeground(t, hwnd)
+	guitest.Foreground(t, hwnd)
 	if err := winrt.RunOnWindowThread(hwnd, func() { procAccelSetFocus.Call(hwnd) }); err != nil {
 		t.Fatal(err)
 	}
@@ -212,32 +218,38 @@ func threadFocus(hwnd uintptr) uintptr {
 
 func TestWindowsMenuAcceleratorFiresWithWebViewFocus(t *testing.T) {
 	guitest.Require(t)
-	guitest.LockDesktop(t)
-	win, fired := setupAcceleratorMenu(t, "accel-webview")
+	win, fired, page := setupAcceleratorMenu(t, "accel-webview")
 	hwnd := win.HWND()
 	child := findWebViewInputChild(t, hwnd)
+	// A page that is still loading does not take the focus of a click, and loses keys
+	// although the window of the web view has the focus.
+	for end := time.Now().Add(30 * time.Second); !page.loaded(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the page did not load")
+		}
+	}
 	// The chord must reach WebView2, not the host window: with focus on the host,
 	// TranslateAcceleratorW in the message loop fires the item and the
 	// AcceleratorKeyPressed path under test never runs. A click into the page
 	// focuses it; another window can take the foreground on a CI desktop, so
-	// retry until our window is foreground with a WebView2 window focused.
+	// retry until our window is foreground with a WebView2 window focused, and the
+	// page says that it has the focus.
 	focused := false
 	for attempt := 0; attempt < 5 && !focused; attempt++ {
-		bringToForeground(t, hwnd)
+		guitest.Foreground(t, hwnd)
 		clickClientCenter(t, hwnd)
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
 			fg, _, _ := procAccelGetForeground.Call()
 			f := threadFocus(child)
-			if fg == hwnd && f != 0 && f != hwnd && strings.HasPrefix(accelClassName(f), "Chrome_WidgetWin") {
+			if fg == hwnd && f != 0 && f != hwnd && strings.HasPrefix(accelClassName(f), "Chrome_WidgetWin") && page.focused() {
 				focused = true
 				break
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		fg, _, _ := procAccelGetForeground.Call()
 		f := threadFocus(child)
-		t.Logf("attempt %d: foreground %#x (ours %#x), focus %#x (%s)", attempt+1, fg, hwnd, f, accelClassName(f))
+		t.Logf("attempt %d: foreground %s (ours %#x), focus %#x (%s), page %v", attempt+1, guitest.ForegroundWindow(), hwnd, f, accelClassName(f), page.state.Load())
 	}
 	if !focused {
 		t.Fatal("keyboard focus never reached the WebView2 content")

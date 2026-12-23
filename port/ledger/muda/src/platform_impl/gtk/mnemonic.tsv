@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	linux	fn	to_gtk_mnemonic	f001087f36d6	unreviewed				
-29	linux	fn	from_gtk_mnemonic	57df6b44d8be	unreviewed				
-54	linux	test	tests::converts_mnemonics	c0509b8d62aa	unreviewed				
+9	linux	fn	to_gtk_mnemonic	f001087f36d6	translated	unit		internal/port/muda/platform_impl/gtk/mnemonic.go#ToGTK	Internal GTK backend. Native integration requires Linux CI.
+29	linux	fn	from_gtk_mnemonic	57df6b44d8be	translated	unit		internal/port/muda/platform_impl/gtk/mnemonic.go#FromGTK	Internal GTK backend. Native integration requires Linux CI.
+54	linux	test	tests::converts_mnemonics	c0509b8d62aa	translated	unit		internal/port/muda/platform_impl/gtk/reference_test.go#TestMnemonicRecording	Internal GTK backend. Native integration requires Linux CI.

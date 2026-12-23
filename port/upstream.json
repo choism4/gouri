@@ -1,5 +1,7 @@
 [
-  {"name":"dunce","version":"1.0.5","sha256":"92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813","paths":["src/lib.rs"]},
+  {"name":"dunce","version":"1.0.5","sha256":"92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813","paths":[
+    "src/lib.rs"
+  ]},
   {"name": "tao", "version": "0.37.3", "sha256": "02ca9c0ce2a2fd70dc4ef4449ca5e8d30e6fa0db111cd8008594602a06a68371",
    "dead": ["src/platform_impl/windows/event.rs"]},
   {"name": "wry", "version": "0.57.4", "sha256": "2c7bdc0b007462dd8a6cdb598e131e6899efa7eec16afdab4ee94b33f344c705"},
@@ -7,16 +9,54 @@
   {"name": "muda", "version": "0.20.0", "sha256": "cca139e57da4383727f189e43e66e84fa372347027fc996f9f1a007ec0a37996"},
   {"name": "tray-icon", "version": "0.25.1", "sha256": "b2b9c52859a94554803ccd4a24b98f74148ebc73b90676d783f3490b1bff9d72"},
   {"name": "tauri", "version": "2.12.7", "sha256": "30fbfbb9dc9a2697b0e96d909ddc295fb18d2d82a58ed542ab8d9eba2edbe6da",
-   "paths": ["src/lib.rs", "src/app.rs", "src/app/", "src/ios.rs", "src/ipc/", "src/manager/", "src/menu/", "src/plugin.rs", "src/plugin/", "src/process.rs", "src/tray/", "src/vibrancy/", "src/webview/", "src/window/"]},
-  {"name": "tauri-runtime", "version": "2.12.4", "sha256": "60c2b14bd5265b63993cdc34ad526fb836e0fd0cf64a4634a895db0784844d5e", "reference": true},
+   "paths": [
+     "src/app.rs",
+     "src/app/",
+     "src/error.rs",
+     "src/event/",
+     "src/image/",
+     "src/ios.rs",
+     "src/ipc/",
+     "src/lib.rs",
+     "src/manager/",
+     "src/menu/",
+     "src/path/",
+     "src/pattern.rs",
+     "src/plugin.rs",
+     "src/plugin/",
+     "src/process.rs",
+     "src/protocol/",
+     "src/resources/",
+     "src/state.rs",
+     "src/tray/",
+     "src/vibrancy/",
+     "src/webview/",
+     "src/window/"
+   ]},
+  {"name": "tauri-build", "version": "2.7.6", "sha256": "73d80784e874fa117b9b00a6680cf2f9b8a51bbd14406bea980cf8f328b00646"},
+  {"name": "tauri-runtime", "version": "2.12.4", "sha256": "60c2b14bd5265b63993cdc34ad526fb836e0fd0cf64a4634a895db0784844d5e"},
   {"name": "tauri-utils", "version": "2.10.4", "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad",
-   "paths": ["src/platform.rs", "src/platform/"]},
+   "paths": [
+     "src/platform.rs",
+     "src/platform/"
+   ]},
   {"name": "window-vibrancy", "version": "0.8.1", "sha256": "111e51caca442cafd9bab396628ac4d814880eaea4e63dfd76a12e9f342b5580"},
   {"name": "webview2-com", "version": "0.39.1", "sha256": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6", "reference": true},
+  {"name": "tauri-codegen", "version": "2.7.6", "sha256": "c5dc6caab4da5646f57648f39b794bae118f0dd4a4305eeb8c892966171f4852"},
   {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
    "paths": [
+     "src/build.rs",
+     "src/helpers/plist.rs",
+     "src/mobile/android/android_studio_script.rs",
+     "src/mobile/android/build.rs",
+     "src/mobile/android/dev.rs",
+     "src/mobile/android/mod.rs",
+     "src/mobile/android/run.rs",
+     "src/mobile/ios/build.rs",
      "src/mobile/ios/mod.rs",
-     "src/mobile/ios/project.rs"
+     "src/mobile/ios/project.rs",
+     "src/mobile/ios/xcode_script.rs",
+     "src/mobile/mod.rs"
    ],
    "dead": ["src/main.rs"]}
 ]

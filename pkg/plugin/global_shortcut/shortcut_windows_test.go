@@ -55,7 +55,6 @@ func sendKeys(t *testing.T, vks []uint16, up bool) {
 // This test presses the chord with real injected keyboard input.
 func TestWindowsGlobalShortcutFiresOnRealKeyInput(t *testing.T) {
 	guitest.Require(t)
-	guitest.LockDesktop(t)
 	if unsafe.Sizeof(keyboardInput{}) != 40 && unsafe.Sizeof(uintptr(0)) == 8 {
 		t.Fatalf("sizeof(INPUT) = %d, want 40", unsafe.Sizeof(keyboardInput{}))
 	}

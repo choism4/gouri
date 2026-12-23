@@ -86,6 +86,7 @@ func TestWindowsResourcesLoadInTheRealLoader(t *testing.T) {
 	if !guitest.Enabled() {
 		t.Log("skipping the launch of the built exe: " + guitest.SkipReason("it"))
 	} else {
+		guitest.LockDesktop(t)
 		out, err := exec.Command(exe).Output()
 		if err != nil {
 			t.Fatalf("launching the stamped exe failed (manifest/activation context?): %v", err)

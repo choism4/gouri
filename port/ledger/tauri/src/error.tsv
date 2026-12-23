@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux,ios,android	impl	<SetupError as From<Box<dynstd::error::Error>>>	13cb7e8011bc	not-applicable	read			Rust trait impl; Go SetupError wraps error directly
+12	macos,windows,linux,ios,android	method	<SetupError as From<Box<dynstd::error::Error>>>::from	ac6725c91d8a	not-applicable	read			Rust trait impl; Go SetupError wraps error directly
+19	macos,windows,linux,ios,android	impl	<SetupError as Send>	fbc732d2b406	not-applicable	read			Rust marker trait
+20	macos,windows,linux,ios,android	impl	<SetupError as Sync>	06b09b4a6251	not-applicable	read			Rust marker trait
+22	macos,windows,linux,ios,android	impl	<SetupError as fmt::Display>	c351756a9240	translated	unit		internal/port/tauri/taurierr/error.go#SetupError.Error	covered by TestErrorDisplayAndJSON
+23	macos,windows,linux,ios,android	method	<SetupError as fmt::Display>::fmt	9d4fa0d3a174	translated	unit		internal/port/tauri/taurierr/error.go#SetupError.Error	covered by TestErrorDisplayAndJSON
+28	macos,windows,linux,ios,android	impl	<SetupError as std::error::Error>	a40fb99bdbf6	translated	unit		internal/port/tauri/taurierr/error.go#SetupError.Unwrap	covered by TestErrorDisplayAndJSON
+185	macos,windows,linux,ios,android	impl	<Error as From<getrandom::Error>>	377195cb3d28	not-applicable	read			Rust trait impl; Go Error uses ErrKindCsprng directly
+186	macos,windows,linux,ios,android	method	<Error as From<getrandom::Error>>::from	ce849b503776	not-applicable	read			Rust trait impl; Go Error uses ErrKindCsprng directly
+197	macos,windows,linux,ios,android	test	tests::error_is_send_sync	dde76b93c8ba	not-applicable	read			Rust Send/Sync compile-time assertion

@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-8	ios	fn	set_badge_count	2e795d33b4a8	unreviewed				
+8	ios	fn	set_badge_count	2e795d33b4a8	translated	read		internal/port/tao/platform_impl/ios/badge.go#EventLoop.SetBadgeCount	Independent recheck pending.

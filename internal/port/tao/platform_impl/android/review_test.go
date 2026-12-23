@@ -2,11 +2,11 @@ package android
 
 import (
 	"errors"
-	"net/url"
 	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tao"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type switcher struct {
@@ -276,7 +276,7 @@ func TestLaunchRejectsUnrelatedCompletion(t *testing.T) {
 
 func TestOpenedPreservesCanonicalSerialization(t *testing.T) {
 	b, n := newFakeBackend()
-	want := []string{"https://example.org/100%", "https://example.org/item?x=1#50%", "myapp://callback", "myapp://callback#"}
+	want := []string{"https://example.org/100%", "https://example.org/item?x=1#50%", "myapp://auth/x?code=1#", "myapp://callback", "myapp://callback#"}
 	i := intentFake{recorder: n, action: "android.intent.action.VIEW", data: want[0], clips: want[1:], kind: "text/plain", text: want[0]}
 	if err := b.Events.HandleIntent(n, i); err != nil {
 		t.Fatal(err)
@@ -296,6 +296,13 @@ func TestOpenedPreservesCanonicalSerialization(t *testing.T) {
 			}
 			for _, u := range ev.URLs {
 				got = append(got, u.String())
+				if u.String() == "myapp://auth/x?code=1#" {
+					query, hasQuery := u.Query()
+					fragment, hasFragment := u.Fragment()
+					if u.HostStr() != "auth" || u.Path() != "/x" || !hasQuery || query != "code=1" || !hasFragment || fragment != "" {
+						t.Fatal("intent lost URL components")
+					}
+				}
 			}
 			for j, u := range ev.URLs {
 				for k, v := range ev.URLs {

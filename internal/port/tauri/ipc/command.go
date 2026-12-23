@@ -1,0 +1,810 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri 2.12.7, src/ipc/command.rs.
+//
+// Deserialize error wording (exact match vs Go differences):
+//   - Matched verbatim:
+//     * empty key (non-optional):
+//       "command {name} has an argument with no name with a non-optional value"
+//     * bytes (Raw) payload:
+//       "command {name} expected a value for key {key} but the IPC call used a bytes payload"
+//     * missing key (or non-object JSON payload, matching serde_json::Value::get):
+//       "command {name} missing required key {key}"
+//     * outer CommandArg wrapper (error.rs:59):
+//       "invalid args `{key}` for command `{name}`: {err}"
+//   - Primitive visitors use serde_json type descriptions. Struct and custom
+//     enum errors may differ in wording, including Rust debug escaping of
+//     characters with different Unicode versions.
+//   - Go integers stop at 64 bits.
+//     * The Rust-only autoref specialization module `private` (command.rs:195-332)
+//       is a compile-time macro dispatch aid with no runtime representation in Go.
+//       It is represented here as comment-documented ledger entries.
+
+package ipc
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"reflect"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+)
+
+// CommandItem mirrors crate::ipc::CommandItem<'a, R>.
+type CommandItem struct {
+	Plugin  *string
+	Name    string
+	Key     string
+	Message *InvokeMessage
+	ACL     []acl.ResolvedCommand
+	HasACL  bool
+}
+
+// CommandArg mirrors crate::ipc::CommandArg<'de, R>.
+type CommandArg[T any] interface {
+	FromCommand(command CommandItem) (T, InvokeError)
+}
+
+// formatInvalidArgs mirrors crate::Error::InvalidArgs Display (error.rs:59).
+func formatInvalidArgs(name, arg string, err error) string {
+	return fmt.Sprintf("invalid args `%s` for command `%s`: %s", arg, name, err.Error())
+}
+
+// invalidArgsError wraps a deserialization error as an InvokeError with the
+// exact upstream InvalidArgs message.
+func invalidArgsError(name, arg string, err error) InvokeError {
+	return InvokeErrorFromString(formatInvalidArgs(name, arg, err))
+}
+
+// DeserializeJSON mirrors CommandItem::deserialize_json (command.rs:96-117).
+//
+// Upstream quirks preserved:
+//   - Empty key is checked before payload kind.
+//   - Non-object JSON values (null, bool, number, string, array) behave like
+//     missing keys because serde_json::Value::get returns None on non-objects.
+func (c CommandItem) DeserializeJSON() (json.RawMessage, error) {
+	if c.Key == "" {
+		return nil, fmt.Errorf("command %s has an argument with no name with a non-optional value", c.Name)
+	}
+	if c.Message == nil {
+		return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
+	}
+	switch c.Message.payload.Kind {
+	case InvokeBodyRaw:
+		return nil, fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", c.Name, c.Key)
+	case InvokeBodyJSON:
+		raw := c.Message.payload.JSON
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
+		}
+		val, ok, err := lookupJSONObjectKey(raw, c.Key)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
+		}
+		return val, nil
+	default:
+		return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
+	}
+}
+
+// DeserializeOption mirrors Deserializer::deserialize_option for CommandItem
+// (command.rs:146-157).
+//
+// Upstream quirks preserved:
+//   - Unlike DeserializeJSON, deserialize_option does NOT check for an empty key.
+//   - On InvokeBodyRaw, it returns the bytes-payload error even when Key is "".
+//   - On InvokeBodyJSON, missing key, non-object payload, or literal JSON null
+//     all return (nil, false, nil).
+func (c CommandItem) DeserializeOption() (json.RawMessage, bool, error) {
+	if c.Message == nil {
+		return nil, false, nil
+	}
+	switch c.Message.payload.Kind {
+	case InvokeBodyRaw:
+		return nil, false, fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", c.Name, c.Key)
+	case InvokeBodyJSON:
+		raw := c.Message.payload.JSON
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return nil, false, nil
+		}
+		val, ok, err := lookupJSONObjectKey(raw, c.Key)
+		if err != nil {
+			return nil, false, err
+		}
+		if !ok {
+			return nil, false, nil
+		}
+		if bytes.Equal(bytes.TrimSpace(val), []byte("null")) {
+			return nil, false, nil
+		}
+		return val, true, nil
+	default:
+		return nil, false, nil
+	}
+}
+
+// lookupJSONObjectKey goes through serde_json::Value before the command
+// visitor runs. Duplicate members therefore use the last value, recursively.
+func lookupJSONObjectKey(raw json.RawMessage, key string) (json.RawMessage, bool, error) {
+	tree, err := serdejson.Parse(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	obj, _ := serdejson.Generic(tree).(map[string]any)
+	v, found := obj[key]
+	if !found {
+		return nil, false, nil
+	}
+	text, err := serdejson.Marshal(v)
+	return json.RawMessage(text), true, err
+}
+
+// CommandArgFromJSON mirrors impl<D: Deserialize> CommandArg for D.
+// Pointer destinations represent Option. Decode into fresh storage so a bad
+// nested field cannot partially overwrite the caller's previous argument.
+func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
+	out := reflect.ValueOf(dst)
+	if out.Kind() != reflect.Pointer || out.IsNil() {
+		e := invalidArgsError(c.Name, c.Key, fmt.Errorf("expected a destination pointer"))
+		return &e
+	}
+	next := reflect.New(out.Elem().Type()).Elem()
+	var raw json.RawMessage
+	var err error
+	if next.Kind() == reflect.Pointer {
+		raw, _, err = c.DeserializeOption()
+	} else {
+		raw, err = c.DeserializeJSON()
+	}
+	if err == nil && raw != nil {
+		var v any
+		v, err = serdejson.Parse(raw)
+		if err == nil {
+			err = decodeArg(v, next)
+		}
+	}
+	if err != nil {
+		e := invalidArgsError(c.Name, c.Key, err)
+		return &e
+	}
+	out.Elem().Set(next)
+	return nil
+}
+
+func structFields(typ reflect.Type) ([]serdejson.Field, []int) {
+	var fields []serdejson.Field
+	var indices []int
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if !f.IsExported() || name == "-" {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		fields = append(fields, serdejson.Field{Name: name, Optional: f.Type.Kind() == reflect.Pointer})
+		indices = append(indices, i)
+	}
+	return fields, indices
+}
+
+func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, values map[string]any) error {
+	for j, f := range fields {
+		if x, ok := values[f.Name]; ok {
+			if err := decodeArg(x, out.Field(indices[j])); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// decodeArg maps the buffered Value into Go types. Custom enum visitors
+// implement json.Unmarshaler. Sequence elements use the same rules as fields.
+func decodeArg(v any, out reflect.Value) error {
+	typ := out.Type()
+	if out.Kind() == reflect.Pointer {
+		if v == nil {
+			return nil
+		}
+		seen := make(map[reflect.Type]bool)
+		for p := typ; p.Kind() == reflect.Pointer; p = p.Elem() {
+			if seen[p] {
+				return errors.New("recursive pointer has no concrete destination")
+			}
+			seen[p] = true
+		}
+		out.Set(reflect.New(typ.Elem()))
+		return decodeArg(v, out.Elem())
+	}
+	if out.Kind() == reflect.Interface && typ.NumMethod() == 0 {
+		if v != nil {
+			out.Set(reflect.ValueOf(serdejson.Generic(v)))
+		}
+		return nil
+	}
+	if u, ok := out.Addr().Interface().(json.Unmarshaler); ok {
+		text, err := serdejson.Marshal(v)
+		if err != nil {
+			return err
+		}
+		return u.UnmarshalJSON([]byte(text))
+	}
+	mismatch := func(expected string) error {
+		text, _ := serdejson.Marshal(v)
+		return invalidTypeErr([]byte(text), expected)
+	}
+	switch out.Kind() {
+	case reflect.Struct:
+		fields, indices := structFields(typ)
+		// Option fields may be absent from a map. In a positional struct
+		// the slot itself is required and null represents None.
+		switch x := v.(type) {
+		case []any:
+			if len(x) != len(fields) {
+				return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), typ.Name(), len(fields))
+			}
+		case *serdejson.Object:
+		default:
+			return mismatch("struct " + typ.Name())
+		}
+		values, err := serdejson.Struct(v, fields...)
+		if err != nil {
+			return err
+		}
+		return decodeFields(out, fields, indices, values)
+	case reflect.Slice, reflect.Array:
+		seq, ok := v.([]any)
+		if !ok {
+			return mismatch("a sequence")
+		}
+		if out.Kind() == reflect.Slice {
+			out.Set(reflect.MakeSlice(typ, len(seq), len(seq)))
+		} else if len(seq) != out.Len() {
+			return fmt.Errorf("invalid length %d, expected %d", len(seq), out.Len())
+		}
+		for i, x := range seq {
+			if err := decodeArg(x, out.Index(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		obj, ok := v.(*serdejson.Object)
+		if !ok {
+			return mismatch("a map")
+		}
+		out.Set(reflect.MakeMapWithSize(typ, len(obj.Pairs)))
+		for _, p := range obj.Pairs {
+			key := reflect.New(typ.Key()).Elem()
+			if key.Kind() == reflect.String {
+				key.SetString(p.Key)
+			} else {
+				switch key.Kind() {
+				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+				default:
+					return fmt.Errorf("unsupported map key %v", key.Type())
+				}
+				if p.Key == "null" || strings.TrimSpace(p.Key) != p.Key {
+					return fmt.Errorf("invalid map key")
+				}
+				if err := json.Unmarshal([]byte(p.Key), key.Addr().Interface()); err != nil {
+					return err
+				}
+			}
+			item := reflect.New(typ.Elem()).Elem()
+			if err := decodeArg(p.Val, item); err != nil {
+				return err
+			}
+			out.SetMapIndex(key, item)
+		}
+	case reflect.String:
+		x, ok := v.(string)
+		if !ok {
+			return mismatch("a string")
+		}
+		out.SetString(x)
+	case reflect.Bool:
+		x, ok := v.(bool)
+		if !ok {
+			return mismatch("a boolean")
+		}
+		out.SetBool(x)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		text, _ := serdejson.Marshal(v)
+		n, err := parseSignedInt([]byte(text), typ.Bits(), fmt.Sprintf("i%d", typ.Bits()))
+		if err != nil {
+			return err
+		}
+		out.SetInt(n)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		text, _ := serdejson.Marshal(v)
+		n, err := parseUnsignedInt([]byte(text), typ.Bits(), fmt.Sprintf("u%d", typ.Bits()))
+		if err != nil {
+			return err
+		}
+		out.SetUint(n)
+	case reflect.Float32, reflect.Float64:
+		switch n := v.(type) {
+		case int64:
+			out.SetFloat(float64(n))
+		case uint64:
+			out.SetFloat(float64(n))
+		case float64:
+			out.SetFloat(n)
+		default:
+			return mismatch(fmt.Sprintf("f%d", typ.Bits()))
+		}
+	default:
+		return fmt.Errorf("unsupported argument type %s", typ)
+	}
+	return nil
+}
+
+// describeJSONType matches serde_json::Value's Unexpected::Display wording.
+func describeJSONType(raw json.RawMessage) string {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 {
+		return "null"
+	}
+	switch t[0] {
+	case 'n':
+		return "null"
+	case 't':
+		return "boolean `true`"
+	case 'f':
+		return "boolean `false`"
+	case '"':
+		var s string
+		if err := json.Unmarshal(t, &s); err == nil {
+			return "string " + debugString(s)
+		}
+		return "string"
+	case '[':
+		return "sequence"
+	case '{':
+		return "map"
+	default:
+		s := string(t)
+		if bytes.ContainsAny(t, ".eE") {
+			if f, err := strconv.ParseFloat(s, 64); err == nil {
+				return fmt.Sprintf("floating point `%s`", formatSerdeFloatUnexpected(f))
+			}
+		}
+		return fmt.Sprintf("integer `%s`", s)
+	}
+}
+
+func formatSerdeFloatUnexpected(f float64) string {
+	return serdejson.Float64(f)
+}
+
+func invalidTypeErr(raw json.RawMessage, expected string) error {
+	return fmt.Errorf("invalid type: %s, expected %s", describeJSONType(raw), expected)
+}
+
+// DeserializeBool mirrors CommandItem::deserialize_bool.
+func (c CommandItem) DeserializeBool() (bool, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return false, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if bytes.Equal(t, []byte("true")) {
+		return true, nil
+	}
+	if bytes.Equal(t, []byte("false")) {
+		return false, nil
+	}
+	ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "a boolean"))
+	return false, &ie
+}
+
+func parseSignedInt(raw json.RawMessage, bits int, expected string) (int64, error) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+		return 0, invalidTypeErr(t, expected)
+	}
+	if bytes.ContainsAny(t, ".eE") {
+		return 0, invalidTypeErr(t, expected)
+	}
+	s := string(t)
+	v, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		// Overflow beyond i64: if it's a valid u64 or negative integer, match serde_json invalid value.
+		if t[0] == '-' {
+			return 0, fmt.Errorf("invalid value: integer `%s`, expected %s", s, expected)
+		}
+		if _, uerr := strconv.ParseUint(s, 10, 64); uerr == nil {
+			return 0, fmt.Errorf("invalid value: integer `%s`, expected %s", s, expected)
+		}
+		return 0, invalidTypeErr(t, expected)
+	}
+	minV := -(int64(1) << (bits - 1))
+	maxV := (int64(1) << (bits - 1)) - 1
+	if bits == 64 {
+		minV = math.MinInt64
+		maxV = math.MaxInt64
+	}
+	if v < minV || v > maxV {
+		return 0, fmt.Errorf("invalid value: integer `%s`, expected %s", s, expected)
+	}
+	return v, nil
+}
+
+func parseUnsignedInt(raw json.RawMessage, bits int, expected string) (uint64, error) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+		return 0, invalidTypeErr(t, expected)
+	}
+	if bytes.ContainsAny(t, ".eE") {
+		return 0, invalidTypeErr(t, expected)
+	}
+	s := string(t)
+	if t[0] == '-' {
+		return 0, fmt.Errorf("invalid value: integer `%s`, expected %s", s, expected)
+	}
+	v, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, invalidTypeErr(t, expected)
+	}
+	var maxV uint64 = math.MaxUint64
+	if bits < 64 {
+		maxV = (uint64(1) << bits) - 1
+	}
+	if v > maxV {
+		return 0, fmt.Errorf("invalid value: integer `%s`, expected %s", s, expected)
+	}
+	return v, nil
+}
+
+func (c CommandItem) DeserializeI8() (int8, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseSignedInt(raw, 8, "i8")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return int8(v), nil
+}
+
+func (c CommandItem) DeserializeI16() (int16, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseSignedInt(raw, 16, "i16")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return int16(v), nil
+}
+
+func (c CommandItem) DeserializeI32() (int32, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseSignedInt(raw, 32, "i32")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return int32(v), nil
+}
+
+func (c CommandItem) DeserializeI64() (int64, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseSignedInt(raw, 64, "i64")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return v, nil
+}
+
+func (c CommandItem) DeserializeU8() (uint8, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseUnsignedInt(raw, 8, "u8")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return uint8(v), nil
+}
+
+func (c CommandItem) DeserializeU16() (uint16, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseUnsignedInt(raw, 16, "u16")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return uint16(v), nil
+}
+
+func (c CommandItem) DeserializeU32() (uint32, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseUnsignedInt(raw, 32, "u32")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return uint32(v), nil
+}
+
+func (c CommandItem) DeserializeU64() (uint64, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	v, err := parseUnsignedInt(raw, 64, "u64")
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	return v, nil
+}
+
+func (c CommandItem) DeserializeF64() (float64, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "f64"))
+		return 0, &ie
+	}
+	v, err := strconv.ParseFloat(string(t), 64)
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "f64"))
+		return 0, &ie
+	}
+	return v, nil
+}
+
+func (c CommandItem) DeserializeF32() (float32, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "f32"))
+		return 0, &ie
+	}
+	v, err := strconv.ParseFloat(string(t), 64)
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "f32"))
+		return 0, &ie
+	}
+	return float32(v), nil
+}
+
+// DeserializeString mirrors CommandItem::deserialize_string / deserialize_str.
+func (c CommandItem) DeserializeString() (string, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return "", &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '"' {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "a string"))
+		return "", &ie
+	}
+	var s string
+	if err := json.Unmarshal(t, &s); err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return "", &ie
+	}
+	return s, nil
+}
+
+// DeserializeChar mirrors CommandItem::deserialize_char.
+func (c CommandItem) DeserializeChar() (rune, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '"' {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "a character"))
+		return 0, &ie
+	}
+	var s string
+	if err := json.Unmarshal(t, &s); err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return 0, &ie
+	}
+	if utf8.RuneCountInString(s) != 1 {
+		ie := invalidArgsError(c.Name, c.Key, fmt.Errorf("invalid value: string %q, expected a character", s))
+		return 0, &ie
+	}
+	r, _ := utf8.DecodeRuneInString(s)
+	return r, nil
+}
+
+// DeserializeBytes mirrors CommandItem::deserialize_bytes / deserialize_byte_buf.
+// serde_json::Value deserializes bytes from either a string or a sequence of u8.
+func (c CommandItem) DeserializeBytes() ([]byte, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) > 0 && t[0] == '"' {
+		var s string
+		if err := json.Unmarshal(t, &s); err != nil {
+			ie := invalidArgsError(c.Name, c.Key, err)
+			return nil, &ie
+		}
+		return []byte(s), nil
+	}
+	if len(t) > 0 && t[0] == '[' {
+		var items []json.RawMessage
+		if err := json.Unmarshal(t, &items); err != nil {
+			ie := invalidArgsError(c.Name, c.Key, err)
+			return nil, &ie
+		}
+		out := make([]byte, len(items))
+		for i, item := range items {
+			v, err := parseUnsignedInt(item, 8, "u8")
+			if err != nil {
+				ie := invalidArgsError(c.Name, c.Key, err)
+				return nil, &ie
+			}
+			out[i] = byte(v)
+		}
+		return out, nil
+	}
+	ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "byte array"))
+	return nil, &ie
+}
+
+// DeserializeUnit mirrors CommandItem::deserialize_unit.
+func (c CommandItem) DeserializeUnit() *InvokeError {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if !bytes.Equal(t, []byte("null")) {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "unit"))
+		return &ie
+	}
+	return nil
+}
+
+// DeserializeAny mirrors CommandItem::deserialize_any (returns raw JSON value).
+func (c CommandItem) DeserializeAny() (json.RawMessage, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	return raw, nil
+}
+
+// DeserializeIgnoredAny mirrors CommandItem::deserialize_ignored_any.
+// Still checks empty key / Raw payload / missing key via DeserializeJSON.
+func (c CommandItem) DeserializeIgnoredAny() *InvokeError {
+	if _, err := c.DeserializeJSON(); err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return &ie
+	}
+	return nil
+}
+
+// DeserializeSeq mirrors CommandItem::deserialize_seq.
+func (c CommandItem) DeserializeSeq() ([]json.RawMessage, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '[' {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "a sequence"))
+		return nil, &ie
+	}
+	var out []json.RawMessage
+	if err := json.Unmarshal(t, &out); err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	return out, nil
+}
+
+// DeserializeMap mirrors CommandItem::deserialize_map.
+func (c CommandItem) DeserializeMap() (map[string]json.RawMessage, *InvokeError) {
+	raw, err := c.DeserializeJSON()
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '{' {
+		ie := invalidArgsError(c.Name, c.Key, invalidTypeErr(t, "a map"))
+		return nil, &ie
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(t, &out); err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
+		return nil, &ie
+	}
+	return out, nil
+}
+
+// Serde's Unexpected::Str uses Rust Debug, including \0 and \u{...}.
+func debugString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case 0:
+			b.WriteString(`\0`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\\', '"':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		default:
+			if unicode.IsPrint(r) && !unicode.In(r, unicode.Mn, unicode.Me) {
+				b.WriteRune(r)
+			} else {
+				fmt.Fprintf(&b, `\u{%x}`, r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}

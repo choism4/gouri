@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-10	linux	fn	to_gtk_mnemonic	24767a99d2cc	unreviewed				
-35	linux	test	tests::it_converts	8fa994fd0a1d	unreviewed				
+10	linux	fn	to_gtk_mnemonic	24767a99d2cc	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4
+35	linux	test	tests::it_converts	8fa994fd0a1d	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4 (upstream #[cfg(test)])

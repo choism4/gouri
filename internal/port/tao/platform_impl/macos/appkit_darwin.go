@@ -109,28 +109,7 @@ var classes = sync.OnceValue(func() (c struct {
 		method("close", func(self id, _ sel) { windowClose(ID(self)) }),
 		method("sendEvent:", func(self id, _ sel, event id) { windowSendEvent(ID(self), ID(event)) }),
 	)
-	// These come from a key, from the emoji palette or from dictation. Slice M5 handles them.
-	ignored := method
-	c.view = register("TaoView", "NSView", deallocView, []string{"NSTextInputClient"},
-		method("viewDidMoveToWindow", func(self id, _ sel) { viewDidMoveToWindow(ID(self)) }),
-		notified("frameDidChange:", viewFrameDidChange),
-		method("drawRect:", func(self id, _ sel, _ objc.NSRect) { viewDrawRect(ID(self)) }),
-		method("acceptsFirstResponder", func(self id, _ sel) bool { return viewAcceptsFirstResponder(ID(self)) }),
-		method("resetCursorRects", func(self id, _ sel) { viewResetCursorRects(ID(self)) }),
-		method("selectedRange", func(self id, _ sel) NSRange { return viewSelectedRange(ID(self)) }),
-		method("validAttributesForMarkedText", func(id, sel) id { return send(class("NSArray"), "array") }),
-		method("attributedSubstringForProposedRange:actualRange:", func(_ id, _ sel, _ NSRange, _ uintptr) id { return 0 }),
-		method("characterIndexForPoint:", func(self id, _ sel, p NSPoint) uint { return viewCharacterIndexForPoint(ID(self), p) }),
-		method("firstRectForCharacterRange:actualRange:", func(self id, _ sel, _ NSRange, _ uintptr) NSRect {
-			return viewFirstRectForCharacterRange(ID(self))
-		}),
-		ignored("hasMarkedText", func(id, sel) bool { return false }),
-		ignored("markedRange", func(id, sel) NSRange { return emptyRange }),
-		ignored("setMarkedText:selectedRange:replacementRange:", func(id, sel, id, NSRange, NSRange) {}),
-		ignored("unmarkText", func(id, sel) {}),
-		ignored("insertText:replacementRange:", func(id, sel, id, NSRange) {}),
-		ignored("doCommandBySelector:", func(id, sel, sel) {}),
-	)
+	c.view = register("TaoView", "NSView", deallocView, []string{"NSTextInputClient"}, viewMethods(method, notified)...)
 	c.delegate = register("TaoWindowDelegate", "NSObject", deallocDelegate, []string{"NSWindowDelegate", "NSDraggingDestination"},
 		method("windowShouldClose:", func(self id, _ sel, _ id) bool { return delegateWindowShouldClose(ID(self)) }),
 		notified("windowWillClose:", delegateWindowWillClose),

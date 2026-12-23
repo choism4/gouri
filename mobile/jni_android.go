@@ -110,7 +110,7 @@ func (e env) check(op string) error {
 		if C.clearException(e.raw) == 0 && msg != 0 {
 			text = e.stringValue(a.Ref(msg))
 		}
-		err := a.JniCallError{Source: fmt.Errorf("Java exception in %s", op), JavaException: text}
+		err := a.NewJniCallError(fmt.Errorf("Java exception in %s", op), &text)
 		logLine("tao", err.Error())
 		return err
 	}

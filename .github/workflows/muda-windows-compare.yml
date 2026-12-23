@@ -1,0 +1,72 @@
+name: muda Windows compare
+
+# Runs the same menu operations with the unmodified muda crate and with its Go translation, and compares
+# what Windows says about the menus. Nothing else uses the translation yet.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'internal/port/muda/platform_impl/windows/**'
+      - '.github/workflows/muda-windows-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CGO_ENABLED: '0'
+  PACKAGE: internal/port/muda/platform_impl/windows
+
+jobs:
+  compare:
+    if: github.event.action != 'closed'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Check that the crate is the pinned one
+        run: |
+          want=$(jq -r '.[] | select(.name == "muda") | .version + " " + .sha256' port/upstream.json)
+          got=$(tr -d '\r' < "$PACKAGE/testdata/upstream/Cargo.lock" | awk -F'"' '
+            /^name = /{name=$2} /^version = /{version=$2} /^checksum = /&&name=="muda"{print version " " $2}')
+          echo "$got"
+          test "$got" = "$want"
+
+      - name: Build the program with the unmodified crate
+        run: |
+          cargo build --release --locked --manifest-path "$PACKAGE/testdata/upstream/Cargo.toml" --target-dir "$(cygpath -u "$RUNNER_TEMP")/rust"
+
+      - name: Run it twice
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/out"; mkdir -p "$out"
+          for n in 1 2; do
+            "$(cygpath -u "$RUNNER_TEMP")/rust/release/muda-windows-reference.exe" "$PACKAGE/testdata/scenarios.txt" > "$out/upstream-$n.txt"
+          done
+          wc -l "$out"/upstream-*.txt
+          diff "$out/upstream-1.txt" "$out/upstream-2.txt"
+
+      - name: Compare the Go translation, and test it on real windows
+        run: |
+          out="$RUNNER_TEMP\\out"
+          export MUDA_REFERENCE="$out\\upstream-1.txt" MUDA_GO_OUTPUT="$out\\go.txt" GOURI_GUI_TESTS=1
+          go test "./$PACKAGE" -count=1 -v -run 'TestMatchesUpstream|TestNative' -coverpkg "./$PACKAGE" -coverprofile "$out\\cover.txt"
+          go test "./$PACKAGE" -count=1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muda-windows-compare
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn

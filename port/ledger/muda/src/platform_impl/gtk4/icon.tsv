@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	linux	impl	<PlatformIcon as Send>	2c50864d48e2	unreviewed				
-13	linux	impl	<PlatformIcon as Sync>	4e49cbeb5f0e	unreviewed				
-20	linux	method	PlatformIcon::from_rgba	49cee10ce461	unreviewed				
-41	linux	method	PlatformIcon::texture	789db53a7a6d	unreviewed				
+12	linux	impl	<PlatformIcon as Send>	2c50864d48e2	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4
+13	linux	impl	<PlatformIcon as Sync>	4e49cbeb5f0e	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4
+20	linux	method	PlatformIcon::from_rgba	49cee10ce461	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4
+41	linux	method	PlatformIcon::texture	789db53a7a6d	not-applicable	read			muda feature gtk4 (muda/Cargo.toml:50) unreachable via public tauri 2.12.7 features: tauri/Cargo.toml:339-345 sets default-features=false features=[serde,gtk3], and no tauri feature (lines 65-135) or tray-icon feature (tray-icon/Cargo.toml:48-58) enables gtk4

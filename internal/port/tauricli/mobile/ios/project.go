@@ -988,3 +988,21 @@ func nonNilPods(s []cmutil.Pod) []cmutil.Pod {
 	}
 	return s
 }
+
+// Use the tracked XcodeGen phase. Externals is ignored on a fresh clone
+// and may also contain stale lists when Init keeps an existing Rust project.
+func goBuildPhase(projectDir string) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(projectDir, "project.yml"))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "name: Build Go Code" {
+			return true, nil
+		}
+	}
+	return false, nil
+}

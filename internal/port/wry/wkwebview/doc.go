@@ -14,9 +14,6 @@
 // cfg(target_os = "macos") are in mod_appkit.go, behind the interface half; slice I4 adds
 // the same for UIKit.
 //
-// Missing, for slice M4: the navigation, UI and download delegates, drag and drop, and the
-// synthetic mouse events. The caller passes them in as Delegates.
-//
 // Who retains and releases what is written down in OWNERSHIP.md, the origin of the page in
 // ORIGIN.md. The runtime does not use this package yet.
 package wkwebview
