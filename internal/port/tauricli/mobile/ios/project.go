@@ -340,10 +340,51 @@ func xcodeArchToGOARCH(arch string) string {
 	return arch
 }
 
+func activeVendorDir(root string, env []string) (string, error) {
+	cmd := exec.Command("go", "env", "-json", "GOWORK", "GOMOD")
+	cmd.Dir = root
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			return "", fmt.Errorf("go env -json GOWORK GOMOD failed: %w", err)
+		}
+		return "", fmt.Errorf("go env -json GOWORK GOMOD failed: %w: %s", err, msg)
+	}
+	var info struct {
+		GoWork string `json:"GOWORK"`
+		GoMod  string `json:"GOMOD"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &info); err != nil {
+		return "", fmt.Errorf("failed to decode go env output: %w", err)
+	}
+	var vendorDir string
+	switch {
+	case info.GoWork != "" && info.GoWork != "off":
+		vendorDir = filepath.Join(filepath.Dir(info.GoWork), "vendor")
+	case info.GoMod != "" && info.GoMod != os.DevNull:
+		vendorDir = filepath.Join(filepath.Dir(info.GoMod), "vendor")
+	default:
+		vendorDir = filepath.Join(root, "vendor")
+	}
+	if resolved, err := filepath.EvalSymlinks(vendorDir); err == nil {
+		return resolved, nil
+	}
+	return vendorDir, nil
+}
+
 func goListInputFiles(root string, goarch string, simulator bool) ([]string, error) {
+	env := goListEnv(os.Environ(), goarch, simulator)
+	vendorDir, err := activeVendorDir(root, env)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.Command("go", "list", "-deps", "-json", ".")
 	cmd.Dir = root
-	cmd.Env = goListEnv(os.Environ(), goarch, simulator)
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -353,10 +394,6 @@ func goListInputFiles(root string, goarch string, simulator bool) ([]string, err
 			return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w", goarch, simulator, err)
 		}
 		return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w: %s", goarch, simulator, err, msg)
-	}
-	vendorDir := filepath.Join(root, "vendor")
-	if resolvedVendor, err := filepath.EvalSymlinks(vendorDir); err == nil {
-		vendorDir = resolvedVendor
 	}
 	var files []string
 	dec := json.NewDecoder(&stdout)
