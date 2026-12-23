@@ -72,3 +72,20 @@ grep -qx opened-ok results/recreation.log
 grep -qx metrics-ok results/recreation.log
 test "$(grep -cx slow-setup-ok results/recreation.log)" = 1
 test "$(grep -cx rotation-ok results/recreation.log)" = 1
+
+# Fresh process for K1's process-lifecycle observer and the UI pipe.
+adb shell am force-stop org.example.probe
+adb logcat -c
+adb shell am start -W -n org.example.probe/.a3.ProbeActivity
+for attempt in {1..60}; do
+  adb logcat -d -v raw A3:I '*:S' > results/webview.log
+  if grep -qx globals-1 results/webview.log; then break; fi
+  sleep 1
+done
+adb logcat -d > results/webview-system.log
+cat results/webview.log
+for marker in kotlin-view created ui-ok; do
+  test "$(grep -cx "$marker" results/webview.log)" = 3
+done
+grep -qx globals-6 results/webview.log
+grep -qx globals-1 results/webview.log

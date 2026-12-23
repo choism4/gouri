@@ -1,0 +1,548 @@
+// Copyright 2020-2023 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+// Translated from wry 0.57.4, src/android/main_pipe.rs.
+// Tracing spans omitted. The mobile host supplies JNI and the UI pipe.
+package android
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/wry"
+)
+
+type ActivityID int32
+type Ref uintptr
+
+// Host is implemented in the generated mobile main package. Each WithEnv
+// creates one local JNI frame and expires every borrowed reference on return.
+type Host interface {
+	WithEnv(func(Env) error) error
+	Wake() error
+	OnUI() bool
+}
+type Env interface {
+	Global(Ref) (Ref, error)
+	Local(Ref) (Ref, error)
+	DeleteGlobal(Ref)
+	AppClass(Ref, string) (Ref, error)
+	String(string) (Ref, error)
+	Strings([]string) (Ref, error)
+	Headers(map[string]string) (Ref, error)
+	New(class Ref, signature string, args ...Ref) (Ref, error)
+	Call(Ref, string, string, ...Arg) (Value, error)
+	Debugging(class Ref, enabled bool) error
+}
+type Arg struct {
+	Object Ref
+	Int    int32
+}
+
+func obj(r Ref) Arg { return Arg{Object: r} }
+func flag(b bool) Arg {
+	if b {
+		return Arg{Int: 1}
+	}
+	return Arg{}
+}
+
+type Value struct {
+	Object Ref
+	Int    int32
+	Text   string
+}
+
+type proxy struct {
+	retiring                   bool
+	activity, manager, webview Ref
+	view                       *InnerWebView
+	instance                   *byte
+}
+type pendingEval struct {
+	view     *InnerWebView
+	instance *byte
+	callback func(string)
+}
+type MainPipe struct {
+	host         Host
+	packageName  string
+	devtools     bool
+	queue        chan message
+	done         chan struct{}
+	mu           sync.Mutex
+	closed       bool
+	senders      sync.WaitGroup
+	proxies      map[ActivityID]*proxy
+	evals        map[int32]pendingEval
+	ids, evalIDs *wry.Counter
+	timeout      time.Duration
+}
+
+func NewMainPipe(host Host, pkg string, devtools bool) *MainPipe {
+	return &MainPipe{host: host, packageName: strings.ReplaceAll(pkg, ".", "/"), devtools: devtools, queue: make(chan message, 8), done: make(chan struct{}), proxies: make(map[ActivityID]*proxy), evals: make(map[int32]pendingEval), ids: wry.NewCounter(), evalIDs: wry.NewCounter(), timeout: 10 * time.Second}
+}
+
+var ErrGone = errors.New("webview no longer exists")
+var ErrQueueFull = errors.New("UI thread cannot wait on its own full queue")
+
+func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
+	activity, err := e.Global(a)
+	if err != nil {
+		return nil, err
+	}
+	manager, err := e.Global(m)
+	if err != nil {
+		e.DeleteGlobal(activity)
+		return nil, err
+	}
+	next := &proxy{activity: activity, manager: manager}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		e.DeleteGlobal(activity)
+		e.DeleteGlobal(manager)
+		return nil, ErrGone
+	}
+	old := p.proxies[id]
+	if old != nil {
+		if !old.retiring {
+			next.webview, next.view = old.webview, old.view
+		}
+		p.cancelLocked(old)
+	}
+	p.proxies[id] = next
+	p.mu.Unlock()
+	if old != nil {
+		if old.retiring && old.webview != 0 {
+			e.DeleteGlobal(old.webview)
+		}
+		e.DeleteGlobal(old.activity)
+		e.DeleteGlobal(old.manager)
+	}
+	return next, nil
+}
+func (p *MainPipe) cancelLocked(r *proxy) {
+	if r.view == nil {
+		return
+	}
+	for id, result := range p.evals {
+		if result.view.activity == r.view.activity {
+			delete(p.evals, id)
+		}
+	}
+}
+func (p *MainPipe) activityForManager(e Env, m Ref) (ActivityID, *proxy, error) {
+	p.mu.Lock()
+	ids := make([]ActivityID, 0, len(p.proxies))
+	for id := range p.proxies {
+		ids = append(ids, id)
+	}
+	p.mu.Unlock()
+	slices.Sort(ids)
+	for _, id := range ids {
+		p.mu.Lock()
+		r := p.proxies[id]
+		if r == nil {
+			p.mu.Unlock()
+			continue
+		}
+		manager, err := e.Local(r.manager)
+		p.mu.Unlock()
+		if err != nil {
+			return 0, nil, err
+		}
+		same, err := e.Call(manager, "equals", "(Ljava/lang/Object;)Z", obj(m))
+		if err == nil && same.Int != 0 {
+			return id, r, nil
+		}
+	}
+	return 0, nil, wry.ActivityNotFoundError{}
+}
+func (p *MainPipe) first() (ActivityID, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var first ActivityID
+	ok := false
+	for id := range p.proxies {
+		if !ok || id < first {
+			first, ok = id, true
+		}
+	}
+	return first, ok
+}
+
+func (p *MainPipe) send(m message) error {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return ErrGone
+	}
+	p.senders.Add(1)
+	p.mu.Unlock()
+
+	if p.host.OnUI() {
+		select {
+		case p.queue <- m:
+		default:
+			p.senders.Done()
+			return ErrQueueFull
+		}
+	} else {
+		select {
+		case p.queue <- m:
+		case <-p.done:
+			p.senders.Done()
+			return ErrGone
+		}
+	}
+	p.senders.Done()
+	select {
+	case <-p.done:
+		return ErrGone
+	default:
+		return p.host.Wake()
+	}
+}
+
+// Recv is entered by the Android UI looper once for each byte, even when
+// a previous wake drained more than one message.
+func (p *MainPipe) Recv() error {
+	if !p.host.OnUI() {
+		return errors.New("main pipe requires UI thread")
+	}
+	for {
+		select {
+		case m := <-p.queue:
+			var reply Value
+			err := p.host.WithEnv(func(e Env) error {
+				var err error
+				reply, err = p.handle(e, m)
+				return err
+			})
+			if m.reply != nil {
+				m.reply <- result{reply, err}
+			}
+			if err != nil && !errors.Is(err, ErrGone) && m.kind != version {
+				return err
+			}
+		default:
+			return nil
+		}
+	}
+}
+
+func (p *MainPipe) handle(e Env, m message) (Value, error) {
+	p.mu.Lock()
+	r := p.proxies[m.id]
+	if (m.owner != nil && r != m.owner) || (m.view != nil && (r == nil || r.view != m.view)) {
+		p.mu.Unlock()
+		return Value{}, ErrGone
+	}
+	if m.kind == destroy || m.kind == remove {
+		if r != nil && m.changing {
+			p.cancelLocked(r)
+			r.instance = nil
+		}
+		if r == nil || m.changing {
+			p.mu.Unlock()
+			return Value{}, nil
+		}
+		p.cancelLocked(r)
+		view := r.webview
+		r.view = nil
+		r.webview = 0
+		r.instance = nil
+		if m.kind == destroy {
+			delete(p.proxies, m.id)
+		}
+		p.mu.Unlock()
+		if view != 0 {
+			e.DeleteGlobal(view)
+		}
+		if m.kind == destroy {
+			e.DeleteGlobal(r.activity)
+			e.DeleteGlobal(r.manager)
+		}
+		return Value{}, nil
+	}
+	// A worker may have queued a call just before setup enqueued the
+	// replacement. Never pair the incoming activity with the outgoing view.
+	if r != nil && r.webview != 0 && r.instance == nil && m.kind != create && m.kind != version {
+		p.mu.Unlock()
+		return Value{}, ErrGone
+	}
+	var a, w Ref
+	var err error
+	if r != nil {
+		if m.kind == create || m.kind == version || m.kind == jni {
+			a, err = e.Local(r.activity)
+		}
+		if err == nil && r.webview != 0 && m.kind != create && m.kind != version {
+			w, err = e.Local(r.webview)
+		}
+	}
+	p.mu.Unlock()
+	if err != nil {
+		return Value{}, err
+	}
+	if m.kind == jni {
+		m.run(Context{e, a, w})
+		return Value{}, nil
+	}
+	if m.kind == version {
+		if a == 0 {
+			return Value{}, wry.ActivityNotFoundError{}
+		}
+		return e.Call(a, "getVersion", "()Ljava/lang/String;")
+	}
+	if m.kind == create {
+		return Value{}, p.create(e, a, r, m.view)
+	}
+	if w == 0 {
+		return Value{}, ErrGone
+	}
+	switch m.kind {
+	case eval:
+		id := int32(p.evalIDs.Next())
+		p.mu.Lock()
+		p.evals[id] = pendingEval{m.view, r.instance, m.callback}
+		p.mu.Unlock()
+		js, err := e.String(m.text)
+		if err == nil {
+			_, err = e.Call(w, "evalScript", "(ILjava/lang/String;)V", Arg{Int: id}, obj(js))
+		}
+		if err != nil {
+			p.mu.Lock()
+			delete(p.evals, id)
+			p.mu.Unlock()
+		}
+		return Value{}, err
+	case color:
+		return Value{}, setBackgroundColor(e, w, m.color)
+	case getURL:
+		v, _ := e.Call(w, "getUrl", "()Ljava/lang/String;")
+		return v, nil
+	case loadURL:
+		return Value{}, load(e, w, m.text, m.headers, false, false)
+	case loadHTML:
+		return Value{}, load(e, w, m.text, nil, false, true)
+	case cookies:
+		url, err := e.String(m.text)
+		if err != nil {
+			return Value{}, err
+		}
+		v, _ := e.Call(w, "getCookies", "(Ljava/lang/String;)Ljava/lang/String;", obj(url))
+		return v, nil
+	case back, forward, clearData, reload:
+		return e.Call(w, m.kind, "()V")
+	case canBack, canForward:
+		return e.Call(w, m.kind, "()Z")
+	}
+	return Value{}, errors.New("unknown webview message")
+}
+
+func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
+	attrs := v.attrs
+	scripts := make([]string, len(attrs.InitializationScripts))
+	for i, s := range attrs.InitializationScripts {
+		scripts[i] = s.Script
+	}
+	array, err := e.Strings(scripts)
+	if err != nil {
+		return err
+	}
+	id, err := e.String(v.id)
+	if err != nil {
+		return err
+	}
+	class := func(name string) (Ref, error) {
+		return e.AppClass(a, strings.ReplaceAll(p.packageName+"/"+name, "/", "."))
+	}
+	webClass, err := class("RustWebView")
+	if err != nil {
+		return err
+	}
+	w, err := e.New(webClass, "(Landroid/content/Context;[Ljava/lang/String;Ljava/lang/String;)V", a, array, id)
+	if err != nil {
+		return err
+	}
+	settings, err := e.Call(w, "getSettings", "()Landroid/webkit/WebSettings;")
+	if err != nil {
+		return err
+	}
+	if _, err = e.Call(settings.Object, "setMediaPlaybackRequiresUserGesture", "(Z)V", flag(!attrs.Autoplay)); err != nil {
+		return err
+	}
+	if attrs.UserAgent != nil {
+		ua, err := e.String(*attrs.UserAgent)
+		if err != nil {
+			return err
+		}
+		if _, err = e.Call(settings.Object, "setUserAgentString", "(Ljava/lang/String;)V", obj(ua)); err != nil {
+			return err
+		}
+	}
+	if attrs.JavaScriptDisabled {
+		if _, err = e.Call(settings.Object, "setJavaScriptEnabled", "(Z)V", flag(false)); err != nil {
+			return err
+		}
+	}
+	web := "L" + p.packageName + "/RustWebView;"
+	if _, err = e.Call(a, "setWebView", "("+web+")V", obj(w)); err != nil {
+		return err
+	}
+	if attrs.URL != nil {
+		err = load(e, w, *attrs.URL, attrs.Headers, true, false)
+	} else if attrs.HTML != nil {
+		err = load(e, w, *attrs.HTML, nil, true, true)
+	}
+	if err != nil {
+		return err
+	}
+	if p.devtools {
+		if err = e.Debugging(webClass, attrs.Devtools); err != nil {
+			return err
+		}
+	}
+	if attrs.Transparent {
+		err = setBackgroundColor(e, w, wry.RGBA{})
+	} else if attrs.BackgroundColor != nil {
+		err = setBackgroundColor(e, w, *attrs.BackgroundColor)
+	}
+	if err != nil {
+		return err
+	}
+	clientClass, err := class("RustWebViewClient")
+	if err != nil {
+		return err
+	}
+	client, err := e.New(clientClass, "("+web+"Landroid/content/Context;)V", w, a)
+	if err != nil {
+		return err
+	}
+	if _, err = e.Call(w, "setWebViewClient", "(Landroid/webkit/WebViewClient;)V", obj(client)); err != nil {
+		return err
+	}
+	chromeClass, err := class("RustWebChromeClient")
+	if err != nil {
+		return err
+	}
+	chrome, err := e.New(chromeClass, "(L"+p.packageName+"/WryActivity;Ljava/lang/String;)V", a, id)
+	if err != nil {
+		return err
+	}
+	if _, err = e.Call(w, "setWebChromeClient", "(Landroid/webkit/WebChromeClient;)V", obj(chrome)); err != nil {
+		return err
+	}
+	ipc, err := class("Ipc")
+	if err != nil {
+		return err
+	}
+	if _, err = e.New(ipc, "("+web+"L"+p.packageName+"/RustWebViewClient;)V", w, client); err != nil {
+		return err
+	}
+	if _, err = e.Call(a, "setContentView", "(Landroid/view/View;)V", obj(w)); err != nil {
+		return err
+	}
+	if hook := v.platform.OnWebViewCreated; hook != nil {
+		_ = hook(Context{e, a, w})
+	}
+	global, err := e.Global(w)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	if p.proxies[v.activity] != r || r.view != v {
+		p.mu.Unlock()
+		e.DeleteGlobal(global)
+		return ErrGone
+	}
+	old := r.webview
+	p.cancelLocked(r)
+	r.webview = global
+	r.instance = new(byte)
+	p.mu.Unlock()
+	if old != 0 {
+		e.DeleteGlobal(old)
+	}
+	return nil
+}
+
+func load(e Env, w Ref, text string, h *wry.HeaderMap, initial, html bool) error {
+	s, err := e.String(text)
+	if err != nil {
+		if initial {
+			return nil
+		}
+		return err
+	}
+	name := "loadUrl"
+	if initial {
+		name = "loadUrlMainThread"
+	}
+	if html {
+		name = "loadHTMLMainThread"
+	}
+	if h == nil {
+		_, err = e.Call(w, name, "(Ljava/lang/String;)V", obj(s))
+		return err
+	}
+	headers := map[string]string{}
+	for _, entry := range h.Iter() {
+		value, _ := entry.Value.ToStr()
+		headers[entry.Name.String()] = value
+	}
+	m, err := e.Headers(headers)
+	if err != nil {
+		return err
+	}
+	_, err = e.Call(w, name, "(Ljava/lang/String;Ljava/util/Map;)V", obj(s), obj(m))
+	return err
+}
+func setBackgroundColor(e Env, w Ref, c wry.RGBA) error {
+	argb := int32(c.A)<<24 | int32(c.R)<<16 | int32(c.G)<<8 | int32(c.B)
+	_, err := e.Call(w, "setBackgroundColor", "(I)V", Arg{Int: argb})
+	return err
+}
+
+const (
+	create     = "create"
+	eval       = "eval"
+	color      = "color"
+	version    = "version"
+	getURL     = "url"
+	cookies    = "cookies"
+	jni        = "jni"
+	loadURL    = "loadURL"
+	loadHTML   = "loadHTML"
+	reload     = "reload"
+	forward    = "goForward"
+	back       = "goBack"
+	canForward = "canGoForward"
+	canBack    = "canGoBack"
+	clearData  = "clearAllBrowsingData"
+	destroy    = "destroy"
+	remove     = "remove"
+)
+
+type message struct {
+	kind     string
+	id       ActivityID
+	owner    *proxy
+	view     *InnerWebView
+	text     string
+	headers  *wry.HeaderMap
+	color    wry.RGBA
+	changing bool
+	callback func(string)
+	run      func(Context)
+	reply    chan result
+}
+type result struct {
+	value Value
+	err   error
+}

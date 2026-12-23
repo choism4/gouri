@@ -225,11 +225,18 @@ func logLine(tag, line string) {
 	C.logLine(t, s)
 }
 
-// The test proxy substitutes for the wry setup hook until A3.
+// The standalone A1 fixture and the K1 activity share the tao hooks.
 type hooks struct{}
 
 func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 	err := withEnv(javaVM.Load(), func(e env, attached bool) error {
+		name, err := e.object(activity, "getLocalClassName", "()Ljava/lang/String;", 0)
+		if err != nil {
+			return err
+		}
+		if e.stringValue(name) == "a3.ProbeActivity" {
+			return setupWeb(e, activity)
+		}
 		got, err := e.integer(activity, "setupForTest", "()I", 0)
 		if err != nil {
 			return err
@@ -249,6 +256,14 @@ var glue = a.New(packageName, hooks{})
 
 func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	switch op {
+	case "onFirstActivityCreateWry":
+		return ui.start()
+	case "buildView":
+		id, err := e.integer(r, "getId", "()I", 0)
+		if err == nil {
+			go buildView(id)
+		}
+		return err
 	case "onFirstActivityCreate":
 		glue.OnFirstActivityCreate()
 		return nil
