@@ -142,4 +142,24 @@ func TestNormalizeAndUnderRootSymlink(t *testing.T) {
 	if err != nil || under {
 		t.Errorf("symlink escaping root should be rejected: under=%v err=%v", under, err)
 	}
+	// Symlinked root spelling vs real root spelling must agree.
+	aliasRoot := filepath.Join(base, "alias-root")
+	if err := os.Symlink(realRoot, aliasRoot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(realRoot, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if under, err := UnderRoot("assets", aliasRoot); err != nil || !under {
+		t.Errorf("assets under symlinked root should be true: under=%v err=%v", under, err)
+	}
+	if under, err := UnderRoot(filepath.Join(realRoot, "assets"), aliasRoot); err != nil || !under {
+		t.Errorf("real assets path under symlinked root should be true: under=%v err=%v", under, err)
+	}
+	if under, err := UnderRoot(filepath.Join(aliasRoot, "assets"), realRoot); err != nil || !under {
+		t.Errorf("symlinked assets path under real root should be true: under=%v err=%v", under, err)
+	}
+	if under, err := UnderRoot("../outside", aliasRoot); err != nil || under {
+		t.Errorf("escape under symlinked root should be false: under=%v err=%v", under, err)
+	}
 }
