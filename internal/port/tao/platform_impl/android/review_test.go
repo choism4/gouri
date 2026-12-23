@@ -2,6 +2,7 @@ package android
 
 import (
 	"errors"
+	"net/url"
 	"slices"
 	"testing"
 
@@ -241,5 +242,111 @@ func TestMatchActivityDistinguishesAllocationFailure(t *testing.T) {
 	b.Glue.OnDestroy(f, 1, false)
 	if len(f.live) != 1 {
 		t.Fatal(f.live)
+	}
+}
+
+func TestLaunchRejectsUnrelatedCompletion(t *testing.T) {
+	for _, previous := range []string{"Previous", "Next", ""} {
+		b, n := newFakeBackend()
+		g := b.Glue
+		if err := g.OnCreate(n, 1, "Parent", 1, 2, 3, 0); err != nil {
+			t.Fatal(err)
+		}
+		if previous != "" {
+			if err := g.OnCreate(n, 2, previous, 4, 5, 6, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		n.launch = func() {
+			if previous != "" {
+				g.OnDestroy(n, 2, true)
+			} else {
+				previous = "Wrong"
+			}
+			if err := g.OnCreate(n, 2, previous, 7, 8, 9, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w, err := b.NewWindow(nil, tao.WindowAttributes{}, PlatformSpecificWindowBuilderAttributes{}.WithActivityName("Next"))
+		if err == nil || w != nil {
+			t.Errorf("accepted unrelated completion for %q", previous)
+		}
+	}
+}
+
+func TestOpenedPreservesCanonicalSerialization(t *testing.T) {
+	b, n := newFakeBackend()
+	want := []string{"https://example.org/100%", "https://example.org/item?x=1#50%", "myapp://callback", "myapp://callback#"}
+	i := intentFake{recorder: n, action: "android.intent.action.VIEW", data: want[0], clips: want[1:], kind: "text/plain", text: want[0]}
+	if err := b.Events.HandleIntent(n, i); err != nil {
+		t.Fatal(err)
+	}
+	n.polls = []int{PipeIdent, -3}
+	l, err := b.Attach()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var got []string
+	_, err = l.RunReturn(func(event tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if ev, ok := event.(tao.EventOpened); ok {
+			clone, ok := ev.CloneStatic()
+			if !ok || !ev.Equal(clone) {
+				t.Fatal("clone lost event")
+			}
+			for _, u := range ev.URLs {
+				got = append(got, u.String())
+			}
+			for j, u := range ev.URLs {
+				for k, v := range ev.URLs {
+					if j != k && (tao.EventOpened{URLs: []*url.URL{u}}).Equal(tao.EventOpened{URLs: []*url.URL{v}}) {
+						t.Fatal("different serializations compare equal")
+					}
+				}
+			}
+		}
+		if len(n.records) == 0 {
+			*flow = tao.ControlFlowExit
+		}
+	})
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatal(got, err)
+	}
+}
+
+func TestDestroyLookupErrorsReleaseOnlyMatched(t *testing.T) {
+	for _, step := range []string{"id", "changing", "stale", "rotation"} {
+		b, n := newFakeBackend()
+		g := b.Glue
+		if err := g.OnCreate(n, 1, "Parent", 1, 2, 3, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.OnCreate(n, 2, "Child", 4, 5, 6, 0); err != nil {
+			t.Fatal(err)
+		}
+		fault := errors.New(step)
+		var idErr error
+		id := ActivityID(2)
+		if step != "changing" {
+			idErr = fault
+			id = 0
+		}
+		matched, err := g.DestroyCallback(n, id, idErr, func(ref Ref) bool { return ref == 5 && step != "stale" }, func() (bool, error) {
+			if step == "changing" {
+				return false, fault
+			}
+			return step == "rotation", nil
+		})
+		if matched != (step != "stale") || !errors.Is(err, fault) {
+			t.Fatal(step, matched, err)
+		}
+		want := 3
+		if step == "stale" || step == "rotation" {
+			want = 5
+		}
+		if len(n.live) != want || !n.live[2] || !n.live[3] {
+			t.Fatal(step, n.live)
+		}
 	}
 }
