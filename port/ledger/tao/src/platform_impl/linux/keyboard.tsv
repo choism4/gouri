@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-24	linux	static	KEY_STRINGS	7eb89f6a847d	unreviewed				
-27	linux	fn	insert_or_get_key_str	e2ed973c05d8	unreviewed				
-38	linux	fn	raw_key_to_key	9c4c63e3ff0c	unreviewed				
-130	linux	fn	raw_key_to_location	54a64c4b19bf	unreviewed				
-155	linux	fn	get_modifiers	98c9f87fd9f1	unreviewed				
-185	linux	fn	make_key_event	485d3725dd92	unreviewed				
-255	linux	fn	hardware_keycode_to_keyval	f94bdb58e9c9	unreviewed				
+24	linux	static	KEY_STRINGS	7eb89f6a847d	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#insertOrGetKeyStr	Map guarded by mutex replaces LazyLock<Mutex<HashSet<&'static str>>>; ClearKeyStrings added for tests; runtime does not call it yet.
+27	linux	fn	insert_or_get_key_str	e2ed973c05d8	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#insertOrGetKeyStr	Translated and unit tested; runtime does not call it yet.
+38	linux	fn	raw_key_to_key	9c4c63e3ff0c	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#RawKeyToKey	Translated and unit tested; runtime does not call it yet.
+130	linux	fn	raw_key_to_location	54a64c4b19bf	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#RawKeyToLocation	Translated and unit tested; preserves Meta_L/Meta_R quirk; runtime does not call it yet.
+155	linux	fn	get_modifiers	98c9f87fd9f1	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#GetModifiers	Translated and unit tested; runtime does not call it yet.
+185	linux	fn	make_key_event	485d3725dd92	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#MakeKeyEvent	Translated and unit tested; preserves swapped text/location quirk; runtime does not call it yet.
+255	linux	fn	hardware_keycode_to_keyval	f94bdb58e9c9	translated	unit		internal/port/tao/platform_impl/linux/keyboard.go#hardwareKeycodeToKeyval	Translated and unit tested; guards null keymap and frees non-null arrays; runtime does not call it yet.

@@ -13,7 +13,7 @@ be replaced; nobody claims that it behaves the same.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | tao | macos | 649 | 0 | 12 | 73 | 94 | 215 | 255 | 0 |
 | tao | windows | 562 | 30 | 282 | 25 | 51 | 75 | 99 | 0 |
-| tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
+| tao | linux | 279 | 0 | 12 | 0 | 0 | 0 | 0 | 267 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
 | wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
@@ -23,19 +23,19 @@ be replaced; nobody claims that it behaves the same.
 | tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
 | tauri-runtime-wry | shared | 445 | 0 | 0 | 49 | 121 | 82 | 193 | 0 |
-| muda | macos | 99 | 0 | 0 | 0 | 0 | 0 | 0 | 99 |
+| muda | macos | 99 | 0 | 93 | 0 | 0 | 0 | 4 | 2 |
 | muda | windows | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 172 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
 | muda | shared | 411 | 0 | 0 | 0 | 0 | 0 | 0 | 411 |
-| tray-icon | macos | 43 | 0 | 0 | 0 | 0 | 0 | 0 | 43 |
-| tray-icon | windows | 71 | 0 | 0 | 0 | 0 | 0 | 0 | 71 |
-| tray-icon | linux | 60 | 0 | 0 | 0 | 0 | 0 | 0 | 60 |
-| tray-icon | shared | 74 | 0 | 0 | 0 | 0 | 0 | 0 | 74 |
+| tray-icon | macos | 43 | 0 | 0 | 0 | 0 | 1 | 0 | 42 |
+| tray-icon | windows | 71 | 0 | 0 | 0 | 0 | 5 | 0 | 66 |
+| tray-icon | linux | 60 | 0 | 0 | 0 | 0 | 1 | 0 | 59 |
+| tray-icon | shared | 74 | 0 | 54 | 0 | 0 | 0 | 20 | 0 |
 | tauri | macos | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 51 |
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **624** | **218** | **377** | **520** | **653** | **3477** |
+| **total** | | **5899** | **30** | **783** | **218** | **377** | **527** | **677** | **3287** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
