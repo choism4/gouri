@@ -582,6 +582,17 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			minW, minH := win.minInnerSizeAt(dpi)
 			style, exStyle := win.native.State().WindowFlags().ToWindowStyles()
 			decorated := win.native.IsDecorated()
+			maxW, maxH, hasMaxW, hasMaxH := win.maxInnerSizeAt(dpi)
+			if lParam != 0 && (hasMaxW || hasMaxH) {
+				outerW, outerH := syswin32.ComputeWindowOuterSize(maxW, maxH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
+				mmi := (*MINMAXINFO)(syswin32.PtrFromUintptr(lParam))
+				if hasMaxW {
+					mmi.MaxTrackSize.X = outerW
+				}
+				if hasMaxH {
+					mmi.MaxTrackSize.Y = outerH
+				}
+			}
 			if lParam != 0 && (minW > 0 || minH > 0) {
 				// MinTrackSize is the physical outer size for the window's current DPI.
 				outerW, outerH := syswin32.ComputeWindowOuterSize(minW, minH, style, exStyle, decorated, AttachedMenuBar(hwnd) != 0, dpi)
@@ -592,6 +603,8 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				if minH > 0 {
 					mmi.MinTrackSize.Y = outerH
 				}
+			}
+			if hasMaxW || hasMaxH || minW > 0 || minH > 0 {
 				return 0
 			}
 		case WM_CLOSE:

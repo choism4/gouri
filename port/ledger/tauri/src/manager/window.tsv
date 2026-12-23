@@ -8,11 +8,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 124	macos,windows,linux,ios,android	handler	WindowManager::attach_window::run_on_main_thread	ba49878ba8e5	unreviewed				
 135	macos,windows,linux,ios,android	method	WindowManager::labels	533c1b67e6f9	unreviewed				
 142	macos,windows,linux,ios,android	method	Window::emit_to_window	c39dc1bc8123	unreviewed				
-156	macos,windows,linux,ios,android	method	Window::has_js_listener	a8bc58815ec6	unreviewed				
+156	macos,windows,linux,ios,android	method	Window::has_js_listener	a8bc58815ec6	covered	read		pkg/ipc/event.go#HasListenerForNative	
 173	macos,windows,linux,ios,android	fn	on_window_event	cef04f37a4d7	unreviewed				
 175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	844521fc0cdd	unreviewed				
 176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	85d543ed99c2	unreviewed				
-177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	a2c59d6f4a17	unreviewed				
+177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	a2c59d6f4a17	divergent	read		pkg/runtime/darwin/window.go#Window.closeRequested,pkg/runtime/darwin/window.go#Window.interceptsClose,pkg/runtime/linux/window_linux.go#Window.interceptsClose,pkg/runtime/windows/window_windows.go#Window.closeRequested,pkg/runtime/windows/window_windows.go#Window.interceptsClose	A page that set the older set_close_listener flag keeps the window open too.
 183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	e2a238a9c6e0	unreviewed				
 186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	3689668c45d7	unreviewed				
 194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	6779282ce3c1	unreviewed				

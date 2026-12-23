@@ -4,25 +4,6 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
-### Changed
-- **The JavaScript API answers like Tauri 2.12.7.** Entries marked **Breaking** can change what an existing application sees.
-  - **Breaking:** `listen` and `once` of the compat package and of `window.__TAURI__` go through `plugin:event|listen`. With capabilities a page needs `core:event:allow-listen` (part of `core:default`) and is refused without it; before, any page could listen. The `gouri://<event>` DOM events that already existed are still sent, with the payloads they had.
-  - **Breaking:** listeners get `null` for `tauri://focus`, `tauri://blur` and `tauri://destroyed` instead of `true`, `false` and `{"label": ...}`. Which window it was is the target of the listener: `new Window(label).listen(...)`. Payloads an application sends under these names arrive unchanged.
-  - **Breaking:** events with a target reach the listeners Tauri reaches: a listener without a target gets every event, and `emitTo(label)` reaches listeners of a window, web view or both with that label. Names with characters other than letters, digits, `-`, `/`, `:` and `_` are refused.
-  - `tauri://webview-created` and `tauri://window-created` are sent, with `{"label": ...}`, to pages that may listen and do. They are not DOM events.
-  - **Breaking:** `tauri://created` and `tauri://error` of a `WebviewWindow` are only seen by the object that was created, not by other listeners.
-  - **Breaking:** creating a window from a page needs `core:webview:allow-create-webview-window`, also through the older command `plugin:window|create`, for which `core:window:allow-create` alone was enough. The new command `plugin:webview|create_webview_window` takes `{options}` and answers `null`.
-  - **Breaking:** the options of a new window apply before it is shown, and `x`, `y`, `fullscreen`, `maximized`, `acceptFirstMouse`, `backgroundColor`, `backgroundThrottling`, `closable`, `focusable`, `focus`, `alwaysOnBottom`, `visibleOnAllWorkspaces` and `contentProtected` are no longer ignored. A window with `focus: false` stays in the background; `x` without `y`, or either with `center`, is not a position.
-  - **Breaking:** a window with `contentProtected` is not created when the system cannot keep it out of screen captures, which is always so on Linux.
-  - **Breaking:** a window with the URL `index.html` loads `/`, so `location.pathname` is `/` instead of `/index.html`. This includes windows made in Go and in the configuration.
-  - **Breaking:** inline menu items are made by the command that adds them (`Menu.new`, `Submenu.new`, `append`, `prepend`, `insert`), which is the only permission they need. All kinds work, nested ones too. `action` gets the id and nothing else. An inline item with an `icon` is an icon item even if it has `items`, and `prepend` with several items puts the last one first, as Tauri does.
-  - **Breaking:** `join`, `normalize`, `dirname`, `extname` and `basename` are commands with permissions (part of `core:path:default`) and follow the rules of the system: a backslash separates on Windows only, `extname` has no leading dot, `dirname("file")` is empty, and a path without parent, extension or name is an error.
-  - **Breaking:** `getTauriVersion` asks `plugin:app|tauri_version` and needs its permission (part of `core:app:default`).
-  - **Breaking:** `resolveResource` maps `..` and absolute paths to `_up_` and `_root_`, where the bundler puts such resources.
-  - Commands without a result resolve to `null` instead of `undefined`. `emit` and `emitTo` resolve to `undefined`, as in `@tauri-apps/api`.
-  - New: `window.theme()`, `getIdentifier`, `getBundleType` (`null` for bundles on Windows and Linux so far), `supportsMultipleWindows` and `menu.removeAt()` with its own command.
-- **`core.WindowOptions`** has the new fields `X`, `Y`, `Maximized`, `AlwaysOnBottom`, `VisibleOnAllWorkspaces`, `ContentProtected`, `Closable`, `Focusable` and `Focus`. **Breaking:** the same keys in the `windows` list of the configuration take effect; they were ignored.
-
 ### Fixed
 - **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
 - **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.

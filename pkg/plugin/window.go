@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"math"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -405,49 +406,6 @@ type windowSetTitleArgs struct {
 	Value *string `json:"value"`
 }
 
-type windowCreateArgs struct {
-	Label                  string          `json:"label"`
-	Title                  string          `json:"title"`
-	URL                    string          `json:"url"`
-	UserAgent              string          `json:"userAgent"`
-	DisableIPC             bool            `json:"disableIpc"`
-	X                      *float64        `json:"x"`
-	Y                      *float64        `json:"y"`
-	Width                  float64         `json:"width"`
-	Height                 float64         `json:"height"`
-	MinWidth               float64         `json:"minWidth"`
-	MinHeight              float64         `json:"minHeight"`
-	MaxWidth               *float64        `json:"maxWidth"`
-	MaxHeight              *float64        `json:"maxHeight"`
-	Visible                *bool           `json:"visible"`
-	Resizable              *bool           `json:"resizable"`
-	TitleBarStyle          string          `json:"titleBarStyle"`
-	HiddenTitle            bool            `json:"hiddenTitle"`
-	Transparent            bool            `json:"transparent"`
-	BackgroundColor        json.RawMessage `json:"backgroundColor"`
-	BackgroundThrottling   string          `json:"backgroundThrottling"`
-	Fullscreen             bool            `json:"fullscreen"`
-	AcceptFirstMouse       bool            `json:"acceptFirstMouse"`
-	Decorations            *bool           `json:"decorations"`
-	AlwaysOnTop            bool            `json:"alwaysOnTop"`
-	AlwaysOnBottom         bool            `json:"alwaysOnBottom"`
-	VisibleOnAllWorkspaces bool            `json:"visibleOnAllWorkspaces"`
-	ContentProtected       bool            `json:"contentProtected"`
-	SkipTaskbar            bool            `json:"skipTaskbar"`
-	Shadow                 *bool           `json:"shadow"`
-	Maximizable            *bool           `json:"maximizable"`
-	Minimizable            *bool           `json:"minimizable"`
-	Closable               *bool           `json:"closable"`
-	Focusable              *bool           `json:"focusable"`
-	Focus                  *bool           `json:"focus"`
-	Maximized              bool            `json:"maximized"`
-	Center                 bool            `json:"center"`
-	Theme                  string          `json:"theme"`
-	TrafficLightPosition   *core.Position  `json:"trafficLightPosition"`
-	Vibrancy               string          `json:"vibrancy"`
-	DragDropEnabled        *bool           `json:"dragDropEnabled"`
-}
-
 type windowEmitToArgs struct {
 	Target  string `json:"target"`
 	Label   string `json:"label"`
@@ -510,156 +468,109 @@ func (p *WindowPlugin) handleList(ctx context.Context, _ json.RawMessage) (any, 
 	return labels, nil
 }
 
+// handleCreateWebviewWindow is create_webview_window of webview/plugin.rs: options is
+// a WindowConfig, and what serde refuses is refused before a window exists.
 func (p *WindowPlugin) handleCreateWebviewWindow(_ context.Context, payload json.RawMessage) (any, error) {
+	const invalid = "invalid args `options` for command `create_webview_window`: "
 	var args struct {
-		Options *windowCreateArgs `json:"options"`
+		Options json.RawMessage `json:"options"`
 	}
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
-		return nil, codedErrf(ErrCodeInvalidArgs, "invalid args `options` for command `create_webview_window`: %v", err)
+		return nil, codedErrf(ErrCodeInvalidArgs, invalid+"%v", err)
 	}
-	if args.Options == nil {
-		return nil, codedErr(ErrCodeInvalidArgs, "invalid args `options` for command `create_webview_window`: command create_webview_window missing required key options")
+	if len(args.Options) == 0 {
+		return nil, codedErr(ErrCodeInvalidArgs, invalid+"command create_webview_window missing required key options")
 	}
-	if args.Options.Label == "" { // WindowConfig's default
-		args.Options.Label = core.DefaultWindowLabel
+	var cfg tauriutils.WindowConfig
+	if err := json.Unmarshal(args.Options, &cfg); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, invalid+"%v", err)
 	}
-	_, err := p.create(*args.Options)
-	return nil, err
+	return nil, p.create(cfg, core.WindowOptions{})
 }
 
+// handleCreate is the older combined command. Its arguments are the fields of a
+// WindowConfig, as strictly read, and two that only Gouri has.
 func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) (any, error) {
-	var args windowCreateArgs
-	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+	if len(bytes.TrimSpace(payload)) == 0 {
+		payload = json.RawMessage("{}")
+	}
+	var cfg tauriutils.WindowConfig
+	var own core.WindowOptions
+	if err := cfg.Decode(payload, map[string]any{"disableIpc": &own.DisableIPC, "vibrancy": &own.Vibrancy}); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window create options: %v", err)
 	}
-	label, err := p.create(args)
-	if err != nil {
+	if err := p.create(cfg, own); err != nil {
 		return nil, err
 	}
-	return map[string]string{"label": label}, nil
+	return map[string]string{"label": cfg.Label}, nil
 }
 
-// create makes a window with a web view and returns its label. Every option is
-// handed to the runtime, which applies it before the window is shown or fails.
-func (p *WindowPlugin) create(args windowCreateArgs) (string, error) {
-	label := strings.TrimSpace(args.Label)
-	if label == "" {
-		return "", codedErr(ErrCodeInvalidArgs, "window create requires non-empty \"label\"")
-	}
-	if args.Width < 0 || args.Height < 0 || args.MinWidth < 0 || args.MinHeight < 0 {
-		return "", codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
+// create makes a window with a web view, as WebviewWindowBuilder::from_config and
+// build do. opts has the options only Gouri has. Every option goes to the runtime
+// with the creation; nothing is changed afterwards from here.
+func (p *WindowPlugin) create(cfg tauriutils.WindowConfig, opts core.WindowOptions) error {
+	for _, v := range []*float64{&cfg.Width, &cfg.Height, cfg.MinWidth, cfg.MinHeight, cfg.MaxWidth, cfg.MaxHeight} {
+		if v != nil && *v < 0 {
+			return codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
+		}
 	}
 	if p.controller == nil {
-		return "", codedErr(ErrCodeUnsupported, "window controller is not configured")
-	}
-	if p.controller.WindowExists(label) {
-		return "", codedErrf(ErrCodeInvalidArgs, "window %q already exists", label)
+		return codedErr(ErrCodeUnsupported, "window controller is not configured")
 	}
 	createCtrl, ok := p.controller.(WindowCreateController)
 	if !ok {
-		return "", codedErr(ErrCodeUnsupported, "window controller does not support create")
+		return codedErr(ErrCodeUnsupported, "window controller does not support create")
+	}
+	if cfg.Parent != nil {
+		if *cfg.Parent == "" || !p.controller.WindowExists(*cfg.Parent) {
+			return errors.New("window not found")
+		}
+		opts.Parent = *cfg.Parent
+	}
+	// is_label_valid. The runtimes take an empty label for the main window.
+	if cfg.Label == "" || !ipc.IsEventNameValid(cfg.Label) {
+		return codedErr(ErrCodeInvalidArgs, "Window labels must only include alphanumeric characters, `-`, `/`, `:` and `_`.")
+	}
+	if p.controller.WindowExists(cfg.Label) {
+		return codedErrf(ErrCodeInvalidArgs, "a window with label `%s` already exists", cfg.Label)
 	}
 
-	resizable := true
-	if args.Resizable != nil {
-		resizable = *args.Resizable
+	opts.Label, opts.Title, opts.URL = cfg.Label, cfg.Title, cfg.URL
+	// The runtimes take 0 for no size at all.
+	opts.Width, opts.Height = max(1, int(math.Round(cfg.Width))), max(1, int(math.Round(cfg.Height)))
+	opts.MinWidth, opts.MinHeight = int(math.Round(valueOr(cfg.MinWidth, 0))), int(math.Round(valueOr(cfg.MinHeight, 0)))
+	opts.MaxWidth, opts.MaxHeight = cfg.MaxWidth, cfg.MaxHeight
+	opts.X, opts.Y, opts.Center = cfg.X, cfg.Y, cfg.Center
+	opts.UserAgent = valueOr(cfg.UserAgent, "")
+	opts.Theme = valueOr(cfg.Theme, "")
+	opts.BackgroundThrottling = valueOr(cfg.BackgroundThrottling, "")
+	opts.TitleBarStyle, opts.HiddenTitle = cfg.TitleBarStyle, cfg.HiddenTitle
+	opts.Transparent, opts.Shadow, opts.Decorations = cfg.Transparent, &cfg.Shadow, &cfg.Decorations
+	opts.Fullscreen, opts.Maximized, opts.Visible = cfg.Fullscreen, cfg.Maximized, &cfg.Visible
+	opts.AcceptFirstMouse, opts.DragDropEnabled = cfg.AcceptFirstMouse, &cfg.DragDropEnabled
+	opts.AlwaysOnTop, opts.AlwaysOnBottom = cfg.AlwaysOnTop, cfg.AlwaysOnBottom
+	opts.VisibleOnAllWorkspaces, opts.SkipTaskbar = cfg.VisibleOnAllWorkspaces, cfg.SkipTaskbar
+	opts.ContentProtected = cfg.ContentProtected
+	opts.Resizable, opts.Maximizable, opts.Minimizable = cfg.Resizable, &cfg.Maximizable, &cfg.Minimizable
+	opts.Closable, opts.Focusable, opts.Focus = &cfg.Closable, &cfg.Focusable, &cfg.Focus
+	if cfg.BackgroundColor != nil {
+		opts.BackgroundColor = cfg.BackgroundColor.Hex()
+	}
+	if at := cfg.TrafficLightPosition; at != nil {
+		opts.TrafficLightPosition = &core.Position{X: at.X, Y: at.Y}
 	}
 
-	opts := core.WindowOptions{
-		Label:                label,
-		Title:                args.Title,
-		URL:                  args.URL,
-		UserAgent:            args.UserAgent,
-		DisableIPC:           args.DisableIPC,
-		Width:                int(math.Round(args.Width)),
-		Height:               int(math.Round(args.Height)),
-		MinWidth:             int(math.Round(args.MinWidth)),
-		MinHeight:            int(math.Round(args.MinHeight)),
-		Resizable:            resizable,
-		Visible:              args.Visible,
-		TitleBarStyle:        args.TitleBarStyle,
-		HiddenTitle:          args.HiddenTitle,
-		Transparent:          args.Transparent,
-		BackgroundColor:      normalizeBackgroundColor(args.BackgroundColor),
-		BackgroundThrottling: args.BackgroundThrottling,
-		Fullscreen:           args.Fullscreen,
-		AcceptFirstMouse:     args.AcceptFirstMouse,
-		Decorations:          args.Decorations,
-		AlwaysOnTop:          args.AlwaysOnTop,
-		SkipTaskbar:          args.SkipTaskbar,
-		Shadow:               args.Shadow,
-		Maximizable:          args.Maximizable,
-		Minimizable:          args.Minimizable,
-		Center:               args.Center,
-		Theme:                args.Theme,
-		TrafficLightPosition: args.TrafficLightPosition,
-		Vibrancy:             args.Vibrancy,
-		DragDropEnabled:      args.DragDropEnabled,
-
-		X:                      args.X,
-		Y:                      args.Y,
-		Maximized:              args.Maximized,
-		AlwaysOnBottom:         args.AlwaysOnBottom,
-		VisibleOnAllWorkspaces: args.VisibleOnAllWorkspaces,
-		ContentProtected:       args.ContentProtected,
-		Closable:               args.Closable,
-		Focusable:              args.Focusable,
-		Focus:                  args.Focus,
+	if _, err := createCtrl.CreateWindow(opts); err != nil {
+		return codedErrf(ErrCodeInternal, "window create %q: %v", cfg.Label, err)
 	}
-
-	win, err := createCtrl.CreateWindow(opts)
-	if err != nil {
-		return "", codedErrf(ErrCodeInternal, "window create %q: %v", label, err)
-	}
-	if win != nil && strings.TrimSpace(win.ID()) != "" {
-		label = win.ID()
-	}
-	return label, nil
+	return nil
 }
 
-// normalizeBackgroundColor converts Tauri's Color JSON forms ("#rrggbb", "#rrggbbaa",
-// [r,g,b,a], or {red,green,blue,alpha}) to the hex string expected by core.WindowOptions.
-func normalizeBackgroundColor(raw json.RawMessage) string {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return ""
+func valueOr[T any](v *T, or T) T {
+	if v == nil {
+		return or
 	}
-	var s string
-	if err := json.Unmarshal(trimmed, &s); err == nil {
-		return strings.TrimSpace(s)
-	}
-	var arr []int
-	if err := json.Unmarshal(trimmed, &arr); err == nil && (len(arr) == 3 || len(arr) == 4) {
-		a := 255
-		if len(arr) == 4 {
-			a = arr[3]
-		}
-		return fmt.Sprintf("#%02x%02x%02x%02x", clampByte(arr[0]), clampByte(arr[1]), clampByte(arr[2]), clampByte(a))
-	}
-	var obj struct {
-		Red   *int `json:"red"`
-		Green *int `json:"green"`
-		Blue  *int `json:"blue"`
-		Alpha *int `json:"alpha"`
-	}
-	if err := json.Unmarshal(trimmed, &obj); err == nil && obj.Red != nil && obj.Green != nil && obj.Blue != nil {
-		a := 255
-		if obj.Alpha != nil {
-			a = *obj.Alpha
-		}
-		return fmt.Sprintf("#%02x%02x%02x%02x", clampByte(*obj.Red), clampByte(*obj.Green), clampByte(*obj.Blue), clampByte(a))
-	}
-	return ""
-}
-
-func clampByte(v int) int {
-	if v < 0 {
-		return 0
-	}
-	if v > 255 {
-		return 255
-	}
-	return v
+	return *v
 }
 
 func (p *WindowPlugin) handleSetTitle(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -868,9 +779,9 @@ func (p *WindowPlugin) handleEmitTo(ctx context.Context, payload json.RawMessage
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window emit_to options: %v", err)
 	}
-	event := strings.TrimSpace(args.Event)
-	if event == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "window emit_to requires non-empty \"event\"")
+	event, err := eventName(args.Event)
+	if err != nil {
+		return nil, err
 	}
 	if p.controller == nil {
 		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")

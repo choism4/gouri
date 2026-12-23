@@ -337,6 +337,7 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	if opts.Height <= 0 {
 		opts.Height = core.DefaultWindowHeight
 	}
+	opts.ClampSize()
 
 	var win *Window
 	var createErr error

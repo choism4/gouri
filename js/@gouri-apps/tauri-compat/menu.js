@@ -51,6 +51,25 @@ function isMenuItemInstance(item) {
   );
 }
 
+// Like transformImage of @tauri-apps/api/image: an Image goes as its resource id.
+function transformImage(image) {
+  return image && typeof image === 'object' && typeof image.rid === 'number' ? image.rid : image;
+}
+
+// The images of an item: its icon and that of the About dialog.
+function prepareImages(options) {
+  if (options.icon) {
+    options.icon = transformImage(options.icon);
+  }
+  if (options.item && typeof options.item === 'object' && options.item.About?.icon) {
+    options.item = {
+      ...options.item,
+      About: { ...options.item.About, icon: transformImage(options.item.About.icon) },
+    };
+  }
+  return options;
+}
+
 // Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
 // to the backend inside the command that takes it, with a channel for its action.
 function prepareItem(item) {
@@ -61,6 +80,7 @@ function prepareItem(item) {
     return [item.rid, item.kind];
   }
   const { action, ...options } = item;
+  prepareImages(options);
   if (Array.isArray(options.items)) {
     options.items = options.items.map(prepareItem);
   } else if (action) {
@@ -76,6 +96,7 @@ function prepareItems(items) {
 // Like newMenu of @tauri-apps/api/menu.
 async function newMenu(kind, opts) {
   const { action, ...options } = opts ?? {};
+  prepareImages(options);
   if (Array.isArray(options.items)) {
     options.items = options.items.map(prepareItem);
   }

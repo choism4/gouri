@@ -47,7 +47,19 @@ var errClosedDuringCreation = fmt.Errorf("%w while it was being created", ErrWin
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	// tao window.rs init. VISIBLE follows once the window is set up.
-	flags := taowin.OnTaskbar | taowin.Closable // set_closable follows, as upstream
+	flags := taowin.Closable // set_closable follows, as upstream
+	var owner uintptr
+	if opts.Parent != "" {
+		parent, ok := a.WindowByLabel(opts.Parent)
+		if ok {
+			owner = parent.HWND()
+		}
+		if owner == 0 {
+			return nil, fmt.Errorf("windows: parent of window %q: window not found", opts.Label)
+		}
+	}
+	flags.Set(taowin.Popup, owner != 0)
+	flags.Set(taowin.OnTaskbar, owner == 0)
 	flags.Set(taowin.MarkerDecorations, opts.HasDecorations())
 	flags.Set(taowin.AlwaysOnBottom, opts.AlwaysOnBottom)
 	flags.Set(taowin.AlwaysOnTop, opts.AlwaysOnTop)
@@ -106,7 +118,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		uintptr(y),
 		uintptr(outerW),
 		uintptr(outerH),
-		0,
+		owner,
 		0,
 		hInst,
 		0,
@@ -146,6 +158,8 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		minWidth:   opts.MinWidth,
 		minHeight:  opts.MinHeight,
 		minLogical: true,
+		maxWidth:   opts.MaxWidth,
+		maxHeight:  opts.MaxHeight,
 		// Tauri dragDropEnabled (default true): OS file drops become tauri://drag-*.
 		dragDropEnabled:      opts.IsDragDropEnabled(),
 		transparent:          opts.Transparent,

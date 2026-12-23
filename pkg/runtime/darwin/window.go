@@ -51,6 +51,7 @@ type Window struct {
 	trafficLightPos  *objc.NSPoint
 	hasCustomBG      bool
 	bgColor          [4]float64
+	resources        ipc.ResourceTable
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	lastTheme        string // guarded by mu; last theme reported via tauri://theme-changed
@@ -639,7 +640,7 @@ func (w *Window) SetTrafficLightPosition(x, y float64) error {
 
 // callerWebview is the window as pkg/ipc needs it.
 func (w *Window) callerWebview() ipc.CallerWebview {
-	c := ipc.CallerWebview{Label: w.id, Eval: func(js string) error {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
 		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
 			return err
 		}
@@ -692,7 +693,7 @@ func (w *Window) emitDestroyed() {
 // closeRequested runs the close-requested flow shared by the native close
 // button and App.CloseWindow (Tauri on_close_requested): the Go
 // OnWindowCloseRequested hook may block the close, tauri://close-requested is
-// emitted, and an active JS onCloseRequested listener takes over (it calls
+// emitted, and a page that listens for it takes over (it calls
 // destroy unless preventDefault was used). It reports whether the window may
 // close now.
 func (w *Window) closeRequested() bool {
@@ -707,8 +708,17 @@ func (w *Window) closeRequested() bool {
 			}
 		}
 	}
+	intercepted := w.interceptsClose()
 	w.emitEvent("tauri://close-requested", nil)
-	return !w.jsCloseListener.Load()
+	return !intercepted
+}
+
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
 }
 
 // Close removes the WKScriptMessageHandler, closes the NSWindow, and releases Objective-C resources.

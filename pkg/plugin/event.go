@@ -107,7 +107,7 @@ type eventEmitArgs struct {
 
 type eventEmitToArgs struct {
 	Target  json.RawMessage `json:"target"`
-	Label   string          `json:"label"`
+	Label   *string         `json:"label"`
 	Event   string          `json:"event"`
 	Payload any             `json:"payload"`
 }
@@ -136,7 +136,7 @@ func (p *EventPlugin) handleEmitTo(_ context.Context, payload json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	target, err := resolveEventTarget(args.Target, args.Label)
+	target, err := resolveEventTarget(args)
 	if err != nil {
 		return nil, err
 	}
@@ -146,9 +146,8 @@ func (p *EventPlugin) handleEmitTo(_ context.Context, payload json.RawMessage) (
 	return nil, nil
 }
 
-// eventName refuses the names upstream refuses.
-func eventName(raw string) (string, error) {
-	event := strings.TrimSpace(raw)
+// eventName refuses the names upstream refuses, and the empty one.
+func eventName(event string) (string, error) {
 	if event == "" {
 		return "", codedErr(ErrCodeInvalidArgs, "event requires non-empty \"event\"")
 	}
@@ -195,34 +194,32 @@ func (p *EventPlugin) emitTo(target ipc.EventTarget, event string, payload any) 
 	return codedErr(ErrCodeUnsupported, "event emitter does not support emit_to")
 }
 
-// resolveEventTarget reads the EventTarget upstream sends, {kind, label}, and
-// the plain labels of earlier compat versions, where "" and "*" mean everyone.
-func resolveEventTarget(raw json.RawMessage, fallbackLabel string) (ipc.EventTarget, error) {
-	trimmed := bytes.TrimSpace(raw)
-	label := fallbackLabel
-	if len(trimmed) > 0 && trimmed[0] == '{' {
-		var ref struct {
-			Kind  *string `json:"kind"`
-			Label string  `json:"label"`
-		}
-		if err := json.Unmarshal(trimmed, &ref); err != nil {
-			return ipc.EventTarget{}, codedErrf(ErrCodeInvalidArgs, "event emit_to target: %v", err)
-		}
-		if ref.Kind != nil {
-			var t ipc.EventTarget
-			if err := json.Unmarshal(trimmed, &t); err != nil {
-				return t, codedErrf(ErrCodeInvalidArgs, "event emit_to target: %v", err)
-			}
-			return t, nil
-		}
-		label = ref.Label
-	} else if len(trimmed) > 0 && trimmed[0] == '"' {
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil && strings.TrimSpace(s) != "" {
-			label = s
-		}
+// resolveEventTarget reads the EventTarget upstream sends, {kind, label}. Two forms
+// of earlier Gouri versions are known as well: target is the plain label, or there
+// is no target but a label; there "" and "*" mean everyone. All else is an error.
+func resolveEventTarget(args eventEmitToArgs) (ipc.EventTarget, error) {
+	invalid := func(msg any) (ipc.EventTarget, error) {
+		return ipc.EventTarget{}, codedErrf(ErrCodeInvalidArgs, "invalid args `target` for command `emit_to`: %v", msg)
 	}
-	label = strings.TrimSpace(label)
+	var label string
+	switch raw := bytes.TrimSpace(args.Target); {
+	case len(raw) == 0 && args.Label == nil:
+		return invalid("command emit_to missing required key target")
+	case len(raw) == 0:
+		label = *args.Label
+	case raw[0] == '"':
+		if err := json.Unmarshal(raw, &label); err != nil {
+			return invalid(err)
+		}
+	case raw[0] == '{':
+		var t ipc.EventTarget
+		if err := json.Unmarshal(raw, &t); err != nil {
+			return invalid(err)
+		}
+		return t, nil
+	default:
+		return invalid("expected an event target, got " + string(raw))
+	}
 	if label == "" || label == "*" {
 		return ipc.EventTarget{Kind: ipc.EventTargetAny}, nil
 	}

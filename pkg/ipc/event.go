@@ -45,6 +45,8 @@ type CallerWebview struct {
 	Label  string
 	Eval   func(js string) error
 	Events *EventListeners
+	// Resources is the table of this web view.
+	Resources *ResourceTable
 }
 
 type callerWebviewContextKey struct{}
@@ -89,6 +91,9 @@ func HandleEventListen(ctx context.Context, args json.RawMessage) (any, error) {
 	switch {
 	case a.Event == nil:
 		return nil, invalidEventArgs("listen", "missing required key event")
+	case a.Event.String() == "":
+		// Upstream registers it. No event can have that name here, see emit.
+		return nil, invalidEventArgs("listen", "the event name is empty")
 	case a.Target == nil:
 		return nil, invalidEventArgs("listen", "missing required key target")
 	case a.Handler == nil:
@@ -150,6 +155,13 @@ func EventFilterForNative(name, label string) EventFilter {
 		return event.ToTarget(EventTarget{Kind: EventTargetAnyLabel, Label: label})
 	}
 	return event.ToWindow(label)
+}
+
+// HasListenerForNative is Window::has_js_listener: whether a page listens to the
+// event name of the window label itself. Listeners to everything do not count.
+func HasListenerForNative(l *EventListeners, name, label string) bool {
+	n, err := event.NewName(name)
+	return err == nil && l.HasJSListener(n, EventFilterForNative(name, label))
 }
 
 // EmitToListeners sends an event to the pages that registered a matching

@@ -5,6 +5,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -35,6 +36,8 @@ type Window struct {
 	// window's current DPI, physical (SetMinSize) is used as is.
 	minWidth   int
 	minHeight  int
+	// maxWidth/maxHeight is the logical maximum inner size, nil for none.
+	maxWidth, maxHeight *float64
 	minLogical bool
 	// dragDropEnabled is fixed at creation (Tauri dragDropEnabled).
 	dragDropEnabled      bool
@@ -50,6 +53,7 @@ type Window struct {
 	closed            bool
 	focused           bool
 	focusWebView      bool // move the focus into the web view once it exists
+	resources        ipc.ResourceTable
 	jsCloseListener   atomic.Bool
 	destroyedEmitted  atomic.Bool
 	hasFocusState     bool
@@ -571,6 +575,20 @@ func (w *Window) minInnerSizeAt(dpi uint32) (int, int) {
 	return w.minWidth, w.minHeight
 }
 
+// maxInnerSizeAt returns the maximum inner size in physical pixels at dpi, and
+// whether each of the two is limited.
+func (w *Window) maxInnerSizeAt(dpi uint32) (width, height int, hasWidth, hasHeight bool) {
+	at := func(v *float64) (int, bool) {
+		if v == nil {
+			return 0, false
+		}
+		return int(math.Round(min(*v*float64(dpi)/96, math.MaxInt16))), true
+	}
+	width, hasWidth = at(w.maxWidth)
+	height, hasHeight = at(w.maxHeight)
+	return width, height, hasWidth, hasHeight
+}
+
 // SetTheme configures the Windows DWM dark/light title bar attribute ("dark", "light", "auto", "system", or "").
 // When theme is empty/"auto"/"system", the window tracks the OS dark mode setting dynamically.
 func (w *Window) SetTheme(theme string) error {
@@ -803,16 +821,24 @@ func (w *Window) closeRequested() {
 		w.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
 		return
 	}
+	intercepted := w.interceptsClose()
 	w.emitEvent("tauri://close-requested", nil)
-	if w.jsCloseListener.Load() {
-		return
+	if !intercepted {
+		_ = w.Close()
 	}
-	_ = w.Close()
+}
+
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
 }
 
 // callerWebview is the window as pkg/ipc needs it.
 func (w *Window) callerWebview() ipc.CallerWebview {
-	c := ipc.CallerWebview{Label: w.id, Eval: func(js string) error {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
 		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
 			return err
 		}

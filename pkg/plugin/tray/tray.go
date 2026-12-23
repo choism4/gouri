@@ -637,7 +637,7 @@ func (p *Plugin) lookupTray(rid uint64, id string) (*TrayIcon, error) {
 	return nil, fmt.Errorf("%s: tray icon not found (rid=%d, id=%q)", plugin.ErrCodeNotFound, rid, id)
 }
 
-func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleNew(ctx context.Context, payload json.RawMessage) (any, error) {
 	var envelope struct {
 		Options *ipcTrayOptions `json:"options"`
 		ipcTrayOptions
@@ -654,9 +654,9 @@ func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, err
 	if err != nil {
 		return nil, fmt.Errorf("%s: tray icon: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	var resolvedMenu *menu.Menu
-	if len(bytes.TrimSpace(opts.Menu)) > 0 && !bytes.Equal(bytes.TrimSpace(opts.Menu), []byte("null")) {
-		resolvedMenu = p.resolveMenuRef(opts.Menu)
+	resolvedMenu, err := p.resolveMenuRef(ctx, opts.Menu)
+	if err != nil {
+		return nil, err
 	}
 
 	icon, err := New(Options{
@@ -778,7 +778,7 @@ func (p *Plugin) handleSetTitle(_ context.Context, payload json.RawMessage) (any
 	return nil, t.SetTitle(args.Title)
 }
 
-func (p *Plugin) handleSetMenu(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetMenu(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID  uint64          `json:"rid"`
 		ID   string          `json:"id,omitempty"`
@@ -791,7 +791,10 @@ func (p *Plugin) handleSetMenu(_ context.Context, payload json.RawMessage) (any,
 	if err != nil {
 		return nil, err
 	}
-	m := p.resolveMenuRef(args.Menu)
+	m, err := p.resolveMenuRef(ctx, args.Menu)
+	if err != nil {
+		return nil, err
+	}
 	return nil, t.SetMenu(m)
 }
 
@@ -868,49 +871,33 @@ func (p *Plugin) handleRemoveByID(_ context.Context, payload json.RawMessage) (a
 	return nil, p.RemoveByID(args.ID)
 }
 
-func (p *Plugin) resolveMenuRef(raw json.RawMessage) *menu.Menu {
+// resolveMenuRef returns the menu a page means with [rid, kind], one of the resources
+// of its web view. {rid, kind} and the bare rid of a Menu mean the same.
+func (p *Plugin) resolveMenuRef(ctx context.Context, raw json.RawMessage) (*menu.Menu, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || p.menuPlugin == nil {
-		return nil
+		return nil, nil
 	}
-	// Tauri v2 tuple form: [rid, kind]
-	if trimmed[0] == '[' {
-		var tup []json.RawMessage
-		if err := json.Unmarshal(trimmed, &tup); err == nil && len(tup) > 0 {
-			var rid uint64
-			if err := json.Unmarshal(tup[0], &rid); err == nil {
-				if m, ok := p.menuPlugin.MenuByRID(rid); ok {
-					return m
-				}
-			}
+	ref := struct {
+		RID  uint64        `json:"rid"`
+		Kind menu.ItemKind `json:"kind"`
+	}{Kind: menu.KindMenu}
+	var err error
+	switch trimmed[0] {
+	case '[':
+		pair := []any{&ref.RID, &ref.Kind}
+		if err = json.Unmarshal(trimmed, &pair); err == nil && len(pair) != 2 {
+			err = fmt.Errorf("expected a resource id and a kind")
 		}
-		return nil
+	case '{':
+		err = json.Unmarshal(trimmed, &ref)
+	default:
+		err = json.Unmarshal(trimmed, &ref.RID)
 	}
-	// Object form: { rid, id }
-	var obj struct {
-		RID uint64 `json:"rid"`
-		ID  string `json:"id"`
+	if err != nil {
+		return nil, fmt.Errorf("%s: tray menu: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	if err := json.Unmarshal(trimmed, &obj); err == nil {
-		if obj.RID != 0 {
-			if m, ok := p.menuPlugin.MenuByRID(obj.RID); ok {
-				return m
-			}
-		}
-		if obj.ID != "" {
-			if m, ok := p.menuPlugin.MenuByID(obj.ID); ok {
-				return m
-			}
-		}
-	}
-	// Numeric RID directly
-	var rid uint64
-	if err := json.Unmarshal(trimmed, &rid); err == nil && rid != 0 {
-		if m, ok := p.menuPlugin.MenuByRID(rid); ok {
-			return m
-		}
-	}
-	return nil
+	return p.menuPlugin.MenuFromPage(ctx, ref.RID, ref.Kind)
 }
 
 func decodeIconBytes(raw json.RawMessage) ([]byte, error) {

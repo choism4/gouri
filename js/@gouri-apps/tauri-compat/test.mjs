@@ -699,8 +699,11 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
   ]) {
     await assert.rejects(call(), /window command not registered/, `${name} must reject`);
   }
+  window.__TAURI_INTERNALS__ = { invoke: async () => { throw new Error('window command not registered'); } };
   await assert.rejects(rejectWin.onCloseRequested(() => {}), /window command not registered/);
-  assert.equal(rejectWin._closeListeners.size, 0, 'failed onCloseRequested must not stay registered');
+  await assert.rejects(rejectWin.onCloseRequested(() => {}), /window command not registered/, 'a failed one must not make the next look registered');
+  const [a, b] = await Promise.allSettled([rejectWin.onCloseRequested(() => {}), rejectWin.onCloseRequested(() => {})]);
+  assert.deepEqual([a.status, b.status], ['rejected', 'rejected']);
 });
 
 test('webviewWindow and webview subpaths expose classes, singletons, and PhysicalPosition', async () => {
@@ -1722,7 +1725,7 @@ test('plugin-log and webview.setZoom compat parity', async () => {
   assert.equal(received[0].message, 'warn msg');
 });
 
-test('onCloseRequested round-trip registers close listener, respects preventDefault(), and calls destroy() when allowed', async () => {
+test('onCloseRequested respects preventDefault() and calls destroy() when allowed', async () => {
   const calls = [];
   const win = installMockWindow({
     windowLabel: 'editor',
@@ -1741,10 +1744,6 @@ test('onCloseRequested round-trip registers close listener, respects preventDefa
       ev.preventDefault();
     }
   });
-
-  assert.ok(
-    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === true)
-  );
 
   // When preventDefault() is called, destroy must NOT be invoked.
   win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
@@ -1765,9 +1764,10 @@ test('onCloseRequested round-trip registers close listener, respects preventDefa
   );
 
   unlisten();
-  assert.ok(
-    calls.some((c) => c.cmd === 'plugin:window|set_close_listener' && c.args.label === 'editor' && c.args.enabled === false)
-  );
+  calls.length = 0;
+  win.dispatchEvent(new CustomEvent('gouri://tauri://close-requested', { detail: null }));
+  await editorWin.close();
+  assert.deepEqual(calls.map((c) => c.cmd), ['plugin:window|close']);
 });
 
 test('plugin-opener openUrl, openPath, and revealItemInDir invoke plugin:opener|* commands', async () => {

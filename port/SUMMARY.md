@@ -19,10 +19,10 @@ be replaced; nobody claims that it behaves the same.
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
 | wry | linux | 142 | 0 | 8 | 0 | 0 | 0 | 0 | 134 |
 | wry | shared | 89 | 0 | 85 | 1 | 1 | 1 | 1 | 0 |
-| tauri-runtime-wry | macos | 37 | 0 | 0 | 10 | 4 | 13 | 10 | 0 |
-| tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
-| tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
-| tauri-runtime-wry | shared | 445 | 0 | 0 | 49 | 121 | 82 | 193 | 0 |
+| tauri-runtime-wry | macos | 37 | 0 | 0 | 11 | 4 | 12 | 10 | 0 |
+| tauri-runtime-wry | windows | 56 | 0 | 0 | 12 | 6 | 32 | 6 | 0 |
+| tauri-runtime-wry | linux | 23 | 0 | 0 | 1 | 0 | 0 | 0 | 22 |
+| tauri-runtime-wry | shared | 445 | 0 | 0 | 50 | 121 | 81 | 193 | 0 |
 | muda | macos | 99 | 0 | 0 | 0 | 0 | 0 | 0 | 99 |
 | muda | windows | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 172 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
@@ -34,8 +34,8 @@ be replaced; nobody claims that it behaves the same.
 | tauri | macos | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 51 |
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| tauri | shared | 1780 | 0 | 0 | 10 | 6 | 0 | 0 | 1764 |
-| **total** | | **5899** | **30** | **524** | **235** | **409** | **573** | **668** | **3460** |
+| tauri | shared | 1780 | 0 | 0 | 22 | 9 | 0 | 0 | 1749 |
+| **total** | | **5899** | **30** | **524** | **251** | **412** | **570** | **668** | **3444** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

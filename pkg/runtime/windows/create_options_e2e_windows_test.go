@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/guitest"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -107,6 +108,47 @@ func TestE2ECreationOptions(t *testing.T) {
 	h.openWindow(t, "big", e2eBlankHTML, core.WindowOptions{Maximized: true, Resizable: true})
 	if on, err := h.app.IsWindowMaximized("big"); err != nil || !on {
 		t.Errorf("maximized = %v, %v", on, err)
+	}
+}
+
+func TestE2EParentAndMaximumSize(t *testing.T) {
+	guitest.Require(t)
+	h := startE2EApp(t)
+	h.openWindow(t, "main", e2eBlankHTML, core.WindowOptions{})
+	parent := h.openWindow(t, "parent", e2eBlankHTML, core.WindowOptions{})
+	if _, err := h.app.CreateWindow(core.WindowOptions{Label: "orphan", Parent: "gone"}); err == nil || !strings.Contains(err.Error(), "window not found") || h.app.WindowExists("orphan") {
+		t.Fatalf("missing parent: %v", err)
+	}
+
+	maxW, maxH := 300.0, 200.0
+	child := h.openWindow(t, "child", e2eBlankHTML, core.WindowOptions{Parent: "parent", Width: 500, Height: 150, MaxWidth: &maxW, MaxHeight: &maxH, Resizable: true})
+	const gwOwner = 4
+	var owner uintptr
+	var mmi MINMAXINFO
+	h.onMain(func() {
+		owner, _, _ = e2eUser32.NewProc("GetWindow").Call(child.HWND(), gwOwner)
+		_, _, _ = syswin32.ProcSendMessageW.Call(child.HWND(), WM_GETMINMAXINFO, 0, uintptr(unsafe.Pointer(&mmi)))
+	})
+	if owner != parent.HWND() {
+		t.Errorf("owner = %#x, want %#x", owner, parent.HWND())
+	}
+	scale := child.ScaleFactor()
+	w, hh := child.InnerSize()
+	if wantW, wantH := int(math.Round(300*scale)), int(math.Round(150*scale)); w != wantW || hh != wantH {
+		t.Errorf("inner size = %dx%d, want %dx%d", w, hh, wantW, wantH)
+	}
+	ow, oh := child.OuterSize()
+	if wantW, wantH := int(math.Round(300*scale))+ow-w, int(math.Round(200*scale))+oh-hh; int(mmi.MaxTrackSize.X) != wantW || int(mmi.MaxTrackSize.Y) != wantH {
+		t.Errorf("largest size the user can drag to = %v, want %dx%d", mmi.MaxTrackSize, wantW, wantH)
+	}
+
+	// The system destroys an owned window with its owner.
+	if err := h.app.DestroyWindow("parent"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 5*time.Second, "the owned window to go with its owner", func() bool { return !h.app.WindowExists("child") })
+	if !h.app.WindowExists("main") {
+		t.Error("the other window is gone")
 	}
 }
 

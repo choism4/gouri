@@ -538,14 +538,23 @@ func ensureDeleteEventTrampoline() uintptr {
 				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
 				return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
 			}
+			intercepted := win.interceptsClose()
 			win.emitEvent("tauri://close-requested", nil)
-			if win.jsCloseListener.Load() {
-				return 1 // Defer destruction to JS onCloseRequested -> plugin:window|destroy
+			if intercepted {
+				return 1 // The page decides, with plugin:window|destroy
 			}
 			return 0 // GDK_EVENT_PROPAGATE / FALSE allows normal close
 		})
 	})
 	return deleteEventTrampoline
+}
+
+// interceptsClose reports whether a page takes over the closing of the window: one
+// listens for tauri://close-requested of this window (Window::has_js_listener), or
+// asked for it with set_close_listener, as pages that use the DOM event do.
+func (w *Window) interceptsClose() bool {
+	return w.jsCloseListener.Load() ||
+		w.app != nil && ipc.HasListenerForNative(&w.app.events, "tauri://close-requested", w.id)
 }
 
 func ensureFocusInTrampoline() uintptr {
@@ -880,6 +889,7 @@ type Window struct {
 	resizableAfterMaximize   bool
 	webViewSigIDs    []uintptr
 	menuActionIDs    []uintptr
+	resources        ipc.ResourceTable
 	jsCloseListener  atomic.Bool
 	destroyedEmitted atomic.Bool
 	// alwaysOnTop, notMaximizable and notMinimizable track flags GTK cannot
@@ -1814,7 +1824,7 @@ func applyGTKWindowIconOnMain(l *nativeLibs, gtkWin uintptr, data []byte) error 
 
 // callerWebview is the window as pkg/ipc needs it.
 func (w *Window) callerWebview() ipc.CallerWebview {
-	c := ipc.CallerWebview{Label: w.id, Eval: func(js string) error {
+	c := ipc.CallerWebview{Label: w.id, Resources: &w.resources, Eval: func(js string) error {
 		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
 			return err
 		}
@@ -2629,6 +2639,13 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	var parent *Window
+	if opts.Parent != "" {
+		var ok bool
+		if parent, ok = a.WindowByLabel(opts.Parent); !ok {
+			return nil, fmt.Errorf("linux: parent of window %q: window not found", opts.Label)
+		}
+	}
 	a.applyAppIdentity()
 	l := a.libs
 	if err := ensureGTKInitialized(l); err != nil {
@@ -2772,6 +2789,20 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			minH = -1
 		}
 		l.gtkWidgetSetSizeRequest(gtkWin, minW, minH)
+	}
+	if opts.MaxWidth != nil || opts.MaxHeight != nil {
+		// GTK takes the minimum from the size request.
+		limit := func(v *float64) int32 {
+			if v == nil {
+				return 1 << 30
+			}
+			return int32(math.Round(min(*v, 1<<30)))
+		}
+		hints := gdkGeometry{maxWidth: limit(opts.MaxWidth), maxHeight: limit(opts.MaxHeight)}
+		l.behaviour().gtkWindowSetGeometryHints(gtkWin, 0, &hints, gdkHintMaxSize)
+	}
+	if parent != nil {
+		l.behaviour().gtkWindowSetTransientFor(gtkWin, parent.gtkWin)
 	}
 
 	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))

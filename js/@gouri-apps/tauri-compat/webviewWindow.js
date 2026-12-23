@@ -30,11 +30,10 @@ export class WebviewWindow extends Window {
     super(label, options);
     webviewWindowRegistry.set(this.label, this);
     if (!skipCreateInvoke) {
-      const { parent, ...rest } = options ?? {};
       invoke('plugin:webview|create_webview_window', {
         options: {
-          ...rest,
-          ...(parent ? { parent: typeof parent === 'string' ? parent : parent.label } : {}),
+          ...options,
+          parent: typeof options?.parent === 'string' ? options.parent : options?.parent?.label,
           label: this.label,
         },
       })

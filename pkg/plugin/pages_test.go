@@ -41,6 +41,8 @@ type pageApp struct {
 	nextID  int
 	results map[int]chan pageResult
 	posts   []string // "<page> <command>"
+	tables  map[string]*ipc.ResourceTable
+	veto    bool // the application refuses to close windows
 }
 
 type pageResult struct {
@@ -70,6 +72,7 @@ func newPageApp(t *testing.T, granted ...string) *pageApp {
 		t:       t,
 		router:  ipc.NewRouter(),
 		results: map[int]chan pageResult{},
+		tables:  map[string]*ipc.ResourceTable{},
 		menu:    menu.NewPlugin(menu.WithBackend(noMenus{})),
 		policy: &ipc.IPCPolicy{
 			DefaultDeny:       true,
@@ -186,10 +189,19 @@ func (a *pageApp) serve(out io.Reader) {
 }
 
 func (a *pageApp) webview(label string) ipc.CallerWebview {
-	return ipc.CallerWebview{Label: label, Events: &a.events, Eval: func(js string) error {
+	return ipc.CallerWebview{Label: label, Events: &a.events, Resources: a.table(label), Eval: func(js string) error {
 		a.write(map[string]any{"type": "eval", "page": label, "js": js})
 		return nil
 	}}
+}
+
+func (a *pageApp) table(label string) *ipc.ResourceTable {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.tables[label] == nil {
+		a.tables[label] = &ipc.ResourceTable{}
+	}
+	return a.tables[label]
 }
 
 // run executes js in a page as the body of an async function, with T for
@@ -303,6 +315,33 @@ func (a *pageApp) WindowExists(label string) bool {
 	}
 	return false
 }
+
+// CloseWindow and DestroyWindow are what the runtimes do.
+func (a *pageApp) CloseWindow(label string) error {
+	if a.veto {
+		return a.toListeners("tauri://close-requested", map[string]any{"blocked": true}, ipc.EventFilterForNative("tauri://close-requested", label))
+	}
+	intercepted := ipc.HasListenerForNative(&a.events, "tauri://close-requested", label)
+	if err := a.toListeners("tauri://close-requested", nil, ipc.EventFilterForNative("tauri://close-requested", label)); err != nil || intercepted {
+		return err
+	}
+	return a.DestroyWindow(label)
+}
+
+func (a *pageApp) DestroyWindow(label string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, l := range a.order {
+		if l == label {
+			a.order = append(a.order[:i:i], a.order[i+1:]...)
+			a.events.RemoveWebview(label)
+			return nil
+		}
+	}
+	return errors.New("no window " + label)
+}
+
+func (a *pageApp) SetCloseRequestedListener(string, bool) error { return nil }
 
 type pageWindow struct {
 	core.Window
@@ -498,6 +537,7 @@ func TestPagesMenuAppend(t *testing.T) {
 	a := newPageApp(t, "plugin:menu|append")
 	m := menu.New(menu.MenuOptions{ID: "app"})
 	a.menu.RegisterMenu(m)
+	a.table(pageMin).Set(m.RID(), m)
 	rid := fmt.Sprint(m.RID())
 	onMenu := `const m = new T.menu.Menu(` + rid + `, 'app');`
 
@@ -534,6 +574,7 @@ func TestPagesMenuFailure(t *testing.T) {
 	a := newPageApp(t, "plugin:menu|append", "plugin:menu|new")
 	m := menu.New(menu.MenuOptions{ID: "app"})
 	a.menu.RegisterMenu(m)
+	a.table(pageMin).Set(m.RID(), m)
 	for _, js := range []string{
 		`await T.menu.Menu.new({ id: 'half', items: [{ id: 'x', text: 'X', action: () => window.seen.push('x') }, new T.menu.MenuItem(987654, 'gone')] });`,
 		`await new T.menu.Menu(` + fmt.Sprint(m.RID()) + `, 'app').append({ id: 's', text: 'S', items: [{ id: 'x', text: 'X', action: () => window.seen.push('x') }, new T.menu.MenuItem(987654, 'gone')] });`,

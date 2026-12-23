@@ -75,8 +75,6 @@ export class Window {
     this._maximized = false;
     this._fullscreen = Boolean(options?.fullscreen ?? false);
     this._focused = true;
-    this._closeListeners = new Set();
-    this._closeDispatchUnlisten = null;
     windowRegistry.set(this.label, this);
   }
 
@@ -185,18 +183,8 @@ export class Window {
     return invoke('plugin:window|hide', { label: this.label });
   }
 
+  // The backend emits tauri://close-requested first, as for the close button.
   async close() {
-    if (this._closeListeners && this._closeListeners.size > 0) {
-      const prevented = await this._runCloseRequestedHandlers({
-        event: TauriEvent.WINDOW_CLOSE_REQUESTED,
-        windowLabel: this.label,
-        payload: null,
-      });
-      if (prevented) {
-        return null;
-      }
-      return this.destroy();
-    }
     this._visible = false;
     return invoke('plugin:window|close', { label: this.label });
   }
@@ -205,27 +193,6 @@ export class Window {
     this._visible = false;
     windowRegistry.delete(this.label);
     return invoke('plugin:window|destroy', { label: this.label });
-  }
-
-  async _runCloseRequestedHandlers(ev) {
-    if (ev?.payload && typeof ev.payload === 'object' && ev.payload.blocked === true) {
-      return true;
-    }
-    let prevented = false;
-    const closeEvent = {
-      ...ev,
-      preventDefault() {
-        prevented = true;
-      },
-      isPreventDefault() {
-        return prevented;
-      },
-    };
-    const handlers = [...this._closeListeners];
-    for (const fn of handlers) {
-      await fn(closeEvent);
-    }
-    return prevented;
   }
 
   async minimize() {
@@ -443,56 +410,31 @@ export class Window {
     return this.listen(TauriEvent.WINDOW_RESIZED, handler);
   }
 
+  // Like upstream: every call is a listener of its own, which destroys the window
+  // unless its handler prevents that. The backend keeps the window open while one is
+  // registered.
   async onCloseRequested(handler) {
     if (typeof handler !== 'function') {
       throw new TypeError('onCloseRequested(handler): handler must be a function');
     }
-    const wasEmpty = this._closeListeners.size === 0;
-    this._closeListeners.add(handler);
-
-    if (wasEmpty) {
-      this._closeDispatchUnlisten = await this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (ev) => {
-        const prevented = await this._runCloseRequestedHandlers(ev);
-        if (!prevented) {
-          await this.destroy();
-        }
+    return this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (event) => {
+      if (event?.payload?.blocked === true) {
+        return; // the application has refused already
+      }
+      let prevented = false;
+      await handler({
+        ...event,
+        preventDefault() {
+          prevented = true;
+        },
+        isPreventDefault() {
+          return prevented;
+        },
       });
-      try {
-        await invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: true,
-        });
-      } catch (err) {
-        // Not armed natively: undo the registration and reject like upstream.
-        this._closeListeners.delete(handler);
-        this._closeDispatchUnlisten();
-        this._closeDispatchUnlisten = null;
-        throw err;
+      if (!prevented) {
+        await this.destroy();
       }
-    }
-
-    let disposed = false;
-    return () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      this._closeListeners.delete(handler);
-      if (this._closeListeners.size === 0) {
-        if (typeof this._closeDispatchUnlisten === 'function') {
-          this._closeDispatchUnlisten();
-          this._closeDispatchUnlisten = null;
-        }
-        // UnlistenFn is synchronous; report a failed disarm instead of
-        // leaving an unhandled rejection.
-        invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: false,
-        }).catch((err) => {
-          console.error(`onCloseRequested unlisten: disarming the close listener of window "${this.label}" failed:`, err);
-        });
-      }
-    };
+    });
   }
 
   async onFocusChanged(handler) {

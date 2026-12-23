@@ -754,6 +754,25 @@ function isMenuItemInstance(item) {
   );
 }
 
+// Like transformImage of @tauri-apps/api/image: an Image goes as its resource id.
+function transformImage(image) {
+  return image && typeof image === 'object' && typeof image.rid === 'number' ? image.rid : image;
+}
+
+// The images of an item: its icon and that of the About dialog.
+function prepareImages(options) {
+  if (options.icon) {
+    options.icon = transformImage(options.icon);
+  }
+  if (options.item && typeof options.item === 'object' && options.item.About?.icon) {
+    options.item = {
+      ...options.item,
+      About: { ...options.item.About, icon: transformImage(options.item.About.icon) },
+    };
+  }
+  return options;
+}
+
 // Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
 // to the backend inside the command that takes it, with a channel for its action.
 function prepareItem(item) {
@@ -764,6 +783,7 @@ function prepareItem(item) {
     return [item.rid, item.kind];
   }
   const { action, ...options } = item;
+  prepareImages(options);
   if (Array.isArray(options.items)) {
     options.items = options.items.map(prepareItem);
   } else if (action) {
@@ -779,6 +799,7 @@ function prepareItems(items) {
 // Like newMenu of @tauri-apps/api/menu.
 async function newMenu(kind, opts) {
   const { action, ...options } = opts ?? {};
+  prepareImages(options);
   if (Array.isArray(options.items)) {
     options.items = options.items.map(prepareItem);
   }
@@ -1509,8 +1530,6 @@ class Window {
     this._maximized = false;
     this._fullscreen = Boolean(options?.fullscreen ?? false);
     this._focused = true;
-    this._closeListeners = new Set();
-    this._closeDispatchUnlisten = null;
     windowRegistry.set(this.label, this);
   }
 
@@ -1619,18 +1638,8 @@ class Window {
     return invoke('plugin:window|hide', { label: this.label });
   }
 
+  // The backend emits tauri://close-requested first, as for the close button.
   async close() {
-    if (this._closeListeners && this._closeListeners.size > 0) {
-      const prevented = await this._runCloseRequestedHandlers({
-        event: TauriEvent.WINDOW_CLOSE_REQUESTED,
-        windowLabel: this.label,
-        payload: null,
-      });
-      if (prevented) {
-        return null;
-      }
-      return this.destroy();
-    }
     this._visible = false;
     return invoke('plugin:window|close', { label: this.label });
   }
@@ -1639,27 +1648,6 @@ class Window {
     this._visible = false;
     windowRegistry.delete(this.label);
     return invoke('plugin:window|destroy', { label: this.label });
-  }
-
-  async _runCloseRequestedHandlers(ev) {
-    if (ev?.payload && typeof ev.payload === 'object' && ev.payload.blocked === true) {
-      return true;
-    }
-    let prevented = false;
-    const closeEvent = {
-      ...ev,
-      preventDefault() {
-        prevented = true;
-      },
-      isPreventDefault() {
-        return prevented;
-      },
-    };
-    const handlers = [...this._closeListeners];
-    for (const fn of handlers) {
-      await fn(closeEvent);
-    }
-    return prevented;
   }
 
   async minimize() {
@@ -1877,56 +1865,31 @@ class Window {
     return this.listen(TauriEvent.WINDOW_RESIZED, handler);
   }
 
+  // Like upstream: every call is a listener of its own, which destroys the window
+  // unless its handler prevents that. The backend keeps the window open while one is
+  // registered.
   async onCloseRequested(handler) {
     if (typeof handler !== 'function') {
       throw new TypeError('onCloseRequested(handler): handler must be a function');
     }
-    const wasEmpty = this._closeListeners.size === 0;
-    this._closeListeners.add(handler);
-
-    if (wasEmpty) {
-      this._closeDispatchUnlisten = await this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (ev) => {
-        const prevented = await this._runCloseRequestedHandlers(ev);
-        if (!prevented) {
-          await this.destroy();
-        }
+    return this.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async (event) => {
+      if (event?.payload?.blocked === true) {
+        return; // the application has refused already
+      }
+      let prevented = false;
+      await handler({
+        ...event,
+        preventDefault() {
+          prevented = true;
+        },
+        isPreventDefault() {
+          return prevented;
+        },
       });
-      try {
-        await invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: true,
-        });
-      } catch (err) {
-        // Not armed natively: undo the registration and reject like upstream.
-        this._closeListeners.delete(handler);
-        this._closeDispatchUnlisten();
-        this._closeDispatchUnlisten = null;
-        throw err;
+      if (!prevented) {
+        await this.destroy();
       }
-    }
-
-    let disposed = false;
-    return () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      this._closeListeners.delete(handler);
-      if (this._closeListeners.size === 0) {
-        if (typeof this._closeDispatchUnlisten === 'function') {
-          this._closeDispatchUnlisten();
-          this._closeDispatchUnlisten = null;
-        }
-        // UnlistenFn is synchronous; report a failed disarm instead of
-        // leaving an unhandled rejection.
-        invoke('plugin:window|set_close_listener', {
-          label: this.label,
-          enabled: false,
-        }).catch((err) => {
-          console.error(`onCloseRequested unlisten: disarming the close listener of window "${this.label}" failed:`, err);
-        });
-      }
-    };
+    });
   }
 
   async onFocusChanged(handler) {
@@ -2223,11 +2186,10 @@ class WebviewWindow extends Window {
     super(label, options);
     webviewWindowRegistry.set(this.label, this);
     if (!skipCreateInvoke) {
-      const { parent, ...rest } = options ?? {};
       invoke('plugin:webview|create_webview_window', {
         options: {
-          ...rest,
-          ...(parent ? { parent: typeof parent === 'string' ? parent : parent.label } : {}),
+          ...options,
+          parent: typeof options?.parent === 'string' ? options.parent : options?.parent?.label,
           label: this.label,
         },
       })

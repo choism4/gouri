@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -236,7 +237,22 @@ func (p *PathPlugin) resolveBaseDirectory(dir BaseDirectory) (string, error) {
 }
 
 type pathResolveArgs struct {
-	Paths []string `json:"paths"`
+	Paths []string
+}
+
+// UnmarshalJSON refuses a call without paths.
+func (a *pathResolveArgs) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Paths *[]string `json:"paths"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Paths == nil {
+		return errors.New("missing required key paths")
+	}
+	a.Paths = *raw.Paths
+	return nil
 }
 
 // pathStyle is the syntax std::path has on this system.
@@ -327,12 +343,22 @@ func (p *PathPlugin) handlePathResolve(_ context.Context, payload json.RawMessag
 }
 
 type pathSingleArg struct {
-	Path string `json:"path"`
+	Path string
 }
 
-type pathBasenameArgs struct {
-	Path string  `json:"path"`
-	Ext  *string `json:"ext"`
+// UnmarshalJSON refuses a call without a path.
+func (a *pathSingleArg) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Path *string `json:"path"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Path == nil {
+		return errors.New("missing required key path")
+	}
+	a.Path = *raw.Path
+	return nil
 }
 
 func (p *PathPlugin) handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
@@ -394,7 +420,7 @@ func (p *PathPlugin) handlePathDirname(_ context.Context, payload json.RawMessag
 	style := p.pathStyle()
 	parent, ok := rustpath.Parent(style, args.Path)
 	if !ok {
-		return nil, codedErr(ErrCodeInvalidArgs, "path does not have a parent")
+		return nil, errors.New("path does not have a parent")
 	}
 	return rustpath.Simplified(style, parent), nil
 }
@@ -406,22 +432,25 @@ func (p *PathPlugin) handlePathExtname(_ context.Context, payload json.RawMessag
 	}
 	ext, ok := rustpath.Extension(p.pathStyle(), args.Path)
 	if !ok {
-		return nil, codedErr(ErrCodeInvalidArgs, "path does not have an extension")
+		return nil, errors.New("path does not have an extension")
 	}
 	return ext, nil
 }
 
 func (p *PathPlugin) handlePathBasename(_ context.Context, payload json.RawMessage) (any, error) {
-	var args pathBasenameArgs
-	if err := json.Unmarshal(payload, &args); err != nil {
+	var args pathSingleArg
+	var opt struct {
+		Ext *string `json:"ext"`
+	}
+	if err := errors.Join(json.Unmarshal(payload, &args), json.Unmarshal(payload, &opt)); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "basename payload: %v", err)
 	}
 	name, ok := rustpath.FileName(p.pathStyle(), args.Path)
 	if !ok {
-		return nil, codedErr(ErrCodeInvalidArgs, "path does not have a basename")
+		return nil, errors.New("path does not have a basename")
 	}
-	if args.Ext != nil {
-		name = strings.TrimSuffix(name, *args.Ext)
+	if opt.Ext != nil {
+		name = strings.TrimSuffix(name, *opt.Ext)
 	}
 	return name, nil
 }

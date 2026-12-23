@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1152,9 +1153,12 @@ type Plugin struct {
 	app      core.App
 	backend  Backend
 	handlers []EventHandler
-	menus    map[uint64]*Menu
-	items    map[uint64]Item
-	byID     map[string]uint64
+	// menus and byID are for Go code: MenuByRID and MenuByID. A page only reaches
+	// what is in the resource table of its web view.
+	menus map[uint64]*Menu
+	byID  map[string]uint64
+	// noWebview is the table for commands that come from no web view.
+	noWebview ipc.ResourceTable
 	// channels are upstream's MenuChannels: who to tell that the item with this
 	// id was chosen. A later item with the same id takes the entry over.
 	channels map[string]*ipc.ChannelEmitter
@@ -1165,7 +1169,6 @@ func NewPlugin(opts ...Option) *Plugin {
 	p := &Plugin{
 		backend: defaultBackend(),
 		menus:   make(map[uint64]*Menu),
-		items:   make(map[uint64]Item),
 		byID:    make(map[string]uint64),
 
 		channels: make(map[string]*ipc.ChannelEmitter),
@@ -1239,8 +1242,8 @@ func (p *Plugin) MenuByID(id string) (*Menu, bool) {
 	return m, ok
 }
 
-// RegisterMenu tracks an externally created Menu inside the Plugin registry so
-// IPC calls (including tray set_menu) can resolve it by RID or ID.
+// RegisterMenu makes the plugin report the clicks of a Menu that Go code created and
+// lets Go code find it with MenuByRID and MenuByID. Pages do not see it.
 func (p *Plugin) RegisterMenu(m *Menu) {
 	if m == nil {
 		return
@@ -1252,21 +1255,108 @@ func (p *Plugin) RegisterMenu(m *Menu) {
 	p.mu.Lock()
 	p.menus[m.RID()] = m
 	p.byID[m.ID()] = m.RID()
-	p.trackItemsLocked(m.Items())
 	p.mu.Unlock()
 }
 
-func (p *Plugin) trackItemsLocked(items []Item) {
-	for _, it := range items {
-		if it == nil {
-			continue
-		}
-		p.items[it.RID()] = it
-		p.byID[it.ID()] = it.RID()
-		if sub, ok := it.(*Submenu); ok {
-			p.trackItemsLocked(sub.Items())
-		}
+type resource interface {
+	ID() string
+	RID() uint64
+	Kind() ItemKind
+}
+
+// table is Webview::resources_table of the web view that called.
+func (p *Plugin) table(ctx context.Context) *ipc.ResourceTable {
+	if t := ipc.CallerResources(ctx); t != nil {
+		return t
 	}
+	return &p.noWebview
+}
+
+// addResource is make_item_resource!: res becomes a new resource of the web view.
+func (p *Plugin) addResource(ctx context.Context, res resource) []any {
+	rid := allocRID()
+	p.table(ctx).Set(rid, res)
+	return []any{rid, res.ID(), string(res.Kind())}
+}
+
+// resource returns what the web view knows under rid, if that is of this kind.
+func (p *Plugin) resource(ctx context.Context, rid uint64, kind ItemKind) (resource, error) {
+	res, ok := p.table(ctx).Get(rid).(resource)
+	if !ok || res.Kind() != kind {
+		return nil, fmt.Errorf("%s: The resource id %d is invalid.", plugin.ErrCodeNotFound, rid) //nolint:staticcheck // upstream text
+	}
+	return res, nil
+}
+
+var errUnexpectedKind = fmt.Errorf("%s: Unexpected menu kind", plugin.ErrCodeInvalidArgs)
+
+// container returns the Menu or the Submenu a command is about.
+func (p *Plugin) container(ctx context.Context, rid uint64, kind ItemKind) (*Menu, *Submenu, error) {
+	if kind != KindMenu && kind != KindSubmenu {
+		return nil, nil, errUnexpectedKind
+	}
+	res, err := p.resource(ctx, rid, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	m, _ := res.(*Menu)
+	sub, _ := res.(*Submenu)
+	return m, sub, nil
+}
+
+// item is do_menu_item!: every kind but Menu, and but those a command does not know.
+func (p *Plugin) item(ctx context.Context, rid uint64, kind ItemKind, not ...ItemKind) (Item, error) {
+	if kind == "" || kind == KindMenu || slices.Contains(not, kind) {
+		return nil, errUnexpectedKind
+	}
+	res, err := p.resource(ctx, rid, kind)
+	if err != nil {
+		return nil, err
+	}
+	return res.(Item), nil
+}
+
+// MenuFromPage returns the Menu a page passes to a command of another plugin.
+func (p *Plugin) MenuFromPage(ctx context.Context, rid uint64, kind ItemKind) (*Menu, error) {
+	m, _, err := p.container(ctx, rid, kind)
+	if err == nil && m == nil {
+		err = fmt.Errorf("%s: a Submenu cannot be used here", plugin.ErrCodeUnsupported)
+	}
+	return m, err
+}
+
+// UnmarshalJSON takes the names of upstream's ItemKind and no others.
+func (k *ItemKind) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	switch kind := ItemKind(s); kind {
+	case KindMenu, KindMenuItem, KindPredefined, KindSubmenu, KindCheck, KindIcon:
+		*k = kind
+		return nil
+	}
+	return fmt.Errorf("unknown variant `%s`, expected one of `Menu`, `MenuItem`, `Predefined`, `Submenu`, `Check`, `Icon`", s)
+}
+
+// itemRef is the (ResourceId, ItemKind) with which a page names an item.
+type itemRef struct {
+	rid  uint64
+	kind ItemKind
+}
+
+func (r *itemRef) UnmarshalJSON(b []byte) error {
+	var pair []json.RawMessage
+	if err := json.Unmarshal(b, &pair); err != nil {
+		return err
+	}
+	if len(pair) != 2 {
+		return fmt.Errorf("invalid length %d, expected a resource id and a kind", len(pair))
+	}
+	if err := json.Unmarshal(pair[0], &r.rid); err != nil {
+		return err
+	}
+	return json.Unmarshal(pair[1], &r.kind)
 }
 
 func (p *Plugin) emitMenuEvent(ev Event) {
@@ -1381,10 +1471,7 @@ func (p *Plugin) handleNew(ctx context.Context, payload json.RawMessage) (any, e
 	}
 	spec.Handler = ""
 
-	var result interface {
-		RID() uint64
-		ID() string
-	}
+	var result resource
 	var m *Menu
 	if kind != KindMenu {
 		result, err = made.create(kind, spec)
@@ -1409,16 +1496,17 @@ func (p *Plugin) handleNew(ctx context.Context, payload json.RawMessage) (any, e
 	if m != nil {
 		p.RegisterMenu(m)
 	}
+	// Under its own number, which Go code can give to MenuByRID.
+	p.table(ctx).Set(result.RID(), result)
 	return []any{result.RID(), result.ID()}, nil
 }
 
-// creation collects the items and channels one command makes, so that a command
-// that fails leaves none behind and a page needs no permission but that of the
+// creation collects the channels one command opens, so that a command that fails
+// leaves none behind and a page needs no permission but that of the
 // command it called.
 type creation struct {
 	p        *Plugin
 	ctx      context.Context
-	items    []Item
 	channels []createdChannel
 }
 
@@ -1448,16 +1536,12 @@ func (c *creation) rollback() {
 	for _, ch := range c.channels {
 		_ = ch.emitter.Close()
 	}
-	c.items, c.channels = nil, nil
+	c.channels = nil
 }
 
 func (c *creation) commit() {
 	var replaced []*ipc.ChannelEmitter
 	c.p.mu.Lock()
-	for _, it := range c.items {
-		c.p.items[it.RID()] = it
-		c.p.byID[it.ID()] = it.RID()
-	}
 	for _, ch := range c.channels {
 		if old := c.p.channels[ch.id]; old != nil {
 			replaced = append(replaced, old)
@@ -1465,7 +1549,7 @@ func (c *creation) commit() {
 		c.p.channels[ch.id] = ch.emitter
 	}
 	c.p.mu.Unlock()
-	c.items, c.channels = nil, nil
+	c.channels = nil
 	// Dropping a channel tells the page to forget its callback.
 	for _, ch := range replaced {
 		_ = ch.Close()
@@ -1522,7 +1606,6 @@ func (c *creation) create(kind ItemKind, spec ipcItemSpec) (Item, error) {
 	default:
 		return nil, fmt.Errorf("%s: unsupported menu kind %q", plugin.ErrCodeInvalidArgs, kind)
 	}
-	c.items = append(c.items, item)
 	// The payloads of submenus and predefined items have no handler.
 	if kind == KindSubmenu || kind == KindPredefined {
 		return item, nil
@@ -1557,17 +1640,12 @@ func (c *creation) resolve(raw json.RawMessage) (Item, error) {
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, nil
 	}
-	// Tauri v2 tuple form: [rid, kind]
 	if trimmed[0] == '[' {
-		var tup []json.RawMessage
-		if err := json.Unmarshal(trimmed, &tup); err != nil || len(tup) == 0 {
-			return nil, fmt.Errorf("%s: invalid item reference tuple", plugin.ErrCodeInvalidArgs)
+		var ref itemRef
+		if err := json.Unmarshal(trimmed, &ref); err != nil {
+			return nil, fmt.Errorf("%s: invalid item: %v", plugin.ErrCodeInvalidArgs, err)
 		}
-		var rid uint64
-		if err := json.Unmarshal(tup[0], &rid); err != nil {
-			return nil, fmt.Errorf("%s: invalid item rid in tuple: %v", plugin.ErrCodeInvalidArgs, err)
-		}
-		return c.p.lookupItem(rid, "")
+		return c.p.item(c.ctx, ref.rid, ref.kind)
 	}
 
 	var spec ipcItemSpec
@@ -1575,9 +1653,7 @@ func (c *creation) resolve(raw json.RawMessage) (Item, error) {
 		return nil, fmt.Errorf("%s: invalid item spec: %v", plugin.ErrCodeInvalidArgs, err)
 	}
 	if spec.RID != 0 {
-		if it, err := c.p.lookupItem(spec.RID, ""); err == nil {
-			return it, nil
-		}
+		return c.p.item(c.ctx, spec.RID, normalizeItemKind(spec.Kind))
 	}
 	return c.create(inlineKind(spec), spec)
 }
@@ -1635,41 +1711,10 @@ func (p *Plugin) addItems(ctx context.Context, args ipcContainerArgs, add, remov
 
 type ipcContainerArgs struct {
 	RID      uint64            `json:"rid"`
-	Kind     string            `json:"kind"`
-	ID       string            `json:"id,omitempty"`
+	Kind     ItemKind          `json:"kind"`
 	Items    []json.RawMessage `json:"items,omitempty"`
 	Item     json.RawMessage   `json:"item,omitempty"`
-	Position *int              `json:"position,omitempty"`
-}
-
-func (p *Plugin) lookupContainer(rid uint64, id string) (menuTarget *Menu, subTarget *Submenu, err error) {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	if rid == 0 && id != "" {
-		rid = p.byID[id]
-	}
-	if m, ok := p.menus[rid]; ok {
-		return m, nil, nil
-	}
-	if it, ok := p.items[rid]; ok {
-		if sub, ok := it.(*Submenu); ok {
-			return nil, sub, nil
-		}
-		return nil, nil, fmt.Errorf("%s: rid %d is not a Menu or Submenu", plugin.ErrCodeInvalidArgs, rid)
-	}
-	return nil, nil, fmt.Errorf("%s: menu container rid %d not found", plugin.ErrCodeNotFound, rid)
-}
-
-func (p *Plugin) lookupItem(rid uint64, id string) (Item, error) {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	if rid == 0 && id != "" {
-		rid = p.byID[id]
-	}
-	if it, ok := p.items[rid]; ok {
-		return it, nil
-	}
-	return nil, fmt.Errorf("%s: menu item rid %d not found", plugin.ErrCodeNotFound, rid)
+	Position *uint32           `json:"position,omitempty"`
 }
 
 func (p *Plugin) handleAppend(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -1677,7 +1722,7 @@ func (p *Plugin) handleAppend(ctx context.Context, payload json.RawMessage) (any
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu append args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -1694,7 +1739,7 @@ func (p *Plugin) handlePrepend(ctx context.Context, payload json.RawMessage) (an
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu prepend args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -1712,14 +1757,14 @@ func (p *Plugin) handleInsert(ctx context.Context, payload json.RawMessage) (any
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu insert args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
-	pos := 0
-	if args.Position != nil {
-		pos = *args.Position
+	if args.Position == nil {
+		return nil, fmt.Errorf("%s: menu insert requires \"position\"", plugin.ErrCodeInvalidArgs)
 	}
+	pos := int(*args.Position)
 	return nil, p.addItems(ctx, args, func(it Item) error {
 		at := pos
 		pos++
@@ -1730,56 +1775,27 @@ func (p *Plugin) handleInsert(ctx context.Context, payload json.RawMessage) (any
 	}, removeFrom(m, sub))
 }
 
-func (p *Plugin) handleRemove(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleRemove(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu remove args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	var ref itemRef
+	if err := json.Unmarshal(args.Item, &ref); err != nil {
+		return nil, fmt.Errorf("%s: menu remove \"item\": %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
-	var targetRID uint64
-	var targetID string
-	trimmed := bytes.TrimSpace(args.Item)
-	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
-		if trimmed[0] == '[' {
-			var tup []json.RawMessage
-			if err := json.Unmarshal(trimmed, &tup); err == nil && len(tup) > 0 {
-				_ = json.Unmarshal(tup[0], &targetRID)
-			}
-		} else {
-			var ref struct {
-				RID uint64 `json:"rid"`
-				ID  string `json:"id"`
-			}
-			if err := json.Unmarshal(trimmed, &ref); err == nil {
-				targetRID = ref.RID
-				targetID = ref.ID
-			}
-		}
-	} else if args.Position != nil {
-		var list []Item
-		if m != nil {
-			list = m.Items()
-		} else {
-			list = sub.Items()
-		}
-		if *args.Position < 0 || *args.Position >= len(list) {
-			return nil, fmt.Errorf("%s: position %d out of range", plugin.ErrCodeInvalidArgs, *args.Position)
-		}
-		targetRID = list[*args.Position].RID()
+	it, err := p.item(ctx, ref.rid, ref.kind)
+	if err != nil {
+		return nil, err
 	}
-	if targetRID == 0 && targetID == "" {
-		return nil, fmt.Errorf("%s: menu remove requires \"item\" or \"position\"", plugin.ErrCodeInvalidArgs)
-	}
-	if m != nil {
-		return nil, m.RemoveByRIDOrID(targetRID, targetID)
-	}
-	return nil, sub.RemoveByRIDOrID(targetRID, targetID)
+	return nil, removeFrom(m, sub)(it)
 }
 
-func (p *Plugin) handleRemoveAt(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleRemoveAt(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu remove_at args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1787,15 +1803,15 @@ func (p *Plugin) handleRemoveAt(_ context.Context, payload json.RawMessage) (any
 	if args.Position == nil {
 		return nil, fmt.Errorf("%s: menu remove_at requires \"position\"", plugin.ErrCodeInvalidArgs)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
 	var removed Item
 	if m != nil {
-		removed, err = m.RemoveAt(*args.Position)
+		removed, err = m.RemoveAt(int(*args.Position))
 	} else {
-		removed, err = sub.RemoveAt(*args.Position)
+		removed, err = sub.RemoveAt(int(*args.Position))
 	}
 	if err != nil {
 		return nil, err
@@ -1803,15 +1819,15 @@ func (p *Plugin) handleRemoveAt(_ context.Context, payload json.RawMessage) (any
 	if removed == nil {
 		return nil, nil
 	}
-	return []any{removed.RID(), removed.ID(), string(removed.Kind())}, nil
+	return p.addResource(ctx, removed), nil
 }
 
-func (p *Plugin) handleItems(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleItems(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu items args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -1823,51 +1839,50 @@ func (p *Plugin) handleItems(_ context.Context, payload json.RawMessage) (any, e
 	}
 	out := make([][]any, 0, len(list))
 	for _, it := range list {
-		out = append(out, []any{it.RID(), it.ID(), string(it.Kind())})
+		out = append(out, p.addResource(ctx, it))
 	}
 	return out, nil
 }
 
-func (p *Plugin) handleGet(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleGet(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
-		RID  uint64 `json:"rid"`
-		Kind string `json:"kind"`
-		ID   string `json:"id"`
+		RID  uint64   `json:"rid"`
+		Kind ItemKind `json:"kind"`
+		ID   *string  `json:"id"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu get args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	if strings.TrimSpace(args.ID) == "" {
-		return nil, fmt.Errorf("%s: menu get requires non-empty \"id\"", plugin.ErrCodeInvalidArgs)
+	if args.ID == nil {
+		return nil, fmt.Errorf("%s: menu get requires \"id\"", plugin.ErrCodeInvalidArgs)
 	}
-	m, sub, err := p.lookupContainer(args.RID, "")
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
 	var found Item
 	if m != nil {
-		found = m.Get(args.ID)
+		found = m.Get(*args.ID)
 	} else {
-		found = sub.Get(args.ID)
+		found = sub.Get(*args.ID)
 	}
 	if found == nil {
 		return nil, nil
 	}
-	return []any{found.RID(), found.ID(), string(found.Kind())}, nil
+	return p.addResource(ctx, found), nil
 }
 
-func (p *Plugin) handlePopup(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handlePopup(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID    uint64         `json:"rid"`
-		Kind   string         `json:"kind"`
-		ID     string         `json:"id,omitempty"`
+		Kind   ItemKind       `json:"kind"`
 		Window string         `json:"window,omitempty"`
 		At     *PopupPosition `json:"at,omitempty"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu popup args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	m, sub, err := p.container(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -1914,81 +1929,69 @@ func (s *Submenu) SetAsNSAppMenu(role NSAppMenuRole) error {
 	return rb.SetSubmenuNSAppRole(owner, s, role)
 }
 
-func (p *Plugin) handleSetNSAppRole(_ context.Context, payload json.RawMessage, role NSAppMenuRole) (any, error) {
+func (p *Plugin) handleSetNSAppRole(ctx context.Context, payload json.RawMessage, role NSAppMenuRole) (any, error) {
 	var args struct {
 		RID uint64 `json:"rid"`
-		ID  string `json:"id,omitempty"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu set_as_%s_menu_for_nsapp args: %v", plugin.ErrCodeInvalidArgs, role, err)
 	}
-	_, sub, err := p.lookupContainer(args.RID, args.ID)
+	_, sub, err := p.container(ctx, args.RID, KindSubmenu)
 	if err != nil {
 		return nil, err
-	}
-	if sub == nil {
-		return nil, fmt.Errorf("%s: set_as_%s_menu_for_nsapp requires a Submenu", plugin.ErrCodeInvalidArgs, role)
 	}
 	return nil, sub.SetAsNSAppMenu(role)
 }
 
-func (p *Plugin) handleSetAsAppMenu(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetAsAppMenu(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID uint64 `json:"rid"`
-		ID  string `json:"id,omitempty"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu set_as_app_menu args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, _, err := p.lookupContainer(args.RID, args.ID)
+	m, _, err := p.container(ctx, args.RID, KindMenu)
 	if err != nil {
 		return nil, err
-	}
-	if m == nil {
-		return nil, fmt.Errorf("%s: set_as_app_menu requires a top-level Menu", plugin.ErrCodeInvalidArgs)
 	}
 	return nil, m.SetAsAppMenu()
 }
 
-func (p *Plugin) handleSetAsWindowMenu(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetAsWindowMenu(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID    uint64 `json:"rid"`
-		ID     string `json:"id,omitempty"`
 		Window string `json:"window,omitempty"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu set_as_window_menu args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	m, _, err := p.lookupContainer(args.RID, args.ID)
+	m, _, err := p.container(ctx, args.RID, KindMenu)
 	if err != nil {
 		return nil, err
-	}
-	if m == nil {
-		return nil, fmt.Errorf("%s: set_as_window_menu requires a top-level Menu", plugin.ErrCodeInvalidArgs)
 	}
 	return nil, m.SetAsWindowMenu(args.Window)
 }
 
-func (p *Plugin) handleText(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleText(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
-		RID uint64 `json:"rid"`
-		ID  string `json:"id,omitempty"`
+		RID  uint64   `json:"rid"`
+		Kind ItemKind `json:"kind"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu text args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
 	return it.Text(), nil
 }
 
-func (p *Plugin) handleSetText(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetText(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
-		RID  uint64  `json:"rid"`
-		ID   string  `json:"id,omitempty"`
-		Text *string `json:"text"`
+		RID  uint64   `json:"rid"`
+		Kind ItemKind `json:"kind"`
+		Text *string  `json:"text"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu set_text args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1996,33 +1999,33 @@ func (p *Plugin) handleSetText(_ context.Context, payload json.RawMessage) (any,
 	if args.Text == nil {
 		return nil, fmt.Errorf("%s: menu set_text requires \"text\"", plugin.ErrCodeInvalidArgs)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, args.Kind)
 	if err != nil {
 		return nil, err
 	}
 	return nil, it.SetText(*args.Text)
 }
 
-func (p *Plugin) handleIsEnabled(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleIsEnabled(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
-		RID uint64 `json:"rid"`
-		ID  string `json:"id,omitempty"`
+		RID  uint64   `json:"rid"`
+		Kind ItemKind `json:"kind"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu is_enabled args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, args.Kind, KindPredefined)
 	if err != nil {
 		return nil, err
 	}
 	return it.IsEnabled(), nil
 }
 
-func (p *Plugin) handleSetEnabled(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetEnabled(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
-		RID     uint64 `json:"rid"`
-		ID      string `json:"id,omitempty"`
-		Enabled *bool  `json:"enabled"`
+		RID     uint64   `json:"rid"`
+		Kind    ItemKind `json:"kind"`
+		Enabled *bool    `json:"enabled"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu set_enabled args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -2030,36 +2033,31 @@ func (p *Plugin) handleSetEnabled(_ context.Context, payload json.RawMessage) (a
 	if args.Enabled == nil {
 		return nil, fmt.Errorf("%s: menu set_enabled requires boolean \"enabled\"", plugin.ErrCodeInvalidArgs)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, args.Kind, KindPredefined)
 	if err != nil {
 		return nil, err
 	}
 	return nil, it.SetEnabled(*args.Enabled)
 }
 
-func (p *Plugin) handleIsChecked(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleIsChecked(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID uint64 `json:"rid"`
-		ID  string `json:"id,omitempty"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu is_checked args: %v", plugin.ErrCodeInvalidArgs, err)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, KindCheck)
 	if err != nil {
 		return nil, err
 	}
-	chk, ok := it.(*CheckMenuItem)
-	if !ok {
-		return nil, fmt.Errorf("%s: item rid %d is not a CheckMenuItem", plugin.ErrCodeInvalidArgs, it.RID())
-	}
+	chk := it.(*CheckMenuItem)
 	return chk.IsChecked(), nil
 }
 
-func (p *Plugin) handleSetChecked(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleSetChecked(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args struct {
 		RID     uint64 `json:"rid"`
-		ID      string `json:"id,omitempty"`
 		Checked *bool  `json:"checked"`
 	}
 	if err := unmarshalOptional(payload, &args); err != nil {
@@ -2068,14 +2066,11 @@ func (p *Plugin) handleSetChecked(_ context.Context, payload json.RawMessage) (a
 	if args.Checked == nil {
 		return nil, fmt.Errorf("%s: menu set_checked requires boolean \"checked\"", plugin.ErrCodeInvalidArgs)
 	}
-	it, err := p.lookupItem(args.RID, args.ID)
+	it, err := p.item(ctx, args.RID, KindCheck)
 	if err != nil {
 		return nil, err
 	}
-	chk, ok := it.(*CheckMenuItem)
-	if !ok {
-		return nil, fmt.Errorf("%s: item rid %d is not a CheckMenuItem", plugin.ErrCodeInvalidArgs, it.RID())
-	}
+	chk := it.(*CheckMenuItem)
 	return nil, chk.SetChecked(*args.Checked)
 }
 

@@ -9,6 +9,9 @@ export interface WindowOptions {
   height?: number;
   minWidth?: number;
   minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  parent?: Window | string;
   x?: number;
   y?: number;
   center?: boolean;

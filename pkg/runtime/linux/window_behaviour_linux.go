@@ -28,6 +28,16 @@ type cairoRectangleInt struct {
 	x, y, width, height int32
 }
 
+// gdkGeometry is GdkGeometry.
+type gdkGeometry struct {
+	minWidth, minHeight, maxWidth, maxHeight, baseWidth, baseHeight, widthInc, heightInc int32
+
+	minAspect, maxAspect float64
+	winGravity           int32
+}
+
+const gdkHintMaxSize int32 = 1 << 2 // GDK_HINT_MAX_SIZE
+
 // behaviourLibs holds the optional GTK and cairo symbols for the behaviour
 // flags. cairo is a dependency of GDK, so its symbols resolve from the GDK
 // handle.
@@ -38,6 +48,8 @@ type behaviourLibs struct {
 	gtkWindowSetKeepBelow            func(window uintptr, setting int32)
 	gtkWindowStick                   func(window uintptr)
 	gtkWindowUnstick                 func(window uintptr)
+	gtkWindowSetTransientFor         func(window, parent uintptr)
+	gtkWindowSetGeometryHints        func(window, widget uintptr, geometry *gdkGeometry, mask int32)
 	gtkWidgetInputShapeCombineRegion func(widget, region uintptr)
 	cairoRegionCreateRectangle       func(rect *cairoRectangleInt) uintptr
 	cairoRegionDestroy               func(region uintptr)
@@ -60,6 +72,8 @@ func (l *nativeLibs) behaviour() *behaviourLibs {
 		bindOptional(&behaviourSyms.gtkWindowSetKeepBelow, r.GTK, "gtk_window_set_keep_below")
 		bindOptional(&behaviourSyms.gtkWindowStick, r.GTK, "gtk_window_stick")
 		bindOptional(&behaviourSyms.gtkWindowUnstick, r.GTK, "gtk_window_unstick")
+		bindOptional(&behaviourSyms.gtkWindowSetTransientFor, r.GTK, "gtk_window_set_transient_for")
+		bindOptional(&behaviourSyms.gtkWindowSetGeometryHints, r.GTK, "gtk_window_set_geometry_hints")
 		bindOptional(&behaviourSyms.gtkWidgetInputShapeCombineRegion, r.GTK, "gtk_widget_input_shape_combine_region")
 		bindOptional(&behaviourSyms.cairoRegionCreateRectangle, r.GDK, "cairo_region_create_rectangle")
 		bindOptional(&behaviourSyms.cairoRegionDestroy, r.GDK, "cairo_region_destroy")

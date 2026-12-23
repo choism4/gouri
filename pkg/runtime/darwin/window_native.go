@@ -25,6 +25,8 @@ const (
 	nsWindowStyleMaskFullSizeContentView = uintptr(1 << 15)
 	nsBackingStoreBuffered               = uintptr(2)
 
+	nsWindowAbove = uintptr(1) // NSWindowOrderingMode
+
 	nsWindowTitleVisible = uintptr(0)
 	nsWindowTitleHidden  = uintptr(1)
 
@@ -351,6 +353,13 @@ func (w *Window) reapplyTrafficLightPositionOnMain() {
 }
 
 func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
+	var parent *Window
+	if opts.Parent != "" {
+		var ok bool
+		if parent, ok = a.WindowByLabel(opts.Parent); !ok {
+			return nil, fmt.Errorf("darwin: parent of window %q: window not found", opts.Label)
+		}
+	}
 	delCls, err := ensureWindowDelegateClass()
 	if err != nil {
 		return nil, err
@@ -613,6 +622,16 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.MinWidth > 0 || opts.MinHeight > 0 {
 		nsWin.Send(objc.Sel("setContentMinSize:"), objc.NSMakeSize(float64(opts.MinWidth), float64(opts.MinHeight)))
 	}
+	if opts.MaxWidth != nil || opts.MaxHeight != nil {
+		limit := objc.NSMakeSize(math.MaxFloat64, math.MaxFloat64)
+		if opts.MaxWidth != nil {
+			limit.Width = *opts.MaxWidth
+		}
+		if opts.MaxHeight != nil {
+			limit.Height = *opts.MaxHeight
+		}
+		nsWin.Send(objc.Sel("setContentMaxSize:"), limit)
+	}
 
 	titleBarStyle := strings.ToLower(strings.TrimSpace(opts.TitleBarStyle))
 	if titleBarStyle == "overlay" || titleBarStyle == "transparent" {
@@ -662,6 +681,10 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 	for _, flag := range createBehaviourFlags(opts) {
 		w.setBehaviourFlagOnMain(nsWin, flag.name, flag.value)
+	}
+	if parent != nil {
+		// Can bring the window on screen, so contentProtected is applied before.
+		parent.nsWindow.Send(objc.Sel("addChildWindow:ordered:"), nsWin, nsWindowAbove)
 	}
 	if !opts.IsMaximizable() {
 		w.notMaximizable = true
