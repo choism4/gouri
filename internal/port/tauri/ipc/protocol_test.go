@@ -1,0 +1,346 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri 2.12.7, src/ipc/protocol.rs (tests).
+package ipc
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
+)
+
+func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
+	t.Helper()
+	b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/"+cmd).Header("Origin", "tauri://localhost").Header("Tauri-Invoke-Key", "1234ahdsjkl123").Header("Tauri-Callback", "12378123").Header("Tauri-Error", "6243")
+	if kind != "" {
+		b.Header("Content-Type", kind)
+	}
+	r, e := http.BuildRequest(b, data)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return r
+}
+func TestParseInvokeRequest(t *testing.T) {
+	for _, tc := range []struct {
+		kind       string
+		data, want []byte
+		raw        bool
+	}{
+		{"", []byte{123, 31, 45}, []byte{123, 31, 45}, true},
+		{"APPLICATION/JSON", []byte(`{"hello":"world"}`), []byte(`{"hello":"world"}`), false},
+		{"application/json;", nil, []byte("{}"), false},
+		{"application/octet-stream", nil, nil, true},
+	} {
+		r := post(t, "write_something", tc.kind, tc.data)
+		got, e := (Protocol{}).parseInvokeRequest(r)
+		if e != nil || got.Command != "write_something" || got.URL.String() != "tauri://localhost" || got.Callback != 12378123 || got.Error != 6243 || got.InvokeKey != "1234ahdsjkl123" || got.Body.Raw != tc.raw || !bytes.Equal(got.Body.Data, tc.want) || got.Headers.Len() != r.Headers.Len() {
+			t.Fatal(got, e)
+		}
+	}
+	r := post(t, "plugin%3Ademo%7Cread%2F%FF?x=1", "", nil)
+	setHeader(r.Headers, "Tauri-Callback", "+4294967295")
+	got, e := (Protocol{}).parseInvokeRequest(r)
+	if e != nil || got.Command != "plugin:demo|read/�" || got.Callback != 4294967295 {
+		t.Fatal(got, e)
+	}
+}
+func TestParseInvokeRequestEmptyPath(t *testing.T) {
+	r, e := http.BuildRequest(http.NewRequestBuilder().URI("ipc:foo"), []byte{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = (Protocol{}).parseInvokeRequest(r); e == nil || e.Error() != "missing Tauri-Invoke-Key header" {
+		t.Fatal(e)
+	}
+}
+func encrypted(t *testing.T, key *[32]byte, kind string, data []byte) []byte {
+	t.Helper()
+	b, e := aes.NewCipher(key[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	g, e := cipher.NewGCM(b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	nonce := []byte("test-nonce01")
+	nonce[0] = byte(len(data))
+	return []byte(fmt.Sprintf(`{"nonce":%s,"payload":%s,"contentType":%q}`, byteArray(nonce), byteArray(g.Seal(nil, nonce, data, nil)), kind))
+}
+func TestParseInvokeRequestIsolation(t *testing.T) {
+	p := Protocol{Isolation: new([32]byte)}
+	for _, tc := range []struct {
+		kind string
+		data []byte
+		raw  bool
+	}{
+		{"application/octet-stream", []byte{1, 41, 65, 12, 78}, true}, {"application/json", []byte(`{"hello":"world"}`), false}, {"broken", []byte{2, 3}, true},
+	} {
+		payload := encrypted(t, p.Isolation, tc.kind, tc.data)
+		r := post(t, "write_something", "application/json", payload)
+		req, e := p.parseInvokeRequest(r)
+		if e != nil || req.Body.Raw != tc.raw || !bytes.Equal(req.Body.Data, tc.data) {
+			t.Fatal(e, req)
+		}
+		other := new([32]byte)
+		other[0] = 1
+		if _, err := (Protocol{Isolation: other}).parseInvokeRequest(r); err == nil || err.Error() != "AES-GCM" {
+			t.Fatal(err)
+		}
+	}
+	if _, e := p.parseInvokeRequest(post(t, "x", "", nil)); e != nil {
+		t.Fatal(e)
+	}
+}
+
+type protocolTestView struct {
+	calls     int
+	last      ProtocolRequest
+	reply     ProtocolReply
+	channel   uint32
+	js        string
+	badFormat bool
+}
+
+func (v *protocolTestView) WindowLabel() string { return "main" }
+func (v *protocolTestView) IsLocalURL(u *url.URL) bool {
+	return u.Scheme() == "tauri" && u.HostStr() == "localhost"
+}
+func (v *protocolTestView) Dispatch(r ProtocolRequest, _ []acl.ResolvedCommand, done func(ProtocolReply)) {
+	v.calls++
+	v.last = r
+	done(v.reply)
+	done(v.reply)
+}
+func (v *protocolTestView) SendChannel(id uint32, b ProtocolBody) error { v.channel = id; return nil }
+func (v *protocolTestView) FormatCallback(id uint32, b json.RawMessage) (string, error) {
+	if v.badFormat && id == 1 {
+		return "", fmt.Errorf("bad response")
+	}
+	return fmt.Sprintf("%d:%s", id, b), nil
+}
+func (v *protocolTestView) Eval(js string) error { v.js = js; return nil }
+func protocolFixture(t *testing.T) (Protocol, *protocolTestView) {
+	v := &protocolTestView{reply: ProtocolReply{Body: ProtocolBody{Data: []byte("true")}}}
+	return Protocol{Authority: testAuthority(t, nil, &acl.Resolved{}), Lookup: func(label string) ProtocolView {
+		if label == "missing" {
+			return nil
+		}
+		return v
+	}, InvokeKey: "1234ahdsjkl123"}, v
+}
+func TestCustomProtocol(t *testing.T) {
+	p, v := protocolFixture(t)
+	const cors = "access-control-allow-origin=*;access-control-expose-headers=Tauri-Response;"
+	for _, tc := range []struct {
+		method, label, cmd, origin string
+		code                       uint16
+		header, body               string
+	}{
+		{"OPTIONS", "missing", "x", "", 200, "access-control-allow-headers=*;", ""},
+		{"GET", "main", "x", "", 405, "content-type=text/plain;", "only POST and OPTIONS are allowed"},
+		{"POST", "missing", "x", "", 500, "content-type=text/plain;", "failed to acquire webview reference"},
+		{"POST", "main", "x", "null", 500, "content-type=text/plain;", "Origin header is not a valid URL"},
+		{"POST", "main", "x", "", 200, "tauri-response=ok;content-type=application/json;", "true"},
+		{"POST", "main", "x", "https://example.org", 200, "tauri-response=error;content-type=application/json;", `"Command x not allowed by ACL"`},
+		{"POST", "main", "plugin:demo%7Cread", "", 200, "tauri-response=error;content-type=application/json;", `"Command plugin:demo|read not allowed by ACL"`},
+	} {
+		r := post(t, tc.cmd, "", nil)
+		r.Method, _ = http.ParseMethod(tc.method)
+		if tc.origin != "" {
+			setHeader(r.Headers, "Origin", tc.origin)
+		}
+		calls := 0
+		p.Get()(tc.label, r, func(res http.Response[[]byte]) {
+			calls++
+			var headers string
+			for _, h := range res.Headers.Iter() {
+				headers += h.Name.String() + "=" + string(h.Value.Bytes()) + ";"
+			}
+			if headers != tc.header+cors || res.Status.Uint16() != tc.code || string(res.Body) != tc.body {
+				t.Errorf("%+v got %s %s %s", tc, res.Status, headers, res.Body)
+			}
+		})
+		if calls != 1 {
+			t.Fatal(tc, calls)
+		}
+	}
+	if v.calls != 1 {
+		t.Fatal(v.calls)
+	}
+	for _, header := range []string{"Origin", "Tauri-Invoke-Key", "Tauri-Callback", "Tauri-Error"} {
+		r := post(t, "x", "", nil)
+		r.Headers.RemoveStr(header)
+		if _, err := p.parseInvokeRequest(r); err == nil || err.Error() != "missing "+header+" header" {
+			t.Fatal(header, err)
+		}
+		v, _ := http.ParseHeaderValueBytes([]byte{255})
+		r.Headers.Insert(http.MustParseHeaderName(header), v)
+		if _, err := p.parseInvokeRequest(r); err == nil || !strings.Contains(err.Error(), "must be a string") {
+			t.Fatal(header, err)
+		}
+	}
+	for _, test := range [][3]string{{"Tauri-Error", "4294967296", "Tauri error header value must be a numeric string"}, {"Tauri-Callback", "-1", "Tauri callback header value must be a numeric string"}, {"Content-Type", "Bad", "unknown content type"}, {"Content-Type", "APPLICATION/JSON; Charset=UTF-8", "content type application/json; charset=utf-8 is not implemented"}} {
+		r := post(t, "x", "", nil)
+		setHeader(r.Headers, test[0], test[1])
+		if _, e := p.parseInvokeRequest(r); e == nil || e.Error() != test[2] {
+			t.Fatal(test, e)
+		}
+	}
+	for _, pair := range [][2]string{{"Origin", "data:text/plain,hi"}, {"Tauri-Invoke-Key", "wrong"}} {
+		r := post(t, "x", "", nil)
+		setHeader(r.Headers, pair[0], pair[1])
+		p.Get()("main", r, func(http.Response[[]byte]) { t.Fatal("unexpected answer") })
+	}
+	if v.calls != 1 {
+		t.Fatal("unauthorized dispatch")
+	}
+	p.Debug = true
+	p.Get()("main", post(t, "plugin:demo%7Cread", "", nil), func(r http.Response[[]byte]) {
+		if string(r.Body) != `"demo.read not allowed. Plugin not found"` {
+			t.Fatal(string(r.Body))
+		}
+	})
+	v.reply.Body = ProtocolBody{Raw: true, Data: []byte{0, 255}}
+	p.Get()("main", post(t, "x", "", nil), func(r http.Response[[]byte]) {
+		h, _ := r.Headers.GetStr("Content-Type")
+		if string(h.Bytes()) != "application/octet-stream" || !bytes.Equal(r.Body, []byte{0, 255}) {
+			t.Fatal(r)
+		}
+	})
+}
+func TestMessageHandler(t *testing.T) {
+	const message = `{"cmd":"x","callback":1,"error":2,"payload":{},"__TAURI_INVOKE_KEY__":"1234ahdsjkl123","options":{"headers":{"x-test":"value","Origin":"https://wrong.example"},"customProtocolIpcBlocked":false}}`
+	send := func(p Protocol, msg string) {
+		r, e := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost/"), msg)
+		if e != nil {
+			t.Fatal(e)
+		}
+		p.MessageHandler()("main", r)
+	}
+	for _, tc := range []struct {
+		data                        string
+		apple, blocked, raw, failed bool
+		channel                     uint32
+		js                          string
+	}{
+		{"{}", false, false, false, false, 1, ""}, {"[2]", true, false, false, false, 0, "1:[2]"}, {"{}", false, true, false, false, 0, "1:{}"},
+		{"true", false, false, false, false, 0, "1:true"}, {"xy", false, false, true, false, 1, ""}, {"xy", true, false, true, false, 0, "1:[120,121]"},
+		{"null", false, false, false, true, 0, "2:null"},
+	} {
+		p, v := protocolFixture(t)
+		p.Apple = tc.apple
+		v.reply = ProtocolReply{ProtocolBody{tc.raw, []byte(tc.data)}, tc.failed}
+		msg := message
+		if tc.blocked {
+			msg = strings.Replace(msg, "false", "true", 1)
+		}
+		send(p, msg)
+		if v.calls != 1 || v.channel != tc.channel || v.js != tc.js || !v.last.Headers.ContainsKeyStr("x-test") {
+			t.Fatal(tc, v)
+		}
+	}
+	p, v := protocolFixture(t)
+	v.badFormat = true
+	send(p, message)
+	if v.js != `2:"bad response"` {
+		t.Fatal(v.js)
+	}
+	for _, bad := range []string{"{}", strings.Replace(message, "x-test", "bad header", 1), strings.Replace(message, "\"callback\":1", "\"callback\":1,\"callback\":2", 1), strings.Replace(message, "\"cmd\"", "\"CMD\"", 1)} {
+		v.js = ""
+		send(p, bad)
+		if !strings.HasPrefix(v.js, "console.error(") || v.calls != 1 {
+			t.Fatal(v.js)
+		}
+	}
+	p.Isolation = new([32]byte)
+	send(p, strings.Replace(message, "{}", string(encrypted(t, p.Isolation, rawType, []byte{1, 2})), 1))
+	if v.calls != 2 || v.last.Body.Raw || string(v.last.Body.Data) != "[1,2]" {
+		t.Fatal(v)
+	}
+}
+
+func TestProtocolJSONAndLossyCommand(t *testing.T) {
+	for _, tc := range [][2]string{{"not-json", "expected ident at line 1 column 2"}, {"{", "EOF while parsing an object at line 1 column 1"}, {`[1,]`, "trailing comma at line 1 column 4"}, {`"\uD800"`, "unexpected end of hex escape at line 1 column 8"}, {"1e400", "number out of range at line 1 column 5"}} {
+		_, err := protocolJSON([]byte(tc[0]))
+		if err == nil || err.Error() != tc[1] {
+			t.Error(tc, err)
+		}
+	}
+	if _, err := protocolJSON([]byte(`"\uD800\uDC00"`)); err != nil {
+		t.Error(err)
+	}
+	if _, err := protocolJSON([]byte(strings.Repeat("[", 128) + strings.Repeat("]", 128))); err == nil {
+		t.Fatal("recursion limit")
+	}
+	if got := lossyCommand([]byte{0xe2, 0x82, 'a', 0xff, 0xfe}); got != "�a��" {
+		t.Fatal(got)
+	}
+}
+
+func TestProtocolAuthorityBoundary(t *testing.T) {
+	p, v := protocolFixture(t)
+	p.Authority = testAuthority(t, nil, &acl.Resolved{HasAppACL: true})
+	send := func(cmd, origin string) string {
+		r := post(t, cmd, "", nil)
+		setHeader(r.Headers, "Origin", origin)
+		var result string
+		p.Get()("main", r, func(res http.Response[[]byte]) { result = string(res.Body) })
+		return result
+	}
+	if send("x", "tauri://localhost") != `"Command x not allowed by ACL"` || v.calls != 0 {
+		t.Fatal("app ACL skipped")
+	}
+	p.Authority.AllowCommand("x", remoteContext(t, "https://example.org"))
+	if send("x", "https://example.org") != "true" || v.calls != 1 {
+		t.Fatal("grant missing")
+	}
+	if send("x", "https://example.org.evil") != "\"Command x not allowed by ACL\"" || v.calls != 1 {
+		t.Fatal("wrong origin")
+	}
+	if send(fetchChannelCommand, "tauri://localhost") != "true" || v.calls != 2 {
+		t.Fatal("channel fetch exemption")
+	}
+	r, err := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost"), `["plugin:__TAURI_CHANNEL__|fetch",1,2,null,null,"1234ahdsjkl123"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.reply.Body.Data = []byte("{}")
+	p.MessageHandler()("main", r)
+	if v.calls != 3 || v.channel != 0 || v.js != "1:{}" {
+		t.Fatal("channel fetch recursed", v)
+	}
+	p.MessageHandler()("missing", r)
+	if v.calls != 3 {
+		t.Fatal("missing view")
+	}
+}
+
+func TestMessageErrors(t *testing.T) {
+	p, v := protocolFixture(t)
+	for _, tc := range [][2]string{
+		{"{}", "JSON error: missing field `cmd` at line 1 column 2"},
+		{`{"cmd":null}`, "JSON error: invalid type: null, expected a string at line 1 column 11"},
+		{`{"cmd":"x","cmd":"y"}`, "JSON error: duplicate field `cmd` at line 1 column 16"},
+	} {
+		r, e := http.BuildRequest(http.NewRequestBuilder().URI("https://example.org"), tc[0])
+		if e != nil {
+			t.Fatal(e)
+		}
+		p.MessageHandler()("main", r)
+		if v.js != "console.error("+string(jsonString(tc[1]))+")" || v.calls != 0 {
+			t.Fatalf("%s", v.js)
+		}
+	}
+}
