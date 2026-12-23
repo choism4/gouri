@@ -24,6 +24,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
+	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 // createWindow is create_window. It owns pending.
@@ -367,6 +368,16 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	// create_ipc_handler.
 	if handler := pending.IpcHandler; handler != nil {
 		builder.WithIPCHandler(func(request http.Request[string]) {
+			// Android supplies the sender independently of the script, headers
+			// and request URI. Do not dispatch when that evidence is missing.
+			if system == OSAndroid {
+				doc, ok := http.GetExtension[jni.CommittedDocument](request.Extensions)
+				if !ok || !doc.MainFrame || doc.URL == "" {
+					slog.Warn("tauri-runtime-wry: missing Android main-frame document")
+					return
+				}
+				request.Extensions.Insert(tauriruntime.CommittedSender{Label: label, URL: doc.URL, MainFrame: doc.MainFrame})
+			}
 			handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
 		})
 	} else {

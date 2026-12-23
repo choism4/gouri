@@ -537,3 +537,44 @@ func TestAndroidUnsupportedOperations(t *testing.T) {
 		t.Fatal("unsupported operation reached native code")
 	}
 }
+
+func TestRegistrationDispatch(t *testing.T) {
+	f, p := newFake(t)
+	must(t, p.AndroidSetup(f, 102))
+	must(t, p.AndroidSetup(f, 101))
+	var calls []Context
+	run := func(c Context) { calls = append(calls, c) }
+	p.DispatchContext(run)
+	if len(calls) != 1 || calls[0].Env != f || calls[0].Activity != 101 || calls[0].WebView != 0 {
+		t.Fatal("registration before creation must run inline", calls)
+	}
+	f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	f.ui = false
+	p.DispatchContext(run)
+	if len(calls) != 1 {
+		t.Fatal("worker borrowed an activity")
+	}
+	f.ui = true
+	must(t, p.Recv())
+	if len(calls) != 2 || calls[1].Activity != 101 || calls[1].WebView == 0 {
+		t.Fatal(calls)
+	}
+	must(t, p.Destroy(1, "", true))
+	p.DispatchContext(run)
+	if len(calls) != 3 || calls[2].Activity != 0 || calls[2].WebView != 0 {
+		t.Fatal("stale during rotation", calls)
+	}
+	must(t, p.AndroidSetup(f, 201))
+	must(t, p.Recv())
+	p.DispatchContext(run)
+	if len(calls) != 4 || calls[3].Activity != 201 || calls[3].WebView == 0 || calls[3].WebView == calls[1].WebView {
+		t.Fatal(calls)
+	}
+	f.ui = false
+	p.DispatchContext(func(c Context) { run(c); p.first() })
+	p.Shutdown(f)
+	p.DispatchContext(run)
+	if len(calls) != 6 || calls[4] != (Context{}) || calls[5] != (Context{}) {
+		t.Fatal("registration lost on shutdown", calls)
+	}
+}

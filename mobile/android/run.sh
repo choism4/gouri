@@ -39,9 +39,22 @@ for name in probe baseline; do
   if [[ $name == probe ]]; then
     adb logcat -d -v raw A4:I '*:S' > results/frames.log
     grep -qx frames-exercised results/frames.log
+    grep -qx created results/frames.log
+    grep -qx handle results/frames.log
     adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
     test "$(grep -cx signal-ok results/entry.log)" = 1
   fi
+  # Closing a task must go through onDestroy and the final RunEvent.
+  # Save the lifecycle comparison before this extra pause.
+  adb shell am start -W --activity-single-top -n org.example.$name/.MainActivity -a android.intent.action.VIEW -d https://example.org/close
+  for attempt in {1..25}; do
+    adb logcat -d -v raw Probe:I '*:S' > results/$name-close.log
+    if grep -qx closed results/$name-close.log; then break; fi
+    sleep 1
+  done
+  adb logcat -d > results/$name-close-system.log
+  test "$(grep -cx closed results/$name-close.log)" = 1
+  ! grep -qx FAIL results/$name-close.log || exit 1
   adb shell am force-stop org.example.$name
 done
 

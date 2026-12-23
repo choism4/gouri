@@ -1,0 +1,38 @@
+# Android runtime adapter
+
+The generated host owns the JavaVM, lifecycle callbacks and two loopers.
+The application passes the tao backend, its attached loop and the registered
+wry pipe to `tauriruntimewry.NativeSystem`. The public application API is
+still separate. No new native functions are required.
+
+| Operation | Owner and lifetime |
+| --- | --- |
+| Start | The first activity registers with tao and wry. Start the runtime on the locked tao worker after registration of the UI pipe. The version query needs that pipe. Transfer the attached loop once. |
+| Window | tao selects an available activity or launches the requested class from the named parent. Resolve its window manager in the consuming JNI frame. A configuration replacement keeps the lifetime. A recycled activity number fails the old lookup. |
+| Webview | The shared builder forwards the HTTPS choice, attributes and handlers. Each creation callback borrows the current environment, activity and view. Return hook errors to wry, which logs them and continues as in main_pipe.rs. |
+| Plugin | WithWebview passes a JniHandle on the runtime thread. Exec targets that logical view across rotation. RunOnAndroidContext uses wry's first activity and passes nil for an absent view. FindClass returns a local class reference and clears Java failures through the host. No local reference survives the callback. |
+| Exit | A configuration change leaves the logical window alive. The last terminal destroy requests exit. The sample mirrors the app plugin by preventing an immediate process exit and calling finishAffinity on the UI thread. The final destroy ends the loop. SceneRequested is iOS only. |
+
+Registration can synchronously wait for its callback. To avoid deadlock,
+UI-thread dispatch enters a nested local frame immediately. Workers use
+the normal queue. Admission failure, frame failure and shutdown complete
+the callback once with nil arguments, outside the pipe lock.
+
+For IPC the native AndroidX listener supplies the main-frame bit and
+source origin. The current history entry supplies the committed address,
+including the path, query and fragment. The runtime adds the configured
+webview label as a typed CommittedSender extension. The page cannot set
+the extension. Refuse uncertain deliveries as described in [A4](A4.md).
+The native callback does not provide a per-document token. This cannot
+distinguish two successive loads of the same URL or attest a later reply.
+Custom scheme requests carry no main-frame IPC attestation.
+
+The emulator comparison exercises the same page against pinned Tauri and
+the Go runtime. The Go fixture supplies its own small command handler and
+a stand-in for the app plugin. It checks class lookup, the JNI handle,
+the committed sender, evaluation and a page event. Both traces must agree
+through rotation and foregrounding. A VIEW intent then requests close and
+each process must log one final exit before cleanup. Rotation in this
+activity uses configChanges. The separate recreation probes and host tests
+exercise replacement. These checks do not cover a physical device, a
+production plugin or a complete Tauri command and capability stack.

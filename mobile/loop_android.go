@@ -119,6 +119,10 @@ func (hooks) First() {
 		if err != nil {
 			return
 		}
+		if <-runtimeFixture {
+			protectFor("tauri-runtime-wry", func() error { return runPage(b, l) })
+			return
+		}
 		// Fixture only. Exercise the foreign wake path and the shared tao target.
 		proxy := l.CreateProxy().Clone()
 		go proxy.SendEvent("proxy-ok")

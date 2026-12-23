@@ -7,6 +7,7 @@ package android
 
 import (
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -376,6 +377,9 @@ func (p *MainPipe) Recv() error {
 			m.view.unfinished--
 			p.mu.Unlock()
 		}
+		if err != nil && m.failed != nil {
+			m.failed()
+		}
 		if m.reply != nil {
 			m.reply <- result{reply, err}
 		}
@@ -555,7 +559,7 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return err
 	}
 	class := func(name string) (Ref, error) {
-		return e.AppClass(a, strings.ReplaceAll(p.packageName+"/"+name, "/", "."))
+		return FindClass(e, a, p.packageName+"/"+name)
 	}
 	webClass, err := class("RustWebView")
 	if err != nil {
@@ -651,7 +655,9 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return err
 	}
 	if hook := v.platform.OnWebViewCreated; hook != nil {
-		_ = hook(Context{e, a, w})
+		if err := hook(Context{e, a, w}); err != nil {
+			slog.Warn("wry: failed to run webview created hook", "error", err)
+		}
 	}
 	global, err := e.Global(w)
 	if err != nil {
@@ -744,6 +750,7 @@ type message struct {
 	changing bool
 	callback func(string)
 	run      func(Context)
+	failed   func()
 	reply    chan result
 }
 type result struct {

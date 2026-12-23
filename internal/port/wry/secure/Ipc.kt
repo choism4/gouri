@@ -31,9 +31,16 @@ class Ipc(val webView: RustWebView, val webViewClient: RustWebViewClient) {
                 }
                 val body = try { message.data } catch (_: IllegalStateException) { null }
                 if (body != null) {
-                    val page = webView.url?.let(Uri::parse)
-                    val url = if (page != null && page.scheme == origin.scheme &&
-                        page.host == origin.host && page.port == origin.port) page.toString() else "$sender/"
+                    // The visible URL alone may describe a pending load. Take
+                    // the committed history entry on the UI thread, before
+                    // handing the immutable snapshot to the worker.
+                    val url = webView.copyBackForwardList().currentItem?.url
+                    val page = url?.let(Uri::parse)
+                    if (url == null || page == null || webView.url != url ||
+                        page.scheme != origin.scheme || page.host != origin.host || page.port != origin.port) {
+                        Log.w("wry", "IPC refused for uncertain document")
+                        return@addWebMessageListener
+                    }
                     dispatcher.execute { Rust.ipc(key, url, body, origin.toString(), main) }
                 } else Log.w("wry", "IPC refused for non-text message")
             }

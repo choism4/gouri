@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
@@ -335,6 +336,33 @@ func (p *MainPipe) Dispatch(f func(Context)) error {
 	return JniHandle{p, id, nil}.Exec(f)
 }
 
+// FindClass calls the application's class loader in the borrowed frame.
+func FindClass(e Env, activity Ref, name string) (Ref, error) {
+	if strings.ContainsRune(name, 0) {
+		return 0, errors.New("wry: invalid class name")
+	}
+	return e.AppClass(activity, strings.ReplaceAll(name, "/", "."))
+}
+
+// DispatchContext is Dispatch for callers that wait for registration.
+// Queuing from the UI thread would deadlock such a caller. Enter another
+// local frame there. A failed admission, frame or shutdown must also
+// complete the wait, with an empty context and without holding the lock.
+func (p *MainPipe) DispatchContext(f func(Context)) {
+	var once sync.Once
+	run := func(c Context) { once.Do(func() { f(c) }) }
+	fail := func() { run(Context{}) }
+	id, _ := p.first()
+	m := message{kind: jni, id: id, run: run, failed: fail}
+	if p.host.OnUI() {
+		if err := p.host.WithEnv(func(e Env) error { _, err := p.handle(e, m); return err }); err != nil {
+			fail()
+		}
+	} else if err := p.send(m); err != nil {
+		fail()
+	}
+}
+
 // Shutdown is called by the UI host before unregistering and closing the pipe.
 func (p *MainPipe) Shutdown(e Env) {
 	p.mu.Lock()
@@ -355,10 +383,16 @@ func (p *MainPipe) Shutdown(e Env) {
 			m.view.unfinished--
 		}
 	}
+	pending := p.queue
 	p.queue = nil
 	p.normal = 0
 	p.notifyLocked()
 	p.mu.Unlock()
+	for _, m := range pending {
+		if m.failed != nil {
+			m.failed()
+		}
+	}
 	for _, r := range live {
 		if r.webview != 0 {
 			e.DeleteGlobal(r.webview)
