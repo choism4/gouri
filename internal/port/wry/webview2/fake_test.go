@@ -399,20 +399,20 @@ func (s *fakeSys) SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) ui
 	return s.send(hwnd, msg, wparam, lparam)
 }
 
-func (s *fakeSys) GetMessageA(msg *MSG) int32 {
+func (s *fakeSys) GetMessageA(msg *MSG) (int32, error) {
 	_ = s.call("GetMessageA")
 	if s.getFail {
-		return -1
+		return -1, WindowsError{Code: errInvalidWindow, Message: "last"}
 	}
 	if len(s.queue) == 0 {
 		panic("GetMessageA would wait for ever")
 	}
 	if s.queue[0] == nil {
 		s.queue = s.queue[1:]
-		return 0
+		return 0, nil
 	}
 	msg.Message = 0xC000
-	return 1
+	return 1, nil
 }
 
 func (s *fakeSys) TranslateMessage(*MSG) bool { s.checkThread(); return false }
@@ -427,8 +427,6 @@ func (s *fakeSys) DispatchMessageA(msg *MSG) uintptr {
 	_ = s.call("DispatchMessageA")
 	return 0
 }
-
-func (s *fakeSys) LastError() error { return WindowsError{Code: errInvalidWindow, Message: "last"} }
 
 func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uintptr) bool {
 	_ = s.call("SetWindowSubclass")

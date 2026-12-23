@@ -68,9 +68,9 @@ func waitWithPump(sys Sys, ready, stopped func() bool) error {
 		if stopped() {
 			return ErrWebViewClosed
 		}
-		switch sys.GetMessageA(&msg) {
+		switch result, err := sys.GetMessageA(&msg); result {
 		case -1:
-			return sys.LastError()
+			return err
 		case 0:
 			return TaskCanceledError{}
 		default:

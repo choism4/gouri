@@ -316,13 +316,13 @@ type Sys interface {
 	GetWindow(hwnd HWND, cmd uint32) (HWND, error)
 	SetParent(child, newParent HWND) (HWND, error)
 
-	// Messages. GetMessageA is called without filters and returns the BOOL as it is.
+	// Messages. GetMessageA is called without filters and returns the BOOL as it
+	// is, with windows::core::Error::from_thread if that is -1.
 	DefWindowProcW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
 	SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr
-	GetMessageA(msg *MSG) int32
+	GetMessageA(msg *MSG) (int32, error)
 	TranslateMessage(msg *MSG) bool
 	DispatchMessageA(msg *MSG) uintptr
-	LastError() error // windows::core::Error::from_thread
 
 	// Subclasses (comctl32).
 	SetWindowSubclass(hwnd HWND, proc *SubclassProc, uidSubclass, dwRefData uintptr) bool
