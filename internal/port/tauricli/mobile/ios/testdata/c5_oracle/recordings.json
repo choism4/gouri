@@ -1,0 +1,3425 @@
+{
+  "crate": "sublime_fuzzy 0.7.0",
+  "fuzzy_cases": [
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": " ",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 8,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "i",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "i",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "café iPhone"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 8,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "i",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 80,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "i",
+      "score": 72,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 116,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 116,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 136,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ip",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "ip",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "ip",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ip",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "ip",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 104,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 112,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "ip",
+      "score": 96,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "iphone",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 944,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 880,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "iphone",
+      "score": 832,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "iPhone",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 952,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 872,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "iPhone",
+      "score": 840,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "IPHONE",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 912,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 832,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "IPHONE",
+      "score": 880,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "15",
+      "score": 112,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "15",
+      "score": 112,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "15",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "15p",
+      "score": 172,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "15p",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "15 pro",
+      "score": 284,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "15 pro",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "pro max",
+      "score": 332,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "pro max",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "se",
+      "score": 40,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "se",
+      "score": 64,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": true,
+      "query": "se",
+      "score": -12,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": true,
+      "query": "se",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": true,
+      "query": "se",
+      "score": 20,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "se",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "se3",
+      "score": 160,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": true,
+      "query": "se3",
+      "score": 48,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "se3",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "ipad",
+      "score": 400,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": true,
+      "query": "ipad",
+      "score": 400,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "ipad",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "ipadpro",
+      "score": 508,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "ipadpro",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "12.9",
+      "score": 408,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "12.9",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "john",
+      "score": 328,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "john",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "my",
+      "score": 104,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "my",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": true,
+      "query": "scc",
+      "score": 172,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": true,
+      "query": "scc",
+      "score": 192,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "scc",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": true,
+      "query": "SCC",
+      "score": 196,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": true,
+      "query": "SCC",
+      "score": 216,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "SCC",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "cafe",
+      "score": 140,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "cafe",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "café",
+      "score": 336,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "café",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": true,
+      "query": "αβ",
+      "score": 112,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "αβ",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": true,
+      "query": "td123",
+      "score": 336,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "td123",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "nonexistent",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "xyz",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 124,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 124,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 144,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "iPad Air"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "My iPhone"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "  i P  ",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "  i P  ",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "  i P  ",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "  i P  ",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "  i P  ",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 112,
+      "target": "iPhone"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 104,
+      "target": "iphone"
+    },
+    {
+      "matched": true,
+      "query": "  i P  ",
+      "score": 104,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "pro",
+      "score": 184,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "pro",
+      "score": 184,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "pro",
+      "score": -64,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "pro",
+      "score": 184,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "pro",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": true,
+      "query": "Pro",
+      "score": 192,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "Pro",
+      "score": 192,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "Pro",
+      "score": -56,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "Pro",
+      "score": 192,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "Pro",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": true,
+      "query": "MAX",
+      "score": 176,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "MAX",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": true,
+      "query": "device",
+      "score": 872,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "device",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": true,
+      "query": "gen",
+      "score": 192,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "gen",
+      "score": 192,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "gen",
+      "score": 0,
+      "target": "IPHONE"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPhone 15 Pro"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPhone 15"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPhone 16 Pro Max"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPhone SE (3rd generation)"
+    },
+    {
+      "matched": true,
+      "query": "6th",
+      "score": 192,
+      "target": "iPad Pro (12.9-inch) (6th generation)"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPad Air"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "My iPhone"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "John's iPhone"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "Test Device_1-2.3"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "SoccerCartoonController"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "SccsCoolController"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "café iPhone"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "αβγ Simulator"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": ""
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iPhone"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "iphone"
+    },
+    {
+      "matched": false,
+      "query": "6th",
+      "score": 0,
+      "target": "IPHONE"
+    }
+  ],
+  "tie_cases": [
+    {
+      "accepted": true,
+      "best_idx": 0,
+      "best_name": "iPhone 15",
+      "best_score": 952,
+      "query": "iPhone",
+      "targets": [
+        "iPhone 15",
+        "iPhone 15",
+        "iPhone 16",
+        "iPhone 15 Pro"
+      ]
+    },
+    {
+      "accepted": true,
+      "best_idx": 0,
+      "best_name": "iPhone 15",
+      "best_score": 860,
+      "query": "iPhone 15",
+      "targets": [
+        "iPhone 15",
+        "iPhone 15",
+        "iPhone 16",
+        "iPhone 15 Pro"
+      ]
+    },
+    {
+      "accepted": true,
+      "best_idx": 3,
+      "best_name": "iPhone 15 Pro",
+      "best_score": 184,
+      "query": "pro",
+      "targets": [
+        "iPhone 15",
+        "iPhone 15",
+        "iPhone 16",
+        "iPhone 15 Pro"
+      ]
+    },
+    {
+      "accepted": false,
+      "best_idx": 0,
+      "best_name": "iPhone 15",
+      "best_score": 0,
+      "query": "zzz",
+      "targets": [
+        "iPhone 15",
+        "iPhone 15",
+        "iPhone 16",
+        "iPhone 15 Pro"
+      ]
+    }
+  ]
+}

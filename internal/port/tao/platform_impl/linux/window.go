@@ -176,8 +176,16 @@ func (t *EventLoopWindowTarget) RetainTransientParent(window uintptr) (*Transien
 	return p, nil
 }
 
+// Clone gives a cloned builder its own single-use parent on the GTK thread.
+func (p *TransientParent) Clone() (*TransientParent, error) {
+	if p == nil || p.target == nil || !p.target.onThread() || p.window == 0 || p.destroyed {
+		return nil, errors.New("GTK transient parent unavailable")
+	}
+	return p.target.RetainTransientParent(p.window)
+}
+
 func (p *TransientParent) Close() {
-	if p == nil || p.window == 0 || !p.target.onThread() {
+	if p == nil || p.target == nil || !p.target.onThread() || p.window == 0 {
 		return
 	}
 	if _, held := p.target.parents[p]; !held {
