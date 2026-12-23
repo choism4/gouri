@@ -102,3 +102,28 @@ func TestAbsolute(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRemainingAfterExhaustion(t *testing.T) {
+	for _, v := range []struct {
+		p, steps string
+		paths    []string
+	}{
+		{`C:`, "BBF", []string{`C:`, `C:`, `C:`}},
+		{`\\server\share`, "BBFB", []string{`\\server\share`, `\\server\share`, `\\server\share`, `\\server\share`}},
+		{`C:.`, "FFB", []string{".", "", ""}},
+		{`C:.\a`, "FBFB", []string{`.\a`, ".", "", ""}},
+		{`C:.`, "FBF", []string{".", ".", "."}},
+	} {
+		it := Windows.Components(v.p)
+		for i, d := range v.steps {
+			if d == 'F' {
+				it.Next()
+			} else {
+				it.NextBack()
+			}
+			if it.Path() != v.paths[i] {
+				t.Errorf("%q step %s got %q want %q", v.p, v.steps[:i+1], it.Path(), v.paths[i])
+			}
+		}
+	}
+}

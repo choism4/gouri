@@ -35,8 +35,32 @@ func formatParts(next func() (Component, bool)) string {
 	}
 	return strings.Join(v, "|")
 }
+func trace(it Components, pattern uint32) string {
+	result := []string{it.Path()}
+	misses := 0
+	for step := 0; step < 32 && misses < 3; step++ {
+		next := it.Next
+		if pattern>>step&1 != 0 {
+			next = it.NextBack
+		}
+		c, ok := next()
+		item := "-"
+		if !ok {
+			misses++
+		} else {
+			item = fmt.Sprint(c.Kind)
+			if c.Kind == PrefixComponent {
+				item += fmt.Sprint(c.Prefix.Kind)
+			}
+			item += c.Text
+		}
+		result = append(result, item, it.Path())
+	}
+	return strings.Join(result, "|")
+}
 func record(s System, p, q, ext string, absolute bool, ctx Context) string {
 	a, b := s.Components(p), s.Components(p)
+	aCopy := a
 	pop, file, ex := p, p, p
 	popped := s.Pop(&pop)
 	s.SetFileName(&file, q)
@@ -48,7 +72,14 @@ func record(s System, p, q, ext string, absolute bool, ctx Context) string {
 		x, e := s.Absolute(p, ctx)
 		abs = opt(x, e == nil)
 	}
-	return strings.Join([]string{formatParts(a.Next), formatParts(b.NextBack), fmt.Sprint(s.HasRoot(p)), fmt.Sprint(s.IsAbsolute(p)), s.Join(p, q), fmt.Sprint(popped), pop, file, fmt.Sprint(changed), ex, opt(s.FileName(p)), opt(s.FileStem(p)), opt(s.Extension(p)), opt(s.StripPrefix(p, q)), fmt.Sprint(s.StartsWith(p, q)), fmt.Sprint(s.EndsWith(p, q)), opt(s.Parent(p)), strings.Join(s.Ancestors(p), "|"), fmt.Sprint(s.Equal(p, q)), fmt.Sprint(h.Sum64()), s.Simplified(p), abs}, "\t")
+	return strings.Join([]string{
+		formatParts(a.Next), formatParts(b.NextBack), fmt.Sprint(s.HasRoot(p)), fmt.Sprint(s.IsAbsolute(p)),
+		s.Join(p, q), fmt.Sprint(popped), pop, file, fmt.Sprint(changed), ex,
+		opt(s.FileName(p)), opt(s.FileStem(p)), opt(s.Extension(p)), opt(s.StripPrefix(p, q)),
+		fmt.Sprint(s.StartsWith(p, q)), fmt.Sprint(s.EndsWith(p, q)), opt(s.Parent(p)),
+		strings.Join(s.Ancestors(p), "|"), fmt.Sprint(s.Equal(p, q)), fmt.Sprint(h.Sum64()), s.Simplified(p), abs,
+		trace(aCopy, 0), trace(aCopy, ^uint32(0)), trace(aCopy, 0x55555555), trace(aCopy, 0xaaaaaaaa),
+	}, "\t")
 }
 func TestNative(t *testing.T) {
 	bin := os.Getenv("RUSTPATH_ORACLE")
@@ -129,8 +160,12 @@ func TestNative(t *testing.T) {
 	n := 0
 	for i, line := range got {
 		if line != want[i] {
-			for j, x := range strings.Split(line, "\t") {
-				if y := strings.Split(want[i], "\t")[j]; x != y {
+			native, local := strings.Split(line, "\t"), strings.Split(want[i], "\t")
+			if len(native) != len(local) {
+				t.Fatalf("input %q: Rust emitted %d fields, Go emitted %d", lines[i], len(native), len(local))
+			}
+			for j, x := range native {
+				if y := local[j]; x != y {
 					if n < 10 {
 						t.Errorf("%q field %d Rust %q Go %q", lines[i], j, x, y)
 					}

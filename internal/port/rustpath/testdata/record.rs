@@ -38,6 +38,27 @@ fn comp(c: Component) -> String {
     };
     format!("{k}{}", c.as_os_str().to_str().unwrap())
 }
+fn trace(p: &Path, pattern: u32) -> String {
+    let mut it = p.components();
+    let mut result = vec![text(it.as_path()).to_owned()];
+    let mut misses = 0;
+    for step in 0..32 {
+        let item = if (pattern >> step) & 1 == 0 {
+            it.next()
+        } else {
+            it.next_back()
+        };
+        if item.is_none() {
+            misses += 1;
+        }
+        result.push(item.map_or("-".into(), comp));
+        result.push(text(it.as_path()).to_owned());
+        if misses == 3 {
+            break;
+        }
+    }
+    result.join("|")
+}
 fn main() {
     for line in io::stdin().lock().lines() {
         let l = line.unwrap();
@@ -84,7 +105,11 @@ fn main() {
                 (p == q).to_string(),
                 h.finish().to_string(),
                 text(dunce::simplified(p)).into(),
-                abs
+                abs,
+                trace(p, 0),
+                trace(p, u32::MAX),
+                trace(p, 0x55555555),
+                trace(p, 0xaaaaaaaa),
             ]
             .join("\t")
         );

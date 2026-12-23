@@ -137,9 +137,10 @@ type Components struct {
 	raw string
 	// A leading dot after a drive is retained by len_before_body, but
 	// StartDir emits no CurDir when there is a prefix.
-	driveDot   int
-	justPrefix bool
-	parts      []part
+	driveDot int
+	lo, hi   int  // normalized byte range returned by as_path
+	done     bool // front and back states crossed
+	parts    []part
 }
 
 func (s System) Components(p string) Components {
@@ -186,50 +187,61 @@ func (s System) Components(p string) Components {
 		}
 		i++
 	}
+	it.trimBack()
 	return it
 }
+
+// The initial dot of a drive-relative path belongs to the StartDir
+// region. Rust trims skipped body components only beyond that region.
+func (it *Components) trimBack() {
+	it.hi = max(it.lo, it.driveDot)
+	if n := len(it.parts); n > 0 {
+		it.hi = max(it.hi, it.parts[n-1].end)
+	}
+}
+
 func (it *Components) Next() (Component, bool) {
+	if it.done {
+		return Component{}, false
+	}
 	if len(it.parts) == 0 {
+		// A forward scan skips any remaining dot (e.g. after C:).
+		it.lo = it.hi
+		it.done = true
 		return Component{}, false
 	}
 	v := it.parts[0]
 	it.parts = it.parts[1:]
-	it.justPrefix = v.Kind == PrefixComponent
-	if !it.justPrefix {
-		it.driveDot = 0
+	if v.Kind == PrefixComponent {
+		// StartDir has not been visited yet. Keep C:.'s dot visible.
+		it.lo = v.end
+	} else {
+		it.lo = it.hi
+		if len(it.parts) > 0 {
+			it.lo = it.parts[0].start
+		}
 	}
 	return v.Component, true
 }
 func (it *Components) NextBack() (Component, bool) {
 	n := len(it.parts)
-	if n == 0 {
+	if it.done || n == 0 {
+		it.done = true
 		return Component{}, false
 	}
 	v := it.parts[n-1]
 	it.parts = it.parts[:n-1]
-	if v.Kind == PrefixComponent && it.driveDot != 0 {
-		v.Text = it.raw[:it.driveDot]
+	if v.Kind == PrefixComponent {
+		// State::Prefix returns the residual bytes without consuming them.
+		v.Text = it.Path()
 		v.Prefix.Raw = v.Text
-		it.driveDot = 0
+		it.done = true
+	} else {
+		it.trimBack()
 	}
 	return v.Component, true
 }
-func (it Components) Path() string {
-	if len(it.parts) == 0 {
-		if it.justPrefix && it.driveDot != 0 {
-			return "."
-		}
-		return ""
-	}
-	start, end := it.parts[0].start, it.parts[len(it.parts)-1].end
-	if it.driveDot != 0 {
-		end = max(end, it.driveDot)
-		if it.justPrefix {
-			start = it.driveDot - 1
-		}
-	}
-	return it.raw[start:end]
-}
+func (it Components) Path() string { return it.raw[it.lo:it.hi] }
 func (s System) HasRoot(p string) bool {
 	pr := s.Prefix(p)
 	i := len(pr.Raw)

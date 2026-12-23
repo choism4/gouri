@@ -28,5 +28,8 @@ dunce source. Set RUSTPATH_ORACLE to the resulting executable to enable
 TestNative. The 30,000 seeded mixed inputs compare all lexical fields and
 dunce, plus Unix absolute and verbatim Windows absolute. Another 2,000
 compare relative paths under the runner's current directory including Windows
-absolute resolution. The recorder uses Unicode strings. Byte preservation
+absolute resolution. Four traversal schedules compare components and remaining
+bytes before iteration and after each call, including three failed calls.
+They cover forward, reverse and alternating directions starting at either end.
+The recorder uses Unicode strings. Byte preservation
 and error injection have separate Go tests.
