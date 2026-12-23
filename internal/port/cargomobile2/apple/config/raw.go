@@ -42,6 +42,11 @@ type PlistDictionary struct {
 
 func (PlistDictionary) isPlistValue() {}
 
+// String returns the upstream Serialize representation ("{key: value,...}").
+func (d PlistDictionary) String() string {
+	return dictionaryToString(d)
+}
+
 func (d PlistDictionary) MarshalJSON() ([]byte, error) {
 	return json.Marshal(dictionaryToString(d))
 }

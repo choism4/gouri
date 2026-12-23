@@ -7,6 +7,7 @@ package cargomobile2
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -70,7 +71,9 @@ func PromptDevice[D any](
 		return zero, &PromptError{Name: name, Kind: PromptErrNoneDetected}
 	}
 	idx := 0
-	if len(devices) > 1 {
+	if len(devices) == 1 {
+		slog.Info("Detected connected device", "name", displayFn(devices[0]))
+	} else {
 		choices := make([]string, len(devices))
 		for i, d := range devices {
 			choices[i] = displayFn(d)

@@ -9,6 +9,7 @@ package git
 import (
 	"bytes"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,6 +142,7 @@ func (r Repo) LatestHash() (string, error) {
 
 // Update mirrors Repo::update using explicit argv slices (safe for spaces in URL/path).
 func (r Repo) Update(url, branch string) error {
+	slog.Info("Updating repo...", "path", r.Path, "url", url)
 	if info, err := os.Stat(r.Path); err != nil || !info.IsDir() {
 		parent := filepath.Dir(r.Path)
 		if pinfo, perr := os.Stat(parent); perr != nil || !pinfo.IsDir() {

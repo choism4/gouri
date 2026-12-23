@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
@@ -193,17 +194,9 @@ func (b *Bicycle) TransformPath(path string, insertData func(*JsonMap)) (string,
 // TransformPathForOS mirrors Bicycle::transform_path for an explicit GOOS.
 func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goos string) (string, error) {
 	isWin := goos == "windows"
-	if !strings.Contains(path, "{{") {
+	work := util.RustPathToForwardSlashesForOS(path, goos)
+	if !strings.Contains(work, "{{") {
 		return path, nil
-	}
-	verbatim := ""
-	work := path
-	if isWin && strings.HasPrefix(work, `\\?\`) {
-		verbatim = `\\?\`
-		work = work[4:]
-	}
-	if isWin {
-		work = strings.ReplaceAll(work, `\`, `/`)
 	}
 	rendered, err := b.Render(work, insertData)
 	if err != nil {
@@ -211,6 +204,60 @@ func (b *Bicycle) TransformPathForOS(path string, insertData func(*JsonMap), goo
 	}
 	if isWin {
 		rendered = strings.ReplaceAll(rendered, `/`, `\`)
+		// Mirror Rust Component::Prefix Disk handling: prefix `\\?\` when root is a disk prefix.
+		if len(rendered) >= 3 && ((rendered[0] >= 'A' && rendered[0] <= 'Z') || (rendered[0] >= 'a' && rendered[0] <= 'z')) && rendered[1] == ':' && rendered[2] == '\\' {
+			return `\\?\` + normalizeRustPathComponents(rendered, true), nil
+		}
 	}
-	return verbatim + rendered, nil
+	return normalizeRustPathComponents(rendered, isWin), nil
+}
+
+// normalizeRustPathComponents mirrors Rust PathBuf::from(s).components().collect():
+// collapses redundant separators, drops interior "." components, and trims trailing
+// separators while preserving leading "/", "..", and empty "".
+func normalizeRustPathComponents(p string, isWin bool) string {
+	if p == "" {
+		return ""
+	}
+	sep := "/"
+	isSep := func(b byte) bool { return b == '/' }
+	if isWin {
+		sep = `\`
+		isSep = func(b byte) bool { return b == '/' || b == '\\' }
+	}
+	hasRoot := isSep(p[0])
+	i := 0
+	for i < len(p) && isSep(p[i]) {
+		i++
+	}
+	var parts []string
+	first := !hasRoot
+	for i < len(p) {
+		start := i
+		for i < len(p) && !isSep(p[i]) {
+			i++
+		}
+		seg := p[start:i]
+		for i < len(p) && isSep(p[i]) {
+			i++
+		}
+		if seg == "." {
+			if first {
+				parts = append(parts, seg)
+				first = false
+			}
+			continue
+		}
+		if seg != "" {
+			parts = append(parts, seg)
+			first = false
+		}
+	}
+	if hasRoot {
+		if len(parts) == 0 {
+			return sep
+		}
+		return sep + strings.Join(parts, sep)
+	}
+	return strings.Join(parts, sep)
 }

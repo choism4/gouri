@@ -7,6 +7,7 @@ package osutil
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -42,7 +43,7 @@ func GetXDGDataDirs(envLookup func(string) (string, bool), home string) []string
 		if xdgHome, ok := envLookup("XDG_DATA_HOME"); ok {
 			result = append(result, xdgHome)
 		} else {
-			result = append(result, filepath.Join(home, ".local", "share"))
+			result = append(result, path.Join(home, ".local", "share"))
 		}
 	}
 	if v, ok := envLookup("XDG_DATA_DIRS"); ok {

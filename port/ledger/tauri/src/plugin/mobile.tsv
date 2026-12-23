@@ -1,19 +1,19 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-58	ios,android	fn	register_channel	f2d56115bc6a	unreviewed				
-68	android	fn	handle_android_plugin_response	2a300913511a	unreviewed				
-113	android	fn	send_channel_data	d268965cb725	unreviewed				
-147	ios,android	impl	<ErrorResponse as fmt::Display>	e94bf99cca5c	unreviewed				
-148	ios,android	method	<ErrorResponse as fmt::Display>::fmt	759f3415a067	unreviewed				
-165	ios	method	PluginApi::register_ios_plugin	c3d1c176a258	unreviewed				
-174	ios	handler	PluginApi::register_ios_plugin::with_webview	ffa9d42fa596	unreviewed				
-208	android	method	PluginApi::register_android_plugin	a9e5cf4b8398	unreviewed				
-215	android	fn	PluginApi::register_android_plugin::initialize_plugin	225a20bd7f40	unreviewed				
-268	android	handler	PluginApi::register_android_plugin::run_on_android_context	365290f5d16e	unreviewed				
-293	ios,android	method	PluginHandle::run_mobile_plugin_async	639b0e20c7ec	unreviewed				
-332	ios,android	method	PluginHandle::run_mobile_plugin	43a9a41bf0e2	unreviewed				
-362	ios	fn	run_command	44e1c9eda211	unreviewed				
-382	ios	fn	run_command::plugin_command_response_handler	3be850f32bc2	unreviewed				
-414	ios	fn	run_command::send_channel_data_handler	b93e76ce0a71	unreviewed				
-449	android	fn	run_command#2	162150c1c1c0	unreviewed				
-462	android	fn	run_command::run	dc5bd3281cdb	unreviewed				
-513	android	handler	run_command::run_on_android_context	bb3c720d23f7	unreviewed				
+58	ios,android	fn	register_channel	63fbc88ab01d	unreviewed				
+68	android	fn	handle_android_plugin_response	0311d5af3fd3	unreviewed				
+113	android	fn	send_channel_data	09d1191feb42	unreviewed				
+147	ios,android	impl	<ErrorResponse as fmt::Display>	800242faa04d	unreviewed				
+148	ios,android	method	<ErrorResponse as fmt::Display>::fmt	6502c9b39414	unreviewed				
+165	ios	method	PluginApi::register_ios_plugin	b90c446a2d6d	unreviewed				
+174	ios	handler	PluginApi::register_ios_plugin::with_webview	c86b865c86a0	unreviewed				
+208	android	method	PluginApi::register_android_plugin	b72593cecc3d	unreviewed				
+215	android	fn	PluginApi::register_android_plugin::initialize_plugin	5e3f00851bca	unreviewed				
+268	android	handler	PluginApi::register_android_plugin::run_on_android_context	58644b1982f8	unreviewed				
+293	ios,android	method	PluginHandle::run_mobile_plugin_async	603170791005	unreviewed				
+332	ios,android	method	PluginHandle::run_mobile_plugin	a8c7cf343cca	unreviewed				
+362	ios	fn	run_command	eef573bf31b3	unreviewed				
+382	ios	fn	run_command::plugin_command_response_handler	441b3eedb588	unreviewed				
+414	ios	fn	run_command::send_channel_data_handler	7c0163b09659	unreviewed				
+449	android	fn	run_command#2	b33cf5a787ec	unreviewed				
+462	android	fn	run_command::run	d1a35d35b968	unreviewed				
+513	android	handler	run_command::run_on_android_context	1fb6c103758f	unreviewed				

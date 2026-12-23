@@ -15,12 +15,13 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 var (
-	procGetPixel  = gdi32DLL.NewProc("GetPixel")
-	procGetDCRef  = user32DLL.NewProc("GetDC")
-	procReleaseDC = user32DLL.NewProc("ReleaseDC")
+	procGetPixel  = syswin32.Gdi32DLL.NewProc("GetPixel")
+	procGetDCRef  = syswin32.User32DLL.NewProc("GetDC")
+	procReleaseDC = syswin32.User32DLL.NewProc("ReleaseDC")
 )
 
 // TestE2EMatchesTauri drives Gouri through port/reference/windows-window/scenarios.txt
@@ -133,9 +134,9 @@ func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string)
 		case "size-small":
 			w.SetSize(100, 100)
 		case "native-minimize":
-			_, _, _ = procPostMessageW.Call(w.HWND(), wmSysCommand, 0xF020, 0)
+			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), wmSysCommand, 0xF020, 0)
 		case "native-restore":
-			_, _, _ = procPostMessageW.Call(w.HWND(), wmSysCommand, 0xF120, 0)
+			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), wmSysCommand, 0xF120, 0)
 		case "restart-explorer":
 			_ = exec.Command("taskkill", "/f", "/im", "explorer.exe").Run()
 			time.Sleep(3 * time.Second)
@@ -175,9 +176,9 @@ func b01(b bool) int {
 func (h *e2eApp) referenceState(w *Window, first **RECT) string {
 	s := h.nativeState(w)
 	hwnd := w.HWND()
-	r, _, _ := procIsIconic.Call(hwnd)
+	r, _, _ := syswin32.ProcIsIconic.Call(hwnd)
 	iconic := r != 0
-	fg, _, _ := procGetForegroundWindow.Call()
+	fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 	place := ""
 	switch {
 	case s.rect == s.monitor:
@@ -199,7 +200,7 @@ func (h *e2eApp) referenceState(w *Window, first **RECT) string {
 	}
 	resizable, _ := w.Flag(windowFlagResizable)
 	enabled, _ := w.enabled(hwnd)
-	exStyle, _, _ := procGetWindowLongPtrW.Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE, -20
+	exStyle, _, _ := syswin32.ProcGetWindowLongPtrW.Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE, -20
 	return fmt.Sprintf("visible=%d zoomed=%d iconic=%d enabled=%d foreground=%d rect=%s style=%08x ex=%08x api: visible=%d maximized=%d minimized=%d fullscreen=%d resizable=%d enabled=%d",
 		b01(s.visible), b01(s.zoomed), b01(iconic), b01(enabled), b01(fg == hwnd), place,
 		s.style&^WS_CLIPCHILDREN, // see createWindowOnMain
@@ -209,9 +210,9 @@ func (h *e2eApp) referenceState(w *Window, first **RECT) string {
 
 func pageNote(hwnd uintptr) string {
 	var c RECT
-	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&c)))
+	_, _, _ = syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&c)))
 	p := POINT{X: c.Right / 2, Y: c.Bottom / 2}
-	_, _, _ = procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&p)))
+	_, _, _ = syswin32.ProcClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&p)))
 	dc, _, _ := procGetDCRef.Call(0)
 	defer procReleaseDC.Call(0, dc)
 	color, _, _ := procGetPixel.Call(dc, uintptr(p.X), uintptr(p.Y))

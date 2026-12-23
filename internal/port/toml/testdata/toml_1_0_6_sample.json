@@ -1,0 +1,1155 @@
+[
+  {
+    "file": "invalid/array/double-comma-1.toml",
+    "ok": false,
+    "msg": "extra comma in array, expected value",
+    "span": [
+      20,
+      21
+    ],
+    "display": "TOML parse error at line 1, column 21\n  |\n1 | double-comma-1 = [1,,2]\n  |                     ^\nextra comma in array, expected value\n",
+    "input": "double-comma-1 = [1,,2]\n"
+  },
+  {
+    "file": "invalid/array/extending-table.toml",
+    "ok": false,
+    "msg": "cannot extend value of type array with a dotted key",
+    "span": [
+      109,
+      110
+    ],
+    "display": "TOML parse error at line 5, column 2\n  |\n5 | [a.c]\n  |  ^\ncannot extend value of type array with a dotted key\n",
+    "input": "a = [{ b = 1 }]\n\n# Cannot extend tables within static arrays\n# https://github.com/toml-lang/toml/issues/908\n[a.c]\nfoo = 1\n"
+  },
+  {
+    "file": "invalid/array/no-close-1.toml",
+    "ok": false,
+    "msg": "unclosed array, expected `]`",
+    "span": [
+      22,
+      22
+    ],
+    "display": "TOML parse error at line 1, column 23\n  |\n1 | no-close-1 = [ 1, 2, 3\n  |                       ^\nunclosed array, expected `]`\n",
+    "input": "no-close-1 = [ 1, 2, 3\n"
+  },
+  {
+    "file": "invalid/array/tables-1.toml",
+    "ok": false,
+    "msg": "duplicate key",
+    "span": [
+      33,
+      38
+    ],
+    "display": "TOML parse error at line 4, column 3\n  |\n4 | [[fruit]] # Not allowed\n  |   ^^^^^\nduplicate key\n",
+    "input": "# INVALID TOML DOC\nfruit = []\n\n[[fruit]] # Not allowed\n"
+  },
+  {
+    "file": "invalid/bool/almost-false.toml",
+    "ok": false,
+    "msg": "invalid boolean, expected `false`",
+    "span": [
+      26,
+      30
+    ],
+    "display": "TOML parse error at line 1, column 27\n  |\n1 | almost-false            = fals\n  |                           ^^^^\ninvalid boolean, expected `false`\n",
+    "input": "almost-false            = fals\n"
+  },
+  {
+    "file": "invalid/control/comment-cr.toml",
+    "ok": false,
+    "msg": "carriage return must be followed by newline, expected newline",
+    "span": [
+      47,
+      47
+    ],
+    "display": "TOML parse error at line 1, column 48\n  |\n1 | comment-cr   = \"Carriage return in comment\" # \ra=1\n  |                                                ^\ncarriage return must be followed by newline, expected newline\n",
+    "input": "comment-cr   = \"Carriage return in comment\" # \ra=1\n"
+  },
+  {
+    "file": "invalid/datetime/no-secs.toml",
+    "ok": true,
+    "value": {
+      "no-secs": {
+        "type": "datetime",
+        "value": "1987-07-05T17:45Z"
+      }
+    },
+    "serialized": "no-secs = 1987-07-05T17:45Z\n",
+    "input": "# No seconds in time.\nno-secs = 1987-07-05T17:45Z\n"
+  },
+  {
+    "file": "invalid/float/leading-point.toml",
+    "ok": false,
+    "msg": "invalid mantissa, expected digits",
+    "span": [
+      16,
+      16
+    ],
+    "display": "TOML parse error at line 1, column 17\n  |\n1 | leading-point = .12345\n  |                 ^\ninvalid mantissa, expected digits\n",
+    "input": "leading-point = .12345\n"
+  },
+  {
+    "file": "invalid/float/trailing-point.toml",
+    "ok": false,
+    "msg": "invalid fraction, expected digits",
+    "span": [
+      19,
+      19
+    ],
+    "display": "TOML parse error at line 1, column 20\n  |\n1 | trailing-point = 1.\n  |                    ^\ninvalid fraction, expected digits\n",
+    "input": "trailing-point = 1.\n"
+  },
+  {
+    "file": "invalid/inline-table/duplicate-key-1.toml",
+    "ok": false,
+    "msg": "duplicate key",
+    "span": [
+      60,
+      61
+    ],
+    "display": "TOML parse error at line 2, column 9\n  |\n2 | a={b=1, b=2}\n  |         ^\nduplicate key\n",
+    "input": "# Duplicate keys within an inline table are invalid\na={b=1, b=2}\n"
+  },
+  {
+    "file": "invalid/inline-table/linebreak-1.toml",
+    "ok": true,
+    "value": {
+      "simple": {
+        "a": {
+          "type": "integer",
+          "value": "1"
+        }
+      }
+    },
+    "serialized": "[simple]\na = 1\n",
+    "input": "# No newlines are allowed between the curly braces unless they are valid within\n# a value.\nsimple = { a = 1 \n}\n"
+  },
+  {
+    "file": "invalid/inline-table/trailing-comma.toml",
+    "ok": true,
+    "value": {
+      "abc": {
+        "abc": {
+          "type": "integer",
+          "value": "123"
+        }
+      }
+    },
+    "serialized": "[abc]\nabc = 123\n",
+    "input": "# A terminating comma (also called trailing comma) is not permitted after the\n# last key/value pair in an inline table\nabc = { abc = 123, }\n"
+  },
+  {
+    "file": "invalid/integer/double-us.toml",
+    "ok": false,
+    "msg": "`_` may only go between digits, expected nothing",
+    "span": [
+      13,
+      14
+    ],
+    "display": "TOML parse error at line 1, column 14\n  |\n1 | double-us = 1__23\n  |              ^\n`_` may only go between digits, expected nothing\n",
+    "input": "double-us = 1__23\n"
+  },
+  {
+    "file": "invalid/integer/leading-zero-1.toml",
+    "ok": false,
+    "msg": "unexpected leading zero, expected nothing",
+    "span": [
+      17,
+      18
+    ],
+    "display": "TOML parse error at line 1, column 18\n  |\n1 | leading-zero-1 = 01\n  |                  ^\nunexpected leading zero, expected nothing\n",
+    "input": "leading-zero-1 = 01\n"
+  },
+  {
+    "file": "invalid/local-datetime/no-secs.toml",
+    "ok": true,
+    "value": {
+      "no-secs": {
+        "type": "datetime-local",
+        "value": "1987-07-05T17:45"
+      }
+    },
+    "serialized": "no-secs = 1987-07-05T17:45\n",
+    "input": "# No seconds in time.\nno-secs = 1987-07-05T17:45\n"
+  },
+  {
+    "file": "invalid/local-time/no-secs.toml",
+    "ok": true,
+    "value": {
+      "no-secs": {
+        "type": "time-local",
+        "value": "17:45"
+      }
+    },
+    "serialized": "no-secs = 17:45\n",
+    "input": "# No seconds in time.\nno-secs = 17:45\n"
+  },
+  {
+    "file": "invalid/string/basic-byte-escapes.toml",
+    "ok": true,
+    "value": {
+      "answer": {
+        "type": "string",
+        "value": "3"
+      }
+    },
+    "serialized": "answer = \"3\"\n",
+    "input": "answer = \"\\x33\"\n"
+  },
+  {
+    "file": "invalid/string/multiline-quotes-1.toml",
+    "ok": false,
+    "msg": "unexpected key or value, expected newline, `#`",
+    "span": [
+      22,
+      22
+    ],
+    "display": "TOML parse error at line 1, column 23\n  |\n1 | a = \"\"\"6 quotes: \"\"\"\"\"\"\n  |                       ^\nunexpected key or value, expected newline, `#`\n",
+    "input": "a = \"\"\"6 quotes: \"\"\"\"\"\"\n"
+  },
+  {
+    "file": "invalid/table/redefine-1.toml",
+    "ok": false,
+    "msg": "duplicate key",
+    "span": [
+      69,
+      70
+    ],
+    "display": "TOML parse error at line 5, column 4\n  |\n5 | [a.b]\n  |    ^\nduplicate key\n",
+    "input": "# Define b as int, and try to use it as a table: error\n[a]\nb = 1\n\n[a.b]\nc = 2\n"
+  },
+  {
+    "file": "valid/comment/tricky.toml",
+    "ok": true,
+    "value": {
+      "section": {
+        "one": {
+          "type": "string",
+          "value": "11"
+        },
+        "two": {
+          "type": "string",
+          "value": "22#"
+        },
+        "three": {
+          "type": "string",
+          "value": "#"
+        },
+        "four": {
+          "type": "string",
+          "value": "# no comment\n# nor this\n#also not comment"
+        },
+        "five": {
+          "type": "float",
+          "value": "5.5"
+        },
+        "six": {
+          "type": "integer",
+          "value": "6"
+        },
+        "8": {
+          "type": "string",
+          "value": "eight"
+        },
+        "ten": {
+          "type": "float",
+          "value": "1000"
+        },
+        "eleven": {
+          "type": "float",
+          "value": "11.1"
+        }
+      },
+      "hash#tag": {
+        "#!": {
+          "type": "string",
+          "value": "hash bang"
+        },
+        "arr3": [
+          {
+            "type": "string",
+            "value": "#"
+          },
+          {
+            "type": "string",
+            "value": "#"
+          },
+          {
+            "type": "string",
+            "value": "###"
+          }
+        ],
+        "arr4": [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "4"
+          }
+        ],
+        "arr5": [
+          [
+            [
+              [
+                [
+                  {
+                    "type": "string",
+                    "value": "#"
+                  }
+                ]
+              ]
+            ]
+          ]
+        ],
+        "tbl1": {
+          "#": {
+            "type": "string",
+            "value": "}#"
+          }
+        }
+      }
+    },
+    "serialized": "[section]\none = \"11\"\ntwo = \"22#\"\nthree = \"#\"\nfour = \"\"\"\n# no comment\n# nor this\n#also not comment\"\"\"\nfive = 5.5\nsix = 6\n8 = \"eight\"\nten = 1000.0\neleven = 11.1\n\n[\"hash#tag\"]\n\"#!\" = \"hash bang\"\narr3 = [\"#\", \"#\", \"###\"]\narr4 = [1, 2, 3, 4]\narr5 = [[[[[\"#\"]]]]]\n\n[\"hash#tag\".tbl1]\n\"#\" = \"}#\"\n",
+    "input": "[section]#attached comment\n#[notsection]\none = \"11\"#cmt\ntwo = \"22#\"\nthree = '#'\n\nfour = \"\"\"# no comment\n# nor this\n#also not comment\"\"\"#is_comment\n\nfive = 5.5#66\nsix = 6#7\n8 = \"eight\"\n#nine = 99\nten = 10e2#1\neleven = 1.11e1#23\n\n[\"hash#tag\"]\n\"#!\" = \"hash bang\"\narr3 = [ \"#\", '#', \"\"\"###\"\"\" ]\narr4 = [ 1,# 9, 9,\n2#,9\n,#9\n3#]\n,4]\narr5 = [[[[#[\"#\"],\n[\"#\"]]]]#]\n]\ntbl1 = { \"#\" = '}#'}#}}\n\n\n"
+  },
+  {
+    "file": "valid/datetime/datetime.toml",
+    "ok": true,
+    "value": {
+      "space": {
+        "type": "datetime",
+        "value": "1987-07-05T17:45:00Z"
+      },
+      "lower": {
+        "type": "datetime",
+        "value": "1987-07-05T17:45:00Z"
+      }
+    },
+    "serialized": "space = 1987-07-05T17:45:00Z\nlower = 1987-07-05T17:45:00Z\n",
+    "input": "space = 1987-07-05 17:45:00Z\n\n# ABNF is case-insensitive, both \"Z\" and \"z\" must be supported.\nlower = 1987-07-05t17:45:00z\n"
+  },
+  {
+    "file": "valid/datetime/local-date.toml",
+    "ok": true,
+    "value": {
+      "bestdayever": {
+        "type": "date-local",
+        "value": "1987-07-05"
+      }
+    },
+    "serialized": "bestdayever = 1987-07-05\n",
+    "input": "bestdayever = 1987-07-05\n"
+  },
+  {
+    "file": "valid/datetime/local-time.toml",
+    "ok": true,
+    "value": {
+      "besttimeever": {
+        "type": "time-local",
+        "value": "17:45:00"
+      },
+      "milliseconds": {
+        "type": "time-local",
+        "value": "10:32:00.555"
+      }
+    },
+    "serialized": "besttimeever = 17:45:00\nmilliseconds = 10:32:00.555\n",
+    "input": "besttimeever = 17:45:00\nmilliseconds = 10:32:00.555\n"
+  },
+  {
+    "file": "valid/datetime/local.toml",
+    "ok": true,
+    "value": {
+      "local": {
+        "type": "datetime-local",
+        "value": "1987-07-05T17:45:00"
+      },
+      "milli": {
+        "type": "datetime-local",
+        "value": "1977-12-21T10:32:00.555"
+      },
+      "space": {
+        "type": "datetime-local",
+        "value": "1987-07-05T17:45:00"
+      }
+    },
+    "serialized": "local = 1987-07-05T17:45:00\nmilli = 1977-12-21T10:32:00.555\nspace = 1987-07-05T17:45:00\n",
+    "input": "local = 1987-07-05T17:45:00\nmilli = 1977-12-21T10:32:00.555\nspace = 1987-07-05 17:45:00\n"
+  },
+  {
+    "file": "valid/float/inf-and-nan.toml",
+    "ok": true,
+    "value": {
+      "nan": {
+        "type": "float",
+        "value": "nan"
+      },
+      "nan_neg": {
+        "type": "float",
+        "value": "nan"
+      },
+      "nan_plus": {
+        "type": "float",
+        "value": "nan"
+      },
+      "infinity": {
+        "type": "float",
+        "value": "inf"
+      },
+      "infinity_neg": {
+        "type": "float",
+        "value": "-inf"
+      },
+      "infinity_plus": {
+        "type": "float",
+        "value": "inf"
+      }
+    },
+    "serialized": "nan = nan\nnan_neg = nan\nnan_plus = nan\ninfinity = inf\ninfinity_neg = -inf\ninfinity_plus = inf\n",
+    "input": "# We don't encode +nan and -nan back with the signs; many languages don't\n# support a sign on NaN (it doesn't really make much sense).\nnan = nan\nnan_neg = -nan\nnan_plus = +nan\ninfinity = inf\ninfinity_neg = -inf\ninfinity_plus = +inf\n"
+  },
+  {
+    "file": "valid/float/zero.toml",
+    "ok": true,
+    "value": {
+      "zero": {
+        "type": "float",
+        "value": "0"
+      },
+      "signed-pos": {
+        "type": "float",
+        "value": "0"
+      },
+      "signed-neg": {
+        "type": "float",
+        "value": "-0"
+      },
+      "exponent": {
+        "type": "float",
+        "value": "0"
+      },
+      "exponent-two-0": {
+        "type": "float",
+        "value": "0"
+      },
+      "exponent-signed-pos": {
+        "type": "float",
+        "value": "0"
+      },
+      "exponent-signed-neg": {
+        "type": "float",
+        "value": "-0"
+      }
+    },
+    "serialized": "zero = 0.0\nsigned-pos = 0.0\nsigned-neg = -0.0\nexponent = 0.0\nexponent-two-0 = 0.0\nexponent-signed-pos = 0.0\nexponent-signed-neg = -0.0\n",
+    "input": "zero = 0.0\nsigned-pos = +0.0\nsigned-neg = -0.0\nexponent = 0e0\nexponent-two-0 = 0e00\nexponent-signed-pos = +0e0\nexponent-signed-neg = -0e0\n"
+  },
+  {
+    "file": "valid/inline-table/empty.toml",
+    "ok": true,
+    "value": {
+      "empty1": {},
+      "empty2": {},
+      "empty_in_array": [
+        {
+          "not_empty": {
+            "type": "integer",
+            "value": "1"
+          }
+        },
+        {}
+      ],
+      "empty_in_array2": [
+        {},
+        {
+          "not_empty": {
+            "type": "integer",
+            "value": "1"
+          }
+        }
+      ],
+      "many_empty": [
+        {},
+        {},
+        {}
+      ],
+      "nested_empty": {
+        "empty": {}
+      },
+      "with_cmt": {}
+    },
+    "serialized": "[empty1]\n\n[empty2]\n\n[[empty_in_array]]\nnot_empty = 1\n\n[[empty_in_array]]\n\n[[empty_in_array2]]\n\n[[empty_in_array2]]\nnot_empty = 1\n\n[[many_empty]]\n\n[[many_empty]]\n\n[[many_empty]]\n\n[nested_empty.empty]\n\n[with_cmt]\n",
+    "input": "empty1 = {}\nempty2 = { }\nempty_in_array = [ { not_empty = 1 }, {} ]\nempty_in_array2 = [{},{not_empty=1}]\nmany_empty = [{},{},{}]\nnested_empty = {\"empty\"={}}\nwith_cmt ={            }#nothing here\n"
+  },
+  {
+    "file": "valid/inline-table/key-dotted-5.toml",
+    "ok": true,
+    "value": {
+      "arr-1": [
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "1"
+            }
+          }
+        }
+      ],
+      "arr-2": [
+        {
+          "type": "string",
+          "value": "str"
+        },
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "1"
+            }
+          }
+        }
+      ],
+      "arr-3": [
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "1"
+            }
+          }
+        },
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "2"
+            }
+          }
+        }
+      ],
+      "arr-4": [
+        {
+          "type": "string",
+          "value": "str"
+        },
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "1"
+            }
+          }
+        },
+        {
+          "a": {
+            "b": {
+              "type": "integer",
+              "value": "2"
+            }
+          }
+        }
+      ]
+    },
+    "serialized": "arr-2 = [\"str\", { a = { b = 1 } }]\narr-4 = [\"str\", { a = { b = 1 } }, { a = { b = 2 } }]\n\n[[arr-1]]\n\n[arr-1.a]\nb = 1\n\n[[arr-3]]\n\n[arr-3.a]\nb = 1\n\n[[arr-3]]\n\n[arr-3.a]\nb = 2\n",
+    "input": "arr-1 = [{a.b = 1}]\narr-2 = [\"str\", {a.b = 1}]\n\narr-3 = [{a.b = 1}, {a.b = 2}]\narr-4 = [\"str\", {a.b = 1}, {a.b = 2}]\n"
+  },
+  {
+    "file": "valid/inline-table/newline.toml",
+    "ok": true,
+    "value": {
+      "trailing-comma-1": {
+        "c": {
+          "type": "integer",
+          "value": "1"
+        }
+      },
+      "trailing-comma-2": {
+        "c": {
+          "type": "integer",
+          "value": "1"
+        }
+      },
+      "tbl-1": {
+        "hello": {
+          "type": "string",
+          "value": "world"
+        },
+        "1": {
+          "type": "integer",
+          "value": "2"
+        },
+        "arr": [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "2"
+          },
+          {
+            "type": "integer",
+            "value": "3"
+          }
+        ],
+        "tbl": {
+          "k": {
+            "type": "integer",
+            "value": "1"
+          }
+        }
+      },
+      "tbl-2": {
+        "k": {
+          "type": "string",
+          "value": "\tHello\n\t"
+        }
+      }
+    },
+    "serialized": "[trailing-comma-1]\nc = 1\n\n[trailing-comma-2]\nc = 1\n\n[tbl-1]\nhello = \"world\"\n1 = 2\narr = [1, 2, 3]\n\n[tbl-1.tbl]\nk = 1\n\n[tbl-2]\nk = \"\"\"\n\\tHello\n\\t\"\"\"\n",
+    "input": "# TOML 1.1 supports newlines in inline tables and trailing commas.\n\ntrailing-comma-1 = {\n\tc = 1,\n}\ntrailing-comma-2 = { c = 1, }\n\ntbl-1 = {\n\thello = \"world\",\n\t1     = 2,\n\tarr   = [1,\n\t         2,\n\t         3,\n\t        ],\n\ttbl = {\n\t\t k = 1,\n\t}\n}\n\ntbl-2 = {\n\tk = \"\"\"\n\tHello\n\t\"\"\"\n}\n"
+  },
+  {
+    "file": "valid/integer/literals.toml",
+    "ok": true,
+    "value": {
+      "bin1": {
+        "type": "integer",
+        "value": "214"
+      },
+      "bin2": {
+        "type": "integer",
+        "value": "5"
+      },
+      "oct1": {
+        "type": "integer",
+        "value": "342391"
+      },
+      "oct2": {
+        "type": "integer",
+        "value": "493"
+      },
+      "oct3": {
+        "type": "integer",
+        "value": "501"
+      },
+      "hex1": {
+        "type": "integer",
+        "value": "3735928559"
+      },
+      "hex2": {
+        "type": "integer",
+        "value": "3735928559"
+      },
+      "hex3": {
+        "type": "integer",
+        "value": "3735928559"
+      },
+      "hex4": {
+        "type": "integer",
+        "value": "2439"
+      }
+    },
+    "serialized": "bin1 = 214\nbin2 = 5\noct1 = 342391\noct2 = 493\noct3 = 501\nhex1 = 3735928559\nhex2 = 3735928559\nhex3 = 3735928559\nhex4 = 2439\n",
+    "input": "bin1 = 0b11010110\nbin2 = 0b1_0_1\n\noct1 = 0o01234567\noct2 = 0o755\noct3 = 0o7_6_5\n\nhex1 = 0xDEADBEEF\nhex2 = 0xdeadbeef\nhex3 = 0xdead_beef\nhex4 = 0x00987\n"
+  },
+  {
+    "file": "valid/key/special-chars.toml",
+    "ok": true,
+    "value": {
+      "=~!@$^&*()_+-`1234567890[]|/?><.,;:'=": {
+        "type": "integer",
+        "value": "1"
+      }
+    },
+    "serialized": "\"=~!@$^&*()_+-`1234567890[]|/?><.,;:'=\" = 1\n",
+    "input": "\"=~!@$^&*()_+-`1234567890[]|/?><.,;:'=\" = 1\n"
+  },
+  {
+    "file": "valid/key/unicode.toml",
+    "ok": false,
+    "msg": "invalid unquoted key, expected letters, numbers, `-`, `_`",
+    "span": [
+      44,
+      47
+    ],
+    "display": "TOML parse error at line 3, column 1\n  |\n3 | € = 'Euro'\n  | ^^^\ninvalid unquoted key, expected letters, numbers, `-`, `_`\n",
+    "input": "# TOML 1.1 supports Unicode for bare keys.\n\n€ = 'Euro'\n😂 = \"rofl\"\na‍b = \"zwj\"\nÅÅ = \"U+00C5 U+0041 U+030A\"\n\n[中文]\n中文 = {中文 = \"Chinese language\"}\n\n[[tiếng-Việt]]\ntiəŋ˧˦.viət̚˧˨ʔ = \"north\"\n\n[[tiếng-Việt]]\ntiəŋ˦˧˥.viək̚˨˩ʔ = \"central\"\n"
+  },
+  {
+    "file": "valid/spec/array-0.toml",
+    "ok": true,
+    "value": {
+      "integers": [
+        {
+          "type": "integer",
+          "value": "1"
+        },
+        {
+          "type": "integer",
+          "value": "2"
+        },
+        {
+          "type": "integer",
+          "value": "3"
+        }
+      ],
+      "colors": [
+        {
+          "type": "string",
+          "value": "red"
+        },
+        {
+          "type": "string",
+          "value": "yellow"
+        },
+        {
+          "type": "string",
+          "value": "green"
+        }
+      ],
+      "nested_arrays_of_ints": [
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "2"
+          }
+        ],
+        [
+          {
+            "type": "integer",
+            "value": "3"
+          },
+          {
+            "type": "integer",
+            "value": "4"
+          },
+          {
+            "type": "integer",
+            "value": "5"
+          }
+        ]
+      ],
+      "nested_mixed_array": [
+        [
+          {
+            "type": "integer",
+            "value": "1"
+          },
+          {
+            "type": "integer",
+            "value": "2"
+          }
+        ],
+        [
+          {
+            "type": "string",
+            "value": "a"
+          },
+          {
+            "type": "string",
+            "value": "b"
+          },
+          {
+            "type": "string",
+            "value": "c"
+          }
+        ]
+      ],
+      "string_array": [
+        {
+          "type": "string",
+          "value": "all"
+        },
+        {
+          "type": "string",
+          "value": "strings"
+        },
+        {
+          "type": "string",
+          "value": "are the same"
+        },
+        {
+          "type": "string",
+          "value": "type"
+        }
+      ],
+      "numbers": [
+        {
+          "type": "float",
+          "value": "0.1"
+        },
+        {
+          "type": "float",
+          "value": "0.2"
+        },
+        {
+          "type": "float",
+          "value": "0.5"
+        },
+        {
+          "type": "integer",
+          "value": "1"
+        },
+        {
+          "type": "integer",
+          "value": "2"
+        },
+        {
+          "type": "integer",
+          "value": "5"
+        }
+      ],
+      "contributors": [
+        {
+          "type": "string",
+          "value": "Foo Bar <foo@example.com>"
+        },
+        {
+          "name": {
+            "type": "string",
+            "value": "Baz Qux"
+          },
+          "email": {
+            "type": "string",
+            "value": "bazqux@example.com"
+          },
+          "url": {
+            "type": "string",
+            "value": "https://example.com/bazqux"
+          }
+        }
+      ]
+    },
+    "serialized": "integers = [1, 2, 3]\ncolors = [\"red\", \"yellow\", \"green\"]\nnested_arrays_of_ints = [[1, 2], [3, 4, 5]]\nnested_mixed_array = [[1, 2], [\"a\", \"b\", \"c\"]]\nstring_array = [\"all\", \"strings\", \"are the same\", \"type\"]\nnumbers = [0.1, 0.2, 0.5, 1, 2, 5]\ncontributors = [\"Foo Bar <foo@example.com>\", { name = \"Baz Qux\", email = \"bazqux@example.com\", url = \"https://example.com/bazqux\" }]\n",
+    "input": "integers = [ 1, 2, 3 ]\ncolors = [ \"red\", \"yellow\", \"green\" ]\nnested_arrays_of_ints = [ [ 1, 2 ], [3, 4, 5] ]\nnested_mixed_array = [ [ 1, 2 ], [\"a\", \"b\", \"c\"] ]\nstring_array = [ \"all\", 'strings', \"\"\"are the same\"\"\", '''type''' ]\n\n# Mixed-type arrays are allowed\nnumbers = [ 0.1, 0.2, 0.5, 1, 2, 5 ]\ncontributors = [\n  \"Foo Bar <foo@example.com>\",\n  { name = \"Baz Qux\", email = \"bazqux@example.com\", url = \"https://example.com/bazqux\" }\n]\n"
+  },
+  {
+    "file": "valid/spec/float-0.toml",
+    "ok": true,
+    "value": {
+      "flt1": {
+        "type": "float",
+        "value": "1"
+      },
+      "flt2": {
+        "type": "float",
+        "value": "3.1415"
+      },
+      "flt3": {
+        "type": "float",
+        "value": "-0.01"
+      },
+      "flt4": {
+        "type": "float",
+        "value": "50000000000000000000000"
+      },
+      "flt5": {
+        "type": "float",
+        "value": "1000000"
+      },
+      "flt6": {
+        "type": "float",
+        "value": "-0.02"
+      },
+      "flt7": {
+        "type": "float",
+        "value": "0.0000000000000000000000000000000006626"
+      }
+    },
+    "serialized": "flt1 = 1.0\nflt2 = 3.1415\nflt3 = -0.01\nflt4 = 50000000000000000000000.0\nflt5 = 1000000.0\nflt6 = -0.02\nflt7 = 0.0000000000000000000000000000000006626\n",
+    "input": "# fractional\nflt1 = +1.0\nflt2 = 3.1415\nflt3 = -0.01\n\n# exponent\nflt4 = 5e+22\nflt5 = 1e06\nflt6 = -2E-2\n\n# both\nflt7 = 6.626e-34\n"
+  },
+  {
+    "file": "valid/string/escape-esc.toml",
+    "ok": true,
+    "value": {
+      "esc": {
+        "type": "string",
+        "value": "\u001b There is no escape! \u001b"
+      }
+    },
+    "serialized": "esc = \"\\u001B There is no escape! \\u001B\"\n",
+    "input": "esc = \"\\e There is no escape! \\e\"\n"
+  },
+  {
+    "file": "valid/string/escapes.toml",
+    "ok": true,
+    "value": {
+      "backspace": {
+        "type": "string",
+        "value": "|\b."
+      },
+      "tab": {
+        "type": "string",
+        "value": "|\t."
+      },
+      "newline": {
+        "type": "string",
+        "value": "|\n."
+      },
+      "formfeed": {
+        "type": "string",
+        "value": "|\f."
+      },
+      "carriage": {
+        "type": "string",
+        "value": "|\r."
+      },
+      "quote": {
+        "type": "string",
+        "value": "|\"."
+      },
+      "backslash": {
+        "type": "string",
+        "value": "|\\."
+      },
+      "delete": {
+        "type": "string",
+        "value": "|."
+      },
+      "unitseparator": {
+        "type": "string",
+        "value": "|\u001f."
+      },
+      "notunicode1": {
+        "type": "string",
+        "value": "|\\u."
+      },
+      "notunicode2": {
+        "type": "string",
+        "value": "|\\u."
+      },
+      "notunicode3": {
+        "type": "string",
+        "value": "|\\u0075."
+      },
+      "notunicode4": {
+        "type": "string",
+        "value": "|\\u."
+      }
+    },
+    "serialized": "backspace = \"|\\b.\"\ntab = \"|\\t.\"\nnewline = \"\"\"\n|\n.\"\"\"\nformfeed = \"|\\f.\"\ncarriage = \"|\\r.\"\nquote = '|\".'\nbackslash = '|\\.'\ndelete = \"|\\u007F.\"\nunitseparator = \"|\\u001F.\"\nnotunicode1 = '|\\u.'\nnotunicode2 = '|\\u.'\nnotunicode3 = '|\\u0075.'\nnotunicode4 = '|\\u.'\n",
+    "input": "backspace     = \"|\\b.\"\ntab           = \"|\\t.\"\nnewline       = \"|\\n.\"\nformfeed      = \"|\\f.\"\ncarriage      = \"|\\r.\"\nquote         = \"|\\\".\"\nbackslash     = \"|\\\\.\"\ndelete        = \"|\\u007F.\"\nunitseparator = \"|\\u001F.\"\n\n# \\u is escaped, so should NOT be interperted as a \\u escape.\nnotunicode1   = \"|\\\\u.\"\nnotunicode2   = \"|\\u005Cu.\"\nnotunicode3   = \"|\\\\u0075.\"\nnotunicode4   = \"|\\\\\\u0075.\"\n"
+  },
+  {
+    "file": "valid/string/hex-escape.toml",
+    "ok": true,
+    "value": {
+      "whitespace": {
+        "type": "string",
+        "value": "  \t \u001b \r\n"
+      },
+      "bs": {
+        "type": "string",
+        "value": ""
+      },
+      "nul": {
+        "type": "string",
+        "value": "\u0000"
+      },
+      "hello": {
+        "type": "string",
+        "value": "hello\n"
+      },
+      "higher-than-127": {
+        "type": "string",
+        "value": "Sørmirbæren"
+      },
+      "multiline": {
+        "type": "string",
+        "value": "  \t \u001b \r\n\n\n\u0000\nhello\n\nSørmirbæren\n"
+      },
+      "literal": {
+        "type": "string",
+        "value": "\\x20 \\x09 \\x0d\\x0a"
+      },
+      "multiline-literal": {
+        "type": "string",
+        "value": "\\x20 \\x09 \\x0d\\x0a\n"
+      }
+    },
+    "serialized": "whitespace = \"\"\"\n  \\t \\u001B \\r\n\"\"\"\nbs = \"\\u007F\"\nnul = \"\\u0000\"\nhello = \"\"\"\nhello\n\"\"\"\nhigher-than-127 = \"Sørmirbæren\"\nmultiline = \"\"\"\n  \\t \\u001B \\r\n\n\\u007F\n\\u0000\nhello\n\nSørmirbæren\n\"\"\"\nliteral = '\\x20 \\x09 \\x0d\\x0a'\nmultiline-literal = '''\n\\x20 \\x09 \\x0d\\x0a\n'''\n",
+    "input": "# \\x for the first 255 codepoints\n\nwhitespace      = \"\\x20 \\x09 \\x1b \\x0d\\x0a\"\nbs              = \"\\x7f\"\nnul             = \"\\x00\"\nhello           = \"\\x68\\x65\\x6c\\x6c\\x6f\\x0a\"\nhigher-than-127 = \"S\\xf8rmirb\\xe6ren\"\n\nmultiline = \"\"\"\n\\x20 \\x09 \\x1b \\x0d\\x0a\n\\x7f\n\\x00\n\\x68\\x65\\x6c\\x6c\\x6f\\x0a\n\\x53\\xF8\\x72\\x6D\\x69\\x72\\x62\\xE6\\x72\\x65\\x6E\n\"\"\"\n\n# Not inside literals.\nliteral = '\\x20 \\x09 \\x0d\\x0a'\nmultiline-literal = '''\n\\x20 \\x09 \\x0d\\x0a\n'''\n"
+  },
+  {
+    "file": "valid/string/multiline-quotes.toml",
+    "ok": true,
+    "value": {
+      "lit_one": {
+        "type": "string",
+        "value": "'one quote'"
+      },
+      "lit_two": {
+        "type": "string",
+        "value": "''two quotes''"
+      },
+      "lit_one_space": {
+        "type": "string",
+        "value": " 'one quote' "
+      },
+      "lit_two_space": {
+        "type": "string",
+        "value": " ''two quotes'' "
+      },
+      "one": {
+        "type": "string",
+        "value": "\"one quote\""
+      },
+      "two": {
+        "type": "string",
+        "value": "\"\"two quotes\"\""
+      },
+      "one_space": {
+        "type": "string",
+        "value": " \"one quote\" "
+      },
+      "two_space": {
+        "type": "string",
+        "value": " \"\"two quotes\"\" "
+      },
+      "mismatch1": {
+        "type": "string",
+        "value": "aaa'''bbb"
+      },
+      "mismatch2": {
+        "type": "string",
+        "value": "aaa\"\"\"bbb"
+      },
+      "escaped": {
+        "type": "string",
+        "value": "lol\"\"\""
+      },
+      "five-quotes": {
+        "type": "string",
+        "value": "Closing with five quotes\n\"\""
+      },
+      "four-quotes": {
+        "type": "string",
+        "value": "Closing with four quotes\n\""
+      }
+    },
+    "serialized": "lit_one = \"'one quote'\"\nlit_two = \"''two quotes''\"\nlit_one_space = \" 'one quote' \"\nlit_two_space = \" ''two quotes'' \"\none = '\"one quote\"'\ntwo = '\"\"two quotes\"\"'\none_space = ' \"one quote\" '\ntwo_space = ' \"\"two quotes\"\" '\nmismatch1 = \"aaa'''bbb\"\nmismatch2 = 'aaa\"\"\"bbb'\nescaped = 'lol\"\"\"'\nfive-quotes = \"\"\"\nClosing with five quotes\n\"\"\"\"\"\nfour-quotes = \"\"\"\nClosing with four quotes\n\"\"\"\"\n",
+    "input": "# Make sure that quotes inside multiline strings are allowed, including right\n# after the opening '''/\"\"\" and before the closing '''/\"\"\"\n\nlit_one = ''''one quote''''\nlit_two = '''''two quotes'''''\nlit_one_space = ''' 'one quote' '''\nlit_two_space = ''' ''two quotes'' '''\n\none = \"\"\"\"one quote\"\"\"\"\ntwo = \"\"\"\"\"two quotes\"\"\"\"\"\none_space = \"\"\" \"one quote\" \"\"\"\ntwo_space = \"\"\" \"\"two quotes\"\" \"\"\"\n\nmismatch1 = \"\"\"aaa'''bbb\"\"\"\nmismatch2 = '''aaa\"\"\"bbb'''\n\n# Three opening \"\"\", then one escaped \", then two \"\" (allowed), and then three\n# closing \"\"\"\nescaped = \"\"\"lol\\\"\"\"\"\"\"\n\nfive-quotes = \"\"\"\nClosing with five quotes\n\"\"\"\"\"\nfour-quotes = \"\"\"\nClosing with four quotes\n\"\"\"\"\n"
+  },
+  {
+    "file": "valid/string/multiline.toml",
+    "ok": true,
+    "value": {
+      "equivalent_one": {
+        "type": "string",
+        "value": "The quick brown fox jumps over the lazy dog."
+      },
+      "equivalent_two": {
+        "type": "string",
+        "value": "The quick brown fox jumps over the lazy dog."
+      },
+      "equivalent_three": {
+        "type": "string",
+        "value": "The quick brown fox jumps over the lazy dog."
+      },
+      "whitespace-after-bs": {
+        "type": "string",
+        "value": "The quick brown fox jumps over the lazy dog."
+      },
+      "no-space": {
+        "type": "string",
+        "value": "ab"
+      },
+      "keep-ws-before": {
+        "type": "string",
+        "value": "a   \tb"
+      },
+      "escape-bs-1": {
+        "type": "string",
+        "value": "a \\\nb"
+      },
+      "escape-bs-2": {
+        "type": "string",
+        "value": "a \\b"
+      },
+      "escape-bs-3": {
+        "type": "string",
+        "value": "a \\\\\n  b"
+      }
+    },
+    "serialized": "equivalent_one = \"The quick brown fox jumps over the lazy dog.\"\nequivalent_two = \"The quick brown fox jumps over the lazy dog.\"\nequivalent_three = \"The quick brown fox jumps over the lazy dog.\"\nwhitespace-after-bs = \"The quick brown fox jumps over the lazy dog.\"\nno-space = \"ab\"\nkeep-ws-before = \"a   \\tb\"\nescape-bs-1 = '''\na \\\nb'''\nescape-bs-2 = 'a \\b'\nescape-bs-3 = '''\na \\\\\n  b'''\n",
+    "input": "# NOTE: this file includes some literal tab characters.\n\nequivalent_one = \"The quick brown fox jumps over the lazy dog.\"\nequivalent_two = \"\"\"\nThe quick brown \\\n\n\n  fox jumps over \\\n    the lazy dog.\"\"\"\n\nequivalent_three = \"\"\"\\\n       The quick brown \\\n       fox jumps over \\\n       the lazy dog.\\\n       \"\"\"\n\nwhitespace-after-bs = \"\"\"\\\n       The quick brown \\\n       fox jumps over \\   \n       the lazy dog.\\\t\n       \"\"\"\n\nno-space = \"\"\"a\\\n    b\"\"\"\n\n# Has tab character.\nkeep-ws-before = \"\"\"a   \t\\\n   b\"\"\"\n\nescape-bs-1 = \"\"\"a \\\\\nb\"\"\"\n\nescape-bs-2 = \"\"\"a \\\\\\\nb\"\"\"\n\nescape-bs-3 = \"\"\"a \\\\\\\\\n  b\"\"\"\n"
+  },
+  {
+    "file": "valid/table/array-implicit-and-explicit-after.toml",
+    "ok": true,
+    "value": {
+      "a": {
+        "b": [
+          {
+            "x": {
+              "type": "integer",
+              "value": "1"
+            }
+          }
+        ],
+        "y": {
+          "type": "integer",
+          "value": "2"
+        }
+      }
+    },
+    "serialized": "[a]\ny = 2\n\n[[a.b]]\nx = 1\n",
+    "input": "[[a.b]]\nx = 1\n\n[a]\ny = 2\n"
+  },
+  {
+    "file": "valid/table/array-many.toml",
+    "ok": true,
+    "value": {
+      "people": [
+        {
+          "first_name": {
+            "type": "string",
+            "value": "Bruce"
+          },
+          "last_name": {
+            "type": "string",
+            "value": "Springsteen"
+          }
+        },
+        {
+          "first_name": {
+            "type": "string",
+            "value": "Eric"
+          },
+          "last_name": {
+            "type": "string",
+            "value": "Clapton"
+          }
+        },
+        {
+          "first_name": {
+            "type": "string",
+            "value": "Bob"
+          },
+          "last_name": {
+            "type": "string",
+            "value": "Seger"
+          }
+        }
+      ]
+    },
+    "serialized": "[[people]]\nfirst_name = \"Bruce\"\nlast_name = \"Springsteen\"\n\n[[people]]\nfirst_name = \"Eric\"\nlast_name = \"Clapton\"\n\n[[people]]\nfirst_name = \"Bob\"\nlast_name = \"Seger\"\n",
+    "input": "[[people]]\nfirst_name = \"Bruce\"\nlast_name = \"Springsteen\"\n\n[[people]]\nfirst_name = \"Eric\"\nlast_name = \"Clapton\"\n\n[[people]]\nfirst_name = \"Bob\"\nlast_name = \"Seger\"\n"
+  }
+]

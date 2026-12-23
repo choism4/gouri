@@ -16,44 +16,29 @@ package util
 import (
 	"fmt"
 	"io"
+	"math"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 )
 
 // VersionShort mirrors cargo_mobile2::util::cli::VERSION_SHORT.
 const VersionShort = "v0.22.5"
 
-// Command describes a single external program invocation without shell quoting.
-type Command struct {
-	Program      string
-	Args         []string
-	Dir          string            // optional working directory
-	Env          map[string]string // explicit environment overrides
-	Detach       bool              // run detached with null stdio
-	InheritStdio bool              // inherit parent stdin/stdout/stderr (e.g. ln, git lfs install, gradlew)
-}
-
 // CommandOutput captures stdout, stderr, and exit code returned by a Runner.
 type CommandOutput struct {
-	Stdout   []byte
-	Stderr   []byte
-	ExitCode int
+	Stdout        []byte
+	Stderr        []byte
+	ExitCode      int
+	PipeExitCodes []int // left and right, in pipeline order
+	Signal        int   // Unix signal number if ExitCode is -1
 }
 
 // ExitError is returned whenever a command exits with a non-zero status code.
-// It carries the command, exit code, and captured output. No Runner caller sees
-// a nil error paired with a non-zero ExitCode.
+// It carries the command, exit code, and captured output. Unchecked commands return their status directly.
 type ExitError struct {
 	Command  Command
 	ExitCode int
 	Output   CommandOutput
-}
-
-func (e *ExitError) Error() string {
-	if len(e.Output.Stderr) > 0 {
-		return fmt.Sprintf("command %s exited with status %d: %s", e.Command.Program, e.ExitCode, strings.TrimSpace(string(e.Output.Stderr)))
-	}
-	return fmt.Sprintf("command %s exited with status %d", e.Command.Program, e.ExitCode)
 }
 
 // CheckExitCode enforces the Runner contract in one place: if err is nil and
@@ -62,7 +47,7 @@ func CheckExitCode(cmd Command, out CommandOutput, err error) (CommandOutput, er
 	if err != nil {
 		return out, err
 	}
-	if out.ExitCode != 0 {
+	if out.ExitCode != 0 && !cmd.Unchecked {
 		return out, &ExitError{Command: cmd, ExitCode: out.ExitCode, Output: out}
 	}
 	return out, nil
@@ -71,7 +56,7 @@ func CheckExitCode(cmd Command, out CommandOutput, err error) (CommandOutput, er
 // Runner executes external commands. Production hosts supply an os/exec runner;
 // tests supply a fake.
 //
-// Contract: a non-zero exit code MUST always be returned as a non-nil *ExitError
+// Contract: a checked non-zero exit code MUST always be returned as a non-nil *ExitError
 // (carrying Command, ExitCode, and Output). Enforce this in one place via
 // CheckExitCode or RunCommand.
 type Runner interface {
@@ -79,7 +64,7 @@ type Runner interface {
 }
 
 // RunCommand executes cmd via runner and enforces CheckExitCode so callers
-// never see a nil error paired with a non-zero ExitCode.
+// get an error for checked non-zero exits.
 func RunCommand(runner Runner, cmd Command) (CommandOutput, error) {
 	out, err := runner.Run(cmd)
 	return CheckExitCode(cmd, out, err)
@@ -111,42 +96,271 @@ func DefaultTextWrapper() TextWrapper {
 	return TextWrapper{Width: 80}
 }
 
-// Fill wraps text to w.Width without hyphenation, matching TextWrapper::fill.
+// runeDisplayWidth matches unicode-width 0.2.0 width classification for
+// textwrap 0.16.4 defaults: controls/combining marks = 0, East Asian
+// Wide/Fullwidth & common emoji = 2, else 1.
+func runeDisplayWidth(r rune) int {
+	if r < 0x20 || (r >= 0x7f && r < 0xa0) {
+		return 0
+	}
+	if unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) {
+		return 0
+	}
+	if (r >= 0x1100 && r <= 0x115f) ||
+		(r >= 0x2e80 && r <= 0xa4cf && r != 0x303f) ||
+		(r >= 0xac00 && r <= 0xd7a3) ||
+		(r >= 0xf900 && r <= 0xfaff) ||
+		(r >= 0xfe10 && r <= 0xfe19) ||
+		(r >= 0xfe30 && r <= 0xfe6f) ||
+		(r >= 0xff00 && r <= 0xff60) ||
+		(r >= 0xffe0 && r <= 0xffe6) ||
+		(r >= 0x1f300 && r <= 0x1faff) ||
+		(r >= 0x20000 && r <= 0x2fffd) ||
+		(r >= 0x30000 && r <= 0x3fffd) {
+		return 2
+	}
+	return 1
+}
+
+func displayWidth(s string) int {
+	w := 0
+	for _, r := range s {
+		w += runeDisplayWidth(r)
+	}
+	return w
+}
+
+// twWord mirrors textwrap::core::Word (textwrap 0.16.4).
+type twWord struct {
+	word       string
+	whitespace string
+	width      int
+	wsWidth    int
+}
+
+func newTWWord(raw string) twWord {
+	w := strings.TrimRight(raw, " ")
+	ws := raw[len(w):]
+	return twWord{
+		word:       w,
+		whitespace: ws,
+		width:      displayWidth(w),
+		wsWidth:    len(ws),
+	}
+}
+
+func isTWBreakAfterCJKOrEmoji(r rune) bool {
+	return (r >= 0x1100 && r <= 0x11ff) ||
+		(r >= 0x2e80 && r <= 0x9fff) ||
+		(r >= 0xac00 && r <= 0xd7a3) ||
+		(r >= 0xf900 && r <= 0xfaff) ||
+		(r >= 0xfe30 && r <= 0xfe6f) ||
+		(r >= 0xff00 && r <= 0xffef) ||
+		(r >= 0x20000 && r <= 0x2fffd) ||
+		(r >= 0x30000 && r <= 0x3fffd) ||
+		(r >= 0x1f300 && r <= 0x1faff) ||
+		(r >= 0x2600 && r <= 0x27bf)
+}
+
+func isTWNoBreakBefore(r rune) bool {
+	switch r {
+	case ' ', '\t', ')', ']', '}', ',', '.', ';', ':', '!', '?', '%', '/', '-', '\u00ad', '\u2060':
+		return true
+	}
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf)
+}
+
+func isTWNoBreakAfter(r rune) bool {
+	switch r {
+	case '(', '[', '{', '-', '\u00ad', '\u2060':
+		return true
+	}
+	return false
+}
+
+// findWordsUnicodeBreakProperties mirrors
+// textwrap::word_separators::find_words_unicode_break_properties (0.16.4) for
+// UAX #14 break points: spaces (LB7/LB18), CJK/Hangul syllables (ID/H2/H3),
+// slash '/' (SY break-after except before digits/SY/closing punct), and emoji,
+// while suppressing breaks after '-' and U+00AD (handled by HyphenSplitter).
+func findWordsUnicodeBreakProperties(line string) []twWord {
+	if line == "" {
+		return nil
+	}
+	runes := []rune(line)
+	var words []twWord
+	start := 0
+	for i := 0; i < len(runes)-1; i++ {
+		cur := runes[i]
+		next := runes[i+1]
+		canBreak := false
+		if next == '\u2060' || unicode.In(next, unicode.Mn, unicode.Me, unicode.Cf) {
+			canBreak = false
+		} else if cur == '-' || cur == '\u00ad' || isTWNoBreakAfter(cur) {
+			canBreak = false
+		} else if cur == ' ' && next != ' ' {
+			canBreak = true
+		} else if cur == '/' && !isTWNoBreakBefore(next) && !unicode.IsDigit(next) {
+			canBreak = true
+		} else if isTWBreakAfterCJKOrEmoji(cur) && !isTWNoBreakBefore(next) {
+			canBreak = true
+		}
+		if canBreak {
+			words = append(words, newTWWord(string(runes[start:i+1])))
+			start = i + 1
+		}
+	}
+	if start < len(runes) {
+		words = append(words, newTWWord(string(runes[start:])))
+	}
+	return words
+}
+
+// breakWords mirrors textwrap::core::break_words (0.16.4).
+func breakWords(words []twWord, lineWidth int) []twWord {
+	out := make([]twWord, 0, len(words))
+	for _, w := range words {
+		if w.width <= lineWidth || w.word == "" {
+			out = append(out, w)
+			continue
+		}
+		runes := []rune(w.word)
+		start := 0
+		curW := 0
+		for i, r := range runes {
+			rw := runeDisplayWidth(r)
+			if i > start && curW+rw > lineWidth {
+				out = append(out, newTWWord(string(runes[start:i])))
+				start = i
+				curW = 0
+			}
+			curW += rw
+		}
+		out = append(out, newTWWord(string(runes[start:])+w.whitespace))
+	}
+	return out
+}
+
+// wrapOptimalFit mirrors textwrap::wrap_algorithms::wrap_optimal_fit (0.16.4)
+// with Penalties::new() defaults (exact quadratic DP over the same cost matrix).
+func wrapOptimalFit(words []twWord, initialWidth, subsequentWidth int) [][]twWord {
+	n := len(words)
+	if n == 0 {
+		return nil
+	}
+	const (
+		nlinePenalty          = 1000.0
+		overflowPenalty       = 2500.0
+		shortLastLineFraction = 4.0
+		shortLastLinePenalty  = 25.0
+	)
+	prefix := make([]float64, n+1)
+	for i, w := range words {
+		prefix[i+1] = prefix[i] + float64(w.width+w.wsWidth)
+	}
+	prev := make([]int, n+1)
+	cost := make([]float64, n+1)
+	lineNo := make([]int, n+1)
+	for j := 1; j <= n; j++ {
+		best := math.Inf(1)
+		bestI := 0
+		for i := 0; i < j; i++ {
+			lw := subsequentWidth
+			if lineNo[i] == 0 {
+				lw = initialWidth
+			}
+			target := float64(lw)
+			if target < 1 {
+				target = 1
+			}
+			w := prefix[j] - prefix[i] - float64(words[j-1].wsWidth)
+			c := cost[i] + nlinePenalty
+			if w > target {
+				c += (w - target) * overflowPenalty
+			} else if j < n {
+				gap := target - w
+				c += gap * gap
+			} else if i+1 == j && w < target/shortLastLineFraction {
+				c += shortLastLinePenalty
+			}
+			if c < best {
+				best = c
+				bestI = i
+			}
+		}
+		prev[j] = bestI
+		cost[j] = best
+		lineNo[j] = lineNo[bestI] + 1
+	}
+	var lines [][]twWord
+	for pos := n; pos > 0; pos = prev[pos] {
+		lines = append(lines, words[prev[pos]:pos])
+	}
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return lines
+}
+
+// Fill approximates textwrap 0.16.4 defaults (NoHyphenation, break_words,
+// OptimalFit DP with Penalties::new() defaults, and a subset of UAX #14 break
+// rules; caller width defaults to 80 rather than querying terminal width).
+// Invalid UTF-8 bytes are replaced with U+FFFD before slicing so raw tool
+// stderr (e.g. non-UTF-8 Windows code pages) never panics.
 func (w TextWrapper) Fill(text string) string {
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	width := w.Width
 	if width <= 0 {
 		width = 80
 	}
-	lines := strings.Split(text, "\n")
+	rawLines := strings.Split(text, "\n")
 	var out []string
-	for _, line := range lines {
+	for _, line := range rawLines {
 		indent := w.InitialIndent
 		if len(out) > 0 {
 			indent = w.SubsequentIndent
 		}
+		if len(line) < width && indent == "" {
+			out = append(out, strings.TrimRight(line, " "))
+			continue
+		}
 		if line == "" {
-			out = append(out, strings.TrimRight(indent, " "))
+			out = append(out, indent)
 			continue
 		}
-		words := strings.Fields(line)
-		if len(words) == 0 {
-			out = append(out, strings.TrimRight(indent, " "))
-			continue
+		initialW := width - displayWidth(w.InitialIndent)
+		if initialW < 0 {
+			initialW = 0
 		}
-		cur := indent + words[0]
-		curLen := utf8.RuneCountInString(cur)
-		for _, word := range words[1:] {
-			wl := utf8.RuneCountInString(word)
-			if curLen+1+wl > width {
-				out = append(out, cur)
-				cur = w.SubsequentIndent + word
-				curLen = utf8.RuneCountInString(cur)
-			} else {
-				cur += " " + word
-				curLen += 1 + wl
+		subsequentW := width - displayWidth(w.SubsequentIndent)
+		if subsequentW < 0 {
+			subsequentW = 0
+		}
+		// Upstream cargo-mobile2 uses WordSplitter::NoHyphenation (no split at '-').
+		words := findWordsUnicodeBreakProperties(line)
+		words = breakWords(words, subsequentW)
+		if w.InitialIndent != "" {
+			words = append([]twWord{{}}, words...)
+		}
+		wrapped := wrapOptimalFit(words, initialW, subsequentW)
+		idx := 0
+		for _, ws := range wrapped {
+			if len(ws) == 0 {
+				out = append(out, "")
+				continue
 			}
+			lineBytes := 0
+			for _, wd := range ws {
+				lineBytes += len(wd.word) + len(wd.whitespace)
+			}
+			lastWS := len(ws[len(ws)-1].whitespace)
+			curIndent := w.InitialIndent
+			if len(out) > 0 {
+				curIndent = w.SubsequentIndent
+			}
+			out = append(out, curIndent+line[idx:idx+lineBytes-lastWS])
+			idx += lineBytes
 		}
-		out = append(out, cur)
 	}
 	return strings.Join(out, "\n")
 }

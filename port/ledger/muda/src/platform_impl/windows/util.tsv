@@ -1,22 +1,22 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	windows	trait-fn	trait Free::free	d642c2b65ef6	unreviewed				
-44	windows	method	Owned::new	19a37903da89	unreviewed				
-49	windows	impl	<Owned as Drop>	f1aa15bdf3b8	unreviewed				
-50	windows	method	<Owned as Drop>::drop	1fab2837db39	unreviewed				
-55	windows	impl	<Owned as std::ops::Deref>	50051f2ebb27	unreviewed				
-58	windows	method	<Owned as std::ops::Deref>::deref	c317376916e1	unreviewed				
-63	windows	impl	<Owned as std::ops::DerefMut>	79c15f03ca51	unreviewed				
-64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	463b42108430	unreviewed				
-69	windows	impl	<HBITMAP as Free>	714796aa7179	unreviewed				
-70	windows	method	<HBITMAP as Free>::free	2591286949bc	unreviewed				
-77	windows	fn	encode_wide	2cbfc331f5ac	unreviewed				
-84	windows	fn	LOWORD	7b84badbf976	unreviewed				
-88	windows	fn	decode_wide	5eb034eca61a	unreviewed				
-96	windows	fn	get_instance_handle	c688dce71303	unreviewed				
-111	windows	fn	get_function_impl	629d9ba28cab	unreviewed				
-124	windows	macro	get_function!	2b9ca3d9f966	unreviewed				
-142	windows	static	GET_DPI_FOR_WINDOW	964d59f734a9	unreviewed				
-144	windows	static	GET_DPI_FOR_MONITOR	17b0a972e70d	unreviewed				
-148	windows	fn	dpi_to_scale_factor	e33a82f39e4e	unreviewed				
-153	windows	fn	hwnd_dpi	9b89507f9edd	unreviewed				
-196	windows	fn	cast_mut	ff1e2fc5cd37	unreviewed				
+31	windows	trait-fn	trait Free::free	5ea2fd9f02be	unreviewed				
+44	windows	method	Owned::new	07002916e2a2	unreviewed				
+49	windows	impl	<Owned as Drop>	2fb508501459	unreviewed				
+50	windows	method	<Owned as Drop>::drop	f79d97e56dfa	unreviewed				
+55	windows	impl	<Owned as std::ops::Deref>	604301a22101	unreviewed				
+58	windows	method	<Owned as std::ops::Deref>::deref	4e06f96654f8	unreviewed				
+63	windows	impl	<Owned as std::ops::DerefMut>	fa4683ef5d03	unreviewed				
+64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	9e9dcff43fb9	unreviewed				
+69	windows	impl	<HBITMAP as Free>	2182ac1534ab	unreviewed				
+70	windows	method	<HBITMAP as Free>::free	9699b73d6ba3	unreviewed				
+77	windows	fn	encode_wide	e8104619a6ef	unreviewed				
+84	windows	fn	LOWORD	bba0fed95c11	unreviewed				
+88	windows	fn	decode_wide	e66bc3a9838b	unreviewed				
+96	windows	fn	get_instance_handle	375f23b5373d	unreviewed				
+111	windows	fn	get_function_impl	6b69baa84901	unreviewed				
+124	windows	macro	get_function!	571a47bdca21	unreviewed				
+142	windows	static	GET_DPI_FOR_WINDOW	342b3b937f7c	unreviewed				
+144	windows	static	GET_DPI_FOR_MONITOR	e1508bc0743c	unreviewed				
+148	windows	fn	dpi_to_scale_factor	ef64cb723d92	unreviewed				
+153	windows	fn	hwnd_dpi	c9c143e66c61	unreviewed				
+196	windows	fn	cast_mut	240fa8d04acc	unreviewed				

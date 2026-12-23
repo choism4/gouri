@@ -35,15 +35,19 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("DiscoverRoot = %q ok=%v err=%v", foundRoot, ok, err)
 	}
-	cfg, origin, err := LoadOrGen(nested, func() (Raw, error) {
+	cfg, origin, err := LoadOrGenForOS(nested, func() (Raw, error) {
 		t.Fatal("should load existing mobile.toml, not generate")
 		return Raw{}, nil
-	})
+	}, "linux")
 	if err != nil || origin.FreshlyMinted() {
 		t.Fatalf("LoadOrGen origin=%v err=%v", origin, err)
 	}
 	if cfg.App.Name() != "demo" || cfg.App.Identifier() != "com.example.demo" {
 		t.Fatalf("unexpected app: %+v", cfg.App)
+	}
+	// On macOS, missing [apple] returns "`apple.development-team` must be specified".
+	if _, _, err := LoadOrGenForOS(nested, nil, "darwin"); err == nil || !strings.Contains(err.Error(), "`apple.development-team` must be specified") {
+		t.Fatalf("darwin missing [apple] err = %v", err)
 	}
 	cargoTOML := strings.Join([]string{
 		"[package]",
@@ -57,12 +61,14 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		`app-theme-parent = "Theme.App"`,
 		`cargo-args = ["--locked"]`,
 		`features = ["f1"]`,
-		`app-sources = ["src/a"]`,
+		`app-sources = ["src/a", "a,b"]`,
 		`app-plugins = ["p1"]`,
 		`project-dependencies = ["pd1"]`,
 		`app-dependencies = ["ad1"]`,
 		`app-dependencies-platform = ["adp1"]`,
 		`app-permissions = ["INTERNET"]`,
+		`asset-packs = [{ name = "p", delivery_type = "install-time" }]`,
+		`env-vars = { FOO = "bar" }`,
 		"[package.metadata.cargo-apple]",
 		"supported = true",
 		"[package.metadata.cargo-apple.ios]",
@@ -75,8 +81,12 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		`vendor-frameworks = ["VF.framework"]`,
 		`vendor-sdks = ["VSDK"]`,
 		`asset-catalogs = ["Assets.xcassets"]`,
+		`pods = [{ name = "Alamofire", version = "5.0" }]`,
 		`pod-options = ["--repo-update"]`,
 		`additional-targets = ["ext"]`,
+		`pre-build-scripts = [{ name = "pre", script = "echo hi", show-env-vars = true }]`,
+		`post-compile-scripts = [{ name = "pc", path = "pc.sh" }]`,
+		`post-build-scripts = [{ name = "pb", shell = "/bin/sh" }]`,
 		`command-line-arguments = ["--flag"]`,
 		"[package.metadata.cargo-apple.macos]",
 		"no-default-features = true",
@@ -95,7 +105,9 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		meta.Android.AppThemeParent == nil || *meta.Android.AppThemeParent != "Theme.App" ||
 		!reflect.DeepEqual(meta.Android.CargoArgs, []string{"--locked"}) ||
 		!reflect.DeepEqual(meta.Android.Features, []string{"f1"}) ||
-		!reflect.DeepEqual(meta.Android.AppSources, []string{"src/a"}) ||
+		!reflect.DeepEqual(meta.Android.AppSources, []string{"src/a", "a,b"}) ||
+		len(meta.Android.AssetPacks) != 1 || meta.Android.AssetPacks[0].Name != "p" ||
+		meta.Android.EnvVars["FOO"] != "bar" ||
 		!reflect.DeepEqual(meta.Android.AppPlugins, []string{"p1"}) ||
 		!reflect.DeepEqual(meta.Android.ProjectDependencies, []string{"pd1"}) ||
 		!reflect.DeepEqual(meta.Android.AppDependencies, []string{"ad1"}) ||
@@ -112,6 +124,10 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		!reflect.DeepEqual(meta.Apple.IOS.VendorFrameworks, []string{"VF.framework"}) ||
 		!reflect.DeepEqual(meta.Apple.IOS.VendorSDKs, []string{"VSDK"}) ||
 		!reflect.DeepEqual(meta.Apple.IOS.AssetCatalogs, []string{"Assets.xcassets"}) ||
+		len(meta.Apple.IOS.Pods) != 1 || meta.Apple.IOS.Pods[0].Name != "Alamofire" ||
+		len(meta.Apple.IOS.PreBuildScripts) != 1 ||
+		len(meta.Apple.IOS.PostCompileScripts) != 1 ||
+		len(meta.Apple.IOS.PostBuildScripts) != 1 ||
 		!reflect.DeepEqual(meta.Apple.IOS.PodOptions, []string{"--repo-update"}) ||
 		!reflect.DeepEqual(meta.Apple.IOS.AdditionalTargets, []string{"ext"}) ||
 		!reflect.DeepEqual(meta.Apple.IOS.CommandLineArguments, []string{"--flag"}) ||
@@ -119,6 +135,15 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		!reflect.DeepEqual(meta.Apple.MacOS.Frameworks, []string{"AppKit"}) ||
 		!reflect.DeepEqual(meta.Apple.MacOS.Features, []string{"mf1"}) {
 		t.Fatalf("unexpected apple metadata: %+v", meta.Apple)
+	}
+	// Apple metadata supported = false must override the seeded true default.
+	appleOff := filepath.Join(t.TempDir())
+	if err := os.WriteFile(filepath.Join(appleOff, "Cargo.toml"), []byte("[package]\nname=\"d\"\nversion=\"0.1.0\"\n[package.metadata.cargo-apple]\nsupported = false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	offMeta, err := LoadMetadata(appleOff)
+	if err != nil || offMeta.Apple.Supported || !offMeta.Android.Supported {
+		t.Fatalf("expected apple.supported=false android.supported=true, got apple=%v android=%v err=%v", offMeta.Apple.Supported, offMeta.Android.Supported, err)
 	}
 	bike := cfg.BuildABike(nil)
 	got, err := bike.Render("{{app.name}}:{{app.identifier}}", nil)
@@ -143,6 +168,7 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 			IOSVersion:             strPtr("15.0"),
 			MacOSVersion:           strPtr("13.0"),
 			UseLegacyBuildSystem:   boolPtr(false),
+			PlistPairs:             []applecfg.PListPair{{Key: "K", Value: applecfg.PlistString("V")}},
 			EnableBitcode:          boolPtr(true),
 			ExportOptionsPlistPath: strPtr("Export.plist"),
 		},
@@ -164,25 +190,57 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 	if strings.Contains(string(data), `\a`) {
 		t.Fatalf("Write emitted invalid TOML escape \\a: %s", string(data))
 	}
-	parsed, err := ParseRawTOML(string(data))
+	parsed, err := ParseRawTOMLForOS(string(data), "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(parsed, orig) {
 		t.Fatalf("roundtrip mismatch:\ngot:  %+v\nwant: %+v", parsed, orig)
 	}
+	// On Linux and Windows, bad [apple] tables must be ignored (matches #[cfg(target_os = "macos")]).
+	for _, goos := range []string{"linux", "windows"} {
+		for _, appleBody := range []string{
+			`development-team = ""`,
+			`project-dir = "../up"`,
+			`development-team = 1`,
+			`development-team = "TEAM1"`,
+		} {
+			doc := "[app]\nname=\"demo\"\nidentifier=\"com.example.demo\"\n[apple]\n" + appleBody + "\n"
+			r, err := ParseRawTOMLForOS(doc, goos)
+			if err != nil {
+				t.Fatalf("%s must ignore [apple] (%s), got err: %v", goos, appleBody, err)
+			}
+			cfg, err := FromRawForOS(t.TempDir(), r, goos)
+			if err != nil || cfg.Apple != nil {
+				t.Fatalf("%s FromRawForOS must leave Apple nil (%s): apple=%v err=%v", goos, appleBody, cfg.Apple, err)
+			}
+		}
+	}
 	// Strict bool check: `no-default-features = 1` must fail.
 	if _, err := ParseRawTOML("[app]\nname=\"a\"\nidentifier=\"com.a.b\"\n[android]\nno-default-features = 1\n"); err == nil {
 		t.Fatal("expected strict bool error for 1")
 	}
-	// Control character \a must be emitted as \u0007 (valid TOML), never \a.
-	if q := quoteTOMLString("bell\a"); q != `"bell\u0007"` {
-		t.Fatalf("quoteTOMLString bell = %q", q)
+	// Duplicate keys and inline tables.
+	if _, err := ParseRawTOML("[app]\nname=\"a\"\nname=\"b\"\nidentifier=\"com.a.b\"\n"); err == nil {
+		t.Fatal("expected duplicate key error")
 	}
-	// LoadOrGen writes mobile.toml when freshly minted.
+	if _, err := ParseRawTOML("app = { name = \"d\", identifier = \"com.a.b\" }\n"); err != nil {
+		t.Fatalf("inline table app failed: %v", err)
+	}
+	// Control character \a must be emitted as \u0007 (valid TOML), never \a.
+	bellRaw := Raw{App: rawApp()}
+	bell := "bell\a"
+	bellRaw.App.StylizedName = &bell
+	doc, err := MarshalRawTOML(bellRaw)
+	if err != nil || strings.Contains(doc, `\a`) || !strings.Contains(doc, `\u0007`) {
+		t.Fatalf("MarshalRawTOML bell = %q err %v", doc, err)
+	}
+	// LoadOrGen writes mobile.toml when freshly minted (with Apple config so it passes on macOS too).
 	freshDir := t.TempDir()
 	_, origin, err := LoadOrGen(freshDir, func() (Raw, error) {
-		r := Raw{}
+		r := Raw{
+			Apple: &applecfg.Raw{DevelopmentTeam: strPtr("TEAM123")},
+		}
 		r.App.Name = "fresh"
 		r.App.Identifier = "com.example.fresh"
 		return r, nil
@@ -192,6 +250,16 @@ func TestRawAllKeysRoundTripAndStrictTOML(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(freshDir, FileName())); err != nil {
 		t.Fatalf("LoadOrGen must write %s: %v", FileName(), err)
+	}
+	// On macOS, LoadOrGenForOS without [apple] fails requiring apple.development-team.
+	freshMac := t.TempDir()
+	if _, _, err := LoadOrGenForOS(freshMac, func() (Raw, error) {
+		r := Raw{}
+		r.App.Name = "fresh"
+		r.App.Identifier = "com.example.fresh"
+		return r, nil
+	}, "darwin"); err == nil || !strings.Contains(err.Error(), "`apple.development-team` must be specified") {
+		t.Fatalf("LoadOrGenForOS darwin without [apple] err = %v", err)
 	}
 }
 
@@ -203,5 +271,94 @@ func rawApp() app.Raw {
 		Identifier:   "com.example.demo",
 		AssetDir:     strPtr("res"),
 		TemplatePack: strPtr("bevy"),
+	}
+}
+
+func TestApplePlistPairsRecursiveAndNestedDict(t *testing.T) {
+	src := strings.Join([]string{
+		"[app]",
+		`name = "demo"`,
+		`identifier = "com.example.demo"`,
+		"[apple]",
+		`development-team = "TEAM1"`,
+		"plist-pairs = [",
+		`  { key = "flag", value = true },`,
+		`  { key = "arr", value = ["a", false, { dictionary = [{ key = "inner", value = "val" }] }] },`,
+		`  { key = "dict", value = { dictionary = [`,
+		`    { key = "sub", value = { dictionary = [{ key = "b", value = true }] } },`,
+		`    { key = "list", value = ["x", "y"] },`,
+		`  ] } },`,
+		"]",
+	}, "\n") + "\n"
+	parsed, err := ParseRawTOMLForOS(src, "darwin")
+	if err != nil {
+		t.Fatalf("ParseRawTOML nested plist failed: %v", err)
+	}
+	if parsed.Apple == nil || len(parsed.Apple.PlistPairs) != 3 {
+		t.Fatalf("unexpected plist-pairs: %+v", parsed.Apple)
+	}
+	// Array/tuple form of PListPair (`[["K", "V"]]`) works like serde.
+	tupleDoc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [[\"K\", \"V\"]]\n"
+	tupleParsed, err := ParseRawTOMLForOS(tupleDoc, "darwin")
+	if err != nil || len(tupleParsed.Apple.PlistPairs) != 1 || tupleParsed.Apple.PlistPairs[0].Key != "K" || tupleParsed.Apple.PlistPairs[0].Value != applecfg.PlistString("V") {
+		t.Fatalf("tuple plist-pairs = %+v err %v", tupleParsed.Apple, err)
+	}
+	// Verify custom nested dictionary string serialization (matches apple/config/raw.rs).
+	cfg, err := FromRawForOS(t.TempDir(), parsed, "darwin")
+	if err != nil {
+		t.Fatalf("FromRawForOS failed: %v", err)
+	}
+	data, err := cfg.Apple.MarshalJSON()
+	if err != nil {
+		t.Fatalf("MarshalJSON failed: %v", err)
+	}
+	got := string(data)
+	for _, want := range []string{
+		`"key":"flag","value":true`,
+		`"value":["a",false,"{inner: val}"]`,
+		`"value":"{sub: {b: true},list: [x,y]}"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("JSON missing %s in %s", want, got)
+		}
+	}
+	// Verify upstream TOML Serialize quirk: PlistDictionary serializes as a
+	// formatted string "{k: v,...}" (matching src/apple/config/raw.rs), which
+	// re-parses as PlistString rather than PlistDictionary.
+	tomlDoc, err := MarshalRawTOML(parsed)
+	if err != nil {
+		t.Fatalf("MarshalRawTOML nested plist failed: %v", err)
+	}
+	for _, want := range []string{
+		`value = ["a", false, "{inner: val}"]`,
+		`value = "{sub: {b: true},list: [x,y]}"`,
+	} {
+		if !strings.Contains(tomlDoc, want) {
+			t.Fatalf("MarshalRawTOML missing %s in:\n%s", want, tomlDoc)
+		}
+	}
+	reParsed, err := ParseRawTOMLForOS(tomlDoc, "darwin")
+	if err != nil {
+		t.Fatalf("re-parsing serialized plist TOML failed: %v", err)
+	}
+	if _, ok := reParsed.Apple.PlistPairs[2].Value.(applecfg.PlistString); !ok {
+		t.Fatalf("expected re-parsed PlistDictionary string quirk to decode as PlistString, got %T", reParsed.Apple.PlistPairs[2].Value)
+	}
+	// Invalid nested plist variants must be rejected.
+	invalid := []string{
+		`{ key = "bad_int", value = 42 }`,
+		`{ key = "bad_nested", value = ["ok", 1] }`,
+		`{ key = "bad_dict_key", value = { other = "x" } }`,
+		`{ key = "bad_dict_type", value = { dictionary = "nope" } }`,
+		`{ key = "bad_pair_missing_val", value = { dictionary = [{ key = "k" }] } }`,
+		`{ key = "bad_pair_missing_key", value = { dictionary = [{ value = "v" }] } }`,
+		`{ key = "bad_pair_key_type", value = { dictionary = [{ key = 1, value = "v" }] } }`,
+		`{ key = "bad_pair_shape", value = { dictionary = ["nope"] } }`,
+	}
+	for _, pair := range invalid {
+		doc := "[app]\nname=\"d\"\nidentifier=\"com.a.b\"\n[apple]\ndevelopment-team=\"T\"\nplist-pairs = [" + pair + "]\n"
+		if _, err := ParseRawTOMLForOS(doc, "darwin"); err == nil {
+			t.Fatalf("expected error for invalid plist pair %s", pair)
+		}
 	}
 }

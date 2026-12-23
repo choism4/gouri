@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -410,6 +412,114 @@ mod menu { impl Menu { fn show(&self) { self.queue.exec_async(move || pop()); } 
 				t.Errorf("%s -> %s: hash of %s changed: %v, want %v", tc.old, tc.new, id, got, changed[id])
 			}
 		}
+	}
+}
+
+// The cfg of a module counts for everything in its file and in the files below it.
+func TestHashFollowsModulesIntoFiles(t *testing.T) {
+	files := map[string]string{
+		"src/lib.rs":        "#[cfg(feature = \"abc\")]\nmod proxy;\nmod other;\nfn top() {}",
+		"src/proxy/mod.rs":  "#![cfg(target_os = \"macos\")]\nmod deep;\nfn one() {}",
+		"src/proxy/deep.rs": "fn two(m: u32) { match m { WM_SIZE => {} } }",
+		"src/other.rs":      "fn three() {}",
+	}
+	with := func(file, from, to string) map[string]upstreamEntry {
+		t.Helper()
+		m := map[string]string{}
+		for k, v := range files {
+			m[k] = v
+		}
+		if from != "" {
+			if !strings.Contains(m[file], from) {
+				t.Fatalf("%s has no %q", file, from)
+			}
+			m[file] = strings.Replace(m[file], from, to, 1)
+		}
+		out := map[string]upstreamEntry{}
+		for _, e := range scan(t, m) {
+			out[e.ID] = e
+		}
+		return out
+	}
+	changed := func(a, b map[string]upstreamEntry) string {
+		var ids []string
+		for id := range a {
+			if a[id].Hash != b[id].Hash {
+				ids = append(ids, id)
+			}
+		}
+		sort.Strings(ids)
+		return strings.Join(ids, ", ")
+	}
+	base := with("", "", "")
+	for _, c := range []struct{ file, from, to, want string }{
+		{"src/lib.rs", `"abc"`, `"def"`, "one, two, two::on WM_SIZE"},
+		{"src/proxy/mod.rs", `target_os = "macos"`, `all(target_os = "macos", feature = "x")`, "one, two, two::on WM_SIZE"},
+		{"src/proxy/mod.rs", "mod deep", "#[cfg(feature = \"x\")] mod deep", "two, two::on WM_SIZE"},
+		{"src/lib.rs", "mod other", "// moved\n\nmod other", ""},
+	} {
+		if got := changed(base, with(c.file, c.from, c.to)); got != c.want {
+			t.Errorf("%s: %s -> %s changes %q, want %q", c.file, c.from, c.to, got, c.want)
+		}
+	}
+	if e := base["two"]; e.OS != osMacOS {
+		t.Errorf("two is compiled for %v, want macOS only", e.OS)
+	}
+}
+
+// One file can be the source of two modules. Each entry is listed once, for the systems
+// of both, and its hash depends on both.
+func TestFileIncludedTwice(t *testing.T) {
+	entries := func(mods string) []upstreamEntry {
+		t.Helper()
+		return scan(t, map[string]string{
+			"src/lib.rs":          mods,
+			"src/shared/mod.rs":   "mod below;\nfn a() {}\n#[cfg(windows)]\nfn b() {}\n#[cfg(not(windows))]\nfn b() {}",
+			"src/shared/below.rs": "fn c() {}",
+		})
+	}
+	const (
+		mac  = "#[cfg(target_os = \"macos\")]\n#[path = \"shared/mod.rs\"]\nmod m;\n"
+		win  = "#[cfg(target_os = \"windows\")]\n#[path = \"shared/mod.rs\"]\nmod w;\n"
+		winX = "#[cfg(all(target_os = \"windows\", feature = \"x\"))]\n#[path = \"shared/mod.rs\"]\nmod w;\n"
+	)
+	both := entries(mac + win)
+	var got []string
+	for _, e := range both {
+		got = append(got, fmt.Sprintf("%s:%d %s %v", e.File, e.Line, e.ID, e.OS))
+	}
+	want := []string{
+		fmt.Sprintf("src/shared/below.rs:1 c %v", osMacOS|osWindows),
+		fmt.Sprintf("src/shared/mod.rs:2 a %v", osMacOS|osWindows),
+		fmt.Sprintf("src/shared/mod.rs:4 b %v", osWindows),
+		fmt.Sprintf("src/shared/mod.rs:6 b#2 %v", osMacOS),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("entries = %q, want %q", got, want)
+	}
+	if !reflect.DeepEqual(both, entries(win+mac)) {
+		t.Error("the order of the modules matters")
+	}
+	if !reflect.DeepEqual(entries(mac), entries(mac+strings.Replace(mac, "mod m", "mod n", 1))) {
+		t.Error("a second module under the same cfg matters")
+	}
+	// c, a and the Windows b see the changed gate, the macOS b does not.
+	for i, e := range entries(mac + winX) {
+		if same := e.Hash == both[i].Hash; same != (e.ID == "b#2") {
+			t.Errorf("%s: hash unchanged = %v after a change of one gate", e.ID, same)
+		}
+	}
+	for i, e := range entries(mac) {
+		if i < 2 && e.Hash == both[i].Hash {
+			t.Errorf("%s: the second module does not change the hash", e.ID)
+		}
+	}
+
+	root := t.TempDir()
+	write(t, root, "src/lib.rs", "mod a;")
+	write(t, root, "src/a.rs", "#[cfg(windows)]\n#[path = \"a.rs\"]\nmod a;")
+	if _, errs := scanCrate(root); len(errs) != 1 || !strings.Contains(errs[0].Error(), "includes itself") {
+		t.Errorf("a file that includes itself: %v", errs)
 	}
 }
 

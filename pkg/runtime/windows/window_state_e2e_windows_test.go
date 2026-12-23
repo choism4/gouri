@@ -10,6 +10,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // nativeState is what the operating system, not Gouri, says about a window.
@@ -24,13 +25,13 @@ type nativeState struct {
 func (h *e2eApp) nativeState(w *Window) (s nativeState) {
 	h.onMain(func() {
 		hwnd := w.HWND()
-		s.style = getWindowLongStyle(hwnd)
-		_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&s.rect)))
-		mi, _ := getWindowMonitorInfo(hwnd)
+		s.style = syswin32.GetWindowLongStyle(hwnd)
+		_, _, _ = syswin32.ProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&s.rect)))
+		mi, _ := syswin32.GetWindowMonitorInfo(hwnd)
 		s.monitor = mi.RcMonitor
-		z, _, _ := procIsZoomed.Call(hwnd)
+		z, _, _ := syswin32.ProcIsZoomed.Call(hwnd)
 		s.zoomed = z != 0
-		s.visible = isWindowVisible(hwnd)
+		s.visible = syswin32.IsWindowVisible(hwnd)
 	})
 	return s
 }
@@ -108,7 +109,7 @@ func TestE2EWindowStateFollowsNative(t *testing.T) {
 	w := h.openWindow(t, "state", "<p>state</p>", core.WindowOptions{Resizable: true})
 
 	// Maximize behind the back of the runtime, which only sees the messages.
-	h.onMain(func() { _, _, _ = procShowWindow.Call(w.HWND(), SW_SHOWMAXIMIZED) })
+	h.onMain(func() { _, _, _ = syswin32.ProcShowWindow.Call(w.HWND(), SW_SHOWMAXIMIZED) })
 	if !w.IsMaximized() {
 		t.Error("IsMaximized = false after the system maximized the window")
 	}
@@ -155,7 +156,7 @@ func TestE2EBringToFront(t *testing.T) {
 	}
 	reopen := func() error { h.app.HandleReopen(false); return nil }
 	inFront := func() bool {
-		fg, _, _ := procGetForegroundWindow.Call()
+		fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 		return fg == w.HWND() && h.nativeState(w).visible && !w.IsMinimized()
 	}
 	for _, tc := range []struct {
@@ -172,7 +173,7 @@ func TestE2EBringToFront(t *testing.T) {
 				must(t, "prepare", tc.prepare())
 				must(t, "Focus the other window", other.Focus())
 				waitFor(t, 5*time.Second, "the other window in front", func() bool {
-					fg, _, _ := procGetForegroundWindow.Call()
+					fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 					return fg == other.HWND()
 				})
 				must(t, "bring to front", bring())

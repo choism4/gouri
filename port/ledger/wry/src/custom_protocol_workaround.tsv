@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	windows,android	fn	is_work_around_uri	03a5cc67054c	divergent	read		pkg/runtime/windows/scheme_logic.go#ResolveCustomScheme	Gouri recognises the http(s)://scheme.localhost form of a request but serves the app from the real scheme.
-22	windows,android	fn	apply_uri_work_around	ad1a429ea29c	missing	read			Page URLs are not rewritten to http(s)://scheme.localhost, so the page origin differs from Tauri's on Windows.
-30	windows,android	fn	revert_uri_work_around	40ece42a5188	divergent	read		pkg/runtime/windows/scheme_logic.go#ResolveCustomScheme	Gouri recognises the http(s)://scheme.localhost form of a request but serves the app from the real scheme.
-37	windows,android	fn	original_uri_prefix	b93b8d6054f7	missing	read			Page URLs are not rewritten to http(s)://scheme.localhost, so the page origin differs from Tauri's on Windows.
-41	windows,android	fn	work_around_uri_prefix	69bed42b53bb	divergent	read		pkg/runtime/windows/scheme_logic.go#ResolveCustomScheme	Gouri recognises the http(s)://scheme.localhost form of a request but serves the app from the real scheme.
-50	windows,android	test	tests::checks_if_custom_protocol_uri	e82da0393476	missing	read			Tests the http://scheme.localhost rewriting, which does not exist.
+12	windows,android	fn	is_work_around_uri	16f6b698b83a	translated	unit		internal/port/wry/custom_protocol_workaround.go#IsWorkAroundURI	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+22	windows,android	fn	apply_uri_work_around	594e1dffe256	translated	unit		internal/port/wry/custom_protocol_workaround.go#ApplyURIWorkAround	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+30	windows,android	fn	revert_uri_work_around	cb29ec57dd0a	translated	unit		internal/port/wry/custom_protocol_workaround.go#RevertURIWorkAround	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+37	windows,android	fn	original_uri_prefix	907983f95446	translated	unit		internal/port/wry/custom_protocol_workaround.go#OriginalURIPrefix	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+41	windows,android	fn	work_around_uri_prefix	34f51801d6f5	translated	unit		internal/port/wry/custom_protocol_workaround.go#WorkAroundURIPrefix	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+50	windows,android	test	tests::checks_if_custom_protocol_uri	b0e8cfc6deff	translated	unit		internal/port/wry/custom_protocol_workaround_test.go#TestChecksIfCustomProtocolURI	Upstream test translated. Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.

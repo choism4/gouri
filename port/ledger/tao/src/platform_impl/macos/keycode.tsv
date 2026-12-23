@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	macos	fn	keycode_to_scancode	acc66c7b8470	missing	read			No window keyboard events.
-124	macos	fn	keycode_from_scancode	49e62abb687e	missing	read			No window keyboard events.
+7	macos	fn	keycode_to_scancode	9b1623291f08	missing	read			No window keyboard events.
+124	macos	fn	keycode_from_scancode	c759eb5e5466	missing	read			No window keyboard events.

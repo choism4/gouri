@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-15	windows	fn	error	76c722a36065	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
-19	windows	fn	dialog_inner	f04c437ba5e2	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
-55	windows	fn	dialog_inner::task_dialog_callback	197bf9e7c68c	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
-62	windows	branch	dialog_inner::task_dialog_callback::on TDN_HYPERLINK_CLICKED	5bfeba56b0e3	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
-95	windows	fn	remove_hyperlink	70917eaee6f1	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
-118	windows	test	tests::test_remove_hyperlink	88e228b1cdb7	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+15	windows	fn	error	652471e903f9	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+19	windows	fn	dialog_inner	8e070abcb660	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+55	windows	fn	dialog_inner::task_dialog_callback	6a3329ea2b72	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+62	windows	branch	dialog_inner::task_dialog_callback::on TDN_HYPERLINK_CLICKED	a883dc487dac	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+95	windows	fn	remove_hyperlink	bd947d88b163	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
+118	windows	test	tests::test_remove_hyperlink	e8f24ef90ce1	missing	read			No dialog tells the user that the WebView2 runtime is missing; Gouri only returns an error.
