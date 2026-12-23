@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"reflect"
 	"runtime"
 	"strings"
@@ -894,4 +895,246 @@ func TestInstalledWebviewSender(t *testing.T) {
 	}
 	m.webviews[v.Label()] = replacement
 	send(local, true, 1)
+}
+
+type countingWindow struct {
+	rt.WindowDispatch
+	destroyed int
+}
+
+func (w *countingWindow) Destroy() error {
+	w.destroyed++
+	return w.WindowDispatch.Destroy()
+}
+
+func TestWebviewBuildClosesUnpairedWindow(t *testing.T) {
+	guitest.Headless(t, "The shared fake runtime owns both dispatchers.")
+	for _, stage := range []string{"tauri://webview-created", "tauri://window-created"} {
+		t.Run(stage, func(t *testing.T) {
+			h, _, r := recordingApp(t)
+			window := &countingWindow{WindowDispatch: r.win}
+			r.win = window
+			resource := new(viewResource)
+			hit := false
+			_, err := h.OnceAny(stage, func(event.Event) {
+				hit = true
+				h.GetWindow("main").ResourcesTable().Add(resource)
+				h.core.OnWebviewClose("main")
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pair, err := NewWebviewWindowBuilder(h, "main", tauriutils.DefaultWebviewUrl()).DataDirectory(t.TempDir()).Build()
+			if !hit || err == nil || pair != nil || len(h.Windows()) != 0 || len(h.Webviews()) != 0 || window.destroyed != 1 || resource.closed != 1 {
+				t.Fatal(hit, err, pair, len(h.Windows()), len(h.Webviews()), window.destroyed, resource.closed)
+			}
+		})
+	}
+}
+
+func TestWebviewDocumentScript(t *testing.T) {
+	source := strings.Replace(defaultInvokeScript("test"), "const osName = "+scriptOS(), "const osName = 'linux'", 1)
+	const marker = "__GOURI_GTK_READY_PREFIX__"
+	if strings.Count(source, marker) != 1 || !strings.HasSuffix(strings.TrimSpace(source), "})('"+marker+"')") {
+		t.Fatal("the view prefix must occur only at the outer call site")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is needed to execute the key script")
+	}
+	// Each context represents a fresh document. The simulated transport
+	// falls back to postMessage when fetch rejects.
+	program := `
+const vm = require('node:vm')
+const assert = require('node:assert/strict')
+const code = require('node:fs').readFileSync(0,'utf8')
+let serial = 0
+async function load(tag, href) {
+ const calls = []
+ let show
+ const context = {
+  location: { href }, __TAURI_INTERNALS__: {convertFileSrc:()=>''},
+  crypto: {getRandomValues(bytes) { assert.equal(bytes.byteLength,16); bytes.fill(++serial); return bytes }},
+  ipc: {postMessage:s=>calls.push(s)},
+  addEventListener: (name,cb)=>{ if(name==='pageshow') show=cb },
+  fetch:()=>Promise.reject('offline'), Headers:class {set(){}}, console:{warn(){}}
+ }
+ context.window=context
+ vm.runInNewContext(code.replace('__GOURI_GTK_READY_PREFIX__',tag), context)
+ const send = context.__TAURI_INTERNALS__.postMessage
+ assert(!send.toString().includes(tag))
+ assert(!show.toString().includes(tag))
+ assert(!('documentHex' in context))
+ const token = () => {
+  const signal = calls.shift()
+  const hex = signal.slice(tag.length, tag.length+32)
+  assert.match(hex,/^[0-9a-f]{32}$/)
+  assert.equal(signal,tag+hex+':'+href)
+  return hex
+ }
+ const first=token()
+ show({persisted:false})
+ assert.equal(calls.length,0)
+ context.crypto.getRandomValues=()=>{throw Error('replaced random source')}
+ context.ipc.postMessage=()=>{throw Error('replaced transport')}
+ const request={cmd:'read',callback:1,error:2,payload:{x:1}}
+ send(request)
+ await new Promise(resolve=>setImmediate(resolve))
+ for(let i=0;i<2;i++){
+  if(i)send(request)
+  const msg=JSON.parse(calls.shift())
+  assert.equal(msg.__TAURI_DOCUMENT__,first)
+  assert.equal(msg.payload.x,1)
+ }
+ show({persisted:true})
+ const next=token()
+ assert.notEqual(first,next)
+ send(request)
+ assert.equal(JSON.parse(calls.shift()).__TAURI_DOCUMENT__,next)
+ return first
+}
+;(async()=>{
+ const a=await load("ab98fe76","https://a.example/a")
+ const b=await load("ab98fe76","https://b.example/b")
+ const c=await load("cd10ef34","https://a.example/a")
+ assert.equal(new Set([a,b,c]).size,3)
+})().catch(e=>{process.stderr.write(String(e.stack));process.exitCode=1})
+`
+	cmd := exec.Command(node, "-e", program)
+	cmd.Stdin = strings.NewReader(source)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, output)
+	}
+}
+
+type routedView struct{ *viewDispatch }
+
+func (d *routedView) Print() error                  { return d.EvalScript("print") }
+func (d *routedView) Reload() error                 { return d.EvalScript("reload") }
+func (d *routedView) Show() error                   { return d.EvalScript("show") }
+func (d *routedView) Hide() error                   { return d.EvalScript("hide") }
+func (d *routedView) ClearAllBrowsingData() error   { return d.EvalScript("clear") }
+func (d *routedView) OpenDevtools()                 { _ = d.EvalScript("open tools") }
+func (d *routedView) CloseDevtools()                { _ = d.EvalScript("close tools") }
+func (d *routedView) IsDevtoolsOpen() (bool, error) { return true, d.EvalScript("tools open") }
+func (d *routedView) CookiesForURL(u *url.URL) ([]rt.Cookie, error) {
+	return []rt.Cookie{{Name: "session"}}, d.EvalScript(u.String())
+}
+
+func TestWebviewPairRoutes(t *testing.T) {
+	guitest.Headless(t, "Both dispatchers record calls without a native window.")
+	app, w, wd, factory, _ := newTestWindowEnv(t, "main")
+	b := NewWebviewWindowBuilder(app, "next", tauriutils.DefaultWebviewUrl())
+	before := len(factory.lastBuilder.calls)
+	b = b.InnerSize(101, 207).MinInnerSize(3, 5).MaxInnerSize(808, 909).AlwaysOnBottom(true).AlwaysOnTop(false).Minimizable(false).OwnerRaw(41).ParentRaw(43).Incognito(true).Devtools(false)
+	want := []string{"InnerSize(101,207)", "MinInnerSize(3,5)", "MaxInnerSize(808,909)", "AlwaysOnBottom(true)", "AlwaysOnTop(false)", "Minimizable(false)", "Owner(41)", "Parent(43)"}
+	if got := factory.lastBuilder.calls[before:]; !reflect.DeepEqual(want, got) {
+		t.Fatal(got)
+	}
+	opts := b.take()
+	defer opts.win.Close()
+	p, err := opts.view.pending(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if a := p.WebviewAttributes; !a.Incognito || a.Devtools == nil || *a.Devtools {
+		t.Fatal("incorrect browsing configuration")
+	}
+	d := &routedView{&viewDispatch{}}
+	v, err := newWebview(w, rt.DetachedWebview{Label: "main", Dispatcher: d}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := pairWindowView(w, v)
+	for _, fail := range []bool{false, true} {
+		if fail {
+			d.fail = errors.New("failed")
+			wd.err = d.fail
+		}
+		for _, tc := range []struct {
+			want  string
+			calls *[]string
+			run   func() error
+		}{
+			{"Show", &wd.calls, pair.Show}, {"Hide", &wd.calls, pair.Hide},
+			{"SetMinimizable(false)", &wd.calls, func() error { return pair.SetMinimizable(false) }},
+			{"SetAlwaysOnTop(true)", &wd.calls, func() error { return pair.SetAlwaysOnTop(true) }},
+			{"SetAlwaysOnBottom(false)", &wd.calls, func() error { return pair.SetAlwaysOnBottom(false) }},
+			{"show", &d.calls, v.Show}, {"hide", &d.calls, v.Hide}, {"print", &d.calls, pair.Print},
+			{"reload", &d.calls, pair.Reload}, {"clear", &d.calls, pair.ClearAllBrowsingData},
+		} {
+			start := len(*tc.calls)
+			if e := tc.run(); (e != nil) != fail || !reflect.DeepEqual((*tc.calls)[start:], []string{tc.want}) {
+				t.Fatal(tc.want, e, *tc.calls)
+			}
+		}
+		d.calls = nil
+		pair.OpenDevtools()
+		if pair.IsDevtoolsOpen() == fail {
+			t.Fatal("devtools result")
+		}
+		pair.CloseDevtools()
+		u := viewURL(t, "https://example.org/path")
+		cookies, e := pair.CookiesForURL(u)
+		if (e != nil) != fail || !fail && (len(cookies) != 1 || cookies[0].Name != "session") || !reflect.DeepEqual(d.calls, []string{"open tools", "tools open", "close tools", u.String()}) {
+			t.Fatal(d.calls, cookies, e)
+		}
+	}
+}
+
+func TestWebviewReplyGeneration(t *testing.T) {
+	guitest.Headless(t, "A retained fake resolver is completed after a document change.")
+	v, d := testView(t)
+	m := v.manager()
+	u, err := m.AppURL(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := true
+	req := ipc.InvokeRequest{Command: "go", InvokeKey: "test", URL: u, Sender: ipc.CommittedSender{Label: v.Label(), URL: u.String(), MainFrame: true, IsCurrent: func() bool { return current }}}
+	var held ipc.InvokeResolver
+	m.invoke = func(i ipc.Invoke) bool { held = i.Resolver; return true }
+	v.OnMessage(req, func(ipc.Webview, string, ipc.InvokeResponse, ipc.CallbackFn, ipc.CallbackFn) {
+		t.Error("late delivery")
+	})
+	current = false
+	if err := held.ResolveAny(true); err != nil {
+		t.Fatal(err)
+	}
+	d.fail = errors.New("close refused")
+	if v.Close() == nil || !v.IsRegistered() {
+		t.Fatal("failed close retired the view")
+	}
+}
+
+func TestWebviewChildLosesOwnerInReadyHook(t *testing.T) {
+	guitest.Headless(t, "An in-memory child dispatcher records attachment cleanup.")
+	for _, removed := range []string{"owner", "child"} {
+		t.Run(removed, func(t *testing.T) {
+			v, _ := testView(t)
+			win, m := v.Window(), v.manager()
+			_, base := fakeDispatchers(t)
+			child := &viewDispatch{WebviewDispatch: base}
+			win.detached.Dispatcher = &viewParentDispatch{view: child}
+			resource := new(viewResource)
+			m.plugins.replace("retire", &Plugin{Name: "retire", WebviewCreated: func(view *Webview) {
+				view.ResourcesTable().Add(resource)
+				// Simulate removal from the registry before the close event.
+				m.mu.Lock()
+				if removed == "owner" {
+					delete(m.windows, win.Label())
+				} else {
+					delete(m.webviews, view.Label())
+				}
+				m.mu.Unlock()
+			}})
+			b := NewWebviewBuilder("child", tauriutils.DefaultWebviewUrl()).DataDirectory(t.TempDir())
+			got, err := b.Build(win, dpi.LogicalPosition{}, dpi.LogicalSize{})
+			if err == nil || got != nil || m.GetWebview("child") != nil || len(m.preparing) != 0 ||
+				resource.closed != 1 || !reflect.DeepEqual(child.calls, []string{"close"}) {
+				t.Fatal(err, got, resource.closed, child.calls)
+			}
+		})
+	}
 }

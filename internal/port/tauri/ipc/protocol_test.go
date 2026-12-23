@@ -505,7 +505,7 @@ func TestProtocolCommittedSender(t *testing.T) {
 func TestProtocolUnknownFrame(t *testing.T) {
 	const doc = "tauri://localhost/page"
 	for _, route := range []string{"post", "message"} {
-		for _, name := range []string{"ready", "pending navigation", "wrong key", "child without key", "known child", "no origin", "foreign origin", "all frames", "uncommitted", "no generation", "other engine", "conflicting frame", "no document"} {
+		for _, name := range []string{"ready", "pending navigation", "wrong key", "child without key", "known child", "no origin", "foreign origin", "allowed origin with foreign commit", "all frames", "uncommitted", "no generation", "other engine", "conflicting frame", "no document"} {
 			t.Run(route+"/"+name, func(t *testing.T) {
 				p, v := protocolFixture(t)
 				p.WebKitGTK = true
@@ -526,6 +526,9 @@ func TestProtocolUnknownFrame(t *testing.T) {
 					origin = ""
 				case "foreign origin":
 					origin = "https://example.org"
+				case "allowed origin with foreign commit":
+					// The local Origin passes policy independently of this check.
+					sender.URL = "https://example.org/page"
 				case "all frames":
 					sender.TopFrameOnly = false
 				case "uncommitted":
@@ -619,5 +622,37 @@ func TestProtocolPageGeneration(t *testing.T) {
 				t.Fatal("new page did not dispatch")
 			}
 		})
+	}
+}
+
+func TestAuthorizedInvokeChecksRecipient(t *testing.T) {
+	p, _ := protocolFixture(t)
+	v, other := &pendingView{live: true}, &pendingView{live: true}
+	current := true
+	u, _ := url.Parse("tauri://localhost/")
+	req := InvokeRequest{Command: "go", InvokeKey: p.InvokeKey, URL: u, Sender: CommittedSender{Label: "main", URL: u.String(), MainFrame: true, IsCurrent: func() bool { return current }}}
+	a, _ := p.Authorize(v, req)
+	if _, _, ok := a.For(v); !ok {
+		t.Fatal("authorized request lost")
+	}
+	if _, _, ok := a.For(other); ok {
+		t.Fatal("wrong view")
+	}
+	v.live = false
+	if _, _, ok := a.For(v); ok {
+		t.Fatal("closed view")
+	}
+	v.live, current = true, false
+	if _, _, ok := a.For(v); ok {
+		t.Fatal("old document")
+	}
+}
+
+func TestProtocolSchemeRequiresOriginWithoutCommit(t *testing.T) {
+	p := Protocol{WebKitGTK: true}
+	r := InvokeRequest{schemeRequest: true, Sender: CommittedSender{FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return true }}}
+	r.URL, _ = url.Parse("data:text/plain,hello")
+	if p.senderURL(r) != nil {
+		t.Fatal("opaque URL accepted as an Origin")
 	}
 }
