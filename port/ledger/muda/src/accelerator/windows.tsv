@@ -1,20 +1,20 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-23	windows	method	MenuAccelerator::to_accel	82e65ad56db7	unreviewed				
-32	windows	method	Accelerator::to_accel	f7fd75d4cf6f	unreviewed				
-39	windows	method	KeyAccelerator::to_accel	8aeeaeee52be	unreviewed				
-45	windows	fn	accelerator_to_accel	8b3e96502a0d	unreviewed				
-92	windows	fn	code_to_vk	5b7f9522466e	unreviewed				
-250	windows	fn	key_to_vk	e4e93acef76c	unreviewed				
-257	windows	fn	named_key_to_vk	17d9fce1567e	unreviewed				
-364	windows	fn	character_to_vk	25a56143e486	unreviewed				
-381	windows	impl	<MenuAccelerator as fmt::Display>	8e0aa327c8bb	unreviewed				
-382	windows	method	<MenuAccelerator as fmt::Display>::fmt	9f52a6f8db4d	unreviewed				
-390	windows	impl	<Accelerator as fmt::Display>	887b00c534b2	unreviewed				
-391	windows	method	<Accelerator as fmt::Display>::fmt	e31b205a4d7f	unreviewed				
-401	windows	impl	<KeyAccelerator as fmt::Display>	d8a2ab0a0208	unreviewed				
-402	windows	method	<KeyAccelerator as fmt::Display>::fmt	8701770cb983	unreviewed				
-412	windows	fn	write_modifiers	226ca4e342c8	unreviewed				
-436	windows	fn	code_display	a1566dfd08a5	unreviewed				
-573	windows	fn	key_display	30f85aff2ec3	unreviewed				
-580	windows	fn	named_key_display	4209b46ba84f	unreviewed				
-685	windows	fn	character_display	cc591a0907f0	unreviewed				
+23	windows	method	MenuAccelerator::to_accel	cc82423e3a15	unreviewed				
+32	windows	method	Accelerator::to_accel	7a397e7b614d	unreviewed				
+39	windows	method	KeyAccelerator::to_accel	cb163143b6a3	unreviewed				
+45	windows	fn	accelerator_to_accel	7ea65ceefd2d	unreviewed				
+92	windows	fn	code_to_vk	d65fb1df20d7	unreviewed				
+250	windows	fn	key_to_vk	42ab6bce4ca8	unreviewed				
+257	windows	fn	named_key_to_vk	b1e788f74565	unreviewed				
+364	windows	fn	character_to_vk	1cfe5665d1dd	unreviewed				
+381	windows	impl	<MenuAccelerator as fmt::Display>	c4a559bb39fd	unreviewed				
+382	windows	method	<MenuAccelerator as fmt::Display>::fmt	e8e2bd0c47d2	unreviewed				
+390	windows	impl	<Accelerator as fmt::Display>	b59f1f8d2b16	unreviewed				
+391	windows	method	<Accelerator as fmt::Display>::fmt	0d386a957612	unreviewed				
+401	windows	impl	<KeyAccelerator as fmt::Display>	5167a0b3366b	unreviewed				
+402	windows	method	<KeyAccelerator as fmt::Display>::fmt	3e3579ad6308	unreviewed				
+412	windows	fn	write_modifiers	47fc4f777249	unreviewed				
+436	windows	fn	code_display	de208a723a39	unreviewed				
+573	windows	fn	key_display	c493a412395f	unreviewed				
+580	windows	fn	named_key_display	52658cb64800	unreviewed				
+685	windows	fn	character_display	f6e3b508963b	unreviewed				

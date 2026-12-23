@@ -1,34 +1,34 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-61	ios	method	EventLoopWindowTarget::available_monitors	f54d8029e7b6	unreviewed				
-67	ios	method	EventLoopWindowTarget::monitor_from_point	f2c9b92a7ddb	unreviewed				
-72	ios	method	EventLoopWindowTarget::primary_monitor	2b52fcea08ba	unreviewed				
-81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	6d08b740031f	unreviewed				
-87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	328140c73f18	unreviewed				
-93	ios	method	EventLoopWindowTarget::cursor_position	86869e49c782	unreviewed				
-99	ios	method	EventLoopWindowTarget::set_badge_count	ab38e552901d	unreviewed				
-112	ios	method	EventLoop::new	fc639d8fe4ef	unreviewed				
-141	ios	method	EventLoop::run	2f72bf479eea	unreviewed				
-169	ios	method	EventLoop::create_proxy	353754317c93	unreviewed				
-173	ios	method	EventLoop::window_target	40bcdbfb96c2	unreviewed				
-180	ios	method	EventLoop::idiom	b78ec05df8ec	unreviewed				
-191	ios	impl	<EventLoopProxy as Send>	874df8154a85	unreviewed				
-192	ios	impl	<EventLoopProxy as Sync>	6b291ce0c8b3	unreviewed				
-194	ios	impl	<EventLoopProxy as Clone>	639acba0adcb	unreviewed				
-195	ios	method	<EventLoopProxy as Clone>::clone	b32a9d8a1dea	unreviewed				
-200	ios	impl	<EventLoopProxy as Drop>	1c6f60511c97	unreviewed				
-201	ios	method	<EventLoopProxy as Drop>::drop	4e31c36dc6fe	unreviewed				
-210	ios	method	EventLoopProxy::new	e4173a5f53b3	unreviewed				
-213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	280d51f44711	unreviewed				
-229	ios	method	EventLoopProxy::send_event	ce22d5d8673f	unreviewed				
-244	ios	fn	setup_control_flow_observers	3fb1120d31a5	unreviewed				
-247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	a0a7a2d9473b	unreviewed				
-273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	7cf635278040	unreviewed				
-289	ios	fn	setup_control_flow_observers::control_flow_end_handler	96e685d431e5	unreviewed				
-343	ios	trait-fn	trait EventHandler::handle_nonuser_event	9fd0a68b5351	unreviewed				
-344	ios	trait-fn	trait EventHandler::handle_user_events	b5d99fe2e620	unreviewed				
-352	ios	impl	<EventLoopHandler as Debug>	ab88e36ec404	unreviewed				
-353	ios	method	<EventLoopHandler as Debug>::fmt	1a17dfafeaac	unreviewed				
-360	ios	impl	<EventLoopHandler as EventHandler>	5a50ace6cee7	unreviewed				
-365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	147553628a10	unreviewed				
-373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	2b0f81229e65	unreviewed				
-381	ios	fn	get_idiom	7668c42295af	unreviewed				
+61	ios	method	EventLoopWindowTarget::available_monitors	2a23f5384a03	unreviewed				
+67	ios	method	EventLoopWindowTarget::monitor_from_point	54276c8ea8c6	unreviewed				
+72	ios	method	EventLoopWindowTarget::primary_monitor	59a05a6e9bca	unreviewed				
+81	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_05	c728639f052e	unreviewed				
+87	ios	method	EventLoopWindowTarget::raw_display_handle_rwh_06	f63b6d0d9d12	unreviewed				
+93	ios	method	EventLoopWindowTarget::cursor_position	e3a703023807	unreviewed				
+99	ios	method	EventLoopWindowTarget::set_badge_count	1a975f2237cf	unreviewed				
+112	ios	method	EventLoop::new	bd4a99926bef	unreviewed				
+141	ios	method	EventLoop::run	7a137231c834	unreviewed				
+169	ios	method	EventLoop::create_proxy	ece7b2e4d59d	unreviewed				
+173	ios	method	EventLoop::window_target	db86594c0d8c	unreviewed				
+180	ios	method	EventLoop::idiom	90f76f00abe5	unreviewed				
+191	ios	impl	<EventLoopProxy as Send>	db7f391018ba	unreviewed				
+192	ios	impl	<EventLoopProxy as Sync>	90164a3185f6	unreviewed				
+194	ios	impl	<EventLoopProxy as Clone>	3f7ea95665c6	unreviewed				
+195	ios	method	<EventLoopProxy as Clone>::clone	5e20bcb1fb40	unreviewed				
+200	ios	impl	<EventLoopProxy as Drop>	362b8eb48084	unreviewed				
+201	ios	method	<EventLoopProxy as Drop>::drop	ce2e45f625b0	unreviewed				
+210	ios	method	EventLoopProxy::new	96532f8369d8	unreviewed				
+213	ios	fn	EventLoopProxy::new::event_loop_proxy_handler	a943f245238d	unreviewed				
+229	ios	method	EventLoopProxy::send_event	d19fff04c85a	unreviewed				
+244	ios	fn	setup_control_flow_observers	4e09a1fdea7d	unreviewed				
+247	ios	fn	setup_control_flow_observers::control_flow_begin_handler	68173804c69e	unreviewed				
+273	ios	fn	setup_control_flow_observers::control_flow_main_end_handler	23b5ada4aadb	unreviewed				
+289	ios	fn	setup_control_flow_observers::control_flow_end_handler	2083982b5164	unreviewed				
+343	ios	trait-fn	trait EventHandler::handle_nonuser_event	ebbb9fe18e7a	unreviewed				
+344	ios	trait-fn	trait EventHandler::handle_user_events	bc8cb5b38cbd	unreviewed				
+352	ios	impl	<EventLoopHandler as Debug>	2872d207e513	unreviewed				
+353	ios	method	<EventLoopHandler as Debug>::fmt	668e77a207dd	unreviewed				
+360	ios	impl	<EventLoopHandler as EventHandler>	ab9ac4850b3b	unreviewed				
+365	ios	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	eaa540b45874	unreviewed				
+373	ios	method	<EventLoopHandler as EventHandler>::handle_user_events	58ce378ddd80	unreviewed				
+381	ios	fn	get_idiom	f87da5201875	unreviewed				

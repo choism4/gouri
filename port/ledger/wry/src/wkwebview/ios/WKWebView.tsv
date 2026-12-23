@@ -1,87 +1,87 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-36	ios	impl	<WKMediaPlaybackState as Encode>	bf796be163a3	unreviewed				
-40	ios	impl	<WKMediaPlaybackState as RefEncode>	fdd38648813c	unreviewed				
-57	ios	impl	<WKMediaCaptureState as Encode>	cbfb1026ba2e	unreviewed				
-61	ios	impl	<WKMediaCaptureState as RefEncode>	3e21c5722ba8	unreviewed				
-80	ios	impl	<WKFullscreenState as Encode>	94da6733bf27	unreviewed				
-84	ios	impl	<WKFullscreenState as RefEncode>	776fdc18c2ed	unreviewed				
-107	ios	impl	<WKWebView as NSCoding>	dbb6b267222b	unreviewed				
-112	ios	impl	<WKWebView as NSObjectProtocol>	69391a966902	unreviewed				
-121	ios	selector	WKWebView::[configuration]	5f904b0d566c	unreviewed				
-125	ios	selector	WKWebView::[navigationDelegate]	63b571e46ec2	unreviewed				
-131	ios	selector	WKWebView::[setNavigationDelegate:]	bf613343fea4	unreviewed				
-138	ios	selector	WKWebView::[UIDelegate]	f2275e29b3f8	unreviewed				
-142	ios	selector	WKWebView::[setUIDelegate:]	93e9e56aa6c7	unreviewed				
-151	ios	selector	WKWebView::[initWithFrame:configuration:]	a4a2a3c70808	unreviewed				
-158	ios	selector	WKWebView::[initWithCoder:]	775f77e00027	unreviewed				
-162	ios	selector	WKWebView::[loadRequest:]	737f476cb4cf	unreviewed				
-166	ios	selector	WKWebView::[loadFileURL:allowingReadAccessToURL:]	372a1c444de6	unreviewed				
-174	ios	selector	WKWebView::[loadHTMLString:baseURL:]	3a7d7622570c	unreviewed				
-182	ios	selector	WKWebView::[loadData:MIMEType:characterEncodingName:baseURL:]	e5f931c87410	unreviewed				
-199	ios	selector	WKWebView::[title]	27407a8b47f7	unreviewed				
-202	ios	selector	WKWebView::[URL]	20049982ba81	unreviewed				
-205	ios	selector	WKWebView::[isLoading]	09a0b5b839c3	unreviewed				
-208	ios	selector	WKWebView::[estimatedProgress]	09a085ce93de	unreviewed				
-211	ios	selector	WKWebView::[hasOnlySecureContent]	3cd2d929cc9e	unreviewed				
-214	ios	selector	WKWebView::[canGoBack]	c07b37a70470	unreviewed				
-217	ios	selector	WKWebView::[canGoForward]	11dee573bfa2	unreviewed				
-221	ios	selector	WKWebView::[goBack]	9ce415142b01	unreviewed				
-225	ios	selector	WKWebView::[goForward]	83d4c0fb9ea6	unreviewed				
-229	ios	selector	WKWebView::[reload]	50851efda3a0	unreviewed				
-233	ios	selector	WKWebView::[reloadFromOrigin]	fb06fd802b4b	unreviewed				
-236	ios	selector	WKWebView::[stopLoading]	18b98fb3a3c0	unreviewed				
-240	ios	selector	WKWebView::[evaluateJavaScript:completionHandler:]	4d1c67a4b6eb	unreviewed				
-279	ios	selector	WKWebView::[closeAllMediaPresentationsWithCompletionHandler:]	e67389d102f3	unreviewed				
-286	ios	selector	WKWebView::[closeAllMediaPresentations]	89e622c01923	unreviewed				
-290	ios	selector	WKWebView::[pauseAllMediaPlaybackWithCompletionHandler:]	f8cb9a6147de	unreviewed				
-298	ios	selector	WKWebView::[pauseAllMediaPlayback:]	c74ae6be34b6	unreviewed				
-305	ios	selector	WKWebView::[setAllMediaPlaybackSuspended:completionHandler:]	39dfa4590079	unreviewed				
-314	ios	selector	WKWebView::[resumeAllMediaPlayback:]	7a134de67ac9	unreviewed				
-322	ios	selector	WKWebView::[suspendAllMediaPlayback:]	275f31d454bb	unreviewed				
-329	ios	selector	WKWebView::[requestMediaPlaybackStateWithCompletionHandler:]	f4be799e8dff	unreviewed				
-337	ios	selector	WKWebView::[requestMediaPlaybackState:]	b0377f4bc595	unreviewed				
-343	ios	selector	WKWebView::[cameraCaptureState]	67874eac88fd	unreviewed				
-346	ios	selector	WKWebView::[microphoneCaptureState]	b2ccabba6980	unreviewed				
-350	ios	selector	WKWebView::[setCameraCaptureState:completionHandler:]	16a9f9fc018e	unreviewed				
-358	ios	selector	WKWebView::[setMicrophoneCaptureState:completionHandler:]	7bc535440e6d	unreviewed				
-384	ios	selector	WKWebView::[createWebArchiveDataWithCompletionHandler:]	1cd276a5a6bd	unreviewed				
-390	ios	selector	WKWebView::[allowsBackForwardNavigationGestures]	b25e4f67db93	unreviewed				
-393	ios	selector	WKWebView::[setAllowsBackForwardNavigationGestures:]	4fe6a13a2b92	unreviewed				
-399	ios	selector	WKWebView::[customUserAgent]	0f2d6c5974aa	unreviewed				
-402	ios	selector	WKWebView::[setCustomUserAgent:]	e21b07eadc80	unreviewed				
-405	ios	selector	WKWebView::[allowsLinkPreview]	19444cc7aae5	unreviewed				
-408	ios	selector	WKWebView::[setAllowsLinkPreview:]	9a0503c2b2bc	unreviewed				
-411	ios	selector	WKWebView::[allowsMagnification]	c4868707e859	unreviewed				
-414	ios	selector	WKWebView::[setAllowsMagnification:]	d4cddd4f45c4	unreviewed				
-417	ios	selector	WKWebView::[magnification]	a61c327ade26	unreviewed				
-420	ios	selector	WKWebView::[setMagnification:]	2eaf60d32f7e	unreviewed				
-423	ios	selector	WKWebView::[setMagnification:centeredAtPoint:]	f5639373b9fb	unreviewed				
-426	ios	selector	WKWebView::[pageZoom]	7c7fd1720be1	unreviewed				
-429	ios	selector	WKWebView::[setPageZoom:]	4a91afe12633	unreviewed				
-446	ios	selector	WKWebView::[handlesURLScheme:]	855364ce1f1b	unreviewed				
-450	ios	selector	WKWebView::[startDownloadUsingRequest:completionHandler:]	576bd0e2c6a2	unreviewed				
-458	ios	selector	WKWebView::[resumeDownloadFromResumeData:completionHandler:]	b6546e031111	unreviewed				
-465	ios	selector	WKWebView::[mediaType]	448bd1ce2977	unreviewed				
-468	ios	selector	WKWebView::[setMediaType:]	1e56d9d2ede8	unreviewed				
-471	ios	selector	WKWebView::[interactionState]	01fa77ebce38	unreviewed				
-474	ios	selector	WKWebView::[setInteractionState:]	757296b1ef3a	unreviewed				
-478	ios	selector	WKWebView::[loadSimulatedRequest:response:responseData:]	38c92d9263f9	unreviewed				
-488	ios	selector	WKWebView::[loadSimulatedRequest:withResponse:responseData:]	b6e26108e0cd	unreviewed				
-497	ios	selector	WKWebView::[loadFileRequest:allowingReadAccessToURL:]	c46d7b35842d	unreviewed				
-505	ios	selector	WKWebView::[loadSimulatedRequest:responseHTMLString:]	fac15bccf4be	unreviewed				
-514	ios	selector	WKWebView::[loadSimulatedRequest:withResponseHTMLString:]	5cf9a907adff	unreviewed				
-540	ios	selector	WKWebView::[fullscreenState]	109c914a2016	unreviewed				
-543	ios	selector	WKWebView::[minimumViewportInset]	f469c87c8ce8	unreviewed				
-546	ios	selector	WKWebView::[maximumViewportInset]	f20ca93b6bee	unreviewed				
-549	ios	selector	WKWebView::[setMinimumViewportInset:maximumViewportInset:]	ae0bda711506	unreviewed				
-556	ios	selector	WKWebView::[isInspectable]	c97c9087caa4	unreviewed				
-559	ios	selector	WKWebView::[setInspectable:]	b742951d75c9	unreviewed				
-567	ios	selector	WKWebView::[initWithFrame:]	0e01fd1977a8	unreviewed				
-575	ios	selector	WKWebView::[init]	91c504556fa6	unreviewed				
-583	ios	selector	WKWebView::[new]	e112e4782235	unreviewed				
-591	ios	selector	WKWebView::[goBack:]	5ca998819301	unreviewed				
-594	ios	selector	WKWebView::[goForward:]	25ed460e1db8	unreviewed				
-597	ios	selector	WKWebView::[reload:]	3031f6198b8d	unreviewed				
-600	ios	selector	WKWebView::[reloadFromOrigin:]	fc360bfed5da	unreviewed				
-603	ios	selector	WKWebView::[stopLoading:]	67d87a087f01	unreviewed				
-623	ios	selector	WKWebView::[certificateChain]	67cc498036f4	unreviewed				
+36	ios	impl	<WKMediaPlaybackState as Encode>	51a48dc314ae	unreviewed				
+40	ios	impl	<WKMediaPlaybackState as RefEncode>	df10b6f62b9c	unreviewed				
+57	ios	impl	<WKMediaCaptureState as Encode>	1ba58ffdeafd	unreviewed				
+61	ios	impl	<WKMediaCaptureState as RefEncode>	4214833c0d41	unreviewed				
+80	ios	impl	<WKFullscreenState as Encode>	ad324adf15ea	unreviewed				
+84	ios	impl	<WKFullscreenState as RefEncode>	bc733380eeab	unreviewed				
+107	ios	impl	<WKWebView as NSCoding>	1946eed8fcaa	unreviewed				
+112	ios	impl	<WKWebView as NSObjectProtocol>	9c63ce9229ae	unreviewed				
+121	ios	selector	WKWebView::[configuration]	f6fa64d10930	unreviewed				
+125	ios	selector	WKWebView::[navigationDelegate]	802e2804c07a	unreviewed				
+131	ios	selector	WKWebView::[setNavigationDelegate:]	e38a9e5fae77	unreviewed				
+138	ios	selector	WKWebView::[UIDelegate]	d336790900a8	unreviewed				
+142	ios	selector	WKWebView::[setUIDelegate:]	3d80fe88dd5e	unreviewed				
+151	ios	selector	WKWebView::[initWithFrame:configuration:]	6d5cea031a23	unreviewed				
+158	ios	selector	WKWebView::[initWithCoder:]	132e2503794c	unreviewed				
+162	ios	selector	WKWebView::[loadRequest:]	63a74edc9be1	unreviewed				
+166	ios	selector	WKWebView::[loadFileURL:allowingReadAccessToURL:]	9bb5bbfbe333	unreviewed				
+174	ios	selector	WKWebView::[loadHTMLString:baseURL:]	648f31eb8b3c	unreviewed				
+182	ios	selector	WKWebView::[loadData:MIMEType:characterEncodingName:baseURL:]	37b6d278300f	unreviewed				
+199	ios	selector	WKWebView::[title]	d664815c1752	unreviewed				
+202	ios	selector	WKWebView::[URL]	7aceda354324	unreviewed				
+205	ios	selector	WKWebView::[isLoading]	bfafb157e5ec	unreviewed				
+208	ios	selector	WKWebView::[estimatedProgress]	9e715e663356	unreviewed				
+211	ios	selector	WKWebView::[hasOnlySecureContent]	2d3aee9a711c	unreviewed				
+214	ios	selector	WKWebView::[canGoBack]	9cfc43a9cb2e	unreviewed				
+217	ios	selector	WKWebView::[canGoForward]	e67e2fbdd2dd	unreviewed				
+221	ios	selector	WKWebView::[goBack]	3c711344a7d5	unreviewed				
+225	ios	selector	WKWebView::[goForward]	d4ccab7f6705	unreviewed				
+229	ios	selector	WKWebView::[reload]	84adadd6b74b	unreviewed				
+233	ios	selector	WKWebView::[reloadFromOrigin]	1a9f72e4294e	unreviewed				
+236	ios	selector	WKWebView::[stopLoading]	61a01bd1d677	unreviewed				
+240	ios	selector	WKWebView::[evaluateJavaScript:completionHandler:]	8d0a74ec22f2	unreviewed				
+279	ios	selector	WKWebView::[closeAllMediaPresentationsWithCompletionHandler:]	2abf3333b2b6	unreviewed				
+286	ios	selector	WKWebView::[closeAllMediaPresentations]	25b1a11f0ca6	unreviewed				
+290	ios	selector	WKWebView::[pauseAllMediaPlaybackWithCompletionHandler:]	4371a545b83f	unreviewed				
+298	ios	selector	WKWebView::[pauseAllMediaPlayback:]	b60f9c325b4f	unreviewed				
+305	ios	selector	WKWebView::[setAllMediaPlaybackSuspended:completionHandler:]	93ccfc50d5ff	unreviewed				
+314	ios	selector	WKWebView::[resumeAllMediaPlayback:]	8f32d53e8258	unreviewed				
+322	ios	selector	WKWebView::[suspendAllMediaPlayback:]	4a8db23afb89	unreviewed				
+329	ios	selector	WKWebView::[requestMediaPlaybackStateWithCompletionHandler:]	a9c34b1973f5	unreviewed				
+337	ios	selector	WKWebView::[requestMediaPlaybackState:]	86137d2bcf61	unreviewed				
+343	ios	selector	WKWebView::[cameraCaptureState]	89888c57aa87	unreviewed				
+346	ios	selector	WKWebView::[microphoneCaptureState]	1b0fd2a043f9	unreviewed				
+350	ios	selector	WKWebView::[setCameraCaptureState:completionHandler:]	3bb19896d79b	unreviewed				
+358	ios	selector	WKWebView::[setMicrophoneCaptureState:completionHandler:]	e8a77ecfd190	unreviewed				
+384	ios	selector	WKWebView::[createWebArchiveDataWithCompletionHandler:]	e0fd80f9147a	unreviewed				
+390	ios	selector	WKWebView::[allowsBackForwardNavigationGestures]	b1d5100e603d	unreviewed				
+393	ios	selector	WKWebView::[setAllowsBackForwardNavigationGestures:]	a8f0def9d1a0	unreviewed				
+399	ios	selector	WKWebView::[customUserAgent]	ac62139e2a1d	unreviewed				
+402	ios	selector	WKWebView::[setCustomUserAgent:]	303b06bf7b15	unreviewed				
+405	ios	selector	WKWebView::[allowsLinkPreview]	64120049671a	unreviewed				
+408	ios	selector	WKWebView::[setAllowsLinkPreview:]	cc4e43582203	unreviewed				
+411	ios	selector	WKWebView::[allowsMagnification]	2daa54c5b588	unreviewed				
+414	ios	selector	WKWebView::[setAllowsMagnification:]	277356a8a38c	unreviewed				
+417	ios	selector	WKWebView::[magnification]	026465484d08	unreviewed				
+420	ios	selector	WKWebView::[setMagnification:]	8f9e58c88d27	unreviewed				
+423	ios	selector	WKWebView::[setMagnification:centeredAtPoint:]	38f339bb5c3d	unreviewed				
+426	ios	selector	WKWebView::[pageZoom]	155056a6a42a	unreviewed				
+429	ios	selector	WKWebView::[setPageZoom:]	7c7e9ae12612	unreviewed				
+446	ios	selector	WKWebView::[handlesURLScheme:]	740c9e16c3cd	unreviewed				
+450	ios	selector	WKWebView::[startDownloadUsingRequest:completionHandler:]	3a5092d69b57	unreviewed				
+458	ios	selector	WKWebView::[resumeDownloadFromResumeData:completionHandler:]	d9f7eb96c62d	unreviewed				
+465	ios	selector	WKWebView::[mediaType]	ce97e368bc39	unreviewed				
+468	ios	selector	WKWebView::[setMediaType:]	5dabb933869b	unreviewed				
+471	ios	selector	WKWebView::[interactionState]	45b8b57d7c39	unreviewed				
+474	ios	selector	WKWebView::[setInteractionState:]	97a0730835fd	unreviewed				
+478	ios	selector	WKWebView::[loadSimulatedRequest:response:responseData:]	3b6429e825ec	unreviewed				
+488	ios	selector	WKWebView::[loadSimulatedRequest:withResponse:responseData:]	011b43ea42dc	unreviewed				
+497	ios	selector	WKWebView::[loadFileRequest:allowingReadAccessToURL:]	1acce06a7b35	unreviewed				
+505	ios	selector	WKWebView::[loadSimulatedRequest:responseHTMLString:]	fd71cd37b0c0	unreviewed				
+514	ios	selector	WKWebView::[loadSimulatedRequest:withResponseHTMLString:]	6719256ebae2	unreviewed				
+540	ios	selector	WKWebView::[fullscreenState]	5f3b17e14dc5	unreviewed				
+543	ios	selector	WKWebView::[minimumViewportInset]	33222b600098	unreviewed				
+546	ios	selector	WKWebView::[maximumViewportInset]	ee0bb3e275ec	unreviewed				
+549	ios	selector	WKWebView::[setMinimumViewportInset:maximumViewportInset:]	bf04b161648d	unreviewed				
+556	ios	selector	WKWebView::[isInspectable]	aeeaf9e6628e	unreviewed				
+559	ios	selector	WKWebView::[setInspectable:]	59e18f92578d	unreviewed				
+567	ios	selector	WKWebView::[initWithFrame:]	4f754b1c95ca	unreviewed				
+575	ios	selector	WKWebView::[init]	6bbaa6a5dfb2	unreviewed				
+583	ios	selector	WKWebView::[new]	c521cf2bc0ab	unreviewed				
+591	ios	selector	WKWebView::[goBack:]	b04bfb1f73c8	unreviewed				
+594	ios	selector	WKWebView::[goForward:]	5307b85f061b	unreviewed				
+597	ios	selector	WKWebView::[reload:]	69e52885051d	unreviewed				
+600	ios	selector	WKWebView::[reloadFromOrigin:]	bf881e984397	unreviewed				
+603	ios	selector	WKWebView::[stopLoading:]	2aeb875069d3	unreviewed				
+623	ios	selector	WKWebView::[certificateChain]	31baa4b04dc7	unreviewed				
