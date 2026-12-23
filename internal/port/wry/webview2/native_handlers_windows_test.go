@@ -95,8 +95,8 @@ func (s *nativeScene) finish(all ...InnerWebView) {
 	equal(s.t, "drop targets that reach the application", liveDropTargets(), 0)
 }
 
-// liveDropTargets counts the targets that still reach the application. OLE can keep one for ever:
-// when WebView2 has already ended its registration, revoking fails (DRAGDROP_E_NOTREGISTERED).
+// liveDropTargets counts the targets that still reach the application. OLE can keep others, see
+// doc.go.
 func liveDropTargets() (n int) {
 	for _, object := range dropTargetObjects {
 		if object.target.(*dragDropTarget).listener.handler != nil {
@@ -617,8 +617,7 @@ func TestNativeCloseInsideEvents(t *testing.T) {
 // --- Drops ---
 
 var (
-	procOleInitialize = win32.Ole32DLL.NewProc("OleInitialize")
-	procSHCreateItem  = win32.Shell32DLL.NewProc("SHCreateItemFromParsingName")
+	procSHCreateItem = win32.Shell32DLL.NewProc("SHCreateItemFromParsingName")
 
 	iidDataObject     = win32.MustParseGUID("{0000010E-0000-0000-C000-000000000046}")
 	iidShellItem      = win32.MustParseGUID("{43826D1E-E718-42EE-BC55-A1E261C37BFE}")
@@ -693,6 +692,56 @@ func TestNativeDropTargetObject(t *testing.T) {
 	equal(t, "revoked", s.sys.RevokeDragDrop(s.parent), nil)
 	equal(t, "references", win32.ComRelease(target.pointer), 0)
 	equal(t, "objects", len(dropTargetObjects), before)
+}
+
+// COM still holds the target of a window of another thread, as it does when WebView2 has
+// taken a window of the browser out of the container. Closing the apartment releases it, on
+// a thread that can still run Go.
+func TestNativeDropTargetKept(t *testing.T) {
+	guitest.Require(t)
+	sys := NativeSys{}
+	before := len(dropTargetObjects)
+	made, end := make(chan HWND), make(chan struct{})
+	go func() { // the owner of the window
+		runtime.LockOSThread()
+		_, _, _ = procOleInitialize.Call(0)
+		hwnd, err := sys.CreateWindowExW(0, "STATIC", 0x80000000, 0, 0, 10, 10, 0, sys.GetInstanceHandle())
+		if err != nil {
+			t.Error(err)
+		}
+		made <- hwnd
+		for open := true; open; {
+			select {
+			case <-end:
+				open = false
+			default:
+				(&nativeScene{t: t}).pump(5 * time.Millisecond)
+			}
+		}
+		_ = sys.DestroyWindow(hwnd)
+		closeApartment(t)
+		end <- struct{}{}
+	}()
+	hwnd := <-made
+	for range 5 {
+		ended := make(chan struct{})
+		go func() {
+			defer close(ended)
+			runtime.LockOSThread()
+			_, _, _ = procOleInitialize.Call(0)
+			target := sys.NewDropTarget(&dragDropTarget{sys: sys, listener: &dragDropListener{}})
+			_ = sys.RevokeDragDrop(hwnd) // the window remembers the one before, as in injectInHWND
+			equal(t, "registered", sys.RegisterDragDrop(hwnd, target), nil)
+			target.Release()
+			equal(t, "kept", len(dropTargetObjects), before+1)
+			closeApartment(t)
+			equal(t, "left", len(dropTargetObjects), before)
+		}()
+		<-ended
+		time.Sleep(50 * time.Millisecond) // the thread ends
+	}
+	end <- struct{}{}
+	<-end
 }
 
 // The targets are taken back from OLE, whoever ends first.

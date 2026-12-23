@@ -17,8 +17,15 @@
 // it, normally the parent too. The one exception is a RequestAsyncResponder, which any
 // thread may use. The state of a web view therefore has no lock. Only the
 // process-wide tables do (windows, boxes of the parent subclass and, in NativeSys, the
-// callbacks, the options objects and the drop targets), as two such threads may exist. Reentrancy on the
-// one thread is what the rules below are about.
+// callbacks, the options objects and the drop targets), as two such threads may exist.
+// Reentrancy on the one thread is what the rules below are about.
+//
+// The thread lives as long as the process, or its owner closes its apartment before it ends:
+// one CoUninitialize for each web view made (New initializes COM and, as upstream, never
+// undoes it) and one OleUninitialize for each OleInitialize. Otherwise Windows closes the
+// apartment while the thread ends, and releases objects of this package that COM still holds,
+// such as the drop target of a window that WebView2 took out of the container. Rust can
+// run there. Go cannot, and the process crashes without a message.
 //
 // # Ownership
 //
@@ -141,9 +148,11 @@
 //
 // Drop targets (drag_drop.rs, 85). OLE owns a reference for each window, the controller
 // another. The controller gives both back on UI: with Drop, or in WM_DESTROY of the
-// container, while the windows below it exist. OLE never releases the target of a window that
-// has ended before, or whose registration WebView2 has ended: revoking fails then. So a target reaches the function of the application only through
-// dragDropListener, which is emptied then. The data object is borrowed for the call. The
+// container, while the windows below it exist. As upstream it does not revoke the target of
+// a window that has ended, or that WebView2 has taken out of the container while closing.
+// OLE keeps such a target, for the second kind until the apartment closes (see Threads).
+// So a target reaches the function of the application only through dragDropListener, which is
+// emptied then. The data object is borrowed for the call. The
 // HDROP of DragEnter is not freed, as upstream; Drop frees its own.
 //
 // # Who sent it
