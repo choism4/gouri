@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-25	macos	selector	TaoApp::[sendEvent:]	134585916383	divergent	read		pkg/runtime/darwin/app_delegate.go#ensureApplicationClass@sendEvent:	Same Command key-up fix, but Gouri prefers the event's own window and reports no device events.
-49	macos	fn	maybe_dispatch_device_event	394754f5f1b3	missing	read			No device events (raw mouse motion and buttons).
-52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
-53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
-54	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDragged	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
-55	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDragged	bb3ca390e9d6	missing	read			No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDown	2ce40d27f858	missing	read			No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDown	2ce40d27f858	missing	read			No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDown	2ce40d27f858	missing	read			No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseUp	e1b71a14afb7	missing	read			No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseUp	e1b71a14afb7	missing	read			No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseUp	e1b71a14afb7	missing	read			No device events (raw mouse motion and buttons).
+25	macos	selector	TaoApp::[sendEvent:]	134585916383	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#sendApplicationEvent	The runtime does not use this translation yet.
+49	macos	fn	maybe_dispatch_device_event	394754f5f1b3	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents	The runtime does not use this translation yet.
+52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	bb3ca390e9d6	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@5	The runtime does not use this translation yet.
+53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	bb3ca390e9d6	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@6	The runtime does not use this translation yet.
+54	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDragged	bb3ca390e9d6	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@27	The runtime does not use this translation yet.
+55	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDragged	bb3ca390e9d6	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@7	The runtime does not use this translation yet.
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDown	2ce40d27f858	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@1	The runtime does not use this translation yet.
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDown	2ce40d27f858	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@3	The runtime does not use this translation yet.
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDown	2ce40d27f858	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@25	The runtime does not use this translation yet.
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseUp	e1b71a14afb7	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@2	The runtime does not use this translation yet.
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseUp	e1b71a14afb7	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@4	The runtime does not use this translation yet.
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseUp	e1b71a14afb7	translated	unit		internal/port/tao/platform_impl/macos/app.go#loopState.deviceEvents@26	The runtime does not use this translation yet.

@@ -81,6 +81,10 @@ const UpstreamLibrarySearchPathsBlock = `        LIBRARY_SEARCH_PATHS[arch=x86_6
 const UpstreamExternalsSourcesBlock = `      - path: Externals
         excludes: ["**/*.a"]`
 
+// UpstreamFileGroupsLine is the exact fileGroups line in
+// templates/mobile/ios/project.yml (line 6).
+const UpstreamFileGroupsLine = `fileGroups: [{{join file-groups}}]`
+
 // GoExternalsSourcesBlock excludes static archives, generated headers, and
 // xcfilelist manifests under Externals from being copied as app resources.
 const GoExternalsSourcesBlock = `      - path: Externals
@@ -105,8 +109,9 @@ var DefaultGoBuildArgs = []string{"ios", "xcode-script"}
 // goTarget describes the architectures supported by one generated project.
 // An empty SDK permits both platforms. Devices always require arm64.
 type goTarget struct {
-	sdk   string
-	archs []string
+	sdk            string
+	archs          []string
+	omitFileGroups bool
 }
 
 func newGoTarget(sdk string, archs []string) (goTarget, error) {
@@ -224,6 +229,16 @@ func (t goTarget) render(projectYMLTemplate string, inputFiles []string) (string
           - $(SRCROOT)/Externals/${PLATFORM_NAME}/go-outputs-$(ARCHS).xcfilelist`
 
 	projectYMLTemplate = strings.Replace(projectYMLTemplate, "      - sdk: UIKit.framework", "      - sdk: Foundation.framework\n      - sdk: CoreFoundation.framework\n      - sdk: UIKit.framework", 1)
+	if t.omitFileGroups {
+		// XcodeGen refuses a fileGroups path that does not exist on disk and offers
+		// no excludes filter on fileGroups, so omit the Rust-assumed ../../src entry
+		// in Go mode when <root>/src is absent.
+		if strings.Contains(projectYMLTemplate, UpstreamFileGroupsLine+"\r\n") {
+			projectYMLTemplate = strings.Replace(projectYMLTemplate, UpstreamFileGroupsLine+"\r\n", "", 1)
+		} else {
+			projectYMLTemplate = strings.Replace(projectYMLTemplate, UpstreamFileGroupsLine+"\n", "", 1)
+		}
+	}
 	out := strings.Replace(projectYMLTemplate, UpstreamExternalsSourcesBlock, GoExternalsSourcesBlock, 1)
 	out = strings.Replace(out, UpstreamLibrarySearchPathsBlock, strings.Join(searchLines, "\n"), 1)
 	out = strings.Replace(out, UpstreamRustBuildPhaseBlock, goPhase, 1)
@@ -376,6 +391,21 @@ func activeVendorDir(root string, env []string) (string, error) {
 	return vendorDir, nil
 }
 
+func goListFailure(goarch string, simulator bool, runErr error, detail string) error {
+	hint := ""
+	if strings.Contains(detail, "source files not allowed when not using cgo or SWIG:") {
+		hint = fmt.Sprintf(" (even with CGO_ENABLED=1, Go requires at least one active .go file with import \"C\" in that package for GOOS=ios GOARCH=%s simulator=%v; check build tags on the package's cgo files or move standalone native files out of the Go package directory)", goarch, simulator)
+	}
+	switch {
+	case runErr != nil && detail != "":
+		return fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w: %s%s", goarch, simulator, runErr, detail, hint)
+	case runErr != nil:
+		return fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w%s", goarch, simulator, runErr, hint)
+	default:
+		return fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %s%s", goarch, simulator, detail, hint)
+	}
+}
+
 func goListInputFiles(root string, goarch string, simulator bool) ([]string, error) {
 	env := goListEnv(os.Environ(), goarch, simulator)
 	vendorDir, err := activeVendorDir(root, env)
@@ -389,11 +419,7 @@ func goListInputFiles(root string, goarch string, simulator bool) ([]string, err
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w", goarch, simulator, err)
-		}
-		return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %w: %s", goarch, simulator, err, msg)
+		return nil, goListFailure(goarch, simulator, err, strings.TrimSpace(stderr.String()))
 	}
 	var files []string
 	dec := json.NewDecoder(&stdout)
@@ -406,11 +432,11 @@ func goListInputFiles(root string, goarch string, simulator bool) ([]string, err
 			return nil, fmt.Errorf("failed to decode go list output: %w", err)
 		}
 		if pkg.Error != nil && pkg.Error.Err != "" {
-			return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %s", goarch, simulator, pkg.Error.Err)
+			return nil, goListFailure(goarch, simulator, nil, pkg.Error.Err)
 		}
 		for _, de := range pkg.DepsErrors {
 			if de != nil && de.Err != "" {
-				return nil, fmt.Errorf("go list -deps -json . (GOARCH=%s simulator=%v) failed: %s", goarch, simulator, de.Err)
+				return nil, goListFailure(goarch, simulator, nil, de.Err)
 			}
 		}
 		if pkg.Standard {
@@ -686,6 +712,9 @@ func Generate(opts GenerateOptions) error {
 		target, targetErr = newGoTarget(opts.ActiveSDK, archs)
 		if targetErr != nil {
 			return targetErr
+		}
+		if info, statErr := os.Stat(filepath.Join(opts.Config.App().RootDir(), "src")); statErr != nil || !info.IsDir() {
+			target.omitFileGroups = true
 		}
 		defaultArchs = target.archs
 	}
