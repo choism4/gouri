@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux,ios,android	fn	listen	8de207021f57	translated	unit		internal/port/tauri/event/plugin.go#PluginListen	delegates via PluginWebview interface
+25	macos,windows,linux,ios,android	fn	unlisten	4e958e4aafa1	translated	unit		internal/port/tauri/event/plugin.go#PluginUnlisten	delegates via PluginWebview interface
+34	macos,windows,linux,ios,android	fn	emit	10707ae14b98	translated	unit		internal/port/tauri/event/plugin.go#PluginEmit	delegates via PluginApp interface
+43	macos,windows,linux,ios,android	fn	emit_to	59395ea5edb5	translated	unit		internal/port/tauri/event/plugin.go#PluginEmitTo	delegates via PluginApp interface
+53	macos,windows,linux,ios,android	fn	init	0851115dc710	translated	unit		internal/port/tauri/event/plugin.go#PluginInitScript	renders init.js; TauriPlugin builder awaits plugin slice
