@@ -72,11 +72,11 @@ func TestAndroidBindingExportsAndStartApp(t *testing.T) {
 	}
 	// tao-macros 0.1.4 src/lib.rs:204-218 escapes every '_' in appName to "_1" at export time.
 	cases := []struct {
-		name        string
-		prefix      string
-		appName     string
-		wantRust    string
-		wantChrome  string
+		name       string
+		prefix     string
+		appName    string
+		wantRust   string
+		wantChrome string
 	}{
 		{"hyphen_app", "io_x", "my_app", "Java_io_x_my_1app_Rust_", "Java_io_x_my_1app_RustWebChromeClient_"},
 		{"underscore_digit_app", "io_x", "my_app_1", "Java_io_x_my_1app_11_Rust_", "Java_io_x_my_1app_11_RustWebChromeClient_"},

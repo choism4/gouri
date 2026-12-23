@@ -71,8 +71,9 @@ replaces the first.
 
 ## Safety departures from upstream
 
-- **Atomic writes (`writeFileAtomic`):** `UpdateAndroidManifest` and `WriteIfChanged` write to a temporary file in the same directory, preserve existing file permissions (default `0o644`), and rename into place instead of upstream's truncating `std::fs::write`, so partial/ENOSPC/file-size-limit failures leave the previous file intact.
-- **Ambiguous marker refusal (`validateManifestMarkers`):** `UpdateAndroidManifest` refuses lone/unclosed markers, two or more markers on the same line, and markers crossing `<parent>` boundaries with a descriptive error before modifying the file. The pure `insertIntoXML` helper retains byte-for-byte upstream parity.
+- **Atomic writes (`writeFileAtomic`):** `UpdateAndroidManifest` and `WriteIfChanged` resolve symbolic links first (writing beside the real target so links remain intact and dangling symlinks return an error rather than being silently replaced), verify an existing target is writable via `O_WRONLY` without `O_TRUNC` (so read-only files such as `0444` are refused as upstream refuses them), write to a temporary file in the target's directory, preserve existing file permissions (default `0o644`; note umask `077` gives `0644` for new files vs upstream `0600`, setuid/setgid bits are not preserved, and a writable file inside a non-writable directory returns an error leaving content intact), and rename into place instead of upstream's truncating `std::fs::write`, so partial/ENOSPC/file-size-limit failures leave the previous file intact.
+- **Ambiguous marker refusal (`validateManifestMarkers`):** `UpdateAndroidManifest` scans XML tokens in position order (ignoring tags inside comments, CDATA, processing instructions, and quoted attribute values including `>`) and refuses lone/unclosed markers, two or more markers on the same line, and markers crossing `<parent>` boundaries with a descriptive error before modifying the file. Balanced paired blocks outside `<parent>` are allowed so repeated runs stay idempotent on manifests like `<activity b></activity><activity a>` where upstream `insert_into_xml` itself inserts a paired block before the line containing `</activity>`. The pure `insertIntoXML` helper retains byte-for-byte upstream parity.
+- **Empty project path refusal:** `UpdateAndroidManifest` refuses an empty `TAURI_ANDROID_PROJECT_PATH` instead of forming a relative or root-relative manifest path.
 - **UTF-8 validation:** `UpdateAndroidManifest` rejects invalid UTF-8 input (matching Rust `std::fs::read_to_string`).
 
 ## Upstream quirks matched and documented limits
@@ -81,6 +82,7 @@ replaces the first.
 - `generateFileAssociationIntentFilters` emits `.*\\.<ext>` in XML and keeps a trailing blank indented line before the closing marker comment because `intentFilters` ends with `\n`.
 - `GenerateGradleFiles` formats plugin paths via `DisplayPath` and `rustDebugString` (escapes `\0`, `\t`, `\r`, `\n`, `\\`, `\"`, non-printable runes such as `\u{a0}`, and combining marks in Unicode `Mn`/`Me` such as `\u{301}`; keeps non-combining printable Unicode such as Korean and `café` unescaped).
 - `GenerateGradleFiles` deduplicates nothing; it iterates `environ` in order and maps `pluginName == "tauri"` to `"tauri-android"`. For non-ASCII `DEP_*` plugin keys, upstream computes `name_len` in bytes and takes that many chars, whereas Go slices bytes.
+- `osJoinPathForOS` joins bare Windows drive letters directly (`C:` + `x` → `C:x`) matching Rust `PathBuf::join`. Mixed separators (e.g. `C:/x/` + `\`) are accepted by Windows and match Rust's non-cleaning join.
 - Upstream uses `HashSet` for mime-type deduplication (non-deterministic iteration order when an association infers multiple mime types); Go preserves insertion order and tests compare intent-filter blocks as multisets.
 
 ## Not proven

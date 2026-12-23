@@ -124,14 +124,19 @@ func linkXcodeLibrary(name, source string, deps swiftrs.Deps) ([]string, error) 
 // (tauri-utils 2.10.4 src/build.rs:110-137). It uses lookupEnv to read
 // TAURI_ANDROID_PROJECT_PATH instead of mutating or reading process globals directly.
 // Safety departures from upstream:
-//   - Refuses manifests containing lone, doubled-on-one-line, or out-of-place markers
-//     before calling insertIntoXML (the pure insertIntoXML helper keeps upstream parity).
+//   - Refuses an empty TAURI_ANDROID_PROJECT_PATH instead of building a relative path.
+//   - Refuses manifests containing lone/unclosed, doubled-on-one-line, or boundary-crossing
+//     markers before calling insertIntoXML (the pure insertIntoXML helper keeps upstream parity).
 //   - Rejects invalid UTF-8 (matching Rust std::fs::read_to_string).
-//   - Writes via writeFileAtomic (temp file + preserve permissions + rename).
+//   - Resolves symlinks and writes via writeFileAtomic (temp file beside target +
+//     preserve permissions + read-only refusal + rename).
 func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifier, parent, insert string) error {
 	projectPath, ok := lookupEnv("TAURI_ANDROID_PROJECT_PATH")
 	if !ok {
 		return nil
+	}
+	if projectPath == "" {
+		return fmt.Errorf("TAURI_ANDROID_PROJECT_PATH is empty")
 	}
 	sep := string(os.PathSeparator)
 	manifestPath := strings.TrimSuffix(projectPath, sep) + sep + filepath.FromSlash("app/src/main/AndroidManifest.xml")
@@ -161,56 +166,142 @@ func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifie
 	return nil
 }
 
-// validateManifestMarkers refuses ambiguous or corrupted auto-generated marker
-// blocks that would cause upstream insertIntoXML to delete user-authored XML.
+// validateManifestMarkers scans XML tokens in position order (ignoring tags inside
+// comments, CDATA, processing instructions, and quoted attribute values) and refuses
+// lone/unclosed markers, multiple markers on the same line, or markers crossing
+// <parentTag> boundaries. Balanced paired blocks outside <parentTag> are allowed
+// because upstream insertIntoXML itself emits one before a line like
+// "<activity b></activity><activity a>".
 func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 	blockComment := xmlBlockComment(blockIdentifier)
 	openPrefix := "<" + parentTag
-	closeTag := "</" + parentTag + ">"
-	parentDepth := 0
+	closePrefix := "</" + parentTag
+
 	inBlock := false
 	blockStartLine := 0
-	blockDepth := 0
+	lineNo := 1
+	markersOnLine := 0
 
-	for i, line := range strings.Split(xml, "\n") {
-		lineNo := i + 1
-		count := strings.Count(line, blockComment)
-		if count > 1 {
-			return fmt.Errorf("invalid AndroidManifest.xml: line %d contains %d %q markers on the same line", lineNo, count, blockIdentifier)
+	advance := func(s string) {
+		if n := strings.Count(s, "\n"); n > 0 {
+			lineNo += n
+			markersOnLine = 0
 		}
+	}
 
-		if count == 1 {
-			if !inBlock {
-				if parentDepth <= 0 {
-					return fmt.Errorf("invalid AndroidManifest.xml: %q marker on line %d is outside <%s>", blockIdentifier, lineNo, parentTag)
-				}
-				inBlock = true
-				blockStartLine = lineNo
-				blockDepth = parentDepth
-			} else {
-				if parentDepth != blockDepth {
-					return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
-				}
-				inBlock = false
-			}
+	handleMarker := func() error {
+		markersOnLine++
+		if markersOnLine > 1 {
+			return fmt.Errorf("invalid AndroidManifest.xml: line %d contains %d %q markers on the same line", lineNo, markersOnLine, blockIdentifier)
+		}
+		if !inBlock {
+			inBlock = true
+			blockStartLine = lineNo
+			return nil
+		}
+		inBlock = false
+		return nil
+	}
+
+	for i := 0; i < len(xml); {
+		ch := xml[i]
+		if ch == '\n' {
+			lineNo++
+			markersOnLine = 0
+			i++
+			continue
+		}
+		if ch != '<' {
+			i++
 			continue
 		}
 
-		if isOpeningTagLine(line, openPrefix) {
-			if inBlock {
-				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+		// XML comments.
+		if strings.HasPrefix(xml[i:], "<!--") {
+			endRel := strings.Index(xml[i+4:], "-->")
+			if endRel < 0 {
+				if idx := strings.Index(xml[i:], blockComment); idx >= 0 {
+					advance(xml[i : i+idx])
+					if err := handleMarker(); err != nil {
+						return err
+					}
+				}
+				break
 			}
-			if !strings.Contains(line, "/>") && !strings.Contains(line, closeTag) {
-				parentDepth++
+			end := i + 4 + endRel + 3
+			comment := xml[i:end]
+			if idx := strings.Index(comment, blockComment); idx >= 0 {
+				advance(comment[:idx])
+				if err := handleMarker(); err != nil {
+					return err
+				}
+				advance(comment[idx:])
+			} else {
+				advance(comment)
 			}
-		} else if !isCommentOnlyLine(line) && strings.Contains(line, closeTag) {
+			i = end
+			continue
+		}
+
+		// CDATA sections and processing instructions.
+		if strings.HasPrefix(xml[i:], "<![CDATA[") {
+			endRel := strings.Index(xml[i+9:], "]]>")
+			if endRel < 0 {
+				break
+			}
+			end := i + 9 + endRel + 3
+			advance(xml[i:end])
+			i = end
+			continue
+		}
+		if strings.HasPrefix(xml[i:], "<?") {
+			endRel := strings.Index(xml[i+2:], "?>")
+			if endRel < 0 {
+				break
+			}
+			end := i + 2 + endRel + 2
+			advance(xml[i:end])
+			i = end
+			continue
+		}
+
+		// Closing </parentTag ...>
+		if strings.HasPrefix(xml[i:], closePrefix) && isTagNameBoundary(xml, i+len(closePrefix), false) {
 			if inBlock {
 				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses </%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
 			}
-			if parentDepth > 0 {
-				parentDepth--
+			end, ok := scanTagEnd(xml, i+len(closePrefix))
+			if !ok {
+				break
 			}
+			advance(xml[i:end])
+			i = end
+			continue
 		}
+
+		// Opening <parentTag ...> or self-closing <parentTag .../>
+		if strings.HasPrefix(xml[i:], openPrefix) && isTagNameBoundary(xml, i+len(openPrefix), true) {
+			if inBlock {
+				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+			}
+			end, ok := scanTagEnd(xml, i+len(openPrefix))
+			if !ok {
+				break
+			}
+			advance(xml[i:end])
+			i = end
+			continue
+		}
+
+		// Any other tag: skip past its matching unquoted '>' so attributes containing
+		// ">" or "<activity" or "<!--" never disturb marker boundary tracking.
+		end, ok := scanTagEnd(xml, i+1)
+		if !ok {
+			i++
+			continue
+		}
+		advance(xml[i:end])
+		i = end
 	}
 
 	if inBlock {
@@ -219,26 +310,39 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 	return nil
 }
 
-func isCommentOnlyLine(line string) bool {
-	t := strings.TrimSpace(line)
-	return strings.HasPrefix(t, "<!--") && strings.HasSuffix(t, "-->")
-}
-
-func isOpeningTagLine(line, openPrefix string) bool {
-	if isCommentOnlyLine(line) {
+func isTagNameBoundary(xml string, pos int, allowSlash bool) bool {
+	if pos >= len(xml) {
 		return false
 	}
-	idx := strings.Index(line, openPrefix)
-	if idx < 0 {
-		return false
-	}
-	after := idx + len(openPrefix)
-	if after >= len(line) {
-		// Multi-line opening tag such as "<activity\n  android:name=\"...\">".
+	ch := xml[pos]
+	if ch == '>' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' {
 		return true
 	}
-	ch := line[after]
-	return ch == '>' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '/'
+	return allowSlash && ch == '/'
+}
+
+// scanTagEnd advances from pos (after a tag name) to the index immediately past
+// the matching unquoted '>'. It ignores '>' inside single- or double-quoted
+// attribute values.
+func scanTagEnd(xml string, pos int) (end int, ok bool) {
+	var quote byte
+	for i := pos; i < len(xml); i++ {
+		c := xml[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == '>' {
+			return i + 1, true
+		}
+	}
+	return len(xml), false
 }
 
 func xmlBlockComment(id string) string {
