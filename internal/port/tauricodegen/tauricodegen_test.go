@@ -45,6 +45,7 @@ type oracleSite struct {
 	CSP                bool                `json:"csp"`
 	DisabledCSP        string              `json:"disabled_csp"`
 	Files              map[string]string   `json:"files"`
+	FilesB64           map[string]string   `json:"files_b64"`
 	OutputAssets       map[string]string   `json:"output_assets"`
 	OutputAssetHashes  map[string]string   `json:"output_asset_hashes"`
 	ScriptHashes       []string            `json:"script_hashes"`
@@ -173,6 +174,19 @@ func TestOracleSites(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for rel, b64 := range site.FilesB64 {
+				raw, err := base64.StdEncoding.DecodeString(b64)
+				if err != nil {
+					t.Fatalf("decode files_b64[%q]: %v", rel, err)
+				}
+				p := filepath.Join(siteDir, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, raw, 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1068,5 +1082,166 @@ func main() {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("generated package failed to build/run: %v\n%s", err, out)
 		}
+	}
+}
+
+type noopCompressor struct{}
+
+func (noopCompressor) Compress(src []byte, _ CompressionSettings) ([]byte, error) {
+	return src, nil
+}
+
+func TestSurvivingMutations(t *testing.T) {
+	root := t.TempDir()
+	outDir := filepath.Join(root, "out")
+	distDir := filepath.Join(root, "dist")
+	if err := os.MkdirAll(distDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Compression refused even when a non-nil Compressor is supplied.
+	if err := os.WriteFile(filepath.Join(distDir, "index.html"), []byte("<!DOCTYPE html><html><head></head><body>ok</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := GenerateContext(ContextData{
+		Config: &testConfig{
+			dist: &FrontendDist{Kind: FrontendDistDirectory, Directory: distDir},
+		},
+		ConfigParent: root,
+		OutDir:       outDir,
+		Target:       acl.TargetLinux,
+		Compress:     true,
+		Compressor:   noopCompressor{},
+	})
+	if err == nil {
+		t.Fatal("expected GenerateContext to reject Compress=true even with a non-nil Compressor")
+	}
+
+	// 2. Cache filename is derived from content (BLAKE3), NOT from asset path.
+	dupDir := filepath.Join(root, "dup")
+	if err := os.MkdirAll(dupDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dupDir, "a.txt"), []byte("same-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dupDir, "b.txt"), []byte("same-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts := NewAssetOptions(PatternKind{Use: PatternBrownfield})
+	opts.OutDir = outDir
+	ea1, err := NewEmbeddedAssets(EmbeddedAssetsInput{dupDir}, &opts, mapCoreAssets(&opts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ea1.Assets) != 2 {
+		t.Fatalf("expected 2 assets, got %d", len(ea1.Assets))
+	}
+	if ea1.Assets[0].RelPath != ea1.Assets[1].RelPath {
+		t.Errorf("identical content at different paths must share cache file: %q vs %q", ea1.Assets[0].RelPath, ea1.Assets[1].RelPath)
+	}
+	if err := os.WriteFile(filepath.Join(dupDir, "a.txt"), []byte("changed-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ea2, err := NewEmbeddedAssets(EmbeddedAssetsInput{dupDir}, &opts, mapCoreAssets(&opts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ea2.Assets[0].RelPath == ea1.Assets[0].RelPath {
+		t.Errorf("changing content at same path must change cache file: %q", ea2.Assets[0].RelPath)
+	}
+
+	// 3. Non-lexical frontendDist join across symlink (kills filepath.Join / Clean mutation).
+	if runtime.GOOS != "windows" {
+		// link -> nested/dir; "link/../sibling" reaches "nested/sibling" via OS,
+		// whereas lexical clean turns it into "sibling" (wrong directory!).
+		nestedDir := filepath.Join(root, "nested", "dir")
+		nestedSib := filepath.Join(root, "nested", "sibling")
+		wrongSib := filepath.Join(root, "sibling")
+		for _, d := range []string{nestedDir, nestedSib, wrongSib} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(nestedSib, "marker.txt"), []byte("real-os-path"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wrongSib, "marker.txt"), []byte("wrong-lexical"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(nestedDir, filepath.Join(root, "link")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "icons"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "icons", "icon.png"), makeRGBA8PNG(1, 1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ctx, err := GenerateContext(ContextData{
+			Config: &testConfig{
+				dist: &FrontendDist{Kind: FrontendDistDirectory, Directory: "link/../sibling"},
+			},
+			ConfigParent: root,
+			OutDir:       outDir,
+			Target:       acl.TargetLinux,
+		})
+		if err != nil {
+			t.Fatalf("GenerateContext symlink/.. frontendDist failed: %v", err)
+		}
+		if len(ctx.Assets.Assets) != 1 || string(ctx.Assets.Assets[0].Data) != "real-os-path" {
+			t.Fatalf("expected real-os-path from OS symlink/.. resolution, got %+v", ctx.Assets.Assets)
+		}
+	}
+
+	// 4. Paeth predictor branches and tie-breaks (a, b, c).
+	if got := paethPredictor(30, 10, 0); got != 30 {
+		t.Errorf("paeth(30,10,0) = %d, want 30", got)
+	}
+	if got := paethPredictor(10, 30, 0); got != 30 {
+		t.Errorf("paeth(10,30,0) = %d, want 30", got)
+	}
+	if got := paethPredictor(10, 30, 20); got != 20 {
+		t.Errorf("paeth(10,30,20) = %d, want 20", got)
+	}
+	if got := paethPredictor(10, 20, 30); got != 10 {
+		t.Errorf("paeth(10,20,30) = %d, want 10", got)
+	}
+	if got := paethPredictor(12, 34, 56); got != 12 {
+		t.Errorf("paeth(12,34,56) = %d, want 12", got)
+	}
+	if got := paethPredictor(10, 10, 12); got != 10 {
+		t.Errorf("paeth(10,10,12) = %d, want 10", got)
+	}
+	// 5. Also verify SVG <script> text is NOT treated as raw text (HTML5 escapes &).
+	doc, err := html2.ParseDoc(`<!DOCTYPE html><html><body><svg><script>a&amp;b</script></svg></body></html>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ser := string(html2.SerializeDoc(doc))
+	if !strings.Contains(ser, `<svg><script>a&amp;b</script></svg>`) {
+		t.Errorf("SVG script text must remain escaped, got %q", ser)
+	}
+	// 6. Verify ICO 24bpp AND mask bit=1 zeroes alpha (ico 0.6 applies AND mask for bpp < 32).
+	dib24 := make([]byte, 6+16+40+4+4)
+	dib24[2], dib24[4] = 1, 1
+	dib24[6], dib24[7], dib24[10], dib24[12] = 1, 1, 1, 24
+	dib24[14], dib24[18] = 48, 22
+	dib24[22], dib24[26], dib24[30], dib24[34], dib24[36] = 40, 1, 2, 1, 24
+	dib24[62], dib24[63], dib24[64] = 0x10, 0x20, 0x30
+	dib24[66] = 0x80 // AND mask bit=1 -> alpha=0
+	icoPath := filepath.Join(root, "andmask.ico")
+	if err := os.WriteFile(icoPath, dib24, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ic, err := NewICOCachedIcon(outDir, icoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(ic.Data, []byte{0x30, 0x20, 0x10, 0x00}) {
+		t.Errorf("ICO AND mask ignored: got %x, want 30201000", ic.Data)
 	}
 }

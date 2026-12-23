@@ -38,6 +38,8 @@ struct SiteRecording {
     csp: bool,
     disabled_csp: String, // "false", "true", or "list:script-src"
     files: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    files_b64: BTreeMap<String, String>,
     output_assets: BTreeMap<String, String>,
     output_asset_hashes: BTreeMap<String, String>,
     script_hashes: Vec<String>,
@@ -121,6 +123,23 @@ fn run_site(
     disabled: DisabledCspModificationKind,
     files: BTreeMap<&str, &str>,
 ) -> (SiteRecording, CompressionRecording) {
+    let raw_files: BTreeMap<&str, Vec<u8>> = files
+        .into_iter()
+        .map(|(k, v)| (k, v.as_bytes().to_vec()))
+        .collect();
+    run_site_bytes(work_root, name, mode, csp, disabled_label, disabled, raw_files, false)
+}
+
+fn run_site_bytes(
+    work_root: &Path,
+    name: &str,
+    mode: &str,
+    csp: bool,
+    disabled_label: &str,
+    disabled: DisabledCspModificationKind,
+    files: BTreeMap<&str, Vec<u8>>,
+    use_b64: bool,
+) -> (SiteRecording, CompressionRecording) {
     let site_dir = work_root.join(name);
     let out_dir = work_root.join(format!("{name}-out"));
     let _ = std::fs::remove_dir_all(&site_dir);
@@ -129,13 +148,21 @@ fn run_site(
     std::fs::create_dir_all(&out_dir).unwrap();
 
     let mut owned_files = BTreeMap::new();
+    let mut owned_files_b64 = BTreeMap::new();
     for (rel, content) in &files {
         let p = site_dir.join(rel);
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).unwrap();
         }
-        std::fs::write(&p, content.as_bytes()).unwrap();
-        owned_files.insert((*rel).to_string(), (*content).to_string());
+        std::fs::write(&p, content).unwrap();
+        if use_b64 {
+            owned_files_b64.insert(
+                (*rel).to_string(),
+                base64::engine::general_purpose::STANDARD.encode(content),
+            );
+        } else {
+            owned_files.insert((*rel).to_string(), String::from_utf8(content.clone()).unwrap());
+        }
     }
 
     // Point OUT_DIR to our local work dir.
@@ -233,12 +260,10 @@ fn run_site(
     // Compute script_hashes directly matching CspHashes::add_if_applicable (also checked via format).
     let _ = embedded;
     if disabled.can_modify("script-src") {
-        for (rel, content) in &owned_files {
+        for (rel, content) in &files {
             let p = Path::new(rel);
             if matches!(p.extension().and_then(|e| e.to_str()), Some("js" | "mjs")) {
-                script_hashes.push(sha256_csp_hash(&normalize_script_for_csp(
-                    content.as_bytes(),
-                )));
+                script_hashes.push(sha256_csp_hash(&normalize_script_for_csp(content)));
             }
         }
         script_hashes.sort();
@@ -261,6 +286,7 @@ fn run_site(
             csp,
             disabled_csp: disabled_label.to_string(),
             files: owned_files,
+            files_b64: owned_files_b64,
             output_assets,
             output_asset_hashes,
             script_hashes,
@@ -668,12 +694,133 @@ fn main() {
                 ("empty.bin", ""),
             ]),
         ),
+        (
+            "noscript_scripting_off",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<!DOCTYPE html><html><head></head><body><noscript><strong>Sorry</strong><style>p{}</style><script>ns()</script></noscript></body></html>",
+            )]),
+        ),
+        (
+            "leading_bom",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "\u{feff}<!DOCTYPE html><html><head></head><body><p>bom</p></body></html>",
+            )]),
+        ),
+        (
+            "attr_angle_brackets",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<!DOCTYPE html><html><head></head><body><div class=\"[&>p]:mt-2\" data-x=\"a<b&c>d\">ok</div></body></html>",
+            )]),
+        ),
+        (
+            "svg_template_script",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<!DOCTYPE html><html><head></head><body><svg><template><script>svg_tpl()</script></template><script>a&amp;b</script></svg></body></html>",
+            )]),
+        ),
+        (
+            "whitespace_only_script",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<!DOCTYPE html><html><head><script>   \n\t  </script><script>real()</script></head><body></body></html>",
+            )]),
+        ),
     ];
     for (name, mode, csp, label, dis, files) in extra_sites {
         let (s, c) = run_site(&work_root, name, mode, csp, label, dis, files);
         sites.push(s);
         compression_sizes.push(c);
     }
+
+    // Invalid UTF-8 bytes in a script (must hash as U+FFFD replacement characters via from_utf8_lossy).
+    let (s, c) = run_site_bytes(
+        &work_root,
+        "invalid_utf8_script",
+        "core",
+        true,
+        "false",
+        DisabledCspModificationKind::Flag(false),
+        BTreeMap::from([("index.html", b"<!DOCTYPE html><html><head><script>\"a\xff\xfe\"</script></head><body></body></html>".to_vec())]),
+        true,
+    );
+    sites.push(s);
+    compression_sizes.push(c);
+
+    // Helper: build raw ICO container with explicit directory dimensions and PNG payloads.
+    let build_raw_ico_pngs = |entries: Vec<(u8, u8, u16, Vec<u8>)>| -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        let mut offset = 6 + entries.len() * 16;
+        let mut payloads = Vec::new();
+        for (w, h, bpp, data) in entries {
+            out.push(w);
+            out.push(h);
+            out.push(0);
+            out.push(0);
+            out.extend_from_slice(&1u16.to_le_bytes());
+            out.extend_from_slice(&bpp.to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(offset as u32).to_le_bytes());
+            offset += data.len();
+            payloads.push(data);
+        }
+        for p in payloads {
+            out.extend_from_slice(&p);
+        }
+        out
+    };
+    let ico_png_300x300 = build_raw_ico_pngs(vec![(
+        0,
+        0,
+        32,
+        encode_png(300, 300, png::ColorType::Rgba, png::BitDepth::Eight, &[10, 20, 30, 255].repeat(300 * 300)),
+    )]);
+    let ico_png_dir_mismatch_single_4x4 = build_raw_ico_pngs(vec![(
+        8,
+        8,
+        32,
+        encode_png(4, 4, png::ColorType::Rgba, png::BitDepth::Eight, &[99, 10, 20, 255].repeat(16)),
+    )]);
+    let ico_png_dir_mismatch_pick_6x6 = build_raw_ico_pngs(vec![
+        (
+            8,
+            8,
+            32,
+            encode_png(4, 4, png::ColorType::Rgba, png::BitDepth::Eight, &[255, 0, 0, 255].repeat(16)),
+        ),
+        (
+            6,
+            6,
+            32,
+            encode_png(6, 6, png::ColorType::Rgba, png::BitDepth::Eight, &[0, 255, 0, 255].repeat(36)),
+        ),
+    ]);
 
     // Build exact tie ICO (two 4x4 RGBA PNGs with alpha=130, red=14 then red=55)
     let ico_exact_tie = {
@@ -787,6 +934,9 @@ fn main() {
         record_icon(&work_root, "ico_multi_largest", "ico", build_ico_multi()),
         record_icon(&work_root, "ico_tie_deepest", "ico", build_ico_tie_deepest()),
         record_icon(&work_root, "ico_exact_tie_last_wins", "ico", ico_exact_tie),
+        record_icon(&work_root, "ico_png_300x300", "ico", ico_png_300x300),
+        record_icon(&work_root, "ico_png_dir_mismatch_single_4x4", "ico", ico_png_dir_mismatch_single_4x4),
+        record_icon(&work_root, "ico_png_dir_mismatch_pick_6x6", "ico", ico_png_dir_mismatch_pick_6x6),
         record_icon(&work_root, "png_adam7_rgba8_8x8", "png", build_adam7_8x8(8)),
         record_icon(&work_root, "png_adam7_rgba16_8x8", "png", build_adam7_8x8(16)),
         record_icon(

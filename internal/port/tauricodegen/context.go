@@ -259,7 +259,7 @@ func mapCoreAssets(options *AssetOptions) AssetMapFunc {
 	return func(key tauriutils.AssetKey, path string, input *[]byte, cspHashes *CspHashes) error {
 		ext, ok := rustExtension(path)
 		if ok && ext == "html" && csp {
-			doc, err := html2.ParseDoc(string(*input))
+			doc, err := html2.ParseDoc(html2.FromUTF8Lossy(*input))
 			if err != nil {
 				return &EmbeddedAssetsError{Kind: ErrAssetRead, Path: path, Err: err}
 			}
@@ -280,7 +280,7 @@ func mapIsolation(dir string) AssetMapFunc {
 	return func(key tauriutils.AssetKey, path string, input *[]byte, cspHashes *CspHashes) error {
 		ext, ok := rustExtension(path)
 		if ok && ext == "html" {
-			doc, err := html2.ParseDoc(string(*input))
+			doc, err := html2.ParseDoc(html2.FromUTF8Lossy(*input))
 			if err != nil {
 				return &EmbeddedAssetsError{Kind: ErrIsolation, Path: path, Err: err}
 			}

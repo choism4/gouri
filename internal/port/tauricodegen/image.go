@@ -234,11 +234,19 @@ func parseICOEntries(buf []byte) ([]icoEntry, error) {
 		if uint64(imgOff)+uint64(size) > uint64(len(buf)) {
 			return nil, fmt.Errorf("ICO entry %d out of bounds", i)
 		}
+		entryData := buf[imgOff : imgOff+size]
+		if bytes.HasPrefix(entryData, pngSignature) && len(entryData) >= 24 && string(entryData[12:16]) == "IHDR" {
+			pw := binary.BigEndian.Uint32(entryData[16:20])
+			ph := binary.BigEndian.Uint32(entryData[20:24])
+			if pw > 0 && ph > 0 {
+				w, h = pw, ph
+			}
+		}
 		entries = append(entries, icoEntry{
 			width:        w,
 			height:       h,
 			bitsPerPixel: bpp,
-			data:         buf[imgOff : imgOff+size],
+			data:         entryData,
 		})
 	}
 	return entries, nil
@@ -283,7 +291,7 @@ func decodeICOEntry(e icoEntry) ([]byte, uint32, uint32, error) {
 				rgba[idx+3] = c.A
 			}
 		}
-		return rgba, e.width, e.height, nil
+		return rgba, uint32(w), uint32(h), nil
 	}
 	return decodeICODIB(e.data, e.width, e.height)
 }

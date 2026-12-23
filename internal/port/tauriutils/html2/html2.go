@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 
@@ -182,10 +183,63 @@ const IsolationJSCodegenTemplate = `// Copyright 2019-2024 Tauri Programme withi
 document.currentScript?.remove()
 `
 
+// FromUTF8Lossy replaces each invalid UTF-8 maximal subpart with U+FFFD,
+// matching Rust's String::from_utf8_lossy.
+func FromUTF8Lossy(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	var out strings.Builder
+	out.Grow(len(b))
+	for i := 0; i < len(b); {
+		if b[i] < utf8.RuneSelf {
+			out.WriteByte(b[i])
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(b[i:])
+		if r != utf8.RuneError || size != 1 {
+			out.Write(b[i : i+size])
+			i += size
+			continue
+		}
+		// Advance across the maximal valid prefix of a truncated multibyte sequence.
+		subpart := 1
+		b0 := b[i]
+		if b0 >= 0xc2 && b0 <= 0xdf {
+			subpart = 1
+		} else if b0 >= 0xe0 && b0 <= 0xef && i+1 < len(b) {
+			b1 := b[i+1]
+			valid2 := (b0 == 0xe0 && b1 >= 0xa0 && b1 <= 0xbf) ||
+				(b0 == 0xed && b1 >= 0x80 && b1 <= 0x9f) ||
+				(b0 != 0xe0 && b0 != 0xed && b1 >= 0x80 && b1 <= 0xbf)
+			if valid2 {
+				subpart = 2
+			}
+		} else if b0 >= 0xf0 && b0 <= 0xf4 && i+1 < len(b) {
+			b1 := b[i+1]
+			valid2 := (b0 == 0xf0 && b1 >= 0x90 && b1 <= 0xbf) ||
+				(b0 == 0xf4 && b1 >= 0x80 && b1 <= 0x8f) ||
+				(b0 >= 0xf1 && b0 <= 0xf3 && b1 >= 0x80 && b1 <= 0xbf)
+			if valid2 {
+				subpart = 2
+				if i+2 < len(b) && b[i+2] >= 0x80 && b[i+2] <= 0xbf {
+					subpart = 3
+				}
+			}
+		}
+		out.WriteRune(utf8.RuneError)
+		i += subpart
+	}
+	return out.String()
+}
+
 // ParseDoc parses an HTML string using HTML5 tree construction
-// (golang.org/x/net/html), matching tauri_utils::html2::parse_doc.
+// (golang.org/x/net/html) with scripting disabled and one leading U+FEFF
+// stripped, matching tauri_utils::html2::parse_doc / html5ever.
 func ParseDoc(src string) (*html.Node, error) {
-	return html.Parse(strings.NewReader(src))
+	src = strings.TrimPrefix(src, "\ufeff")
+	return html.ParseWithOptions(strings.NewReader(src), html.ParseOptionEnableScripting(false))
 }
 
 // SerializeDoc serializes doc to HTML bytes matching dom_query / html5ever.
@@ -288,6 +342,10 @@ func writeEscapedAttr(b *strings.Builder, s string) {
 			b.WriteString("&nbsp;")
 		case '"':
 			b.WriteString("&quot;")
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
 		default:
 			b.WriteRune(r)
 		}
@@ -375,7 +433,7 @@ func walkSelectorElements(n *html.Node, fn func(*html.Node)) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
 			fn(c)
-			if c.Data == "template" {
+			if c.Namespace == "" && c.Data == "template" {
 				continue
 			}
 		}
@@ -481,10 +539,11 @@ func SelectScriptTextsNotEmpty(doc *html.Node) []string {
 		if e.Data != "script" {
 			return
 		}
-		if e.FirstChild == nil {
+		txt := elementText(e)
+		if strings.TrimSpace(txt) == "" {
 			return
 		}
-		out = append(out, elementText(e))
+		out = append(out, txt)
 	})
 	return out
 }
