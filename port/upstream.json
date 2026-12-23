@@ -36,6 +36,8 @@
   {"name": "softbuffer", "version": "0.4.6", "sha256": "18051cdd562e792cad055119e0cdb2cfc137e44e3987532e0f9659a77931bb08", "paths": ["src/backends/win32.rs"], "dead": ["src/backends/orbital.rs", "src/backends/web.rs"]},
   {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
    "paths": [
+     "src/build.rs",
+     "src/mobile/android/build.rs",
      "src/mobile/ios/mod.rs",
      "src/mobile/ios/project.rs"
    ],

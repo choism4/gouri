@@ -295,6 +295,18 @@ value is the first variant and not always the default.
   in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
   to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
   and a callback cannot read it. See Struct layout.
+- On Windows a callback runs on a goroutine stack: mostly that of the goroutine whose native call let the
+  message in, or a new one if a native thread comes in without Go below it. Windows reports a hardware
+  fault, such as a nil pointer, on that same stack, and Go keeps only a small room there. If the report
+  does not fit, the process can end before `recover` runs, or memory below the stack is overwritten
+  (golang/go#81238). How much it takes depends on the processor and the Go version. It was seen on one
+  hosted runner; nothing was measured that would give a safe size, and a large frame of a caller is
+  no reserve for what is called later. So `recover` in a callback is for ordinary panics only.
+- What protects translated code instead is the rule that it causes no such fault: native code gets
+  numbers and not addresses, an address from a message is read only where the system is known to have
+  sent it, after a check for zero, and an object is looked up again after anything that can run other
+  code. Nothing protects a handler of the application, which runs in the same callback: a nil pointer
+  there may end the process. A test with an ordinary panic says nothing about that.
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -401,11 +413,11 @@ value is the first variant and not always the default.
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "muda" means a program with the published crate did the same: on Windows in every run of
-`muda-windows-compare.yml`, on macOS recorded in or run from
+it. "muda" and "tray-icon" mean a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml` and `tray-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Tray-icon" means the same for the
-[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+that package and [those of the tray](../internal/port/trayicon/platform_impl/macos/testdata) are compared
+with. "Source" means it was read in
 the pinned source only.
 
 | Quirk | Seen in | Test |
@@ -479,6 +491,11 @@ the pinned source only.
 | Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
 | Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
 | Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| Windows: `set_tooltip` of a tray icon with a GUID does not send the GUID, so the shell looks for the icon by its window and number. The other calls send it | tray-icon | `TestQuirkTooltipWithoutTheGUID`, scenario "an icon with a GUID" |
+| Windows: a tray tooltip of 128 UTF-16 units or more is copied without the zero at the end | tray-icon | `TestQuirkLongTooltip`, scenario "tooltips" |
+| Windows: the first move over a tray icon sends Enter without starting the timer for Leave, and the timer uses up the position it looks at. A cursor that jumps off the icon after that sends no Leave, and the next visit begins with Move instead of Enter | tray-icon | `TestTimer`, `TestQuirkCursorCannotBeRead`, scenarios "the cursor leaves without a move on the icon" and "the timer looks once for each move" |
+| Windows: `set_visible` of a tray icon returns no error when the shell refuses, and `new` returns an icon that the shell has refused. It is added when the taskbar starts again | tray-icon | scenarios "an icon that the shell refuses", "the shell refuses the icon at first" and "the taskbar is not there yet" |
+| Windows: when the shell does not know the place of a tray icon, clicks and moves are lost and the menu does not open | tray-icon | scenario "the place of the icon" |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |

@@ -28,6 +28,7 @@ var desktop struct {
 // Only Windows has the lock; elsewhere this does nothing.
 func LockDesktop(t testing.TB) {
 	t.Helper()
+	refuseHeadless(t, "guitest.LockDesktop")
 	desktop.mu.Lock()
 	defer desktop.mu.Unlock()
 	if desktop.holders == 0 {
