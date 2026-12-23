@@ -1,0 +1,33 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	method	Handler::new	c05dd9936896	not-applicable	read			inlined struct literal in Listen
+53	macos,windows,linux,ios,android	method	JsHandler::new	d8395bd13735	not-applicable	read			inlined struct literal in ListenJS
+76	macos,windows,linux,ios,android	impl	<Listeners as Default>	b45d6a292088	translated	unit		internal/port/tauri/event/listener.go#NewListeners	covered by TestEventSequencesMatchUpstreamFixture
+77	macos,windows,linux,ios,android	method	<Listeners as Default>::default	cae6da641073	translated	unit		internal/port/tauri/event/listener.go#NewListeners	covered by TestEventSequencesMatchUpstreamFixture
+92	macos,windows,linux,ios,android	method	Listeners::next_event_id	6464616d2f9b	translated	unit		internal/port/tauri/event/listener.go#Listeners.NextEventID	atomic fetch-add starting at 0
+97	macos,windows,linux,ios,android	method	Listeners::function_name	03fd9f16e2d4	translated	unit		internal/port/tauri/event/listener.go#Listeners.FunctionName	returns __internal_unstable_listeners_function_id__
+102	macos,windows,linux,ios,android	method	Listeners::listeners_object_name	0ce7d5fcc647	translated	unit		internal/port/tauri/event/listener.go#Listeners.ListenersObjectName	returns __internal_unstable_listeners_object_id__
+107	macos,windows,linux,ios,android	method	Listeners::insert_pending	1038961740c9	translated	unit		internal/port/tauri/event/listener.go#Listeners.insertPending	covered by re-entrant sequences
+117	macos,windows,linux,ios,android	method	Listeners::flush_pending	9e28d5097864	translated	unit		internal/port/tauri/event/listener.go#Listeners.flushPending	covered by re-entrant sequences
+139	macos,windows,linux,ios,android	method	Listeners::listen_with_id	b6d2241bc197	translated	unit		internal/port/tauri/event/listener.go#Listeners.listenWithID	uses TryLock and pending queue
+149	macos,windows,linux,ios,android	method	Listeners::listen	c344caaffe45	translated	unit		internal/port/tauri/event/listener.go#Listeners.Listen	covered by TestEventSequencesMatchUpstreamFixture
+162	macos,windows,linux,ios,android	method	Listeners::once	5045929e274d	translated	unit		internal/port/tauri/event/listener.go#Listeners.Once	one-shot guard matches tauri#16214
+171	macos,windows,linux,ios,android	handler	Listeners::once::listen	8df400e2d029	translated	unit		internal/port/tauri/event/listener.go#Listeners.Once	closure inside Once
+182	macos,windows,linux,ios,android	method	Listeners::unlisten	0e25689527e4	translated	unit		internal/port/tauri/event/listener.go#Listeners.Unlisten	uses TryLock and leaves empty event maps
+195	macos,windows,linux,ios,android	method	Listeners::remove_listeners_for_target	266136d0a5a2	translated	unit		internal/port/tauri/event/listener.go#Listeners.removeListenersForTarget	prunes empty event maps
+208	macos,windows,linux,ios,android	method	Listeners::emit_filter	3794e60d3eb5	translated	unit		internal/port/tauri/event/listener.go#Listeners.EmitFilter	holds lock during callbacks; Pending::Emit drops filter
+236	macos,windows,linux,ios,android	method	Listeners::emit	2193be6d0515	translated	unit		internal/port/tauri/event/listener.go#Listeners.Emit	covered by TestEventSequencesMatchUpstreamFixture
+240	macos,windows,linux,ios,android	method	Listeners::listen_js	8c92077259bb	translated	unit		internal/port/tauri/event/listener.go#Listeners.ListenJS	covered by TestEventSequencesMatchUpstreamFixture
+257	macos,windows,linux,ios,android	method	Listeners::unlisten_js	bf142e38c9f6	translated	unit		internal/port/tauri/event/listener.go#Listeners.UnlistenJS	leaves empty webview entry
+273	macos,windows,linux,ios,android	method	Listeners::remove_webview_js_listeners	7fc9c42a3499	translated	unit		internal/port/tauri/event/listener.go#Listeners.removeWebviewJSListeners	covered by TestRemoveWebviewAndWindowListeners
+283	macos,windows,linux,ios,android	method	Listeners::remove_webview_listeners	58728fc5d144	translated	unit		internal/port/tauri/event/listener.go#Listeners.RemoveWebviewListeners	covered by TestRemoveWebviewAndWindowListeners
+289	macos,windows,linux,ios,android	method	Listeners::remove_window_listeners	6ab6c96f7284	translated	unit		internal/port/tauri/event/listener.go#Listeners.RemoveWindowListeners	removes Window and WebviewWindow
+294	macos,windows,linux,ios,android	method	Listeners::has_js_listener	c310ce5a2e28	translated	unit		internal/port/tauri/event/listener.go#Listeners.HasJSListener	covered by TestEventSequencesMatchUpstreamFixture
+309	macos,windows,linux,ios,android	method	Listeners::emit_js_filter	3f35936b2f93	translated	unit		internal/port/tauri/event/listener.go#Listeners.EmitJSFilter	drops jsMu before invoking WebviewEmitter.EmitJS
+343	macos,windows,linux,ios,android	method	Listeners::emit_js	53bd671ba05b	translated	unit		internal/port/tauri/event/listener.go#Listeners.EmitJS	covered by TestEventSequencesMatchUpstreamFixture
+356	macos,windows,linux,ios,android	fn	match_any_or_filter	6fc3a33d1c87	translated	unit		internal/port/tauri/event/listener.go#matchAnyOrFilter	TargetAny always matches even with filter
+379	macos,windows,linux,ios,android	test	test::listeners_check_key	11cc6b6a0ee5	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
+395	macos,windows,linux,ios,android	test	test::listeners_check_fn	208457a89c20	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
+420	macos,windows,linux,ios,android	test	test::check_on_event	42c3c107081e	unreviewed				proptest not ported verbatim; covered by 250-seq fixture
+437	macos,windows,linux,ios,android	test	test::event_no_deadlocks	88b17b1d60a4	translated	unit		internal/port/tauri/event/event_test.go#TestEventNoDeadlocksAndOnceGuard	ported upstream test
+453	macos,windows,linux,ios,android	test	test::once_survives_a_replayed_queued_emit	c16fb90dbca5	translated	unit		internal/port/tauri/event/event_test.go#TestEventNoDeadlocksAndOnceGuard	ported upstream test
+490	macos,windows,linux,ios,android	test	test::listeners_removed_on_webview_close	a1b89e6171fc	translated	unit		internal/port/tauri/event/event_test.go#TestRemoveWebviewAndWindowListeners	ported upstream test
