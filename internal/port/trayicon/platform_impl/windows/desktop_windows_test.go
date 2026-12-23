@@ -303,7 +303,18 @@ func (d *nativeDesktop) describe(hwnd HWND) string {
 		win32Call("GetWindowTextLengthW", hwnd))
 }
 
-func (d *nativeDesktop) setCursor(x, y int32) { win32Call("SetCursorPos", uintptr(x), uintptr(y)) }
+// setCursor tries again, as a runner sometimes loses the first call.
+func (d *nativeDesktop) setCursor(x, y int32) {
+	for range 100 {
+		win32Call("SetCursorPos", uintptr(x), uintptr(y))
+		var now POINT
+		if System.GetCursorPos(&now) && now == (POINT{X: x, Y: y}) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	panic(fmt.Sprintf("the cursor does not go to %d,%d", x, y))
+}
 
 func (d *nativeDesktop) pressMouse(button string) {
 	if !guitest.Enabled() {
