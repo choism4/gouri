@@ -709,4 +709,62 @@ func TestEmptyAndNearEmptyPatterns(t *testing.T) {
 			}
 		}
 	}
+
+	// globset 0.4.20 MatchStrategy::new + pathutil::file_name: when case_insensitive
+	// is false, BasenameLiteral ("..", "../", "**/..") and RequiredExtension ("*/..",
+	// "[a]/..", "?/..") check file_name(path), which is None for any path ending in "..".
+	// Literal ("/..", "a/.."), Suffix ("**/a/.."), Regex ("{..,x}"), and ci=true match normally.
+	for _, tc := range []struct {
+		rule string
+		ci   bool
+		path string
+		dir  bool
+		want MatchKind
+	}{
+		{"..", false, "..", false, MatchNone},
+		{"..", false, "a/..", true, MatchNone},
+		{"..", false, "../a", false, MatchNone},
+		{"..", true, "..", false, MatchIgnore},
+		{"..", true, "a/../b", false, MatchIgnore},
+		{"../", false, "..", true, MatchNone},
+		{"../", true, "..", true, MatchIgnore},
+		{"/..", false, "..", false, MatchIgnore},
+		{"a/..", false, "a/..", false, MatchIgnore},
+		{"**/a/..", false, "a/..", false, MatchIgnore},
+		{"*/..", false, "a/..", false, MatchNone},
+		{"*/..", true, "a/..", false, MatchIgnore},
+		{"[a]/..", false, "a/..", false, MatchNone},
+		{"?/..", false, "a/..", false, MatchNone},
+		{"{..,x}", false, "..", false, MatchIgnore},
+		{"!..", false, "..", false, MatchNone},
+		{"!..", true, "..", false, MatchWhitelist},
+	} {
+		b := NewBuilder(".").CaseInsensitive(tc.ci)
+		if err := b.AddString("", tc.rule+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		gi, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := gi.MatchedPathOrAnyParents(tc.path, tc.dir).Kind
+		if got != tc.want {
+			t.Fatalf("rule %q ci=%v path=%q dir=%v: got %v, want %v", tc.rule, tc.ci, tc.path, tc.dir, got, tc.want)
+		}
+	}
+
+	// Unix strip_prefix (ignore 0.4.33 src/pathutil.rs:99-111): raw byte prefix
+	// without trimming a trailing slash from root.
+	giTrail := giFromStr(t, "a/b/", "/\n")
+	if giTrail.Matched("a/b", false).IsIgnore() {
+		t.Fatalf("root=a/b/ must not strip trailing-slashless a/b on Unix")
+	}
+	giAbsTrail := giFromStr(t, "/a/", "/\n")
+	if _, err := giAbsTrail.MatchedPathOrAnyParentsChecked("/a", false); !errors.Is(err, ErrPathNotUnderRoot) {
+		t.Fatalf("root=/a/ path=/a: expected ErrPathNotUnderRoot, got %v", err)
+	}
+	giPref := giFromStr(t, "/repo/project", "/2/a\n")
+	if !giPref.Matched("/repo/project2/a", false).IsIgnore() {
+		t.Fatalf("root=/repo/project path=/repo/project2/a should byte-strip to 2/a on Unix")
+	}
 }
