@@ -90,8 +90,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
-            echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
+          # Only the mobile sample can export Go symbols to JNI and Swift.
+          test "$(head -n 1 mobile/bridge.go | tr -d '\r')" = '//go:build android || ios'
+          if grep -rlE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' . | grep -vxF './mobile/bridge.go'; then
+            echo "FAIL: Cgo import \"C\" detected. Only the mobile ABI bridge may use cgo." >&2
             exit 1
           fi
           if command -v shasum >/dev/null 2>&1; then
