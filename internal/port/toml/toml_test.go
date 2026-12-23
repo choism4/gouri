@@ -1,4 +1,4 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
@@ -277,8 +277,8 @@ plist-pairs = { ITSAppUsesNonExemptEncryption = "false" }
 	// Wrong type
 	tWrong, _ := Parse("[apple]\ndevelopment-team = 1\n")
 	var cWrong Config
-	if err := Decode(tWrong, &cWrong, DecodeOptions{}); err == nil || !strings.Contains(err.Error(), "invalid type: integer, expected string") || !strings.Contains(err.Error(), "apple.development-team") {
-		t.Fatalf("expected wrong-type error with path, got %v", err)
+	if err := Decode(tWrong, &cWrong, DecodeOptions{}); err == nil || !strings.Contains(err.Error(), "invalid type: integer `1`, expected a string") || !strings.Contains(err.Error(), "line 2, column 20") {
+		t.Fatalf("expected wrong-type error with source position, got %v", err)
 	}
 
 	// Missing required field
@@ -310,5 +310,153 @@ plist-pairs = { ITSAppUsesNonExemptEncryption = "false" }
 	}
 	if !reflect.DeepEqual(cfg, cfg2) {
 		t.Fatalf("round-trip mismatch:\n  got:  %+v\n  want: %+v\n  toml:\n%s", cfg2, cfg, out)
+	}
+}
+
+func TestReview170BlockersAndSurvivingMutations(t *testing.T) {
+	// 4. Triple-quote runs inside multiline basic strings must be escaped so round-trip loses nothing.
+	for _, src := range []string{
+		"x = \"\\n\\\"\\\"\\\"#lost\\r\"\n",
+		"x = \"\\n\\\"\\\"\\\"\\u0001\"\n",
+		"x = \"\\n\\\"\\\"\\\"\\r\"\n",
+	} {
+		tbl, err := Parse(src)
+		if err != nil {
+			t.Fatalf("Parse(%q) failed: %v", src, err)
+		}
+		out, err := MarshalTable(tbl)
+		if err != nil {
+			t.Fatalf("MarshalTable failed: %v", err)
+		}
+		if strings.Contains(out, `"""#`) {
+			t.Fatalf("unescaped triple-quote run in output for %q:\n%s", src, out)
+		}
+		rt, err := Parse(out)
+		if err != nil {
+			t.Fatalf("round-trip Parse failed for %q -> %q: %v", src, out, err)
+		}
+		want, _ := tbl.Get("x")
+		got, _ := rt.Get("x")
+		if got != want {
+			t.Fatalf("round-trip lost text: got=%q want=%q\nout=%s", got, want, out)
+		}
+	}
+
+	// 5. Recursion limit 80 enforced for arrays, inline tables, and dotted keys.
+	if _, err := Parse("x=" + strings.Repeat("[", 80) + "1" + strings.Repeat("]", 80)); err != nil {
+		t.Fatalf("depth 80 array should succeed, got %v", err)
+	}
+	if _, err := Parse("x=" + strings.Repeat("[", 81) + "1" + strings.Repeat("]", 81)); err == nil {
+		t.Fatalf("depth 81 array should fail with recursion limit")
+	}
+	if _, err := Parse(strings.Repeat("a.", 80) + "a=1"); err == nil {
+		t.Fatalf("80-segment dotted key prefix should fail with recursion limit")
+	}
+	if _, err := Parse(strings.Repeat("{a=", 81) + "1" + strings.Repeat("}", 81)); err == nil {
+		t.Fatalf("depth 81 inline table should fail with recursion limit")
+	}
+
+	// Linear allocation when serializing deeply nested tables (no quadratic prefix copy).
+	root := NewTable()
+	cur := root
+	for i := 0; i < 60; i++ {
+		next := NewTable()
+		cur.Set("k", next)
+		cur = next
+	}
+	cur.Set("v", IntegerValue(1))
+	out, err := MarshalTable(root)
+	if err != nil || !strings.Contains(out, "v = 1") {
+		t.Fatalf("MarshalTable deep failed: %v", err)
+	}
+
+	// 6. Float overflow rejected; leading zero float rejected; -nan sign bit preserved on parse.
+	for _, bad := range []string{"x=1e400", "x=-1e400", "x=01.5", "x=00.0"} {
+		if _, err := Parse(bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+	// Exact byte parity for newline followed by three double quotes (kills maxSeqDQ <= 3 mutation).
+	// Rust toml_writer skips as_ml_basic_pretty when maxSeqDQ > 2 and falls through to as_ml_literal.
+	for _, tc := range []struct{ in, want string }{
+		{"x = \"\\n\\\"\\\"\\\"\"\n", "x = '''\n\n\"\"\"'''\n"},
+		{"x = \"a\\\"\\\"\\\"\\n\"\n", "x = '''\na\"\"\"\n'''\n"},
+		{"x = \"\\n\\\"\\\"\\\"#\"\n", "x = '''\n\n\"\"\"#'''\n"},
+	} {
+		tb, err := Parse(tc.in)
+		if err != nil {
+			t.Fatalf("Parse(%q) failed: %v", tc.in, err)
+		}
+		got, err := MarshalTable(tb)
+		if err != nil || got != tc.want {
+			t.Fatalf("MarshalTable(%q) = %q (%v), want %q", tc.in, got, err, tc.want)
+		}
+	}
+	// Float shortest-decimal tie-breaking matches Rust core::num::flt2dec (half away from zero).
+	for _, tc := range []struct{ in, want string }{
+		{"x=1000000000000000.25", "x = 1000000000000000.3\n"},
+		{"x=-1000000000000000.25", "x = -1000000000000000.3\n"},
+		{"x=1000000000000000.75", "x = 1000000000000000.8\n"},
+		{"x=123456789012345.125", "x = 123456789012345.13\n"},
+		{"x=-123456789012345.125", "x = -123456789012345.13\n"},
+	} {
+		tb, err := Parse(tc.in)
+		if err != nil {
+			t.Fatalf("Parse(%q) failed: %v", tc.in, err)
+		}
+		got, err := MarshalTable(tb)
+		if err != nil || got != tc.want {
+			t.Fatalf("MarshalTable(%q) = %q (%v), want %q", tc.in, got, err, tc.want)
+		}
+	}
+	tnan, err := Parse("x=-nan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nv, _ := tnan.Get("x")
+	bits := math.Float64bits(float64(nv.(FloatValue)))
+	if bits>>63 != 1 {
+		t.Fatalf("expected negative NaN sign bit preserved, got bits=%#x", bits)
+	}
+	if outNan, err := MarshalTable(tnan); err != nil || outNan != "x = nan\n" {
+		t.Fatalf("expected serialized NaN normalized to 'x = nan\\n', got %q (%v)", outNan, err)
+	}
+
+	// 7. Named string map key, decoding into toml.Value, negative integer into uint64, source-order errors.
+	type myKey string
+	var namedMap struct {
+		M map[myKey]string `toml:"m"`
+	}
+	if err := Unmarshal("[m]\na = \"ok\"\n", &namedMap); err != nil || namedMap.M["a"] != "ok" {
+		t.Fatalf("named string map key failed: %+v err=%v", namedMap, err)
+	}
+	var anyVal Value
+	if err := Unmarshal("k = 42\n", &anyVal); err != nil {
+		t.Fatalf("decode into toml.Value failed: %v", err)
+	}
+	if tbl, ok := anyVal.(*Table); !ok || tbl.Len() != 1 {
+		t.Fatalf("expected *Table in toml.Value, got %T", anyVal)
+	}
+	var negU struct {
+		U uint64 `toml:"u"`
+	}
+	if err := Unmarshal("u = -1\n", &negU); err == nil || !strings.Contains(err.Error(), "expected u64") {
+		t.Fatalf("expected u64 negative rejection, got %v", err)
+	}
+	// Source-order validation: unknown field `z` reported before missing field `a`.
+	type typed struct {
+		A string  `toml:"a"`
+		B *bool   `toml:"b"`
+		C []int32 `toml:"c,default"`
+	}
+	tz, _ := Parse("z=1\n")
+	var tv typed
+	if err := Decode(tz, &tv, DecodeOptions{DenyUnknownFields: true}); err == nil || !strings.Contains(err.Error(), "unknown field `z`, expected one of `a`, `b`, `c`") {
+		t.Fatalf("expected unknown field `z` first, got %v", err)
+	}
+	// Exact i32 type error message with line/col.
+	tc, _ := Parse("a=\"q\"\nc=[3.0]\n")
+	if err := Decode(tc, &tv, DecodeOptions{DenyUnknownFields: true}); err == nil || !strings.Contains(err.Error(), "expected i32") || !strings.Contains(err.Error(), "line 2, column 4") {
+		t.Fatalf("expected exact i32 type error with span, got %v", err)
 	}
 }
