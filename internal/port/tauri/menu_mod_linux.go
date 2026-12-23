@@ -44,13 +44,6 @@ func gtkPointer(v any) uintptr {
 
 // withWindow gives back the references of its own that the runtime hands out.
 func (gtkMenus) withWindow(w *Window, f func(rt.RawWindow) error) error {
-	owner, ok := any(w).(interface {
-		GTKWindow() (any, error)
-		DefaultVBox() (any, error)
-	})
-	if !ok {
-		return MissingSliceError{"window/mod.rs gtk_window"}
-	}
 	g, err := gobject.Load()
 	if err != nil {
 		return err
@@ -63,10 +56,10 @@ func (gtkMenus) withWindow(w *Window, f func(rt.RawWindow) error) error {
 			}
 		}
 	}()
-	if raw.GTKWindow, err = owner.GTKWindow(); err != nil {
+	if raw.GTKWindow, err = w.GTKWindow(); err != nil {
 		return err
 	}
-	if raw.DefaultVBox, err = owner.DefaultVBox(); err != nil {
+	if raw.DefaultVBox, err = w.DefaultVBox(); err != nil {
 		return err
 	}
 	return f(raw)

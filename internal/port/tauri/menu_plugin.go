@@ -95,7 +95,7 @@ func unitVariant(data []byte, names []string) (int, error) {
 	return i, err
 }
 
-func untagged(name string) error {
+func noVariant(name string) error {
 	return errors.New("data did not match any variant of untagged enum " + name)
 }
 
@@ -185,7 +185,7 @@ type jsImage struct{ image.JsImage }
 
 func (i *jsImage) UnmarshalJSON(data []byte) error {
 	if i.JsImage.UnmarshalJSON(data) != nil {
-		return untagged("JsImage")
+		return noVariant("JsImage")
 	}
 	return nil
 }
@@ -227,16 +227,16 @@ func (i *iconPayload) UnmarshalJSON(data []byte) error {
 	}
 	var img jsImage
 	if img.UnmarshalJSON(data) != nil {
-		return untagged("Icon")
+		return noVariant("Icon")
 	}
 	*i = iconPayload{image: &img}
 	return nil
 }
 
-// position is dpi::Position.
-type position struct{ dpi.Position }
+// menuPosition is dpi::Position.
+type menuPosition struct{ dpi.Position }
 
-func (p *position) UnmarshalJSON(data []byte) error {
+func (p *menuPosition) UnmarshalJSON(data []byte) error {
 	i, content, err := enumVariant(data, []string{"Physical", "Logical"})
 	if err != nil {
 		return err
@@ -516,7 +516,7 @@ func (p *itemPayloadKind) UnmarshalJSON(data []byte) (err error) {
 			return nil
 		}
 	}
-	return untagged("MenuItemPayloadKind")
+	return noVariant("MenuItemPayloadKind")
 }
 
 func unexpectedMenuKind() error { return &Error{Kind: ErrKindUnexpectedMenuKind} }
@@ -850,7 +850,7 @@ var menuCommands = map[string]command{
 		w, r := c.webview(), c.kind()
 		var label *string
 		c.arg("window", &label)
-		var at *position
+		var at *menuPosition
 		c.arg("at", &at)
 		return func() (any, error) {
 			window := windowOf(w, label)

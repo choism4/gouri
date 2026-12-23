@@ -106,8 +106,7 @@ type WindowMenu struct {
 	IsAppWide bool
 }
 
-// windowMenuHooks is the optional interface implemented by Menu once the menu
-// slice fills menu_mod.go, avoiding edits to menu_mod.go in this slice.
+// windowMenuHooks is what Menu does with the native menu of a window, on the main thread.
 type windowMenuHooks interface {
 	initForWindowNative(w *Window, theme *tauriutils.Theme)
 	removeForWindowNative(w *Window)
@@ -459,12 +458,6 @@ func (w *Window) IsMenuVisible() (bool, error) {
 	}
 	<-done
 	return visible, nil
-}
-
-// ContextMenu is implemented by Menu / Submenu once the menu slice provides popup.
-type ContextMenu interface {
-	Popup(w *Window) error
-	PopupAt(w *Window, pos dpi.Position) error
 }
 
 // PopupMenu shows menu as a context menu at the cursor position.

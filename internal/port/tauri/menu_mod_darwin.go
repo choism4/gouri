@@ -27,11 +27,7 @@ func newMenuSystem(*AppHandle) (menuSystem, error) {
 func (macosMenus) targetOS() muda.TargetOS { return muda.TargetOSMacOS }
 
 func (macosMenus) popup(menu muda.ContextMenu, w *Window, position dpi.Position) error {
-	view, ok := any(w).(interface{ NSView() (uintptr, error) })
-	if !ok {
-		return MissingSliceError{"window/mod.rs ns_view"}
-	}
-	number, err := view.NSView()
+	number, err := w.NSView()
 	if err != nil {
 		return nil // as upstream
 	}

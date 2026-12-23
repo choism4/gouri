@@ -276,6 +276,9 @@ func newMenuApp(t testing.TB, os muda.TargetOS) *menuApp {
 // end releases what the application and its tables own. No native object may be left.
 func (s *menuApp) end() {
 	s.t.Helper()
+	for label := range s.app.manager().Windows() {
+		s.app.manager().OnWindowClose(label) // the event loop does it
+	}
 	s.app.CleanupBeforeExit()
 	s.main.settle()
 	s.menus.mu.Lock()
@@ -305,8 +308,6 @@ func (s *menuApp) invoke(line, arguments string) (ipc.InvokeResponse, bool) {
 type replay struct {
 	*menuApp
 	out strings.Builder
-	// missing is true if the last command needs what is not translated yet.
-	missing bool
 }
 
 // flush waits until the main thread has done what is queued and takes over the native calls.
@@ -430,10 +431,6 @@ func (r *replay) command(command, arguments string) {
 	}
 	if response.IsErr {
 		text := string(response.Err.Value)
-		if strings.Contains(text, MissingSliceError{"window/mod.rs set_menu"}.Error()) {
-			r.missing = true
-			return
-		}
 		for i, rid := range r.rids {
 			text = strings.ReplaceAll(text, fmt.Sprintf("resource id %d ", rid), fmt.Sprintf("resource id $%d ", i+1))
 		}
@@ -790,6 +787,7 @@ func setsAppMenu(text string) bool {
 // the published crate; see testdata/menutray/README.md.
 func TestMenuTrayRecording(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	saveWindowGOOS(t, "darwin") // that of the recording
 	recording, err := os.ReadFile("testdata/menutray/recording.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -799,7 +797,7 @@ func TestMenuTrayRecording(t *testing.T) {
 		t.Fatal(len(scenarios), " scenarios")
 	}
 	for _, where := range []string{"main thread", "other thread"} {
-		lines, skipped, missing := 0, 0, 0
+		lines, skipped := 0, 0
 		for _, text := range scenarios {
 			name, want, _ := strings.Cut(strings.TrimSuffix(text, "\n"), "\n")
 			if setsAppMenu(want) && runtime.GOOS != "darwin" {
@@ -811,13 +809,8 @@ func TestMenuTrayRecording(t *testing.T) {
 				r := &replay{menuApp: newMenuApp(t, muda.TargetOSMacOS)}
 				for _, line := range strings.Split(want, "\n") {
 					if strings.HasPrefix(line, " ") {
-						if r.missing {
-							r.println("%s", line)
-							missing++
-						}
 						continue
 					}
-					r.missing = false
 					r.println("%s", line)
 					step := func() { r.api(strings.TrimPrefix(line, "api ")) }
 					if !strings.HasPrefix(line, "api ") {
@@ -849,10 +842,6 @@ func TestMenuTrayRecording(t *testing.T) {
 				r.end()
 			})
 		}
-		// The missing ones are answers of set_as_window_menu, which needs src/window/mod.rs.
-		if missing > 3 {
-			t.Errorf("%s: %d lines need a slice that is missing", where, missing)
-		}
-		t.Logf("%s: %d lines are the same, %d not compared, %d scenarios left out", where, lines-missing, missing, skipped)
+		t.Logf("%s: %d lines are the same, %d scenarios left out", where, lines, skipped)
 	}
 }

@@ -392,11 +392,7 @@ func (m *Menu) SetAsWindowMenu(w *Window) (*Menu, error) {
 		return nil, menuError(muda.ErrClosed)
 	}
 	defer hold.Close()
-	owner, ok := any(w).(interface{ SetMenu(*Menu) (*Menu, error) })
-	if !ok {
-		return nil, MissingSliceError{"window/mod.rs set_menu"}
-	}
-	return owner.SetMenu(hold)
+	return w.SetMenu(hold)
 }
 
 // What follows is called by the window and the application on the main thread, where upstream calls muda
@@ -429,6 +425,8 @@ func (m *Menu) initForWindow(raw rt.RawWindow, theme *tauriutils.Theme) error {
 }
 
 // The next ones have no result upstream either, which ignores that of muda. The error is logged here.
+
+var _ windowMenuHooks = (*Menu)(nil)
 
 func logMenuError(call string, err error) {
 	if err != nil {

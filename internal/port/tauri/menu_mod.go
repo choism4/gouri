@@ -881,9 +881,8 @@ func (n *NativeIcon) UnmarshalJSON(data []byte) error {
 
 // popupError leaves out that the window has no native handle, as upstream does.
 func popupError(found bool, err error) error {
-	var missing MissingSliceError
-	if found || errors.As(err, &missing) {
-		return err
+	if !found {
+		return nil
 	}
-	return nil
+	return err
 }

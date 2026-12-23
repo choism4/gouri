@@ -920,7 +920,7 @@ func TestMenuFailures(t *testing.T) {
 		t.Error("an unfinished slice looks like an error of the system")
 	}
 
-	if popupError(false, errHeadless) != nil || popupError(true, errHeadless) != errHeadless || popupError(false, missing) != error(missing) {
+	if popupError(false, errHeadless) != nil || popupError(true, errHeadless) != errHeadless {
 		t.Error("only a window without a native handle goes without an error")
 	}
 

@@ -624,7 +624,7 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 			if got := m.GetWebview("view") != nil; got != made {
 				t.Errorf("webview registered: %t", got)
 			}
-			if got := m.Menu.windows["new"] != nil; got != made {
+			if got := m.Menu.windows["new"] != nil; got != (tc.err == nil) { // also for a window that is gone by now
 				t.Errorf("listener registered: %t", got)
 			}
 			if made {

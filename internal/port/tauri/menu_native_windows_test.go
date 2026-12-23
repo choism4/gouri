@@ -5,17 +5,25 @@
 package tauri
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
+
+// withoutHandle is a window without an HWND. The one of the fake is a number that Windows does not know.
+type withoutHandle struct{ rt.WindowDispatch }
+
+func (withoutHandle) WindowHandle() (any, error) { return nil, rt.FailedToReceiveMessageError{} }
 
 // The real menus of Windows, without a window: they are made, changed and released through this layer.
 func TestNativeMenusOfWindows(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	main := newMainThread(t)
-	app := buildOn(t, main, "", menuPlugin)
+	app := buildOn(t, main, "main", menuPlugin)
 	menu := need[*Menu](t)(DefaultMenu(app.AppHandle()))
 	system := need[menuSystem](t)(menuSystemOf(app.AppHandle()))
 	if system.targetOS() != muda.TargetOSWindows {
@@ -52,6 +60,31 @@ func TestNativeMenusOfWindows(t *testing.T) {
 		if menu.haccel() == 0 {
 			t.Error("no table of accelerators")
 		}
+	})
+	// The window has no HWND: nothing is shown and nothing is an error, as upstream.
+	w := app.GetWindow("main")
+	w.detached.Dispatcher = withoutHandle{w.detached.Dispatcher}
+	if _, err := w.HWND(); err == nil {
+		t.Fatal("the window has an HWND")
+	}
+	main.do(func() {
+		if err := errors.Join(menu.Popup(w), file.PopupAt(w, dpi.PhysicalPosition{X: 1})); err != nil {
+			t.Error(err)
+		}
+		if old, err := menu.SetAsWindowMenu(w); old != nil || err != nil {
+			t.Error(old, err)
+		}
+		if visible, err := w.IsMenuVisible(); visible || err != nil {
+			t.Error("a visible menu:", visible, err)
+		}
+		if err := errors.Join(w.HideMenu(), w.ShowMenu()); err != nil {
+			t.Error(err)
+		}
+		old, err := w.RemoveMenu()
+		if err != nil || old == nil || old.ID() != menu.ID() {
+			t.Fatal("the menu of the window:", old, err)
+		}
+		old.Close()
 	})
 	for _, item := range append(items, icon.Kind(), check.Kind()) {
 		item.Close()

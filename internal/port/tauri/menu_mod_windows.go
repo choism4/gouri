@@ -22,11 +22,7 @@ func newMenuSystem(h *AppHandle) (menuSystem, error) {
 func (windowsMenus) targetOS() muda.TargetOS { return muda.TargetOSWindows }
 
 func (windowsMenus) withWindow(w *Window, f func(rt.RawWindow) error) error {
-	owner, ok := any(w).(interface{ HWND() (uintptr, error) })
-	if !ok {
-		return MissingSliceError{"window/mod.rs hwnd"}
-	}
-	hwnd, err := owner.HWND()
+	hwnd, err := w.HWND()
 	if err != nil {
 		return err
 	}
