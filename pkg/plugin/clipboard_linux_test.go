@@ -4,6 +4,7 @@ package plugin
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +73,44 @@ func TestLinuxClipboardWriteSecretAndClear(t *testing.T) {
 	}
 }
 
+// The writers fork, and the command ends before the X server knows the new
+// owner. A read right after the write must not get what was there before.
+func TestLinuxClipboardReadsWhatItJustWrote(t *testing.T) {
+	guitest.Require(t)
+	if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+		t.Skip("no X display: run under xvfb-run")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "")
+	b := &linuxClipboardBackend{}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	const rounds = 200
+	wrong := 0
+	for i := range rounds {
+		for _, text := range []string{"", fmt.Sprintf("text %d", i), fmt.Sprintf("next %d", i)} {
+			if err := b.WriteText(ctx, text); err != nil {
+				t.Fatalf("round %d: WriteText(%q): %v", i, text, err)
+			}
+			got, err := b.ReadText(ctx)
+			if err != nil {
+				t.Fatalf("round %d: ReadText: %v", i, err)
+			}
+			if got != text {
+				if wrong++; wrong <= 3 {
+					t.Errorf("round %d: wrote %q, read %q", i, text, got)
+				}
+			}
+		}
+	}
+	if wrong > 0 {
+		t.Errorf("%d of %d reads did not get the text just written", wrong, 3*rounds)
+	}
+}
+
+// noDisplay is a session without a server, so that no real clipboard is asked
+// about what the fake tools write.
+const noDisplay = ":4711"
+
 // fakeClipboardTools puts scripts named after the clipboard tools on a PATH
 // of their own. Each appends "<name> <args>" to the log and runs body.
 func fakeClipboardTools(t *testing.T, tools map[string]string) (logPath string) {
@@ -120,7 +159,7 @@ func TestLinuxClipboardToolsFollowSession(t *testing.T) {
 // must not pick wl-copy, which cannot connect there.
 func TestLinuxClipboardClearOnX11WithoutXsel(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
-	t.Setenv("DISPLAY", ":0")
+	t.Setenv("DISPLAY", noDisplay)
 	log := fakeClipboardTools(t, map[string]string{
 		"xclip":   "exit 0",
 		"wl-copy": "echo 'Failed to connect to a Wayland server' >&2; exit 1",
@@ -137,7 +176,7 @@ func TestLinuxClipboardClearOnX11WithoutXsel(t *testing.T) {
 // Every installed tool of the session is tried before clear gives up.
 func TestLinuxClipboardClearFallsBackAcrossTools(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
-	t.Setenv("DISPLAY", ":0")
+	t.Setenv("DISPLAY", noDisplay)
 	log := fakeClipboardTools(t, map[string]string{
 		"xsel":  "exit 1",
 		"xclip": "exit 0",
@@ -176,7 +215,7 @@ func TestLinuxClipboardWriteSecretHintAndDegradation(t *testing.T) {
 	})
 	t.Run("X11 writes plain text", func(t *testing.T) {
 		t.Setenv("WAYLAND_DISPLAY", "")
-		t.Setenv("DISPLAY", ":0")
+		t.Setenv("DISPLAY", noDisplay)
 		log := fakeClipboardTools(t, map[string]string{"xclip": "exit 0", "wl-copy": "exit 1"})
 		if err := (&linuxClipboardBackend{}).WriteSecret(ctx, "s"); err != nil {
 			t.Fatal(err)
