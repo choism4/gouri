@@ -1,0 +1,9 @@
+[package]
+name = "windows"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+non_camel_case_types = "allow"
+non_snake_case = "allow"
