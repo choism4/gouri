@@ -7,9 +7,10 @@
 package tauri
 
 import (
+	"slices"
+
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
-	"slices"
 )
 
 func (m *AppManager) PrepareWindow(p *rt.PendingWindow) error {
@@ -25,6 +26,7 @@ func (m *AppManager) PrepareWindow(p *rt.PendingWindow) error {
 	}
 	return nil
 }
+
 func (m *AppManager) AttachWindow(h *AppHandle, d rt.DetachedWindow, menu *WindowMenu) (*Window, error) {
 	w, e := newWindow(h, d, menu)
 	if e != nil {
@@ -33,6 +35,7 @@ func (m *AppManager) AttachWindow(h *AppHandle, d rt.DetachedWindow, menu *Windo
 	m.publishWindow(w)
 	return w, nil
 }
+
 func (m *AppManager) publishWindow(w *Window) {
 	w.Dispatcher().OnWindowEvent(func(e WindowEvent) {
 		_ = m.windowEvent(w, e)
@@ -54,6 +57,7 @@ func (m *AppManager) publishWindow(w *Window) {
 		}
 	})
 }
+
 func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 	label := w.Label()
 	filter := func(t event.EventTarget) bool {
@@ -107,6 +111,7 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 	}
 	return w.EmitFilter("tauri://"+name, data, filter)
 }
+
 func (m *AppManager) dragPayload(e rt.DragDropEvent) (string, any) {
 	switch v := e.(type) {
 	case rt.DragDropEventEnter:

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"net"
 	"os"
 	"runtime"
 	"strings"
@@ -20,7 +19,6 @@ import (
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
-	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -37,12 +35,15 @@ func script(name string, pairs ...string) string {
 	}
 	return strings.NewReplacer(pairs...).Replace(string(data))
 }
+
 func templateValue(s string) string {
 	return ipc.EscapeJSONParse(serdejson.Quote(s), ipc.SerializeOptions{})
 }
+
 func mainScript(s string) rt.InitializationScript {
 	return rt.InitializationScript{Script: s, ForMainFrameOnly: true}
 }
+
 func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
 	a := &p.WebviewAttributes
 	osName := runtime.GOOS
@@ -66,12 +67,23 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	if m.context.Config.App.Security.FreezePrototype {
 		freeze = script("freeze_prototype")
 	}
-	invoke := script("ipc-protocol", "__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"), "__TEMPLATE_os_name__", osValue, "__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand), "__TEMPLATE_invoke_key__", templateValue(m.key))
+	invoke := script("ipc-protocol",
+		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
+		"__TEMPLATE_os_name__", osValue,
+		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
+		"__TEMPLATE_invoke_key__", templateValue(m.key),
+	)
 	if m.hooks.script != nil {
 		invoke = strings.ReplaceAll(*m.hooks.script, "__INVOKE_KEY__", serdejson.Quote(m.key))
 	}
 	invoke += m.hooks.appendScript
-	init := script("init", "__RAW_freeze_prototype__", freeze, "__RAW_pattern_script__", pattern, "__RAW_ipc_script__", script("ipc", "__TEMPLATE_isolation_origin__", templateValue(origin)), "__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)), "__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()))
+	init := script("init",
+		"__RAW_freeze_prototype__", freeze,
+		"__RAW_pattern_script__", pattern,
+		"__RAW_ipc_script__", script("ipc", "__TEMPLATE_isolation_origin__", templateValue(origin)),
+		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
+		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
+	)
 	out := []rt.InitializationScript{mainScript(marker), mainScript(invoke), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
@@ -103,17 +115,15 @@ func windowOrigin(u *url.URL, https bool) string {
 	}
 	return s
 }
+
 func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	base, e := m.AppURL(a.UseHTTPSScheme)
 	if e != nil {
 		return nil, e
 	}
 	proxy := mobileOS && m.context.Dev
-	local := func(u *url.URL) bool {
-		return u.HostStr() == "localhost" || net.ParseIP(strings.Trim(u.HostStr(), "[]")) != nil
-	}
 	if a.URL.Kind == tauriutils.WebviewUrlApp {
-		if proxy && local(base) {
+		if proxy && isLocalNetworkURL(base) {
 			base, _ = url.Parse("tauri://localhost")
 		}
 		if a.URL.Value == "index.html" {
@@ -125,11 +135,12 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	if e != nil {
 		return nil, e
 	}
-	if a.URL.Kind == tauriutils.WebviewUrlExternal && proxy && local(u) && windowOrigin(base, false) == windowOrigin(u, false) {
+	if a.URL.Kind == tauriutils.WebviewUrlExternal && proxy && isLocalNetworkURL(u) && windowOrigin(base, false) == windowOrigin(u, false) {
 		return url.Parse("tauri://localhost")
 	}
 	return u, nil
 }
+
 func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowLabel string) error {
 	if m.GetWebview(p.Label) != nil {
 		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
@@ -151,12 +162,7 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	}
 	m.prepareHooks(p)
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
-		cfg := owner.Config()
-		product := ""
-		if cfg.ProductName != nil {
-			product = *cfg.ProductName
-		}
-		dir, e := path.NewPathResolver(cfg.Identifier, product).AppLocalDataDir()
+		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
 			a.DataDirectory = &dir
 		} else {
@@ -179,6 +185,7 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	}
 	return nil
 }
+
 func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 	label := p.Label
 	nav, page, perm := p.NavigationHandler, p.OnPageLoadHandler, p.PermissionRequestHandler
@@ -235,6 +242,7 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 		}
 	}
 }
+
 func protocolRequest(r http.Request[[]byte]) protocol.Request {
 	scheme, _ := r.URI.SchemeStr()
 	q := protocol.Request{Method: r.Method.String(), URI: r.URI.String(), Scheme: scheme, Path: r.URI.Path(), Body: r.Body}
@@ -243,6 +251,7 @@ func protocolRequest(r http.Request[[]byte]) protocol.Request {
 	}
 	return q
 }
+
 func runtimeResponse(v protocol.Response) http.Response[[]byte] {
 	r := http.NewResponse(v.Body)
 	r.Status, _ = http.StatusCodeFromUint16(uint16(v.Status))
@@ -255,6 +264,7 @@ func runtimeResponse(v protocol.Response) http.Response[[]byte] {
 	}
 	return r
 }
+
 func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 	m.mu.RLock()
 	custom := maps.Clone(m.protocols)
@@ -290,6 +300,16 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 			}()
 		})
 	}
+	if options := m.context.AssetProtocol; options != nil && custom["asset"] == nil {
+		opt := *options
+		if opt.Scope == nil || opt.FS == nil || opt.Mime == nil {
+			return MissingSliceError{"asset protocol scope, file system or MIME parser"}
+		}
+		opt.WindowOrigin = origin
+		p.RegisterUriSchemeProtocol("asset", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			go func() { reply(runtimeResponse(protocol.GetAssetResponse(protocolRequest(r), opt))) }()
+		})
+	}
 	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
 		provider, ok := pat.Assets.(protocol.IsolationProvider)
 		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
@@ -308,6 +328,7 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) { receive(d.Label, r) }
 	return nil
 }
+
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
 	v, e := newWebview(w, d, https)
 	if e != nil {
@@ -316,6 +337,7 @@ func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) 
 	m.publishWebview(v)
 	return v, nil
 }
+
 func (m *AppManager) publishWebview(w *Webview) {
 	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
@@ -370,4 +392,9 @@ func (m *AppManager) EvalScriptAll(s string) error {
 		}
 	}
 	return nil
+}
+
+func isLocalNetworkURL(u *url.URL) bool {
+	host, ok := u.Host()
+	return ok && (host.Kind == url.HostIPv4 || host.Kind == url.HostIPv6 || host.Kind == url.HostDomain && host.Domain == "localhost")
 }

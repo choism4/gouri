@@ -10,12 +10,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/binary"
-	"github.com/choism4/gouri/internal/port/tauri/event"
-	"github.com/choism4/gouri/internal/port/tauri/ipc"
-	"github.com/choism4/gouri/internal/port/tauri/protocol"
-	rt "github.com/choism4/gouri/internal/port/tauriruntime"
-	"github.com/choism4/gouri/internal/port/tauriutils"
-	"github.com/choism4/gouri/internal/port/url"
 	"maps"
 	"runtime"
 	"slices"
@@ -23,6 +17,13 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type AppManager struct {
@@ -50,16 +51,19 @@ func (m *AppManager) GetWindow(label string) *Window {
 	defer m.mu.RUnlock()
 	return m.windows[label]
 }
+
 func (m *AppManager) GetWebview(label string) *Webview {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.webviews[label]
 }
+
 func (m *AppManager) Windows() map[string]*Window {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return maps.Clone(m.windows)
 }
+
 func (m *AppManager) Webviews() map[string]*Webview {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -78,12 +82,14 @@ func (m *AppManager) AppURL(https bool) (*url.URL, error) {
 	}
 	return url.Parse(protocol.Origin("tauri", https, runtime.GOOS == "windows" || runtime.GOOS == "android"))
 }
+
 func (m *AppManager) HasProtocol(scheme string) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	_, ok := m.protocols[scheme]
 	return ok
 }
+
 func (m *AppManager) RunInvokeHandler(i ipc.Invoke) bool { return m.invoke != nil && m.invoke(i) }
 func (m *AppManager) ExtendAPI(name string, i ipc.Invoke) bool {
 	for _, p := range m.plugins.snapshot() {
@@ -94,6 +100,7 @@ func (m *AppManager) ExtendAPI(name string, i ipc.Invoke) bool {
 	_ = i.Resolver.Reject("plugin " + name + " not found")
 	return true
 }
+
 func (m *AppManager) emit(args event.EmitArgs, filter func(event.EventTarget) bool) error {
 	var views []event.WebviewEmitter
 	for _, w := range m.Webviews() {
@@ -104,6 +111,7 @@ func (m *AppManager) emit(args event.EmitArgs, filter func(event.EventTarget) bo
 	}
 	return m.listeners.EmitFilter(args, filter)
 }
+
 func (m *AppManager) OnWebviewClose(label string) {
 	m.mu.Lock()
 	v := m.webviews[label]
@@ -115,6 +123,7 @@ func (m *AppManager) OnWebviewClose(label string) {
 		v.table.CloseAll()
 	}
 }
+
 func (m *AppManager) OnWindowClose(label string) {
 	m.mu.Lock()
 	w := m.windows[label]
@@ -140,6 +149,7 @@ func (m *AppManager) ConfiguredSecurityHeaders() []protocol.Header {
 	}
 	return out
 }
+
 func decodeAssetPath(s string) string {
 	s = strings.TrimSuffix(s, "/")
 	var b strings.Builder
@@ -158,6 +168,7 @@ func decodeAssetPath(s string) string {
 	}
 	return strings.TrimPrefix(strings.ToValidUTF8(b.String(), "�"), "/")
 }
+
 func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, error) {
 	path = decodeAssetPath(path)
 	assets := m.context.Assets
@@ -186,6 +197,7 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 	}
 	return protocol.TauriAsset{}, &Error{Kind: ErrKindAssetNotFound, Arg0: path}
 }
+
 func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash, https bool) ([]byte, *string) {
 	directives := csp.ToDirectiveMap()
 	for _, pair := range [][2]string{{"script-src", tauriutils.ScriptNonceToken}, {"style-src", tauriutils.StyleNonceToken}} {

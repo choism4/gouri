@@ -7,15 +7,17 @@
 package tauri
 
 import (
-	"github.com/choism4/gouri/internal/port/tauri/resources"
 	"slices"
 	"sync"
+
+	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
 
 type trayEntry struct {
 	id  string
 	rid resources.ResourceId
 }
+
 type TrayManager struct {
 	mu        sync.Mutex
 	icons     []trayEntry
@@ -35,11 +37,13 @@ func (m *TrayManager) Register(id string, rid resources.ResourceId, handler func
 	}
 	return nil
 }
+
 func (m *TrayManager) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.listeners = append(m.listeners, f)
 }
+
 func (m *TrayManager) TrayResourceByID(id string) (resources.ResourceId, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -50,6 +54,7 @@ func (m *TrayManager) TrayResourceByID(id string) (resources.ResourceId, bool) {
 	}
 	return 0, false
 }
+
 func (r managerRef) TrayByID(id string) *TrayIcon {
 	m := &r.manager().Tray
 	m.mu.Lock()
@@ -67,6 +72,7 @@ func (r managerRef) TrayByID(id string) *TrayIcon {
 	}
 	return nil
 }
+
 func (r managerRef) RemoveTrayByID(id string) *TrayIcon {
 	rid, ok := r.manager().Tray.TrayResourceByID(id)
 	if !ok {
@@ -83,6 +89,7 @@ func (r managerRef) RemoveTrayByID(id string) *TrayIcon {
 	}
 	panic(MissingSliceError{"tray/mod.rs clone"})
 }
+
 func (m *TrayManager) dispatch(h *AppHandle, e TrayIconEvent) {
 	m.mu.Lock()
 	all := slices.Clone(m.listeners)

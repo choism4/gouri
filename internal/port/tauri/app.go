@@ -8,13 +8,6 @@ package tauri
 
 import (
 	"errors"
-	"github.com/choism4/gouri/internal/port/dpi"
-	"github.com/choism4/gouri/internal/port/tauri/event"
-	"github.com/choism4/gouri/internal/port/tauri/ipc"
-	"github.com/choism4/gouri/internal/port/tauri/protocol"
-	"github.com/choism4/gouri/internal/port/tauri/resources"
-	rt "github.com/choism4/gouri/internal/port/tauriruntime"
-	"github.com/choism4/gouri/internal/port/tauriutils"
 	"log/slog"
 	"math"
 	"os"
@@ -24,6 +17,17 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/muda"
+	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
 type AppHandle struct {
@@ -31,16 +35,19 @@ type AppHandle struct {
 	core   *AppManager
 	handle rt.RuntimeHandle
 }
+
 type App struct {
 	managerRef
 	*appLoop
 }
+
 type appLoop struct {
 	runtime             rt.Runtime
 	ranSetup, finishing bool
 	setupHook           func(*App) error
 	configured          func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error)
 }
+
 type RunEvent struct{ Runtime rt.RunEvent }
 type WindowEvent = rt.WindowEvent
 type WebviewEvent = rt.WebviewEvent
@@ -55,6 +62,7 @@ func (e RunEvent) PreventExit() error {
 	}
 	return nil
 }
+
 func (e RunEvent) PreventClose() error {
 	if x, ok := e.Runtime.(rt.RunEventWindowEvent); ok {
 		if c, ok := x.Event.(rt.WindowEventCloseRequested); ok {
@@ -78,7 +86,9 @@ type applicationOptions struct {
 	configured      func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error)
 	hooks           appHooks
 }
+
 type appHooks struct {
+	async        map[string]AsyncProtocol
 	appendScript string
 	menu         []func(*AppHandle, MenuEvent)
 	tray         []func(*AppHandle, TrayIconEvent)
@@ -92,6 +102,7 @@ type appHooks struct {
 	interceptor  ipc.ChannelInterceptorFn
 	script       *string
 }
+
 type Builder struct {
 	owner *atomic.Pointer[applicationOptions]
 }
@@ -103,9 +114,11 @@ func own(o *applicationOptions) *Builder {
 	b.owner.Store(o)
 	return b
 }
+
 func NewBuilder(factory rt.RuntimeType) *Builder {
 	return own(&applicationOptions{defaultMenu: true, factory: factory, state: NewStateManager(), activate: true, filter: rt.DefaultDeviceEventFilter(), configured: buildConfiguredWindow, hooks: appHooks{protocols: map[string]rt.UriSchemeProtocolHandler{}}})
 }
+
 func (b *Builder) take() (*applicationOptions, error) {
 	if b != nil && b.owner != nil {
 		if o := b.owner.Swap(nil); o != nil {
@@ -114,6 +127,7 @@ func (b *Builder) take() (*applicationOptions, error) {
 	}
 	return nil, errMoved
 }
+
 func (b *Builder) Close() { _, _ = b.take() }
 func (b *Builder) with(f func(*applicationOptions)) (*Builder, error) {
 	o, e := b.take()
@@ -123,39 +137,51 @@ func (b *Builder) with(f func(*applicationOptions)) (*Builder, error) {
 	f(o)
 	return own(o), nil
 }
+
 func (b *Builder) Setup(f func(*App) error) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.setup = f })
 }
+
 func (b *Builder) Plugin(p *Plugin) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { v := *p; o.plugins.replace(v.Name, &v) })
+	return b.with(func(o *applicationOptions) { v := copyPlugin(p); o.plugins.replace(v.Name, &v) })
 }
+
 func (b *Builder) InvokeHandler(f InvokeHandler) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.invoke = f })
 }
+
 func (b *Builder) OnPageLoad(f func(*Webview, PageLoadPayload)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.page = f })
 }
+
 func (b *Builder) OnPermissionRequest(f func(*Webview, rt.PermissionKind) rt.PermissionResponse) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.permission = f })
 }
+
 func (b *Builder) OnWindowEvent(f func(*Window, WindowEvent)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.windows = append(o.hooks.windows, f) })
 }
+
 func (b *Builder) OnWebviewEvent(f func(*Webview, WebviewEvent)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.views = append(o.hooks.views, f) })
 }
+
 func (b *Builder) RegisterURISchemeProtocol(name string, f rt.UriSchemeProtocolHandler) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.protocols[name] = f })
+	return b.with(func(o *applicationOptions) { delete(o.hooks.async, name); o.hooks.protocols[name] = f })
 }
+
 func (b *Builder) AnyThread() (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.anyThread = true })
 }
+
 func (b *Builder) Menu(f func(*AppHandle) (*Menu, error)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.menu = f })
 }
+
 func (b *Builder) DeviceEventFilter(v rt.DeviceEventFilter) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.filter = v })
 }
+
 func BuilderManage[T any](b *Builder, v T) (*Builder, error) {
 	o, e := b.take()
 	if e != nil {
@@ -175,7 +201,13 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if ctx == nil || o.factory == nil {
 		return nil, errors.New("tauri: missing context or runtime factory")
 	}
-	m := &AppManager{context: ctx, factory: o.factory, state: o.state, windows: map[string]*Window{}, webviews: map[string]*Webview{}, listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(), key: generateInvokeKey(), hooks: o.hooks, protocols: o.hooks.protocols, invoke: o.hooks.invoke, interceptor: o.hooks.interceptor}
+	m := &AppManager{
+		context: ctx, factory: o.factory, state: o.state,
+		windows: map[string]*Window{}, webviews: map[string]*Webview{},
+		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
+		key: generateInvokeKey(), hooks: o.hooks, protocols: o.hooks.protocols,
+		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
+	}
 	m.plugins.entries = o.plugins.entries
 	m.Menu.listeners = o.hooks.menu
 	m.Tray.listeners = o.hooks.tray
@@ -194,6 +226,31 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 		}
 	}
 	var args rt.RuntimeInitArgs
+	if runtime.GOOS == "windows" {
+		args.MsgHook = func(msg uintptr) bool {
+			m.Menu.mu.Lock()
+			var menus []*Menu
+			for _, v := range m.Menu.stash {
+				menus = append(menus, cloneMenu(v))
+			}
+			m.Menu.mu.Unlock()
+			defer func() {
+				for _, v := range menus {
+					closeMenu(v)
+				}
+			}()
+			for _, v := range menus {
+				native, ok := any(v).(interface{ haccel() uintptr })
+				if !ok || ctx.TranslateAccelerator == nil {
+					panic(MissingSliceError{"menu accelerator translation"})
+				}
+				if ctx.TranslateAccelerator(msg, native.haccel()) {
+					return true
+				}
+			}
+			return false
+		}
+	}
 	if runtime.GOOS == "linux" && ctx.Config.App.EnableGTKAppID {
 		id := ctx.Config.Identifier
 		args.AppID = &id
@@ -215,9 +272,26 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if runtime.GOOS == "darwin" {
 		r.SetActivateIgnoringOtherApps(o.activate)
 	}
+	if !mobileOS && o.core == nil {
+		proxy := r.CreateProxy()
+		muda.SetMenuEventHandler(func(e muda.MenuEvent) { _ = proxy.SendEvent(MenuEvent{ID: e.ID().String()}) })
+		if o.tray {
+			conv, ok := any(TrayIconEvent{}).(interface {
+				fromNative(trayicon.TrayIconEvent) TrayIconEvent
+			})
+			if !ok {
+				return nil, MissingSliceError{"tray/mod.rs native events"}
+			}
+			trayProxy := r.CreateProxy()
+			trayicon.SetTrayIconEventHandler(func(e trayicon.TrayIconEvent) { _ = trayProxy.SendEvent(conv.fromNative(e)) })
+		}
+	}
 	r.SetDeviceEventFilter(o.filter)
 	h := &AppHandle{core: m, handle: r.Handle()}
 	h.managerRef = managerRef{app: h, table: resources.NewTable(), target: event.TargetOfApp()}
+	for name, p := range o.hooks.async {
+		m.protocols[name] = p.bind(h)
+	}
 	defer func() {
 		if !success {
 			h.CleanupBeforeExit()
@@ -284,6 +358,14 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	}}); e != nil {
 		return nil, e
 	}
+	if o.tray && ctx.Config.App.TrayIcon != nil {
+		if ctx.BuildTray == nil {
+			return nil, MissingSliceError{"tray/mod.rs configured tray"}
+		}
+		if e := ctx.BuildTray(h, ctx.Config.App.TrayIcon); e != nil {
+			return nil, e
+		}
+	}
 	for _, p := range m.plugins.snapshot() {
 		if e = p.initialize(h); e != nil {
 			return nil, e
@@ -292,11 +374,12 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	success = true
 	return a, nil
 }
+
 func (h *AppHandle) RuntimeHandle() rt.RuntimeHandle { return h.handle }
 func (h *AppHandle) RuntimeType() rt.RuntimeType     { return h.core.factory }
 func (h *AppHandle) RunOnMainThread(f func()) error  { return h.handle.RunOnMainThread(f) }
 func (h *AppHandle) Plugin(p *Plugin) error {
-	v := *p
+	v := copyPlugin(p)
 	if e := v.initialize(h); e != nil {
 		v.drop(h)
 		return e
@@ -304,6 +387,7 @@ func (h *AppHandle) Plugin(p *Plugin) error {
 	h.core.plugins.replace(v.Name, &v).drop(h)
 	return nil
 }
+
 func (h *AppHandle) Exit(code int32) error {
 	if e := h.handle.RequestExit(code); e != nil {
 		slog.Error("failed to exit", "error", e)
@@ -312,6 +396,7 @@ func (h *AppHandle) Exit(code int32) error {
 	}
 	return nil
 }
+
 func (h *AppHandle) restartNow() error {
 	h.CleanupBeforeExit()
 	if h.core.context.RestartProcess == nil {
@@ -319,6 +404,7 @@ func (h *AppHandle) restartNow() error {
 	}
 	return h.core.context.RestartProcess()
 }
+
 func (h *AppHandle) RequestRestart() error {
 	h.core.restart.Store(true)
 	if e := h.handle.RequestExit(RestartExitCode); e != nil {
@@ -326,6 +412,7 @@ func (h *AppHandle) RequestRestart() error {
 	}
 	return nil
 }
+
 func (h *AppHandle) Restart() error {
 	if h.core.context.MainThread == nil {
 		return MissingSliceError{"runtime main thread probe"}
@@ -338,6 +425,7 @@ func (h *AppHandle) Restart() error {
 	}
 	select {}
 }
+
 func (r managerRef) CleanupBeforeExit() {
 	m := r.manager()
 	m.Tray.mu.Lock()
@@ -355,6 +443,7 @@ func (r managerRef) CleanupBeforeExit() {
 		v.table.CloseAll()
 	}
 }
+
 func (a *App) Close() {
 	if a.runtime != nil {
 		r := a.runtime
@@ -363,6 +452,7 @@ func (a *App) Close() {
 		r.Close()
 	}
 }
+
 func (a *App) setup() error {
 	a.ranSetup = true
 	for i := range a.Config().App.Windows {
@@ -381,14 +471,24 @@ func (a *App) setup() error {
 	if f := a.setupHook; f != nil {
 		a.setupHook = nil
 		if e := f(a); e != nil {
-			return SetupError{Err: e}
+			return &Error{Kind: ErrKindSetup, Cause: SetupError{Err: e}}
 		}
 	}
 	return nil
 }
+
 func (a *App) dispatch(x rt.RunEvent, cb RunCallback) {
 	m := a.manager()
 	switch v := x.(type) {
+	case rt.RunEventReady:
+		if ctx := m.context; runtime.GOOS == "darwin" && ctx.Dev && ctx.AppIcon != nil {
+			if ctx.SetAppIcon == nil {
+				panic(MissingSliceError{"macOS application icon"})
+			}
+			if e := ctx.SetAppIcon(ctx.AppIcon); e != nil {
+				panic(e)
+			}
+		}
 	case rt.RunEventWindowEvent:
 		if _, ok := v.Event.(rt.WindowEventDestroyed); ok {
 			m.OnWindowClose(v.Label)
@@ -411,6 +511,7 @@ func (a *App) dispatch(x rt.RunEvent, cb RunCallback) {
 		cb(a.app, e)
 	}
 }
+
 func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 	return func(x rt.RunEvent) {
 		switch v := x.(type) {
@@ -457,17 +558,19 @@ func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 		a.dispatch(x, cb)
 	}
 }
+
 func (a *App) RunIteration(cb RunCallback) error {
 	if a.runtime == nil {
 		return errMoved
 	}
 	if !a.ranSetup {
 		if e := a.setup(); e != nil {
-			return e
+			panic("Failed to setup app: " + e.Error())
 		}
 	}
 	return a.runtime.RunIteration(func(x rt.RunEvent) { a.dispatch(x, cb) })
 }
+
 func (a *App) RunReturn(cb RunCallback) (int32, error) {
 	if a.runtime == nil {
 		return 0, errMoved
@@ -476,6 +579,7 @@ func (a *App) RunReturn(cb RunCallback) (int32, error) {
 	a.runtime = nil
 	return r.RunReturn(a.runCallback(cb))
 }
+
 func (a *App) Run(cb RunCallback) error {
 	if a.runtime == nil {
 		return errMoved
@@ -488,24 +592,31 @@ func (a *App) Run(cb RunCallback) error {
 func (b *Builder) InvokeSystem(script string) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.script = &script; o.hooks.appendScript = "" })
 }
+
 func (b *Builder) AppendInvokeInitializationScript(script string) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.appendScript += script })
 }
+
 func (b *Builder) ChannelInterceptor(f ipc.ChannelInterceptorFn) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.interceptor = f })
 }
+
 func (b *Builder) OnWebContentProcessTerminate(f func(*Webview)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.terminated = f })
 }
+
 func (b *Builder) ActivateIgnoringOtherApps(v bool) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.activate = v })
 }
+
 func (b *Builder) OnMenuEvent(f func(*AppHandle, MenuEvent)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.hooks.menu = append(o.hooks.menu, f) })
 }
+
 func (b *Builder) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.tray = true; o.hooks.tray = append(o.hooks.tray, f) })
 }
+
 func (b *Builder) Run(c *Context) error {
 	a, e := b.Build(c)
 	if e != nil {
@@ -513,25 +624,30 @@ func (b *Builder) Run(c *Context) error {
 	}
 	return a.Run(nil)
 }
+
 func (a *App) Handle() *AppHandle                   { return a.app }
 func (a *App) RunOnMainThread(f func()) error       { return a.app.RunOnMainThread(f) }
 func (a *App) PrimaryMonitor() (*rt.Monitor, error) { return a.runtime.PrimaryMonitor(), nil }
 func (a *App) MonitorFromPoint(x, y float64) (*rt.Monitor, error) {
 	return a.runtime.MonitorFromPoint(x, y), nil
 }
+
 func (a *App) AvailableMonitors() ([]rt.Monitor, error)         { return a.runtime.AvailableMonitors(), nil }
 func (a *App) CursorPosition() (dpi.PhysicalPositionF64, error) { return a.runtime.CursorPosition() }
 func (h *AppHandle) PrimaryMonitor() (*rt.Monitor, error)       { return h.handle.PrimaryMonitor() }
 func (h *AppHandle) MonitorFromPoint(x, y float64) (*rt.Monitor, error) {
 	return h.handle.MonitorFromPoint(x, y)
 }
+
 func (h *AppHandle) AvailableMonitors() ([]rt.Monitor, error) { return h.handle.AvailableMonitors() }
 func (h *AppHandle) CursorPosition() (dpi.PhysicalPositionF64, error) {
 	return h.handle.CursorPosition()
 }
+
 func (h *AppHandle) SetActivationPolicy(v rt.ActivationPolicy) error {
 	return h.handle.SetActivationPolicy(v)
 }
+
 func (h *AppHandle) SetDockVisibility(v bool) error              { return h.handle.SetDockVisibility(v) }
 func (h *AppHandle) SetTheme(v *tauriutils.Theme)                { h.handle.SetTheme(v) }
 func (h *AppHandle) Show() error                                 { return h.handle.Show() }
@@ -553,6 +669,7 @@ func (r AssetResolver) Iter() []tauriutils.AssetEntry {
 	}
 	return r.m.context.Assets.Iter()
 }
+
 func (r AssetResolver) Get(path string) *protocol.TauriAsset {
 	https := true
 	for _, w := range r.m.Webviews() {
@@ -563,6 +680,7 @@ func (r AssetResolver) Get(path string) *protocol.TauriAsset {
 	}
 	return r.GetForScheme(path, https)
 }
+
 func (r AssetResolver) GetForScheme(path string, https bool) *protocol.TauriAsset {
 	ctx := r.m.context
 	if d := ctx.Config.Build.FrontendDist; ctx.Dev && ctx.Config.Build.DevURL != nil && d != nil && d.Kind == tauriutils.FrontendDistDirectory {
@@ -588,6 +706,7 @@ func (r AssetResolver) GetForScheme(path string, https bool) *protocol.TauriAsse
 	}
 	return &v
 }
+
 func (a *App) InvokeKey() string                               { return a.app.InvokeKey() }
 func (a *App) SetMenu(v *Menu) (*Menu, error)                  { return a.app.SetMenu(v) }
 func (a *App) RemoveMenu() (*Menu, error)                      { return a.app.RemoveMenu() }
@@ -607,6 +726,7 @@ func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) erro
 		}
 	})
 }
+
 func (h *AppHandle) RemoveDataStore(id [16]byte, done func(error)) error {
 	var once sync.Once
 	send := func(e error) { once.Do(func() { done(e) }) }
@@ -616,6 +736,73 @@ func (h *AppHandle) RemoveDataStore(id [16]byte, done func(error)) error {
 		}
 	})
 }
+
 func (b *Builder) EnableMacOSDefaultMenu(v bool) (*Builder, error) {
 	return b.with(func(o *applicationOptions) { o.defaultMenu = v })
+}
+
+func AppHandleFromCommand(c ipc.CommandItem) (*AppHandle, error) {
+	if c.Message != nil {
+		if w, ok := c.Message.Webview().(interface{ AppHandle() *AppHandle }); ok {
+			return w.AppHandle(), nil
+		}
+	}
+	return nil, MissingSliceError{"webview app handle"}
+}
+
+func (r managerRef) SupportsMultipleWindows() bool {
+	switch runtime.GOOS {
+	case "ios":
+		if check := r.manager().context.SupportsMultipleScenes; check != nil {
+			return check()
+		}
+		panic(MissingSliceError{"iOS scene support"})
+	case "android":
+		if sdk := r.manager().context.AndroidSDK; sdk != nil {
+			return sdk() >= 32
+		}
+		panic(MissingSliceError{"Android SDK version"})
+	default:
+		return true
+	}
+}
+
+type URISchemeContext struct {
+	app   *AppHandle
+	label string
+}
+
+func (c URISchemeContext) AppHandle() *AppHandle { return c.app }
+func (c URISchemeContext) WebviewLabel() string  { return c.label }
+
+type URISchemeResponder struct {
+	send func(http.Response[[]byte])
+	once *sync.Once
+}
+
+func (r URISchemeResponder) Respond(response http.Response[[]byte]) error {
+	used := true
+	r.once.Do(func() { used = false; r.send(response) })
+	if used {
+		return errMoved
+	}
+	return nil
+}
+
+type AsyncProtocol func(URISchemeContext, http.Request[[]byte], URISchemeResponder)
+
+func (p AsyncProtocol) bind(h *AppHandle) rt.UriSchemeProtocolHandler {
+	return func(label string, request http.Request[[]byte], reply func(http.Response[[]byte])) {
+		p(URISchemeContext{h, label}, request, URISchemeResponder{reply, new(sync.Once)})
+	}
+}
+
+func (b *Builder) RegisterAsynchronousURISchemeProtocol(name string, handler AsyncProtocol) (*Builder, error) {
+	return b.with(func(o *applicationOptions) {
+		if o.hooks.async == nil {
+			o.hooks.async = make(map[string]AsyncProtocol)
+		}
+		o.hooks.async[name] = handler
+		delete(o.hooks.protocols, name)
+	})
 }

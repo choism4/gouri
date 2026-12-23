@@ -15,7 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -66,6 +68,7 @@ func (d *appWindowDispatch) OnWindowEvent(f func(rt.WindowEvent)) rt.WindowEvent
 	d.cb = f
 	return 0
 }
+
 func (d *appWindowDispatch) RunOnMainThread(f func()) error { f(); return nil }
 func (d *appWindowDispatch) Hide() error                    { return nil }
 
@@ -81,6 +84,7 @@ func configuredMock(a *App, c *tauriutils.WindowConfig) (*WebviewWindow, error) 
 	a.manager().publishWebview(v)
 	return a.GetWebviewWindow(label), nil
 }
+
 func fakeBuilder(l *mockLoop) *Builder {
 	b := NewBuilder(appFactory{loop: l})
 	o := b.owner.Load()
@@ -89,6 +93,7 @@ func fakeBuilder(l *mockLoop) *Builder {
 	o.core = []func() (*Plugin, error){}
 	return b
 }
+
 func runKind(e RunEvent) string {
 	switch e.Runtime.(type) {
 	case rt.RunEventReady:
@@ -102,6 +107,7 @@ func runKind(e RunEvent) string {
 	}
 	return "unexpected"
 }
+
 func TestApplicationRecording(t *testing.T) {
 	data, e := os.ReadFile("testdata/application/trace.json")
 	if e != nil {
@@ -204,6 +210,7 @@ func TestApplicationRecording(t *testing.T) {
 		})
 	}
 }
+
 func TestApplicationHooks(t *testing.T) {
 	b := fakeBuilder(&mockLoop{})
 	copyOfBuilder := *b
@@ -271,6 +278,7 @@ func TestApplicationHooks(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
 func TestApplicationAssets(t *testing.T) {
 	ctx := &Context{Assets: tauriutils.NewEmbeddedAssets(map[string][]byte{"/a b.html": []byte(tauriutils.ScriptNonceToken + " " + tauriutils.ScriptNonceToken), "/index.html": []byte("index")}, []tauriutils.CspHash{{Kind: tauriutils.CspHashStyle, Value: "'hash'"}}, nil)}
 	ctx.Config.App.Security.Csp = &tauriutils.Csp{Policy: "default-src 'self'", IsPolicy: true}
@@ -325,6 +333,7 @@ func TestRestartOrder(t *testing.T) {
 	}
 	a.Close()
 }
+
 func TestApplicationCommandsAndTargets(t *testing.T) {
 	if z85([]byte{0x86, 0x4F, 0xD2, 0x6F, 0xB5, 0x59, 0xF7, 0x5B}) != "HelloWorld" {
 		t.Fatal("Z85")
@@ -361,6 +370,7 @@ func TestApplicationCommandsAndTargets(t *testing.T) {
 		t.Fatal(e, hits)
 	}
 }
+
 func TestDevAssetsStayInsideRoot(t *testing.T) {
 	dir := t.TempDir()
 	if e := os.Mkdir(dir+"/dist", 0700); e != nil {
@@ -379,5 +389,161 @@ func TestDevAssetsStayInsideRoot(t *testing.T) {
 	}
 	if os.Symlink("../outside", dir+"/dist/link") == nil && r.Get("link") != nil {
 		t.Fatal("followed link out")
+	}
+}
+
+func TestApplicationProtocolAndClose(t *testing.T) {
+	ctx := &Context{Assets: tauriutils.NewEmbeddedAssets(map[string][]byte{"/about/index.html": []byte("about")}, nil, nil)}
+	b := fakeBuilder(&mockLoop{})
+	b, _ = b.InvokeSystem("const key=__INVOKE_KEY__;")
+	b, _ = b.AppendInvokeInitializationScript("next()")
+	var events []string
+	b, _ = b.OnWindowEvent(func(_ *Window, e WindowEvent) {
+		if _, ok := e.(rt.WindowEventDestroyed); ok {
+			events = append(events, "global")
+		}
+	})
+	a, e := b.Build(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	dir := t.TempDir()
+	p, e := rt.NewPendingWebview(rt.WebviewAttributes{URL: tauriutils.DefaultWebviewUrl(), DataDirectory: &dir}, "main")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer p.Close()
+	p.WebResourceRequestHandler = func(_ http.Request[[]byte], r *http.Response[[]byte]) { r.Body = append(r.Body, '!') }
+	if e = a.manager().PrepareWebview(a, p, "main"); e != nil {
+		t.Fatal(e)
+	}
+	if p.WebviewAttributes.InitializationScripts[1].Script != "const key=\""+a.InvokeKey()+"\";next()" {
+		t.Fatal("custom invoke system")
+	}
+	request := http.NewRequest([]byte{})
+	request.URI, e = http.ParseURI("tauri://localhost/about?x=1")
+	if e != nil {
+		t.Fatal(e)
+	}
+	ch := make(chan http.Response[[]byte], 1)
+	p.UriSchemeProtocols["tauri"]("main", request, func(r http.Response[[]byte]) { ch <- r })
+	if response := <-ch; response.Status.Uint16() != 200 || string(response.Body) != "about!" {
+		t.Fatal("resource request")
+	}
+	request.Method = http.MethodPOST
+	p.UriSchemeProtocols["ipc"]("absent", request, func(r http.Response[[]byte]) { ch <- r })
+	if response := <-ch; response.Status.Uint16() != 500 {
+		t.Fatal("direct request accepted")
+	}
+	cfg := tauriutils.DefaultWindowConfig()
+	ww, e := configuredMock(a, &cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	w := ww.Window
+	dispatch := w.Dispatcher().(*appWindowDispatch)
+	_, _ = w.Listen("tauri://destroyed", func(event.Event) { events = append(events, "listener") })
+	a.manager().listeners.ListenJS(event.EventNameFromStatic("tauri://close-requested"), "source", event.TargetOfWindow("main"), 8)
+	tx, rx := rt.NewChannel[bool]()
+	defer rx.Close()
+	dispatch.cb(rt.WindowEventCloseRequested{SignalTx: tx})
+	if veto, ok := rx.TryRecv(); !ok || !veto {
+		t.Fatal("JS close veto")
+	}
+	a.dispatch(rt.RunEventWindowEvent{Label: "main", Event: rt.WindowEventDestroyed{}}, nil)
+	dispatch.cb(rt.WindowEventDestroyed{})
+	_ = a.Emit("tauri://destroyed", nil)
+	if strings.Join(events, ",") != "listener,global" {
+		t.Fatal(events)
+	}
+}
+
+func TestCoreRegistrationAndReentry(t *testing.T) {
+	var log []string
+	b := fakeBuilder(&mockLoop{})
+	b.owner.Load().core = []func() (*Plugin, error){func() (*Plugin, error) {
+		log = append(log, "core")
+		return &Plugin{Name: "first", Initialize: func(*AppHandle, json.RawMessage) error { log = append(log, "initialize"); return nil }}, nil
+	}}
+	b, _ = b.Plugin(&Plugin{Name: "user", Initialize: func(h *AppHandle, c json.RawMessage) error {
+		if string(c) != "{\"key\":1}" {
+			t.Fatal("plugin config")
+		}
+		if _, ok := TryState[*ipc.ChannelDataIpcQueue](h); !ok {
+			t.Fatal("queue initialized too late")
+		}
+		log = append(log, "user")
+		return nil
+	}, OnEvent: func(h *AppHandle, _ RunEvent) { log = append(log, "plugin"); h.RemovePlugin("user") }, OnDrop: func(*AppHandle) { log = append(log, "drop") }})
+	ctx := &Context{}
+	ctx.Config.Plugins = tauriutils.PluginConfig{"user": map[string]int{"key": 1}}
+	a, e := b.Build(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	a.OnMenuEvent(func(*AppHandle, MenuEvent) { log = append(log, "menu") })
+	a.dispatch(rt.RunEventUserEvent{Event: MenuEvent{ID: "a"}}, func(*AppHandle, RunEvent) { log = append(log, "callback") })
+	if got := strings.Join(log, ","); got != "core,initialize,user,menu,plugin,drop,callback" {
+		t.Fatal(got)
+	}
+}
+
+func TestTypedPluginAndProtocolOwnership(t *testing.T) {
+	type settings struct {
+		Enabled bool `json:"enabled"`
+	}
+	builder, e := PluginSetup(NewPluginBuilder("sample"), func(h *AppHandle, api *PluginAPI[settings]) error {
+		if !api.Config().Enabled || api.App() != h || api.Clone().App() != h {
+			t.Fatal("configuration or owner")
+		}
+		return nil
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	b := fakeBuilder(&mockLoop{})
+	b, _ = b.Plugin(builder.Build())
+	b, _ = b.RegisterAsynchronousURISchemeProtocol("example", func(c URISchemeContext, r http.Request[[]byte], reply URISchemeResponder) {
+		if c.AppHandle() == nil || c.WebviewLabel() != "main" {
+			t.Fatal("wrong context")
+		}
+		copy := reply
+		if e := reply.Respond(http.NewResponse(r.Body)); e != nil {
+			t.Fatal(e)
+		}
+		if e := copy.Respond(http.NewResponse(r.Body)); !errors.Is(e, errMoved) {
+			t.Fatal("second response")
+		}
+	})
+	ctx := &Context{}
+	ctx.Config.Plugins = tauriutils.PluginConfig{"sample": map[string]bool{"enabled": true}}
+	a, e := b.Build(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	var calls int
+	a.manager().protocols["example"]("main", http.NewRequest([]byte("data")), func(r http.Response[[]byte]) {
+		calls++
+		if string(r.Body) != "data" {
+			t.Fatal("response")
+		}
+	})
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}
+
+func TestLocalNetworkURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"http://localhost": true, "http://127.0.0.1:8080": true, "https://192.168.3.17": true,
+		"https://tauri.app": false, "http://[::1]": true, "custom://127.0.0.1": false, "file:///index.html": false,
+	} {
+		u, err := url.Parse(raw)
+		if err != nil || isLocalNetworkURL(u) != want {
+			t.Errorf("%q expected local=%v, error %v", raw, want, err)
+		}
 	}
 }

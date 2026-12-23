@@ -1,26 +1,26 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-52	macos,windows,linux,ios,android	impl	<WindowManager as fmt::Debug>	b32d2685de22	unreviewed				
-53	macos,windows,linux,ios,android	method	<WindowManager as fmt::Debug>::fmt	f60278221fb2	unreviewed				
-62	macos,windows,linux,ios,android	method	WindowManager::windows_lock	6fb23fa45a22	unreviewed				
-66	macos,windows,linux,ios,android	method	WindowManager::prepare_window	5ffbff163ae1	unreviewed				
-83	macos,windows,linux,ios,android	method	WindowManager::attach_window	84b2aee1bfc5	unreviewed				
-99	macos,windows,linux,ios,android	handler	WindowManager::attach_window::on_window_event	29dc582ef88e	unreviewed				
-124	macos,windows,linux,ios,android	handler	WindowManager::attach_window::run_on_main_thread	ba49878ba8e5	unreviewed				
-135	macos,windows,linux,ios,android	method	WindowManager::labels	533c1b67e6f9	unreviewed				
-142	macos,windows,linux,ios,android	method	Window::emit_to_window	c39dc1bc8123	unreviewed				
-156	macos,windows,linux,ios,android	method	Window::has_js_listener	a8bc58815ec6	unreviewed				
-173	macos,windows,linux,ios,android	fn	on_window_event	cef04f37a4d7	unreviewed				
-175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	844521fc0cdd	unreviewed				
-176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	85d543ed99c2	unreviewed				
-177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	a2c59d6f4a17	unreviewed				
-183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	e2a238a9c6e0	unreviewed				
-186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	3689668c45d7	unreviewed				
-194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	6779282ce3c1	unreviewed				
-205	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::DragDrop	1cfb5624d03a	unreviewed				
-206	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Enter	833c133ec499	unreviewed				
-223	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Over	d3907f5d703c	unreviewed				
-239	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Drop	59f4129addf4	unreviewed				
-264	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Leave	54e73bfd2fde	unreviewed				
-278	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ThemeChanged	55c0c56f839e	unreviewed				
-280	ios,android	branch	on_window_event::on WindowEvent::Suspended	b4b5bfa873fe	unreviewed				
-282	ios,android	branch	on_window_event::on WindowEvent::Resumed	2a6e10ac120d	unreviewed				
+52	macos,windows,linux,ios,android	impl	<WindowManager as fmt::Debug>	b32d2685de22	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+53	macos,windows,linux,ios,android	method	<WindowManager as fmt::Debug>::fmt	f60278221fb2	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
+62	macos,windows,linux,ios,android	method	WindowManager::windows_lock	6fb23fa45a22	translated	read		internal/port/tauri/manager_mod.go#AppManager.Windows	Internal only. Pending independent review and runtime integration.
+66	macos,windows,linux,ios,android	method	WindowManager::prepare_window	5ffbff163ae1	translated	read		internal/port/tauri/manager_window.go#AppManager.PrepareWindow	Internal only. Pending independent review and runtime integration.
+83	macos,windows,linux,ios,android	method	WindowManager::attach_window	84b2aee1bfc5	translated	read		internal/port/tauri/manager_window.go#AppManager.AttachWindow	Internal only. Pending independent review and runtime integration.
+99	macos,windows,linux,ios,android	handler	WindowManager::attach_window::on_window_event	29dc582ef88e	translated	unit		internal/port/tauri/manager_window.go#AppManager.publishWindow	Internal only. Pending independent review and runtime integration.
+124	macos,windows,linux,ios,android	handler	WindowManager::attach_window::run_on_main_thread	ba49878ba8e5	translated	unit		internal/port/tauri/manager_window.go#AppManager.publishWindow	Internal only. Pending independent review and runtime integration.
+135	macos,windows,linux,ios,android	method	WindowManager::labels	533c1b67e6f9	translated	read		internal/port/tauri/manager_mod.go#AppManager.Windows	Internal only. Pending independent review and runtime integration.
+142	macos,windows,linux,ios,android	method	Window::emit_to_window	c39dc1bc8123	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+156	macos,windows,linux,ios,android	method	Window::has_js_listener	a8bc58815ec6	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+173	macos,windows,linux,ios,android	fn	on_window_event	cef04f37a4d7	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	844521fc0cdd	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	85d543ed99c2	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	a2c59d6f4a17	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	e2a238a9c6e0	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	3689668c45d7	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	6779282ce3c1	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+205	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::DragDrop	1cfb5624d03a	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+206	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Enter	833c133ec499	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+223	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Over	d3907f5d703c	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+239	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Drop	59f4129addf4	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+264	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Leave	54e73bfd2fde	translated	read		internal/port/tauri/manager_window.go#AppManager.dragPayload	Internal only. Pending independent review and runtime integration.
+278	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ThemeChanged	55c0c56f839e	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+280	ios,android	branch	on_window_event::on WindowEvent::Suspended	b4b5bfa873fe	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.
+282	ios,android	branch	on_window_event::on WindowEvent::Resumed	2a6e10ac120d	translated	read		internal/port/tauri/manager_window.go#AppManager.windowEvent	Internal only. Pending independent review and runtime integration.

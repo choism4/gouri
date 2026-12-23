@@ -9,21 +9,23 @@ package tauri
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/url"
-	"slices"
-	"strings"
-	"sync"
-	"sync/atomic"
 )
 
 type PageLoadPayload struct {
 	URL   *url.URL
 	Event rt.PageLoadEvent
 }
+
 type Plugin struct {
 	protocols            map[string]rt.UriSchemeProtocolHandler
 	Name                 string
@@ -48,6 +50,7 @@ func (s *pluginStore) snapshot() []*Plugin {
 	defer s.mu.Unlock()
 	return slices.Clone(s.entries)
 }
+
 func (s *pluginStore) replace(name string, p *Plugin) *Plugin {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -64,6 +67,7 @@ func (s *pluginStore) replace(name string, p *Plugin) *Plugin {
 	}
 	return old
 }
+
 func (s *pluginStore) scripts() []rt.InitializationScript {
 	var out []rt.InitializationScript
 	for _, p := range s.snapshot() {
@@ -75,37 +79,32 @@ func (s *pluginStore) scripts() []rt.InitializationScript {
 	}
 	return out
 }
-func (p *Plugin) initialize(h *AppHandle) (result error) {
-	if len(p.protocols) > 0 {
-		defer func() {
-			if result == nil {
-				h.core.mu.Lock()
-				defer h.core.mu.Unlock()
-				for k, v := range p.protocols {
-					h.core.protocols[k] = v
-				}
-			}
-		}()
+
+func (p *Plugin) initialize(h *AppHandle) error {
+	if setup := p.Initialize; setup != nil {
+		p.Initialize = nil
+		config, e := serdejson.Marshal(h.Config().Plugins[p.Name])
+		if e == nil {
+			e = setup(h, json.RawMessage(config))
+		}
+		if e != nil {
+			return &Error{Kind: ErrKindPluginInitialization, Arg0: p.Name, Arg1: e.Error(), Cause: e}
+		}
 	}
-	if p.Initialize == nil {
-		return nil
+	h.core.mu.Lock()
+	for scheme, handler := range p.protocols {
+		h.core.protocols[scheme] = handler
 	}
-	setup := p.Initialize
-	p.Initialize = nil
-	config, e := serdejson.Marshal(h.Config().Plugins[p.Name])
-	if e == nil {
-		e = setup(h, json.RawMessage(config))
-	}
-	if e != nil {
-		return &Error{Kind: ErrKindPluginInitialization, Arg0: p.Name, Arg1: e.Error(), Cause: e}
-	}
+	h.core.mu.Unlock()
 	return nil
 }
+
 func (p *Plugin) drop(h *AppHandle) {
 	if p != nil && p.OnDrop != nil {
 		p.OnDrop(h)
 	}
 }
+
 func (h *AppHandle) RemovePlugin(name string) bool {
 	p := h.core.plugins.replace(name, nil)
 	p.drop(h)
@@ -209,6 +208,7 @@ func ownPlugin(p *Plugin) *PluginBuilder {
 	b.owner.Store(p)
 	return b
 }
+
 func (b *PluginBuilder) with(f func(*Plugin)) (*PluginBuilder, error) {
 	p := b.owner.Swap(nil)
 	if p == nil {
@@ -217,6 +217,7 @@ func (b *PluginBuilder) with(f func(*Plugin)) (*PluginBuilder, error) {
 	f(p)
 	return ownPlugin(p), nil
 }
+
 func (b *PluginBuilder) TryBuild() (*Plugin, error) {
 	p := b.owner.Swap(nil)
 	if p == nil {
@@ -227,6 +228,7 @@ func (b *PluginBuilder) TryBuild() (*Plugin, error) {
 	}
 	return p, nil
 }
+
 func (b *PluginBuilder) Build() *Plugin {
 	p, e := b.TryBuild()
 	if e != nil {
@@ -234,12 +236,15 @@ func (b *PluginBuilder) Build() *Plugin {
 	}
 	return p
 }
+
 func (b *PluginBuilder) JSInitScript(script string) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { v := mainScript(script); p.InitializationScript = &v })
 }
+
 func (b *PluginBuilder) JSInitScriptOnAllFrames(script string) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.InitializationScript = &rt.InitializationScript{Script: script} })
 }
+
 func (b *PluginBuilder) RegisterURISchemeProtocol(name string, f rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) {
 		if p.protocols == nil {
@@ -261,6 +266,7 @@ const (
 func (p PermissionState) String() string {
 	return [...]string{"prompt", "granted", "denied", "prompt-with-rationale"}[p]
 }
+
 func (p PermissionState) MarshalJSON() ([]byte, error) { return json.Marshal(p.String()) }
 func (p *PermissionState) UnmarshalJSON(data []byte) error {
 	var s string
@@ -275,27 +281,82 @@ func (p *PermissionState) UnmarshalJSON(data []byte) error {
 	}
 	return fmt.Errorf("unknown permission state '%s'", s)
 }
+
 func (b *PluginBuilder) Setup(f func(*AppHandle, json.RawMessage) error) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.Initialize = f })
 }
+
 func (b *PluginBuilder) OnNavigation(f func(*Webview, *url.URL) bool) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.OnNavigation = f })
 }
+
 func (b *PluginBuilder) OnPageLoad(f func(*Webview, PageLoadPayload)) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.OnPageLoad = f })
 }
+
 func (b *PluginBuilder) OnWindowReady(f func(*Window)) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.WindowCreated = f })
 }
+
 func (b *PluginBuilder) OnWebviewReady(f func(*Webview)) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.WebviewCreated = f })
 }
+
 func (b *PluginBuilder) OnEvent(f func(*AppHandle, RunEvent)) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.OnEvent = f })
 }
+
 func (b *PluginBuilder) OnDrop(f func(*AppHandle)) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.OnDrop = f })
 }
+
 func (b *PluginBuilder) InvokeHandler(f InvokeHandler) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) { p.ExtendAPI = f })
+}
+
+func copyPlugin(p *Plugin) Plugin {
+	value := *p
+	if script := p.InitializationScript; script != nil {
+		v := *script
+		value.InitializationScript = &v
+	}
+	return value
+}
+
+// PluginHandle is copied by value. The application remains shared.
+type PluginHandle struct {
+	name   string
+	handle *AppHandle
+}
+
+func (p PluginHandle) App() *AppHandle     { return p.handle }
+func (p PluginHandle) Clone() PluginHandle { return p }
+
+type PluginAPI[C any] struct {
+	PluginHandle
+	config C
+	raw    json.RawMessage
+}
+
+func (p *PluginAPI[C]) Config() *C { return &p.config }
+func PluginScope[T any](p PluginHandle, decode ipc.ScopeObject[T]) (ipc.ScopeValue[T], error) {
+	authority := p.handle.core.context.Authority
+	if authority == nil {
+		return ipc.ScopeValue[T]{}, MissingSliceError{"runtime authority"}
+	}
+	scope, e := ipc.ResolveGlobalScope(authority, &p.name, decode)
+	return scope.ScopeValue, e
+}
+
+func PluginSetup[C any](b *PluginBuilder, setup func(*AppHandle, *PluginAPI[C]) error) (*PluginBuilder, error) {
+	return b.with(func(p *Plugin) {
+		name := p.Name
+		p.Initialize = func(h *AppHandle, raw json.RawMessage) error {
+			api := &PluginAPI[C]{PluginHandle: PluginHandle{name, h}, raw: raw}
+			if err := ipc.NewInvokeResponseBodyJSON(string(raw)).DeserializeInto(&api.config); err != nil {
+				return fmt.Errorf("Error deserializing 'plugins.%s' within your Tauri configuration: %w", name, err)
+			}
+			return setup(h, api)
+		}
+	})
 }
