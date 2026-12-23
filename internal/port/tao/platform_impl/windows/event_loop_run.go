@@ -137,6 +137,12 @@ func NewEventLoop(attributes PlatformSpecificEventLoopAttributes) (*EventLoop, e
 		return nil, ErrNotMainThread
 	}
 
+	// Windows raises the priority of a thread for a moment when a message or an event
+	// wakes it. The Go runtime switches that off for the whole process, also for the
+	// threads of WebView2, and on a busy computer every message is then late. A Rust
+	// program has it on, so the event loop restores it. See Departures in ARCHITECTURE.md.
+	sys.SetProcessPriorityBoost(false)
+
 	if attributes.DpiAware {
 		BecomeDpiAware()
 	}

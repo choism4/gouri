@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
@@ -146,6 +147,28 @@ func runNative(l *EventLoop, handler func(e tao.Event, cf *tao.ControlFlow)) int
 			}
 		}
 		handler(e, cf)
+	})
+}
+
+// The Go runtime has switched the priority boost of the process off. An event loop
+// switches it on again.
+func TestNativePriorityBoost(t *testing.T) {
+	disabled := func() bool {
+		process, _, _ := procGetCurrentProcess.Call()
+		var value int32
+		if r, _, err := kernel32DLL.NewProc("GetProcessPriorityBoost").Call(process, uintptr(unsafe.Pointer(&value))); r == 0 {
+			t.Fatal(err)
+		}
+		return value != 0
+	}
+	user32{}.SetProcessPriorityBoost(true) // an earlier test had a loop
+	if !disabled() {
+		t.Fatal("the priority boost is on")
+	}
+	withNativeLoop(t, func(*nativeSys, *EventLoop) {
+		if disabled() {
+			t.Error("the priority boost is off")
+		}
 	})
 }
 
