@@ -200,6 +200,7 @@ func (i memoryID) Compare(o tao.PlatformWindowId) int { return cmp.Compare(i, o.
 func (i memoryID) String() string                     { return strconv.Itoa(int(i)) }
 
 type memoryWindow struct {
+	focused bool
 	tao.PlatformWindow
 	s      *memorySystem
 	id     memoryID
@@ -223,6 +224,7 @@ func (w *memoryWindow) Fullscreen() *tao.Fullscreen { return nil }
 func (w *memoryWindow) RequestRedraw()              {}
 func (w *memoryWindow) InnerSize() dpi.PhysicalSize { return dpi.PhysicalSize{Width: 800, Height: 600} }
 func (w *memoryWindow) SetVisible(bool)             {}
+func (w *memoryWindow) IsFocused() bool             { return w.focused }
 func (w *memoryWindow) Theme() tao.Theme            { return tao.ThemeLight }
 
 type memoryWebviews struct{ wry.WebViewBackend }

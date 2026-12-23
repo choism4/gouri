@@ -1,0 +1,72 @@
+name: Menus of the public package on the port (real windows)
+# The same program with the backend of today and with the menus of the port.
+# port/reference/menu-adapter/README.md says what it does.
+on:
+  pull_request:
+    paths:
+      - 'port/reference/menu-adapter/**'
+      - 'internal/desktopadapter/**'
+      - 'internal/port/muda/**'
+      - 'internal/port/tauri/*menu*'
+      - 'pkg/plugin/menu/**'
+      - '.github/workflows/menu-adapter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  menus:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+      GOTRACEBACK: all
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.26'
+      - name: Build both
+        run: |
+          mkdir -p out
+          go build -p 2 -o out/today.exe ./port/reference/menu-adapter
+          go build -p 2 -tags gouri_port -o out/port.exe ./port/reference/menu-adapter
+      - name: Allow input (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/today.exe"
+          bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/port.exe"
+      - name: Run each three times, in turns
+        run: |
+          failed=0
+          record() {
+            echo "== $1, run $run"
+            "$PWD/out/${2}" ${3:-} > "out/$1-$run.txt" 2> "out/$1-$run.log" || { echo "::error::$1, run $run: exit $?"; failed=1; tail -60 "out/$1-$run.log"; }
+            cat "out/$1-$run.txt"
+          }
+          for run in 1 2 3; do
+            record today today.exe
+            record port port.exe
+            if [ "$RUNNER_OS" = Windows ]; then record port-tauri-keys port.exe -menu-keys=false; fi
+          done
+          exit $failed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: menu-adapter-${{ matrix.os }}
+          path: |
+            out/*.txt
+            out/*.log
