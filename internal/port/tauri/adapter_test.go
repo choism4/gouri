@@ -433,6 +433,19 @@ func TestAdapterQuitWhileWindowsAreMade(t *testing.T) {
 	})
 }
 
+// On macOS the system can end the process after the last event, and Run never returns.
+func TestAdapterReportsBeforeTheLoopReturns(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	onEach(t, nil, func(d *desk) {
+		d.create("a")
+		d.create("b")
+		d.system.afterExit = func() { d.note("the loop is over") }
+		d.Quit()
+		d.run(nil)
+		d.want("new a", "new b", "destroyed a", "destroyed b", "the loop is over", "returned")
+	})
+}
+
 // The last finished window goes while another one is being made, and that one fails. Nothing is left
 // that could end the application later.
 func TestAdapterCloseWhileAWindowIsMade(t *testing.T) {

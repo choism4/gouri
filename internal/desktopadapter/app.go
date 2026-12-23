@@ -384,7 +384,9 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 			a.prevent(e)
 		}
 	case tauriruntime.RunEventExit:
+		// Not only at the end of Run: on macOS the system can end the process after this event.
 		a.stop()
+		a.forgetAll()
 	}
 }
 
@@ -406,8 +408,17 @@ func (a *App) stop() {
 	a.drop(left, err)
 }
 
-// end lets go of everything, on the owner thread. The windows that are left are reported in the
-// order of their creation, before Run returns.
+// forgetAll reports the windows that are left, in the order of their creation.
+func (a *App) forgetAll() {
+	a.mu.Lock()
+	windows := slices.Clone(a.windows)
+	a.mu.Unlock()
+	for _, w := range windows {
+		a.forget(w)
+	}
+}
+
+// end lets go of everything, on the owner thread and before Run returns.
 func (a *App) end(cause error) {
 	a.mu.Lock()
 	if a.phase == ended {
@@ -418,13 +429,11 @@ func (a *App) end(cause error) {
 	ran := a.phase >= running
 	a.mu.Unlock()
 	a.stop()
+	a.forgetAll()
 
 	a.mu.Lock()
-	windows, native := slices.Clone(a.windows), a.native
+	native := a.native
 	a.mu.Unlock()
-	for _, w := range windows {
-		a.forget(w)
-	}
 	if native != nil && !ran {
 		native.Close()
 	}
