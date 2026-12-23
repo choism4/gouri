@@ -34,8 +34,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 512	linux	method	Menu::gtk_menubar_for_gtk_window	af6c330c41a1	unreviewed				
 531	linux	method	Menu::gtk_menubar_for_gtk_window#2	f35a42b2bffe	unreviewed				
 544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	unreviewed				
-550	macos	method	Menu::init_for_nsapp	b718ccad575c	unreviewed				
-556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	unreviewed				
+550	macos	method	Menu::init_for_nsapp	b718ccad575c	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#InitForNSApp	Runtime does not use it yet.
+556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#RemoveForNSApp	Runtime does not use it yet.
 561	macos,windows,linux,ios,android	impl	<Menu as crate::sealed::Sealed>	9c8078d6c4cd	unreviewed				
 562	macos,windows,linux,ios,android	impl	<Menu as ContextMenu>	ef41841a4d0f	unreviewed				
 564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
@@ -45,8 +45,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	da85d18eacdc	unreviewed				
 616	linux	method	<Menu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
 631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
-637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	unreviewed				
-648	macos	method	<Menu as ContextMenu>::ns_menu	304ea9cec888	unreviewed				
+637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet.
+648	macos	method	<Menu as ContextMenu>::ns_menu	304ea9cec888	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
 652	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::as_menu	6a25d1b31787	unreviewed				
 657	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::snapshot_handle	55f3a032abbc	unreviewed				
 673	macos,windows,linux,ios,android	fn	positions_of	7a6c5fd8aad4	unreviewed				

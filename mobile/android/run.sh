@@ -33,20 +33,26 @@ for name in probe baseline; do
   sleep 7
   adb exec-out screencap -p > results/$name-returned.png
   adb logcat -d > results/$name-system.log
-  adb logcat -d -v raw Probe:I '*:S' > results/$name.log
+  adb logcat -d -v raw Probe:I '*:S' > results/$name-raw.log
+  grep -x eval-42 results/$name-raw.log | sort -u > results/$name-eval.log
+  grep -vx eval-42 results/$name-raw.log > results/$name.log
   if [[ $name == probe ]]; then
+    adb logcat -d -v raw A4:I '*:S' > results/frames.log
+    grep -qx frames-exercised results/frames.log
     adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
     test "$(grep -cx signal-ok results/entry.log)" = 1
   fi
   adb shell am force-stop org.example.$name
 done
 
+cmp results/probe-eval.log results/baseline-eval.log
+
 # Separate process lifetime from the page comparison.
 adb logcat -c
-adb shell am start -W org.example.probe/.ExerciseActivity
+adb shell am start -W -n org.example.probe/.ExerciseActivity -a android.intent.action.VIEW -d https://example.org/entry
 rotated=false
 for attempt in {1..90}; do
-  adb logcat -d -v raw A1:I Probe:I '*:S' > results/recreation.log
+  adb logcat -d -v raw A1:I A2:I Probe:I '*:S' > results/recreation.log
   if [[ $rotated == false ]] && grep -q '^rotate-child-[12]$' results/recreation.log; then
     # Configuration.ORIENTATION_PORTRAIT is 1 and LANDSCAPE is 2.
     target=0
@@ -54,7 +60,7 @@ for attempt in {1..90}; do
     adb shell wm user-rotation lock "$target"
     rotated=true
   fi
-  if grep -qx released-ok results/recreation.log; then break; fi
+  if grep -qx released-ok results/recreation.log && [[ $(grep -cx destroy results/recreation.log) == 2 ]]; then break; fi
   sleep 1
 done
 adb logcat -d > results/recreation-system.log
@@ -64,5 +70,28 @@ test "$(grep -cx thread-ok results/recreation.log)" = 6
 test "$(grep -cx panic-ok results/recreation.log)" = 6
 test "$(grep -cx resume results/recreation.log)" = 7
 test "$(grep -cx concurrent-destroy-ok results/recreation.log)" = 1
+
+test "$(grep -cx proxy-ok results/recreation.log)" = 1
+test "$(grep -cx destroy results/recreation.log)" = 2
+test "$(grep -cx stale-ignored results/recreation.log)" -ge 5
+grep -qx opened-ok results/recreation.log
+grep -qx metrics-ok results/recreation.log
 test "$(grep -cx slow-setup-ok results/recreation.log)" = 1
 test "$(grep -cx rotation-ok results/recreation.log)" = 1
+
+# Fresh process for K1's process-lifecycle observer and the UI pipe.
+adb shell am force-stop org.example.probe
+adb logcat -c
+adb shell am start -W -n org.example.probe/.a3.ProbeActivity
+for attempt in {1..60}; do
+  adb logcat -d -v raw A3:I '*:S' > results/webview.log
+  if grep -qx globals-1 results/webview.log; then break; fi
+  sleep 1
+done
+adb logcat -d > results/webview-system.log
+cat results/webview.log
+for marker in kotlin-view created ui-ok; do
+  test "$(grep -cx "$marker" results/webview.log)" = 3
+done
+grep -qx globals-6 results/webview.log
+grep -qx globals-1 results/webview.log

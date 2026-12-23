@@ -38,6 +38,7 @@ const (
 	ErrAssetDirNormalizationFailed
 	ErrAssetDirOutsideOfAppRoot
 	ErrRootNotAbsolute
+	ErrTemplatePackNotFound
 )
 
 // Error mirrors cargo_mobile2::config::app::Error.
@@ -63,6 +64,8 @@ func (e *Error) Error() string {
 		return fmt.Sprintf("`app.asset-dir` %s is outside of the app root %s", e.AssetDir, e.RootDir)
 	case ErrRootNotAbsolute:
 		return fmt.Sprintf("root must be absolute: %s", e.RootDir)
+	case ErrTemplatePackNotFound:
+		return e.Cause.Error()
 	default:
 		return "invalid app config"
 	}
@@ -85,6 +88,7 @@ type App struct {
 	stylizedName      string
 	identifier        string
 	assetDir          string
+	templatePack      string
 	targetDirResolver TargetDirResolver
 }
 
@@ -118,6 +122,12 @@ func (a *App) MarshalJSON() ([]byte, error) {
 // FromRaw mirrors App::from_raw.
 // Note: upstream asserts root_dir.is_absolute(); per port rules Go returns an error.
 func FromRaw(rootDir string, raw Raw) (*App, error) {
+	return FromRawWithPackLookup(rootDir, raw, nil)
+}
+
+// FromRawWithPackLookup mirrors App::from_raw with an optional template pack
+// lookup function (matching upstream cfg!(feature = "cli") Pack::lookup_app).
+func FromRawWithPackLookup(rootDir string, raw Raw, lookupPack func(name string) error) (*App, error) {
 	if !filepath.IsAbs(rootDir) {
 		return nil, &Error{Kind: ErrRootNotAbsolute, RootDir: rootDir}
 	}
@@ -164,6 +174,15 @@ func FromRaw(rootDir string, raw Raw) (*App, error) {
 	if raw.TemplatePack != nil && *raw.TemplatePack == ImpliedTemplatePack {
 		slog.Warn("cargo-mobile2: `app.template-pack` is set to the implied value; you can remove it from your config")
 	}
+	templatePack := ImpliedTemplatePack
+	if raw.TemplatePack != nil {
+		templatePack = *raw.TemplatePack
+	}
+	if lookupPack != nil {
+		if err := lookupPack(templatePack); err != nil {
+			return nil, &Error{Kind: ErrTemplatePackNotFound, Cause: err}
+		}
+	}
 
 	return &App{
 		rootDir:      rootDir,
@@ -172,6 +191,7 @@ func FromRaw(rootDir string, raw Raw) (*App, error) {
 		stylizedName: stylizedName,
 		identifier:   raw.Identifier,
 		assetDir:     assetDir,
+		templatePack: templatePack,
 	}, nil
 }
 
@@ -237,4 +257,9 @@ func (a *App) ManifestPath() string {
 
 func (a *App) AssetDir() string {
 	return filepath.Join(a.rootDir, a.assetDir)
+}
+
+// TemplatePack mirrors App::template_pack.
+func (a *App) TemplatePack() string {
+	return a.templatePack
 }
