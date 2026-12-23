@@ -32,9 +32,11 @@
 package ios
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -48,6 +50,7 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/teams"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/handlebars"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -391,18 +394,16 @@ func GetConfig(
 	var vendorFrameworks []string
 	var frameworks []string
 	for _, fw := range tauriCfg.Bundle.IOS.Frameworks {
-		// Match Rust std::path::Path::file_name() / extension() semantics (mod.rs:239-264):
-		//   - trailing slashes are stripped before finding the final component
-		//   - ".hidden" has no extension -> frameworks gets ".hidden" (renders .hidden.framework)
-		//   - "foo." has an empty extension -> frameworks gets "foo." (renders foo..framework)
-		//   - "Thing.framework/" has extension "framework" -> frameworks gets "Thing"
-		fileName, stem, ext := rustPathFileNameAndExt(fw)
-		switch ext {
-		case "":
-			frameworks = append(frameworks, fileName)
-		case "framework":
+		// Match mod.rs:247-265 / std::path::Path component semantics:
+		//   - extension absent or empty -> push original `fw` string verbatim (preserves parent dir)
+		//   - extension == "framework" -> push file_stem (normalizes trailing "/." and "/")
+		//   - otherwise -> push relativized vendor framework path
+		stem, _, ext, hasExt := rustPathSplitStemExt(fw)
+		if !hasExt || ext == "" {
+			frameworks = append(frameworks, fw)
+		} else if ext == "framework" {
 			frameworks = append(frameworks, stem)
-		default:
+		} else {
 			joined := cmutil.PrefixPath(tauriDir, fw)
 			vendorFrameworks = append(vendorFrameworks, cmutil.RelativizePath(joined, cfg.ProjectDir()))
 		}
@@ -960,32 +961,202 @@ func SynchronizeExportOptions(
 	}
 }
 
-// rustPathFileNameAndExt mirrors Rust std::path::Path::file_name(), file_stem(),
-// and extension() for POSIX framework paths.
-func rustPathFileNameAndExt(p string) (fileName, stem, ext string) {
-	trimmed := strings.TrimRight(p, "/")
-	if trimmed == "" || trimmed == "." || trimmed == ".." {
-		return p, p, ""
+// rustPathSplitParentFileName mirrors Rust std::path::Path::file_name() by
+// splitting POSIX components while skipping trailing "/" and "/." segments.
+// Returns (parent, fileName, true) where parent is the slice preceding fileName
+// (with trailing slashes preserved for RootDir only), or ("", "", false) when
+// Path::file_name() returns None.
+func rustPathSplitParentFileName(p string) (parent, fileName string, ok bool) {
+	if p == "" {
+		return "", "", false
 	}
-	if i := strings.LastIndexByte(trimmed, '/'); i >= 0 {
-		fileName = trimmed[i+1:]
-	} else {
-		fileName = trimmed
+	end := len(p)
+	for {
+		for end > 1 && p[end-1] == '/' {
+			end--
+		}
+		if end == 1 && p[0] == '/' {
+			return "", "", false
+		}
+		if end == 0 {
+			return "", "", false
+		}
+		start := strings.LastIndexByte(p[:end], '/') + 1
+		comp := p[start:end]
+		if comp == "." {
+			if start == 0 {
+				return "", "", false
+			}
+			end = start - 1
+			if end == 0 && p[0] == '/' {
+				return "", "", false
+			}
+			continue
+		}
+		if comp == ".." {
+			return "", "", false
+		}
+		return p[:start], comp, true
 	}
-	if fileName == "." || fileName == ".." {
-		return fileName, fileName, ""
+}
+
+// rustPathFileName mirrors Rust std::path::Path::file_name().
+func rustPathFileName(p string) (string, bool) {
+	_, fn, ok := rustPathSplitParentFileName(p)
+	return fn, ok
+}
+
+// rustPathSplitStemExt mirrors Rust std::path::Path::file_stem() and extension().
+func rustPathSplitStemExt(p string) (stem string, hasStem bool, ext string, hasExt bool) {
+	_, fn, ok := rustPathSplitParentFileName(p)
+	if !ok {
+		return "", false, "", false
 	}
-	dot := strings.LastIndexByte(fileName, '.')
-	if dot <= 0 || dot == len(fileName)-1 {
-		// No extension (".hidden" has leading dot only) or empty extension ("foo.").
-		return fileName, fileName, ""
+	dot := strings.LastIndexByte(fn, '.')
+	if dot <= 0 {
+		return fn, true, "", false
 	}
-	return fileName, fileName[:dot], fileName[dot+1:]
+	return fn[:dot], true, fn[dot+1:], true
+}
+
+// rustPathWithExtension mirrors Rust std::path::Path::with_extension().
+func rustPathWithExtension(p, newExt string) string {
+	parent, fn, ok := rustPathSplitParentFileName(p)
+	if !ok {
+		return p
+	}
+	stem, _, _, _ := rustPathSplitStemExt(p)
+	if stem == "." && len(parent)+len(fn) == len(p) {
+		return parent + ".."
+	}
+	base := stem
+	if newExt != "" {
+		base = stem + "." + newExt
+	}
+	return parent + base
+}
+
+// decodeInstalledRuntimesStrict mirrors serde_json::from_str::<InstalledRuntimesList>
+// (mod.rs:334-342, 416-448). Any syntax error, missing/null/wrong-case/duplicate
+// known field, or non-string runtime name returns false so the caller defaults
+// the entire list to empty.
+func decodeInstalledRuntimesStrict(data []byte) ([]string, bool) {
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, false
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return nil, false
+	}
+	hasRuntimes := false
+	var names []string
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		key, ok := kTok.(string)
+		if !ok {
+			return nil, false
+		}
+		if key != "runtimes" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, false
+			}
+			continue
+		}
+		if hasRuntimes {
+			return nil, false
+		}
+		hasRuntimes = true
+		aTok, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		if d, ok := aTok.(json.Delim); !ok || d != '[' {
+			return nil, false
+		}
+		for dec.More() {
+			oTok, err := dec.Token()
+			if err != nil {
+				return nil, false
+			}
+			if d, ok := oTok.(json.Delim); !ok || d != '{' {
+				return nil, false
+			}
+			hasName := false
+			var name string
+			for dec.More() {
+				fkTok, err := dec.Token()
+				if err != nil {
+					return nil, false
+				}
+				fk, ok := fkTok.(string)
+				if !ok {
+					return nil, false
+				}
+				if fk != "name" {
+					var skip json.RawMessage
+					if err := dec.Decode(&skip); err != nil {
+						return nil, false
+					}
+					continue
+				}
+				if hasName {
+					return nil, false
+				}
+				hasName = true
+				vTok, err := dec.Token()
+				if err != nil {
+					return nil, false
+				}
+				s, ok := vTok.(string)
+				if !ok {
+					return nil, false
+				}
+				name = s
+			}
+			endObj, err := dec.Token()
+			if err != nil {
+				return nil, false
+			}
+			if d, ok := endObj.(json.Delim); !ok || d != '}' || !hasName {
+				return nil, false
+			}
+			names = append(names, name)
+		}
+		endArr, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		if d, ok := endArr.(json.Delim); !ok || d != ']' {
+			return nil, false
+		}
+	}
+	endRoot, err := dec.Token()
+	if err != nil {
+		return nil, false
+	}
+	if d, ok := endRoot.(json.Delim); !ok || d != '}' {
+		return nil, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, false
+	}
+	if !hasRuntimes {
+		return nil, false
+	}
+	return names, true
 }
 
 // EnsureIOSRuntimeInstalled mirrors ensure_ios_runtime_installed using runner.
-// Decodes `xcrun simctl list runtimes --json` as typed JSON, defaulting to an
-// empty runtime list on malformed JSON (matching src/mobile/ios/mod.rs:416-448).
+// Decodes `xcrun simctl list runtimes --json` strictly; any malformed or partial
+// JSON empties the entire list (matching src/mobile/ios/mod.rs:334-342,416-448).
 func EnsureIOSRuntimeInstalled(runner cmutil.Runner, confirm mobile.ConfirmFunc) error {
 	out, err := cmutil.RunCommand(runner, cmutil.Command{
 		Program: "xcrun",
@@ -994,14 +1165,12 @@ func EnsureIOSRuntimeInstalled(runner cmutil.Runner, confirm mobile.ConfirmFunc)
 	if err != nil {
 		return fmt.Errorf("failed to run xcrun simctl list runtimes --json: %w", err)
 	}
-	var parsed struct {
-		Runtimes []struct {
-			Name string `json:"name"`
-		} `json:"runtimes"`
+	names, ok := decodeInstalledRuntimesStrict(out.Stdout)
+	if !ok {
+		names = nil
 	}
-	_ = json.Unmarshal(out.Stdout, &parsed)
-	for _, rt := range parsed.Runtimes {
-		if strings.HasPrefix(rt.Name, "iOS") {
+	for _, name := range names {
+		if strings.HasPrefix(name, "iOS") {
 			return nil
 		}
 	}

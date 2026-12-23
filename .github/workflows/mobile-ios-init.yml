@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   xcodegen-sim-build:
-    name: iOS init XcodeGen simulator build
+    name: iOS init XcodeGen simulator and device build
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -27,7 +27,7 @@ jobs:
           go-version: '1.26.x'
       - name: Ensure xcodegen is installed
         run: command -v xcodegen >/dev/null || brew install xcodegen
-      - name: Generate project with ios.Init + real XcodeGen and compile for simulator
+      - name: Generate project with ios.Init + real XcodeGen and compile both SDKs in one tree
         run: |
           set -euo pipefail
           WORK="$(mktemp -d)"
@@ -38,6 +38,7 @@ jobs:
           	"os"
           	"os/exec"
           	"path/filepath"
+          	"strings"
           	"testing"
 
           	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -59,21 +60,39 @@ jobs:
           	return cmutil.CheckExitCode(cmd, cmutil.CommandOutput{}, err)
           }
 
-          func TestCIGenerateForSimulator(t *testing.T) {
+          func TestCIGenerateForDualSDK(t *testing.T) {
           	root := os.Getenv("IOS_INIT_CI_ROOT")
           	if root == "" {
           		t.Skip("IOS_INIT_CI_ROOT unset")
           	}
-          	stubSrc := filepath.Join(root, "stub_start_app.c")
-          	if err := os.WriteFile(stubSrc, []byte("void start_app(void) {}\n"), 0o644); err != nil {
+          	// Fresh Go module with real source and intentionally absent go.sum.
+          	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/iosinitci\n\ngo 1.26\n"), 0o644); err != nil {
           		t.Fatal(err)
           	}
-          	// Pre-create stub archive path script invoked by the Go build phase.
+          	if err := os.WriteFile(filepath.Join(root, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+          		t.Fatal(err)
+          	}
+          	stubSrc := filepath.Join(root, "stub_start_app.c")
+          	if err := os.WriteFile(stubSrc, []byte("#include \"libapp.h\"\nvoid start_app(void) {}\n"), 0o644); err != nil {
+          		t.Fatal(err)
+          	}
+          	// Stub script writes distinct archive + generated header per PLATFORM_NAME/arch/CONFIGURATION.
           	scriptPath := filepath.Join(root, "build_stub.sh")
           	script := "#!/bin/sh\nset -eu\n" +
-          		"mkdir -p \"${SRCROOT}/Externals/${ARCHS}/${CONFIGURATION}\"\n" +
-          		"xcrun --sdk iphonesimulator clang -arch \"${ARCHS}\" -c \"" + stubSrc + "\" -o \"${TMPDIR:-/tmp}/stub_start_app.o\"\n" +
-          		"ar rcs \"${SRCROOT}/Externals/${ARCHS}/${CONFIGURATION}/libapp.a\" \"${TMPDIR:-/tmp}/stub_start_app.o\"\n"
+          		"for arch in ${ARCHS:?}; do\n" +
+          		"  outdir=\"${SRCROOT}/Externals/${PLATFORM_NAME}/${arch}/${CONFIGURATION}\"\n" +
+          		"  mkdir -p \"${outdir}\"\n" +
+          		"  cat > \"${outdir}/libapp.h\" <<HDR\n" +
+          		"#pragma once\n" +
+          		"/* platform=${PLATFORM_NAME} arch=${arch} config=${CONFIGURATION} */\n" +
+          		"#ifdef __cplusplus\nextern \"C\" {\n#endif\n" +
+          		"void start_app(void);\n" +
+          		"#ifdef __cplusplus\n}\n#endif\n" +
+          		"HDR\n" +
+          		"  xcrun --sdk \"${PLATFORM_NAME}\" clang -arch \"${arch}\" -I\"${outdir}\" -DPLATFORM_TAG=\\\"${PLATFORM_NAME}\\\" -c \"" + stubSrc + "\" -o \"${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/stub_${PLATFORM_NAME}_${arch}.o\"\n" +
+          		"  rm -f \"${outdir}/libapp.a\"\n" +
+          		"  ar rcs \"${outdir}/libapp.a\" \"${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/stub_${PLATFORM_NAME}_${arch}.o\"\n" +
+          		"done\n"
           	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
           		t.Fatal(err)
           	}
@@ -104,15 +123,70 @@ jobs:
           	}); err != nil {
           		t.Fatal(err)
           	}
+          	genDir := filepath.Join(root, "gen", "apple")
+          	// Verify main.mm consumes generated libapp.h (not bindings/bindings.h).
+          	mainMM, err := os.ReadFile(filepath.Join(genDir, "Sources", "demo-app", "main.mm"))
+          	if err != nil {
+          		t.Fatal(err)
+          	}
+          	if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
+          		t.Fatalf("unexpected main.mm:\n%s", string(mainMM))
+          	}
+          	// Verify both input lists exist and every entry resolves to a real file.
+          	for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+          		listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
+          		raw, err := os.ReadFile(listPath)
+          		if err != nil {
+          			t.Fatalf("missing %s: %v", listPath, err)
+          		}
+          		entries := strings.Split(strings.TrimSpace(string(raw)), "\n")
+          		if len(entries) == 0 {
+          			t.Fatalf("empty input list %s", listPath)
+          		}
+          		for _, e := range entries {
+          			resolved := filepath.Join(genDir, filepath.FromSlash(strings.TrimPrefix(e, "$(SRCROOT)/")))
+          			if _, err := os.Stat(resolved); err != nil {
+          				t.Fatalf("%s entry %q does not resolve (%s): %v", listPath, e, resolved, err)
+          			}
+          		}
+          	}
           }
           EOF
           trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK"' EXIT
-          IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForSimulator ./internal/port/tauricli/mobile/ios
+          IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForDualSDK ./internal/port/tauricli/mobile/ios
+          PROJ="$WORK/gen/apple/demo-app.xcodeproj"
           xcodebuild \
-            -project "$WORK/gen/apple/demo-app.xcodeproj" \
+            -project "$PROJ" \
             -scheme demo-app_iOS \
             -sdk iphonesimulator \
+            -arch arm64 \
             -configuration debug \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
+          SIM_LIB="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.a"
+          SIM_HDR="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.h"
+          test -f "$SIM_LIB" && test -f "$SIM_HDR"
+          SIM_LIB_SHA="$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')"
+          SIM_HDR_SHA="$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme demo-app_iOS \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          DEV_LIB="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.a"
+          DEV_HDR="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.h"
+          test -f "$DEV_LIB" && test -f "$DEV_HDR"
+          # Ensure device build did not overwrite or alter the simulator archive or header.
+          test "$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')" = "$SIM_LIB_SHA"
+          test "$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')" = "$SIM_HDR_SHA"
+          # Ensure the two SDKs produced distinct archives and headers in the same tree.
+          ! cmp -s "$SIM_LIB" "$DEV_LIB"
+          ! cmp -s "$SIM_HDR" "$DEV_HDR"
+          grep -q "platform=iphonesimulator arch=arm64" "$SIM_HDR"
+          grep -q "platform=iphoneos arch=arm64" "$DEV_HDR"
+          echo "Dual-SDK coexistence verified: sim=$SIM_LIB_SHA dev=$(shasum -a 256 "$DEV_LIB" | awk '{print $1}')"

@@ -359,24 +359,36 @@ func TestPbxprojAndSynchronizeExportOptions(t *testing.T) {
 }
 
 func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
-	// Typed JSON runtime detection (matches mod.rs:416-448).
-	rOK := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
-		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[{"name" : "iOS 18"}]}`)}, nil
-	}}
-	if err := EnsureIOSRuntimeInstalled(rOK, nil); err != nil {
-		t.Fatalf("spaced JSON runtime name should pass: %v", err)
+	// Strict typed JSON runtime detection (matches mod.rs:334-342, 416-448).
+	for _, okJSON := range []string{
+		`{"runtimes":[{"name" : "iOS 18"}]}`,
+		`{"runtimes":[{"name":"iOS 18","extra":false,"extra":true}]}`,
+		`{"runtimes":[{"name":"watchOS 10"},{"name":"iOS 17.5"}]}`,
+	} {
+		r := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
+			return cmutil.CommandOutput{Stdout: []byte(okJSON)}, nil
+		}}
+		if err := EnsureIOSRuntimeInstalled(r, nil); err != nil {
+			t.Fatalf("expected installed for %s, got %v", okJSON, err)
+		}
 	}
-	rExtraOnly := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
-		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[],"extra":{"name":"iOS 17"}}`)}, nil
-	}}
-	if err := EnsureIOSRuntimeInstalled(rExtraOnly, func(string, bool) bool { return false }); err == nil {
-		t.Fatal("extra.name iOS 17 must not count as installed runtime")
-	}
-	rBadJSON := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
-		return cmutil.CommandOutput{Stdout: []byte(`{malformed "name":"iOS 18"`)}, nil
-	}}
-	if err := EnsureIOSRuntimeInstalled(rBadJSON, func(string, bool) bool { return false }); err == nil {
-		t.Fatal("malformed simctl JSON must default to no installed runtimes")
+	for _, badJSON := range []string{
+		`{"runtimes":[],"extra":{"name":"iOS 17"}}`,
+		`{"runtimes":[{"name":"iOS 18"},{}]}`,
+		`{"runtimes":[{"name":123},{"name":"iOS 18"}]}`,
+		`{"runtimes":[{"Name":"iOS 18"}]}`,
+		`{"runtimes":[{"name":"iOS 18"}],"runtimes":[]}`,
+		`{"runtimes":null}`,
+		`{}`,
+		`{"runtimes":[{"name":"iOS 18","name":"watchOS 10"}]}`,
+		`{malformed "name":"iOS 18"`,
+	} {
+		r := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
+			return cmutil.CommandOutput{Stdout: []byte(badJSON)}, nil
+		}}
+		if err := EnsureIOSRuntimeInstalled(r, func(string, bool) bool { return false }); err == nil {
+			t.Fatalf("expected not-installed for %s", badJSON)
+		}
 	}
 	rMiss := &fakeRunner{fn: func(cmutil.Command) (cmutil.CommandOutput, error) {
 		return cmutil.CommandOutput{Stdout: []byte(`{"runtimes":[{"name":"watchOS 10"}]}`)}, nil
@@ -392,7 +404,7 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 		t.Fatalf("unexpected download call: %+v", last)
 	}
 
-	// Framework path edge cases (matches mod.rs:239-264 / std::path::Path semantics).
+	// Framework path edge cases (matches mod.rs:247-265 / std::path::Path semantics).
 	root := t.TempDir()
 	a, err := app.FromRaw(root, app.Raw{Name: "fw-app", StylizedName: strPtr("FW App"), Identifier: "com.example.fw"})
 	if err != nil {
@@ -402,7 +414,7 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 		a,
 		TauriConfig{Bundle: BundleConfig{IOS: IOSBundleConfig{
 			DevelopmentTeam: strPtr("TESTTEAM01"),
-			Frameworks:      []string{".hidden", "foo.", "Thing.framework/", "vendor/Other.xcframework"},
+			Frameworks:      []string{".hidden", "foo.", "Thing.framework/", "vendor/Kit.framework/.", "vendor/Kit", "vendor/Other.xcframework"},
 		}}},
 		nil,
 		mobile.CliOptions{},
@@ -415,12 +427,125 @@ func TestEnsureRuntimeAndFrameworkPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFW := []string{".hidden", "foo.", "Thing"}
+	wantFW := []string{".hidden", "foo.", "Thing", "Kit", "vendor/Kit"}
 	if strings.Join(meta.IOS.Frameworks, ",") != strings.Join(wantFW, ",") {
 		t.Fatalf("IOS.Frameworks = %v, want %v", meta.IOS.Frameworks, wantFW)
 	}
 	if len(meta.IOS.VendorFrameworks) != 1 || !strings.HasSuffix(meta.IOS.VendorFrameworks[0], "Other.xcframework") {
 		t.Fatalf("IOS.VendorFrameworks = %v, want Other.xcframework", meta.IOS.VendorFrameworks)
+	}
+}
+
+func TestFreshGoProjectInputsAndActiveOutputs(t *testing.T) {
+	for _, goarch := range []string{"arm64", "amd64"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/fresh\n\ngo 1.26\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Intentionally NO go.sum.
+		a, err := app.FromRaw(root, app.Raw{Name: "fresh-app", StylizedName: strPtr("Fresh"), Identifier: "com.example.fresh"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &fakeRunner{}
+		if err := Init(InitCommandOptions{
+			App:                a,
+			TauriConfig:        TauriConfig{Version: strPtr("1.0.0"), Bundle: BundleConfig{IOS: IOSBundleConfig{DevelopmentTeam: strPtr("TESTTEAM01")}}},
+			TauriDir:           root,
+			Runner:             r,
+			Wrapper:            cmutil.DefaultTextWrapper(),
+			GOOS:               "darwin",
+			GOARCH:             goarch,
+			DeviceCtlAvailable: true,
+			CI:                 true,
+			SkipTargetsInstall: true,
+			BuildPhaseMode:     BuildPhaseGoCArchive,
+		}); err != nil {
+			t.Fatalf("goarch=%s Init failed: %v", goarch, err)
+		}
+		genDir := filepath.Join(root, "gen", "apple")
+		// 1. main.mm uses generated libapp.h (never bindings/bindings.h).
+		mainMM, err := os.ReadFile(filepath.Join(genDir, "Sources", "fresh-app", "main.mm"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
+			t.Fatalf("goarch=%s unexpected main.mm:\n%s", goarch, mainMM)
+		}
+		// 2. Both xcfilelist files exist and EVERY entry resolves to a real file; go.sum is absent.
+		for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+			listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
+			raw, err := os.ReadFile(listPath)
+			if err != nil {
+				t.Fatalf("goarch=%s missing %s: %v", goarch, listPath, err)
+			}
+			text := string(raw)
+			if !strings.Contains(text, "go.mod") || !strings.Contains(text, "main.go") || strings.Contains(text, "go.sum") {
+				t.Fatalf("goarch=%s %s unexpected content:\n%s", goarch, sdk, text)
+			}
+			for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+				resolved := filepath.Join(genDir, filepath.FromSlash(strings.TrimPrefix(line, "$(SRCROOT)/")))
+				if _, err := os.Stat(resolved); err != nil {
+					t.Fatalf("goarch=%s %s entry %q missing (%s): %v", goarch, sdk, line, resolved, err)
+				}
+			}
+		}
+		// 3. project.yml checks: never iphoneos/x86_64, excludes *.h/*.xcfilelist, writable caches, go.sum absent.
+		ymlBytes, err := os.ReadFile(filepath.Join(genDir, "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		yml := string(ymlBytes)
+		for _, want := range []string{
+			`excludes: ["**/*.a", "**/*.h", "**/*.xcfilelist"]`,
+			`GOCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/build"`,
+			`GOMODCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/mod"`,
+			`GOPATH="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/gopath"`,
+			`$(SRCROOT)/../../go.mod`,
+		} {
+			if !strings.Contains(yml, want) {
+				t.Fatalf("goarch=%s project.yml missing %q:\n%s", goarch, want, yml)
+			}
+		}
+		for _, forbidden := range []string{"go.sum", "Externals/iphoneos/x86_64", "Externals/${PLATFORM_NAME}/x86_64"} {
+			if strings.Contains(yml, forbidden) {
+				t.Fatalf("goarch=%s project.yml must not contain %q:\n%s", goarch, forbidden, yml)
+			}
+		}
+		// 4. Adding go.sum and calling PrepareGoBuild refreshes both xcfilelist files.
+		if err := os.WriteFile(filepath.Join(root, "go.sum"), []byte(""), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := PrepareGoBuild(root, genDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(manifest) != 2 || !strings.HasSuffix(manifest[0], "go.mod") || !strings.HasSuffix(manifest[1], "go.sum") {
+			t.Fatalf("goarch=%s PrepareGoBuild manifest = %v", goarch, manifest)
+		}
+	}
+
+	// Single-SDK and single-arch output selection via ApplyGoBuildContractFor.
+	rawTpl, err := os.ReadFile(filepath.Join("..", "..", "templates", "mobile", "ios", "project.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	devOut, err := ApplyGoBuildContractFor(string(rawTpl), "iphoneos", []string{"arm64", "x86_64"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(devOut, "Externals/iphoneos/arm64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(devOut, "Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(devOut, "Externals/iphoneos/x86_64") {
+		t.Fatalf("iphoneos output selection wrong:\n%s", devOut)
+	}
+	simX86, err := ApplyGoBuildContractFor(string(rawTpl), "iphonesimulator", []string{"x86_64"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(simX86, "Externals/iphonesimulator/x86_64/${CONFIGURATION}/{{ lib-output-file-name }}") || strings.Contains(simX86, "Externals/iphonesimulator/arm64/${CONFIGURATION}/{{ lib-output-file-name }}") {
+		t.Fatalf("single-arch simulator x86_64 output selection wrong:\n%s", simX86)
 	}
 }
 
@@ -512,18 +637,25 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 					t.Errorf("%s/%s: missing generated file: %v", tc.name, rel, err)
 					return nil
 				}
+				if mode == BuildPhaseGoCArchive && filepath.ToSlash(rel) == "Sources/"+tc.appName+"/main.mm" {
+					gotStr := string(got)
+					if !strings.Contains(gotStr, `#include "libapp.h"`) || strings.Contains(gotStr, "bindings.h") {
+						t.Errorf("%s/main.mm (Go mode) unexpected:\n%s", tc.name, gotStr)
+					}
+					return nil
+				}
 				if mode == BuildPhaseGoCArchive && filepath.ToSlash(rel) == "project.yml" {
 					gotStr := string(got)
 					// Go mode separates device and simulator archives/headers on arm64, omits x86_64 outputs on arm64-only hosts, and declares sandbox inputs.
 					for _, wantSub := range []string{
 						"gouri ios xcode-script",
 						"name: Build Go Code",
+						`excludes: ["**/*.a", "**/*.h", "**/*.xcfilelist"]`,
 						"Externals/iphonesimulator/arm64/$(CONFIGURATION)",
 						"Externals/iphoneos/arm64/$(CONFIGURATION)",
 						"HEADER_SEARCH_PATHS[arch=arm64][sdk=iphonesimulator*]",
 						"HEADER_SEARCH_PATHS[arch=arm64][sdk=iphoneos*]",
-						"inputFiles:",
-						"$(SRCROOT)/../../go.mod",
+						`GOCACHE="${TARGET_TEMP_DIR:-${TMPDIR:-/tmp}}/go-cache/build"`,
 						"inputFileLists:",
 						"go-sources.xcfilelist",
 						"$(SRCROOT)/Externals/${PLATFORM_NAME}/arm64/${CONFIGURATION}/libapp.a",
