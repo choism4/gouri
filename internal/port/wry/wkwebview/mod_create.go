@@ -282,6 +282,11 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	if h, ok := half.(interface{ afterJavaScript(*creation) }); ok {
 		h.afterJavaScript(c)
 	}
+	if macProxy {
+		if err := setProxy(w.dataStore, c.osMajor, attributes.ProxyConfig); err != nil {
+			return nil, err
+		}
+	}
 	if attributes.Autoplay {
 		const WKAudiovisualMediaTypeNone = 0
 		sys.ConfigurationSetMediaTypesRequiringUserActionForPlayback(config, WKAudiovisualMediaTypeNone)

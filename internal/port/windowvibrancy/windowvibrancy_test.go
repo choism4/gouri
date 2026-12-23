@@ -180,12 +180,18 @@ func (f *fakeMacGlass) IsMainThread() bool                                   { r
 func (f *fakeMacGlass) AppKitVersion() float64                               { return f.ver }
 func (f *fakeMacGlass) Bounds(uintptr) NSRect                                { return NSRect{Width: 100, Height: 80} }
 func (f *fakeMacGlass) ColorRGBA(float64, float64, float64, float64) uintptr { return 0x55 }
-func (f *fakeMacGlass) CreateBackgroundBox(NSRect) uintptr {
+func (f *fakeMacGlass) InitBox(NSRect) uintptr {
 	if f.bgPtr != 0 {
 		return f.bgPtr
 	}
 	return 0x222
 }
+func (f *fakeMacGlass) SetBoxType(uintptr, uint64)      {}
+func (f *fakeMacGlass) SetTransparent(uintptr, bool)    {}
+func (f *fakeMacGlass) SetBorderWidth(uintptr, float64) {}
+func (f *fakeMacGlass) WindowBackgroundColor() uintptr  { return 0x66 }
+func (f *fakeMacGlass) SetFillColor(uintptr, uintptr)   {}
+func (f *fakeMacGlass) Retain(uintptr)                  {}
 func (f *fakeMacGlass) InitGlassEffectView(NSRect, int64) uintptr {
 	if f.glassPtr != 0 {
 		return f.glassPtr
@@ -288,7 +294,7 @@ func TestMacOSVersionBoundariesAndOwnership(t *testing.T) {
 	// Zero background box allocation returns error.
 	mgNoBG := &fakeMacGlassZeroBG{fakeMacGlass: fakeMacGlass{mainThread: true, ver: 2685.0}}
 	if err := ApplyLiquidGlass(mgNoBG, h, LiquidGlassOptions{Style: GlassRegular, Opaque: &op}); err == nil {
-		t.Fatal("expected error when CreateBackgroundBox returns 0")
+		t.Fatal("expected error when InitBox returns 0")
 	}
 	// Zero NSVisualEffectView allocation returns error.
 	vZero := &fakeMacVibZero{fakeMacVib: fakeMacVib{mainThread: true, ver: 1671.0}}
@@ -389,7 +395,7 @@ func (f *fakeMacGlassZeroGlass) InitGlassEffectView(NSRect, int64) uintptr { ret
 
 type fakeMacGlassZeroBG struct{ fakeMacGlass }
 
-func (f *fakeMacGlassZeroBG) CreateBackgroundBox(NSRect) uintptr { return 0 }
+func (f *fakeMacGlassZeroBG) InitBox(NSRect) uintptr { return 0 }
 
 type fakeMacVibZero struct{ fakeMacVib }
 

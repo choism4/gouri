@@ -22,10 +22,10 @@
 //   - Native objects stored in PlatformSpecificWebViewAttributes
 //     (WebViewConfiguration, Environment, RelatedView), NewWindowOpener, and
 //     NewWindowResponseCreate are currently typed as any because this package
-//     carries no platform tags. When platform slices bind concrete types,
-//     storing a reference must retain/AddRef it, overwriting a field on a
-//     builder must release the previous reference, and Close/builder
-//     consumption must release what it owns.
+//     carries no platform tags. The backends take an Owned of their package. A
+//     builder owns the reference it is given, as a moved Rust value: another call
+//     releases the one before, Build hands it to the backend, which uses it up
+//     also with an error, and Close releases that of a builder nobody builds.
 //   - Getters returning native handles (Controller, Environment, RawWebView,
 //     Manager, NSWindow) must return owned retained references per
 //     ARCHITECTURE.md (Retain / AddRef before returning). Android's Handle is an
@@ -40,6 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"runtime"
 	"sync"
 
@@ -390,9 +391,8 @@ func (a *WebViewAttributes) clone() WebViewAttributes {
 // PlatformSpecificWebViewAttributes combines the platform-specific builder
 // fields from upstream's cfg-gated PlatformSpecificWebViewAttributes structs.
 //
-// When platform slices bind concrete native handles to WebViewConfiguration,
-// Environment, or RelatedView, replacing a field must release any previously
-// held reference and building must transfer ownership to the backend.
+// WebViewConfiguration, Environment and RelatedView each hold one owned native
+// reference, an Owned of the backend. A copy of this struct is not a second one.
 type PlatformSpecificWebViewAttributes struct {
 	// Darwin (macOS / iOS)
 	DataStoreIdentifier                 *[16]byte
@@ -610,9 +610,48 @@ func (b *WebViewBuilder) Attributes() WebViewAttributes {
 }
 
 // PlatformAttributes returns a deep copy snapshot of the builder's
-// platform-specific attributes.
+// platform-specific attributes. Its native references are borrowed from the builder.
 func (b *WebViewBuilder) PlatformAttributes() PlatformSpecificWebViewAttributes {
 	return b.platformSpecific.clone()
+}
+
+// nativeReference is what the Owned types of the backends have in common.
+type nativeReference interface{ Release() }
+
+func releaseNative(reference any) {
+	if r, ok := reference.(nativeReference); ok {
+		r.Release()
+	}
+}
+
+func (p *PlatformSpecificWebViewAttributes) releaseNative() {
+	releaseNative(p.WebViewConfiguration)
+	releaseNative(p.Environment)
+	releaseNative(p.RelatedView)
+}
+
+// replaceNative is Option::replace, whose result upstream drops, for a native reference
+// that the caller moves in. In Go it can be a copy of the one that is there already.
+func (b *WebViewBuilder) replaceNative(field *any, reference any) *WebViewBuilder {
+	if b.consumed {
+		releaseNative(reference)
+		return b
+	}
+	old := *field
+	*field = reference
+	if !reflect.ValueOf(old).IsValid() || reflect.ValueOf(old).Comparable() && old == reference {
+		return b
+	}
+	releaseNative(old)
+	return b
+}
+
+// Close drops a builder that is not built, and with it the native references it owns.
+// After Build, or a second time, it does nothing.
+func (b *WebViewBuilder) Close() {
+	if _, plat, err := b.takeState(); err == nil {
+		plat.releaseNative()
+	}
 }
 
 // recordError matches Rust's `self.error = self.error.and(Err(err))`:
@@ -639,6 +678,7 @@ func (b *WebViewBuilder) takeState() (WebViewAttributes, PlatformSpecificWebView
 	b.platformSpecific = PlatformSpecificWebViewAttributes{}
 	b.err = nil
 	if err != nil {
+		plat.releaseNative()
 		return WebViewAttributes{}, PlatformSpecificWebViewAttributes{}, err
 	}
 	return attrs, plat, nil
@@ -1054,14 +1094,10 @@ func (b *WebViewBuilder) WithOnWebContentProcessTerminateHandler(handler func())
 // --- WebViewBuilderExtMacos ---
 
 // WithWebViewConfiguration sets the WKWebViewConfiguration for the new webview (macOS).
-// When M3 binds concrete retained Objective-C handles, replacing a non-nil
-// configuration must release the previous reference.
+// configuration is a wkwebview.Owned, whose reference the builder takes over and gives
+// back on the thread that calls it, which must be the main thread.
 func (b *WebViewBuilder) WithWebViewConfiguration(configuration any) *WebViewBuilder {
-	if b.consumed {
-		return b
-	}
-	b.platformSpecific.WebViewConfiguration = configuration
-	return b
+	return b.replaceNative(&b.platformSpecific.WebViewConfiguration, configuration)
 }
 
 // --- WebViewBuilderExtIos ---
@@ -1163,14 +1199,10 @@ func (b *WebViewBuilder) WithExtensionsPath(path string) *WebViewBuilder {
 }
 
 // WithEnvironment sets the WebView2 environment (Windows).
-// When W3 binds concrete COM pointers, replacing a non-nil environment must
-// Release the previous reference.
+// environment is a webview2.Owned[webview2.Environment], whose reference the builder
+// takes over and gives back on the thread that calls it, which must be the one of the environment.
 func (b *WebViewBuilder) WithEnvironment(environment any) *WebViewBuilder {
-	if b.consumed {
-		return b
-	}
-	b.platformSpecific.Environment = environment
-	return b
+	return b.replaceNative(&b.platformSpecific.Environment, environment)
 }
 
 // WithProfileName sets the WebView2 profile name (Windows).
@@ -1216,13 +1248,10 @@ func (b *WebViewBuilder) WithAssetLoader(protocol string) *WebViewBuilder {
 
 // --- WebViewBuilderExtUnix ---
 
-// WithRelatedView sets the related webkit2gtk::WebView (Unix).
+// WithRelatedView sets the related webkit2gtk::WebView (Unix). The builder takes the
+// reference over.
 func (b *WebViewBuilder) WithRelatedView(webview any) *WebViewBuilder {
-	if b.consumed {
-		return b
-	}
-	b.platformSpecific.RelatedView = webview
-	return b
+	return b.replaceNative(&b.platformSpecific.RelatedView, webview)
 }
 
 // --- Backend interfaces and builder build methods ---
@@ -1325,6 +1354,7 @@ func (b *WebViewBuilder) BuildWith(wb WebViewBackend, window HasWindowHandle) (*
 		return nil, err
 	}
 	if wb == nil {
+		plat.releaseNative()
 		return nil, errNoWebViewBackend
 	}
 	inner, err := wb.New(window, &attrs, &plat)
@@ -1347,6 +1377,7 @@ func (b *WebViewBuilder) BuildAsChildWith(wb WebViewBackend, window HasWindowHan
 		return nil, err
 	}
 	if wb == nil {
+		plat.releaseNative()
 		return nil, errNoWebViewBackend
 	}
 	inner, err := wb.NewAsChild(window, &attrs, &plat)
@@ -1371,6 +1402,7 @@ func (b *WebViewBuilder) BuildGTKWith(wb WebViewBackend, widget any) (*WebView, 
 	}
 	gtkBackend, ok := wb.(WebViewGTKBackend)
 	if !ok || gtkBackend == nil {
+		plat.releaseNative()
 		return nil, errNoWebViewBackend
 	}
 	inner, err := gtkBackend.NewGTK(widget, &attrs, &plat)

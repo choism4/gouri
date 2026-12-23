@@ -3,9 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from wry 0.57.4, src/wkwebview/mod.rs, without what is in mod_create.go,
-// mod_appkit.go and mod_cookie.go. PrintMargin and PrintOptions are in package wry. The feature
-// mac-proxy, with proxy.rs, is not enabled by default and not translated: a proxy is ignored, as
-// upstream without it.
+// mod_appkit.go and mod_cookie.go. PrintMargin and PrintOptions are in package wry.
 
 package wkwebview
 
