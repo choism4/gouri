@@ -132,6 +132,9 @@ type FSPlugin struct {
 	eventEmitter      func(event string, payload any) error
 	channelSender     ipc.ChannelSender
 	watchPollInterval time.Duration
+	beforeWatchStat   func(path string) // for tests: between listing and looking at an entry
+	// for tests: between looking at an entry and reading its identity
+	beforeWatchIdentify func(path string)
 
 	watchMu     sync.Mutex
 	nextWatchID atomic.Uint64

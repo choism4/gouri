@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-10	macos,windows,linux,ios,android	method	Counter::new	b76762a15f95	unreviewed				
-14	macos,windows,linux,ios,android	method	Counter::next	a7a37ca94fd5	unreviewed				
+10	macos,windows,linux,ios,android	method	Counter::new	b76762a15f95	translated	unit		internal/port/trayicon/counter.go#NewCounter	not used by the runtime yet; not reviewed by another checker yet
+14	macos,windows,linux,ios,android	method	Counter::next	a7a37ca94fd5	translated	unit		internal/port/trayicon/counter.go#Counter.Next	not used by the runtime yet; not reviewed by another checker yet
