@@ -1,0 +1,65 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri-utils 2.10.4 src/platform/starting_binary.rs.
+package tauriutils
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+)
+
+// Cache success and failure at package initialization, before main can
+// change directory or an updater can replace the executable.
+var startupBinary = newStartingBinary(runtime.GOOS, os.Executable)
+
+type startingBinary struct {
+	path string
+	err  error
+}
+
+func newStartingBinary(goos string, executable func() (string, error)) startingBinary {
+	path, err := executable()
+	if err != nil {
+		return startingBinary{err: err}
+	}
+	if link := symlinkAncestor(goos, path); link != "" {
+		return startingBinary{err: fmt.Errorf("StartingBinary found current_exe() that contains a symlink on a non-allowed platform: %s", link)}
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	return startingBinary{resolved, err}
+}
+
+func (b startingBinary) cloned() (string, error) {
+	if b.err == nil {
+		return b.path, nil
+	}
+	// Do not expose a mutable cached PathError to the caller.
+	var pe *os.PathError
+	if errors.As(b.err, &pe) {
+		copyErr := *pe
+		return "", &copyErr
+	}
+	return "", errors.New(b.err.Error())
+}
+
+// Default feature set, without process-relaunch-dangerous-allow-symlink-macos.
+func symlinkAncestor(goos, path string) string {
+	if goos != "darwin" {
+		return ""
+	}
+	for {
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return path
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return ""
+		}
+		path = parent
+	}
+}

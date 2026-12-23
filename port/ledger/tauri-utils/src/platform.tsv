@@ -5,13 +5,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 83	macos,windows,linux,ios,android	method	Target::current	f7085a908afc	unreviewed				
 98	macos,windows,linux,ios,android	method	Target::is_mobile	922c3f883afc	unreviewed				
 103	macos,windows,linux,ios,android	method	Target::is_desktop	67c23f3afd6f	unreviewed				
-180	macos,windows,linux,ios,android	fn	current_exe	98025a474f2c	missing	read			Omitted from config slice; depends on starting_binary::STARTING_BINARY
+180	macos,windows,linux,ios,android	fn	current_exe	98025a474f2c	translated	unit		internal/port/tauriutils/platform.go#CurrentExe	Clone the result cached during package initialization. Awaiting independent review.
 193	macos,windows,linux,ios,android	fn	target_triple	eda5a7da37f6	unreviewed				
 240	macos,windows,linux,ios	fn	is_cargo_output_directory	c25684c6673e	unreviewed				
-292	macos,windows,linux,ios,android	fn	resource_dir	6d892e81982b	unreviewed				
+292	macos,windows,linux,ios,android	fn	resource_dir	6d892e81982b	translated	unit		internal/port/tauriutils/platform.go#ResourceDir,internal/port/tauriutils/platform.go#resourceDir	Android uses the asset URI without calling current_exe. Other targets use the startup path. Awaiting independent review.
 303	android	fn	resource_dir_android	384adee5786d	unreviewed				
 309	macos,windows,linux,ios	fn	resource_dir_from	af28dafec9f7	unreviewed				
 381	macos,windows,linux,ios,android	fn	bundle_type	8034f3207b8e	missing	read			Omitted from config slice; reads linker-patched __TAURI_BUNDLE_TYPE marker
 407	macos,windows,linux,ios,android	impl	build::<Target as ToTokens>	a0e1786aba84	unreviewed				
 408	macos,windows,linux,ios,android	method	build::<Target as ToTokens>::to_tokens	c64aa157784a	unreviewed				
-430	macos,windows,linux,ios	test	tests::resolve_resource_dir	6fc22a4bbabe	unreviewed				
+430	macos,windows,linux,ios	test	tests::resolve_resource_dir	6fc22a4bbabe	translated	unit		internal/port/tauriutils/platform_resource_test.go#TestResolveResourceDir	Profile list from cfg(test), including fallback on all three desktop platforms. Awaiting independent review.
