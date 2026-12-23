@@ -1,0 +1,667 @@
+Backquote: flags=1 key=c0 "t\t`"
+Backslash: flags=1 key=dc "t\t\\"
+BracketLeft: flags=1 key=db "t\t["
+BracketRight: flags=1 key=dd "t\t]"
+Comma: flags=1 key=bc "t\t,"
+Digit0: flags=1 key=30 "t\t0"
+Digit1: flags=1 key=31 "t\t1"
+Digit2: flags=1 key=32 "t\t2"
+Digit3: flags=1 key=33 "t\t3"
+Digit4: flags=1 key=34 "t\t4"
+Digit5: flags=1 key=35 "t\t5"
+Digit6: flags=1 key=36 "t\t6"
+Digit7: flags=1 key=37 "t\t7"
+Digit8: flags=1 key=38 "t\t8"
+Digit9: flags=1 key=39 "t\t9"
+Equal: flags=1 key=bb "t\t="
+IntlBackslash: flags=1 key=e2 "t\tIntlBackslash"
+IntlRo: error: Couldn't recognize "IntlRo" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+IntlYen: flags=1 key=dc "t\t\\"
+KeyA: flags=1 key=41 "t\tA"
+KeyB: flags=1 key=42 "t\tB"
+KeyC: flags=1 key=43 "t\tC"
+KeyD: flags=1 key=44 "t\tD"
+KeyE: flags=1 key=45 "t\tE"
+KeyF: flags=1 key=46 "t\tF"
+KeyG: flags=1 key=47 "t\tG"
+KeyH: flags=1 key=48 "t\tH"
+KeyI: flags=1 key=49 "t\tI"
+KeyJ: flags=1 key=4a "t\tJ"
+KeyK: flags=1 key=4b "t\tK"
+KeyL: flags=1 key=4c "t\tL"
+KeyM: flags=1 key=4d "t\tM"
+KeyN: flags=1 key=4e "t\tN"
+KeyO: flags=1 key=4f "t\tO"
+KeyP: flags=1 key=50 "t\tP"
+KeyQ: flags=1 key=51 "t\tQ"
+KeyR: flags=1 key=52 "t\tR"
+KeyS: flags=1 key=53 "t\tS"
+KeyT: flags=1 key=54 "t\tT"
+KeyU: flags=1 key=55 "t\tU"
+KeyV: flags=1 key=56 "t\tV"
+KeyW: flags=1 key=57 "t\tW"
+KeyX: flags=1 key=58 "t\tX"
+KeyY: flags=1 key=59 "t\tY"
+KeyZ: flags=1 key=5a "t\tZ"
+Minus: flags=1 key=bd "t\t-"
+Period: flags=1 key=be "t\t."
+Quote: flags=1 key=de "t\t'"
+Semicolon: flags=1 key=ba "t\t;"
+Slash: flags=1 key=bf "t\t/"
+AltLeft: flags=1 key=a4 "t\tAlt"
+AltRight: flags=1 key=a5 "t\tAlt"
+Backspace: flags=1 key=8 "t\tBackspace"
+CapsLock: flags=1 key=14 "t\tCapsLock"
+ContextMenu: flags=1 key=5d "t\tMenu"
+ControlLeft: flags=1 key=a2 "t\tCtrl"
+ControlRight: flags=1 key=a3 "t\tCtrl"
+Enter: flags=1 key=d "t\tEnter"
+MetaLeft: flags=1 key=5b "t\tWin"
+MetaRight: flags=1 key=5c "t\tWin"
+ShiftLeft: flags=1 key=a0 "t\tShift"
+ShiftRight: flags=1 key=a1 "t\tShift"
+Space: flags=1 key=20 "t\tSpace"
+Tab: flags=1 key=9 "t\tTab"
+Convert: flags=1 key=1c "t\tConvert"
+KanaMode: flags=1 key=15 "t\tKana"
+Lang1: flags=1 key=15 "t\tKana"
+Lang2: flags=1 key=19 "t\tKanji"
+Lang3: error: Couldn't recognize "Lang3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Lang4: error: Couldn't recognize "Lang4" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Lang5: error: Couldn't recognize "Lang5" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NonConvert: flags=1 key=1d "t\tNonConvert"
+Delete: flags=1 key=2e "t\tDel"
+End: flags=1 key=23 "t\tEnd"
+Help: flags=1 key=2f "t\tHelp"
+Home: flags=1 key=24 "t\tHome"
+Insert: flags=1 key=2d "t\tIns"
+PageDown: flags=1 key=22 "t\tPgDn"
+PageUp: flags=1 key=21 "t\tPgUp"
+ArrowDown: flags=1 key=28 "t\tDown"
+ArrowLeft: flags=1 key=25 "t\tLeft"
+ArrowRight: flags=1 key=27 "t\tRight"
+ArrowUp: flags=1 key=26 "t\tUp"
+NumLock: flags=1 key=90 "t\tNumLock"
+Numpad0: flags=1 key=60 "t\t0"
+Numpad1: flags=1 key=61 "t\t1"
+Numpad2: flags=1 key=62 "t\t2"
+Numpad3: flags=1 key=63 "t\t3"
+Numpad4: flags=1 key=64 "t\t4"
+Numpad5: flags=1 key=65 "t\t5"
+Numpad6: flags=1 key=66 "t\t6"
+Numpad7: flags=1 key=67 "t\t7"
+Numpad8: flags=1 key=68 "t\t8"
+Numpad9: flags=1 key=69 "t\t9"
+NumpadAdd: flags=1 key=6b "t\t+"
+NumpadBackspace: flags=1 key=8 "t\tBackspace"
+NumpadClear: flags=1 key=c "t\tClear"
+NumpadClearEntry: error: Couldn't recognize "NumpadClearEntry" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadComma: flags=1 key=6c "t\t,"
+NumpadDecimal: flags=1 key=6e "t\t."
+NumpadDivide: flags=1 key=6f "t\t/"
+NumpadEnter: flags=1 key=d "t\tEnter"
+NumpadEqual: flags=1 key=92 "t\t="
+NumpadHash: error: Couldn't recognize "NumpadHash" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMemoryAdd: error: Couldn't recognize "NumpadMemoryAdd" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMemoryClear: error: Couldn't recognize "NumpadMemoryClear" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMemoryRecall: error: Couldn't recognize "NumpadMemoryRecall" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMemoryStore: error: Couldn't recognize "NumpadMemoryStore" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMemorySubtract: error: Couldn't recognize "NumpadMemorySubtract" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadMultiply: flags=1 key=6a "t\t*"
+NumpadParenLeft: error: Couldn't recognize "NumpadParenLeft" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadParenRight: error: Couldn't recognize "NumpadParenRight" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadStar: error: Couldn't recognize "NumpadStar" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+NumpadSubtract: flags=1 key=6d "t\t-"
+Escape: flags=1 key=1b "t\tEsc"
+Fn: error: Couldn't recognize "Fn" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+FnLock: error: Couldn't recognize "FnLock" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+PrintScreen: flags=1 key=2c "t\tPrintScreen"
+ScrollLock: flags=1 key=91 "t\tScrollLock"
+Pause: flags=1 key=13 "t\tPause"
+BrowserBack: flags=1 key=a6 "t\tBrowserBack"
+BrowserFavorites: flags=1 key=ab "t\tBrowserFavorites"
+BrowserForward: flags=1 key=a7 "t\tBrowserForward"
+BrowserHome: flags=1 key=ac "t\tBrowserHome"
+BrowserRefresh: flags=1 key=a8 "t\tBrowserRefresh"
+BrowserSearch: flags=1 key=aa "t\tBrowserSearch"
+BrowserStop: flags=1 key=a9 "t\tBrowserStop"
+Eject: error: Couldn't recognize "Eject" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+LaunchApp1: flags=1 key=b6 "t\tLaunchApp1"
+LaunchApp2: flags=1 key=b7 "t\tLaunchApp2"
+LaunchMail: flags=1 key=b4 "t\tLaunchMail"
+MediaPlayPause: flags=1 key=b3 "t\tMediaPlayPause"
+MediaSelect: flags=1 key=b5 "t\tMediaSelect"
+MediaStop: flags=1 key=b2 "t\tMediaStop"
+MediaTrackNext: flags=1 key=b0 "t\tMediaTrackNext"
+MediaTrackPrevious: flags=1 key=b1 "t\tMediaTrackPrevious"
+Power: error: Couldn't recognize "Power" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Sleep: flags=1 key=5f "t\tSleep"
+AudioVolumeDown: flags=1 key=ae "t\tVolumeDown"
+AudioVolumeMute: flags=1 key=ad "t\tVolumeMute"
+AudioVolumeUp: flags=1 key=af "t\tVolumeUp"
+WakeUp: error: Couldn't recognize "WakeUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Hyper: error: Couldn't recognize "Hyper" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Super: error: Couldn't recognize "Super" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Turbo: error: Couldn't recognize "Turbo" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Abort: error: Couldn't recognize "Abort" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Resume: error: Couldn't recognize "Resume" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Suspend: error: Couldn't recognize "Suspend" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Again: error: Couldn't recognize "Again" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Copy: error: Couldn't recognize "Copy" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Cut: error: Couldn't recognize "Cut" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Find: error: Couldn't recognize "Find" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Open: error: Couldn't recognize "Open" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Paste: error: Couldn't recognize "Paste" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Props: error: Couldn't recognize "Props" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Select: error: Couldn't recognize "Select" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Undo: error: Couldn't recognize "Undo" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Hiragana: flags=1 key=f2 "t\tHiragana"
+Katakana: flags=1 key=f1 "t\tKatakana"
+Unidentified: error: Couldn't recognize "Unidentified" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F1: flags=1 key=70 "t\tF1"
+F2: flags=1 key=71 "t\tF2"
+F3: flags=1 key=72 "t\tF3"
+F4: flags=1 key=73 "t\tF4"
+F5: flags=1 key=74 "t\tF5"
+F6: flags=1 key=75 "t\tF6"
+F7: flags=1 key=76 "t\tF7"
+F8: flags=1 key=77 "t\tF8"
+F9: flags=1 key=78 "t\tF9"
+F10: flags=1 key=79 "t\tF10"
+F11: flags=1 key=7a "t\tF11"
+F12: flags=1 key=7b "t\tF12"
+F13: flags=1 key=7c "t\tF13"
+F14: flags=1 key=7d "t\tF14"
+F15: flags=1 key=7e "t\tF15"
+F16: flags=1 key=7f "t\tF16"
+F17: flags=1 key=80 "t\tF17"
+F18: flags=1 key=81 "t\tF18"
+F19: flags=1 key=82 "t\tF19"
+F20: flags=1 key=83 "t\tF20"
+F21: flags=1 key=84 "t\tF21"
+F22: flags=1 key=85 "t\tF22"
+F23: flags=1 key=86 "t\tF23"
+F24: flags=1 key=87 "t\tF24"
+F25: error: Couldn't recognize "F25" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F26: error: Couldn't recognize "F26" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F27: error: Couldn't recognize "F27" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F28: error: Couldn't recognize "F28" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F29: error: Couldn't recognize "F29" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F30: error: Couldn't recognize "F30" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F31: error: Couldn't recognize "F31" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F32: error: Couldn't recognize "F32" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F33: error: Couldn't recognize "F33" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F34: error: Couldn't recognize "F34" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+F35: error: Couldn't recognize "F35" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+BrightnessDown: error: Couldn't recognize "BrightnessDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+BrightnessUp: error: Couldn't recognize "BrightnessUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+DisplayToggleIntExt: error: Couldn't recognize "DisplayToggleIntExt" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+KeyboardLayoutSelect: error: Couldn't recognize "KeyboardLayoutSelect" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+LaunchAssistant: error: Couldn't recognize "LaunchAssistant" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+LaunchControlPanel: error: Couldn't recognize "LaunchControlPanel" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+LaunchScreenSaver: error: Couldn't recognize "LaunchScreenSaver" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MailForward: error: Couldn't recognize "MailForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MailReply: error: Couldn't recognize "MailReply" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MailSend: error: Couldn't recognize "MailSend" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MediaFastForward: error: Couldn't recognize "MediaFastForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MediaPause: error: Couldn't recognize "MediaPause" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MediaPlay: error: Couldn't recognize "MediaPlay" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MediaRecord: error: Couldn't recognize "MediaRecord" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MediaRewind: error: Couldn't recognize "MediaRewind" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+MicrophoneMuteToggle: error: Couldn't recognize "MicrophoneMuteToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+PrivacyScreenToggle: error: Couldn't recognize "PrivacyScreenToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+KeyboardBacklightToggle: error: Couldn't recognize "KeyboardBacklightToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+SelectTask: error: Couldn't recognize "SelectTask" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+ShowAllWindows: error: Couldn't recognize "ShowAllWindows" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+ZoomToggle: error: Couldn't recognize "ZoomToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Ctrl+KeyK: flags=9 key=4b "t\tCtrl+K"
+key:Ctrl+k: flags=9 key=4b "t\tCtrl+K"
+Shift+KeyK: flags=5 key=4b "t\tShift+K"
+key:Shift+k: flags=5 key=4b "t\tShift+K"
+Alt+KeyK: flags=11 key=4b "t\tAlt+K"
+key:Alt+k: flags=11 key=4b "t\tAlt+K"
+Ctrl+Shift+KeyK: flags=d key=4b "t\tCtrl+Shift+K"
+key:Ctrl+Shift+k: flags=d key=4b "t\tCtrl+Shift+K"
+Ctrl+Alt+KeyK: flags=19 key=4b "t\tCtrl+Alt+K"
+key:Ctrl+Alt+k: flags=19 key=4b "t\tCtrl+Alt+K"
+Shift+Alt+KeyK: flags=15 key=4b "t\tShift+Alt+K"
+key:Shift+Alt+k: flags=15 key=4b "t\tShift+Alt+K"
+Ctrl+Shift+Alt+KeyK: flags=1d key=4b "t\tCtrl+Shift+Alt+K"
+key:Ctrl+Shift+Alt+k: flags=1d key=4b "t\tCtrl+Shift+Alt+K"
+Cmd+KeyK: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Cmd+k: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+Ctrl+Cmd+KeyK: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Ctrl+Cmd+k: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+CmdOrCtrl+KeyK: flags=9 key=4b "t\tCtrl+K"
+key:CmdOrCtrl+k: flags=9 key=4b "t\tCtrl+K"
+Super+Shift+KeyK: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Super+Shift+k: error: Couldn't recognize "Windows accelerator modifier: Modifiers(META)" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Unidentified: error: Couldn't recognize "Unidentified" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Alt: flags=1 key=12 "t\tAlt"
+key:AltGraph: flags=1 key=a5 "t\tAltGr"
+key:CapsLock: flags=1 key=14 "t\tCapsLock"
+key:Control: flags=1 key=11 "t\tCtrl"
+key:Fn: error: Couldn't recognize "Fn" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FnLock: error: Couldn't recognize "FnLock" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Meta: flags=1 key=5b "t\tWin"
+key:NumLock: flags=1 key=90 "t\tNumLock"
+key:ScrollLock: flags=1 key=91 "t\tScrollLock"
+key:Shift: flags=1 key=10 "t\tShift"
+key:Symbol: error: Couldn't recognize "Symbol" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:SymbolLock: error: Couldn't recognize "SymbolLock" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Hyper: error: Couldn't recognize "Hyper" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Super: flags=1 key=5b "t\tWin"
+key:Enter: flags=1 key=d "t\tEnter"
+key:Tab: flags=1 key=9 "t\tTab"
+key:ArrowDown: flags=1 key=28 "t\tDown"
+key:ArrowLeft: flags=1 key=25 "t\tLeft"
+key:ArrowRight: flags=1 key=27 "t\tRight"
+key:ArrowUp: flags=1 key=26 "t\tUp"
+key:End: flags=1 key=23 "t\tEnd"
+key:Home: flags=1 key=24 "t\tHome"
+key:PageDown: flags=1 key=22 "t\tPgDn"
+key:PageUp: flags=1 key=21 "t\tPgUp"
+key:Backspace: flags=1 key=8 "t\tBackspace"
+key:Clear: flags=1 key=c "t\tClear"
+key:Copy: error: Couldn't recognize "Copy" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:CrSel: flags=1 key=f7 "t\tCrSel"
+key:Cut: error: Couldn't recognize "Cut" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Delete: flags=1 key=2e "t\tDel"
+key:EraseEof: flags=1 key=f9 "t\tEraseEof"
+key:ExSel: flags=1 key=f8 "t\tExSel"
+key:Insert: flags=1 key=2d "t\tIns"
+key:Paste: error: Couldn't recognize "Paste" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Redo: error: Couldn't recognize "Redo" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Undo: error: Couldn't recognize "Undo" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Accept: flags=1 key=1e "t\tAccept"
+key:Again: error: Couldn't recognize "Again" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Attn: flags=1 key=f6 "t\tAttn"
+key:Cancel: flags=1 key=3 "t\tCancel"
+key:ContextMenu: flags=1 key=5d "t\tMenu"
+key:Escape: flags=1 key=1b "t\tEsc"
+key:Execute: flags=1 key=2b "t\tExecute"
+key:Find: error: Couldn't recognize "Find" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Help: flags=1 key=2f "t\tHelp"
+key:Pause: flags=1 key=13 "t\tPause"
+key:Play: flags=1 key=fa "t\tPlay"
+key:Props: error: Couldn't recognize "Props" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Select: flags=1 key=29 "t\tSelect"
+key:ZoomIn: flags=1 key=fb "t\tZoom"
+key:ZoomOut: flags=1 key=fb "t\tZoom"
+key:BrightnessDown: error: Couldn't recognize "BrightnessDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:BrightnessUp: error: Couldn't recognize "BrightnessUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Eject: error: Couldn't recognize "Eject" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LogOff: error: Couldn't recognize "LogOff" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Power: error: Couldn't recognize "Power" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PowerOff: error: Couldn't recognize "PowerOff" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PrintScreen: flags=1 key=2c "t\tPrintScreen"
+key:Hibernate: error: Couldn't recognize "Hibernate" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Standby: flags=1 key=5f "t\tSleep"
+key:WakeUp: error: Couldn't recognize "WakeUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AllCandidates: error: Couldn't recognize "AllCandidates" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Alphanumeric: flags=1 key=f0 "t\tAlphanumeric"
+key:CodeInput: flags=1 key=fa "t\tCodeInput"
+key:Compose: error: Couldn't recognize "Compose" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Convert: flags=1 key=1c "t\tConvert"
+key:Dead: error: Couldn't recognize "Dead" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FinalMode: flags=1 key=18 "t\tFinalMode"
+key:GroupFirst: error: Couldn't recognize "GroupFirst" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GroupLast: error: Couldn't recognize "GroupLast" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GroupNext: error: Couldn't recognize "GroupNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GroupPrevious: error: Couldn't recognize "GroupPrevious" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ModeChange: flags=1 key=1f "t\tModeChange"
+key:NextCandidate: error: Couldn't recognize "NextCandidate" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NonConvert: flags=1 key=1d "t\tNonConvert"
+key:PreviousCandidate: error: Couldn't recognize "PreviousCandidate" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Process: flags=1 key=e5 "t\tProcess"
+key:SingleCandidate: error: Couldn't recognize "SingleCandidate" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:HangulMode: flags=1 key=15 "t\tKana"
+key:HanjaMode: flags=1 key=19 "t\tKanji"
+key:JunjaMode: flags=1 key=17 "t\tJunjaMode"
+key:Eisu: error: Couldn't recognize "Eisu" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Hankaku: flags=1 key=f3 "t\tHankaku"
+key:Hiragana: flags=1 key=f2 "t\tHiragana"
+key:HiraganaKatakana: error: Couldn't recognize "HiraganaKatakana" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:KanaMode: flags=1 key=15 "t\tKana"
+key:KanjiMode: flags=1 key=19 "t\tKanji"
+key:Katakana: flags=1 key=f1 "t\tKatakana"
+key:Romaji: flags=1 key=f5 "t\tRomaji"
+key:Zenkaku: flags=1 key=f4 "t\tZenkaku"
+key:ZenkakuHankaku: error: Couldn't recognize "ZenkakuHankaku" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Soft1: error: Couldn't recognize "Soft1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Soft2: error: Couldn't recognize "Soft2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Soft3: error: Couldn't recognize "Soft3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Soft4: error: Couldn't recognize "Soft4" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ChannelDown: error: Couldn't recognize "ChannelDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ChannelUp: error: Couldn't recognize "ChannelUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Close: error: Couldn't recognize "Close" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MailForward: error: Couldn't recognize "MailForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MailReply: error: Couldn't recognize "MailReply" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MailSend: error: Couldn't recognize "MailSend" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaClose: error: Couldn't recognize "MediaClose" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaFastForward: error: Couldn't recognize "MediaFastForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaPause: error: Couldn't recognize "MediaPause" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaPlay: error: Couldn't recognize "MediaPlay" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaPlayPause: flags=1 key=b3 "t\tMediaPlayPause"
+key:MediaRecord: error: Couldn't recognize "MediaRecord" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaRewind: error: Couldn't recognize "MediaRewind" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaStop: flags=1 key=b2 "t\tMediaStop"
+key:MediaTrackNext: flags=1 key=b0 "t\tMediaTrackNext"
+key:MediaTrackPrevious: flags=1 key=b1 "t\tMediaTrackPrevious"
+key:New: error: Couldn't recognize "New" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Open: error: Couldn't recognize "Open" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Print: error: Couldn't recognize "Print" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Save: error: Couldn't recognize "Save" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:SpellCheck: error: Couldn't recognize "SpellCheck" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Key11: error: Couldn't recognize "Key11" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Key12: error: Couldn't recognize "Key12" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioBalanceLeft: error: Couldn't recognize "AudioBalanceLeft" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioBalanceRight: error: Couldn't recognize "AudioBalanceRight" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioBassBoostDown: error: Couldn't recognize "AudioBassBoostDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioBassBoostToggle: error: Couldn't recognize "AudioBassBoostToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioBassBoostUp: error: Couldn't recognize "AudioBassBoostUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioFaderFront: error: Couldn't recognize "AudioFaderFront" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioFaderRear: error: Couldn't recognize "AudioFaderRear" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioSurroundModeNext: error: Couldn't recognize "AudioSurroundModeNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioTrebleDown: error: Couldn't recognize "AudioTrebleDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioTrebleUp: error: Couldn't recognize "AudioTrebleUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AudioVolumeDown: flags=1 key=ae "t\tVolumeDown"
+key:AudioVolumeUp: flags=1 key=af "t\tVolumeUp"
+key:AudioVolumeMute: flags=1 key=ad "t\tVolumeMute"
+key:MicrophoneToggle: error: Couldn't recognize "MicrophoneToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MicrophoneVolumeDown: error: Couldn't recognize "MicrophoneVolumeDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MicrophoneVolumeUp: error: Couldn't recognize "MicrophoneVolumeUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MicrophoneVolumeMute: error: Couldn't recognize "MicrophoneVolumeMute" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:SpeechCorrectionList: error: Couldn't recognize "SpeechCorrectionList" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:SpeechInputToggle: error: Couldn't recognize "SpeechInputToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchApplication1: flags=1 key=b6 "t\tLaunchApplication1"
+key:LaunchApplication2: flags=1 key=b7 "t\tLaunchApplication2"
+key:LaunchCalendar: error: Couldn't recognize "LaunchCalendar" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchContacts: error: Couldn't recognize "LaunchContacts" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchMail: flags=1 key=b4 "t\tLaunchMail"
+key:LaunchMediaPlayer: flags=1 key=b5 "t\tLaunchMediaPlayer"
+key:LaunchMusicPlayer: error: Couldn't recognize "LaunchMusicPlayer" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchPhone: error: Couldn't recognize "LaunchPhone" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchScreenSaver: error: Couldn't recognize "LaunchScreenSaver" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchSpreadsheet: error: Couldn't recognize "LaunchSpreadsheet" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchWebBrowser: error: Couldn't recognize "LaunchWebBrowser" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchWebCam: error: Couldn't recognize "LaunchWebCam" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LaunchWordProcessor: error: Couldn't recognize "LaunchWordProcessor" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:BrowserBack: flags=1 key=a6 "t\tBrowserBack"
+key:BrowserFavorites: flags=1 key=ab "t\tBrowserFavorites"
+key:BrowserForward: flags=1 key=a7 "t\tBrowserForward"
+key:BrowserHome: flags=1 key=ac "t\tBrowserHome"
+key:BrowserRefresh: flags=1 key=a8 "t\tBrowserRefresh"
+key:BrowserSearch: flags=1 key=aa "t\tBrowserSearch"
+key:BrowserStop: flags=1 key=a9 "t\tBrowserStop"
+key:AppSwitch: error: Couldn't recognize "AppSwitch" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Call: error: Couldn't recognize "Call" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Camera: error: Couldn't recognize "Camera" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:CameraFocus: error: Couldn't recognize "CameraFocus" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:EndCall: error: Couldn't recognize "EndCall" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GoBack: error: Couldn't recognize "GoBack" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GoHome: error: Couldn't recognize "GoHome" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:HeadsetHook: error: Couldn't recognize "HeadsetHook" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LastNumberRedial: error: Couldn't recognize "LastNumberRedial" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Notification: error: Couldn't recognize "Notification" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MannerMode: error: Couldn't recognize "MannerMode" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:VoiceDial: error: Couldn't recognize "VoiceDial" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TV: error: Couldn't recognize "TV" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TV3DMode: error: Couldn't recognize "TV3DMode" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVAntennaCable: error: Couldn't recognize "TVAntennaCable" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVAudioDescription: error: Couldn't recognize "TVAudioDescription" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVAudioDescriptionMixDown: error: Couldn't recognize "TVAudioDescriptionMixDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVAudioDescriptionMixUp: error: Couldn't recognize "TVAudioDescriptionMixUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVContentsMenu: error: Couldn't recognize "TVContentsMenu" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVDataService: error: Couldn't recognize "TVDataService" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInput: error: Couldn't recognize "TVInput" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputComponent1: error: Couldn't recognize "TVInputComponent1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputComponent2: error: Couldn't recognize "TVInputComponent2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputComposite1: error: Couldn't recognize "TVInputComposite1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputComposite2: error: Couldn't recognize "TVInputComposite2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputHDMI1: error: Couldn't recognize "TVInputHDMI1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputHDMI2: error: Couldn't recognize "TVInputHDMI2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputHDMI3: error: Couldn't recognize "TVInputHDMI3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputHDMI4: error: Couldn't recognize "TVInputHDMI4" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVInputVGA1: error: Couldn't recognize "TVInputVGA1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVMediaContext: error: Couldn't recognize "TVMediaContext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVNetwork: error: Couldn't recognize "TVNetwork" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVNumberEntry: error: Couldn't recognize "TVNumberEntry" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVPower: error: Couldn't recognize "TVPower" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVRadioService: error: Couldn't recognize "TVRadioService" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVSatellite: error: Couldn't recognize "TVSatellite" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVSatelliteBS: error: Couldn't recognize "TVSatelliteBS" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVSatelliteCS: error: Couldn't recognize "TVSatelliteCS" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVSatelliteToggle: error: Couldn't recognize "TVSatelliteToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVTerrestrialAnalog: error: Couldn't recognize "TVTerrestrialAnalog" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVTerrestrialDigital: error: Couldn't recognize "TVTerrestrialDigital" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:TVTimer: error: Couldn't recognize "TVTimer" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AVRInput: error: Couldn't recognize "AVRInput" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:AVRPower: error: Couldn't recognize "AVRPower" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF0Red: error: Couldn't recognize "ColorF0Red" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF1Green: error: Couldn't recognize "ColorF1Green" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF2Yellow: error: Couldn't recognize "ColorF2Yellow" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF3Blue: error: Couldn't recognize "ColorF3Blue" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF4Grey: error: Couldn't recognize "ColorF4Grey" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ColorF5Brown: error: Couldn't recognize "ColorF5Brown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ClosedCaptionToggle: error: Couldn't recognize "ClosedCaptionToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Dimmer: error: Couldn't recognize "Dimmer" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:DisplaySwap: error: Couldn't recognize "DisplaySwap" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:DVR: error: Couldn't recognize "DVR" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Exit: error: Couldn't recognize "Exit" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteClear0: error: Couldn't recognize "FavoriteClear0" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteClear1: error: Couldn't recognize "FavoriteClear1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteClear2: error: Couldn't recognize "FavoriteClear2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteClear3: error: Couldn't recognize "FavoriteClear3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteRecall0: error: Couldn't recognize "FavoriteRecall0" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteRecall1: error: Couldn't recognize "FavoriteRecall1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteRecall2: error: Couldn't recognize "FavoriteRecall2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteRecall3: error: Couldn't recognize "FavoriteRecall3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteStore0: error: Couldn't recognize "FavoriteStore0" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteStore1: error: Couldn't recognize "FavoriteStore1" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteStore2: error: Couldn't recognize "FavoriteStore2" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:FavoriteStore3: error: Couldn't recognize "FavoriteStore3" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Guide: error: Couldn't recognize "Guide" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GuideNextDay: error: Couldn't recognize "GuideNextDay" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:GuidePreviousDay: error: Couldn't recognize "GuidePreviousDay" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Info: error: Couldn't recognize "Info" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:InstantReplay: error: Couldn't recognize "InstantReplay" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Link: error: Couldn't recognize "Link" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ListProgram: error: Couldn't recognize "ListProgram" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:LiveContent: error: Couldn't recognize "LiveContent" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Lock: error: Couldn't recognize "Lock" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaApps: flags=1 key=5d "t\tMediaApps"
+key:MediaAudioTrack: error: Couldn't recognize "MediaAudioTrack" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaLast: error: Couldn't recognize "MediaLast" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaSkipBackward: error: Couldn't recognize "MediaSkipBackward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaSkipForward: error: Couldn't recognize "MediaSkipForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaStepBackward: error: Couldn't recognize "MediaStepBackward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaStepForward: error: Couldn't recognize "MediaStepForward" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:MediaTopMenu: error: Couldn't recognize "MediaTopMenu" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NavigateIn: error: Couldn't recognize "NavigateIn" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NavigateNext: error: Couldn't recognize "NavigateNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NavigateOut: error: Couldn't recognize "NavigateOut" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NavigatePrevious: error: Couldn't recognize "NavigatePrevious" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NextFavoriteChannel: error: Couldn't recognize "NextFavoriteChannel" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:NextUserProfile: error: Couldn't recognize "NextUserProfile" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:OnDemand: error: Couldn't recognize "OnDemand" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Pairing: error: Couldn't recognize "Pairing" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PinPDown: error: Couldn't recognize "PinPDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PinPMove: error: Couldn't recognize "PinPMove" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PinPToggle: error: Couldn't recognize "PinPToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PinPUp: error: Couldn't recognize "PinPUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PlaySpeedDown: error: Couldn't recognize "PlaySpeedDown" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PlaySpeedReset: error: Couldn't recognize "PlaySpeedReset" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:PlaySpeedUp: error: Couldn't recognize "PlaySpeedUp" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:RandomToggle: error: Couldn't recognize "RandomToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:RcLowBattery: error: Couldn't recognize "RcLowBattery" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:RecordSpeedNext: error: Couldn't recognize "RecordSpeedNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:RfBypass: error: Couldn't recognize "RfBypass" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ScanChannelsToggle: error: Couldn't recognize "ScanChannelsToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ScreenModeNext: error: Couldn't recognize "ScreenModeNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Settings: error: Couldn't recognize "Settings" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:SplitScreenToggle: error: Couldn't recognize "SplitScreenToggle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:STBInput: error: Couldn't recognize "STBInput" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:STBPower: error: Couldn't recognize "STBPower" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Subtitle: error: Couldn't recognize "Subtitle" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Teletext: error: Couldn't recognize "Teletext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:VideoModeNext: error: Couldn't recognize "VideoModeNext" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Wink: error: Couldn't recognize "Wink" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ZoomToggle: flags=1 key=fb "t\tZoom"
+key:F1: flags=1 key=70 "t\tF1"
+key:F2: flags=1 key=71 "t\tF2"
+key:F3: flags=1 key=72 "t\tF3"
+key:F4: flags=1 key=73 "t\tF4"
+key:F5: flags=1 key=74 "t\tF5"
+key:F6: flags=1 key=75 "t\tF6"
+key:F7: flags=1 key=76 "t\tF7"
+key:F8: flags=1 key=77 "t\tF8"
+key:F9: flags=1 key=78 "t\tF9"
+key:F10: flags=1 key=79 "t\tF10"
+key:F11: flags=1 key=7a "t\tF11"
+key:F12: flags=1 key=7b "t\tF12"
+key:F13: flags=1 key=7c "t\tF13"
+key:F14: flags=1 key=7d "t\tF14"
+key:F15: flags=1 key=7e "t\tF15"
+key:F16: flags=1 key=7f "t\tF16"
+key:F17: flags=1 key=80 "t\tF17"
+key:F18: flags=1 key=81 "t\tF18"
+key:F19: flags=1 key=82 "t\tF19"
+key:F20: flags=1 key=83 "t\tF20"
+key:F21: flags=1 key=84 "t\tF21"
+key:F22: flags=1 key=85 "t\tF22"
+key:F23: flags=1 key=86 "t\tF23"
+key:F24: flags=1 key=87 "t\tF24"
+key:F25: error: Couldn't recognize "F25" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F26: error: Couldn't recognize "F26" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F27: error: Couldn't recognize "F27" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F28: error: Couldn't recognize "F28" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F29: error: Couldn't recognize "F29" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F30: error: Couldn't recognize "F30" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F31: error: Couldn't recognize "F31" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F32: error: Couldn't recognize "F32" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F33: error: Couldn't recognize "F33" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F34: error: Couldn't recognize "F34" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:F35: error: Couldn't recognize "F35" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:!: flags=5 key=31 "t\t!"
+key:": flags=5 key=de "t\t\""
+key:#: flags=5 key=33 "t\t#"
+key:$: flags=5 key=34 "t\t$"
+key:%: flags=5 key=35 "t\t%"
+key:&: flags=5 key=37 "t\t&"
+key:': flags=1 key=de "t\t'"
+key:(: flags=5 key=39 "t\t("
+key:): flags=5 key=30 "t\t)"
+key:*: flags=5 key=38 "t\t*"
+key:+: flags=5 key=bb "t\t+"
+key:,: flags=1 key=bc "t\t,"
+key:-: flags=1 key=bd "t\t-"
+key:.: flags=1 key=be "t\t."
+key:/: flags=1 key=bf "t\t/"
+key:0: flags=1 key=30 "t\t0"
+key:1: flags=1 key=31 "t\t1"
+key:2: flags=1 key=32 "t\t2"
+key:3: flags=1 key=33 "t\t3"
+key:4: flags=1 key=34 "t\t4"
+key:5: flags=1 key=35 "t\t5"
+key:6: flags=1 key=36 "t\t6"
+key:7: flags=1 key=37 "t\t7"
+key:8: flags=1 key=38 "t\t8"
+key:9: flags=1 key=39 "t\t9"
+key::: flags=5 key=ba "t\t:"
+key:;: flags=1 key=ba "t\t;"
+key:<: flags=5 key=bc "t\t<"
+key:=: flags=1 key=bb "t\t="
+key:>: flags=5 key=be "t\t>"
+key:?: flags=5 key=bf "t\t?"
+key:@: flags=5 key=32 "t\t@"
+key:A: flags=1 key=41 "t\tA"
+key:B: flags=1 key=42 "t\tB"
+key:C: flags=1 key=43 "t\tC"
+key:D: flags=1 key=44 "t\tD"
+key:E: flags=1 key=45 "t\tE"
+key:F: flags=1 key=46 "t\tF"
+key:G: flags=1 key=47 "t\tG"
+key:H: flags=1 key=48 "t\tH"
+key:I: flags=1 key=49 "t\tI"
+key:J: flags=1 key=4a "t\tJ"
+key:K: flags=1 key=4b "t\tK"
+key:L: flags=1 key=4c "t\tL"
+key:M: flags=1 key=4d "t\tM"
+key:N: flags=1 key=4e "t\tN"
+key:O: flags=1 key=4f "t\tO"
+key:P: flags=1 key=50 "t\tP"
+key:Q: flags=1 key=51 "t\tQ"
+key:R: flags=1 key=52 "t\tR"
+key:S: flags=1 key=53 "t\tS"
+key:T: flags=1 key=54 "t\tT"
+key:U: flags=1 key=55 "t\tU"
+key:V: flags=1 key=56 "t\tV"
+key:W: flags=1 key=57 "t\tW"
+key:X: flags=1 key=58 "t\tX"
+key:Y: flags=1 key=59 "t\tY"
+key:Z: flags=1 key=5a "t\tZ"
+key:[: flags=1 key=db "t\t["
+key:\: flags=1 key=dc "t\t\\"
+key:]: flags=1 key=dd "t\t]"
+key:^: flags=5 key=36 "t\t^"
+key:_: flags=5 key=bd "t\t_"
+key:`: flags=1 key=c0 "t\t`"
+key:a: flags=1 key=41 "t\tA"
+key:b: flags=1 key=42 "t\tB"
+key:c: flags=1 key=43 "t\tC"
+key:d: flags=1 key=44 "t\tD"
+key:e: flags=1 key=45 "t\tE"
+key:f: flags=1 key=46 "t\tF"
+key:g: flags=1 key=47 "t\tG"
+key:h: flags=1 key=48 "t\tH"
+key:i: flags=1 key=49 "t\tI"
+key:j: flags=1 key=4a "t\tJ"
+key:k: flags=1 key=4b "t\tK"
+key:l: flags=1 key=4c "t\tL"
+key:m: flags=1 key=4d "t\tM"
+key:n: flags=1 key=4e "t\tN"
+key:o: flags=1 key=4f "t\tO"
+key:p: flags=1 key=50 "t\tP"
+key:q: flags=1 key=51 "t\tQ"
+key:r: flags=1 key=52 "t\tR"
+key:s: flags=1 key=53 "t\tS"
+key:t: flags=1 key=54 "t\tT"
+key:u: flags=1 key=55 "t\tU"
+key:v: flags=1 key=56 "t\tV"
+key:w: flags=1 key=57 "t\tW"
+key:x: flags=1 key=58 "t\tX"
+key:y: flags=1 key=59 "t\tY"
+key:z: flags=1 key=5a "t\tZ"
+key:{: flags=5 key=db "t\t{"
+key:|: flags=5 key=dc "t\t|"
+key:}: flags=5 key=dd "t\t}"
+key:~: flags=5 key=c0 "t\t~"
+key:é: error: Couldn't recognize "é" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ß: error: Couldn't recognize "ß" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ñ: error: Couldn't recognize "ñ" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:€: error: Couldn't recognize "€" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ä: error: Couldn't recognize "ä" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:İ: error: Couldn't recognize "İ" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ı: error: Couldn't recognize "ı" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:µ: error: Couldn't recognize "µ" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:가: error: Couldn't recognize "가" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:あ: error: Couldn't recognize "あ" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:😀: error: Couldn't recognize "😀" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:ab: error: Couldn't recognize "ab" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:é: error: Couldn't recognize "é" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Á: error: Couldn't recognize "A" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Ctrl++: flags=d key=bb "t\tCtrl++"
+key:Ctrl+?: flags=d key=bf "t\tCtrl+?"
+key:Ctrl+A: flags=9 key=41 "t\tCtrl+A"
+key:Ctrl+!: flags=d key=31 "t\tCtrl+!"
+key:Ctrl+~: flags=d key=c0 "t\tCtrl+~"
+key:Ctrl+é: error: Couldn't recognize "é" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Space: flags=1 key=20 "t\tSpace"
+Ctrl+Space: flags=9 key=20 "t\tCtrl+Space"
+key:Ctrl+Space: flags=9 key=20 "t\tCtrl+Space"
+Ctrl+: error: Couldn't recognize "+" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
++A: flags=1 key=41 "t\tA"
+Foo+A: error: Invalid accelerator format: "Foo+A", an accelerator should have the modifiers first and only one main key, for example: "Shift + Alt + K"
+Ctrl+Nope: error: Couldn't recognize "Nope" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
+key:Ctrl+Nope: error: Couldn't recognize "Nope" as a valid key for accelerator, if you feel like it should be, please report this to https://github.com/tauri-apps/muda
