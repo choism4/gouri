@@ -224,6 +224,39 @@ func (p *PluginAPI[C]) mobileConfig() (string, error) {
 	raw, err := mobileJSON(p.raw)
 	return string(raw), err
 }
+
+// waitMainThreadJob runs work inside post through AppManager.jobs so that if
+// the event loop ends before work runs (or work panics before sending), the
+// caller receives an error instead of waiting forever.
+//
+// Runtime limitation: tauriruntime.RuntimeHandle.RunOnAndroidContext and
+// tauriruntime.WebviewDispatch.WithWebview do not expose a per-closure drop
+// signal if a single closure is discarded while the event loop is still running.
+func waitMainThreadJob(core *AppManager, post func(func()) error, work func() error, droppedMsg string) error {
+	done := make(chan error, 1)
+	if core == nil {
+		if err := post(func() { done <- work() }); err != nil {
+			return err
+		}
+		if err, ok := <-done; ok {
+			return err
+		}
+		return errors.New(droppedMsg)
+	}
+	err := core.jobs.run(
+		post,
+		func() { done <- work() },
+		func() { close(done) },
+	)
+	if err != nil {
+		return err
+	}
+	if callErr, ok := <-done; ok {
+		return callErr
+	}
+	return errors.New(droppedMsg)
+}
+
 func (p *PluginAPI[C]) RegisterAndroidPlugin(identifier, class string) (PluginHandle, error) {
 	if p.handle == nil || p.handle.handle == nil {
 		return PluginHandle{}, MissingSliceError{"Android runtime handle"}
@@ -233,15 +266,27 @@ func (p *PluginAPI[C]) RegisterAndroidPlugin(identifier, class string) (PluginHa
 		return PluginHandle{}, err
 	}
 	h := p.handle.handle
-	done := make(chan error, 1)
-	h.RunOnAndroidContext(func(env, activity, view any) {
-		c, err := borrowAndroid(env, activity, view)
-		if err == nil {
-			err = c.load(h, strings.ReplaceAll(identifier, ".", "/")+"/"+class, p.name, cfg)
-		}
-		done <- err
-	})
-	if err := <-done; err != nil {
+	type androidArgs struct{ env, activity, view any }
+	args := new(androidArgs)
+	err = waitMainThreadJob(
+		p.handle.core,
+		func(run func()) error {
+			h.RunOnAndroidContext(func(env, activity, view any) {
+				args.env, args.activity, args.view = env, activity, view
+				run()
+			})
+			return nil
+		},
+		func() error {
+			c, err := borrowAndroid(args.env, args.activity, args.view)
+			if err == nil {
+				err = c.load(h, strings.ReplaceAll(identifier, ".", "/")+"/"+class, p.name, cfg)
+			}
+			return err
+		},
+		"failed to receive Android plugin registration result",
+	)
+	if err != nil {
 		return PluginHandle{}, fmt.Errorf("jni error: %w", err)
 	}
 	return p.PluginHandle, nil
@@ -260,11 +305,27 @@ func (p *PluginAPI[C]) RegisterIOSPlugin(init IOSPluginBinding) (PluginHandle, e
 	}
 	register := func(v any) error { return bridge.RegisterPlugin(p.name, init, cfg, v) }
 	for _, w := range p.handle.Webviews() {
-		done := make(chan error, 1)
-		if err := w.WithWebview(func(v PlatformWebview) { done <- register(v.Inner) }); err != nil {
+		var view any
+		var refused bool
+		err := waitMainThreadJob(
+			p.handle.core,
+			func(run func()) error {
+				if err := w.WithWebview(func(v PlatformWebview) {
+					view = v.Inner
+					run()
+				}); err != nil {
+					refused = true
+					return err
+				}
+				return nil
+			},
+			func() error { return register(view) },
+			"failed to receive iOS plugin registration result",
+		)
+		if refused {
 			return PluginHandle{}, errors.New("the webview is unreachable")
 		}
-		if err := <-done; err != nil {
+		if err != nil {
 			return PluginHandle{}, err
 		}
 		return p.PluginHandle, nil
