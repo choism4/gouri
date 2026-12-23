@@ -6,9 +6,8 @@
 // environment, controller, settings, theme, background color, memory usage level,
 // DevTools, bounds, visibility, focus, reparenting and version.
 //
-// Missing, for slice W4: the functions behind Handlers, eval, url, zoom, load_*, reload,
-// go_*, can_go_*, cookies, print, clear_all_browsing_data, and EXEC_MSG_ID with the
-// main thread dispatcher. See doc.go for who owns what.
+// The second half is in handlers.go, dispatcher.go and operations.go. See doc.go for who
+// owns what.
 
 package webview2
 
@@ -32,14 +31,14 @@ const containerClassName = "WRY_WEBVIEW"
 
 // Errors of a wrong integration. Upstream has no such case.
 var (
-	ErrIncompleteHost = errors.New("webview2: Host needs Sys and Handlers")
+	ErrIncompleteHost = errors.New("webview2: Host needs Sys")
 	// ErrContainerClass: another module has the class of the container, and the system
 	// refuses to report the end of such a window. Upstream uses the window blindly.
 	ErrContainerClass     = errors.New("webview2: the class of the container belongs to another module")
 	ErrInvalidEnvironment = errors.New("webview2: the environment must be an Owned[Environment]")
 )
 
-// Handlers are the functions of mod.rs that slice W4 translates. newInHWND and
+// Handlers are the functions of the second half of mod.rs, see handlers.go. newInHWND and
 // initWebView call them where upstream does and under the same conditions. Objects
 // are borrowed for the call; Retain what is kept.
 //
@@ -49,13 +48,13 @@ type Handlers interface {
 	// AttachHandlers is attach_handlers (721). Always called.
 	AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.WebViewAttributes, env Environment) error
 	// AttachIPCHandler is attach_ipc_handler (993), if there is a handler.
-	AttachIPCHandler(webview WebView2, handler func(wry.Request[string])) error
+	AttachIPCHandler(webview WebView2, handler func(wry.Request[string]), stopped func() bool) error
 	// AttachCustomProtocolHandler is attach_custom_protocol_handler (1045), if there
 	// are custom protocols. It takes the map out of attributes.
 	AttachCustomProtocolHandler(webview WebView2, env Environment, hwnd HWND, webviewID, httpOrHTTPS string, attributes *wry.WebViewAttributes) error
 	// AddScriptToExecuteOnDocumentCreated is the function of that name (1462), once per
 	// script. It waits for the answer with a message pump.
-	AddScriptToExecuteOnDocumentCreated(webview WebView2, js string) error
+	AddScriptToExecuteOnDocumentCreated(webview WebView2, js string, stopped func() bool) error
 	// AttachClipboardPermission is the first PermissionRequested handler (555), if
 	// the clipboard is enabled.
 	AttachClipboardPermission(webview WebView2) error
@@ -94,7 +93,8 @@ func (c *DragDropCell) Take() {
 
 // Host is what a web view needs from outside.
 type Host struct {
-	Sys      Sys
+	Sys Sys
+	// Handlers are those of upstream if nil. Tests replace them.
 	Handlers Handlers
 	// IsClosed reports that the window is closed or closing. Only creation asks, as
 	// there is no InnerWebView to close yet. It may be nil: a destroyed parent is
@@ -137,7 +137,7 @@ func (w InnerWebView) Close() error {
 	w.dragDropController.Take()
 	_ = w.controller.Get().Close()
 	if w.isChild {
-		w.container.destroy()
+		_ = w.container.destroy()
 	} else {
 		detachParentSubclass(w.parent)
 	}
@@ -185,8 +185,11 @@ func newWithHandle(host Host, window wry.HasWindowHandle, attributes wry.WebView
 		}
 	}
 	defer given.Release()
-	if host.Sys == nil || host.Handlers == nil {
+	if host.Sys == nil {
 		return InnerWebView{}, ErrIncompleteHost
+	}
+	if host.Handlers == nil {
+		host.Handlers = NewHandlers(host.Sys)
 	}
 	hwnd, err := win32Handle(window)
 	if err != nil {
@@ -246,7 +249,7 @@ func newInHWND(
 				detachParentSubclass(parentWindow)
 			}
 			if window != nil {
-				window.destroy()
+				_ = window.destroy()
 			}
 		}
 		webview.Release()
@@ -347,7 +350,7 @@ func newInHWND(
 		}
 		_ = w.Close()
 		if stopped() {
-			window.destroy()
+			_ = window.destroy()
 		}
 		return InnerWebView{}, err
 	}
@@ -661,7 +664,7 @@ func initWebView(
 	// IPC handler
 	if handler := attributes.IPCHandler; handler != nil {
 		attributes.IPCHandler = nil
-		if err = step(handlers.AttachIPCHandler(webview, handler)); err != nil {
+		if err = step(handlers.AttachIPCHandler(webview, handler, stopped)); err != nil {
 			return result, 0, err
 		}
 	}
@@ -684,7 +687,7 @@ func initWebView(
 
 	// Initialize main and subframe scripts
 	for _, script := range attributes.InitializationScripts {
-		if err = step(handlers.AddScriptToExecuteOnDocumentCreated(webview, script.Script)); err != nil {
+		if err = step(handlers.AddScriptToExecuteOnDocumentCreated(webview, script.Script, stopped)); err != nil {
 			return result, 0, err
 		}
 	}

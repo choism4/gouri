@@ -83,6 +83,11 @@ type fakeSys struct {
 	options       EnvironmentOptions
 	browserFolder *string
 	dataFolder    string
+
+	posts fakePosts
+	// inner is the number of windows that WebView2 has in a container.
+	inner int
+	drop  *fakeData // the last HDROP
 }
 
 type fakeWindow struct {
@@ -97,6 +102,7 @@ type fakeWindow struct {
 	parentProc    func(msg uint32, wparam, lparam uintptr)
 	positionFlags []uint32
 	abort         func() // answers a controller request that is still open
+	drop          COMObject
 }
 
 type fakeSubclass struct {
@@ -212,6 +218,7 @@ func (s *fakeSys) slots(hwnd HWND) (n int) {
 // addParent makes a window of the application.
 func (s *fakeSys) addParent(width, height int32) HWND {
 	s.lastHWND++
+	s.posts.open(s.lastHWND)
 	s.windows[s.lastHWND] = &fakeWindow{hwnd: s.lastHWND, w: width, h: height, visible: true}
 	return s.lastHWND
 }
@@ -273,6 +280,7 @@ func (s *fakeSys) destroy(hwnd HWND) {
 		w.gone = true
 	}
 	delete(s.windows, hwnd)
+	s.posts.end(hwnd)
 	if reuseNumbers && hwnd != s.creating {
 		s.strangers[hwnd] = &fakeWindow{hwnd: hwnd, w: 888, h: 888, visible: true}
 	}
@@ -330,6 +338,7 @@ func (s *fakeSys) CreateWindowExW(exStyle uint32, class string, style uint32, x,
 	}
 	s.lastHWND++
 	hwnd := s.lastHWND
+	s.posts.open(hwnd)
 	s.windows[hwnd] = &fakeWindow{
 		hwnd: hwnd, parent: parent, class: class, style: style,
 		x: x, y: y, w: width, h: height, created: [4]int32{x, y, width, height}, visible: style&WS_VISIBLE != 0,
@@ -496,6 +505,7 @@ func (s *fakeSys) GetMessageA(msg *MSG) (int32, error) {
 	if s.getFail {
 		return -1, WindowsError{Code: errInvalidWindow, Message: "last"}
 	}
+	s.queue = append(s.queue, s.posts.take(s)...)
 	if len(s.queue) == 0 {
 		panic("GetMessageA would wait for ever")
 	}
@@ -526,7 +536,11 @@ func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uint
 	refused := s.noWatch
 	if proc != lifeSubclassProc {
 		refused = s.noSubclass
-		_ = s.call("SetWindowSubclass")
+		if proc == mainThreadDispatcherProc {
+			_ = s.call("SetDispatcher")
+		} else {
+			_ = s.call("SetWindowSubclass")
+		}
 	}
 	w, err := window()
 	if err != nil || refused {
@@ -771,6 +785,9 @@ func (e *fakeEnvironment) create(op string, hwnd HWND, completed ControllerCompl
 		// WebView2 keeps the web view of a controller until that is closed.
 		c.onFinal = c.close
 		s.controllers = append(s.controllers, c)
+		for range s.inner {
+			s.windows[s.addParent(10, 10)].parent = hwnd
+		}
 		defer c.Release()
 		return completed(s.controllerHR, c)
 	})
@@ -809,6 +826,7 @@ type fakeController struct {
 func (c *fakeController) close() {
 	if c.closed == 0 {
 		c.closed++
+		c.webview.dropHandlers()
 		c.webview.Release()
 	}
 }
@@ -879,6 +897,7 @@ type fakeWebView struct {
 	memory     int32
 	url, html  string
 	devtools   int
+	fakeEvents
 }
 
 func (w *fakeWebView) Settings() (Settings, error) {
@@ -996,7 +1015,7 @@ func (h *fakeHandlers) AttachHandlers(hwnd HWND, webview WebView2, _ *wry.WebVie
 	}
 	return h.call(webview, "AttachHandlers")
 }
-func (h *fakeHandlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[string])) error {
+func (h *fakeHandlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[string]), _ func() bool) error {
 	if handler == nil {
 		panic("no handler")
 	}
@@ -1008,7 +1027,7 @@ func (h *fakeHandlers) AttachCustomProtocolHandler(webview WebView2, _ Environme
 	attributes.CustomProtocols = nil
 	return h.call(webview, "AttachCustomProtocolHandler")
 }
-func (h *fakeHandlers) AddScriptToExecuteOnDocumentCreated(webview WebView2, js string) error {
+func (h *fakeHandlers) AddScriptToExecuteOnDocumentCreated(webview WebView2, js string, _ func() bool) error {
 	return h.call(webview, "AddScript("+js+")")
 }
 func (h *fakeHandlers) AttachClipboardPermission(webview WebView2) error {
@@ -1102,6 +1121,9 @@ func (s *fakeSys) checkTables(t *testing.T) {
 		if life.slot != 0 {
 			t.Errorf("window %d still has a slot", key.hwnd)
 		}
+	}
+	for _, bad := range s.posts.bad() {
+		t.Error(bad)
 	}
 	if len(s.touched)+len(s.unknown) != 0 {
 		t.Errorf("calls on windows that are gone: %v %v", s.touched, s.unknown)

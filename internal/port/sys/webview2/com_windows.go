@@ -1521,6 +1521,7 @@ type comHandlerEntry struct {
 	refCount atomic.Int32
 	stubPtr  unsafe.Pointer
 	invoke   func(arg1, arg2 uintptr) uintptr
+	dropped  func() // may be nil
 }
 
 type CustomSchemeEntry struct {
@@ -1612,6 +1613,11 @@ func initCOMVtables() {
 }
 
 func NewCOMHandler(iid syswin32.GUID, invoke func(arg1, arg2 uintptr) uintptr) uintptr {
+	return NewCOMHandlerWithDrop(iid, invoke, nil)
+}
+
+// NewCOMHandlerWithDrop also calls dropped, once, when the last reference is released.
+func NewCOMHandlerWithDrop(iid syswin32.GUID, invoke func(arg1, arg2 uintptr) uintptr, dropped func()) uintptr {
 	initCOMVtables()
 	id := comNextID.Add(1)
 	raw := syswin32.CoTaskMemAlloc(unsafe.Sizeof(syswin32.UnmanagedCOMStub{}))
@@ -1623,6 +1629,7 @@ func NewCOMHandler(iid syswin32.GUID, invoke func(arg1, arg2 uintptr) uintptr) u
 		iid:     iid,
 		stubPtr: raw,
 		invoke:  invoke,
+		dropped: dropped,
 	}
 	entry.refCount.Store(1)
 
@@ -1688,6 +1695,9 @@ func comHandlerRelease(this uintptr) uintptr {
 		delete(comHandlers, id)
 		comObjMu.Unlock()
 		syswin32.CoTaskMemFree(entry.stubPtr)
+		if entry.dropped != nil {
+			entry.dropped()
+		}
 		return 0
 	}
 	return uintptr(rem)

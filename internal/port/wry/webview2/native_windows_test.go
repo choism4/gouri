@@ -303,12 +303,16 @@ func (h nativeHandlers) AttachHandlers(_ HWND, webview WebView2, _ *wry.WebViewA
 	}
 	return nil
 }
-func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string])) error { return nil }
+func (nativeHandlers) AttachIPCHandler(WebView2, func(wry.Request[string]), func() bool) error {
+	return nil
+}
 func (nativeHandlers) AttachCustomProtocolHandler(WebView2, Environment, HWND, string, string, *wry.WebViewAttributes) error {
 	return nil
 }
-func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string) error { return nil }
-func (nativeHandlers) AttachClipboardPermission(WebView2) error                   { return nil }
+func (nativeHandlers) AddScriptToExecuteOnDocumentCreated(WebView2, string, func() bool) error {
+	return nil
+}
+func (nativeHandlers) AttachClipboardPermission(WebView2) error { return nil }
 func (nativeHandlers) AttachPermissionHandler(WebView2, func(wry.PermissionKind) wry.PermissionResponse) error {
 	return nil
 }
