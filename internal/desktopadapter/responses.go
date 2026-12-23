@@ -2,11 +2,13 @@ package desktopadapter
 
 import (
 	"container/list"
+	"context"
 	stdhttp "net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -19,20 +21,31 @@ import (
 // expiry and eviction. Metadata follows the same FIFO order and is removed
 // on consumption or whenever the store drops its oldest entries.
 type responseQueue struct {
+	ttl   time.Duration
 	mu    sync.Mutex
 	store *ipc.ResponseStore
 	fifo  list.List
 	index map[string]*list.Element
 }
 type receipt struct {
+	stop  func()
 	token string
 	doc   document
 }
 
 func newResponseQueue(cfg ipc.ResponseStoreConfig) *responseQueue {
-	return &responseQueue{store: ipc.NewResponseStore(cfg), index: make(map[string]*list.Element)}
+	ttl := cfg.TTL
+	if ttl <= 0 {
+		ttl = ipc.DefaultResponseStoreTTL
+	}
+	// A supplied clock is advanced explicitly by the caller.
+	if cfg.Now != nil {
+		ttl = 0
+	}
+	return &responseQueue{ttl: ttl, store: ipc.NewResponseStore(cfg), index: make(map[string]*list.Element)}
 }
 func (q *responseQueue) remove(el *list.Element) {
+	el.Value.(receipt).stop()
 	delete(q.index, el.Value.(receipt).token)
 	q.fifo.Remove(el)
 }
@@ -41,10 +54,39 @@ func (q *responseQueue) prune() {
 		q.remove(q.fifo.Front())
 	}
 }
+func (q *responseQueue) discard(el *list.Element) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	token := el.Value.(receipt).token
+	if q.index[token] != el {
+		return
+	}
+	q.store.Take(token)
+	q.remove(el)
+	q.prune()
+}
+
+// A host may expose a generation check without a cancellable context.
+// Reclaim those dead documents before they can displace a live response.
+// No native callback may run under the queue lock.
+func (q *responseQueue) discardDead() {
+	q.mu.Lock()
+	entries := make([]*list.Element, 0, len(q.index))
+	for _, el := range q.index {
+		entries = append(entries, el)
+	}
+	q.mu.Unlock()
+	for _, el := range entries {
+		if !el.Value.(receipt).doc.live() {
+			q.discard(el)
+		}
+	}
+}
 func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 	if d.current == nil || !d.live() || !ipc.CanUseIPCResponseScheme(d.origin, "") || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
 		return "", false
 	}
+	q.discardDead()
 	e.Data = slices.Clone(e.Data)
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -52,7 +94,22 @@ func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	q.index[token] = q.fifo.PushBack(receipt{token, d})
+	// Both callbacks are disarmed on consumption or eviction. Identity of
+	// the list element keeps a delayed callback from deleting a later receipt.
+	var timer *time.Timer
+	var stop func() bool
+	el := q.fifo.PushBack(receipt{token: token, doc: d, stop: func() {
+		stop()
+		if timer != nil {
+			timer.Stop()
+		}
+	}})
+	discard := func() { q.discard(el) }
+	stop = context.AfterFunc(d.ctx, discard)
+	if q.ttl > 0 {
+		timer = time.AfterFunc(q.ttl, discard)
+	}
+	q.index[token] = el
 	q.prune()
 	return token, true
 }
@@ -75,7 +132,7 @@ func (q *responseQueue) read(el *list.Element, now document, method string) http
 	old := saved.doc
 	// Live generation callbacks are native code. Never call them under mu.
 	if old.view != now.view || old.window != now.window || old.origin != now.origin || now.current == nil || !old.live() || !now.live() {
-		return failure(403)
+		return ipcFailure(403)
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -115,6 +172,10 @@ func schemeResponse(status int, h map[string]string, data []byte) http.Response[
 	return out
 }
 
+func ipcFailure(status int) http.Response[[]byte] {
+	return schemeResponse(status, map[string]string{"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}, nil)
+}
+
 func endpoint(uri string) (direct, stored bool) {
 	u, e := url.Parse(uri)
 	if e != nil {
@@ -146,12 +207,12 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 		}
 		headers, ok := publicHeaders(r.Headers)
 		if !ok {
-			reply(failure(400))
+			reply(ipcFailure(400))
 			return
 		}
 		v, ok := p.Lookup(label).(commandView)
 		if !ok || v.Label() != label {
-			reply(failure(403))
+			reply(ipcFailure(403))
 			return
 		}
 		var parsed ipc.DirectIPCRequest
@@ -165,7 +226,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			token, ok := ipc.ParseIPCResponseToken(uri)
 			if !ok || direct {
-				reply(failure(400))
+				reply(ipcFailure(400))
 				return
 			}
 			el = b.responses.lookup(token)
@@ -177,8 +238,12 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 		} else {
 			var err error
 			parsed, ok, err = ipc.ParseDirectIPCRequest(method, uri, headers, r.Body)
-			if !ok || err != nil {
-				reply(failure(400))
+			if err != nil {
+				reply(schemeResponse(ipc.FormatDirectIPCError(method, err.Error())))
+				return
+			}
+			if !ok {
+				reply(ipcFailure(400))
 				return
 			}
 			cmd = parsed.Cmd
@@ -186,10 +251,10 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 		authorized, denial := p.AuthorizeScheme(v, cmd, r)
 		req, _, ok := authorized.For(v)
 		if !ok {
-			if !stored && strings.HasPrefix(denial, ipc.ErrCodePermissionDenied+": ") {
+			if !stored && denial != "" {
 				reply(schemeResponse(ipc.FormatDirectIPCError(method, denial)))
 			} else {
-				reply(failure(403))
+				reply(ipcFailure(403))
 			}
 			return
 		}
@@ -199,12 +264,13 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		if method != "GET" && method != "HEAD" && method != "POST" {
-			reply(failure(405))
+			status, h, data, _ := ipc.ServeDirectIPCHTTP(d.ctx, nil, method, uri, headers, r.Body)
+			reply(schemeResponse(status, h, data))
 			return
 		}
 		d.ctx = ipc.WithHeaders(d.ctx, headers)
 		b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
 			reply(schemeResponse(ipc.FormatDirectIPCResponse(method, entry)))
-		}, func() { reply(failure(403)) })
+		}, func() { reply(ipcFailure(403)) })
 	}
 }

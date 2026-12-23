@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"runtime"
 	"slices"
 	"strconv"
@@ -35,7 +34,13 @@ type Bindings struct {
 }
 
 func NewBindings(o BindingOptions) *Bindings {
-	o.Async = maps.Clone(o.Async)
+	async := make(map[string]bool, len(o.Async))
+	for cmd, enabled := range o.Async {
+		if enabled {
+			async[ipc.CanonicalCommand(cmd)] = true
+		}
+	}
+	o.Async = async
 	return &Bindings{o, ipc.NewRouter(), newResponseQueue(o.Store)}
 }
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
@@ -174,7 +179,7 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 			cancelled()
 		}
 	}
-	if b.options.Async[req.Cmd] {
+	if b.options.Async[ipc.CanonicalCommand(req.Cmd)] {
 		go run()
 		return
 	}
@@ -206,9 +211,23 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	d := bindingDocument(w, r)
 	d.envelope = envelope
+	wrapped := envelope && headers["X-Gouri-Args"] == "json"
+	delete(headers, "X-Gouri-Args")
 	d.ctx = ipc.WithHeaders(d.ctx, headers)
 	args := r.Body.Data
-	if r.Body.Raw {
+	if wrapped {
+		var payload struct {
+			JSON *string `json:"json"`
+		}
+		if r.Body.Raw || json.Unmarshal(args, &payload) != nil || (payload.JSON != nil && !json.Valid([]byte(*payload.JSON))) {
+			_ = resolver.Reject(ipc.ErrCodeInvalidJSON + ": malformed IPC arguments")
+			return true
+		}
+		args = nil
+		if payload.JSON != nil {
+			args = []byte(*payload.JSON)
+		}
+	} else if r.Body.Raw {
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
 	}
 	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, func(entry ipc.ResponseEntry) {

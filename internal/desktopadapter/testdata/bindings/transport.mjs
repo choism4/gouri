@@ -32,7 +32,7 @@ const window = {
       const id = opts.headers['x-gouri-req-id']
       if (cmd === 'binary') return { id, token: 'ticket' }
       if (cmd === 'invalid') return { id: 'other', ok: true }
-      return { id, ok: true, data }
+      return { id, ok: true, data: JSON.parse(data.json) }
     }
   }
 }
@@ -48,3 +48,65 @@ const n = 4096 - (base + '/__ipc__/echo?id=req_6&a=%22%22').length
 await invoke('echo', 'x'.repeat(n))
 await invoke('echo', 'x'.repeat(n + 1))
 assert.deepEqual(calls, ['/__ipc__/echo', 'echo', '/__ipc__/fail', 'invalid', 'binary', '/__ipc_res__/ticket', '/__ipc__/echo', 'echo'])
+
+// Exercise the same core, callback registry and payload encoder as the page.
+// Only fetch and the native message endpoint are simulated.
+const script = name => readFileSync(new URL('../../../port/tauri/scripts/' + name + '.js', import.meta.url), 'utf8')
+const seen = []
+const page = {
+  crypto: globalThis.crypto,
+  location: new URL(base),
+  __TAURI_INTERNALS__: {},
+  ipc: { postMessage(text) {
+    const request = JSON.parse(text)
+    seen.push(['message', request.payload.json])
+    const id = request.options.headers['x-gouri-req-id']
+    page.__TAURI_INTERNALS__.runCallback(request.callback, { id, ok: true, data: 'posted' })
+  }},
+  async fetch(url, init) {
+    if (blocked) throw new TypeError('network unavailable')
+    if (url.startsWith('ipc:')) {
+      const h = new Headers(init.headers)
+      assert.equal(h.get('x-gouri-args'), 'json')
+      assert.equal(h.get('content-type'), 'application/json')
+      seen.push(['scheme', JSON.parse(init.body).json])
+      const denied = url.endsWith('/deny')
+      return new Response(JSON.stringify(denied ? 'Command deny not allowed by ACL' :
+        { id: h.get('x-gouri-req-id'), ok: true, data: 'sent' }),
+        { headers: { 'Tauri-Response': denied ? 'error' : 'ok', 'content-type': 'application/json' } })
+    }
+    if (url.includes('/deny?')) return new Response('Command deny not allowed by ACL', { headers: { 'X-Gouri-IPC-Status': 'err' } })
+    if (url.includes('/legacy?')) return new Response('{"__gouri_binary_b64__":"AQI="}', { headers: { 'X-Gouri-IPC-Status': 'ok' } })
+    seen.push(['direct', init.body])
+    return new Response('"sent"', { headers: { 'X-Gouri-IPC-Status': 'ok' } })
+  }
+}
+let blocked = false
+function load(text) {
+  new Function('window', 'globalThis', 'fetch', 'console', text)(page, page, page.fetch, { warn() {} })
+}
+load(script('core').replaceAll('__TEMPLATE_os_name__', '"macos"').replaceAll('__TEMPLATE_protocol_scheme__', '"http"'))
+load(script('ipc-protocol')
+  .replace('__TEMPLATE_invoke_key__', JSON.stringify(key))
+  .replace('__TEMPLATE_os_name__', '"macos"')
+  .replace('__TEMPLATE_fetch_channel_data_command__', '"channel"')
+  .replace('__RAW_process_ipc_message_fn__', () => script('process-ipc-message-fn').replace(/^\/\/.*$/gm, '').trim())
+  .replace('const processIpcMessage =', () => source.replaceAll('__DIRECT_LIMIT__', '4096')
+    .replaceAll('__DESKTOP_BASE__', JSON.stringify(base)) + '\nconst processIpcMessage ='))
+page.__TAURI_INTERNALS__.ipc = page.__TAURI_INTERNALS__.postMessage
+const call = page.__GOURI_INVOKE__
+for (const args of [['a', 'b'], { bytes: new Uint8Array([2]), map: new Map([['a', 1]]) }, undefined]) {
+  for (const options of [undefined, { headers: { test: '1' } }]) {
+    assert.equal(await call('echo', args, options), 'sent')
+    assert.deepEqual(seen.pop(), [options ? 'scheme' : 'direct', JSON.stringify(args)])
+  }
+}
+const big = ['one', 'x'.repeat(5000)]
+await call('echo', big)
+assert.deepEqual(seen.pop(), ['scheme', JSON.stringify(big)])
+for (const args of [[], big]) await assert.rejects(call('deny', args), { name: 'Error', message: 'Command deny not allowed by ACL' })
+assert.deepEqual([...new Uint8Array(await call('legacy'))], [1, 2])
+assert.deepEqual(seen.pop(), ["scheme", JSON.stringify(big)])
+blocked = true
+assert.equal(await call('echo', ['a', 'b']), 'posted')
+assert.deepEqual(seen, [['message', '["a","b"]']])

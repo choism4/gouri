@@ -119,6 +119,8 @@ func TestAdapterReceipt(t *testing.T) {
 				f.req.Sender.IsCurrent = func() bool { return false }
 			case "old context":
 				cancel()
+				waitReleased(t, f.responses)
+				want = 404
 			case "origin":
 				f.req.URL, _ = url.Parse("http://localhost:8123/")
 				f.req.Sender.URL = f.req.URL.String()
@@ -160,7 +162,7 @@ func TestAdapterReceipt(t *testing.T) {
 			if (name == "owner") != (string(got.Body) == "sealed") {
 				t.Fatal("incorrect body")
 			}
-			if (f.responses.lookup(token) == nil) != (name == "owner" || name == "replay" || name == "head") {
+			if (f.responses.lookup(token) == nil) != (name == "owner" || name == "replay" || name == "head" || name == "old context") {
 				t.Fatal("incorrect consumption")
 			}
 		})
@@ -321,6 +323,10 @@ func TestAdapterBindings(t *testing.T) {
 		if name == "policy" {
 			if got.Status.Uint16() != 200 || !strings.HasPrefix(string(got.Body), ipc.ErrCodePermissionDenied+": ") {
 				t.Fatal("policy text")
+			}
+		} else if name == "frame" {
+			if got.Status.Uint16() != 200 || string(got.Body) != "Command read not allowed by ACL" {
+				t.Fatal("frame denial")
 			}
 		} else if got.Status.Uint16() != 403 {
 			t.Fatal(name)
@@ -580,5 +586,89 @@ func TestAdapterReceiptIndexReplacement(t *testing.T) {
 	q.index[token] = q.fifo.PushBack(old.Value)
 	if q.read(old, f.d, "GET").Status.Uint16() != 404 || q.lookup(token) == nil || q.store.Len() != 1 {
 		t.Fatal("replaced receipt")
+	}
+}
+
+// Do not call lookup here. It would itself trigger expiry.
+func waitReleased(t *testing.T, q *responseQueue) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		q.mu.Lock()
+		done := q.fifo.Len() == 0 && len(q.index) == 0 && q.store.TotalBytes() == 0
+		q.mu.Unlock()
+		if done {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("a dead receipt stayed in memory")
+}
+func TestAdapterReceiptExpiresWhileIdle(t *testing.T) {
+	f := fixture8(t, BindingOptions{Store: ipc.ResponseStoreConfig{TTL: 10 * time.Millisecond}})
+	if _, ok := f.responses.put(f.d, ipc.ResponseEntry{IsBinary: true, Data: []byte("receipt")}); !ok {
+		t.Fatal("not stored")
+	}
+	waitReleased(t, f.responses)
+}
+func TestAdapterDirectErrors(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	for _, tc := range []struct{ method, path string }{{"GET", "__ipc__/read?a=%7B"}, {"GET", "__ipc__/a%2Fb"}, {"DELETE", "__ipc__/read"}} {
+		r := f.request(t, tc.method, tc.path)
+		status, h, body, ok := ipc.ServeDirectIPCHTTP(f.d.ctx, nil, tc.method, appBaseURL+tc.path, nil, nil)
+		if !ok || int(r.Status.Uint16()) != status || string(r.Body) != string(body) {
+			t.Errorf("%s: %d %s want %d %s", tc.path, r.Status.Uint16(), r.Body, status, body)
+		}
+		for k, want := range h {
+			if v, ok := r.Headers.GetStr(k); !ok || string(v.Bytes()) != want {
+				t.Errorf("%s: %s", tc.path, k)
+			}
+		}
+	}
+	f.p.Authority = nil
+	if got := f.request(t, "POST", "__ipc__/read"); string(got.Body) != "Command read not allowed by ACL" {
+		t.Fatal("missing denial")
+	}
+	f.req.InvokeKey = ""
+	got := f.request(t, "GET", "__ipc__/read")
+	if v, ok := got.Headers.GetStr("access-control-allow-origin"); !ok || string(v.Bytes()) != "*" || got.Status.Uint16() != 403 {
+		t.Fatal("unreadable refusal")
+	}
+}
+func TestAdapterAsyncAlias(t *testing.T) {
+	for _, names := range [][2]string{{"plugin:fs|read_file", "plugin:fs|readFile"}, {"plugin:fs|readFile", "plugin:fs|read_file"}} {
+		f := fixture8(t, BindingOptions{Async: map[string]bool{names[0]: true}, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
+		f.v.run = func(func()) error { t.Error("alias used owner thread"); return errors.New("unexpected") }
+		done := make(chan bool, 1)
+		f.dispatch(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
+		select {
+		case ok := <-done:
+			if !ok {
+				t.Fatal("no response")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timeout")
+		}
+	}
+}
+
+func TestAdapterDiscardStaleBeforeEviction(t *testing.T) {
+	f := fixture8(t, BindingOptions{Store: ipc.ResponseStoreConfig{MaxEntries: 2}})
+	store := func(d document) string {
+		token, ok := f.responses.put(d, ipc.ResponseEntry{IsBinary: true, Data: []byte("data")})
+		if !ok {
+			t.Fatal("not stored")
+		}
+		return token
+	}
+	oldest := store(f.d)
+	obsolete := f.d
+	alive := true
+	obsolete.current = func() bool { return alive }
+	dead := store(obsolete)
+	alive = false
+	newest := store(f.d)
+	if f.responses.lookup(dead) != nil || f.responses.lookup(oldest) == nil || f.responses.lookup(newest) == nil {
+		t.Fatal("dead receipt displaced a live response")
 	}
 }

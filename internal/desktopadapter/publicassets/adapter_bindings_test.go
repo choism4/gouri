@@ -1,4 +1,4 @@
-package tauri_test
+package publicassets_test
 
 import (
 	"context"
@@ -9,11 +9,11 @@ import (
 
 	d "github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
@@ -22,7 +22,7 @@ import (
 )
 
 func TestAdapterBoundApp(t *testing.T) {
-	guitest.Headless(t, "in-memory app and pending view with synthetic scheme requests")
+
 	app, err := d.ConvertConfig(core.Config{}, d.Settings{})
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestAdapterBoundApp(t *testing.T) {
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
 	b, err := publicassets.Connect(publicassets.Options{Handler: func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 200, nil, []byte("asset")
-	}})(tauri.AdapterBuilderForTest(), c, app)
+	}})(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), c, app)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +103,13 @@ func TestAdapterBoundApp(t *testing.T) {
 		pending.UriSchemeProtocols["gouri"]("view", req, func(r http.Response[[]byte]) { result = r })
 		return result
 	}
-	invoke := func(data string) string {
+	invoke := func(data string, wrapped ...bool) string {
 		t.Helper()
 		h := http.NewHeaderMap()
 		h.Insert(http.MustParseHeaderName(ipc.HeaderIPCReqID), http.MustHeaderValue("id"))
+		if len(wrapped) > 0 {
+			h.Insert(http.MustParseHeaderName("X-Gouri-Args"), http.MustHeaderValue("json"))
+		}
 		r := port.InvokeRequest{Command: "echo", Sender: sender(), URL: u, InvokeKey: key, Headers: h, Body: port.ProtocolBody{Data: []byte(data)}}
 		var result string
 		w.OnMessage(r, func(_ port.Webview, _ string, res port.InvokeResponse, _, _ port.CallbackFn) { result = res.Ok.JSON })
@@ -132,6 +135,26 @@ func TestAdapterBoundApp(t *testing.T) {
 			t.Fatal("inline envelope")
 		}
 	}
+	for _, text := range []string{`["a","b"]`, `{"d":{"0":1},"m":{}}`, ""} {
+		bindings.Bind("echo", func(ctx context.Context, a json.RawMessage) (any, error) {
+			if string(a) != text {
+				t.Errorf("wrong arguments %q", a)
+			}
+			if _, ok := ipc.HeaderFromContext(ctx, "X-Gouri-Args"); ok {
+				t.Error("internal header leaked")
+			}
+			return 1, nil
+		})
+		body := "{}"
+		if text != "" {
+			v, _ := json.Marshal(map[string]string{"json": text})
+			body = string(v)
+		}
+		if invoke(body, true) != `{"id":"id","ok":true,"data":1}` {
+			t.Fatal("wrapped arguments")
+		}
+	}
+	bindings.Bind("echo", func(_ context.Context, a json.RawMessage) (any, error) { return a, nil })
 	getToken := func() string {
 		var r struct{ ID, Token string }
 		if json.Unmarshal([]byte(invoke("12345")), &r) != nil || r.ID != "id" || r.Token == "" {
