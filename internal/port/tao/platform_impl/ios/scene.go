@@ -7,7 +7,11 @@ package ios
 // The typed native delegate supplies the session role, minimal windowing
 // control style and empty restoration callbacks. There is no background event.
 import (
+	"errors"
+	"log/slog"
 	"net/url"
+	"strconv"
+	"strings"
 
 	t "github.com/choism4/gouri/internal/port/tao"
 )
@@ -89,13 +93,23 @@ func (l *EventLoop) sceneEvents(scene ID, event t.WindowEvent) {
 	for _, id := range l.ui.Windows(scene) {
 		batch = append(batch, windowEvent(id, event))
 	}
+	if len(batch) == 0 {
+		slog.Debug("tao: scene has no windows; no window events were emitted")
+	}
 	for _, e := range batch {
 		l.dispatch(false, e)
 	}
 }
 
-func (l *EventLoop) DisconnectScene(id ID) { l.sceneEvents(id, t.WindowEventDestroyed{}) }
-func (l *EventLoop) SceneActive(id ID)     { l.sceneEvents(id, t.WindowEventFocused{Focused: true}) }
+func (l *EventLoop) DisconnectScene(id ID) {
+	l.main()
+	if l.state.phase == terminated {
+		slog.Debug("tao: ignoring `sceneDidDisconnect` after application termination")
+		return
+	}
+	l.sceneEvents(id, t.WindowEventDestroyed{})
+}
+func (l *EventLoop) SceneActive(id ID) { l.sceneEvents(id, t.WindowEventFocused{Focused: true}) }
 func (l *EventLoop) Resign(id ID) {
 	l.main()
 	if id == 0 {
@@ -133,13 +147,44 @@ func (l *EventLoop) OpenURLs(raw []string) bool {
 	l.main()
 	var urls []*url.URL
 	for _, s := range raw {
-		if u, err := url.Parse(s); err == nil && u.IsAbs() {
-			urls = append(urls, u)
+		u, err := parseLink(s)
+		if err != nil {
+			slog.Error("tao: failed to parse URL " + s + " from scene:openURLContexts: " + err.Error())
+			continue
 		}
+		urls = append(urls, u)
 	}
 	if len(urls) == 0 {
 		return false
 	}
 	l.emit(t.EventOpened{URLs: urls})
 	return true
+}
+
+// Preserve the original spelling of native absolute links even if net/url
+// rejects the percent escapes accepted by the url crate in opaque hosts.
+func parseLink(s string) (*url.URL, error) {
+	scheme, rest, ok := strings.Cut(s, ":")
+	if !ok {
+		return nil, errors.New("relative URL without a base")
+	}
+	if _, err := url.Parse(scheme + ":x"); err != nil || scheme == "" {
+		return nil, errors.New("invalid scheme")
+	}
+	if strings.HasPrefix(rest, "//") {
+		authority := rest[2:]
+		if n := strings.IndexAny(authority, "/?#"); n >= 0 {
+			authority = authority[:n]
+		}
+		authority = authority[strings.LastIndexByte(authority, '@')+1:]
+		if n := strings.LastIndexByte(authority, ':'); n > strings.LastIndexByte(authority, ']') && n+1 < len(authority) {
+			if _, err := strconv.ParseUint(authority[n+1:], 10, 16); err != nil {
+				return nil, errors.New("invalid port number")
+			}
+		}
+	}
+	if u, err := url.Parse(s); err == nil && u.IsAbs() && u.String() == s {
+		return u, nil
+	}
+	return &url.URL{Scheme: scheme, Opaque: rest}, nil
 }

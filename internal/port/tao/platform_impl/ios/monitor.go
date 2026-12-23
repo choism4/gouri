@@ -7,6 +7,7 @@ package ios
 import (
 	"cmp"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -133,6 +134,9 @@ func (m *Monitor) mode(id ID) *VideoMode {
 	rate := 60
 	if m.loop.atLeast(10, 3) {
 		rate = u.FPS(m.UIScreen())
+	} else {
+		v := u.Version()
+		slog.Warn(fmt.Sprintf("tao: `-[UIScreen maximumFramesPerSecond]` requires iOS 10.3+. This device is running iOS %d.%d.%d. defaulting to 60 fps", v.Major, v.Minor, v.Patch))
 	}
 	size := nativeSize(u.ModeSize(id))
 	u.Retain(id)
@@ -172,7 +176,7 @@ func (v *VideoMode) String() string {
 
 func (v *VideoMode) Equal(other t.PlatformVideoMode) bool {
 	o, ok := other.(*VideoMode)
-	return ok && v.screen.Equal(o.screen) && compareMode(v, o) == 0
+	return ok && v.id == o.id && v.screen.Equal(o.screen) && compareMode(v, o) == 0
 }
 
 func compareMode(a, b *VideoMode) int {

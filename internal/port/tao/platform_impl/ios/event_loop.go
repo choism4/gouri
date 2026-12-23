@@ -98,7 +98,7 @@ type EventLoop struct {
 		closed  bool
 		sources map[*Proxy]bool
 	}
-	// Host extension. Frames are screen coordinates, not Tao events.
+	// Host extension. Frames are screen coordinates. This unqueued callback may run inside a Tao handler.
 	KeyboardFrame func(CGRect, CGRect)
 }
 
@@ -191,13 +191,13 @@ func (l *EventLoop) WillLaunch(handler t.EventHandler) {
 func (l *EventLoop) WindowTarget() t.PlatformEventLoopWindowTarget { return l }
 func (l *EventLoop) CursorPosition() (dpi.PhysicalPositionF64, t.ExternalError) {
 	l.main()
-	slog.Debug("Window::cursor_position is ignored on iOS")
+	slog.Debug("tao: Window::cursor_position is ignored on iOS")
 	return dpi.PhysicalPositionF64{}, nil
 }
 
 func (l *EventLoop) MonitorFromPoint(float64, float64) (t.PlatformMonitorHandle, bool) {
 	l.main()
-	slog.Warn("Window::monitor_from_point is ignored on iOS")
+	slog.Warn("tao: Window::monitor_from_point is ignored on iOS")
 	return nil, false
 }
 

@@ -1,21 +1,21 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-22	ios	fn	app_supports_multiple_scenes	19fc253d6027	unreviewed				
-35	ios	fn	scene_lifecycle_enabled	96b145aa6697	unreviewed				
-45	ios	fn	handle_scene_window_events	76e7ae7d05fc	unreviewed				
-68	ios	impl	<TaoSceneDelegate as NSObjectProtocol>	fd16209c4518	unreviewed				
-71	ios	impl	<TaoSceneDelegate as UISceneDelegate>	ebb3aaa49a94	unreviewed				
-73	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willConnectToSession:options:]	8be1e322f6fb	unreviewed				
-89	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidDisconnect:]	8d9d9b61c2f9	unreviewed				
-101	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidBecomeActive:]	232503f1f85e	unreviewed				
-108	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillResignActive:]	be63b50ec30d	unreviewed				
-116	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillEnterForeground:]	86b870a6e5b6	unreviewed				
-123	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidEnterBackground:]	97e3dc0cea32	unreviewed				
-126	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:openURLContexts:]	e67d6da2c8f6	unreviewed				
-150	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[stateRestorationActivityForScene:]	858c9abfb632	unreviewed				
-158	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:restoreInteractionStateWithUserActivity:]	88f96acb14e0	unreviewed				
-166	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willContinueUserActivityWithType:]	c08c4bcbf175	unreviewed				
-174	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:continueUserActivity:]	227880544488	unreviewed				
-190	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didFailToContinueUserActivityWithType:error:]	0f4b4bab197e	unreviewed				
-199	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didUpdateUserActivity:]	9ff47c8e01c4	unreviewed				
-203	ios	impl	<TaoSceneDelegate as UIWindowSceneDelegate>	3ccc39fc6abc	unreviewed				
-214	ios	selector	TaoSceneDelegate::[preferredWindowingControlStyleForScene:]	c434daa726d8	unreviewed				
+22	ios	fn	app_supports_multiple_scenes	19fc253d6027	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.attach	Independent recheck pending.
+35	ios	fn	scene_lifecycle_enabled	96b145aa6697	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.DidFinishLaunching	Independent recheck pending.
+45	ios	fn	handle_scene_window_events	76e7ae7d05fc	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.sceneEvents	Independent recheck pending. Diagnostics use slog.
+68	ios	impl	<TaoSceneDelegate as NSObjectProtocol>	fd16209c4518	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.ConnectScene	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+71	ios	impl	<TaoSceneDelegate as UISceneDelegate>	ebb3aaa49a94	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.ConnectScene	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+73	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willConnectToSession:options:]	8be1e322f6fb	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.ConnectScene	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+89	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidDisconnect:]	8d9d9b61c2f9	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.DisconnectScene	Independent recheck pending. Diagnostics use slog.
+101	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidBecomeActive:]	232503f1f85e	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.SceneActive	Independent recheck pending.
+108	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillResignActive:]	be63b50ec30d	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Resign	Independent recheck pending.
+116	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneWillEnterForeground:]	86b870a6e5b6	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Foreground	Independent recheck pending.
+123	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[sceneDidEnterBackground:]	97e3dc0cea32	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+126	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:openURLContexts:]	e67d6da2c8f6	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. Shared net/url values preserve native spelling through an opaque fallback. Full url crate validation is pending. Refusals go through slog.
+150	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[stateRestorationActivityForScene:]	858c9abfb632	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+158	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:restoreInteractionStateWithUserActivity:]	88f96acb14e0	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+166	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:willContinueUserActivityWithType:]	c08c4bcbf175	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+174	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:continueUserActivity:]	227880544488	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. Shared net/url values preserve native spelling through an opaque fallback. Full url crate validation is pending. Refusals go through slog.
+190	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didFailToContinueUserActivityWithType:error:]	0f4b4bab197e	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+199	ios	selector	<TaoSceneDelegate as UISceneDelegate>::[scene:didUpdateUserActivity:]	9ff47c8e01c4	not-applicable	read			Empty native selector implemented directly on TaoSceneDelegate in mobile/loop_ios.m. No Go body.
+203	ios	impl	<TaoSceneDelegate as UIWindowSceneDelegate>	3ccc39fc6abc	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.ConnectScene	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+214	ios	selector	TaoSceneDelegate::[preferredWindowingControlStyleForScene:]	c434daa726d8	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.ConnectScene	Independent recheck pending. SDKs before 26 omit minimal style. The archive logs a warning.

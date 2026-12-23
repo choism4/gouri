@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 #pragma once
 #include <stdint.h>
+const char *gouri_utf8(uintptr_t);
 typedef struct {
     double x, y, w, h;
 } Box;
@@ -27,6 +28,8 @@ enum {
     Key,
     Touches,
     Keyboard,
+    ActivationError,
+    OldSDK,
     OpenURLs
 };
 uintptr_t gouri_callback(int);

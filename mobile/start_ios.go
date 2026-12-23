@@ -8,6 +8,7 @@ package main
 #include <stdlib.h>
 #include <stdint.h>
 void gouri_log_stdout(void);
+void gouri_sample(uintptr_t,int);
 int gouri_main_thread(void);
 uintptr_t gouri_shared_app(void);
 int gouri_ui_main(int, uintptr_t, uintptr_t, uintptr_t);
@@ -23,6 +24,7 @@ import "C"
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime"
 	"unsafe"
@@ -107,5 +109,5 @@ func gouri_event(kind C.int, a, b, c C.uintptr_t) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		nativeEvent(int(kind), uintptr(a), uintptr(b), uintptr(c))
-	}, func(failure any) { fmt.Fprintln(os.Stderr, "UIKit callback:", failure) })
+	}, func(failure any) { slog.Error("tao: UIKit callback failed", "panic", failure); C.gouri_sample(0, 4) })
 }
