@@ -216,7 +216,7 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
         opts.requestingScene = (UIScene *)requesting;
     }
     void (^failure)(NSError *) = ^(NSError *error) {
-      NSLog(@"Error activating scene: %@", error);
+      EVENT(ActivationError, error.description, 0, 0);
     };
     if (@available(iOS 17, *)) {
         if (modern) {
@@ -232,7 +232,7 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
                                                       errorHandler:failure];
 }
 
-@interface TaoSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@interface TaoSceneDelegate : NSObject <UIWindowSceneDelegate>
 @end
 @implementation TaoSceneDelegate
 - (void)scene:(UIScene *)scene
@@ -332,6 +332,9 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
 }
 @end
 static void registerDelegates(void) {
+#if __IPHONE_OS_VERSION_MAX_ALLOWED < 260000
+    EVENT(OldSDK, 0, 0, 0);
+#endif
     [TaoSceneDelegate class];
     [AppDelegate class];
 }

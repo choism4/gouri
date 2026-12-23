@@ -119,7 +119,7 @@ func nativeEvent(kind int, a, b, c uintptr) {
 		loop.Layout(a)
 	case C.ScaleChanged:
 		if err := loop.ScaleChanged(a); err != nil {
-			slog.Error(err.Error())
+			slog.Error("tao: " + err.Error())
 		}
 	case C.Key:
 		loop.Key(a, b != 0)
@@ -130,10 +130,14 @@ func nativeEvent(kind int, a, b, c uintptr) {
 			touches = append(touches, ios.Touch{ID: id, Phase: ios.UITouchPhase(x.phase), Type: ios.UITouchType(x.kind), Capability: ios.UIForceTouchCapability(x.capability), Location: ios.CGPoint{X: float64(x.x), Y: float64(x.y)}, Force: float64(x.force), Maximum: float64(x.maximum), Altitude: float64(x.altitude)})
 		}
 		if err := loop.Touches(a, touches); err != nil {
-			slog.Error(err.Error())
+			slog.Error("tao: " + err.Error())
 		}
 	case C.Keyboard:
 		loop.KeyboardChanged(unbox(C.gouri_keyboard(C.uintptr_t(a))), unbox(C.gouri_keyboard(C.uintptr_t(b))))
+	case C.ActivationError:
+		slog.Error("tao: error activating scene: " + C.GoString(C.gouri_utf8(C.uintptr_t(a))))
+	case C.OldSDK:
+		slog.Warn("tao: minimal scene controls require iOS SDK 26")
 	case C.OpenURLs:
 		var urls []string
 		for _, id := range list(5, a) {

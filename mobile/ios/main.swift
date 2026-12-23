@@ -29,6 +29,7 @@ private let host = Host()
 
 @_cdecl("gouri_sample")
 func sample(_ raw: UInt, _ event: Int32) {
+    if event == 4 { record("callback-failed", fileName: "entry.log"); return }
     if event == 3 { record("connected", fileName: "entry.log"); return }
     if event == 1 { record(probe("pause")); return }
     if event == 2 { record(probe("resume")); return }

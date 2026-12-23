@@ -51,7 +51,7 @@ func (l *EventLoop) NewWindow(target t.PlatformEventLoopWindowTarget, a t.Window
 		return nil, errors.New("cannot create window in this state")
 	}
 	if a.AlwaysOnTop {
-		slog.Warn("WindowAttributes::always_on_top is unsupported on iOS")
+		slog.Warn("tao: WindowAttributes::always_on_top is unsupported on iOS")
 	}
 	b, _ := attrs.(p.WindowBuilderIOS)
 	u := l.ui
@@ -285,7 +285,7 @@ func fullscreenIDs(f *t.Fullscreen) (ID, ID) {
 func (w *Window) SetFullscreen(f *t.Fullscreen) error {
 	w.check()
 	if f == nil {
-		slog.Warn("Window::set_fullscreen(None) ignored on iOS")
+		slog.Warn("tao: Window::set_fullscreen(None) ignored on iOS")
 		return nil
 	}
 	screen, mode := fullscreenIDs(f)
@@ -330,7 +330,7 @@ func (w *Window) PrimaryMonitor() (t.MonitorHandle, bool)      { return w.loop.P
 func (w *Window) AvailableMonitors() []t.PlatformMonitorHandle { return w.loop.AvailableMonitors() }
 func (w *Window) MonitorFromPoint(x, y float64) (t.MonitorHandle, bool) {
 	w.check()
-	slog.Warn("Window::monitor_from_point is ignored on iOS")
+	slog.Warn("tao: Window::monitor_from_point is ignored on iOS")
 	return t.MonitorHandle{}, false
 }
 
@@ -343,141 +343,141 @@ func (w *Window) CursorPosition() (dpi.PhysicalPositionF64, t.ExternalError) {
 
 func (w *Window) SetInnerSize(size dpi.Size) {
 	w.check()
-	slog.Warn("not clear what `Window::set_inner_size` means on iOS")
+	slog.Warn("tao: not clear what `Window::set_inner_size` means on iOS")
 }
 
 func (w *Window) SetMinInnerSize(minSize dpi.Size) {
 	w.check()
-	slog.Warn("`Window::set_min_inner_size` is ignored on iOS")
+	slog.Warn("tao: `Window::set_min_inner_size` is ignored on iOS")
 }
 
 func (w *Window) SetMaxInnerSize(maxSize dpi.Size) {
 	w.check()
-	slog.Warn("`Window::set_max_inner_size` is ignored on iOS")
+	slog.Warn("tao: `Window::set_max_inner_size` is ignored on iOS")
 }
 
 func (w *Window) SetInnerSizeConstraints(constraints t.WindowSizeConstraints) {
 	w.check()
-	slog.Warn("`Window::set_inner_size_constraints` is ignored on iOS")
+	slog.Warn("tao: `Window::set_inner_size_constraints` is ignored on iOS")
 }
 
 func (w *Window) SetTitle(title string) {
 	w.check()
-	slog.Debug("`Window::set_title` is ignored on iOS")
+	slog.Debug("tao: `Window::set_title` is ignored on iOS")
 }
 
 func (w *Window) SetFocusable(focusable bool) {
 	w.check()
-	slog.Warn("set_focusable not yet implemented on iOS")
+	slog.Warn("tao: set_focusable not yet implemented on iOS")
 }
 
 func (w *Window) IsAlwaysOnTop() bool {
 	w.check()
-	slog.Warn("`Window::is_always_on_top` is ignored on iOS")
+	slog.Warn("tao: `Window::is_always_on_top` is ignored on iOS")
 	return false
 }
 
 func (w *Window) SetResizable(resizable bool) {
 	w.check()
-	slog.Warn("`Window::set_resizable` is ignored on iOS")
+	slog.Warn("tao: `Window::set_resizable` is ignored on iOS")
 }
 
 func (w *Window) SetMinimizable(minimizable bool) {
 	w.check()
-	slog.Warn("`Window::set_minimizable` is ignored on iOS")
+	slog.Warn("tao: `Window::set_minimizable` is ignored on iOS")
 }
 
 func (w *Window) SetMaximizable(maximizable bool) {
 	w.check()
-	slog.Warn("`Window::set_maximizable` is ignored on iOS")
+	slog.Warn("tao: `Window::set_maximizable` is ignored on iOS")
 }
 
 func (w *Window) SetClosable(closable bool) {
 	w.check()
-	slog.Warn("`Window::set_closable` is ignored on iOS")
+	slog.Warn("tao: `Window::set_closable` is ignored on iOS")
 }
 
 func (w *Window) SetMinimized(minimized bool) {
 	w.check()
-	slog.Warn("`Window::set_minimized` is ignored on iOS")
+	slog.Warn("tao: `Window::set_minimized` is ignored on iOS")
 }
 
 func (w *Window) SetMaximized(maximized bool) {
 	w.check()
-	slog.Warn("`Window::set_maximized` is ignored on iOS")
+	slog.Warn("tao: `Window::set_maximized` is ignored on iOS")
 }
 
 func (w *Window) IsMaximized() bool {
 	w.check()
-	slog.Warn("`Window::is_maximized` is ignored on iOS")
+	slog.Warn("tao: `Window::is_maximized` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsMinimized() bool {
 	w.check()
-	slog.Warn("`Window::is_minimized` is ignored on iOS")
+	slog.Warn("tao: `Window::is_minimized` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsResizable() bool {
 	w.check()
-	slog.Warn("`Window::is_resizable` is ignored on iOS")
+	slog.Warn("tao: `Window::is_resizable` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsMinimizable() bool {
 	w.check()
-	slog.Warn("`Window::is_minimizable` is ignored on iOS")
+	slog.Warn("tao: `Window::is_minimizable` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsMaximizable() bool {
 	w.check()
-	slog.Warn("`Window::is_maximizable` is ignored on iOS")
+	slog.Warn("tao: `Window::is_maximizable` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsClosable() bool {
 	w.check()
-	slog.Warn("`Window::is_closable` is ignored on iOS")
+	slog.Warn("tao: `Window::is_closable` is ignored on iOS")
 	return false
 }
 
 func (w *Window) IsDecorated() bool {
 	w.check()
-	slog.Warn("`Window::is_decorated` is ignored on iOS")
+	slog.Warn("tao: `Window::is_decorated` is ignored on iOS")
 	return false
 }
 
 func (w *Window) SetDecorations(decorations bool) {
 	w.check()
-	slog.Warn("`Window::set_decorations` is ignored on iOS")
+	slog.Warn("tao: `Window::set_decorations` is ignored on iOS")
 }
 
 func (w *Window) SetAlwaysOnBottom(alwaysOnBottom bool) {
 	w.check()
-	slog.Warn("`Window::set_always_on_bottom` is ignored on iOS")
+	slog.Warn("tao: `Window::set_always_on_bottom` is ignored on iOS")
 }
 
 func (w *Window) SetAlwaysOnTop(alwaysOnTop bool) {
 	w.check()
-	slog.Warn("`Window::set_always_on_top` is ignored on iOS")
+	slog.Warn("tao: `Window::set_always_on_top` is ignored on iOS")
 }
 
 func (w *Window) SetWindowIcon(windowIcon *t.Icon) {
 	w.check()
-	slog.Warn("`Window::set_window_icon` is ignored on iOS")
+	slog.Warn("tao: `Window::set_window_icon` is ignored on iOS")
 }
 
 func (w *Window) SetImePosition(position dpi.Position) {
 	w.check()
-	slog.Warn("`Window::set_ime_position` is ignored on iOS")
+	slog.Warn("tao: `Window::set_ime_position` is ignored on iOS")
 }
 
 func (w *Window) SetProgressBar(progress t.ProgressBarState) { w.check() }
 func (w *Window) RequestUserAttention(requestType *t.UserAttentionType) {
 	w.check()
-	slog.Warn("`Window::request_user_attention` is ignored on iOS")
+	slog.Warn("tao: `Window::request_user_attention` is ignored on iOS")
 }
 
 func (w *Window) SetTheme(theme *t.Theme)                { w.check() }
@@ -486,7 +486,7 @@ func (w *Window) SetVisibleOnAllWorkspaces(visible bool) { w.check() }
 func (w *Window) SetBackgroundColor(color *t.RGBA)       { w.check() }
 func (w *Window) SetCursorIcon(cursor t.CursorIcon) {
 	w.check()
-	slog.Debug("`Window::set_cursor_icon` ignored on iOS")
+	slog.Debug("tao: `Window::set_cursor_icon` ignored on iOS")
 }
 
 func (w *Window) SetCursorPosition(position dpi.Position) t.ExternalError {
@@ -501,7 +501,7 @@ func (w *Window) SetCursorGrab(grab bool) t.ExternalError {
 
 func (w *Window) SetCursorVisible(visible bool) {
 	w.check()
-	slog.Debug("`Window::set_cursor_visible` is ignored on iOS")
+	slog.Debug("tao: `Window::set_cursor_visible` is ignored on iOS")
 }
 
 func (w *Window) DragWindow() t.ExternalError {
