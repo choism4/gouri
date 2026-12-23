@@ -11,7 +11,7 @@ const (
 	Same        = "same"
 	Different   = "different"
 	CouldNotRun = "could not run"
-	Unstable    = "Tauri unstable"
+	TauriVaries = "Tauri unstable"
 )
 
 // Info describes a scenario to the report.
@@ -82,8 +82,8 @@ func Build(goos string, order []Info, traces map[string]map[string][]*Trace, rul
 		switch {
 		case len(res.Diffs) > 0:
 			res.Status = Different
-		case len(res.Variance) > 0:
-			res.Status = Unstable
+		case len(Unstable(res.Variance)) > 0:
+			res.Status = TauriVaries
 		default:
 			res.Status = Same
 		}
@@ -118,8 +118,8 @@ func (r *Report) Problems() []string {
 		if res.New > 0 {
 			out = append(out, fmt.Sprintf("%s: %d difference(s) not in known_differences.json", res.Name, res.New))
 		}
-		if len(res.Variance) > 0 {
-			out = append(out, fmt.Sprintf("%s: Tauri does not match itself (%d value(s))", res.Name, len(res.Variance)))
+		if n := len(Unstable(res.Variance)); n > 0 {
+			out = append(out, fmt.Sprintf("%s: Tauri does not match itself (%d value(s))", res.Name, n))
 		}
 		if res.TauriRuns == 0 || res.GouriRuns == 0 {
 			out = append(out, fmt.Sprintf("%s: %s", res.Name, res.Reason))
@@ -148,8 +148,8 @@ func (r *Report) Markdown() string {
 	}
 	fmt.Fprintf(&b, "## Tauri versus Gouri on %s\n\n", r.OS)
 	fmt.Fprintf(&b, "%d same, %d different, %d could not run", counts[Same], counts[Different], counts[CouldNotRun])
-	if counts[Unstable] > 0 {
-		fmt.Fprintf(&b, ", %d with unstable Tauri runs", counts[Unstable])
+	if counts[TauriVaries] > 0 {
+		fmt.Fprintf(&b, ", %d with unstable Tauri runs", counts[TauriVaries])
 	}
 	b.WriteString("\n\n| Scenario | Result | Differences | First seen here | Not yet tracked | Tauri vs Tauri |\n| --- | --- | ---: | ---: | ---: | --- |\n")
 	for _, res := range r.Results {
@@ -163,7 +163,10 @@ func (r *Report) Markdown() string {
 		}
 		self := fmt.Sprintf("stable over %d runs", res.TauriRuns)
 		if n := len(res.Variance); n > 0 {
-			self = fmt.Sprintf("**%d value(s) vary**", n)
+			self = fmt.Sprintf("%d value(s) differ in one of %d runs", n, res.TauriRuns)
+			if u := len(Unstable(res.Variance)); u > 0 {
+				self = fmt.Sprintf("**%d value(s) vary**", u)
+			}
 		}
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %s |\n", cell(res.Title), status, len(res.Diffs), len(res.Diffs)-res.Repeated, res.New, self)
 	}

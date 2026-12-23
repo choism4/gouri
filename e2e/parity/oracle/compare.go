@@ -19,6 +19,7 @@ type Diff struct {
 	Seen     int    `json:"seen"` // subject runs that show it
 	Runs     int    `json:"runs"`
 	Known    string `json:"known,omitempty"`
+	Run      int    `json:"run,omitempty"` // the deviating Tauri run (Variance only)
 }
 
 func (d Diff) String() string {
@@ -65,8 +66,28 @@ func Variance(rules *Rules, runs []*Trace) []Diff {
 			continue
 		}
 		for _, d := range compareRun(rules, others, r) {
-			d.Scenario, d.Seen, d.Runs = r.Scenario, 1, len(runs)
+			d.Scenario, d.Seen, d.Runs, d.Run = r.Scenario, 1, len(runs), r.Run
 			d.Gouri = fmt.Sprintf("%s (tauri run %d)", d.Gouri, r.Run)
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Unstable returns the variance of steps in which two or more runs deviate. One
+// run that deviates while the others agree is an outlier: a rare race, reported
+// but not a reason to distrust the step. Two runs that disagree both deviate.
+func Unstable(variance []Diff) []Diff {
+	runs := map[string]map[int]bool{}
+	for _, d := range variance {
+		if runs[d.Step] == nil {
+			runs[d.Step] = map[int]bool{}
+		}
+		runs[d.Step][d.Run] = true
+	}
+	var out []Diff
+	for _, d := range variance {
+		if len(runs[d.Step]) > 1 {
 			out = append(out, d)
 		}
 	}

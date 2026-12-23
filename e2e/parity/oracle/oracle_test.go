@@ -84,6 +84,27 @@ func TestReferenceVarianceIsNotHeldAgainstTheSubject(t *testing.T) {
 	}
 }
 
+func TestOneOutlierIsReportedAndTwoAreUnstable(t *testing.T) {
+	runs := func(values ...float64) []*Trace {
+		var out []*Trace
+		for i, v := range values {
+			r := trace("tauri", map[string]any{"value": v})
+			r.Run = i + 1
+			out = append(out, r)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		values           []float64
+		variance, unstab int
+	}{{[]float64{1, 1, 1}, 0, 0}, {[]float64{1, 1, 2}, 1, 0}, {[]float64{1, 2, 3}, 3, 3}, {[]float64{1, 2}, 2, 2}} {
+		v := Variance(rules(t, `[]`), runs(c.values...))
+		if len(v) != c.variance || len(Unstable(v)) != c.unstab {
+			t.Errorf("%v: variance %d, unstable %d", c.values, len(v), len(Unstable(v)))
+		}
+	}
+}
+
 func TestDifferencesCountTheRunsThatShowThem(t *testing.T) {
 	ref := []*Trace{trace("tauri", map[string]any{"value": 1.0})}
 	sub := []*Trace{trace("gouri", map[string]any{"value": 2.0}), trace("gouri", map[string]any{"value": 1.0})}

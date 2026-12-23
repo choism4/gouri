@@ -21,7 +21,9 @@ The job summary has one row per scenario:
   the Tauri app, never the Gouri app). It says nothing about Gouri.
 
 "Tauri vs Tauri" compares every Tauri run with the other Tauri runs. If that is
-not stable, the harness, not Gouri, has a problem, and the job fails.
+not stable, the harness, not Gouri, has a problem, and the job fails: that is
+when two or more Tauri runs deviate in a step. A single run that deviates is
+listed in the report, but does not fail the job.
 
 What a "same" proves: on that runner image, for that gesture, none of the
 recorded values differed in any of the runs. It does not cover other OS
