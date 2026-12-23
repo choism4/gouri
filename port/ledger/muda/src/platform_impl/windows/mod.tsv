@@ -10,10 +10,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	80382c8ca06a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#removeAcceleratorTableFromChildren	The runtime does not call it yet.
 199	windows	impl	<PlatformMenuItem as Drop>	f678c045bac8	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Close	The runtime does not call it yet.
 200	windows	method	<PlatformMenuItem as Drop>::drop	56699a0d7f0b	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Close	Handles that Windows has destroyed are left out, and rows that RemoveMenu left behind are taken out before DestroyMenu. The runtime does not call it yet.
-241	windows	method	PlatformMenu::new	6ccfd7fbe619	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformMenu	The runtime does not call it yet.
+241	windows	method	PlatformMenu::new	6ccfd7fbe619	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformMenu	Fails if Windows does not take the tag of a menu, which upstream has not. The runtime does not call it yet.
 257	windows	method	PlatformMenu::haccel	7d4eed108eb4	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Haccel	The runtime does not call it yet.
 261	windows	method	PlatformMenu::hpopupmenu	b7692cd2c86e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Hpopupmenu	The runtime does not call it yet.
-265	windows	method	PlatformMenu::init_for_hwnd_with_theme	213aba7987d8	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.InitForHwndWithTheme	A window that does not take a subclass, such as one of another thread, is an error; upstream shows a menu there whose items do nothing. The runtime does not call it yet.
+265	windows	method	PlatformMenu::init_for_hwnd_with_theme	213aba7987d8	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.InitForHwndWithTheme	A window that does not take a subclass, such as one of another thread, is an error; upstream shows a menu there whose items do nothing. Also an error while Windows does not tell the tag of the menu. The runtime does not call it yet.
 286	windows	method	PlatformMenu::init_for_hwnd	68961dc682a4	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.InitForHwnd	The runtime does not call it yet.
 290	windows	method	PlatformMenu::remove_for_hwnd	31166421b25f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.RemoveForHwnd	The runtime does not call it yet.
 299	windows	method	PlatformMenu::remove_from_hwnd	c6d089f45582	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.removeFromWindow	The runtime does not call it yet.
@@ -24,13 +24,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 348	windows	method	PlatformMenu::is_visible_on_hwnd	88713fe1d702	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.IsVisibleOnHwnd	The runtime does not call it yet.
 354	windows	method	PlatformMenu::show_context_menu	b6f7e1d6ed08	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.ShowContextMenu	The runtime does not call it yet.
 362	windows	method	PlatformMenu::set_theme_for_hwnd	cdd030a163fd	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.SetThemeForHwnd	The runtime does not call it yet.
-373	windows	method	PlatformMenu::attach	c58f032ec78d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Attach	The runtime does not call it yet.
+373	windows	method	PlatformMenu::attach	c58f032ec78d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Attach	An error while Windows does not tell the tag of a menu. The runtime does not call it yet.
 391	windows	method	PlatformMenu::remove_at	bd2529fafe7d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.RemoveAt	The runtime does not call it yet.
 409	windows	method	PlatformMenu::accelerator_tables	8c91fdd2fb8f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.acceleratorTables	The runtime does not call it yet.
 419	windows	method	PlatformMenu::find_by_id	afae2c39f152	translated	unit		internal/port/muda/platform_impl/windows/mod.go#findByID	The runtime does not call it yet.
 423	windows	method	PlatformMenu::redraw_menu_bars	3f327fb72be7	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.redrawMenuBars	The runtime does not call it yet.
 431	windows	method	PlatformMenuItem::new	7e7e7d0b5304	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformMenuItem	The runtime does not call it yet.
-446	windows	method	PlatformMenuItem::new_submenu	46ec57a1cb64	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformSubmenu	The runtime does not call it yet.
+446	windows	method	PlatformMenuItem::new_submenu	46ec57a1cb64	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformSubmenu	Fails if Windows does not take the tag of a menu, which upstream has not. The runtime does not call it yet.
 465	windows	method	PlatformMenuItem::id	b52a061795e9	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.commandID	The runtime does not call it yet.
 476	windows	method	PlatformMenuItem::text	f5ed0285801d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Text	The runtime does not call it yet.
 502	windows	method	PlatformMenuItem::set_text	168e7c64b167	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetText	The runtime does not call it yet.
@@ -44,7 +44,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 601	windows	method	PlatformMenuItem::redraw_menu_bars	b1fb9131bd63	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.redrawMenuBars	The runtime does not call it yet.
 614	windows	method	PlatformMenuItem::set_icon	847ab59a8069	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetIcon	The runtime does not call it yet.
 626	windows	method	PlatformMenuItem::create_hbitmap	fe7392096794	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.createHBITMAP	The runtime does not call it yet.
-638	windows	method	PlatformMenuItem::attach	68d403ad5e5a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Attach	The runtime does not call it yet.
+638	windows	method	PlatformMenuItem::attach	68d403ad5e5a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Attach	An error while Windows does not tell the tag of a menu. The runtime does not call it yet.
 658	windows	method	PlatformMenuItem::remove_at	543ce95231e2	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.RemoveAt	The runtime does not call it yet.
 678	windows	method	PlatformMenuItem::find_by_id	3a82b57de2cc	translated	unit		internal/port/muda/platform_impl/windows/mod.go#findByID	The runtime does not call it yet.
 682	windows	method	PlatformMenuItem::hpopupmenu	b7692cd2c86e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Hpopupmenu	The runtime does not call it yet.

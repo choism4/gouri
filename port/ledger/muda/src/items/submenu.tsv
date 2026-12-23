@@ -28,8 +28,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	34411acdb377	unreviewed				
 323	macos,windows,linux,ios,android	method	Submenu::is_enabled	e7f214001d2c	unreviewed				
 329	macos,windows,linux,ios,android	method	Submenu::set_enabled	3525efa1ea07	unreviewed				
-349	macos	method	Submenu::set_as_windows_menu_for_nsapp	15decf0f73a9	unreviewed				
-369	macos	method	Submenu::set_as_help_menu_for_nsapp	53db6933aa03	unreviewed				
+349	macos	method	Submenu::set_as_windows_menu_for_nsapp	15decf0f73a9	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#SetAsWindowsMenuForNSApp	Runtime does not use it yet. Not observed in a running application yet.
+369	macos	method	Submenu::set_as_help_menu_for_nsapp	53db6933aa03	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#SetAsHelpMenuForNSApp	Runtime does not use it yet. Not observed in a running application yet.
 374	macos,windows,linux,ios,android	method	Submenu::into_id	ce75e6b56eaf	unreviewed				
 390	macos,windows,linux,ios,android	method	Submenu::set_icon	163cbd8dbe00	unreviewed				
 419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	5759c3a3eba9	unreviewed				
@@ -41,8 +41,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	753e2d071b78	unreviewed				
 483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
 498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
-504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	unreviewed				
-515	macos	method	<Submenu as ContextMenu>::ns_menu	304ea9cec888	unreviewed				
+504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
+515	macos	method	<Submenu as ContextMenu>::ns_menu	304ea9cec888	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
 519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	b507dfea4152	unreviewed				
 524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	d8b70d0618c7	unreviewed				
 531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	4d2355105a71	unreviewed				

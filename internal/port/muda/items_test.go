@@ -151,7 +151,8 @@ func TestChangeFromInsideAttach(t *testing.T) {
 			if err := m.Append(item); !errors.Is(err, ErrBusy) {
 				t.Errorf("Append = %v", err)
 			}
-			if err := m.Remove(item); !errors.Is(err, ErrBusy) {
+			// The item is not in the list yet, or not any more.
+			if err := m.Remove(item); !errors.Is(err, ErrNotAChildOfThisMenu) {
 				t.Errorf("Remove = %v", err)
 			}
 			if _, ok := m.RemoveAt(0); ok {
@@ -291,6 +292,38 @@ func TestCyclesFromInsideAttach(t *testing.T) {
 			func() { want(t, "2 to 1", s2.Append(s1), ErrWouldCreateCycle) })
 		b.attachErr = nil
 		want(t, "2 to 1 afterwards", s2.Append(s1), nil)
+	})
+}
+
+// What is noted for the time of an attach is gone after it. A child left behind would double the search
+// for cycles at every level.
+func TestAttachLeavesNoBorrow(t *testing.T) {
+	forMenus(t, func(t *testing.T, b *fakeBackend, m menuLike) {
+		borrow := func() (out platformBorrow) {
+			look := func(c children) { out = *c.borrow }
+			switch m := m.(type) {
+			case *Menu:
+				m.withChildren(look)
+			case *Submenu:
+				m.withChildren(look)
+			}
+			return out
+		}
+		child := made(NewSubmenu(b, "", true))
+		defer child.Close()
+		for _, want := range []error{errors.New("no"), nil} {
+			b.attachErr = want
+			b.during = func(string) {
+				if now := borrow(); !now.mut || now.pending == nil {
+					t.Errorf("during an attach: %+v", now)
+				}
+			}
+			equal(t, "Append", m.Append(child), want)
+			b.during = nil
+			if after := borrow(); after.mut || after.pending != nil {
+				t.Errorf("after an attach that returned %v: %+v", want, after)
+			}
+		}
 	})
 }
 

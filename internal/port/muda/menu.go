@@ -239,8 +239,8 @@ type children struct {
 	borrow    *platformBorrow
 }
 
-// platformBorrow counts the borrows of the RefCell with the native side of a Menu or Submenu, as far as
-// they matter here: WithPlatform, WithPlatformMut, and adding and removing a child. Owner thread only.
+// platformBorrow counts the borrows of the RefCell with the native side of a menu or item, as far as they
+// matter here: WithPlatform, WithPlatformMut, adding and removing a child, and setting an icon. Owner thread only.
 type platformBorrow struct {
 	readers int
 	mut     bool
@@ -315,13 +315,13 @@ func (c children) attach(kind MenuItemKind, op AddOp) error {
 }
 
 func (c children) remove(id MenuId) error {
-	if c.borrow.mut || c.borrow.readers > 0 {
-		return ErrBusy
-	}
 	var positions []int
 	c.read(func(list *[]MenuItemKind) { positions = positionsOf(*list, id) })
 	if len(positions) == 0 {
 		return ErrNotAChildOfThisMenu
+	}
+	if c.borrow.mut || c.borrow.readers > 0 {
+		return ErrBusy
 	}
 	// Back to front, so that each removal leaves the positions still to come untouched.
 	for _, position := range slices.Backward(positions) {

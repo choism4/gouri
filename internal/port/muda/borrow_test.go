@@ -37,6 +37,9 @@ func TestChangesWhileBorrowed(t *testing.T) {
 			busy("Append", m.Append(c))
 			busy("Insert", m.Insert(c, 0))
 			busy("Remove", m.Remove(a))
+			if err := m.Remove(c); !errors.Is(err, ErrNotAChildOfThisMenu) { // no borrow upstream
+				t.Errorf("Remove of another item = %v", err)
+			}
 			busy("WithPlatformMut", m.WithPlatformMut(nothing))
 			if _, ok := m.RemoveAt(0); ok {
 				t.Error("RemoveAt removed something")
@@ -70,14 +73,22 @@ func TestChangesWhileBorrowed(t *testing.T) {
 	})
 }
 
-// TestSubmenuWhileItIsShown: upstream panics, because its setters borrow the native side too.
+// TestSubmenuWhileItIsShown: upstream panics, because its setters borrow the native side too. Those with an
+// error return it, and the others work.
 func TestSubmenuWhileItIsShown(t *testing.T) {
 	b := newFakeBackend(t)
 	menu, submenu := made(NewMenu(b)), made(NewSubmenu(b, "s", true))
 	must(t, submenu.WithPlatform(func(PlatformContainer) {
 		submenu.SetText("t")
 		submenu.SetEnabled(false)
-		must(t, submenu.SetNativeIcon(nil))
+		submenu.SetStyledText([]StyledTextPart{{Text: "t"}})
+		b.take()
+		icon, add := b.icon(), NativeIconFromKind(NativeIconAdd)
+		equal(t, "SetIcon", submenu.SetIcon(&icon), ErrBusy)
+		equal(t, "SetNativeIcon", submenu.SetNativeIcon(&add), ErrBusy)
+		icon.Close()
+		b.expect("icon3 close")
+		equal(t, "icon", attachedIcon(submenu), "-")
 		equal(t, "text", submenu.Text(), "t")
 		must(t, menu.Append(submenu)) // changes menu, not submenu
 		must(t, menu.Remove(submenu))
@@ -119,36 +130,70 @@ func TestNativeMenuCannotBeCreated(t *testing.T) {
 	b.expect()
 }
 
-// TestIconThePlatformRefuses: the item keeps it, as an accelerator that the platform refuses.
+// withIcon is an *IconMenuItem or a *Submenu.
+type withIcon interface {
+	IsMenuItem
+	SetIcon(*Icon) error
+	SetNativeIcon(*NativeIconValue) error
+	Close()
+}
+
+// attachedIcon is the icon that the next native item of m gets.
+func attachedIcon(m IsMenuItem) string {
+	kind := m.Kind()
+	defer kind.Close()
+	args := kind.PlatformAttachArgs()
+	defer args.Close()
+	return iconString(args.Icon)
+}
+
+// TestIconThePlatformRefuses: the item keeps the icon that it has, and can be added to other menus.
 func TestIconThePlatformRefuses(t *testing.T) {
 	b := newFakeBackend(t)
-	icon, add := b.icon(), NativeIconFromKind(NativeIconAdd)
-	item, submenu := NewIconMenuItem(b, "", true, nil, nil), made(NewSubmenu(b, "", true))
-	b.iconErr = errors.New("no icon")
-	for _, m := range []interface {
-		IsMenuItem
-		SetIcon(*Icon) error
-		SetNativeIcon(*NativeIconValue) error
-	}{item, submenu} {
-		attached := func() string {
-			kind := m.Kind()
-			defer kind.Close()
-			args := kind.PlatformAttachArgs()
-			defer args.Close()
-			return iconString(args.Icon)
+	add, remove := NativeIconFromKind(NativeIconAdd), NativeIconFromKind(NativeIconRemove)
+	refused := errors.New("no icon")
+	first, second := b.icon(), b.icon()
+	for _, m := range []withIcon{NewIconMenuItem(b, "", true, nil, nil), made(NewSubmenu(b, "", true))} {
+		b.iconErr = refused
+		equal(t, "error", m.SetIcon(&first), refused)
+		equal(t, "error", m.SetNativeIcon(&add), refused)
+		equal(t, "icon", attachedIcon(m), "-")
+		b.iconErr = nil
+		must(t, m.SetIcon(&first))
+		b.iconErr = refused
+		equal(t, "error", m.SetIcon(&second), refused)
+		equal(t, "error", m.SetIcon(nil), refused)
+		equal(t, "icon", attachedIcon(m), "icon1")
+		b.iconErr = nil
+		must(t, m.SetNativeIcon(&add))
+		b.iconErr = refused
+		equal(t, "error", m.SetNativeIcon(&remove), refused)
+		equal(t, "icon", attachedIcon(m), "list-add-symbolic")
+
+		// While an icon is set, no other one can be, and the borrow ends also after an error.
+		for _, err := range []error{refused, nil} {
+			b.iconErr = err
+			b.during = func(string) {
+				b.during = nil
+				equal(t, "nested SetIcon", m.SetIcon(&first), ErrBusy)
+				equal(t, "nested SetNativeIcon", m.SetNativeIcon(nil), ErrBusy)
+				equal(t, "icon meanwhile", attachedIcon(m), "icon2")
+			}
+			equal(t, "error", m.SetIcon(&second), err)
+			equal(t, "icon", attachedIcon(m), map[bool]string{true: "icon2", false: "list-add-symbolic"}[err == nil])
 		}
-		equal(t, "error", m.SetIcon(&icon), b.iconErr)
-		equal(t, "icon", attached(), "icon1")
-		equal(t, "error", m.SetNativeIcon(&add), b.iconErr)
-		equal(t, "icon", attached(), "list-add-symbolic")
-		m.(interface{ Close() }).Close()
-		equal(t, "error of a closed item", m.SetIcon(&icon), ErrClosed)
+		m.Close()
+		equal(t, "error of a closed item", m.SetIcon(&first), ErrClosed)
 		equal(t, "error of a closed item", m.SetNativeIcon(&add), ErrClosed)
 	}
-	if submenu, err := NewSubmenuBuilder().Icon(icon).Build(b); submenu != nil || err != b.iconErr {
+	b.iconErr = refused
+	if submenu, err := NewSubmenuBuilder().Icon(first).Build(b); submenu != nil || err != refused {
 		t.Errorf("Build = %v, %v", submenu, err)
 	}
-	icon.Close()
+	b.take()
+	first.Close()
+	second.Close()
+	b.expect("icon1 close", "icon2 close") // nobody else has them any more
 }
 
 // TestIconSizeDoesNotWrap: upstream accepts the first size in a release build, with no pixels at all.

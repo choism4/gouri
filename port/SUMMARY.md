@@ -23,7 +23,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
 | tauri-runtime-wry | shared | 445 | 0 | 0 | 49 | 121 | 82 | 193 | 0 |
-| muda | macos | 99 | 0 | 0 | 0 | 0 | 0 | 0 | 99 |
+| muda | macos | 99 | 0 | 93 | 0 | 0 | 0 | 4 | 2 |
 | muda | windows | 172 | 0 | 157 | 0 | 0 | 0 | 11 | 4 |
 | muda | linux | 236 | 0 | 0 | 0 | 0 | 0 | 0 | 236 |
 | muda | shared | 411 | 0 | 0 | 0 | 0 | 0 | 0 | 411 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **747** | **225** | **402** | **580** | **699** | **3216** |
+| **total** | | **5899** | **30** | **840** | **225** | **402** | **580** | **703** | **3119** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

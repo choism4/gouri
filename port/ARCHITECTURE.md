@@ -251,8 +251,16 @@ call that can send a message, call a delegate or run a nested loop:
   row `divergent`; the function says what it does.
 - **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and changes
   nothing. The menu and tray types have `WithPlatform` for `borrow` and `WithPlatformMut` for `borrow_mut`,
-  and a platform package uses the one that upstream uses there. Setters without an error only change
-  properties of native objects that exist, so those of menu items work in that case.
+  and a platform package uses the one that upstream uses there. A call that upstream refuses before it
+  borrows returns that error, such as removing an item that is in another menu.
+- **`SetText`, `SetStyledText` and `SetEnabled` of a submenu work while it is borrowed**, where upstream
+  panics. They have no error to return, and a change that is lost without a word would be worse. They are
+  safe because they only change the state and properties of native items that exist: they add and remove
+  nothing, and free nothing that the borrower uses. `SetIcon` and `SetNativeIcon` can report it and do.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
 - **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
   number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
   pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
@@ -268,11 +276,14 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "muda" means that the unmodified crate and Gouri's translation do the same in CI, in
-`muda-windows-compare.yml`. "Source" means it was read in the pinned source only.
+it. "muda" means a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml`, on macOS recorded in or run from
+[platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
+that package are compared with. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
@@ -302,6 +313,14 @@ it. "muda" means that the unmodified crate and Gouri's translation do the same i
 | Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
 | Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
 | Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
+| macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
+| macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
+| macOS: when a child of a submenu cannot be created, the instances of the children before it are never freed, and setters go on changing them | muda | `TestQuirkFailedChildLeaks`, scripts |
+| macOS: a submenu that left the menu bar while it was the Windows or Help menu stays that menu of the application | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
+| macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
+| macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.

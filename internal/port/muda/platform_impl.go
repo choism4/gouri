@@ -59,7 +59,8 @@ type PlatformMenuItem interface {
 	SetAccelerator(text string, accelerator *MenuAccelerator) error
 	IsChecked() (bool, bool)
 	SetChecked(checked bool)
-	// SetIcon returns an error where upstream panics, for an icon the system cannot use.
+	// SetIcon returns an error where upstream panics, for an icon the system cannot use. Every native item
+	// then has to keep the icon it has.
 	SetIcon(icon *IconType) error
 	// Close is Drop.
 	Close()

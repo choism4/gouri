@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	macos	fn	app_name	9ee73b5fccfb	unreviewed				
-18	macos	fn	strip_mnemonic	9422ef4c8280	unreviewed				
-42	macos	test	tests::strips_mnemonics	bcbb5d3e997e	unreviewed				
+9	macos	fn	app_name	9ee73b5fccfb	translated	unit		internal/port/muda/platform_impl/macos/util.go#Backend.AppName	Runtime does not use it yet.
+18	macos	fn	strip_mnemonic	9422ef4c8280	translated	unit		internal/port/muda/platform_impl/macos/util.go#stripMnemonic	Runtime does not use it yet.
+42	macos	test	tests::strips_mnemonics	bcbb5d3e997e	translated	unit		internal/port/muda/platform_impl/macos/order_test.go#TestStripsMnemonics	Runtime does not use it yet.

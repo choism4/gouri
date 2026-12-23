@@ -563,7 +563,7 @@ func TestIconOwnership(t *testing.T) {
 	clone.Close()
 	b.expect("item2 icon icon1")
 	item.SetIcon(nil)
-	b.expect("icon1 close", "item2 icon -")
+	b.expect("item2 icon -", "icon1 close") // the old one goes when the platform has taken the new one
 	item.Close()
 }
 
