@@ -51,8 +51,18 @@ run_case "push_main"          "push"         "main"                $'port/SUMMAR
 run_case "schedule"           "schedule"     ""                    $'README.md\n'                                       "true"  "Event is schedule"
 run_case "pr_to_main"         "pull_request" "main"                $'port/SUMMARY.md\n'                                 "true"  "targets main"
 run_case "port_ledger_only"    "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\nport/ledger/tao/src/window.tsv\n' "false" "skipping"
-run_case "port_reference"      "pull_request" "choism4/port-ledger" $'port/reference/windows-window/README.md\n'        "true"  "port/reference/"
-run_case "port_reference_json" "pull_request" "choism4/port-ledger" $'port/reference/windows-window/recorded.json\n'    "true"  "port/reference/"
+run_case "port_ref_scenarios"  "pull_request" "choism4/port-ledger" $'port/reference/windows-window/scenarios.txt\n'      "true"  "tauri_reference_test.go"
+run_case "port_ref_tauri_txt"  "pull_request" "choism4/port-ledger" $'port/reference/windows-window/tauri.txt\n'          "true"  "tauri_reference_test.go"
+run_case "port_ref_taskbar"    "pull_request" "choism4/port-ledger" $'port/reference/windows-window/taskbar.ps1\n'        "true"  "tauri_reference_e2e_windows_test.go"
+run_case "port_ref_readme"     "pull_request" "choism4/port-ledger" $'port/reference/windows-window/README.md\n'          "false" "skipping"
+run_case "port_ref_probe"      "pull_request" "choism4/port-ledger" $'port/reference/windows-keyboard/probe/src/main.rs\n' "false" "skipping"
+run_case "port_ref_mixed"      "pull_request" "choism4/port-ledger" $'port/reference/windows-window/README.md\nport/reference/windows-window/tauri.txt\n' "true" "tauri.txt"
+run_case "compare_wf_muda"     "pull_request" "choism4/port-ledger" $'.github/workflows/muda-windows-compare.yml\n'       "false" "skipping"
+run_case "compare_wf_macos"    "pull_request" "choism4/port-ledger" $'.github/workflows/macos-keyboard-compare.yml\n'     "false" "skipping"
+run_case "compare_wf_nested"   "pull_request" "choism4/port-ledger" $'.github/workflows/sub/foo-compare.yml\n'            "true"  "sub/foo-compare.yml"
+run_case "compare_wf_mixed"    "pull_request" "choism4/port-ledger" $'.github/workflows/macos-keyboard-compare.yml\npkg/core/config.go\n' "true" "pkg/core/config.go"
+run_case "unknown_workflow"    "pull_request" "choism4/port-ledger" $'.github/workflows/release.yml\n'                    "true"  "release.yml"
+run_case "bundles_workflow"    "pull_request" "choism4/port-ledger" $'.github/workflows/bundles.yml\n'                    "true"  "bundles.yml"
 run_case "docs_only"          "pull_request" "choism4/port-ledger" $'README.md\ndocs/guide.md\nLICENSE\n'               "false" "skipping"
 run_case "unimported_port"    "pull_request" "choism4/port-ledger" $'internal/port/wry/lib.go\ninternal/port/http/uri.go\n' "false" "skipping"
 run_case "imported_port_pkg"   "pull_request" "choism4/port-ledger" $'internal/port/sys/win32/layout.go\n'                  "true"  "under imported internal/port package internal/port/sys/win32"
@@ -108,6 +118,63 @@ HEAD_REN_UNIMP="$(git -C "$GREPO" rev-parse HEAD)"
 out="$(cd "$GREPO" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="$BASE" HEAD_SHA="$HEAD_REN_UNIMP" bash "$SCRIPT" --imports-file "$IMPORTS")"
 printf '%s\n' "$out" | grep -q '^run_full=false$' || { echo "FAIL [git_rename_unimported]: $out" >&2; exit 1; }
 echo "PASS [git_rename_unimported]: $(printf '%s\n' "$out" | grep '^reason=')"
+
+# Case C2: rename from port/reference/windows-window/scenarios.txt to README.md -> full CI
+git -C "$GREPO" checkout -q -b rename-ref-file "$BASE"
+mkdir -p "$GREPO/port/reference/windows-window"
+echo "s" > "$GREPO/port/reference/windows-window/scenarios.txt"
+git -C "$GREPO" add port/reference/windows-window/scenarios.txt
+git -C "$GREPO" commit -q -m "add scenarios"
+BASE_REF_SC="$(git -C "$GREPO" rev-parse HEAD)"
+git -C "$GREPO" mv port/reference/windows-window/scenarios.txt port/reference/windows-window/README.md
+git -C "$GREPO" commit -q -m "rename scenarios"
+HEAD_REN_SC="$(git -C "$GREPO" rev-parse HEAD)"
+out="$(cd "$GREPO" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="$BASE_REF_SC" HEAD_SHA="$HEAD_REN_SC" bash "$SCRIPT" --imports-file "$IMPORTS")"
+printf '%s\n' "$out" | grep -q '^run_full=true$' || { echo "FAIL [git_rename_ref_scenarios]: $out" >&2; exit 1; }
+echo "PASS [git_rename_ref_scenarios]: $(printf '%s\n' "$out" | grep '^reason=')"
+
+# Case C3: deleted standalone compare workflow -> fast CI
+git -C "$GREPO" checkout -q -b delete-compare-wf "$BASE"
+mkdir -p "$GREPO/.github/workflows"
+echo "name: C" > "$GREPO/.github/workflows/foo-compare.yml"
+git -C "$GREPO" add .github/workflows/foo-compare.yml
+git -C "$GREPO" commit -q -m "add compare wf"
+BASE_DEL_WF="$(git -C "$GREPO" rev-parse HEAD)"
+git -C "$GREPO" rm -q .github/workflows/foo-compare.yml
+git -C "$GREPO" commit -q -m "delete compare wf"
+HEAD_DEL_WF="$(git -C "$GREPO" rev-parse HEAD)"
+out="$(cd "$GREPO" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="$BASE_DEL_WF" HEAD_SHA="$HEAD_DEL_WF" bash "$SCRIPT" --imports-file "$IMPORTS")"
+printf '%s\n' "$out" | grep -q '^run_full=false$' || { echo "FAIL [git_delete_compare_wf]: $out" >&2; exit 1; }
+echo "PASS [git_delete_compare_wf]: $(printf '%s\n' "$out" | grep '^reason=')"
+
+# Case C4: compare workflow referenced by ci.yml -> full CI
+git -C "$GREPO" checkout -q -b ref-compare-wf "$BASE"
+mkdir -p "$GREPO/.github/workflows"
+echo "uses: ./.github/workflows/used-compare.yml" > "$GREPO/.github/workflows/ci.yml"
+echo "name: Used" > "$GREPO/.github/workflows/used-compare.yml"
+git -C "$GREPO" add .github/workflows/ci.yml .github/workflows/used-compare.yml
+git -C "$GREPO" commit -q -m "add referenced compare wf"
+BASE_USED_WF="$(git -C "$GREPO" rev-parse HEAD)"
+echo "# tweak" >> "$GREPO/.github/workflows/used-compare.yml"
+git -C "$GREPO" commit -q -am "edit referenced compare wf"
+HEAD_USED_WF="$(git -C "$GREPO" rev-parse HEAD)"
+out="$(cd "$GREPO" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="$BASE_USED_WF" HEAD_SHA="$HEAD_USED_WF" bash "$SCRIPT" --imports-file "$IMPORTS")"
+printf '%s\n' "$out" | grep -q '^run_full=true$' || { echo "FAIL [git_referenced_compare_wf]: $out" >&2; exit 1; }
+echo "PASS [git_referenced_compare_wf]: $(printf '%s\n' "$out" | grep '^reason=')"
+
+# Case C5: rename ci.yml to a *-compare.yml name -> full CI
+git -C "$GREPO" checkout -q -b rename-ci-to-compare "$BASE"
+mkdir -p "$GREPO/.github/workflows"
+echo "name: CI" > "$GREPO/.github/workflows/ci.yml"
+git -C "$GREPO" add .github/workflows/ci.yml
+git -C "$GREPO" commit -q -m "add ci.yml"
+BASE_REN_CI="$(git -C "$GREPO" rev-parse HEAD)"
+git -C "$GREPO" mv .github/workflows/ci.yml .github/workflows/x-compare.yml
+git -C "$GREPO" commit -q -m "rename ci.yml"
+HEAD_REN_CI="$(git -C "$GREPO" rev-parse HEAD)"
+out="$(cd "$GREPO" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="$BASE_REN_CI" HEAD_SHA="$HEAD_REN_CI" bash "$SCRIPT" --imports-file "$IMPORTS")"
+printf '%s\n' "$out" | grep -q '^run_full=true$' || { echo "FAIL [git_rename_ci_to_compare]: $out" >&2; exit 1; }
+echo "PASS [git_rename_ci_to_compare]: $(printf '%s\n' "$out" | grep '^reason=')"
 
 # Case D: failure case (missing BASE_SHA) -> exits non-zero so CI fallback runs full suite
 if EVENT_NAME=pull_request BASE_REF=choism4/port-ledger BASE_SHA="" HEAD_SHA="" bash "$SCRIPT" --imports-file "$IMPORTS" >/dev/null 2>&1; then

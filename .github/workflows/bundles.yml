@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   # Daily run on main: also exercises the arm64 macOS legs (see the runners job).
   schedule:
     - cron: '41 4 * * *'
@@ -28,6 +29,7 @@ jobs:
   # runs gate no PR, and an arm64 failure turns the run red.
   runners:
     name: Runner labels
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       interop: ${{ steps.pick.outputs.interop }}
@@ -109,7 +111,7 @@ jobs:
   updater-interop:
     name: Updater artifacts vs tauri-plugin-updater (${{ matrix.os }})
     needs: runners
-    if: needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -132,7 +134,7 @@ jobs:
   installers:
     name: Installers built, installed and removed (${{ matrix.os }})
     needs: runners
-    if: needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
