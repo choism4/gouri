@@ -1,30 +1,30 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-38	windows	impl	<VideoMode as PartialEq>	a79c43c62946	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-39	windows	method	<VideoMode as PartialEq>::eq	925b7e05af17	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-47	windows	impl	<VideoMode as Eq>	224b6c81f40f	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-49	windows	impl	<VideoMode as std::hash::Hash>	b285f82fc0af	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-50	windows	method	<VideoMode as std::hash::Hash>::hash	e0ac64650a14	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-58	windows	impl	<VideoMode as std::fmt::Debug>	224e633e0721	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-59	windows	method	<VideoMode as std::fmt::Debug>::fmt	0c20b647d4bc	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
-70	windows	method	VideoMode::size	43b2e622907b	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-74	windows	method	VideoMode::bit_depth	98582b4482a5	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-78	windows	method	VideoMode::refresh_rate	dbb0f6aef7a0	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-82	windows	method	VideoMode::monitor	117d8f048c65	translated	read		internal/port/tao/platform_impl/windows/monitor.go#VideoMode	A field of the translated type. Modes are not listed yet, so nothing can choose one.
-92	windows	fn	monitor_enum_proc	7892e3d99899	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
-103	windows	fn	available_monitors	3f56621a5b86	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	A monitor whose GetMonitorInfo fails is skipped; upstream lists it.
-116	windows	fn	primary_monitor	461cba6e0201	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-122	windows	fn	current_monitor	0022595fabe9	covered	read		pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
-127	windows	fn	from_point	944d2a7cb347	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
-145	windows	method	Window::available_monitors	0ebf6bfcd375	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors,pkg/runtime/windows/monitor_windows.go#ensureEnumMonitorsCallback	
-149	windows	method	Window::primary_monitor	be556162c2ae	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-154	windows	method	Window::monitor_from_point	04fffb70c925	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
-159	windows	fn	get_monitor_info	e915aedd1253	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-176	windows	method	MonitorHandle::new	f67e9909da00	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
-181	windows	method	MonitorHandle::name	c325d568093a	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-189	windows	method	MonitorHandle::native_identifier	00d4adcd440f	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-194	windows	method	MonitorHandle::hmonitor	5bfb7e9ce82f	not-applicable	read			Gouri returns a value snapshot of a monitor, not a handle.
-199	windows	method	MonitorHandle::size	2975a9a06ee2	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	A monitor that is gone has size 0x0 upstream; Gouri returns no monitor. The translated monitor.go is not what this reads yet.
-215	windows	method	MonitorHandle::position	c32e4fb01413	covered	read		pkg/runtime/windows/monitor_windows.go#monitorInfoFromHandle	
-226	windows	method	MonitorHandle::scale_factor	9f5230c98689	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-230	windows	method	MonitorHandle::dpi	00f9954ec8bc	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI,pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	Same call. If it fails, tao assumes 96 DPI; Gouri uses the DPI of the system.
-235	windows	method	MonitorHandle::video_modes	63ddf0b81a00	missing	read			Video modes are missing, so exclusive fullscreen cannot choose one.
+38	windows	impl	<VideoMode as PartialEq>	a79c43c62946	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.Equal	Translated and unit tested; runtime does not call it yet.
+39	windows	method	<VideoMode as PartialEq>::eq	925b7e05af17	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.Equal	Translated and unit tested; runtime does not call it yet.
+47	windows	impl	<VideoMode as Eq>	224b6c81f40f	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.Equal	Translated and unit tested; runtime does not call it yet.
+49	windows	impl	<VideoMode as std::hash::Hash>	b285f82fc0af	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.Hash	Translated and unit tested; runtime does not call it yet.
+50	windows	method	<VideoMode as std::hash::Hash>::hash	e0ac64650a14	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.Hash	Translated and unit tested; runtime does not call it yet.
+58	windows	impl	<VideoMode as std::fmt::Debug>	224e633e0721	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.String	Translated and unit tested; runtime does not call it yet.
+59	windows	method	<VideoMode as std::fmt::Debug>::fmt	0c20b647d4bc	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.String	Translated and unit tested; runtime does not call it yet.
+70	windows	method	VideoMode::size	43b2e622907b	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.ToTaoVideoMode	Translated via PlatformVideoMode adapter and unit tested; runtime does not call it yet.
+74	windows	method	VideoMode::bit_depth	98582b4482a5	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.ToTaoVideoMode	Translated via PlatformVideoMode adapter and unit tested; runtime does not call it yet.
+78	windows	method	VideoMode::refresh_rate	dbb0f6aef7a0	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.ToTaoVideoMode	Translated via PlatformVideoMode adapter and unit tested; runtime does not call it yet.
+82	windows	method	VideoMode::monitor	117d8f048c65	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#VideoMode.ToTaoVideoMode	Translated via PlatformVideoMode adapter and unit tested; runtime does not call it yet.
+92	windows	fn	monitor_enum_proc	7892e3d99899	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#dispatchMonitorEnum	Translated with opaque ID and panic recovery and unit tested; Windows callback registered once in win32_windows.go; runtime does not call it yet.
+103	windows	fn	available_monitors	3f56621a5b86	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#AvailableMonitors	Translated and unit tested; runtime does not call it yet.
+116	windows	fn	primary_monitor	461cba6e0201	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#PrimaryMonitor	Translated and unit tested; runtime does not call it yet.
+122	windows	fn	current_monitor	0022595fabe9	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#currentMonitor	Translated and unit tested; runtime does not call it yet.
+127	windows	fn	from_point	944d2a7cb347	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#FromPoint	Translated and unit tested; runtime does not call it yet.
+145	windows	method	Window::available_monitors	0ebf6bfcd375	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.AvailableMonitors	Translated and unit tested; runtime does not call it yet.
+149	windows	method	Window::primary_monitor	be556162c2ae	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.PrimaryMonitor	Translated and unit tested; runtime does not call it yet.
+154	windows	method	Window::monitor_from_point	04fffb70c925	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.MonitorFromPoint	Translated and unit tested; runtime does not call it yet.
+159	windows	fn	get_monitor_info	e915aedd1253	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#getMonitorInfo	Translated and unit tested; runtime does not call it yet.
+176	windows	method	MonitorHandle::new	f67e9909da00	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#NewMonitorHandle	Translated and unit tested; runtime does not call it yet.
+181	windows	method	MonitorHandle::name	c325d568093a	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.NameOK	Translated and unit tested; runtime does not call it yet.
+189	windows	method	MonitorHandle::native_identifier	00d4adcd440f	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.nativeIdentifier	Translated and unit tested; returns error when monitor is gone; runtime does not call it yet.
+194	windows	method	MonitorHandle::hmonitor	5bfb7e9ce82f	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.Hmonitor	Translated and unit tested; runtime does not call it yet.
+199	windows	method	MonitorHandle::size	2975a9a06ee2	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.Size	Translated and unit tested; runtime does not call it yet.
+215	windows	method	MonitorHandle::position	c32e4fb01413	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.Position	Translated and unit tested; runtime does not call it yet.
+226	windows	method	MonitorHandle::scale_factor	9f5230c98689	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.ScaleFactor	Translated and unit tested; runtime does not call it yet.
+230	windows	method	MonitorHandle::dpi	00f9954ec8bc	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.DPI	Translated and unit tested; runtime does not call it yet.
+235	windows	method	MonitorHandle::video_modes	63ddf0b81a00	translated	unit		internal/port/tao/platform_impl/windows/monitor.go#MonitorHandle.VideoModesList	Translated and unit tested; missing required fields returns error instead of panic; runtime does not call it yet.

@@ -3,7 +3,10 @@
 package windows
 
 import (
+	"encoding/binary"
+	"fmt"
 	"runtime"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -11,7 +14,12 @@ import (
 func init() { sys = user32{} }
 
 var (
-	user32DLL = syscall.NewLazyDLL("user32.dll")
+	user32DLL   = syscall.NewLazyDLL("user32.dll")
+	gdi32DLL    = syscall.NewLazyDLL("gdi32.dll")
+	shcoreDLL   = syscall.NewLazyDLL("shcore.dll")
+	dwmapiDLL   = syscall.NewLazyDLL("dwmapi.dll")
+	kernel32DLL = syscall.NewLazyDLL("kernel32.dll")
+	ntdllDLL    = syscall.NewLazyDLL("ntdll.dll")
 
 	procChangeDisplaySettingsExW = user32DLL.NewProc("ChangeDisplaySettingsExW")
 	procClientToScreen           = user32DLL.NewProc("ClientToScreen")
@@ -38,6 +46,54 @@ var (
 	procSetWindowPos             = user32DLL.NewProc("SetWindowPos")
 	procShowCursor               = user32DLL.NewProc("ShowCursor")
 	procShowWindow               = user32DLL.NewProc("ShowWindow")
+
+	// Optional DPI procs (probed via Find()).
+	procSetProcessDpiAwarenessContext = user32DLL.NewProc("SetProcessDpiAwarenessContext")
+	procSetProcessDpiAwareness        = shcoreDLL.NewProc("SetProcessDpiAwareness")
+	procSetProcessDPIAware            = user32DLL.NewProc("SetProcessDPIAware")
+	procEnableNonClientDpiScaling     = user32DLL.NewProc("EnableNonClientDpiScaling")
+	procGetDpiForMonitor              = shcoreDLL.NewProc("GetDpiForMonitor")
+	procGetDpiForWindow               = user32DLL.NewProc("GetDpiForWindow")
+	procIsProcessDPIAware             = user32DLL.NewProc("IsProcessDPIAware")
+	procGetDC                         = user32DLL.NewProc("GetDC")
+	procGetDeviceCaps                 = gdi32DLL.NewProc("GetDeviceCaps")
+	procReleaseDC                     = user32DLL.NewProc("ReleaseDC")
+	procGetSystemMetricsForDpi        = user32DLL.NewProc("GetSystemMetricsForDpi")
+	procAdjustWindowRectExForDpi      = user32DLL.NewProc("AdjustWindowRectExForDpi")
+	procAdjustWindowRectEx            = user32DLL.NewProc("AdjustWindowRectEx")
+	procRtlGetVersion                 = ntdllDLL.NewProc("RtlGetVersion")
+
+	// Monitors.
+	procEnumDisplayMonitors    = user32DLL.NewProc("EnumDisplayMonitors")
+	procMonitorFromPoint       = user32DLL.NewProc("MonitorFromPoint")
+	procEnumDisplaySettingsExW = user32DLL.NewProc("EnumDisplaySettingsExW")
+
+	// Window queries and geometry.
+	procGetWindowLongW           = user32DLL.NewProc("GetWindowLongW")
+	procGetMenu                  = user32DLL.NewProc("GetMenu")
+	procIsWindowVisible          = user32DLL.NewProc("IsWindowVisible")
+	procGetWindowTextLengthW     = user32DLL.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW           = user32DLL.NewProc("GetWindowTextW")
+	procSetWindowTextW           = user32DLL.NewProc("SetWindowTextW")
+	procRedrawWindow             = user32DLL.NewProc("RedrawWindow")
+	procInvalidateRect           = user32DLL.NewProc("InvalidateRect")
+	procUpdateWindow             = user32DLL.NewProc("UpdateWindow")
+	procSetWindowDisplayAffinity = user32DLL.NewProc("SetWindowDisplayAffinity")
+
+	// Window creation, class and DWM.
+	procGetModuleHandleExW        = kernel32DLL.NewProc("GetModuleHandleExW")
+	procRegisterClassExW          = user32DLL.NewProc("RegisterClassExW")
+	procCreateWindowExW           = user32DLL.NewProc("CreateWindowExW")
+	procRegisterTouchWindow       = user32DLL.NewProc("RegisterTouchWindow")
+	procCreateRectRgn             = gdi32DLL.NewProc("CreateRectRgn")
+	procDeleteObject              = gdi32DLL.NewProc("DeleteObject")
+	procDwmEnableBlurBehindWindow = dwmapiDLL.NewProc("DwmEnableBlurBehindWindow")
+
+	// Activation, input and messaging.
+	procSetForegroundWindow = user32DLL.NewProc("SetForegroundWindow")
+	procMapVirtualKeyW      = user32DLL.NewProc("MapVirtualKeyW")
+	procSendInput           = user32DLL.NewProc("SendInput")
+	procPostMessageW        = user32DLL.NewProc("PostMessageW")
 )
 
 // user32 implements win32. Structs are passed by pointer inside the argument list
@@ -183,3 +239,377 @@ func (user32) SetWindowPos(hwnd, after HWND, x, y, cx, cy int32, flags uint32) {
 func (user32) ShowCursor(show bool) { _, _, _ = procShowCursor.Call(boolArg(show)) }
 
 func (user32) ShowWindow(hwnd HWND, cmd int32) { _, _, _ = procShowWindow.Call(hwnd, uintptr(cmd)) }
+
+// Package-level single callback slot for EnumDisplayMonitors.
+// EnumDisplayMonitors passes an opaque integer ID via LPARAM instead of a Go
+// pointer.
+var monitorEnumCallbackOnce = sync.OnceValue(func() uintptr {
+	return syscall.NewCallback(monitorEnumProc)
+})
+
+func monitorEnumProc(hmonitor, hdc, lprc, lParam uintptr) uintptr {
+	if !dispatchMonitorEnum(lParam, MonitorHandle(hmonitor)) {
+		return 0
+	}
+	return 1
+}
+
+// initDataTable stores active *InitData pointers by opaque ID for the duration
+// of CreateWindowExW, avoiding raw Go pointers in lParam.
+var (
+	initDataMu     sync.Mutex
+	initDataNextID uintptr
+	initDataTable  = make(map[uintptr]*InitData)
+)
+
+// LookupInitData retrieves an active *InitData by the opaque ID passed as
+// CREATESTRUCTW.lpCreateParams. Used by W2's window procedure on WM_NCCREATE
+// and WM_CREATE.
+func LookupInitData(id uintptr) (*InitData, bool) {
+	initDataMu.Lock()
+	defer initDataMu.Unlock()
+	d, ok := initDataTable[id]
+	return d, ok
+}
+
+func registerInitData(d *InitData) uintptr {
+	initDataMu.Lock()
+	defer initDataMu.Unlock()
+	initDataNextID++
+	id := initDataNextID
+	initDataTable[id] = d
+	return id
+}
+
+func unregisterInitData(id uintptr) {
+	initDataMu.Lock()
+	defer initDataMu.Unlock()
+	delete(initDataTable, id)
+}
+
+func (user32) SetProcessDpiAwarenessContext(context uintptr) (bool, bool) {
+	if procSetProcessDpiAwarenessContext.Find() != nil {
+		return false, false
+	}
+	r, _, _ := procSetProcessDpiAwarenessContext.Call(context)
+	return r != 0, true
+}
+
+func (user32) SetProcessDpiAwareness(value int32) (int32, bool) {
+	if procSetProcessDpiAwareness.Find() != nil {
+		return 0, false
+	}
+	r, _, _ := procSetProcessDpiAwareness.Call(uintptr(value))
+	return int32(r), true
+}
+
+func (user32) SetProcessDPIAware() (bool, bool) {
+	if procSetProcessDPIAware.Find() != nil {
+		return false, false
+	}
+	r, _, _ := procSetProcessDPIAware.Call()
+	return r != 0, true
+}
+
+func (user32) EnableNonClientDpiScaling(hwnd HWND) (bool, bool) {
+	if procEnableNonClientDpiScaling.Find() != nil {
+		return false, false
+	}
+	r, _, _ := procEnableNonClientDpiScaling.Call(hwnd)
+	return r != 0, true
+}
+
+func (user32) HasGetDpiForMonitor() bool {
+	return procGetDpiForMonitor.Find() == nil
+}
+
+func (user32) GetDpiForMonitor(monitor MonitorHandle, dpiType int32) (uint32, uint32, bool, bool) {
+	if procGetDpiForMonitor.Find() != nil {
+		return 0, 0, false, false
+	}
+	var dpiX, dpiY uint32
+	r, _, _ := procGetDpiForMonitor.Call(uintptr(monitor), uintptr(dpiType), uintptr(unsafe.Pointer(&dpiX)), uintptr(unsafe.Pointer(&dpiY)))
+	return dpiX, dpiY, int32(r) == 0, true
+}
+
+func (user32) GetDpiForWindow(hwnd HWND) (uint32, bool) {
+	if procGetDpiForWindow.Find() != nil {
+		return 0, false
+	}
+	r, _, _ := procGetDpiForWindow.Call(hwnd)
+	return uint32(r), true
+}
+
+func (user32) IsProcessDPIAware() bool {
+	if procIsProcessDPIAware.Find() != nil {
+		return false
+	}
+	r, _, _ := procIsProcessDPIAware.Call()
+	return r != 0
+}
+
+func (user32) GetDC(hwnd HWND) HDC {
+	r, _, _ := procGetDC.Call(hwnd)
+	return r
+}
+
+func (user32) GetDeviceCaps(hdc HDC, index int32) int32 {
+	r, _, _ := procGetDeviceCaps.Call(hdc, uintptr(index))
+	return int32(r)
+}
+
+func (user32) ReleaseDC(hwnd HWND, hdc HDC) int32 {
+	r, _, _ := procReleaseDC.Call(hwnd, hdc)
+	return int32(r)
+}
+
+func (user32) GetSystemMetricsForDPI(index int32, dpi uint32) (int32, bool) {
+	if procGetSystemMetricsForDpi.Find() != nil {
+		return 0, false
+	}
+	r, _, _ := procGetSystemMetricsForDpi.Call(uintptr(index), uintptr(dpi))
+	return int32(r), true
+}
+
+func (user32) AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool, bool) {
+	if procAdjustWindowRectExForDpi.Find() != nil {
+		return rect, false, false
+	}
+	r, _, _ := procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle), uintptr(dpi))
+	return rect, r != 0, true
+}
+
+func (user32) AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, bool) {
+	r, _, _ := procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle))
+	return rect, r != 0
+}
+
+func (user32) GetWindowsBuildVersion() uint32 {
+	if procRtlGetVersion.Find() != nil {
+		return 0
+	}
+	var info OSVERSIONINFOEXW
+	info.DwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
+	r, _, _ := procRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
+	if r != 0 {
+		return 0
+	}
+	return info.DwBuildNumber
+}
+
+func (user32) EnumDisplayMonitors(fn func(MonitorHandle) bool) {
+	id := registerMonitorEnum(fn)
+	defer unregisterMonitorEnum(id)
+	_, _, _ = procEnumDisplayMonitors.Call(0, 0, monitorEnumCallbackOnce(), id)
+}
+
+func (user32) MonitorFromPoint(pt POINT, flags uint32) MonitorHandle {
+	// POINT is two int32 fields (8 bytes), passed by value as one register/slot on
+	// both amd64 and arm64.
+	packed := uintptr(uint32(pt.X)) | uintptr(uint32(pt.Y))<<32
+	r, _, _ := procMonitorFromPoint.Call(packed, uintptr(flags))
+	return MonitorHandle(r)
+}
+
+func (user32) EnumDisplaySettingsEx(deviceName []uint16, modeNum uint32, flags uint32) (DEVMODEW, bool) {
+	var name *uint16
+	if len(deviceName) > 0 {
+		name = &deviceName[0]
+	}
+	var mode DEVMODEW
+	mode.DmSize = uint16(unsafe.Sizeof(mode))
+	r, _, _ := procEnumDisplaySettingsExW.Call(uintptr(unsafe.Pointer(name)), uintptr(modeNum), uintptr(unsafe.Pointer(&mode)), uintptr(flags))
+	runtime.KeepAlive(deviceName)
+	return mode, r != 0
+}
+
+func (user32) GetWindowLong(hwnd HWND, index int32) uint32 {
+	r, _, _ := procGetWindowLongW.Call(hwnd, uintptr(index))
+	return uint32(r)
+}
+
+func (user32) GetMenu(hwnd HWND) HMENU {
+	r, _, _ := procGetMenu.Call(hwnd)
+	return r
+}
+
+func (user32) IsWindowVisible(hwnd HWND) bool {
+	r, _, _ := procIsWindowVisible.Call(hwnd)
+	return r != 0
+}
+
+func (user32) GetWindowTextLength(hwnd HWND) int32 {
+	r, _, _ := procGetWindowTextLengthW.Call(hwnd)
+	return int32(r)
+}
+
+func (user32) GetWindowText(hwnd HWND, buf []uint16) int32 {
+	if len(buf) == 0 {
+		return 0
+	}
+	r, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	runtime.KeepAlive(buf)
+	return int32(r)
+}
+
+func (user32) SetWindowText(hwnd HWND, text []uint16) bool {
+	var p *uint16
+	if len(text) > 0 {
+		p = &text[0]
+	}
+	r, _, _ := procSetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(p)))
+	runtime.KeepAlive(text)
+	return r != 0
+}
+
+func (user32) RedrawWindow(hwnd HWND, flags uint32) bool {
+	r, _, _ := procRedrawWindow.Call(hwnd, 0, 0, uintptr(flags))
+	return r != 0
+}
+
+func (user32) InvalidateRect(hwnd HWND, erase bool) bool {
+	r, _, _ := procInvalidateRect.Call(hwnd, 0, boolArg(erase))
+	return r != 0
+}
+
+func (user32) UpdateWindow(hwnd HWND) bool {
+	r, _, _ := procUpdateWindow.Call(hwnd)
+	return r != 0
+}
+
+func (user32) SetWindowDisplayAffinity(hwnd HWND, affinity uint32) bool {
+	r, _, _ := procSetWindowDisplayAffinity.Call(hwnd, uintptr(affinity))
+	return r != 0
+}
+
+func (user32) GetInstanceHandle() HINSTANCE {
+	const (
+		getModuleHandleExFlagUnchangedRefcount = 0x00000002
+		getModuleHandleExFlagFromAddress       = 0x00000004
+	)
+	var hModule HINSTANCE
+	// Pass the address of a package-level variable so the module containing this
+	// code is returned (matching upstream __ImageBase, including in DLLs).
+	r, _, _ := procGetModuleHandleExW.Call(
+		getModuleHandleExFlagFromAddress|getModuleHandleExFlagUnchangedRefcount,
+		uintptr(unsafe.Pointer(&user32DLL)),
+		uintptr(unsafe.Pointer(&hModule)),
+	)
+	if r == 0 {
+		return 0
+	}
+	return hModule
+}
+
+func (user32) RegisterClassEx(class *WNDCLASSEXW, className []uint16) bool {
+	cls := *class
+	if len(className) > 0 {
+		cls.LpszClassName = &className[0]
+	}
+	r, _, _ := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&cls)))
+	runtime.KeepAlive(className)
+	return r != 0
+}
+
+func (user32) CreateWindowEx(exStyle uint32, className, windowName []uint16, style uint32, x, y, width, height int32, parent HWND, menu HMENU, instance HINSTANCE, initData *InitData) (HWND, error) {
+	var clsPtr, titlePtr *uint16
+	if len(className) > 0 {
+		clsPtr = &className[0]
+	}
+	if len(windowName) > 0 {
+		titlePtr = &windowName[0]
+	}
+	var lpParam uintptr
+	if initData != nil {
+		lpParam = registerInitData(initData)
+		defer unregisterInitData(lpParam)
+	}
+	r, _, lastErr := procCreateWindowExW.Call(
+		uintptr(exStyle),
+		uintptr(unsafe.Pointer(clsPtr)),
+		uintptr(unsafe.Pointer(titlePtr)),
+		uintptr(style),
+		uintptr(uint32(x)),
+		uintptr(uint32(y)),
+		uintptr(uint32(width)),
+		uintptr(uint32(height)),
+		parent,
+		menu,
+		instance,
+		lpParam,
+	)
+	runtime.KeepAlive(className)
+	runtime.KeepAlive(windowName)
+	if r == 0 {
+		if lastErr != nil && lastErr != syscall.Errno(0) {
+			return 0, lastErr
+		}
+		return 0, fmt.Errorf("CreateWindowExW returned null")
+	}
+	return r, nil
+}
+
+func (user32) RegisterTouchWindow(hwnd HWND, flags uint32) bool {
+	r, _, _ := procRegisterTouchWindow.Call(hwnd, uintptr(flags))
+	return r != 0
+}
+
+func (user32) CreateRectRgn(left, top, right, bottom int32) HRGN {
+	r, _, _ := procCreateRectRgn.Call(uintptr(uint32(left)), uintptr(uint32(top)), uintptr(uint32(right)), uintptr(uint32(bottom)))
+	return r
+}
+
+func (user32) DeleteObject(obj uintptr) bool {
+	r, _, _ := procDeleteObject.Call(obj)
+	return r != 0
+}
+
+func (user32) DwmEnableBlurBehindWindow(hwnd HWND, bb *DWM_BLURBEHIND) int32 {
+	if bb == nil {
+		return -1
+	}
+	// DWM_BLURBEHIND uses 1-byte packing in dwmapi.h:
+	// offset 0: dwFlags (u32), 4: fEnable (BOOL/i32), 8: hRgnBlur (HRGN),
+	// 8+ptrSize: fTransitionOnMaximized (BOOL/i32).
+	const ptrSize = unsafe.Sizeof(uintptr(0))
+	if ptrSize == 8 {
+		var buf [20]byte
+		binary.LittleEndian.PutUint32(buf[0:4], bb.DwFlags)
+		binary.LittleEndian.PutUint32(buf[4:8], uint32(bb.FEnable))
+		binary.LittleEndian.PutUint64(buf[8:16], uint64(bb.HRgnBlur))
+		binary.LittleEndian.PutUint32(buf[16:20], uint32(bb.FTransitionOnMaximized))
+		r, _, _ := procDwmEnableBlurBehindWindow.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])))
+		return int32(r)
+	}
+	var buf [16]byte
+	binary.LittleEndian.PutUint32(buf[0:4], bb.DwFlags)
+	binary.LittleEndian.PutUint32(buf[4:8], uint32(bb.FEnable))
+	binary.LittleEndian.PutUint32(buf[8:12], uint32(bb.HRgnBlur))
+	binary.LittleEndian.PutUint32(buf[12:16], uint32(bb.FTransitionOnMaximized))
+	r, _, _ := procDwmEnableBlurBehindWindow.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])))
+	return int32(r)
+}
+
+func (user32) SetForegroundWindow(hwnd HWND) bool {
+	r, _, _ := procSetForegroundWindow.Call(hwnd)
+	return r != 0
+}
+
+func (user32) MapVirtualKey(code, mapType uint32) uint32 {
+	r, _, _ := procMapVirtualKeyW.Call(uintptr(code), uintptr(mapType))
+	return uint32(r)
+}
+
+func (user32) SendInput(inputs []INPUT) uint32 {
+	if len(inputs) == 0 {
+		return 0
+	}
+	r, _, _ := procSendInput.Call(uintptr(len(inputs)), uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(inputs[0]))
+	runtime.KeepAlive(inputs)
+	return uint32(r)
+}
+
+func (user32) PostMessage(hwnd HWND, msg uint32, wParam, lParam uintptr) bool {
+	r, _, _ := procPostMessageW.Call(hwnd, uintptr(msg), wParam, lParam)
+	return r != 0
+}

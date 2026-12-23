@@ -15,23 +15,48 @@ import (
 // WindowState is what the window procedure and the Window methods share.
 //
 // Upstream wraps the whole struct in Arc<Mutex<..>>; here the mutex is a field
-// and exported methods take it. The size constraint, icon, theme, keyboard
-// modifier and background color fields arrive with the slices that use them.
+// and exported methods take it. The keyboard modifier field arrives with W6.
 type WindowState struct {
 	mu sync.Mutex
 
-	mouse       MouseProperties
+	mouse MouseProperties
+
+	// Used by WM_GETMINMAXINFO.
+	sizeConstraints tao.WindowSizeConstraints
+
+	// Owned cloned icon handles; closed after unlocking when replaced or on
+	// ReleaseState.
+	windowIcon  tao.Icon
+	taskbarIcon tao.Icon
+
 	savedWindow *SavedWindow
-	fullscreen  *Fullscreen
+	scaleFactor float64
+
+	skipTaskbar bool
+
+	fullscreen *Fullscreen
+	// fullscreenMode holds the owned tao.VideoMode clone when SetFullscreenTao
+	// enters Exclusive fullscreen; closed after unlocking on replace/exit/release.
+	fullscreenMode tao.VideoMode
+
+	currentTheme   tao.Theme
+	preferredTheme *tao.Theme
+
 	windowFlags WindowFlags
 
-	// flagChanges and fullscreenChanges count the changes, see SetWindowFlags.
-	flagChanges       uint64
-	fullscreenChanges uint64
+	// flagChanges, fullscreenChanges, constraintChanges and icon change counters
+	// detect reentrant updates, see SetWindowFlags and SetFullscreen.
+	flagChanges        uint64
+	fullscreenChanges  uint64
+	constraintChanges  uint64
+	windowIconChanges  uint64
+	taskbarIconChanges uint64
 
 	// Used by WM_NCACTIVATE, WM_SETFOCUS and WM_KILLFOCUS.
 	isActive  bool
 	isFocused bool
+
+	backgroundColor *tao.RGBA
 
 	// extraStyle is not in upstream. It holds style bits the owner of the window
 	// needs in addition to the ones WindowFlags describes: ApplyDiff rewrites the
