@@ -7,11 +7,27 @@ package platform
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tao/platform_impl/android"
 )
+
+var errAndroidPoll = errors.New("simulated android poll failure")
+
+type fakeAndroidNative struct {
+	pollErr error
+}
+
+func (f *fakeAndroidNative) Attach() error                               { return nil }
+func (f *fakeAndroidNative) Poll(time.Duration) (int, error)             { return 0, f.pollErr }
+func (f *fakeAndroidNative) Read() (android.Record, error)               { return android.Record{}, nil }
+func (f *fakeAndroidNative) Write(android.Record) error                  { return nil }
+func (f *fakeAndroidNative) Wake()                                       {}
+func (f *fakeAndroidNative) Owner() bool                                 { return true }
+func (f *fakeAndroidNative) Close() error                                { return nil }
+func (f *fakeAndroidNative) WithEnv(func(android.WindowEnv) error) error { return nil }
 
 type stubRunReturnLoop struct {
 	runs int
@@ -84,7 +100,27 @@ func TestRunReturnAndRunReturnLoop(t *testing.T) {
 		t.Fatalf("RunReturnLoop unsupported err = %v, want ErrRunReturnUnsupported", err)
 	}
 
-	// Ensure android.EventLoop is matched by RunReturnLoop (type check without native JNI).
-	var nilAndroid *android.EventLoop
-	_ = nilAndroid
+	// Shared tao.EventLoop wrapping *android.EventLoop: exit code and error propagation (kills M3a/M3b).
+	fn := &fakeAndroidNative{}
+	androidLoop, err := (&android.Backend{Native: fn}).Attach()
+	if err != nil {
+		t.Fatal(err)
+	}
+	androidEL := tao.NewEventLoopFromPlatform(androidLoop)
+	sawDestroyed := false
+	code, err = RunReturnLoop(androidEL, func(e tao.Event, _ *tao.EventLoopWindowTarget, cf *tao.ControlFlow) {
+		if _, ok := e.(tao.EventLoopDestroyed); ok {
+			sawDestroyed = true
+			return
+		}
+		*cf = tao.ControlFlowExitWithCode{Code: 19}
+	})
+	if err != nil || code != 19 || !sawDestroyed {
+		t.Fatalf("RunReturnLoop android exit = (%d, %v, destroyed=%v), want (19, nil, true)", code, err, sawDestroyed)
+	}
+	fn.pollErr = errAndroidPoll
+	_, err = RunReturnLoop(androidEL, func(tao.Event, *tao.EventLoopWindowTarget, *tao.ControlFlow) {})
+	if !errors.Is(err, errAndroidPoll) {
+		t.Fatalf("RunReturnLoop android poll err = %v, want %v", err, errAndroidPoll)
+	}
 }
