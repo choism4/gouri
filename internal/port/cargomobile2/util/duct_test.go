@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +76,23 @@ func TestRecorder(t *testing.T) {
 
 func TestCommandFailures(t *testing.T) {
 	var r Executor = Host{}
+	if runtime.GOOS == "windows" {
+		t.Setenv("PATHEXT", ".CMD")
+		path := filepath.Join(t.TempDir(), "no-such-mobile-tool")
+		if err := os.WriteFile(path+".cmd", []byte("@exit /b 0\r\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"no-such-mobile-gradle.bat", path} {
+			_, err := r.Run(Cmd(AddEnv(nil), name))
+			var failure *StartError
+			if !errors.As(err, &failure) || !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("expected not-found start failure")
+			}
+			if name != path && err.Error() != "program not found" {
+				t.Fatal("unexpected bare program diagnostic")
+			}
+		}
+	}
 	_, err := r.Start(Cmd(AddEnv(nil), "./no-such-mobile-tool"))
 	var start *StartError
 	if !errors.As(err, &start) || !errors.Is(err, os.ErrNotExist) {
