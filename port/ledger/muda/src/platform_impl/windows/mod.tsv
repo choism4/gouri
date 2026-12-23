@@ -1,79 +1,79 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-45	windows	fn	dispatch_on_main_thread	2cb6e625ced6	unreviewed				
-61	windows	method	AcceleratorTable::insert	6e21774072ec	unreviewed				
-66	windows	method	AcceleratorTable::remove	a86f85914509	unreviewed				
-72	windows	method	AcceleratorTable::rebuild	05c60fbdccdc	unreviewed				
-88	windows	impl	<AcceleratorTable as Drop>	37bb9e955a65	unreviewed				
-89	windows	method	<AcceleratorTable as Drop>::drop	5e7a432abecf	unreviewed				
-130	windows	impl	<PlatformMenu as Drop>	bf7e6f89338f	unreviewed				
-131	windows	method	<PlatformMenu as Drop>::drop	9658cb0b6ee9	unreviewed				
-147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	80382c8ca06a	unreviewed				
-199	windows	impl	<PlatformMenuItem as Drop>	f678c045bac8	unreviewed				
-200	windows	method	<PlatformMenuItem as Drop>::drop	56699a0d7f0b	unreviewed				
-241	windows	method	PlatformMenu::new	6ccfd7fbe619	unreviewed				
-257	windows	method	PlatformMenu::haccel	7d4eed108eb4	unreviewed				
-261	windows	method	PlatformMenu::hpopupmenu	b7692cd2c86e	unreviewed				
-265	windows	method	PlatformMenu::init_for_hwnd_with_theme	213aba7987d8	unreviewed				
-286	windows	method	PlatformMenu::init_for_hwnd	68961dc682a4	unreviewed				
-290	windows	method	PlatformMenu::remove_for_hwnd	31166421b25f	unreviewed				
-299	windows	method	PlatformMenu::remove_from_hwnd	c6d089f45582	unreviewed				
-305	windows	method	PlatformMenu::attach_menu_subclass_for_hwnd	2bb128ada8f5	unreviewed				
-318	windows	method	PlatformMenu::detach_menu_subclass_from_hwnd	a85a9a0ea502	unreviewed				
-324	windows	method	PlatformMenu::hide_for_hwnd	a83cb87c5584	unreviewed				
-336	windows	method	PlatformMenu::show_for_hwnd	f40adf2ded34	unreviewed				
-348	windows	method	PlatformMenu::is_visible_on_hwnd	88713fe1d702	unreviewed				
-354	windows	method	PlatformMenu::show_context_menu	b6f7e1d6ed08	unreviewed				
-362	windows	method	PlatformMenu::set_theme_for_hwnd	cdd030a163fd	unreviewed				
-373	windows	method	PlatformMenu::attach	c58f032ec78d	unreviewed				
-391	windows	method	PlatformMenu::remove_at	bd2529fafe7d	unreviewed				
-409	windows	method	PlatformMenu::accelerator_tables	8c91fdd2fb8f	unreviewed				
-419	windows	method	PlatformMenu::find_by_id	afae2c39f152	unreviewed				
-423	windows	method	PlatformMenu::redraw_menu_bars	3f327fb72be7	unreviewed				
-431	windows	method	PlatformMenuItem::new	7e7e7d0b5304	unreviewed				
-446	windows	method	PlatformMenuItem::new_submenu	46ec57a1cb64	unreviewed				
-465	windows	method	PlatformMenuItem::id	b52a061795e9	unreviewed				
-476	windows	method	PlatformMenuItem::text	f5ed0285801d	unreviewed				
-502	windows	method	PlatformMenuItem::set_text	168e7c64b167	unreviewed				
-520	windows	method	PlatformMenuItem::set_styled_text	23d9ff9ada77	unreviewed				
-529	windows	method	PlatformMenuItem::state	19b1cb3b2180	unreviewed				
-543	windows	method	PlatformMenuItem::is_enabled	a9def51c0d82	unreviewed				
-548	windows	method	PlatformMenuItem::set_enabled	5b2667c17df4	unreviewed				
-558	windows	method	PlatformMenuItem::is_checked	9c3654e65497	unreviewed				
-563	windows	method	PlatformMenuItem::set_checked	c3979b04c734	unreviewed				
-575	windows	method	PlatformMenuItem::set_accelerator	0eab4d7c0cee	unreviewed				
-601	windows	method	PlatformMenuItem::redraw_menu_bars	b1fb9131bd63	unreviewed				
-614	windows	method	PlatformMenuItem::set_icon	847ab59a8069	unreviewed				
-626	windows	method	PlatformMenuItem::create_hbitmap	fe7392096794	unreviewed				
-638	windows	method	PlatformMenuItem::attach	68d403ad5e5a	unreviewed				
-658	windows	method	PlatformMenuItem::remove_at	543ce95231e2	unreviewed				
-678	windows	method	PlatformMenuItem::find_by_id	3a82b57de2cc	unreviewed				
-682	windows	method	PlatformMenuItem::hpopupmenu	b7692cd2c86e	unreviewed				
-686	windows	method	PlatformMenuItem::show_context_menu	b6f7e1d6ed08	unreviewed				
-694	windows	method	PlatformMenuItem::attach_menu_subclass_for_hwnd	bbed13474360	unreviewed				
-707	windows	method	PlatformMenuItem::detach_menu_subclass_from_hwnd	fba1ec89fb7f	unreviewed				
-714	windows	fn	attach_item	4435d6711944	unreviewed				
-794	windows	fn	insert_into	7a534c8261a3	unreviewed				
-811	windows	fn	register_accelerator_tables_for_subtree	f3050b591bf9	unreviewed				
-841	windows	fn	unregister_accelerator_tables_from_subtree	eb37b2e6f8ff	unreviewed				
-866	windows	fn	forget_container	26f518c289d7	unreviewed				
-879	windows	fn	forget_one_parent	52443eb3b8a2	unreviewed				
-886	windows	fn	find_by_id	c067310030ee	unreviewed				
-906	windows	fn	show_context_menu	68e7a500d874	unreviewed				
-938	windows	fn	create_icon_item_info	428dc7bec1fe	unreviewed				
-946	windows	fn	native_icon_hbitmap	f12b475d0479	unreviewed				
-968	windows	fn	stock_icon_id	6f73f658a7af	unreviewed				
-1007	windows	fn	menu_subclass_proc	a0a48756a16c	unreviewed				
-1016	windows	branch	menu_subclass_proc::on WM_NCDESTROY	113531b7949b	unreviewed				
-1051	windows	branch	menu_subclass_proc::on WM_COMMAND	4c2ee48745db	unreviewed				
-1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENUITEM	63c9a3db104d	unreviewed				
-1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENU	63c9a3db104d	unreviewed				
-1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	f701878078da	unreviewed				
-1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	f701878078da	unreviewed				
-1112	windows	fn	dispatch_selection	0a9a7b2dff67	unreviewed				
-1125	windows	fn	handle_item_activate	7014995cf05e	unreviewed				
-1151	windows	fn	run_predefined	75a0952c093a	unreviewed				
-1182	windows	method	MenuTheme::should_use_dark	4b78306e85e7	unreviewed				
-1201	windows	method	EditCommand::run	c68b3daf1858	unreviewed				
-1234	windows	fn	show_about_dialog	575350f30f3d	unreviewed				
-1276	windows	handler	show_about_dialog::spawn	e531b091ab0f	unreviewed				
-1293	windows	handler	show_about_dialog::spawn#2	80b1511a7547	unreviewed				
+45	windows	fn	dispatch_on_main_thread	2cb6e625ced6	translated	unit		internal/port/muda/platform_impl/windows/mod.go#Backend.DispatchOnMainThread	Hands the function to the owner thread, where upstream runs it at once on the calling thread; see Threads and the event loop in ARCHITECTURE.md. The runtime does not call it yet.
+61	windows	method	AcceleratorTable::insert	6e21774072ec	translated	unit		internal/port/muda/platform_impl/windows/mod.go#acceleratorTable.insert	The runtime does not call it yet.
+66	windows	method	AcceleratorTable::remove	a86f85914509	translated	unit		internal/port/muda/platform_impl/windows/mod.go#acceleratorTable.remove	The runtime does not call it yet.
+72	windows	method	AcceleratorTable::rebuild	05c60fbdccdc	translated	unit		internal/port/muda/platform_impl/windows/mod.go#acceleratorTable.rebuild	Of two items with the same accelerator the older one gets it; upstream leaves that to the order of a HashMap. The runtime does not call it yet.
+88	windows	impl	<AcceleratorTable as Drop>	37bb9e955a65	translated	unit		internal/port/muda/platform_impl/windows/mod.go#acceleratorTable.release	The runtime does not call it yet.
+89	windows	method	<AcceleratorTable as Drop>::drop	5e7a432abecf	translated	unit		internal/port/muda/platform_impl/windows/mod.go#acceleratorTable.release	The runtime does not call it yet.
+130	windows	impl	<PlatformMenu as Drop>	bf7e6f89338f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Close	The runtime does not call it yet.
+131	windows	method	<PlatformMenu as Drop>::drop	9658cb0b6ee9	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Close	Handles that Windows has destroyed are left out, and rows that RemoveMenu left behind are taken out before DestroyMenu. The runtime does not call it yet.
+147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	80382c8ca06a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#removeAcceleratorTableFromChildren	The runtime does not call it yet.
+199	windows	impl	<PlatformMenuItem as Drop>	f678c045bac8	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Close	The runtime does not call it yet.
+200	windows	method	<PlatformMenuItem as Drop>::drop	56699a0d7f0b	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Close	Handles that Windows has destroyed are left out, and rows that RemoveMenu left behind are taken out before DestroyMenu. The runtime does not call it yet.
+241	windows	method	PlatformMenu::new	6ccfd7fbe619	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformMenu	The runtime does not call it yet.
+257	windows	method	PlatformMenu::haccel	7d4eed108eb4	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Haccel	The runtime does not call it yet.
+261	windows	method	PlatformMenu::hpopupmenu	b7692cd2c86e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Hpopupmenu	The runtime does not call it yet.
+265	windows	method	PlatformMenu::init_for_hwnd_with_theme	213aba7987d8	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.InitForHwndWithTheme	A window that does not take a subclass, such as one of another thread, is an error; upstream shows a menu there whose items do nothing. The runtime does not call it yet.
+286	windows	method	PlatformMenu::init_for_hwnd	68961dc682a4	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.InitForHwnd	The runtime does not call it yet.
+290	windows	method	PlatformMenu::remove_for_hwnd	31166421b25f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.RemoveForHwnd	The runtime does not call it yet.
+299	windows	method	PlatformMenu::remove_from_hwnd	c6d089f45582	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.removeFromWindow	The runtime does not call it yet.
+305	windows	method	PlatformMenu::attach_menu_subclass_for_hwnd	2bb128ada8f5	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.AttachMenuSubclassForHwnd	The runtime does not call it yet.
+318	windows	method	PlatformMenu::detach_menu_subclass_from_hwnd	a85a9a0ea502	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.DetachMenuSubclassFromHwnd	The runtime does not call it yet.
+324	windows	method	PlatformMenu::hide_for_hwnd	a83cb87c5584	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.HideForHwnd	The runtime does not call it yet.
+336	windows	method	PlatformMenu::show_for_hwnd	f40adf2ded34	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.ShowForHwnd	The runtime does not call it yet.
+348	windows	method	PlatformMenu::is_visible_on_hwnd	88713fe1d702	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.IsVisibleOnHwnd	The runtime does not call it yet.
+354	windows	method	PlatformMenu::show_context_menu	b6f7e1d6ed08	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.ShowContextMenu	The runtime does not call it yet.
+362	windows	method	PlatformMenu::set_theme_for_hwnd	cdd030a163fd	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.SetThemeForHwnd	The runtime does not call it yet.
+373	windows	method	PlatformMenu::attach	c58f032ec78d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.Attach	The runtime does not call it yet.
+391	windows	method	PlatformMenu::remove_at	bd2529fafe7d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.RemoveAt	The runtime does not call it yet.
+409	windows	method	PlatformMenu::accelerator_tables	8c91fdd2fb8f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.acceleratorTables	The runtime does not call it yet.
+419	windows	method	PlatformMenu::find_by_id	afae2c39f152	translated	unit		internal/port/muda/platform_impl/windows/mod.go#findByID	The runtime does not call it yet.
+423	windows	method	PlatformMenu::redraw_menu_bars	3f327fb72be7	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.redrawMenuBars	The runtime does not call it yet.
+431	windows	method	PlatformMenuItem::new	7e7e7d0b5304	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformMenuItem	The runtime does not call it yet.
+446	windows	method	PlatformMenuItem::new_submenu	46ec57a1cb64	translated	unit		internal/port/muda/platform_impl/windows/mod.go#newPlatformSubmenu	The runtime does not call it yet.
+465	windows	method	PlatformMenuItem::id	b52a061795e9	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.commandID	The runtime does not call it yet.
+476	windows	method	PlatformMenuItem::text	f5ed0285801d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Text	The runtime does not call it yet.
+502	windows	method	PlatformMenuItem::set_text	168e7c64b167	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetText	The runtime does not call it yet.
+520	windows	method	PlatformMenuItem::set_styled_text	23d9ff9ada77	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetStyledText	The runtime does not call it yet.
+529	windows	method	PlatformMenuItem::state	19b1cb3b2180	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.state	The runtime does not call it yet.
+543	windows	method	PlatformMenuItem::is_enabled	a9def51c0d82	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.IsEnabled	The runtime does not call it yet.
+548	windows	method	PlatformMenuItem::set_enabled	5b2667c17df4	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetEnabled	The runtime does not call it yet.
+558	windows	method	PlatformMenuItem::is_checked	9c3654e65497	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.IsChecked	The runtime does not call it yet.
+563	windows	method	PlatformMenuItem::set_checked	c3979b04c734	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetChecked	The runtime does not call it yet.
+575	windows	method	PlatformMenuItem::set_accelerator	0eab4d7c0cee	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetAccelerator	A newer accelerator that is set while the menu bar is drawn stays. The runtime does not call it yet.
+601	windows	method	PlatformMenuItem::redraw_menu_bars	b1fb9131bd63	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.redrawMenuBars	The runtime does not call it yet.
+614	windows	method	PlatformMenuItem::set_icon	847ab59a8069	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.SetIcon	The runtime does not call it yet.
+626	windows	method	PlatformMenuItem::create_hbitmap	fe7392096794	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.createHBITMAP	The runtime does not call it yet.
+638	windows	method	PlatformMenuItem::attach	68d403ad5e5a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Attach	The runtime does not call it yet.
+658	windows	method	PlatformMenuItem::remove_at	543ce95231e2	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.RemoveAt	The runtime does not call it yet.
+678	windows	method	PlatformMenuItem::find_by_id	3a82b57de2cc	translated	unit		internal/port/muda/platform_impl/windows/mod.go#findByID	The runtime does not call it yet.
+682	windows	method	PlatformMenuItem::hpopupmenu	b7692cd2c86e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.Hpopupmenu	The runtime does not call it yet.
+686	windows	method	PlatformMenuItem::show_context_menu	b6f7e1d6ed08	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.ShowContextMenu	The runtime does not call it yet.
+694	windows	method	PlatformMenuItem::attach_menu_subclass_for_hwnd	bbed13474360	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.AttachMenuSubclassForHwnd	The runtime does not call it yet.
+707	windows	method	PlatformMenuItem::detach_menu_subclass_from_hwnd	fba1ec89fb7f	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenuItem.DetachMenuSubclassFromHwnd	The runtime does not call it yet.
+714	windows	fn	attach_item	4435d6711944	translated	unit		internal/port/muda/platform_impl/windows/mod.go#attachItem	Redraws the menu bars last, when the item knows its new parent. The runtime does not call it yet.
+794	windows	fn	insert_into	7a534c8261a3	translated	unit		internal/port/muda/platform_impl/windows/mod.go#insertInto	The runtime does not call it yet.
+811	windows	fn	register_accelerator_tables_for_subtree	f3050b591bf9	translated	unit		internal/port/muda/platform_impl/windows/mod.go#registerAcceleratorTablesForSubtree	The runtime does not call it yet.
+841	windows	fn	unregister_accelerator_tables_from_subtree	eb37b2e6f8ff	translated	unit		internal/port/muda/platform_impl/windows/mod.go#unregisterAcceleratorTablesFromSubtree	The runtime does not call it yet.
+866	windows	fn	forget_container	26f518c289d7	translated	unit		internal/port/muda/platform_impl/windows/mod.go#forgetContainer	The runtime does not call it yet.
+879	windows	fn	forget_one_parent	52443eb3b8a2	translated	unit		internal/port/muda/platform_impl/windows/mod.go#forgetOneParent	The runtime does not call it yet.
+886	windows	fn	find_by_id	c067310030ee	translated	unit		internal/port/muda/platform_impl/windows/mod.go#findByID	The runtime does not call it yet.
+906	windows	fn	show_context_menu	68e7a500d874	translated	unit		internal/port/muda/platform_impl/windows/mod.go#showContextMenu	The runtime does not call it yet.
+938	windows	fn	create_icon_item_info	428dc7bec1fe	translated	unit		internal/port/muda/platform_impl/windows/mod.go#createIconItemInfo	The runtime does not call it yet.
+946	windows	fn	native_icon_hbitmap	f12b475d0479	translated	unit		internal/port/muda/platform_impl/windows/mod.go#nativeIconHBITMAP	The runtime does not call it yet.
+968	windows	fn	stock_icon_id	6f73f658a7af	translated	unit		internal/port/muda/platform_impl/windows/mod.go#stockIconID	The runtime does not call it yet.
+1007	windows	fn	menu_subclass_proc	a0a48756a16c	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn	Finds the menu by a number that is never used twice, where upstream has its address. The runtime does not call it yet.
+1016	windows	branch	menu_subclass_proc::on WM_NCDESTROY	113531b7949b	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_NCDESTROY,internal/port/muda/platform_impl/windows/handles.go#watchProc	Also marks the window as gone. The runtime does not call it yet.
+1051	windows	branch	menu_subclass_proc::on WM_COMMAND	4c2ee48745db	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_COMMAND	The runtime does not call it yet.
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENUITEM	63c9a3db104d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_UAHDRAWMENUITEM	The runtime does not call it yet.
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENU	63c9a3db104d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_UAHDRAWMENU	The runtime does not call it yet.
+1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	f701878078da	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_NCACTIVATE	The runtime does not call it yet.
+1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	f701878078da	translated	unit		internal/port/muda/platform_impl/windows/mod.go#menuSubclassProcFn@WM_NCPAINT	The runtime does not call it yet.
+1112	windows	fn	dispatch_selection	0a9a7b2dff67	translated	unit		internal/port/muda/platform_impl/windows/mod.go#dispatchSelection	The runtime does not call it yet.
+1125	windows	fn	handle_item_activate	7014995cf05e	translated	unit		internal/port/muda/platform_impl/windows/mod.go#handleItemActivate	The runtime does not call it yet.
+1151	windows	fn	run_predefined	75a0952c093a	translated	unit		internal/port/muda/platform_impl/windows/mod.go#runPredefined	Does nothing with a window that is gone. The runtime does not call it yet.
+1182	windows	method	MenuTheme::should_use_dark	4b78306e85e7	translated	unit		internal/port/muda/platform_impl/windows/mod.go#PlatformMenu.shouldUseDark	The runtime does not call it yet.
+1201	windows	method	EditCommand::run	c68b3daf1858	translated	unit		internal/port/muda/platform_impl/windows/mod.go#runEditCommand	The runtime does not call it yet.
+1234	windows	fn	show_about_dialog	575350f30f3d	translated	unit		internal/port/muda/platform_impl/windows/mod.go#showAboutDialog,internal/port/muda/platform_impl/windows/mod.go#aboutMessage	Shows nothing if the window is gone before the dialog. The runtime does not call it yet.
+1276	windows	handler	show_about_dialog::spawn	e531b091ab0f	translated	live		internal/port/muda/platform_impl/windows/mod.go#showAboutDialog,internal/port/muda/platform_impl/windows/sys_windows.go#system.MessageBoxW	The feature common-controls-v6 decides upstream; here the program without version 6 of comctl32.dll gets this one. The runtime does not call it yet.
+1293	windows	handler	show_about_dialog::spawn#2	80b1511a7547	translated	live		internal/port/muda/platform_impl/windows/mod.go#showAboutDialog,internal/port/muda/platform_impl/windows/sys_windows.go#system.TaskDialogIndirect	The feature common-controls-v6 decides upstream; here the program with version 6 of comctl32.dll gets this one. The runtime does not call it yet.

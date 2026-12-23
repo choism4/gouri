@@ -20,28 +20,28 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 237	macos,windows,linux,ios,android	method	Menu::remove_at	9faf8f1f8262	unreviewed				
 256	macos,windows,linux,ios,android	method	Menu::items	4973b94c5bac	unreviewed				
 306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	unreviewed				
-347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	unreviewed				
-361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	unreviewed				
-379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	unreviewed				
-389	windows	method	Menu::haccel	42c072fa68e3	unreviewed				
+347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwnd	The runtime does not call it yet.
+361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwndWithTheme	The runtime does not call it yet.
+379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	translated	unit		internal/port/muda/platform_impl/windows/items.go#SetThemeForHwnd	The runtime does not call it yet.
+389	windows	method	Menu::haccel	42c072fa68e3	translated	unit		internal/port/muda/platform_impl/windows/items.go#Haccel	The runtime does not call it yet.
 404	linux	method	Menu::remove_for_gtk_window	5c8c1bae2a11	unreviewed				
-421	windows	method	Menu::remove_for_hwnd	7c420fe22ff2	unreviewed				
+421	windows	method	Menu::remove_for_hwnd	7c420fe22ff2	translated	unit		internal/port/muda/platform_impl/windows/items.go#RemoveForHwnd	The runtime does not call it yet.
 436	linux	method	Menu::hide_for_gtk_window	7e8bc10a4b2c	unreviewed				
-449	windows	method	Menu::hide_for_hwnd	7bc28946e937	unreviewed				
+449	windows	method	Menu::hide_for_hwnd	7bc28946e937	translated	unit		internal/port/muda/platform_impl/windows/items.go#HideForHwnd	The runtime does not call it yet.
 464	linux	method	Menu::show_for_gtk_window	e4d22008c76e	unreviewed				
-477	windows	method	Menu::show_for_hwnd	7474c8eeb364	unreviewed				
+477	windows	method	Menu::show_for_hwnd	7474c8eeb364	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowForHwnd	The runtime does not call it yet.
 492	linux	method	Menu::is_visible_on_gtk_window	ab6affa1946c	unreviewed				
 512	linux	method	Menu::gtk_menubar_for_gtk_window	af6c330c41a1	unreviewed				
 531	linux	method	Menu::gtk_menubar_for_gtk_window#2	f35a42b2bffe	unreviewed				
-544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	unreviewed				
+544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	translated	unit		internal/port/muda/platform_impl/windows/items.go#IsVisibleOnHwnd	The runtime does not call it yet.
 550	macos	method	Menu::init_for_nsapp	b718ccad575c	unreviewed				
 556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	unreviewed				
 561	macos,windows,linux,ios,android	impl	<Menu as crate::sealed::Sealed>	9c8078d6c4cd	unreviewed				
 562	macos,windows,linux,ios,android	impl	<Menu as ContextMenu>	ef41841a4d0f	unreviewed				
-564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
-569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	unreviewed				
-575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	unreviewed				
-580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	unreviewed				
+564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	translated	unit		internal/port/muda/platform_impl/windows/items.go#Hpopupmenu	The runtime does not call it yet.
+569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowContextMenuForHwnd	The runtime does not call it yet.
+575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	translated	unit		internal/port/muda/platform_impl/windows/items.go#AttachMenuSubclassForHwnd	The runtime does not call it yet.
+580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	translated	unit		internal/port/muda/platform_impl/windows/items.go#DetachMenuSubclassFromHwnd	The runtime does not call it yet.
 594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	da85d18eacdc	unreviewed				
 616	linux	method	<Menu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
 631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				

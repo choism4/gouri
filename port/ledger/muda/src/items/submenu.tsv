@@ -34,10 +34,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 390	macos,windows,linux,ios,android	method	Submenu::set_icon	163cbd8dbe00	unreviewed				
 419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	5759c3a3eba9	unreviewed				
 429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	c671ed0cc2a5	unreviewed				
-431	windows	method	<Submenu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
-436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	unreviewed				
-442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	unreviewed				
-447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	unreviewed				
+431	windows	method	<Submenu as ContextMenu>::hpopupmenu	58b10845e939	translated	unit		internal/port/muda/platform_impl/windows/items.go#Hpopupmenu	The runtime does not call it yet.
+436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowContextMenuForHwnd	The runtime does not call it yet.
+442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	translated	unit		internal/port/muda/platform_impl/windows/items.go#AttachMenuSubclassForHwnd	The runtime does not call it yet.
+447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	translated	unit		internal/port/muda/platform_impl/windows/items.go#DetachMenuSubclassFromHwnd	The runtime does not call it yet.
 461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	753e2d071b78	unreviewed				
 483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
 498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
