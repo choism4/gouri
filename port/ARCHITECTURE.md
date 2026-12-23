@@ -368,11 +368,13 @@ Windows shared files and owning lanes after slice 1:
 
 | File / symbol | Owner | Why it is shared |
 |---|---|---|
-| `window_windows.go` (`type Window`, `SetBackgroundColor`, `cleanupFromDestroy`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `cleanupFromDestroy` tears down both HWND and COM resources |
-| `event_loop_windows.go` (`gouriWindowProc`) | Lane A (window) | Calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`) |
+| `window_windows.go` (`type Window`, `SetBackgroundColor`, `Window.Close`, `cleanupFromDestroy`, `SetTheme`, `refreshAutoThemeOnMain`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `Window.Close` and `cleanupFromDestroy` tear down both HWND and COM resources; `SetTheme` and `refreshAutoThemeOnMain` coordinate DWM theme with backdrop/redraw state |
+| `event_loop_windows.go` (`gouriWindowProc`, `gouriDispatchProc` with `winMainDispatcher`, `App.cleanupOnExit`) | Lane A (window) | `gouriWindowProc` calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`); `gouriDispatchProc` and `winMainDispatcher` dispatch both window and web view UI-thread closures; `App.cleanupOnExit` tears down windows, `env`, dispatch HWND, and COM |
 | `window_create_windows.go` (`createWindowOnMain`) | Lane A (window) | Ends by starting the web view environment/controller |
 | `window_helpers.go` (`WebView2ColorFromRGBA`, `WebView2ColorFromHex`) | Lane B (web view) | Color conversion helpers sit next to window helpers to keep `pkg/core` out of `internal/port/sys` |
 | `app_windows.go` (`type App`, `env*` fields, forwarding methods `WindowWebViewHWND`, `AttachNativeChildView`, `DetachNativeChildView`, `WindowComposition*`, `AttachCompositionVisual`, `CommitComposition`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds WebView2 environment state and forwards both window and web view operations |
+| `accel_windows.go` (accelerator hook) | Shared adapter | Connects Win32 window accelerator tables with WebView2 `AcceleratorKeyPressed` forwarding |
+| `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
 | `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
 
 ## Open pull requests
