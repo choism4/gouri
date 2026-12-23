@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           out_dir="$RUNNER_TEMP/m5-compare"
           mkdir -p "$out_dir"
-          cargo build --release
+          cargo build --release --locked
           bin="target/release/tao-macos-keyboard-probe"
           if command -v leaks >/dev/null 2>&1; then
             set +e

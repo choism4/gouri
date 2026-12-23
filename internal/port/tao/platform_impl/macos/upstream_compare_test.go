@@ -1,12 +1,14 @@
 // Replays real macOS NSEvent and Carbon layout recordings captured by
 // port/reference/macos-keyboard/probe (compiled against unedited tao 0.37.3)
-// and fails on any difference or if any section produced zero rows.
+// and fails on any difference, skip, duplicate, malformed row, missing expected
+// coverage, retain-count mismatch, or missing committed fixture.
 
 package macos
 
 import (
 	"bufio"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +20,13 @@ import (
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
+
+var expectedMacLayoutTags = []string{
+	"abc", "uk", "de", "fr", "es", "pl", "trq", "ru", "el",
+	"ar", "he", "ko", "ja", "de_ch", "abc_ext", "ca_csa", "dvorak",
+}
+
+var expectedMacExtraTags = []string{"f21", "f22", "f23", "f24", "other", "empty"}
 
 func openMacMaybeGzip(path string) (io.ReadCloser, error) {
 	f, err := os.Open(path)
@@ -203,22 +212,16 @@ func fileExistsMac(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func TestUpstreamMacOSKeyboardCompare(t *testing.T) {
-	dir := os.Getenv("M5_COMPARE_DIR")
-	if dir == "" {
-		dir = "testdata"
-	}
-	path := findMacCompareFile(dir)
-	if path == "" {
-		if os.Getenv("M5_COMPARE_DIR") != "" {
-			t.Fatalf("M5_COMPARE_DIR=%s missing macos_keyboard.tsv(.gz)", dir)
-		}
-		t.Skip("no real macOS runner recording present yet")
-	}
+type macCompareCounts struct {
+	from, to, codekey, extra, layouts, ev, edge, retainOK int
+	currentInfo                                           string
+}
 
+func compareMacOSRecording(path string) (macCompareCounts, error) {
+	var counts macCompareCounts
 	rc, err := openMacMaybeGzip(path)
 	if err != nil {
-		t.Fatalf("open %s: %v", path, err)
+		return counts, fmt.Errorf("open %s: %w", path, err)
 	}
 	defer rc.Close()
 
@@ -248,103 +251,231 @@ func TestUpstreamMacOSKeyboardCompare(t *testing.T) {
 	old := macKeySys
 	macKeySys = sys
 	ClearKeyStrings()
-	t.Cleanup(func() {
+	defer func() {
 		macKeySys = old
 		ClearKeyStrings()
-	})
+	}()
 
 	var backend ScancodeBackend
-	var fromRows, toRows, ckRows, extraRows, layoutRows, evRows, edgeRows, retainOK, diffs int
+	fromSeen := make(map[uint32]bool, 256)
+	toSeen := make(map[string]bool, 128)
+	ckSeen := make(map[string]bool, 128)
+	extraSeen := make(map[string]bool, 8)
+	layoutSeen := make(map[string]bool, len(expectedMacLayoutTags))
+	dispSeen := make(map[string]map[uint16]bool)
+	evSeen := make(map[string]map[[2]uint16]bool)
+	edgeSeen := make(map[string]bool, 8)
+	retainSeen := make(map[string]bool, len(expectedMacLayoutTags))
+	curDispSeen := make(map[uint16]bool, 128)
+	hasCurLayout := false
+	curDispExpected := 0
+	var diffMsgs []string
+	addDiff := func(msg string) { diffMsgs = append(diffMsgs, msg) }
 
 	sc := bufio.NewScanner(rc)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for sc.Scan() {
+	for lineNo := 1; sc.Scan(); lineNo++ {
 		line := sc.Text()
 		if line == "" {
 			continue
 		}
 		p := strings.Split(line, "\t")
 		switch p[0] {
+		case "LAYOUT_SKIP":
+			return counts, fmt.Errorf("line %d: skipped layout recorded: %s", lineNo, line)
 		case "FROM":
-			val, _ := strconv.ParseUint(p[1], 0, 32)
+			if len(p) != 3 {
+				return counts, fmt.Errorf("line %d: malformed FROM (%d fields)", lineNo, len(p))
+			}
+			val, err := strconv.ParseUint(p[1], 0, 32)
+			if err != nil {
+				return counts, fmt.Errorf("line %d: bad FROM sc %q: %w", lineNo, p[1], err)
+			}
+			if fromSeen[uint32(val)] {
+				return counts, fmt.Errorf("line %d: duplicate FROM %#x", lineNo, val)
+			}
+			fromSeen[uint32(val)] = true
 			got := fmtMacGoKeyCode(tao.KeyCodeFromScancode(backend, uint32(val)))
-			fromRows++
+			counts.from++
 			if got != p[2] {
-				diffs++
-				if diffs <= 25 {
-					t.Errorf("FROM %s: got %s, want %s", p[1], got, p[2])
-				}
+				addDiff(fmt.Sprintf("FROM %s: got %s, want %s", p[1], got, p[2]))
 			}
 		case "TO":
+			if len(p) != 3 {
+				return counts, fmt.Errorf("line %d: malformed TO (%d fields)", lineNo, len(p))
+			}
+			if toSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: duplicate TO %s", lineNo, p[1])
+			}
+			toSeen[p[1]] = true
 			kc, ok := byName[p[1]]
 			if !ok {
-				t.Fatalf("unknown TO keycode %q", p[1])
+				return counts, fmt.Errorf("line %d: unknown TO keycode %q", lineNo, p[1])
 			}
 			gotSc, gotOK := kc.ToScancode(backend)
 			got := "NONE"
 			if gotOK {
 				got = fmt.Sprintf("0x%02x", gotSc)
 			}
-			toRows++
+			counts.to++
 			if got != p[2] {
-				diffs++
-				if diffs <= 25 {
-					t.Errorf("TO %s: got %s, want %s", p[1], got, p[2])
-				}
+				addDiff(fmt.Sprintf("TO %s: got %s, want %s", p[1], got, p[2]))
 			}
 		case "CODEKEY":
+			if len(p) != 3 {
+				return counts, fmt.Errorf("line %d: malformed CODEKEY (%d fields)", lineNo, len(p))
+			}
+			if ckSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: duplicate CODEKEY %s", lineNo, p[1])
+			}
+			ckSeen[p[1]] = true
 			kc, ok := byName[p[1]]
 			if !ok {
-				t.Fatalf("unknown CODEKEY keycode %q", p[1])
+				return counts, fmt.Errorf("line %d: unknown CODEKEY keycode %q", lineNo, p[1])
 			}
 			got, _ := fmtMacGoKey(CodeToKey(kc, 0x7F))
-			ckRows++
+			counts.codekey++
 			if got != p[2] {
-				diffs++
-				if diffs <= 25 {
-					t.Errorf("CODEKEY %s: got %s, want %s", p[1], got, p[2])
-				}
+				addDiff(fmt.Sprintf("CODEKEY %s: got %s, want %s", p[1], got, p[2]))
 			}
 		case "EXTRA":
-			got := fmtMacGoKeyCode(ExtraFunctionKeyToCode(0x42, extraInputs[p[1]]))
-			extraRows++
-			if got != p[2] {
-				diffs++
-				if diffs <= 25 {
-					t.Errorf("EXTRA %s: got %s, want %s", p[1], got, p[2])
-				}
+			if len(p) != 3 {
+				return counts, fmt.Errorf("line %d: malformed EXTRA (%d fields)", lineNo, len(p))
 			}
+			if extraSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: duplicate EXTRA %s", lineNo, p[1])
+			}
+			in, ok := extraInputs[p[1]]
+			if !ok {
+				return counts, fmt.Errorf("line %d: unknown EXTRA tag %q", lineNo, p[1])
+			}
+			extraSeen[p[1]] = true
+			got := fmtMacGoKeyCode(ExtraFunctionKeyToCode(0x42, in))
+			counts.extra++
+			if got != p[2] {
+				addDiff(fmt.Sprintf("EXTRA %s: got %s, want %s", p[1], got, p[2]))
+			}
+		case "CURRENT_DISP":
+			if len(p) != 4 {
+				return counts, fmt.Errorf("line %d: malformed CURRENT_DISP (%d fields)", lineNo, len(p))
+			}
+			scv, err := strconv.ParseUint(p[1], 10, 16)
+			if err != nil {
+				return counts, fmt.Errorf("line %d: bad CURRENT_DISP sc %q: %w", lineNo, p[1], err)
+			}
+			if curDispSeen[uint16(scv)] {
+				return counts, fmt.Errorf("line %d: duplicate CURRENT_DISP sc=%d", lineNo, scv)
+			}
+			curDispSeen[uint16(scv)] = true
+		case "CURRENT_LAYOUT":
+			if len(p) != 7 {
+				return counts, fmt.Errorf("line %d: malformed CURRENT_LAYOUT (%d fields)", lineNo, len(p))
+			}
+			if hasCurLayout {
+				return counts, fmt.Errorf("line %d: duplicate CURRENT_LAYOUT", lineNo)
+			}
+			hasCurLayout = true
+			if p[4] != p[5] {
+				return counts, fmt.Errorf("CURRENT_LAYOUT %s retain leak: %s -> %s", p[1], p[4], p[5])
+			}
+			n, err := strconv.Atoi(p[6])
+			if err != nil || n < 0 {
+				return counts, fmt.Errorf("line %d: bad CURRENT_LAYOUT dispRows %q", lineNo, p[6])
+			}
+			curDispExpected = n
+			counts.currentInfo = fmt.Sprintf("runner current layout: %s (%s) kbdType=%s retain=%s->%s dispRows=%s", p[1], p[2], p[3], p[4], p[5], p[6])
 		case "LAYOUT":
-			kt, _ := strconv.ParseUint(p[4], 10, 8)
+			if len(p) != 5 {
+				return counts, fmt.Errorf("line %d: malformed LAYOUT (%d fields)", lineNo, len(p))
+			}
+			if layoutSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: duplicate LAYOUT %s", lineNo, p[1])
+			}
+			kt, err := strconv.ParseUint(p[4], 10, 8)
+			if err != nil {
+				return counts, fmt.Errorf("line %d: bad LAYOUT kbdType %q: %w", lineNo, p[4], err)
+			}
+			layoutSeen[p[1]] = true
 			sys.kbdType = uint8(kt)
 			sys.disp[p[1]] = make(map[uint16]recordedDisp, 128)
-			layoutRows++
+			dispSeen[p[1]] = make(map[uint16]bool, 128)
+			evSeen[p[1]] = make(map[[2]uint16]bool, 2048)
+			counts.layouts++
 		case "DISP":
-			scv, _ := strconv.ParseUint(p[2], 10, 16)
-			rcv, _ := strconv.ParseInt(p[3], 10, 32)
-			if sys.disp[p[1]] == nil {
-				sys.disp[p[1]] = make(map[uint16]recordedDisp, 128)
+			if len(p) != 5 {
+				return counts, fmt.Errorf("line %d: malformed DISP (%d fields)", lineNo, len(p))
 			}
+			if !layoutSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: DISP for unknown/unseen layout %s", lineNo, p[1])
+			}
+			scv, err := strconv.ParseUint(p[2], 10, 16)
+			if err != nil || scv > 0x7F {
+				return counts, fmt.Errorf("line %d: bad DISP sc %q", lineNo, p[2])
+			}
+			rcv, err := strconv.ParseInt(p[3], 10, 32)
+			if err != nil {
+				return counts, fmt.Errorf("line %d: bad DISP rc %q: %w", lineNo, p[3], err)
+			}
+			if dispSeen[p[1]][uint16(scv)] {
+				return counts, fmt.Errorf("line %d: duplicate DISP %s sc=%d", lineNo, p[1], scv)
+			}
+			dispSeen[p[1]][uint16(scv)] = true
 			sys.disp[p[1]][uint16(scv)] = recordedDisp{rc: int32(rcv), units: parseHexU16List(p[4])}
 		case "RETAIN_OK":
-			retainOK++
+			if len(p) != 4 {
+				return counts, fmt.Errorf("line %d: malformed RETAIN_OK (%d fields)", lineNo, len(p))
+			}
+			if !layoutSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: RETAIN_OK for unknown layout %s", lineNo, p[1])
+			}
+			if retainSeen[p[1]] {
+				return counts, fmt.Errorf("line %d: duplicate RETAIN_OK %s", lineNo, p[1])
+			}
 			if p[2] != p[3] {
-				diffs++
-				t.Errorf("RETAIN_OK %s: %s != %s", p[1], p[2], p[3])
+				return counts, fmt.Errorf("RETAIN_OK %s retain leak: %s -> %s", p[1], p[2], p[3])
 			}
-		case "CURRENT_LAYOUT":
-			if p[4] != p[5] {
-				diffs++
-				t.Errorf("CURRENT_LAYOUT %s retain leak: %s != %s", p[1], p[4], p[5])
-			}
-			t.Logf("runner current layout: %s (%s) kbdType=%s retain=%s->%s dispRows=%s", p[1], p[2], p[3], p[4], p[5], p[6])
+			retainSeen[p[1]] = true
+			counts.retainOK++
 		case "EV", "EDGE":
+			if len(p) != 16 {
+				return counts, fmt.Errorf("line %d: malformed %s (%d fields)", lineNo, p[0], len(p))
+			}
 			tag := p[1]
-			scv, _ := strconv.ParseUint(p[2], 10, 16)
-			modBits, _ := strconv.ParseUint(p[3], 10, 32)
+			if !layoutSeen[tag] {
+				return counts, fmt.Errorf("line %d: %s for unknown/unseen layout %s", lineNo, p[0], tag)
+			}
+			scv, err := strconv.ParseUint(p[2], 10, 16)
+			if err != nil || scv > 0x7F {
+				return counts, fmt.Errorf("line %d: bad %s sc %q", lineNo, p[0], p[2])
+			}
+			modBits, err := strconv.ParseUint(p[3], 10, 32)
+			if err != nil || modBits >= 16 {
+				return counts, fmt.Errorf("line %d: bad %s modBits %q", lineNo, p[0], p[3])
+			}
+			flBits, err := strconv.ParseUint(p[6], 10, 8)
+			if err != nil || flBits > 7 {
+				return counts, fmt.Errorf("line %d: bad %s flags %q", lineNo, p[0], p[6])
+			}
+			wantMods, err := strconv.ParseUint(p[15], 10, 32)
+			if err != nil {
+				return counts, fmt.Errorf("line %d: bad %s mods %q: %w", lineNo, p[0], p[15], err)
+			}
+			if p[0] == "EV" {
+				ekey := [2]uint16{uint16(scv), uint16(modBits)}
+				if evSeen[tag][ekey] {
+					return counts, fmt.Errorf("line %d: duplicate EV %s sc=%d mod=%d", lineNo, tag, scv, modBits)
+				}
+				evSeen[tag][ekey] = true
+			} else {
+				ek := fmt.Sprintf("%d:%d:%d:%s", scv, modBits, flBits, p[7])
+				if edgeSeen[ek] {
+					return counts, fmt.Errorf("line %d: duplicate EDGE %s", lineNo, ek)
+				}
+				edgeSeen[ek] = true
+			}
+
 			chars := decodeUTF16Hex(p[4])
 			charsIg := decodeUTF16Hex(p[5])
-			flBits, _ := strconv.ParseUint(p[6], 10, 8)
 			isPress := flBits&4 != 0
 			isRepeat := flBits&2 != 0
 			inIME := flBits&1 != 0
@@ -378,38 +509,236 @@ func TestUpstreamMacOSKeyboardCompare(t *testing.T) {
 				gotTxtAll = macEsc(s)
 			}
 			gotKWM, _ := fmtMacGoKey(ev.KeyWithoutModifiers())
-			wantMods, _ := strconv.ParseUint(p[15], 10, 32)
 
 			if p[0] == "EV" {
-				evRows++
+				counts.ev++
 			} else {
-				edgeRows++
+				counts.edge++
 			}
 			if gotPhys != p[7] || gotLK != p[8] || gotLoc != p[9] || gotState != p[10] ||
 				fmt.Sprint(ev.Repeat) != p[11] || gotTxt != p[12] || gotTxtAll != p[13] ||
 				gotKWM != p[14] || gotMods != uint32(wantMods) {
-				diffs++
-				if diffs <= 25 {
-					t.Errorf("%s %s sc=%d mod=%d:\n got  phys=%s lk=%s loc=%s st=%s rep=%v txt=%s all=%s kwm=%s mods=%d\n want phys=%s lk=%s loc=%s st=%s rep=%s txt=%s all=%s kwm=%s mods=%d",
-						p[0], tag, scv, modBits,
-						gotPhys, gotLK, gotLoc, gotState, ev.Repeat, gotTxt, gotTxtAll, gotKWM, gotMods,
-						p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], wantMods)
-				}
+				addDiff(fmt.Sprintf("%s %s sc=%d mod=%d: got phys=%s lk=%s loc=%s st=%s rep=%v txt=%s all=%s kwm=%s mods=%d want phys=%s lk=%s loc=%s st=%s rep=%s txt=%s all=%s kwm=%s mods=%d",
+					p[0], tag, scv, modBits,
+					gotPhys, gotLK, gotLoc, gotState, ev.Repeat, gotTxt, gotTxtAll, gotKWM, gotMods,
+					p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], wantMods))
 			}
+		default:
+			return counts, fmt.Errorf("line %d: unknown record kind %q", lineNo, p[0])
 		}
 	}
 	if err := sc.Err(); err != nil {
-		t.Fatalf("scan %s: %v", path, err)
+		return counts, fmt.Errorf("scan %s: %w", path, err)
 	}
-	if fromRows == 0 || toRows == 0 || ckRows == 0 || extraRows == 0 || layoutRows == 0 || evRows == 0 || edgeRows == 0 {
-		t.Fatalf("empty comparison section: from=%d to=%d codekey=%d extra=%d layouts=%d ev=%d edge=%d",
-			fromRows, toRows, ckRows, extraRows, layoutRows, evRows, edgeRows)
+
+	// Independent expected coverage checks.
+	if len(fromSeen) != 256 {
+		return counts, fmt.Errorf("expected 256 unique FROM rows, got %d", len(fromSeen))
 	}
-	if diffs != 0 {
-		t.Fatalf("found %d total differences across from=%d to=%d codekey=%d extra=%d ev=%d edge=%d (%d layouts)",
-			diffs, fromRows, toRows, ckRows, extraRows, evRows, edgeRows, layoutRows)
+	for scv := uint32(0); scv <= 0xFF; scv++ {
+		if !fromSeen[scv] {
+			return counts, fmt.Errorf("missing FROM %#04x", scv)
+		}
 	}
+	for _, et := range expectedMacExtraTags {
+		if !extraSeen[et] {
+			return counts, fmt.Errorf("missing EXTRA %s", et)
+		}
+	}
+	if !hasCurLayout {
+		return counts, fmt.Errorf("missing CURRENT_LAYOUT row")
+	}
+	if len(curDispSeen) != curDispExpected {
+		return counts, fmt.Errorf("CURRENT_DISP count %d != CURRENT_LAYOUT dispRows %d", len(curDispSeen), curDispExpected)
+	}
+	if counts.to == 0 || counts.to != counts.codekey {
+		return counts, fmt.Errorf("TO/CODEKEY mismatch: to=%d codekey=%d", counts.to, counts.codekey)
+	}
+	if counts.edge != 8 {
+		return counts, fmt.Errorf("expected 8 EDGE rows, got %d", counts.edge)
+	}
+	expLayoutSet := make(map[string]bool, len(expectedMacLayoutTags))
+	for _, tag := range expectedMacLayoutTags {
+		expLayoutSet[tag] = true
+		if !layoutSeen[tag] {
+			return counts, fmt.Errorf("missing required layout %s", tag)
+		}
+		if !retainSeen[tag] {
+			return counts, fmt.Errorf("missing RETAIN_OK for layout %s", tag)
+		}
+		if len(dispSeen[tag]) != 128 {
+			return counts, fmt.Errorf("layout %s has %d DISP rows, expected 128", tag, len(dispSeen[tag]))
+		}
+		if len(evSeen[tag]) != 128*16 {
+			return counts, fmt.Errorf("layout %s has %d EV rows, expected %d", tag, len(evSeen[tag]), 128*16)
+		}
+	}
+	for tag := range layoutSeen {
+		if !expLayoutSet[tag] {
+			return counts, fmt.Errorf("unexpected layout %s in recording", tag)
+		}
+	}
+	if len(diffMsgs) > 0 {
+		limit := len(diffMsgs)
+		if limit > 25 {
+			limit = 25
+		}
+		return counts, fmt.Errorf("found %d total differences:\n%s", len(diffMsgs), strings.Join(diffMsgs[:limit], "\n"))
+	}
+	return counts, nil
+}
+
+func TestUpstreamMacOSKeyboardCompare(t *testing.T) {
+	dir := os.Getenv("M5_COMPARE_DIR")
+	if dir == "" {
+		dir = "testdata"
+	}
+	path := findMacCompareFile(dir)
+	if path == "" {
+		t.Fatalf("missing macos_keyboard.tsv(.gz) in %s", dir)
+	}
+	counts, err := compareMacOSRecording(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(counts.currentInfo)
 	t.Logf("matched from=%d to=%d codekey=%d extra=%d ev=%d edge=%d (total=%d) across %d layouts (retainOK=%d) with 0 differences",
-		fromRows, toRows, ckRows, extraRows, evRows, edgeRows,
-		fromRows+toRows+ckRows+extraRows+evRows+edgeRows, layoutRows, retainOK)
+		counts.from, counts.to, counts.codekey, counts.extra, counts.ev, counts.edge,
+		counts.from+counts.to+counts.codekey+counts.extra+counts.ev+counts.edge, counts.layouts, counts.retainOK)
+}
+
+func TestUpstreamMacOSCompareRejectsIncompleteAndCorrupted(t *testing.T) {
+	path := findMacCompareFile("testdata")
+	if path == "" {
+		t.Skip("committed fixture not added yet; will be enforced once runner recording is checked in")
+	}
+	rc, err := openMacMaybeGzip(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := string(raw)
+	lines := strings.Split(strings.TrimSuffix(orig, "\n"), "\n")
+
+	runCase := func(name, content string) {
+		t.Run(name, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), "macos_keyboard.tsv")
+			if err := os.WriteFile(f, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := compareMacOSRecording(f)
+			if err == nil {
+				t.Fatalf("expected error for %s, got nil", name)
+			}
+			if errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unexpected missing file error: %v", err)
+			}
+		})
+	}
+
+	runCase("empty_file", "")
+	runCase("layout_skip_row", "LAYOUT_SKIP\tabc\tcom.apple.keylayout.ABC\n"+orig)
+	runCase("malformed_row", orig+"BAD_ROW\t1\n")
+
+	// Altered last EV physical key.
+	c1 := append([]string(nil), lines...)
+	for i := len(c1) - 1; i >= 0; i-- {
+		if strings.HasPrefix(c1[i], "EV\t") {
+			p := strings.Split(c1[i], "\t")
+			if p[7] == "KeyA" {
+				p[7] = "KeyZ"
+			} else {
+				p[7] = "KeyA"
+			}
+			c1[i] = strings.Join(p, "\t")
+			break
+		}
+	}
+	runCase("last_ev_physical_changed", strings.Join(c1, "\n")+"\n")
+
+	// Deleted last EV row.
+	c2 := append([]string(nil), lines...)
+	for i := len(c2) - 1; i >= 0; i-- {
+		if strings.HasPrefix(c2[i], "EV\t") {
+			c2 = append(c2[:i], c2[i+1:]...)
+			break
+		}
+	}
+	runCase("last_ev_deleted", strings.Join(c2, "\n")+"\n")
+
+	// Deleted middle EV row.
+	var c3 []string
+	evIdx := 0
+	for _, ln := range lines {
+		if strings.HasPrefix(ln, "EV\t") {
+			evIdx++
+			if evIdx == 500 {
+				continue
+			}
+		}
+		c3 = append(c3, ln)
+	}
+	runCase("middle_ev_deleted", strings.Join(c3, "\n")+"\n")
+
+	// Removed entire layout (dvorak).
+	var c4 []string
+	for _, ln := range lines {
+		if strings.Contains(ln, "\tdvorak\t") {
+			continue
+		}
+		c4 = append(c4, ln)
+	}
+	runCase("missing_layout_dvorak", strings.Join(c4, "\n")+"\n")
+
+	// Doubled EV row.
+	var c5 []string
+	doubled := false
+	for _, ln := range lines {
+		c5 = append(c5, ln)
+		if !doubled && strings.HasPrefix(ln, "EV\t") {
+			c5 = append(c5, ln)
+			doubled = true
+		}
+	}
+	runCase("doubled_ev_row", strings.Join(c5, "\n")+"\n")
+
+	// Swapped EV outputs (change row 0's physical/logical fields with row 1's).
+	c6 := append([]string(nil), lines...)
+	i0, i1 := -1, -1
+	for i, ln := range c6 {
+		if strings.HasPrefix(ln, "EV\t") {
+			if i0 < 0 {
+				i0 = i
+			} else {
+				i1 = i
+				break
+			}
+		}
+	}
+	if i0 >= 0 && i1 >= 0 {
+		p0 := strings.Split(c6[i0], "\t")
+		p1 := strings.Split(c6[i1], "\t")
+		for k := 7; k < 16; k++ {
+			p0[k], p1[k] = p1[k], p0[k]
+		}
+		c6[i0] = strings.Join(p0, "\t")
+		c6[i1] = strings.Join(p1, "\t")
+	}
+	runCase("swapped_ev_outputs", strings.Join(c6, "\n")+"\n")
+
+	// Retain count leak.
+	c7 := append([]string(nil), lines...)
+	for i, ln := range c7 {
+		if strings.HasPrefix(ln, "RETAIN_OK\t") {
+			p := strings.Split(ln, "\t")
+			p[3] = "999"
+			c7[i] = strings.Join(p, "\t")
+			break
+		}
+	}
+	runCase("retain_count_mismatch", strings.Join(c7, "\n")+"\n")
 }
