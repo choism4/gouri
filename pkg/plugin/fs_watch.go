@@ -84,6 +84,7 @@ type fsSnapshotEntry struct {
 	isDir   bool
 	size    int64
 	modTime int64
+	info    os.FileInfo // identifies the file, for os.SameFile
 }
 
 type fsWatcherHandle struct {
@@ -392,6 +393,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				isDir:   false,
 				size:    info.Size(),
 				modTime: info.ModTime().UnixNano(),
+				info:    info,
 			}
 			continue
 		}
@@ -414,6 +416,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 					isDir:   fi.IsDir(),
 					size:    fi.Size(),
 					modTime: fi.ModTime().UnixNano(),
+					info:    fi,
 				}
 			}
 			continue
@@ -440,6 +443,7 @@ func (p *FSPlugin) takeWatchSnapshot(roots []string, recursive bool) map[string]
 				isDir:   fi.IsDir(),
 				size:    fi.Size(),
 				modTime: fi.ModTime().UnixNano(),
+				info:    fi,
 			}
 			return nil
 		})
@@ -496,37 +500,44 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 
 	sort.Strings(added)
 	sort.Strings(removed)
-	sort.Strings(modified)
 
-	// Pair single-scan renames: removed + added entry with matching type, size, and modTime.
+	// Pair a removed with an added file if it is the same one: first by the identity the
+	// file system gives it, which also holds when the content changed in the same
+	// interval, then by size and time, for file systems whose identities do not last.
 	matchedRemoved := make(map[string]bool)
 	matchedAdded := make(map[string]bool)
 	var events []FSWatchEvent
 
-	for _, oldPath := range removed {
-		oldMeta := prev[oldPath]
-		if oldMeta.isDir {
-			continue
-		}
-		for _, newPath := range added {
-			if matchedAdded[newPath] {
+	pairRenames := func(same func(before, after fsSnapshotEntry) bool) {
+		for _, oldPath := range removed {
+			before := prev[oldPath]
+			if before.isDir || matchedRemoved[oldPath] {
 				continue
 			}
-			newMeta := curr[newPath]
-			if newMeta.isDir {
-				continue
-			}
-			if oldMeta.size == newMeta.size && oldMeta.modTime == newMeta.modTime {
+			for _, newPath := range added {
+				after := curr[newPath]
+				if after.isDir || matchedAdded[newPath] || !same(before, after) {
+					continue
+				}
 				matchedRemoved[oldPath] = true
 				matchedAdded[newPath] = true
 				events = append(events, FSWatchEvent{
 					Type:  map[string]any{"modify": map[string]any{"kind": "name"}},
 					Paths: []string{oldPath, newPath},
 				})
+				if before.size != after.size || before.modTime != after.modTime {
+					// As upstream: the rename first, then the change under the new name.
+					modified = append(modified, newPath)
+				}
 				break
 			}
 		}
 	}
+	pairRenames(func(before, after fsSnapshotEntry) bool { return os.SameFile(before.info, after.info) })
+	pairRenames(func(before, after fsSnapshotEntry) bool {
+		return before.size == after.size && before.modTime == after.modTime
+	})
+	sort.Strings(modified)
 
 	for _, p := range added {
 		if matchedAdded[p] {
