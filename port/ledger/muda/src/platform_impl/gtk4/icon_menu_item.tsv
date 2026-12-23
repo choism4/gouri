@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	linux	impl	imp::<IconMenuItem as ObjectSubclass>	e36e2d2d581c	unreviewed				
-31	linux	method	imp::<IconMenuItem as ObjectSubclass>::class_init	ba61bce57111	unreviewed				
-37	linux	impl	imp::<IconMenuItem as ObjectImpl>	52cd8739294d	unreviewed				
-38	linux	impl	imp::<IconMenuItem as WidgetImpl>	09c1709e4d42	unreviewed				
-39	linux	impl	imp::<IconMenuItem as ButtonImpl>	4ce6a7f8082f	unreviewed				
-49	linux	method	IconMenuItem::new	a236d620a731	unreviewed				
-105	linux	method	IconMenuItem::set_label	9ea5f50766a9	unreviewed				
-114	linux	method	IconMenuItem::set_icon	f2d059c27dff	unreviewed				
-136	linux	method	IconMenuItem::set_accelerator	845c1edb2ec0	unreviewed				
-156	linux	method	IconMenuItem::add_menu_item_controllers	5183d365adef	unreviewed				
-163	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter	5570b3861cb6	unreviewed				
-171	linux	signal	IconMenuItem::add_menu_item_controllers::connect_leave	a1a9b45bf34c	unreviewed				
-181	linux	signal	IconMenuItem::add_menu_item_controllers::connect_clicked	fe04249107a8	unreviewed				
-193	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter#2	5848ae718e85	unreviewed				
-221	linux	fn	find_sibling_popover_menu	81687f40b01a	unreviewed				
-236	linux	fn	find_child_popover_menu	33742ecd4922	unreviewed				
-249	linux	fn	clear_sibling_selected_visual_state	f59a5254caed	unreviewed				
+26	linux	impl	imp::<IconMenuItem as ObjectSubclass>	21bd96b1508d	unreviewed				
+31	linux	method	imp::<IconMenuItem as ObjectSubclass>::class_init	428df904f1aa	unreviewed				
+37	linux	impl	imp::<IconMenuItem as ObjectImpl>	c88c4503b65c	unreviewed				
+38	linux	impl	imp::<IconMenuItem as WidgetImpl>	bdc8ae21715c	unreviewed				
+39	linux	impl	imp::<IconMenuItem as ButtonImpl>	c59cf646378d	unreviewed				
+49	linux	method	IconMenuItem::new	5f49e96cf9c6	unreviewed				
+105	linux	method	IconMenuItem::set_label	dc0197b7a536	unreviewed				
+114	linux	method	IconMenuItem::set_icon	503ec19f6913	unreviewed				
+136	linux	method	IconMenuItem::set_accelerator	3359a95de41e	unreviewed				
+156	linux	method	IconMenuItem::add_menu_item_controllers	a408af774bd4	unreviewed				
+163	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter	5a0837fab6fd	unreviewed				
+171	linux	signal	IconMenuItem::add_menu_item_controllers::connect_leave	0bf182fb2c60	unreviewed				
+181	linux	signal	IconMenuItem::add_menu_item_controllers::connect_clicked	2497a3c5ed30	unreviewed				
+193	linux	signal	IconMenuItem::add_menu_item_controllers::connect_enter#2	911432e15fb7	unreviewed				
+221	linux	fn	find_sibling_popover_menu	dd1975a57b22	unreviewed				
+236	linux	fn	find_child_popover_menu	b9475d1537f2	unreviewed				
+249	linux	fn	clear_sibling_selected_visual_state	bb07e1561642	unreviewed				

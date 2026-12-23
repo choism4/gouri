@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-15	linux	impl	<tao::window::Window as super::WindowExt>	277f8ed5b7b5	unreviewed				
-16	linux	method	<tao::window::Window as super::WindowExt>::set_enabled	737ab7286ca3	unreviewed				
-20	linux	method	<tao::window::Window as super::WindowExt>::is_enabled	ccbd6a04c48a	unreviewed				
-24	linux	method	<tao::window::Window as super::WindowExt>::center	002602637e2f	unreviewed				
+15	linux	impl	<tao::window::Window as super::WindowExt>	69aa1d2e7ca8	unreviewed				
+16	linux	method	<tao::window::Window as super::WindowExt>::set_enabled	7882356db687	unreviewed				
+20	linux	method	<tao::window::Window as super::WindowExt>::is_enabled	feddf84547d1	unreviewed				
+24	linux	method	<tao::window::Window as super::WindowExt>::center	c2f412f0521a	unreviewed				

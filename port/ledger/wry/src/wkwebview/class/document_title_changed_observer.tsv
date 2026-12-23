@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	macos,ios	selector	DocumentTitleChangedObserver::[observeValueForKeyPath:ofObject:change:context:]	bb90289e42c4	missing	read			No document title notification.
-52	macos,ios	impl	<DocumentTitleChangedObserver as NSObjectProtocol>	db75170374de	not-applicable	read			Impl header.
-56	macos,ios	method	DocumentTitleChangedObserver::new	05aca722abd4	missing	read			No document title notification.
-68	macos,ios	block	DocumentTitleChangedObserver::new::addObserver_forKeyPath_options_context	880bb6b7ab7f	missing	read			No document title notification.
-80	macos,ios	impl	<DocumentTitleChangedObserver as Drop>	8fa97fefcb04	not-applicable	read			Impl header.
-81	macos,ios	method	<DocumentTitleChangedObserver as Drop>::drop	23eb8ba4f8dd	missing	read			No document title notification.
+31	macos,ios	selector	DocumentTitleChangedObserver::[observeValueForKeyPath:ofObject:change:context:]	de5f31a37343	missing	read			No document title notification.
+52	macos,ios	impl	<DocumentTitleChangedObserver as NSObjectProtocol>	7bee510c203d	not-applicable	read			Impl header.
+56	macos,ios	method	DocumentTitleChangedObserver::new	b864edb335e5	missing	read			No document title notification.
+68	macos,ios	block	DocumentTitleChangedObserver::new::addObserver_forKeyPath_options_context	2a787a2b22ab	missing	read			No document title notification.
+80	macos,ios	impl	<DocumentTitleChangedObserver as Drop>	99a2ca1a2451	not-applicable	read			Impl header.
+81	macos,ios	method	<DocumentTitleChangedObserver as Drop>::drop	1131326feace	missing	read			No document title notification.

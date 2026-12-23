@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-35	macos	fn	set_dock_visibility	7b552ad6d084	missing	read			No Dock visibility control; only the activation policy exists.
-44	macos	fn	set_dock_hide	fe8fabb5eb06	missing	read			No Dock visibility control; only the activation policy exists.
-80	macos	fn	set_dock_show	47189fa067f2	missing	read			No Dock visibility control; only the activation policy exists.
+35	macos	fn	set_dock_visibility	d45ac4416257	missing	read			No Dock visibility control; only the activation policy exists.
+44	macos	fn	set_dock_hide	c66cb864be77	missing	read			No Dock visibility control; only the activation policy exists.
+80	macos	fn	set_dock_show	d4242438bf79	missing	read			No Dock visibility control; only the activation policy exists.

@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	macos,ios	fn	operating_system_version	314da0e7bea6	missing	read			Gouri checks selectors instead of the OS version.
+7	macos,ios	fn	operating_system_version	094f904ba984	missing	read			Gouri checks selectors instead of the OS version.

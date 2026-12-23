@@ -1,49 +1,49 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-53	windows	static	S_U_TASKBAR_RESTART	6b83348babae	unreviewed				
-72	windows	method	TrayUserData::set_tray_visible	a63f609eee71	unreviewed				
-96	windows	method	TrayIcon::new	5dc5b88f1384	unreviewed				
-177	windows	method	TrayIcon::set_icon	12c84e532207	unreviewed				
-208	windows	method	TrayIcon::set_menu	635a2cf63d49	unreviewed				
-230	windows	method	TrayIcon::set_tooltip	c7dd7217f396	unreviewed				
-263	windows	method	TrayIcon::set_show_menu_on_left_click	c3e48a51991f	unreviewed				
-274	windows	method	TrayIcon::set_show_menu_on_right_click	e586f92529a6	unreviewed				
-285	windows	method	TrayIcon::show_menu	36b5120f0859	unreviewed				
-295	windows	method	TrayIcon::set_title	80cd2225146a	unreviewed				
-297	windows	method	TrayIcon::set_visible	11352bdcf3a4	unreviewed				
-304	windows	method	TrayIcon::rect	6d145c370312	unreviewed				
-308	windows	method	TrayIcon::hwnd	7e42de0c9cae	unreviewed				
-313	windows	impl	<TrayIcon as Drop>	553ee7dc6a28	unreviewed				
-314	windows	method	<TrayIcon as Drop>::drop	6c4cd9ec69fc	unreviewed				
-328	windows	fn	tray_proc	730a1fb14bc6	unreviewed				
-336	windows	branch	tray_proc::on WM_NCCREATE	112e360a698e	unreviewed				
-345	windows	branch	tray_proc::on WM_CREATE	bdcb4b3f7be2	unreviewed				
-346	windows	branch	tray_proc::on WM_CREATE#2	e6c6c9eef8b4	unreviewed				
-354	windows	branch	tray_proc::on WM_DESTROY	e6916e27195f	unreviewed				
-358	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYMENU	2a50b6841664	unreviewed				
-362	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYICON	f3d2ce6b8342	unreviewed				
-366	windows	branch	tray_proc::on WM_USER_SHOW_TRAYICON	c6df8ea38937	unreviewed				
-367	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYTOOLTIP	91bdaba8ca32	unreviewed				
-371	windows	branch	tray_proc::on S_U_TASKBAR_RESTART	ad448a6355c4	unreviewed				
-382	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_LEFT_CLICK	851356efb554	unreviewed				
-385	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_RIGHT_CLICK	674c981c6cfb	unreviewed				
-389	windows	branch	tray_proc::on WM_USER_TRAYICON	286ea7b4fba0	unreviewed				
-418	windows	branch	tray_proc::on WM_LBUTTONDOWN	5c2f884f09a3	unreviewed				
-425	windows	branch	tray_proc::on WM_RBUTTONDOWN	4c9adb27c7e5	unreviewed				
-432	windows	branch	tray_proc::on WM_MBUTTONDOWN	b7992d3d2b4a	unreviewed				
-439	windows	branch	tray_proc::on WM_LBUTTONUP	e694a02c6cfd	unreviewed				
-446	windows	branch	tray_proc::on WM_RBUTTONUP	6e25efe81dce	unreviewed				
-453	windows	branch	tray_proc::on WM_MBUTTONUP	246a3a1a4698	unreviewed				
-460	windows	branch	tray_proc::on WM_LBUTTONDBLCLK	43eeeaea186a	unreviewed				
-466	windows	branch	tray_proc::on WM_RBUTTONDBLCLK	f46bf7b51679	unreviewed				
-472	windows	branch	tray_proc::on WM_MBUTTONDBLCLK	99e2d0506529	unreviewed				
-478	windows	branch	tray_proc::on WM_MOUSEMOVE	bbf9d2ae36fd	unreviewed				
-482	windows	branch	tray_proc::on WM_MOUSEMOVE#2	e03fb01aba97	unreviewed				
-510	windows	branch	tray_proc::on WM_TIMER	a02da69d8f63	unreviewed				
-546	windows	fn	tray_timer_proc	59edf8cd41b7	unreviewed				
-551	windows	fn	show_tray_menu	be08ac8df5cd	unreviewed				
-571	windows	fn	register_tray_icon	e9470e99cacc	unreviewed				
-623	windows	fn	remove_tray_icon	56db5ded41a3	unreviewed				
-645	windows	fn	apply_guid	80783b475d40	unreviewed				
-653	windows	fn	get_tray_rect	38b9b533f461	unreviewed				
-677	windows	impl	<Rect as From<RECT>>	2d46e6b94627	unreviewed				
-678	windows	method	<Rect as From<RECT>>::from	ec062aa72711	unreviewed				
+53	windows	static	S_U_TASKBAR_RESTART	efc55cccc093	unreviewed				
+72	windows	method	TrayUserData::set_tray_visible	107463127980	unreviewed				
+96	windows	method	TrayIcon::new	cd9c870bc56a	unreviewed				
+177	windows	method	TrayIcon::set_icon	ae7b076911f0	unreviewed				
+208	windows	method	TrayIcon::set_menu	83b1ec01f523	unreviewed				
+230	windows	method	TrayIcon::set_tooltip	821c036b843b	unreviewed				
+263	windows	method	TrayIcon::set_show_menu_on_left_click	0d41c8a1da16	unreviewed				
+274	windows	method	TrayIcon::set_show_menu_on_right_click	cae965ee8490	unreviewed				
+285	windows	method	TrayIcon::show_menu	4d21b91c32a4	unreviewed				
+295	windows	method	TrayIcon::set_title	736b5c8c0538	unreviewed				
+297	windows	method	TrayIcon::set_visible	f70fe74b2830	unreviewed				
+304	windows	method	TrayIcon::rect	33c10ef50448	unreviewed				
+308	windows	method	TrayIcon::hwnd	191c3d084e71	unreviewed				
+313	windows	impl	<TrayIcon as Drop>	af856dd2ced5	unreviewed				
+314	windows	method	<TrayIcon as Drop>::drop	33030b8f923e	unreviewed				
+328	windows	fn	tray_proc	00fb78668ff0	unreviewed				
+336	windows	branch	tray_proc::on WM_NCCREATE	92726e1e31eb	unreviewed				
+345	windows	branch	tray_proc::on WM_CREATE	7c3183e3336c	unreviewed				
+346	windows	branch	tray_proc::on WM_CREATE#2	ed3727fcd39e	unreviewed				
+354	windows	branch	tray_proc::on WM_DESTROY	bed134950f14	unreviewed				
+358	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYMENU	95a93acf39bc	unreviewed				
+362	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYICON	65677770874d	unreviewed				
+366	windows	branch	tray_proc::on WM_USER_SHOW_TRAYICON	f41cdecd94d2	unreviewed				
+367	windows	branch	tray_proc::on WM_USER_UPDATE_TRAYTOOLTIP	52f2c6585d19	unreviewed				
+371	windows	branch	tray_proc::on S_U_TASKBAR_RESTART	fdf13cdbb667	unreviewed				
+382	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_LEFT_CLICK	34d6df809ea0	unreviewed				
+385	windows	branch	tray_proc::on WM_USER_SHOW_MENU_ON_RIGHT_CLICK	a9a2b6fc313c	unreviewed				
+389	windows	branch	tray_proc::on WM_USER_TRAYICON	a68b89c68c32	unreviewed				
+418	windows	branch	tray_proc::on WM_LBUTTONDOWN	30142b7fad1a	unreviewed				
+425	windows	branch	tray_proc::on WM_RBUTTONDOWN	fe670946e67e	unreviewed				
+432	windows	branch	tray_proc::on WM_MBUTTONDOWN	afeb389e9146	unreviewed				
+439	windows	branch	tray_proc::on WM_LBUTTONUP	10d0b7fbf3ff	unreviewed				
+446	windows	branch	tray_proc::on WM_RBUTTONUP	f2f601c67bc5	unreviewed				
+453	windows	branch	tray_proc::on WM_MBUTTONUP	c1d8f0d1a494	unreviewed				
+460	windows	branch	tray_proc::on WM_LBUTTONDBLCLK	5ad384d30a47	unreviewed				
+466	windows	branch	tray_proc::on WM_RBUTTONDBLCLK	655b2322591b	unreviewed				
+472	windows	branch	tray_proc::on WM_MBUTTONDBLCLK	a01a1e732e2b	unreviewed				
+478	windows	branch	tray_proc::on WM_MOUSEMOVE	898fd1220a61	unreviewed				
+482	windows	branch	tray_proc::on WM_MOUSEMOVE#2	5f5cf1a12ead	unreviewed				
+510	windows	branch	tray_proc::on WM_TIMER	df6ef95286e6	unreviewed				
+546	windows	fn	tray_timer_proc	cebc9a07ca9f	unreviewed				
+551	windows	fn	show_tray_menu	38493bdfda63	unreviewed				
+571	windows	fn	register_tray_icon	9e6ab729135c	unreviewed				
+623	windows	fn	remove_tray_icon	a9629d4e2575	unreviewed				
+645	windows	fn	apply_guid	9f1d3b561055	unreviewed				
+653	windows	fn	get_tray_rect	abd0ebefb4c1	unreviewed				
+677	windows	impl	<Rect as From<RECT>>	e001f82a357c	unreviewed				
+678	windows	method	<Rect as From<RECT>>::from	1b6b8f6a76ce	unreviewed				

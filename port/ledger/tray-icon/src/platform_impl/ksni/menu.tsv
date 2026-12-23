@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	linux	fn	into_ksni_menu	9024408e0be8	unreviewed				
-17	linux	fn	into_ksni_item	d9c833282357	unreviewed				
-21	linux	handler	into_ksni_item::Some	9ad3f4d3d6d8	unreviewed				
-25	linux	handler	into_ksni_item::Box::new	aa25fa768973	unreviewed				
-33	linux	handler	into_ksni_item::Some#2	fc4060595a8e	unreviewed				
-38	linux	handler	into_ksni_item::Box::new#2	aa25fa768973	unreviewed				
-64	linux	handler	into_ksni_item::Some#3	ccd04440c72e	unreviewed				
-70	linux	handler	into_ksni_item::Box::new#3	aa25fa768973	unreviewed				
-88	linux	fn	to_ksni_mnemonic	c049774362ff	unreviewed				
-105	linux	fn	icon_fields	fdf1d5737293	unreviewed				
-120	linux	fn	encode_png	d2460eaabd8b	unreviewed				
+11	linux	fn	into_ksni_menu	0002d0103791	unreviewed				
+17	linux	fn	into_ksni_item	f0286abfba46	unreviewed				
+21	linux	handler	into_ksni_item::Some	347ffc01bbd8	unreviewed				
+25	linux	handler	into_ksni_item::Box::new	501e722d5d4a	unreviewed				
+33	linux	handler	into_ksni_item::Some#2	a1594ab43db7	unreviewed				
+38	linux	handler	into_ksni_item::Box::new#2	501e722d5d4a	unreviewed				
+64	linux	handler	into_ksni_item::Some#3	760261c4a484	unreviewed				
+70	linux	handler	into_ksni_item::Box::new#3	501e722d5d4a	unreviewed				
+88	linux	fn	to_ksni_mnemonic	1a47f2da9fdb	unreviewed				
+105	linux	fn	icon_fields	822bbaeca309	unreviewed				
+120	linux	fn	encode_png	4c22a42d8e8b	unreviewed				
