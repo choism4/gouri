@@ -178,8 +178,9 @@ func readRequest(request, url ID) (wry.Request[[]byte], error) {
 
 var errBody = errors.New("the body cannot be read")
 
-// readStream reads until the end. The buffer is larger than upstream's 128 bytes, which the application
-// cannot see.
+// readStream reads as long as the stream says that it has bytes. As upstream, a read of nothing does not end
+// it, and bytes that are not there yet are not waited for. The buffer is larger than upstream's 128 bytes,
+// which the application cannot see.
 func readStream(stream ID) (body []byte, err error) {
 	sys.StreamOpen(stream)
 	defer sys.StreamClose(stream)
@@ -188,9 +189,6 @@ func readStream(stream ID) (body []byte, err error) {
 		n := sys.StreamRead(stream, buf)
 		if n < 0 {
 			return nil, errBody
-		}
-		if n == 0 {
-			break
 		}
 		body = append(body, buf[:n]...)
 	}
