@@ -15,15 +15,16 @@ import (
 // Globals and local objects have deliberately different values. Allocate
 // the lowest free global each time, including across activity ID reuse.
 type fake struct {
-	globals map[Ref]Ref
-	used    map[Ref]int
-	names   map[Ref]string
-	next    Ref
-	trace   []string
-	evalID  int32
-	fail    string
-	ui      bool
-	wakes   chan struct{}
+	globals      map[Ref]Ref
+	used         map[Ref]int
+	names        map[Ref]string
+	next         Ref
+	trace        []string
+	evalID       int32
+	fail         string
+	ui           bool
+	wakes        chan struct{}
+	constructors []string
 }
 
 func newFake(t *testing.T) (*fake, *MainPipe) {
@@ -93,6 +94,7 @@ func (f *fake) Headers(h map[string]string) (Ref, error) {
 func (f *fake) New(c Ref, sig string, args ...Ref) (Ref, error) {
 	f.next++
 	f.names[f.next] = f.names[c]
+	f.constructors = append(f.constructors, fmt.Sprint(f.names[c], sig, args))
 	return f.next, f.mark("new " + f.names[c])
 }
 func (f *fake) Debugging(_ Ref, b bool) error { return f.mark(fmt.Sprint("debug ", b)) }
@@ -169,6 +171,14 @@ func TestConstructionOrder(t *testing.T) {
 	want := []string{"getId", "getWindowManager", "global 101", "global 601", "equals", "scripts a,b", "string 1", "class org.example.RustWebView", "new org.example.RustWebView", "getSettings", "setMediaPlaybackRequiresUserGesture 0", "string agent", "setUserAgentString", "setJavaScriptEnabled 0", "setWebView", "string https://demo.app/", "map[]", "loadUrlMainThread", "debug true", "setBackgroundColor 0", "class org.example.RustWebViewClient", "new org.example.RustWebViewClient", "setWebViewClient", "class org.example.RustWebChromeClient", "new org.example.RustWebChromeClient", "setWebChromeClient", "class org.example.Ipc", "new org.example.Ipc", "setContentView", "hook", "global 1004"}
 	if !slices.Equal(f.trace, want) {
 		t.Fatalf("got %q, want %q", f.trace, want)
+	}
+	if !slices.Equal(f.constructors, []string{
+		"org.example.RustWebView(Landroid/content/Context;[Ljava/lang/String;Ljava/lang/String;)V[101 1001 1002]",
+		"org.example.RustWebViewClient(Lorg/example/RustWebView;Landroid/content/Context;)V[1004 101]",
+		"org.example.RustWebChromeClient(Lorg/example/WryActivity;Ljava/lang/String;)V[101 1002]",
+		"org.example.Ipc(Lorg/example/RustWebView;Lorg/example/RustWebViewClient;)V[1004 1009]",
+	}) {
+		t.Fatal(f.constructors)
 	}
 	if v.ID() != "1" {
 		t.Fatal(v.ID())
@@ -286,7 +296,7 @@ func TestQueueAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, p.Recv())
-	if len(f.wakes) != 8 {
+	if len(f.wakes) != 1 {
 		t.Fatal("wake count")
 	}
 	p.timeout = time.Millisecond
@@ -405,7 +415,9 @@ func TestFailedEvalAndStaleHandle(t *testing.T) {
 	f.fail = ""
 	f.empty(t, p, 1)
 	f.create(t, p, 201, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
-	must(t, v.Handle().(JniHandle).Exec(func(Context) { t.Fatal("crossed into another view") }))
+	if err := v.Handle().(JniHandle).Exec(func(Context) { t.Fatal("crossed into another view") }); !errors.Is(err, ErrGone) {
+		t.Fatal(err)
+	}
 	must(t, p.Recv())
 	f.empty(t, p, 1)
 }
@@ -432,14 +444,25 @@ func TestWorkerInRotationGap(t *testing.T) {
 	v := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
 	must(t, p.Destroy(1, v.id, true))
 	must(t, p.Recv())
+	ran := false
 	worker := make(chan error, 1)
 	go func() {
-		worker <- v.Handle().(JniHandle).Exec(func(Context) { t.Error("paired a replaced activity with the old view") })
+		worker <- v.Handle().(JniHandle).Exec(func(c Context) {
+			ran = true
+			if c.Activity != 201 || c.WebView != f.globals[p.proxies[1].webview] {
+				t.Error("paired a replaced activity with the old view")
+			}
+		})
 	}()
 	must(t, <-worker)
+	must(t, v.LoadURL("https://example.org/new"))
+	must(t, p.Recv())
+	if ran {
+		t.Fatal("ran before setup")
+	}
 	must(t, p.AndroidSetup(f, 201))
 	must(t, p.Recv())
-	if len(f.globals) != 3 || p.proxies[1].instance == nil {
+	if !ran || !slices.Equal(f.trace[len(f.trace)-2:], []string{"string https://example.org/new", "loadUrl"}) || len(f.globals) != 3 || p.proxies[1].instance == nil {
 		t.Fatal("no replacement")
 	}
 	f.empty(t, p, 1)

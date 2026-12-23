@@ -8,6 +8,7 @@ package android
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -56,26 +57,40 @@ type Value struct {
 	Text   string
 }
 
+type binding struct {
+	key  string
+	view *InnerWebView
+	done chan struct{}
+}
+
 type proxy struct {
+	rotating                   bool
+	pending                    *InnerWebView
+	installed                  string
 	retiring                   bool
 	activity, manager, webview Ref
 	view                       *InnerWebView
-	instance                   *byte
+	instance                   *binding
 }
 type pendingEval struct {
 	view     *InnerWebView
-	instance *byte
+	instance *binding
 	callback func(string)
 }
 type MainPipe struct {
-	host         Host
-	packageName  string
-	devtools     bool
-	queue        chan message
-	done         chan struct{}
-	mu           sync.Mutex
-	closed       bool
-	senders      sync.WaitGroup
+	host        Host
+	packageName string
+	devtools    bool
+	queue       []message
+	normal      int
+	space       *sync.Cond
+	awake       bool
+	drains      int
+	generation  uint64
+	done        chan struct{}
+	mu          sync.Mutex
+	closed      bool
+
 	proxies      map[ActivityID]*proxy
 	evals        map[int32]pendingEval
 	ids, evalIDs *wry.Counter
@@ -83,7 +98,9 @@ type MainPipe struct {
 }
 
 func NewMainPipe(host Host, pkg string, devtools bool) *MainPipe {
-	return &MainPipe{host: host, packageName: strings.ReplaceAll(pkg, ".", "/"), devtools: devtools, queue: make(chan message, 8), done: make(chan struct{}), proxies: make(map[ActivityID]*proxy), evals: make(map[int32]pendingEval), ids: wry.NewCounter(), evalIDs: wry.NewCounter(), timeout: 10 * time.Second}
+	p := &MainPipe{host: host, packageName: strings.ReplaceAll(pkg, ".", "/"), devtools: devtools, done: make(chan struct{}), proxies: make(map[ActivityID]*proxy), evals: make(map[int32]pendingEval), ids: wry.NewCounter(), evalIDs: wry.NewCounter(), timeout: 10 * time.Second}
+	p.space = sync.NewCond(&p.mu)
+	return p
 }
 
 var ErrGone = errors.New("webview no longer exists")
@@ -110,7 +127,22 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	old := p.proxies[id]
 	if old != nil {
 		if !old.retiring {
-			next.webview, next.view = old.webview, old.view
+			next.webview, next.view, next.pending = old.webview, old.view, old.pending
+			// Rebuild before any commands parked during configuration change.
+			if next.view != nil || next.pending != nil {
+				var err error
+				if next.view != nil {
+					err = p.enqueueLocked(message{kind: create, id: id, owner: next, view: next.view}, true)
+				} else {
+					err = p.wakeLocked()
+				}
+				if err != nil {
+					p.mu.Unlock()
+					e.DeleteGlobal(activity)
+					e.DeleteGlobal(manager)
+					return nil, err
+				}
+			}
 		}
 		p.cancelLocked(old)
 	}
@@ -126,6 +158,10 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	return next, nil
 }
 func (p *MainPipe) cancelLocked(r *proxy) {
+	if r.instance != nil {
+		close(r.instance.done)
+		r.instance = nil
+	}
 	if r.view == nil {
 		return
 	}
@@ -175,62 +211,106 @@ func (p *MainPipe) first() (ActivityID, bool) {
 	return first, ok
 }
 
-func (p *MainPipe) send(m message) error {
-	p.mu.Lock()
+func (m message) lifecycle() bool {
+	return m.kind == destroy || m.kind == remove || m.kind == create
+}
+
+// The looper consumes one byte before Recv. Keep the wake outstanding
+// throughout the drain, including calls back into Go from the UI thread.
+func (p *MainPipe) wakeLocked() error {
 	if p.closed {
-		p.mu.Unlock()
 		return ErrGone
 	}
-	p.senders.Add(1)
-	p.mu.Unlock()
-
-	if p.host.OnUI() {
-		select {
-		case p.queue <- m:
-		default:
-			p.senders.Done()
+	if !p.awake {
+		if err := p.host.Wake(); err != nil {
+			return err
+		}
+		p.awake = true
+	}
+	return nil
+}
+func (p *MainPipe) enqueueLocked(m message, front bool) error {
+	if err := p.wakeLocked(); err != nil {
+		return err
+	}
+	if front {
+		p.queue = slices.Insert(p.queue, 0, m)
+	} else {
+		p.queue = append(p.queue, m)
+	}
+	if !m.lifecycle() {
+		p.normal++
+	}
+	return nil
+}
+func (p *MainPipe) send(m message) error {
+	ui := p.host.OnUI()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for !p.closed && !m.lifecycle() && p.normal == 8 {
+		if ui {
 			return ErrQueueFull
 		}
-	} else {
-		select {
-		case p.queue <- m:
-		case <-p.done:
-			p.senders.Done()
+		p.space.Wait()
+	}
+	if m.owner != nil && (p.proxies[m.id] != m.owner || m.owner.rotating || m.owner.retiring) {
+		return ErrGone
+	}
+	if m.view != nil && m.kind != remove {
+		r := p.proxies[m.id]
+		if r == nil || r.retiring || (r.view != m.view && r.pending != m.view) || (r.pending != nil && r.pending != m.view) {
 			return ErrGone
 		}
 	}
-	p.senders.Done()
-	select {
-	case <-p.done:
-		return ErrGone
-	default:
-		return p.host.Wake()
-	}
+	return p.enqueueLocked(m, false)
 }
 
-// Recv is entered by the Android UI looper once for each byte, even when
-// a previous wake drained more than one message.
+// A parked view cannot block other activities or lifecycle notifications.
+// Setup inserts the rebuild before the parked commands and wakes us again.
+func (p *MainPipe) take() (message, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, m := range p.queue {
+		r := p.proxies[m.id]
+		if r != nil && r.rotating && !r.retiring && m.kind != destroy && m.kind != remove && (m.view != nil || m.owner != nil || m.kind == jni) && (m.view == nil || m.view == r.view || m.view == r.pending) {
+			continue
+		}
+		p.queue = slices.Delete(p.queue, i, i+1)
+		if !m.lifecycle() {
+			p.normal--
+			p.space.Signal()
+		}
+		return m, true
+	}
+	p.drains--
+	if p.drains == 0 {
+		p.awake = false
+	}
+	return message{}, false
+}
 func (p *MainPipe) Recv() error {
 	if !p.host.OnUI() {
 		return errors.New("main pipe requires UI thread")
 	}
+	p.mu.Lock()
+	p.drains++
+	p.mu.Unlock()
 	for {
-		select {
-		case m := <-p.queue:
-			var reply Value
-			err := p.host.WithEnv(func(e Env) error {
-				var err error
-				reply, err = p.handle(e, m)
-				return err
-			})
-			if m.reply != nil {
-				m.reply <- result{reply, err}
-			}
-			if err != nil && !errors.Is(err, ErrGone) && m.kind != version {
-				return err
-			}
-		default:
+		m, ok := p.take()
+		if !ok {
 			return nil
+		}
+		var reply Value
+		err := p.host.WithEnv(func(e Env) error {
+			var err error
+			reply, err = p.handle(e, m)
+			return err
+		})
+		if m.reply != nil {
+			m.reply <- result{reply, err}
+		}
+		if err != nil && !errors.Is(err, ErrGone) && m.kind != version {
+			return err
 		}
 	}
 }
@@ -238,9 +318,14 @@ func (p *MainPipe) Recv() error {
 func (p *MainPipe) handle(e Env, m message) (Value, error) {
 	p.mu.Lock()
 	r := p.proxies[m.id]
-	if (m.owner != nil && r != m.owner) || (m.view != nil && (r == nil || r.view != m.view)) {
+	if (m.owner != nil && r != m.owner) || (m.view != nil && (r == nil || (r.view != m.view && r.pending != m.view) || (r.retiring && m.kind != remove))) {
 		p.mu.Unlock()
 		return Value{}, ErrGone
+	}
+	if m.kind == remove && r != nil && r.pending == m.view && r.view != m.view {
+		r.pending = nil
+		p.mu.Unlock()
+		return Value{}, nil
 	}
 	if m.kind == destroy || m.kind == remove {
 		if r != nil && m.changing {
@@ -254,6 +339,7 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 		p.cancelLocked(r)
 		view := r.webview
 		r.view = nil
+		r.installed = ""
 		r.webview = 0
 		r.instance = nil
 		if m.kind == destroy {
@@ -355,7 +441,31 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 	if err != nil {
 		return err
 	}
-	id, err := e.String(v.id)
+	p.mu.Lock()
+	if p.proxies[v.activity] != r || r.rotating || r.retiring || (r.pending != v && r.view != v) {
+		p.mu.Unlock()
+		return ErrGone
+	}
+	p.cancelLocked(r)
+	p.generation++
+	b := &binding{key: strconv.FormatUint(p.generation, 10), view: v, done: make(chan struct{})}
+	r.instance = b
+	r.view = v
+	if r.pending == v {
+		r.pending = nil
+	}
+	p.mu.Unlock()
+	published := false
+	defer func() {
+		if !published {
+			p.mu.Lock()
+			if r.instance == b {
+				p.cancelLocked(r)
+			}
+			p.mu.Unlock()
+		}
+	}()
+	id, err := e.String(b.key)
 	if err != nil {
 		return err
 	}
@@ -395,6 +505,13 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 	if _, err = e.Call(a, "setWebView", "("+web+")V", obj(w)); err != nil {
 		return err
 	}
+	p.mu.Lock()
+	if r.instance != b {
+		p.mu.Unlock()
+		return ErrGone
+	}
+	r.installed = b.key
+	p.mu.Unlock()
 	if attrs.URL != nil {
 		err = load(e, w, *attrs.URL, attrs.Headers, true, false)
 	} else if attrs.HTML != nil {
@@ -456,15 +573,14 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return err
 	}
 	p.mu.Lock()
-	if p.proxies[v.activity] != r || r.view != v {
+	if p.proxies[v.activity] != r || r.view != v || r.instance != b {
 		p.mu.Unlock()
 		e.DeleteGlobal(global)
 		return ErrGone
 	}
 	old := r.webview
-	p.cancelLocked(r)
 	r.webview = global
-	r.instance = new(byte)
+	published = true
 	p.mu.Unlock()
 	if old != 0 {
 		e.DeleteGlobal(old)

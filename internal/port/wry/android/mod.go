@@ -36,21 +36,17 @@ func (p *MainPipe) Destroy(id ActivityID, webID string, changing bool) error {
 func (p *MainPipe) DestroyMatched(id ActivityID, webID string, changing bool, same func(Ref) bool) error {
 	p.mu.Lock()
 	owner := p.proxies[id]
-	if owner == nil || (same != nil && !same(owner.activity)) || (webID != "" && owner.view != nil && owner.view.id != webID) {
-		p.mu.Unlock()
+	defer p.mu.Unlock()
+	if owner == nil || owner.retiring || (same != nil && !same(owner.activity)) || (same == nil && webID != "" && owner.installed != webID && (owner.view == nil || owner.view.id != webID)) {
 		return ErrGone
 	}
-	if !changing {
-		owner.retiring = true
+	if err := p.enqueueLocked(message{kind: destroy, id: id, owner: owner, changing: changing}, false); err != nil {
+		return err
 	}
-	p.mu.Unlock()
-	err := p.send(message{kind: destroy, id: id, owner: owner, changing: changing})
-	if err != nil && !changing {
-		p.mu.Lock()
-		owner.retiring = false
-		p.mu.Unlock()
-	}
-	return err
+	owner.retiring = !changing
+	owner.rotating = changing
+	p.cancelLocked(owner)
+	return nil
 }
 func (p *MainPipe) AndroidSetup(e Env, activity Ref) error {
 	id, err := e.Call(activity, "getId", "()I")
@@ -62,17 +58,8 @@ func (p *MainPipe) AndroidSetup(e Env, activity Ref) error {
 		return err
 	}
 	key := ActivityID(id.Int)
-	r, err := p.register(e, key, activity, m.Object)
-	if err != nil {
-		return err
-	}
-	p.mu.Lock()
-	v := r.view
-	p.mu.Unlock()
-	if v != nil {
-		return p.send(message{kind: create, id: key, view: v, owner: r})
-	}
-	return nil
+	_, err = p.register(e, key, activity, m.Object)
+	return err
 }
 
 type InnerWebView struct {
@@ -136,29 +123,24 @@ func (p *MainPipe) New(w wry.HasWindowHandle, a *wry.WebViewAttributes, pl *wry.
 		v.id = strconv.FormatUint(uint64(p.ids.Next()), 10)
 	}
 	p.mu.Lock()
-	if p.proxies[activity] != owner || owner.retiring {
+	if p.proxies[activity] != owner || owner.retiring || owner.rotating || owner.pending != nil {
 		p.mu.Unlock()
 		return nil, ErrGone
 	}
 	// The six callback registries and asset domain are kept together. An ID
 	// collision must not route IPC from one activity into another.
 	for _, r := range p.proxies {
-		if r.view != nil && r.view.id == v.id {
+		if (r.view != nil && r.view.id == v.id) || (r.pending != nil && r.pending.id == v.id) {
 			p.mu.Unlock()
 			return nil, errors.New("duplicate live webview ID")
 		}
 	}
-	prev := owner.view
-	owner.view = v
-	p.mu.Unlock()
-	if err = p.send(message{kind: create, id: activity, view: v, owner: owner}); err != nil {
-		p.mu.Lock()
-		if owner.view == v {
-			owner.view = prev
-		}
+	if err = p.enqueueLocked(message{kind: create, id: activity, view: v}, false); err != nil {
 		p.mu.Unlock()
 		return nil, err
 	}
+	owner.pending = v
+	p.mu.Unlock()
 	return v, nil
 }
 func (v *InnerWebView) scheme() string {
@@ -203,6 +185,7 @@ func (v *InnerWebView) Request(req wry.Request[[]byte], documentStart bool, inje
 				return resp, true
 			}
 			return wry.Response[[]byte]{}, false
+		case <-instance.done:
 		case <-time.After(3 * v.pipe.timeout):
 		case <-v.pipe.done:
 		}
@@ -240,7 +223,7 @@ func (v *InnerWebView) Eval(js string, f func(string)) error {
 func (p *MainPipe) CompleteEval(webID string, id int32, value string) bool {
 	p.mu.Lock()
 	entry, ok := p.evals[id]
-	if !ok || entry.view.id != webID {
+	if !ok || entry.instance == nil || entry.instance.key != webID {
 		p.mu.Unlock()
 		return false
 	}
@@ -341,11 +324,13 @@ func (p *MainPipe) Shutdown(e Env) {
 	live := p.proxies
 	p.proxies = make(map[ActivityID]*proxy)
 	clear(p.evals)
-	p.mu.Unlock()
-	p.senders.Wait()
-	for len(p.queue) > 0 {
-		<-p.queue
+	for _, r := range live {
+		p.cancelLocked(r)
 	}
+	p.queue = nil
+	p.normal = 0
+	p.space.Broadcast()
+	p.mu.Unlock()
 	for _, r := range live {
 		if r.webview != 0 {
 			e.DeleteGlobal(r.webview)
@@ -390,7 +375,7 @@ func (p *MainPipe) Bindings(id string) (Bindings, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, r := range p.proxies {
-		if v := r.view; !r.retiring && v != nil && v.id == id {
+		if v := r.view; !r.retiring && v != nil && r.instance != nil && r.instance.key == id {
 			a := &v.attrs
 			return Bindings{v, a.IPCHandler, a.DocumentTitleChangedHandler, a.NavigationHandler, a.OnPageLoadHandler, a.PermissionHandler, copyValue(v.platform.AssetLoaderDomain)}, true
 		}
