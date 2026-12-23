@@ -1,7 +1,7 @@
 {
  "common": [
   {"step": "place", "facts": {"page.main.api.window.outerPosition.x": 60, "page.main.api.window.outerPosition.y": 30}},
-  {"step": "activate", "events": ["dom:main.click"], "inputs": ["click 0"]}
+  {"step": "activate", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
  ],
  "scenarios": {
   "launch": [],
@@ -13,133 +13,133 @@
    {"step": "hover-right-edge", "inputs": ["move"], "windows": {"facts": {"native.cursor": "sizewe"}}}
   ],
   "accel-edit": [
-   {"step": "focus-field", "facts": {"page.main.dom.active": "text"}, "events": ["dom:main.click"]},
+   {"step": "focus-field", "facts": {"page.main.dom.active": "text"}, "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]},
    {"step": "type", "facts": {"page.main.dom.text": "abc"}, "events": ["dom:main.input"], "inputs": ["type \"abc\""]},
-   {"step": "select-all", "events": ["dom:main.keydown"], "inputs": ["chord a"]},
-   {"step": "copy", "events": ["dom:main.copy"], "inputs": ["chord c"]},
-   {"step": "caret-right", "events": ["dom:main.keydown"], "inputs": ["press Right"]},
-   {"step": "paste", "facts": {"page.main.dom.text": "abcabc"}, "events": ["dom:main.paste"], "inputs": ["chord v"]},
-   {"step": "undo", "facts": {"page.main.dom.text": "abc"}, "events": ["dom:main.input"], "inputs": ["chord z"]}
+   {"step": "select-all", "events": ["dom:main.keydown"], "darwin": {"inputs": ["chord a mod 8"]}, "windows": {"inputs": ["chord a mod 2"]}},
+   {"step": "copy", "events": ["dom:main.copy"], "darwin": {"inputs": ["chord c mod 8"]}, "windows": {"inputs": ["chord c mod 2"]}},
+   {"step": "caret-right", "events": ["dom:main.keydown"], "inputs": ["press Right mod 0"]},
+   {"step": "paste", "facts": {"page.main.dom.text": "abcabc"}, "events": ["dom:main.paste"], "darwin": {"inputs": ["chord v mod 8"]}, "windows": {"inputs": ["chord v mod 2"]}},
+   {"step": "undo", "facts": {"page.main.dom.text": "abc"}, "events": ["dom:main.input"], "darwin": {"inputs": ["chord z mod 8"]}, "windows": {"inputs": ["chord z mod 2"]}}
   ],
   "resize-edge": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "right-held", "inputs": ["down 0", "drag 0"]},
+   {"step": "right-held", "inputs": ["move", "down 0", "drag 0"]},
    {"step": "right-released", "facts": {"page.main.dom.innerW": 780}, "inputs": ["up 0"]},
-   {"step": "corner-held", "inputs": ["down 0", "drag 0"]},
+   {"step": "corner-held", "inputs": ["move", "down 0", "drag 0"]},
    {"step": "corner-released", "facts": {"page.main.dom.innerW": 840, "page.main.api.window.innerSize.height": 560}, "inputs": ["up 0"]},
-   {"step": "left-held", "inputs": ["down 0", "drag 0"]},
+   {"step": "left-held", "inputs": ["move", "down 0", "drag 0"]},
    {"step": "left-released", "facts": {"page.main.dom.innerW": 770, "page.main.api.window.outerPosition.x": 130}, "inputs": ["up 0"]}
   ],
   "min-size": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "right-held", "inputs": ["down 0", "drag 0"]},
+   {"step": "right-held", "inputs": ["move", "down 0", "drag 0"]},
    {"step": "right-released", "facts": {"page.main.dom.innerW": 700}, "inputs": ["up 0"]}
   ],
   "maximize": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "api-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"]},
-   {"step": "api-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"]},
-   {"step": "titlebar-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"]},
-   {"step": "titlebar-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"]},
-   {"step": "button-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"], "os": "windows"},
-   {"step": "button-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"], "os": "windows"},
-   {"step": "button-maximize-again", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"], "os": "windows"},
+   {"step": "api-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["move", "click 0 x1"]},
+   {"step": "api-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["move", "click 0 x1"]},
+   {"step": "titlebar-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["move", "click 0 x2"]},
+   {"step": "titlebar-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["move", "click 0 x2"]},
+   {"step": "button-maximize", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["move", "click 0 x1"], "os": "windows"},
+   {"step": "button-restore", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["move", "click 0 x1"], "os": "windows"},
+   {"step": "button-maximize-again", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["move", "click 0 x1"], "os": "windows"},
    {"step": "unminimize-maximized", "facts": {"page.main.api.window.isMaximized": true}, "os": "windows"}
   ],
   "os-fullscreen": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "api-enter", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["click 0"]},
-   {"step": "api-leave", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["click 0"]},
-   {"step": "button-enter", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["click 0"], "os": "darwin"},
-   {"step": "api-leave-again", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["click 0"], "os": "darwin"}
+   {"step": "api-enter", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["move", "click 0 x1"]},
+   {"step": "api-leave", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["move", "click 0 x1"]},
+   {"step": "button-enter", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["move", "click 0 x1"], "os": "darwin"},
+   {"step": "api-leave-again", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["move", "click 0 x1"], "os": "darwin"}
   ],
   "html-fullscreen": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "supported", "none": "it only asks the page; a page that cannot answer fails the action"},
-   {"step": "enter", "facts": {"page.main.dom.fullscreen": "fs-target"}, "events": ["dom:main.fullscreenchange"], "inputs": ["click 0"]},
-   {"step": "escape", "facts": {"page.main.dom.fullscreen": null}, "events": ["dom:main.fullscreenchange"], "inputs": ["press Escape"]},
-   {"step": "click-after", "events": ["dom:main.click"]}
+   {"step": "enter", "facts": {"page.main.dom.fullscreen": "fs-target"}, "events": ["dom:main.fullscreenchange"], "inputs": ["move", "click 0 x1"]},
+   {"step": "escape", "facts": {"page.main.dom.fullscreen": null}, "events": ["dom:main.fullscreenchange"], "inputs": ["press Escape mod 0"]},
+   {"step": "click-after", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
   ],
   "minimize": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "api-minimize", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["click 0"]},
+   {"step": "api-minimize", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["move", "click 0 x1"]},
    {"step": "api-unminimize", "facts": {"page.main.api.window.isMinimized": false}},
    {"step": "api-set-focus", "darwin": {"facts": {"native.main.key": true}}, "windows": {"facts": {"native.main.foreground": true}}},
-   {"step": "button-minimize", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["click 0"]},
+   {"step": "button-minimize", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["move", "click 0 x1"]},
    {"step": "api-unminimize-again", "facts": {"page.main.api.window.isMinimized": false}},
    {"step": "api-set-focus-again", "darwin": {"facts": {"native.main.key": true}}, "windows": {"facts": {"native.main.foreground": true}}},
-   {"step": "click-after", "events": ["dom:main.click"]}
+   {"step": "click-after", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
   ],
   "focus": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "open-second", "facts": {"page.main.dom.hasFocus": false}, "events": ["runtime:second.ready"]},
-   {"step": "click-second", "events": ["dom:second.click"]},
-   {"step": "click-main", "facts": {"page.main.dom.hasFocus": true}, "inputs": ["click 0"]},
+   {"step": "click-second", "events": ["dom:second.click"], "inputs": ["move", "click 0 x1"]},
+   {"step": "click-main", "facts": {"page.main.dom.hasFocus": true}, "inputs": ["move", "click 0 x1"]},
    {"step": "other-app", "facts": {"page.main.dom.hasFocus": false}},
-   {"step": "back-to-main", "facts": {"page.main.dom.hasFocus": true}, "inputs": ["click 0"]}
+   {"step": "back-to-main", "facts": {"page.main.dom.hasFocus": true}, "inputs": ["move", "click 0 x1"]}
   ],
   "second-window": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "watch", "none": "it registers a listener, which the close-button step shows"},
-   {"step": "open", "events": ["runtime:second.ready"], "inputs": ["click 0"]},
-   {"step": "close-button", "events": ["host.close-requested", "host.destroyed", "runtime:main.tauri://destroyed"], "inputs": ["click 0"]},
-   {"step": "click-main", "events": ["dom:main.click"]}
+   {"step": "open", "events": ["runtime:second.ready"], "inputs": ["move", "click 0 x1"]},
+   {"step": "close-button", "events": ["host.close-requested", "host.destroyed", "runtime:main.tauri://destroyed"], "inputs": ["move", "click 0 x1"]},
+   {"step": "click-main", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
   ],
   "close-veto": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "guard", "none": "it registers the veto, without which vetoed-button would end the app"},
-   {"step": "vetoed-button", "events": ["host.close-requested", "runtime:main.tauri://close-requested"], "inputs": ["click 0"]},
-   {"step": "vetoed-api", "events": ["host.close-requested", "runtime:main.tauri://close-requested", "dom:main.click"]},
+   {"step": "vetoed-button", "events": ["host.close-requested", "runtime:main.tauri://close-requested"], "inputs": ["move", "click 0 x1"]},
+   {"step": "vetoed-api", "events": ["host.close-requested", "runtime:main.tauri://close-requested", "dom:main.click"], "inputs": ["move", "click 0 x1"]},
    {"step": "unguard", "none": "it takes the veto back, without which allowed-button would not end the app"},
-   {"step": "allowed-button", "events": ["host.close-requested", "runtime:main.tauri://close-requested", "host.destroyed"], "inputs": ["click 0"]}
+   {"step": "allowed-button", "events": ["host.close-requested", "runtime:main.tauri://close-requested", "host.destroyed"], "inputs": ["move", "click 0 x1"]}
   ],
   "last-close": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "close-button", "events": ["host.close-requested", "host.destroyed"], "inputs": ["click 0"]}
+   {"step": "close-button", "events": ["host.close-requested", "host.destroyed"], "inputs": ["move", "click 0 x1"]}
   ],
   "hidden-window": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "show", "facts": {"native.hidden.visible": true}},
    {"step": "hide", "facts": {"native.hidden.visible": false}},
-   {"step": "close-main", "events": ["host.close-requested", "host.destroyed"], "inputs": ["click 0"]}
+   {"step": "close-main", "events": ["host.close-requested", "host.destroyed"], "inputs": ["move", "click 0 x1"]}
   ],
   "drag-region": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "drag-held", "events": ["dom:main.mousedown"], "inputs": ["down 0", "drag 0"]},
+   {"step": "drag-held", "events": ["dom:main.mousedown"], "inputs": ["move", "down 0", "drag 0"]},
    {"step": "drag-released", "facts": {"page.main.api.window.outerPosition.x": 130, "page.main.api.window.outerPosition.y": 70}, "inputs": ["up 0"]},
-   {"step": "double-click", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"]},
-   {"step": "double-click-again", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"]}
+   {"step": "double-click", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["move", "click 0 x2"]},
+   {"step": "double-click-again", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["move", "click 0 x2"]}
   ],
   "file-drop": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "source-opens", "facts": {"page.main.dom.hasFocus": false}},
-   {"step": "hover", "events": ["runtime:main.tauri://drag-enter"], "inputs": ["down 0", "drag 0"]},
+   {"step": "hover", "events": ["runtime:main.tauri://drag-enter"], "inputs": ["move", "down 0", "drag 0"]},
    {"step": "leave", "inputs": ["drag 0"], "darwin": {"events": ["runtime:main.tauri://drag-leave"]}},
    {"step": "re-enter", "events": ["runtime:main.tauri://drag-over"], "inputs": ["drag 0"]},
    {"step": "drop", "events": ["runtime:main.tauri://drag-drop"], "inputs": ["up 0"]},
-   {"step": "click-after", "events": ["dom:main.click"]}
+   {"step": "click-after", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
   ],
   "tray": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "create", "none": "the icon shows in the next step, which clicks it"},
-   {"step": "left-click", "events": ["runtime:main.tray:Click"], "inputs": ["click 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
-   {"step": "choose-first", "events": ["runtime:main.menu"], "inputs": ["press Down", "press Return"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
-   {"step": "right-click", "events": ["runtime:main.tray:Click"], "inputs": ["click 1"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
-   {"step": "escape", "inputs": ["press Escape"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "left-click", "events": ["runtime:main.tray:Click"], "inputs": ["move", "click 0 x1"], "windows": {"inputs": ["move", "click 0 x1"], "facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "choose-first", "events": ["runtime:main.menu"], "inputs": ["press Down mod 0", "press Return mod 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "right-click", "events": ["runtime:main.tray:Click"], "inputs": ["move", "click 1 x1"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "escape", "inputs": ["press Escape mod 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
    {"step": "quit", "events": ["host.destroyed"]}
   ],
   "dpi": [
@@ -151,40 +151,40 @@
   "menu-minimize": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["chord m"]},
-   {"step": "press-again", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["chord m"]}
+   {"step": "press", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["chord m mod 8"]},
+   {"step": "press-again", "facts": {"page.main.api.window.isMinimized": true}, "inputs": ["chord m mod 8"]}
   ],
   "menu-hide": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "facts": {"native.app.hidden": true}, "inputs": ["chord h"]},
-   {"step": "press-again", "facts": {"native.app.hidden": true}, "inputs": ["chord h"]}
+   {"step": "press", "facts": {"native.app.hidden": true}, "inputs": ["chord h mod 8"]},
+   {"step": "press-again", "facts": {"native.app.hidden": true}, "inputs": ["chord h mod 8"]}
   ],
   "menu-fullscreen": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["chord f"]},
-   {"step": "press-again", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["chord f"]}
+   {"step": "press", "facts": {"page.main.api.window.isFullscreen": true}, "inputs": ["chord f mod 10"]},
+   {"step": "press-again", "facts": {"page.main.api.window.isFullscreen": false}, "inputs": ["chord f mod 10"]}
   ],
   "menu-close": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "events": ["host.close-requested", "host.destroyed"], "inputs": ["chord w"]},
-   {"step": "press-again", "inputs": ["chord w"]}
+   {"step": "press", "events": ["host.close-requested", "host.destroyed"], "inputs": ["chord w mod 8"]},
+   {"step": "press-again", "inputs": ["chord w mod 8"]}
   ],
   "menu-quit": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "events": ["host.exit"], "inputs": ["chord q"]},
-   {"step": "press-again", "inputs": ["chord q"]}
+   {"step": "press", "events": ["host.exit"], "inputs": ["chord q mod 8"]},
+   {"step": "press-again", "inputs": ["chord q mod 8"]}
   ],
   "system-menu": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "open", "facts": {"native.otherVisibleWindows.#32768": 1}, "inputs": ["press Space mod 4"]},
-   {"step": "escape", "facts": {"native.otherVisibleWindows.#32768": "(absent)"}, "inputs": ["press Escape"]},
-   {"step": "escape-again", "inputs": ["press Escape"]},
-   {"step": "click-after", "events": ["dom:main.click"]}
+   {"step": "escape", "facts": {"native.otherVisibleWindows.#32768": "(absent)"}, "inputs": ["press Escape mod 0"]},
+   {"step": "escape-again", "inputs": ["press Escape mod 0"]},
+   {"step": "click-after", "events": ["dom:main.click"], "inputs": ["move", "click 0 x1"]}
   ],
   "alt-f4": [
    {"step": "place"},
@@ -194,20 +194,20 @@
   "ctrl-w": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "events": ["dom:main.keydown"], "inputs": ["chord w"]},
-   {"step": "press-again", "events": ["dom:main.keydown"], "inputs": ["chord w"]}
+   {"step": "press", "events": ["dom:main.keydown"], "inputs": ["chord w mod 2"]},
+   {"step": "press-again", "events": ["dom:main.keydown"], "inputs": ["chord w mod 2"]}
   ],
   "key-reload": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "events": ["dom:main.keydown"], "inputs": ["chord r"], "windows": {"events": ["runtime:main.ready"]}},
-   {"step": "press-again", "events": ["dom:main.keydown"], "inputs": ["chord r"], "windows": {"events": ["runtime:main.ready"]}}
+   {"step": "press", "events": ["dom:main.keydown"], "windows": {"inputs": ["chord r mod 2"], "events": ["runtime:main.ready"]}, "darwin": {"inputs": ["chord r mod 8"]}},
+   {"step": "press-again", "events": ["dom:main.keydown"], "windows": {"inputs": ["chord r mod 2"], "events": ["runtime:main.ready"]}, "darwin": {"inputs": ["chord r mod 8"]}}
   ],
   "key-find": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "press", "events": ["dom:main.keydown"], "inputs": ["chord f"], "windows": {"facts": {"page.main.dom.hasFocus": false}}},
-   {"step": "press-again", "inputs": ["chord f"], "windows": {"facts": {"page.main.dom.hasFocus": true}}, "darwin": {"events": ["dom:main.keydown"]}}
+   {"step": "press", "events": ["dom:main.keydown"], "windows": {"inputs": ["chord f mod 2"], "facts": {"page.main.dom.hasFocus": false}}, "darwin": {"inputs": ["chord f mod 8"]}},
+   {"step": "press-again", "windows": {"inputs": ["chord f mod 2"], "facts": {"page.main.dom.hasFocus": true}}, "darwin": {"inputs": ["chord f mod 8"], "events": ["dom:main.keydown"]}}
   ]
  }
 }

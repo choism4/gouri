@@ -245,7 +245,8 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 
 // checkSteps compares one trace with the plan. Only the subject may end early,
 // and only because the app did not do what the last recorded step asked for.
-// What the subject did not show is a difference as long as the reference did.
+// What the subject did not show is a difference as long as the reference did. What
+// was done to it is not: without the same input on both sides there is no trial.
 func checkSteps(ex *Expected, plan []Planned, effects Effects, t *Trace, reference bool) (out []string) {
 	problem := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	if len(plan) < 2 || plan[0].Name != LaunchStep || plan[len(plan)-1].Name != EndStep {
@@ -282,10 +283,22 @@ func checkSteps(ex *Expected, plan []Planned, effects Effects, t *Trace, referen
 		if action, _ := s.Facts["action"].(string); action != "ok" && !failed {
 			problem("%s: the action is recorded as %s", s.Name, render(lookup(s.Facts, "action")))
 		}
+		if !failed { // a step that failed may have got only part of its input
+			for _, text := range effects.of(s.Name).injected(s) {
+				problem("%s: %s", s.Name, text)
+			}
+		}
 		alive, ok := s.Facts["process.alive"].(bool)
 		if !ok {
 			problem("%s: nothing was observed", s.Name)
 			continue
+		}
+		// The recorder writes both once the process has ended, and neither before.
+		code, crash := lookup(s.Facts, "process.exitCode"), lookup(s.Facts, "process.crash")
+		if alive && (code != Absent || crash != Absent) {
+			problem("%s: the process is alive, but has the exit code %s and the crash text %.60s", s.Name, render(code), render(crash))
+		} else if !alive && (!(Spec{Type: "number"}).allows(code) || !(Spec{Type: "string"}).allows(crash) || crash == Absent) {
+			problem("%s: the process has ended, but has the exit code %s and the crash text %.60s", s.Name, render(code), render(crash))
 		}
 		if alive && s.Name != EndStep {
 			// The recorder writes it once the native reading has succeeded.
@@ -311,6 +324,17 @@ func checkSteps(ex *Expected, plan []Planned, effects Effects, t *Trace, referen
 // expects, and that everything there is to see of it was recorded.
 func observed(required *Required, p Planned, effect Effect, s *Step) (out []string) {
 	problem := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
+	may := map[string]Spec{}
+	for k, v := range effect.Facts {
+		may[k] = Spec{Any: []any{v}}
+	}
+	nulls := func() {
+		for _, k := range slices.Sorted(maps.Keys(s.Facts)) {
+			if s.Facts[k] == nil && !may[k].allows(nil) {
+				problem("%s is null, which nothing allows here", k)
+			}
+		}
+	}
 	if alive := s.Facts["process.alive"] == true; alive != (len(p.Windows) > 0) {
 		if alive {
 			problem("Tauri still runs, but this step should have ended it")
@@ -328,9 +352,11 @@ func observed(required *Required, p Planned, effect Effect, s *Step) (out []stri
 		if render(crash) != `""` {
 			problem("Tauri ended with the crash text %.200s", render(crash))
 		}
+		nulls()
 		return append(out, effect.missing(s)...)
 	}
 	if s.Name == EndStep {
+		nulls()
 		return out // nothing is asked any more, see the recorder
 	}
 	lack := func(what string, of int, lacks []string) {
@@ -338,7 +364,6 @@ func observed(required *Required, p Planned, effect Effect, s *Step) (out []stri
 			problem("%s: %d of %d required observations are missing: %s", what, n, of, strings.Join(lacks[:min(n, 3)], ", "))
 		}
 	}
-	may := map[string]Spec{}
 	missing := func(what string, specs map[string]Spec, window string, needed bool) {
 		var lacks []string
 		for _, name := range slices.Sorted(maps.Keys(specs)) {
@@ -368,11 +393,9 @@ func observed(required *Required, p Planned, effect Effect, s *Step) (out []stri
 		}
 	}
 	out = append(out, effect.missing(s)...)
+	nulls()
 	extra := map[string]bool{}
 	for _, k := range slices.Sorted(maps.Keys(s.Facts)) {
-		if s.Facts[k] == nil && !may[k].allows(nil) {
-			problem("%s is null, which nothing allows here", k)
-		}
 		if query, ok := strings.CutSuffix(k, unanswered); ok && !p.Silent {
 			problem("%s: %v", query, s.Facts[k])
 		}

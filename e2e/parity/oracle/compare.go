@@ -79,12 +79,14 @@ func judge(rules *Rules, known knownList, refs []*Trace, sub *Trace) verdict {
 	return v
 }
 
-// Compare judges every subject run and merges equal differences.
+// Compare judges every subject run and merges equal differences. The same value
+// can be part of a known difference in one run and unexplained in another. These
+// stay apart, or the result would depend on which run comes first.
 func Compare(rules *Rules, known knownList, reference, subject []*Trace) (diffs, mixed []Diff) {
 	merge := func(into *[]Diff, found []Diff) {
 		for _, d := range found {
 			at := slices.IndexFunc(*into, func(o Diff) bool {
-				return o.Step == d.Step && o.Key == d.Key && o.Tauri == d.Tauri && o.Gouri == d.Gouri
+				return o.Step == d.Step && o.Key == d.Key && o.Tauri == d.Tauri && o.Gouri == d.Gouri && o.Known == d.Known
 			})
 			if at < 0 {
 				d.Runs = len(subject)

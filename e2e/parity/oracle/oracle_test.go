@@ -432,7 +432,7 @@ func TestNullOnlyWhereItIsListed(t *testing.T) {
 // TestAStepMustHaveItsEffect: a gesture that is gone from the scenario, or does
 // nothing on both sides, is no match.
 func TestAStepMustHaveItsEffect(t *testing.T) {
-	effect := Effect{Step: "next", Facts: facts{"menu": Absent}, Events: []string{"page.copy"}, Inputs: []string{"chord c"}}
+	effect := Effect{Step: "next", Facts: facts{"menu": Absent}, Events: []string{"page.copy"}, Inputs: []string{"chord c mod 2"}}
 	run := func(runtime string) *Trace {
 		x := traceOf(runtime, 1, step(LaunchStep, nil), step("next", nil, Event{Name: "copy"}))
 		x.Steps[1].Inputs = []string{"101 chord c mod 2"}
@@ -469,9 +469,12 @@ func TestVagueEssentialStepsAreRejected(t *testing.T) {
 	for name, js := range map[string]string{
 		"nothing to see":        `{"step":"a"}`,
 		"no reason":             `{"step":"a","none":"-"}`,
-		"both":                  `{"step":"a","none":"long enough to explain something","inputs":["x"]}`,
-		"only the other system": `{"step":"a","windows":{"inputs":["x"]}}`,
-		"an unknown field":      `{"step":"a","inputs":["x"],"maybe":true}`,
+		"both":                  `{"step":"a","none":"long enough to explain something","inputs":["move"]}`,
+		"only the other system": `{"step":"a","windows":{"inputs":["move"]}}`,
+		"an unknown field":      `{"step":"a","inputs":["move"],"maybe":true}`,
+		"half a chord":          `{"step":"a","inputs":["chord c"]}`,
+		"half a click":          `{"step":"a","inputs":["click 0"]}`,
+		"a place":               `{"step":"a","inputs":["move 1,1"]}`,
 	} {
 		if _, err := ParseEssential([]byte(`{"scenarios":{"s":[`+js+`]}}`), "darwin"); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -1098,6 +1101,72 @@ func TestAKnownDifferenceCountsAsAWhole(t *testing.T) {
 			if d.Step == LaunchStep && d.Known != "W01" {
 				t.Errorf("%s: the whole marker at launch is not tracked: %v", name, d)
 			}
+		}
+	}
+}
+
+// TestTheOrderOfTheRunsDoesNotMatter: the same value is a part of a known
+// difference in some runs and unexplained in others.
+func TestTheOrderOfTheRunsDoesNotMatter(t *testing.T) {
+	known := `[{"id":"W01","os":"darwin","title":"the method theme is missing","match":[
+	 {"at":["@all"],"key":"theme","values":[["\"light\"","(absent)"]]},
+	 {"at":["@all"],"key":"theme.$kind","values":[["(absent)","\"no such method\""]]}]}]`
+	for mask := range 8 { // bit i: run i+1 has no answer at all
+		var tauri, gouri []*Trace
+		lost := 0
+		for n := range 3 {
+			tauri = append(tauri, traceOf("tauri", n+1, step(LaunchStep, facts{"theme": "light"})))
+			f := facts{"theme.$kind": "no such method"}
+			if mask>>n&1 == 1 {
+				f = nil
+				lost++
+			}
+			gouri = append(gouri, traceOf("gouri", n+1, step(LaunchStep, f)))
+		}
+		res := report(t, `[]`, known, tauri, gouri).Results[0]
+		seen := map[string]int{}
+		for _, d := range res.Diffs {
+			if d.Key == "theme" {
+				seen[d.Known] += d.Seen
+			}
+		}
+		if seen["W01"] != 3-lost || seen[""] != lost || res.New != min(lost, 1) {
+			t.Errorf("runs without an answer %03b: %v, %d new", mask, seen, res.New)
+		}
+	}
+}
+
+// TestGesturesAreReadToTheirEnd has every line the recorder can write.
+func TestGesturesAreReadToTheirEnd(t *testing.T) {
+	for line, want := range map[string]string{
+		"0 move 10,20":                  "move",
+		"12 move -10.25,1e+06":          "move",
+		"12 down 0 1,2":                 "down 0",
+		"12 drag 0 1.5,2":               "drag 0",
+		"12 up 1 1,2":                   "up 1",
+		"12 click 0 1,2 x2":             "click 0 x2",
+		"12 press Escape mod 0":         "press Escape mod 0",
+		"12 chord c mod 10":             "chord c mod 10",
+		`12 type "a \"b\""`:             `type "a \"b\""`,
+		"move 10,20":                    "",
+		"12 move":                       "",
+		"12 move 10":                    "",
+		"12 move 10,20 x1":              "",
+		"12 move NaN,20":                "",
+		"12 click 0 1,2":                "",
+		"12 click 0 1,2 x0":             "",
+		"12 click 0 x1":                 "",
+		"12 click 0 1,2 x1 x1":          "",
+		"12 drag 0":                     "",
+		"12 press Escape":               "",
+		"12 chord cat mod 2":            "",
+		"12 chord c mod 2 failed: x":    "",
+		"12 move 1,2 failed: x":         "",
+		`12 type "a" failed: x "b"`:     "",
+		"12 chord c mod 2\n13 move 1,2": "",
+	} {
+		if got, ok := gesture(line); ok != (want != "") || ok && got != want {
+			t.Errorf("%q: %q %v, want %q", line, got, ok, want)
 		}
 	}
 }

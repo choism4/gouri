@@ -54,6 +54,14 @@ These make a scenario inconclusive:
 * the native reading did not succeed, on either side;
 * a step did not do to Tauri what `essential.json` says, or the scenario does not
   have exactly the steps listed there;
+* the record of a run, of either side, does not show exactly the input that
+  `essential.json` lists for the step: the same gestures in the same order, with
+  button, number of clicks and modifiers, and none besides. Time and place may
+  differ, and moves in a row count as one, as do drags. An input that failed is
+  no input. Only the step in which Gouri stopped is excepted, since its input may
+  have ended halfway;
+* a run says that its process is alive and gives an exit code or a crash text, or
+  that it has ended and lacks one of them;
 * an action or a page query failed on Tauri;
 * the app did not come to rest in time, a native reading or a screenshot
   failed, the image file is missing or cannot be decoded to its end, or messages

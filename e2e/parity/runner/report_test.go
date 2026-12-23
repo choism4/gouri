@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -106,26 +107,44 @@ func does(s *oracle.Step, effect oracle.Effect) {
 		stream, name, _ := strings.Cut(e, ".")
 		s.Streams[stream] = append(s.Streams[stream], oracle.Event{Name: name})
 	}
-	for _, input := range effect.Inputs {
-		s.Inputs = append(s.Inputs, "1 "+input)
+	for i, input := range effect.Inputs {
+		s.Inputs = append(s.Inputs, recordedAs(i, input))
 	}
+}
+
+// recordedAs is the line the recorder writes for a gesture (hands.go).
+func recordedAs(millis int, gesture string) string {
+	verb, rest, _ := strings.Cut(gesture, " ")
+	switch verb {
+	case "move":
+		gesture = "move 420.5,-31"
+	case "down", "drag", "up":
+		gesture += " 420.5,300"
+	case "click":
+		button, count, _ := strings.Cut(rest, " ")
+		gesture = fmt.Sprintf("click %s 420.5,300 %s", button, count)
+	}
+	return fmt.Sprintf("%d %s", millis, gesture)
 }
 
 // report writes everything and runs the real command.
 func (rec *recording) report(args ...string) (int, string) {
 	rec.t.Helper()
+	var shot bytes.Buffer
+	if err := png.Encode(&shot, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		rec.t.Fatal(err)
+	}
 	for _, x := range rec.traces {
 		if err := x.Save(rec.dir); err != nil {
 			rec.t.Fatal(err)
 		}
 		for _, s := range x.Steps {
 			if s.Screenshot != "" {
-				f, err := os.Create(filepath.Join(rec.dir, s.Screenshot))
-				if err == nil {
-					err = png.Encode(f, image.NewGray(image.Rect(0, 0, 1, 1)))
-					f.Close()
+				file := filepath.Join(rec.dir, s.Screenshot)
+				if have, err := os.Stat(file); err == nil && have.Size() == int64(shot.Len()) {
+					continue // from the report before
 				}
-				if err != nil {
+				if err := os.WriteFile(file, shot.Bytes(), 0o600); err != nil {
 					rec.t.Fatal(err)
 				}
 			}
@@ -327,24 +346,159 @@ func TestAMissingThemeIsNotTheKnownMissingMethod(t *testing.T) {
 		t.Skip("W01 is fixed; TestAKnownDifferenceCountsAsAWhole covers the rule")
 	}
 	const theme = "page.main.api.window.theme"
+	method := func(f map[string]any) {
+		delete(f, theme)
+		f[theme+".$kind"], f[theme+".text"] = "no such method", ""
+	}
+	nothing := func(f map[string]any) { delete(f, theme) }
+	cyan := func(f map[string]any) { f[theme] = "cyan" }
+	type runs [3]func(map[string]any)
 	for name, c := range map[string]struct {
-		change func(facts map[string]any)
+		runs runs
+		want int
+	}{
+		"the missing method":           {runs{method, method, method}, 0},
+		"no answer in run 1":           {runs{nothing, method, method}, exitFindings},
+		"no answer in run 2":           {runs{method, nothing, method}, exitFindings},
+		"no answer in run 3":           {runs{method, method, nothing}, exitFindings},
+		"no answer in runs 1 and 2":    {runs{nothing, nothing, method}, exitFindings},
+		"no answer in runs 1 and 3":    {runs{nothing, method, nothing}, exitFindings},
+		"no answer in runs 2 and 3":    {runs{method, nothing, nothing}, exitFindings},
+		"no answer at all":             {runs{nothing, nothing, nothing}, exitFindings},
+		"another theme":                {runs{cyan, cyan, cyan}, exitFindings},
+		"another theme in run 3 alone": {runs{method, method, cyan}, exitFindings},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := recorded(t, "windows", "launch", 3)
+			rec.known = fmt.Sprintf(`{"places":%s,"differences":[%s]}`, file.Places, w01)
+			for i, x := range rec.of("gouri") {
+				c.runs[i](x.Steps[0].Facts)
+			}
+			if code, why := rec.report("-only", "^launch$"); code != c.want {
+				t.Errorf("exit code %d, want %d: %.300s", code, c.want, why)
+			}
+		})
+	}
+}
+
+// TestTheInputIsProvenInEveryRun changes nothing but the record of what was
+// injected in the copy step, in one run after the other on each side. Every
+// observation stays equal, so only that record can tell.
+func TestTheInputIsProvenInEveryRun(t *testing.T) {
+	args := []string{"-only", "^accel-edit$"}
+	for name, c := range map[string]struct {
+		inputs []string
 		want   int
 	}{
-		"the missing method": {func(f map[string]any) {
-			delete(f, theme)
-			f[theme+".$kind"], f[theme+".text"] = "no such method", ""
-		}, 0},
-		"no answer at all": {func(f map[string]any) { delete(f, theme) }, exitFindings},
-		"another theme":    {func(f map[string]any) { f[theme] = "cyan" }, exitFindings},
+		"the copy at another time":     {[]string{"977 chord c mod 2"}, 0},
+		"nothing":                      {nil, exitInconclusive},
+		"a paste":                      {[]string{"1 chord v mod 2"}, exitInconclusive},
+		"a paste as well":              {[]string{"1 chord c mod 2", "2 chord v mod 2"}, exitInconclusive},
+		"the copy twice":               {[]string{"1 chord c mod 2", "2 chord c mod 2"}, exitInconclusive},
+		"a copy with Shift":            {[]string{"1 chord c mod 3"}, exitInconclusive},
+		"more after the letter":        {[]string{"1 chord cat mod 2"}, exitInconclusive},
+		"more after the modifier":      {[]string{"1 chord c mod 23"}, exitInconclusive},
+		"no modifier":                  {[]string{"1 chord c"}, exitInconclusive},
+		"no time":                      {[]string{"chord c mod 2"}, exitInconclusive},
+		"a copy that failed":           {[]string{"1 chord c mod 2 failed: no access"}, exitInconclusive},
+		"a failure before the success": {[]string{"1 chord c mod 2 failed: no access", "2 chord c mod 2"}, exitInconclusive},
+		"the copy and noise":           {[]string{"1 chord c mod 2", "2 something"}, exitInconclusive},
 	} {
-		rec := recorded(t, "windows", "launch", 3)
-		rec.known = fmt.Sprintf(`{"places":%s,"differences":[%s]}`, file.Places, w01)
+		t.Run(name, func(t *testing.T) {
+			rec := recorded(t, "windows", "accel-edit", 3)
+			check := func(where string, changed ...*oracle.Trace) {
+				t.Helper()
+				saved := map[*oracle.Step][]string{}
+				for _, x := range changed {
+					s := &x.Steps[slices.IndexFunc(x.Steps, func(s oracle.Step) bool { return s.Name == "copy" })]
+					saved[s], s.Inputs = s.Inputs, c.inputs
+				}
+				if code, why := rec.report(args...); code != c.want {
+					t.Errorf("%s: exit code %d, want %d: %.300s", where, code, c.want, why)
+				}
+				for s, inputs := range saved {
+					s.Inputs = inputs
+				}
+			}
+			for _, x := range rec.traces {
+				check(fmt.Sprintf("%s run %d", x.Runtime, x.Run), x)
+			}
+			check("every Gouri run", rec.of("gouri")...)
+			check("every run", rec.traces...)
+		})
+	}
+}
+
+// TestAStoppedGouriIsStillDifferent: the app did not react, so the last step has
+// only a part of its input, or none. That is a finding and no lack of evidence. A
+// step before it is held to its input like any other.
+func TestAStoppedGouriIsStillDifferent(t *testing.T) {
+	for _, c := range []struct {
+		lost string // the step whose input is gone
+		want int
+	}{{"copy", exitFindings}, {"type", exitInconclusive}} {
+		rec := recorded(t, "windows", "accel-edit", 3)
 		for _, x := range rec.of("gouri") {
-			c.change(x.Steps[0].Facts)
+			at := func(name string) int {
+				return slices.IndexFunc(x.Steps, func(s oracle.Step) bool { return s.Name == name })
+			}
+			x.Steps = x.Steps[:at("copy")+1]
+			x.Complete, x.Stopped = false, "the app did not react"
+			x.Steps[at("copy")].Facts["action"] = x.Stopped
+			x.Steps[at(c.lost)].Inputs = nil
 		}
-		if code, why := rec.report("-only", "^launch$"); code != c.want {
-			t.Errorf("%s: exit code %d, want %d: %.300s", name, code, c.want, why)
+		if code, why := rec.report("-only", "^accel-edit$"); code != c.want {
+			t.Errorf("no input in %s: exit code %d, want %d: %.300s", c.lost, code, c.want, why)
+		}
+	}
+}
+
+// TestAStepWithoutInputHasNone: a gesture the scenario does not have is noticed
+// too, also in the first and the last step, which no list describes.
+func TestAStepWithoutInputHasNone(t *testing.T) {
+	for _, step := range []string{oracle.LaunchStep, "place", "guard", oracle.EndStep} {
+		rec := recorded(t, "windows", "close-veto", 1)
+		for _, x := range rec.of("gouri") {
+			for i := range x.Steps {
+				if x.Steps[i].Name == step {
+					x.Steps[i].Inputs = []string{"1 move 1,1"}
+				}
+			}
+		}
+		if code, why := rec.report("-only", "^close-veto$", "-runs", "1"); code != exitInconclusive {
+			t.Errorf("%s: exit code %d: %.300s", step, code, why)
+		}
+	}
+}
+
+// TestContradictoryRecordsAreNoEvidence are records the recorder cannot write.
+func TestContradictoryRecordsAreNoEvidence(t *testing.T) {
+	last := func(x *oracle.Trace) map[string]any { return x.Steps[len(x.Steps)-1].Facts }
+	for name, c := range map[string]struct {
+		scenario string
+		change   func(*oracle.Trace)
+		sides    []string // each alone; "" is both together
+	}{
+		"alive with an exit code and a crash": {"launch", func(x *oracle.Trace) {
+			x.Steps[0].Facts["process.exitCode"], x.Steps[0].Facts["process.crash"] = 1, "fatal error"
+		}, []string{"tauri", "gouri", ""}},
+		"alive with an exit code":    {"launch", func(x *oracle.Trace) { last(x)["process.exitCode"] = 0 }, []string{"tauri", "gouri", ""}},
+		"ended without an exit code": {"last-close", func(x *oracle.Trace) { delete(last(x), "process.exitCode") }, []string{"tauri", "gouri", ""}},
+		"ended without a crash text": {"last-close", func(x *oracle.Trace) { delete(last(x), "process.crash") }, []string{"tauri", "gouri", ""}},
+		// Null in Gouri alone is a difference.
+		"null at the end":            {"launch", func(x *oracle.Trace) { last(x)["unexpected"] = nil }, []string{"tauri", ""}},
+		"null after a planned death": {"last-close", func(x *oracle.Trace) { last(x)["unexpected"] = nil }, []string{"tauri", ""}},
+	} {
+		for _, side := range c.sides {
+			rec := recorded(t, "windows", c.scenario, 1)
+			for _, x := range rec.traces {
+				if side == "" || side == x.Runtime {
+					c.change(x)
+				}
+			}
+			if code, why := rec.report("-only", "^"+c.scenario+"$", "-runs", "1"); code&exitInconclusive == 0 {
+				t.Errorf("%s, side %q: exit code %d: %.300s", name, side, code, why)
+			}
 		}
 	}
 }

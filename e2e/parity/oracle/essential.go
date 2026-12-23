@@ -16,11 +16,12 @@ type Essential map[string]Effects
 // Effects are the steps of a scenario in order, without the first and the last.
 type Effects []Effect
 
-// Effect is what must be true of Tauri after a step.
+// Effect is what a step injects, and what must be true of Tauri after it.
 type Effect struct {
 	Step string
 	// Facts are exact values, "(absent)" for a fact that is not there. Events are
-	// "<stream>.<event>", and Inputs parts of what was injected.
+	// "<stream>.<event>". Inputs are all gestures of the step in order, on both
+	// sides; a step without any must not have injected one.
 	Facts  map[string]any
 	Events []string
 	Inputs []string
@@ -76,6 +77,11 @@ func ParseEssential(data []byte, goos string) (Essential, error) {
 				effect.Events = append(effect.Events, c.Events...)
 				effect.Inputs = append(effect.Inputs, c.Inputs...)
 			}
+			for _, input := range effect.Inputs {
+				if !pointer.MatchString(input) && !keyboard.MatchString(input) {
+					return nil, fmt.Errorf("essential steps: %s/%s: %q is no complete gesture", name, e.Step, input)
+				}
+			}
 			seen := len(effect.Facts)+len(effect.Events)+len(effect.Inputs) > 0
 			if e.Step == "" || seen == (len(e.None) >= 20) {
 				return nil, fmt.Errorf("essential steps: %s/%s needs either something to see on %s or a reason why there is nothing", name, e.Step, goos)
@@ -114,7 +120,7 @@ func (e Effects) of(step string) Effect {
 	return Effect{}
 }
 
-// missing says what the step did not do.
+// missing says what the step did not do to Tauri.
 func (e Effect) missing(s *Step) (out []string) {
 	for _, k := range slices.Sorted(maps.Keys(e.Facts)) {
 		if v := lookup(s.Facts, k); render(v) != render(e.Facts[k]) {
@@ -124,11 +130,6 @@ func (e Effect) missing(s *Step) (out []string) {
 	for _, event := range e.Events {
 		if !s.fired(event) {
 			out = append(out, "the step had no effect: no event "+event)
-		}
-	}
-	for _, input := range e.Inputs {
-		if !slices.ContainsFunc(s.Inputs, func(done string) bool { return strings.Contains(done, " "+input) }) {
-			out = append(out, fmt.Sprintf("the input %q was not injected", input))
 		}
 	}
 	return out
