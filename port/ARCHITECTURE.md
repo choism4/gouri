@@ -619,6 +619,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
+| The environment and the configuration of the opener can be cloned only while the handler of the new window runs, and on its thread. Later the clone is empty | The application can keep the opener, which owns its objects, and clone it at any time. Read in the source | `TestOpenerOnlyInsideTheCall`, `TestOpenerForALaterWindow` |
 | A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
 
 ## What stays and what goes
