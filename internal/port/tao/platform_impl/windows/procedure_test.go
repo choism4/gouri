@@ -392,6 +392,7 @@ func (f *procFake) ToUnicode(vk, sc uint32, state *[256]byte, buf []uint16, flag
 }
 
 func (f *procFake) OleInitialize() uint32 { f.call(0, "OleInitialize"); return f.oleResult }
+func (f *procFake) OleUninitialize()      { f.call(0, "OleUninitialize") }
 func (f *procFake) RegisterDragDrop(h HWND, d *FileDropHandler) uint32 {
 	f.call(h, "RegisterDragDrop")
 	f.target = d
@@ -636,6 +637,30 @@ func TestDestroyDuringAnEvent(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// OLE stays open as long as the loop, also when the last window of its own has gone, and is closed as often as
+// it was opened.
+func TestOleEndsWithTheLoop(t *testing.T) {
+	f := installProcFake(t)
+	for _, result := range []uint32{0, 1, OLE_E_WRONGCOMPOBJ, RPC_E_CHANGED_MODE, 0x8007000E, 0} {
+		f.oleResult = result
+		if w, err := createWindow(f.loop.target, tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), f.hooks()); err == nil {
+			f.DestroyWindow(w.hwnd)
+		} else if int32(result) >= 0 {
+			t.Fatal(err)
+		}
+	}
+	f.create(func(_ *tao.WindowAttributes, p *PlatformSpecificWindowBuilderAttributes) { p.DragAndDrop = false })
+	f.DestroyWindow(testWindow)
+	if n := count(f.take(), "OleUninitialize"); n != 0 {
+		t.Errorf("closed %d times while the loop exists", n)
+	}
+	f.loop.Close()
+	calls := f.take()
+	if n := count(calls, "OleUninitialize"); n != 3 || calls[len(calls)-1] != "OleUninitialize" {
+		t.Errorf("closed %d times: %q", n, calls)
 	}
 }
 

@@ -98,6 +98,7 @@ type EventLoopWindowTarget struct {
 	thread         *threadTarget
 	preferredTheme *atomic.Pointer[tao.Theme] // shared with every window
 	runner         *eventLoopRunner
+	oleInitialized int // the calls of OleInitialize that Close undoes. For the thread of the loop
 }
 
 // EventLoopBackend implements tao.PlatformEventLoopBackend. The attributes must be a
@@ -272,6 +273,10 @@ func (l *EventLoop) Close() {
 	// waiting to be raised again.
 	l.target.thread.close()
 	removeEventTargetWindowData(l.target.thread)
+	// Not at the end of each window: a web view in another one can rely on OLE too.
+	for ; l.target.oleInitialized > 0; l.target.oleInitialized-- {
+		sys.OleUninitialize()
+	}
 }
 
 // Executor is create_thread_executor. It is safe to use from any thread.
