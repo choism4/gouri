@@ -702,7 +702,7 @@
   {"id": "W36", "os": "windows", "title": "A window reports one more location change while it is created or opened", "match": [
     {"at": ["hidden-window/launch"], "key": "events.native.location-change@hidden", "values": [["(absent)", "(fired) {\"rect[0]\":254,\"rect[1]\":164,\"rect[2]\":516,\"rect[3]\":439}"]]},
     {"at": ["accel-edit/launch", "alt-f4/launch", "chrome/launch", "close-veto/launch", "ctrl-w/launch", "dpi/launch", "drag-region/launch", "file-drop/launch", "focus/launch", "hidden-window/launch", "html-fullscreen/launch", "key-find/launch", "key-reload/launch", "last-close/launch", "launch/launch", "maximize/launch", "min-size/launch", "minimize/launch", "os-fullscreen/launch", "resize-edge/launch", "second-window/launch", "system-menu/launch", "tray/launch"], "key": "events.native.location-change@main", "values": [["(absent)", "(fired) {\"rect[0]\":54,\"rect[1]\":44,\"rect[2]\":916,\"rect[3]\":679}"]]},
-    {"at": ["focus/open-second"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":294,\"rect[1]\":154,\"rect[2]\":436,\"rect[3]\":459}"]]},
+    {"at": ["focus/open-second"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":30,\"rect[1]\":60,\"rect[2]\":436,\"rect[3]\":459}"]]},
     {"at": ["second-window/open"], "key": "events.native.location-change@second", "values": [["(absent)", "(fired) {\"rect[0]\":184,\"rect[1]\":124,\"rect[2]\":656,\"rect[3]\":519}"]]}
   ]},
   {"id": "W37", "os": "windows", "title": "Entering and leaving fullscreen passes through one more state: a first tauri://resize with the size of the old rectangle in the new style, and a tauri://move; Tauri's first resize already has the final size", "match": [
