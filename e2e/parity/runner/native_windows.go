@@ -271,7 +271,7 @@ type bitmapInfoHeader struct {
 	_             uint32
 }
 
-// dib runs draw on a 32-bit top-down memory bitmap and returns its BGRA pixels.
+// dib runs draw on a 32-bit top-down memory bitmap and returns its pixels, four bytes each.
 func dib(w, h int32, draw func(dc uintptr)) []byte {
 	dc := call(pCreateCompatibleDC, 0)
 	defer call(pDeleteDC, dc)
@@ -288,7 +288,7 @@ func dib(w, h int32, draw func(dc uintptr)) []byte {
 	return append([]byte(nil), unsafe.Slice((*byte)(bits), int(w)*int(h)*4)...)
 }
 
-// iconFingerprint is the icon as an 8x8 grid of 4-bit BGRA, like the macOS probe's.
+// iconFingerprint is the icon as an 8x8 grid of 4-bit colours, like the macOS probe's.
 func iconFingerprint(icon uintptr) string {
 	if icon == 0 {
 		return "none"
