@@ -85,8 +85,9 @@ func TestActivityLifetime(t *testing.T) {
 		}
 	}
 	create(10)
-	open := func(attrs a.PlatformSpecificWindowBuilderAttributes, name string) jni.WindowHandle {
-		raw, err := b.NewWindow(nil, tao.WindowAttributes{}, attrs)
+	open := func(builder rt.WindowBuilder, name string) jni.WindowHandle {
+		attrs := sys.BuilderAttributes(builder.(WindowBuilderWrapper).inner.Platform)
+		raw, err := sys.Windows().NewWindow(nil, tao.WindowAttributes{}, attrs)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,8 +106,14 @@ func TestActivityLifetime(t *testing.T) {
 		}
 		return handle.(jni.WindowHandle)
 	}
-	parent := open(a.PlatformSpecificWindowBuilderAttributes{}, "Main")
-	child := open(a.PlatformSpecificWindowBuilderAttributes{}.WithActivityName("Child").WithCreatedByActivityName("Main"), "Child")
+	factory := Type{System: sys}
+	parent := open(factory.NewWindowBuilder(), "Main")
+	builder := factory.NewWindowBuilder().ActivityName("Child").CreatedByActivityName("Main")
+	attrs := sys.BuilderAttributes(builder.(WindowBuilderWrapper).inner.Platform).(a.PlatformSpecificWindowBuilderAttributes)
+	if attrs.CreatedByActivityName == nil || *attrs.CreatedByActivityName != "Main" {
+		t.Fatal("missing launch parent")
+	}
+	child := open(builder, "Child")
 	check := func(handle jni.WindowHandle, want jni.Ref) {
 		if got, err := handle(frame{host: h}); err != nil || got != want {
 			t.Fatalf("manager %d, %v, want %d", got, err, want)
@@ -268,6 +275,16 @@ func TestPluginHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(v.Close())
+	callbacks := 0
+	sys.RunOnAndroidContext(func(env, activity, view any) {
+		callbacks++
+		if env != nil || activity != nil || view != nil {
+			t.Fatal("retired activity exposed")
+		}
+	})
+	if callbacks != 1 {
+		t.Fatal("missing registration completion")
+	}
 	if len(u.refs) != 0 {
 		t.Fatal(u.refs)
 	}
