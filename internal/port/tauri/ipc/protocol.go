@@ -273,6 +273,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		return AuthorizedInvoke{}, denied
 	}
 	req.URL = u
+	req.Context = nil
 	o := RemoteOrigin(u.String())
 	if view.IsLocalURL(u) {
 		o = LocalOrigin()

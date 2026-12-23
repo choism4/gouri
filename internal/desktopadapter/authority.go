@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -31,13 +32,15 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 	o.Policy = copyPolicy(o.Policy)
 	o.InitScripts = slices.Clone(o.InitScripts)
 	return func(b *tauri.Builder, c *tauri.Context, app Application) (*tauri.Builder, error) {
-		if c.Authority == nil {
+		if c == nil || c.Authority == nil {
 			return nil, errors.New("desktop IPC requires a Tauri runtime authority")
 		}
 		if c.DocumentPolicy != nil {
 			return nil, errors.New("desktop IPC policy already installed")
 		}
-		c.DocumentPolicy = &documentPolicy{o, maps.Clone(app.DisableIPC), app.Config.App.WithGlobalTauri}
+		slot := new(policySlot)
+		slot.current.Store(&documentPolicy{o, maps.Clone(app.DisableIPC), app.Config.App.WithGlobalTauri})
+		c.DocumentPolicy = slot
 		return b, nil
 	}
 }
@@ -48,7 +51,36 @@ type documentPolicy struct {
 	global   bool
 }
 
-var _ port.DocumentPolicy = (*documentPolicy)(nil)
+// The context and the built manager share the same slot. Each operation
+// uses exactly one immutable snapshot even during a concurrent replacement.
+type policySlot struct {
+	current atomic.Pointer[documentPolicy]
+}
+
+var _ port.DocumentPolicy = (*policySlot)(nil)
+
+func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScript) []rt.InitializationScript {
+	return s.current.Load().Scripts(w, v, generated, user)
+}
+func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
+	return s.current.Load().Authorize(w, v, doc, cmd)
+}
+
+// SetIPCPolicy replaces the policy for new calls and future script installations.
+// It cannot retroactively remove JavaScript already evaluated by an engine.
+func SetIPCPolicy(c *tauri.Context, p *ipc.IPCPolicy) error {
+	if c == nil {
+		return errors.New("desktop IPC policy is not installed")
+	}
+	s, ok := c.DocumentPolicy.(*policySlot)
+	if !ok {
+		return errors.New("desktop IPC policy is not installed")
+	}
+	next := *s.current.Load()
+	next.Policy = copyPolicy(p)
+	s.current.Store(&next)
+	return nil
+}
 
 // IPCPolicy.Clone copies the lists, but RawMessage entries are byte slices.
 // Keep the policy snapshot independent of both the caller and each invocation.
@@ -127,9 +159,6 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	var out []rt.InitializationScript
 	bridge, internals, global := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
 	addBridge := func(s rt.InitializationScript) {
-		if !enabled {
-			return
-		}
 		s.ForMainFrameOnly = true
 		s.Script = ipc.DocumentStartScripts(d.Policy, window, false, []string{s.Script}, nil)[0]
 		out = append(out, s)
@@ -140,6 +169,10 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		for _, s := range generated {
 			addBridge(s)
 		}
+		// BridgeScript normally appends Gouri's emulation of the Tauri
+		// internals. Here the port has installed the real internals already.
+		// Install just the SDK on its invoke function, with no second transport.
+		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 		if d.global {
 			addBridge(rt.InitializationScript{Script: global})
 		}
@@ -149,9 +182,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 			return
 		}
 		switch s.Script {
-		case bridge, internals:
-			addBridge(s)
-		case global: // supplied by WithGlobalTauri above
+		case bridge, internals, global: // framework scripts are installed above
 		default:
 			out = append(out, s)
 		}

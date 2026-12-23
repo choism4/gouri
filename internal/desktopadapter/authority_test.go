@@ -67,7 +67,7 @@ func TestAdapterSender(t *testing.T) {
 	for _, name := range []string{"current", "absent key", "wrong key", "empty keys", "closed", "label", "child", "unknown", "stale", "missing authority", "no origin", "foreign", "port", "opaque", "no commit", "address", "no ACL", "public only", "port only", "disabled window", "disabled view", "no bridge", "default deny", "override", "remote", "remote public only", "remote port only"} {
 		t.Run(name, func(t *testing.T) {
 			p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read", "write")}, "read", "delete")
-			d := p.Policy.(*documentPolicy)
+			d := p.Policy.(*policySlot).current.Load()
 			want := false
 			switch name {
 			case "current":
@@ -155,7 +155,7 @@ func TestAdapterSender(t *testing.T) {
 
 func TestAdapterTransport(t *testing.T) {
 	for _, route := range []string{"scheme", "message", "gtk scheme"} {
-		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "stale", "disabled", "no generation", "all frames", "conflict", "other engine", "origin only"} {
+		for _, name := range []string{"ready", "missing key", "bad key", "child", "no origin", "foreign", "other local", "stale", "disabled", "no generation", "all frames", "conflict", "other engine", "origin only"} {
 			gtk := route == "gtk scheme"
 			if !gtk && (name == "no generation" || name == "all frames" || name == "conflict" || name == "other engine" || name == "origin only") {
 				continue
@@ -185,12 +185,14 @@ func TestAdapterTransport(t *testing.T) {
 					s.FrameUnknown = false
 				case "no origin":
 					origin = ""
+				case "other local":
+					origin = "http://localhost:5173"
 				case "foreign":
 					origin = "https://example.org"
 				case "stale":
 					s.IsCurrent = func() bool { return false }
 				case "disabled":
-					p.Policy.(*documentPolicy).Disabled = func(label string) bool { return label == "view" }
+					p.Policy.(*policySlot).current.Load().Disabled = func(label string) bool { return label == "view" }
 				case "no generation":
 					s.IsCurrent = nil
 				case "all frames":
@@ -285,13 +287,13 @@ func TestAdapterAlias(t *testing.T) {
 	}
 }
 
-// Replay the local command decisions recorded by the unmodified Tauri
+// Replay the command decisions recorded by the unmodified Tauri
 // authority. The additional host policy grants exactly the recorded commands.
 func TestAdapterRecordedAuthority(t *testing.T) {
 	var f struct {
-		Manifest         map[string]acl.Manifest
-		Commands, Labels []string
-		Groups           []struct {
+		Manifest                    map[string]acl.Manifest
+		Commands, Labels, Addresses []string
+		Groups                      []struct {
 			Caps map[string]acl.Capability
 			Rows [][5]json.RawMessage
 		}
@@ -321,8 +323,15 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if ix[3] != 0 {
-				continue
+			doc := f.Addresses[ix[3]]
+			v.remote = doc != "local"
+			if !v.remote {
+				doc = appBaseURL
+			}
+			r.URL, _ = url.Parse(doc)
+			r.Sender.URL = doc
+			if r.URL != nil {
+				p.Policy.(*policySlot).current.Load().Policy.Rules[0].AllowedOrigins = []string{ipc.OriginFromURL(r.URL.String())}
 			}
 			r.Command = f.Commands[ix[0]]
 			v.window = f.Labels[ix[1]]
@@ -346,7 +355,7 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 			}
 		}
 	}
-	if yes == 0 || no == 0 {
+	if yes == 0 || no == 0 || yes+no != 16000 {
 		t.Fatal("incomplete fixture")
 	}
 	t.Logf("%d grants and %d denials", yes, no)
@@ -354,18 +363,18 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 
 func TestAdapterBootstrap(t *testing.T) {
 	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"first", ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript(), " "}})
-	d := p.Policy.(*documentPolicy)
+	d := p.Policy.(*policySlot).current.Load()
 	d.global = true
 	d.Policy.Rules[0].Local = false
 	d.Policy.Rules[0].AllowedOrigins = []string{"https://example.org"}
 	generated := []rt.InitializationScript{{Script: "marker"}, {Script: "transport", InvokeKeyScript: true}, {Script: "plugin"}}
 	user := []rt.InitializationScript{{Script: "second"}, {Script: "bogus", InvokeKeyScript: true}}
 	out := d.Scripts(v.window, v.label, generated, user)
-	if len(out) != 9 || !out[2].InvokeKeyScript || out[5].Script != "first" || out[8].Script != "second" || out[8].ForMainFrameOnly {
+	if len(out) != 8 || !strings.Contains(out[4].Script, "window.__TAURI_INTERNALS__.invoke") || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !out[2].InvokeKeyScript || out[6].Script != "first" || out[7].Script != "second" || out[7].ForMainFrameOnly {
 		t.Fatal("bootstrap order")
 	}
 	for i, s := range out {
-		if i == 5 || i == 8 {
+		if i == 6 || i == 7 {
 			continue
 		}
 		if !s.ForMainFrameOnly || !strings.Contains(s.Script, "example.org") || s.InvokeKeyScript != (i == 2) {
@@ -378,5 +387,149 @@ func TestAdapterBootstrap(t *testing.T) {
 		if len(out) != 2 || out[0].Script != "first" || out[1].Script != "second" {
 			t.Fatal("disabled view")
 		}
+	}
+}
+
+func TestAdapterPolicyLifetime(t *testing.T) {
+	opts := IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"user"}}
+	connect := ConnectIPC(opts)
+	opts.Policy.Rules[0].AllowedCommands[0] = "changed"
+	opts.InitScripts[0] = "changed"
+	c := &tauri.Context{}
+	if _, err := connect(nil, c, Application{}); err == nil {
+		t.Fatal("missing authority")
+	}
+	if SetIPCPolicy(c, nil) == nil {
+		t.Fatal("missing slot")
+	}
+	c.Authority = &port.RuntimeAuthority{}
+	cfg := Application{DisableIPC: map[string]bool{"private": true}}
+	if _, err := connect(nil, c, cfg); err != nil {
+		t.Fatal(err)
+	}
+	delete(cfg.DisableIPC, "private")
+	if _, err := connect(nil, c, cfg); err == nil {
+		t.Fatal("replaced gate")
+	}
+	current := c.DocumentPolicy
+	if _, _, err := current.Authorize("main", "view", appBaseURL, "read"); err != nil {
+		t.Fatal(err)
+	}
+	if scripts := current.Scripts("main", "private", nil, nil); len(scripts) != 1 || scripts[0].Script != "user" {
+		t.Fatal("not a snapshot")
+	}
+	for _, r := range [][4]string{{"", "v", appBaseURL, "read"}, {"main", "", appBaseURL, "read"}, {"main", "v", "", "read"}, {"main", "v", appBaseURL, ""}, {"main", "private", appBaseURL, "read"}} {
+		if _, _, err := current.Authorize(r[0], r[1], r[2], r[3]); err == nil || !strings.Contains(err.Error(), map[bool]string{true: "missing native", false: "disabled"}[r[1] != "private"]) {
+			t.Fatal("missing identity or disabled view")
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 50 {
+			_, _, _ = current.Authorize("main", "view", appBaseURL, "read")
+		}
+	}()
+	for range 50 {
+		if err := SetIPCPolicy(c, &ipc.IPCPolicy{DefaultDeny: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-done
+	if _, _, err := current.Authorize("main", "view", appBaseURL, "read"); err == nil {
+		t.Fatal("replacement ignored")
+	}
+	if scripts := current.Scripts("main", "view", nil, nil); len(scripts) != 1 {
+		t.Fatal("bridge on denied window")
+	}
+}
+func TestAdapterLease(t *testing.T) {
+	for _, mode := range []string{"nil", "cancelled", "cancel later", "moved", "replaced", "closed", "navigated"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if mode == "cancelled" {
+			cancel()
+		}
+		p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), DocumentContext: func(w, label string) context.Context {
+			if mode == "nil" || w != "main" || label != "view" {
+				return nil
+			}
+			return ctx
+		}}, "read")
+		live := true
+		r.Sender.IsCurrent = func() bool { return live }
+		a, msg := p.Authorize(v, r)
+		if (mode == "nil" || mode == "cancelled") && !strings.Contains(msg, "inactive document") {
+			t.Error(mode, msg)
+		}
+		switch mode {
+		case "cancel later":
+			cancel()
+		case "moved":
+			v.window = "other"
+		case "replaced":
+			other := *v
+			v = &other
+		case "closed":
+			v.closed = true
+		case "navigated":
+			live = false
+		}
+		if _, _, ok := a.For(v); ok {
+			t.Error(mode)
+		}
+		cancel()
+	}
+}
+
+type invalidPolicy struct {
+	port.DocumentPolicy
+	ctx context.Context
+}
+
+func (p invalidPolicy) Authorize(string, string, string, string) (context.Context, string, error) {
+	return p.ctx, "read", nil
+}
+
+func TestAdapterContextGuard(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read")}, "read")
+	for _, bad := range []context.Context{nil, ctx} {
+		p.Policy = invalidPolicy{ctx: bad}
+		a, _ := p.Authorize(v, r)
+		if _, _, ok := a.For(v); ok {
+			t.Fatal("invalid host context")
+		}
+	}
+}
+
+func TestAdapterPublicRules(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		policy *ipc.IPCPolicy
+		cmd    string
+		grant  bool
+	}{
+		{"override", &ipc.IPCPolicy{LocalOrigins: []string{"https://example.org"}}, "read", false},
+		{"local application", &ipc.IPCPolicy{AllowLocalAppCommands: true, Rules: []ipc.CapabilityRule{{Windows: []string{"other"}}}}, "read", true},
+		{"local plugin", &ipc.IPCPolicy{AllowLocalAppCommands: true, Rules: []ipc.CapabilityRule{{Windows: []string{"other"}}}}, "plugin:demo|read", false},
+		{"explicit deny", &ipc.IPCPolicy{AllowLocalAppCommands: true, Rules: []ipc.CapabilityRule{{Windows: []string{"main"}, Local: true, DeniedCommands: []string{"read"}}}}, "read", false},
+		{"no scoped ACL", allowPolicy("read"), "read", true},
+		{"inactive", &ipc.IPCPolicy{ScopedACL: true}, "read", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p, v, r := policyFixture(t, IPCOptions{Policy: test.policy}, test.cmd)
+			r.Command = test.cmd
+			a, _ := p.Authorize(v, r)
+			req, _, ok := a.For(v)
+			if ok != test.grant {
+				t.Fatalf("grant %t", ok)
+			}
+			if ok {
+				if _, active := ipc.CommandScopeFromContext(req.Context); active {
+					t.Fatal("unexpected scope")
+				}
+			}
+		})
 	}
 }

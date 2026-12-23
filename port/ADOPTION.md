@@ -235,6 +235,36 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 
 ## Compatibility decisions and open questions
 
+Step 7 installs `desktopadapter.ConnectIPC` before building the application.
+The owner supplies the resolved runtime authority, configured disabled labels,
+a live lookup for programmatic views and a cancellable document context.
+`SetIPCPolicy` replaces the policy atomically for subsequent calls and new
+script installations. Already evaluated JavaScript stays in the document.
+The marked transport script remains separate, in the top frame. The public
+SDK delegates to that transport. A disabled view receives only unrelated
+user scripts, in their original order and frame scope.
+
+* The native sender, Tauri authority and public policy must all agree. The
+  public local defaults still apply. They cannot grant a native call from
+  an opaque document such as `about:blank` when the port needs a host.
+  Missing or mismatched credentials follow Tauri's transport decision.
+  Public policy errors retain `ERR_PERMISSION_DENIED` and the policy text.
+* A known child frame is refused. An unknown frame is a separate state
+  reserved for WebKitGTK with a top-frame key and a live document. A scheme
+  POST requires Origin and checks it against any committed address supplied
+  by the engine. Script messages depend on the runtime's committed sender
+  and document identity. The adapter never infers identity from a navigation
+  target. Live engine coverage of Linux message delivery remains pending.
+* The public policy matches aliases with its normal rules. For a renamed
+  plugin call, both the transmitted name and the canonical command must
+  have Tauri access. Explicit denials remain binding. Scoped calls carry
+  independent copies of command and global scope data. An approved call
+  belongs to one view in one window. Cancellation, reparenting or loss of
+  registration invalidates its outstanding reply.
+* Step 7 installs the gates and registers no application commands. Step 8
+  must use the same gates before dispatching direct requests or returning
+  stored responses. A direct request requires both Origin and the invoke key.
+
 For implicit `Config.Assets`, keep the macOS extensionless route fallback on
 all three desktops. Windows and Linux previously returned a missing-file
 response on these routes. A directory with its own index uses that index,
