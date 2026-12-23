@@ -315,9 +315,13 @@ with crypto.getRandomValues in each document and keeps the value in its closure.
 Its ready message contains the prefix, 32 lowercase hexadecimal digits, a colon
 and location.href. The adapter accepts readiness only for the committed address
 and clears it at the next commit. It rejects a value already accepted for a prior
-commit in the same view, including a reload of the same address. On a persisted
-pageshow the script generates a fresh value and announces readiness again. On the message route the top-level JSON string
-`__TAURI_DOCUMENT__` must match that ready value before forwarding a command.
+commit in the same view, including a reload of the same address. On a trusted,
+persisted pageshow the script generates a fresh value and announces readiness again.
+The script takes the post function of the native handler, and what else handles the
+prefix or the value, once at document start, so a page cannot put its own in place.
+A web view without that handler has only the scheme route. On the message route the
+top-level JSON string `__TAURI_DOCUMENT__` must match that ready value before
+forwarding a command.
 The scheme route continues to use Origin. A custom invoke script on Linux must
 implement the same handshake.
 

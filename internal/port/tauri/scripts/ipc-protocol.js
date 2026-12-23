@@ -19,10 +19,23 @@
 
   // WebKitGTK does not identify the document that posted a message.
   // Bind this installation and all its messages to one private value.
+  // Everything that sees the value is taken here, before the page can replace
+  // it: the function of the native handler itself, not `window.ipc`, which
+  // looks the native one up at every call. A web view without the handler has
+  // no message route.
   let gtkPost, announceDocument, documentHex, slice
-  if (osName === 'linux') {
-    gtkPost = window.ipc.postMessage.bind(window.ipc)
-    slice = Function.prototype.call.bind(String.prototype.slice)
+  const handlers = window.webkit && window.webkit.messageHandlers
+  const handler = osName === 'linux' && handlers && handlers.ipc
+  if (handler) {
+    gtkPost = handler.postMessage.bind(handler)
+    const call = Function.prototype.call
+    slice = call.bind(String.prototype.slice)
+    const persisted = call.bind(
+      Object.getOwnPropertyDescriptor(
+        PageTransitionEvent.prototype,
+        'persisted'
+      ).get
+    )
     const fill = crypto.getRandomValues.bind(crypto)
     const bytes = new Uint8Array(16)
     const hex = '0123456789abcdef'
@@ -36,9 +49,15 @@
       documentHex = value
       gtkPost(readyPrefix + value + ':' + address.href)
     }
-    window.addEventListener('pageshow', function (event) {
-      if (event.persisted) announceDocument()
-    })
+    // A page can dispatch a pageshow of its own, which is not trusted.
+    // Neither isTrusted nor the address can be redefined by a page.
+    window.addEventListener(
+      'pageshow',
+      function (event) {
+        if (event.isTrusted && persisted(event)) announceDocument()
+      },
+      true
+    )
   }
 
   // on Android we never use it because Android does not have support to reading the request body

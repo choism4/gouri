@@ -3,6 +3,7 @@ package tauri
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"reflect"
@@ -900,35 +901,79 @@ func TestInstalledWebviewSender(t *testing.T) {
 type countingWindow struct {
 	rt.WindowDispatch
 	destroyed int
+	fail      error
+	listeners []func(rt.WindowEvent)
+}
+
+func (w *countingWindow) OnWindowEvent(f func(rt.WindowEvent)) rt.WindowEventID {
+	w.listeners = append(w.listeners, f)
+	return w.WindowDispatch.OnWindowEvent(f)
 }
 
 func (w *countingWindow) Destroy() error {
 	w.destroyed++
+	if w.fail != nil {
+		return w.fail
+	}
 	return w.WindowDispatch.Destroy()
 }
 
 func TestWebviewBuildClosesUnpairedWindow(t *testing.T) {
 	guitest.Headless(t, "The shared fake runtime owns both dispatchers.")
 	for _, stage := range []string{"tauri://webview-created", "tauri://window-created"} {
-		t.Run(stage, func(t *testing.T) {
-			h, _, r := recordingApp(t)
-			window := &countingWindow{WindowDispatch: r.win}
-			r.win = window
-			resource := new(viewResource)
-			hit := false
-			_, err := h.OnceAny(stage, func(event.Event) {
-				hit = true
-				h.GetWindow("main").ResourcesTable().Add(resource)
-				h.core.OnWebviewClose("main")
+		for _, refused := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/refused=%t", stage, refused), func(t *testing.T) {
+				h, _, r := recordingApp(t)
+				window := &countingWindow{WindowDispatch: r.win}
+				if refused {
+					window.fail = errors.New("destroy rejected")
+				}
+				r.win = window
+				resource := new(viewResource)
+				hit := false
+				_, err := h.OnceAny(stage, func(event.Event) {
+					hit = true
+					h.GetWindow("main").ResourcesTable().Add(resource)
+					h.core.OnWebviewClose("main")
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				build := func() (*WebviewWindow, error) {
+					return NewWebviewWindowBuilder(h, "main", tauriutils.DefaultWebviewUrl()).DataDirectory(t.TempDir()).Build()
+				}
+				pair, err := build()
+				if !hit || err == nil || pair != nil || len(h.Webviews()) != 0 || window.destroyed != 1 {
+					t.Fatal(hit, err, pair, len(h.Webviews()), window.destroyed)
+				}
+				if refused {
+					if !errors.Is(err, window.fail) {
+						t.Fatal(err)
+					}
+				} else {
+					old := h.GetWindow("main")
+					if old == nil || resource.closed != 0 {
+						t.Fatal("released before Destroyed")
+					}
+					if next, err := build(); err == nil || next != nil || h.GetWindow("main") != old {
+						t.Fatal("label reused before Destroyed")
+					}
+					app := &App{managerRef: h.managerRef}
+					app.dispatch(rt.RunEventWindowEvent{Label: "main", Event: rt.WindowEventDestroyed{}}, nil)
+					for _, f := range window.listeners {
+						f(rt.WindowEventDestroyed{})
+					}
+				}
+				if len(h.Windows()) != 0 || resource.closed != 1 {
+					t.Fatal(len(h.Windows()), resource.closed)
+				}
+				r.win, r.view = fakeDispatchers(t)
+				next, err := build()
+				if err != nil || next == nil || h.GetWindow("main") != next.Window || next.Window.isClosed() || len(h.Webviews()) != 1 {
+					t.Fatal("label unavailable after cleanup", err)
+				}
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			pair, err := NewWebviewWindowBuilder(h, "main", tauriutils.DefaultWebviewUrl()).DataDirectory(t.TempDir()).Build()
-			if !hit || err == nil || pair != nil || len(h.Windows()) != 0 || len(h.Webviews()) != 0 || window.destroyed != 1 || resource.closed != 1 {
-				t.Fatal(hit, err, pair, len(h.Windows()), len(h.Webviews()), window.destroyed, resource.closed)
-			}
-		})
+		}
 	}
 }
 
@@ -951,16 +996,30 @@ const code = require('node:fs').readFileSync(0,'utf8')
 let serial = 0
 async function load(tag, href) {
  const calls = []
- let show
+ let show, capture
  const context = {
   location: { href }, __TAURI_INTERNALS__: {convertFileSrc:()=>''},
   crypto: {getRandomValues(bytes) { assert.equal(bytes.byteLength,16); bytes.fill(++serial); return bytes }},
-  ipc: {postMessage:s=>calls.push(s)},
-  addEventListener: (name,cb)=>{ if(name==='pageshow') show=cb },
-  fetch:()=>Promise.reject('offline'), Headers:class {set(){}}, console:{warn(){}}
+  addEventListener: (name,cb,options)=>{ if(name==='pageshow') { show=cb; capture=options } },
+  fetch:()=>Promise.reject('offline'), Headers:class {set(){}}, console:{warn(){}},
+  native: s=>calls.push(s), seen: []
  }
  context.window=context
- vm.runInNewContext(code.replace('__GOURI_GTK_READY_PREFIX__',tag), context)
+ vm.createContext(context)
+ // The handler of WebKitGTK has its method on a prototype. wry looks it up at every call.
+ vm.runInContext('(' + function() {
+  class UserMessageHandler { postMessage(s) { native(s) } }
+  window.webkit = { messageHandlers: { ipc: new UserMessageHandler() } }
+  Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: function(x) { window.webkit.messageHandlers['ipc'].postMessage(x) } }) })
+  window.PageTransitionEvent = class {
+   #persisted
+   constructor(persisted, isTrusted) { this.#persisted = persisted; Object.defineProperty(this, 'isTrusted', { value: isTrusted }) }
+   get persisted() { return this.#persisted }
+  }
+  window.pageshow = (persisted, isTrusted) => new PageTransitionEvent(persisted, isTrusted)
+ } + ')()', context)
+ vm.runInContext(code.replace('__GOURI_GTK_READY_PREFIX__',tag), context)
+ assert.equal(capture,true)
  const send = context.__TAURI_INTERNALS__.postMessage
  assert(!send.toString().includes(tag))
  assert(!show.toString().includes(tag))
@@ -973,10 +1032,25 @@ async function load(tag, href) {
   return hex
  }
  const first=token()
- show({persisted:false})
+ show(context.pageshow(false,true))
  assert.equal(calls.length,0)
- context.crypto.getRandomValues=()=>{throw Error('replaced random source')}
- context.ipc.postMessage=()=>{throw Error('replaced transport')}
+ // The page replaces all that it can reach, and notes what comes by.
+ vm.runInContext('(' + function() {
+  const note = (...args) => { for (const a of args) seen.push(typeof a === 'string' ? a : '') }
+  Object.getPrototypeOf(webkit.messageHandlers.ipc).postMessage = note
+  webkit.messageHandlers.ipc.postMessage = note
+  crypto.getRandomValues = bytes => { seen.push('random'); return bytes }
+  for (const [owner, names] of [[String.prototype, ['slice', 'concat', 'toString', 'valueOf', 'at', 'charAt']], [Function.prototype, ['call', 'apply', 'bind']]])
+   for (const name of names) {
+    const real = owner[name], run = Reflect.apply
+    owner[name] = function (...args) { note(typeof this === 'string' ? this : '', ...args); return run(real, this, args) }
+   }
+  Object.defineProperty(PageTransitionEvent.prototype, 'persisted', { get() { seen.push('persisted'); return true } })
+ } + ')()', context)
+ context.seen.length=0
+ show(context.pageshow(true,false))
+ show(context.pageshow(false,true))
+ assert.deepEqual([calls.length,context.seen.length],[0,0])
  const request={cmd:'read',callback:1,error:2,payload:{x:1}}
  send(request)
  await new Promise(resolve=>setImmediate(resolve))
@@ -986,11 +1060,12 @@ async function load(tag, href) {
   assert.equal(msg.__TAURI_DOCUMENT__,first)
   assert.equal(msg.payload.x,1)
  }
- show({persisted:true})
+ show(context.pageshow(true,true))
  const next=token()
  assert.notEqual(first,next)
  send(request)
  assert.equal(JSON.parse(calls.shift()).__TAURI_DOCUMENT__,next)
+ for (const secret of [tag,first,next]) assert(!context.seen.some(s=>s.includes(secret)))
  return first
 }
 ;(async()=>{
@@ -998,6 +1073,11 @@ async function load(tag, href) {
  const b=await load("ab98fe76","https://b.example/b")
  const c=await load("cd10ef34","https://a.example/a")
  assert.equal(new Set([a,b,c]).size,3)
+ // A web view without the message handler still gets the scheme route.
+ const bare={__TAURI_INTERNALS__:{}}
+ bare.window=bare
+ vm.runInNewContext(code,bare)
+ assert.equal(typeof bare.__TAURI_INTERNALS__.postMessage,'function')
 })().catch(e=>{process.stderr.write(String(e.stack));process.exitCode=1})
 `
 	cmd := exec.Command(node, "-e", program)
