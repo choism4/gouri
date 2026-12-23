@@ -5,8 +5,6 @@ package darwin
 import (
 	"errors"
 	"fmt"
-	"math"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -107,35 +105,6 @@ func (w *Window) noteEffectiveAppearanceOnMain(view pureobjc.ID) {
 	w.emitEvent("tauri://theme-changed", theme)
 }
 
-func (w *Window) hasUIDelegate() bool {
-	if w == nil {
-		return false
-	}
-	w.mu.Lock()
-	has := w.uiDelegate != 0
-	w.mu.Unlock()
-	return has
-}
-
-func (w *Window) setLastNavURL(rawURL string) {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	w.lastNavURL = rawURL
-	w.mu.Unlock()
-}
-
-func (w *Window) getLastNavURL() string {
-	if w == nil {
-		return ""
-	}
-	w.mu.Lock()
-	u := w.lastNavURL
-	w.mu.Unlock()
-	return u
-}
-
 // ID returns the window label/identifier.
 func (w *Window) ID() string {
 	return w.id
@@ -164,61 +133,6 @@ func (w *Window) NSWindow() uintptr {
 		return 0
 	}
 	return uintptr(w.nsWindow)
-}
-
-// WKWebView returns the native WKWebView* pointer as uintptr (0 if closed).
-func (w *Window) WKWebView() uintptr {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return 0
-	}
-	return uintptr(w.webView)
-}
-
-// AttachChildView attaches childNSView to the window's container NSView positioned
-// below (core.NativeZOrderBelow) or above (core.NativeZOrderAbove) the WKWebView.
-func (w *Window) AttachChildView(childNSView uintptr, zOrder core.NativeZOrder) error {
-	if childNSView == 0 {
-		return errors.New("darwin: child NSView handle must not be zero")
-	}
-	return w.onMainSync(func(_, wv pureobjc.ID) {
-		w.mu.Lock()
-		cv := w.contentView
-		w.mu.Unlock()
-		if cv == 0 || wv == 0 {
-			return
-		}
-		// Ensure layer-backed compositing so CALayer sublayer order mirrors NSView
-		// subview order when hosting native child surfaces below or above WKWebView.
-		cv.Send(objc.Sel("setWantsLayer:"), true)
-		child := pureobjc.ID(childNSView)
-		pos := uintptr(1) // NSWindowAbove
-		if zOrder == core.NativeZOrderBelow {
-			pos = ^uintptr(0) // NSWindowBelow (-1)
-		}
-		cv.Send(objc.Sel("addSubview:positioned:relativeTo:"), child, pos, wv)
-	})
-}
-
-// DetachChildView removes childNSView from its superview on the main thread.
-func (w *Window) DetachChildView(childNSView uintptr) error {
-	if childNSView == 0 {
-		return errors.New("darwin: child NSView handle must not be zero")
-	}
-	return w.onMainSync(func(_, _ pureobjc.ID) {
-		pureobjc.ID(childNSView).Send(objc.Sel("removeFromSuperview"))
-	})
-}
-
-// Reload reloads the active document in the WKWebView.
-func (w *Window) Reload() error {
-	return w.onMainAsync(func(_, wv pureobjc.ID) {
-		if wv == 0 {
-			return
-		}
-		wv.Send(objc.Sel("reload"))
-	})
 }
 
 // liveHandlesOnMain returns the window's native handles if the window is still
@@ -717,19 +631,6 @@ func (w *Window) SetTrafficLightPosition(x, y float64) error {
 	})
 }
 
-// SetZoom sets the WKWebView page zoom scale factor (macOS 11+ setPageZoom:).
-func (w *Window) SetZoom(factor float64) error {
-	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
-		return fmt.Errorf("darwin: zoom factor must be positive and finite (got %v)", factor)
-	}
-	return w.onMainSync(func(_, wv pureobjc.ID) {
-		sel := objc.Sel("setPageZoom:")
-		if wv != 0 && objc.RespondsToSelector(wv, sel) {
-			objc.SendVoidWithFloat64(wv, sel, factor)
-		}
-	})
-}
-
 func (w *Window) emitEvent(event string, payload any) {
 	if w == nil {
 		return
@@ -739,52 +640,6 @@ func (w *Window) emitEvent(event string, payload any) {
 		return
 	}
 	_ = w.Eval(js)
-}
-
-// Eval evaluates JavaScript inside the window's WKWebView on the main thread.
-func (w *Window) Eval(js string) error {
-	return w.onMainAsync(func(_, wv pureobjc.ID) {
-		if wv == 0 {
-			return
-		}
-		wv.Send(objc.Sel("evaluateJavaScript:completionHandler:"), objc.NSString(js), pureobjc.ID(0))
-	})
-}
-
-// LoadURL navigates the WKWebView to rawURL (supports http://, https://, gouri://, about:, file://).
-func (w *Window) LoadURL(rawURL string) error {
-	if rawURL == "" {
-		return errors.New("loadURL: empty URL")
-	}
-	if _, err := url.Parse(rawURL); err != nil {
-		return fmt.Errorf("loadURL: parse %q: %w", rawURL, err)
-	}
-	return w.onMainAsync(func(_, wv pureobjc.ID) {
-		if wv == 0 {
-			return
-		}
-		nsURL := objc.NSURL(rawURL)
-		if nsURL == 0 {
-			w.app.logger.Error("load_url_invalid", "window", w.id, "url", rawURL)
-			return
-		}
-		req := pureobjc.ID(objc.Class("NSURLRequest")).Send(objc.Sel("requestWithURL:"), nsURL)
-		wv.Send(objc.Sel("loadRequest:"), req)
-	})
-}
-
-// LoadHTML loads an inline HTML string into the WKWebView with an optional baseURL.
-func (w *Window) LoadHTML(html, baseURL string) error {
-	return w.onMainAsync(func(_, wv pureobjc.ID) {
-		if wv == 0 {
-			return
-		}
-		var baseNS pureobjc.ID
-		if baseURL != "" {
-			baseNS = objc.NSURL(baseURL)
-		}
-		wv.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), baseNS)
-	})
 }
 
 func (w *Window) emitDestroyed() {
