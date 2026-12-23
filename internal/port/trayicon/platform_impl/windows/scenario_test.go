@@ -556,6 +556,28 @@ func (r *scenarioRunner) listen() {
 	muda.SetMenuEventHandler(func(e muda.MenuEvent) { currentRunner.printf("  menu event %s", e.Id) })
 }
 
+// withoutRepeatedMoves leaves out each move of an icon at the place of the event before of that icon, in the
+// same scenario. The taskbar repeats a move when it draws, more or less often, and the timer lets the next
+// one through.
+func withoutRepeatedMoves(log string) string {
+	var out strings.Builder
+	last := map[string]string{} // by icon
+	for line := range strings.Lines(log) {
+		if strings.HasPrefix(line, "scenario ") {
+			clear(last)
+		}
+		event, place, _ := strings.Cut(line, " at ")
+		if icon, kind, ok := strings.Cut(event, ": "); ok && place != "" {
+			if kind == "move" && last[icon] == place {
+				continue
+			}
+			last[icon] = place
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
 // scenarioSections splits a log at the scenarios. The names are in order.
 func scenarioSections(log string) (names []string, sections map[string][]string) {
 	sections = map[string][]string{}

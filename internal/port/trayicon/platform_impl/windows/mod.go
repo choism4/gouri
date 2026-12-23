@@ -64,6 +64,9 @@ type trayUserData struct {
 	id         trayicon.TrayIconId
 	hwnd       HWND
 	hpopupmenu *HMENU
+	// menu is that of the TrayIcon, not an owner of its own: SetMenu brings the next one before it gives up
+	// the last, and Close destroys the window first.
+	menu muda.ContextMenu
 	// icon is an owner of its own.
 	icon             *trayicon.Icon
 	tooltip          *string
@@ -78,8 +81,23 @@ type trayUserData struct {
 	// application receives this message, it should assume that any taskbar icons it added have been
 	// removed and add them again.
 	taskbarRestart uint32
+	// closing is set when TrayIcon.finish begins. Nothing but WM_DESTROY is handled from then on.
+	closing atomic.Bool
 	// gone is set when the window is destroyed.
 	gone atomic.Bool
+	// pending is the TrayIcon after its last Close on another thread, until this thread takes it.
+	pending atomic.Pointer[TrayIcon]
+}
+
+// open is false when the icon is closed or its window destroyed. Everything that lets Windows or the
+// application run other code asks again after that.
+func (u *trayUserData) open() bool { return !u.gone.Load() && !u.closing.Load() }
+
+// settle does what a Close on another thread has left. It does nothing the second time.
+func (u *trayUserData) settle() {
+	if t := u.pending.Swap(nil); t != nil {
+		t.finish()
+	}
 }
 
 func (u *trayUserData) setTrayVisible(sys Sys, visible bool) {
@@ -122,6 +140,7 @@ type TrayIcon struct {
 }
 
 func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttributes) (*TrayIcon, error) {
+	settleWaiting(sys)
 	internalID := trayicon.NextInternalID()
 	guid := guidFromUint128(attrs.GUID)
 	menu, hpopupmenu, err := ownMenu(attrs.Menu)
@@ -138,6 +157,7 @@ func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttribu
 		internalID:       internalID,
 		guid:             guid,
 		hpopupmenu:       hpopupmenu,
+		menu:             menu,
 		icon:             cloneIcon(attrs.Icon),
 		tooltip:          attrs.Tooltip,
 		menuOnLeftClick:  attrs.MenuOnLeftClick,
@@ -146,6 +166,7 @@ func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttribu
 		taskbarRestart:   sys.RegisterWindowMessageA("TaskbarCreated"),
 	}
 	number := give(userData)
+	beginCreation(sys, number)
 	hwnd, osError := sys.CreateWindowExW(
 		// WS_EX_TOOLWINDOW prevents this window from ever showing up in the taskbar, which
 		// we want to avoid. If you remove this style, this window won't show up in the
@@ -162,8 +183,8 @@ func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttribu
 		CW_USEDEFAULT,
 		0,
 		hinstance,
-		number,
 	)
+	endCreation(sys, number)
 	if hwnd == 0 {
 		// Upstream leaks the data here, unless the window got as far as WM_NCCREATE.
 		if _, ok := take[*trayUserData](number); ok {
@@ -198,15 +219,18 @@ func (t *TrayIcon) SetIcon(icon *trayicon.Icon) error {
 		UID:    t.internalID,
 		CbSize: notifyIconDataSize,
 	}
-	nid.HIcon, _ = rawHandle(icon)
+	// An owner before the call, because the caller may close icon in a message meanwhile. Upstream has the
+	// icon by value.
+	update := iconUpdate{cloneIcon(icon)}
+	nid.HIcon, _ = rawHandle(update.icon)
 	applyGUID(&nid, t.guid)
 
 	if ok, osError := t.sys.Shell_NotifyIconW(NIM_MODIFY, &nid); !ok {
+		closeIcon(update.icon)
 		return osError
 	}
 
 	// send the new icon to the window procedure to store it in the tray data
-	update := iconUpdate{cloneIcon(icon)}
 	if !sendUpdate(t, WM_USER_UPDATE_TRAYICON, update) {
 		closeIcon(update.icon)
 	}
@@ -215,7 +239,10 @@ func (t *TrayIcon) SetIcon(icon *trayicon.Icon) error {
 
 // What the messages WM_USER_UPDATE_TRAY* bring. nil is None.
 type (
-	menuUpdate    struct{ hpopupmenu *HMENU }
+	menuUpdate struct {
+		hpopupmenu *HMENU
+		menu       muda.ContextMenu
+	}
 	iconUpdate    struct{ icon *trayicon.Icon }
 	tooltipUpdate struct{ tooltip *string }
 )
@@ -258,6 +285,7 @@ func (t *TrayIcon) SetMenu(menu muda.ContextMenu) error {
 		return err
 	}
 	t.menu = menu
+	update.menu = menu
 
 	// send the new menu to the window procedure where we will update there
 	sendUpdate(t, WM_USER_UPDATE_TRAYMENU, update)
@@ -308,13 +336,13 @@ func (t *TrayIcon) ShowMenu() {
 	if t.menu == nil {
 		return
 	}
-	if rect, ok := getTrayRect(t.sys, t.internalID, t.guid, t.hwnd); ok && !t.userData.gone.Load() {
+	if rect, ok := getTrayRect(t.sys, t.internalID, t.guid, t.hwnd); ok && t.userData.open() {
 		hpopupmenu, err := popupOf(t.menu)
 		if err != nil { // upstream panics
 			slog.Error("tray-icon: the menu is not shown", "error", err)
 			return
 		}
-		showTrayMenu(t.sys, t.hwnd, hpopupmenu, rect.Left, rect.Top)
+		showTrayMenu(t.sys, t.userData, hpopupmenu, rect.Left, rect.Top)
 	}
 }
 
@@ -356,15 +384,32 @@ func (t *TrayIcon) CheckThread() error {
 	return nil
 }
 
-// Close is Drop. On another thread it leaves the work to the window, as only its thread can destroy it.
+// Close is Drop. On another thread it leaves the work to the thread of the window, as only that can destroy
+// it. The work is kept in the data of the window and not in a message, which can get lost: whatever comes
+// first takes it, the message, another one, or WM_DESTROY.
 func (t *TrayIcon) Close() {
-	if t.CheckThread() != nil && !t.userData.gone.Load() {
-		number := give(t)
-		if t.sys.PostMessageW(t.hwnd, WM_USER_CLOSE, number, 0) {
-			return
-		}
-		take[*TrayIcon](number)
+	u := t.userData
+	if t.CheckThread() == nil {
+		t.finish()
+		return
 	}
+	u.pending.Store(t)
+	switch {
+	case u.gone.Load(): // so WM_DESTROY may have come too early for this
+		u.settle()
+	case t.sys.PostMessageW(t.hwnd, WM_USER_CLOSE, 0, 0):
+	// The queue for posted messages can be full. Those that are sent do not go through it.
+	case t.sys.SendNotifyMessageW(t.hwnd, WM_USER_CLOSE, 0, 0):
+	default:
+		wait(t)
+	}
+}
+
+// finish is the work of Close, on the thread of the window or when there is no window any more.
+func (t *TrayIcon) finish() {
+	// The shell and DestroyWindow let messages in. The owner is gone, so none becomes an event or adds the
+	// icon again.
+	t.userData.closing.Store(true)
 	removeTrayIcon(t.sys, t.hwnd, t.internalID, t.guid)
 	if err := t.detachMenu(); err != nil { // upstream panics
 		slog.Error("tray-icon: the menu stays on the window", "error", err)
@@ -442,11 +487,14 @@ func closeIcon(icon *trayicon.Icon) {
 
 // trayProc is tray_proc. What it reads through an address upstream has a number here; a number that is
 // not known, from a message of someone else, does nothing.
+//
+// The address that WM_NCCREATE brings is not read, as anybody can send that message: the number is that of
+// the creation which goes on in this thread.
 func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 	number := sys.GetWindowLongPtrW(hwnd, GWL_USERDATA)
 	switch {
 	case number == 0 && msg == WM_NCCREATE:
-		number = sys.CreateParams(lparam)
+		number = takeCreation(sys)
 		if userData, ok := look[*trayUserData](number); ok {
 			userData.hwnd = hwnd
 			sys.SetWindowLongPtrW(hwnd, GWL_USERDATA, number)
@@ -464,14 +512,23 @@ func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 		return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
 	}
 
-	switch msg {
-	case WM_DESTROY:
+	if msg == WM_DESTROY {
 		take[*trayUserData](number)
 		userData.drop()
+		userData.settle()
 		return 0
+	}
+	// Also when the message for it does not come.
+	settleWaiting(sys)
+	userData.settle()
+	if !userData.open() {
+		return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
+	}
+
+	switch msg {
 	case WM_USER_UPDATE_TRAYMENU:
 		if update, ok := take[menuUpdate](wparam); ok {
-			userData.hpopupmenu = update.hpopupmenu
+			userData.hpopupmenu, userData.menu = update.hpopupmenu, update.menu
 		}
 	case WM_USER_UPDATE_TRAYICON:
 		if update, ok := take[iconUpdate](wparam); ok {
@@ -487,16 +544,14 @@ func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 		}
 	case userData.taskbarRestart:
 		removeTrayIcon(sys, userData.hwnd, userData.internalID, userData.guid)
+		if !userData.open() {
+			break
+		}
 		registerTrayIcon(sys, userData.hwnd, userData.internalID, userData.guid, userData.icon, userData.tooltip, userData.visible)
 	case WM_USER_SHOW_MENU_ON_LEFT_CLICK:
 		userData.menuOnLeftClick = wparam != 0
 	case WM_USER_SHOW_MENU_ON_RIGHT_CLICK:
 		userData.menuOnRightClick = wparam != 0
-	case WM_USER_CLOSE:
-		if t, ok := take[*TrayIcon](wparam); ok {
-			t.Close()
-			return 0
-		}
 
 	case WM_USER_TRAYICON:
 		event := trayicon.TrayIconEvent{Id: userData.id}
@@ -528,7 +583,7 @@ func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 		event.Position = dpi.PhysicalPositionF64{X: float64(cursor.X), Y: float64(cursor.Y)}
 
 		rect, ok := getTrayRect(sys, userData.internalID, userData.guid, hwnd)
-		if !ok {
+		if !ok || !userData.open() {
 			return 0
 		}
 		event.Rect = fromRECT(rect)
@@ -552,14 +607,14 @@ func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 
 		trayicon.SendTrayIconEvent(event)
 		// The handler may have closed the icon. Upstream goes on with the freed data then.
-		if userData.gone.Load() {
+		if !userData.open() {
 			break
 		}
 
 		if userData.menuOnRightClick && uint32(lparam) == WM_RBUTTONUP ||
 			userData.menuOnLeftClick && uint32(lparam) == WM_LBUTTONUP {
 			if userData.hpopupmenu != nil {
-				showTrayMenu(sys, hwnd, *userData.hpopupmenu, cursor.X, cursor.Y)
+				showTrayMenu(sys, userData, *userData.hpopupmenu, cursor.X, cursor.Y)
 			}
 		}
 
@@ -578,7 +633,7 @@ func trayProc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 			}
 
 			rect, ok := getTrayRect(sys, userData.internalID, userData.guid, hwnd)
-			if !ok {
+			if !ok || !userData.open() {
 				return 0
 			}
 
@@ -608,12 +663,21 @@ func trayTimerProc(sys Sys, hwnd HWND, msg uint32, id uintptr, time uint32) {
 	trayProc(sys, hwnd, msg, id, uintptr(time))
 }
 
-// showTrayMenu is show_tray_menu. It returns when the menu is closed again. Messages are dispatched
-// meanwhile, in which the icon may be closed; Windows ends the menu with the window then.
-func showTrayMenu(sys Sys, hwnd HWND, menu HMENU, x, y int32) {
+// showTrayMenu is show_tray_menu, for the popup menu that u has now. It returns when the menu is closed
+// again. Messages are dispatched meanwhile, in which the icon may be closed; Windows ends the menu with the
+// window then. The menu itself has an owner here until that is over.
+func showTrayMenu(sys Sys, u *trayUserData, menu HMENU, x, y int32) {
+	if u.menu != nil {
+		defer closeMenu(u.menu.CloneContextMenu())
+	}
+	hwnd := u.hwnd
 	// bring the hidden window to the foreground so the pop up menu
 	// would automatically hide on click outside
 	sys.SetForegroundWindow(hwnd)
+	// Windows were activated, so the icon may be closed or have another menu.
+	if !u.open() || u.hpopupmenu == nil || *u.hpopupmenu != menu {
+		return
+	}
 	sys.TrackPopupMenu(
 		menu,
 		// align bottom / right, maybe we could expose this later..
@@ -622,12 +686,18 @@ func showTrayMenu(sys Sys, hwnd HWND, menu HMENU, x, y int32) {
 		y,
 		hwnd,
 	)
+	if !u.open() {
+		return
+	}
 	// The shell docs recommend posting a benign message after TrackPopupMenu
 	// for notification area menus so the task switch is finalized correctly.
 	sys.PostMessageW(hwnd, WM_NULL, 0, 0)
 }
 
 func registerTrayIcon(sys Sys, hwnd HWND, trayID uint32, guid *GUID, icon *trayicon.Icon, tooltip *string, visible bool) bool {
+	// The shell gets the handle, and the icon can be replaced or closed before the call returns.
+	icon = cloneIcon(icon)
+	defer closeIcon(icon)
 	nid := NOTIFYICONDATAW{
 		UFlags:           NIF_MESSAGE,
 		HWnd:             hwnd,

@@ -175,13 +175,18 @@ call that can send a message, call a delegate or run a nested loop:
   in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
   to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
   and a callback cannot read it. See Struct layout.
-- A Go callback runs on the stack of the goroutine that made the native call, and Windows reports a nil
-  pointer on that same stack, which takes 13 KB on a Xeon with AMX where Go keeps 5 free: the process
-  ends, and `recover` never runs. So translated code causes no hardware fault inside a callback: native
-  code gets numbers and not addresses, a pointer from a message is checked before it is read, and an
-  object is looked up again after a handler ran. `recover` in a callback is for ordinary panics; around
-  code of the application only a frame of 32 KB that stays open makes it hold for faults too, because the
-  collector undoes a stack that was merely grown (golang/go#81238).
+- On Windows a callback runs on a goroutine stack: mostly that of the goroutine whose native call let the
+  message in, or a new one if a native thread comes in without Go below it. Windows reports a hardware
+  fault, such as a nil pointer, on that same stack, and Go keeps only a small room there. If the report
+  does not fit, the process can end before `recover` runs, or memory below the stack is overwritten
+  (golang/go#81238). How much it takes depends on the processor and the Go version. It was seen on one
+  hosted runner; nothing was measured that would give a safe size, and a large frame of a caller is
+  no reserve for what is called later. So `recover` in a callback is for ordinary panics only.
+- What protects translated code instead is the rule that it causes no such fault: native code gets
+  numbers and not addresses, an address from a message is read only where the system is known to have
+  sent it, after a check for zero, and an object is looked up again after anything that can run other
+  code. Nothing protects a handler of the application, which runs in the same callback: a nil pointer
+  there may end the process. A test with an ordinary panic says nothing about that.
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
