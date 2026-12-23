@@ -102,7 +102,7 @@ func readManifest(path, commit, goos, subject string) (map[string]string, error)
 func report(args []string) (int, error) {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
 	dir := fs.String("in", "", "directory written by record")
-	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, known_differences.json and required.json")
+	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, known_differences.json, required.json and essential.json")
 	builds := fs.String("builds", "", "manifest of the job that built the apps")
 	commit := fs.String("commit", "", "commit the apps must be built from")
 	subject := fs.String("subject", "gouri", "build in the manifest that was compared with Tauri")
@@ -121,7 +121,8 @@ func report(args []string) (int, error) {
 			return err
 		}
 		defer f.Close()
-		_, err = png.DecodeConfig(f)
+		// The whole image: a file that was cut off still has its header.
+		_, err = png.Decode(f)
 		return err
 	}}
 	var err error
@@ -161,7 +162,7 @@ func compare(ex *oracle.Expected, dir, lists, only string) (*oracle.Report, erro
 		err = errors.Join(err, e)
 		return data
 	}
-	allowed, tracked, required := read("allowed.json"), read("known_differences.json"), read("required.json")
+	allowed, tracked, required, essential := read("allowed.json"), read("known_differences.json"), read("required.json"), read("essential.json")
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +175,9 @@ func compare(ex *oracle.Expected, dir, lists, only string) (*oracle.Report, erro
 		return nil, err
 	}
 	if ex.Required, err = oracle.ParseRequired(required, ex.OS); err != nil {
+		return nil, err
+	}
+	if ex.Essential, err = oracle.ParseEssential(essential, ex.OS); err != nil {
 		return nil, err
 	}
 	traces, err := oracle.LoadTraces(dir)
@@ -193,7 +197,6 @@ func compare(ex *oracle.Expected, dir, lists, only string) (*oracle.Report, erro
 			return nil, fmt.Errorf("there are traces of %q, which is no scenario on %s", name, ex.OS)
 		}
 	}
-	ex.Everything = len(order) == len(all)
 	return oracle.Build(ex, order, traces, rules, known)
 }
 

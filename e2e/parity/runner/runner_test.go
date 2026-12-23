@@ -79,30 +79,31 @@ func TestEveryScenarioHasAPlan(t *testing.T) {
 // TestTheListsNameRealSteps keeps the two lists from pointing at places that no
 // longer exist, where they would silently match nothing.
 func TestTheListsNameRealSteps(t *testing.T) {
-	var places [2]map[string][]string
-	for i, file := range []string{"../allowed.json", "../known_differences.json"} {
-		data, err := os.ReadFile(file)
+	places := map[string][]string{} // by entry and place, the systems
+	add := func(id, goos string, at []string) {
+		for _, a := range at {
+			key := id + " " + a
+			places[key] = append(places[key], goos)
+		}
+	}
+	var allowed []struct {
+		ID, OS string
+		At     []string
+	}
+	if err := json.Unmarshal(list(t, "allowed.json"), &allowed); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range allowed {
+		add(e.ID, e.OS, e.At)
+	}
+	for _, goos := range []string{"darwin", "windows"} {
+		known, err := oracle.ParseKnown(list(t, "known_differences.json"), goos)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var list []struct {
-			ID    string
-			OS    string
-			At    []string
-			Match []struct{ At []string }
-		}
-		if err := json.Unmarshal(data, &list); err != nil {
-			t.Fatal(err)
-		}
-		places[i] = map[string][]string{}
-		for _, e := range list {
-			at := e.At
-			for _, m := range e.Match {
-				at = append(at, m.At...)
-			}
-			for _, a := range at {
-				key := e.ID + " " + a
-				places[i][key] = append(places[i][key], e.OS)
+		for _, k := range known {
+			for _, m := range k.Match {
+				add(k.ID, goos, m.At)
 			}
 		}
 	}
@@ -113,16 +114,44 @@ func TestTheListsNameRealSteps(t *testing.T) {
 				real = append(real, s.name+"/"+step.Name)
 			}
 		}
-		for i := range places {
-			for key, systems := range places[i] {
-				_, at, _ := strings.Cut(key, " ")
-				if at == "*" || !slices.Contains(systems, goos) {
-					continue
-				}
-				re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(at), `\*`, "[^/]*") + "$")
-				if !slices.ContainsFunc(real, re.MatchString) {
-					t.Errorf("%s: no step for %s", goos, key)
-				}
+		for key, systems := range places {
+			_, at, _ := strings.Cut(key, " ")
+			if at == "*" || !slices.Contains(systems, goos) {
+				continue
+			}
+			re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(at), `\*`, "[^/]*") + "$")
+			if !slices.ContainsFunc(real, re.MatchString) {
+				t.Errorf("%s: no step for %s", goos, key)
+			}
+		}
+	})
+}
+
+// TestARemovedStepIsNoticed compares the scenarios with the list beside them, so a
+// step cannot vanish from a scenario, and with it from the plan and both recordings.
+func TestARemovedStepIsNoticed(t *testing.T) {
+	unknown := map[string]int{}
+	onEveryOS(func(goos string) {
+		essential, err := oracle.ParseEssential(list(t, "essential.json"), goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range scenarios() {
+			var got, want []string
+			for _, p := range plan(s) {
+				got = append(got, p.Name)
+			}
+			for _, e := range essential[s.name] {
+				want = append(want, e.Step)
+			}
+			if got = got[1 : len(got)-1]; !slices.Equal(got, want) {
+				t.Errorf("%s/%s: the scenario has %v, essential.json %v", goos, s.name, got, want)
+			}
+			delete(essential, s.name)
+		}
+		for name := range essential {
+			if unknown[name]++; unknown[name] == 2 {
+				t.Errorf("essential.json knows %q, which is no scenario on any system", name)
 			}
 		}
 	})

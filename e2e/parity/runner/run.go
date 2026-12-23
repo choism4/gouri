@@ -30,6 +30,7 @@ type run struct {
 	planning bool
 	plan     []oracle.Planned
 	expected []string // windows, see expect
+	exitCode *int     // see ends
 }
 
 // finding is something the app under test did not do. In Gouri it is a
@@ -67,17 +68,19 @@ func plan(s scenario) []oracle.Planned {
 // happened since the end of the step before.
 func (r *run) step(name string, do func() error) { r.record(name, false, do) }
 
-// expect says which windows Tauri has from the next step on; none means that
-// this step ends the app. It only matters to the plan: the recorder takes what
-// it finds.
+// expect says which windows Tauri has from the next step on. Like ends it only
+// matters to the plan: the recorder takes what it finds.
 func (r *run) expect(windows ...string) { r.expected = windows }
+
+// ends says that the next step ends the app, and with which exit code.
+func (r *run) ends(code int) { r.expected, r.exitCode = nil, &code }
 
 // silentStep is a step after which a native loop keeps the page from answering.
 func (r *run) silentStep(name string, do func() error) { r.record(name, true, do) }
 
 func (r *run) record(name string, silent bool, do func() error) {
 	if r.planning {
-		r.plan = append(r.plan, oracle.Planned{Name: name, Silent: silent, Windows: r.expected})
+		r.plan = append(r.plan, oracle.Planned{Name: name, Silent: silent, Windows: r.expected, ExitCode: r.exitCode})
 		return
 	}
 	if r.halted {

@@ -23,11 +23,18 @@ func rules(t *testing.T, js string) *Rules {
 
 func knowns(t *testing.T, js string) knownList {
 	t.Helper()
-	k, err := ParseKnown([]byte(js), "darwin")
+	k, err := ParseKnown([]byte(`{"places":{"all":["s/launch","s/next"]},"differences":`+js+`}`), "darwin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// find returns the group of a difference that is the only one of its step.
+func (l knownList) find(d Diff) string {
+	one := []Diff{d}
+	l.mark(one)
+	return one[0].Known
 }
 
 type facts = map[string]any
@@ -56,21 +63,38 @@ func traceOf(runtime string, n int, steps ...Step) *Trace {
 
 // expected is what a caller asks of traces made by traceOf.
 func expected(runs int) *Expected {
-	return &Expected{OS: "darwin", Runs: runs, Shards: 1, Everything: true, Builds: map[string]string{"tauri": "tauri", "gouri": "gouri"},
+	return &Expected{OS: "darwin", Runs: runs, Shards: 1, Builds: map[string]string{"tauri": "tauri", "gouri": "gouri"},
 		Required: &Required{
 			Launch: []string{"host.started", "native.show", "runtime:<window>.ready"},
-			Step:   []string{"native.read"}, Window: []string{"native.<window>.visible"}, Page: []string{"page.<window>.dom.title"},
+			Step:   map[string]Spec{"native.read": {Any: []any{"ok"}}},
+			Window: map[string]Spec{"native.<window>.visible": {Type: "bool"}},
+			Page:   map[string]Spec{"page.<window>.dom.title": {Type: "string"}},
 		},
+		Essential:  Essential{},
 		Screenshot: func(string) error { return nil }}
 }
 
 func build(t *testing.T, ex *Expected, order []Info, traces map[string]map[string][]*Trace, r *Rules, k knownList) *Report {
 	t.Helper()
+	for _, info := range order {
+		if ex.Essential[info.Name] == nil { // the test is about something else
+			ex.Essential[info.Name] = effectsOf(info.Plan)
+		}
+	}
 	rep, err := Build(ex, order, traces, r, k)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return rep
+}
+
+// effectsOf demands nothing but the steps of the plan.
+func effectsOf(plan []Planned) Effects {
+	out := Effects{}
+	for _, p := range plan[min(1, len(plan)):max(len(plan)-1, 0)] {
+		out = append(out, Effect{Step: p.Name})
+	}
+	return out
 }
 
 // problems is everything that keeps the exit code from being 0.
@@ -164,7 +188,10 @@ func TestValuesOfAnotherTypeAreDifferent(t *testing.T) {
 				return launch(runtime, f, Event{Name: "seen", Data: data})
 			}
 			a, b := with("tauri", pair[0]), with("gouri", pair[1])
-			res := statusOf(t, a, clone(t, b, "gouri"))
+			ex := expected(1) // null is only an observation where it is listed
+			ex.Required.Page["page.<window>.api.window.isVisible"] = Spec{Any: []any{lookup(a.Steps[0].Facts, "page.main.api.window.isVisible")}}
+			res := build(t, ex, []Info{{Name: "s", Title: "S", Plan: planOf(a), Shard: 1}},
+				map[string]map[string][]*Trace{"s": {"tauri": {a}, "gouri": {clone(t, b, "gouri")}}}, rules(t, `[]`), nil).Results[0]
 			if res.Status != Different || res.New < 2 {
 				t.Errorf("%#v and %#v: %s with %d new difference(s)", pair[0], pair[1], res.Status, res.New)
 			}
@@ -351,6 +378,107 @@ func TestTheReferenceMustHaveBeenObserved(t *testing.T) {
 	}
 }
 
+// TestAnObservationHasAValue: a key that is there but says nothing is no
+// observation, however equal both sides are.
+func TestAnObservationHasAValue(t *testing.T) {
+	for name, c := range map[string]struct {
+		key   string
+		value any
+		want  string
+	}{
+		"as the recorder writes it":   {"native.read", "ok", Same},
+		"native.read null":            {"native.read", nil, Inconclusive},
+		"native.read says otherwise":  {"native.read", "failed", Inconclusive},
+		"a required number as text":   {"native.main.visible", "true", Inconclusive},
+		"a required value null":       {"page.main.dom.title", nil, Inconclusive},
+		"any other value null":        {"native.main.extra", nil, Inconclusive},
+		"an empty object, not a text": {"page.main.dom.title", facts{}, Inconclusive},
+	} {
+		a, b := focusRun("tauri", 1), focusRun("gouri", 1)
+		a.Steps[1].Facts[c.key], b.Steps[1].Facts[c.key] = c.value, c.value
+		if res := statusOf(t, a, b); res.Status != c.want {
+			t.Errorf("%s: %s (%v)", name, res.Status, res.Reasons)
+		}
+	}
+	// The subject alone: what the recorder failed to read is no difference.
+	b := focusRun("gouri", 1)
+	b.Steps[1].Facts["native.read"] = nil
+	if res := statusOf(t, focusRun("tauri", 1), b); res.Status != Inconclusive {
+		t.Errorf("only Gouri has no native reading: %s", res.Status)
+	}
+}
+
+// TestNullOnlyWhereItIsListed: one step can demand what the others exclude.
+func TestNullOnlyWhereItIsListed(t *testing.T) {
+	run := func(runtime string, launch, next any) *Trace {
+		return traceOf(runtime, 1, step(LaunchStep, facts{"page.main.dom.fullscreen": launch}), step("next", facts{"page.main.dom.fullscreen": next}))
+	}
+	for _, c := range []struct {
+		launch, next any
+		want         string
+	}{{nil, "target", Same}, {nil, nil, Inconclusive}, {"target", "target", Inconclusive}} {
+		ex := expected(1)
+		ex.Required.Page["page.<window>.dom.fullscreen"] = Spec{Any: []any{nil}}
+		ex.Essential["s"] = Effects{{Step: "next", Facts: facts{"page.main.dom.fullscreen": "target"}}}
+		a := run("tauri", c.launch, c.next)
+		rep := build(t, ex, []Info{{Name: "s", Title: "S", Plan: planOf(a), Shard: 1}},
+			map[string]map[string][]*Trace{"s": {"tauri": {a}, "gouri": {run("gouri", c.launch, c.next)}}}, rules(t, `[]`), nil)
+		if s := rep.Results[0].Status; s != c.want {
+			t.Errorf("%v, then %v: %s (%v)", c.launch, c.next, s, rep.Gaps())
+		}
+	}
+}
+
+// TestAStepMustHaveItsEffect: a gesture that is gone from the scenario, or does
+// nothing on both sides, is no match.
+func TestAStepMustHaveItsEffect(t *testing.T) {
+	effect := Effect{Step: "next", Facts: facts{"menu": Absent}, Events: []string{"page.copy"}, Inputs: []string{"chord c"}}
+	run := func(runtime string) *Trace {
+		x := traceOf(runtime, 1, step(LaunchStep, nil), step("next", nil, Event{Name: "copy"}))
+		x.Steps[1].Inputs = []string{"101 chord c mod 2"}
+		return x
+	}
+	for name, c := range map[string]struct {
+		change  func(*Trace)
+		effects Effects
+		want    string
+	}{
+		"as listed":                    {func(*Trace) {}, Effects{effect}, Same},
+		"no event":                     {func(x *Trace) { x.Steps[1].Streams["page"] = nil }, Effects{effect}, Inconclusive},
+		"no input":                     {func(x *Trace) { x.Steps[1].Inputs = nil }, Effects{effect}, Inconclusive},
+		"another input":                {func(x *Trace) { x.Steps[1].Inputs = []string{"101 chord v mod 2"} }, Effects{effect}, Inconclusive},
+		"another state":                {func(x *Trace) { x.Steps[1].Facts["menu"] = 1.0 }, Effects{effect}, Inconclusive},
+		"a step the scenario lacks":    {func(*Trace) {}, Effects{effect, {Step: "more"}}, Inconclusive},
+		"a step the list lacks":        {func(*Trace) {}, Effects{}, Inconclusive},
+		"another order or other names": {func(*Trace) {}, Effects{{Step: "other"}}, Inconclusive},
+	} {
+		a, b := run("tauri"), run("gouri")
+		c.change(a)
+		c.change(b)
+		ex := expected(1)
+		ex.Essential["s"] = c.effects
+		rep := build(t, ex, []Info{{Name: "s", Title: "S", Plan: planOf(a), Shard: 1}},
+			map[string]map[string][]*Trace{"s": {"tauri": {a}, "gouri": {b}}}, rules(t, `[]`), nil)
+		if s := rep.Results[0].Status; s != c.want {
+			t.Errorf("%s: %s, want %s (%v)", name, s, c.want, rep.Gaps())
+		}
+	}
+}
+
+func TestVagueEssentialStepsAreRejected(t *testing.T) {
+	for name, js := range map[string]string{
+		"nothing to see":        `{"step":"a"}`,
+		"no reason":             `{"step":"a","none":"-"}`,
+		"both":                  `{"step":"a","none":"long enough to explain something","inputs":["x"]}`,
+		"only the other system": `{"step":"a","windows":{"inputs":["x"]}}`,
+		"an unknown field":      `{"step":"a","inputs":["x"],"maybe":true}`,
+	} {
+		if _, err := ParseEssential([]byte(`{"scenarios":{"s":[`+js+`]}}`), "darwin"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 // TestAScenarioMayEndTheApp: death is expected exactly where the plan has no
 // window left.
 func TestAScenarioMayEndTheApp(t *testing.T) {
@@ -363,7 +491,10 @@ func TestAScenarioMayEndTheApp(t *testing.T) {
 		return x
 	}
 	plan := planOf(run("tauri", false))
-	plan[1].Windows, plan[2].Windows = nil, nil
+	zero := 0
+	for i := 1; i < 3; i++ {
+		plan[i].Windows, plan[i].ExitCode = nil, &zero
+	}
 	for _, c := range []struct {
 		tauri, gouri bool
 		want         string
@@ -378,16 +509,36 @@ func TestAScenarioMayEndTheApp(t *testing.T) {
 
 // TestACrashIsNoPlannedEnd: the reference ends where it should, but by a crash.
 func TestACrashIsNoPlannedEnd(t *testing.T) {
-	plan := []Planned{{Name: LaunchStep, Windows: []string{"main"}}, {Name: EndStep}}
-	run := func(runtime string) *Trace {
-		x := launch(runtime, nil)
-		x.Steps[1].Facts = facts{"action": "ok", "process.alive": false, "process.exitCode": 101.0, "process.crash": "panicked at"}
-		return x
-	}
-	rep := build(t, expected(1), []Info{{Name: "s", Title: "S", Plan: plan, Shard: 1}},
-		map[string]map[string][]*Trace{"s": {"tauri": {run("tauri")}, "gouri": {run("gouri")}}}, rules(t, `[]`), nil)
-	if s := rep.Results[0].Status; s != Inconclusive {
-		t.Errorf("both crashed: %s", s)
+	zero := 0
+	for name, c := range map[string]struct {
+		code, crash any
+		planned     *int
+		want        string
+	}{
+		"as planned":                      {0.0, "", &zero, Same},
+		"a crash":                         {101.0, "panicked at", &zero, Inconclusive},
+		"another exit code":               {1.0, "", &zero, Inconclusive},
+		"a crash with code 0":             {0.0, "panicked at", &zero, Inconclusive},
+		"no exit code":                    {Absent, "", &zero, Inconclusive},
+		"no word about a crash":           {0.0, Absent, &zero, Inconclusive},
+		"an end the plan is silent about": {0.0, "", nil, Inconclusive},
+	} {
+		plan := []Planned{{Name: LaunchStep, Windows: []string{"main"}}, {Name: EndStep, ExitCode: c.planned}}
+		run := func(runtime string) *Trace {
+			x := launch(runtime, nil)
+			x.Steps[1].Facts = facts{"action": "ok", "process.alive": false, "process.exitCode": c.code, "process.crash": c.crash}
+			for k, v := range x.Steps[1].Facts {
+				if v == Absent {
+					delete(x.Steps[1].Facts, k)
+				}
+			}
+			return x
+		}
+		rep := build(t, expected(1), []Info{{Name: "s", Title: "S", Plan: plan, Shard: 1}},
+			map[string]map[string][]*Trace{"s": {"tauri": {run("tauri")}, "gouri": {run("gouri")}}}, rules(t, `[]`), nil)
+		if s := rep.Results[0].Status; s != c.want {
+			t.Errorf("%s: %s, want %s (%v)", name, s, c.want, rep.Gaps())
+		}
 	}
 }
 
@@ -538,7 +689,7 @@ func TestLargeIntegersKeepEveryDigit(t *testing.T) {
 			t.Errorf("%s and %s: %s %v", c.a, c.b, res.Status, res.Diffs)
 		}
 	}
-	known := knowns(t, `[{"id":"M","os":"darwin","title":"another handle","match":[{"at":["*"],"key":"handle","delta":0}]}]`)
+	known := knowns(t, `[{"id":"M","os":"darwin","title":"another handle","match":[{"at":["s/launch"],"key":"handle","delta":0}]}]`)
 	if got := known.find(Diff{Scenario: "s", Step: "launch", Key: "handle", Tauri: "9007199254740992", Gouri: "9007199254740993"}); got != "" {
 		t.Error("an offset was computed from digits that were lost")
 	}
@@ -917,6 +1068,40 @@ func TestANewValueNextToAKnownOneIsNew(t *testing.T) {
 	}
 }
 
+// TestAKnownDifferenceCountsAsAWhole: Gouri's API lacks a method, which shows
+// in three keys. The method that answers nothing at all is another defect.
+func TestAKnownDifferenceCountsAsAWhole(t *testing.T) {
+	known := `[{"id":"W01","os":"darwin","title":"the method theme is missing","match":[
+	 {"at":["@all"],"key":"theme","values":[["\"light\"","(absent)"]]},
+	 {"at":["@all"],"key":"theme.$kind","values":[["(absent)","\"no such method\""]]},
+	 {"at":["@all"],"key":"theme.text","values":[["(absent)","\"\""]]},
+	 {"at":["s/launch"],"key":"race","values":[["1","2"]],"flaky":true}]}]`
+	marker := facts{"theme.$kind": "no such method", "theme.text": ""}
+	for name, c := range map[string]struct {
+		next facts
+		new  int
+	}{
+		"missing method":     {marker, 0},
+		"missing answer":     {nil, 1},
+		"another value":      {facts{"theme": "cyan"}, 1},
+		"another reason":     {facts{"theme.$kind": "error", "theme.text": ""}, 3},
+		"a part of a marker": {facts{"theme.$kind": "no such method"}, 2},
+	} {
+		a := traceOf("tauri", 1, step(LaunchStep, facts{"theme": "light", "race": 1.0}), step("next", facts{"theme": "light"}))
+		b := traceOf("gouri", 1, step(LaunchStep, marker, nil...), step("next", c.next))
+		b.Steps[0].Facts["race"] = 1.0
+		rep := report(t, `[]`, known, []*Trace{a}, []*Trace{b})
+		if res := rep.Results[0]; res.New != c.new || (len(rep.Findings()) == 0) != (c.new == 0) {
+			t.Errorf("%s: %d new, want %d: %v", name, res.New, c.new, rep.Findings())
+		}
+		for _, d := range rep.Results[0].Diffs {
+			if d.Step == LaunchStep && d.Known != "W01" {
+				t.Errorf("%s: the whole marker at launch is not tracked: %v", name, d)
+			}
+		}
+	}
+}
+
 func TestStalenessIsPerMatchAndPlace(t *testing.T) {
 	known := `[{"id":"D","os":"darwin","title":"three places of one difference","match":[
 	 {"at":["s/launch","s/next"],"key":"a","values":[["1","2"]]},
@@ -933,33 +1118,28 @@ func TestStalenessIsPerMatchAndPlace(t *testing.T) {
 }
 
 // TestStalenessNeedsAMeasurement: a report of some scenarios says nothing about
-// the entries of others, nor about those that apply everywhere.
+// the entries of others.
 func TestStalenessNeedsAMeasurement(t *testing.T) {
 	known := `[{"id":"D","os":"darwin","title":"a difference and its places","match":[
-	 {"at":["*"],"key":"a","values":[["1","2"]]}, {"at":["other/launch"],"key":"b","values":[["1","2"]]},
+	 {"at":["other/launch"],"key":"a","values":[["1","2"]]}, {"at":["other/launch"],"key":"b","values":[["1","2"]]},
 	 {"at":["s/launch"],"key":"c","values":[["1","2"],["1","3"]]}]}]`
-	stale := func(everything bool, alive any) []string {
+	stale := func(alive any) []string {
 		a, b := launch("tauri", facts{"c": 1.0}), launch("gouri", facts{"c": 2.0})
 		a.Steps[0].Facts["process.alive"] = alive
-		ex := expected(1)
-		ex.Everything = everything
-		return build(t, ex, []Info{{Name: "s", Title: "S", Plan: planOf(a), Shard: 1}},
+		return build(t, expected(1), []Info{{Name: "s", Title: "S", Plan: planOf(a), Shard: 1}},
 			map[string]map[string][]*Trace{"s": {"tauri": {a}, "gouri": {b}}}, rules(t, `[]`), knowns(t, known)).Stale
 	}
 	value := "D: c with tauri=1 gouri=3"
-	if got := stale(false, true); !reflect.DeepEqual(got, []string{value}) {
+	if got := stale(true); !reflect.DeepEqual(got, []string{value}) {
 		t.Errorf("one of several scenarios: %v", got)
 	}
-	if got := stale(true, true); !reflect.DeepEqual(got, []string{"D: a at *", value}) {
-		t.Errorf("all scenarios: %v", got)
-	}
-	if got := stale(true, false); len(got) != 0 {
+	if got := stale(false); len(got) != 0 {
 		t.Errorf("an inconclusive scenario: %v", got)
 	}
 }
 
 func TestAKnownOffsetDoesNotCoverAnotherOne(t *testing.T) {
-	known := knowns(t, `[{"id":"M","os":"darwin","title":"taller by the title bar","match":[{"at":["*"],"key":"frame.height","delta":28}]}]`)
+	known := knowns(t, `[{"id":"M","os":"darwin","title":"taller by the title bar","match":[{"at":["s/launch"],"key":"frame.height","delta":28}]}]`)
 	for gouri, want := range map[string]string{"668": "M", "667": "", "640": "", "(absent)": "", `"668"`: ""} {
 		if got := known.find(Diff{Scenario: "s", Step: "launch", Key: "frame.height", Tauri: "640", Gouri: gouri}); got != want {
 			t.Errorf("%s: got %q", gouri, got)
@@ -974,16 +1154,19 @@ func TestWideKnownDifferencesAreRejected(t *testing.T) {
 		"no value":            `{"at":["s/launch"],"key":"native.main.x"}`,
 		"no place":            `{"key":"native.main.x","values":[["1","2"]]}`,
 		"a scenario pattern":  `{"at":["*-close/launch"],"key":"native.main.x","values":[["1","2"]]}`,
+		"every step":          `{"at":["*"],"key":"native.main.x","values":[["1","2"]]}`,
+		"a whole scenario":    `{"at":["s/*"],"key":"native.main.x","values":[["1","2"]]}`,
+		"an unknown set":      `{"at":["s/launch","@all"],"key":"native.main.x","values":[["1","2"]]}`,
 		"a scenario, no step": `{"at":["s"],"key":"native.main.x","values":[["1","2"]]}`,
 	} {
-		if _, err := ParseKnown([]byte(`[{"id":"X","os":"darwin","title":"long enough title","match":[`+match+`]}]`), "darwin"); err == nil {
+		if _, err := ParseKnown([]byte(`{"differences":[{"id":"X","os":"darwin","title":"long enough title","match":[`+match+`]}]}`), "darwin"); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 }
 
 func TestCompatibilityDifferencesHaveTheirOwnSection(t *testing.T) {
-	known := `[{"id":"M28","os":"darwin","title":"The page has another origin","compatibility":true,"match":[{"at":["*"],"key":"page.main.dom.origin","values":[["\"tauri://localhost\"","\"gouri://localhost\""]]}]}]`
+	known := `[{"id":"M28","os":"darwin","title":"The page has another origin","compatibility":true,"match":[{"at":["s/launch"],"key":"page.main.dom.origin","values":[["\"tauri://localhost\"","\"gouri://localhost\""]]}]}]`
 	rep := report(t, `[]`, known, []*Trace{launch("tauri", facts{"page.main.dom.origin": "tauri://localhost"})},
 		[]*Trace{launch("gouri", facts{"page.main.dom.origin": "gouri://localhost"})})
 	_, section, _ := strings.Cut(rep.Markdown(), "### Compatibility differences")
@@ -1002,6 +1185,12 @@ func TestCommittedListsParse(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := ParseRequired(data, goos); err != nil {
+			t.Error(err)
+		}
+		if data, err = os.ReadFile("../essential.json"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseEssential(data, goos); err != nil {
 			t.Error(err)
 		}
 		if data, err = os.ReadFile("../allowed.json"); err != nil {

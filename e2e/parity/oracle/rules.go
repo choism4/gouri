@@ -540,14 +540,17 @@ type Known struct {
 	OS    string `json:"os"`
 	Title string `json:"title"`
 	// Compatibility marks a difference by design that an app can still notice.
-	Compatibility bool          `json:"compatibility,omitempty"`
-	Match         []*KnownMatch `json:"match"`
+	Compatibility bool `json:"compatibility,omitempty"`
+	// Match are the parts of the difference. At each step it only counts if all
+	// parts that belong there show at once: a part alone is another difference.
+	Match []*KnownMatch `json:"match"`
 }
 
 // KnownMatch selects differences by exact place, exact key and exact values, so
 // a difference that changes, or a new one next to it, is new.
 type KnownMatch struct {
-	// At lists "scenario/step", "scenario/*" or "*".
+	// At lists each "scenario/step" where it was measured, or "@name" for a set
+	// of them. There are no patterns.
 	At  []string `json:"at"`
 	Key string   `json:"key"`
 	// Values lists the observed [tauri, gouri] pairs as the report renders them.
@@ -567,10 +570,15 @@ type knownList []*Known
 
 // ParseKnown reads known_differences.json for goos.
 func ParseKnown(data []byte, goos string) (knownList, error) {
-	var list []*Known
-	if err := decode(data, &list, true); err != nil {
+	var file struct {
+		// Places are the sets that several matches share, by name.
+		Places      map[string][]string `json:"places"`
+		Differences []*Known            `json:"differences"`
+	}
+	if err := decode(data, &file, true); err != nil {
 		return nil, fmt.Errorf("known differences: %w", err)
 	}
+	list := file.Differences
 	seen := map[string]bool{}
 	var out knownList
 	for _, k := range list {
@@ -591,12 +599,23 @@ func ParseKnown(data []byte, goos string) (knownList, error) {
 			if (len(m.Values) == 0) == (m.Delta == nil) {
 				return nil, fmt.Errorf("%s: %s needs either the observed values or a delta", k.ID, m.Key)
 			}
-			if len(m.At) == 0 {
+			var at []string
+			for _, a := range m.At {
+				if name, ok := strings.CutPrefix(a, "@"); ok {
+					if len(file.Places[name]) == 0 {
+						return nil, fmt.Errorf("%s: %s: no set of places %q", k.ID, m.Key, name)
+					}
+					at = append(at, file.Places[name]...)
+				} else {
+					at = append(at, a)
+				}
+			}
+			if m.At = at; len(at) == 0 {
 				return nil, fmt.Errorf("%s: %s says not where", k.ID, m.Key)
 			}
 			for _, a := range m.At {
-				scenario, step, ok := strings.Cut(a, "/")
-				if a != "*" && (!ok || scenario == "" || strings.Contains(scenario, "*") || step == "" || (step != "*" && strings.Contains(step, "*"))) {
+				scenario, step, _ := strings.Cut(a, "/")
+				if scenario == "" || step == "" || strings.Contains(a, "*") {
 					return nil, fmt.Errorf("%s: %s: %q is not a place", k.ID, m.Key, a)
 				}
 			}
@@ -610,9 +629,7 @@ func ParseKnown(data []byte, goos string) (knownList, error) {
 }
 
 func (m *KnownMatch) place(d Diff) int {
-	return slices.IndexFunc(m.At, func(a string) bool {
-		return a == "*" || a == d.Scenario+"/*" || a == d.Scenario+"/"+d.Step
-	})
+	return slices.Index(m.At, d.Scenario+"/"+d.Step)
 }
 
 func (m *KnownMatch) matches(d Diff) bool {
@@ -628,23 +645,46 @@ func (m *KnownMatch) matches(d Diff) bool {
 	return slices.Contains(m.Values, [2]string{d.Tauri, d.Gouri})
 }
 
-// find returns the ID of the group a difference belongs to, or "".
-func (l knownList) find(d Diff) string {
-	for _, k := range l {
-		for _, m := range k.Match {
-			if m.matches(d) {
-				return k.ID
+// mark sets the group of each difference between two runs of one scenario.
+func (l knownList) mark(diffs []Diff) {
+	steps := map[string][]int{}
+	for i := range diffs {
+		steps[diffs[i].Step] = append(steps[diffs[i].Step], i)
+	}
+	for _, at := range steps {
+		for _, k := range l {
+			var mine []int
+			whole := true
+			for _, m := range k.Match {
+				if m.place(diffs[at[0]]) < 0 {
+					continue
+				}
+				hit := slices.IndexFunc(at, func(i int) bool { return m.matches(diffs[i]) })
+				if hit >= 0 {
+					mine = append(mine, at[hit])
+				} else if !m.Flaky {
+					whole = false
+					break
+				}
+			}
+			if !whole {
+				continue
+			}
+			for _, i := range mine {
+				if diffs[i].Known == "" {
+					diffs[i].Known = k.ID
+				}
 			}
 		}
 	}
-	return ""
 }
 
-// hit records that a tracked difference is still there.
+// hit records that a listed value is still there, also if it is not tracked
+// because another part of its group is gone. Then only that part is stale.
 func (l knownList) hit(d Diff) {
 	for _, k := range l {
 		for _, m := range k.Match {
-			if k.ID == d.Known && m.matches(d) {
+			if (d.Known == k.ID || d.Known == "") && m.matches(d) {
 				m.hit[m.place(d)] = true
 				if i := slices.Index(m.Values, [2]string{d.Tauri, d.Gouri}); i >= 0 {
 					m.hitValue[i] = true
@@ -655,9 +695,9 @@ func (l knownList) hit(d Diff) {
 }
 
 // stale lists every place and every value of every match that no longer shows.
-// compared says which scenarios were judged, and everything whether that is all
-// there are; nothing is concluded about the others.
-func (l knownList) stale(compared map[string]bool, everything bool) []string {
+// compared says which scenarios were judged; nothing is concluded about the
+// others.
+func (l knownList) stale(compared map[string]bool) []string {
 	var out []string
 	for _, k := range l {
 		for _, m := range k.Match {
@@ -667,7 +707,7 @@ func (l knownList) stale(compared map[string]bool, everything bool) []string {
 			all, some := true, false
 			for i, a := range m.At {
 				scenario, _, _ := strings.Cut(a, "/")
-				judged := compared[scenario] || (a == "*" && everything)
+				judged := compared[scenario]
 				if !m.hit[i] && judged {
 					out = append(out, fmt.Sprintf("%s: %s at %s", k.ID, m.Key, a))
 				}

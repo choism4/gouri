@@ -86,7 +86,7 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 		rep.Counts[res.Status]++
 		rep.Results = append(rep.Results, res)
 	}
-	rep.Stale = known.stale(compared, ex.Everything && len(compared) == len(order))
+	rep.Stale = known.stale(compared)
 	rep.Unused = rules.Unused(places)
 	return rep, nil
 }
@@ -98,9 +98,8 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	for _, d := range res.Diffs {
 		if d.Known == "" {
 			res.New++
-		} else {
-			known.hit(d)
 		}
+		known.hit(d)
 		if shown[sig(d)] {
 			res.Repeated++
 		}

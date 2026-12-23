@@ -46,13 +46,15 @@ func judge(rules *Rules, known knownList, refs []*Trace, sub *Trace) verdict {
 	best := 0
 	for i, ref := range refs {
 		p := &all[i]
-		for _, d := range compareRun(rules, ref, sub) {
-			d.Scenario = sub.Scenario
-			d.Known = known.find(d)
+		p.diffs = compareRun(rules, ref, sub)
+		for j := range p.diffs {
+			p.diffs[j].Scenario = sub.Scenario
+		}
+		known.mark(p.diffs)
+		for _, d := range p.diffs {
 			if d.Known == "" {
 				p.open++
 			}
-			p.diffs = append(p.diffs, d)
 		}
 		if b := &all[best]; p.open < b.open || (p.open == b.open && len(p.diffs) < len(b.diffs)) {
 			best = i
