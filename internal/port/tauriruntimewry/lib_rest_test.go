@@ -5,7 +5,6 @@ package tauriruntimewry
 import (
 	"errors"
 	"fmt"
-	neturl "net/url"
 	"reflect"
 	"runtime"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -124,14 +124,7 @@ func TestOpenedURLs(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
-		var urls []*neturl.URL
-		for _, raw := range []string{"https://example.com/a", "relative", "app://b"} {
-			u, err := neturl.Parse(raw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			urls = append(urls, u)
-		}
+		urls := []*url.URL{mustURL(t, "https://example.com/a"), mustURL(t, "app://b")}
 		_ = s.loop.push(tao.EventOpened{URLs: urls})
 		var got []string
 		s.loop.run(r.context.eventHandler(func(event tauriruntime.RunEvent) {
