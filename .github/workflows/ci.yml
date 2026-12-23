@@ -221,6 +221,20 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false ./internal/guitest ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
 
+      - name: Desktop contract fixtures
+        if: runner.os != 'macOS'
+        shell: bash
+        run: GOURI_GUI_TESTS= CGO_ENABLED=0 go test -race=false ./internal/desktopcontract
+
+      - name: Windows desktop constructor
+        if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
+        shell: bash
+        run: CGO_ENABLED=0 go test -run '^TestDesktopValue$' ./internal/desktopcontract
+
+      - name: Linux desktop wire without a display
+        if: runner.os == 'Linux'
+        run: CGO_ENABLED=0 go test -run '^TestDesktopWireAndDefaults$' ./pkg/runtime/linux
+
       - name: Go test (Linux — plugins with X11 clipboard tools)
         if: runner.os == 'Linux' && needs.runners.outputs.run_full == 'true'
         shell: bash
@@ -450,7 +464,7 @@ jobs:
         run: |
           set -euo pipefail
           dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
-            go test -count=1 -timeout 10m -v ./pkg/runtime/linux/ 2>&1 | tee linux-gtk.log
+            go test -count=1 -timeout 10m -v ./internal/desktopcontract ./pkg/runtime/linux/ 2>&1 | tee linux-gtk.log
           if grep -q -- '--- SKIP' linux-gtk.log; then
             echo "FAIL: live GTK tests were skipped on a runner that has a display and WebKitGTK" >&2
             grep -- '--- SKIP' linux-gtk.log >&2
