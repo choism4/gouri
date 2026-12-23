@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -73,24 +74,25 @@ func (f *utilFake) GetWindowLong(_ HWND, idx int32) uint32 {
 	}
 	return f.exStyle
 }
-func (f *utilFake) GetMenu(HWND) HMENU                  { return f.menu }
-func (f *utilFake) GetDpiForWindow(HWND) (uint32, bool) { return f.dpiForWin, f.dpiForWinSup }
-func (f *utilFake) AdjustWindowRectExForDPI(r RECT, style uint32, menu bool, ex uint32, dpi uint32) (RECT, bool, bool) {
-	f.log("AdjDPI(style=%#x,menu=%v,ex=%#x,dpi=%d)", style, menu, ex, dpi)
-	if !f.adjForDPISup {
-		return r, false, false
-	}
-	if !f.adjForDPIOK {
-		return r, false, true
-	}
-	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, true, true
+func (f *utilFake) GetMenu(HWND) HMENU { return f.menu }
+func (f *utilFake) GetDpiForWindow(HWND) (uint32, bool) {
+	f.log("GetDpiForWindow")
+	return f.dpiForWin, f.dpiForWinSup
 }
-func (f *utilFake) AdjustWindowRectEx(r RECT, style uint32, menu bool, ex uint32) (RECT, bool) {
-	f.log("AdjEx(style=%#x,menu=%v,ex=%#x)", style, menu, ex)
-	if !f.adjOK {
+func (f *utilFake) HasAdjustWindowRectExForDPI() bool { return f.adjForDPISup }
+func (f *utilFake) AdjustWindowRectExForDPI(r RECT, style uint32, menu bool, ex uint32, dpi uint32) (RECT, bool) {
+	f.log("AdjDPI(style=%#x,menu=%v,ex=%#x,dpi=%d)", style, menu, ex, dpi)
+	if !f.adjForDPIOK {
 		return r, false
 	}
 	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, true
+}
+func (f *utilFake) AdjustWindowRectEx(r RECT, style uint32, menu bool, ex uint32) (RECT, error) {
+	f.log("AdjEx(style=%#x,menu=%v,ex=%#x)", style, menu, ex)
+	if !f.adjOK {
+		return r, errors.New("adjust failed")
+	}
+	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, nil
 }
 func (f *utilFake) GetSystemMetrics(i int32) int32 { return f.sysMetrics[i] }
 func (f *utilFake) GetSystemMetricsForDPI(i int32, _ uint32) (int32, bool) {
@@ -108,6 +110,8 @@ func (f *utilFake) SetWindowPos(_ HWND, _ HWND, x, y, cx, cy int32, flags uint32
 	f.log("SetWindowPos(%d,%d,%dx%d,%#x)", x, y, cx, cy, flags)
 }
 func (f *utilFake) InvalidateRgn(HWND) { f.log("InvalidateRgn") }
+
+func stillOpen() bool { return true }
 
 func TestUtilWideAndMacros(t *testing.T) {
 	w := encodeWide("Hi!")
@@ -139,7 +143,7 @@ func TestUtilAdjustWindowRectAndSetInnerSizePhysical(t *testing.T) {
 		t.Fatal("expected ok")
 	}
 	wantStyle := WS_OVERLAPPEDWINDOW &^ (WS_CAPTION | WS_SIZEBOX)
-	wantCalls(t, "undecorated AdjDPI", f.take(), "AdjDPI(style=0xb0000,menu=true,ex=0x100,dpi=96)")
+	wantCalls(t, "undecorated AdjDPI", f.take(), "GetDpiForWindow", "AdjDPI(style=0xb0000,menu=true,ex=0x100,dpi=96)")
 	if wantStyle != 0xB0000 {
 		t.Fatalf("sanity check wantStyle=%#x", wantStyle)
 	}
@@ -149,7 +153,7 @@ func TestUtilAdjustWindowRectAndSetInnerSizePhysical(t *testing.T) {
 	if _, ok := adjustWindowRect(testWindow, RECT{0, 0, 800, 600}, true); ok {
 		t.Fatal("expected failure when AdjustWindowRectExForDPI fails")
 	}
-	wantCalls(t, "AdjDPI fail no fallback", f.take(), "AdjDPI(style=0xcf0000,menu=true,ex=0x100,dpi=96)")
+	wantCalls(t, "AdjDPI fail no fallback", f.take(), "GetDpiForWindow", "AdjDPI(style=0xcf0000,menu=true,ex=0x100,dpi=96)")
 
 	// Falls back to AdjustWindowRectEx when AdjustWindowRectExForDPI unsupported.
 	f.adjForDPISup = false
@@ -159,7 +163,6 @@ func TestUtilAdjustWindowRectAndSetInnerSizePhysical(t *testing.T) {
 		t.Fatalf("adjustSize = %v", s)
 	}
 	wantCalls(t, "AdjEx fallback", f.take(),
-		"AdjDPI(style=0xcf0000,menu=false,ex=0x100,dpi=96)",
 		"AdjEx(style=0xcf0000,menu=false,ex=0x100)",
 	)
 
@@ -170,20 +173,29 @@ func TestUtilAdjustWindowRectAndSetInnerSizePhysical(t *testing.T) {
 	}
 
 	// setInnerSizePhysical returns error on failure, and sends SWP_NOREPOSITION + InvalidateRgn on success.
-	if err := setInnerSizePhysical(testWindow, 800, 600, true); err == nil {
+	if err := setInnerSizePhysical(testWindow, 800, 600, true, stillOpen); err == nil {
 		t.Fatal("expected error from setInnerSizePhysical")
 	}
 	f.take()
 	f.adjOK = true
-	if err := setInnerSizePhysical(testWindow, 800, 600, true); err != nil {
+	if err := setInnerSizePhysical(testWindow, 800, 600, true, stillOpen); err != nil {
 		t.Fatal(err)
 	}
 	wantCalls(t, "setInnerSizePhysical", f.take(),
-		"AdjDPI(style=0xcf0000,menu=false,ex=0x100,dpi=96)",
 		"AdjEx(style=0xcf0000,menu=false,ex=0x100)",
 		"SetWindowPos(0,0,816x639,0x4216)",
 		"InvalidateRgn",
 	)
+}
+
+// The DPI of the window is only asked for when both functions exist.
+func TestAdjustWindowRectWithoutGetDpiForWindow(t *testing.T) {
+	f := installUtilFake(t)
+	f.dpiForWinSup = false
+	if _, ok := adjustWindowRect(testWindow, RECT{0, 0, 800, 600}, true); !ok {
+		t.Fatal("no result")
+	}
+	wantCalls(t, "calls", f.take(), "GetDpiForWindow", "AdjEx(style=0xcf0000,menu=false,ex=0x100)")
 }
 
 func TestUtilInsetsAndSizeOffsets(t *testing.T) {

@@ -8,7 +8,9 @@
 // - nativeIdentifier returns an error when GetMonitorInfoW fails instead of
 //   panicking via unwrap().
 // - MonitorHandle.VideoModes returns an error if EnumDisplaySettingsExW
-//   returns a mode missing required fields instead of panicking via assert!.
+//   returns a mode missing required fields instead of panicking via assert!. The
+//   shared tao.MonitorHandle has no error to return, so it logs the error and has no
+//   modes then.
 
 package windows
 
@@ -400,7 +402,9 @@ func (m MonitorHandle) VideoModesList() ([]VideoMode, error) {
 		})
 	}
 
-	slices.SortFunc(modes, compareVideoMode)
+	// Inserting into a BTreeSet keeps the first of several equal modes, and they can
+	// differ in the native mode. So the sort must not change their order.
+	slices.SortStableFunc(modes, compareVideoMode)
 	modes = slices.CompactFunc(modes, func(a, b VideoMode) bool { return a.Equal(&b) })
 	return modes, nil
 }

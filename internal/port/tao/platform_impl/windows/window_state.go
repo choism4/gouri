@@ -24,10 +24,8 @@ type WindowState struct {
 	// Used by WM_GETMINMAXINFO.
 	sizeConstraints tao.WindowSizeConstraints
 
-	// Owned cloned icon handles; closed after unlocking when replaced or on
-	// ReleaseState.
-	windowIcon  tao.Icon
-	taskbarIcon tao.Icon
+	windowIcon  iconSlot
+	taskbarIcon iconSlot
 
 	savedWindow *SavedWindow
 	scaleFactor float64
@@ -36,7 +34,8 @@ type WindowState struct {
 
 	fullscreen *Fullscreen
 	// fullscreenMode holds the owned tao.VideoMode clone when SetFullscreenTao
-	// enters Exclusive fullscreen; closed after unlocking on replace/exit/release.
+	// enters Exclusive fullscreen; closed after unlocking when it is replaced and when
+	// the window is gone.
 	fullscreenMode tao.VideoMode
 
 	currentTheme   tao.Theme
@@ -44,13 +43,14 @@ type WindowState struct {
 
 	windowFlags WindowFlags
 
-	// flagChanges, fullscreenChanges, constraintChanges and icon change counters
-	// detect reentrant updates, see SetWindowFlags and SetFullscreen.
-	flagChanges        uint64
-	fullscreenChanges  uint64
-	constraintChanges  uint64
-	windowIconChanges  uint64
-	taskbarIconChanges uint64
+	// flagChanges, fullscreenChanges and constraintChanges detect reentrant updates,
+	// see SetWindowFlags and SetFullscreen.
+	flagChanges       uint64
+	fullscreenChanges uint64
+	constraintChanges uint64
+
+	// life is shared with the Window, nil for a state without one.
+	life *lifetime
 
 	// Used by WM_NCACTIVATE, WM_SETFOCUS and WM_KILLFOCUS.
 	isActive  bool
@@ -184,7 +184,15 @@ func (s *WindowState) Fullscreen() *Fullscreen {
 // again. Upstream delivers events only after this method has returned, so there the
 // second change simply comes later. Here it runs in the middle, and the rest of the
 // first change would then overwrite its styles: apply it once more at the end.
+//
+// A hook can also close the window. Then nothing more is applied. On a window that has
+// already been closed, this does nothing.
 func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
+	if !s.life.begin() {
+		return
+	}
+	defer s.life.end()
+
 	s.mu.Lock()
 	oldFlags := s.windowFlags
 	f(&s.windowFlags)
@@ -196,16 +204,16 @@ func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 	change := s.flagChanges
 	s.mu.Unlock()
 
-	oldFlags.applyDiff(window, newFlags, extra)
+	oldFlags.applyDiff(window, newFlags, extra, s.life.open)
 	for {
 		s.mu.Lock()
 		nested, current := s.flagChanges != change, s.windowFlags
 		change = s.flagChanges
 		s.mu.Unlock()
-		if !nested {
+		if !nested || !s.life.open() {
 			return
 		}
-		newFlags.applyDiff(window, current, extra)
+		newFlags.applyDiff(window, current, extra, s.life.open)
 		newFlags = current
 	}
 }
@@ -334,8 +342,10 @@ func (f WindowFlags) ToAdjustedWindowStyles() (style, styleEx uint32) {
 }
 
 // applyDiff makes the native window go from f to newFlags. extraStyle is not in
-// upstream, see WindowState.
-func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uint32) {
+// upstream, see WindowState. Neither is open, which reports whether the window has not
+// been closed: every call that can send the window a message is followed by a check, as
+// a handler may have closed it.
+func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uint32, open func() bool) {
 	old := f.mask()
 	newFlags = newFlags.mask()
 
@@ -350,6 +360,9 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 			after = HWND_TOPMOST
 		}
 		sys.SetWindowPos(window, after, 0, 0, 0, 0, SWP_ASYNCWINDOWPOS|SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
+		if !open() {
+			return
+		}
 		sys.InvalidateRgn(window)
 	}
 
@@ -359,6 +372,9 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 			after = HWND_BOTTOM
 		}
 		sys.SetWindowPos(window, after, 0, 0, 0, 0, SWP_ASYNCWINDOWPOS|SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
+		if !open() {
+			return
+		}
 		sys.InvalidateRgn(window)
 	}
 
@@ -369,6 +385,9 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 			cmd = SW_MAXIMIZE
 		}
 		sys.ShowWindow(window, cmd)
+		if !open() {
+			return
+		}
 	}
 
 	// Minimize operations should execute after maximize for proper window animations
@@ -378,6 +397,9 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 			cmd = SW_MINIMIZE
 		}
 		sys.ShowWindow(window, cmd)
+		if !open() {
+			return
+		}
 
 		diff &^= Minimized
 	}
@@ -392,6 +414,9 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 
 	if !newFlags.Contains(Visible) {
 		sys.ShowWindow(window, SW_HIDE)
+		if !open() {
+			return
+		}
 	}
 
 	if diff != 0 {
@@ -403,11 +428,20 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 		}
 
 		sys.SendMessage(window, SetRetainStateOnSizeMsgID(), 1, 0)
+		if !open() {
+			return
+		}
 
 		// This condition is necessary to avoid having an unrestorable window
 		if !newFlags.Contains(Minimized) {
 			sys.SetWindowLong(window, GWL_STYLE, style)
+			if !open() {
+				return
+			}
 			sys.SetWindowLong(window, GWL_EXSTYLE, styleEx)
+			if !open() {
+				return
+			}
 		}
 
 		flags := SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED
@@ -421,7 +455,13 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 
 		// Refresh the window frame
 		sys.SetWindowPos(window, 0, 0, 0, 0, 0, flags)
+		if !open() {
+			return
+		}
 		sys.SendMessage(window, SetRetainStateOnSizeMsgID(), 0, 0)
+		if !open() {
+			return
+		}
 	}
 
 	// This needs to be after the SetWindowPos above or there will be

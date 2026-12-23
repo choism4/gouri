@@ -196,6 +196,22 @@ func TestMonitorVideoModesDedupOrderAndErrors(t *testing.T) {
 		t.Fatalf("unexpected mode order: %+v", modes)
 	}
 
+	// The first of equal modes wins whatever the number of modes: a sort that is not
+	// stable only shows with more than a dozen.
+	f.modes = nil
+	for i := uint32(0); i < 30; i++ {
+		f.modes = append(f.modes, DEVMODEW{DmFields: req, DmPelsWidth: 800 + i%5, DmPelsHeight: 600, DmBitsPerPel: 32, DmDisplayFrequency: 60, DmDisplayFlags: i})
+	}
+	many, err := leftMonitor.VideoModesList()
+	if err != nil || len(many) != 5 {
+		t.Fatalf("%d modes, error %v; want 5", len(many), err)
+	}
+	for i, m := range many {
+		if first := uint32(4 - i); m.Size.Width != 800+first || m.NativeVideoMode.DmDisplayFlags != first {
+			t.Errorf("mode %d: width %d of entry %d, want width %d of entry %d", i, m.Size.Width, m.NativeVideoMode.DmDisplayFlags, 800+first, first)
+		}
+	}
+
 	// VideoMode.Hash/Equal ignore NativeVideoMode.
 	a, b := modes[3], modes[3]
 	b.NativeVideoMode.DmDisplayFlags = 99

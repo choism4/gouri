@@ -14,11 +14,19 @@
 // - dark_mode::allow_dark_mode_for_window and try_window_theme (W2); exposed
 //   via hooks/InitOptions.
 // - public_window_callback (W2); passed via InitOptions.WndProc.
+//
+// Departures from upstream:
+// - Failed Win32 calls that make upstream panic return errors, see window.go.
+// - A panic in OnCreate goes on in InitWindow, like one in OnNCCreate. Upstream catches
+//   only the latter and aborts the process on the former.
+// - A window can be closed by a handler while it is being created. Then InitWindow
+//   returns ErrWindowClosed.
 
 package windows
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"unsafe"
 
@@ -73,16 +81,22 @@ func DefaultPlatformSpecificWindowBuilderAttributes() PlatformSpecificWindowBuil
 
 // InitOptions supplies the W2/W6 plug-in points used by InitWindow.
 type InitOptions struct {
-	// WndProc is public_window_callback (deferred to W2).
+	// WndProc is public_window_callback (deferred to W2). It is required, because only
+	// a window procedure can carry out the destruction a Window asks for. It has to
+	//   - hand WM_NCCREATE and WM_CREATE to InitData.OnNCCreate and OnCreate, and make
+	//     the creation fail when they return an error;
+	//   - from Attach on, run the handling of every message in Window.Dispatch, with
+	//     OnDestroyMsg for DestroyMsgID and OnNCDestroy for WM_NCDESTROY.
 	WndProc uintptr
 	// ExtraStyle holds owner-required style bits kept across ApplyDiff.
 	ExtraStyle uint32
 	// Attach connects the *Window to the owner's message router before the first
-	// native call inside createWindow.
+	// native call that sends it messages. The router keeps it until WM_NCDESTROY, also
+	// when InitWindow returns an error: the window may exist until then.
 	Attach func(*Window)
 	// EventLoopPreferredTheme returns the event loop's preferred_theme (W2).
 	EventLoopPreferredTheme func() *tao.Theme
-	// OnRegisterWindow is runner_shared.register_window (W2).
+	// OnRegisterWindow is runner_shared.register_window (W2). WM_DESTROY undoes it.
 	OnRegisterWindow func(HWND)
 	// OnCreateWindowData is the plug-in point for W6 drag-and-drop
 	// (OleInitialize, FileDropHandler, RegisterDragDrop) and W2 WindowData.
@@ -103,6 +117,35 @@ type InitData struct {
 	Options     InitOptions
 
 	Window *Window
+
+	// created is the Window createWindow has made, also when a later step failed.
+	created *Window
+	// err is the first error of OnNCCreate and OnCreate. CreateWindowExW can only say
+	// that the creation failed.
+	err error
+	// panicked is the value of a panic in OnNCCreate or OnCreate.
+	panicked any
+}
+
+// errCreationPanicked tells the window procedure to make the creation fail. InitWindow
+// panics with the original value, so its caller does not see this error.
+var errCreationPanicked = errors.New("panic while the window was created")
+
+// catch is EventLoopRunner::catch_unwind for the creation: no panic may cross
+// CreateWindowExW.
+func (d *InitData) catch(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if d.panicked == nil {
+				d.panicked = r
+			}
+			err = errCreationPanicked
+		}
+		if err != nil && d.err == nil {
+			d.err = err
+		}
+	}()
+	return f()
 }
 
 // createWindow implements InitData::create_window.
@@ -121,57 +164,39 @@ func (d *InitData) createWindow(hwnd HWND) (*Window, error) {
 
 	// If the system theme is dark, we need to set the window theme now before we
 	// update the window flags (and possibly show the window for the first time).
-	preferredTheme := copyThemePtr(d.Attributes.PreferredTheme)
+	preferredTheme := d.Attributes.PreferredTheme
 	themeQuery := preferredTheme
 	if themeQuery == nil && d.Options.EventLoopPreferredTheme != nil {
-		themeQuery = copyThemePtr(d.Options.EventLoopPreferredTheme())
+		themeQuery = d.Options.EventLoopPreferredTheme()
 	}
 	currentTheme := tao.ThemeLight
 	if d.Hooks.TryWindowTheme != nil {
 		currentTheme = d.Hooks.TryWindowTheme(hwnd, themeQuery, false)
 	}
 
-	var windowIcon, taskbarIcon tao.Icon
-	if d.Attributes.WindowIcon != nil {
-		windowIcon = d.Attributes.WindowIcon.Clone()
-		if windowIcon.Inner() == nil {
-			return nil, ErrEmptyHandle
-		}
-	}
-	if d.PlAttribs.TaskbarIcon != nil {
-		taskbarIcon = d.PlAttribs.TaskbarIcon.Clone()
-		if taskbarIcon.Inner() == nil {
-			windowIcon.Close()
-			return nil, ErrEmptyHandle
-		}
+	windowIcon, windowIconHandle, err := cloneIcon(d.Attributes.WindowIcon)
+	if err != nil {
+		return nil, err
 	}
 
-	var bgColor *tao.RGBA
-	if d.Attributes.BackgroundColor != nil {
-		c := *d.Attributes.BackgroundColor
-		bgColor = &c
-	}
-
-	w := &Window{
-		hwnd:  hwnd,
-		hooks: d.Hooks,
-	}
-	w.state = WindowState{
-		sizeConstraints: d.Attributes.InnerSizeConstraints,
-		windowIcon:      windowIcon,
-		taskbarIcon:     taskbarIcon,
-		scaleFactor:     scaleFactor,
-		currentTheme:    currentTheme,
-		preferredTheme:  preferredTheme,
-		backgroundColor: bgColor,
-		extraStyle:      d.Options.ExtraStyle,
-	}
+	w := newWindow(hwnd, d.Hooks)
+	// This operation lasts until InitWindow returns: the message for the destruction
+	// is not posted, and nothing the window owns released, while it is being created.
+	w.life.begin()
+	d.created = w
+	w.state.sizeConstraints = d.Attributes.InnerSizeConstraints
+	// Upstream gives WindowState::new no taskbar icon; on_create sets it.
+	w.state.windowIcon.icon, w.state.windowIcon.handle = windowIcon, windowIconHandle
+	w.state.scaleFactor = scaleFactor
+	w.state.currentTheme = currentTheme
+	w.state.preferredTheme = preferredTheme
+	w.state.backgroundColor = d.Attributes.BackgroundColor
+	w.state.extraStyle = d.Options.ExtraStyle
 	if d.Options.Attach != nil {
 		d.Options.Attach(w)
 	}
 	w.state.SetWindowFlags(hwnd, func(f *WindowFlags) { *f = d.WindowFlags })
 	if w.isClosed() {
-		w.ReleaseState()
 		return nil, ErrWindowClosed
 	}
 
@@ -197,26 +222,31 @@ func (d *InitData) createWindowData(win *Window) error {
 	return nil
 }
 
-// OnNCCreate implements InitData::on_nccreate.
+// OnNCCreate implements InitData::on_nccreate. On an error the window procedure must
+// make the creation fail.
 func (d *InitData) OnNCCreate(hwnd HWND) (bool, error) {
-	win, err := d.createWindow(hwnd)
-	if err != nil {
-		return false, err
-	}
-	if err := d.createWindowData(win); err != nil {
-		win.ReleaseState()
-		return false, err
-	}
-	if win.isClosed() {
-		win.ReleaseState()
-		return false, ErrWindowClosed
-	}
-	d.Window = win
-	return true, nil
+	err := d.catch(func() error {
+		win, err := d.createWindow(hwnd)
+		if err != nil {
+			return err
+		}
+		if err := d.createWindowData(win); err != nil {
+			return err
+		}
+		// A window closed by OnRegisterWindow fails in OnCreate instead. Only a window
+		// that has got past WM_NCCREATE is sent WM_DESTROY, which undoes the
+		// registration.
+		d.Window = win
+		return nil
+	})
+	return err == nil, err
 }
 
-// OnCreate implements InitData::on_create.
-func (d *InitData) OnCreate() error {
+// OnCreate implements InitData::on_create. On an error the window procedure must make
+// the creation fail.
+func (d *InitData) OnCreate() error { return d.catch(d.onCreate) }
+
+func (d *InitData) onCreate() error {
 	win := d.Window
 	if win == nil {
 		return errors.New("failed window creation")
@@ -237,42 +267,24 @@ func (d *InitData) OnCreate() error {
 		}
 		sys.DwmEnableBlurBehindWindow(win.hwnd, &bb)
 		sys.DeleteObject(region)
-		if win.isClosed() {
-			return ErrWindowClosed
-		}
 	}
 
+	// Each of these does nothing once a handler has closed the window.
 	if d.PlAttribs.SkipTaskbar {
 		_ = win.SetSkipTaskbar(true)
-		if win.isClosed() {
-			return ErrWindowClosed
-		}
 	}
-	// Upstream sets icons again via WM_SETICON even though createWindow stored them.
+	// Upstream sets the window icon again although createWindow has stored it: that did
+	// not tell Windows.
 	if err := win.SetWindowIcon(d.Attributes.WindowIcon); err != nil {
 		return err
-	}
-	if win.isClosed() {
-		return ErrWindowClosed
 	}
 	if err := win.SetTaskbarIcon(d.PlAttribs.TaskbarIcon); err != nil {
 		return err
 	}
-	if win.isClosed() {
-		return ErrWindowClosed
-	}
-
 	if d.Attributes.ContentProtection {
 		win.SetContentProtection(true)
-		if win.isClosed() {
-			return ErrWindowClosed
-		}
 	}
-
 	win.SetVisible(d.Attributes.Visible)
-	if win.isClosed() {
-		return ErrWindowClosed
-	}
 	win.SetClosable(d.Attributes.Closable)
 	if win.isClosed() {
 		return ErrWindowClosed
@@ -280,13 +292,76 @@ func (d *InitData) OnCreate() error {
 	return nil
 }
 
-// InitWindow implements tao's Windows init function.
+// ownInputs replaces the pointers in attrs and plAttrs by copies, which upstream gets
+// by value. A callback during the creation may close or change what the caller passed.
+// release drops the copies.
+func ownInputs(attrs *tao.WindowAttributes, plAttrs *PlatformSpecificWindowBuilderAttributes) (release func(), err error) {
+	windowIcon, _, err := cloneIcon(attrs.WindowIcon)
+	if err != nil {
+		return nil, err
+	}
+	taskbarIcon, _, err := cloneIcon(plAttrs.TaskbarIcon)
+	if err != nil {
+		windowIcon.Close()
+		return nil, err
+	}
+	var mode tao.VideoMode
+	if attrs.Fullscreen != nil {
+		fullscreen := *attrs.Fullscreen
+		if fullscreen.IsExclusive() {
+			mode = fullscreen.Exclusive.Clone()
+			if mode.Inner() == nil {
+				windowIcon.Close()
+				taskbarIcon.Close()
+				return nil, ErrEmptyHandle
+			}
+			fullscreen.Exclusive = &mode
+		}
+		if fullscreen.Monitor != nil {
+			monitor := *fullscreen.Monitor
+			fullscreen.Monitor = &monitor
+		}
+		attrs.Fullscreen = &fullscreen
+	}
+	if attrs.WindowIcon != nil {
+		attrs.WindowIcon = &windowIcon
+	}
+	if plAttrs.TaskbarIcon != nil {
+		plAttrs.TaskbarIcon = &taskbarIcon
+	}
+	attrs.PreferredTheme = copyThemePtr(attrs.PreferredTheme)
+	if attrs.BackgroundColor != nil {
+		color := *attrs.BackgroundColor
+		attrs.BackgroundColor = &color
+	}
+	return func() {
+		windowIcon.Close()
+		taskbarIcon.Close()
+		mode.Close()
+	}, nil
+}
+
+// InitWindow implements tao's Windows init function. It must run on the thread that will
+// own the window.
+//
+// When it returns an error or panics, no window is left behind: either CreateWindowExW
+// has failed, and Windows has destroyed what there was, or the window has been destroyed
+// or asked to be, as when upstream drops the Window it cannot return.
 func InitWindow(
 	attrs tao.WindowAttributes,
 	plAttrs PlatformSpecificWindowBuilderAttributes,
 	hooks Hooks,
 	opts InitOptions,
 ) (*Window, error) {
+	if opts.WndProc == 0 {
+		return nil, errors.New("InitOptions.WndProc is not set")
+	}
+	releaseInputs, err := ownInputs(&attrs, &plAttrs)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseInputs()
+
 	className := registerWindowClass(plAttrs.WindowClassname, opts.WndProc)
 
 	var windowFlags WindowFlags
@@ -333,45 +408,29 @@ func InitWindow(
 	if desiredSize == nil {
 		desiredSize = dpi.PhysicalSize{Width: 800, Height: 600}
 	}
-	scaleFactor := targetMonitor.ScaleFactor()
-	clampedSize, err := attrs.InnerSizeConstraints.Clamp(desiredSize, scaleFactor)
+	clampedSize, err := attrs.InnerSizeConstraints.Clamp(desiredSize, targetMonitor.ScaleFactor())
 	if err != nil {
 		return nil, err
 	}
 
-	adjustedW, adjustedH, err := computeInitialAdjustedSize(clampedSize, targetMonitor, scaleFactor, windowFlags, plAttrs.Menu != 0, exStyle)
+	adjustedW, adjustedH, err := computeInitialAdjustedSize(clampedSize, targetMonitor, windowFlags, plAttrs.Menu != 0, exStyle)
 	if err != nil {
 		return nil, err
 	}
-
-	fullscreen := attrs.Fullscreen
-	var fsClone *tao.Fullscreen
-	var fsModeClone tao.VideoMode
-	if fullscreen != nil {
-		if fullscreen.IsExclusive() {
-			fsModeClone = fullscreen.Exclusive.Clone()
-			if fsModeClone.Inner() == nil {
-				return nil, ErrEmptyHandle
-			}
-			fsClone = &tao.Fullscreen{Exclusive: &fsModeClone}
-		} else {
-			c := *fullscreen
-			fsClone = &c
-		}
-	}
-	defer fsModeClone.Close()
 
 	maximized := attrs.Maximized
 	focused := attrs.Focused
 	menu := plAttrs.Menu
 
-	initData := InitData{
+	initData := &InitData{
 		Attributes:  attrs,
 		PlAttribs:   plAttrs,
 		WindowFlags: windowFlags,
 		Hooks:       hooks,
 		Options:     opts,
 	}
+	creation := creationGuard{data: initData}
+	defer creation.end()
 
 	handle, createErr := sys.CreateWindowEx(
 		exStyle,
@@ -385,23 +444,24 @@ func InitWindow(
 		parent,
 		menu,
 		getInstanceHandle(),
-		&initData,
+		initData,
 	)
+
+	creation.returned, creation.handle = true, handle
 
 	// If window creation in InitData panicked, re-panic here as upstream does.
 	if opts.TakePanicError != nil {
 		if p := opts.TakePanicError(); p != nil {
-			if initData.Window != nil {
-				initData.Window.ReleaseState()
-			}
 			panic(p)
 		}
 	}
-
+	if initData.panicked != nil {
+		panic(initData.panicked)
+	}
+	if initData.err != nil {
+		return nil, initData.err
+	}
 	if createErr != nil {
-		if initData.Window != nil {
-			initData.Window.ReleaseState()
-		}
 		return nil, createErr
 	}
 
@@ -411,42 +471,66 @@ func InitWindow(
 
 	window := initData.Window
 	if window == nil {
-		return nil, errors.New("window creation succeeded without initializing InitData.Window")
-	}
-	if window.isClosed() {
-		window.ReleaseState()
-		return nil, ErrWindowClosed
+		return nil, errors.New("the window procedure did not pass WM_NCCREATE to InitData")
 	}
 
 	// Need to set FULLSCREEN or MAXIMIZED after CreateWindowExW because if the
 	// size is changed in WM_CREATE, the restored size will be stored as that size.
-	if fsClone != nil {
-		if err := window.SetFullscreenTao(fsClone); err != nil {
-			window.ReleaseState()
+	if attrs.Fullscreen != nil {
+		if err := window.SetFullscreenTao(attrs.Fullscreen); err != nil {
 			return nil, err
 		}
-		if window.isClosed() {
-			window.ReleaseState()
-			return nil, ErrWindowClosed
-		}
-		if window.hooks.ForceWindowActive != nil {
-			window.hooks.ForceWindowActive(window.hwnd)
-		} else {
-			forceWindowActive(window.hwnd)
-		}
+		window.forceActive()
 	} else if maximized {
 		window.SetMaximized(true)
 	}
 
 	if window.isClosed() {
-		window.ReleaseState()
 		return nil, ErrWindowClosed
 	}
 	if !focused {
 		window.state.SetWindowFlagsInPlace(func(f *WindowFlags) { f.Set(MarkerDontFocus, false) })
 	}
 
+	creation.succeeded = true
 	return window, nil
+}
+
+// creationGuard makes sure that InitWindow leaves no window behind when it fails. It
+// stands for the drop of InitData.window, and for what upstream does not need: knowing
+// that CreateWindowExW has failed, or that the window never got its Window.
+type creationGuard struct {
+	data      *InitData
+	returned  bool // CreateWindowExW has returned
+	handle    HWND // what it returned, 0 on failure
+	succeeded bool
+}
+
+func (g *creationGuard) end() {
+	w := g.data.created
+	switch {
+	case g.succeeded:
+	case g.returned && g.handle == 0:
+		// Windows has destroyed the window.
+		if w != nil {
+			w.life.finishDestroy()
+		}
+	case g.returned && g.data.Window == nil:
+		// The window procedure let the creation succeed although OnNCCreate failed or
+		// was not called. Nobody would answer DestroyMsgID. This is the owning thread.
+		sys.DestroyWindow(g.handle)
+		if w != nil {
+			w.life.finishDestroy()
+		}
+	default:
+		// Also after a panic that went through CreateWindowExW.
+		if w != nil {
+			w.Close()
+		}
+	}
+	if w != nil {
+		w.end() // of the operation createWindow has begun
+	}
 }
 
 func selectInitialMonitorAndPosition(position dpi.Position, windowFlags WindowFlags) (MonitorHandle, int32, int32, error) {
@@ -480,8 +564,8 @@ func selectInitialMonitorAndPosition(position dpi.Position, windowFlags WindowFl
 	return PrimaryMonitor(), CW_USEDEFAULT, CW_USEDEFAULT, nil
 }
 
-func computeInitialAdjustedSize(clampedSize dpi.Size, targetMonitor MonitorHandle, scaleFactor float64, windowFlags WindowFlags, hasMenu bool, exStyle uint32) (int32, int32, error) {
-	phys, err := clampedSize.ToPhysicalU32(scaleFactor)
+func computeInitialAdjustedSize(clampedSize dpi.Size, targetMonitor MonitorHandle, windowFlags WindowFlags, hasMenu bool, exStyle uint32) (int32, int32, error) {
+	phys, err := clampedSize.ToPhysicalU32(targetMonitor.ScaleFactor())
 	if err != nil {
 		return 0, 0, err
 	}
@@ -489,9 +573,9 @@ func computeInitialAdjustedSize(clampedSize dpi.Size, targetMonitor MonitorHandl
 
 	if windowFlags.Contains(MarkerDecorations) {
 		adjStyle, _ := windowFlags.ToAdjustedWindowStyles()
-		rect, ok := sys.AdjustWindowRectEx(RECT{Left: 0, Top: 0, Right: w, Bottom: h}, adjStyle, hasMenu, exStyle)
-		if !ok {
-			return 0, 0, errors.New("AdjustWindowRectEx failed")
+		rect, err := sys.AdjustWindowRectEx(RECT{Left: 0, Top: 0, Right: w, Bottom: h}, adjStyle, hasMenu, exStyle)
+		if err != nil {
+			return 0, 0, fmt.Errorf("AdjustWindowRectEx failed: %w", err)
 		}
 		w = rect.Right - rect.Left
 		h = rect.Bottom - rect.Top
@@ -527,10 +611,11 @@ func registerWindowClass(windowClassname string, wndProc uintptr) []uint16 {
 	return className
 }
 
-// forceWindowActive implements force_window_active.
-func forceWindowActive(handle HWND) {
+// forceWindowActive implements force_window_active. It stops when open reports that a
+// handler has closed the window: Alt must not be pressed for a window that is going away.
+func forceWindowActive(handle HWND, open func() bool) {
 	// Try to focus the window without the hack first.
-	if sys.SetForegroundWindow(handle) {
+	if sys.SetForegroundWindow(handle) || !open() {
 		return
 	}
 
@@ -555,6 +640,9 @@ func forceWindowActive(handle HWND) {
 		},
 	}
 	sys.SendInput(inputs)
+	if !open() {
+		return
+	}
 	_ = sys.SetForegroundWindow(handle)
 }
 

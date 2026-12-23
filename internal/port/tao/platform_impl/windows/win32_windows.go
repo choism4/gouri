@@ -84,6 +84,7 @@ var (
 	procGetModuleHandleExW        = kernel32DLL.NewProc("GetModuleHandleExW")
 	procRegisterClassExW          = user32DLL.NewProc("RegisterClassExW")
 	procCreateWindowExW           = user32DLL.NewProc("CreateWindowExW")
+	procDestroyWindow             = user32DLL.NewProc("DestroyWindow")
 	procRegisterTouchWindow       = user32DLL.NewProc("RegisterTouchWindow")
 	procCreateRectRgn             = gdi32DLL.NewProc("CreateRectRgn")
 	procDeleteObject              = gdi32DLL.NewProc("DeleteObject")
@@ -329,7 +330,7 @@ func (user32) GetDpiForMonitor(monitor MonitorHandle, dpiType int32) (uint32, ui
 	}
 	var dpiX, dpiY uint32
 	r, _, _ := procGetDpiForMonitor.Call(uintptr(monitor), uintptr(dpiType), uintptr(unsafe.Pointer(&dpiX)), uintptr(unsafe.Pointer(&dpiY)))
-	return dpiX, dpiY, int32(r) == 0, true
+	return dpiX, dpiY, int32(r) >= 0, true // HRESULT::is_ok
 }
 
 func (user32) GetDpiForWindow(hwnd HWND) (uint32, bool) {
@@ -371,17 +372,21 @@ func (user32) GetSystemMetricsForDPI(index int32, dpi uint32) (int32, bool) {
 	return int32(r), true
 }
 
-func (user32) AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool, bool) {
-	if procAdjustWindowRectExForDpi.Find() != nil {
-		return rect, false, false
-	}
-	r, _, _ := procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle), uintptr(dpi))
-	return rect, r != 0, true
+func (user32) HasAdjustWindowRectExForDPI() bool {
+	return procAdjustWindowRectExForDpi.Find() == nil
 }
 
-func (user32) AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, bool) {
-	r, _, _ := procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle))
+func (user32) AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool) {
+	r, _, _ := procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle), uintptr(dpi))
 	return rect, r != 0
+}
+
+func (user32) AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, error) {
+	r, _, err := procAdjustWindowRectEx.Call(uintptr(unsafe.Pointer(&rect)), uintptr(style), boolArg(hasMenu), uintptr(exStyle))
+	if r == 0 {
+		return rect, err
+	}
+	return rect, nil
 }
 
 func (user32) GetWindowsBuildVersion() uint32 {
@@ -496,7 +501,9 @@ func (user32) GetInstanceHandle() HINSTANCE {
 		uintptr(unsafe.Pointer(&hModule)),
 	)
 	if r == 0 {
-		return 0
+		// Upstream reads a linker symbol, which cannot fail. The executable is the
+		// right module unless this code is in a DLL.
+		_, _, _ = procGetModuleHandleExW.Call(getModuleHandleExFlagUnchangedRefcount, 0, uintptr(unsafe.Pointer(&hModule)))
 	}
 	return hModule
 }
@@ -547,6 +554,11 @@ func (user32) CreateWindowEx(exStyle uint32, className, windowName []uint16, sty
 		return 0, fmt.Errorf("CreateWindowExW returned null")
 	}
 	return r, nil
+}
+
+func (user32) DestroyWindow(hwnd HWND) bool {
+	r, _, _ := procDestroyWindow.Call(hwnd)
+	return r != 0
 }
 
 func (user32) RegisterTouchWindow(hwnd HWND, flags uint32) bool {

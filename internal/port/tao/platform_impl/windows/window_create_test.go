@@ -18,21 +18,38 @@ import (
 )
 
 type fakeWinIcon struct {
-	hicon  HICON
-	closed atomic.Int32
+	hicon   HICON
+	closed  atomic.Int32
+	onClose func()
 }
 
 func (i *fakeWinIcon) String() string     { return fmt.Sprintf("fakeWinIcon(%#x)", i.hicon) }
 func (i *fakeWinIcon) AsRawHandle() HICON { return i.hicon }
-func (i *fakeWinIcon) Close()             { i.closed.Add(1) }
+func (i *fakeWinIcon) Close() {
+	i.closed.Add(1)
+	if i.onClose != nil {
+		i.onClose()
+	}
+}
 
 type badIcon struct{}
 
 func (badIcon) String() string { return "badIcon" }
 func (badIcon) Close()         {}
 
+// w1Fake adds to fakeUser32 what is needed to create and destroy windows: which HWNDs
+// exist, the messages posted to them, the window procedure that routes both to the
+// Window, and the icons a window has borrowed.
 type w1Fake struct {
 	fakeUser32
+	t       *testing.T
+	windows map[HWND]*fakeHWND
+	queue   []postedMsg
+	// onMessage runs in every call in which Windows can deliver a message.
+	onMessage func(call string)
+	// dropped makes the window procedure let the creation succeed although InitData
+	// reported an error.
+	dropped       bool
 	list          []MonitorHandle
 	monInfo       map[MonitorHandle]MONITORINFOEXW
 	monDPI        map[MonitorHandle]uint32
@@ -46,11 +63,8 @@ type w1Fake struct {
 	clientPtOK    bool
 	adjOK         bool
 	adjDelta      RECT
-	createErr     error
-	createHWND    HWND
-	leaveWinNil   bool
-	onCreate      func(*InitData)
-	onNCCreate    func(*InitData)
+	createErr     error // CreateWindowExW fails after WM_NCCREATE
+	leaveWinNil   bool  // WM_NCCREATE does not reach InitData
 	onSetIcon     func(iconType uintptr, hicon HICON)
 	onDwmBlur     func()
 	onSetFg       func() bool
@@ -73,6 +87,107 @@ type w1Fake struct {
 	buildVer   uint32
 }
 
+type fakeHWND struct {
+	win   *Window // set by Attach
+	icons [2]HICON
+}
+
+type postedMsg struct {
+	hwnd HWND
+	msg  uint32
+}
+
+// errNative is all CreateWindowExW says when a window procedure rejects the creation.
+var errNative = errors.New("CreateWindowExW returned null")
+
+const testProc uintptr = 0x9999
+
+// attach is an InitOptions.Attach.
+func (f *w1Fake) attach(w *Window) {
+	f.win = w
+	f.windows[w.hwnd].win = w
+}
+
+func (f *w1Fake) options() InitOptions { return InitOptions{WndProc: testProc, Attach: f.attach} }
+
+// open creates a plain window and forgets the calls that took.
+func (f *w1Fake) open() *Window {
+	f.t.Helper()
+	w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.take()
+	return w
+}
+
+// icon returns an icon that must not be destroyed while a window shows it.
+func (f *w1Fake) icon(h HICON) (*fakeWinIcon, tao.Icon) {
+	raw := &fakeWinIcon{hicon: h}
+	raw.onClose = func() {
+		for hwnd, w := range f.windows {
+			if w.icons[0] == h || w.icons[1] == h {
+				f.t.Errorf("icon %#x destroyed while window %#x shows it", h, hwnd)
+			}
+		}
+	}
+	return raw, tao.NewIcon(raw)
+}
+
+// exists fails the test if a call is made for a window that is gone: by then its
+// handle can belong to another one.
+func (f *w1Fake) exists(h HWND, call string) bool {
+	f.t.Helper()
+	if f.windows[h] == nil {
+		f.t.Errorf("%s for the destroyed window %#x", call, h)
+		return false
+	}
+	return true
+}
+
+func (f *w1Fake) deliver(call string) {
+	if f.onMessage != nil {
+		f.onMessage(call)
+	}
+}
+
+// drain is the message loop: it handles what has been posted.
+func (f *w1Fake) drain() {
+	for len(f.queue) > 0 {
+		m := f.queue[0]
+		f.queue = f.queue[1:]
+		if w := f.windows[m.hwnd]; w != nil && w.win != nil && m.msg == destroyMsg {
+			w.win.Dispatch(w.win.OnDestroyMsg)
+		}
+	}
+}
+
+// destroy closes w, runs the message loop and checks that the window is gone.
+func (f *w1Fake) destroy(w *Window) {
+	f.t.Helper()
+	w.Close()
+	f.drain()
+	if f.windows[w.hwnd] != nil {
+		f.t.Errorf("window %#x still exists", w.hwnd)
+	}
+	if !w.life.released {
+		f.t.Errorf("what window %#x owned is not released", w.hwnd)
+	}
+}
+
+func (f *w1Fake) DestroyWindow(h HWND) bool {
+	f.log("DestroyWindow")
+	w := f.windows[h]
+	if w == nil {
+		return false
+	}
+	gone := func() { delete(f.windows, h) }
+	if w.win == nil || !w.win.Dispatch(func() { w.win.OnNCDestroy(); gone() }) {
+		gone()
+	}
+	return true
+}
+
 func installW1Fake(t *testing.T) *w1Fake {
 	t.Helper()
 	info1 := MONITORINFOEXW{RcMonitor: RECT{0, 0, 1920, 1080}}
@@ -80,6 +195,8 @@ func installW1Fake(t *testing.T) *w1Fake {
 	info2 := MONITORINFOEXW{RcMonitor: RECT{1920, 0, 5760, 2160}}
 	copy(info2.SzDevice[:], encodeWide(`\\.\DISPLAY2`))
 	f := &w1Fake{
+		t:             t,
+		windows:       map[HWND]*fakeHWND{},
 		list:          []MonitorHandle{leftMonitor, sideMonitor},
 		monInfo:       map[MonitorHandle]MONITORINFOEXW{leftMonitor: info1, sideMonitor: info2},
 		monDPI:        map[MonitorHandle]uint32{leftMonitor: 96, sideMonitor: 144},
@@ -90,7 +207,6 @@ func installW1Fake(t *testing.T) *w1Fake {
 		clientPtOK:    true,
 		adjOK:         true,
 		adjDelta:      RECT{-8, -31, 8, 8},
-		createHWND:    testWindow,
 		buildVer:      22621,
 		fgResultFirst: true,
 		altSC:         0x38,
@@ -126,8 +242,11 @@ func (f *w1Fake) GetDpiForMonitor(m MonitorHandle, _ int32) (uint32, uint32, boo
 	return 96, 96, true, true
 }
 func (f *w1Fake) MonitorFromPoint(POINT, uint32) MonitorHandle { return f.primary }
-func (f *w1Fake) GetDpiForWindow(HWND) (uint32, bool)          { return f.dpiForWin, true }
-func (f *w1Fake) GetWindowsBuildVersion() uint32               { return f.buildVer }
+func (f *w1Fake) GetDpiForWindow(h HWND) (uint32, bool) {
+	f.exists(h, "GetDpiForWindow")
+	return f.dpiForWin, true
+}
+func (f *w1Fake) GetWindowsBuildVersion() uint32 { return f.buildVer }
 func (f *w1Fake) GetSystemMetrics(i int32) int32 {
 	switch i {
 	case SM_DIGITIZER:
@@ -154,73 +273,147 @@ func (f *w1Fake) GetSystemMetricsForDPI(i int32, _ uint32) (int32, bool) {
 	}
 	return 0, false
 }
-func (f *w1Fake) GetWindowRect(HWND) (RECT, bool) { return f.rect, f.winRectOK }
-func (f *w1Fake) GetClientRect(HWND) (RECT, bool) {
+func (f *w1Fake) GetWindowRect(h HWND) (RECT, bool) {
+	f.exists(h, "GetWindowRect")
+	return f.rect, f.winRectOK
+}
+func (f *w1Fake) GetClientRect(h HWND) (RECT, bool) {
+	f.exists(h, "GetClientRect")
 	return RECT{0, 0, f.rect.Right - f.rect.Left - 16, f.rect.Bottom - f.rect.Top - 39}, f.cliRectOK
 }
-func (f *w1Fake) ClientToScreen(_ HWND, p POINT) (POINT, bool) {
+func (f *w1Fake) ClientToScreen(h HWND, p POINT) (POINT, bool) {
+	f.exists(h, "ClientToScreen")
 	return POINT{p.X + f.rect.Left, p.Y + f.rect.Top}, f.clientPtOK
 }
-func (f *w1Fake) AdjustWindowRectEx(r RECT, style uint32, menu bool, ex uint32) (RECT, bool) {
+func (f *w1Fake) AdjustWindowRectEx(r RECT, style uint32, menu bool, ex uint32) (RECT, error) {
 	f.log("AdjustWindowRectEx(style=%#x,menu=%v,ex=%#x)", style, menu, ex)
+	if !f.adjOK {
+		return r, errAdjust
+	}
+	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, nil
+}
+
+var errAdjust = errors.New("access denied")
+
+func (f *w1Fake) HasAdjustWindowRectExForDPI() bool { return true }
+func (f *w1Fake) AdjustWindowRectExForDPI(r RECT, style uint32, menu bool, ex uint32, dpi uint32) (RECT, bool) {
+	f.log("AdjustWindowRectExForDPI(style=%#x,menu=%v,ex=%#x,dpi=%d)", style, menu, ex, dpi)
 	if !f.adjOK {
 		return r, false
 	}
 	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, true
 }
-func (f *w1Fake) AdjustWindowRectExForDPI(r RECT, style uint32, menu bool, ex uint32, dpi uint32) (RECT, bool, bool) {
-	f.log("AdjustWindowRectExForDPI(style=%#x,menu=%v,ex=%#x,dpi=%d)", style, menu, ex, dpi)
-	if !f.adjOK {
-		return r, false, true
-	}
-	return RECT{r.Left + f.adjDelta.Left, r.Top + f.adjDelta.Top, r.Right + f.adjDelta.Right, r.Bottom + f.adjDelta.Bottom}, true, true
+func (f *w1Fake) GetWindowTextLength(h HWND) int32 {
+	f.exists(h, "GetWindowTextLength")
+	f.log("GetWindowTextLength")
+	f.deliver("GetWindowTextLength")
+	return int32(len(encodeWide(f.title)) - 1)
 }
-func (f *w1Fake) GetWindowTextLength(HWND) int32 { return int32(len(encodeWide(f.title)) - 1) }
-func (f *w1Fake) GetWindowText(_ HWND, buf []uint16) int32 {
-	w := encodeWide(f.title)
-	n := copy(buf, w)
-	if n > 0 {
-		return int32(n - 1)
-	}
-	return 0
+func (f *w1Fake) GetWindowText(h HWND, buf []uint16) int32 {
+	f.exists(h, "GetWindowText")
+	f.log("GetWindowText(%d)", len(buf))
+	n := copy(buf, encodeWide(f.title))
+	f.deliver("GetWindowText")
+	return int32(max(n-1, 0))
 }
-func (f *w1Fake) SetWindowText(_ HWND, text []uint16) bool {
+func (f *w1Fake) SetWindowText(h HWND, text []uint16) bool {
+	f.exists(h, "SetWindowText")
 	f.title = wcharToString(trimNUL(text))
 	f.log("SetWindowText(%q)", f.title)
+	f.deliver("SetWindowText")
 	return true
 }
-func (f *w1Fake) IsWindowVisible(HWND) bool { return f.visible }
-func (f *w1Fake) RedrawWindow(_ HWND, flags uint32) bool {
+func (f *w1Fake) IsWindowVisible(h HWND) bool {
+	f.exists(h, "IsWindowVisible")
+	return f.visible
+}
+func (f *w1Fake) IsIconic(h HWND) bool {
+	f.exists(h, "IsIconic")
+	return f.iconic
+}
+func (f *w1Fake) GetMenu(h HWND) HMENU {
+	f.exists(h, "GetMenu")
+	return 0
+}
+func (f *w1Fake) GetWindowLong(h HWND, _ int32) uint32 {
+	f.exists(h, "GetWindowLong")
+	return 0
+}
+func (f *w1Fake) GetSystemMenu(h HWND) uintptr {
+	f.exists(h, "GetSystemMenu")
+	return 7
+}
+func (f *w1Fake) GetWindowPlacement(h HWND) (WINDOWPLACEMENT, bool) {
+	f.exists(h, "GetWindowPlacement")
+	return f.placement, true
+}
+func (f *w1Fake) MonitorFromWindow(h HWND, flags uint32) MonitorHandle {
+	f.exists(h, "MonitorFromWindow")
+	return f.fakeUser32.MonitorFromWindow(h, flags)
+}
+func (f *w1Fake) RedrawWindow(h HWND, flags uint32) bool {
+	f.exists(h, "RedrawWindow")
 	f.log("RedrawWindow(%#x)", flags)
 	return true
 }
-func (f *w1Fake) InvalidateRect(_ HWND, erase bool) bool {
+func (f *w1Fake) InvalidateRect(h HWND, erase bool) bool {
+	f.exists(h, "InvalidateRect")
 	f.log("InvalidateRect(%v)", erase)
 	return true
 }
-func (f *w1Fake) UpdateWindow(HWND) bool {
+func (f *w1Fake) UpdateWindow(h HWND) bool {
+	f.exists(h, "UpdateWindow")
 	f.log("UpdateWindow")
+	f.deliver("UpdateWindow")
 	return true
 }
-func (f *w1Fake) InvalidateRgn(HWND) { f.log("InvalidateRgn") }
-func (f *w1Fake) SetWindowDisplayAffinity(_ HWND, aff uint32) bool {
+func (f *w1Fake) ShowWindow(h HWND, cmd int32) {
+	f.exists(h, "ShowWindow")
+	f.fakeUser32.ShowWindow(h, cmd)
+	f.deliver("ShowWindow")
+}
+func (f *w1Fake) SetWindowLong(h HWND, index int32, v uint32) {
+	f.exists(h, "SetWindowLong")
+	f.fakeUser32.SetWindowLong(h, index, v)
+	f.deliver("SetWindowLong")
+}
+func (f *w1Fake) ChangeDisplaySettingsEx(name []uint16, mode *DEVMODEW, flags uint32) int32 {
+	res := f.fakeUser32.ChangeDisplaySettingsEx(name, mode, flags)
+	f.deliver("ChangeDisplaySettingsEx")
+	return res
+}
+func (f *w1Fake) PeekMessageNoRemove() {
+	f.log("PeekMessage")
+	f.fakeUser32.PeekMessageNoRemove()
+	f.deliver("PeekMessage")
+}
+func (f *w1Fake) InvalidateRgn(h HWND) {
+	f.exists(h, "InvalidateRgn")
+	f.log("InvalidateRgn")
+}
+func (f *w1Fake) SetWindowDisplayAffinity(h HWND, aff uint32) bool {
+	f.exists(h, "SetWindowDisplayAffinity")
 	f.log("SetDisplayAffinity(%#x)", aff)
 	return true
 }
 func (f *w1Fake) SendMessage(h HWND, msg uint32, wParam, lParam uintptr) {
+	if !f.exists(h, "SendMessage") {
+		return
+	}
 	switch msg {
 	case WM_SETICON:
 		f.log("WM_SETICON(type=%d,hicon=%#x)", wParam, lParam)
-		if f.onSetIcon != nil {
-			hook := f.onSetIcon
+		f.windows[h].icons[wParam] = lParam
+		if hook := f.onSetIcon; hook != nil {
 			f.onSetIcon = nil
 			hook(wParam, lParam)
 		}
-	case 0xC055:
+	case themeMsg:
 		f.log("ChangeTheme")
 	default:
 		f.fakeUser32.SendMessage(h, msg, wParam, lParam)
 	}
+	f.deliver("SendMessage")
 }
 func (f *w1Fake) RegisterClassEx(cls *WNDCLASSEXW, name []uint16) bool {
 	f.lastClass = *cls
@@ -228,7 +421,7 @@ func (f *w1Fake) RegisterClassEx(cls *WNDCLASSEXW, name []uint16) bool {
 	f.log("RegisterClassEx(%q)", f.lastClassName)
 	return true
 }
-func (f *w1Fake) CreateWindowEx(exStyle uint32, _ []uint16, title []uint16, style uint32, x, y, w, h int32, parent HWND, menu HMENU, _ HINSTANCE, initData *InitData) (HWND, error) {
+func (f *w1Fake) CreateWindowEx(exStyle uint32, class []uint16, title []uint16, style uint32, x, y, w, h int32, parent HWND, menu HMENU, instance HINSTANCE, initData *InitData) (HWND, error) {
 	f.lastCreate.exStyle = exStyle
 	f.lastCreate.style = style
 	f.lastCreate.x, f.lastCreate.y = x, y
@@ -237,31 +430,36 @@ func (f *w1Fake) CreateWindowEx(exStyle uint32, _ []uint16, title []uint16, styl
 	f.lastCreate.menu = menu
 	f.lastCreate.title = wcharToString(trimNUL(title))
 	f.log("CreateWindowEx(%dx%d@%d,%d)", w, h, x, y)
+	if name := wcharToString(trimNUL(class)); name != f.lastClassName || instance != f.lastClass.HInstance || f.lastClass.LpfnWndProc != testProc {
+		f.t.Errorf("no such class: %q of %#x with procedure %#x", name, instance, f.lastClass.LpfnWndProc)
+		return 0, errNative
+	}
+
+	hwnd := testWindow
+	for f.windows[hwnd] != nil {
+		hwnd++
+	}
+	native := &fakeHWND{}
+	f.windows[hwnd] = native
+	if f.leaveWinNil {
+		return hwnd, nil
+	}
+	ok, _ := initData.OnNCCreate(hwnd)
 	if f.createErr != nil {
-		if f.onNCCreate != nil {
-			f.onNCCreate(initData)
-		} else {
-			_, _ = initData.OnNCCreate(f.createHWND)
-		}
+		f.DestroyWindow(hwnd)
 		return 0, f.createErr
 	}
-	if !f.leaveWinNil {
-		if f.onNCCreate != nil {
-			f.onNCCreate(initData)
-		} else {
-			if ok, err := initData.OnNCCreate(f.createHWND); !ok {
-				return 0, err
-			}
-		}
-		if f.onCreate != nil {
-			f.onCreate(initData)
-		} else {
-			if err := initData.OnCreate(); err != nil {
-				return 0, err
-			}
-		}
+	if ok || f.dropped {
+		ok = initData.OnCreate() == nil
 	}
-	return f.createHWND, nil
+	if !ok && !f.dropped {
+		f.DestroyWindow(hwnd)
+		return 0, errNative
+	}
+	if f.windows[hwnd] == nil {
+		return 0, errNative
+	}
+	return hwnd, nil
 }
 func (f *w1Fake) RegisterTouchWindow(_ HWND, flags uint32) bool {
 	f.log("RegisterTouchWindow(%#x)", flags)
@@ -283,6 +481,7 @@ func (f *w1Fake) DwmEnableBlurBehindWindow(_ HWND, bb *DWM_BLURBEHIND) int32 {
 		f.onDwmBlur = nil
 		hook()
 	}
+	f.deliver("DwmEnableBlurBehindWindow")
 	return 0
 }
 func (f *w1Fake) EnableNonClientDpiScaling(HWND) (bool, bool) {
@@ -292,6 +491,7 @@ func (f *w1Fake) EnableNonClientDpiScaling(HWND) (bool, bool) {
 func (f *w1Fake) SetForegroundWindow(HWND) bool {
 	f.fgCalls++
 	f.log("SetForegroundWindow")
+	f.deliver("SetForegroundWindow")
 	if f.onSetFg != nil {
 		return f.onSetFg()
 	}
@@ -307,13 +507,18 @@ func (f *w1Fake) MapVirtualKey(code, mt uint32) uint32 {
 func (f *w1Fake) SendInput(inputs []INPUT) uint32 {
 	f.lastInputs = append([]INPUT(nil), inputs...)
 	f.log("SendInput(%d)", len(inputs))
+	f.deliver("SendInput")
 	return uint32(len(inputs))
 }
-func (f *w1Fake) PostMessage(_ HWND, msg uint32, w, l uintptr) bool {
+func (f *w1Fake) PostMessage(h HWND, msg uint32, w, l uintptr) bool {
+	f.exists(h, "PostMessage")
 	f.log("PostMessage(%#x,%d,%d)", msg, w, l)
+	f.queue = append(f.queue, postedMsg{h, msg})
 	return true
 }
-func (f *w1Fake) SetWindowPos(_ HWND, after HWND, x, y, cx, cy int32, flags uint32) {
+func (f *w1Fake) SetWindowPos(h HWND, after HWND, x, y, cx, cy int32, flags uint32) {
+	f.exists(h, "SetWindowPos")
+	defer f.deliver("SetWindowPos")
 	if f.win != nil {
 		p := WINDOWPOS{HwndInsertAfter: after, X: x, Y: y, Cx: cx, Cy: cy, Flags: flags}
 		f.win.OnWindowPosChanging(&p)
@@ -328,7 +533,9 @@ func (f *w1Fake) SetWindowPos(_ HWND, after HWND, x, y, cx, cy int32, flags uint
 		hook()
 	}
 }
-func (f *w1Fake) SetWindowPlacement(_ HWND, p WINDOWPLACEMENT) {
+func (f *w1Fake) SetWindowPlacement(h HWND, p WINDOWPLACEMENT) {
+	f.exists(h, "SetWindowPlacement")
+	defer f.deliver("SetWindowPlacement")
 	f.log("SetWindowPlacement(show=%d)", p.ShowCmd)
 	if f.onBounds != nil {
 		hook := f.onBounds
@@ -340,9 +547,13 @@ func (f *w1Fake) SetWindowPlacement(_ HWND, p WINDOWPLACEMENT) {
 func testW1Hooks(f *w1Fake) Hooks {
 	return Hooks{
 		ExecuteInThread:       func(fn func()) { fn() },
-		ForceWindowActive:     func(HWND) { f.log("ForceActive") },
-		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on) },
-		SetSkipTaskbar:        func(_ HWND, on bool) error { f.log("SkipTaskbar(%v)", on); return nil },
+		ForceWindowActive:     func(HWND) { f.log("ForceActive"); f.deliver("ForceActive") },
+		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on); f.deliver("Taskbar") },
+		SetSkipTaskbar: func(_ HWND, on bool) error {
+			f.log("SkipTaskbar(%v)", on)
+			f.deliver("SkipTaskbar")
+			return nil
+		},
 		TryWindowTheme: func(_ HWND, pref *tao.Theme, _ bool) tao.Theme {
 			if pref != nil {
 				f.log("TryTheme(%d)", *pref)
@@ -351,8 +562,6 @@ func testW1Hooks(f *w1Fake) Hooks {
 			f.log("TryTheme(nil)")
 			return tao.ThemeDark
 		},
-		ChangeThemeMsgID: 0xC055,
-		DestroyMsgID:     0xC099,
 	}
 }
 
@@ -412,8 +621,8 @@ func TestInitWindowAllAttributesAndOrder(t *testing.T) {
 
 	var order []string
 	opts := InitOptions{
-		WndProc:            0x9999,
-		Attach:             func(w *Window) { f.win = w; order = append(order, "Attach") },
+		WndProc:            testProc,
+		Attach:             func(w *Window) { f.attach(w); order = append(order, "Attach") },
 		OnCreateWindowData: func(*Window) error { order = append(order, "CreateData"); return nil },
 		OnRegisterWindow:   func(HWND) { order = append(order, "Register") },
 		AllowDarkModeForWindow: func(HWND, bool) {
@@ -429,9 +638,9 @@ func TestInitWindowAllAttributesAndOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.ReleaseState()
+	defer f.destroy(w)
 
-	if f.lastClassName != "TestClass" || f.lastClass.LpfnWndProc != 0x9999 || f.lastClass.HCursor != 0 {
+	if f.lastClassName != "TestClass" || f.lastClass.LpfnWndProc != testProc || f.lastClass.HCursor != 0 {
 		t.Fatalf("unexpected class: name=%q %+v", f.lastClassName, f.lastClass)
 	}
 	// Logical 400x300 @ 1.5 = 600x450; clamped by MinWidth 650 => 650x450; delta (+16, +39) => 666x489.
@@ -489,7 +698,7 @@ func TestInitWindowAllAttributesAndOrder(t *testing.T) {
 	if winIconInner.closed.Load() != 0 || taskIconInner.closed.Load() != 0 {
 		t.Fatal("icons must remain alive while owned by WindowState and caller")
 	}
-	w.ReleaseState()
+	f.destroy(w)
 	if winIconInner.closed.Load() != 0 || taskIconInner.closed.Load() != 0 {
 		t.Fatal("caller still holds a ref to icons")
 	}
@@ -502,11 +711,11 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		attrs.Decorations = false
 		pl := DefaultPlatformSpecificWindowBuilderAttributes()
 		pl.DecorationShadow = true
-		w, err := InitWindow(attrs, pl, testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(attrs, pl, testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer w.ReleaseState()
+		defer f.destroy(w)
 		// 800x600 + Win11 96dpi insets (frame=6+6=12 on left/right/bottom, top=1) => 824x613.
 		if f.lastCreate.w != 824 || f.lastCreate.h != 613 {
 			t.Fatalf("size = %dx%d, want 824x613", f.lastCreate.w, f.lastCreate.h)
@@ -519,11 +728,11 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		attrs.Transparent = true
 		pl := DefaultPlatformSpecificWindowBuilderAttributes()
 		pl.NoRedirectionBitmap = true
-		w, err := InitWindow(attrs, pl, testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(attrs, pl, testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer w.ReleaseState()
+		defer f.destroy(w)
 		for _, c := range f.calls {
 			if c == "CreateRectRgn(0,0,-1,-1)" {
 				t.Fatal("DWM blur must be skipped with NoRedirectionBitmap")
@@ -537,22 +746,22 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		pl := DefaultPlatformSpecificWindowBuilderAttributes()
 		pl.Parent = Parent{Kind: ParentChildOf, HWND: 0x55}
 		pl.Menu = 0x77
-		w, err := InitWindow(attrs, pl, testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(attrs, pl, testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.ReleaseState()
+		f.destroy(w)
 		if f.lastCreate.parent != 0x55 || f.lastCreate.style&WS_CHILD == 0 {
 			t.Fatalf("child parent mismatch: %+v", f.lastCreate)
 		}
 
 		pl.Parent = Parent{Kind: ParentOwnedBy, HWND: 0x66}
 		pl.Menu = 0
-		w2, err := InitWindow(attrs, pl, testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w2, err := InitWindow(attrs, pl, testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		w2.ReleaseState()
+		f.destroy(w2)
 		if f.lastCreate.parent != 0x66 || f.lastCreate.style&WS_POPUP == 0 {
 			t.Fatalf("owned parent mismatch: %+v", f.lastCreate)
 		}
@@ -564,11 +773,11 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		attrs := tao.DefaultWindowAttributes()
 		attrs.Maximized = true
 		attrs.Fullscreen = &tao.Fullscreen{Monitor: &mh}
-		w, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer w.ReleaseState()
+		defer f.destroy(w)
 		if w.IsMaximized() || w.Fullscreen() == nil || w.Fullscreen().Monitor != leftMonitor {
 			t.Fatalf("expected borderless fullscreen, got max=%v fs=%+v", w.IsMaximized(), w.Fullscreen())
 		}
@@ -584,7 +793,7 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		closedIcon.Close()
 		attrs := tao.DefaultWindowAttributes()
 		attrs.WindowIcon = &closedIcon
-		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{}); !errors.Is(err, ErrEmptyHandle) {
+		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options()); !errors.Is(err, ErrEmptyHandle) {
 			t.Fatalf("expected ErrEmptyHandle for closed window icon, got %v", err)
 		}
 
@@ -595,7 +804,7 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		attrs.WindowIcon = &liveIcon
 		pl := DefaultPlatformSpecificWindowBuilderAttributes()
 		pl.TaskbarIcon = &closedIcon
-		if _, err := InitWindow(attrs, pl, testW1Hooks(f), InitOptions{}); !errors.Is(err, ErrEmptyHandle) {
+		if _, err := InitWindow(attrs, pl, testW1Hooks(f), f.options()); !errors.Is(err, ErrEmptyHandle) {
 			t.Fatalf("expected ErrEmptyHandle for closed taskbar icon, got %v", err)
 		}
 		liveIcon.Close()
@@ -607,14 +816,14 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 		closedMode.Close()
 		attrs = tao.DefaultWindowAttributes()
 		attrs.Fullscreen = &tao.Fullscreen{Exclusive: &closedMode}
-		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{}); !errors.Is(err, ErrEmptyHandle) {
+		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options()); !errors.Is(err, ErrEmptyHandle) {
 			t.Fatalf("expected ErrEmptyHandle for closed exclusive mode, got %v", err)
 		}
 	})
 
 	t.Run("CreateWindowEx failure and nil InitData.Window and TakePanicError", func(t *testing.T) {
 		f := installW1Fake(t)
-		attach := InitOptions{Attach: func(w *Window) { f.win = w }}
+		attach := f.options()
 		f.createErr = errors.New("create failed")
 		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), attach); err == nil {
 			t.Fatal("expected CreateWindowEx error")
@@ -632,7 +841,8 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 			}
 		}()
 		_, _ = InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{
-			Attach:         func(w *Window) { f.win = w },
+			WndProc:        testProc,
+			Attach:         f.attach,
 			TakePanicError: func() any { return "init panic" },
 		})
 	})
@@ -640,7 +850,7 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 	t.Run("AdjustWindowRectEx failure in InitWindow", func(t *testing.T) {
 		f := installW1Fake(t)
 		f.adjOK = false
-		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{}); err == nil {
+		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options()); err == nil {
 			t.Fatal("expected AdjustWindowRectEx error")
 		}
 	})
@@ -648,11 +858,11 @@ func TestInitWindowUndecoratedShadowAndParentsAndFullscreen(t *testing.T) {
 
 func TestWindowGeometryTitleLimitsIconsThemeAndClose(t *testing.T) {
 	f := installW1Fake(t)
-	w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+	w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.ReleaseState()
+	defer f.destroy(w)
 	f.take()
 
 	w.SetTitle("Gouri")
@@ -844,178 +1054,15 @@ func TestWindowGeometryTitleLimitsIconsThemeAndClose(t *testing.T) {
 	wantCalls(t, "Close once", f.take(), "PostMessage(0xc099,0,0)")
 }
 
-func TestReentrantCloseAndSupersede(t *testing.T) {
-	t.Run("SetWindowIcon superseded inside WM_SETICON closes stale clone", func(t *testing.T) {
-		f := installW1Fake(t)
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer w.ReleaseState()
-
-		oldRaw := &fakeWinIcon{hicon: 0xA}
-		newRaw := &fakeWinIcon{hicon: 0xB}
-		oldIcon := tao.NewIcon(oldRaw)
-		newIcon := tao.NewIcon(newRaw)
-		f.onSetIcon = func(uintptr, HICON) {
-			_ = w.SetWindowIcon(&newIcon)
-			newIcon.Close()
-		}
-		if err := w.SetWindowIcon(&oldIcon); err != nil {
-			t.Fatal(err)
-		}
-		oldIcon.Close()
-		if oldRaw.closed.Load() != 1 {
-			t.Fatalf("superseded icon leaked: closed=%d", oldRaw.closed.Load())
-		}
-		if newRaw.closed.Load() != 0 {
-			t.Fatal("newer icon must remain alive")
-		}
-	})
-
-	t.Run("SetWindowIcon closed inside WM_SETICON", func(t *testing.T) {
-		f := installW1Fake(t)
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw := &fakeWinIcon{hicon: 0xC}
-		ic := tao.NewIcon(raw)
-		f.onSetIcon = func(uintptr, HICON) { w.Close() }
-		if err := w.SetWindowIcon(&ic); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("expected ErrWindowClosed, got %v", err)
-		}
-		ic.Close()
-		if raw.closed.Load() != 1 {
-			t.Fatalf("icon leaked on close during WM_SETICON: closed=%d", raw.closed.Load())
-		}
-	})
-
-	t.Run("SetOuterPosition and SetInnerSize closed inside SetWindowFlags", func(t *testing.T) {
-		f := installW1Fake(t)
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		w.SetMaximized(true)
-		f.onSize = func() { w.Close() }
-		f.take()
-		if err := w.SetOuterPosition(dpi.PhysicalPosition{X: 1, Y: 2}); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("SetOuterPosition got %v, want ErrWindowClosed", err)
-		}
-		for _, c := range f.calls {
-			if c == "SetWindowPos(1,2,0x0,0x4015)" {
-				t.Fatal("must not call SetWindowPos after reentrant close")
-			}
-		}
-
-		w2, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		w2.SetMaximized(true)
-		f.onSize = func() { w2.Close() }
-		f.take()
-		if err := w2.SetInnerSize(dpi.PhysicalSize{Width: 300, Height: 200}); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("SetInnerSize got %v, want ErrWindowClosed", err)
-		}
-		for _, c := range f.calls {
-			if c == "InvalidateRgn" {
-				t.Fatal("must not call InvalidateRgn after reentrant close")
-			}
-		}
-	})
-
-	t.Run("SetFullscreenTao closed inside native calls and empty handle check", func(t *testing.T) {
-		f := installW1Fake(t)
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer w.ReleaseState()
-
-		// Closed mode rejected before native calls.
-		closed := (VideoMode{Monitor: leftMonitor}).ToTaoVideoMode()
-		closed.Close()
-		f.take()
-		if err := w.SetFullscreenTao(&tao.Fullscreen{Exclusive: &closed}); !errors.Is(err, ErrEmptyHandle) {
-			t.Fatalf("expected ErrEmptyHandle, got %v", err)
-		}
-		wantCalls(t, "empty mode", f.take())
-
-		// Valid exclusive mode works and FullscreenTao returns retained copy.
-		mode := (VideoMode{Size: tao.PhysicalSize{Width: 1920, Height: 1080}, BitDepth: 32, RefreshRate: 60, Monitor: leftMonitor}).ToTaoVideoMode()
-		defer mode.Close()
-		if err := w.SetFullscreenTao(&tao.Fullscreen{Exclusive: &mode}); err != nil {
-			t.Fatal(err)
-		}
-		ret := w.FullscreenTao()
-		if ret == nil || !ret.IsExclusive() {
-			t.Fatalf("FullscreenTao = %+v", ret)
-		}
-		ret.Exclusive.Close()
-
-		// Thread gone rolls back.
-		w2, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), Hooks{
-			ExecuteInThread: func(fn func()) { fn() },
-		}, InitOptions{Attach: func(w *Window) { f.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		w2.hooks.ExecuteInThread = func(func()) {}
-		if err := w2.SetFullscreenTao(&tao.Fullscreen{Exclusive: &mode}); !errors.Is(err, ErrThreadGone) {
-			t.Fatalf("expected ErrThreadGone, got %v", err)
-		}
-		if w2.Fullscreen() != nil {
-			t.Fatal("fullscreen should roll back on ErrThreadGone")
-		}
-
-		// Closed inside DwmEnableBlurBehindWindow stops OnCreate immediately.
-		f2 := installW1Fake(t)
-		f2.onDwmBlur = func() { f2.win.Close() }
-		attrs := tao.DefaultWindowAttributes()
-		attrs.Transparent = true
-		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f2), InitOptions{Attach: func(w *Window) { f2.win = w }}); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("expected ErrWindowClosed when closed in DwmBlur, got %v", err)
-		}
-
-		// Closed inside OnCreateWindowData stops OnNCCreate cleanly.
-		f3 := installW1Fake(t)
-		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f3), InitOptions{
-			Attach:             func(w *Window) { f3.win = w },
-			OnCreateWindowData: func(w *Window) error { w.Close(); return nil },
-		}); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("expected ErrWindowClosed when closed in OnCreateWindowData, got %v", err)
-		}
-
-		// Closed inside PeekMessageNoRemove stops SetFullscreen cleanly.
-		f4 := installW1Fake(t)
-		w4, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f4), InitOptions{Attach: func(w *Window) { f4.win = w }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		f4.onPeek = func() { w4.Close() }
-		f4.take()
-		if err := w4.SetFullscreenTao(&tao.Fullscreen{Exclusive: &mode}); !errors.Is(err, ErrWindowClosed) {
-			t.Fatalf("expected ErrWindowClosed when closed in PeekMessage, got %v", err)
-		}
-		for _, c := range f4.calls {
-			if c == "Taskbar(true)" || c == "Retain(1)" {
-				t.Fatalf("must not proceed after reentrant close in PeekMessage, saw %q", c)
-			}
-		}
-	})
-}
-
 func TestForceWindowActive(t *testing.T) {
 	f := installW1Fake(t)
 	f.fgResultFirst = true
-	forceWindowActive(testWindow)
+	forceWindowActive(testWindow, stillOpen)
 	wantCalls(t, "first succeeds", f.take(), "SetForegroundWindow")
 
 	f.fgResultFirst = false
 	f.fgCalls = 0
-	forceWindowActive(testWindow)
+	forceWindowActive(testWindow, stillOpen)
 	wantCalls(t, "alt hack", f.take(), "SetForegroundWindow", "MapVirtualKey(0x12,0)", "SendInput(2)", "SetForegroundWindow")
 	if len(f.lastInputs) != 2 || f.lastInputs[0].Ki.WVk != VK_LMENU || f.lastInputs[0].Ki.WScan != 0x38 ||
 		f.lastInputs[0].Ki.DwFlags != KEYEVENTF_EXTENDEDKEY ||
@@ -1027,11 +1074,11 @@ func TestForceWindowActive(t *testing.T) {
 func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 	t.Run("SetFullscreenTao borderless nil and invalid monitor/mode", func(t *testing.T) {
 		f := installW1Fake(t)
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer w.ReleaseState()
+		defer f.destroy(w)
 
 		if w.FullscreenTao() != nil {
 			t.Fatal("expected nil FullscreenTao initially")
@@ -1081,86 +1128,6 @@ func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 		}
 	})
 
-	t.Run("SetFullscreenTao closed inside SetWindowFlags and SetWindowPos", func(t *testing.T) {
-		for _, closeAt := range []string{"flags", "pos"} {
-			t.Run(closeAt, func(t *testing.T) {
-				f := installW1Fake(t)
-				w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if closeAt == "flags" {
-					f.onSize = func() { w.Close() }
-				} else {
-					f.onBounds = func() { w.Close() }
-				}
-				if err := w.SetFullscreen(&Fullscreen{Monitor: leftMonitor}); !errors.Is(err, ErrWindowClosed) {
-					t.Fatalf("closeAt=%s: got %v, want ErrWindowClosed", closeAt, err)
-				}
-			})
-		}
-	})
-
-	t.Run("OnCreate closed at each message-sending hook", func(t *testing.T) {
-		for _, step := range []string{"skipTaskbar", "winIcon", "taskIcon", "visible"} {
-			t.Run(step, func(t *testing.T) {
-				f := installW1Fake(t)
-				hooks := testW1Hooks(f)
-				attrs := tao.DefaultWindowAttributes()
-				pl := DefaultPlatformSpecificWindowBuilderAttributes()
-				if step == "skipTaskbar" {
-					pl.SkipTaskbar = true
-					hooks.SetSkipTaskbar = func(HWND, bool) error { f.win.Close(); return nil }
-				}
-				if step == "winIcon" {
-					ic := tao.NewIcon(&fakeWinIcon{hicon: 0x3})
-					defer ic.Close()
-					attrs.WindowIcon = &ic
-					f.onSetIcon = func(tp uintptr, _ HICON) {
-						if tp == ICON_SMALL {
-							f.win.Close()
-						}
-					}
-				}
-				if step == "taskIcon" {
-					ic := tao.NewIcon(&fakeWinIcon{hicon: 0x4})
-					defer ic.Close()
-					pl.TaskbarIcon = &ic
-					var hook func(uintptr, HICON)
-					hook = func(tp uintptr, _ HICON) {
-						if tp == ICON_BIG {
-							f.win.Close()
-						} else {
-							f.onSetIcon = hook
-						}
-					}
-					f.onSetIcon = hook
-				}
-				if step == "visible" {
-					f.onSize = func() { f.win.Close() }
-				}
-				_, err := InitWindow(attrs, pl, hooks, InitOptions{Attach: func(w *Window) { f.win = w }})
-				if step == "visible" {
-					// SW_SHOW during SetVisible does not necessarily trigger onSize in fake, so check both outcomes.
-					if err != nil && !errors.Is(err, ErrWindowClosed) {
-						t.Fatalf("unexpected err: %v", err)
-					}
-					return
-				}
-				if !errors.Is(err, ErrWindowClosed) {
-					t.Fatalf("step=%s: got %v, want ErrWindowClosed", step, err)
-				}
-				if step == "skipTaskbar" {
-					for _, c := range f.calls {
-						if c == "WM_SETICON(type=0,hicon=0x0)" {
-							t.Fatal("must not call WM_SETICON after reentrant close in SetSkipTaskbar")
-						}
-					}
-				}
-			})
-		}
-	})
-
 	t.Run("InitWindow fullscreen error releases state and SetInnerSize/applySizeConstraints errors", func(t *testing.T) {
 		f := installW1Fake(t)
 		f.changeRes = -1
@@ -1168,16 +1135,16 @@ func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 		defer mode.Close()
 		attrs := tao.DefaultWindowAttributes()
 		attrs.Fullscreen = &tao.Fullscreen{Exclusive: &mode}
-		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }}); err == nil {
+		if _, err := InitWindow(attrs, DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options()); err == nil {
 			t.Fatal("expected InitWindow fullscreen error")
 		}
 
 		f.changeRes = 0
-		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		w, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer w.ReleaseState()
+		defer f.destroy(w)
 		// Undecorated shadow windowSizeOffsets error.
 		w.SetDecorations(false)
 		w.SetUndecoratedShadow(true)
@@ -1200,7 +1167,8 @@ func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 		f.cliRectOK = true
 		// OnCreateWindowData returns error releases state.
 		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{
-			Attach:             func(w *Window) { f.win = w },
+			WndProc:            testProc,
+			Attach:             f.attach,
 			OnCreateWindowData: func(*Window) error { return errors.New("data fail") },
 		}); err == nil {
 			t.Fatal("expected OnCreateWindowData error")
@@ -1210,7 +1178,8 @@ func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 		f.onSize = func() { f.win.Close() }
 		f.take()
 		if _, err := InitWindow(tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes(), testW1Hooks(f), InitOptions{
-			Attach:             func(w *Window) { f.win = w },
+			WndProc:            testProc,
+			Attach:             f.attach,
 			OnCreateWindowData: func(*Window) error { dataCalled = true; return nil },
 		}); !errors.Is(err, ErrWindowClosed) {
 			t.Fatalf("expected ErrWindowClosed when closed in createWindow SetWindowFlags, got %v", err)
@@ -1231,11 +1200,11 @@ func TestAdditionalBranchAndErrorCoverage(t *testing.T) {
 		attrsEdge.Position = dpi.PhysicalPosition{X: -6, Y: 100}
 		plEdge := DefaultPlatformSpecificWindowBuilderAttributes()
 		plEdge.DecorationShadow = true
-		we, err := InitWindow(attrsEdge, plEdge, testW1Hooks(f), InitOptions{Attach: func(w *Window) { f.win = w }})
+		we, err := InitWindow(attrsEdge, plEdge, testW1Hooks(f), f.options())
 		if err != nil {
 			t.Fatal(err)
 		}
-		we.ReleaseState()
+		f.destroy(we)
 		if f.lastCreate.x != -6 || f.lastCreate.y != 100 {
 			t.Fatalf("expected shadow frame thickness to match monitor edge, got (%d,%d)", f.lastCreate.x, f.lastCreate.y)
 		}

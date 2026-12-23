@@ -328,8 +328,9 @@ type win32 interface {
 	GetDeviceCaps(hdc HDC, index int32) int32
 	ReleaseDC(hwnd HWND, hdc HDC) int32
 	GetSystemMetricsForDPI(index int32, dpi uint32) (val int32, supported bool)
-	AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool, bool)
-	AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, bool)
+	HasAdjustWindowRectExForDPI() bool
+	AdjustWindowRectExForDPI(rect RECT, style uint32, hasMenu bool, exStyle uint32, dpi uint32) (RECT, bool)
+	AdjustWindowRectEx(rect RECT, style uint32, hasMenu bool, exStyle uint32) (RECT, error)
 	GetWindowsBuildVersion() uint32
 
 	// Monitors.
@@ -353,6 +354,7 @@ type win32 interface {
 	GetInstanceHandle() HINSTANCE
 	RegisterClassEx(class *WNDCLASSEXW, className []uint16) bool
 	CreateWindowEx(exStyle uint32, className, windowName []uint16, style uint32, x, y, width, height int32, parent HWND, menu HMENU, instance HINSTANCE, initData *InitData) (HWND, error)
+	DestroyWindow(hwnd HWND) bool
 	RegisterTouchWindow(hwnd HWND, flags uint32) bool
 	CreateRectRgn(left, top, right, bottom int32) HRGN
 	DeleteObject(obj uintptr) bool

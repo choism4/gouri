@@ -79,7 +79,9 @@ func absI32(v int32) int32 {
 	return v
 }
 
-func setInnerSizePhysical(window HWND, x, y int32, isDecorated bool) error {
+// setInnerSizePhysical also takes open, which reports whether the window has not been
+// closed: resizing it runs handlers.
+func setInnerSizePhysical(window HWND, x, y int32, isDecorated bool, open func() bool) error {
 	rect, ok := adjustWindowRect(
 		window,
 		RECT{
@@ -105,6 +107,9 @@ func setInnerSizePhysical(window HWND, x, y int32, isDecorated bool) error {
 		outerY,
 		SWP_ASYNCWINDOWPOS|SWP_NOZORDER|SWP_NOREPOSITION|SWP_NOMOVE|SWP_NOACTIVATE,
 	)
+	if !open() {
+		return ErrWindowClosed
+	}
 	sys.InvalidateRgn(window)
 	return nil
 }
@@ -124,12 +129,13 @@ func adjustWindowRect(hwnd HWND, rect RECT, isDecorated bool) (RECT, bool) {
 func adjustWindowRectWithStyles(hwnd HWND, style, styleEx uint32, rect RECT) (RECT, bool) {
 	bMenu := sys.GetMenu(hwnd) != 0
 
-	if dpi, dpiSupported := sys.GetDpiForWindow(hwnd); dpiSupported {
-		if adjusted, ok, adjSupported := sys.AdjustWindowRectExForDPI(rect, style, bMenu, styleEx, dpi); adjSupported {
-			return adjusted, ok
+	if sys.HasAdjustWindowRectExForDPI() {
+		if dpi, supported := sys.GetDpiForWindow(hwnd); supported {
+			return sys.AdjustWindowRectExForDPI(rect, style, bMenu, styleEx, dpi)
 		}
 	}
-	return sys.AdjustWindowRectEx(rect, style, bMenu, styleEx)
+	adjusted, err := sys.AdjustWindowRectEx(rect, style, bMenu, styleEx)
+	return adjusted, err == nil
 }
 
 var cursorHidden atomic.Bool
