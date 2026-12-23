@@ -13,7 +13,7 @@ be replaced; nobody claims that it behaves the same.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | tao | macos | 649 | 0 | 12 | 73 | 94 | 215 | 255 | 0 |
 | tao | windows | 562 | 30 | 182 | 32 | 76 | 128 | 114 | 0 |
-| tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
+| tao | linux | 279 | 0 | 12 | 0 | 0 | 0 | 0 | 267 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
 | wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
@@ -35,7 +35,9 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **578** | **225** | **402** | **580** | **688** | **3396** |
+| tauri-utils | macos | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| tauri-utils | shared | 18 | 0 | 0 | 0 | 0 | 5 | 0 | 13 |
+| **total** | | **5918** | **30** | **590** | **225** | **402** | **586** | **688** | **3397** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
@@ -54,4 +56,5 @@ be replaced; nobody claims that it behaves the same.
 | tauri | ios | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | android | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **906** | **0** | **10** | **0** | **0** | **0** | **1** | **895** |
+| tauri-utils | android | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| **total** | | **907** | **0** | **10** | **0** | **0** | **0** | **1** | **896** |
