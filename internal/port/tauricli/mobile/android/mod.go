@@ -4,10 +4,11 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/android/mod.rs.
 //
-// Not translated in slice C2 (belong to later slices or explicitly retired):
-//   - Commands::{Dev,Build,Run,AndroidStudioScript} (slices C4 and C6)
+// Partially translated in slice C2 and extended in slice C4 (dev/run device prompting):
+//   - Commands::{Dev,Build,Run,AndroidStudioScript} (in dev.go, build.go, run.go, android_studio_script.go)
 //   - adb_device_prompt, emulator_prompt, device_prompt, restart_emulator,
-//     detect_target_ok, open_and_wait (interactive dev/run helpers, slice C4)
+//     detect_target_ok (slice C4)
+// Not translated / retired:
 //   - download_cmdline_tools and interactive sdkmanager installation prompts
 //     (retired for Go CLI; callers install SDK/NDK externally or pass CI mode)
 //   - configure_cargo (Rust/Cargo-only; replaced by GoBuildEnvForTarget with
@@ -18,6 +19,7 @@ package android
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,10 +32,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -1137,4 +1142,485 @@ func WriteIfChanged(path string, content []byte, mode os.FileMode) (bool, error)
 		return false, err
 	}
 	return true, nil
+}
+
+const minDeviceMatchScore = 0
+
+// DevicePromptDeps injects adb, emulator, prompt, sleep, and logging hooks for
+// ADBDevicePrompt, EmulatorPrompt, DevicePrompt, and RestartEmulator.
+type DevicePromptDeps struct {
+	Runner                util.Runner
+	DeviceList            func(env *cmandroid.Env) ([]cmandroid.Device, error)
+	AVDList               func(env *cmandroid.Env) ([]cmandroid.Emulator, error)
+	DeviceName            func(env *cmandroid.Env, serialNo string) (string, error)
+	PromptList            func(title string, items []string, kind string, defaultIdx *int, label string) (int, error)
+	Confirm               func(prompt string, defaultYes bool) bool
+	StartDetached         func(env *cmandroid.Env, emu cmandroid.Emulator) error
+	StartDetachedFullBoot func(env *cmandroid.Env, emu cmandroid.Emulator) error
+	KillEmulator          func(env *cmandroid.Env, serialNo string) error
+	Sleep                 func(time.Duration)
+	Info                  func(string)
+	Error                 func(string)
+	FuzzyScore            func(query, target string) (int, bool)
+	Context               context.Context
+	// MaxPollTries bounds DevicePrompt's polling loop when non-zero (tests use
+	// this instead of looping forever if an emulator never becomes connected).
+	MaxPollTries int
+	// MaxExitPolls bounds RestartEmulator's exit-wait loop when non-zero.
+	MaxExitPolls int
+}
+
+func (d DevicePromptDeps) withDefaults() DevicePromptDeps {
+	if d.DeviceList == nil && d.Runner != nil {
+		d.DeviceList = func(env *cmandroid.Env) ([]cmandroid.Device, error) {
+			return cmandroid.DeviceList(d.Runner, env, nil)
+		}
+	}
+	if d.AVDList == nil && d.Runner != nil {
+		d.AVDList = func(env *cmandroid.Env) ([]cmandroid.Emulator, error) {
+			return cmandroid.AVDList(d.Runner, env)
+		}
+	}
+	if d.DeviceName == nil && d.Runner != nil {
+		d.DeviceName = func(env *cmandroid.Env, serialNo string) (string, error) {
+			return cmandroid.DeviceName(d.Runner, env, serialNo, nil)
+		}
+	}
+	if d.StartDetached == nil && d.Runner != nil {
+		d.StartDetached = func(env *cmandroid.Env, emu cmandroid.Emulator) error {
+			return emu.StartDetached(d.Runner, env)
+		}
+	}
+	if d.StartDetachedFullBoot == nil && d.Runner != nil {
+		d.StartDetachedFullBoot = func(env *cmandroid.Env, emu cmandroid.Emulator) error {
+			return emu.StartDetachedWithOptions(d.Runner, env, cmandroid.NewStartOptions().FullBoot())
+		}
+	}
+	if d.KillEmulator == nil && d.Runner != nil {
+		d.KillEmulator = func(env *cmandroid.Env, serialNo string) error {
+			_, err := d.Runner.Run(cmandroid.ADBCommand(env, "-s", serialNo, "emu", "kill"))
+			return err
+		}
+	}
+	if d.Sleep == nil {
+		d.Sleep = time.Sleep
+	}
+	if d.FuzzyScore == nil {
+		d.FuzzyScore = BestMatchScore
+	}
+	return d
+}
+
+func (d DevicePromptDeps) info(msg string) {
+	if d.Info != nil {
+		d.Info(msg)
+	}
+}
+
+func (d DevicePromptDeps) errLog(msg string) {
+	if d.Error != nil {
+		d.Error(msg)
+	}
+}
+
+// BestMatchScore computes a fuzzy match score approximating sublime_fuzzy 0.7's
+// best_match(query, target). Scoring constants match sublime_fuzzy::Scoring::default().
+func BestMatchScore(query, target string) (int, bool) {
+	qr := []rune(query)
+	tr := []rune(target)
+	if len(qr) == 0 {
+		return 0, false
+	}
+	if len(tr) == 0 {
+		return 0, false
+	}
+	const (
+		bonusConsecutive     = 8
+		bonusWordStart       = 72
+		bonusMatchCase       = 8
+		penaltyLeading       = -5
+		penaltyMaxLeading    = -15
+		penaltyUnmatched     = -1
+		maxRecursionFallback = 256
+	)
+	_ = maxRecursionFallback
+
+	// Match greedily from left to right collecting matched indices, then score
+	// using sublime_fuzzy default bonuses. For short device names, also try
+	// starting at later occurrences of qr[0] and return the maximum score.
+	isSep := func(r rune) bool {
+		return r == '_' || r == '-' || r == ' ' || r == '.' || r == '/' || r == '\\'
+	}
+	scoreIndices := func(idxs []int) int {
+		score := 0
+		leading := idxs[0] * penaltyLeading
+		if leading < penaltyMaxLeading {
+			leading = penaltyMaxLeading
+		}
+		score += leading
+		prev := -2
+		matchedCount := 0
+		for qi, ti := range idxs {
+			matchedCount++
+			if prev+1 == ti {
+				score += bonusConsecutive
+			}
+			if qr[qi] == tr[ti] {
+				score += bonusMatchCase
+			}
+			if ti == 0 || isSep(tr[ti-1]) || (unicode.IsLower(tr[ti-1]) && unicode.IsUpper(tr[ti])) {
+				score += bonusWordStart
+			}
+			prev = ti
+		}
+		score += (len(tr) - matchedCount) * penaltyUnmatched
+		return score
+	}
+
+	best := 0
+	found := false
+	q0 := unicode.ToLower(qr[0])
+	for start := 0; start <= len(tr)-len(qr); start++ {
+		if unicode.ToLower(tr[start]) != q0 {
+			continue
+		}
+		idxs := make([]int, 0, len(qr))
+		idxs = append(idxs, start)
+		qi := 1
+		for ti := start + 1; ti < len(tr) && qi < len(qr); ti++ {
+			if unicode.ToLower(tr[ti]) == unicode.ToLower(qr[qi]) {
+				idxs = append(idxs, ti)
+				qi++
+			}
+		}
+		if qi != len(qr) {
+			break
+		}
+		s := scoreIndices(idxs)
+		if !found || s > best {
+			best = s
+			found = true
+		}
+	}
+	return best, found
+}
+
+// ADBDevicePrompt mirrors adb_device_prompt in src/mobile/android/mod.rs.
+func ADBDevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cmandroid.Device, error) {
+	d := deps.withDefaults()
+	if d.DeviceList == nil {
+		return cmandroid.Device{}, errors.New("failed to detect connected Android devices: no device list provider")
+	}
+	all, err := d.DeviceList(env)
+	if err != nil {
+		return cmandroid.Device{}, fmt.Errorf("failed to detect connected Android devices: %w", err)
+	}
+	var connected []cmandroid.Device
+	for _, dev := range all {
+		if dev.Status() == cmandroid.StatusConnected {
+			connected = append(connected, dev)
+		}
+	}
+	if len(connected) == 0 {
+		return cmandroid.Device{}, errors.New("No connected Android devices detected")
+	}
+
+	var picked cmandroid.Device
+	switch {
+	case target != nil:
+		bestScore := 0
+		hasBest := false
+		// Reverse order matches upstream `.into_iter().rev().max_by_key(...)`
+		// so ties pick the earliest device in the original list (max_by_key
+		// keeps the last equal maximum in the reversed iterator).
+		for i := len(connected) - 1; i >= 0; i-- {
+			dev := connected[i]
+			score := 0
+			if s, ok := d.FuzzyScore(*target, dev.Name()); ok {
+				score = s
+			}
+			if !hasBest || score >= bestScore {
+				bestScore = score
+				picked = dev
+				hasBest = true
+			}
+		}
+		if bestScore <= minDeviceMatchScore {
+			return cmandroid.Device{}, fmt.Errorf("Could not find an Android device matching %s", *target)
+		}
+	case len(connected) > 1:
+		if d.PromptList == nil {
+			return cmandroid.Device{}, errors.New("failed to prompt for device: not a terminal")
+		}
+		items := make([]string, len(connected))
+		for i, dev := range connected {
+			items[i] = dev.String()
+		}
+		idx, err := d.PromptList("Detected Android devices", items, "device", nil, "Device")
+		if err != nil {
+			return cmandroid.Device{}, fmt.Errorf("failed to prompt for device: %w", err)
+		}
+		if idx < 0 || idx >= len(connected) {
+			return cmandroid.Device{}, fmt.Errorf("selected device index %d out of range", idx)
+		}
+		picked = connected[idx]
+	default:
+		picked = connected[0]
+	}
+
+	d.info(fmt.Sprintf("Detected connected device: %s with target %q", picked.String(), picked.Target().Triple))
+	return picked, nil
+}
+
+// EmulatorPrompt mirrors emulator_prompt in src/mobile/android/mod.rs.
+func EmulatorPrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cmandroid.Emulator, error) {
+	d := deps.withDefaults()
+	var list []cmandroid.Emulator
+	if d.AVDList != nil {
+		if l, err := d.AVDList(env); err == nil {
+			list = l
+		}
+	}
+	if len(list) == 0 {
+		return cmandroid.Emulator{}, errors.New("No available Android Emulator detected")
+	}
+
+	switch {
+	case target != nil:
+		var picked cmandroid.Emulator
+		bestScore := 0
+		hasBest := false
+		for i := len(list) - 1; i >= 0; i-- {
+			emu := list[i]
+			score := 0
+			if s, ok := d.FuzzyScore(*target, emu.Name()); ok {
+				score = s
+			}
+			if !hasBest || score >= bestScore {
+				bestScore = score
+				picked = emu
+				hasBest = true
+			}
+		}
+		if bestScore <= minDeviceMatchScore {
+			return cmandroid.Emulator{}, fmt.Errorf("Could not find an Android Emulator matching %s", *target)
+		}
+		return picked, nil
+	case len(list) > 1:
+		if d.PromptList == nil {
+			return cmandroid.Emulator{}, errors.New("failed to prompt for emulator: not a terminal")
+		}
+		items := make([]string, len(list))
+		for i, emu := range list {
+			items[i] = emu.String()
+		}
+		idx, err := d.PromptList("Detected Android emulators", items, "emulator", nil, "Emulator")
+		if err != nil {
+			return cmandroid.Emulator{}, fmt.Errorf("failed to prompt for emulator: %w", err)
+		}
+		if idx < 0 || idx >= len(list) {
+			return cmandroid.Emulator{}, fmt.Errorf("selected emulator index %d out of range", idx)
+		}
+		return list[idx], nil
+	default:
+		return list[0], nil
+	}
+}
+
+type emulatorStatusKind int
+
+const (
+	emulatorStatusNone emulatorStatusKind = iota
+	emulatorStatusOffline
+	emulatorStatusConnected
+)
+
+type emulatorStatus struct {
+	kind     emulatorStatusKind
+	serialNo string
+}
+
+func isTimeoutDeviceListErr(err error) (serialNo string, cause error, ok bool) {
+	var dlErr *cmandroid.DeviceListError
+	if !errors.As(err, &dlErr) {
+		return "", nil, false
+	}
+	if dlErr.Kind != cmandroid.DeviceListErrModelFailed && dlErr.Kind != cmandroid.DeviceListErrABIFailed {
+		return "", nil, false
+	}
+	if !errors.Is(dlErr.Err, context.DeadlineExceeded) && !os.IsTimeout(dlErr.Err) && !strings.Contains(strings.ToLower(dlErr.Err.Error()), "timed out") {
+		return "", nil, false
+	}
+	return dlErr.SerialNo, dlErr.Err, true
+}
+
+// DevicePrompt mirrors device_prompt in src/mobile/android/mod.rs.
+func DevicePrompt(env *cmandroid.Env, target *string, deps DevicePromptDeps) (cmandroid.Device, error) {
+	d := deps.withDefaults()
+	if dev, err := ADBDevicePrompt(env, target, d); err == nil {
+		return dev, nil
+	}
+	emu, err := EmulatorPrompt(env, target, d)
+	if err != nil {
+		return cmandroid.Device{}, err
+	}
+
+	var status emulatorStatus
+	if d.DeviceList != nil {
+		devices, dlErr := d.DeviceList(env)
+		if dlErr == nil {
+			for _, dev := range devices {
+				if dev.Name() != emu.Name() {
+					continue
+				}
+				switch dev.Status() {
+				case cmandroid.StatusOffline, cmandroid.StatusUnauthorized:
+					status = emulatorStatus{kind: emulatorStatusOffline, serialNo: dev.SerialNo()}
+				case cmandroid.StatusConnected:
+					status = emulatorStatus{kind: emulatorStatusConnected}
+				}
+				break
+			}
+		} else if serial, _, ok := isTimeoutDeviceListErr(dlErr); ok && d.DeviceName != nil {
+			if name, nerr := d.DeviceName(env, serial); nerr == nil && name == emu.Name() {
+				status = emulatorStatus{kind: emulatorStatusOffline, serialNo: serial}
+			}
+		}
+	}
+
+	emulatorAlreadyRunning := status.kind != emulatorStatusNone
+	switch status.kind {
+	case emulatorStatusOffline:
+		d.info("Emulator is not connected, we need to restart it")
+		if err := RestartEmulator(env, status.serialNo, emu, d); err != nil {
+			return cmandroid.Device{}, err
+		}
+	case emulatorStatusConnected:
+		// Already connected (technically unreachable after ADBDevicePrompt).
+	default:
+		d.info("Starting emulator " + emu.Name())
+		if d.StartDetached == nil {
+			return cmandroid.Device{}, errors.New("failed to start emulator: no StartDetached hook")
+		}
+		if err := d.StartDetached(env, emu); err != nil {
+			return cmandroid.Device{}, fmt.Errorf("failed to start emulator: %w", err)
+		}
+	}
+
+	tries := 0
+	for {
+		if d.Context != nil && d.Context.Err() != nil {
+			return cmandroid.Device{}, d.Context.Err()
+		}
+		d.Sleep(2 * time.Second)
+		if d.Context != nil && d.Context.Err() != nil {
+			return cmandroid.Device{}, d.Context.Err()
+		}
+		devices, dlErr := d.DeviceList(env)
+		if dlErr == nil {
+			for _, dev := range devices {
+				if dev.Name() == emu.Name() && dev.Status() == cmandroid.StatusConnected {
+					return dev, nil
+				}
+			}
+			if tries >= 3 {
+				d.info("Waiting for emulator to start... (maybe the emulator is unauthorized or offline, run `adb devices` to check)")
+			} else {
+				d.info("Waiting for emulator to start...")
+			}
+			tries++
+		} else if serial, cause, ok := isTimeoutDeviceListErr(dlErr); ok {
+			if emulatorAlreadyRunning {
+				d.info("Emulator is not responding, we need to restart it")
+				if err := RestartEmulator(env, serial, emu, d); err != nil {
+					return cmandroid.Device{}, err
+				}
+				tries = 0
+			} else {
+				d.errLog(fmt.Sprintf("failed to get properties for device %s: %v", serial, cause))
+			}
+		} else {
+			d.errLog(fmt.Sprintf("failed to list devices with adb: %v", dlErr))
+			tries++
+		}
+		if d.MaxPollTries > 0 && tries >= d.MaxPollTries {
+			return cmandroid.Device{}, fmt.Errorf("timed out waiting for emulator %s to start", emu.Name())
+		}
+	}
+}
+
+// RestartEmulator mirrors restart_emulator in src/mobile/android/mod.rs.
+func RestartEmulator(env *cmandroid.Env, serialNo string, emu cmandroid.Emulator, deps DevicePromptDeps) error {
+	d := deps.withDefaults()
+	granted := false
+	if d.Confirm != nil {
+		granted = d.Confirm("Do you want to restart the emulator?", true)
+	}
+	if !granted {
+		return errors.New("Cannot connect to the emulator, please restart it manually (a full boot might be required)")
+	}
+	if d.KillEmulator == nil {
+		return errors.New("failed to reboot emulator: no KillEmulator hook")
+	}
+	if err := d.KillEmulator(env, serialNo); err != nil {
+		return fmt.Errorf("failed to reboot emulator: %w", err)
+	}
+	d.info("Waiting for emulator to exit...")
+	exitPolls := 0
+	for {
+		if d.Context != nil && d.Context.Err() != nil {
+			return d.Context.Err()
+		}
+		var devices []cmandroid.Device
+		if d.DeviceList != nil {
+			if list, err := d.DeviceList(env); err == nil {
+				devices = list
+			}
+		}
+		stillPresent := false
+		for _, dev := range devices {
+			if dev.SerialNo() == serialNo {
+				stillPresent = true
+				break
+			}
+		}
+		if !stillPresent {
+			break
+		}
+		exitPolls++
+		if d.MaxExitPolls > 0 && exitPolls >= d.MaxExitPolls {
+			return fmt.Errorf("timed out waiting for emulator %s to exit", serialNo)
+		}
+		d.Sleep(1 * time.Second)
+	}
+
+	d.info("Restarting emulator with full boot")
+	tries := 0
+	for {
+		if d.Context != nil && d.Context.Err() != nil {
+			return d.Context.Err()
+		}
+		d.Sleep(2 * time.Second)
+		if d.StartDetachedFullBoot == nil {
+			return errors.New("failed to start emulator: no StartDetachedFullBoot hook")
+		}
+		err := d.StartDetachedFullBoot(env, emu)
+		if err == nil {
+			return nil
+		}
+		tries++
+		if tries >= 3 {
+			return fmt.Errorf("failed to start emulator: %w", err)
+		}
+		d.errLog("failed to start emulator, retrying...")
+	}
+}
+
+// DetectTargetOK mirrors detect_target_ok in src/mobile/android/mod.rs.
+func DetectTargetOK(env *cmandroid.Env, deps DevicePromptDeps) (cmandroid.Target, bool) {
+	dev, err := DevicePrompt(env, nil, deps)
+	if err != nil {
+		return cmandroid.Target{}, false
+	}
+	return dev.Target(), true
 }

@@ -1,0 +1,36 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+109	macos,windows,linux	fn	command	b5e3837ea85c	not-applicable	read			CLI dispatch omitted until cmd/gouri integration slice
+128	macos,windows,linux	fn	get_config	e90cfa9b6af7	translated	unit		internal/port/tauricli/mobile/android/mod.go#GetConfig	Slice C2; returns env map instead of set_var/exit(1)
+200	macos,windows,linux	fn	sync_debug_application_id_suffix	ecd312b26321	translated	unit		internal/port/tauricli/mobile/android/mod.go#SyncDebugApplicationIDSuffix	Slice C2
+233	macos,windows,linux	fn	set_debug_application_id_suffix	e88441cee9b1	translated	unit		internal/port/tauricli/mobile/android/mod.go#SetDebugApplicationIDSuffix	Slice C2
+277	macos,windows,linux	fn	line_indentation	763adc4c5608	translated	unit		internal/port/tauricli/mobile/android/mod.go#lineIndentation	Slice C2
+283	macos,windows,linux	fn	set_application_id_suffix_in_block	885ac1847c95	translated	unit		internal/port/tauricli/mobile/android/mod.go#setApplicationIDSuffixInBlock	Slice C2
+344	macos,windows,linux	fn	set_application_id_suffix_in_single_line_block	5efe74e25610	translated	unit		internal/port/tauricli/mobile/android/mod.go#setApplicationIDSuffixInSingleLineBlock	Slice C2
+384	macos,windows,linux	fn	split_kotlin_statements	b605d1ea5910	translated	unit		internal/port/tauricli/mobile/android/mod.go#splitKotlinStatements	Slice C2
+415	macos,windows,linux	fn	debug_block_indentation	7db9053c25bb	translated	unit		internal/port/tauricli/mobile/android/mod.go#debugBlockIndentation	Slice C2
+429	macos,windows,linux	fn	find_matching_brace	905d4ac24863	translated	unit		internal/port/tauricli/mobile/android/mod.go#FindMatchingBrace	Slice C2
+525	macos,windows,linux	fn	escape_kotlin_string	361afd96b6af	translated	unit		internal/port/tauricli/mobile/android/mod.go#escapeKotlinString	Slice C2
+543	macos,windows,linux	fn	env	7d6621a25594	translated	unit		internal/port/tauricli/mobile/android/mod.go#ValidateEnv	Slice C2
+549	macos,windows,linux	fn	download_cmdline_tools	7bde288db1d9	not-applicable	read			Retired; callers install Android SDK/NDK externally
+575	macos,windows,linux	fn	ensure_env	88f57ff01199	translated	unit		internal/port/tauricli/mobile/android/mod.go#EnsureEnv	Slice C2
+582	macos,windows,linux	fn	ensure_java	5a425b39dee3	translated	unit		internal/port/tauricli/mobile/android/mod.go#ensureJava	Slice C2
+604	macos,windows,linux	fn	ensure_sdk	a75b742a5cf3	translated	unit		internal/port/tauricli/mobile/android/mod.go#ensureSDK	Slice C2; interactive download retired
+709	macos,windows,linux	fn	ensure_ndk	dd36723bf2d9	translated	unit		internal/port/tauricli/mobile/android/mod.go#ensureNDK	Slice C2; interactive download retired
+812	macos,windows,linux	fn	delete_codegen_vars	9bdfc66548fd	translated	unit		internal/port/tauricli/mobile/android/mod.go#DeleteCodegenVars	Slice C2
+820	macos,windows,linux	fn	adb_device_prompt	4d00d57f3a2b	translated	unit		internal/port/tauricli/mobile/android/mod.go#ADBDevicePrompt	Not wired to cmd/gouri yet
+870	macos,windows,linux	fn	emulator_prompt	221cab315825	translated	unit		internal/port/tauricli/mobile/android/mod.go#EmulatorPrompt	Not wired to cmd/gouri yet
+916	macos,windows,linux	fn	device_prompt	9841023b65f3	translated	unit		internal/port/tauricli/mobile/android/mod.go#DevicePrompt	Not wired to cmd/gouri yet; optional MaxPollTries bound for tests
+1032	macos,windows,linux	fn	restart_emulator	990c8de74bf1	translated	unit		internal/port/tauricli/mobile/android/mod.go#RestartEmulator	Not wired to cmd/gouri yet; optional MaxExitPolls bound for tests
+1081	macos,windows,linux	fn	detect_target_ok	4e68c701e56f	translated	unit		internal/port/tauricli/mobile/android/mod.go#DetectTargetOK	Not wired to cmd/gouri yet
+1085	macos,windows,linux	fn	open_and_wait	fc09c5657faa	divergent	unit		internal/port/tauricli/mobile/android/build.go#RunBuild	Calls injectable OpenAndroidStudio callback instead of 24h infinite sleep
+1095	macos,windows,linux	fn	inject_resources	88f1a2095668	translated	unit		internal/port/tauricli/mobile/android/mod.go#InjectResources	Slice C2
+1127	macos,windows,linux	fn	configure_cargo	e81bdb539b6c	not-applicable	read			Rust/Cargo-only; replaced by GoBuildEnvForTarget
+1148	macos,windows,linux	fn	generate_tauri_properties	5ee8c637380a	translated	unit		internal/port/tauricli/mobile/android/mod.go#GenerateTauriProperties	Slice C2
+1216	macos,windows,linux	test	tests::writes_debug_application_id_suffix	1b6d9068bb42	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1237	macos,windows,linux	test	tests::replaces_debug_application_id_suffix	081115764211	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1256	macos,windows,linux	test	tests::removes_debug_application_id_suffix	4c9115a29c32	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1277	macos,windows,linux	test	tests::writes_debug_suffix_before_nested_blocks	91a121fd116d	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1300	macos,windows,linux	test	tests::skips_debug_signing_config_before_build_types	82972bac88a4	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1332	macos,windows,linux	test	tests::keeps_single_line_debug_block_content	184c12b1750b	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1370	macos,windows,linux	test	tests::writes_suffix_to_empty_single_line_debug_block	6e92e1133c12	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2
+1382	macos,windows,linux	test	tests::ignores_braces_inside_kotlin_raw_strings	23c49d55c80c	translated	unit		internal/port/tauricli/mobile/android/mod_test.go#TestSetDebugApplicationIDSuffix	Slice C2

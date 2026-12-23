@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos,windows,linux	fn	command	f5e1be789346	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#RunAndroidStudioScript	Not wired to cmd/gouri yet
+163	macos,windows,linux	fn	validate_lib	13531b9bb330	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ValidateLib	Not wired to cmd/gouri yet
+189	macos,windows,linux	fn	adb_forward_port	d1b5c2c8f6eb	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ADBForwardPort	Not wired to cmd/gouri yet
+332	macos,windows,linux	fn	run_adb_reverse	8f5ea0392931	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#RunADBReverse	Not wired to cmd/gouri yet
+345	macos,windows,linux	fn	adb_reverse_list	9e5c394b2742	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ADBReverseList	Not wired to cmd/gouri yet
+356	macos,windows,linux	fn	adb_reverse_remove	8408a93e797b	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ADBReverseRemove	Not wired to cmd/gouri yet
+372	macos,windows,linux	fn	reverse_list_has_forward	0d7aad40e7cb	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ReverseListHasForward	Not wired to cmd/gouri yet
+383	macos,windows,linux	test	tests::reverse_list_matches_exact_port	6d48cd1eab9f	translated	unit		internal/port/tauricli/mobile/android/android_studio_script_test.go#TestReverseListMatchesExactPort	Upstream test carried over
+393	macos,windows,linux	test	tests::reverse_list_ignores_local_column	7fae717d087c	translated	unit		internal/port/tauricli/mobile/android/android_studio_script_test.go#TestReverseListIgnoresLocalColumn	Upstream test carried over

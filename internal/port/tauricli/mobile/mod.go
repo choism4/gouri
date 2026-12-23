@@ -4,12 +4,12 @@
 //
 // Translated from tauri-cli 2.12.6, src/mobile/mod.rs.
 //
-// Not translated in slice C1 (belong to dev/build slices C4-C7):
-//   - DevChild (subprocess handle for dev)
-//   - local_ip_address, use_network_address_for_dev_url (interactive network selection)
-//   - env() (cargo_mobile2::env::Env host SDK discovery)
+// Partially translated in slice C1 and extended in slice C4 (dev/run/options server):
+//   - DevChild, local_ip_address, use_network_address_for_dev_url
 //   - RejectOrigin, OptionsHandle, write_options, fetch_options, read_options
-//     (WebSocket JSON-RPC options server/client for IDE build scripts)
+//     (pure-Go loopback WebSocket JSON-RPC 2.0 server and client; no external deps)
+// Not translated:
+//   - env() (cargo_mobile2::env::Env host SDK discovery; callers use android.ValidateEnv)
 //
 // Note on build tags: upstream gates Target::Ios with #[cfg(target_os = "macos")].
 // Go keeps TargetIos available on all platforms so headless tests on macOS,
@@ -18,18 +18,29 @@
 package mobile
 
 import (
+	"bufio"
+	"crypto/rand"
+	"crypto/sha1"
 	"crypto/subtle"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"math/big"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -679,4 +690,746 @@ func LogFinished(outputs []string, kind string) {
 		plural = "s"
 	}
 	slog.Info(fmt.Sprintf("tauri-cli: Finished %d %s%s at:\n%s", len(outputs), kind, plural, b.String()))
+}
+
+// ChildHandle mirrors cargo_mobile2::ChildHandle for dev subprocess lifecycle.
+type ChildHandle interface {
+	Kill() error
+	Wait() (int, error)
+}
+
+// DevProcess mirrors crate::interface::DevProcess.
+type DevProcess interface {
+	Kill() error
+	Wait() (int, error)
+	ManuallyKilledProcess() bool
+}
+
+// DevChild mirrors crate::mobile::DevChild.
+type DevChild struct {
+	child                 ChildHandle
+	manuallyKilledProcess atomic.Bool
+}
+
+// NewDevChild wraps a ChildHandle in a DevChild.
+func NewDevChild(handle ChildHandle) *DevChild {
+	return &DevChild{child: handle}
+}
+
+// Kill kills the underlying child process and marks manuallyKilledProcess true.
+func (c *DevChild) Kill() error {
+	if err := c.child.Kill(); err != nil {
+		return err
+	}
+	c.manuallyKilledProcess.Store(true)
+	return nil
+}
+
+// Wait waits for the underlying child process and returns its exit code.
+func (c *DevChild) Wait() (int, error) {
+	return c.child.Wait()
+}
+
+// ManuallyKilledProcess reports whether Kill succeeded on this DevChild.
+func (c *DevChild) ManuallyKilledProcess() bool {
+	return c.manuallyKilledProcess.Load()
+}
+
+// OSChildHandle implements ChildHandle over a real *exec.Cmd with process-group
+// cleanup on Unix and Process.Kill on Windows.
+type OSChildHandle struct {
+	cmd      *exec.Cmd
+	waitOnce sync.Once
+	exitCode int
+	waitErr  error
+}
+
+// StartOSProcess starts a real child process without shell quoting.
+func StartOSProcess(program string, args []string, dir string, env []string, stdout, stderr io.Writer) (*OSChildHandle, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	setProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &OSChildHandle{cmd: cmd}, nil
+}
+
+// Kill terminates the started process (and its Unix process group).
+func (h *OSChildHandle) Kill() error {
+	return killProcessTree(h.cmd)
+}
+
+// Wait waits once for process exit and caches the exit code and error.
+func (h *OSChildHandle) Wait() (int, error) {
+	h.waitOnce.Do(func() {
+		err := h.cmd.Wait()
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
+				h.exitCode = exitErr.ExitCode()
+				h.waitErr = nil
+				return
+			}
+			h.waitErr = err
+			return
+		}
+		h.exitCode = 0
+	})
+	return h.exitCode, h.waitErr
+}
+
+// PID returns the OS process id of the child, or 0 if not started.
+func (h *OSChildHandle) PID() int {
+	if h == nil || h.cmd == nil || h.cmd.Process == nil {
+		return 0
+	}
+	return h.cmd.Process.Pid
+}
+
+// LocalIPDeps supplies injectable network enumeration and prompting for LocalIPAddress.
+type LocalIPDeps struct {
+	ListNetIfas   func() ([]net.IP, error)
+	DetectLocalIP func() (net.IP, error)
+	SelectIP      func(prompt string, addresses []net.IP) (int, error)
+	Log           func(string)
+}
+
+func (d LocalIPDeps) withDefaults() LocalIPDeps {
+	if d.ListNetIfas == nil {
+		d.ListNetIfas = defaultListNetIfas
+	}
+	if d.DetectLocalIP == nil {
+		d.DetectLocalIP = defaultDetectLocalIP
+	}
+	return d
+}
+
+func defaultListNetIfas() ([]net.IP, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && ipn.IP != nil {
+			out = append(out, ipn.IP)
+		}
+	}
+	return out, nil
+}
+
+func defaultDetectLocalIP() (net.IP, error) {
+	conn, err := net.Dial("udp4", "8.8.8.8:80")
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if la, ok := conn.LocalAddr().(*net.UDPAddr); ok && la.IP != nil {
+		return la.IP, nil
+	}
+	return nil, errors.New("failed to determine local IP address")
+}
+
+// LocalIPCache caches a single resolved local IP like upstream's OnceLock<IpAddr>.
+type LocalIPCache struct {
+	once sync.Once
+	ip   net.IP
+	err  error
+}
+
+// Get mirrors local_ip_address(force) with OnceLock caching.
+func (c *LocalIPCache) Get(force bool, deps LocalIPDeps) (net.IP, error) {
+	c.once.Do(func() {
+		c.ip, c.err = LocalIPAddress(force, deps)
+	})
+	return c.ip, c.err
+}
+
+// LocalIPAddress mirrors local_ip_address in src/mobile/mod.rs.
+// Returns an error instead of panicking when no external IP is detected or
+// network enumeration / prompting fails.
+func LocalIPAddress(force bool, deps LocalIPDeps) (net.IP, error) {
+	d := deps.withDefaults()
+	promptForIP := func() (net.IP, error) {
+		raw, err := d.ListNetIfas()
+		if err != nil {
+			return nil, fmt.Errorf("failed to list networks: %w", err)
+		}
+		var addresses []net.IP
+		for _, ip := range raw {
+			if ip == nil {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil {
+				if !v4.Equal(net.IPv4(127, 0, 0, 1)) {
+					addresses = append(addresses, v4)
+				}
+			} else if strings.HasSuffix(ip.String(), "::2") {
+				addresses = append(addresses, ip)
+			}
+		}
+		switch len(addresses) {
+		case 0:
+			return nil, errors.New("No external IP detected.")
+		case 1:
+			return addresses[0], nil
+		default:
+			if d.SelectIP == nil {
+				return nil, errors.New("failed to select external IP: not a terminal")
+			}
+			idx, err := d.SelectIP(
+				"Failed to detect external IP, What IP should we use to access your development server?",
+				addresses,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("failed to select external IP: %w", err)
+			}
+			if idx < 0 || idx >= len(addresses) {
+				return nil, fmt.Errorf("selected IP index %d out of range", idx)
+			}
+			return addresses[idx], nil
+		}
+	}
+
+	var ip net.IP
+	var err error
+	if force {
+		ip, err = promptForIP()
+	} else {
+		ip, err = d.DetectLocalIP()
+		if err != nil || ip == nil {
+			ip, err = promptForIP()
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	msg := fmt.Sprintf("Using %s to access the development server.", ip)
+	if d.Log != nil {
+		d.Log(msg)
+	} else {
+		slog.Info(msg)
+	}
+	return ip, nil
+}
+
+// DevURLConfig mirrors crate::mobile::DevUrlConfig.
+type DevURLConfig struct {
+	NoDevServerWait bool
+}
+
+// SetURLIPHost replaces only the host portion of u with ip, preserving port,
+// path, query, and fragment (matching Rust url::Url::set_ip_host).
+func SetURLIPHost(u *url.URL, ip net.IP) error {
+	if u == nil || ip == nil {
+		return errors.New("invalid URL or IP")
+	}
+	port := u.Port()
+	var host string
+	if ip.To4() != nil {
+		host = ip.To4().String()
+	} else {
+		host = "[" + ip.String() + "]"
+	}
+	if port != "" {
+		u.Host = host + ":" + port
+	} else {
+		u.Host = host
+	}
+	return nil
+}
+
+// UseNetworkAddressForDevURL mirrors use_network_address_for_dev_url in src/mobile/mod.rs.
+// Returns the updated DevURLConfig, scoped environment additions (TAURI_DEV_HOST
+// and TRUNK_SERVE_ADDRESS) without mutating process env, and any error.
+func UseNetworkAddressForDevURL(
+	devURL *url.URL,
+	host *net.IP,
+	noDevServer bool,
+	forceIPPrompt bool,
+	deps LocalIPDeps,
+	reload func(newURL *url.URL) error,
+) (DevURLConfig, map[string]string, error) {
+	var ip net.IP
+	if devURL != nil {
+		if IsLocalhostURL(devURL) {
+			if host != nil && *host != nil {
+				ip = *host
+			} else {
+				resolved, err := LocalIPAddress(forceIPPrompt, deps)
+				if err != nil {
+					return DevURLConfig{}, nil, err
+				}
+				ip = resolved
+			}
+			msg := fmt.Sprintf(
+				"Replacing devUrl host with %s. If your frontend is not listening on that address, try configuring your development server to use the `TAURI_DEV_HOST` environment variable or 0.0.0.0 as host.",
+				ip,
+			)
+			if deps.Log != nil {
+				deps.Log(msg)
+			} else {
+				slog.Info(msg)
+			}
+			cloned := *devURL
+			if err := SetURLIPHost(&cloned, ip); err != nil {
+				return DevURLConfig{}, nil, fmt.Errorf("failed to set the host of %s to %s", devURL.String(), ip)
+			}
+			*devURL = cloned
+			if reload != nil {
+				if err := reload(&cloned); err != nil {
+					return DevURLConfig{}, nil, err
+				}
+			}
+		}
+	} else if !noDevServer {
+		if host != nil && *host != nil {
+			ip = *host
+		} else {
+			resolved, err := LocalIPAddress(forceIPPrompt, deps)
+			if err != nil {
+				return DevURLConfig{}, nil, err
+			}
+			ip = resolved
+			if host != nil {
+				*host = ip
+			}
+		}
+	}
+
+	cfg := DevURLConfig{}
+	envAdd := map[string]string{}
+	if ip != nil {
+		envAdd["TAURI_DEV_HOST"] = ip.String()
+		envAdd["TRUNK_SERVE_ADDRESS"] = ip.String()
+		if ip.To4() == nil {
+			cfg.NoDevServerWait = true
+		}
+	}
+	return cfg, envAdd, nil
+}
+
+// OptionsHandle mirrors crate::mobile::OptionsHandle.
+// Call Close() to stop the loopback options server and delete the server file
+// if its contents still match what this handle wrote.
+type OptionsHandle struct {
+	server             *http.Server
+	listener           net.Listener
+	addr               string
+	serverFile         string
+	serverFileContents string
+	closeOnce          sync.Once
+	wg                 sync.WaitGroup
+}
+
+// Addr returns the bound loopback address ("127.0.0.1:<port>").
+func (h *OptionsHandle) Addr() string { return h.addr }
+
+// ServerFile returns the path of cli-options-server.json.
+func (h *OptionsHandle) ServerFile() string { return h.serverFile }
+
+// Close stops the WebSocket JSON-RPC server and removes cli-options-server.json
+// only if its contents still match this session (matching Drop for OptionsHandle).
+func (h *OptionsHandle) Close() error {
+	var closeErr error
+	h.closeOnce.Do(func() {
+		if h.server != nil {
+			closeErr = h.server.Close()
+		} else if h.listener != nil {
+			closeErr = h.listener.Close()
+		}
+		h.wg.Wait()
+		if h.serverFile != "" {
+			if raw, err := os.ReadFile(h.serverFile); err == nil && string(raw) == h.serverFileContents {
+				_ = os.Remove(h.serverFile)
+			}
+		}
+	})
+	return closeErr
+}
+
+const alphanumericAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+func randomAlphanumericToken(n int) (string, error) {
+	b := make([]byte, n)
+	max := big.NewInt(int64(len(alphanumericAlphabet)))
+	for i := range b {
+		v, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		b[i] = alphanumericAlphabet[v.Int64()]
+	}
+	return string(b), nil
+}
+
+const wsGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+func wsAcceptKey(key string) string {
+	sum := sha1.Sum([]byte(key + wsGUID))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+func wsReadFrame(r *bufio.Reader) (opcode byte, payload []byte, err error) {
+	var hdr [2]byte
+	if _, err := io.ReadFull(r, hdr[:]); err != nil {
+		return 0, nil, err
+	}
+	opcode = hdr[0] & 0x0f
+	masked := hdr[1]&0x80 != 0
+	length := uint64(hdr[1] & 0x7f)
+	switch length {
+	case 126:
+		var ext [2]byte
+		if _, err := io.ReadFull(r, ext[:]); err != nil {
+			return 0, nil, err
+		}
+		length = uint64(binary.BigEndian.Uint16(ext[:]))
+	case 127:
+		var ext [8]byte
+		if _, err := io.ReadFull(r, ext[:]); err != nil {
+			return 0, nil, err
+		}
+		length = binary.BigEndian.Uint64(ext[:])
+	}
+	const maxWSFrame = 16 << 20
+	if length > maxWSFrame {
+		return 0, nil, errors.New("websocket frame too large")
+	}
+	var mask [4]byte
+	if masked {
+		if _, err := io.ReadFull(r, mask[:]); err != nil {
+			return 0, nil, err
+		}
+	}
+	payload = make([]byte, length)
+	if _, err := io.ReadFull(r, payload); err != nil {
+		return 0, nil, err
+	}
+	if masked {
+		for i := range payload {
+			payload[i] ^= mask[i%4]
+		}
+	}
+	return opcode, payload, nil
+}
+
+func wsWriteFrame(w io.Writer, opcode byte, payload []byte, maskClient bool) error {
+	var hdr []byte
+	hdr = append(hdr, 0x80|opcode)
+	maskBit := byte(0)
+	if maskClient {
+		maskBit = 0x80
+	}
+	n := len(payload)
+	switch {
+	case n < 126:
+		hdr = append(hdr, maskBit|byte(n))
+	case n <= 65535:
+		hdr = append(hdr, maskBit|126, byte(n>>8), byte(n))
+	default:
+		var ext [8]byte
+		binary.BigEndian.PutUint64(ext[:], uint64(n))
+		hdr = append(hdr, maskBit|127)
+		hdr = append(hdr, ext[:]...)
+	}
+	if maskClient {
+		var mask [4]byte
+		if _, err := rand.Read(mask[:]); err != nil {
+			return err
+		}
+		hdr = append(hdr, mask[:]...)
+		masked := make([]byte, len(payload))
+		for i, b := range payload {
+			masked[i] = b ^ mask[i%4]
+		}
+		payload = masked
+	}
+	if _, err := w.Write(hdr); err != nil {
+		return err
+	}
+	_, err := w.Write(payload)
+	return err
+}
+
+type jsonRPCRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type jsonRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type jsonRPCResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *jsonRPCError   `json:"error,omitempty"`
+}
+
+// WriteOptions mirrors write_options in src/mobile/mod.rs.
+// Starts a loopback-only (127.0.0.1:0) WebSocket JSON-RPC 2.0 server that:
+//   - rejects any HTTP request carrying an Origin header (403 Forbidden),
+//   - requires a 32-char alphanumeric token verified in constant time,
+//   - strips secret env vars via IsSecretEnvVar while keeping Cargo registry auth vars,
+//   - writes cli-options-server.json with mode 0600 without following symlinks.
+func WriteOptions(target Target, tauriDir string, options CliOptions, environ []string) (*OptionsHandle, error) {
+	mergedVars := make(map[string]string, len(options.Vars))
+	for k, v := range options.Vars {
+		mergedVars[k] = v
+	}
+	for k, v := range EnvVars(environ) {
+		mergedVars[k] = v
+	}
+	for k := range mergedVars {
+		if IsSecretEnvVar(k) {
+			delete(mergedVars, k)
+		}
+	}
+	options.Vars = mergedVars
+	snapshot := options
+
+	token, err := randomAlphanumericToken(32)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate options server token: %w", err)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("failed to build WebSocket server: %w", err)
+	}
+	addr := ln.Addr().String()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// RejectOrigin middleware: browsers always send Origin on WS upgrades.
+		if r.Header.Get("Origin") != "" {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		wsKey := r.Header.Get("Sec-WebSocket-Key")
+		if wsKey == "" {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+		conn, rw, err := hj.Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+
+		resp := "HTTP/1.1 101 Switching Protocols\r\n" +
+			"Upgrade: websocket\r\n" +
+			"Connection: Upgrade\r\n" +
+			"Sec-WebSocket-Accept: " + wsAcceptKey(wsKey) + "\r\n\r\n"
+		if _, err := rw.WriteString(resp); err != nil {
+			return
+		}
+		if err := rw.Flush(); err != nil {
+			return
+		}
+
+		for {
+			op, payload, err := wsReadFrame(rw.Reader)
+			if err != nil {
+				return
+			}
+			switch op {
+			case 0x8: // close
+				_ = wsWriteFrame(conn, 0x8, nil, false)
+				return
+			case 0x9: // ping
+				_ = wsWriteFrame(conn, 0xA, payload, false)
+			case 0x1: // text (JSON-RPC)
+				var req jsonRPCRequest
+				if err := json.Unmarshal(payload, &req); err != nil {
+					b, _ := json.Marshal(jsonRPCResponse{
+						JSONRPC: "2.0",
+						ID:      json.RawMessage("null"),
+						Error:   &jsonRPCError{Code: -32700, Message: "Parse error"},
+					})
+					_ = wsWriteFrame(conn, 0x1, b, false)
+					continue
+				}
+				var rpcResp jsonRPCResponse
+				rpcResp.JSONRPC = "2.0"
+				rpcResp.ID = req.ID
+				if req.Method != "options" {
+					rpcResp.Error = &jsonRPCError{Code: -32601, Message: "Method not found"}
+				} else {
+					var params []string
+					if err := json.Unmarshal(req.Params, &params); err != nil || len(params) != 1 {
+						rpcResp.Error = &jsonRPCError{Code: -32602, Message: "Invalid params"}
+					} else if !TokenMatches(token, params[0]) {
+						rpcResp.Error = &jsonRPCError{Code: InvalidTokenErrorCode, Message: "invalid options server token"}
+					} else {
+						rpcResp.Result = snapshot
+					}
+				}
+				b, _ := json.Marshal(rpcResp)
+				if err := wsWriteFrame(conn, 0x1, b, false); err != nil {
+					return
+				}
+			}
+		}
+	})
+
+	srv := &http.Server{Handler: mux}
+	h := &OptionsHandle{
+		server:     srv,
+		listener:   ln,
+		addr:       addr,
+		serverFile: OptionsServerFile(target, tauriDir),
+	}
+
+	infoBytes, err := json.Marshal(OptionsServerInfo{Addr: addr, Token: token})
+	if err != nil {
+		_ = ln.Close()
+		return nil, fmt.Errorf("failed to serialize options server details: %w", err)
+	}
+	h.serverFileContents = string(infoBytes)
+
+	h.wg.Add(1)
+	go func() {
+		defer h.wg.Done()
+		_ = srv.Serve(ln)
+	}()
+
+	if err := WriteOptionsServerFile(h.serverFile, h.serverFileContents); err != nil {
+		_ = h.Close()
+		return nil, err
+	}
+	return h, nil
+}
+
+// FetchOptions mirrors fetch_options in src/mobile/mod.rs.
+func FetchOptions(target Target, tauriDir string) (CliOptions, error) {
+	notRunning := func() string {
+		return fmt.Sprintf(
+			"the `tauri %s dev` or `tauri %s build` command must be running while %s builds the app",
+			target.CommandName(),
+			target.CommandName(),
+			target.IdeName(),
+		)
+	}
+	serverFile := OptionsServerFile(target, tauriDir)
+	raw, err := os.ReadFile(serverFile)
+	if err != nil {
+		return CliOptions{}, fmt.Errorf("failed to read %s; %s: %w", serverFile, notRunning(), err)
+	}
+	var info OptionsServerInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return CliOptions{}, fmt.Errorf("failed to parse %s: %w", serverFile, err)
+	}
+	return requestOptionsWS(info.Addr, info.Token, nil, notRunning)
+}
+
+func requestOptionsWS(addr, token string, extraHeaders map[string]string, notRunning func() string) (CliOptions, error) {
+	return requestOptionsWSParams(addr, []string{token}, extraHeaders, notRunning)
+}
+
+func requestOptionsWSParams(addr string, params []string, extraHeaders map[string]string, notRunning func() string) (CliOptions, error) {
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		if notRunning != nil {
+			return CliOptions{}, fmt.Errorf("failed to connect to the Tauri CLI; %s: %w", notRunning(), err)
+		}
+		return CliOptions{}, fmt.Errorf("failed to connect to options server: %w", err)
+	}
+	defer conn.Close()
+
+	keyBytes := make([]byte, 16)
+	_, _ = rand.Read(keyBytes)
+	wsKey := base64.StdEncoding.EncodeToString(keyBytes)
+	var reqBuf strings.Builder
+	fmt.Fprintf(&reqBuf, "GET / HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n", addr, wsKey)
+	for k, v := range extraHeaders {
+		fmt.Fprintf(&reqBuf, "%s: %s\r\n", k, v)
+	}
+	reqBuf.WriteString("\r\n")
+	if _, err := conn.Write([]byte(reqBuf.String())); err != nil {
+		return CliOptions{}, fmt.Errorf("failed to send websocket handshake: %w", err)
+	}
+
+	br := bufio.NewReader(conn)
+	statusLine, err := br.ReadString('\n')
+	if err != nil {
+		return CliOptions{}, fmt.Errorf("failed to read websocket handshake response: %w", err)
+	}
+	if !strings.Contains(statusLine, " 101 ") {
+		return CliOptions{}, fmt.Errorf("websocket upgrade rejected: %s", strings.TrimSpace(statusLine))
+	}
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return CliOptions{}, err
+		}
+		if line == "\r\n" || line == "\n" {
+			break
+		}
+	}
+
+	paramsBytes, _ := json.Marshal(params)
+	rpcReq, _ := json.Marshal(jsonRPCRequest{
+		JSONRPC: "2.0",
+		ID:      json.RawMessage("1"),
+		Method:  "options",
+		Params:  paramsBytes,
+	})
+	if err := wsWriteFrame(conn, 0x1, rpcReq, true); err != nil {
+		return CliOptions{}, fmt.Errorf("failed to request options from the Tauri CLI: %w", err)
+	}
+	op, payload, err := wsReadFrame(br)
+	if err != nil {
+		return CliOptions{}, fmt.Errorf("failed to read options response: %w", err)
+	}
+	if op != 0x1 {
+		return CliOptions{}, fmt.Errorf("unexpected websocket opcode %d", op)
+	}
+	var rpcResp struct {
+		Result CliOptions    `json:"result"`
+		Error  *jsonRPCError `json:"error"`
+	}
+	if err := json.Unmarshal(payload, &rpcResp); err != nil {
+		return CliOptions{}, fmt.Errorf("failed to parse options response: %w", err)
+	}
+	if rpcResp.Error != nil {
+		return CliOptions{}, fmt.Errorf("options server error %d: %s", rpcResp.Error.Code, rpcResp.Error.Message)
+	}
+	_ = wsWriteFrame(conn, 0x8, nil, true)
+	return rpcResp.Result, nil
+}
+
+// ReadOptions mirrors read_options in src/mobile/mod.rs.
+// Returns the fetched CliOptions and the environment variables map instead of
+// calling unsafe set_var on the global process environment.
+func ReadOptions(target Target, tauriDir string) (CliOptions, map[string]string, error) {
+	opts, err := FetchOptions(target, tauriDir)
+	if err != nil {
+		return CliOptions{}, nil, err
+	}
+	vars := make(map[string]string, len(opts.Vars))
+	for k, v := range opts.Vars {
+		vars[k] = v
+	}
+	return opts, vars, nil
 }
