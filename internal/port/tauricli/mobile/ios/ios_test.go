@@ -1452,3 +1452,93 @@ func TestReinitWarningsInGoMode(t *testing.T) {
 		t.Fatalf("expected existing Rust project.yml kept:\n%s", rustYML)
 	}
 }
+
+func TestGoBuildInputsPerArchTagsAndVendor(t *testing.T) {
+	// Verify goListEnv matches GoStaticLibCommand (preserves GOFLAGS, sets GOOS/GOARCH/CGO_ENABLED/GOURI_IOS_SIMULATOR).
+	simEnv := goListEnv([]string{"GOFLAGS=-tags=feature", "GOOS=linux", "GOARCH=386", "CGO_ENABLED=0"}, "amd64", true)
+	devEnv := goListEnv([]string{"GOFLAGS=-tags=feature", "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOURI_IOS_SIMULATOR=1"}, "arm64", false)
+	for _, want := range []string{"GOFLAGS=-tags=feature", "GOOS=ios", "GOARCH=amd64", "CGO_ENABLED=1", "GOURI_IOS_SIMULATOR=1"} {
+		if !slices.Contains(simEnv, want) {
+			t.Fatalf("simEnv missing %q: %v", want, simEnv)
+		}
+	}
+	for _, want := range []string{"GOFLAGS=-tags=feature", "GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"} {
+		if !slices.Contains(devEnv, want) {
+			t.Fatalf("devEnv missing %q: %v", want, devEnv)
+		}
+	}
+	for _, e := range devEnv {
+		if strings.HasPrefix(e, "GOURI_IOS_SIMULATOR=") {
+			t.Fatalf("devEnv must not contain %q: %v", e, devEnv)
+		}
+	}
+
+	root := t.TempDir()
+	genDir := filepath.Join(root, "gen", "apple")
+	goMod := "module example.com/perarch\n\ngo 1.26\n\nrequire example.com/vlib v1.0.0\n"
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte(goMod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mainSrc := "package main\n\nimport \"example.com/vlib\"\n\nfunc main() { _ = vlib.Val }\n"
+	files := map[string]string{
+		"main.go":                      mainSrc,
+		"arch_arm64.go":                "//go:build ios && arm64\n\npackage main\nfunc armOnly() {}\n",
+		"sim_amd64.go":                 "//go:build ios && amd64\n\npackage main\nfunc simOnly() {}\n",
+		"tagged_feature.go":            "//go:build feature\n\npackage main\nfunc featOnly() {}\n",
+		"untagged_off.go":              "//go:build othertag\n\npackage main\nfunc offOnly() {}\n",
+		"desktop_only.go":              "//go:build !ios\n\npackage main\nfunc deskOnly() {}\n",
+		"vendor/modules.txt":           "# example.com/vlib v1.0.0\n## explicit; go 1.26\nexample.com/vlib\n",
+		"vendor/example.com/vlib/v.go": "package vlib\nconst Val = 1\n",
+		".env.private":                 "SECRET=1\n",
+		"signing.p12":                  "key\n",
+		"app.mobileprovision":          "profile\n",
+	}
+	for rel, content := range files {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Test under BOTH caller GOARCH=arm64 and GOARCH=amd64 with inherited GOFLAGS=-tags=feature.
+	t.Setenv("GOFLAGS", "-tags=feature")
+	for _, hostGOARCH := range []string{"arm64", "amd64"} {
+		t.Setenv("GOARCH", hostGOARCH)
+		if _, err := WriteGoBuildInputs(root, genDir); err != nil {
+			t.Fatalf("GOARCH=%s WriteGoBuildInputs failed: %v", hostGOARCH, err)
+		}
+		devBytes, err := os.ReadFile(filepath.Join(genDir, "Externals", "iphoneos", "go-sources.xcfilelist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		simBytes, err := os.ReadFile(filepath.Join(genDir, "Externals", "iphonesimulator", "go-sources.xcfilelist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		devList := string(devBytes)
+		simList := string(simBytes)
+
+		for _, want := range []string{"main.go", "arch_arm64.go", "tagged_feature.go", "vendor/example.com/vlib/v.go"} {
+			if !strings.Contains(devList, want) {
+				t.Errorf("GOARCH=%s device list missing %q:\n%s", hostGOARCH, want, devList)
+			}
+			if !strings.Contains(simList, want) {
+				t.Errorf("GOARCH=%s simulator list missing %q:\n%s", hostGOARCH, want, simList)
+			}
+		}
+		if strings.Contains(devList, "sim_amd64.go") {
+			t.Errorf("GOARCH=%s device list must not include simulator-only sim_amd64.go:\n%s", hostGOARCH, devList)
+		}
+		if !strings.Contains(simList, "sim_amd64.go") {
+			t.Errorf("GOARCH=%s simulator list missing sim_amd64.go:\n%s", hostGOARCH, simList)
+		}
+		for _, forbidden := range []string{"untagged_off.go", "desktop_only.go", ".env.private", "signing.p12", "app.mobileprovision"} {
+			if strings.Contains(devList, forbidden) || strings.Contains(simList, forbidden) {
+				t.Errorf("GOARCH=%s forbidden entry %q leaked into lists (dev=%q sim=%q)", hostGOARCH, forbidden, devList, simList)
+			}
+		}
+	}
+}
