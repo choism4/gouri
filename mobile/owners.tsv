@@ -439,6 +439,7 @@ K1	wry-0.57.4/src/android/kotlin/proguard-wry.pro
 A3	wry-0.57.4/src/android/main_pipe.rs
 A3	wry-0.57.4/src/android/mod.rs
 D4	wry-0.57.4/src/error.rs
+A4	wry-0.57.4/src/inject_initialization_scripts.rs
 D4	wry-0.57.4/src/lib.rs
 D4	wry-0.57.4/src/permissions.rs
 I4	wry-0.57.4/src/wkwebview/class/document_title_changed_observer.rs

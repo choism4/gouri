@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	macos,windows,linux,ios,android	fn	from_wry_permission_kind	caa9643e1b60	missing	read:macos,windows			No permission handler.
-29	macos,windows,linux,ios,android	fn	to_wry_permission_response	eb5e59cabe91	missing	read:macos,windows			No permission handler.
+7	macos,windows,linux,ios,android	fn	from_wry_permission_kind	caa9643e1b60	translated	unit		internal/port/tauriruntimewry/webview_permissions.go#FromWryPermissionKind	Not wired into the runtime or checked by another reviewer yet.
+29	macos,windows,linux,ios,android	fn	to_wry_permission_response	eb5e59cabe91	translated	unit		internal/port/tauriruntimewry/webview_permissions.go#ToWryPermissionResponse	Not wired into the runtime or checked by another reviewer yet.

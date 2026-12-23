@@ -1,0 +1,37 @@
+name: Compare Rust paths
+on:
+  pull_request:
+    paths:
+      - internal/port/rustpath/**
+      - .github/workflows/rustpath-compare.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build recorder and compare with native std
+        shell: bash
+        working-directory: internal/port/rustpath
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.1 --profile minimal
+          rustc +1.98.1 -vV | grep 'commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985'
+          curl -fsSL --retry 3 https://static.crates.io/crates/dunce/dunce-1.0.5.crate -o dunce.crate
+          echo '92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813  dunce.crate' | sha256sum -c -
+          tar xzf dunce.crate
+          rustc +1.98.1 --edition=2021 --crate-type rlib --crate-name dunce dunce-1.0.5/src/lib.rs -o libdunce.rlib
+          rustc +1.98.1 --edition=2021 testdata/record.rs --extern dunce=libdunce.rlib -o record.exe
+          export RUSTPATH_ORACLE="$(python -c 'import os;print(os.path.abspath("record.exe"))' | tr -d '\r')"
+          go test -count=1 -v .
