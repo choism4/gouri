@@ -184,6 +184,10 @@ func TestUpdateAndroidManifest(t *testing.T) {
 		"cross_open":             "<manifest>\n  <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n",
 		"cross_selfclose":        "<manifest>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <activity/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n",
 		"quoted_gt_before_cross": "<manifest>\n  <activity>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <meta-data android:value=\"a > b\"/>\n  </activity>\n  <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n</manifest>\n",
+		"marker_in_cdata":        "<manifest>\n<application>\n<activity>\n<![CDATA[<!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->]]>\n<keep/>\n</activity>\n</application>\n</manifest>\n",
+		"marker_in_pi":           "<manifest>\n<application>\n<activity>\n<?note <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->?>\n<keep/>\n</activity>\n</application>\n</manifest>\n",
+		"marker_in_attr":         "<manifest>\n<application>\n<activity android:label=\"<!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\">\n<keep/>\n</activity>\n</application>\n</manifest>\n",
+		"marker_in_comment_text": "<manifest>\n<application>\n<activity>\n<!-- extra <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n<keep/>\n</activity>\n</application>\n</manifest>\n",
 	} {
 		t.Run("refuse_"+name, func(t *testing.T) {
 			if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
@@ -263,7 +267,7 @@ func TestUpdateAndroidManifestScannerForms(t *testing.T) {
 		{"activity_alias_and_space_close", "<manifest>\n  <activity-alias android:name=\".Alias\"/>\n  <activity android:name=\".A\">\n  </activity>\n  <activity android:name=\".B\">\n  </activity >\n</manifest>\n"},
 		{"selfclosed_multiline_activity", "<manifest>\n  <activity\n    android:name=\".B\"/>\n  <activity android:name=\".A\">\n  </activity>\n</manifest>\n"},
 		{"cdata_and_pi", "<manifest>\n  <?xml version=\"1.0\"?>\n  <activity android:name=\".A\"><![CDATA[<activity/>]]>\n  </activity>\n</manifest>\n"},
-		{"multiline_comment_and_markers", "<manifest>\n  <activity android:name=\".A\">\n    <!-- line1\n    line2 --> <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
+		{"multiline_comment_and_markers", "<manifest>\n  <activity android:name=\".A\">\n    <!-- line1\n    line2 -->\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
 		{"marker_on_prev_line_then_multiline_tag", "<manifest>\n  <activity android:name=\".A\">\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. --> <meta-data\n      android:name=\"x\" android:value=\"y\"/> <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
 		{"crlf_with_metadata", "<manifest>\r\n  <activity android:name=\".A\"><meta-data android:name=\"a\" android:value=\"b\"/>\r\n  </activity>\r\n</manifest>\r\n"},
 		{"marker_block_with_cdata_pi_and_quoted_gt", "<manifest>\n  <activity android:name=\".A\">\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <![CDATA[x > <activity>]]>\n    <?pi x > <activity>?>\n    <meta-data android:value=\"a > <activity>\"/>\n    <meta-data android:value='a > <activity>'/>\n    </activity/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
@@ -485,7 +489,7 @@ func TestDifferentialAgainstRealTauriUtils(t *testing.T) {
 		{"activity_alias_and_space_close", "<manifest>\n  <activity-alias android:name=\".Alias\"/>\n  <activity android:name=\".A\">\n  </activity>\n  <activity android:name=\".B\">\n  </activity >\n</manifest>\n"},
 		{"selfclosed_multiline_activity", "<manifest>\n  <activity\n    android:name=\".B\"/>\n  <activity android:name=\".A\">\n  </activity>\n</manifest>\n"},
 		{"cdata_and_pi", "<manifest>\n  <?xml version=\"1.0\"?>\n  <activity android:name=\".A\"><![CDATA[<activity/>]]>\n  </activity>\n</manifest>\n"},
-		{"multiline_comment_and_markers", "<manifest>\n  <activity android:name=\".A\">\n    <!-- line1\n    line2 --> <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
+		{"multiline_comment_and_markers", "<manifest>\n  <activity android:name=\".A\">\n    <!-- line1\n    line2 -->\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
 		{"crlf_with_metadata", "<manifest>\r\n  <activity android:name=\".A\"><meta-data android:name=\"a\" android:value=\"b\"/>\r\n  </activity>\r\n</manifest>\r\n"},
 		{"two_activities_with_blocks", "<manifest>\n  <activity android:name=\".A\">\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n  <activity android:name=\".B\">\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n    <old/>\n    <!-- blk. AUTO-GENERATED. DO NOT REMOVE. -->\n  </activity>\n</manifest>\n"},
 	}

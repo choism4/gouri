@@ -329,6 +329,77 @@ func TestGenerateMigratesUpstreamTauriProject(t *testing.T) {
 	}
 
 	// Writable exact upstream RustPlugin.kt is replaced together with BuildTask.kt.
+	// 1. Injected failure via beforeCreateFile on RustPlugin.kt leaves BOTH files untouched.
+	origRP, _ := os.ReadFile(rp)
+	origBT, _ := os.ReadFile(bt)
+	_, _, _, failHookOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	failHookOpts.beforeCreateFile = func(relPath string) error {
+		if filepath.Base(relPath) == "RustPlugin.kt" {
+			return fmt.Errorf("injected beforeCreateFile failure on %s", relPath)
+		}
+		return nil
+	}
+	if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, failHookOpts); err == nil {
+		t.Fatal("expected injected beforeCreateFile error on RustPlugin.kt")
+	}
+	if gotRP, _ := os.ReadFile(rp); !bytes.Equal(gotRP, origRP) {
+		t.Fatalf("RustPlugin.kt changed despite beforeCreateFile failure")
+	}
+	if gotBT, _ := os.ReadFile(bt); !bytes.Equal(gotBT, origBT) {
+		t.Fatalf("BuildTask.kt changed despite beforeCreateFile failure on RustPlugin.kt")
+	}
+
+	// 2. Injected failure on the first rename (BuildTask.kt) leaves both files untouched.
+	_, _, _, failR1Opts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	failR1Opts.renameFile = func(oldPath, newPath string) error {
+		return fmt.Errorf("injected first rename failure for %s", newPath)
+	}
+	if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, failR1Opts); err == nil {
+		t.Fatal("expected first rename failure")
+	}
+	if gotRP, _ := os.ReadFile(rp); !bytes.Equal(gotRP, origRP) {
+		t.Fatalf("RustPlugin.kt changed after first rename failure")
+	}
+	if gotBT, _ := os.ReadFile(bt); !bytes.Equal(gotBT, origBT) {
+		t.Fatalf("BuildTask.kt changed after first rename failure")
+	}
+
+	// 3. Injected failure on the second rename (RustPlugin.kt) restores BuildTask.kt.
+	_, _, _, failR2Opts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	calls := 0
+	failR2Opts.renameFile = func(oldPath, newPath string) error {
+		calls++
+		if calls == 2 {
+			return fmt.Errorf("injected second rename failure for %s", newPath)
+		}
+		return os.Rename(oldPath, newPath)
+	}
+	if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, failR2Opts); err == nil || !strings.Contains(err.Error(), "restored") {
+		t.Fatalf("expected second rename failure with rollback message, got %v", err)
+	}
+	if gotRP, _ := os.ReadFile(rp); !bytes.Equal(gotRP, origRP) {
+		t.Fatalf("RustPlugin.kt changed after second rename failure")
+	}
+	if gotBT, _ := os.ReadFile(bt); !bytes.Equal(gotBT, origBT) {
+		t.Fatalf("BuildTask.kt was not restored after second rename failure")
+	}
+
+	// 4. Injected failure on both second rename and rollback names both files and says a second run repairs them.
+	_, _, _, failBothOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
+	calls = 0
+	failBothOpts.renameFile = func(oldPath, newPath string) error {
+		calls++
+		if calls >= 2 {
+			return fmt.Errorf("injected failure #%d for %s", calls, newPath)
+		}
+		return os.Rename(oldPath, newPath)
+	}
+	err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, failBothOpts)
+	if err == nil || !strings.Contains(err.Error(), "RustPlugin.kt") || !strings.Contains(err.Error(), "BuildTask.kt") || !strings.Contains(err.Error(), "re-run init") {
+		t.Fatalf("expected double-failure error naming both files and repair guidance, got %v", err)
+	}
+
+	// 5. A subsequent clean run repairs the pair cleanly.
 	_, _, _, goOpts := setupGenerateInputs(t, root, "demo", "com.ex.demo", "gouri", []string{"gouri", "android", "android-studio-script"}, nil, nil)
 	if err := runGenerate(t, cfg, meta, a, "gouri", []string{"gouri", "android", "android-studio-script"}, nil, goOpts); err != nil {
 		t.Fatalf("migration failed: %v", err)
