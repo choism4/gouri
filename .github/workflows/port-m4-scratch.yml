@@ -1,0 +1,27 @@
+name: port-m4-scratch
+
+on:
+  push:
+    branches: [choism4/port-m4-scratch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: port-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wkwebview:
+    name: wry wkwebview (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: go test -count=1 -timeout 5m -v ./internal/port/wry/wkwebview
