@@ -1,4 +1,4 @@
-# iOS build and Xcode script
+# iOS build, dev, run and Xcode script
 
 This is an internal translation of tauri-cli 2.12.6. Public command routing
 is still pending. The headless suite uses fake tools and a loopback server.
@@ -39,7 +39,33 @@ It does not establish that Xcode or a real identity works.
   and call Close when the IDE session ends. Cancellation also closes it.
   Read the Close error to detect cleanup failures.
 
+## Dev and run
+
+DevCommand and RunCommand check their parts first. An error names each one that
+is not connected, and nothing is started.
+
+* The context is the life of the command. When it ends, or the command
+  returns, the app's log reader, the build tools with their descendants, the
+  options server, the signing files, the temporary export list and both locks
+  are gone. Callbacks that wait get the context and must return with it. A read
+  from a terminal cannot be interrupted, so its goroutine ends with the next key.
+* The app itself belongs to the device. With --no-watch the command starts it
+  and returns, and the log reader ends with the command.
+* DevCoordinator owns beforeDevCommand and the watcher. KillBeforeDevProcess is
+  called for each error and for a cancellation, more than once if a launch
+  fails. After a successful --no-watch it is not called, as upstream, since the
+  app still loads from the server.
+* Setup gets the address for the device in Host, the overlays as JSON in Config,
+  and TAURI_DEV_HOST and the other variables in a map. The process environment
+  does not change. The tools and the options server get the same variables,
+  without those that have a secret name.
+* RunCommand needs the BuildDeps of a build. Its result stays open while the
+  app is built for the device, because the Xcode script reads the options and
+  the export reads the plist.
+
 ## Intentional differences
+
+A second command on the same project fails at once. Upstream waits for the lock.
 
 The build uses Go adapters, reports missing adapters and invalid targets,
 and rejects binary plists before saving. Use XML plists for this slice.

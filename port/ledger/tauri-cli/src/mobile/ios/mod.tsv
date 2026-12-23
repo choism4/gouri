@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 103	macos	fn	command	bb2d33e06ded	missing	read			C5/C7 subcommand dispatch not wired in C3; Init entry point is project.go#Init
 122	macos	fn	get_config	3fc50acf725a	translated	unit		internal/port/tauricli/mobile/ios/mod.go#GetConfig	C3 translation; not wired into cmd/gouri yet
-286	macos	fn	connected_device_prompt	c5c0c895f881	missing	read			Hook field DeviceHooks.ConnectedDevicePrompt left for C5
-344	macos	fn	simulator_prompt	64824ce8df49	missing	read			Hook field DeviceHooks.SimulatorPrompt left for C5
-403	macos	fn	device_prompt	945fd77227c1	missing	read			Hook field DeviceHooks.DevicePrompt left for C7
+286	macos	fn	connected_device_prompt	c5c0c895f881	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ConnectedDevicePrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
+344	macos	fn	simulator_prompt	64824ce8df49	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SimulatorPrompt	C5 translation; uses cargomobile2/apple/device and internal/port/sublimefuzzy
+403	macos	fn	device_prompt	945fd77227c1	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DevicePrompt	C5 translation; tries ConnectedDevicePrompt then SimulatorPrompt + StartDetached
 416	macos	fn	ensure_ios_runtime_installed	9bb66c12546d	translated	unit		internal/port/tauricli/mobile/ios/mod.go#EnsureIOSRuntimeInstalled	C3 translation; not wired into cmd/gouri yet
-452	macos	fn	detect_target_ok	27ee3ab30c50	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DetectTargetOK	Wraps DeviceHooks.DevicePrompt; prompt implementation belongs to ios-dev
-456	macos	fn	open_and_wait	af985fe8caad	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#OpenAndWait	Calls injectable opener and returns instead of infinite 24h sleep
+452	macos	fn	detect_target_ok	27ee3ab30c50	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DetectTargetOK	Wraps DeviceHooks.DevicePrompt
+456	macos	fn	open_and_wait	af985fe8caad	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#OpenAndWait	Opens Xcode and returns; the caller waits for its context instead of the 24h sleep loop
 466	macos	fn	inject_resources	7d3b2c012a81	translated	unit		internal/port/tauricli/mobile/ios/mod.go#InjectResources	Copies resolved ResourceEntry list into <projectDir>/assets
 486	macos	fn	signing_from_env	944e2a61f110	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#SigningFromEnvWithDeps	RunBuild supplies private signing input, staged files, user state restoration and next-session recovery. See mobile/C7_IOS_BUILD.md.
 531	macos	fn	project_config	971beeb83e2f	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ProjectConfigFromSigning	Extracts CodeSignIdentity, TeamID, and ProvisioningProfileUUID
