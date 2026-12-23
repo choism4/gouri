@@ -3,10 +3,10 @@
 package proctree
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strconv"
-	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -24,8 +24,10 @@ var (
 // the handle is open, no other process gets the number.
 const killAfterEnd = true
 
+// Flags of a job.
+const breakawayOK, killOnJobClose = 0x800, 0x2000
+
 type tree struct {
-	mu      sync.Mutex // Release can come while a context ends the tree
 	process syscall.Handle
 	job     syscall.Handle // 0 if there is none
 }
@@ -84,7 +86,6 @@ func newJob() (syscall.Handle, error) {
 	if h == 0 {
 		return 0, fmt.Errorf("CreateJobObject: %w", err)
 	}
-	const breakawayOK, killOnJobClose = 0x800, 0x2000
 	job := syscall.Handle(h)
 	if err := limitJob(job, breakawayOK|killOnJobClose); err != nil {
 		_ = syscall.CloseHandle(job)
@@ -106,26 +107,21 @@ func limitJob(job syscall.Handle, flags uint64) error {
 }
 
 func (t *tree) kill(cmd *exec.Cmd, _ bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.process == 0 {
-		return // released
-	}
 	if t.job != 0 {
 		if ok, _, _ := terminateJobObject.Call(uintptr(t.job), 1); ok != 0 {
 			return
 		}
 	}
-	if err := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run(); err != nil {
 		_ = cmd.Process.Kill()
 	}
 }
 
 func (t *tree) release() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.job != 0 {
-		_ = limitJob(t.job, 0) // or closing the handle would end the job
+		_ = limitJob(t.job, breakawayOK) // or closing the handle would end the job
 		_ = syscall.CloseHandle(t.job)
 		t.job = 0
 	}
