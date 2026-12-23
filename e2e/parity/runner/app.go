@@ -218,7 +218,12 @@ func (a *app) streams(fromMessage, fromNative int) map[string][]oracle.Event {
 	}
 	for label, ms := range pages {
 		sort.SliceStable(ms, func(i, j int) bool { return ms[i].Seq < ms[j].Seq })
-		for _, m := range ms {
+		for i, m := range ms {
+			// A page that is going away sends an invoke again over its fallback
+			// channel when the first one is cut off: one observation, two messages.
+			if i > 0 && m.Seq == ms[i-1].Seq && m.Event == ms[i-1].Event {
+				continue
+			}
 			// DOM events come from the web engine, runtime events are pushed and
 			// replies resolve a promise. Their relative order varies between runs of
 			// Tauri itself.

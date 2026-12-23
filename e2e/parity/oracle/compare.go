@@ -98,8 +98,8 @@ func compareRun(rules *Rules, reference []*Trace, s *Trace) []Diff {
 			}
 			continue
 		}
-		out = append(out, compareFacts(rules, s.Scenario, n, refSteps[n], sub)...)
-		out = append(out, compareStreams(rules, s.Scenario, n, refSteps[n], sub)...)
+		out = append(out, compareFacts(rules, s.Scenario+"/"+n, n, refSteps[n], sub)...)
+		out = append(out, compareStreams(rules, s.Scenario+"/"+n, n, refSteps[n], sub)...)
 	}
 	for i := range s.Steps {
 		if refSteps[s.Steps[i].Name] == nil {
@@ -109,7 +109,7 @@ func compareRun(rules *Rules, reference []*Trace, s *Trace) []Diff {
 	return out
 }
 
-func compareFacts(rules *Rules, scenario, step string, refs []*Step, sub *Step) []Diff {
+func compareFacts(rules *Rules, place, step string, refs []*Step, sub *Step) []Diff {
 	keys := map[string]bool{}
 	for k := range sub.Facts {
 		keys[k] = true
@@ -121,7 +121,7 @@ func compareFacts(rules *Rules, scenario, step string, refs []*Step, sub *Step) 
 	}
 	var out []Diff
 	for _, k := range sorted(keys) {
-		if rules.unstable(scenario, k) {
+		if rules.unstable(place, k) {
 			continue
 		}
 		get := func(s *Step) any {
@@ -135,7 +135,7 @@ func compareFacts(rules *Rules, scenario, step string, refs []*Step, sub *Step) 
 		ok := false
 		for _, r := range refs {
 			want := get(r)
-			if rules.same(scenario, k, want, got) {
+			if rules.same(place, k, want, got) {
 				ok = true
 				break
 			}
@@ -148,7 +148,7 @@ func compareFacts(rules *Rules, scenario, step string, refs []*Step, sub *Step) 
 	return out
 }
 
-func compareStreams(rules *Rules, scenario, step string, refs []*Step, sub *Step) []Diff {
+func compareStreams(rules *Rules, place, step string, refs []*Step, sub *Step) []Diff {
 	streams := map[string]bool{}
 	for s := range sub.Streams {
 		streams[s] = true
@@ -160,10 +160,10 @@ func compareStreams(rules *Rules, scenario, step string, refs []*Step, sub *Step
 	}
 	var out []Diff
 	for _, stream := range sorted(streams) {
-		got := fold(rules, scenario, stream, sub.Streams[stream])
+		got := fold(rules, place, stream, sub.Streams[stream])
 		var best []Diff
 		for i, r := range refs {
-			d := compareEvents(rules, scenario, stream, fold(rules, scenario, stream, r.Streams[stream]), got)
+			d := compareEvents(rules, place, stream, fold(rules, place, stream, r.Streams[stream]), got)
 			if i == 0 || len(d) < len(best) {
 				best = d
 			}
@@ -183,11 +183,11 @@ func compareStreams(rules *Rules, scenario, step string, refs []*Step, sub *Step
 // burst event collapse into its first position with its last payload. How many
 // intermediate sizes a drag reports depends on timing; that it reported, where
 // it ended and whether it reported while the gesture was running do not.
-func fold(rules *Rules, scenario, stream string, events []Event) []Event {
+func fold(rules *Rules, place, stream string, events []Event) []Event {
 	var out []Event
 	open := map[string]int{}
-	for _, e := range rules.loosen(scenario, stream, events) {
-		if !rules.burst(scenario, stream+"."+e.Name) || len(rules.match(KindSettled, scenario, stream+"."+e.Name)) > 0 {
+	for _, e := range rules.loosen(place, stream, events) {
+		if !rules.burst(place, stream+"."+e.Name) || len(rules.match(KindSettled, place, stream+"."+e.Name)) > 0 {
 			open = map[string]int{}
 			out = append(out, e)
 			continue
@@ -199,7 +199,7 @@ func fold(rules *Rules, scenario, stream string, events []Event) []Event {
 		if at, ok := open[e.Name]; ok {
 			data["fired"] = "repeatedly"
 			out[at].Data = data
-			for _, rule := range rules.match(KindBurst, scenario, stream+"."+e.Name) {
+			for _, rule := range rules.match(KindBurst, place, stream+"."+e.Name) {
 				rule.used = true
 			}
 			continue
@@ -212,7 +212,7 @@ func fold(rules *Rules, scenario, stream string, events []Event) []Event {
 
 // compareEvents aligns two sequences by event name (longest common
 // subsequence), then compares the payloads of aligned events.
-func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []Diff {
+func compareEvents(rules *Rules, place, stream string, want, got []Event) []Diff {
 	n, m := len(want), len(got)
 	lcs := make([][]int, n+1)
 	for i := range lcs {
@@ -255,7 +255,7 @@ func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []D
 		switch {
 		case i < n && j < m && want[i].Name == got[j].Name:
 			label := prefix + occurrence("=", want[i].Name)
-			out = append(out, compareData(rules, scenario, label, want[i].Data, got[j].Data)...)
+			out = append(out, compareData(rules, place, label, want[i].Data, got[j].Data)...)
 			i++
 			j++
 		case j >= m || (i < n && lcs[i+1][j] >= lcs[i][j+1]):
@@ -281,7 +281,7 @@ func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []D
 		label := prefix + e.event.Name
 		out[g.diff] = Diff{Key: label + ":order", Tauri: g.where, Gouri: e.where}
 		drop[e.diff] = true
-		out = append(out, compareData(rules, scenario, label, g.event.Data, e.event.Data)...)
+		out = append(out, compareData(rules, place, label, g.event.Data, e.event.Data)...)
 	}
 	kept := out[:0]
 	for at, d := range out {
@@ -292,7 +292,7 @@ func compareEvents(rules *Rules, scenario, stream string, want, got []Event) []D
 	return kept
 }
 
-func compareData(rules *Rules, scenario, label string, want, got map[string]any) []Diff {
+func compareData(rules *Rules, place, label string, want, got map[string]any) []Diff {
 	keys := map[string]bool{}
 	for k := range want {
 		keys[k] = true
@@ -303,7 +303,7 @@ func compareData(rules *Rules, scenario, label string, want, got map[string]any)
 	var out []Diff
 	for _, k := range sorted(keys) {
 		full := label + ":" + k
-		if rules.unstable(scenario, full) {
+		if rules.unstable(place, full) {
 			continue
 		}
 		get := func(m map[string]any) any {
@@ -312,7 +312,7 @@ func compareData(rules *Rules, scenario, label string, want, got map[string]any)
 			}
 			return Absent
 		}
-		if a, b := get(want), get(got); !rules.same(scenario, full, a, b) {
+		if a, b := get(want), get(got); !rules.same(place, full, a, b) {
 			out = append(out, Diff{Key: full, Tauri: text(a), Gouri: text(b)})
 		}
 	}

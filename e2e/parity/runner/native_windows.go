@@ -42,6 +42,7 @@ var (
 	pGetDpiForWindow    = user32.NewProc("GetDpiForWindow")
 	pGetWindowDpiCtx    = user32.NewProc("GetWindowDpiAwarenessContext")
 	pAreDpiCtxEqual     = user32.NewProc("AreDpiAwarenessContextsEqual")
+	pWindowFromPoint    = user32.NewProc("WindowFromPoint")
 	pGetAncestor        = user32.NewProc("GetAncestor")
 	pGetForeground      = user32.NewProc("GetForegroundWindow")
 	pSendMessageTimeout = user32.NewProc("SendMessageTimeoutW")
@@ -318,7 +319,7 @@ var cursorNames = map[uintptr]string{
 	32644: "sizewe", 32645: "sizens", 32646: "sizeall", 32648: "no", 32649: "hand", 32650: "appstarting",
 }
 
-func cursorName() string {
+func cursorName(pid uint32) string {
 	var ci struct {
 		size   uint32
 		flags  uint32
@@ -331,6 +332,11 @@ func cursorName() string {
 	}
 	if ci.flags == 0 {
 		return "hidden"
+	}
+	// Over another process's window the cursor is that window's choice.
+	under := call(pWindowFromPoint, uintptr(uint32(ci.pos.X))|uintptr(uint32(ci.pos.Y))<<32)
+	if windowPID(call(pGetAncestor, under, 2)) != pid {
+		return "outside"
 	}
 	for id, name := range cursorNames {
 		if call(pLoadCursorW, 0, id) == ci.cursor {
@@ -465,7 +471,7 @@ func (a *app) nativeState() (*nativeState, error) {
 	st.Facts["windowCount"] = float64(total)
 	st.Facts["order"] = strings.Join(order, " > ")
 	st.Facts["helperWindows"] = strings.Join(helpers, ", ")
-	st.Facts["cursor"] = cursorName()
+	st.Facts["cursor"] = cursorName(pid)
 	st.Facts["foregroundIsApp"] = windowPID(call(pGetForeground)) == pid
 	return st, nil
 }

@@ -15,7 +15,7 @@ import (
 type Rule struct {
 	ID       string   `json:"id"`
 	OS       string   `json:"os"`                 // GOOS, or "*"
-	Scenario string   `json:"scenario,omitempty"` // pattern, default every scenario
+	Scenario string   `json:"scenario,omitempty"` // pattern "scenario" or "scenario/step", default all
 	Keys     []string `json:"keys"`               // patterns; "*" matches any run of characters
 	Kind     string   `json:"kind"`
 	// Tolerance is the allowed absolute difference (kind "tolerance").
@@ -132,10 +132,16 @@ func LoadRules(path, goos string) (*Rules, error) {
 	return ParseRules(data, goos)
 }
 
-func (r *Rules) match(kind, scenario, key string) []*Rule {
+// match returns the rules of a kind for key. place is "scenario/step".
+func (r *Rules) match(kind, place, key string) []*Rule {
+	scenario, _, _ := strings.Cut(place, "/")
 	var out []*Rule
 	for _, rule := range r.List {
-		if rule.Kind != kind || !rule.reSc.MatchString(scenario) {
+		at := scenario
+		if strings.Contains(rule.Scenario, "/") {
+			at = place
+		}
+		if rule.Kind != kind || !rule.reSc.MatchString(at) {
 			continue
 		}
 		for _, re := range rule.re {
@@ -159,29 +165,29 @@ func (r *Rules) Unused() []string {
 	return out
 }
 
-func (r *Rules) unstable(scenario, key string) bool {
-	hits := r.match(KindUnstable, scenario, key)
+func (r *Rules) unstable(place, key string) bool {
+	hits := r.match(KindUnstable, place, key)
 	for _, h := range hits {
 		h.used = true
 	}
 	return len(hits) > 0
 }
 
-func (r *Rules) burst(scenario, name string) bool {
-	return len(r.match(KindBurst, scenario, name)) > 0
+func (r *Rules) burst(place, name string) bool {
+	return len(r.match(KindBurst, place, name)) > 0
 }
 
 // loosen applies the unstable, unordered and settled rules to a stream: dropped
 // events go, and events without a meaningful place move to the end.
-func (r *Rules) loosen(scenario, stream string, events []Event) []Event {
+func (r *Rules) loosen(place, stream string, events []Event) []Event {
 	var kept, moved []Event
 	settled := map[string]int{}
 	for _, e := range events {
 		name := stream + "." + e.Name
-		if r.unstable(scenario, "events."+name) {
+		if r.unstable(place, "events."+name) {
 			continue
 		}
-		if hits := r.match(KindSettled, scenario, name); len(hits) > 0 {
+		if hits := r.match(KindSettled, place, name); len(hits) > 0 {
 			hits[0].used = true
 			if at, ok := settled[e.Name]; ok {
 				moved[at] = e
@@ -191,7 +197,7 @@ func (r *Rules) loosen(scenario, stream string, events []Event) []Event {
 			moved = append(moved, e)
 			continue
 		}
-		if hits := r.match(KindUnordered, scenario, name); len(hits) > 0 {
+		if hits := r.match(KindUnordered, place, name); len(hits) > 0 {
 			hits[0].used = true
 			moved = append(moved, e)
 			continue
@@ -203,21 +209,21 @@ func (r *Rules) loosen(scenario, stream string, events []Event) []Event {
 }
 
 // same reports whether the subject value b is allowed against reference a.
-func (r *Rules) same(scenario, key string, a, b any) bool {
+func (r *Rules) same(place, key string, a, b any) bool {
 	if text(a) == text(b) {
 		return true
 	}
 	fa, okA := a.(float64)
 	fb, okB := b.(float64)
 	if okA && okB {
-		for _, rule := range r.match(KindTolerance, scenario, key) {
+		for _, rule := range r.match(KindTolerance, place, key) {
 			if d := fa - fb; d <= rule.Tolerance && d >= -rule.Tolerance {
 				rule.used = true
 				return true
 			}
 		}
 	}
-	for _, rule := range r.match(KindPair, scenario, key) {
+	for _, rule := range r.match(KindPair, place, key) {
 		if text(a) == rule.Tauri && text(b) == rule.Gouri {
 			rule.used = true
 			return true

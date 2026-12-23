@@ -157,6 +157,17 @@ func TestEventRulesLoosenOnlyWhatTheyName(t *testing.T) {
 	}
 }
 
+func TestARuleForOneStepDoesNotReachTheOthers(t *testing.T) {
+	ref := []*Trace{trace("tauri", map[string]any{"handle": 1.0})}
+	sub := []*Trace{trace("gouri", map[string]any{"handle": 2.0})}
+	for place, want := range map[string]int{"s/launch": 0, "s/other": 1, "s": 0} {
+		r := rules(t, `[{"id":"U","os":"*","scenario":"`+place+`","keys":["handle"],"kind":"unstable",`+reason+`}]`)
+		if d := Compare(r, ref, sub); len(d) != want {
+			t.Errorf("%s: got %v", place, d)
+		}
+	}
+}
+
 func TestBlanketRulesAreRejected(t *testing.T) {
 	for name, js := range map[string]string{
 		"everything":     `[{"id":"X","os":"*","keys":["*"],"kind":"unstable",` + reason + `}]`,

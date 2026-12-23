@@ -160,8 +160,9 @@ func scenarios() []scenario {
 			r.step("titlebar-restore", title)
 			if win {
 				r.step("button-maximize", r.button("main", zoomButton))
-				r.step("unminimize-maximized", r.windowCall("main", "unminimize"))
 				r.step("button-restore", r.button("main", zoomButton))
+				r.step("button-maximize-again", r.button("main", zoomButton))
+				r.step("unminimize-maximized", r.windowCall("main", "unminimize"))
 			}
 		}},
 		{name: "os-fullscreen", title: "OS fullscreen in and out", do: func(r *run) {
@@ -187,6 +188,7 @@ func scenarios() []scenario {
 			r.step("api-set-focus", r.windowCall("main", "setFocus"))
 			r.step("button-minimize", r.button("main", minimizeButton))
 			r.step("api-unminimize-again", r.windowCall("main", "unminimize"))
+			r.step("api-set-focus-again", r.windowCall("main", "setFocus"))
 			r.step("click-after", r.click("main", "#btn-noop"))
 		}},
 		{name: "focus", title: "Focus changes between windows and apps", do: func(r *run) {

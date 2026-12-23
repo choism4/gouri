@@ -3,15 +3,28 @@ name: Parity
 # The same app under the same real OS input, on Tauri and on Gouri. The job
 # summary has a table per scenario; see e2e/parity/README.md.
 on:
-  push:
-    branches: [choism4/port-diff-harness]
+  pull_request:
+    paths:
+      - pkg/**
+      - internal/**
+      - go.mod
+      - go.sum
+      - e2e/parity/**
+      - e2e/gate4/osinput/**
+      - e2e/gate4/dragsource/**
+      - e2e/gate4/ci/macos-grant-input.sh
+      - scripts/parity.sh
+      - .github/workflows/parity.yml
+  schedule:
+    - cron: '17 3 * * 1' # runner images change without a commit here
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: parity-${{ github.run_id }}
+  group: parity-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GOURI_GUI_TESTS: "1"
