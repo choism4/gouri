@@ -9,7 +9,7 @@ See [the port sequence](PLAN.md) for the work needed to replace the fixture.
 
 Use an Android shared library and a static archive in the iOS application. The native host
 owns the UI thread in both cases. Keep cgo in the mobile entry package. Desktop builds
-continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo enabled for every Go desktop target and rejects native files.
+continue to use CGO_ENABLED=0. Gate 1 lists the module with cgo off and on for every Go desktop target. It also parses Go imports and checks native filenames across tracked sources, including custom tags, tests, nested modules and vendor trees. Only mobile-constrained native code is allowed.
 
 These are headless results with Go 1.26.0, purego 0.11.3, NDK 28.2.13676358 and Apple SDK
 26.0. The negative probes built an empty main package with cgo disabled. The positive builds
@@ -53,7 +53,7 @@ Swift link. Do not combine device and simulator arm64 in a single fat archive.
 
 ## Reproduce from this directory
 
-Compared with Tauri, install Go instead of Rust. Android still needs the NDK and iOS still needs Xcode. Only arm64-v8a and x86_64 are supported here. armeabi-v7a and x86 are excluded. Android builds set and verify 16 KiB ELF LOAD alignment. A 16 KiB device remains untested.
+Compared with Tauri, install Go instead of Rust. Android still needs the NDK and iOS still needs Xcode. Only arm64-v8a and x86_64 are supported here. armeabi-v7a and x86 are excluded. Android builds set and verify 16 KiB ELF LOAD alignment before packaging and check both stored libraries and their zip alignment in the APK. A 16 KiB device remains untested.
 
 For Android use Go, JDK 17, Gradle 8.11.1, an Android SDK with platform 35 and NDK clang.
 Set ANDROID_HOME and ANDROID_NDK_HOME. For iOS use macOS, full Xcode with the matching
