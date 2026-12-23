@@ -9,7 +9,7 @@
 // NSVisualEffectView vibrancy) and WebKit (WKWebView, WKURLSchemeHandler,
 // WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate,
 // WKDownloadDelegate) are marshaled through the Zero-Cgo Objective-C runtime
-// bindings in [github.com/choism4/gouri/pkg/runtime/darwin/objc].
+// bindings in [github.com/choism4/gouri/internal/port/sys/objc].
 //
 // # Features
 //
