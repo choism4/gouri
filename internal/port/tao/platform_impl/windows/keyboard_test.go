@@ -112,6 +112,114 @@ func TestKeyEventBuilderSequences(t *testing.T) {
 	if got := b.ProcessMessage(0x100, WM_DEADCHAR, '^', 0, &res); len(got) != 0 {
 		t.Fatalf("stray WM_DEADCHAR got %+v", got)
 	}
+
+	// 10. Normal (non-F4) WM_SYSKEYDOWN sets ProcResultDefWindowProc and emits event.
+	stub.peekQueue = nil
+	res = ProcResult{Kind: ProcResultValue, Value: 42}
+	evs = b.ProcessMessage(0x100, WM_SYSKEYDOWN, 'A', makeKeyLParam(0x1E, false, false, false), &res)
+	if len(evs) != 1 || res.Kind != ProcResultDefWindowProc {
+		t.Fatalf("normal WM_SYSKEYDOWN got %d events res=%+v, want 1 event and DefWindowProc", len(evs), res)
+	}
+	if evs[0].Event.State != tao.ElementStatePressed || evs[0].Event.Repeat {
+		t.Fatalf("normal WM_SYSKEYDOWN state/repeat = %+v", evs[0].Event)
+	}
+
+	// 11. Repeat WM_KEYDOWN (prevDown=1, transUp=0) sets Repeat=true.
+	evs = b.ProcessMessage(0x100, WM_KEYDOWN, 'A', makeKeyLParam(0x1E, false, true, false), &res)
+	if len(evs) != 1 || !evs[0].Event.Repeat {
+		t.Fatalf("repeat WM_KEYDOWN got %+v, want Repeat=true", evs)
+	}
+
+	// 12. Delivered real (non-fake) WM_KEYUP (prevDown=1, transUp=1) sets Repeat=false.
+	res = ProcResult{Kind: ProcResultDefWindowProc}
+	evs = b.ProcessMessage(0x100, WM_KEYUP, 'A', makeKeyLParam(0x1E, false, true, true), &res)
+	if len(evs) != 1 || evs[0].Event.State != tao.ElementStateReleased || evs[0].Event.Repeat || res.Kind != ProcResultValue || res.Value != 0 {
+		t.Fatalf("real WM_KEYUP got %+v res=%+v, want Released Repeat=false Value(0)", evs, res)
+	}
+
+	// 13. WM_SYSKEYUP (prevDown=1, transUp=1) emits released event with Repeat=false and Value(0).
+	res = ProcResult{Kind: ProcResultDefWindowProc}
+	evs = b.ProcessMessage(0x100, WM_SYSKEYUP, 'A', makeKeyLParam(0x1E, false, true, true), &res)
+	if len(evs) != 1 || evs[0].Event.State != tao.ElementStateReleased || evs[0].Event.Repeat || res.Kind != ProcResultValue || res.Value != 0 {
+		t.Fatalf("WM_SYSKEYUP got %+v res=%+v, want Released Repeat=false Value(0)", evs, res)
+	}
+
+	// 14. WM_SYSCHAR after WM_SYSKEYDOWN emits text with Value(0).
+	stub.peekQueue = []MSG{{Message: WM_SYSCHAR, WParam: 'a'}}
+	b.ProcessMessage(0x100, WM_SYSKEYDOWN, 'A', makeKeyLParam(0x1E, false, false, false), &res)
+	if res.Kind != ProcResultDefWindowProc {
+		t.Fatalf("deferred WM_SYSKEYDOWN res=%+v, want DefWindowProc", res)
+	}
+	res = ProcResult{Kind: ProcResultDefWindowProc}
+	evs = b.ProcessMessage(0x100, WM_SYSCHAR, 'a', 0, &res)
+	if len(evs) != 1 || evs[0].Event.Text == nil || *evs[0].Event.Text != "a" || res.Kind != ProcResultValue || res.Value != 0 {
+		t.Fatalf("WM_SYSCHAR got %+v res=%+v, want 'a' Value(0)", evs, res)
+	}
+
+	// 15. WM_SYSDEADCHAR after WM_SYSKEYDOWN on German layout emits Dead('^') with Value(0).
+	stub.hkl = hklDE
+	stub.peekQueue = []MSG{{Message: WM_SYSDEADCHAR, WParam: '^'}}
+	b.ProcessMessage(0x100, WM_SYSKEYDOWN, uintptr(VK_OEM_3), makeKeyLParam(0x29, false, false, false), &res)
+	res = ProcResult{Kind: ProcResultDefWindowProc}
+	evs = b.ProcessMessage(0x100, WM_SYSDEADCHAR, '^', 0, &res)
+	caret := '^'
+	if len(evs) != 1 || !evs[0].Event.LogicalKey.Equal(tao.KeyDead{Char: &caret}) || res.Kind != ProcResultValue || res.Value != 0 {
+		t.Fatalf("WM_SYSDEADCHAR got %+v res=%+v, want Dead('^') Value(0)", evs, res)
+	}
+	stub.hkl = hklUS
+
+	// 16. Extended grapheme sequences from review: "👍🏽" (1 cluster) and "a\u200db" (2 clusters).
+	stub.peekQueue = []MSG{
+		{Message: WM_CHAR, WParam: 0xD83D},
+		{Message: WM_CHAR, WParam: 0xDC4D},
+		{Message: WM_CHAR, WParam: 0xD83C},
+		{Message: WM_CHAR, WParam: 0xDFFD},
+	}
+	b.ProcessMessage(0x100, WM_KEYDOWN, 'A', makeKeyLParam(0x1E, false, false, false), &res)
+	b.ProcessMessage(0x100, WM_CHAR, 0xD83D, 0, &res)
+	b.ProcessMessage(0x100, WM_CHAR, 0xDC4D, 0, &res)
+	b.ProcessMessage(0x100, WM_CHAR, 0xD83C, 0, &res)
+	evs = b.ProcessMessage(0x100, WM_CHAR, 0xDFFD, 0, &res)
+	if len(evs) != 1 || evs[0].Event.Text == nil || *evs[0].Event.Text != "👍🏽" {
+		t.Fatalf("thumbs-up skin tone Text = %+v, want 👍🏽", evs)
+	}
+	if !evs[0].Event.LogicalKey.Equal(tao.KeyCharacter{Text: "👍🏽"}) {
+		t.Fatalf("thumbs-up skin tone LogicalKey = %v, want Character(👍🏽)", evs[0].Event.LogicalKey)
+	}
+
+	stub.peekQueue = []MSG{
+		{Message: WM_CHAR, WParam: 'a'},
+		{Message: WM_CHAR, WParam: 0x200D},
+		{Message: WM_CHAR, WParam: 'b'},
+	}
+	b.ProcessMessage(0x100, WM_KEYDOWN, 'A', makeKeyLParam(0x1E, false, false, false), &res)
+	b.ProcessMessage(0x100, WM_CHAR, 'a', 0, &res)
+	b.ProcessMessage(0x100, WM_CHAR, 0x200D, 0, &res)
+	evs = b.ProcessMessage(0x100, WM_CHAR, 'b', 0, &res)
+	if len(evs) != 1 || evs[0].Event.Text == nil || *evs[0].Event.Text != "a\u200db" {
+		t.Fatalf("a+ZWJ+b Text = %+v, want 'a\\u200db'", evs)
+	}
+	if !evs[0].Event.LogicalKey.Equal(tao.KeyCharacter{Text: "a"}) {
+		t.Fatalf("a+ZWJ+b LogicalKey = %v, want Character(a) fallback", evs[0].Event.LogicalKey)
+	}
+
+	// 17. Invalid scalar above U+10FFFF is dropped (documented departure from upstream zero units).
+	stub.peekQueue = []MSG{{Message: WM_CHAR, WParam: 0x110000}}
+	b.ProcessMessage(0x100, WM_KEYDOWN, 'A', makeKeyLParam(0x1E, false, false, false), &res)
+	evs = b.ProcessMessage(0x100, WM_CHAR, 0x110000, 0, &res)
+	if len(evs) != 1 || evs[0].Event.Text != nil {
+		t.Fatalf("invalid scalar > U+10FFFF should drop text, got %+v", evs)
+	}
+
+	// 18. Every PeekKeyMessage call uses exact hwnd, WM_KEYFIRST..WM_KEYLAST, PM_NOREMOVE.
+	if len(stub.peekCalls) == 0 {
+		t.Fatal("expected PeekKeyMessage calls")
+	}
+	for i, c := range stub.peekCalls {
+		if c.hwnd != 0x100 || c.msgMin != WM_KEYFIRST || c.msgMax != WM_KEYLAST || c.remove != PM_NOREMOVE {
+			t.Fatalf("peekCall[%d] = %+v, want hwnd=0x100 min=WM_KEYFIRST max=WM_KEYLAST remove=PM_NOREMOVE", i, c)
+		}
+	}
 }
 
 func TestDeadKeysAltGrFocusLayoutChangeAndClosedWindow(t *testing.T) {
@@ -236,6 +344,21 @@ func TestPendingEventQueueAndLocationsAndGraphemeCount(t *testing.T) {
 		t.Fatalf("RemovePending head drain = %v", drained)
 	}
 
+	// Incomplete head arm in drainPendingLocked stops without dropping items or panicking.
+	t5 := q.AddPending()
+	t6 := q.AddPending()
+	q.CompletePending(t6, "six")
+	q.mu.Lock()
+	incompleteOut := q.drainPendingLocked()
+	remaining := len(q.pending)
+	q.mu.Unlock()
+	if len(incompleteOut) != 0 || remaining != 2 {
+		t.Fatalf("drainPendingLocked on incomplete head: got out=%v remaining=%d, want empty and 2", incompleteOut, remaining)
+	}
+	if drained := q.CompletePending(t5, "five"); len(drained) != 2 || drained[0] != "five" || drained[1] != "six" {
+		t.Fatalf("after completing head: got %v, want [five six]", drained)
+	}
+
 	// Locations.
 	fixtures := fiveLayoutFixtures()
 	installMultiLayoutStub(t, fixtures, hklUS)
@@ -247,26 +370,5 @@ func TestPendingEventQueueAndLocationsAndGraphemeCount(t *testing.T) {
 		getLocation(0x004B, hklUS) != tao.KeyLocationNumpad ||
 		getLocation(0x0053, hklUS) != tao.KeyLocationNumpad {
 		t.Fatal("getLocation mismatch")
-	}
-
-	// Grapheme cluster count.
-	cases := []struct {
-		s    string
-		want int
-	}{
-		{"", 0},
-		{"a", 1},
-		{"^x", 2},
-		{"e\u0301", 1},
-		{"\r\n", 1},
-		{"\u1100\u1161\u11A8", 1}, // Hangul L+V+T
-		{"🇺🇸", 1},                 // RI pair
-		{"🇺🇸🇬🇧", 2},               // two RI pairs
-		{"👨\u200D👩\u200D👧", 1},    // ZWJ sequence
-	}
-	for _, tc := range cases {
-		if got := graphemeCount(tc.s); got != tc.want {
-			t.Errorf("graphemeCount(%q) = %d, want %d", tc.s, got, tc.want)
-		}
 	}
 }

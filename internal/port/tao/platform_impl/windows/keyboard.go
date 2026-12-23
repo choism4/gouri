@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/tao"
+	"github.com/choism4/gouri/internal/port/unicodeseg"
 )
 
 // ExScancode is an extended scancode (0xE000 OR'd when the extended bit is set).
@@ -213,6 +214,9 @@ func (b *KeyEventBuilder) ProcessMessage(
 				}
 			}
 		}
+		// Departure from upstream: values above U+10FFFF (or surrogates rejected
+		// by utf8.ValidRune) are dropped instead of preallocating two zero UTF-16
+		// units before a failed char::encode_utf16 on a u32-cast WPARAM.
 		// Release lock before PeekMessageW (may re-enter).
 		b.mu.Unlock()
 
@@ -551,7 +555,7 @@ func (p *partialKeyEventInfo) finalize(strings map[string]string) tao.KeyEvent {
 		logicalKey = p.logicalKey.key
 	} else {
 		if text != nil {
-			if graphemeCount(*text) > 1 {
+			if unicodeseg.GraphemeCount(*text, true) > 1 {
 				logicalKey = p.logicalKey.key
 			} else {
 				logicalKey = tao.KeyCharacter{Text: *text}
@@ -778,112 +782,5 @@ func getLocation(scancode ExScancode, hkl HKL) tao.KeyLocation {
 		return tao.KeyLocationNumpad
 	default:
 		return tao.KeyLocationStandard
-	}
-}
-
-// graphemeCount counts extended grapheme clusters (UAX #29 rules GB3..GB13)
-// for dead-key fallback detection in PartialKeyEventInfo::finalize.
-func graphemeCount(s string) int {
-	if s == "" {
-		return 0
-	}
-	runes := []rune(s)
-	count := 1
-	prev := graphemeClassOf(runes[0])
-	riRun := 0
-	if prev == gbpRI {
-		riRun = 1
-	}
-	for i := 1; i < len(runes); i++ {
-		cur := graphemeClassOf(runes[i])
-		if isGraphemeBreak(prev, cur, riRun) {
-			count++
-		}
-		if cur == gbpRI {
-			riRun++
-		} else {
-			riRun = 0
-		}
-		prev = cur
-	}
-	return count
-}
-
-type gbp uint8
-
-const (
-	gbpOther gbp = iota
-	gbpCR
-	gbpLF
-	gbpControl
-	gbpExtend
-	gbpZWJ
-	gbpSpacingMark
-	gbpRI
-	gbpL
-	gbpV
-	gbpT
-	gbpLV
-	gbpLVT
-)
-
-func isGraphemeBreak(prev, cur gbp, riRun int) bool {
-	if prev == gbpCR && cur == gbpLF {
-		return false
-	}
-	if prev == gbpControl || prev == gbpCR || prev == gbpLF ||
-		cur == gbpControl || cur == gbpCR || cur == gbpLF {
-		return true
-	}
-	if prev == gbpL && (cur == gbpL || cur == gbpV || cur == gbpLV || cur == gbpLVT) {
-		return false
-	}
-	if (prev == gbpLV || prev == gbpV) && (cur == gbpV || cur == gbpT) {
-		return false
-	}
-	if (prev == gbpLVT || prev == gbpT) && cur == gbpT {
-		return false
-	}
-	if cur == gbpExtend || cur == gbpZWJ || cur == gbpSpacingMark {
-		return false
-	}
-	if prev == gbpZWJ {
-		return false
-	}
-	if prev == gbpRI && cur == gbpRI && riRun%2 == 1 {
-		return false
-	}
-	return true
-}
-
-func graphemeClassOf(r rune) gbp {
-	switch {
-	case r == '\r':
-		return gbpCR
-	case r == '\n':
-		return gbpLF
-	case r == 0x200D:
-		return gbpZWJ
-	case r < 0x20 || (r >= 0x7F && r <= 0x9F) || unicode.Is(unicode.Cf, r):
-		return gbpControl
-	case r >= 0x1F1E6 && r <= 0x1F1FF:
-		return gbpRI
-	case (r >= 0x1100 && r <= 0x115F) || (r >= 0xA960 && r <= 0xA97C):
-		return gbpL
-	case (r >= 0x1160 && r <= 0x11A7) || (r >= 0xD7B0 && r <= 0xD7C6):
-		return gbpV
-	case (r >= 0x11A8 && r <= 0x11FF) || (r >= 0xD7CB && r <= 0xD7FB):
-		return gbpT
-	case r >= 0xAC00 && r <= 0xD7A3:
-		if (r-0xAC00)%28 == 0 {
-			return gbpLV
-		}
-		return gbpLVT
-	case unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r):
-		return gbpExtend
-	case unicode.Is(unicode.Mc, r):
-		return gbpSpacingMark
-	default:
-		return gbpOther
 	}
 }

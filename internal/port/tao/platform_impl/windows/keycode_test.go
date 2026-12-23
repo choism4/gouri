@@ -31,6 +31,15 @@ type stubKbdSys struct {
 	imeReleases    int
 	imeCalls       []string
 	toUnicodeCalls int
+	toUnicodeFlags []uint32
+	toUnicodeArgs  []struct {
+		vkey, scancode, flags uint32
+		hkl                   HKL
+	}
+	peekCalls []struct {
+		hwnd                   HWND
+		msgMin, msgMax, remove uint32
+	}
 }
 
 func installStubKbd(t *testing.T, s *stubKbdSys) *stubKbdSys {
@@ -85,12 +94,21 @@ func (s *stubKbdSys) MapVirtualKeyEx(code, mapType uint32, hkl HKL) uint32 {
 }
 func (s *stubKbdSys) ToUnicodeEx(vkey, scancode uint32, state *[256]byte, buf []uint16, flags uint32, hkl HKL) int32 {
 	s.toUnicodeCalls++
+	s.toUnicodeFlags = append(s.toUnicodeFlags, flags)
+	s.toUnicodeArgs = append(s.toUnicodeArgs, struct {
+		vkey, scancode, flags uint32
+		hkl                   HKL
+	}{vkey, scancode, flags, hkl})
 	if s.toUnicode == nil {
 		return 0
 	}
 	return s.toUnicode(vkey, scancode, state, buf, flags, hkl)
 }
-func (s *stubKbdSys) PeekKeyMessage(HWND, uint32, uint32, uint32) (MSG, bool) {
+func (s *stubKbdSys) PeekKeyMessage(hwnd HWND, msgMin, msgMax, removeMsg uint32) (MSG, bool) {
+	s.peekCalls = append(s.peekCalls, struct {
+		hwnd                   HWND
+		msgMin, msgMax, remove uint32
+	}{hwnd, msgMin, msgMax, removeMsg})
 	if s.onPeek != nil {
 		fn := s.onPeek
 		s.onPeek = nil

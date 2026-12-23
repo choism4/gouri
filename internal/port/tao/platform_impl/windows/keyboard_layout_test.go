@@ -265,6 +265,17 @@ func TestPrepareLayoutFiveLayouts(t *testing.T) {
 			t.Fatalf("hkl=%#x: expected cached layout pointer", hkl)
 		}
 	}
+	if len(stub.toUnicodeArgs) == 0 {
+		t.Fatal("expected ToUnicodeEx calls during PrepareLayout")
+	}
+	for i, arg := range stub.toUnicodeArgs {
+		if arg.flags != 0 {
+			t.Fatalf("ToUnicodeEx call[%d] flags = %d, want 0 (arg=%+v)", i, arg.flags, arg)
+		}
+		if arg.hkl == 0 || arg.vkey == 0 {
+			t.Fatalf("ToUnicodeEx call[%d] unexpected zero hkl/vkey: %+v", i, arg)
+		}
+	}
 
 	// AltGr detection and second-pass AltRight -> AltGraph upgrade.
 	if cache.Layouts[hklUS].HasAltGraph || cache.Layouts[hklKO].HasAltGraph || cache.Layouts[hklJA].HasAltGraph {
