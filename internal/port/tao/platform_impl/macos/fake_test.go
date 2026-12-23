@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"reflect"
 	"runtime"
@@ -24,8 +25,10 @@ import (
 //   - a release too much, an object or a display mode left over,
 //   - a call away from the main thread that belongs there,
 //   - an object autoreleased outside of a pool,
-//   - a closed window that is shown, zoomed, moved to fullscreen or given a delegate,
-//   - a display captured by a closed window, or left captured by an open one,
+//   - a closed window that is shown, zoomed, moved to fullscreen, attached to a parent, given a
+//     delegate or closed again,
+//   - a display captured by a closed window, or left captured; only the display of a session
+//     that was complete when its window was closed may stay, as in upstream,
 //   - a fade that is not given back,
 //   - a panic in a callback.
 type fake struct {
@@ -51,15 +54,16 @@ type fake struct {
 	modes    map[CGDisplayModeRef]int // references
 	fades    map[uint32]bool
 	captured map[uint32]bool
-	// closedCaptured is set when a window is closed that has captured a display. Upstream does
-	// not give it back then.
-	closedCaptured bool
-	options        NSApplicationPresentationOptions
-	appearance     string
-	dark           bool // of the system
-	tabbing        bool
-	event          int // type of the current event, 0 for none
-	badge          *string
+	// established are the captured displays whose change of fullscreen has ended, and abandoned
+	// those of them that a closed window has left. Upstream does not give them back.
+	established map[uint32]bool
+	abandoned   map[uint32]bool
+	options     NSApplicationPresentationOptions
+	appearance  string
+	dark        bool // of the system
+	tabbing     bool
+	event       int // type of the current event, 0 for none
+	badge       *string
 
 	fail map[string]bool // functions that fail
 	// animate is false for a system that never finishes a change to fullscreen.
@@ -134,6 +138,7 @@ func startFake(t testing.TB) *fake {
 		t: t, main: goroutine(), next: 0x100,
 		objects: map[ID]*object{}, modes: map[CGDisplayModeRef]int{},
 		fades: map[uint32]bool{}, captured: map[uint32]bool{}, fail: map[string]bool{},
+		established: map[uint32]bool{}, abandoned: map[uint32]bool{},
 		animate: true, tabbing: true, appearance: "",
 	}
 	f.addMonitor(1, NSRect{Size: NSSize{Width: 1440, Height: 900}}, 2)
@@ -202,7 +207,7 @@ func (f *fake) check() {
 		}
 	}
 	for display := range f.captured {
-		if !f.closedCaptured {
+		if !f.abandoned[display] {
 			f.errorf("display %d is still captured", display)
 		}
 	}
@@ -263,6 +268,9 @@ func (f *fake) live(id ID, by string) *object {
 // returns ends the call, where the application may run.
 func (f *fake) on(name string, args ...any) func() {
 	f.onMain(name)
+	if f.isMain() {
+		f.settle()
+	}
 	return f.onAny(name, args...)
 }
 
@@ -297,6 +305,19 @@ func (f *fake) onAny(name string, args ...any) func() {
 			f.onCall(f.calls, name)
 		}
 	}
+}
+
+// settle notes the captured displays that no change of fullscreen is working on.
+func (f *fake) settle() {
+	if len(f.captured) == len(f.established) {
+		return
+	}
+	for _, d := range delegates {
+		if d.applyingFullscreen {
+			return
+		}
+	}
+	maps.Copy(f.established, f.captured)
 }
 
 // open is for the calls that must not come after the window has been closed.
@@ -482,6 +503,7 @@ func (f *fake) RunOnMain(fn func()) error {
 	}
 	if f.isMain() {
 		f.AutoreleasePool(fn)
+		f.settle()
 		return nil
 	}
 	done := make(chan struct{})
@@ -726,11 +748,16 @@ func (f *fake) WindowOrderOut(w ID) {
 }
 func (f *fake) WindowClose(w ID) {
 	defer f.on("WindowClose", w)()
+	f.open(w, "WindowClose")
+	windowClose(w)
+}
+func (f *fake) WindowSuperClose(w ID) {
+	defer f.on("WindowSuperClose", w)()
 	o := f.objects[w]
 	f.Retain(w)
 	f.callDelegate(w, delegateWindowWillClose)
 	o.visible, o.key, o.closed = false, false, true
-	f.closedCaptured = f.closedCaptured || len(f.captured) > 0
+	maps.Copy(f.abandoned, f.established)
 	f.autorelease(w)
 }
 func (f *fake) WindowSetStyleMask(w ID, mask NSWindowStyleMask) {
@@ -1209,6 +1236,7 @@ func (f *fake) DisplayRelease(id uint32) int32 {
 		f.errorf("display %d released but not captured", id)
 	}
 	delete(f.captured, id)
+	delete(f.established, id)
 	return 0
 }
 func (f *fake) DisplayRestorePermanentConfiguration() {
@@ -1341,7 +1369,13 @@ func (a *application) QueueEvent(w EventWrapper) {
 	w.Close()
 	done()
 }
-func (a *application) QueueRedraw(tao.WindowId)  { a.f.on("QueueRedraw")() }
-func (a *application) HandleRedraw(tao.WindowId) { a.redraw++; a.f.on("HandleRedraw")() }
+func (a *application) QueueRedraw(tao.WindowId) { a.f.on("QueueRedraw")() }
+func (a *application) HandleRedraw(id tao.WindowId) {
+	if windows[ID(id.Inner().(Id))].closed {
+		a.f.errorf("a closed window is drawn")
+	}
+	a.redraw++
+	a.f.on("HandleRedraw")()
+}
 
 func (f *fake) events() []string { return appState.(*application).events }

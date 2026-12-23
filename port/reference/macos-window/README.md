@@ -11,7 +11,10 @@ versions pinned in [upstream.json](../../upstream.json). It takes one window thr
 | `probe/` | the Tauri app, with its `Cargo.lock` |
 
 `TestE2EMatchesTauri` in `internal/port/tao/platform_impl/macos` takes a window of the translation through
-the same scenarios, without a web view, and fails on every line that differs. It needs
+the same scenarios, without a web view, and fails on every line that differs. Only the three lines of
+`close-queued-maximize` and `close-queued-fullscreen` that show the
+[departure](../../ARCHITECTURE.md#departures-from-upstream) have to differ, each exactly as
+`departure_test.go` says. It needs
 `GOURI_GUI_TESTS=1` and `GOURI_TAURI_REFERENCE=1`, and the same macOS version and screen as the recording.
 `GOURI_TAURI_RECORDING` names another recording, for one made just before on the same machine. The runtime
 does not use the translation yet, so this says nothing about a Gouri app.

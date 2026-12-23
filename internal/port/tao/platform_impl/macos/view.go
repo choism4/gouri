@@ -112,6 +112,10 @@ func viewDrawRect(self ID) {
 			insetTrafficLights(window, *position)
 		}
 
+		if v.nsWindow.closed() {
+			return
+		}
+
 		appState.HandleRedraw(tao.NewWindowId(getWindowId(window)))
 
 		// This is a direct subclass of NSView, no need to call superclass' drawRect:

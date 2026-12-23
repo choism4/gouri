@@ -235,7 +235,7 @@ func TestE2EMatchesTauri(t *testing.T) {
 	}
 	want := strings.Split(strings.TrimSpace(string(recorded)), "\n")
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	different := 0
+	different, departed := 0, 0
 	for i := range max(len(want), len(got)) {
 		line := func(lines []string) string {
 			if i < len(lines) {
@@ -243,12 +243,20 @@ func TestE2EMatchesTauri(t *testing.T) {
 			}
 			return "(none)"
 		}
-		if line(want) != line(got) {
+		if line(want) == line(got) {
+			continue
+		}
+		if departs(line(want), line(got)) {
+			departed++
+		} else {
 			different++
 			t.Errorf("line %d\ntauri: %s\ngouri: %s", i+1, line(want), line(got))
 		}
 	}
-	t.Logf("%d lines, %d different", len(want), different)
+	t.Logf("%d lines, %d different, %d as expected of the departure", len(want), different, departed)
+	if departed != len(departures) {
+		t.Errorf("%d of the %d lines of the departure are different", departed, len(departures))
+	}
 }
 
 func scenariosChild() error {

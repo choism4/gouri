@@ -55,8 +55,8 @@ func (m *VideoMode) Monitor() tao.MonitorHandle { return tao.NewMonitorHandle(m.
 // CGDisplayCreateUUIDFromDisplayID gives a unique identifier that persists even across
 // system reboots. Do not compare with ==; use Equal.
 //
-// Name, Equal, Compare and Position without its scale work on every thread. What needs
-// the NSScreen is for the main thread; upstream does not check that.
+// The methods work on every thread. What needs the NSScreen runs on the main thread, and
+// waits for it, as the methods of a window do; upstream does not check the thread.
 type MonitorHandle struct{ id uint32 }
 
 var _ tao.PlatformMonitorHandle = MonitorHandle{}
@@ -126,8 +126,9 @@ func monitorFromPoint(x, y float64) (MonitorHandle, bool) {
 
 func (m MonitorHandle) String() string {
 	name, _ := m.Name()
+	scaleFactor := m.ScaleFactor()
 	return fmt.Sprintf("MonitorHandle { name: %q, native_identifier: %d, size: %v, position: %v, scale_factor: %v }",
-		name, m.NativeIdentifier(), m.Size(), m.Position(), m.ScaleFactor())
+		name, m.NativeIdentifier(), m.size(scaleFactor), m.position(scaleFactor), scaleFactor)
 }
 
 // Name is made from the model number. It is there also for a monitor that is gone.
@@ -139,25 +140,33 @@ func (m MonitorHandle) Name() (string, bool) {
 func (m MonitorHandle) NativeIdentifier() uint32 { return m.id }
 
 // Size is in physical pixels.
-func (m MonitorHandle) Size() dpi.PhysicalSize {
+func (m MonitorHandle) Size() dpi.PhysicalSize { return m.size(m.ScaleFactor()) }
+
+func (m MonitorHandle) size(scaleFactor float64) dpi.PhysicalSize {
 	size := dpi.LogicalSize{Width: float64(sys.DisplayPixelsWide(m.id)), Height: float64(sys.DisplayPixelsHigh(m.id))}
-	return orZero(size.ToPhysicalU32(m.ScaleFactor()))
+	return orZero(size.ToPhysicalU32(scaleFactor))
 }
 
 // Position is the top left corner in physical pixels of this monitor.
-func (m MonitorHandle) Position() dpi.PhysicalPosition {
+func (m MonitorHandle) Position() dpi.PhysicalPosition { return m.position(m.ScaleFactor()) }
+
+func (m MonitorHandle) position(scaleFactor float64) dpi.PhysicalPosition {
 	origin := sys.DisplayBounds(m.id).Origin
-	return orZero(dpi.LogicalPosition{X: origin.X, Y: origin.Y}.ToPhysicalI32(m.ScaleFactor()))
+	return orZero(dpi.LogicalPosition{X: origin.X, Y: origin.Y}.ToPhysicalI32(scaleFactor))
 }
 
 // ScaleFactor is 1 if the screen cannot be found.
 func (m MonitorHandle) ScaleFactor() float64 {
-	screen := m.nsScreen()
-	if screen == 0 {
-		return 1
+	scaleFactor := 1.0
+	if err := sys.RunOnMain(func() {
+		if screen := m.nsScreen(); screen != 0 {
+			defer sys.Release(screen)
+			scaleFactor = sys.ScreenBackingScaleFactor(screen)
+		}
+	}); err != nil {
+		slog.Error("tao: no scale factor of a monitor", "err", err)
 	}
-	defer sys.Release(screen)
-	return sys.ScreenBackingScaleFactor(screen)
+	return scaleFactor
 }
 
 // nominalRefreshRate is what Core Video says about the display.
@@ -238,9 +247,10 @@ func bitDepthOf(pixelEncoding string) (uint16, bool) {
 	return 0, false
 }
 
-// nsScreen returns the screen of the monitor, owned by the caller, or 0 if it is gone.
+// nsScreen returns the screen of the monitor, owned by the caller, or 0 if it is gone. It is
+// for the main thread, and so is releasing the screen.
 func (m MonitorHandle) nsScreen() (found ID) {
-	// This can be called from outside of the main loop, where there is no other pool.
+	// This can be called before the main loop runs, where there is no other pool.
 	sys.AutoreleasePool(func() {
 		uuid, ok := sys.DisplayUUID(m.id)
 		for _, screen := range sys.Screens() {

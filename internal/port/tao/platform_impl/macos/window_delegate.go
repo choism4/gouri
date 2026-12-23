@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -23,9 +24,10 @@ var defaultStandardFrame = NSRect{Origin: NSPoint{X: 50, Y: 50}, Size: NSSize{Wi
 
 // State is the state of a window. Main thread only.
 type State struct {
-	nsWindow     ID // retained, never changes
-	nsView       ID // retained, never changes
-	inputContext ID // retained, never changes
+	nsWindow     ID           // retained, never changes
+	window       *WindowState // of nsWindow
+	nsView       ID           // retained, never changes
+	inputContext ID           // retained, never changes
 	resizable    bool
 	fullscreen   *tao.Fullscreen // owned, like the one in targetFullscreen
 	// This is true between windowWillEnterFullScreen and windowDidEnterFullScreen
@@ -65,18 +67,22 @@ type State struct {
 
 	// The rest is not in upstream, where the application cannot run inside an operation.
 
-	// closed is set when the window begins to close. Nothing may show it after that.
-	closed bool
-	// destroyed is set after the Destroyed event, the last one of a window.
-	destroyed bool
 	// applyingFullscreen is true while setFullscreen runs. A call from inside waits in
 	// targetFullscreen.
 	applyingFullscreen bool
-	// simpleFullscreenChanges and frameRequests count the calls that the application made, so
-	// that an operation notices a newer one that ran inside it, and does not finish over it.
+	// limitChanges are the calls that wait while applyingLimits is true, which is while one of
+	// them runs.
+	limitChanges   []limitChange
+	applyingLimits bool
+	// These count the calls that the application made, so that an operation notices a newer one
+	// that ran inside it, and does not finish over it.
 	simpleFullscreenChanges int
-	frameRequests           int
+	sizeRequests            int
+	positionRequests        int
 }
+
+// closed tells whether the window has been closed, by the application or by AppKit.
+func (d *WindowDelegate) closed() bool { return d.window.closed }
 
 // targetFullscreen is Option<Option<Fullscreen>>: a nil value asks to leave fullscreen.
 type targetFullscreen struct{ value *tao.Fullscreen }
@@ -149,8 +155,9 @@ func (d *WindowDelegate) applyTargetFullscreen() {
 }
 
 func (d *WindowDelegate) close() {
-	d.closed = true
-	sys.WindowClose(d.nsWindow)
+	if !d.closed() {
+		sys.WindowClose(d.nsWindow)
+	}
 }
 
 func (d *WindowDelegate) setStyleMask(mask NSWindowStyleMask) {
@@ -180,9 +187,9 @@ func (d *WindowDelegate) setVisible(visible bool) {
 func (d *WindowDelegate) setFocus() {
 	isMinimized := sys.WindowIsMiniaturized(d.nsWindow)
 	isVisible := sys.WindowIsVisible(d.nsWindow)
-	if !isMinimized && isVisible && !d.closed {
+	if !isMinimized && isVisible && !d.closed() {
 		sys.WindowMakeKeyAndOrderFront(d.nsWindow)
-		if d.closed {
+		if d.closed() {
 			return
 		}
 		sys.AppActivateIgnoringOtherApps(true)
@@ -210,7 +217,7 @@ func (d *WindowDelegate) innerPosition() (dpi.PhysicalPosition, error) {
 }
 
 func (d *WindowDelegate) setOuterPosition(position dpi.Position) {
-	d.frameRequests++
+	d.positionRequests++
 	logical := orZero(position.ToLogicalF64(d.scaleFactor()))
 	sys.WindowSetFrameTopLeftPoint(d.nsWindow, windowPosition(logical))
 }
@@ -226,7 +233,7 @@ func (d *WindowDelegate) outerSize() dpi.PhysicalSize {
 }
 
 func (d *WindowDelegate) setInnerSize(size dpi.Size) {
-	d.frameRequests++
+	d.sizeRequests++
 	logical := orZero(size.ToLogicalF64(d.scaleFactor()))
 	sys.WindowSetContentSize(d.nsWindow, NSSize{Width: logical.Width, Height: logical.Height})
 }
@@ -235,35 +242,54 @@ func (d *WindowDelegate) setMinInnerSize(dimensions dpi.Size) {
 	if dimensions == nil {
 		dimensions = dpi.LogicalSize{}
 	}
-	scaleFactor := d.scaleFactor()
-	setMinInnerSize(d.nsWindow, orZero(dimensions.ToLogicalF64(scaleFactor)), d.newFrameRequest())
+	logical := orZero(dimensions.ToLogicalF64(d.scaleFactor()))
+	d.changeLimits(limitChange{min: &logical})
 }
 
 func (d *WindowDelegate) setMaxInnerSize(dimensions dpi.Size) {
 	if dimensions == nil {
 		dimensions = dpi.LogicalSize{Width: math.MaxFloat32, Height: math.MaxFloat32}
 	}
-	scaleFactor := d.scaleFactor()
-	setMaxInnerSize(d.nsWindow, orZero(dimensions.ToLogicalF64(scaleFactor)), d.newFrameRequest())
+	logical := orZero(dimensions.ToLogicalF64(d.scaleFactor()))
+	d.changeLimits(limitChange{max: &logical})
 }
 
 func (d *WindowDelegate) setInnerSizeConstraints(constraints tao.WindowSizeConstraints) {
 	scaleFactor := d.scaleFactor()
-	superseded := d.newFrameRequest()
-	setMinInnerSize(d.nsWindow, orZero(constraints.MinSizeLogical(scaleFactor)), superseded)
-	if superseded() {
-		return
-	}
-	setMaxInnerSize(d.nsWindow, orZero(constraints.MaxSizeLogical(scaleFactor)), superseded)
+	minSize := orZero(constraints.MinSizeLogical(scaleFactor))
+	maxSize := orZero(constraints.MaxSizeLogical(scaleFactor))
+	d.changeLimits(limitChange{min: &minSize, max: &maxSize})
 }
 
-// newFrameRequest returns a function that tells whether the window has been closed or asked
-// for another frame since. Upstream runs the application after the method, so there the later
-// request wins too.
-func (d *WindowDelegate) newFrameRequest() (superseded func() bool) {
-	d.frameRequests++
-	request := d.frameRequests
-	return func() bool { return d.closed || d.frameRequests != request }
+// limitChange is a call that sets the minimum, the maximum or both.
+type limitChange struct {
+	min, max *dpi.LogicalSize
+	size     int // State.sizeRequests when it was made
+}
+
+// changeLimits sets the limits and makes the window fit. Upstream runs the application after
+// that. Here it can run inside, and the outcome is the same:
+//   - a limit it sets waits until this one is done,
+//   - a size it sets stays, though both limits are still set.
+func (d *WindowDelegate) changeLimits(change limitChange) {
+	change.size = d.sizeRequests
+	d.limitChanges = append(d.limitChanges, change)
+	if d.applyingLimits {
+		return
+	}
+	d.applyingLimits = true
+	defer func() { d.applyingLimits, d.limitChanges = false, nil }()
+	for len(d.limitChanges) > 0 {
+		change := d.limitChanges[0]
+		d.limitChanges = d.limitChanges[1:]
+		superseded := func() bool { return d.closed() || d.sizeRequests != change.size }
+		if change.min != nil && !d.closed() {
+			setMinInnerSize(d.nsWindow, *change.min, superseded)
+		}
+		if change.max != nil && !d.closed() {
+			setMaxInnerSize(d.nsWindow, *change.max, superseded)
+		}
+	}
 }
 
 // withStyleMask returns the style mask of the window with mask on or off.
@@ -440,7 +466,7 @@ func (d *WindowDelegate) restoreStateFromFullscreen() {
 	mask := d.savedStyle()
 
 	d.setStyleMask(mask)
-	if d.closed {
+	if d.closed() {
 		return
 	}
 	d.setMaximized(maximized)
@@ -448,7 +474,7 @@ func (d *WindowDelegate) restoreStateFromFullscreen() {
 
 func (d *WindowDelegate) setMinimized(minimized bool) {
 	isMinimized := sys.WindowIsMiniaturized(d.nsWindow)
-	if isMinimized == minimized || d.closed {
+	if isMinimized == minimized || d.closed() {
 		return
 	}
 
@@ -465,7 +491,6 @@ func (d *WindowDelegate) setMaximized(maximized bool) {
 		return
 	}
 
-	d.frameRequests++
 	if err := setMaximizedAsync(d, isZoomed, maximized); err != nil {
 		slog.Error("tao: window not maximized", "err", err)
 	}
@@ -524,8 +549,13 @@ func fullscreenMonitor(f *tao.Fullscreen) (monitor MonitorHandle, onCurrent bool
 //
 // Moving the window, changing the display mode and changing the presentation options can
 // call the application. If it calls setFullscreen again, that is done after this one, as
-// upstream does by running the application later. If it closes the window, this one stops.
+// upstream does by running the application later. If it closes the window, this one stops,
+// gives back what it has taken and returns ErrWindowClosed.
 func (d *WindowDelegate) setFullscreen(fullscreen *tao.Fullscreen) error {
+	if d.closed() {
+		closeFullscreen(fullscreen)
+		return ErrWindowClosed
+	}
 	if d.isSimpleFullscreen {
 		closeFullscreen(fullscreen)
 		return nil
@@ -541,7 +571,7 @@ func (d *WindowDelegate) setFullscreen(fullscreen *tao.Fullscreen) error {
 	err := d.applyFullscreen(fullscreen)
 	d.applyingFullscreen = false
 
-	if d.closed {
+	if d.closed() {
 		d.replaceTargetFullscreen(nil)
 	} else if !d.inFullscreenTransition {
 		d.applyTargetFullscreen()
@@ -550,14 +580,26 @@ func (d *WindowDelegate) setFullscreen(fullscreen *tao.Fullscreen) error {
 }
 
 // applyFullscreen is the part of set_fullscreen that changes something. It takes over
-// fullscreen.
-func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) error {
+// fullscreen. With an error, everything it has changed is as before.
+func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) (err error) {
 	defer closeFullscreen(fullscreen)
 	oldFullscreen := d.currentFullscreen()
 	defer closeFullscreen(oldFullscreen)
 	if fullscreen.Equal(oldFullscreen) {
 		return nil
 	}
+
+	oldPresentationOpts := d.savePresentationOpts
+	var undo []func() error
+	defer func() {
+		if err == nil {
+			return
+		}
+		d.savePresentationOpts = oldPresentationOpts
+		for _, fn := range slices.Backward(undo) {
+			err = errors.Join(err, fn())
+		}
+	}()
 
 	// If the fullscreen is on a different monitor, we must move the window
 	// to that monitor before we toggle fullscreen (as `toggleFullScreen`
@@ -574,10 +616,12 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) error {
 			}
 			monitor = current
 		}
-		if err := d.moveToMonitor(monitor); err != nil {
+		moveBack, err := d.moveToMonitor(monitor)
+		if err != nil {
 			return err
 		}
-		if d.closed {
+		undo = append(undo, moveBack)
+		if d.closed() {
 			return ErrWindowClosed
 		}
 	}
@@ -587,25 +631,41 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) error {
 			options := sys.AppPresentationOptions()
 			d.savePresentationOpts = &options
 		}
-		captured := oldFullscreen.IsExclusive() && displayOf(oldFullscreen) == displayOf(fullscreen)
+		display := displayOf(fullscreen)
+		captured := oldFullscreen.IsExclusive() && displayOf(oldFullscreen) == display
 		if err := d.captureDisplay(fullscreen.Exclusive.Inner().(*VideoMode), captured); err != nil {
+			return err
+		}
+		if !captured {
+			undo = append(undo, func() error { return restoreDisplayMode(display) })
+		}
+		if d.closed() {
+			return ErrWindowClosed
+		}
+	}
+
+	// Upstream toggles last. The block does not run before the main loop goes on, so it can be
+	// queued first, while nothing has changed that a refusal would have to bring back.
+	cancelToggle := func() {}
+	if (oldFullscreen == nil) != (fullscreen == nil) {
+		if cancelToggle, err = toggleFullScreenAsync(d, fullscreen != nil); err != nil {
 			return err
 		}
 	}
 
 	d.replaceFullscreen(orZero(cloneFullscreen(fullscreen)))
+	restoreState := func() { d.replaceFullscreen(orZero(cloneFullscreen(oldFullscreen))) }
 
-	var err error
 	switch {
-	case oldFullscreen == nil && fullscreen != nil:
-		err = toggleFullScreenAsync(d, true)
 	case oldFullscreen.IsBorderless() && fullscreen == nil:
 		// State is restored by `window_did_exit_fullscreen`
-		err = toggleFullScreenAsync(d, false)
 	case oldFullscreen.IsExclusive() && fullscreen == nil:
-		restoreErr := restoreDisplayMode(displayOf(oldFullscreen))
+		if err := restoreDisplayMode(displayOf(oldFullscreen)); err != nil {
+			cancelToggle()
+			restoreState()
+			return err
+		}
 		// Rest of the state is restored by `window_did_exit_fullscreen`
-		err = errors.Join(restoreErr, toggleFullScreenAsync(d, false))
 	case oldFullscreen.IsBorderless() && fullscreen.IsExclusive():
 		// If we're already in fullscreen mode, calling
 		// `CGDisplayCapture` will place the shielding window on top of
@@ -616,17 +676,22 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) error {
 		// that the menu bar is disabled. This is done in the window
 		// delegate in `window:willUseFullScreenPresentationOptions:`.
 		options := sys.AppPresentationOptions()
+		if d.closed() {
+			return ErrWindowClosed
+		}
 		d.savePresentationOpts = &options
+		undo = append(undo, func() error { sys.AppSetPresentationOptions(options); return nil })
 
 		sys.AppSetPresentationOptions(NSApplicationPresentationFullScreen |
 			NSApplicationPresentationHideDock |
 			NSApplicationPresentationHideMenuBar)
-		if d.closed {
+		if d.closed() {
 			return ErrWindowClosed
 		}
 
 		sys.WindowSetLevel(d.nsWindow, int(sys.DisplayShieldingWindowLevel())+1)
 	case oldFullscreen.IsExclusive() && fullscreen.IsBorderless():
+		oldOptions := sys.AppPresentationOptions()
 		options := NSApplicationPresentationFullScreen |
 			NSApplicationPresentationAutoHideDock |
 			NSApplicationPresentationAutoHideMenuBar
@@ -635,41 +700,64 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) error {
 		}
 		sys.AppSetPresentationOptions(options)
 
-		err = restoreDisplayMode(displayOf(oldFullscreen))
+		if err := restoreDisplayMode(displayOf(oldFullscreen)); err != nil {
+			sys.AppSetPresentationOptions(oldOptions)
+			restoreState()
+			return err
+		}
 
 		// Restore the normal window level following the Borderless fullscreen
 		// `CGShieldingWindowLevel() + 1` hack.
 		sys.WindowSetLevel(d.nsWindow, int(NSNormalWindowLevel))
 	}
-	return err
+	if d.closed() {
+		return ErrWindowClosed
+	}
+	return nil
 }
 
 // displayOf is the display of an exclusive fullscreen mode.
 func displayOf(f *tao.Fullscreen) uint32 { return f.Exclusive.Inner().(*VideoMode).monitor.id }
 
 // moveToMonitor moves the window to the screen of monitor if it is on another one. Upstream
-// panics if the monitor is gone.
-func (d *WindowDelegate) moveToMonitor(monitor MonitorHandle) error {
+// panics if the monitor is gone. moveBack moves it back, unless it is closed or the
+// application has moved it since.
+func (d *WindowDelegate) moveToMonitor(monitor MonitorHandle) (moveBack func() error, err error) {
+	moveBack = func() error { return nil }
 	newScreen := monitor.nsScreen()
 	if newScreen == 0 {
-		return ErrMonitorGone
+		return nil, ErrMonitorGone
 	}
 	defer sys.Release(newScreen)
 	oldScreen := sys.WindowScreen(d.nsWindow)
 	defer sys.Release(oldScreen)
 	if oldScreen == 0 || !sys.IsEqual(oldScreen, newScreen) {
+		oldFrame := sys.WindowFrame(d.nsWindow)
 		screenFrame := sys.ScreenFrame(newScreen)
 		// The coordinate system here has its origin at bottom-left
 		// and Y goes up
 		screenFrame.Origin.Y += screenFrame.Size.Height
+		if d.closed() {
+			return nil, ErrWindowClosed
+		}
+		d.positionRequests++
+		request := d.positionRequests
+		moveBack = func() error {
+			if !d.closed() && d.positionRequests == request {
+				topLeft := NSPoint{X: oldFrame.Origin.X, Y: oldFrame.Origin.Y + oldFrame.Size.Height}
+				sys.WindowSetFrameTopLeftPoint(d.nsWindow, topLeft)
+			}
+			return nil
+		}
 		sys.WindowSetFrameTopLeftPoint(d.nsWindow, screenFrame.Origin)
 	}
-	return nil
+	return moveBack, nil
 }
 
 // captureDisplay captures the display of mode and switches it to that mode. Upstream panics
 // if either fails; here the display is then given back, unless the window had captured it
-// before, and the same if the window is closed meanwhile.
+// before, and the same if the window is closed before the mode is set. The fade at the end can
+// still close it, which the caller checks.
 func (d *WindowDelegate) captureDisplay(mode *VideoMode, captured bool) error {
 	// Note: `enterFullScreenMode:withOptions:` seems to do the exact
 	// same thing as we're doing here (captures the display, sets the
@@ -701,18 +789,18 @@ func (d *WindowDelegate) captureDisplay(mode *VideoMode, captured bool) error {
 		}
 	}()
 
-	if d.closed {
+	if d.closed() {
 		return ErrWindowClosed
 	}
 	if code := sys.DisplayCapture(displayID); code != kCGErrorSuccess {
 		return fmt.Errorf("capture display %d: %w", displayID, OsError{CGError: code})
 	}
 	err := ErrWindowClosed
-	if !d.closed {
+	if !d.closed() {
 		err = nil
 		if code := sys.DisplaySetMode(displayID, mode.nativeMode); code != kCGErrorSuccess {
 			err = fmt.Errorf("failed to set video mode of display %d: %w", displayID, OsError{CGError: code})
-		} else if d.closed {
+		} else if d.closed() {
 			err = ErrWindowClosed
 		}
 	}
@@ -888,13 +976,23 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 		return false
 	}
 
+	// Upstream panics if the window is on no screen.
+	screen := sys.WindowScreen(d.nsWindow)
+	defer func() { sys.Release(screen) }()
+	if fullscreen && screen == 0 {
+		slog.Error("tao: the window is on no screen to cover")
+		return false
+	}
+
 	// Each step below can call the application. If it closed the window or changed simple
 	// fullscreen again, the rest of the steps is not for this call anymore.
 	d.simpleFullscreenChanges++
 	change := d.simpleFullscreenChanges
+	d.sizeRequests++
+	size := d.sizeRequests
 	run := func(steps ...func()) {
 		for _, step := range steps {
-			if d.closed || d.simpleFullscreenChanges != change {
+			if d.closed() || d.simpleFullscreenChanges != change {
 				return
 			}
 			step()
@@ -922,16 +1020,15 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 			// Hide the titlebar
 			toggleStyleMask(d.nsWindow, d.nsView, NSWindowStyleMaskTitled, false)
 		}, func() {
-			// Set the window frame to the screen frame size. Upstream panics if the window is on
-			// no screen.
-			screen := sys.WindowScreen(d.nsWindow)
-			if screen == 0 {
-				slog.Error("tao: the window is on no screen to cover")
-				return
+			// Set the window frame to the screen frame size
+			if current := sys.WindowScreen(d.nsWindow); current != 0 {
+				sys.Release(screen)
+				screen = current
 			}
 			screenFrame := sys.ScreenFrame(screen)
-			sys.Release(screen)
-			sys.WindowSetFrameDisplay(d.nsWindow, screenFrame, true)
+			if d.sizeRequests == size {
+				sys.WindowSetFrameDisplay(d.nsWindow, screenFrame, true)
+			}
 		}, func() {
 			// Fullscreen windows can't be resized, minimized, or moved
 			toggleStyleMask(d.nsWindow, d.nsView, NSWindowStyleMaskMiniaturizable, false)
@@ -940,6 +1037,10 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 		}, func() {
 			sys.WindowSetMovable(d.nsWindow, false)
 		})
+		if d.closed() && d.simpleFullscreenChanges == change {
+			// Closed on the way in. Only an established session leaves the screen as it is.
+			sys.AppSetPresentationOptions(presentationOpts)
+		}
 
 		return true
 	}
@@ -958,7 +1059,9 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 			sys.AppSetPresentationOptions(*presentationOpts)
 		}
 	}, func() {
-		sys.WindowSetFrameDisplay(d.nsWindow, frame, true)
+		if d.sizeRequests == size {
+			sys.WindowSetFrameDisplay(d.nsWindow, frame, true)
+		}
 	}, func() {
 		sys.WindowSetMovable(d.nsWindow, true)
 	}, func() {
@@ -1025,9 +1128,12 @@ func (d *WindowDelegate) contentViewFrame() NSRect {
 // the last one; here an event that comes after it, from a callback the application closed
 // the window in, is dropped.
 func (d *WindowDelegate) emitEvent(event tao.WindowEvent) {
-	if d.destroyed {
-		return
+	if !d.closed() {
+		d.deliverEvent(event)
 	}
+}
+
+func (d *WindowDelegate) deliverEvent(event tao.WindowEvent) {
 	appState.QueueEvent(StaticEvent{tao.EventWindow{WindowId: tao.NewWindowId(d.id()), Event: event}})
 }
 
@@ -1039,14 +1145,10 @@ func (d *WindowDelegate) emitStaticScaleFactorChangedEvent() {
 
 	d.previousScaleFactor = scaleFactor
 	suggestedSize := d.viewSize()
-	if d.destroyed {
+	if d.closed() {
 		return
 	}
-	appState.QueueEvent(&DpiChangedProxy{
-		NsWindow:      sys.Retain(d.nsWindow),
-		SuggestedSize: suggestedSize,
-		ScaleFactor:   scaleFactor,
-	})
+	appState.QueueEvent(NewDpiChangedProxy(sys.Retain(d.nsWindow), suggestedSize, scaleFactor))
 }
 
 func (d *WindowDelegate) emitResizeEvent() {
@@ -1087,15 +1189,14 @@ func delegateWindowShouldClose(self ID) bool {
 // delegateWindowWillClose handles windowWillClose:.
 func delegateWindowWillClose(self ID) {
 	enterDelegate(self, "windowWillClose:", func(d *WindowDelegate) {
-		d.closed = true
+		d.window.closed = true
 		// Not in upstream, whose second try to enter fullscreen can come after the window has
 		// been closed.
 		sys.WindowCancelToggleFullScreen(d.nsWindow)
 		// `setDelegate:` retains the previous value and then autoreleases it.
 		// Since El Capitan, prevent delegate callbacks after the window closes.
 		sys.AutoreleasePool(func() { sys.WindowSetDelegate(d.nsWindow, 0) })
-		d.emitEvent(tao.WindowEventDestroyed{})
-		d.destroyed = true
+		d.deliverEvent(tao.WindowEventDestroyed{})
 	})
 }
 
@@ -1328,53 +1429,63 @@ func delegateEffectiveAppearanceDidChangedOnMainThread(self ID) {
 	})
 }
 
-// setMinInnerSize sets the minimum and enlarges the window to it. superseded tells whether
-// the application has closed the window or asked for another size since; nil is never.
-func setMinInnerSize(window ID, minSize dpi.LogicalSize, superseded func() bool) {
+// never is for a window that the application does not know yet.
+func never() bool { return false }
+
+// titleBarSize is what the window is larger than its content.
+func titleBarSize(window ID) NSSize {
 	currentRect := sys.WindowFrame(window)
-	contentRect := sys.WindowContentRectForFrameRect(window, sys.WindowFrame(window))
+	contentRect := sys.WindowContentRectForFrameRect(window, currentRect)
+	return NSSize{
+		Width:  currentRect.Size.Width - contentRect.Size.Width, // this tends to be 0
+		Height: currentRect.Size.Height - contentRect.Size.Height,
+	}
+}
+
+// setMinInnerSize sets the minimum and enlarges the window to it, first the width and then
+// the height. superseded tells whether the application has closed the window or asked for
+// another size since.
+func setMinInnerSize(window ID, minSize dpi.LogicalSize, superseded func() bool) {
 	// Convert from client area size to window size
-	minSize.Width += currentRect.Size.Width - contentRect.Size.Width // this tends to be 0
-	minSize.Height += currentRect.Size.Height - contentRect.Size.Height
-	sys.WindowSetMinSize(window, NSSize{Width: minSize.Width, Height: minSize.Height})
+	titleBar := titleBarSize(window)
+	size := NSSize{Width: minSize.Width + titleBar.Width, Height: minSize.Height + titleBar.Height}
+	sys.WindowSetMinSize(window, size)
 	// If necessary, resize the window to match constraint
-	if currentRect.Size.Width < minSize.Width {
-		currentRect.Size.Width = minSize.Width
-		sys.WindowSetFrameDisplay(window, currentRect, false)
-		if superseded != nil && superseded() {
-			return
-		}
-	}
-	if currentRect.Size.Height < minSize.Height {
-		// The origin point of a rectangle is at its bottom left in Cocoa.
-		// To ensure the window's top-left point remains the same:
-		currentRect.Origin.Y += currentRect.Size.Height - minSize.Height
-		currentRect.Size.Height = minSize.Height
-		sys.WindowSetFrameDisplay(window, currentRect, false)
-	}
+	fitFrame(window, superseded, func(current NSSize) NSSize {
+		return NSSize{Width: max(current.Width, size.Width), Height: current.Height}
+	})
+	fitFrame(window, superseded, func(current NSSize) NSSize {
+		return NSSize{Width: current.Width, Height: max(current.Height, size.Height)}
+	})
 }
 
 // setMaxInnerSize sets the maximum and shrinks the window to it. See setMinInnerSize.
 func setMaxInnerSize(window ID, maxSize dpi.LogicalSize, superseded func() bool) {
-	currentRect := sys.WindowFrame(window)
-	contentRect := sys.WindowContentRectForFrameRect(window, sys.WindowFrame(window))
 	// Convert from client area size to window size
-	maxSize.Width += currentRect.Size.Width - contentRect.Size.Width // this tends to be 0
-	maxSize.Height += currentRect.Size.Height - contentRect.Size.Height
-	sys.WindowSetMaxSize(window, NSSize{Width: maxSize.Width, Height: maxSize.Height})
+	titleBar := titleBarSize(window)
+	size := NSSize{Width: maxSize.Width + titleBar.Width, Height: maxSize.Height + titleBar.Height}
+	sys.WindowSetMaxSize(window, size)
 	// If necessary, resize the window to match constraint
-	if currentRect.Size.Width > maxSize.Width {
-		currentRect.Size.Width = maxSize.Width
-		sys.WindowSetFrameDisplay(window, currentRect, false)
-		if superseded != nil && superseded() {
-			return
-		}
+	fitFrame(window, superseded, func(current NSSize) NSSize {
+		return NSSize{Width: min(current.Width, size.Width), Height: current.Height}
+	})
+	fitFrame(window, superseded, func(current NSSize) NSSize {
+		return NSSize{Width: current.Width, Height: min(current.Height, size.Height)}
+	})
+}
+
+// fitFrame resizes the window if its size does not fit. It reads the frame anew: upstream
+// keeps that from before the limit was set, but here the application can have moved the
+// window since.
+func fitFrame(window ID, superseded func() bool, fit func(NSSize) NSSize) {
+	frame := sys.WindowFrame(window)
+	size := fit(frame.Size)
+	if size == frame.Size || superseded() {
+		return
 	}
-	if currentRect.Size.Height > maxSize.Height {
-		// The origin point of a rectangle is at its bottom left in Cocoa.
-		// To ensure the window's top-left point remains the same:
-		currentRect.Origin.Y += currentRect.Size.Height - maxSize.Height
-		currentRect.Size.Height = maxSize.Height
-		sys.WindowSetFrameDisplay(window, currentRect, false)
-	}
+	// The origin point of a rectangle is at its bottom left in Cocoa.
+	// To ensure the window's top-left point remains the same:
+	frame.Origin.Y += frame.Size.Height - size.Height
+	frame.Size = size
+	sys.WindowSetFrameDisplay(window, frame, false)
 }

@@ -10,27 +10,28 @@ package macos
 import "log/slog"
 
 // execAsync queues fn with a reference to the delegate of its own. It does not run fn if
-// the window has been closed by then. This departs from upstream on purpose: there the messages
-// go to the closed window, and AppKit brings it back in fullscreen, with nobody left who could
+// cancel has been called, or if the window has been closed by then. The latter departs from
+// upstream on purpose: there the messages go to the closed window, and AppKit brings it back in fullscreen, with nobody left who could
 // close it. See Departures in port/ARCHITECTURE.md.
-func (d *WindowDelegate) execAsync(name string, fn func()) error {
+func (d *WindowDelegate) execAsync(name string, fn func()) (cancel func(), err error) {
 	self := sys.Retain(d.self)
-	err := sys.ExecAsync(func() {
+	cancelled := false
+	err = sys.ExecAsync(func() {
 		defer sys.Release(self)
 		defer recoverCallback(name)
-		if !d.closed {
+		if !d.closed() && !cancelled {
 			fn()
 		}
 	})
 	if err != nil {
 		sys.Release(self)
 	}
-	return err
+	return func() { cancelled = true }, err
 }
 
 // toggleFullScreenAsync toggles native fullscreen from the main loop. `toggleFullScreen`
 // is thread-safe, but our additional logic to account for window styles isn't.
-func toggleFullScreenAsync(d *WindowDelegate, notFullscreen bool) error {
+func toggleFullScreenAsync(d *WindowDelegate, notFullscreen bool) (cancel func(), err error) {
 	return d.execAsync("toggle_full_screen_async", func() {
 		// `toggleFullScreen` doesn't work if the `StyleMask` is none, so we
 		// set a normal style temporarily. The previous state will be
@@ -47,7 +48,7 @@ func toggleFullScreenAsync(d *WindowDelegate, notFullscreen bool) error {
 		// + 1` back to normal in order for `toggleFullScreen` to do
 		// anything
 		sys.WindowSetLevel(d.nsWindow, 0)
-		if d.closed {
+		if d.closed() {
 			return
 		}
 		sys.WindowToggleFullScreen(d.nsWindow)
@@ -57,7 +58,7 @@ func toggleFullScreenAsync(d *WindowDelegate, notFullscreen bool) error {
 // setMaximizedAsync zooms the window from the main loop. `setMaximized` is not
 // thread-safe.
 func setMaximizedAsync(d *WindowDelegate, isZoomed, maximized bool) error {
-	return d.execAsync("set_maximized_async", func() {
+	_, err := d.execAsync("set_maximized_async", func() {
 		if !isZoomed {
 			frame := sys.WindowFrame(d.nsWindow)
 			d.standardFrame = &frame
@@ -74,7 +75,7 @@ func setMaximizedAsync(d *WindowDelegate, isZoomed, maximized bool) error {
 
 		required := NSWindowStyleMaskResizable | NSWindowStyleMaskTitled
 		if sys.WindowStyleMask(d.nsWindow).Contains(required) {
-			if !d.closed {
+			if !d.closed() {
 				sys.WindowZoom(d.nsWindow)
 			}
 			return
@@ -89,8 +90,9 @@ func setMaximizedAsync(d *WindowDelegate, isZoomed, maximized bool) error {
 			frame = sys.ScreenVisibleFrame(screen)
 			sys.Release(screen)
 		}
-		if !d.closed {
+		if !d.closed() {
 			sys.WindowSetFrameDisplayAnimate(d.nsWindow, frame, false, true)
 		}
 	})
+	return err
 }

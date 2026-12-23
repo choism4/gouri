@@ -247,7 +247,7 @@ func createWindow(attrs *tao.WindowAttributes, plAttrs *PlatformSpecificWindowBu
 		}
 	}
 
-	if plAttrs.Parent != 0 {
+	if plAttrs.Parent != 0 && !windows[nsWindow].closed {
 		sys.WindowAddChildWindow(plAttrs.Parent, nsWindow, NSWindowAbove)
 	}
 
@@ -318,6 +318,13 @@ func setNSTheme(theme *tao.Theme) {
 	sys.AppSetAppearanceNamed(name)
 }
 
+// closeWindow closes a window that has no delegate, unless it is closed already.
+func closeWindow(nsWindow ID) {
+	if !windows[nsWindow].closed {
+		sys.WindowClose(nsWindow)
+	}
+}
+
 // newWindowDelegate is WindowDelegate::new. It returns an owned delegate with a window that
 // is open, or an error and nothing.
 func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecificWindowBuilderAttributes) (ID, error) {
@@ -342,7 +349,7 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 	defer sys.Release(nsWindow)
 	nsView, err := createView(nsWindow, &plAttribs)
 	if err != nil {
-		sys.WindowClose(nsWindow)
+		closeWindow(nsWindow)
 		return 0, err
 	}
 
@@ -365,10 +372,10 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 	}
 
 	if winAttribs.InnerSizeConstraints.HasMin() {
-		setMinInnerSize(nsWindow, orZero(winAttribs.InnerSizeConstraints.MinSizeLogical(scaleFactor)), nil)
+		setMinInnerSize(nsWindow, orZero(winAttribs.InnerSizeConstraints.MinSizeLogical(scaleFactor)), never)
 	}
 	if winAttribs.InnerSizeConstraints.HasMax() {
-		setMaxInnerSize(nsWindow, orZero(winAttribs.InnerSizeConstraints.MaxSizeLogical(scaleFactor)), nil)
+		setMaxInnerSize(nsWindow, orZero(winAttribs.InnerSizeConstraints.MaxSizeLogical(scaleFactor)), never)
 	}
 
 	// register for drag and drop operations.
@@ -377,6 +384,7 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 	d := &WindowDelegate{State: State{
 		nsView:       nsView, // moved
 		nsWindow:     sys.Retain(nsWindow),
+		window:       windows[nsWindow],
 		inputContext: inputContext, // moved
 		resizable:    winAttribs.Resizable,
 		// The window has not entered fullscreen yet. Initial fullscreen is applied below.
@@ -397,9 +405,19 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 		}
 	}
 	if d.self == 0 {
-		sys.WindowClose(nsWindow)
+		closeWindow(nsWindow)
 		d.drop()
 		return 0, errors.New("the window delegate cannot be created")
+	}
+
+	// Not in upstream: AppKit knows the window since it was created, and can have closed it.
+	abandon := func() (ID, error) {
+		slog.Debug("tao: window closed while it was being created")
+		sys.Release(d.self)
+		return 0, ErrWindowClosed
+	}
+	if d.closed() {
+		return abandon()
 	}
 
 	if winAttribs.PreferredTheme != nil {
@@ -409,6 +427,9 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 		d.currentTheme = getNSTheme()
 	}
 
+	if d.closed() {
+		return abandon()
+	}
 	sys.WindowSetDelegate(nsWindow, d.self)
 	sys.ObserveThemeChanges(d.self)
 	if math.Abs(scaleFactor-1) > epsilon {
@@ -427,7 +448,7 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 	// Setting the window as key has to happen *after* we set the fullscreen
 	// state, since otherwise we'll briefly see the window at normal size
 	// before it transitions.
-	if winAttribs.Visible && !d.closed {
+	if winAttribs.Visible && !d.closed() {
 		if winAttribs.Focused {
 			// Tightly linked with `app_state::window_activation_hack`
 			sys.WindowMakeKeyAndOrderFront(nsWindow)
@@ -436,14 +457,12 @@ func newWindowDelegate(winAttribs tao.WindowAttributes, plAttribs PlatformSpecif
 		}
 	}
 
-	if winAttribs.Maximized && !d.closed {
+	if winAttribs.Maximized && !d.closed() {
 		d.setMaximized(true)
 	}
 
-	if d.closed {
-		slog.Debug("tao: window closed while it was being created")
-		sys.Release(d.self)
-		return 0, ErrWindowClosed
+	if d.closed() {
+		return abandon()
 	}
 	return d.self, nil
 }

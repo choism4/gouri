@@ -212,11 +212,8 @@ func scenarioWindowEnvEvents(app *App, _ *slog.Logger) error {
 	scale := w.ScaleFactor()
 	iw, ih := w.InnerSize()
 	objc.DispatchMainSync(func() {
-		taoEvents.QueueEvent(&taomacos.DpiChangedProxy{
-			NsWindow:      taomacos.ID(objc.Retain(nsWin)),
-			SuggestedSize: dpi.LogicalSize{Width: float64(iw) / scale, Height: float64(ih) / scale},
-			ScaleFactor:   scale,
-		})
+		size := dpi.LogicalSize{Width: float64(iw) / scale, Height: float64(ih) / scale}
+		taoEvents.QueueEvent(taomacos.NewDpiChangedProxy(taomacos.ID(objc.Retain(nsWin)), size, scale))
 	})
 	if ev, err = next("gouri://tauri://scale-change"); err != nil {
 		return err

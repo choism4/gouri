@@ -30,6 +30,27 @@ func moveState[S any](m map[ID]*S, from, to ID, renamed func(*S)) {
 	}
 }
 
+// ownedRef is a reference that several copies of a Go value share, so that it is released once
+// and no copy uses it afterwards. Main thread only.
+type ownedRef struct{ id ID }
+
+// get returns the object, not retained for the caller, or 0 once it has been released.
+func (r *ownedRef) get() ID {
+	if r == nil {
+		return 0
+	}
+	return r.id
+}
+
+// take returns the object with the reference, and 0 from then on.
+func (r *ownedRef) take() ID {
+	id := r.get()
+	if id != 0 {
+		r.id = 0
+	}
+	return id
+}
+
 // weakWindow is objc2::rc::Weak<NSWindow>. It points to the state, not to the address,
 // which a later window can get.
 type weakWindow struct{ state *WindowState }
@@ -41,6 +62,9 @@ func (w weakWindow) load() ID {
 	}
 	return sys.Retain(w.state.self)
 }
+
+// closed tells whether the window has been closed, also if it is gone since.
+func (w weakWindow) closed() bool { return w.state != nil && w.state.closed }
 
 // enter runs a callback of the object self, which stays alive until it returns, in an
 // autorelease pool. A panic is logged and not passed on into the native caller.
@@ -55,9 +79,26 @@ func enter[S any](m map[ID]*S, self ID, name string, fn func(*S)) {
 	sys.AutoreleasePool(func() { fn(state) })
 }
 
-func enterWindow(self ID, name string, fn func(*WindowState))      { enter(windows, self, name, fn) }
-func enterView(self ID, name string, fn func(*ViewState))          { enter(views, self, name, fn) }
-func enterDelegate(self ID, name string, fn func(*WindowDelegate)) { enter(delegates, self, name, fn) }
+// A window goes on to the superclass in its callbacks, also when it has been closed. A view
+// and a delegate do nothing after that: the last event has been delivered.
+
+func enterWindow(self ID, name string, fn func(*WindowState)) { enter(windows, self, name, fn) }
+
+func enterView(self ID, name string, fn func(*ViewState)) {
+	enter(views, self, name, func(v *ViewState) {
+		if !v.nsWindow.closed() {
+			fn(v)
+		}
+	})
+}
+
+func enterDelegate(self ID, name string, fn func(*WindowDelegate)) {
+	enter(delegates, self, name, func(d *WindowDelegate) {
+		if !d.closed() {
+			fn(d)
+		}
+	})
+}
 
 func recoverCallback(name string) {
 	if r := recover(); r != nil {

@@ -17,14 +17,39 @@ func TestNativeClasses(t *testing.T) {
 	if c.err != nil {
 		t.Fatal(c.err)
 	}
-	for class, methods := range map[pureobjc.Class][]string{
-		c.window:   {"setStyleMask:", "sendEvent:", "canBecomeKeyWindow", "initWithContentRect:styleMask:backing:defer:", "dealloc"},
-		c.view:     {"drawRect:", "resetCursorRects", "frameDidChange:"},
-		c.delegate: {"windowWillClose:", "window:willUseFullScreenPresentationOptions:", "performDragOperation:"},
+	// Every name that AppKit or this package calls. AppKit does not complain about a missing
+	// one: it asks first, or runs the method of the superclass.
+	for _, class := range []struct {
+		class   pureobjc.Class
+		super   string
+		methods []string
+	}{
+		{c.window, "NSWindow", []string{
+			"canBecomeKeyWindow", "canBecomeMainWindow", "close", "dealloc", "sendEvent:", "setStyleMask:",
+		}},
+		{c.view, "NSView", []string{
+			"acceptsFirstResponder", "attributedSubstringForProposedRange:actualRange:", "characterIndexForPoint:",
+			"dealloc", "doCommandBySelector:", "drawRect:", "firstRectForCharacterRange:actualRange:", "frameDidChange:",
+			"hasMarkedText", "insertText:replacementRange:", "markedRange", "resetCursorRects", "selectedRange",
+			"setMarkedText:selectedRange:replacementRange:", "unmarkText", "validAttributesForMarkedText",
+			"viewDidMoveToWindow",
+		}},
+		{c.delegate, "NSObject", []string{
+			"clearIsCheckingZoomedIn", "concludeDragOperation:", "dealloc", "draggingEntered:", "draggingExited:",
+			"effectiveAppearanceDidChange:", "effectiveAppearanceDidChangedOnMainThread:", "markIsCheckingZoomedIn",
+			"performDragOperation:", "prepareForDragOperation:", "window:willUseFullScreenPresentationOptions:",
+			"windowDidBecomeKey:", "windowDidChangeBackingProperties:", "windowDidEnterFullScreen:",
+			"windowDidExitFullScreen:", "windowDidFailToEnterFullScreen:", "windowDidMove:", "windowDidResignKey:",
+			"windowDidResize:", "windowShouldClose:", "windowWillClose:", "windowWillEnterFullScreen:",
+			"windowWillExitFullScreen:",
+		}},
 	} {
-		for _, method := range methods {
-			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
-				t.Errorf("class %#x does not respond to %s", class, method)
+		for _, method := range class.methods {
+			sel := objc.Sel(method)
+			own := get[uintptr](ID(class.class), "instanceMethodForSelector:", sel)
+			if !get[bool](ID(class.class), "instancesRespondToSelector:", sel) ||
+				own == get[uintptr](ID(objc.Class(class.super)), "instanceMethodForSelector:", sel) {
+				t.Errorf("the subclass of %s has no %s of its own", class.super, method)
 			}
 		}
 	}
@@ -40,8 +65,15 @@ func TestNativeClasses(t *testing.T) {
 	}
 }
 
+// inPlace does not hand calls over to the main thread, which has no loop in a test.
+type inPlace struct{ cocoa }
+
+func (inPlace) RunOnMain(fn func()) error { fn(); return nil }
+
 // TestNativeMonitors reads the displays of this computer. It changes nothing.
 func TestNativeMonitors(t *testing.T) {
+	sys = inPlace{}
+	defer func() { sys = native() }()
 	monitors := availableMonitors()
 	if len(monitors) == 0 {
 		t.Skip("no display")

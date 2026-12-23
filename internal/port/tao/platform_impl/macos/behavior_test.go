@@ -352,17 +352,31 @@ func TestFullscreenFailures(t *testing.T) {
 		}
 	})
 	t.Run("release", func(t *testing.T) {
-		f := newFake(t)
-		w := f.window()
-		f.enterExclusive(w)
-		f.drain()
-		f.fail["DisplayRelease"] = true
-		if err := w.SetFullscreen(nil); err == nil {
-			t.Error("no error")
+		for name, to := range map[string]*tao.Fullscreen{"none": nil, "borderless": borderless(nil)} {
+			f := newFake(t)
+			w := f.window()
+			f.enterExclusive(w)
+			f.drain()
+			options := f.options
+			f.fail["DisplayRelease"] = true
+			if err := w.SetFullscreen(to); err == nil {
+				t.Error(name, "no error")
+			}
+			f.drain()
+			equal(t, name+": native fullscreen", f.native(w).fullscreen, true)
+			equal(t, name+": options", f.options, options)
+			got := w.Fullscreen()
+			equal(t, name+": still exclusive", got.IsExclusive(), true)
+			closeFullscreen(got)
+
+			f.fail["DisplayRelease"] = false
+			if err := w.SetFullscreen(to); err != nil {
+				t.Error(name, err)
+			}
+			f.drain()
+			equal(t, name+": captured", f.captured[1], false)
+			w.Close()
 		}
-		f.drain()
-		equal(t, "native fullscreen", f.native(w).fullscreen, false)
-		w.Close()
 	})
 	t.Run("gone and closed", func(t *testing.T) {
 		f := newFake(t)
@@ -653,7 +667,7 @@ func TestQuirkClosingDoesNotRestoreTheScreen(t *testing.T) {
 	w.Close()
 	equal(t, "captured", f.captured[1], true)
 
-	delete(f.captured, 1)
+	f.DisplayRelease(1)
 	w = f.window()
 	w.SetSimpleFullscreen(true)
 	w.Close()
@@ -907,14 +921,17 @@ func TestQueuedEventKeepsTheWindow(t *testing.T) {
 	var queued []EventWrapper
 	appState = keep{&queued}
 	w := f.window()
+	queued = nil
+	f.monitors[0].scale = 3
+	f.callDelegate(ID(w.id), delegateWindowDidChangeBackingProperties)
 	w.Close()
-	if len(queued) == 0 {
-		t.Fatal("no events")
+	if _, ok := queued[0].(*DpiChangedProxy); !ok {
+		t.Fatalf("the first event is %T", queued[0])
 	}
 	for _, e := range queued {
 		if p, ok := e.(*DpiChangedProxy); ok {
-			equal(t, "scale", p.ScaleFactor, 2)
-			equal(t, "references", f.objects[p.NsWindow].refs, 1)
+			equal(t, "scale", p.ScaleFactor, 3)
+			equal(t, "references", f.objects[p.NsWindow()].refs, 1)
 		}
 		e.Close()
 		e.Close()

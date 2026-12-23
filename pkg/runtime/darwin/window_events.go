@@ -39,7 +39,7 @@ func eventWindow(wrapper taomacos.EventWrapper) pureobjc.ID {
 			}
 		}
 	case *taomacos.DpiChangedProxy:
-		return pureobjc.ID(e.NsWindow)
+		return pureobjc.ID(e.NsWindow())
 	}
 	return 0
 }

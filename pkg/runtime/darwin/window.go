@@ -292,6 +292,9 @@ func (w *Window) SetFullscreen(fullscreen bool) error {
 	if closed := w.onMainSync(func(_, _ pureobjc.ID) { err = w.tao.SetFullscreen(target) }); closed != nil {
 		return closed
 	}
+	if errors.Is(err, taomacos.ErrWindowClosed) { // by a hook, inside
+		return ErrWindowClosed
+	}
 	return err
 }
 
