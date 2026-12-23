@@ -31,6 +31,31 @@ type Options struct {
 	RequestContext func(string) (context.Context, error)
 }
 
+func (o Options) primaryScheme() string {
+	if name := strings.ToLower(strings.TrimSpace(o.Scheme)); name != "" {
+		return name
+	}
+	return "gouri"
+}
+
+func (o Options) hasPrimary() bool {
+	return o.Handler != nil || o.Provider != nil || len(o.RouterOptions) > 0
+}
+
+// AppScheme supplies Settings.AppScheme before configuration is converted.
+// A configured app already selects its first page independently of this flag.
+func (o Options) AppScheme() bool {
+	if o.primaryScheme() == "gouri" && o.hasPrimary() {
+		return true
+	}
+	for name, h := range o.Extra {
+		if strings.EqualFold(strings.TrimSpace(name), "gouri") && h != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // Connect returns a hook for the desktop owner, before Builder.Build.
 func Connect(o Options) func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error) {
 	o.Extra = maps.Clone(o.Extra)
@@ -61,10 +86,7 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	s.Asset = func(scope interface{ IsAllowed(string) bool }) desktopadapter.SchemeHandler {
 		return adapt(protocol.NewAssetHandler(scope).WithRangeConfig(o.Range).Handle)
 	}
-	name := strings.ToLower(strings.TrimSpace(o.Scheme))
-	if name == "" {
-		name = "gouri"
-	}
+	name := o.primaryScheme()
 	var opts []protocol.RouterOption
 	if c := app.Config.App.Security.Csp; c != nil && c.IsPolicy {
 		opts = append(opts, protocol.WithCSP(c.Policy))
@@ -89,7 +111,7 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	}
 	if o.Handler != nil {
 		s.Handlers[name] = o.Handler
-	} else if p != nil || len(o.RouterOptions) > 0 {
+	} else if o.hasPrimary() || (name == "gouri" && configured != nil) {
 		s.Handlers[name] = adapt(r.Handle)
 	}
 	if name != "gouri" && configured != nil {

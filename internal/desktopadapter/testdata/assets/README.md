@@ -25,7 +25,7 @@ TestAdapterScopedAssets builds encoded file URLs at runtime so that no machine p
 
 ## Connection
 
-Pass publicassets.Connect(options) in the owner's Connect list before building the app. It binds the existing public router and asset handler. Explicit protocol handlers take precedence. A supplied Router keeps its own options, including local roots, binary handlers and range limits. Pass a DevProxyProvider or a router built with protocol.NewFromConfig for proxy mode. The configured development page is otherwise selected by ConvertWindow.
+Set Settings.AppScheme from options.AppScheme() before converting a window. Pass publicassets.Connect(options) in the owner's Connect list before building the app. It binds the existing public router and asset handler. Explicit protocol handlers take precedence. A supplied Router keeps its own options, including local roots, binary handlers and range limits. Pass a DevProxyProvider or a router built with protocol.NewFromConfig for proxy mode. The configured development page is otherwise selected by ConvertWindow.
 
 The port manager keeps its own tauri scheme and a static asset store with exact keys. It never uses a proxy or a local router as a store. A filesystem provider still authorizes each read. Dynamic providers without a filesystem are public-only. There are no precomputed CSP hashes on a public file system.
 

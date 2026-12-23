@@ -244,3 +244,33 @@ func TestAdapterCustomSchemes(t *testing.T) {
 		t.Error("configured store missing")
 	}
 }
+
+func TestAdapterFirstPage(t *testing.T) {
+	guitest.Headless(t, "only pending handlers and fake runtime objects")
+	h := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+		return 200, nil, nil
+	}
+	provider := protocol.NewFSAssetProvider(fstest.MapFS{})
+	for _, tc := range []struct {
+		name string
+		opts publicassets.Options
+		want bool
+	}{
+		{"none", publicassets.Options{}, false},
+		{"name alone", publicassets.Options{Scheme: "gouri"}, false},
+		{"custom", publicassets.Options{Scheme: "demo", Handler: h}, false},
+		{"provider", publicassets.Options{Provider: provider}, true},
+		{"primary", publicassets.Options{Scheme: " Gouri ", Handler: h}, true},
+		{"extra", publicassets.Options{Scheme: "demo", Handler: h, Extra: map[string]d.SchemeHandler{"GOURI": h}}, true},
+		{"binary", publicassets.Options{RouterOptions: []protocol.RouterOption{protocol.WithStaticBinary("data", []byte{1}, "application/octet-stream")}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handlers, _, _ := connected(t, core.Config{}, tc.opts)
+			registered := handlers["gouri"] != nil
+			w, e := d.ConvertWindow(nil, core.WindowOptions{}, d.Settings{AppScheme: tc.opts.AppScheme()})
+			if e != nil || registered != tc.want || w.NoFirstPage == registered {
+				t.Fatalf("registration %t, no first page %t, error %v", registered, w.NoFirstPage, e)
+			}
+		})
+	}
+}
