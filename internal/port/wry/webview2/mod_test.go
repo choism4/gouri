@@ -1172,7 +1172,7 @@ func TestContainerClass(t *testing.T) {
 			if inside == "CreateWindowExW" {
 				s.sys.on[inside] = destroy
 				_, err := s.open()
-				equal(t, "error", err, ErrWebViewClosed)
+				equal(t, "error", err, error(wry.WebView2Error{Err: WindowsError{Code: errInvalidWindow}}))
 				s.sys.checkReleased(t)
 				continue
 			}

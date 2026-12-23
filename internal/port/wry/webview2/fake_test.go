@@ -47,6 +47,7 @@ type fakeSys struct {
 	// that hit them.
 	strangers map[HWND]*fakeWindow
 	touched   []string
+	creating  HWND // in CreateWindowExW, which keeps the number until it returns
 
 	queue   []func() // posted messages, nil is WM_QUIT
 	getFail bool     // GetMessageA returns -1
@@ -272,7 +273,7 @@ func (s *fakeSys) destroy(hwnd HWND) {
 		w.gone = true
 	}
 	delete(s.windows, hwnd)
-	if reuseNumbers {
+	if reuseNumbers && hwnd != s.creating {
 		s.strangers[hwnd] = &fakeWindow{hwnd: hwnd, w: 888, h: 888, visible: true}
 	}
 }
@@ -333,9 +334,22 @@ func (s *fakeSys) CreateWindowExW(exStyle uint32, class string, style uint32, x,
 		hwnd: hwnd, parent: parent, class: class, style: style,
 		x: x, y: y, w: width, h: height, created: [4]int32{x, y, width, height}, visible: style&WS_VISIBLE != 0,
 	}
+	// A window that ends in here is not returned, and its number is not given out before:
+	// TestNativeWindowEndsInsideItsCreation.
+	outer := s.creating
+	s.creating = hwnd
+	window := s.at("CreateWindowExW", hwnd)
 	s.send(hwnd, WM_NCCREATE, 0, 0)
-	if err := s.call("CreateWindowExW"); err != nil {
+	err := s.call("CreateWindowExW")
+	s.creating = outer
+	if err != nil {
 		s.destroy(hwnd)
+		return 0, err
+	}
+	if _, err := window(); err != nil {
+		if reuseNumbers {
+			s.strangers[hwnd] = &fakeWindow{hwnd: hwnd, w: 888, h: 888, visible: true}
+		}
 		return 0, err
 	}
 	return hwnd, nil

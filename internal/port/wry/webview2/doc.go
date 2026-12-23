@@ -83,6 +83,10 @@
 // lives, and Reparent changes the second. The slot of the parent subclass belongs to the
 // life, not to the number.
 //
+// CreateWindowExW returns 0 if the window is destroyed inside it, and Windows does not give
+// the number out again before it returns. So the number it returns is that of the window
+// it made. TestNativeWindowEndsInsideItsCreation shows this for the messages of the creation.
+//
 // The end of a container is reported by its class. A container whose class belongs to
 // another module, and every parent, reports it through a small subclass with a procedure of
 // its own. If the system refuses that for a container, creation fails with

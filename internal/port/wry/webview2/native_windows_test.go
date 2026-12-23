@@ -745,6 +745,109 @@ func TestNativeParentNumberUsedAgain(t *testing.T) {
 	s.checkTables()
 }
 
+// CreateWindowExW returns 0 if the window ends inside it, whatever the message, so the
+// number cannot be that of another child. It also keeps the number from being used again
+// until it returns. containerLife relies on the first.
+func TestNativeWindowEndsInsideItsCreation(t *testing.T) {
+	guitest.Require(t)
+	const create, parentNotify = 0x0001, 0x0210 // WM_CREATE, WM_PARENTNOTIFY
+	for _, foreign := range []bool{false, true} {
+		for _, c := range []struct {
+			name string
+			msg  uint32
+		}{{"WM_NCCREATE", WM_NCCREATE}, {"WM_CREATE", create}, {"WM_SIZE", WM_SIZE}, {"WM_PARENTNOTIFY", parentNotify}} {
+			t.Run(map[bool]string{false: "own class", true: "foreign class"}[foreign]+"/"+c.name, func(t *testing.T) {
+				s := newNativeScene(t)
+				module := s.sys.GetInstanceHandle()
+				if foreign {
+					s.foreignClass()
+				} else {
+					_ = s.sys.UnregisterClassW(containerClassName, module)
+					class := WNDCLASSEXW{LpfnWndProc: defaultWindowProc, HInstance: module, LpszClassName: containerClassName}
+					equal(t, "registered", s.sys.RegisterClassExW(&class) != 0, true)
+				}
+				class, _ := s.sys.GetClassInfoExW(module, containerClassName)
+
+				armed := false
+				var ended, other HWND
+				var again, places int
+				destroy := func(hwnd HWND) {
+					armed, ended = false, hwnd
+					equal(t, "DestroyWindow", s.sys.DestroyWindow(hwnd), nil)
+					equal(t, "still a window", win32.IsValidWindow(hwnd), false)
+					var err error
+					other, err = s.sys.CreateWindowExW(0, containerClassName, WS_CHILD, 5, 6, 70, 80, s.parent, module)
+					equal(t, "another child", err, nil)
+					t.Cleanup(func() { _ = s.sys.DestroyWindow(other) })
+					var menus []uintptr
+					for places = 0; places < 3000; places++ {
+						menu, _, _ := procCreateMenu.Call()
+						if menu == 0 {
+							break
+						}
+						menus = append(menus, menu)
+						if uint16(menu) == uint16(hwnd) {
+							again++
+						}
+					}
+					for _, menu := range menus {
+						_, _, _ = procDestroyMenu.Call(menu)
+					}
+				}
+				hook := func(proc *WndProc) {
+					fn := proc.Fn
+					t.Cleanup(func() { proc.Fn = fn })
+					proc.Fn = func(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+						result := fn(sys, hwnd, msg, wparam, lparam)
+						if armed && msg == c.msg {
+							if msg == parentNotify {
+								if uint16(wparam) == create {
+									destroy(lparam)
+								}
+							} else {
+								destroy(hwnd)
+							}
+						}
+						return result
+					}
+				}
+				hook(class.LpfnWndProc)
+				if c.msg == parentNotify {
+					hook(nativeParentProc)
+				}
+
+				armed = true
+				hwnd, err := s.sys.CreateWindowExW(0, containerClassName, WS_CHILD|WS_VISIBLE, 0, 0, 100, 90, s.parent, module)
+				t.Logf("CreateWindowExW returned %#x, %v; destroyed %#x, the other child is %#x, its place came %d times in %d menus",
+					hwnd, err, ended, other, again, places)
+				equal(t, "destroyed", ended != 0, true)
+				equal(t, "result", hwnd, 0)
+				equal(t, "error", err != nil, true)
+				equal(t, "the other child has the number", other == ended, false)
+				equal(t, "place used again", again, 0)
+				_ = s.sys.DestroyWindow(other)
+
+				armed, ended = true, 0
+				_, err = s.open(true)
+				t.Logf("web view: %v", err)
+				equal(t, "destroyed", ended != 0, true)
+				equal(t, "error", err != nil, true)
+				equal(t, "the other child is there", win32.IsValidWindow(other), true)
+				rect, _ := s.sys.GetClientRect(other)
+				equal(t, "its size", rect, RECT{Right: 70, Bottom: 80})
+				equal(t, "it is visible", s.style(other)&WS_VISIBLE != 0, false)
+				s.checkTables()
+			})
+		}
+	}
+}
+
+func (s *nativeScene) style(hwnd HWND) uint32 {
+	index := int32(-16) // GWL_STYLE
+	style, _, _ := win32.User32DLL.NewProc("GetWindowLongW").Call(hwnd, uintptr(index))
+	return uint32(style)
+}
+
 // foreignClass makes another module the owner of the class, with a window that uses it.
 func (s *nativeScene) foreignClass() {
 	s.t.Helper()
