@@ -117,6 +117,9 @@ func (a *RuntimeAuthority) HasAppManifest() bool { return a.rules.HasAppACL }
 func (a *RuntimeAuthority) AllowCommand(cmd string, context acl.ExecutionContext) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.rules.AllowedCommands == nil {
+		a.rules.AllowedCommands = make(map[string][]acl.ResolvedCommand)
+	}
 	all, _ := (acl.DefaultGlobCompiler{}).CompileGlob("*")
 	a.rules.AllowedCommands[cmd] = []acl.ResolvedCommand{{Context: context, Windows: []acl.GlobPattern{all}}}
 }
@@ -352,17 +355,16 @@ func Matches[T, I any](s CommandScope[T], input I, test ScopeObjectMatch[T, I]) 
 	return len(s.allow) == 0
 }
 
-// ScopeObject may capture the app handle. A nil decoder uses encoding/json.
-// Supply the plugin decoder for custom defaults, required fields or enums.
+// ScopeObject may capture the app handle. Callers must supply their plugin's
+// serde rules. A permissive JSON fallback could turn a malformed deny into an
+// empty value, so reject a missing decoder even on a cache hit.
 // Decoders run under the authority lock and must not call back into it.
 type ScopeObject[T any] func(acl.Value) (T, error)
 
-func deserialize[T any](v acl.Value) (t T, err error) {
-	b, err := json.Marshal(v)
-	if err == nil {
-		err = json.Unmarshal(b, &t)
-	}
-	return t, err
+var errMissingDecoder = errors.New("scope decoder is required")
+
+func deserialize[T any](decode ScopeObject[T], v acl.Value) (T, error) {
+	return decode(cloneValue(v))
 }
 
 type scopeCache map[reflect.Type]any
@@ -383,16 +385,13 @@ func typedScope[T any](cache scopeCache, raw acl.ResolvedScope, decode ScopeObje
 	if v, ok := cache[key]; ok {
 		return v.(ScopeValue[T]).clone(), nil
 	}
-	if decode == nil {
-		decode = deserialize[T]
-	}
 	var s ScopeValue[T]
 	for _, part := range []struct {
 		in  []acl.Value
 		out *[]*T
 	}{{raw.Allow, &s.allow}, {raw.Deny, &s.deny}} {
 		for _, item := range part.in {
-			v, err := decode(cloneValue(item))
+			v, err := deserialize(decode, item)
 			if err != nil {
 				return ScopeValue[T]{}, fmt.Errorf("error deserializing scope: %w", err)
 			}
@@ -403,17 +402,26 @@ func typedScope[T any](cache scopeCache, raw acl.ResolvedScope, decode ScopeObje
 	return s, nil
 }
 func ResolveGlobalScope[T any](a *RuntimeAuthority, plugin *string, decode ScopeObject[T]) (GlobalScope[T], error) {
+	if decode == nil {
+		return GlobalScope[T]{}, errMissingDecoder
+	}
 	key := acl.AppACLKey
 	if plugin != nil {
 		key = *plugin
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.scopes.global == nil {
+		a.scopes.global = scopeCache{}
+	}
 	// Upstream uses one StateManager keyed only by type, even across plugins.
 	s, err := typedScope(a.scopes.global, a.rules.GlobalScope[key], decode)
 	return GlobalScope[T]{s}, err
 }
 func ResolveCommandScope[T any](a *RuntimeAuthority, entries []acl.ResolvedCommand, decode ScopeObject[T]) (CommandScope[T], error) {
+	if decode == nil {
+		return CommandScope[T]{}, errMissingDecoder
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out CommandScope[T]

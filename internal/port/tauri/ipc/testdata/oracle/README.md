@@ -19,8 +19,10 @@ git archive HEAD:"$src" Cargo.toml Cargo.lock record.rs | tar -x -C "$work"
   cd "$work"
   export TMPDIR="$PWD" CARGO_HOME="$PWD/cargo" CARGO_TARGET_DIR="$PWD/target"
   export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2
+  echo "$CARGO_TARGET_DIR"
   cargo run --locked --bin record
-  cargo clean
+  test "$CARGO_TARGET_DIR" = "$PWD/target"
+  rm -r "$CARGO_TARGET_DIR"
 )
 cmp "$work/answers.json" "$src/answers.json"
 CGO_ENABLED=0 go test -count=1 -run TestAuthorityRecording ./internal/port/tauri/ipc

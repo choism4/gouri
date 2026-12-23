@@ -200,7 +200,7 @@ func TestCustomProtocol(t *testing.T) {
 			t.Fatal(test, e)
 		}
 	}
-	for _, pair := range [][2]string{{"Origin", "data:text/plain,hi"}, {"Tauri-Invoke-Key", "wrong"}} {
+	for _, pair := range [][2]string{{"Tauri-Invoke-Key", "wrong"}, {"Tauri-Invoke-Key", p.InvokeKey + "extra"}} {
 		r := post(t, "x", "", nil)
 		setHeader(r.Headers, pair[0], pair[1])
 		p.Get()("main", r, func(http.Response[[]byte]) { t.Fatal("unexpected answer") })
@@ -314,6 +314,9 @@ func TestProtocolAuthorityBoundary(t *testing.T) {
 	if send(fetchChannelCommand, "tauri://localhost") != "true" || v.calls != 2 {
 		t.Fatal("channel fetch exemption")
 	}
+	if send(fetchChannelCommand+"Extra", "tauri://localhost") != `"Command plugin:__TAURI_CHANNEL__|fetchExtra not allowed by ACL"` || v.calls != 2 {
+		t.Fatal("fetch exception widened")
+	}
 	r, err := http.BuildRequest(http.NewRequestBuilder().URI("tauri://localhost"), `["plugin:__TAURI_CHANNEL__|fetch",1,2,null,null,"1234ahdsjkl123"]`)
 	if err != nil {
 		t.Fatal(err)
@@ -381,5 +384,64 @@ func TestDelayedMessage(t *testing.T) {
 	next.complete(ProtocolReply{Body: ProtocolBody{Data: []byte("false")}})
 	if next.js != "1:true" {
 		t.Fatal(next.js)
+	}
+}
+
+type childView struct{ *protocolTestView }
+
+func (*childView) WindowLabel() string { return "parent" }
+
+func TestProtocolLabelBinding(t *testing.T) {
+	for _, tc := range []struct {
+		window, view string
+		allowed      bool
+	}{
+		{"parent", "never", true}, {"never", "main", true}, {"main", "never", false}, {"never", "parent", false},
+	} {
+		p, v := protocolFixture(t)
+		p.Lookup = func(string) ProtocolView { return &childView{v} }
+		grant := acl.ResolvedCommand{Context: acl.LocalContext(), Windows: []acl.GlobPattern{glob(t, tc.window)}, Webviews: []acl.GlobPattern{glob(t, tc.view)}}
+		p.Authority = testAuthority(t, nil, &acl.Resolved{HasAppACL: true, AllowedCommands: map[string][]acl.ResolvedCommand{"read": {grant}}})
+		var got string
+		p.Get()("main", post(t, "read", "", nil), func(r http.Response[[]byte]) { got = string(r.Body) })
+		if tc.allowed && (v.calls != 1 || got != "true") || !tc.allowed && (v.calls != 0 || got != `"Command read not allowed by ACL"`) {
+			t.Fatal(tc, got, v.calls)
+		}
+	}
+}
+
+func TestMissingAuthorityAndOpaqueRefusals(t *testing.T) {
+	const refusal = `"Command read not allowed by ACL"`
+	for _, origin := range []string{"tauri://localhost", "data:text/plain,hello", "about:blank", "file:///demo", "blob:https://example.org/id", "app://example.org"} {
+		p, v := protocolFixture(t)
+		if origin == "tauri://localhost" {
+			p.Authority = nil
+		}
+		r := post(t, "read", "", nil)
+		setHeader(r.Headers, "Origin", origin)
+		replies := 0
+		p.Get()("main", r, func(res http.Response[[]byte]) {
+			replies++
+			h, ok := res.Headers.GetStr(responseHeader)
+			if !ok || string(h.Bytes()) != responseError || string(res.Body) != refusal {
+				t.Fatal(origin, string(res.Body))
+			}
+		})
+		if replies != 1 || v.calls != 0 {
+			t.Fatal(origin, replies, v.calls)
+		}
+		if origin == "tauri://localhost" || origin == "app://example.org" {
+			msg, err := http.BuildRequest(http.NewRequestBuilder().URI(origin), `["read",1,2,null,null,"1234ahdsjkl123"]`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.MessageHandler()("main", msg)
+			if v.js != "2:"+refusal || v.calls != 0 {
+				t.Fatal(origin, v.js)
+			}
+		}
+	}
+	if validInvokeKey("", "") || validInvokeKey("key", "key-extra") || validInvokeKey("key-extra", "key") || !validInvokeKey("key", "key") {
+		t.Fatal("invoke key must match exactly and be configured")
 	}
 }

@@ -8,11 +8,12 @@ package ipc
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
 func TestAuthorityRecording(t *testing.T) {
@@ -210,11 +211,22 @@ type builtCapability acl.CapabilityFile
 
 func (c builtCapability) Build() (acl.CapabilityFile, error) { return acl.CapabilityFile(c), nil }
 
+// The fixture contains only primitive integers and strings.
+func decodePrimitive[T int | string](v acl.Value) (value T, err error) {
+	b, err := json.Marshal(v)
+	if err == nil {
+		err = json.Unmarshal(b, &value)
+	}
+	return
+}
+
 func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	m := map[string]acl.Manifest{"demo": {Permissions: map[string]acl.Permission{
 		"read": {Identifier: "read", Commands: acl.Commands{Allow: []string{"read"}}}, "global": {Identifier: "global"}, "deny": {Identifier: "deny", Commands: acl.Commands{Deny: []string{"read"}}},
 	}}}
-	a := testAuthority(t, m, &acl.Resolved{})
+	// An existing remote deny must survive when a local deny is appended.
+	remote := remoteContext(t, "https://example.org")
+	a := testAuthority(t, m, &acl.Resolved{DeniedCommands: map[string][]acl.ResolvedCommand{"plugin:demo|read": {{Context: remote}}}})
 	add := func(id int, permission string) {
 		var cap acl.Capability
 		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"identifier":"cap-%d","windows":["main"],"permissions":[{"identifier":"demo:%s","allow":[%d],"deny":[3]}]}`, id, permission, id)), &cap); err != nil {
@@ -230,13 +242,13 @@ func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	if len(first) != 1 || *first[0].ScopeID != 1 {
 		t.Fatal(first)
 	}
-	s, err := ResolveCommandScope[int](a, first, nil)
+	s, err := ResolveCommandScope[int](a, first, decodePrimitive[int])
 	if err != nil {
 		t.Fatal(err)
 	}
 	*first[0].ScopeID = 999
 	first[0].Windows[0] = glob(t, "never")
-	if _, err := ResolveCommandScope[int](a, first, nil); err == nil {
+	if _, err := ResolveCommandScope[int](a, first, decodePrimitive[int]); err == nil {
 		t.Fatal("missing scope")
 	}
 	add(2, "read")
@@ -245,7 +257,7 @@ func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	if len(entries) != 3 || *entries[2].ScopeID != 3 {
 		t.Fatal(entries)
 	}
-	both, err := ResolveCommandScope[int](a, entries, nil)
+	both, err := ResolveCommandScope[int](a, entries, decodePrimitive[int])
 	if err != nil || len(both.Allows()) != 3 || len(both.Denies()) != 3 || both.Allows()[0] != s.Allows()[0] {
 		t.Fatal(err)
 	}
@@ -253,25 +265,28 @@ func TestAddCapabilityAssignsFreshScopeIDs(t *testing.T) {
 	if Matches(both, 3, eq) || Matches(both, 4, eq) || !Matches(both, 2, eq) || !Matches(CommandScope[int]{}, 4, eq) {
 		t.Fatal("scope rules")
 	}
-	if _, err := ResolveCommandScope[string](a, entries, nil); err == nil || !strings.Contains(err.Error(), "error deserializing scope:") {
+	if _, err := ResolveCommandScope[string](a, entries, decodePrimitive[string]); err == nil || !strings.Contains(err.Error(), "error deserializing scope:") {
 		t.Fatal(err)
 	}
 	plugin := "demo"
 	add(4, "global")
-	g, err := ResolveGlobalScope[int](a, &plugin, nil)
+	g, err := ResolveGlobalScope[int](a, &plugin, decodePrimitive[int])
 	if err != nil || len(g.Allows()) != 1 {
 		t.Fatal(err)
 	}
-	other, _ := ResolveGlobalScope[int](a, nil, nil)
+	other, _ := ResolveGlobalScope[int](a, nil, decodePrimitive[int])
 	if !slices.Equal(g.Allows(), other.Allows()) {
 		t.Fatal("cache must be by type")
 	}
 	add(5, "global")
-	next, _ := ResolveGlobalScope[int](a, &plugin, nil)
+	next, _ := ResolveGlobalScope[int](a, &plugin, decodePrimitive[int])
 	if len(next.Allows()) != 2 || len(g.Allows()) != 1 {
 		t.Fatal("stale global scope")
 	}
 	add(6, "deny")
+	if !a.isDenied("plugin:demo|read", RemoteOrigin("https://example.org")) {
+		t.Fatal("replaced earlier denial")
+	}
 	if resolve() != nil {
 		t.Fatal("late denial")
 	}
@@ -304,5 +319,40 @@ func TestCacheRetryAndCopies(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatal(calls)
+	}
+}
+
+func TestScopeRequiresDecoder(t *testing.T) {
+	type rule struct {
+		Path string `json:"path"`
+	}
+	id := uint64(1)
+	entries := []acl.ResolvedCommand{{ScopeID: &id}}
+	for _, raw := range []acl.ResolvedScope{
+		{Allow: []acl.Value{acl.NullValue()}},
+		{Allow: []acl.Value{acl.MapValue(map[string]acl.Value{})}},
+		{Allow: []acl.Value{acl.MapValue(map[string]acl.Value{"PATH": acl.StringValue("/data")})}},
+		{Allow: []acl.Value{acl.MapValue(map[string]acl.Value{"path": acl.StringValue("/data")})}, Deny: []acl.Value{acl.MapValue(map[string]acl.Value{"pth": acl.StringValue("/data/secret")})}},
+		{Deny: []acl.Value{acl.NullValue()}},
+	} {
+		a := testAuthority(t, nil, &acl.Resolved{CommandScope: map[uint64]acl.ResolvedScope{id: raw}, GlobalScope: map[string]acl.ResolvedScope{acl.AppACLKey: raw}})
+		check := func() {
+			if _, err := ResolveCommandScope[rule](a, entries, nil); err != errMissingDecoder {
+				t.Fatalf("command without decoder: %v", err)
+			}
+			if _, err := ResolveGlobalScope[rule](a, nil, nil); err != errMissingDecoder {
+				t.Fatalf("global without decoder: %v", err)
+			}
+		}
+		check()
+		// Warm both type caches. Cache hits cannot substitute for a supplied decoder.
+		decode := func(acl.Value) (rule, error) { return rule{Path: "/fixture"}, nil }
+		if _, err := ResolveCommandScope(a, entries, decode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ResolveGlobalScope(a, nil, decode); err != nil {
+			t.Fatal(err)
+		}
+		check()
 	}
 }

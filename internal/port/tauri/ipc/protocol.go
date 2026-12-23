@@ -11,9 +11,11 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,19 +136,32 @@ func setHeader(h *http.HeaderMap, k, v string) {
 	h.Insert(http.MustParseHeaderName(k), http.MustHeaderValue(v))
 }
 
+// validInvokeKey requires a configured key and an exact byte match.
+// ConstantTimeCompare compares equal-length inputs in constant time.
+func validInvokeKey(expected, received string) bool {
+	return expected != "" && subtle.ConstantTimeCompare([]byte(expected), []byte(received)) == 1
+}
+
 // Adapter for the checks in webview/mod.rs:2005–2109. Locality comes from
 // the manager's configured URLs and protocols, never a flag sent by JavaScript.
 func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, respond func(ProtocolReply)) {
 	local := view.IsLocalURL(req.URL)
 	// Security: do not print either key in diagnostics.
-	if p.InvokeKey == "" || req.InvokeKey != p.InvokeKey || p.Authority == nil {
+	if !validInvokeKey(p.InvokeKey, req.InvokeKey) {
+		slog.Warn("IPC request refused because the invoke key is missing or incorrect")
 		return
 	}
 	o := RemoteOrigin(req.URL.String())
 	if local && req.URL.HasHost() && !req.URL.CannotBeABase() {
 		o = LocalOrigin()
 	}
-	if o == (Origin{}) {
+	if p.Authority == nil || o == (Origin{}) {
+		if p.Authority == nil {
+			slog.Warn("IPC request refused because no authority is installed")
+		} else {
+			slog.Warn("IPC request refused because its origin is unknown or opaque")
+		}
+		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString("Command " + req.Command + " not allowed by ACL")}})
 		return
 	}
 	window := view.WindowLabel()
