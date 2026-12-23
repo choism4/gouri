@@ -101,13 +101,6 @@ var (
 // of LazyProc.Call, which keeps them alive and in place for the call.
 type user32 struct{}
 
-func boolArg(b bool) uintptr {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func (user32) ChangeDisplaySettingsEx(deviceName []uint16, mode *DEVMODEW, flags uint32) int32 {
 	var name *uint16
 	if len(deviceName) > 0 {

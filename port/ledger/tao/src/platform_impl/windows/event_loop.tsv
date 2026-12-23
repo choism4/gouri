@@ -5,58 +5,58 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 101	windows	static	GET_POINTER_TOUCH_INFO	800938f9235d	missing	read			No pointer, touch or pen events.
 103	windows	static	GET_POINTER_PEN_INFO	bccb3785e7f4	missing	read			No pointer, touch or pen events.
 117	windows	method	WindowData::send_event	e05eb0b9bea1	divergent	read		pkg/runtime/windows/window_windows.go#Window.emitEvent	Events go to the page and to app callbacks directly instead of through one ordered event queue.
-128	windows	method	ThreadMsgTargetData::send_event	e05eb0b9bea1	missing	read			Device events are missing.
-152	windows	impl	<PlatformSpecificEventLoopAttributes as Default>	6a46f0cd3667	divergent	read		pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
-153	windows	method	<PlatformSpecificEventLoopAttributes as Default>::default	a43e818e8358	divergent	read		pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
-172	windows	method	EventLoop::new	9ba44c954962	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit	No any-thread option, no dark mode for the app and no message hook.
-193	windows	handler	EventLoop::new::spawn	dfaf57ba5fd1	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-217	windows	method	EventLoop::window_target	4ebef5ec439d	not-applicable	read			Rust borrow helper; the Go App owns both roles.
-221	windows	method	EventLoop::run	07447d878d10	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
-229	windows	method	EventLoop::run_return	8ead3514dcf7	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
-240	windows	handler	EventLoop::run_return::set_event_handler	307cc1c4a9c2	missing	read			There is no single handler that receives every event in order; Gouri calls a function per kind of event.
-286	windows	method	EventLoop::create_proxy	17b8684cd908	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
-296	windows	method	EventLoopWindowTarget::create_thread_executor	fe8918227a9d	not-applicable	read			The App itself dispatches to the main thread.
-304	windows	method	EventLoopWindowTarget::available_monitors	0b3abcc08f78	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
-308	windows	method	EventLoopWindowTarget::primary_monitor	f2ee08bfbcb5	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-313	windows	method	EventLoopWindowTarget::monitor_from_point	5bb546198a90	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
+128	windows	method	ThreadMsgTargetData::send_event	e05eb0b9bea1	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage	Translated and unit tested; runtime does not call it yet.
+152	windows	impl	<PlatformSpecificEventLoopAttributes as Default>	6a46f0cd3667	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#DefaultPlatformSpecificEventLoopAttributes	Translated and unit tested; runtime does not call it yet.
+153	windows	method	<PlatformSpecificEventLoopAttributes as Default>::default	a43e818e8358	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#DefaultPlatformSpecificEventLoopAttributes	Translated and unit tested; runtime does not call it yet.
+172	windows	method	EventLoop::new	9ba44c954962	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#NewEventLoop	Translated and unit tested; returns an error instead of a panic; runtime does not call it yet.
+193	windows	handler	EventLoop::new::spawn	dfaf57ba5fd1	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#startWaitThread,internal/port/tao/platform_impl/windows/event_loop_run.go#waitThread	Translated and unit tested; runtime does not call it yet.
+217	windows	method	EventLoop::window_target	4ebef5ec439d	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.WindowTarget	Translated and unit tested; runtime does not call it yet.
+221	windows	method	EventLoop::run	07447d878d10	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.Run	Translated and unit tested; runtime does not call it yet.
+229	windows	method	EventLoop::run_return	8ead3514dcf7	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.RunReturn,internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.pump	Translated and unit tested; runtime does not call it yet.
+240	windows	handler	EventLoop::run_return::set_event_handler	307cc1c4a9c2	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.RunReturn	Translated and unit tested; runtime does not call it yet.
+286	windows	method	EventLoop::create_proxy	17b8684cd908	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.CreateProxy	Translated and unit tested; runtime does not call it yet.
+296	windows	method	EventLoopWindowTarget::create_thread_executor	fe8918227a9d	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.Executor	Translated and unit tested; runtime does not call it yet.
+304	windows	method	EventLoopWindowTarget::available_monitors	0b3abcc08f78	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.AvailableMonitors	Translated and unit tested; runtime does not call it yet.
+308	windows	method	EventLoopWindowTarget::primary_monitor	f2ee08bfbcb5	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.PrimaryMonitor	Translated and unit tested; runtime does not call it yet.
+313	windows	method	EventLoopWindowTarget::monitor_from_point	5bb546198a90	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.MonitorFromPoint	Translated and unit tested; runtime does not call it yet.
 318	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_05	f92773a0aa05	not-applicable	read			raw-window-handle interop for Rust crates.
 323	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_06	88d05a622639	not-applicable	read			raw-window-handle interop for Rust crates.
-329	windows	method	EventLoopWindowTarget::set_device_event_filter	7ba73082fd1d	missing	read			Device events are missing.
-334	windows	method	EventLoopWindowTarget::cursor_position	fc11dc7a4ddd	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
-339	windows	method	EventLoopWindowTarget::set_theme	62a94af45418	missing	read			There is no app-wide theme on Windows.
-347	windows	fn	main_thread_id	ca1cea9f3e18	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
-353	windows	fn	main_thread_id::initer	5429dfaee779	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
-362	windows	fn	get_wait_thread_id	9119c4693f4b	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-380	windows	fn	wait_thread	536719fb9b36	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-453	windows	fn	dur2timeout	ea46781aa208	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-482	windows	impl	<EventLoop as Drop>	dfac8793adcd	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
-483	windows	method	<EventLoop as Drop>::drop	ec6e21f9d013	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
+329	windows	method	EventLoopWindowTarget::set_device_event_filter	7ba73082fd1d	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.SetDeviceEventFilter	Translated and unit tested; runtime does not call it yet.
+334	windows	method	EventLoopWindowTarget::cursor_position	fc11dc7a4ddd	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.CursorPosition	Translated and unit tested; runtime does not call it yet.
+339	windows	method	EventLoopWindowTarget::set_theme	62a94af45418	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopWindowTarget.SetTheme	Translated and unit tested; runtime does not call it yet.
+347	windows	fn	main_thread_id	ca1cea9f3e18	translated	unit		internal/port/tao/platform_impl/windows/event_loop_win32_windows.go#mainThreadID	Translated and unit tested; runtime does not call it yet.
+353	windows	fn	main_thread_id::initer	5429dfaee779	translated	unit		internal/port/tao/platform_impl/windows/event_loop_win32_windows.go#mainThreadID	Translated and unit tested; runtime does not call it yet.
+362	windows	fn	get_wait_thread_id	9119c4693f4b	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#getWaitThreadID	Translated and unit tested; runtime does not call it yet.
+380	windows	fn	wait_thread	536719fb9b36	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#waitThread	Translated and unit tested; runtime does not call it yet.
+453	windows	fn	dur2timeout	ea46781aa208	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#dur2timeout	Translated and unit tested; runtime does not call it yet.
+482	windows	impl	<EventLoop as Drop>	dfac8793adcd	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.Close	Translated and unit tested; runtime does not call it yet.
+483	windows	method	<EventLoop as Drop>::drop	ec6e21f9d013	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoop.Close	Translated and unit tested; runtime does not call it yet.
 495	windows	impl	<EventLoopThreadExecutor as Send>	c128fb7af44d	not-applicable	read			Rust marker trait.
 496	windows	impl	<EventLoopThreadExecutor as Sync>	c2c27baeb17b	not-applicable	read			Rust marker trait.
-500	windows	method	EventLoopThreadExecutor::in_event_loop_thread	05f0d4326def	covered	read		pkg/runtime/windows/event_loop_windows.go#App.isMainThread	
-518	windows	method	EventLoopThreadExecutor::execute_in_thread	57e223fcdaed	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.dispatchMainSync,pkg/runtime/windows/dispatcher.go#winMainDispatcher.Dispatch	Go uses a queue with one wake-up message instead of boxing each closure into a message, and most calls block until the closure ran.
+500	windows	method	EventLoopThreadExecutor::in_event_loop_thread	05f0d4326def	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopThreadExecutor.InEventLoopThread	Translated and unit tested; runtime does not call it yet.
+518	windows	method	EventLoopThreadExecutor::execute_in_thread	57e223fcdaed	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopThreadExecutor.ExecuteInThread	Translated and unit tested; a function that cannot arrive is refused or dropped; runtime does not call it yet.
 557	windows	impl	<EventLoopProxy as Send>	6e09f7f91153	not-applicable	read			Rust marker trait.
 558	windows	impl	<EventLoopProxy as Sync>	024d57ee2538	not-applicable	read			Rust marker trait.
-560	windows	impl	<EventLoopProxy as Clone>	618aa64f1e73	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
-561	windows	method	<EventLoopProxy as Clone>::clone	d0d534b7232f	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
-570	windows	method	EventLoopProxy::send_event	f6386b8f1524	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.DispatchMainAsync	Runs a function on the main thread instead of delivering a user event.
-593	windows	static	USER_EVENT_MSG_ID	8512affcc162	divergent	read		pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
-598	windows	static	EXEC_MSG_ID	f9ac0ad5fd59	divergent	read		pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
-600	windows	static	PROCESS_NEW_EVENTS_MSG_ID	c1b588559e89	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-603	windows	static	SEND_WAIT_THREAD_ID_MSG_ID	3c4d86e1506d	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-607	windows	static	WAIT_UNTIL_MSG_ID	b4c2b9f2ae11	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-609	windows	static	CANCEL_WAIT_UNTIL_MSG_ID	9abd8cbdd8a4	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+560	windows	impl	<EventLoopProxy as Clone>	618aa64f1e73	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopProxy.Clone	Translated and unit tested; runtime does not call it yet.
+561	windows	method	<EventLoopProxy as Clone>::clone	d0d534b7232f	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopProxy.Clone	Translated and unit tested; runtime does not call it yet.
+570	windows	method	EventLoopProxy::send_event	f6386b8f1524	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#EventLoopProxy.SendEvent	Translated and unit tested; runtime does not call it yet.
+593	windows	static	USER_EVENT_MSG_ID	8512affcc162	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#userEventMsgID	Translated and unit tested; runtime does not call it yet.
+598	windows	static	EXEC_MSG_ID	f9ac0ad5fd59	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#execMsgID	Translated and unit tested; runtime does not call it yet.
+600	windows	static	PROCESS_NEW_EVENTS_MSG_ID	c1b588559e89	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#processNewEventsMsgID	Translated and unit tested; runtime does not call it yet.
+603	windows	static	SEND_WAIT_THREAD_ID_MSG_ID	3c4d86e1506d	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#sendWaitThreadIDMsgID	Translated and unit tested; runtime does not call it yet.
+607	windows	static	WAIT_UNTIL_MSG_ID	b4c2b9f2ae11	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#waitUntilMsgID	Translated and unit tested; runtime does not call it yet.
+609	windows	static	CANCEL_WAIT_UNTIL_MSG_ID	9abd8cbdd8a4	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#cancelWaitUntilMsgID	Translated and unit tested; runtime does not call it yet.
 613	windows	static	DESTROY_MSG_ID	c26857522ce0	translated	unit		internal/port/tao/platform_impl/windows/event_loop.go#DestroyMsgID	Translated and unit tested; the running code destroys on the main thread through its dispatcher.
 617	windows	static	SET_RETAIN_STATE_ON_SIZE_MSG_ID	47b3f35f7b8f	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/event_loop.go#SetRetainStateOnSizeMsgID	
 621	windows	static	CHANGE_THEME_MSG_ID	363ee12c5303	translated	unit		internal/port/tao/platform_impl/windows/event_loop.go#ChangeThemeMsgID	Translated and unit tested; the running code applies a theme directly.
 625	windows	static	S_U_TASKBAR_RESTART	24cf9bd93fcd	covered	live		pkg/runtime/windows/window_behaviour_windows.go#taskbarCreatedMsg	
-628	windows	fn	create_event_target_window	3c830ae43fa4	covered	live		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/event_loop_windows.go#registerWin32WindowClasses	The same window. It ignores WM_PAINT and the messages of the event queue, which Gouri does not have.
-691	windows	fn	insert_event_target_window_data	36aa7908a1e5	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc	The window procedure finds the app by handle in a map instead of through GWL_USERDATA, and there is no event queue.
+628	windows	fn	create_event_target_window	3c830ae43fa4	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#createEventTargetWindow	Translated and unit tested; runtime does not call it yet.
+691	windows	fn	insert_event_target_window_data	36aa7908a1e5	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#insertEventTargetWindowData	Translated and unit tested; runtime does not call it yet.
 710	windows	fn	capture_mouse	7dcb03d82418	missing	read			Mouse, touch and modifier events are not produced.
 717	windows	fn	release_mouse	d14f43bf75e0	missing	read			Mouse, touch and modifier events are not produced.
 726	windows	fn	normalize_pointer_pressure	473e862da48c	missing	read			Mouse, touch and modifier events are not produced.
-746	windows	fn	flush_paint_messages	3a0f3bfddfa2	missing	read			Redraw events are missing.
-779	windows	fn	process_control_flow	0b5fa41cc724	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+746	windows	fn	flush_paint_messages	3a0f3bfddfa2	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#flushPaintMessages	Translated and unit tested; runtime does not call it yet.
+779	windows	fn	process_control_flow	0b5fa41cc724	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#processControlFlow	Translated and unit tested; runtime does not call it yet.
 804	windows	fn	update_modifiers	d7569f513f00	missing	read			Mouse, touch and modifier events are not produced.
 825	windows	fn	gain_active_focus	996658fc3ac2	divergent	read		pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
 835	windows	fn	lose_active_focus	148d12ec6572	divergent	read		pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
@@ -119,13 +119,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2214	windows	branch	public_window_callback_inner::on S_U_TASKBAR_RESTART	bbe886b871ef	covered	live		pkg/runtime/windows/window_behaviour_windows.go#Window.onTaskbarCreated	
 2234	windows	fn	update_theme	6132f70a795b	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	Gouri only follows AppsUseLightTheme.
 2255	windows	fn	is_show_window_contents_while_dragging_enabled	e84e58743238	missing	read			Used by the missing part of WM_DPICHANGED.
-2268	windows	fn	thread_event_target_callback	f208f45b4988	divergent	read		pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc	Only the dispatch message is handled.
-2288	windows	branch	thread_event_target_callback::on WM_NCDESTROY	5190284d2fe5	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.cleanupOnExit	The registry entry is removed before DestroyWindow.
-2296	windows	branch	thread_event_target_callback::on WM_PAINT	5527178bc779	missing	read			Ends each round of events: redraws first, then the events-cleared notification Tauri passes on as RunEvent::MainEventsCleared. Gouri has neither.
-2319	windows	branch	thread_event_target_callback::on WM_INPUT_DEVICE_CHANGE	c4726c70f4e8	missing	read			Raw device events are missing.
-2335	windows	branch	thread_event_target_callback::on WM_INPUT	72d3fe79830a	missing	read			Raw device events are missing.
-2346	windows	branch	thread_event_target_callback::on WM_ENDSESSION	9b4aef5bb18b	missing	read			On logoff or shutdown tao delivers LoopDestroyed so exit handlers run; Gouri is terminated without them.
-2362	windows	branch	thread_event_target_callback::on USER_EVENT_MSG_ID	86e4bdae38e6	divergent	read		pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc,pkg/runtime/windows/dispatcher.go#winMainDispatcher.Drain	Gouri takes the whole queue before it runs the first function: if that one opens a modal loop, the rest of the batch waits until it returns. Upstream takes one at a time, so the nested loop goes on with the next, but holds user events back while the handler runs.
-2369	windows	branch	thread_event_target_callback::on EXEC_MSG_ID	92f518160e0f	divergent	read		pkg/runtime/windows/event_loop_windows.go#gouriDispatchProc,pkg/runtime/windows/dispatcher.go#winMainDispatcher.Drain	Gouri takes the whole queue before it runs the first function: if that one opens a modal loop, the rest of the batch waits until it returns. Upstream takes one at a time, so the nested loop goes on with the next.
-2375	windows	branch	thread_event_target_callback::on PROCESS_NEW_EVENTS_MSG_ID	9d4273067d8a	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
-2425	windows	fn	handle_raw_input	9dbc8933dd83	missing	read			Raw device events are missing.
+2268	windows	fn	thread_event_target_callback	f208f45b4988	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#ThreadEventTargetCallback,internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage	Translated and unit tested; runtime does not call it yet.
+2288	windows	branch	thread_event_target_callback::on WM_NCDESTROY	5190284d2fe5	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@WM_NCDESTROY	Translated and unit tested; runtime does not call it yet.
+2296	windows	branch	thread_event_target_callback::on WM_PAINT	5527178bc779	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@WM_PAINT	Translated and unit tested; runtime does not call it yet.
+2319	windows	branch	thread_event_target_callback::on WM_INPUT_DEVICE_CHANGE	c4726c70f4e8	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@WM_INPUT_DEVICE_CHANGE	Translated and unit tested; runtime does not call it yet.
+2335	windows	branch	thread_event_target_callback::on WM_INPUT	72d3fe79830a	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@WM_INPUT	Translated and unit tested; runtime does not call it yet.
+2346	windows	branch	thread_event_target_callback::on WM_ENDSESSION	9b4aef5bb18b	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@WM_ENDSESSION	Translated and unit tested; runtime does not call it yet.
+2362	windows	branch	thread_event_target_callback::on USER_EVENT_MSG_ID	86e4bdae38e6	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@userEventMsgID	Translated and unit tested; runtime does not call it yet.
+2369	windows	branch	thread_event_target_callback::on EXEC_MSG_ID	92f518160e0f	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@execMsgID	Translated and unit tested; runtime does not call it yet.
+2375	windows	branch	thread_event_target_callback::on PROCESS_NEW_EVENTS_MSG_ID	9d4273067d8a	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#threadMsgTargetData.onMessage@processNewEventsMsgID	Translated and unit tested; runtime does not call it yet.
+2425	windows	fn	handle_raw_input	9dbc8933dd83	translated	unit		internal/port/tao/platform_impl/windows/event_loop_run.go#handleRawInput	Translated and unit tested; runtime does not call it yet.

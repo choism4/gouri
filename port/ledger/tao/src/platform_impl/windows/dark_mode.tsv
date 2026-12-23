@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-28	windows	static	HUXTHEME	fff6efd915bd	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-31	windows	static	DARK_MODE_SUPPORTED	088231d8361e	missing	read			Dark title bars are tried on every Windows version; there is no build check.
-38	windows	fn	allow_dark_mode_for_app	151b492fa24b	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-95	windows	fn	refresh_immersive_color_policy_state	644e4c9fdef4	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-118	windows	fn	try_window_theme	ee7b0ff8d4fa	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain,pkg/runtime/windows/window_helpers.go#ResolveWindowTheme	No uxtheme call and no high-contrast check.
-142	windows	fn	allow_dark_mode_for_window	1260ca5bf607	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-165	windows	fn	refresh_titlebar_theme_color	0014566aaf95	divergent	read		internal/port/sys/win32/win32_windows.go#SetDwmDarkMode	tao also falls back to SetWindowCompositionAttribute on old builds.
-203	windows	fn	should_use_dark_mode	b1e9a339cbe8	divergent	read		internal/port/sys/win32/win32_windows.go#QueryWindowsAppsUseDarkTheme	No high-contrast check.
-207	windows	fn	should_apps_use_dark_mode	8da0b7b98de3	divergent	read		internal/port/sys/win32/win32_windows.go#QueryWindowsAppsUseDarkTheme	No high-contrast check.
-234	windows	fn	read_apps_use_light_theme	e7520d0b0df5	covered	read		internal/port/sys/win32/win32_windows.go#QueryWindowsAppsUseDarkTheme	
-255	windows	fn	is_high_contrast	ac4283cb4aa6	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+28	windows	static	HUXTHEME	fff6efd915bd	translated	unit		internal/port/tao/platform_impl/windows/event_loop_win32_windows.go#uxthemeDLL	Translated and unit tested; runtime does not call it yet.
+31	windows	static	DARK_MODE_SUPPORTED	088231d8361e	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#darkModeSupported	Translated and unit tested; runtime does not call it yet.
+38	windows	fn	allow_dark_mode_for_app	151b492fa24b	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#AllowDarkModeForApp	Translated and unit tested; runtime does not call it yet.
+95	windows	fn	refresh_immersive_color_policy_state	644e4c9fdef4	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#AllowDarkModeForApp	Translated as the win32 call with its one caller and unit tested; runtime does not call it yet.
+118	windows	fn	try_window_theme	ee7b0ff8d4fa	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#TryWindowTheme	Translated and unit tested; runtime does not call it yet.
+142	windows	fn	allow_dark_mode_for_window	1260ca5bf607	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#AllowDarkModeForWindow	Translated and unit tested; runtime does not call it yet.
+165	windows	fn	refresh_titlebar_theme_color	0014566aaf95	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#refreshTitlebarThemeColor	Translated and unit tested; runtime does not call it yet.
+203	windows	fn	should_use_dark_mode	b1e9a339cbe8	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#shouldUseDarkMode	Translated and unit tested; runtime does not call it yet.
+207	windows	fn	should_apps_use_dark_mode	8da0b7b98de3	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#shouldAppsUseDarkMode	Translated and unit tested; runtime does not call it yet.
+234	windows	fn	read_apps_use_light_theme	e7520d0b0df5	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#readAppsUseLightTheme	Translated and unit tested; runtime does not call it yet.
+255	windows	fn	is_high_contrast	ac4283cb4aa6	translated	unit		internal/port/tao/platform_impl/windows/dark_mode.go#isHighContrast	Translated and unit tested; runtime does not call it yet.

@@ -30,6 +30,8 @@ var monitors = map[MonitorHandle]RECT{
 
 // fakeUser32 records calls and answers the messages Windows would send back.
 type fakeUser32 struct {
+	eventLoopWin32 // not faked here
+
 	win       *Window
 	onSize    func() // an application's resize hook, run by WM_SIZE
 	onBounds  func() // the same, for the WM_SIZE of a move to other bounds
@@ -126,7 +128,11 @@ func (f *fakeUser32) MonitorFromWindow(HWND, uint32) MonitorHandle {
 }
 func (f *fakeUser32) PeekMessageNoRemove() { run(&f.onPeek) }
 func (f *fakeUser32) RegisterWindowMessage(name string) uint32 {
-	return map[string]uint32{"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg}[name]
+	return map[string]uint32{
+		"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg,
+		"Tao::WakeupMsg": wakeupMsg, "Tao::ExecMsg": execMsg, "Tao::ProcessNewEvents": newEventsMsg,
+		"Tao::SendWaitThreadId": waitThreadIDMsg, "Tao::WaitUntil": waitUntilMsg, "Tao::CancelWaitUntil": cancelWaitMsg,
+	}[name]
 }
 func (f *fakeUser32) SendMessage(_ HWND, msg uint32, wParam, _ uintptr) {
 	if msg == retainMsg {

@@ -4,8 +4,7 @@
 //
 // Translated from tao 0.37.3, src/platform_impl/windows/util.rs.
 //
-// Not translated here (deferred to W6): cursor_position and
-// CursorIcon::to_windows_cursor.
+// Not translated here: CursorIcon::to_windows_cursor.
 // Not translated (Go/platform helpers): has_flag, get_function_impl,
 // get_function!, SetWindowLongPtrW, GetWindowLongPtrW, GET_WHEEL_DELTA_WPARAM,
 // GET_XBUTTON_WPARAM, PRIMARYLANGID.
@@ -23,6 +22,7 @@ import (
 	"sync/atomic"
 	"unicode/utf16"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
@@ -217,6 +217,15 @@ func winBuildVersion() uint32 {
 		winVersionBuild = sys.GetWindowsBuildVersion()
 	})
 	return winVersionBuild
+}
+
+// cursorPosition is cursor_position.
+func cursorPosition() (dpi.PhysicalPositionF64, error) {
+	pt, err := sys.GetCursorPos()
+	if err != nil {
+		return dpi.PhysicalPositionF64{}, err
+	}
+	return dpi.PhysicalPositionF64{X: float64(pt.X), Y: float64(pt.Y)}, nil
 }
 
 func getFrameThickness(dpi uint32) int32 {
