@@ -1,29 +1,29 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-23	macos,windows,linux	impl	<Menu as super::ContextMenu>	300045474800	unreviewed				
-25	windows	method	<Menu as super::ContextMenu>::hpopupmenu	f3e90c356730	unreviewed				
-29	macos,windows,linux	method	<Menu as super::ContextMenu>::popup	2763eea6c645	unreviewed				
-33	macos,windows,linux	method	<Menu as super::ContextMenu>::popup_at	97253ebe8b7a	unreviewed				
-42	macos,windows,linux	impl	<Menu as ContextMenuBase>	1be7deadb70b	unreviewed				
-43	macos,windows,linux	method	<Menu as ContextMenuBase>::popup_inner	d0ebc7be4539	unreviewed				
-82	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context	6fda393825b8	unreviewed				
-86	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context_owned	524a42e6b6d1	unreviewed				
-93	macos,windows,linux	method	Menu::new	1cd70f32669e	unreviewed				
-106	macos,windows,linux	method	Menu::with_id	63fce6e53a3d	unreviewed				
-120	macos,windows,linux	method	Menu::with_items	8dcaab3bfb31	unreviewed				
-131	macos,windows,linux	method	Menu::with_id_and_items	0e160b0eaab0	unreviewed				
-142	macos,windows,linux	method	Menu::default	d5d9be5a2291	unreviewed				
-243	macos,windows,linux	method	Menu::inner	a9a58f8d8890	unreviewed				
-248	macos,windows,linux	method	Menu::app_handle	c7d94369e282	unreviewed				
-253	macos,windows,linux	method	Menu::id	278e3a2a24a7	unreviewed				
-264	macos,windows,linux	method	Menu::append	ea2dbd9d1ca4	unreviewed				
-281	macos,windows,linux	method	Menu::append_items	520578a8a93d	unreviewed				
-296	macos,windows,linux	method	Menu::prepend	dab4c5f1de0a	unreviewed				
-313	macos,windows,linux	method	Menu::prepend_items	365501a8f4fe	unreviewed				
-324	macos,windows,linux	method	Menu::insert	2b1b845e4591	unreviewed				
-343	macos,windows,linux	method	Menu::insert_items	cdb84001ec43	unreviewed				
-352	macos,windows,linux	method	Menu::remove	59ef3911bba2	unreviewed				
-368	macos,windows,linux	method	Menu::remove_at	84d301c120b2	unreviewed				
-376	macos,windows,linux	method	Menu::get	8984eef53b9c	unreviewed				
-392	macos,windows,linux	method	Menu::items	56ccf7595df8	unreviewed				
-399	macos,windows,linux	method	Menu::set_as_app_menu	29f45ccea4ca	unreviewed				
-406	macos,windows,linux	method	Menu::set_as_window_menu	f6db7e476618	unreviewed				
+23	macos,windows,linux	impl	<Menu as super::ContextMenu>	300045474800	translated	unit		internal/port/tauri/menu_menu.go#menuList	Both menus share a generic type. Internal only. Pending independent review and runtime integration.
+25	windows	method	<Menu as super::ContextMenu>::hpopupmenu	f3e90c356730	translated	unit		internal/port/tauri/menu_menu.go#menuList.HPopupMenu	The native call is a method of the platform code. Internal only. Pending independent review and runtime integration.
+29	macos,windows,linux	method	<Menu as super::ContextMenu>::popup	2763eea6c645	translated	unit		internal/port/tauri/menu_menu.go#menuList.Popup	Internal only. Pending independent review and runtime integration.
+33	macos,windows,linux	method	<Menu as super::ContextMenu>::popup_at	97253ebe8b7a	translated	unit		internal/port/tauri/menu_menu.go#menuList.PopupAt	Internal only. Pending independent review and runtime integration.
+42	macos,windows,linux	impl	<Menu as ContextMenuBase>	1be7deadb70b	translated	unit		internal/port/tauri/menu_menu.go#menuList	Both menus share a generic type. Internal only. Pending independent review and runtime integration.
+43	macos,windows,linux	method	<Menu as ContextMenuBase>::popup_inner	d0ebc7be4539	translated	unit		internal/port/tauri/menu_menu.go#menuList.popupInner	An error of the native call is returned. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+82	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context	6fda393825b8	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+86	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context_owned	524a42e6b6d1	translated	unit		internal/port/tauri/menu_menu.go#menuList.innerContextOwned	Internal only. Pending independent review and runtime integration.
+93	macos,windows,linux	method	Menu::new	1cd70f32669e	translated	unit		internal/port/tauri/menu_menu.go#NewMenu	Internal only. Pending independent review and runtime integration.
+106	macos,windows,linux	method	Menu::with_id	63fce6e53a3d	translated	unit		internal/port/tauri/menu_menu.go#NewMenuWithID	Internal only. Pending independent review and runtime integration.
+120	macos,windows,linux	method	Menu::with_items	8dcaab3bfb31	translated	unit		internal/port/tauri/menu_menu.go#NewMenuWithItems	Internal only. Pending independent review and runtime integration.
+131	macos,windows,linux	method	Menu::with_id_and_items	0e160b0eaab0	translated	unit		internal/port/tauri/menu_menu.go#NewMenuWithIDAndItems	Internal only. Pending independent review and runtime integration.
+142	macos,windows,linux	method	Menu::default	d5d9be5a2291	translated	unit		internal/port/tauri/menu_menu.go#DefaultMenu	The systems are told apart when it runs, by the platform code. Internal only. Pending independent review and runtime integration.
+243	macos,windows,linux	method	Menu::inner	a9a58f8d8890	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+248	macos,windows,linux	method	Menu::app_handle	c7d94369e282	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.AppHandle	Internal only. Pending independent review and runtime integration.
+253	macos,windows,linux	method	Menu::id	278e3a2a24a7	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+264	macos,windows,linux	method	Menu::append	ea2dbd9d1ca4	translated	unit		internal/port/tauri/menu_menu.go#menuList.Append	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+281	macos,windows,linux	method	Menu::append_items	520578a8a93d	translated	unit		internal/port/tauri/menu_menu.go#menuList.AppendItems	Internal only. Pending independent review and runtime integration.
+296	macos,windows,linux	method	Menu::prepend	dab4c5f1de0a	translated	unit		internal/port/tauri/menu_menu.go#menuList.Prepend	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+313	macos,windows,linux	method	Menu::prepend_items	365501a8f4fe	translated	unit		internal/port/tauri/menu_menu.go#menuList.PrependItems	Internal only. Pending independent review and runtime integration.
+324	macos,windows,linux	method	Menu::insert	2b1b845e4591	translated	unit		internal/port/tauri/menu_menu.go#menuList.Insert	A position past the end is ErrInvalidPosition, where upstream panics. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+343	macos,windows,linux	method	Menu::insert_items	cdb84001ec43	translated	unit		internal/port/tauri/menu_menu.go#menuList.InsertItems	A position past the end is ErrInvalidPosition, where upstream panics. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+352	macos,windows,linux	method	Menu::remove	59ef3911bba2	translated	unit		internal/port/tauri/menu_menu.go#menuList.Remove	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+368	macos,windows,linux	method	Menu::remove_at	84d301c120b2	translated	unit		internal/port/tauri/menu_menu.go#menuList.RemoveAt	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+376	macos,windows,linux	method	Menu::get	8984eef53b9c	translated	unit		internal/port/tauri/menu_menu.go#menuList.Get	Internal only. Pending independent review and runtime integration.
+392	macos,windows,linux	method	Menu::items	56ccf7595df8	translated	unit		internal/port/tauri/menu_menu.go#menuList.Items	Internal only. Pending independent review and runtime integration.
+399	macos,windows,linux	method	Menu::set_as_app_menu	29f45ccea4ca	translated	unit		internal/port/tauri/menu_menu.go#Menu.SetAsAppMenu	Internal only. Pending independent review and runtime integration.
+406	macos,windows,linux	method	Menu::set_as_window_menu	f6db7e476618	translated	unit		internal/port/tauri/menu_menu.go#Menu.SetAsWindowMenu	Needs src/window/mod.rs, which is another slice; until then it returns MissingSliceError. Internal only. Pending independent review and runtime integration.

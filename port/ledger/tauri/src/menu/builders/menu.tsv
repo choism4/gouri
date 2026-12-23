@@ -1,95 +1,95 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-48	macos,windows,linux	method	MenuBuilder::new	f56e5f5061cd	unreviewed				
-57	macos,windows,linux	method	MenuBuilder::with_id	ec8b2386de02	unreviewed				
-66	macos,windows,linux	method	MenuBuilder::build	249a2a6b6208	unreviewed				
-129	macos,windows,linux	method	SubmenuBuilder::new	745c97863976	unreviewed				
-145	macos,windows,linux	method	SubmenuBuilder::with_id	04208989640c	unreviewed				
-159	macos,windows,linux	method	SubmenuBuilder::submenu_icon	fd2aa747fb93	unreviewed				
-167	macos,windows,linux	method	SubmenuBuilder::submenu_native_icon	8fbe418f7027	unreviewed				
-174	macos,windows,linux	method	SubmenuBuilder::enabled	07201188edec	unreviewed				
-180	macos,windows,linux	method	SubmenuBuilder::build	6d9084833bd3	unreviewed				
-212	macos,windows,linux	macro	shared_menu_builder!	81f41fa849cc	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::id	2e25b3179165	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::item	5ff9a87217e5	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::items	86c871c86065	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::text	c9475c05a792	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::check	6108b50c89f5	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::icon	8addab5bf0a7	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::native_icon	811f509de0a7	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::separator	00e7e3948e8a	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::copy	e189c90c2ebc	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::copy_with_text	205c1cd54f57	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::cut	0ed22b898b68	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::cut_with_text	613894d0061f	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::paste	2bb02a506069	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::paste_with_text	b032ab0cf7cd	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::select_all	ab96895e9216	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::select_all_with_text	da20ba52d2a4	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::undo	9ca214814c9b	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::undo_with_text	721c075d250c	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::redo	a67ccb8dbfcc	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::redo_with_text	22494eaa03c4	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::minimize	c05fb226aabc	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::minimize_with_text	c057847e7a9a	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::maximize	46e98ac9d39e	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::maximize_with_text	e1b2eb3af228	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::fullscreen	b1f49eaa0cc3	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::fullscreen_with_text	dc3fa1ab8748	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::hide	033e34ad7f3d	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::hide_with_text	4d79b4b85736	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::hide_others	dc8569682f63	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::hide_others_with_text	15a41b04a953	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::show_all	fa923611c9ca	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::show_all_with_text	955aed82edbb	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::close_window	4a004f92553a	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::close_window_with_text	0254882b0a31	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::quit	1db5eed301f4	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::quit_with_text	07038eff65a9	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::about	134178507f39	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::about_with_text	9452395244dc	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::services	14904bdb5c0f	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::services_with_text	00b5ad129ae7	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::bring_all_to_front	eb32bcf613aa	unreviewed				
-674	macos,windows,linux	method	MenuBuilder::bring_all_to_front_with_text	6923ea77cbdf	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::id	2e25b3179165	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::item	5ff9a87217e5	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::items	86c871c86065	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::text	c9475c05a792	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::check	6108b50c89f5	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::icon	8addab5bf0a7	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::native_icon	811f509de0a7	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::separator	00e7e3948e8a	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::copy	e189c90c2ebc	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::copy_with_text	205c1cd54f57	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::cut	0ed22b898b68	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::cut_with_text	613894d0061f	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::paste	2bb02a506069	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::paste_with_text	b032ab0cf7cd	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::select_all	ab96895e9216	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::select_all_with_text	da20ba52d2a4	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::undo	9ca214814c9b	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::undo_with_text	721c075d250c	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::redo	a67ccb8dbfcc	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::redo_with_text	22494eaa03c4	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::minimize	c05fb226aabc	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::minimize_with_text	c057847e7a9a	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::maximize	46e98ac9d39e	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::maximize_with_text	e1b2eb3af228	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::fullscreen	b1f49eaa0cc3	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::fullscreen_with_text	dc3fa1ab8748	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::hide	033e34ad7f3d	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::hide_with_text	4d79b4b85736	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::hide_others	dc8569682f63	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::hide_others_with_text	15a41b04a953	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::show_all	fa923611c9ca	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::show_all_with_text	955aed82edbb	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::close_window	4a004f92553a	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::close_window_with_text	0254882b0a31	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::quit	1db5eed301f4	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::quit_with_text	07038eff65a9	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::about	134178507f39	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::about_with_text	9452395244dc	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::services	14904bdb5c0f	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::services_with_text	00b5ad129ae7	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::bring_all_to_front	eb32bcf613aa	unreviewed				
-675	macos,windows,linux	method	SubmenuBuilder::bring_all_to_front_with_text	6923ea77cbdf	unreviewed				
+48	macos,windows,linux	method	MenuBuilder::new	f56e5f5061cd	translated	unit		internal/port/tauri/menu_builders_menu.go#NewMenuBuilder	Internal only. Pending independent review and runtime integration.
+57	macos,windows,linux	method	MenuBuilder::with_id	ec8b2386de02	translated	unit		internal/port/tauri/menu_builders_menu.go#NewMenuBuilderWithID	Internal only. Pending independent review and runtime integration.
+66	macos,windows,linux	method	MenuBuilder::build	249a2a6b6208	translated	unit		internal/port/tauri/menu_builders_menu.go#MenuBuilder.Build	Build uses the builder up; building again is an error. Internal only. Pending independent review and runtime integration.
+129	macos,windows,linux	method	SubmenuBuilder::new	745c97863976	translated	unit		internal/port/tauri/menu_builders_menu.go#NewSubmenuBuilder	Internal only. Pending independent review and runtime integration.
+145	macos,windows,linux	method	SubmenuBuilder::with_id	04208989640c	translated	unit		internal/port/tauri/menu_builders_menu.go#NewSubmenuBuilderWithID	Internal only. Pending independent review and runtime integration.
+159	macos,windows,linux	method	SubmenuBuilder::submenu_icon	fd2aa747fb93	translated	unit		internal/port/tauri/menu_builders_menu.go#SubmenuBuilder.SubmenuIcon	Internal only. Pending independent review and runtime integration.
+167	macos,windows,linux	method	SubmenuBuilder::submenu_native_icon	8fbe418f7027	translated	unit		internal/port/tauri/menu_builders_menu.go#SubmenuBuilder.SubmenuNativeIcon	Internal only. Pending independent review and runtime integration.
+174	macos,windows,linux	method	SubmenuBuilder::enabled	07201188edec	translated	unit		internal/port/tauri/menu_builders_menu.go#SubmenuBuilder.Enabled	Internal only. Pending independent review and runtime integration.
+180	macos,windows,linux	method	SubmenuBuilder::build	6d9084833bd3	translated	unit		internal/port/tauri/menu_builders_menu.go#SubmenuBuilder.Build	Build uses the builder up; building again is an error. Internal only. Pending independent review and runtime integration.
+212	macos,windows,linux	macro	shared_menu_builder!	81f41fa849cc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder	A generic type, not a macro. Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::id	2e25b3179165	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ID	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::item	5ff9a87217e5	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Item	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::items	86c871c86065	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Items	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::text	c9475c05a792	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Text	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::check	6108b50c89f5	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Check	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::icon	8addab5bf0a7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Icon	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::native_icon	811f509de0a7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.NativeIcon	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::separator	00e7e3948e8a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Separator	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::copy	e189c90c2ebc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Copy	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::copy_with_text	205c1cd54f57	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CopyWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::cut	0ed22b898b68	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Cut	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::cut_with_text	613894d0061f	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CutWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::paste	2bb02a506069	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Paste	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::paste_with_text	b032ab0cf7cd	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.PasteWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::select_all	ab96895e9216	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.SelectAll	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::select_all_with_text	da20ba52d2a4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.SelectAllWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::undo	9ca214814c9b	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Undo	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::undo_with_text	721c075d250c	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.UndoWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::redo	a67ccb8dbfcc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Redo	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::redo_with_text	22494eaa03c4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.RedoWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::minimize	c05fb226aabc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Minimize	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::minimize_with_text	c057847e7a9a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.MinimizeWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::maximize	46e98ac9d39e	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Maximize	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::maximize_with_text	e1b2eb3af228	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.MaximizeWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::fullscreen	b1f49eaa0cc3	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Fullscreen	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::fullscreen_with_text	dc3fa1ab8748	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.FullscreenWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::hide	033e34ad7f3d	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Hide	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::hide_with_text	4d79b4b85736	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::hide_others	dc8569682f63	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideOthers	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::hide_others_with_text	15a41b04a953	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideOthersWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::show_all	fa923611c9ca	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ShowAll	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::show_all_with_text	955aed82edbb	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ShowAllWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::close_window	4a004f92553a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CloseWindow	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::close_window_with_text	0254882b0a31	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CloseWindowWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::quit	1db5eed301f4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Quit	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::quit_with_text	07038eff65a9	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.QuitWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::about	134178507f39	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.About	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::about_with_text	9452395244dc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.AboutWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::services	14904bdb5c0f	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Services	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::services_with_text	00b5ad129ae7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ServicesWithText	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::bring_all_to_front	eb32bcf613aa	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.BringAllToFront	Internal only. Pending independent review and runtime integration.
+674	macos,windows,linux	method	MenuBuilder::bring_all_to_front_with_text	6923ea77cbdf	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.BringAllToFrontWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::id	2e25b3179165	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ID	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::item	5ff9a87217e5	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Item	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::items	86c871c86065	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Items	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::text	c9475c05a792	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Text	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::check	6108b50c89f5	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Check	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::icon	8addab5bf0a7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Icon	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::native_icon	811f509de0a7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.NativeIcon	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::separator	00e7e3948e8a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Separator	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::copy	e189c90c2ebc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Copy	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::copy_with_text	205c1cd54f57	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CopyWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::cut	0ed22b898b68	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Cut	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::cut_with_text	613894d0061f	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CutWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::paste	2bb02a506069	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Paste	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::paste_with_text	b032ab0cf7cd	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.PasteWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::select_all	ab96895e9216	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.SelectAll	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::select_all_with_text	da20ba52d2a4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.SelectAllWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::undo	9ca214814c9b	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Undo	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::undo_with_text	721c075d250c	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.UndoWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::redo	a67ccb8dbfcc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Redo	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::redo_with_text	22494eaa03c4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.RedoWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::minimize	c05fb226aabc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Minimize	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::minimize_with_text	c057847e7a9a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.MinimizeWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::maximize	46e98ac9d39e	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Maximize	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::maximize_with_text	e1b2eb3af228	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.MaximizeWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::fullscreen	b1f49eaa0cc3	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Fullscreen	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::fullscreen_with_text	dc3fa1ab8748	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.FullscreenWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::hide	033e34ad7f3d	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Hide	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::hide_with_text	4d79b4b85736	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::hide_others	dc8569682f63	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideOthers	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::hide_others_with_text	15a41b04a953	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.HideOthersWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::show_all	fa923611c9ca	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ShowAll	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::show_all_with_text	955aed82edbb	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ShowAllWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::close_window	4a004f92553a	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CloseWindow	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::close_window_with_text	0254882b0a31	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.CloseWindowWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::quit	1db5eed301f4	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Quit	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::quit_with_text	07038eff65a9	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.QuitWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::about	134178507f39	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.About	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::about_with_text	9452395244dc	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.AboutWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::services	14904bdb5c0f	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.Services	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::services_with_text	00b5ad129ae7	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.ServicesWithText	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::bring_all_to_front	eb32bcf613aa	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.BringAllToFront	Internal only. Pending independent review and runtime integration.
+675	macos,windows,linux	method	SubmenuBuilder::bring_all_to_front_with_text	6923ea77cbdf	translated	unit		internal/port/tauri/menu_builders_menu.go#sharedMenuBuilder.BringAllToFrontWithText	Internal only. Pending independent review and runtime integration.

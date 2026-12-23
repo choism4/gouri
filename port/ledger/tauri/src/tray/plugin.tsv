@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-38	macos,windows,linux	fn	new	985c5371f3c1	unreviewed				
-49	macos,windows,linux	handler	new::on_tray_icon_event	272c8db9a44d	unreviewed				
-98	macos,windows,linux	fn	get_by_id	3b4787708580	unreviewed				
-103	macos,windows,linux	fn	remove_by_id	924a5e6fc436	unreviewed				
-111	macos,windows,linux	fn	set_icon	8fb11be31490	unreviewed				
-128	macos,windows,linux	fn	set_menu	ac51d022b8f8	unreviewed				
-156	macos,windows,linux	fn	set_tooltip	67962a42c79b	unreviewed				
-167	macos,windows,linux	fn	set_title	c9509140c1f2	unreviewed				
-178	macos,windows,linux	fn	set_visible	26bdb1af12df	unreviewed				
-185	macos,windows,linux	fn	set_temp_dir_path	ed7488ff9aaf	unreviewed				
-196	macos,windows,linux	fn	set_icon_as_template	c30987d6aff8	unreviewed				
-207	macos,windows,linux	fn	set_icon_with_as_template	1815bd9cd3de	unreviewed				
-225	macos,windows,linux	fn	set_show_menu_on_left_click	9721d89a3e1a	unreviewed				
-235	macos,windows,linux	fn	init	90d78eb17d7f	unreviewed				
+38	macos,windows,linux	fn	new	985c5371f3c1	translated	unit		internal/port/tauri/tray_plugin.go#newTrayCommand	Internal only. Pending independent review and runtime integration.
+49	macos,windows,linux	handler	new::on_tray_icon_event	272c8db9a44d	translated	unit		internal/port/tauri/tray_plugin.go#newTrayCommand@setListener	Internal only. Pending independent review and runtime integration.
+98	macos,windows,linux	fn	get_by_id	3b4787708580	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"get_by_id"	Internal only. Pending independent review and runtime integration.
+103	macos,windows,linux	fn	remove_by_id	924a5e6fc436	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"remove_by_id"	Internal only. Pending independent review and runtime integration.
+111	macos,windows,linux	fn	set_icon	8fb11be31490	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_icon"	Internal only. Pending independent review and runtime integration.
+128	macos,windows,linux	fn	set_menu	ac51d022b8f8	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_menu"	An error of tray-icon is returned, which upstream ignores. Internal only. Pending independent review and runtime integration.
+156	macos,windows,linux	fn	set_tooltip	67962a42c79b	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_tooltip"	Internal only. Pending independent review and runtime integration.
+167	macos,windows,linux	fn	set_title	c9509140c1f2	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_title"	Internal only. Pending independent review and runtime integration.
+178	macos,windows,linux	fn	set_visible	26bdb1af12df	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_visible"	Internal only. Pending independent review and runtime integration.
+185	macos,windows,linux	fn	set_temp_dir_path	ed7488ff9aaf	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_temp_dir_path"	Internal only. Pending independent review and runtime integration.
+196	macos,windows,linux	fn	set_icon_as_template	c30987d6aff8	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_icon_as_template"	Internal only. Pending independent review and runtime integration.
+207	macos,windows,linux	fn	set_icon_with_as_template	1815bd9cd3de	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_icon_with_as_template"	Internal only. Pending independent review and runtime integration.
+225	macos,windows,linux	fn	set_show_menu_on_left_click	9721d89a3e1a	translated	unit		internal/port/tauri/tray_plugin.go#trayCommands@"set_show_menu_on_left_click"	Internal only. Pending independent review and runtime integration.
+235	macos,windows,linux	fn	init	90d78eb17d7f	translated	unit		internal/port/tauri/tray_plugin.go#trayPlugin	Internal only. Pending independent review and runtime integration.

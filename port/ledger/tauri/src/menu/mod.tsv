@@ -1,143 +1,143 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	macos,windows,linux	macro	run_item_main_thread!	32a0f43d11c8	unreviewed				
-53	macos,windows,linux	method	MenuEvent::id	78eb92f0fd7d	unreviewed				
-58	macos,windows,linux	impl	<MenuEvent as From<muda::MenuEvent>>	1054f6c55f8f	unreviewed				
-59	macos,windows,linux	method	<MenuEvent as From<muda::MenuEvent>>::from	2e2b77b7e82f	unreviewed				
-64	macos,windows,linux	macro	gen_wrappers!	3e0161c62f41	unreviewed				
-148	macos,windows,linux	method	MenuInner::new	ed78662b2844	unreviewed				
-148	macos,windows,linux	impl	<MenuInner as Sync>	5444d81c3979	unreviewed				
-148	macos,windows,linux	impl	<MenuInner as Send>	a5b27a26c279	unreviewed				
-148	macos,windows,linux	impl	<Menu as crate::Resource>	a3e294186a01	unreviewed				
-148	macos,windows,linux	impl	<MenuInner as Drop>	9a47e197af20	unreviewed				
-148	macos,windows,linux	method	<MenuInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<MenuInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<MenuInner as AsRef<::muda::Menu>>	888be55c4d3b	unreviewed				
-148	macos,windows,linux	method	<MenuInner as AsRef<::muda::Menu>>::as_ref	42b67ed75f07	unreviewed				
-148	macos,windows,linux	impl	<Menu as Clone>	215d9106ddff	unreviewed				
-148	macos,windows,linux	method	<Menu as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	method	MenuItemInner::new	cb3658f44279	unreviewed				
-148	macos,windows,linux	impl	<MenuItemInner as Sync>	ddcfc5359bb4	unreviewed				
-148	macos,windows,linux	impl	<MenuItemInner as Send>	292804ab2ade	unreviewed				
-148	macos,windows,linux	impl	<MenuItem as crate::Resource>	63b0d2467525	unreviewed				
-148	macos,windows,linux	impl	<MenuItemInner as Drop>	2a4e218345e9	unreviewed				
-148	macos,windows,linux	method	<MenuItemInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<MenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<MenuItemInner as AsRef<::muda::MenuItem>>	4566954801ef	unreviewed				
-148	macos,windows,linux	method	<MenuItemInner as AsRef<::muda::MenuItem>>::as_ref	ada1abdff4e9	unreviewed				
-148	macos,windows,linux	impl	<MenuItem as Clone>	14d2393f2953	unreviewed				
-148	macos,windows,linux	method	<MenuItem as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	impl	<MenuItem as crate::menu::sealed::IsMenuItemBase>	b7d8f1185836	unreviewed				
-148	macos,windows,linux	method	<MenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	unreviewed				
-148	macos,windows,linux	impl	<MenuItem as crate::menu::IsMenuItem<R>>	2af2a0a93c31	unreviewed				
-148	macos,windows,linux	method	<MenuItem as crate::menu::IsMenuItem<R>>::kind	346c502ffead	unreviewed				
-148	macos,windows,linux	method	<MenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	unreviewed				
-148	macos,windows,linux	method	SubmenuInner::new	581be722ad09	unreviewed				
-148	macos,windows,linux	impl	<SubmenuInner as Sync>	2f3345785e45	unreviewed				
-148	macos,windows,linux	impl	<SubmenuInner as Send>	7ce11ae8ae64	unreviewed				
-148	macos,windows,linux	impl	<Submenu as crate::Resource>	8620245a8f67	unreviewed				
-148	macos,windows,linux	impl	<SubmenuInner as Drop>	63e1e74049bc	unreviewed				
-148	macos,windows,linux	method	<SubmenuInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<SubmenuInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<SubmenuInner as AsRef<::muda::Submenu>>	2d2884d5ced9	unreviewed				
-148	macos,windows,linux	method	<SubmenuInner as AsRef<::muda::Submenu>>::as_ref	5a8b6da4b50e	unreviewed				
-148	macos,windows,linux	impl	<Submenu as Clone>	963e8e4ae38f	unreviewed				
-148	macos,windows,linux	method	<Submenu as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	impl	<Submenu as crate::menu::sealed::IsMenuItemBase>	1b6ed8052869	unreviewed				
-148	macos,windows,linux	method	<Submenu as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	unreviewed				
-148	macos,windows,linux	impl	<Submenu as crate::menu::IsMenuItem<R>>	5708138f9bc9	unreviewed				
-148	macos,windows,linux	method	<Submenu as crate::menu::IsMenuItem<R>>::kind	2997f2a16315	unreviewed				
-148	macos,windows,linux	method	<Submenu as crate::menu::IsMenuItem<R>>::id	496bce930296	unreviewed				
-148	macos,windows,linux	method	PredefinedMenuItemInner::new	0c5b24d9a9e2	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItemInner as Sync>	50cfd78bd983	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItemInner as Send>	9fcd4bab2ad0	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItem as crate::Resource>	e95ec9ac182f	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItemInner as Drop>	15682363ad53	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItemInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<PredefinedMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItemInner as AsRef<::muda::PredefinedMenuItem>>	4be506e143b8	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItemInner as AsRef<::muda::PredefinedMenuItem>>::as_ref	9096188aecf1	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItem as Clone>	6211a3920b33	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItem as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItem as crate::menu::sealed::IsMenuItemBase>	c003af7f7483	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	unreviewed				
-148	macos,windows,linux	impl	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>	acf3f0be6cd4	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>::kind	a0a1a61356b2	unreviewed				
-148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	unreviewed				
-148	macos,windows,linux	method	CheckMenuItemInner::new	09cb518fa67a	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItemInner as Sync>	13b86ec63054	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItemInner as Send>	52f99b69b318	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItem as crate::Resource>	4471d8d6cb79	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItemInner as Drop>	32a4e275652b	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItemInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<CheckMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItemInner as AsRef<::muda::CheckMenuItem>>	85e730b303b3	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItemInner as AsRef<::muda::CheckMenuItem>>::as_ref	ced1085483ba	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItem as Clone>	c52f5278dfe6	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItem as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItem as crate::menu::sealed::IsMenuItemBase>	5ac97ac9163a	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	unreviewed				
-148	macos,windows,linux	impl	<CheckMenuItem as crate::menu::IsMenuItem<R>>	c31cda13bffb	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItem as crate::menu::IsMenuItem<R>>::kind	248ac462718b	unreviewed				
-148	macos,windows,linux	method	<CheckMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	unreviewed				
-148	macos,windows,linux	method	IconMenuItemInner::new	9801d35969b5	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItemInner as Sync>	c1c9f190f2a0	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItemInner as Send>	78dce97e0371	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItem as crate::Resource>	3acf275d4585	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItemInner as Drop>	49b3b6737415	unreviewed				
-148	macos,windows,linux	method	<IconMenuItemInner as Drop>::drop	3c1f61ec8766	unreviewed				
-148	macos,windows,linux	handler	<IconMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItemInner as AsRef<::muda::IconMenuItem>>	095061fc3fe3	unreviewed				
-148	macos,windows,linux	method	<IconMenuItemInner as AsRef<::muda::IconMenuItem>>::as_ref	4df28fa8f28e	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItem as Clone>	91a0d6b1f7bb	unreviewed				
-148	macos,windows,linux	method	<IconMenuItem as Clone>::clone	71a963de4229	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItem as crate::menu::sealed::IsMenuItemBase>	50ad42635f99	unreviewed				
-148	macos,windows,linux	method	<IconMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	unreviewed				
-148	macos,windows,linux	impl	<IconMenuItem as crate::menu::IsMenuItem<R>>	51252d506d30	unreviewed				
-148	macos,windows,linux	method	<IconMenuItem as crate::menu::IsMenuItem<R>>::kind	d11d397cfd29	unreviewed				
-148	macos,windows,linux	method	<IconMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	unreviewed				
-242	macos,windows,linux	method	AboutMetadataBuilder::new	dd334b4beda6	unreviewed				
-247	macos,windows,linux	method	AboutMetadataBuilder::name	81ba771a98b6	unreviewed				
-252	macos,windows,linux	method	AboutMetadataBuilder::version	53aa0acd8e6d	unreviewed				
-261	macos,windows,linux	method	AboutMetadataBuilder::short_version	1683af38b57a	unreviewed				
-270	macos,windows,linux	method	AboutMetadataBuilder::authors	d372a3741d49	unreviewed				
-279	macos,windows,linux	method	AboutMetadataBuilder::comments	faf737a8d237	unreviewed				
-284	macos,windows,linux	method	AboutMetadataBuilder::copyright	fdf1dbf54ec5	unreviewed				
-293	macos,windows,linux	method	AboutMetadataBuilder::license	408a859dcfd6	unreviewed				
-302	macos,windows,linux	method	AboutMetadataBuilder::website	ab1835852693	unreviewed				
-311	macos,windows,linux	method	AboutMetadataBuilder::website_label	9bbfbe020fc3	unreviewed				
-320	macos,windows,linux	method	AboutMetadataBuilder::credits	1cd8b9bc1751	unreviewed				
-329	macos,windows,linux	method	AboutMetadataBuilder::icon	02b1af138811	unreviewed				
-335	macos,windows,linux	method	AboutMetadataBuilder::build	38a95fb5a363	unreviewed				
-340	macos,windows,linux	impl	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>	19697bf01de1	unreviewed				
-343	macos,windows,linux	method	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>::try_from	f1398c5d158f	unreviewed				
-486	macos,windows,linux	impl	<muda::NativeIcon as From<NativeIcon>>	aba9a96c7dc0	unreviewed				
-487	macos,windows,linux	method	<muda::NativeIcon as From<NativeIcon>>::from	65b37a0ad0c3	unreviewed				
-566	macos,windows,linux	method	MenuItemKind::id	e282c3d9c38a	unreviewed				
-576	macos,windows,linux	method	MenuItemKind::inner	0e263ddec27c	unreviewed				
-587	macos,windows,linux	method	MenuItemKind::as_menuitem	a346df822a2f	unreviewed				
-595	macos,windows,linux	method	MenuItemKind::as_menuitem_unchecked	2f31d743b0c2	unreviewed				
-603	macos,windows,linux	method	MenuItemKind::as_submenu	4a8455ed364b	unreviewed				
-611	macos,windows,linux	method	MenuItemKind::as_submenu_unchecked	3333c8887665	unreviewed				
-619	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem	79b090c38793	unreviewed				
-627	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem_unchecked	5cf16ac652ea	unreviewed				
-635	macos,windows,linux	method	MenuItemKind::as_check_menuitem	71529815b6c9	unreviewed				
-643	macos,windows,linux	method	MenuItemKind::as_check_menuitem_unchecked	0a3bc481516d	unreviewed				
-651	macos,windows,linux	method	MenuItemKind::as_icon_menuitem	8e72d7c4f7c5	unreviewed				
-659	macos,windows,linux	method	MenuItemKind::as_icon_menuitem_unchecked	7471b3ea215b	unreviewed				
-667	macos,windows,linux	impl	<MenuItemKind as Clone>	dd986a1c6289	unreviewed				
-668	macos,windows,linux	method	<MenuItemKind as Clone>::clone	92dac6a5b26a	unreviewed				
-679	macos,windows,linux	impl	<MenuItemKind as sealed::IsMenuItemBase>	abd6841d6943	unreviewed				
-680	macos,windows,linux	method	<MenuItemKind as sealed::IsMenuItemBase>::inner_muda	479b0ec1670a	unreviewed				
-685	macos,windows,linux	impl	<MenuItemKind as IsMenuItem<R>>	e597d2cb4747	unreviewed				
-686	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::kind	3bd86c3cb645	unreviewed				
-690	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::id	043a9efbd2dd	unreviewed				
-702	macos,windows,linux	trait-fn	trait IsMenuItem::kind	ef2b9e485007	unreviewed				
-705	macos,windows,linux	trait-fn	trait IsMenuItem::id	8051bd3023bc	unreviewed				
-721	windows	trait-fn	trait ContextMenu::hpopupmenu	3461db43a2d1	unreviewed				
-724	macos,windows,linux	trait-fn	trait ContextMenu::popup	e3016e693026	unreviewed				
-729	macos,windows,linux	trait-fn	trait ContextMenu::popup_at	89395c33e262	unreviewed				
-739	macos,windows,linux	trait-fn	sealed::trait IsMenuItemBase::inner_muda	80e13deaad4f	unreviewed				
-743	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context	c941f1ef6298	unreviewed				
-744	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context_owned	7fb171275b5f	unreviewed				
-745	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::popup_inner	ac5cb4567c92	unreviewed				
-754	windows	fn	map_to_menu_theme	4db510a35b0f	unreviewed				
+26	macos,windows,linux	macro	run_item_main_thread!	32a0f43d11c8	translated	unit		internal/port/tauri/menu_mod.go#runMainThread,internal/port/tauri/menu_mod.go#onMain	A panic on the main thread and the end of the loop give the caller an error, as upstream. Internal only. Pending independent review and runtime integration.
+53	macos,windows,linux	method	MenuEvent::id	78eb92f0fd7d	translated	read		internal/port/tauri/menu_mod.go#MenuEvent@ID	The field is used directly. Internal only. Pending independent review and runtime integration.
+58	macos,windows,linux	impl	<MenuEvent as From<muda::MenuEvent>>	1054f6c55f8f	translated	read		internal/port/tauri/app.go#Builder.Build@MenuEvent	Made where the application sets the handler of muda. Internal only. Pending independent review and runtime integration.
+59	macos,windows,linux	method	<MenuEvent as From<muda::MenuEvent>>::from	2e2b77b7e82f	translated	read		internal/port/tauri/app.go#Builder.Build@MenuEvent	Made where the application sets the handler of muda. Internal only. Pending independent review and runtime integration.
+64	macos,windows,linux	macro	gen_wrappers!	3e0161c62f41	translated	unit		internal/port/tauri/menu_mod.go#menuHandle,internal/port/tauri/menu_mod.go#menuInner	Generic types, not a macro. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	MenuInner::new	ed78662b2844	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuInner as Sync>	5444d81c3979	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<MenuInner as Send>	a5b27a26c279	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<Menu as crate::Resource>	a3e294186a01	translated	unit		internal/port/tauri/menu_mod.go#Menu.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuInner as Drop>	9a47e197af20	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<MenuInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuInner as AsRef<::muda::Menu>>	888be55c4d3b	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuInner as AsRef<::muda::Menu>>::as_ref	42b67ed75f07	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<Menu as Clone>	215d9106ddff	translated	unit		internal/port/tauri/menu_mod.go#Menu.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<Menu as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#Menu.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	MenuItemInner::new	cb3658f44279	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItemInner as Sync>	ddcfc5359bb4	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<MenuItemInner as Send>	292804ab2ade	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<MenuItem as crate::Resource>	63b0d2467525	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItemInner as Drop>	2a4e218345e9	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItemInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<MenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItemInner as AsRef<::muda::MenuItem>>	4566954801ef	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItemInner as AsRef<::muda::MenuItem>>::as_ref	ada1abdff4e9	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItem as Clone>	14d2393f2953	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItem as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItem as crate::menu::sealed::IsMenuItemBase>	b7d8f1185836	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<MenuItem as crate::menu::IsMenuItem<R>>	2af2a0a93c31	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItem as crate::menu::IsMenuItem<R>>::kind	346c502ffead	translated	unit		internal/port/tauri/menu_mod.go#MenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<MenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	SubmenuInner::new	581be722ad09	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<SubmenuInner as Sync>	2f3345785e45	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<SubmenuInner as Send>	7ce11ae8ae64	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<Submenu as crate::Resource>	8620245a8f67	translated	unit		internal/port/tauri/menu_mod.go#Submenu.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<SubmenuInner as Drop>	63e1e74049bc	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<SubmenuInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<SubmenuInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<SubmenuInner as AsRef<::muda::Submenu>>	2d2884d5ced9	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<SubmenuInner as AsRef<::muda::Submenu>>::as_ref	5a8b6da4b50e	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<Submenu as Clone>	963e8e4ae38f	translated	unit		internal/port/tauri/menu_mod.go#Submenu.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<Submenu as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#Submenu.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<Submenu as crate::menu::sealed::IsMenuItemBase>	1b6ed8052869	translated	unit		internal/port/tauri/menu_mod.go#Submenu.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<Submenu as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	translated	unit		internal/port/tauri/menu_mod.go#Submenu.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<Submenu as crate::menu::IsMenuItem<R>>	5708138f9bc9	translated	unit		internal/port/tauri/menu_mod.go#Submenu.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<Submenu as crate::menu::IsMenuItem<R>>::kind	2997f2a16315	translated	unit		internal/port/tauri/menu_mod.go#Submenu.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<Submenu as crate::menu::IsMenuItem<R>>::id	496bce930296	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	PredefinedMenuItemInner::new	0c5b24d9a9e2	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItemInner as Sync>	50cfd78bd983	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<PredefinedMenuItemInner as Send>	9fcd4bab2ad0	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<PredefinedMenuItem as crate::Resource>	e95ec9ac182f	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItemInner as Drop>	15682363ad53	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItemInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<PredefinedMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItemInner as AsRef<::muda::PredefinedMenuItem>>	4be506e143b8	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItemInner as AsRef<::muda::PredefinedMenuItem>>::as_ref	9096188aecf1	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItem as Clone>	6211a3920b33	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItem as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItem as crate::menu::sealed::IsMenuItemBase>	c003af7f7483	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>	acf3f0be6cd4	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>::kind	a0a1a61356b2	translated	unit		internal/port/tauri/menu_mod.go#PredefinedMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<PredefinedMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	CheckMenuItemInner::new	09cb518fa67a	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItemInner as Sync>	13b86ec63054	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<CheckMenuItemInner as Send>	52f99b69b318	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<CheckMenuItem as crate::Resource>	4471d8d6cb79	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItemInner as Drop>	32a4e275652b	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItemInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<CheckMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItemInner as AsRef<::muda::CheckMenuItem>>	85e730b303b3	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItemInner as AsRef<::muda::CheckMenuItem>>::as_ref	ced1085483ba	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItem as Clone>	c52f5278dfe6	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItem as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItem as crate::menu::sealed::IsMenuItemBase>	5ac97ac9163a	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<CheckMenuItem as crate::menu::IsMenuItem<R>>	c31cda13bffb	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItem as crate::menu::IsMenuItem<R>>::kind	248ac462718b	translated	unit		internal/port/tauri/menu_mod.go#CheckMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<CheckMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	IconMenuItemInner::new	9801d35969b5	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.init	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItemInner as Sync>	c1c9f190f2a0	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<IconMenuItemInner as Send>	78dce97e0371	not-applicable	read			A Go type has no such marker.
+148	macos,windows,linux	impl	<IconMenuItem as crate::Resource>	3acf275d4585	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.ResourceName	The table calls Close, where Rust drops the value. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItemInner as Drop>	49b3b6737415	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItemInner as Drop>::drop	3c1f61ec8766	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	handler	<IconMenuItemInner as Drop>::drop::run_on_main_thread	de1015bb309e	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.Close	After the end of the loop the native object is left to the process, as it may only be released on the main thread. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItemInner as AsRef<::muda::IconMenuItem>>	095061fc3fe3	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItemInner as AsRef<::muda::IconMenuItem>>::as_ref	4df28fa8f28e	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItem as Clone>	91a0d6b1f7bb	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItem as Clone>::clone	71a963de4229	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.Clone	A closed owner has no clone. Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItem as crate::menu::sealed::IsMenuItemBase>	50ad42635f99	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItem as crate::menu::sealed::IsMenuItemBase>::inner_muda	bc5521f064c8	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.innerMuda	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	impl	<IconMenuItem as crate::menu::IsMenuItem<R>>	51252d506d30	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItem as crate::menu::IsMenuItem<R>>::kind	d11d397cfd29	translated	unit		internal/port/tauri/menu_mod.go#IconMenuItem.Kind	Internal only. Pending independent review and runtime integration.
+148	macos,windows,linux	method	<IconMenuItem as crate::menu::IsMenuItem<R>>::id	496bce930296	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+242	macos,windows,linux	method	AboutMetadataBuilder::new	dd334b4beda6	translated	unit		internal/port/tauri/menu_mod.go#NewAboutMetadataBuilder	Internal only. Pending independent review and runtime integration.
+247	macos,windows,linux	method	AboutMetadataBuilder::name	81ba771a98b6	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Name	Internal only. Pending independent review and runtime integration.
+252	macos,windows,linux	method	AboutMetadataBuilder::version	53aa0acd8e6d	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Version	Internal only. Pending independent review and runtime integration.
+261	macos,windows,linux	method	AboutMetadataBuilder::short_version	1683af38b57a	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.ShortVersion	Internal only. Pending independent review and runtime integration.
+270	macos,windows,linux	method	AboutMetadataBuilder::authors	d372a3741d49	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Authors	Internal only. Pending independent review and runtime integration.
+279	macos,windows,linux	method	AboutMetadataBuilder::comments	faf737a8d237	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Comments	Internal only. Pending independent review and runtime integration.
+284	macos,windows,linux	method	AboutMetadataBuilder::copyright	fdf1dbf54ec5	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Copyright	Internal only. Pending independent review and runtime integration.
+293	macos,windows,linux	method	AboutMetadataBuilder::license	408a859dcfd6	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.License	Internal only. Pending independent review and runtime integration.
+302	macos,windows,linux	method	AboutMetadataBuilder::website	ab1835852693	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Website	Internal only. Pending independent review and runtime integration.
+311	macos,windows,linux	method	AboutMetadataBuilder::website_label	9bbfbe020fc3	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.WebsiteLabel	Internal only. Pending independent review and runtime integration.
+320	macos,windows,linux	method	AboutMetadataBuilder::credits	1cd8b9bc1751	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Credits	Internal only. Pending independent review and runtime integration.
+329	macos,windows,linux	method	AboutMetadataBuilder::icon	02b1af138811	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Icon	Internal only. Pending independent review and runtime integration.
+335	macos,windows,linux	method	AboutMetadataBuilder::build	38a95fb5a363	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadataBuilder.Build	Internal only. Pending independent review and runtime integration.
+340	macos,windows,linux	impl	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>	19697bf01de1	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadata.inner	Internal only. Pending independent review and runtime integration.
+343	macos,windows,linux	method	<muda::AboutMetadata as TryFrom<AboutMetadata<>>>::try_from	f1398c5d158f	translated	unit		internal/port/tauri/menu_mod.go#AboutMetadata.inner	Internal only. Pending independent review and runtime integration.
+486	macos,windows,linux	impl	<muda::NativeIcon as From<NativeIcon>>	aba9a96c7dc0	translated	unit		internal/port/tauri/menu_mod.go#NativeIcon.inner	Internal only. Pending independent review and runtime integration.
+487	macos,windows,linux	method	<muda::NativeIcon as From<NativeIcon>>::from	65b37a0ad0c3	translated	unit		internal/port/tauri/menu_mod.go#NativeIcon.inner	Internal only. Pending independent review and runtime integration.
+566	macos,windows,linux	method	MenuItemKind::id	e282c3d9c38a	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.ID	Internal only. Pending independent review and runtime integration.
+576	macos,windows,linux	method	MenuItemKind::inner	0e263ddec27c	translated	read		internal/port/tauri/menu_mod.go#MenuItemKind@item	The field is used directly. Internal only. Pending independent review and runtime integration.
+587	macos,windows,linux	method	MenuItemKind::as_menuitem	a346df822a2f	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsMenuItem	Internal only. Pending independent review and runtime integration.
+595	macos,windows,linux	method	MenuItemKind::as_menuitem_unchecked	2f31d743b0c2	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsMenuItemUnchecked	An error, where upstream panics. Internal only. Pending independent review and runtime integration.
+603	macos,windows,linux	method	MenuItemKind::as_submenu	4a8455ed364b	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsSubmenu	Internal only. Pending independent review and runtime integration.
+611	macos,windows,linux	method	MenuItemKind::as_submenu_unchecked	3333c8887665	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsSubmenuUnchecked	An error, where upstream panics. Internal only. Pending independent review and runtime integration.
+619	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem	79b090c38793	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsPredefinedMenuItem	Internal only. Pending independent review and runtime integration.
+627	macos,windows,linux	method	MenuItemKind::as_predefined_menuitem_unchecked	5cf16ac652ea	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsPredefinedMenuItemUnchecked	An error, where upstream panics. Internal only. Pending independent review and runtime integration.
+635	macos,windows,linux	method	MenuItemKind::as_check_menuitem	71529815b6c9	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsCheckMenuItem	Internal only. Pending independent review and runtime integration.
+643	macos,windows,linux	method	MenuItemKind::as_check_menuitem_unchecked	0a3bc481516d	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsCheckMenuItemUnchecked	An error, where upstream panics. Internal only. Pending independent review and runtime integration.
+651	macos,windows,linux	method	MenuItemKind::as_icon_menuitem	8e72d7c4f7c5	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsIconMenuItem	Internal only. Pending independent review and runtime integration.
+659	macos,windows,linux	method	MenuItemKind::as_icon_menuitem_unchecked	7471b3ea215b	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.AsIconMenuItemUnchecked	An error, where upstream panics. Internal only. Pending independent review and runtime integration.
+667	macos,windows,linux	impl	<MenuItemKind as Clone>	dd986a1c6289	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.Clone	Internal only. Pending independent review and runtime integration.
+668	macos,windows,linux	method	<MenuItemKind as Clone>::clone	92dac6a5b26a	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.Clone	Internal only. Pending independent review and runtime integration.
+679	macos,windows,linux	impl	<MenuItemKind as sealed::IsMenuItemBase>	abd6841d6943	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.innerMuda	Internal only. Pending independent review and runtime integration.
+680	macos,windows,linux	method	<MenuItemKind as sealed::IsMenuItemBase>::inner_muda	479b0ec1670a	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.innerMuda	Internal only. Pending independent review and runtime integration.
+685	macos,windows,linux	impl	<MenuItemKind as IsMenuItem<R>>	e597d2cb4747	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.Kind	Internal only. Pending independent review and runtime integration.
+686	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::kind	3bd86c3cb645	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.Kind	Internal only. Pending independent review and runtime integration.
+690	macos,windows,linux	method	<MenuItemKind as IsMenuItem<R>>::id	043a9efbd2dd	translated	unit		internal/port/tauri/menu_mod.go#MenuItemKind.ID	Internal only. Pending independent review and runtime integration.
+702	macos,windows,linux	trait-fn	trait IsMenuItem::kind	ef2b9e485007	translated	read		internal/port/tauri/menu_mod.go#IsMenuItem@Kind	A method of the interface. Internal only. Pending independent review and runtime integration.
+705	macos,windows,linux	trait-fn	trait IsMenuItem::id	8051bd3023bc	translated	read		internal/port/tauri/menu_mod.go#IsMenuItem@ID	A method of the interface. Internal only. Pending independent review and runtime integration.
+721	windows	trait-fn	trait ContextMenu::hpopupmenu	3461db43a2d1	translated	read		internal/port/tauri/menu_mod.go#ContextMenu@HPopupMenu	A method of the interface. Internal only. Pending independent review and runtime integration.
+724	macos,windows,linux	trait-fn	trait ContextMenu::popup	e3016e693026	translated	read		internal/port/tauri/menu_mod.go#ContextMenu@Popup	A method of the interface. Internal only. Pending independent review and runtime integration.
+729	macos,windows,linux	trait-fn	trait ContextMenu::popup_at	89395c33e262	translated	read		internal/port/tauri/menu_mod.go#ContextMenu@PopupAt	A method of the interface. Internal only. Pending independent review and runtime integration.
+739	macos,windows,linux	trait-fn	sealed::trait IsMenuItemBase::inner_muda	80e13deaad4f	translated	read		internal/port/tauri/menu_mod.go#IsMenuItem@innerMuda	A method of the interface. Internal only. Pending independent review and runtime integration.
+743	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context	c941f1ef6298	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+744	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::inner_context_owned	7fb171275b5f	translated	read		internal/port/tauri/menu_mod.go#ContextMenu@innerContextOwned	A method of the interface. Internal only. Pending independent review and runtime integration.
+745	macos,windows,linux	trait-fn	sealed::trait ContextMenuBase::popup_inner	ac5cb4567c92	translated	read		internal/port/tauri/menu_mod.go#ContextMenu@popupInner	A method of the interface. Internal only. Pending independent review and runtime integration.
+754	windows	fn	map_to_menu_theme	4db510a35b0f	translated	unit		internal/port/tauri/menu_mod.go#mapToMenuTheme	Internal only. Pending independent review and runtime integration.
