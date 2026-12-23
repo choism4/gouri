@@ -241,6 +241,9 @@ func TestDocumentsWaitForTheEnd(t *testing.T) {
 		var got []string
 		add := func(by string) func(CommittedSender) {
 			return func(s CommittedSender) {
+				if s.URL != "" && s.FrameUnknown != sender.FrameUnknown {
+					t.Error(name, "a message gets the sender of a request")
+				}
 				got = append(got, fmt.Sprint(by, " ", s.URL, " ", s.IsCurrent != nil && s.IsCurrent()))
 			}
 		}
