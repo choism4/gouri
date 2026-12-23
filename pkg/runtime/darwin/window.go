@@ -114,7 +114,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         }
       },
       fetchResponse: function(id, token) {
-        gouriFetchIPCResponse(pending, id, token);
+        gouriFetchIPCResponse(pending, id, token, function(raw) { window.webkit.messageHandlers.gouri.postMessage(raw); });
       },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {
@@ -1511,6 +1511,12 @@ func (w *Window) handleNativeIPCMessage(raw []byte, call ipc.PageCall) {
 		}
 	}()
 
+	if evalJS, handled := w.app.ipcResponses.ServeMessage(raw); handled {
+		if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+			w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
+		}
+		return
+	}
 	if req, authErr := w.authorizeNativeIPC(raw, call); authErr != nil {
 		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", call.Origin, "cmd", req.Cmd, "error", authErr.Error())
 		if req.ID != "" {

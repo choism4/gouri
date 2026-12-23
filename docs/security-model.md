@@ -145,6 +145,20 @@ including binary payloads and range requests, without exposing the
   confined to the bundled asset root (and, for `asset://`, to the
   configured scope).
 
+Binary handlers (`/binary/<name>`) and files served with `WithLocalFileRoot`
+answer only the application's own pages, and only those can read the answer.
+One limit remains: the request of a picture, script, style sheet or media
+element does not say which page it comes from. **Any page shown in a frame of
+your application can start a binary handler, but not read the answer. A binary
+handler must only read.** Use a command for everything that changes something.
+
+A site that fills a whole window also receives the injected script and with it
+the key that marks its calls. The key alone grants nothing: the address of the
+page still decides. On Linux, however, messages of a frame carry the address of
+the main page, because WebKitGTK does not name the frame. Do not show a site in
+a frame of your own pages if the same run of the application has shown it as a
+main page before.
+
 **Guidance:** anything placed in your bundled assets is readable by
 the frontend. Do not bundle secrets, tokens, or private keys in
 frontend assets.

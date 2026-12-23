@@ -234,7 +234,8 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 		f.ran["own_command"] = 0
 		return n
 	}
-	transporttest.CheckRequests(t, transporttest.Routes{
+	f.app.directInflight = ipc.NewDirectInflightTracker(0)
+	routes := transporttest.Routes{
 		Send: func(r transporttest.Request) transporttest.Answer {
 			task := &mockSchemeTask{url: r.URL, method: r.Method, headers: r.Headers, body: []byte(r.Body), windowLabel: "main", doneCh: make(chan struct{})}
 			h.StartURLSchemeTask(task)
@@ -246,12 +247,20 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 			token, _ := f.app.ipcResponses.Put(ipc.ResponseEntry{Data: []byte(`"stored"`), OK: true})
 			return token
 		},
-	})
-	transporttest.CheckMessages(t, func(raw []byte) string {
+		Begin: func() func() bool {
+			running := f.app.directInflight.Begin("main", "1", "own_command", func() {})
+			return func() bool {
+				got, ok := f.app.directInflight.Claim("main", "1", "own_command")
+				return ok && got == running
+			}
+		},
+	}
+	transporttest.CheckRequests(t, routes)
+	transporttest.CheckMessages(t, routes, func(raw []byte) string {
 		f.log.Reset()
 		f.win.handleNativeIPCMessage(raw, ipc.PageCall{Window: "main", Origin: "gouri://localhost", PageURL: "gouri://localhost/"})
 		return f.log.String()
-	}, ran)
+	})
 }
 
 // Events and content follow the page the window shows.

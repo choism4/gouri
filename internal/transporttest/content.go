@@ -67,6 +67,9 @@ func CheckContent(t *testing.T, c Content) {
 			if got.Headers["Vary"] != "Origin" {
 				t.Errorf("%s: %s %s: Vary is %q", c.Name, method, name, got.Headers["Vary"])
 			}
+			if c.Binary && tc.served && got.Headers["X-Content-Type-Options"] != "nosniff" {
+				t.Errorf("%s: %s %s: a frame could load the answer as a script", c.Name, method, name)
+			}
 			if method == http.MethodGet && (got.Body == c.Body) != tc.served {
 				t.Errorf("%s: %s: body %q", c.Name, name, got.Body)
 			}

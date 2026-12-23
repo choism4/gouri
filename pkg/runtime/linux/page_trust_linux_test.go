@@ -19,7 +19,7 @@ func RunPageTrustChild() int {
 	defer runtime.UnlockOSThread()
 
 	pages := &guitest.PageTrust{SkipFrames: true}
-	app, err := NewApp(WithLogger(slog.New(slog.NewJSONHandler(pages, nil))), WithSmokeTest(100*time.Second))
+	app, err := NewApp(WithLogger(slog.New(slog.NewJSONHandler(pages, nil))), WithAssetProvider("gouri", pages.Assets()), WithSmokeTest(100*time.Second))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "new app:", err)
 		return 2

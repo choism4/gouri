@@ -600,11 +600,12 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 			chunk = data[start : end+1]
 		}
 		_ = task.Respond(http.StatusPartialContent, map[string]string{
-			"Content-Type":   mimeType,
-			"Accept-Ranges":  "bytes",
-			"Content-Range":  fmt.Sprintf("bytes %d-%d/%d", start, end, total),
-			"Content-Length": strconv.FormatInt(chunkLen, 10),
-			"Cache-Control":  cacheControl,
+			"Content-Type":           mimeType,
+			"Accept-Ranges":          "bytes",
+			"Content-Range":          fmt.Sprintf("bytes %d-%d/%d", start, end, total),
+			"Content-Length":         strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":          cacheControl,
+			"X-Content-Type-Options": "nosniff",
 		}, chunk)
 		return
 	}
@@ -614,10 +615,11 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 		respBody = data
 	}
 	headers := map[string]string{
-		"Content-Type":   mimeType,
-		"Content-Length": strconv.FormatInt(total, 10),
-		"Accept-Ranges":  "bytes",
-		"Cache-Control":  cacheControl,
+		"Content-Type":           mimeType,
+		"Content-Length":         strconv.FormatInt(total, 10),
+		"Accept-Ranges":          "bytes",
+		"Cache-Control":          cacheControl,
+		"X-Content-Type-Options": "nosniff",
 	}
 	if csp != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
 		headers["Content-Security-Policy"] = csp

@@ -18,6 +18,7 @@ func init() { registerNativeScenario("page_trust", scenarioPageTrust) }
 func scenarioPageTrust(app *App, _ *slog.Logger) error {
 	pages := &guitest.PageTrust{FramesReport: true}
 	WithLogger(slog.New(slog.NewJSONHandler(pages, nil)))(app)
+	WithAssetProvider("gouri", pages.Assets())(app)
 	pages.Bind(func(cmd string, h func(context.Context, json.RawMessage) (any, error)) { app.Bind(cmd, h) })
 	w, err := app.CreateWindow(core.WindowOptions{Label: "pages", Width: 320, Height: 200})
 	if err != nil {

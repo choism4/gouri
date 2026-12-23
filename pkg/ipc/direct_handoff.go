@@ -176,6 +176,12 @@ func (t *DirectInflightTracker) Abort(call *DirectInflightCall) {
 		return
 	}
 	call.stopped = true
+	if call.finished && t.calls[call.key] == nil {
+		// The response was on its way when the webview gave the request up. Keep
+		// it for the fallback, or the command would run a second time.
+		t.calls[call.key] = call
+		t.active.Add(1)
+	}
 	if t.grace <= 0 {
 		if t.calls[call.key] == call {
 			delete(t.calls, call.key)

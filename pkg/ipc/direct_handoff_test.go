@@ -123,6 +123,38 @@ func TestDirectInflightTracker_AbortThenCompleteThenClaim(t *testing.T) {
 	}
 }
 
+// The webview gives the request up while the response is on its way.
+func TestDirectInflightTracker_CompleteThenAbortThenClaim(t *testing.T) {
+	tr := NewDirectInflightTracker(300 * time.Millisecond)
+	call := tr.Begin("main", "gouri_4", "save", func() {})
+	if !tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true}) {
+		t.Fatal("the response was not delivered")
+	}
+	tr.Abort(call)
+	if !tr.HasActive() {
+		t.Fatal("the messages do not look for the call")
+	}
+	claimed, ok := tr.Claim("main", "gouri_4", "save")
+	if !ok {
+		t.Fatal("the fallback runs the command a second time")
+	}
+	if entry, ok := claimed.Wait(context.Background()); !ok || string(entry.Data) != "1" {
+		t.Fatalf("response = %+v, %v", entry, ok)
+	}
+	if tr.HasActive() || tr.Len() != 0 {
+		t.Fatal("the call is still tracked")
+	}
+	// Nobody asks: the call goes away by itself.
+	call = tr.Begin("main", "gouri_5", "save", func() {})
+	tr.Complete(call, ResponseEntry{OK: true})
+	tr.Abort(call)
+	for deadline := time.Now().Add(5 * time.Second); tr.HasActive(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the response is kept")
+		}
+	}
+}
+
 func TestDirectInflightTracker_AbortGraceExpiresAndCancels(t *testing.T) {
 	tr := NewDirectInflightTracker(40 * time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())

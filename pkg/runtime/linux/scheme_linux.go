@@ -342,7 +342,7 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 				}
 			}
 
-			from, refusal := ipc.CheckDirectIPCCaller(method, headers, body)
+			from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
 			if refusal != nil {
 				a.Logger().Warn("ipc_request_refused", "window", winLabel, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
 				status, hdrs, respBody := refusal.Response(method)

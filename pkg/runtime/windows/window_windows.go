@@ -2880,6 +2880,12 @@ func (w *Window) handleNativeIPCMessage(raw []byte, call ipc.PageCall) {
 		}
 	}()
 
+	if evalJS, handled := w.app.ipcResponses.ServeMessage(raw); handled {
+		if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+			w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
+		}
+		return
+	}
 	if req, authErr := w.authorizeNativeIPC(raw, call); authErr != nil {
 		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", call.Origin, "cmd", req.Cmd, "error", authErr.Error())
 		if req.ID != "" {
@@ -3280,7 +3286,7 @@ func (w *Window) serveDirectIPC(method, rawURL string, headers map[string]string
 		respond(ipc.FormatDirectIPCError(method, ipc.RequestHeader(headers, "Origin"), ipc.ErrCodeInvalidArgs+": "+bodyErr.Error()))
 		return
 	}
-	from, refusal := ipc.CheckDirectIPCCaller(method, headers, body)
+	from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
 	if refusal != nil {
 		w.app.logger.Warn("ipc_request_refused", "window", w.id, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
 		respond(refusal.Response(method))

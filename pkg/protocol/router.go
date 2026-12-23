@@ -771,7 +771,9 @@ func (r *Router) handleBinary(ctx context.Context, method, name string, query ma
 		Headers: map[string]string{
 			"Content-Type":   mimeType,
 			"Content-Length": strconv.Itoa(len(data)),
-			"Cache-Control":  "no-store",
+			// A frame of another site must not load the answer as a script.
+			"X-Content-Type-Options": "nosniff",
+			"Cache-Control":          "no-store",
 		},
 	}
 }

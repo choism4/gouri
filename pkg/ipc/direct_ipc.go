@@ -499,7 +499,7 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 		status, hdrs, b := FormatDirectIPCOptions(lookupHeaderCI(reqHeaders, "Origin"))
 		return status, hdrs, b, true
 	}
-	from, refusal := CheckDirectIPCCaller(method, reqHeaders, reqBody)
+	from, refusal := CheckDirectIPCCaller(method, rawURL, reqHeaders, reqBody)
 	if refusal != nil {
 		logDirectIPCRefusal(DirectIPCPathPrefix, refusal, reqHeaders)
 		status, hdrs, b := refusal.Response(method)

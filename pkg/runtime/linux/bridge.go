@@ -91,7 +91,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         }
       },
       fetchResponse: function(id, token) {
-        gouriFetchIPCResponse(pending, id, token);
+        gouriFetchIPCResponse(pending, id, token, function(raw) { window.ipc.postMessage(raw); });
       },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {

@@ -248,22 +248,39 @@ const TransportCodecJS = `
     }
     return "gouri://__ipc_res__/" + encodeURIComponent(token);
   }
-  function gouriFetchIPCResponse(pending, id, token) {
+  // Fetches a response that is too large for a message. If the page cannot fetch
+  // it, post asks for the same response in a message; the token is still good.
+  function gouriFetchIPCResponse(pending, id, token, post) {
     if (typeof id !== "string" || !id) return;
     const entry = pending.get(id);
     if (!entry) return;
-    pending.delete(id);
+    const askInMessage = function() {
+      try {
+        post(JSON.stringify({ id: id, __GOURI_RESPONSE__: token, __GOURI_INVOKE_KEY__: gouriInvokeKey }));
+      } catch (err) {
+        pending.delete(id);
+        entry.reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
     const fetchFn = typeof window !== "undefined" && typeof window.fetch === "function"
       ? window.fetch.bind(window)
       : (typeof fetch === "function" ? fetch : null);
     if (!fetchFn) {
-      entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+      askInMessage();
       return;
     }
     const url = gouriBuildIPCResURL(token);
     fetchFn(url, { method: "POST", headers: { "X-Gouri-Invoke-Key": gouriInvokeKey } }).then(function(res) {
-      return gouriParseIPCResponse(res);
-    }).then(function(val) {
+      if (!res || res.status === 403 || res.status === 405 || !res.headers || !res.headers.get("X-Gouri-IPC-Status")) {
+        askInMessage();
+        return;
+      }
+      pending.delete(id);
+      return gouriSettleIPCResponse(entry, id, Promise.resolve(res).then(gouriParseIPCResponse));
+    }, askInMessage);
+  }
+  function gouriSettleIPCResponse(entry, id, parsed) {
+    return parsed.then(function(val) {
       const resolved = val === undefined ? null : val;
       entry.resolve(resolved);
       if (window.__GOURI_INTERNALS__ && typeof window.__GOURI_INTERNALS__.onResolve === "function") {

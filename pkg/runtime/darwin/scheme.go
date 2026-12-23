@@ -413,7 +413,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			}
 		}
 
-		from, refusal := ipc.CheckDirectIPCCaller(method, headers, body)
+		from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
 		if refusal != nil {
 			h.app.Logger().Warn("ipc_request_refused", "window", winLabel, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
 			status, respHeaders, respBody := refusal.Response(method)

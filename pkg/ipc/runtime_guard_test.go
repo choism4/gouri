@@ -236,8 +236,8 @@ func TestDirectHTTPUsesTheRuntimePolicy(t *testing.T) {
 		if call(with, "https://evil.example", guardedCmd, contentType, body) != 0 || call(with, "null", guardedCmd, contentType, body) != 0 {
 			t.Errorf("%s: another site ran the command", contentType)
 		}
-		if call(with, "", "own_command", contentType, body) != 0 {
-			t.Errorf("%s: a page without an address ran an own command", contentType)
+		if call(with, "", "own_command", contentType, body) != 1 {
+			t.Errorf("%s: the own page's request without an Origin (WebKit) was refused", contentType)
 		}
 	}
 }

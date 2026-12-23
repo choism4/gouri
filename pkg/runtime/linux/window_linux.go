@@ -2288,6 +2288,12 @@ func (w *Window) handleNativeIPCMessage(raw []byte, call ipc.PageCall) {
 		}
 	}()
 
+	if evalJS, handled := w.app.ipcResponses.ServeMessage(raw); handled {
+		if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+			w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
+		}
+		return
+	}
 	if req, authErr := w.authorizeNativeIPC(raw, call); authErr != nil {
 		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", call.Origin, "cmd", req.Cmd, "error", authErr.Error())
 		if req.ID != "" {

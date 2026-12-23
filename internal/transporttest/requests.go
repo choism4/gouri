@@ -30,6 +30,10 @@ type Routes struct {
 	Ran func() int
 	// Store puts a response in the response store and returns its token.
 	Store func() string
+	// Begin enters a running call own_command with the number 1 of the window
+	// main in the list of running calls and returns a function that takes it out
+	// and reports whether it was still there.
+	Begin func() (claim func() bool)
 }
 
 // OwnPage is the origin of the application's page in CheckRequests.
@@ -61,8 +65,8 @@ func CheckRequests(t *testing.T, r Routes) {
 		"HEAD":                               {http.MethodHead, full(OwnPage), "", ""},
 		"PUT":                                {http.MethodPut, full(OwnPage), "{}", "only POST"},
 		"a form":                             {http.MethodPost, map[string]string{"Origin": OwnPage, "Content-Type": "application/x-www-form-urlencoded"}, "a=1", "no invoke key"},
-		"POST without Origin":                {http.MethodPost, without("Origin"), "{}", "no Origin"},
-		"POST with a Referer, no Origin":     {http.MethodPost, map[string]string{"Referer": OwnPage + "/", "X-Gouri-Invoke-Key": key}, "{}", "no Origin"},
+		"no Origin, Referer of another site": {http.MethodPost, map[string]string{"Referer": "https://example.com/", "X-Gouri-Invoke-Key": key}, "{}", "no Origin"},
+		"no Origin and no key":               {http.MethodPost, map[string]string{"Referer": OwnPage + "/"}, "{}", "no invoke key"},
 		"POST without a key":                 {http.MethodPost, without("X-Gouri-Invoke-Key"), "{}", "no invoke key"},
 		"a wrong key":                        {http.MethodPost, map[string]string{"Origin": OwnPage, "X-Gouri-Invoke-Key": strings.Repeat("0", len(key))}, "{}", "wrong invoke key"},
 		"a part of the key":                  {http.MethodPost, map[string]string{"Origin": OwnPage, "X-Gouri-Invoke-Key": key[:8]}, "{}", "wrong invoke key"},
@@ -72,19 +76,35 @@ func CheckRequests(t *testing.T, r Routes) {
 		"an Origin that is not an address":   {http.MethodPost, full("localhost"), "{}", "Origin"},
 		"a webview that drops the arguments": {http.MethodPost, full(OwnPage), "", "body"},
 	}
+	claim := r.Begin()
 	for _, base := range []string{"gouri://localhost/__ipc__/", "gouri://__ipc__/", "http://gouri.localhost/__ipc__/"} {
 		for name, tc := range refused {
 			for _, query := range []string{"", "?id=1&w=main&a=%7B%22path%22%3A%22x%22%7D"} {
+				if name == "another site that knows the key" {
+					// This is a call; the policy refuses it, not the route.
+					query = strings.Replace(query, "id=1", "id=3", 1)
+				}
 				got := r.Send(Request{tc.method, base + "own_command" + query, tc.headers, tc.body})
 				if n := r.Ran(); n != 0 {
 					t.Errorf("%s%s: %s ran the command", base, query, name)
 				}
-				if got.Headers["Access-Control-Allow-Origin"] == "*" {
-					t.Errorf("%s: %s: every site may read the answer", base, name)
+				if allowed := got.Headers["Access-Control-Allow-Origin"]; allowed == "*" || allowed == "null" {
+					t.Errorf("%s: %s: pages of other sites may read the answer", base, name)
 				}
 				if got.Headers["X-Gouri-IPC-Status"] != "err" || !strings.Contains(got.Body, tc.why) {
 					t.Errorf("%s: %s: the answer does not say why: %+v", base, name, got)
 				}
+			}
+		}
+		// WebKit sends no Origin when the page calls its own origin, which only
+		// the first address can be.
+		for _, headers := range []map[string]string{without("Origin"), {"Referer": OwnPage + "/", "X-Gouri-Invoke-Key": key}} {
+			got := r.Send(Request{http.MethodPost, base + "own_command?id=2&w=main", headers, "{}"})
+			n := r.Ran()
+			if own := strings.HasPrefix(base, OwnPage+"/"); own && (n != 1 || got.Status != http.StatusOK || got.Headers["X-Gouri-IPC-Status"] != "ok") {
+				t.Errorf("%s: the own page's request without an Origin ran %d times: %+v", base, n, got)
+			} else if !own && (n != 0 || got.Status != http.StatusForbidden || !strings.Contains(got.Body, "no Origin")) {
+				t.Errorf("%s: a request without an Origin ran %d times: %+v", base, n, got)
 			}
 		}
 		got := r.Send(Request{http.MethodPost, base + "own_command?id=2&w=main", full(OwnPage), "{}"})
@@ -96,9 +116,15 @@ func CheckRequests(t *testing.T, r Routes) {
 			t.Errorf("%s: OPTIONS: %+v", base, got)
 		}
 	}
+	if !claim() {
+		t.Error("a refused request took the place of a running call")
+	}
 	for _, base := range []string{"gouri://localhost/__ipc_res__/", "gouri://__ipc_res__/", "http://gouri.localhost/__ipc_res__/"} {
 		token := r.Store()
 		for name, tc := range refused {
+			if tc.headers["Origin"] == "null" {
+				tc.headers = full("file://")
+			}
 			if name == "a webview that drops the arguments" || name == "another site that knows the key" {
 				// The route has no arguments, and its token is a secret that
 				// only the page of the call received.
@@ -117,8 +143,24 @@ func CheckRequests(t *testing.T, r Routes) {
 
 // CheckMessages sends messages that do not come from the injected script. send
 // passes a message to the runtime and returns the log written meanwhile.
-func CheckMessages(t *testing.T, send func(raw []byte) (log string), ran func() int) {
+func CheckMessages(t *testing.T, r Routes, send func(raw []byte) (log string)) {
 	t.Helper()
+	ran := r.Ran
+	// A page that cannot fetch a stored response asks for it in a message.
+	token := r.Store()
+	stored := func() bool {
+		got := r.Send(Request{http.MethodPost, OwnPage + "/__ipc_res__/" + token, map[string]string{"X-Gouri-Invoke-Key": invokekey.Value()}, ""})
+		return got.Status == http.StatusOK
+	}
+	send([]byte(`{"id":"3","__GOURI_RESPONSE__":"` + token + `"}`))
+	if !stored() {
+		t.Error("a message without the key took the response")
+	}
+	token = r.Store()
+	send(invokekey.Message(`{"id":"3","__GOURI_RESPONSE__":"` + token + `"}`))
+	if stored() || ran() != 0 {
+		t.Error("the response was not sent for a message")
+	}
 	for raw, why := range map[string]string{
 		`{"id":"1","cmd":"own_command"}`:                                     "outdated copy",
 		`{"id":"1","cmd":"own_command","__GOURI_INVOKE_KEY__":""}`:           "outdated copy",

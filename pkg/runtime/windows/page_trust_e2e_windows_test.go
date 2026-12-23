@@ -16,7 +16,7 @@ import (
 func TestE2EOwnPagesInAWebView(t *testing.T) {
 	guitest.Require(t)
 	pages := &guitest.PageTrust{}
-	h := startE2EApp(t, WithLogger(slog.New(slog.NewJSONHandler(pages, nil))))
+	h := startE2EApp(t, WithLogger(slog.New(slog.NewJSONHandler(pages, nil))), WithAssetProvider("gouri", pages.Assets()))
 	pages.Bind(func(cmd string, fn func(context.Context, json.RawMessage) (any, error)) { h.app.Bind(cmd, fn) })
 	w := h.openWindow(t, "main", "<!doctype html>", core.WindowOptions{})
 	if err := pages.Check(w); err != nil {

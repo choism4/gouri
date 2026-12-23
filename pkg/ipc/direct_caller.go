@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/choism4/gouri/internal/invokekey"
@@ -38,10 +39,18 @@ func (r *DirectIPCRefusal) Response(method string) (statusCode int, headers map[
 
 // CheckDirectIPCCaller applies the rules every direct route has before anything
 // runs: the request is a POST, it carries the invoke key, and it names its page
-// in the Origin header, which the browser sets. There is no substitute for a
-// missing Origin: the address of the window says nothing about who sent a
-// request. OPTIONS requests are answered before.
-func CheckDirectIPCCaller(method string, headers map[string]string, body []byte) (DirectIPCCaller, *DirectIPCRefusal) {
+// in the Origin header, which the browser sets. The address of the window never
+// stands in for a missing Origin: it says nothing about who sent a request.
+// OPTIONS requests are answered before.
+//
+// WebKit (macOS and Linux) leaves the header out in one case: a page sends to
+// its own origin and the scheme is not http or https. A request with the key and
+// without an Origin to gouri://localhost therefore comes from a page of
+// gouri://localhost. A page of another origin cannot send one: with the key,
+// which is a header of its own, the request is a CORS request, and those always
+// have an Origin. Tauri does not have this case, because its pages
+// (tauri://localhost) send commands to a second scheme (ipc://localhost).
+func CheckDirectIPCCaller(method, rawURL string, headers map[string]string, body []byte) (DirectIPCCaller, *DirectIPCRefusal) {
 	raw := strings.TrimSpace(lookupHeaderCI(headers, "Origin"))
 	refuse := func(status int, err error) (DirectIPCCaller, *DirectIPCRefusal) {
 		return DirectIPCCaller{}, &DirectIPCRefusal{Status: status, Err: err, origin: raw}
@@ -53,6 +62,11 @@ func CheckDirectIPCCaller(method string, headers map[string]string, body []byte)
 	if err := invokekey.Check(strings.TrimSpace(lookupHeaderCI(headers, HeaderIPCInvokeKey))); err != nil {
 		return refuse(http.StatusForbidden, err)
 	}
+	if raw == "" && isAppURL(rawURL) {
+		if referer := lookupHeaderCI(headers, "Referer"); referer == "" || OriginFromURL(referer) == appOrigin {
+			raw = appOrigin
+		}
+	}
 	if raw == "" {
 		return refuse(http.StatusForbidden, errors.New("the request has no Origin header"))
 	}
@@ -62,7 +76,9 @@ func CheckDirectIPCCaller(method string, headers map[string]string, body []byte)
 		return refuse(http.StatusForbidden, errors.New("the webview did not pass on the body of the request"))
 	}
 	if strings.EqualFold(raw, "null") {
-		return DirectIPCCaller{Origin: "null", PageURL: "null"}, nil
+		// No page with this origin may read a response, so the command must not
+		// run. The script sends the call as a message instead.
+		return refuse(http.StatusForbidden, errors.New("a page without an origin of its own cannot use direct requests"))
 	}
 	origin := OriginFromURL(raw)
 	if origin == "" {
@@ -73,6 +89,13 @@ func CheckDirectIPCCaller(method string, headers map[string]string, body []byte)
 		caller.PageURL = referer
 	}
 	return caller, nil
+}
+
+const appOrigin = "gouri://localhost"
+
+func isAppURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && strings.EqualFold(u.Scheme, "gouri") && strings.EqualFold(u.Host, "localhost")
 }
 
 func logDirectIPCRefusal(route string, refusal *DirectIPCRefusal, headers map[string]string) {

@@ -296,6 +296,24 @@
     return "gouri://__ipc_res__/" + encodeURIComponent(token);
   }
 
+  function settleIPCResponse(entry, id, parsed) {
+    return parsed.then(function (val) {
+      var resolved = val === undefined ? null : val;
+      entry.resolve(resolved);
+      var cur = global.__GOURI_INTERNALS__;
+      if (cur && typeof cur.onResolve === "function") {
+        cur.onResolve({ id: id, ok: true, data: resolved });
+      }
+    }, function (err) {
+      var e = err instanceof Error ? err : new Error(String(err));
+      entry.reject(e);
+      var cur = global.__GOURI_INTERNALS__;
+      if (cur && typeof cur.onResolve === "function") {
+        cur.onResolve({ id: id, ok: false, error: e.message });
+      }
+    });
+  }
+
   function decodeResult(data) {
     if (
       data &&
@@ -406,32 +424,36 @@
       if (!entry) {
         return;
       }
-      pending.delete(id);
+      // If the page cannot fetch the response, ask for it in a message; the
+      // token is still good.
+      var askInMessage = function () {
+        try {
+          global.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+            id: id,
+            __GOURI_RESPONSE__: token,
+            __GOURI_INVOKE_KEY__: invokeKey,
+          }));
+        } catch (err) {
+          pending.delete(id);
+          entry.reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      };
       var fetchFn = typeof global.fetch === "function"
         ? global.fetch.bind(global)
         : (typeof fetch === "function" ? fetch : null);
       if (!fetchFn) {
-        entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+        askInMessage();
         return;
       }
       var url = buildIPCResURL(token);
       fetchFn(url, { method: "POST", headers: { "X-Gouri-Invoke-Key": invokeKey } }).then(function (res) {
-        return parseIPCResponse(res);
-      }).then(function (val) {
-        var resolved = val === undefined ? null : val;
-        entry.resolve(resolved);
-        var cur = global.__GOURI_INTERNALS__;
-        if (cur && typeof cur.onResolve === "function") {
-          cur.onResolve({ id: id, ok: true, data: resolved });
+        if (!res || res.status === 403 || res.status === 405 || !res.headers || !res.headers.get("X-Gouri-IPC-Status")) {
+          askInMessage();
+          return;
         }
-      }, function (err) {
-        var e = err instanceof Error ? err : new Error(String(err));
-        entry.reject(e);
-        var cur = global.__GOURI_INTERNALS__;
-        if (cur && typeof cur.onResolve === "function") {
-          cur.onResolve({ id: id, ok: false, error: e.message });
-        }
-      });
+        pending.delete(id);
+        return settleIPCResponse(entry, id, Promise.resolve(res).then(parseIPCResponse));
+      }, askInMessage);
     },
 
     listen: function listen(event, handler) {

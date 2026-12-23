@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -317,7 +318,7 @@ func (s *ResponseStore) ServeHTTPResponse(method, rawURL string, reqHeaders map[
 		status, hdrs, b := FormatDirectIPCOptions(lookupHeaderCI(reqHeaders, "Origin"))
 		return status, hdrs, b, true
 	}
-	from, refusal := CheckDirectIPCCaller(method, reqHeaders, nil)
+	from, refusal := CheckDirectIPCCaller(method, rawURL, reqHeaders, nil)
 	if refusal == nil && !CanUseIPCResponseScheme(from.Origin, "") {
 		refusal = &DirectIPCRefusal{Status: http.StatusForbidden, Err: fmt.Errorf("origin %q receives no responses here", from.Origin)}
 	}
@@ -490,6 +491,32 @@ func CanUseIPCResponseScheme(origin, pageURL string) bool {
 		return false
 	}
 }
+
+// ServeMessage answers a message in which the page asks again for a stored
+// response it could not fetch, for example because its Content-Security-Policy
+// blocks the address. The message needs the invoke key and the token, which only
+// the page of the call received. handled is false for every other message.
+func (s *ResponseStore) ServeMessage(raw []byte) (evalJS string, handled bool) {
+	if s == nil || !bytes.Contains(raw, []byte(responseField)) {
+		return "", false
+	}
+	var message struct {
+		ID    string `json:"id"`
+		Token string `json:"__GOURI_RESPONSE__"`
+	}
+	if json.Unmarshal(raw, &message) != nil || message.Token == "" {
+		return "", false
+	}
+	entry := ResponseEntry{Data: []byte(ErrCodeNotFound + ": the response is gone"), ContentType: "text/plain; charset=utf-8"}
+	if err := invokekey.CheckMessage(raw); err != nil {
+		entry.Data = []byte(ErrCodePermissionDenied + ": " + err.Error())
+	} else if stored, ok := s.Take(message.Token); ok {
+		entry = stored
+	}
+	return FormatResolveEntryJSWithStore(message.ID, entry, nil), true
+}
+
+const responseField = "__GOURI_RESPONSE__"
 
 // FormatFetchResolveJS formats the compact JS trigger that fetches a stored
 // one-shot IPC response by token instead of embedding large JSON in eval().

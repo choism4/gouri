@@ -26,6 +26,7 @@ const key = process.argv[3];
 function fail(msg) { console.error(msg); process.exit(2); }
 const posted = [];
 const fetched = [];
+let blocked = false;
 const post = (m) => posted.push(typeof m === "string" ? JSON.parse(m) : m);
 const win = { navigator: { platform: "test", userAgent: "test" },
   location: { protocol: "gouri:", host: "localhost", hostname: "localhost", origin: "gouri://localhost" },
@@ -35,6 +36,7 @@ const win = { navigator: { platform: "test", userAgent: "test" },
   webkit: { messageHandlers: { gouri: { postMessage: post } } },
   fetch(url, init) {
     fetched.push({ url, init });
+    if (blocked) return Promise.reject(new TypeError("Load failed"));
     if (url.startsWith("gouri://localhost/__ipc__/direct_json")) {
       return Promise.resolve({
         ok: true, status: 200,
@@ -48,6 +50,9 @@ const win = { navigator: { platform: "test", userAgent: "test" },
         headers: { get(k) { const l = k.toLowerCase(); return l === "content-type" ? "application/octet-stream" : (l === "x-gouri-ipc-status" ? "ok" : (l === "x-gouri-ipc-binary" ? "1" : null)); } },
         arrayBuffer() { return Promise.resolve(new Uint8Array([1, 3, 5]).buffer); },
       });
+    }
+    if (url.startsWith("gouri://localhost/__ipc__/direct_refused")) {
+      return Promise.resolve({ ok: false, status: 403, headers: { get(k) { return k.toLowerCase() === "x-gouri-ipc-status" ? "err" : null; } }, text() { return Promise.resolve("refused"); } });
     }
     if (url.startsWith("gouri://localhost/__ipc__/direct_err")) {
       return Promise.resolve({
@@ -146,6 +151,35 @@ function settle(p, what) {
     if (f.init.method !== "POST" || f.init.headers["X-Gouri-Invoke-Key"] !== key) fail("a large response was fetched without the invoke key: " + JSON.stringify(f));
   }
   delete win.__GOURI_INTERNALS__.directIPC;
+  // The page cannot fetch a stored response, for example because of its
+  // Content-Security-Policy: it asks for the response in a message, and the
+  // command does not run again.
+  blocked = true;
+  for (const name of ["binary", "false"]) {
+    win.__GOURI_INTERNALS__.directIPC = false;
+    const p = win.__GOURI__.invoke("blocked_" + name);
+    delete win.__GOURI_INTERNALS__.directIPC;
+    const call = posted.shift();
+    vm.runInContext("window.__gouri_ipc_fetch(" + JSON.stringify(call.id) + ", \"tok_blocked\");", win);
+    await new Promise((r) => setTimeout(r, 5));
+    const again = posted[0];
+    if (!again || again.__GOURI_RESPONSE__ !== "tok_blocked" || again.id !== call.id || again.cmd || again.__GOURI_INVOKE_KEY__ !== key) fail("the response was not asked for in a message: " + JSON.stringify(posted));
+    respond(name);
+    const v = await settle(p, "response in a message");
+    if (name === "false" ? v !== false : Array.from(new Uint8Array(v)).join(",") !== "4,5") fail("response in a message: " + JSON.stringify(v));
+  }
+  blocked = false;
+  // A refused request ran nothing. The call goes on as a message, and so do all
+  // later calls.
+  for (const cmd of ["direct_refused", "direct_json"]) {
+    const n = fetched.length;
+    const p = win.__GOURI__.invoke(cmd);
+    await new Promise((r) => setTimeout(r, 5));
+    if (fetched.length - n !== (cmd === "direct_refused" ? 1 : 0)) fail(cmd + ": " + (fetched.length - n) + " requests after a refusal");
+    if (!posted[0] || posted[0].cmd !== cmd) fail(cmd + " was not sent as a message after a refusal");
+    respond("false");
+    if ((await settle(p, cmd)) !== false) fail(cmd + " after a refusal");
+  }
   // Neither __GOURI__ nor __TAURI_INTERNALS__ may hold on to a transport
   // object: calls go to whatever __GOURI_INTERNALS__ is current.
   const seen = [];
@@ -156,6 +190,20 @@ function settle(p, what) {
   if ((await settle(win.__GOURI__.invoke("via_gouri"), "__GOURI__.invoke after replacement")) !== "replacement") fail("__GOURI__.invoke used a captured transport");
   if ((await settle(win.__TAURI_INTERNALS__.invoke("via_tauri"), "__TAURI_INTERNALS__.invoke after replacement")) !== "replacement") fail("__TAURI_INTERNALS__.invoke used a captured transport");
   if (seen.join(",") !== "via_gouri,via_tauri") fail("replacement transport saw " + seen.join(","));
+  // WebView2 runs the scripts in frames too. A frame of another site gets no key.
+  const frame = Object.assign({}, win, {
+    location: { protocol: "https:", host: "example.com", hostname: "example.com", origin: "https://example.com" },
+    top: { get location() { throw new Error("SecurityError"); } },
+  });
+  for (const k of Object.keys(frame)) if (/^__(GOURI|gouri|TAURI)/.test(k)) delete frame[k];
+  delete frame.ipc;
+  frame.window = frame; frame.self = frame; frame.globalThis = frame;
+  vm.createContext(frame);
+  for (const s of scripts) vm.runInContext(s, frame);
+  posted.length = 0;
+  frame.__GOURI_INTERNALS__.invoke("from_frame").catch(() => {});
+  await new Promise((r) => setTimeout(r, 5));
+  if (posted.length !== 1 || posted[0].__GOURI_INVOKE_KEY__ !== "") fail("a frame of another site got the key: " + JSON.stringify(posted));
 })();
 `
 
