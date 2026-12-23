@@ -101,8 +101,8 @@ func (r *Resolved) IsOperational() bool {
 	return r != nil && !r.recordingOnly
 }
 
-// ResolveOptions supplies external crate compilers (glob 0.3.1, urlpattern 0.6).
-// Nil fields default to fail-closed matchers.
+// ResolveOptions supplies external crate compilers (glob 0.3.4, urlpattern 0.6.0).
+// Nil fields default to DefaultGlobCompiler and DefaultURLPatternCompiler.
 type ResolveOptions struct {
 	GlobCompiler       GlobCompiler
 	URLPatternCompiler URLPatternCompiler
@@ -112,14 +112,14 @@ func (o ResolveOptions) globCompiler() GlobCompiler {
 	if o.GlobCompiler != nil {
 		return o.GlobCompiler
 	}
-	return RejectAllGlobCompiler{}
+	return DefaultGlobCompiler{}
 }
 
 func (o ResolveOptions) urlPatternCompiler() URLPatternCompiler {
 	if o.URLPatternCompiler != nil {
 		return o.URLPatternCompiler
 	}
-	return RejectAllURLPatternCompiler{}
+	return DefaultURLPatternCompiler{}
 }
 
 // Resolve resolves acl and capabilities for target starting scope IDs at 1.

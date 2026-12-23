@@ -276,20 +276,38 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"identifier":"c","local":true,"remote":{"urls":["https://example.com"]},"windows":["*"],"webviews":["*"],"permissions":["allow-all"]}`), &c); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resolve(aclMap, map[string]Capability{"c": c}, TargetMacOS); err == nil {
-		t.Fatal("default missing matchers must return an explicit error")
+	r, err := Resolve(aclMap, map[string]Capability{"c": c}, TargetMacOS)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Independently verify missing URLPatternCompiler returns an error even when glob compiler is set.
+	if !r.IsOperational() {
+		t.Fatal("default real matcher Resolved must report IsOperational() == true")
+	}
+	if r.ResolveAccess("secret", "main", "main", Origin{}) == nil {
+		t.Fatal("default real glob matcher must allow matching local access")
+	}
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) == nil {
+		t.Fatal("default real URL pattern matcher must allow matching remote access")
+	}
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com/any/path"}) == nil {
+		t.Fatal("RemoteURLPattern must treat empty/root pathname as *")
+	}
+	if r.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://evil.example.org"}) != nil {
+		t.Fatal("default real URL pattern matcher must refuse non-matching remote access")
+	}
+	// Independently verify RejectAllURLPatternCompiler returns an explicit error even when globs match.
 	if _, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
-		GlobCompiler: exactGlobCompiler{},
+		GlobCompiler:       exactGlobCompiler{},
+		URLPatternCompiler: RejectAllURLPatternCompiler{},
 	}); err == nil {
-		t.Fatal("missing URL pattern matcher must return an explicit error")
+		t.Fatal("RejectAllURLPatternCompiler must return an explicit error")
 	}
-	// Independently verify missing GlobCompiler returns an error even when URLPattern compiler is set.
+	// Independently verify RejectAllGlobCompiler returns an explicit error even when URLPattern matches.
 	if _, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+		GlobCompiler:       RejectAllGlobCompiler{},
 		URLPatternCompiler: exactURLCompiler{},
 	}); err == nil {
-		t.Fatal("missing glob matcher must return an explicit error")
+		t.Fatal("RejectAllGlobCompiler must return an explicit error")
 	}
 	// RecordingOnly compilers preserve pattern strings and refuse every operational match.
 	rRec, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
@@ -307,6 +325,25 @@ func TestDefaultMatchersFailClosed(t *testing.T) {
 	}
 	if rRec.ResolveAccess("secret", "main", "main", Origin{Remote: true, RemoteURL: "https://example.com"}) != nil {
 		t.Fatal("RecordingOnlyURLPatternCompiler must refuse remote access")
+	}
+	// Pointer forms of RecordingOnly compilers must also be refused.
+	rRecPtr, err := ResolveWithOptions(aclMap, map[string]Capability{"c": c}, TargetMacOS, 0, ResolveOptions{
+		GlobCompiler:       &RecordingOnlyGlobCompiler{},
+		URLPatternCompiler: &RecordingOnlyURLPatternCompiler{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rRecPtr.IsOperational() || rRecPtr.ResolveAccess("secret", "main", "main", Origin{}) != nil {
+		t.Fatal("pointer RecordingOnly compilers must be non-operational and refuse access")
+	}
+	// Verify unsupported regex constructs in remote URL patterns are refused at compile time.
+	var badCap Capability
+	if err := json.Unmarshal([]byte(`{"identifier":"bad","local":false,"remote":{"urls":["https://example.com/(\\d+)"]},"windows":["*"],"webviews":["*"],"permissions":["allow-all"]}`), &badCap); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(aclMap, map[string]Capability{"bad": badCap}, TargetMacOS); err == nil {
+		t.Fatal("expected unsupported regex construct in remote URL pattern to fail closed")
 	}
 }
 
