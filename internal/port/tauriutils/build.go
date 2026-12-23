@@ -1,16 +1,16 @@
 // Copyright 2019-2024 Tauri Programme within The Commons Conservancy
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
-// Translated from tauri-utils 2.10.4, src/build.rs (lines 9-99; Apple library linking).
-// Lines 101-169 (update_android_manifest, xml_block_comment, insert_into_xml)
-// are Android-only and outside slice K3.
+// Translated from tauri-utils 2.10.4, src/build.rs (lines 9-169).
 
-// Package tauriutils translates the Apple library linking helpers from
-// tauri-utils 2.10.4 src/build.rs.
+// Package tauriutils translates the Apple library linking and Android manifest
+// helpers from tauri-utils 2.10.4 src/build.rs and src/lib.rs.
 package tauriutils
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -117,4 +117,67 @@ func linkXcodeLibrary(name, source string, deps swiftrs.Deps) ([]string, error) 
 		"cargo:rustc-link-search=native=" + libOutDir,
 		"cargo:rustc-link-lib=static=" + name,
 	}, nil
+}
+
+// UpdateAndroidManifest translates tauri_utils::build::update_android_manifest
+// (tauri-utils 2.10.4 src/build.rs:110-137). It uses lookupEnv to read
+// TAURI_ANDROID_PROJECT_PATH instead of mutating or reading process globals directly.
+func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifier, parent, insert string) error {
+	projectPath, ok := lookupEnv("TAURI_ANDROID_PROJECT_PATH")
+	if !ok {
+		return nil
+	}
+	manifestPath := swiftrs.JoinPath(projectPath, filepath.FromSlash("app/src/main/AndroidManifest.xml"))
+	if _, err := os.Stat(manifestPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return err
+	}
+	manifest := string(raw)
+	rewritten := insertIntoXML(manifest, blockIdentifier, parent, insert)
+	if rewritten != manifest {
+		if err := os.WriteFile(manifestPath, []byte(rewritten), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func xmlBlockComment(id string) string {
+	return fmt.Sprintf("<!-- %s. AUTO-GENERATED. DO NOT REMOVE. -->", id)
+}
+
+// insertIntoXML matches tauri-utils 2.10.4 src/build.rs:139-169 line by line,
+// including splitting on '\n' (leaving '\r' in CRLF lines) and dropping trailing
+// lines if a closing block comment is missing.
+func insertIntoXML(xml, blockIdentifier, parentTag, contents string) string {
+	blockComment := xmlBlockComment(blockIdentifier)
+	var rewritten []string
+	foundBlock := false
+	parentClosingTag := "</" + parentTag + ">"
+
+	for _, line := range strings.Split(xml, "\n") {
+		if strings.Contains(line, blockComment) {
+			foundBlock = !foundBlock
+			continue
+		}
+		if foundBlock {
+			continue
+		}
+		if idx := strings.Index(line, parentClosingTag); idx >= 0 {
+			indentation := strings.Repeat(" ", idx+4)
+			rewritten = append(rewritten, indentation+blockComment)
+			for _, l := range strings.Split(contents, "\n") {
+				rewritten = append(rewritten, indentation+l)
+			}
+			rewritten = append(rewritten, indentation+blockComment)
+		}
+		rewritten = append(rewritten, line)
+	}
+	return strings.Join(rewritten, "\n")
 }
