@@ -1,0 +1,19 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	macos	fn	has_flag	ec50ce9edaa8	not-applicable	read			One-line Rust helper.
+46	macos	method	IdRef::new	3c95908615d4	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+51	macos	method	IdRef::retain	72bcb74dc2af	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+59	macos	impl	<IdRef as Drop>	b89a2f5bff92	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+60	macos	method	<IdRef as Drop>::drop	6c78a41d39f0	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+70	macos	impl	<IdRef as Deref>	57645d8bbe69	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+73	macos	method	<IdRef as Deref>::deref	df28a4cf394e	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+78	macos	impl	<IdRef as Clone>	08038a2ee2fe	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+79	macos	method	<IdRef as Clone>::clone	ef1155577802	divergent	read		pkg/runtime/darwin/objc/objc.go#Retain,pkg/runtime/darwin/objc/objc.go#Release	Explicit retain and release instead of a smart pointer.
+87	macos	fn	bottom_left_to_top_left	da4564499718	covered	read		pkg/runtime/darwin/window.go#topLeftYOnMain,pkg/runtime/darwin/window.go#Window.SetPosition	
+94	macos	fn	window_position	57b1d290067b	covered	read		pkg/runtime/darwin/window.go#topLeftYOnMain,pkg/runtime/darwin/window.go#Window.SetPosition	
+101	macos	fn	cursor_position	e00b3aff4a47	covered	read		pkg/runtime/darwin/title_cursor.go#App.CursorPosition	
+108	macos	fn	create_input_context	62ccfe6b766c	missing	read			No text input context or character palette.
+115	macos	fn	open_emoji_picker	0c591e30a782	missing	read			No text input context or character palette.
+121	macos	fn	yes	f67971e4973f	not-applicable	read			One-line Rust helper.
+125	macos	fn	toggle_style_mask	bae9f9f8adeb	divergent	read		pkg/runtime/darwin/window_flags.go#Window.setStyleMaskBit	tao makes the view first responder afterwards; Gouri does not.
+143	macos	fn	is_main_thread	8a58d601c486	covered	read		pkg/runtime/darwin/objc/dispatch.go#IsMainThread	
+147	macos	fn	restore_display_mode	c0da8f00397a	missing	read			Only used for exclusive fullscreen.

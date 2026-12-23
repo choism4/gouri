@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+6	macos,ios,android	method	Counter::new	d4fba0262bae	translated	unit		internal/port/wry/util.go#NewCounter	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.
+10	macos,ios,android	method	Counter::next	8a00933a311a	translated	unit		internal/port/wry/util.go#Counter.Next	Checked by Codex (Orca a6b356b7-54c5-4b27-aee0-52de547fbf9a); runtime does not use it yet.

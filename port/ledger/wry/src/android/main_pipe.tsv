@@ -1,0 +1,41 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	android	static	CHANNEL	a9c49931ba7f	unreviewed				
+27	android	static	MAIN_PIPE	3f5251b67bbe	unreviewed				
+41	android	impl	<ActivityProxy as Send>	4874c6dcd2b5	unreviewed				
+44	android	method	ActivityProxy::new	0cefc45744bc	unreviewed				
+54	android	static	ACTIVITY_PROXY	ae62c1d6a149	unreviewed				
+57	android	fn	activity_proxy	e849d59e1b27	unreviewed				
+61	android	fn	remove_activity_proxy	16523a3de2c5	unreviewed				
+65	android	fn	register_activity_proxy	93edd4e61793	unreviewed				
+82	android	fn	activity_id_for_window_manager	164ed60f7f3d	unreviewed				
+102	android	fn	first_activity_id	6a052f6b1a18	unreviewed				
+106	android	fn	get_webview	bcad3aa4b614	unreviewed				
+121	android	method	MainPipe::send	f5971d79d7a5	unreviewed				
+134	android	method	MainPipe::recv	a44b831e4fa4	unreviewed				
+142	android	method	MainPipe::handle_message	452c9107ff1a	unreviewed				
+149	android	branch	MainPipe::handle_message::on WebViewMessage::CreateWebView	ae90ba20b870	unreviewed				
+336	android	branch	MainPipe::handle_message::on WebViewMessage::Eval	14606287b5c4	unreviewed				
+351	android	handler	MainPipe::handle_message::Box::new	88d4326c8b18	unreviewed				
+370	android	branch	MainPipe::handle_message::on WebViewMessage::SetBackgroundColor	2749f4226aa2	unreviewed				
+375	android	branch	MainPipe::handle_message::on WebViewMessage::GetWebViewVersion	338ffba8a4f4	unreviewed				
+397	android	branch	MainPipe::handle_message::on WebViewMessage::GetUrl	433e7b576227	unreviewed				
+415	android	branch	MainPipe::handle_message::on WebViewMessage::Jni	28d910d40c61	unreviewed				
+428	android	branch	MainPipe::handle_message::on WebViewMessage::LoadUrl	0c28cedf733f	unreviewed				
+434	android	branch	MainPipe::handle_message::on WebViewMessage::ClearAllBrowsingData	6e81bfa27a73	unreviewed				
+441	android	branch	MainPipe::handle_message::on WebViewMessage::LoadHtml	8dd9086af21d	unreviewed				
+447	android	branch	MainPipe::handle_message::on WebViewMessage::Reload	98e72d0dfa5f	unreviewed				
+452	android	branch	MainPipe::handle_message::on WebViewMessage::GoForward	4135b59dea63	unreviewed				
+457	android	branch	MainPipe::handle_message::on WebViewMessage::GoBack	5b11a3f14826	unreviewed				
+462	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoForward	ec346bafd95e	unreviewed				
+468	android	branch	MainPipe::handle_message::on WebViewMessage::CanGoBack	995479be7459	unreviewed				
+474	android	branch	MainPipe::handle_message::on WebViewMessage::GetCookies	ceb9c8e03d22	unreviewed				
+504	android	branch	MainPipe::handle_message::on WebViewMessage::OnDestroy	3782ff58b2b5	unreviewed				
+521	android	fn	load_url	4b8abb70f053	unreviewed				
+556	android	fn	load_html	5c82a04b6be2	unreviewed				
+566	android	fn	reload	3cde4f77ed4e	unreviewed				
+571	android	fn	go_forward	01a4064431ac	unreviewed				
+576	android	fn	go_back	3c65b2da4b53	unreviewed				
+581	android	fn	can_go_forward	78fa4477d9e3	unreviewed				
+585	android	fn	can_go_back	ef5a3ee031d1	unreviewed				
+589	android	fn	set_background_color	e6ddd32d9ed0	unreviewed				
+645	android	impl	<SendEnteredSpan as Send>	3d1ef5f085bc	unreviewed				

@@ -1,0 +1,246 @@
+# What a real Tauri app (tauri 2.12.7, tauri-runtime-wry 2.12.5, tao 0.37.3, wry 0.57.4)
+# did with scenarios.txt. Recorded by probe/, not written by hand; see README.md.
+fullscreen | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-undecorated | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-undecorated | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-undecorated | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized | fullscreen on | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=monitor style=15000000 ex=00040010 api: visible=1 maximized=1 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-maximized | fullscreen off | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized | unmaximize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimized | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimized | fullscreen on | visible=1 zoomed=0 iconic=1 enabled=1 foreground=1 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=1 resizable=1 enabled=1
+fullscreen-minimized | fullscreen off | visible=1 zoomed=0 iconic=1 enabled=1 foreground=1 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimized | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimize | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-minimize | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-minimize | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34000000 ex=00040010 api: visible=1 maximized=0 minimized=1 fullscreen=1 resizable=1 enabled=1
+fullscreen-minimize | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-minimize | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-exit | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-exit | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hide-exit | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hide-exit | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-exit | hide | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-exit | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hide-show | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hide-show | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hide-show | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hide-show | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden | fullscreen on | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hidden | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden-show | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-hidden-show | fullscreen on | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hidden-show | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-hidden-show | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | fullscreen on | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=monitor style=15000000 ex=00040010 api: visible=1 maximized=1 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | hide | visible=0 zoomed=1 iconic=0 enabled=1 foreground=1 rect=monitor style=05000000 ex=00040010 api: visible=0 maximized=1 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | fullscreen off | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-maximized-hide-exit | show | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-resizable | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+fullscreen-resizable | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+fullscreen-resizable | resizable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=0 enabled=1
+fullscreen-resizable | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cb0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+minimized-resizable | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-resizable | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-resizable | resizable off | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=0 enabled=1
+minimized-resizable | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+minimized-resizable | maximizable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14ca0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+minimized-native-restore | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-native-restore | native-minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-native-restore | resizable off | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=0 enabled=1
+minimized-native-restore | native-restore | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+minimized-native-restore | closable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cb0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+minimized-click-through | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-click-through | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-click-through | ignore-cursor on | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-click-through | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-click-through | top on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=000c0138 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-focusable | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-focusable | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-focusable | focusable off | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-focusable | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-focusable | top on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=08040118 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-top | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimized-top | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-top | top on | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040118 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimized-top | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040118 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimize-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimize-show | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimize-show | show | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimize-show | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimize-hide-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+minimize-hide-show | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimize-hide-show | hide | visible=0 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=24cf0000 ex=00040110 api: visible=0 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimize-hide-show | show | visible=1 zoomed=0 iconic=1 enabled=1 foreground=1 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+minimize-hide-show | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-top | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-top | enabled off | visible=1 zoomed=0 iconic=0 enabled=0 foreground=1 rect=first style=1ccf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=0
+disabled-top | top on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040118 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-top | enabled on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040118 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-resizable | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-resizable | enabled off | visible=1 zoomed=0 iconic=0 enabled=0 foreground=1 rect=first style=1ccf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=0
+disabled-resizable | resizable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cb0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+disabled-hide-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-hide-show | enabled off | visible=1 zoomed=0 iconic=0 enabled=0 foreground=1 rect=first style=1ccf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=0
+disabled-hide-show | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+disabled-hide-show | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-visible-background | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-visible-background | other-focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-visible-background | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-hidden-background | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-hidden-background | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-hidden-background | other-focus | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+show-hidden-background | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-background | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-background | other-focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-background | focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-hidden | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-hidden | other-focus | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-hidden | focus | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-minimized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-minimized | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+focus-minimized | other-focus | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+focus-minimized | focus | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+focus-native-minimized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+focus-native-minimized | native-minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+focus-native-minimized | other-focus | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+focus-native-minimized | focus | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+second-instance | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance | native-minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+second-instance | other-focus | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+second-instance | show | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+second-instance | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance | focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | other-focus | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+second-instance-hidden | focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+maximize-hide-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+maximize-hide-show | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+maximize-hide-show | hide | visible=0 zoomed=1 iconic=0 enabled=1 foreground=0 rect=zoomed style=05cf0000 ex=00040110 api: visible=0 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+maximize-hide-show | show | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+maximize-hide-show | unmaximize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-maximize | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-maximize | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-maximize | maximize | visible=0 zoomed=1 iconic=0 enabled=1 foreground=0 rect=zoomed style=05cf0000 ex=00040110 api: visible=0 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-maximize | show | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-minimize | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-minimize | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+hidden-minimize | minimize | visible=0 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=24cf0000 ex=00040110 api: visible=0 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+hidden-minimize | show | visible=1 zoomed=0 iconic=1 enabled=1 foreground=1 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+top-bottom | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+top-bottom | top on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040118 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+top-bottom | top off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+top-bottom | bottom on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+top-bottom | bottom off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations | decorations off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations | decorations on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations-maximized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations-maximized | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations-maximized | decorations off | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+decorations-maximized | unmaximize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+not-focusable | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+not-focusable | focusable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=08040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+not-focusable | other-focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=08040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+not-focusable | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=08040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+not-focusable | focus | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=08040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through | pixel | page drawn, never hidden
+click-through | ignore-cursor on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=000c0130 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through | pixel | page drawn, never hidden
+click-through | ignore-cursor off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through | pixel | page drawn, never hidden
+click-through-hidden | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through-hidden | ignore-cursor on | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=000c0130 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=000c0130 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+click-through-hidden | pixel | page drawn, never hidden
+min-size | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+min-size | size-small | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=client 100x100 style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+min-size-fixed | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+min-size-fixed | resizable off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cb0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+min-size-fixed | size-small | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=client 100x100 style=14cb0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=0 enabled=1
+created-hidden | created | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+created-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+created-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+created-fullscreen | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+created-fullscreen | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+created-hidden-fullscreen | created | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+created-hidden-fullscreen | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+created-hidden-fullscreen | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-maximized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-maximized | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-maximized | size-small | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=client 100x100 style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-minimized | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-minimized | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+size-minimized | size-small | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+size-minimized | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-fullscreen | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+size-fullscreen | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+size-fullscreen | size-small | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=client 100x100 style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+size-fullscreen | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-hide-show | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-hide-show | watch | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-hide-show | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-hide-show | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-hide-show | pixel | page drawn, never hidden
+page-minimize | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-minimize | watch | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-minimize | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+page-minimize | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-minimize | pixel | page drawn, never hidden
+page-fullscreen-hide-exit | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-fullscreen-hide-exit | watch | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-fullscreen-hide-exit | fullscreen on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=14000000 ex=00040010 api: visible=1 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+page-fullscreen-hide-exit | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=monitor style=04000000 ex=00040010 api: visible=0 maximized=0 minimized=0 fullscreen=1 resizable=1 enabled=1
+page-fullscreen-hide-exit | fullscreen off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-fullscreen-hide-exit | pixel | page drawn, never hidden
+page-created-hidden | created | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-created-hidden | watch | visible=0 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-created-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-created-hidden | pixel | page drawn, never hidden
+page-click-through-hidden | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-click-through-hidden | watch | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-click-through-hidden | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-click-through-hidden | ignore-cursor on | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=000c0130 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-click-through-hidden | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=000c0130 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+page-click-through-hidden | pixel | page drawn, never hidden
+placement | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+placement | placement-length-0 | get(length 0) ok=true length after=44 same as length 44=true; set(length 0) ok=false
+placement | maximize | visible=1 zoomed=1 iconic=0 enabled=1 foreground=1 rect=zoomed style=15cf0000 ex=00040110 api: visible=1 maximized=1 minimized=0 fullscreen=0 resizable=1 enabled=1
+placement | placement-length-0 | get(length 0) ok=true length after=44 same as length 44=true; set(length 0) ok=false
+skip-taskbar | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | taskbar | taskbar button=1
+skip-taskbar | skip-taskbar on | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | taskbar | taskbar button=0
+skip-taskbar | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=1 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | taskbar | taskbar button=0
+skip-taskbar | minimize | visible=1 zoomed=0 iconic=1 enabled=1 foreground=0 rect=iconic style=34cf0000 ex=00040110 api: visible=1 maximized=0 minimized=1 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | unminimize | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | taskbar | taskbar button=0
+skip-taskbar | skip-taskbar off | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar | taskbar | taskbar button=1
+skip-taskbar-created | created | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | taskbar | taskbar button=0
+skip-taskbar-created | hide | visible=0 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=04cf0000 ex=00040110 api: visible=0 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | show | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | taskbar | taskbar button=0
+skip-taskbar-created | restart-explorer | visible=1 zoomed=0 iconic=0 enabled=1 foreground=0 rect=first style=14cf0000 ex=00040110 api: visible=1 maximized=0 minimized=0 fullscreen=0 resizable=1 enabled=1
+skip-taskbar-created | taskbar | taskbar button=0

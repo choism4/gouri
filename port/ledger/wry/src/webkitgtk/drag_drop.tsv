@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	linux	method	DragDropController::new	8ae8711f8dac	unreviewed				
+40	linux	method	DragDropController::store_paths	2e255eb43171	unreviewed				
+44	linux	method	DragDropController::take_paths	00f9f052b41a	unreviewed				
+48	linux	method	DragDropController::store_position	511678af7929	unreviewed				
+52	linux	method	DragDropController::enter	ba14d3baee75	unreviewed				
+56	linux	method	DragDropController::leaving	3f6491536d27	unreviewed				
+60	linux	method	DragDropController::leave	4eb16943d59c	unreviewed				
+64	linux	method	DragDropController::state	d989b2fd907c	unreviewed				
+68	linux	method	DragDropController::call	181c52646242	unreviewed				
+73	linux	fn	connect_drag_event	9fa2658bef77	unreviewed				
+78	linux	signal	connect_drag_event::connect_drag_data_received	37c38c682206	unreviewed				
+94	linux	signal	connect_drag_event::connect_drag_motion	b0d53d59d869	unreviewed				
+106	linux	signal	connect_drag_event::connect_drag_drop	5f060cd16b4a	unreviewed				
+122	linux	signal	connect_drag_event::connect_drag_leave	c6e9e0891863	unreviewed				
+126	linux	handler	connect_drag_event::idle_add_local_once	5d001763317d	unreviewed				
+136	linux	fn	path_buf_from_uri	4dcde0ac5b8c	unreviewed				

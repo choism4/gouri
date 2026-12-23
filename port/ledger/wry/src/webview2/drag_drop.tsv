@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+55	windows	method	DragDropController::new	55f469570d2d	divergent	read		pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+68	windows	fn	DragDropController::new::enumerate_callback	5bf6c3eeaa7d	divergent	read		pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+81	windows	method	DragDropController::inject_in_hwnd	12c3f0d090fe	divergent	read		pkg/runtime/windows/dragdrop_windows.go#Window.installDropTargets,pkg/runtime/windows/dragdrop_windows.go#childWindows	Gouri repeats the scan after each navigation; wry scans once.
+94	windows	impl	<DragDropController as Drop>	2a16707aa161	divergent	read		pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets	wry skips windows that are no longer children because the handle may have been reused.
+101	windows	method	<DragDropController as Drop>::drop	1778ae7bbc51	divergent	read		pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets	wry skips windows that are no longer children because the handle may have been reused.
+130	windows	method	DragDropTarget::new	7576867738b9	divergent	read		pkg/runtime/windows/dragdrop_windows.go#newDropTarget	The target keeps the Window reachable through a registry until OLE releases it.
+140	windows	method	DragDropTarget::emit	937e87d055de	divergent	read		pkg/runtime/windows/dragdrop_windows.go#newDropTarget	The target keeps the Window reachable through a registry until OLE releases it.
+150	windows	method	DragDropTarget::iterate_filenames	f70ef1379ef1	divergent	read		pkg/runtime/windows/dragdrop_windows.go#dataObjectFilePaths,internal/port/sys/win32/win32_windows.go#HDropPaths	An empty CF_HDROP is refused; wry accepts it.
+220	windows	method	DragDropTarget::iterate_shell_items	afd2795a6208	divergent	read		pkg/runtime/windows/dragdrop_windows.go#cidaPaths	Paths come from the shell ID list clipboard format instead of IShellItemArray; long paths are subject to SHGetPathFromIDListW.
+255	windows	impl	<DragDropTarget_Impl as IDropTarget_Impl>	244d69188195	covered	read		pkg/runtime/windows/dragdrop_windows.go#initDropTargetVtbl	
+256	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragEnter	7682d54a846f	divergent	read		pkg/runtime/windows/dragdrop_windows.go#dropTargetDragEnter	Positions are relative to the top-level window, wry's to the hovered child window (the same origin in practice).
+307	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragOver	c0a16c1ad989	covered	read		pkg/runtime/windows/dragdrop_windows.go#dropTargetDragOver	
+325	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::DragLeave	97424f579b9b	covered	read		pkg/runtime/windows/dragdrop_windows.go#dropTargetDragLeave	
+332	windows	method	<DragDropTarget_Impl as IDropTarget_Impl>::Drop	2aacb97ea904	covered	read		pkg/runtime/windows/dragdrop_windows.go#dropTargetDrop	

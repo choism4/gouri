@@ -91,7 +91,7 @@ func runNativeChild(name string) int {
 
 // runNativeScenario executes scenario name in a child process. Extra env entries
 // (for example NSZombieEnabled=YES) make use-after-free deterministic.
-func runNativeScenario(t *testing.T, name string, extraEnv ...string) {
+func runNativeScenario(t *testing.T, name string, extraEnv ...string) string {
 	t.Helper()
 	guitest.Require(t)
 	exe, err := os.Executable()
@@ -109,6 +109,7 @@ func runNativeScenario(t *testing.T, name string, extraEnv ...string) {
 	if !strings.Contains(string(out), `"native_child_ok"`) {
 		t.Fatalf("native scenario %q missing success marker:\n%s", name, string(out))
 	}
+	return string(out)
 }
 
 // onMain runs fn on the main thread and returns its result.

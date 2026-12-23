@@ -5,7 +5,9 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"unsafe"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // Window flag names of plugin.WindowFlagsController handled here.
@@ -20,11 +22,6 @@ const (
 )
 
 const (
-	wmWindowPosChanging     = 0x0046
-	hwndBottom              = uintptr(1)
-	wsExTransparent         = 0x00000020
-	wsExLayered             = 0x00080000
-	lwaAlpha                = 0x00000002
 	wdaNone                 = 0x00000000
 	wdaExcludeFromCapture   = 0x00000011
 	slotTaskbarListHrInit   = 3
@@ -35,48 +32,21 @@ const (
 )
 
 var (
-	procEnableWindow               = user32DLL.NewProc("EnableWindow")
-	procIsWindowEnabled            = user32DLL.NewProc("IsWindowEnabled")
-	procSetLayeredWindowAttributes = user32DLL.NewProc("SetLayeredWindowAttributes")
-	procSetWindowDisplayAffinity   = user32DLL.NewProc("SetWindowDisplayAffinity")
+	procEnableWindow             = syswin32.User32DLL.NewProc("EnableWindow")
+	procIsWindowEnabled          = syswin32.User32DLL.NewProc("IsWindowEnabled")
+	procSetWindowDisplayAffinity = syswin32.User32DLL.NewProc("SetWindowDisplayAffinity")
+	procRegisterWindowMessageW   = syswin32.User32DLL.NewProc("RegisterWindowMessageW")
 
 	clsidTaskbarList = MustParseGUID("{56FDF344-FD6D-11D0-958A-006097C9A090}")
 	iidITaskbarList  = MustParseGUID("{56FDF342-FD6D-11D0-958A-006097C9A090}")
 )
-
-// windowPos is WINDOWPOS.
-type windowPos struct {
-	hwnd            uintptr
-	hwndInsertAfter uintptr
-	x, y, cx, cy    int32
-	flags           uint32
-}
-
-func setWindowExStyle(hwnd uintptr, exStyle uint32) {
-	if procSetWindowLongPtrW.Find() == nil {
-		_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlExStyle, uintptr(exStyle))
-		return
-	}
-	_, _, _ = procSetWindowLongW.Call(hwnd, gwlExStyle, uintptr(exStyle))
-}
-
-// keepAtBottom pins an always-on-bottom window under the others whenever its
-// z-order is about to change (tao handles WM_WINDOWPOSCHANGING the same way).
-func (w *Window) keepAtBottom(lParam uintptr) {
-	w.mu.Lock()
-	bottom := w.alwaysOnBottom
-	w.mu.Unlock()
-	if bottom && lParam != 0 {
-		(*windowPos)(ptrFromUintptr(lParam)).hwndInsertAfter = hwndBottom
-	}
-}
 
 // setTaskbarTab adds or removes the window's taskbar button through
 // ITaskbarList, as tao's set_skip_taskbar does. UI thread (COM is initialised
 // there for WebView2).
 func setTaskbarTab(hwnd uintptr, show bool) error {
 	var list uintptr
-	hr, _, _ := procCoCreateInstance.Call(
+	hr, _, _ := syswin32.ProcCoCreateInstance.Call(
 		uintptr(unsafe.Pointer(&clsidTaskbarList)),
 		0,
 		clsctxServer,
@@ -98,6 +68,23 @@ func setTaskbarTab(hwnd uintptr, show bool) error {
 		return fmt.Errorf("ITaskbarList::%s: HRESULT 0x%08x", name, uint32(hr))
 	}
 	return nil
+}
+
+// taskbarCreatedMsg is the message Explorer broadcasts when it has made a new
+// taskbar, which knows nothing of the buttons removed from the previous one.
+var taskbarCreatedMsg = sync.OnceValue(func() uintptr {
+	r, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(syswin32.UTF16Ptr("TaskbarCreated"))))
+	return r
+})
+
+// onTaskbarCreated is tao's S_U_TASKBAR_RESTART branch.
+func (w *Window) onTaskbarCreated(hwnd uintptr) {
+	w.mu.Lock()
+	skipTaskbar := w.skipTaskbar
+	w.mu.Unlock()
+	if skipTaskbar {
+		_ = setTaskbarTab(hwnd, false)
+	}
 }
 
 func isBehaviourFlag(flag string) bool {
@@ -126,67 +113,34 @@ func (w *Window) setBehaviourFlag(flag string, value bool) error {
 		return ErrWindowClosed
 	}
 	hwnd := w.hwnd
-	if flag == windowFlagAlwaysOnBottom {
-		w.alwaysOnBottom = value
+	if flag == windowFlagSkipTaskbar {
+		w.skipTaskbar = value
 	}
 	w.mu.Unlock()
 
-	var err error
-	w.app.dispatchMainSync(func() {
+	return w.app.onMain(func() error {
 		switch flag {
 		case windowFlagEnabled:
 			_, _, _ = procEnableWindow.Call(hwnd, boolArg(value))
 		case windowFlagFocusable:
-			ex := getWindowExStyle(hwnd)
-			if value {
-				ex &^= WS_EX_NOACTIVATE
-			} else {
-				ex |= WS_EX_NOACTIVATE
-			}
-			setWindowExStyle(hwnd, ex)
-			w.mu.Lock()
-			w.exStyle = ex
-			w.mu.Unlock()
+			w.native.SetFocusable(value)
 		case windowFlagAlwaysOnBottom:
-			if value {
-				_, _, _ = procSetWindowPos.Call(hwnd, hwndBottom, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
-			}
+			w.native.SetAlwaysOnBottom(value)
 		case windowFlagIgnoreCursorEvents:
-			ex := getWindowExStyle(hwnd)
-			w.mu.Lock()
-			if value {
-				// A layered window is not drawn until its attributes are set,
-				// so a window made layered here gets full opacity.
-				if ex&wsExLayered == 0 {
-					w.layeredForClickThrough = true
-					ex |= wsExLayered
-					setWindowExStyle(hwnd, ex|wsExTransparent)
-					_, _, _ = procSetLayeredWindowAttributes.Call(hwnd, 0, 255, lwaAlpha)
-				}
-				ex |= wsExTransparent
-			} else {
-				ex &^= wsExTransparent
-				if w.layeredForClickThrough {
-					ex &^= wsExLayered
-					w.layeredForClickThrough = false
-				}
-			}
-			w.exStyle = ex
-			w.mu.Unlock()
-			setWindowExStyle(hwnd, ex)
+			w.native.SetIgnoreCursorEvents(value)
 		case windowFlagContentProtected:
 			affinity := uintptr(wdaNone)
 			if value {
 				affinity = wdaExcludeFromCapture
 			}
 			if r, _, e := procSetWindowDisplayAffinity.Call(hwnd, affinity); r == 0 {
-				err = fmt.Errorf("SetWindowDisplayAffinity: %v", e)
+				return fmt.Errorf("SetWindowDisplayAffinity: %v", e)
 			}
 		case windowFlagSkipTaskbar:
-			err = setTaskbarTab(hwnd, !value)
+			return setTaskbarTab(hwnd, !value)
 		}
+		return nil
 	})
-	return err
 }
 
 func boolArg(v bool) uintptr {
@@ -197,11 +151,11 @@ func boolArg(v bool) uintptr {
 }
 
 // enabled reports IsWindowEnabled.
-func (w *Window) enabled(hwnd uintptr) bool {
+func (w *Window) enabled(hwnd uintptr) (bool, error) {
 	var on bool
-	w.app.dispatchMainSync(func() {
+	err := w.app.dispatchMainSync(func() {
 		r, _, _ := procIsWindowEnabled.Call(hwnd)
 		on = r != 0
 	})
-	return on
+	return on, err
 }

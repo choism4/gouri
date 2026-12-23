@@ -8,4 +8,12 @@
 *.js text eol=lf
 *.ts text eol=lf
 *.rb text eol=lf
+internal/port/handlebars/testdata/** -text
+internal/port/tauricli/templates/mobile/** -text
+internal/port/tauricli/testdata/fixtures/** -text
+internal/port/tauricli/testdata/real_cli/** -text
+internal/port/wry/src/android/kotlin/** -text
+internal/port/tauri/mobile/android/** -text
+internal/port/tauri/mobile/android-codegen/** -text
+internal/port/tauri/mobile/proguard-tauri.pro -text
 internal/port/tauri/mobile/ios-api/** -text

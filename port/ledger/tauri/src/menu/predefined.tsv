@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux	method	PredefinedMenuItem::separator	1e1127a64714	unreviewed				
+28	macos,windows,linux	method	PredefinedMenuItem::copy	da87e866d2f0	unreviewed				
+43	macos,windows,linux	method	PredefinedMenuItem::cut	bedf3482ba57	unreviewed				
+58	macos,windows,linux	method	PredefinedMenuItem::paste	71109898d641	unreviewed				
+73	macos,windows,linux	method	PredefinedMenuItem::select_all	86ea5cc3a26f	unreviewed				
+92	macos,windows,linux	method	PredefinedMenuItem::undo	8c8e4d96aba7	unreviewed				
+110	macos,windows,linux	method	PredefinedMenuItem::redo	bd1d6b358b67	unreviewed				
+129	macos,windows,linux	method	PredefinedMenuItem::minimize	abe6df83c9e8	unreviewed				
+148	macos,windows,linux	method	PredefinedMenuItem::maximize	c991cf650627	unreviewed				
+167	macos,windows,linux	method	PredefinedMenuItem::fullscreen	159713cf0695	unreviewed				
+186	macos,windows,linux	method	PredefinedMenuItem::hide	4c7d00339ebe	unreviewed				
+205	macos,windows,linux	method	PredefinedMenuItem::hide_others	2a05edfe8843	unreviewed				
+224	macos,windows,linux	method	PredefinedMenuItem::show_all	612cc5122ff0	unreviewed				
+243	macos,windows,linux	method	PredefinedMenuItem::close_window	7ee650cacc3f	unreviewed				
+262	macos,windows,linux	method	PredefinedMenuItem::quit	5ac32430ea9e	unreviewed				
+277	macos,windows,linux	method	PredefinedMenuItem::about	3d11e89d84c4	unreviewed				
+305	macos,windows,linux	method	PredefinedMenuItem::services	6f474d7e01d6	unreviewed				
+324	macos,windows,linux	method	PredefinedMenuItem::bring_all_to_front	f84a2e9d28c2	unreviewed				
+339	macos,windows,linux	method	PredefinedMenuItem::id	278e3a2a24a7	unreviewed				
+344	macos,windows,linux	method	PredefinedMenuItem::text	d1640af42f30	unreviewed				
+351	macos,windows,linux	method	PredefinedMenuItem::set_text	e583c9a97fb9	unreviewed				
+357	macos,windows,linux	method	PredefinedMenuItem::app_handle	c7d94369e282	unreviewed				

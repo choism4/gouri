@@ -1,0 +1,36 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	ios	impl	<NSOperatingSystemVersion as Encode>	f482dbcc3a55	unreviewed				
+63	ios	impl	<CGPoint as Encode>	efae473cc01d	unreviewed				
+75	ios	method	CGSize::new	9469ed68f1a1	unreviewed				
+83	ios	impl	<CGSize as Encode>	818c28979541	unreviewed				
+95	ios	method	CGRect::new	7ce81592fbb3	unreviewed				
+100	ios	impl	<CGRect as Encode>	1b4bbf1fd114	unreviewed				
+115	ios	impl	<UITouchPhase as Encode>	c982aded7c7b	unreviewed				
+128	ios	impl	<UIForceTouchCapability as Encode>	d1a9ebdceabf	unreviewed				
+141	ios	impl	<UITouchType as Encode>	b712df5860ae	unreviewed				
+154	ios	impl	<UIEdgeInsets as Encode>	f1147db71bc1	unreviewed				
+170	ios	impl	<UIUserInterfaceIdiom as Encode>	904349c7f034	unreviewed				
+182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	9e3bab948a42	unreviewed				
+183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	623964fd7939	unreviewed				
+194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	e4c4770da3fc	unreviewed				
+195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	e7eb67a98e5f	unreviewed				
+211	ios	impl	<UIInterfaceOrientationMask as Encode>	1102b1006810	unreviewed				
+228	ios	impl	<UIInterfaceOrientationMask as BitOr>	0e7329dc3cc4	unreviewed				
+231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	0add873907ed	unreviewed				
+237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	588554c871c4	unreviewed				
+259	ios	impl	<UIRectEdge as Encode>	93162a43c8d5	unreviewed				
+263	ios	impl	<UIRectEdge as From<ScreenEdge>>	08348a8007c8	unreviewed				
+264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	09065b67f632	unreviewed				
+274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	87d0250b2fc3	unreviewed				
+275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	f72c2cbe9b5d	unreviewed				
+285	ios	impl	<UIScreenOverscanCompensation as Encode>	66a1b13b1ed8	unreviewed				
+409	ios	trait-fn	trait NSStringRust::alloc	5965ae5c271f	unreviewed				
+413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	8e2f43706db5	unreviewed				
+414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	3092344408ce	unreviewed				
+415	ios	trait-fn	trait NSStringRust::init_str	3b68f7fd6afc	unreviewed				
+416	ios	trait-fn	trait NSStringRust::UTF8String	5a0359283d96	unreviewed				
+419	ios	impl	<id as NSStringRust>	bd594be30ebf	unreviewed				
+420	ios	method	<id as NSStringRust>::initWithUTF8String_	cee0c0898384	unreviewed				
+424	ios	method	<id as NSStringRust>::stringByAppendingString_	ca96e0c03ab3	unreviewed				
+428	ios	method	<id as NSStringRust>::init_str	116fb4b20186	unreviewed				
+433	ios	method	<id as NSStringRust>::UTF8String	b3495216aeb0	unreviewed				

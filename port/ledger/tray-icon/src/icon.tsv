@@ -1,0 +1,14 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	96c03c9f4384	unreviewed				
+40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	d9c8fcb1d09b	unreviewed				
+60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	b61c648db0bb	unreviewed				
+61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	94fcf69852a3	unreviewed				
+85	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	76a10ce3e179	unreviewed				
+110	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	unreviewed				
+124	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	unreviewed				
+125	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	unreviewed				
+135	macos,windows,linux,ios,android	method	Icon::from_rgba	604810404269	unreviewed				
+149	windows	method	Icon::from_path	9d11f158c653	unreviewed				
+165	windows	method	Icon::from_resource	4824b246c836	unreviewed				
+173	windows	method	Icon::from_resource_name	f1441f4325b3	unreviewed				
+183	windows	method	Icon::from_handle	ba9eab4623c3	unreviewed				
