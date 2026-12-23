@@ -1,38 +1,38 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	79d3704327e4	unreviewed				
-18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	f3e90c356730	unreviewed				
-22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	2763eea6c645	unreviewed				
-26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	97253ebe8b7a	unreviewed				
-35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	43f80b8d6a12	unreviewed				
-36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	d0ebc7be4539	unreviewed				
-76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	6fda393825b8	unreviewed				
-80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	524a42e6b6d1	unreviewed				
-87	macos,windows,linux	method	Submenu::new	ddd11dfd443f	unreviewed				
-106	macos,windows,linux	method	Submenu::new_with_icon	3a9c0d0b840d	unreviewed				
-130	macos,windows,linux	method	Submenu::new_with_native_icon	c45c7d4dc25f	unreviewed				
-150	macos,windows,linux	method	Submenu::with_id	931ac1aaaa2e	unreviewed				
-171	macos,windows,linux	method	Submenu::with_id_and_icon	57c7c70b8535	unreviewed				
-197	macos,windows,linux	method	Submenu::with_id_and_native_icon	7487425a9664	unreviewed				
-219	macos,windows,linux	method	Submenu::with_items	3a996d2483f1	unreviewed				
-232	macos,windows,linux	method	Submenu::with_id_and_items	ebbd344f53cf	unreviewed				
-244	macos,windows,linux	method	Submenu::inner	82ba325d47d3	unreviewed				
-249	macos,windows,linux	method	Submenu::app_handle	c7d94369e282	unreviewed				
-254	macos,windows,linux	method	Submenu::id	278e3a2a24a7	unreviewed				
-259	macos,windows,linux	method	Submenu::append	ea2dbd9d1ca4	unreviewed				
-270	macos,windows,linux	method	Submenu::append_items	520578a8a93d	unreviewed				
-279	macos,windows,linux	method	Submenu::prepend	dab4c5f1de0a	unreviewed				
-290	macos,windows,linux	method	Submenu::prepend_items	365501a8f4fe	unreviewed				
-295	macos,windows,linux	method	Submenu::insert	2b1b845e4591	unreviewed				
-308	macos,windows,linux	method	Submenu::insert_items	cdb84001ec43	unreviewed				
-317	macos,windows,linux	method	Submenu::remove	59ef3911bba2	unreviewed				
-333	macos,windows,linux	method	Submenu::remove_at	84d301c120b2	unreviewed				
-341	macos,windows,linux	method	Submenu::get	8984eef53b9c	unreviewed				
-357	macos,windows,linux	method	Submenu::items	56ccf7595df8	unreviewed				
-362	macos,windows,linux	method	Submenu::text	d1640af42f30	unreviewed				
-369	macos,windows,linux	method	Submenu::set_text	e583c9a97fb9	unreviewed				
-375	macos,windows,linux	method	Submenu::is_enabled	a4343f6b4caf	unreviewed				
-380	macos,windows,linux	method	Submenu::set_enabled	9fe156ebbd5a	unreviewed				
-389	macos	method	Submenu::set_as_windows_menu_for_nsapp	45207fc5c42b	unreviewed				
-403	macos	method	Submenu::set_as_help_menu_for_nsapp	41a218828998	unreviewed				
-411	macos,windows,linux	method	Submenu::set_icon	9c90681df161	unreviewed				
-424	macos,windows,linux	method	Submenu::set_native_icon	b5abd96567ae	unreviewed				
+16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	79d3704327e4	translated	unit		internal/port/tauri/menu_menu.go#menuList	Both menus share a generic type. Internal only. Pending independent review and runtime integration.
+18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	f3e90c356730	translated	unit		internal/port/tauri/menu_menu.go#menuList.HPopupMenu	The native call is a method of the platform code. Internal only. Pending independent review and runtime integration.
+22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	2763eea6c645	translated	unit		internal/port/tauri/menu_menu.go#menuList.Popup	Internal only. Pending independent review and runtime integration.
+26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	97253ebe8b7a	translated	unit		internal/port/tauri/menu_menu.go#menuList.PopupAt	Internal only. Pending independent review and runtime integration.
+35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	43f80b8d6a12	translated	unit		internal/port/tauri/menu_menu.go#menuList	Both menus share a generic type. Internal only. Pending independent review and runtime integration.
+36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	d0ebc7be4539	translated	unit		internal/port/tauri/menu_menu.go#menuList.popupInner	An error of the native call is returned. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	6fda393825b8	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	524a42e6b6d1	translated	unit		internal/port/tauri/menu_menu.go#menuList.innerContextOwned	Internal only. Pending independent review and runtime integration.
+87	macos,windows,linux	method	Submenu::new	ddd11dfd443f	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenu	Internal only. Pending independent review and runtime integration.
+106	macos,windows,linux	method	Submenu::new_with_icon	3a9c0d0b840d	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithIcon	Internal only. Pending independent review and runtime integration.
+130	macos,windows,linux	method	Submenu::new_with_native_icon	c45c7d4dc25f	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithNativeIcon	Internal only. Pending independent review and runtime integration.
+150	macos,windows,linux	method	Submenu::with_id	931ac1aaaa2e	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithID	Internal only. Pending independent review and runtime integration.
+171	macos,windows,linux	method	Submenu::with_id_and_icon	57c7c70b8535	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithIDAndIcon	Internal only. Pending independent review and runtime integration.
+197	macos,windows,linux	method	Submenu::with_id_and_native_icon	7487425a9664	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithIDAndNativeIcon	Internal only. Pending independent review and runtime integration.
+219	macos,windows,linux	method	Submenu::with_items	3a996d2483f1	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithItems	Internal only. Pending independent review and runtime integration.
+232	macos,windows,linux	method	Submenu::with_id_and_items	ebbd344f53cf	translated	unit		internal/port/tauri/menu_submenu.go#NewSubmenuWithIDAndItems	Internal only. Pending independent review and runtime integration.
+244	macos,windows,linux	method	Submenu::inner	82ba325d47d3	translated	read		internal/port/tauri/menu_mod.go#menuInner@native	The field is used directly. Internal only. Pending independent review and runtime integration.
+249	macos,windows,linux	method	Submenu::app_handle	c7d94369e282	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.AppHandle	Internal only. Pending independent review and runtime integration.
+254	macos,windows,linux	method	Submenu::id	278e3a2a24a7	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+259	macos,windows,linux	method	Submenu::append	ea2dbd9d1ca4	translated	unit		internal/port/tauri/menu_menu.go#menuList.Append	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+270	macos,windows,linux	method	Submenu::append_items	520578a8a93d	translated	unit		internal/port/tauri/menu_menu.go#menuList.AppendItems	Internal only. Pending independent review and runtime integration.
+279	macos,windows,linux	method	Submenu::prepend	dab4c5f1de0a	translated	unit		internal/port/tauri/menu_menu.go#menuList.Prepend	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+290	macos,windows,linux	method	Submenu::prepend_items	365501a8f4fe	translated	unit		internal/port/tauri/menu_menu.go#menuList.PrependItems	Internal only. Pending independent review and runtime integration.
+295	macos,windows,linux	method	Submenu::insert	2b1b845e4591	translated	unit		internal/port/tauri/menu_menu.go#menuList.Insert	A position past the end is ErrInvalidPosition, where upstream panics. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+308	macos,windows,linux	method	Submenu::insert_items	cdb84001ec43	translated	unit		internal/port/tauri/menu_menu.go#menuList.InsertItems	A position past the end is ErrInvalidPosition, where upstream panics. ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+317	macos,windows,linux	method	Submenu::remove	59ef3911bba2	translated	unit		internal/port/tauri/menu_menu.go#menuList.Remove	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+333	macos,windows,linux	method	Submenu::remove_at	84d301c120b2	translated	unit		internal/port/tauri/menu_menu.go#menuList.RemoveAt	ErrBusy of muda is returned, where upstream panics. Internal only. Pending independent review and runtime integration.
+341	macos,windows,linux	method	Submenu::get	8984eef53b9c	translated	unit		internal/port/tauri/menu_menu.go#menuList.Get	Internal only. Pending independent review and runtime integration.
+357	macos,windows,linux	method	Submenu::items	56ccf7595df8	translated	unit		internal/port/tauri/menu_menu.go#menuList.Items	Internal only. Pending independent review and runtime integration.
+362	macos,windows,linux	method	Submenu::text	d1640af42f30	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.Text	Internal only. Pending independent review and runtime integration.
+369	macos,windows,linux	method	Submenu::set_text	e583c9a97fb9	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetText	Internal only. Pending independent review and runtime integration.
+375	macos,windows,linux	method	Submenu::is_enabled	a4343f6b4caf	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.IsEnabled	Internal only. Pending independent review and runtime integration.
+380	macos,windows,linux	method	Submenu::set_enabled	9fe156ebbd5a	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetEnabled	Internal only. Pending independent review and runtime integration.
+389	macos	method	Submenu::set_as_windows_menu_for_nsapp	45207fc5c42b	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetAsWindowsMenuForNSApp	Internal only. Pending independent review and runtime integration.
+403	macos	method	Submenu::set_as_help_menu_for_nsapp	41a218828998	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetAsHelpMenuForNSApp	Internal only. Pending independent review and runtime integration.
+411	macos,windows,linux	method	Submenu::set_icon	9c90681df161	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetIcon	Internal only. Pending independent review and runtime integration.
+424	macos,windows,linux	method	Submenu::set_native_icon	b5abd96567ae	translated	unit		internal/port/tauri/menu_submenu.go#Submenu.SetNativeIcon	Internal only. Pending independent review and runtime integration.
