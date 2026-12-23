@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-156	macos,windows,linux,ios,android	impl	<Event as Clone>	44f7d451f6b4	unreviewed				
-157	macos,windows,linux,ios,android	method	<Event as Clone>::clone	aad03937dc03	unreviewed				
-190	macos,windows,linux,ios,android	method	Event::map_nonuser_event	1e344ef80694	unreviewed				
-214	macos,windows,linux,ios,android	method	Event::to_static	87972542af3d	unreviewed				
-472	macos,windows,linux,ios,android	impl	<WindowEvent as Clone>	33f3dcfbcbc8	unreviewed				
-473	macos,windows,linux,ios,android	method	<WindowEvent as Clone>::clone	999ca62a74b8	unreviewed				
-569	macos,windows,linux,ios,android	method	WindowEvent::to_static	b3243f2af73f	unreviewed				
-672	macos,windows,linux,ios,android	method	DeviceId::dummy	850a2e72212b	unreviewed				
-805	macos,windows,linux	method	KeyEvent::text_with_all_modifiers	a87f3119b660	unreviewed				
-819	macos,windows,linux	method	KeyEvent::key_without_modifiers	7e9dc55b2d00	unreviewed				
-827	ios,android	method	KeyEvent::text_with_all_modifiers#2	0da420f30a36	unreviewed				
-832	ios,android	method	KeyEvent::key_without_modifiers#2	6e153ba87b4b	unreviewed				
-920	macos,windows,linux,ios,android	method	Force::normalized	9bd41ff18b16	unreviewed				
+156	macos,windows,linux,ios,android	impl	<Event as Clone>	44f7d451f6b4	translated	read		internal/port/tao/event.go#EventWindow.CloneStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+157	macos,windows,linux,ios,android	method	<Event as Clone>::clone	aad03937dc03	translated	unit		internal/port/tao/event.go#EventWindow.CloneStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+190	macos,windows,linux,ios,android	method	Event::map_nonuser_event	1e344ef80694	translated	unit		internal/port/tao/event.go#EventWindow.MapNonuserEvent,internal/port/tao/event.go#EventUser.MapNonuserEvent	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+214	macos,windows,linux,ios,android	method	Event::to_static	87972542af3d	translated	unit		internal/port/tao/event.go#EventWindow.ToStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+472	macos,windows,linux,ios,android	impl	<WindowEvent as Clone>	33f3dcfbcbc8	translated	read		internal/port/tao/event.go#WindowEventResized.CloneStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+473	macos,windows,linux,ios,android	method	<WindowEvent as Clone>::clone	999ca62a74b8	translated	unit		internal/port/tao/event.go#WindowEventResized.CloneStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+569	macos,windows,linux,ios,android	method	WindowEvent::to_static	b3243f2af73f	translated	unit		internal/port/tao/event.go#WindowEventResized.ToStatic	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+672	macos,windows,linux,ios,android	method	DeviceId::dummy	850a2e72212b	translated	unit		internal/port/tao/event.go#DeviceIdDummy	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+805	macos,windows,linux	method	KeyEvent::text_with_all_modifiers	a87f3119b660	translated	unit		internal/port/tao/event.go#KeyEvent.TextWithAllModifiers	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+819	macos,windows,linux	method	KeyEvent::key_without_modifiers	7e9dc55b2d00	translated	unit		internal/port/tao/event.go#KeyEvent.KeyWithoutModifiers	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+827	ios,android	method	KeyEvent::text_with_all_modifiers#2	0da420f30a36	translated	unit		internal/port/tao/event.go#KeyEvent.TextWithAllModifiers	Shared mobile fallback in KeyEvent.TextWithAllModifiers. Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+832	ios,android	method	KeyEvent::key_without_modifiers#2	6e153ba87b4b	translated	unit		internal/port/tao/event.go#KeyEvent.KeyWithoutModifiers	Shared mobile fallback in KeyEvent.KeyWithoutModifiers. Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+920	macos,windows,linux,ios,android	method	Force::normalized	9bd41ff18b16	translated	unit		internal/port/tao/event.go#ForceCalibrated.Normalized,internal/port/tao/event.go#ForceNormalized.Normalized	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
