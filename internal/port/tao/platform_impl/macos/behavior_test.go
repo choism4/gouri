@@ -2,6 +2,7 @@ package macos
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -412,15 +413,47 @@ func TestFullscreenFailsToEnter(t *testing.T) {
 	f.fail["fullscreen"] = false
 }
 
-// TestRetryIsCanceled: a window closed between two tries is not brought back by the second.
-func TestRetryIsCanceled(t *testing.T) {
-	f := newFake(t)
-	f.fail["fullscreen"] = true
-	w := f.window(func(a *tao.WindowAttributes) { a.Fullscreen = borderless(nil) })
-	f.step()
-	f.step()
-	equal(t, "waits", f.native(w).later, true)
-	w.Close()
+// TestDepartureQueuedCallsAfterClose: what waits for a window that is closed by the time it
+// runs is dropped, and only that. Tauri sends it, see Departures in port/ARCHITECTURE.md.
+func TestDepartureQueuedCallsAfterClose(t *testing.T) {
+	for name, c := range map[string]struct {
+		queue func(*fake) *Window
+		call  string
+	}{
+		"fullscreen": {func(f *fake) *Window {
+			w := f.window()
+			_ = w.SetFullscreen(borderless(nil))
+			return w
+		}, "WindowToggleFullScreen"},
+		"zoom": {func(f *fake) *Window {
+			w := f.window()
+			w.SetMaximized(true)
+			return w
+		}, "WindowZoom"},
+		"second try": {func(f *fake) *Window {
+			f.fail["fullscreen"] = true
+			w := f.window(func(a *tao.WindowAttributes) { a.Fullscreen = borderless(nil) })
+			f.step() // the toggle
+			f.step() // fails
+			equal(t, "waits", f.native(w).later, true)
+			f.fail["fullscreen"] = false
+			return w
+		}, "WindowToggleFullScreen"},
+	} {
+		for _, closed := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s closed=%v", name, closed), func(t *testing.T) {
+				f := newFake(t)
+				w := c.queue(f)
+				if closed {
+					w.Close()
+				}
+				f.since()
+				f.drain()
+				equal(t, c.call, contains(f.since(), c.call), !closed)
+				w.Close()
+			})
+		}
+	}
 }
 
 func TestExclusivePresentationOptions(t *testing.T) {

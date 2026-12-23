@@ -15,7 +15,9 @@ The rules here were tried on one slice first: tao's Windows window state, in
   request says so as a breaking change.
 - An application behaves as it does on Tauri, also where we would have designed it differently. A
   defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
-  only reasons to depart are a crash, memory unsafety or a security problem.
+  only reasons to depart are a crash, memory unsafety or a security problem, and one more case: work
+  queued for a window that is closed by the time it runs is dropped if it would bring back a window that
+  neither the application nor the user can close. See [Departures](#departures-from-upstream).
 
 ## Package layout
 
@@ -278,6 +280,14 @@ it. "Source" means it was read in the pinned source only.
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
 
+## Departures from upstream
+
+Behaviour that differs from Tauri on purpose. Everything else that differs is a bug.
+
+| Departure | What Tauri does, and how it was seen | Test |
+|---|---|---|
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose` |
+
 ## What stays and what goes
 
 | Gouri today | Decision |
@@ -321,8 +331,8 @@ Copy it into the pull request and answer every line.
       loop, what is held across it and what is checked after it; the test that closes the window there.
 - [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
       releases it. New callbacks, one per behaviour.
-- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
-      memory unsafety or security.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures listed
+      with their reason and a test.
 - [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
       what stays unproven.
 - [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed

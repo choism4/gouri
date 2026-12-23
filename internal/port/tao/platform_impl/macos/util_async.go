@@ -10,8 +10,9 @@ package macos
 import "log/slog"
 
 // execAsync queues fn with a reference to the delegate of its own. It does not run fn if
-// the window has been closed by then: upstream sends the messages to a closed window, which
-// can bring it back to the screen, with nobody left who could close it again.
+// the window has been closed by then. This departs from upstream on purpose: there the messages
+// go to the closed window, and AppKit brings it back in fullscreen, with nobody left who could
+// close it. See Departures in port/ARCHITECTURE.md.
 func (d *WindowDelegate) execAsync(name string, fn func()) error {
 	self := sys.Retain(d.self)
 	err := sys.ExecAsync(func() {

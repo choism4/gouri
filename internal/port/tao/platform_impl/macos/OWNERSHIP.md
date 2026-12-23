@@ -62,6 +62,7 @@ once, so each operation has to stand three things:
 ## Departures from upstream
 
 - A block that waits in the main queue does nothing if the window was closed before it ran, and closing cancels
-  a delayed `toggleFullScreen:`. Upstream sends these messages to the closed window.
+  a delayed `toggleFullScreen:`. Upstream sends these messages to the closed window,
+  which puts it back on the screen in fullscreen. See Departures in port/ARCHITECTURE.md.
 - A failed system call is an error, not a panic, and changes no state. A display is given back if its mode
   cannot be set.
