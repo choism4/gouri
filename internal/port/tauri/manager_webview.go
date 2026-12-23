@@ -216,6 +216,7 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
 	}
 	id.documents = ipc.NewDocuments(p.Label)
+	id.documents.WebKitGTK = runtime.GOOS == "linux"
 	label, lookup := p.Label, m.viewLookup(p.Label, id)
 	id.documents.OnEnd(func() {
 		if lookup() != nil {

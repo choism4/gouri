@@ -37,7 +37,7 @@
   const nativeFetch = window.fetch && window.fetch.bind(window)
   const NativeHeaders = window.Headers
   const eachHeader = NativeHeaders && call.bind(NativeHeaders.prototype.forEach)
-  let post, documentHex, announce
+  let post, documentHex, announce, renew
   let documentKnown = false
   const handler =
     (window.webkit
@@ -56,7 +56,7 @@
     const fill = crypto.getRandomValues.bind(crypto)
     const bytes = new Uint8Array(16)
     const hex = '0123456789abcdef'
-    const renew = function () {
+    renew = function () {
       fill(bytes)
       let value = ''
       for (let i = 0; i < 16; i++) {
@@ -86,7 +86,7 @@
   // of the document. `base` must come from a script of the application and end
   // with a slash. The objects for fetch have no prototype, since the page could
   // give one a getter or an iterator that sees the value.
-  function schemeFetch(base, path, body, headers, redirect) {
+  function schemeFetch(base, path, body, headers, redirect, again) {
     const all = create(null)
     eachHeader(new NativeHeaders(headers), function (value, name) {
       all[name] = value
@@ -101,7 +101,15 @@
     init.body = body
     init.headers = all
     if (redirect) init.redirect = redirect
-    return nativeFetch(base + path, init)
+    const sent = documentHex
+    return nativeFetch(base + path, init).then(function (response) {
+      // The application does not know this document, for example because it
+      // was told about the navigation too late. Nothing has run, so the
+      // request can be sent once more, with a value that is surely newer.
+      if (response.status !== 412 || !sent || again) return response
+      if (sent === documentHex) renew()
+      return schemeFetch(base, path, body, headers, redirect, true)
+    })
   }
 
   function ipcFetch(cmd, body, headers) {

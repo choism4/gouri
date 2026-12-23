@@ -66,13 +66,13 @@ type ProtocolReply struct {
 // ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
-// Dispatch may answer asynchronously. FormatRaw takes validated JSON.
+// Dispatch may answer asynchronously. It is false if the authorization has ended and nothing ran. FormatRaw takes validated JSON.
 type ProtocolView interface {
 	Label() string
 	IsRegistered() bool
 	WindowLabel() string
 	IsLocalURL(*url.URL) bool
-	Dispatch(AuthorizedInvoke, func(ProtocolReply))
+	Dispatch(AuthorizedInvoke, func(ProtocolReply)) bool
 	SendChannel(uint32, ProtocolBody) error
 	FormatRaw(uint32, string) (string, error)
 	Eval(string) error
@@ -128,6 +128,10 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
 			p.SchemeSender(view, r, func(sender CommittedSender) {
 				req.Headers.RemoveStr(DocumentHeader)
+				if sender.Label == "" {
+					fail(DocumentRefused, "the document that sent the request is not known")
+					return
+				}
 				req.Sender = sender
 				p.onMessage(view, req, func(reply ProtocolReply) {
 					status, kind := responseOK, jsonType
@@ -174,12 +178,8 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 		}
 		return
 	}
-	if _, _, ok := authorized.For(view); !ok {
-		gone()
-		return
-	}
 	var once sync.Once
-	view.Dispatch(authorized, func(reply ProtocolReply) {
+	if !view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
 			if req.DocumentCurrent() {
 				respond(reply)
@@ -187,7 +187,9 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 				gone()
 			}
 		})
-	})
+	}) {
+		once.Do(gone)
+	}
 }
 
 // AuthorizedInvoke binds the checked command and ACL to this exact view.
