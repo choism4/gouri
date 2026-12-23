@@ -8,7 +8,7 @@
 // When returned from commands via InvokeError, it serializes as its Display string
 // (Error() here). MarshalJSON emits that Display string for callers that serialize it.
 
-package tauri
+package taurierr
 
 import (
 	"fmt"

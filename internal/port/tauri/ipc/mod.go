@@ -220,7 +220,12 @@ func (b InvokeResponseBody) DeserializeInto(dst any) error {
 // Choose children lazily so recursive types need only the depth of the
 // input. A custom visitor receives the entire object, including its tag.
 func responseSelection(t reflect.Type) *serdejson.Selection {
+	seen := make(map[reflect.Type]bool)
 	for t.Kind() == reflect.Pointer {
+		if seen[t] {
+			return nil
+		}
+		seen[t] = true
 		t = t.Elem()
 	}
 	if reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
