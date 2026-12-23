@@ -6,7 +6,7 @@
   {"name": "subframe over scheme", "script": "probe.frame('scheme', KEY)", "asks": true},
   {"name": "no document", "script": "probe.scheme('no document', KEY)", "asks": true},
   {"name": "live document", "script": "probe.scheme('live document', KEY, LIVE)", "asks": true},
-  {"name": "navigation", "script": "location.href = 'next.html'", "loads": true},
+  {"name": "navigation", "script": "location.href = 'next.html?q=é b#part'", "loads": true},
   {"name": "large JSON again", "script": "probe.channel('json')"},
   {"name": "old document", "script": "probe.scheme('old document', KEY, OLD)", "asks": true},
   {"name": "next document", "script": "probe.scheme('next document', KEY, LIVE)", "asks": true}

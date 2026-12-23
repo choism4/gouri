@@ -327,7 +327,7 @@ func TestDepartures(t *testing.T) {
 			}
 		}
 	}
-	if count != 8 {
+	if count != 9 {
 		t.Errorf("%d departures", count)
 	}
 }

@@ -3,8 +3,11 @@ const { invoke, transformCallback } = window.__TAURI_INTERNALS__
 
 const probe = window.probe = {}
 
+// The port pairs a document with its commit by this address, so the programs compare the two.
+const start = location.href
+
 function report(work) {
-  work.catch((e) => 'the page failed: ' + e).then((value) => invoke('report', { value }))
+  work.catch((e) => 'the page failed: ' + e).then((value) => invoke('report', { value, start }))
 }
 
 // A message of a channel that is too large for a script, so that the page has to fetch it.

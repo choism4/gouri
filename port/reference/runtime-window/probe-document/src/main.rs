@@ -8,7 +8,11 @@
 #[allow(dead_code)]
 mod recorder;
 
-use std::{borrow::Cow, thread::sleep};
+use std::{
+  borrow::Cow,
+  sync::{Arc, Mutex},
+  thread::sleep,
+};
 
 use recorder::{Recorder, WHOLE_RUN};
 use serde_json::{json, Value};
@@ -17,7 +21,7 @@ use tauri::{
   test::mock_context,
   utils::assets::{AssetKey, AssetsIter, CspHash},
   webview::PageLoadEvent,
-  App, AppHandle, Assets, Builder, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
+  App, AppHandle, Assets, Builder, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
 };
 
 const FILES: [(&str, &str); 5] = [
@@ -44,11 +48,18 @@ impl Assets<Wry> for Files {
   }
 }
 
-fn command(rec: &Recorder, invoke: Invoke<Wry>) -> bool {
+/// Everything before the #.
+fn without_place(address: &str) -> String {
+  Url::parse(address).unwrap().as_str().split('#').next().unwrap().into()
+}
+
+fn command(rec: &Recorder, commit: &Mutex<String>, invoke: Invoke<Wry>) -> bool {
   let InvokeBody::Json(args) = invoke.message.payload().clone() else { return false };
   match invoke.message.command() {
     "report" => {
       rec.fact("value", Ok(args["value"].clone()));
+      let start = without_place(args["start"].as_str().unwrap());
+      rec.fact("commit", Ok(start == without_place(&commit.lock().unwrap())));
       rec.event("report", Value::Null);
       invoke.resolver.resolve(());
     }
@@ -89,6 +100,7 @@ fn script(rec: Recorder, app: AppHandle, window: WebviewWindow, key: String) {
     rec.settle(Some((wanted, Value::Null)));
   }
   rec.cut("exit");
+  rec.fact("values", Ok(0));
   rec.fact("exit", Ok("ok"));
   app.exit(7);
 }
@@ -108,16 +120,21 @@ fn main() {
   });
 
   let (commands, loads) = (rec.clone(), rec.clone());
+  let commit = Arc::new(Mutex::new(String::new()));
+  let committed = commit.clone();
   let app: App = Builder::<Wry>::new()
     .enable_macos_default_menu(false)
     .on_page_load(move |_, payload| {
       let name = match payload.event() {
-        PageLoadEvent::Started => "page load Started",
+        PageLoadEvent::Started => {
+          *commit.lock().unwrap() = payload.url().to_string();
+          "page load Started"
+        }
         PageLoadEvent::Finished => "page load Finished",
       };
       loads.event(name, payload.url().as_str().into());
     })
-    .invoke_handler(move |invoke| command(&commands, invoke))
+    .invoke_handler(move |invoke| command(&commands, &committed, invoke))
     .setup(|app| {
       WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Document")

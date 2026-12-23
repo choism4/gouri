@@ -40,7 +40,9 @@ refuses the subframe on both routes, a request without a value, and one with an 
 (`port/ARCHITECTURE.md`). `require_document.go` names both answers. Each side must give exactly its own, and
 whether the command ran is recorded as well; only then are the two left out of the comparison. No page can read
 the private value, so `run_document_macos.go` takes it from the requests, in front of the port. Neither it nor
-the invoke key is written to the trace.
+the invoke key is written to the trace. The number of values is: one for each document. With every report both
+programs also check that the address of the last commit is the one that the document had when it began, because
+the port pairs a document with its commit by that address.
 
 ## Running it
 

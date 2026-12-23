@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -20,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 //go:embed document
@@ -46,6 +48,7 @@ func (documentAssets) CspHashes(tauriutils.AssetKey) []tauriutils.CspHash { retu
 type documentValues struct {
 	mu        sync.Mutex
 	old, live string
+	seen      map[string]bool
 }
 
 func (v *documentValues) watch(p *rt.PendingWebview) {
@@ -53,7 +56,8 @@ func (v *documentValues) watch(p *rt.PendingWebview) {
 	p.UriSchemeProtocols["ipc"] = func(label string, r http.Request[[]byte], respond func(http.Response[[]byte])) {
 		if h, ok := r.Headers.GetStr(ipc.DocumentHeader); ok {
 			v.mu.Lock()
-			if value := string(h.Bytes()); value != v.old && value != v.live {
+			if value := string(h.Bytes()); !v.seen[value] {
+				v.seen[value] = true
 				v.old, v.live = v.live, value
 			}
 			v.mu.Unlock()
@@ -93,12 +97,18 @@ func (h watchedHandle) CreateWindow(p *rt.PendingWindow, after func(rt.RawWindow
 	return h.RuntimeHandle.CreateWindow(p, after)
 }
 
+// withoutPlace is what the port compares: everything before the #.
+func withoutPlace(u *url.URL) string {
+	page, _, _ := strings.Cut(u.String(), "#")
+	return page
+}
+
 func quoted(s string) string { return string(must(json.Marshal(s))) }
 
 func init() { recordDocument = runDocument }
 
 func runDocument(rec *recorder) int32 {
-	values := &documentValues{}
+	values := &documentValues{seen: map[string]bool{}}
 	runtimeType := watchedType{tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}, values}
 	config := tauriutils.DefaultConfig()
 	config.App.Windows = nil
@@ -107,18 +117,21 @@ func runDocument(rec *recorder) int32 {
 		tauriutils.PackageInfo{Name: "test", Version: "0.1.0"}, tauri.NewBrownfieldPattern(), authority, nil)
 	context.Dev = true // like the other program, which has no feature custom-protocol
 
+	var commit atomic.Pointer[url.URL]
 	b := tauri.NewBuilder(runtimeType)
 	b = must(b.EnableMacOSDefaultMenu(false))
 	b = must(b.OnPageLoad(func(_ *tauri.Webview, p tauri.PageLoadPayload) {
-		name := "Started"
-		if p.Event == rt.PageLoadEventFinished {
-			name = "Finished"
+		name := "Finished"
+		if p.Event == rt.PageLoadEventStarted {
+			name = "Started"
+			commit.Store(p.URL)
 		}
 		rec.event("page load "+name, p.URL.String())
 	}))
 	b = must(b.InvokeHandler(func(invoke ipc.Invoke) bool {
 		var args struct {
 			Value         any
+			Start         string
 			Kind, Channel string
 			From          string
 		}
@@ -128,6 +141,7 @@ func runDocument(rec *recorder) int32 {
 		switch invoke.Message.Command() {
 		case "report":
 			rec.fact("value", args.Value, nil)
+			rec.fact("commit", withoutPlace(must(url.Parse(args.Start))) == withoutPlace(commit.Load()), nil)
 			rec.event("report", nil)
 			_ = invoke.Resolver.ResolveAny(nil)
 		case "send":
@@ -197,5 +211,8 @@ func scriptDocument(rec *recorder, h *tauri.AppHandle, window *tauri.WebviewWind
 		rec.settle(wanted)
 	}
 	rec.cut("exit")
+	values.mu.Lock()
+	rec.fact("values", len(values.seen), nil)
+	values.mu.Unlock()
 	rec.fact("exit", "ok", h.Exit(7))
 }
