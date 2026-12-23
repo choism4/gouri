@@ -39,7 +39,10 @@ type Context struct {
 	BuildTray              func(*AppHandle, *tauriutils.TrayIconConfig) error
 	TranslateAccelerator   func(msg, accelerator uintptr) bool
 	DefaultMenu            func(*AppHandle) (*Menu, error)
-	AllowDrop              func(string)
+	AllowDrop              DropHandler
+	SetWindowMenuTheme     func(*Window, *Menu, *tauriutils.Theme)
+	AndroidWebviewCreated  rt.OnWebviewCreatedHandler
+	IOSWebviewCreated      func(any)
 	Assets                 Assets
 	MainThread             func() bool
 	RestartProcess         func() error
@@ -256,7 +259,10 @@ func z85(data []byte) string {
 	return string(out)
 }
 
-type Scopes struct{ AllowDrop func(string) }
+// DropHandler mirrors allow_file and allow_directory. Only a directory
+// dropped on the window grants recursive access.
+type DropHandler func(path string, directory, recursive bool)
+type Scopes struct{ AllowDrop DropHandler }
 
 func (c *Context) SetAssets(a Assets) Assets               { old := c.Assets; c.Assets = a; return old }
 func (c *Context) WithConfigParent(parent string) *Context { c.ConfigParent = &parent; return c }
@@ -296,4 +302,56 @@ func (r managerRef) AssetProtocolScope() protocol.AssetScope {
 		return opt.Scope
 	}
 	return nil
+}
+
+// runtimeOrDispatch mirrors the three variants used by ManagerBase. App
+// relinquishes its Runtime before running setup inside Run or RunReturn.
+type runtimeOrDispatch struct {
+	loop       rt.Runtime
+	handle     rt.RuntimeHandle
+	dispatcher rt.WindowDispatch
+}
+
+func managerRuntime(m Manager) runtimeOrDispatch {
+	switch v := m.(type) {
+	case *App:
+		if v.runtime != nil {
+			return runtimeOrDispatch{loop: v.runtime}
+		}
+	case *Window:
+		return runtimeOrDispatch{dispatcher: v.Dispatcher()}
+	case *WebviewWindow:
+		return runtimeOrDispatch{dispatcher: v.Window.Dispatcher()}
+	}
+	return runtimeOrDispatch{handle: m.AppHandle().RuntimeHandle()}
+}
+
+// A webview follows its current parent for mobile identifiers even though
+// its runtime is the application handle. App and AppHandle have no parent.
+func managerWindow(m Manager) *Window {
+	switch v := m.(type) {
+	case *Window:
+		return v
+	case *Webview:
+		return v.Window()
+	case *WebviewWindow:
+		return v.Window
+	default:
+		return nil
+	}
+}
+
+func managerActivityName(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().ActivityName()
+		return name, true, err
+	}
+	return "", false, nil
+}
+func managerSceneIdentifier(m Manager) (string, bool, error) {
+	if w := managerWindow(m); w != nil {
+		name, err := w.Dispatcher().SceneIdentifier()
+		return name, true, err
+	}
+	return "", false, nil
 }

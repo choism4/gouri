@@ -51,6 +51,13 @@ func (s *pluginStore) snapshot() []*Plugin {
 	return slices.Clone(s.entries)
 }
 
+// A callback can remove another plugin in the snapshot. Compare identity
+// as a new plugin may already have taken the same name.
+func (s *pluginStore) registered(p *Plugin) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.entries, p)
+}
 func (s *pluginStore) replace(name string, p *Plugin) *Plugin {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,27 +135,19 @@ func (m *AppManager) eventPlugin() (*Plugin, error) {
 			}
 			return true
 		}
-		var name string
-		if !arg("event", &name) {
-			return true
-		}
-		n, e := event.NewEventName(name)
-		if e != nil {
-			_ = i.Resolver.Reject(e)
-			return true
-		}
+		var n event.EventName
 		var target event.EventTarget
-		if cmd == "listen" || cmd == "emit_to" {
-			item.Key = "target"
-			raw, err := item.DeserializeJSON()
-			if err == nil {
-				err = json.Unmarshal(raw, &target)
-			}
-			if err != nil {
-				_ = i.Resolver.Reject(err)
-				return true
-			}
+		// Command arguments are visited in Rust declaration order.
+		if cmd == "emit_to" && !arg("target", &target) {
+			return true
 		}
+		if !arg("event", &n) {
+			return true
+		}
+		if cmd == "listen" && !arg("target", &target) {
+			return true
+		}
+		var e error
 		var value any
 		if cmd == "listen" || cmd == "unlisten" {
 			w, ok := i.Message.Webview().(event.PluginWebview)
@@ -184,9 +183,9 @@ func (m *AppManager) eventPlugin() (*Plugin, error) {
 				return true
 			}
 			if cmd == "emit" {
-				e = w.app.Emit(name, payload)
+				e = w.app.Emit(string(n), payload)
 			} else {
-				e = w.app.EmitTo(target, name, payload)
+				e = w.app.EmitTo(target, string(n), payload)
 			}
 		}
 		if e != nil {
@@ -202,7 +201,18 @@ func (m *AppManager) eventPlugin() (*Plugin, error) {
 // handwritten implementation of the trait, which need not use the builder.
 type PluginBuilder struct{ owner *atomic.Pointer[Plugin] }
 
-func NewPluginBuilder(name string) *PluginBuilder { return ownPlugin(&Plugin{Name: name}) }
+func NewPluginBuilder(name string) *PluginBuilder {
+	return ownPlugin(&Plugin{
+		Name:           name,
+		ExtendAPI:      func(ipc.Invoke) bool { return false },
+		OnNavigation:   func(*Webview, *url.URL) bool { return true },
+		OnPageLoad:     func(*Webview, PageLoadPayload) {},
+		WindowCreated:  func(*Window) {},
+		WebviewCreated: func(*Webview) {},
+		OnEvent:        func(*AppHandle, RunEvent) {},
+		protocols:      map[string]rt.UriSchemeProtocolHandler{},
+	})
+}
 func ownPlugin(p *Plugin) *PluginBuilder {
 	b := &PluginBuilder{new(atomic.Pointer[Plugin])}
 	b.owner.Store(p)

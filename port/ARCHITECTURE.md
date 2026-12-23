@@ -166,8 +166,10 @@ call that can send a message, call a delegate or run a nested loop:
 ### The runtime contract
 
 `internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
-only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The fake
-runtime in its tests keeps to all of it.
+only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The package
+`runtimetest` below it has these rules as a test: `Check` takes any runtime, so `tauriruntimewry` can run it
+against its own fakes and against real windows. Its `Fake` is a runtime without a window system that keeps
+to the rules, for the tests of what is written against the contract.
 
 **Associated types and generics.** There are no type parameters. The user event is an `any`. The
 associated types are the interfaces themselves, so a runtime can be given a window builder of another
@@ -193,15 +195,35 @@ and returns nil; a getter fails with `FailedToReceiveMessageError`.
 **Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
 the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
 fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
-listeners and webviews stay until that event has been delivered. `Reparent` changes the window for every
-copy of the dispatcher, after the system has moved the webview. If it fails with the webview taken from the
-old window, the webview is closed, so its error has to reach whoever keeps a window of their own for it. A
-dispatcher finds its window or webview by an ID that is never used again, not by the label.
+entry stays until that event has been delivered, with its listeners and webviews, and as upstream what needs
+only the entry goes on until then:
+
+| Between the approved close and `WindowEventDestroyed` | |
+|---|---|
+| another `Close` | asks the listeners and the callback again, with no effect on the window |
+| an event of one of its webviews | is delivered |
+| `Reparent` of a webview out of the window | works, and the webview lives on |
+| `Reparent` into it, `CreateWebview` | fail as for an unknown window |
+
+`CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
+with `FailedToReceiveMessageError` from a handle or dispatcher.
+
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+it fails with the webview taken from the old window, the webview is closed, so its error has to reach
+whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
+method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
+here must not do that. A dispatcher finds its window or webview by an ID that is never used again, not by the
+label.
+
+**Start and end of the loop.** `Run` and `RunReturn` begin with `RunEventReady` and end with `RunEventExit`.
+Each `RunIteration` ends with `RunEventExit` too, although the runtime goes on. On Windows and Linux each one
+also begins with `RunEventReady`, on macOS only the first, as in tao. Whoever acts on either with
+`RunIteration` has to expect it more than once.
 
 **After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
 returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
 in the queue gets `FailedToReceiveMessageError`. A queued command is dropped without a word, as the
-caller has gone on. This departs from upstream on the main thread: there the windows live as long as any
+caller has gone on; only what `ReleaseOnMainThread` has queued still runs. This departs from upstream on the main thread: there the windows live as long as any
 handle, and a call goes on to a window whose loop is gone. Go has no such count, so the runtime releases
 them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: after them its methods fail with
 `AlreadyUsedError`.
@@ -213,11 +235,14 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
   there is nothing to close, and they keep nothing alive.
 - A native object in `WebviewAttributes` is in a `NativeRef`: one reference, whatever the number of copies.
   The first `Release` or `Take` counts for all. It is released on the thread that its maker names, for
-  AppKit, COM and GTK the main thread by way of `RunOnMainThread`, also when a creation fails on a worker.
-  If that thread takes no more work, the object is left to the end of the process.
+  AppKit, COM and GTK the main thread by way of `ReleaseOnMainThread`, also when a creation fails on a
+  worker. The end of the loop does not end the thread: there the release runs at once, whatever the loop
+  does, and what is still queued when the loop ends runs then. `RunOnMainThread` is not good enough, as it
+  fails after the end. Only a release from another thread after the end has no way to the main thread any
+  more. Then the object is left to the end of the process.
 - A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
   in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
-  fails. The receiver calls `Take` first, which works once. Whoever keeps one calls `Close`, which does
+  fails. The receiver calls `Take` first, which works once and takes the webview with its window. Whoever keeps one calls `Close`, which does
   nothing after `Take`, so it can be deferred.
 - What a callback gets is borrowed for the call: `RawWindow`, the argument of `WithWebview`, the opener
   of a new window. To keep it, make a reference of its own.
@@ -420,7 +445,8 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Muda" means a program with the published crate did the same, recorded in or run from
+it. "muda" means a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
 that package are compared with. "Tray-icon" means the same for the
 [scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
@@ -457,6 +483,11 @@ the pinned source only.
 | macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
 | macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
 | macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
+| macOS: a link that asks for a download skips the navigation handler, and is cancelled when there is no download handler | source | `TestQuirkDownloadLinkSkipsTheNavigationHandler` |
+| macOS: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` and `.profile` becomes ` (1).profile` | source | `TestDownloadPolicy` |
+| macOS: a finished download is reported without its path | source | `TestDownloadCompleted` |
+| macOS: the position of a drag is counted in the window and turned over with the height of the web view, so it is wrong for a child web view that does not start at the bottom left | source | `TestQuirkDragPositionOfAChild` |
+| macOS: the place of a window that a page opens ignores where the screen starts, so it is wrong on every screen but the primary one | source | `TestQuirkPopupIgnoresTheOriginOfTheScreen` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
@@ -475,6 +506,14 @@ the pinned source only.
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| Windows: for an item that is in a menu and in a submenu of it, changes reach the row in the submenu only, and removing it from the menu can leave its row there | muda | `TestQuirkItemInMenuAndSubmenu`, `TestLeftoverRowOfASubmenu`, scenario "one item in several places" |
+| Windows: two root menus on one window share its subclass. The items of the first do nothing any more, a theme goes to the second, and removing either ends the messages of both | muda | `TestQuirkTwoMenusOnOneWindow`, scenario "two menus on one window" |
+| Windows: when the window does not take the subclass with the menu, the menu is shown without an error and its items do nothing | source | `TestQuirkRefusedSubclass` |
+| Windows: a click brings back 16 bits of the command ID, so after 65536 items the wrong item or none is found | source | `TestQuirkCommandIDsHave16Bits` |
+| Windows: an item disabled before it is added is grayed, one disabled later has `MF_DISABLED` without `MF_GRAYED` | muda | `TestTextAndState`, scenario "enabled and checked" |
+| Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
+| Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
+| Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
@@ -496,7 +535,12 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
+| The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
+| The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
+| Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |

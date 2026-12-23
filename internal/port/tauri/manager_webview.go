@@ -44,13 +44,26 @@ func mainScript(s string) rt.InitializationScript {
 	return rt.InitializationScript{Script: s, ForMainFrameOnly: true}
 }
 
-func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
-	a := &p.WebviewAttributes
+func scriptOS() string {
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "macos"
 	}
-	osValue := templateValue(osName)
+	return templateValue(osName)
+}
+
+func defaultInvokeScript(key string) string {
+	return script("ipc-protocol",
+		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
+		"__TEMPLATE_os_name__", scriptOS(),
+		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
+		"__TEMPLATE_invoke_key__", templateValue(key),
+	)
+}
+
+func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
+	a := &p.WebviewAttributes
+	osValue := scriptOS()
 	scheme := "http"
 	if a.UseHTTPSScheme {
 		scheme = "https"
@@ -67,16 +80,6 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	if m.context.Config.App.Security.FreezePrototype {
 		freeze = script("freeze_prototype")
 	}
-	invoke := script("ipc-protocol",
-		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
-		"__TEMPLATE_os_name__", osValue,
-		"__TEMPLATE_fetch_channel_data_command__", templateValue(ipc.FetchChannelDataCommand),
-		"__TEMPLATE_invoke_key__", templateValue(m.key),
-	)
-	if m.hooks.script != nil {
-		invoke = strings.ReplaceAll(*m.hooks.script, "__INVOKE_KEY__", serdejson.Quote(m.key))
-	}
-	invoke += m.hooks.appendScript
 	init := script("init",
 		"__RAW_freeze_prototype__", freeze,
 		"__RAW_pattern_script__", pattern,
@@ -84,7 +87,7 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	out := []rt.InitializationScript{mainScript(marker), mainScript(invoke), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
+	out := []rt.InitializationScript{mainScript(marker), mainScript(m.hooks.script), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
 		out = append(out, mainScript(script("isolation", "__TEMPLATE_isolation_src__", templateValue(origin), "__TEMPLATE_style__", templateValue("#__tauri_isolation__ { display: none !important }"))))
@@ -154,6 +157,12 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
 	}
 	p.URL = u.String()
+	if runtime.GOOS == "android" {
+		if m.context.AndroidWebviewCreated == nil {
+			return MissingSliceError{"Android on_webview_created"}
+		}
+		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
+	}
 	if e = m.initializationScripts(p, windowLabel); e != nil {
 		return e
 	}
@@ -198,6 +207,9 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 		}
 		if w := m.GetWebview(label); w != nil {
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnNavigation != nil && !plugin.OnNavigation(w, u) {
 					return false
 				}
@@ -212,6 +224,9 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 				f(w, payload)
 			}
 			for _, plugin := range m.plugins.snapshot() {
+				if !m.plugins.registered(plugin) {
+					continue
+				}
 				if plugin.OnPageLoad != nil {
 					plugin.OnPageLoad(w, payload)
 				}
@@ -293,12 +308,15 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 			go func() {
 				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
 				out := runtimeResponse(res)
-				if handler != nil {
+				if handler != nil && out.Status.Uint16() != 500 {
 					handler(r, &out)
 				}
 				reply(out)
 			}()
 		})
+	}
+	if m.context.Config.App.Security.AssetProtocol.Enable && m.context.AssetProtocol == nil && custom["asset"] == nil {
+		return MissingSliceError{"enabled asset protocol"}
 	}
 	if options := m.context.AssetProtocol; options != nil && custom["asset"] == nil {
 		opt := *options
@@ -330,18 +348,23 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil {
+		return nil, MissingSliceError{"iOS on_webview_created"}
+	}
 	v, e := newWebview(w, d, https)
 	if e != nil {
 		return nil, e
 	}
-	m.publishWebview(v)
+	if err := m.publishWebview(v); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
-func (m *AppManager) publishWebview(w *Webview) {
+func (m *AppManager) publishWebview(w *Webview) error {
 	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
-			name, data := m.dragPayload(v.Event)
+			name, data := m.dragPayload(v.Event, false)
 			_ = w.EmitFilter("tauri://"+name, data, func(t event.EventTarget) bool {
 				return t.Label == w.Label() && (t.Kind == event.TargetWebview || t.Kind == event.TargetWebviewWindow)
 			})
@@ -355,12 +378,22 @@ func (m *AppManager) publishWebview(w *Webview) {
 	m.mu.Unlock()
 	_ = w.Dispatcher().RunOnMainThread(func() {
 		for _, p := range m.plugins.snapshot() {
+			if !m.plugins.registered(p) {
+				continue
+			}
 			if p.WebviewCreated != nil {
 				p.WebviewCreated(w)
 			}
 		}
 	})
+	if runtime.GOOS == "ios" {
+		if err := w.Dispatcher().WithWebview(m.context.IOSWebviewCreated); err != nil {
+			m.OnWebviewClose(w.Label())
+			return err
+		}
+	}
 	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
+	return nil
 }
 
 const marker = `
