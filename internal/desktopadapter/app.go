@@ -145,6 +145,9 @@ func (a *App) Configure(cfg core.Config) error {
 	if err != nil {
 		return err
 	}
+	if len(converted.DisableIPC) > 0 && a.opts.IPC == nil {
+		return errNoIPCGate
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {

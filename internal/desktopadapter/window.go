@@ -23,10 +23,12 @@ type WindowFactory func(app *tauri.AppHandle, window Window) (*tauri.WebviewWind
 
 // LabelBusyError says that the window which had the label is closed, but the event loop has not
 // handled its end yet. Until then the port keeps the label, as Tauri does. CreateWindow waits for it
-// unless it runs on the owner thread, where nobody else could turn the loop.
+// except where that could last forever: on the owner thread, where nobody else could turn the loop,
+// and on every thread while OnWindowDestroyed still reports the window, because Close orders the end
+// only after that.
 type LabelBusyError struct {
 	Label string
-	gone  <-chan struct{}
+	gone  <-chan struct{} // nil if nobody may wait
 }
 
 func (e LabelBusyError) Error() string {
@@ -196,7 +198,7 @@ func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
 		owner = id == a.owner && a.phase != collecting
 		a.mu.Unlock()
 		var busy LabelBusyError
-		if owner || !errors.As(err, &busy) {
+		if owner || !errors.As(err, &busy) || busy.gone == nil {
 			return w, err
 		}
 		<-busy.gone // also at the end of the application, and then Call says so
@@ -225,12 +227,15 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 
 	label := config.Config.Label
 	a.mu.Lock()
-	same := func(w *NativeWindow) bool { return w.label == label }
-	if slices.ContainsFunc(a.windows, same) {
+	if w := a.window(label); w != nil {
+		closed := w.closed
 		a.mu.Unlock()
+		if closed { // and being reported
+			return nil, LabelBusyError{Label: label}
+		}
 		return nil, fmt.Errorf("window %q already exists", label)
 	}
-	if i := slices.IndexFunc(a.leaving, same); i >= 0 {
+	if i := slices.IndexFunc(a.leaving, func(w *NativeWindow) bool { return w.label == label }); i >= 0 {
 		gone, refused := a.leaving[i].gone, a.leaving[i].refused
 		a.mu.Unlock()
 		if refused != nil {
@@ -238,6 +243,8 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		}
 		return nil, LabelBusyError{label, gone}
 	}
+	// The configuration cannot change any more. The options of a call add to it.
+	config.DisableIPC = config.DisableIPC || a.converted.DisableIPC[label]
 	// In the list before it exists: its page can already ask while it is being made.
 	w := a.entry(label, config.DisableIPC)
 	w.making = true

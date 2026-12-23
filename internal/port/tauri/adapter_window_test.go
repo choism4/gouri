@@ -11,6 +11,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -415,6 +416,45 @@ func TestAdapterLabelAgain(t *testing.T) {
 		})
 		d.run(nil)
 	})
+	// While the end is reported nobody waits: Close orders it only afterwards. Whoever asks then, and
+	// on whichever thread, can tell the answer from that for a window that stays.
+	for _, away := range []bool{false, true} {
+		var app *desktopadapter.App
+		var asked atomic.Bool // the second window of that label ends with the application
+		onGlass(t, func(d *desk, o *desktopadapter.Options) {
+			asked.Store(false)
+			o.OnWindowDestroyed = func(label string) {
+				if label != "a" || asked.Swap(true) {
+					return
+				}
+				_, err := app.CreateWindow(core.WindowOptions{Label: "a"})
+				var e desktopadapter.LabelBusyError
+				if !errors.As(err, &e) || e.Label != "a" || !strings.HasPrefix(err.Error(), `window "a" already exists`) {
+					t.Errorf("in the hook, away %t: %T %v", away, err, err)
+				}
+				if _, err := app.CreateWindow(core.WindowOptions{Label: "other"}); err == nil || errors.As(err, &e) {
+					t.Errorf("a window that stays, away %t: %T %v", away, err, err)
+				}
+				d.note("asked")
+			}
+		}, func(d *desk, _ *glass) {
+			app = d.App
+			d.create("other")
+			w := d.create("a")
+			if !away {
+				w.Close()
+			}
+			go func() {
+				w.Close()
+				if _, err := d.CreateWindow(core.WindowOptions{Label: "a"}); err != nil {
+					t.Error("after the hook:", err)
+				}
+				d.want("asked")
+				d.Quit()
+			}()
+			d.run(nil)
+		})
+	}
 	// The loop ends before it has handled the end of the window that had the label.
 	onGlass(t, nil, func(d *desk, _ *glass) {
 		d.create("other")
@@ -831,8 +871,13 @@ func TestAdapterWindowPolicy(t *testing.T) {
 				want("made by the page", "page", "page", false)
 				pageWindow(d, "closed-1")
 				want("made by the page", "closed-1", "closed-1", true)
-				pageWindow(d, "quiet") // configured without IPC, so a page cannot open it with IPC
-				want("made by the page", "quiet", "quiet", true)
+				// Configured without IPC, so neither a page nor a call opens it with IPC.
+				if i%2 == 0 {
+					pageWindow(d, "quiet")
+				} else {
+					d.create("quiet")
+				}
+				want("configured", "quiet", "quiet", true)
 				pageWindow(d, "unknown")
 				want("no rule", "unknown", "unknown", true)
 				a.Close()
@@ -856,6 +901,44 @@ func TestAdapterWindowPolicy(t *testing.T) {
 		d.run(nil)
 		none("after the end", "a")
 	})
+	// The configured label is blocked as that of a webview too, in whatever window it is, and so is
+	// every webview in the window that has it.
+	onGlass(t, func(d *desk, o *desktopadapter.Options) {
+		gate(d, o)
+		o.Policy = &ipc.IPCPolicy{}
+	}, func(d *desk, _ *glass) {
+		if err := desktopcontract.CheckConfiguredDisableIPC(contractApp{port: d.App}, func(w core.Window) bool {
+			got, err := access(w.ID())
+			if err != nil {
+				t.Error(err)
+			}
+			return got.Blocked
+		}, true); err != nil {
+			t.Error(err)
+		}
+		d.create("open")
+		go func() {
+			d.running()
+			d.create("contract-quiet")
+			if err := d.handle.GetWebview("contract-quiet").Reparent(d.handle.GetWindow("open")); err != nil {
+				t.Error(err)
+			}
+			if got, err := access("contract-quiet"); err != nil || got.Window != "open" || !got.Blocked {
+				t.Errorf("%+v %v", got, err)
+			}
+			if got, err := access("open"); err != nil || got.Blocked {
+				t.Errorf("%+v %v", got, err)
+			}
+			if err := d.handle.GetWebview("open").Reparent(d.handle.GetWindow("contract-quiet")); err != nil {
+				t.Error(err)
+			}
+			if got, err := access("open"); err != nil || got.Window != "contract-quiet" || !got.Blocked {
+				t.Errorf("%+v %v", got, err)
+			}
+			d.Quit()
+		}()
+		d.run(nil)
+	})
 
 	// What nobody enforces is refused and not forgotten.
 	desktopowner.ReleaseForTest(t)
@@ -868,6 +951,10 @@ func TestAdapterWindowPolicy(t *testing.T) {
 	onGlass(t, nil, func(d *desk, _ *glass) {
 		if _, err := d.CreateWindow(core.WindowOptions{DisableIPC: true}); !errors.Is(err, desktopowner.ErrUnavailable) {
 			t.Error("DisableIPC without a gate:", err)
+		}
+		quiet := core.Config{App: core.AppConfig{Windows: []core.WindowOptions{{Label: "open"}, {Label: "quiet", DisableIPC: true}}}}
+		if err := d.Configure(quiet); !errors.Is(err, desktopowner.ErrUnavailable) || !strings.Contains(err.Error(), "no gate") {
+			t.Error("configured DisableIPC without a gate:", err)
 		}
 		if d.system.loops != 0 {
 			t.Error("a loop for a refused window")
