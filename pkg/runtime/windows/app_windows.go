@@ -505,7 +505,8 @@ func (a *App) postDispatchWakeup() {
 }
 
 // dispatchMainAsync runs fn on the UI thread: now when already there, otherwise later.
-// It returns errWindowThreadGone if the UI thread takes no more work.
+// It returns errWindowThreadGone if the UI thread takes no more work. On the UI thread
+// itself fn always runs, also after the message loop has ended: cleanup needs that.
 func (a *App) dispatchMainAsync(fn func()) error {
 	if fn == nil {
 		return nil
@@ -520,6 +521,7 @@ func (a *App) dispatchMainAsync(fn func()) error {
 // dispatchMainSync runs fn on the UI thread and waits for it. It returns
 // errWindowThreadGone if fn has not run and never will. A caller that can return an
 // error must pass it on, and one that cannot must not take the results of fn for real.
+// On the UI thread itself fn always runs, also after the message loop has ended.
 func (a *App) dispatchMainSync(fn func()) error {
 	if fn == nil {
 		return nil
@@ -541,7 +543,8 @@ func (a *App) onMain(fn func() error) error {
 }
 
 // DispatchMainAsync schedules fn to execute asynchronously on the Win32 UI main thread.
-// Once the app has left its message loop, fn is dropped.
+// Once the app has left its message loop, fn is dropped, unless the caller is on that
+// thread: there it runs at once, as always.
 func (a *App) DispatchMainAsync(fn func()) {
 	if a == nil {
 		return
@@ -550,7 +553,8 @@ func (a *App) DispatchMainAsync(fn func()) {
 }
 
 // DispatchMainSync executes fn synchronously on the Win32 UI main thread. Once the app
-// has left its message loop, it returns without having run fn.
+// has left its message loop, it returns without having run fn, unless the caller is on
+// that thread: there fn runs at once, as always.
 func (a *App) DispatchMainSync(fn func()) {
 	if a == nil {
 		return

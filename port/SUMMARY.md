@@ -12,7 +12,7 @@ be replaced; nobody claims that it behaves the same.
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | tao | macos | 649 | 0 | 0 | 73 | 94 | 227 | 255 | 0 |
-| tao | windows | 562 | 28 | 37 | 69 | 107 | 146 | 116 | 59 |
+| tao | windows | 562 | 30 | 35 | 69 | 107 | 146 | 116 | 59 |
 | tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
 | tao | shared | 225 | 0 | 0 | 9 | 8 | 21 | 132 | 55 |
 | wry | macos | 189 | 0 | 0 | 37 | 40 | 60 | 52 | 0 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **28** | **37** | **283** | **462** | **654** | **843** | **3592** |
+| **total** | | **5899** | **30** | **35** | **283** | **462** | **654** | **843** | **3592** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

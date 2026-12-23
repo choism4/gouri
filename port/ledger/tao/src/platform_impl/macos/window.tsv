@@ -1,169 +1,169 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-35	macos	method	Id::dummy	4e680f283c41	not-applicable	read			Placeholder id for upstream unit tests of the public API.
-42	macos	fn	get_window_id	a4e1bac48c08	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-62	macos	selector	TaoWindow::[setStyleMask:]	272e32e9b042	missing	read			tao re-applies the disabled zoom button after every mask change; in Gouri a non-maximizable window can get its zoom button back.
-72	macos	selector	TaoWindow::[canBecomeMainWindow]	a17f782e38b5	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeMainWindow	
-77	macos	selector	TaoWindow::[canBecomeKeyWindow]	65c592385507	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeKeyWindow	
-82	macos	selector	TaoWindow::[sendEvent:]	8cb99625a5ed	missing	read			Dragging a window that is movable by its background; Gouri always sets setMovableByWindowBackground: to false.
-102	macos	method	Window::new	6833955979fc	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	See window_delegate create_window.
-115	macos	method	Window::id	2f6f040a384d	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-116	macos	handler	Window::id::get_on_main	c36972d5f0a1	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
-119	macos	method	Window::set_title	9a5bd690b328	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-122	macos	handler	Window::set_title::get_on_main	b5edc96040bc	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-125	macos	method	Window::title	7e910afcc6a1	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-126	macos	handler	Window::title::get_on_main	3a68a2a4e5ab	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-129	macos	method	Window::set_visible	a610d1090a73	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-132	macos	handler	Window::set_visible::get_on_main	02b59d65e53d	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-135	macos	method	Window::set_focus	dc47527f4439	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-136	macos	handler	Window::set_focus::get_on_main	5b0919abcdc9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-140	macos	method	Window::set_focusable	3866093a6ec2	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-143	macos	handler	Window::set_focusable::get_on_main	6769895618f2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-147	macos	method	Window::is_focused	8c2cda295056	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-148	macos	handler	Window::is_focused::get_on_main	20f38b39c857	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-151	macos	method	Window::request_redraw	8b8c04074a3a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-154	macos	handler	Window::request_redraw::get_on_main	30db6bc335ff	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-157	macos	method	Window::outer_position	5858d9a0ff78	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-160	macos	handler	Window::outer_position::get_on_main	a3d7d2a8f1d8	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-163	macos	method	Window::inner_position	04b70a2f083b	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-166	macos	handler	Window::inner_position::get_on_main	285e8345421c	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-169	macos	method	Window::set_outer_position	704d86825154	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-172	macos	handler	Window::set_outer_position::get_on_main	0ccad2cef9f9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-176	macos	method	Window::inner_size	1a5d641d9c5a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-177	macos	handler	Window::inner_size::get_on_main	80fa01a83353	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-181	macos	method	Window::outer_size	58f80ee7fa3a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-182	macos	handler	Window::outer_size::get_on_main	17950289755f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-186	macos	method	Window::set_inner_size	7f91ded49832	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-189	macos	handler	Window::set_inner_size::get_on_main	b95b3eed90f2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-192	macos	method	Window::set_min_inner_size	3ad067d19986	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-195	macos	handler	Window::set_min_inner_size::get_on_main	4dfa898bd7ea	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-198	macos	method	Window::set_max_inner_size	2f6b03faae50	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-201	macos	handler	Window::set_max_inner_size::get_on_main	19b09e06bfa8	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-204	macos	method	Window::set_inner_size_constraints	a4a6abaef34a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-207	macos	handler	Window::set_inner_size_constraints::get_on_main	0a90ea3945e2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-211	macos	method	Window::set_resizable	132ddc93223a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-214	macos	handler	Window::set_resizable::get_on_main	def2d749f784	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-218	macos	method	Window::set_minimizable	d5d4d676a727	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-221	macos	handler	Window::set_minimizable::get_on_main	3401bd93b3fb	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-225	macos	method	Window::set_maximizable	b5026fa3f644	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-228	macos	handler	Window::set_maximizable::get_on_main	bade5e7cc388	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-232	macos	method	Window::set_closable	3008fba61b11	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-235	macos	handler	Window::set_closable::get_on_main	5e48b69654b3	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-238	macos	method	Window::set_cursor_icon	a7671c5c7775	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-241	macos	handler	Window::set_cursor_icon::get_on_main	2bfacdef4d19	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-245	macos	method	Window::set_cursor_grab	1fadd2d02839	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-248	macos	handler	Window::set_cursor_grab::get_on_main	4fe7d9763425	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-252	macos	method	Window::set_cursor_visible	46bf3e60c1fb	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-255	macos	handler	Window::set_cursor_visible::get_on_main	bd8de22a993e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-259	macos	method	Window::cursor_position	563a9a2b351f	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-262	macos	handler	Window::cursor_position::get_on_main	4516275675f5	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-266	macos	method	Window::scale_factor	212b00bfad2d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-269	macos	handler	Window::scale_factor::get_on_main	14dfed098c0a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-273	macos	method	Window::set_cursor_position	b1b21d61b0dd	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-276	macos	handler	Window::set_cursor_position::get_on_main	3901f9f1285f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-280	macos	method	Window::set_background_color	e794cbe8d795	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-283	macos	handler	Window::set_background_color::get_on_main	f4aab1fa163b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-287	macos	method	Window::drag_window	25e9000674ce	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-288	macos	handler	Window::drag_window::get_on_main	d16372cfb96a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-291	macos	method	Window::drag_resize_window	6d282bc21629	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-294	macos	handler	Window::drag_resize_window::get_on_main	26ec368229ab	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-298	macos	method	Window::set_ignore_cursor_events	aed19e808eeb	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-301	macos	handler	Window::set_ignore_cursor_events::get_on_main	53d19b9c61f2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-305	macos	method	Window::set_minimized	5e47b1d6b103	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-308	macos	handler	Window::set_minimized::get_on_main	91f9e3ecdd4f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-312	macos	method	Window::set_maximized	d276f38443ed	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-315	macos	handler	Window::set_maximized::get_on_main	aa5556a5a7c8	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-319	macos	method	Window::fullscreen	08e5a5cbcf6e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-320	macos	handler	Window::fullscreen::get_on_main	970bb3659245	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-324	macos	method	Window::is_visible	eee8a68a4949	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-325	macos	handler	Window::is_visible::get_on_main	35eebabdf937	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-329	macos	method	Window::is_always_on_top	2bc4942c6926	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-332	macos	handler	Window::is_always_on_top::get_on_main	66c21db16d76	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-336	macos	method	Window::is_maximized	9caff2a11a41	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-339	macos	handler	Window::is_maximized::get_on_main	782354924a55	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-343	macos	method	Window::is_minimized	bec9ea3c12aa	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-346	macos	handler	Window::is_minimized::get_on_main	b2299b547b0f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-350	macos	method	Window::is_resizable	02855d22f8e4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-353	macos	handler	Window::is_resizable::get_on_main	9846aa751cc4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-357	macos	method	Window::is_minimizable	0de8d0dd06a5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-360	macos	handler	Window::is_minimizable::get_on_main	f2375c592aeb	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-364	macos	method	Window::is_maximizable	fdcfecb34bd0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-367	macos	handler	Window::is_maximizable::get_on_main	5c342c5464df	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-371	macos	method	Window::is_closable	6522c2b53784	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-372	macos	handler	Window::is_closable::get_on_main	c2240719dfe1	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-376	macos	method	Window::is_decorated	a3149a4f8f5c	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-379	macos	handler	Window::is_decorated::get_on_main	fdd6d83698c1	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-383	macos	method	Window::set_fullscreen	401e8152d1a7	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-386	macos	handler	Window::set_fullscreen::get_on_main	c7eda11ead2a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-390	macos	method	Window::set_decorations	87bacefe5aad	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-393	macos	handler	Window::set_decorations::get_on_main	f51ff55f1169	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-397	macos	method	Window::set_always_on_bottom	330bad20f45f	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-400	macos	handler	Window::set_always_on_bottom::get_on_main	35476d7518c9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-404	macos	method	Window::set_always_on_top	27bcbc27a38a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-407	macos	handler	Window::set_always_on_top::get_on_main	9fea515ab771	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-411	macos	method	Window::set_window_icon	94dc58825528	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-414	macos	handler	Window::set_window_icon::get_on_main	4bb575c348e8	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-418	macos	method	Window::set_ime_position	536018df5f42	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-421	macos	handler	Window::set_ime_position::get_on_main	0ab3f654836e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-425	macos	method	Window::request_user_attention	8e24e3689321	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-428	macos	handler	Window::request_user_attention::get_on_main	61b01b768c40	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-432	macos	method	Window::current_monitor	18751c87f2b0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-435	macos	handler	Window::current_monitor::get_on_main	23f3d0e7354b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-439	macos	method	Window::monitor_from_point	ab6b46de1646	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-442	macos	handler	Window::monitor_from_point::get_on_main	25a65ea1050e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-446	macos	method	Window::available_monitors	30ec61e750ba	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-449	macos	handler	Window::available_monitors::get_on_main	0dde9190fc32	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-453	macos	method	Window::primary_monitor	4be84ca93f72	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-456	macos	handler	Window::primary_monitor::get_on_main	fba34599b8f5	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-461	macos	method	Window::raw_window_handle_rwh_04	396eb3aadd97	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-470	macos	method	Window::raw_window_handle_rwh_05	1fd931377965	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-479	macos	method	Window::raw_display_handle_rwh_05	eff1e9a80e23	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-485	macos	method	Window::raw_window_handle_rwh_06	f21ab2ba2541	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-495	macos	method	Window::raw_display_handle_rwh_06	1d2f127fe752	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-502	macos	method	Window::theme	1a5eb09a8225	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-503	macos	handler	Window::theme::get_on_main	376c3ca10845	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-506	macos	method	Window::set_theme	7fcb1d8f578d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-509	macos	handler	Window::set_theme::get_on_main	8470e85c4f09	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-512	macos	method	Window::set_content_protection	de5c2fc09a57	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-515	macos	handler	Window::set_content_protection::get_on_main	977949147789	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-518	macos	method	Window::set_visible_on_all_workspaces	2a815d4ed7ab	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-521	macos	handler	Window::set_visible_on_all_workspaces::get_on_main	40efb54e11d5	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-524	macos	method	Window::set_progress_bar	21174eae82cb	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-527	macos	handler	Window::set_progress_bar::get_on_main	97564246e51d	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-530	macos	method	Window::set_badge_label	db396ce74c51	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
-533	macos	handler	Window::set_badge_label::get_on_main	0a2e4a4cc777	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-537	macos	impl	<Window as WindowExtMacOS>	07b9ff87ec8c	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-539	macos	method	<Window as WindowExtMacOS>::ns_window	77ef48dd2c8e	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-542	macos	handler	<Window as WindowExtMacOS>::ns_window::get_on_main	4b56bbbccbaa	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-546	macos	method	<Window as WindowExtMacOS>::ns_view	074b9da854b0	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-549	macos	handler	<Window as WindowExtMacOS>::ns_view::get_on_main	3279c35c81a9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-553	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	fbb02c0e3f30	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-556	macos	handler	<Window as WindowExtMacOS>::simple_fullscreen::get_on_main	10d94291bc26	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-560	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	665a54e41ac3	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-563	macos	handler	<Window as WindowExtMacOS>::set_simple_fullscreen::get_on_main	132c7c2acda7	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-567	macos	method	<Window as WindowExtMacOS>::has_shadow	612fda9549e2	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-568	macos	handler	<Window as WindowExtMacOS>::has_shadow::get_on_main	8649dd3e48b8	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-572	macos	method	<Window as WindowExtMacOS>::set_has_shadow	73774a8aed01	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-575	macos	handler	<Window as WindowExtMacOS>::set_has_shadow::get_on_main	70f515c05089	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-579	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	388819b8c470	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-583	macos	handler	<Window as WindowExtMacOS>::set_traffic_light_inset::get_on_main	5d6b4951f0ca	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-587	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	1f1660a35bb2	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-590	macos	handler	<Window as WindowExtMacOS>::set_is_document_edited::get_on_main	785213759da4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-594	macos	method	<Window as WindowExtMacOS>::is_document_edited	f31320dcdc30	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-597	macos	handler	<Window as WindowExtMacOS>::is_document_edited::get_on_main	441ffe1e892a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-601	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	4289e7145a6e	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-604	macos	handler	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing::get_on_main	fe6a4f637117	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-608	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	21b9556bd2cf	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-611	macos	handler	<Window as WindowExtMacOS>::allows_automatic_window_tabbing::get_on_main	6a4dd16c9b45	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-615	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	809f2a34f484	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-618	macos	handler	<Window as WindowExtMacOS>::set_tabbing_identifier::get_on_main	3b83972700af	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-622	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	1034c6f9cee4	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-625	macos	handler	<Window as WindowExtMacOS>::tabbing_identifier::get_on_main	fb6045594458	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-629	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	7fe428bb88d6	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-632	macos	handler	<Window as WindowExtMacOS>::set_fullsize_content_view::get_on_main	a3cba3f1dcdd	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-636	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	5afe29f5d019	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-639	macos	handler	<Window as WindowExtMacOS>::set_titlebar_transparent::get_on_main	d93b85e0ec59	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-642	macos	method	<Window as WindowExtMacOS>::set_badge_label	4933009ec0a4	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-645	macos	handler	<Window as WindowExtMacOS>::set_badge_label::get_on_main	0a2e4a4cc777	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
-649	macos	impl	<Window as Drop>	6fe9e2c2cd6f	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
-650	macos	method	<Window as Drop>::drop	f5fa7f683d78	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
-653	macos	handler	<Window as Drop>::drop::get_on_main	b3fc44b6d492	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
+35	macos	method	Id::dummy	b1939fc07eca	not-applicable	read			Placeholder id for upstream unit tests of the public API.
+42	macos	fn	get_window_id	794d29cb5263	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
+62	macos	selector	TaoWindow::[setStyleMask:]	4fe4b1692d76	missing	read			tao re-applies the disabled zoom button after every mask change; in Gouri a non-maximizable window can get its zoom button back.
+72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeMainWindow	
+77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeKeyWindow	
+82	macos	selector	TaoWindow::[sendEvent:]	c5a5f6ea0a25	missing	read			Dragging a window that is movable by its background; Gouri always sets setMovableByWindowBackground: to false.
+102	macos	method	Window::new	dfa159b40493	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	See window_delegate create_window.
+115	macos	method	Window::id	850d1dd80d32	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
+116	macos	handler	Window::id::get_on_main	848c36383736	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
+119	macos	method	Window::set_title	9167ce657a3e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+122	macos	handler	Window::set_title::get_on_main	640b24f7f4b6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+125	macos	method	Window::title	a3bd91a92fe0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+126	macos	handler	Window::title::get_on_main	9c37c53b7377	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+129	macos	method	Window::set_visible	d5ee9d4fa1e5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+132	macos	handler	Window::set_visible::get_on_main	5161db11e0d7	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+135	macos	method	Window::set_focus	775493f58443	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+136	macos	handler	Window::set_focus::get_on_main	2f4cb31fc112	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+140	macos	method	Window::set_focusable	f862d49503f3	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+143	macos	handler	Window::set_focusable::get_on_main	02e0a3bfde08	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+147	macos	method	Window::is_focused	3dff3adef6ac	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+148	macos	handler	Window::is_focused::get_on_main	2a967c4694fa	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+151	macos	method	Window::request_redraw	7dc66e889f36	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+154	macos	handler	Window::request_redraw::get_on_main	5d8486397b41	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+157	macos	method	Window::outer_position	a53c43f2599e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+160	macos	handler	Window::outer_position::get_on_main	a4f5972c1bdf	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+163	macos	method	Window::inner_position	34f3950e7a28	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+166	macos	handler	Window::inner_position::get_on_main	67b0d9c76282	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+169	macos	method	Window::set_outer_position	b337565c77bc	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+172	macos	handler	Window::set_outer_position::get_on_main	9a57d33c9640	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+176	macos	method	Window::inner_size	225e5706583d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+177	macos	handler	Window::inner_size::get_on_main	f34e8d6d0775	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+181	macos	method	Window::outer_size	eaf26047fd6f	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+182	macos	handler	Window::outer_size::get_on_main	de60850be0ee	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+186	macos	method	Window::set_inner_size	b474d8612fa7	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+189	macos	handler	Window::set_inner_size::get_on_main	23889174a3c3	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+192	macos	method	Window::set_min_inner_size	82df49bb53a0	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+195	macos	handler	Window::set_min_inner_size::get_on_main	656ed6433a41	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+198	macos	method	Window::set_max_inner_size	48db023d2fc5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+201	macos	handler	Window::set_max_inner_size::get_on_main	3d5bf87b9b04	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+204	macos	method	Window::set_inner_size_constraints	001814025eec	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+207	macos	handler	Window::set_inner_size_constraints::get_on_main	458bba1a2ddc	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+211	macos	method	Window::set_resizable	84995db86719	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+214	macos	handler	Window::set_resizable::get_on_main	21c7df54c8e4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+218	macos	method	Window::set_minimizable	5fe383335eba	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+221	macos	handler	Window::set_minimizable::get_on_main	a2698f2fa7d9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+225	macos	method	Window::set_maximizable	5fcf27b420d1	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+228	macos	handler	Window::set_maximizable::get_on_main	639d05367d33	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+232	macos	method	Window::set_closable	cda8ac6aa4b5	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+235	macos	handler	Window::set_closable::get_on_main	79ca072921f0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+238	macos	method	Window::set_cursor_icon	a04eddd4315b	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+241	macos	handler	Window::set_cursor_icon::get_on_main	150ee8f419e2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+245	macos	method	Window::set_cursor_grab	9a844f94298e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+248	macos	handler	Window::set_cursor_grab::get_on_main	9ba5742fb66c	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+252	macos	method	Window::set_cursor_visible	1407b2f39914	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+255	macos	handler	Window::set_cursor_visible::get_on_main	9b8aaa3f24dc	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+259	macos	method	Window::cursor_position	907aff4d27c1	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+262	macos	handler	Window::cursor_position::get_on_main	05208d722ced	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+266	macos	method	Window::scale_factor	eb6442f4cf32	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+269	macos	handler	Window::scale_factor::get_on_main	4a25fd6c545b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+273	macos	method	Window::set_cursor_position	7b4de9f896e4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+276	macos	handler	Window::set_cursor_position::get_on_main	d54cff0817c4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+280	macos	method	Window::set_background_color	113c4f163640	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+283	macos	handler	Window::set_background_color::get_on_main	cc5ae0bd358b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+287	macos	method	Window::drag_window	0e4d3bc56d74	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+288	macos	handler	Window::drag_window::get_on_main	22021ee6f8ff	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+291	macos	method	Window::drag_resize_window	93b7355dec85	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+294	macos	handler	Window::drag_resize_window::get_on_main	df2c8a69da19	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+298	macos	method	Window::set_ignore_cursor_events	94bc6b167922	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+301	macos	handler	Window::set_ignore_cursor_events::get_on_main	de7ef43e7915	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+305	macos	method	Window::set_minimized	ca0254b6abf9	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+308	macos	handler	Window::set_minimized::get_on_main	ceff29f6b620	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+312	macos	method	Window::set_maximized	7f4116f5b00c	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+315	macos	handler	Window::set_maximized::get_on_main	0092884b5108	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+319	macos	method	Window::fullscreen	1a6c94ea8c60	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+320	macos	handler	Window::fullscreen::get_on_main	28e895e67a30	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+324	macos	method	Window::is_visible	9abe2f7bbf66	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+325	macos	handler	Window::is_visible::get_on_main	f79401626dcf	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+329	macos	method	Window::is_always_on_top	58af1b6c1f73	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+332	macos	handler	Window::is_always_on_top::get_on_main	167fa36749a6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+336	macos	method	Window::is_maximized	e4c8190240c3	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+339	macos	handler	Window::is_maximized::get_on_main	90fef6895420	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+343	macos	method	Window::is_minimized	07a40e25a576	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+346	macos	handler	Window::is_minimized::get_on_main	febb4e485d90	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+350	macos	method	Window::is_resizable	ed1955098c35	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+353	macos	handler	Window::is_resizable::get_on_main	1e7cf125584f	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+357	macos	method	Window::is_minimizable	348bca03e334	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+360	macos	handler	Window::is_minimizable::get_on_main	c5055d77668a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+364	macos	method	Window::is_maximizable	9ec6806875a6	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+367	macos	handler	Window::is_maximizable::get_on_main	047ee92a130e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+371	macos	method	Window::is_closable	8583094e180b	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+372	macos	handler	Window::is_closable::get_on_main	5eb455415bb2	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+376	macos	method	Window::is_decorated	69d8703a14eb	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+379	macos	handler	Window::is_decorated::get_on_main	6ce33457651b	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+383	macos	method	Window::set_fullscreen	3da2d05f4faa	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+386	macos	handler	Window::set_fullscreen::get_on_main	3abbba2cbe55	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+390	macos	method	Window::set_decorations	ec785218a917	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+393	macos	handler	Window::set_decorations::get_on_main	8558bdd160f0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+397	macos	method	Window::set_always_on_bottom	3bb13912fcde	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+400	macos	handler	Window::set_always_on_bottom::get_on_main	54f2dcb4e1a3	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+404	macos	method	Window::set_always_on_top	b7d918bf3b82	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+407	macos	handler	Window::set_always_on_top::get_on_main	afa65d34ef32	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+411	macos	method	Window::set_window_icon	281610ac6894	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+414	macos	handler	Window::set_window_icon::get_on_main	740a0618fa93	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+418	macos	method	Window::set_ime_position	4cf127868cb4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+421	macos	handler	Window::set_ime_position::get_on_main	d060b98c48f4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+425	macos	method	Window::request_user_attention	c9cac4f6cf09	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+428	macos	handler	Window::request_user_attention::get_on_main	5a0e7ea3ebeb	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+432	macos	method	Window::current_monitor	a77caafc896a	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+435	macos	handler	Window::current_monitor::get_on_main	e0e167b31e52	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+439	macos	method	Window::monitor_from_point	05bfa8470af2	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+442	macos	handler	Window::monitor_from_point::get_on_main	9edeb69eeb10	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+446	macos	method	Window::available_monitors	bc5508baeacf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+449	macos	handler	Window::available_monitors::get_on_main	550e5bfacd6e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+453	macos	method	Window::primary_monitor	ff6850be6e11	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+456	macos	handler	Window::primary_monitor::get_on_main	e92d07e5b638	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+461	macos	method	Window::raw_window_handle_rwh_04	542f12c3c398	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+470	macos	method	Window::raw_window_handle_rwh_05	c1cfaecf62cf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+479	macos	method	Window::raw_display_handle_rwh_05	40f6bf7b2b63	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+485	macos	method	Window::raw_window_handle_rwh_06	cf003cfdaa91	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+495	macos	method	Window::raw_display_handle_rwh_06	a8bedcbeb111	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+502	macos	method	Window::theme	877c7fb65cbf	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+503	macos	handler	Window::theme::get_on_main	2ac4383aeee6	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+506	macos	method	Window::set_theme	d200294d00bc	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+509	macos	handler	Window::set_theme::get_on_main	42e38ec84296	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+512	macos	method	Window::set_content_protection	6e279206cdc4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+515	macos	handler	Window::set_content_protection::get_on_main	31136ef1ebe4	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+518	macos	method	Window::set_visible_on_all_workspaces	ff5c03221a7d	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+521	macos	handler	Window::set_visible_on_all_workspaces::get_on_main	92966279e046	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+524	macos	method	Window::set_progress_bar	a0d27d64eba4	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+527	macos	handler	Window::set_progress_bar::get_on_main	2c4de63bdfb0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+530	macos	method	Window::set_badge_label	eb4d14c16469	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
+533	macos	handler	Window::set_badge_label::get_on_main	ae9a089fafa9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+537	macos	impl	<Window as WindowExtMacOS>	79fbc73ee604	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+539	macos	method	<Window as WindowExtMacOS>::ns_window	42b495afea3d	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+542	macos	handler	<Window as WindowExtMacOS>::ns_window::get_on_main	9818cbb04476	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+546	macos	method	<Window as WindowExtMacOS>::ns_view	53941e590785	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+549	macos	handler	<Window as WindowExtMacOS>::ns_view::get_on_main	747d2af1d240	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+553	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	126e4b7cf546	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+556	macos	handler	<Window as WindowExtMacOS>::simple_fullscreen::get_on_main	f493407d67e0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+560	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	d849460b14a3	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+563	macos	handler	<Window as WindowExtMacOS>::set_simple_fullscreen::get_on_main	57639ccb6360	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+567	macos	method	<Window as WindowExtMacOS>::has_shadow	bb753a6b1e47	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+568	macos	handler	<Window as WindowExtMacOS>::has_shadow::get_on_main	b1636c2deced	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+572	macos	method	<Window as WindowExtMacOS>::set_has_shadow	5207781d1fd9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+575	macos	handler	<Window as WindowExtMacOS>::set_has_shadow::get_on_main	b3f54999272e	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+579	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	eff0637fb8fb	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+583	macos	handler	<Window as WindowExtMacOS>::set_traffic_light_inset::get_on_main	d2574abb385a	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+587	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	15c439744477	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+590	macos	handler	<Window as WindowExtMacOS>::set_is_document_edited::get_on_main	efa99aab14f5	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+594	macos	method	<Window as WindowExtMacOS>::is_document_edited	ba87b3705c44	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+597	macos	handler	<Window as WindowExtMacOS>::is_document_edited::get_on_main	fb2b51dc0947	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+601	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	9197e5e2d290	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+604	macos	handler	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing::get_on_main	09ae0446a601	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+608	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	30239aee1d12	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+611	macos	handler	<Window as WindowExtMacOS>::allows_automatic_window_tabbing::get_on_main	dcd9c6d35cc0	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+615	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	c84ef5acb9b0	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+618	macos	handler	<Window as WindowExtMacOS>::set_tabbing_identifier::get_on_main	7a3280af5959	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+622	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	08c8323a22fe	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+625	macos	handler	<Window as WindowExtMacOS>::tabbing_identifier::get_on_main	39684ffc0299	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+629	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	21777158fbd9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+632	macos	handler	<Window as WindowExtMacOS>::set_fullsize_content_view::get_on_main	267317b5f1ba	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+636	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	ffe121b0eec9	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+639	macos	handler	<Window as WindowExtMacOS>::set_titlebar_transparent::get_on_main	1bfc47d67b54	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+642	macos	method	<Window as WindowExtMacOS>::set_badge_label	8c8999457359	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+645	macos	handler	<Window as WindowExtMacOS>::set_badge_label::get_on_main	ae9a089fafa9	not-applicable	read			Runs the WindowDelegate method of the same name on the main thread; reviewed there.
+649	macos	impl	<Window as Drop>	70e9c4448e7f	not-applicable	read			Forwards to the WindowDelegate method of the same name; reviewed there.
+650	macos	method	<Window as Drop>::drop	acd19ebe7883	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.
+653	macos	handler	<Window as Drop>::drop::get_on_main	c4fbe5df848d	divergent	read		pkg/runtime/darwin/window.go#cleanupWindowObjects	tao closes on the main thread when the last handle drops; Gouri closes only through Close or the delegate, so an unreferenced Go window stays open.

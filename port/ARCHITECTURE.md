@@ -90,6 +90,17 @@ objects. A type with a `Drop` implementation gets a `close` method with the same
 order. The owner calls it on the owning thread, exactly once, from the place where upstream drops
 the value. A Rust guard value (`ImeContext`, a lock) becomes `defer`.
 
+Go copies a struct with `=`, which moves or borrows in Rust, so a closable handle that is passed by value
+must not depend on which copy is closed:
+
+- One handle has one release flag, on the heap. Plain copies share it: they are the same handle, and
+  closing any of them, or several, releases it once.
+- Only `Clone` makes a new handle, with a flag of its own, and adds one to the reference count.
+- `Clone` never raises the count from zero, as the object is already being released then. It returns an
+  empty handle instead, and the caller checks for that after cloning.
+- Where upstream holds a `Weak`, Go holds a weak reference too, not a counted one, and getting the object
+  from it can fail.
+
 ### Locks and reentrancy
 
 Native calls can call back into the window procedure or a delegate before they return.
@@ -154,7 +165,9 @@ call that can send a message, call a delegate or run a nested loop:
   size of a pointer and not floating point (`uintptr`), and arguments that are each at most the size
   of a pointer and not floating point. Anything else panics when the callback is created. A larger
   struct arrives as a pointer on amd64. On arm64 that holds only above 16 bytes; up to there it arrives
-  in registers, so the arguments have to be declared one by one. See Struct layout.
+  in integer registers, so the arguments have to be declared one by one. The exception is a struct of one
+  to four fields that are all `float` or all `double`: it arrives in SIMD registers, whatever its size,
+  and a callback cannot read it. See Struct layout.
 - Check the argument and result classes of every Objective-C method against purego before
   translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
@@ -226,8 +239,10 @@ call that can send a message, call a delegate or run a nested loop:
 - Upstream catches panics in the window procedure and raises them again from the event loop. The
   loop slices do the same.
 - **Where upstream panics on a failed system call, Go returns an error** and leaves the state as it was
-  before the call. A message handler has no caller to return to: it logs, changes nothing and lets the
-  system go on as requested. This is one rule for the whole port, so it alone does not make a ledger
+  before the call. A message handler has no caller to return to: it logs, skips only what needs the
+  failed result and lets the system go on as requested. Rules that do not depend on it still apply: when
+  `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
+  the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
 
 ### Logging

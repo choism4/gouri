@@ -29,7 +29,7 @@ list by hand, and the scanner fails if a source file has an `fn` it did not acco
 | `line` | line in the upstream file |
 | `os` | systems the entry is compiled for, from its `cfg` |
 | `kind`, `id` | what it is; `id` is unique in the file, `#2` marks a second `cfg` variant |
-| `hash` | of the upstream source the row is about, without comments and spacing: the whole function or `match` arm with its guard, its attributes such as `cfg`, and the `cfg` of everything around it. A review belongs to this source: when an update of the crates changes it, or swaps two `cfg` variants, `update` sets the row back to `unreviewed` |
+| `hash` | of the upstream source the row is about, without comments and spacing: the whole function or `match` arm with its guard, its attributes such as `cfg`, and the `cfg` of everything around it, up to the modules in other files that include it. A review belongs to this source: when an update of the crates changes it, or swaps two `cfg` variants, `update` sets the row back to `unreviewed` |
 | `status` | see below |
 | `evidence` | see below |
 | `checker` | who compared a `ported` row with upstream, other than its translator |

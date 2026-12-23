@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	macos	method	PlatformIcon::from_rgba	662838f52b83	not-applicable	read			Upstream ignores the pixels on macOS (NoIcon).
+11	macos	method	PlatformIcon::from_rgba	dd7afea0e3fa	not-applicable	read			Upstream ignores the pixels on macOS (NoIcon).

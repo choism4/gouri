@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	windows	method	Pixel::to_bgra	687b515de86f	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
-25	windows	method	RgbaIcon::into_windows_icon	b3c0cd6ae12b	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
-64	windows	impl	<WinIcon as Send>	9e91c7c64a56	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
-67	windows	method	WinIcon::as_raw_handle	7a210c27face	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
-71	windows	method	WinIcon::from_path	f63147ebb081	missing	read			Icons are decoded from bytes only.
-94	windows	method	WinIcon::from_resource	8bf5e94fbfa7	divergent	read		pkg/runtime/windows/win32_windows.go#loadAppIcons	Only the executable's own icon resource is loaded.
-111	windows	method	WinIcon::from_rgba	be445882615d	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
-116	windows	method	WinIcon::set_for_window	9b86b05e0811	covered	read		pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain,pkg/runtime/windows/window_helpers.go#WMSetIconArgs	
-127	windows	method	WinIcon::from_handle	d6129821939c	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
-134	windows	impl	<WinIcon as fmt::Debug>	c16f692024e0	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
-135	windows	method	<WinIcon as fmt::Debug>::fmt	b06cf2850489	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
-140	windows	fn	unset_for_window	92053a4b8074	missing	read			An icon cannot be removed.
+19	windows	method	Pixel::to_bgra	6f7155ae8785	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+25	windows	method	RgbaIcon::into_windows_icon	cce42f40f99a	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+64	windows	impl	<WinIcon as Send>	63b75c334906	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+67	windows	method	WinIcon::as_raw_handle	7bbdf220662c	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+71	windows	method	WinIcon::from_path	a1b85b16e574	missing	read			Icons are decoded from bytes only.
+94	windows	method	WinIcon::from_resource	a8f2b012f6c0	divergent	read		pkg/runtime/windows/win32_windows.go#loadAppIcons	Only the executable's own icon resource is loaded.
+111	windows	method	WinIcon::from_rgba	8460e599b89f	divergent	read		pkg/runtime/windows/window_helpers.go#BuildWin32IconBuffers,pkg/runtime/windows/win32_windows.go#createHICONFromRGBA	Gouri creates an alpha DIB section with CreateIconIndirect; tao calls CreateIcon with an inverted-alpha mask.
+116	windows	method	WinIcon::set_for_window	cd180cd15b42	covered	read		pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain,pkg/runtime/windows/window_helpers.go#WMSetIconArgs	
+127	windows	method	WinIcon::from_handle	562701dc8d6a	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+134	windows	impl	<WinIcon as fmt::Debug>	831f451eb4b9	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+135	windows	method	<WinIcon as fmt::Debug>::fmt	fdfd129274f9	not-applicable	read			Rust ownership or formatting; Go keeps the HICON on the Window and destroys it explicitly.
+140	windows	fn	unset_for_window	5ffae4b56568	missing	read			An icon cannot be removed.

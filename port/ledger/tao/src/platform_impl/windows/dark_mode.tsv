@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-28	windows	static	HUXTHEME	e8938d26c55f	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-31	windows	static	DARK_MODE_SUPPORTED	dd6c5631ebcc	missing	read			Dark title bars are tried on every Windows version; there is no build check.
-38	windows	fn	allow_dark_mode_for_app	1fa6c8d82dbf	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-95	windows	fn	refresh_immersive_color_policy_state	c5b8d7f837ac	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-118	windows	fn	try_window_theme	9abe5b3882de	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain,pkg/runtime/windows/window_helpers.go#ResolveWindowTheme	No uxtheme call and no high-contrast check.
-142	windows	fn	allow_dark_mode_for_window	a4b4cd4793cd	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
-165	windows	fn	refresh_titlebar_theme_color	f3b6ed701a07	divergent	read		pkg/runtime/windows/win32_windows.go#setDwmDarkMode	tao also falls back to SetWindowCompositionAttribute on old builds.
-203	windows	fn	should_use_dark_mode	361a3833869a	divergent	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
-207	windows	fn	should_apps_use_dark_mode	85689a7a7c74	divergent	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
-234	windows	fn	read_apps_use_light_theme	967cf08829a6	covered	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	
-255	windows	fn	is_high_contrast	4c1f0db0571a	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+28	windows	static	HUXTHEME	fff6efd915bd	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+31	windows	static	DARK_MODE_SUPPORTED	088231d8361e	missing	read			Dark title bars are tried on every Windows version; there is no build check.
+38	windows	fn	allow_dark_mode_for_app	151b492fa24b	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+95	windows	fn	refresh_immersive_color_policy_state	644e4c9fdef4	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+118	windows	fn	try_window_theme	ee7b0ff8d4fa	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain,pkg/runtime/windows/window_helpers.go#ResolveWindowTheme	No uxtheme call and no high-contrast check.
+142	windows	fn	allow_dark_mode_for_window	1260ca5bf607	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
+165	windows	fn	refresh_titlebar_theme_color	0014566aaf95	divergent	read		pkg/runtime/windows/win32_windows.go#setDwmDarkMode	tao also falls back to SetWindowCompositionAttribute on old builds.
+203	windows	fn	should_use_dark_mode	b1e9a339cbe8	divergent	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
+207	windows	fn	should_apps_use_dark_mode	8da0b7b98de3	divergent	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	No high-contrast check.
+234	windows	fn	read_apps_use_light_theme	e7520d0b0df5	covered	read		pkg/runtime/windows/win32_windows.go#queryWindowsAppsUseDarkTheme	
+255	windows	fn	is_high_contrast	ac4283cb4aa6	missing	read			Menus, scroll bars and context menus stay light in dark mode, and high contrast is ignored.
