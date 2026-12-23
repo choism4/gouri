@@ -360,7 +360,25 @@ func (b *recordingBuilder) GetTheme() *tauriutils.Theme     { return nil }
 func (b *recordingBuilder) Focused(v bool) rt.WindowBuilder { b.focus = v; return b }
 func (b *recordingBuilder) Close()                          { b.closed++ }
 
+// The shared fake supplies the window and view dispatchers. The recording
+// handle intercepts the pending value to check its ownership and attributes.
+func fakeDispatchers(t *testing.T) (rt.WindowDispatch, rt.WebviewDispatch) {
+	t.Helper()
+	a, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	w, v, err := fakePair(a, "main", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w.Dispatcher(), v.Dispatcher()
+}
+
 type recordingHandle struct {
+	win  rt.WindowDispatch
+	view rt.WebviewDispatch
 	rt.RuntimeHandle
 	attrs      rt.WebviewAttributes
 	fail       error
@@ -385,7 +403,7 @@ func (h *recordingHandle) CreateWindow(p *rt.PendingWindow, after func(rt.RawWin
 	if h.fail != nil {
 		return rt.DetachedWindow{}, h.fail
 	}
-	return rt.DetachedWindow{Label: p.Label, ID: 1, Dispatcher: &recordingWindow{}, Webview: &rt.DetachedWindowWebview{Webview: rt.DetachedWebview{Label: p.Webview.Label, Dispatcher: appViewDispatch{}}, UseHTTPSScheme: h.attrs.UseHTTPSScheme}}, nil
+	return rt.DetachedWindow{Label: p.Label, ID: 1, Dispatcher: h.win, Webview: &rt.DetachedWindowWebview{Webview: rt.DetachedWebview{Label: p.Webview.Label, Dispatcher: h.view}, UseHTTPSScheme: h.attrs.UseHTTPSScheme}}, nil
 }
 func recordingApp(t *testing.T) (*AppHandle, *recordingBuilder, *recordingHandle) {
 	v, _ := testView(t)
@@ -395,7 +413,8 @@ func recordingApp(t *testing.T) (*AppHandle, *recordingBuilder, *recordingHandle
 	m.windows = map[string]*Window{}
 	b := &recordingBuilder{focus: true}
 	m.factory = recordingFactory{b: b}
-	handle := &recordingHandle{}
+	win, view := fakeDispatchers(t)
+	handle := &recordingHandle{win: win, view: view}
 	h.handle = handle
 	return h, b, handle
 }
@@ -550,6 +569,7 @@ func TestWebviewWindowRetainedPending(t *testing.T) {
 }
 
 type viewParentDispatch struct {
+	view rt.WebviewDispatch
 	rt.WindowDispatch
 	attrs rt.WebviewAttributes
 }
@@ -557,13 +577,14 @@ type viewParentDispatch struct {
 func (d *viewParentDispatch) CreateWebview(p *rt.PendingWebview) (rt.DetachedWebview, error) {
 	defer p.Close()
 	d.attrs = p.WebviewAttributes
-	return rt.DetachedWebview{Label: p.Label, Dispatcher: appViewDispatch{}}, nil
+	return rt.DetachedWebview{Label: p.Label, Dispatcher: d.view}, nil
 }
 func TestWebviewChild(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	win := v.Window()
-	d := &viewParentDispatch{}
+	_, view := fakeDispatchers(t)
+	d := &viewParentDispatch{view: view}
 	win.detached.Dispatcher = d
 	pos := dpi.LogicalPosition{X: 12, Y: 14}
 	size := dpi.LogicalSize{Width: 70, Height: 80}
@@ -720,10 +741,6 @@ func TestWebviewSimpleFullscreen(t *testing.T) {
 		t.Fatal(err, d.calls)
 	}
 }
-
-type recordingWindow struct{ appWindowDispatch }
-
-func (*recordingWindow) Destroy() error { return nil }
 
 func TestWebviewReadyHookRetiresOwner(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
