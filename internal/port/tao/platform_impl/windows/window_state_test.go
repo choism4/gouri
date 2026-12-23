@@ -4,6 +4,7 @@ package windows
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
@@ -30,6 +31,8 @@ var monitors = map[MonitorHandle]RECT{
 
 // fakeUser32 records calls and answers the messages Windows would send back.
 type fakeUser32 struct {
+	eventLoopWin32 // not faked here
+
 	win       *Window
 	onSize    func() // an application's resize hook, run by WM_SIZE
 	onBounds  func() // the same, for the WM_SIZE of a move to other bounds
@@ -55,6 +58,8 @@ func install(t *testing.T) *fakeUser32 {
 	t.Cleanup(func() { sys = old })
 	return f
 }
+
+func (f *fakeUser32) InstantNow() tao.Instant { return tao.InstantNow() }
 
 func (f *fakeUser32) log(format string, args ...any) {
 	f.calls = append(f.calls, fmt.Sprintf(format, args...))
@@ -126,7 +131,11 @@ func (f *fakeUser32) MonitorFromWindow(HWND, uint32) MonitorHandle {
 }
 func (f *fakeUser32) PeekMessageNoRemove() { run(&f.onPeek) }
 func (f *fakeUser32) RegisterWindowMessage(name string) uint32 {
-	return map[string]uint32{"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg}[name]
+	return map[string]uint32{
+		"Tao::SetRetainMaximized": retainMsg, "Tao::DestroyMsg": destroyMsg, "Tao::ChangeTheme": themeMsg,
+		"Tao::WakeupMsg": wakeupMsg, "Tao::ExecMsg": execMsg, "Tao::ProcessNewEvents": newEventsMsg,
+		"Tao::SendWaitThreadId": waitThreadIDMsg, "Tao::WaitUntil": waitUntilMsg, "Tao::CancelWaitUntil": cancelWaitMsg,
+	}[name]
 }
 func (f *fakeUser32) SendMessage(_ HWND, msg uint32, wParam, _ uintptr) {
 	if msg == retainMsg {
@@ -247,7 +256,7 @@ func newTestWindow(t *testing.T, flags WindowFlags) (*Window, *fakeUser32) {
 	t.Helper()
 	f := install(t)
 	hooks := Hooks{
-		ExecuteInThread:       func(fn func()) { fn() },
+		ExecuteInThread:       func(fn func()) error { fn(); return nil },
 		ForceWindowActive:     func(HWND) { f.log("ForceActive") },
 		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on) },
 	}
@@ -525,9 +534,16 @@ func TestExclusiveFullscreenOnMissingMonitor(t *testing.T) {
 
 func TestFullscreenAfterTheThreadEnded(t *testing.T) {
 	w, _ := newTestWindow(t, normalFlags|Visible)
-	w.hooks.ExecuteInThread = func(func()) {}
-	if err := w.SetFullscreen(&Fullscreen{}); err == nil || w.Fullscreen() != nil {
-		t.Errorf("error %v, fullscreen %v; want an error and no change", err, w.Fullscreen())
+	for _, reason := range []error{ErrThreadGone, ErrMessageQueueFull, ErrFunctionPanicked} {
+		w.hooks.ExecuteInThread = func(func()) error { return reason }
+		if err := w.SetFullscreen(&Fullscreen{}); !errors.Is(err, reason) || w.Fullscreen() != nil {
+			t.Errorf("error %v, fullscreen %v; want %v and no change", err, w.Fullscreen(), reason)
+		}
+	}
+	// A function that did not run to its end is reported, too.
+	w.hooks.ExecuteInThread = func(f func()) error { f(); return ErrFunctionPanicked }
+	if err := w.SetFullscreen(&Fullscreen{}); !errors.Is(err, ErrFunctionPanicked) {
+		t.Errorf("error %v", err)
 	}
 }
 
