@@ -1,11 +1,11 @@
-line	os	kind	id	status	evidence	go	note
-47	macos,ios	impl	<WryNavigationDelegate as NSObjectProtocol>	not-applicable	read		Impl header.
-49	macos,ios	impl	<WryNavigationDelegate as WKNavigationDelegate>	not-applicable	read		Impl header.
-51	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationAction:decisionHandler:]	divergent	read	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationAction:decisionHandler:	See navigation_policy.
-61	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationResponse:decisionHandler:]	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationResponse:decisionHandler:	
-71	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didFinishNavigation:]	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didFinishNavigation:	
-76	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didCommitNavigation:]	missing	read		Gouri uses didStartProvisionalNavigation: instead; see did_commit_navigation.
-81	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationAction:didBecomeDownload:]	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
-91	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationResponse:didBecomeDownload:]	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
-101	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webViewWebContentProcessDidTerminate:]	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webViewWebContentProcessDidTerminate:	
-109	macos,ios	method	WryNavigationDelegate::new	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass	
+line	os	kind	id	hash	status	evidence	checker	go	note
+47	macos,ios	impl	<WryNavigationDelegate as NSObjectProtocol>	085b12e01aac	not-applicable	read			Impl header.
+49	macos,ios	impl	<WryNavigationDelegate as WKNavigationDelegate>	4621b52d2cdd	not-applicable	read			Impl header.
+51	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationAction:decisionHandler:]	26f8e216571d	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationAction:decisionHandler:	See navigation_policy.
+61	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:decidePolicyForNavigationResponse:decisionHandler:]	710cf70a8885	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:decidePolicyForNavigationResponse:decisionHandler:	
+71	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didFinishNavigation:]	eac8e3437297	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webView:didFinishNavigation:	
+76	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:didCommitNavigation:]	59e1cdb1f17b	missing	read			Gouri uses didStartProvisionalNavigation: instead; see did_commit_navigation.
+81	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationAction:didBecomeDownload:]	21b3ec772ee8	covered	read		pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
+91	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webView:navigationResponse:didBecomeDownload:]	9af423313635	covered	read		pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
+101	macos,ios	selector	<WryNavigationDelegate as WKNavigationDelegate>::[webViewWebContentProcessDidTerminate:]	7b229c8b4693	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass@webViewWebContentProcessDidTerminate:	
+109	macos,ios	method	WryNavigationDelegate::new	141c91867bac	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureNavDelegateClass	

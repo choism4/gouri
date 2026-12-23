@@ -1,2 +1,2 @@
-line	os	kind	id	status	evidence	go	note
-4	macos	fn	set_badge_label	missing	read		No Dock badge.
+line	os	kind	id	hash	status	evidence	checker	go	note
+4	macos	fn	set_badge_label	1719e13f9995	missing	read			No Dock badge.

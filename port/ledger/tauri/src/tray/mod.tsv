@@ -1,56 +1,56 @@
-line	os	kind	id	status	evidence	go	note
-31	macos,windows,linux	impl	<MouseButtonState as From<tray_icon::MouseButtonState>>	unreviewed			
-32	macos,windows,linux	method	<MouseButtonState as From<tray_icon::MouseButtonState>>::from	unreviewed			
-52	macos,windows,linux	impl	<MouseButton as From<tray_icon::MouseButton>>	unreviewed			
-53	macos,windows,linux	method	<MouseButton as From<tray_icon::MouseButton>>::from	unreviewed			
-128	macos,windows,linux	method	TrayIconEvent::id	unreviewed			
-130	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Click	unreviewed			
-131	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::DoubleClick	unreviewed			
-132	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Enter	unreviewed			
-133	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Move	unreviewed			
-134	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Leave	unreviewed			
-139	macos,windows,linux	impl	<TrayIconEvent as From<tray_icon::TrayIconEvent>>	unreviewed			
-140	macos,windows,linux	method	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from	unreviewed			
-142	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Click	unreviewed			
-158	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::DoubleClick	unreviewed			
-172	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Enter	unreviewed			
-180	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Move	unreviewed			
-188	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Leave	unreviewed			
-216	macos,windows,linux	method	TrayIconBuilder::new	unreviewed			
-230	macos,windows,linux	method	TrayIconBuilder::with_id	unreviewed			
-241	macos,windows,linux	method	TrayIconBuilder::menu	unreviewed			
-252	macos,windows,linux	method	TrayIconBuilder::icon	unreviewed			
-265	macos,windows,linux	method	TrayIconBuilder::tooltip	unreviewed			
-280	macos,windows,linux	method	TrayIconBuilder::title	unreviewed			
-289	macos,windows,linux	method	TrayIconBuilder::temp_dir_path	unreviewed			
-295	macos,windows,linux	method	TrayIconBuilder::icon_as_template	unreviewed			
-309	macos,windows,linux	method	TrayIconBuilder::menu_on_left_click	unreviewed			
-319	macos,windows,linux	method	TrayIconBuilder::show_menu_on_left_click	unreviewed			
-335	macos,windows,linux	method	TrayIconBuilder::on_menu_event	unreviewed			
-344	macos,windows,linux	method	TrayIconBuilder::on_tray_icon_event	unreviewed			
-354	macos,windows,linux	method	TrayIconBuilder::id	unreviewed			
-358	macos,windows,linux	method	TrayIconBuilder::build_inner	unreviewed			
-393	macos,windows,linux	method	TrayIconBuilder::build	unreviewed			
-411	macos,windows,linux	impl	<TrayIcon as Clone>	unreviewed			
-412	macos,windows,linux	method	<TrayIcon as Clone>::clone	unreviewed			
-424	macos,windows,linux	impl	<TrayIcon as Sync>	unreviewed			
-425	macos,windows,linux	impl	<TrayIcon as Send>	unreviewed			
-428	macos,windows,linux	method	TrayIcon::register	unreviewed			
-466	macos,windows,linux	method	TrayIcon::app_handle	unreviewed			
-481	macos,windows,linux	method	TrayIcon::on_menu_event	unreviewed			
-493	macos,windows,linux	method	TrayIcon::on_tray_icon_event	unreviewed			
-508	macos,windows,linux	method	TrayIcon::id	unreviewed			
-513	macos,windows,linux	method	TrayIcon::set_icon	unreviewed			
-526	macos,windows,linux	method	TrayIcon::set_menu	unreviewed			
-537	macos,windows,linux	method	TrayIcon::set_tooltip	unreviewed			
-552	macos,windows,linux	method	TrayIcon::set_title	unreviewed			
-558	macos,windows,linux	method	TrayIcon::set_visible	unreviewed			
-566	macos,windows,linux	method	TrayIcon::set_temp_dir_path	unreviewed			
-575	macos,windows,linux	method	TrayIcon::set_icon_as_template	unreviewed			
-591	macos,windows,linux	method	TrayIcon::set_icon_with_as_template	unreviewed			
-621	macos,windows,linux	method	TrayIcon::set_show_menu_on_left_click	unreviewed			
-634	macos,windows,linux	method	TrayIcon::rect	unreviewed			
-647	macos,windows,linux	method	TrayIcon::with_inner_tray_icon	unreviewed			
-656	macos,windows,linux	impl	<TrayIcon as Resource>	unreviewed			
-657	macos,windows,linux	method	<TrayIcon as Resource>::close	unreviewed			
-671	macos,windows,linux	test	tests::tray_event_json_serialization	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux	impl	<MouseButtonState as From<tray_icon::MouseButtonState>>	b7313e6f59cf	unreviewed				
+32	macos,windows,linux	method	<MouseButtonState as From<tray_icon::MouseButtonState>>::from	b43c2f95114b	unreviewed				
+52	macos,windows,linux	impl	<MouseButton as From<tray_icon::MouseButton>>	8375af576ca1	unreviewed				
+53	macos,windows,linux	method	<MouseButton as From<tray_icon::MouseButton>>::from	d40a57389248	unreviewed				
+128	macos,windows,linux	method	TrayIconEvent::id	aae3432ad525	unreviewed				
+130	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Click	e8c6209ceef3	unreviewed				
+131	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::DoubleClick	a574e624b845	unreviewed				
+132	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Enter	e0ab90426c01	unreviewed				
+133	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Move	451463fd8627	unreviewed				
+134	macos,windows,linux	branch	TrayIconEvent::id::on TrayIconEvent::Leave	a30967f019ef	unreviewed				
+139	macos,windows,linux	impl	<TrayIconEvent as From<tray_icon::TrayIconEvent>>	6b9a03f92550	unreviewed				
+140	macos,windows,linux	method	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from	611a3142352c	unreviewed				
+142	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Click	760c54b52cbd	unreviewed				
+158	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::DoubleClick	19b001716751	unreviewed				
+172	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Enter	558b5e33e9d7	unreviewed				
+180	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Move	ccc53c3b92e9	unreviewed				
+188	macos,windows,linux	branch	<TrayIconEvent as From<tray_icon::TrayIconEvent>>::from::on TrayIconEvent::Leave	b84db836b2ae	unreviewed				
+216	macos,windows,linux	method	TrayIconBuilder::new	23acc733ebcb	unreviewed				
+230	macos,windows,linux	method	TrayIconBuilder::with_id	1c2605a1986c	unreviewed				
+241	macos,windows,linux	method	TrayIconBuilder::menu	0f2fb88c55ee	unreviewed				
+252	macos,windows,linux	method	TrayIconBuilder::icon	6755099cc129	unreviewed				
+265	macos,windows,linux	method	TrayIconBuilder::tooltip	26c7e120c10a	unreviewed				
+280	macos,windows,linux	method	TrayIconBuilder::title	7293bf3bb0c3	unreviewed				
+289	macos,windows,linux	method	TrayIconBuilder::temp_dir_path	3746e642a0c8	unreviewed				
+295	macos,windows,linux	method	TrayIconBuilder::icon_as_template	d805fc7efac1	unreviewed				
+309	macos,windows,linux	method	TrayIconBuilder::menu_on_left_click	92c9af3466cb	unreviewed				
+319	macos,windows,linux	method	TrayIconBuilder::show_menu_on_left_click	4b76356f7eae	unreviewed				
+335	macos,windows,linux	method	TrayIconBuilder::on_menu_event	299774e9b9c2	unreviewed				
+344	macos,windows,linux	method	TrayIconBuilder::on_tray_icon_event	1e079f972b43	unreviewed				
+354	macos,windows,linux	method	TrayIconBuilder::id	93fd05a3f9f6	unreviewed				
+358	macos,windows,linux	method	TrayIconBuilder::build_inner	99353366a2e8	unreviewed				
+393	macos,windows,linux	method	TrayIconBuilder::build	f4eff5d2224d	unreviewed				
+411	macos,windows,linux	impl	<TrayIcon as Clone>	140ff66c378c	unreviewed				
+412	macos,windows,linux	method	<TrayIcon as Clone>::clone	47fe75bdf84e	unreviewed				
+424	macos,windows,linux	impl	<TrayIcon as Sync>	9dfdb7d1bacb	unreviewed				
+425	macos,windows,linux	impl	<TrayIcon as Send>	a5d7fef2dcec	unreviewed				
+428	macos,windows,linux	method	TrayIcon::register	3e9a0e547fda	unreviewed				
+466	macos,windows,linux	method	TrayIcon::app_handle	219ba37544db	unreviewed				
+481	macos,windows,linux	method	TrayIcon::on_menu_event	e43c73a307b6	unreviewed				
+493	macos,windows,linux	method	TrayIcon::on_tray_icon_event	55dfadb6cbd2	unreviewed				
+508	macos,windows,linux	method	TrayIcon::id	7528e55ccc97	unreviewed				
+513	macos,windows,linux	method	TrayIcon::set_icon	b291f49e1d16	unreviewed				
+526	macos,windows,linux	method	TrayIcon::set_menu	8cc9afdbd709	unreviewed				
+537	macos,windows,linux	method	TrayIcon::set_tooltip	0bce636340cb	unreviewed				
+552	macos,windows,linux	method	TrayIcon::set_title	9f358f2b8914	unreviewed				
+558	macos,windows,linux	method	TrayIcon::set_visible	9657699e2cae	unreviewed				
+566	macos,windows,linux	method	TrayIcon::set_temp_dir_path	e3003c2fab4e	unreviewed				
+575	macos,windows,linux	method	TrayIcon::set_icon_as_template	1b9c82fa5012	unreviewed				
+591	macos,windows,linux	method	TrayIcon::set_icon_with_as_template	ceda15923c5b	unreviewed				
+621	macos,windows,linux	method	TrayIcon::set_show_menu_on_left_click	f43413f341fd	unreviewed				
+634	macos,windows,linux	method	TrayIcon::rect	0e288acb8ca3	unreviewed				
+647	macos,windows,linux	method	TrayIcon::with_inner_tray_icon	76c726611a94	unreviewed				
+656	macos,windows,linux	impl	<TrayIcon as Resource>	283741600ad7	unreviewed				
+657	macos,windows,linux	method	<TrayIcon as Resource>::close	1ca5ac8bc39d	unreviewed				
+671	macos,windows,linux	test	tests::tray_event_json_serialization	f6fd11156e92	unreviewed				

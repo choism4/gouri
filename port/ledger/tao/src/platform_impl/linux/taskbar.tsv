@@ -1,7 +1,7 @@
-line	os	kind	id	status	evidence	go	note
-32	linux	method	TaskbarIndicator::new	unreviewed			
-45	linux	method	TaskbarIndicator::ensure_lib_load	unreviewed			
-67	linux	method	TaskbarIndicator::ensure_entry_load	unreviewed			
-78	linux	method	TaskbarIndicator::is_unity_running	unreviewed			
-88	linux	method	TaskbarIndicator::update	unreviewed			
-127	linux	method	TaskbarIndicator::update_count	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+32	linux	method	TaskbarIndicator::new	ddacd0092413	unreviewed				
+45	linux	method	TaskbarIndicator::ensure_lib_load	10ccf4bb6c68	unreviewed				
+67	linux	method	TaskbarIndicator::ensure_entry_load	7d1fb7759c61	unreviewed				
+78	linux	method	TaskbarIndicator::is_unity_running	78c02b75c456	unreviewed				
+88	linux	method	TaskbarIndicator::update	18f3eea8cc73	unreviewed				
+127	linux	method	TaskbarIndicator::update_count	0c233b56714b	unreviewed				

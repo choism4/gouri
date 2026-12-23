@@ -1,6 +1,9 @@
-line	os	kind	id	status	evidence	go	note
-25	windows	fn	imp::encode_wide	ported	read	pkg/runtime/windows/win32_windows.go#utf16Ptr	
-31	windows	fn	imp::get_function_impl	not-applicable	read		Go loads procedures lazily through syscall.LazyProc.
-44	windows	macro	imp::get_function!	not-applicable	read		Go loads procedures lazily through syscall.LazyProc.
-69	windows	fn	imp::hwnd_dpi	divergent	read	pkg/runtime/windows/win32_windows.go#getWindowDPI	No fallback to GetDpiForMonitor or the device context on systems before Windows 10 1607.
-114	windows	fn	imp::get_system_metrics_for_dpi	ported	read	pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	windows	fn	imp::encode_wide	d415c0ae0726	divergent	read		pkg/runtime/windows/win32_windows.go#utf16Ptr	Gouri drops NUL characters inside the string; upstream encodes them.
+31	windows	fn	imp::get_function_impl	9981e0b24c7b	not-applicable	read			Go loads procedures lazily through syscall.LazyProc.
+44	windows	macro	imp::get_function!	e8d3e960185d	not-applicable	read			Go loads procedures lazily through syscall.LazyProc.
+61	windows	static	imp::GET_DPI_FOR_WINDOW	60820ffe028e	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForWindow	A lazily loaded procedure.
+63	windows	static	imp::GET_DPI_FOR_MONITOR	ad4b11d317c2	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForMonitor	A lazily loaded procedure.
+65	windows	static	imp::GET_SYSTEM_METRICS_FOR_DPI	23c847470f44	covered	read		pkg/runtime/windows/win32_windows.go#procGetSystemMetricsForDpi	A lazily loaded procedure.
+69	windows	fn	imp::hwnd_dpi	b724dbb0d09c	divergent	read		pkg/runtime/windows/win32_windows.go#getWindowDPI	No fallback to GetDpiForMonitor or the device context on systems before Windows 10 1607.
+114	windows	fn	imp::get_system_metrics_for_dpi	310d79000422	covered	read		pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	

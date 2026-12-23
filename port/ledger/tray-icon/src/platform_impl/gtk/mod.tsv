@@ -1,14 +1,14 @@
-line	os	kind	id	status	evidence	go	note
-24	linux	method	TrayIcon::new	unreviewed			
-54	linux	method	TrayIcon::set_icon	unreviewed			
-75	linux	method	TrayIcon::set_menu	unreviewed			
-82	linux	method	TrayIcon::set_tooltip	unreviewed			
-86	linux	method	TrayIcon::set_title	unreviewed			
-91	linux	method	TrayIcon::set_visible	unreviewed			
-101	linux	method	TrayIcon::set_temp_dir_path	unreviewed			
-105	linux	method	TrayIcon::rect	unreviewed			
-109	linux	method	TrayIcon::app_indicator	unreviewed			
-114	linux	impl	<TrayIcon as Drop>	unreviewed			
-115	linux	method	<TrayIcon as Drop>::drop	unreviewed			
-125	linux	fn	temp_icon_path	unreviewed			
-143	linux	test	temp_icon_path_preference_order	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+24	linux	method	TrayIcon::new	eccab9b5406c	unreviewed				
+54	linux	method	TrayIcon::set_icon	d881662c2f91	unreviewed				
+75	linux	method	TrayIcon::set_menu	4f306b1e7323	unreviewed				
+82	linux	method	TrayIcon::set_tooltip	36f3103c417f	unreviewed				
+86	linux	method	TrayIcon::set_title	31cecb88c338	unreviewed				
+91	linux	method	TrayIcon::set_visible	8267df98a4bf	unreviewed				
+101	linux	method	TrayIcon::set_temp_dir_path	adc4804c9c92	unreviewed				
+105	linux	method	TrayIcon::rect	26895e77cd11	unreviewed				
+109	linux	method	TrayIcon::app_indicator	8f0fdba52ec2	unreviewed				
+114	linux	impl	<TrayIcon as Drop>	519714e4ff41	unreviewed				
+115	linux	method	<TrayIcon as Drop>::drop	43fb34ce5a72	unreviewed				
+125	linux	fn	temp_icon_path	e7533cdc0adc	unreviewed				
+143	linux	test	temp_icon_path_preference_order	e2dd0c2ba1ac	unreviewed				

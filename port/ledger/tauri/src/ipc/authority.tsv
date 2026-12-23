@@ -1,50 +1,50 @@
-line	os	kind	id	status	evidence	go	note
-48	macos,windows,linux,ios,android	impl	<Origin as Display>	unreviewed			
-49	macos,windows,linux,ios,android	method	<Origin as Display>::fmt	unreviewed			
-58	macos,windows,linux,ios,android	method	Origin::matches	unreviewed			
-80	macos,windows,linux,ios,android	macro	runtime_authority!	unreviewed			
-97	macos,windows,linux,ios,android	macro	runtime_authority!#2	unreviewed			
-108	macos,windows,linux,ios,android	method	RuntimeAuthority::new	unreviewed			
-132	macos,windows,linux,ios,android	method	RuntimeAuthority::has_app_manifest	unreviewed			
-137	macos,windows,linux,ios,android	method	RuntimeAuthority::__allow_command	unreviewed			
-150	macos,windows,linux,ios,android	method	RuntimeAuthority::add_capability	unreviewed			
-155	macos,windows,linux,ios,android	method	RuntimeAuthority::add_capability_inner	unreviewed			
-222	macos,windows,linux,ios,android	method	RuntimeAuthority::resolve_access_message	unreviewed			
-230	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::print_references	unreviewed			
-243	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::print_allowed_on	unreviewed			
-290	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::has_permissions_allowing_command	unreviewed			
-440	macos,windows,linux,ios,android	method	RuntimeAuthority::denied_on	unreviewed			
-454	macos,windows,linux,ios,android	method	RuntimeAuthority::is_denied	unreviewed			
-462	macos,windows,linux,ios,android	method	RuntimeAuthority::resolve_access	unreviewed			
-500	macos,windows,linux,ios,android	method	ScopeValue::clone	unreviewed			
-508	macos,windows,linux,ios,android	method	ScopeValue::allows	unreviewed			
-513	macos,windows,linux,ios,android	method	ScopeValue::denies	unreviewed			
-526	macos,windows,linux,ios,android	method	CommandScope::resolve	unreviewed			
-554	macos,windows,linux,ios,android	method	CommandScope::allows	unreviewed			
-559	macos,windows,linux,ios,android	method	CommandScope::denies	unreviewed			
-612	macos,windows,linux,ios,android	method	CommandScope::matches	unreviewed			
-627	macos,windows,linux,ios,android	impl	<CommandScope as CommandArg<,R>>	unreviewed			
-629	macos,windows,linux,ios,android	method	<CommandScope as CommandArg<,R>>::from_command	unreviewed			
-650	macos,windows,linux,ios,android	method	GlobalScope::resolve	unreviewed			
-662	macos,windows,linux,ios,android	method	GlobalScope::allows	unreviewed			
-667	macos,windows,linux,ios,android	method	GlobalScope::denies	unreviewed			
-672	macos,windows,linux,ios,android	impl	<GlobalScope as CommandArg<,R>>	unreviewed			
-674	macos,windows,linux,ios,android	method	<GlobalScope as CommandArg<,R>>::from_command	unreviewed			
-699	macos,windows,linux,ios,android	trait-fn	trait ScopeObject::deserialize	unreviewed			
-702	macos,windows,linux,ios,android	impl	<T as ScopeObject>	unreviewed			
-704	macos,windows,linux,ios,android	method	<T as ScopeObject>::deserialize	unreviewed			
-751	macos,windows,linux,ios,android	trait-fn	trait ScopeObjectMatch::matches	unreviewed			
-757	macos,windows,linux,ios,android	method	ScopeManager::last_scope_id	unreviewed			
-761	macos,windows,linux,ios,android	method	ScopeManager::get_global_scope_typed	unreviewed			
-797	macos,windows,linux,ios,android	method	ScopeManager::get_command_scope_typed	unreviewed			
-852	macos,windows,linux,ios,android	test	tests::window_glob_pattern_matches	unreviewed			
-885	macos,windows,linux,ios,android	test	tests::webview_glob_pattern_matches	unreviewed			
-919	macos,windows,linux,ios,android	test	tests::remote_domain_matches	unreviewed			
-958	macos,windows,linux,ios,android	test	tests::remote_domain_glob_pattern_matches	unreviewed			
-997	macos,windows,linux,ios,android	test	tests::remote_context_denied	unreviewed			
-1031	macos,windows,linux,ios,android	test	tests::denied_command_takes_precedence	unreviewed			
-1072	macos,windows,linux,ios,android	test	tests::denied_command_is_scoped_to_the_execution_context	unreviewed			
-1145	macos,windows,linux,ios,android	test	tests::denied_command_on_local_context_does_not_deny_remote	unreviewed			
-1221	macos,windows,linux,ios,android	test	tests::resolve_access_message_denied_on_origin	unreviewed			
-1338	macos,windows,linux,ios,android	test	tests::resolve_access_message	unreviewed			
-1487	macos,windows,linux,ios,android	test	tests::add_capability_assigns_fresh_scope_ids	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	macos,windows,linux,ios,android	impl	<Origin as Display>	457caf1d9748	unreviewed				
+49	macos,windows,linux,ios,android	method	<Origin as Display>::fmt	0d0b63864949	unreviewed				
+58	macos,windows,linux,ios,android	method	Origin::matches	3e68fafbb97b	unreviewed				
+80	macos,windows,linux,ios,android	macro	runtime_authority!	3ca48b5232ac	unreviewed				
+97	macos,windows,linux,ios,android	macro	runtime_authority!#2	1145447e884b	unreviewed				
+108	macos,windows,linux,ios,android	method	RuntimeAuthority::new	25813d34d4c6	unreviewed				
+132	macos,windows,linux,ios,android	method	RuntimeAuthority::has_app_manifest	ded5d63edac1	unreviewed				
+137	macos,windows,linux,ios,android	method	RuntimeAuthority::__allow_command	3f9b760bb6d2	unreviewed				
+150	macos,windows,linux,ios,android	method	RuntimeAuthority::add_capability	1b3071731bcb	unreviewed				
+155	macos,windows,linux,ios,android	method	RuntimeAuthority::add_capability_inner	5e4633675895	unreviewed				
+222	macos,windows,linux,ios,android	method	RuntimeAuthority::resolve_access_message	186ea69e5869	unreviewed				
+230	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::print_references	9b30a66a6812	unreviewed				
+243	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::print_allowed_on	233479e98dca	unreviewed				
+290	macos,windows,linux,ios,android	fn	RuntimeAuthority::resolve_access_message::has_permissions_allowing_command	47a1d213be76	unreviewed				
+440	macos,windows,linux,ios,android	method	RuntimeAuthority::denied_on	4aa7fc3c3b47	unreviewed				
+454	macos,windows,linux,ios,android	method	RuntimeAuthority::is_denied	4c036845a65d	unreviewed				
+462	macos,windows,linux,ios,android	method	RuntimeAuthority::resolve_access	26951c6e3272	unreviewed				
+500	macos,windows,linux,ios,android	method	ScopeValue::clone	6255dc1c3166	unreviewed				
+508	macos,windows,linux,ios,android	method	ScopeValue::allows	ab2ffcc558ee	unreviewed				
+513	macos,windows,linux,ios,android	method	ScopeValue::denies	36567d7bfaf3	unreviewed				
+526	macos,windows,linux,ios,android	method	CommandScope::resolve	a13aaea52235	unreviewed				
+554	macos,windows,linux,ios,android	method	CommandScope::allows	ab2ffcc558ee	unreviewed				
+559	macos,windows,linux,ios,android	method	CommandScope::denies	36567d7bfaf3	unreviewed				
+612	macos,windows,linux,ios,android	method	CommandScope::matches	966d1fc17ec2	unreviewed				
+627	macos,windows,linux,ios,android	impl	<CommandScope as CommandArg<,R>>	a2ad6d3c85ca	unreviewed				
+629	macos,windows,linux,ios,android	method	<CommandScope as CommandArg<,R>>::from_command	4d821cd7db24	unreviewed				
+650	macos,windows,linux,ios,android	method	GlobalScope::resolve	264c66ebf0c7	unreviewed				
+662	macos,windows,linux,ios,android	method	GlobalScope::allows	058854aa5d15	unreviewed				
+667	macos,windows,linux,ios,android	method	GlobalScope::denies	e32a82f547fc	unreviewed				
+672	macos,windows,linux,ios,android	impl	<GlobalScope as CommandArg<,R>>	5416030bea5f	unreviewed				
+674	macos,windows,linux,ios,android	method	<GlobalScope as CommandArg<,R>>::from_command	6642f6b44d6a	unreviewed				
+699	macos,windows,linux,ios,android	trait-fn	trait ScopeObject::deserialize	711bf8d8884f	unreviewed				
+702	macos,windows,linux,ios,android	impl	<T as ScopeObject>	cb83eff038a4	unreviewed				
+704	macos,windows,linux,ios,android	method	<T as ScopeObject>::deserialize	45c269b66682	unreviewed				
+751	macos,windows,linux,ios,android	trait-fn	trait ScopeObjectMatch::matches	5f2809604922	unreviewed				
+757	macos,windows,linux,ios,android	method	ScopeManager::last_scope_id	b66e6891691a	unreviewed				
+761	macos,windows,linux,ios,android	method	ScopeManager::get_global_scope_typed	1521b6c82538	unreviewed				
+797	macos,windows,linux,ios,android	method	ScopeManager::get_command_scope_typed	e016d7f2868b	unreviewed				
+852	macos,windows,linux,ios,android	test	tests::window_glob_pattern_matches	e4c017aaca11	unreviewed				
+885	macos,windows,linux,ios,android	test	tests::webview_glob_pattern_matches	6d5491227e69	unreviewed				
+919	macos,windows,linux,ios,android	test	tests::remote_domain_matches	1040544190be	unreviewed				
+958	macos,windows,linux,ios,android	test	tests::remote_domain_glob_pattern_matches	5457b03a2e92	unreviewed				
+997	macos,windows,linux,ios,android	test	tests::remote_context_denied	7d33c1b5232d	unreviewed				
+1031	macos,windows,linux,ios,android	test	tests::denied_command_takes_precedence	750259fd1ac3	unreviewed				
+1072	macos,windows,linux,ios,android	test	tests::denied_command_is_scoped_to_the_execution_context	1c1ea911d50e	unreviewed				
+1145	macos,windows,linux,ios,android	test	tests::denied_command_on_local_context_does_not_deny_remote	f5f56df104aa	unreviewed				
+1221	macos,windows,linux,ios,android	test	tests::resolve_access_message_denied_on_origin	907c7f50d06d	unreviewed				
+1338	macos,windows,linux,ios,android	test	tests::resolve_access_message	280d73c489f5	unreviewed				
+1487	macos,windows,linux,ios,android	test	tests::add_capability_assigns_fresh_scope_ids	ddb401a8eb04	unreviewed				

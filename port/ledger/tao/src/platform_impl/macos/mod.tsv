@@ -1,4 +1,4 @@
-line	os	kind	id	status	evidence	go	note
-45	macos	method	DeviceId::dummy	not-applicable	read		Rust type plumbing without behavior.
-59	macos	impl	<OsError as fmt::Display>	not-applicable	read		Rust type plumbing without behavior.
-60	macos	method	<OsError as fmt::Display>::fmt	not-applicable	read		Rust type plumbing without behavior.
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	macos	method	DeviceId::dummy	0dcc5f394b2c	not-applicable	read			Rust type plumbing without behavior.
+59	macos	impl	<OsError as fmt::Display>	3bfd060f2d0f	not-applicable	read			Rust type plumbing without behavior.
+60	macos	method	<OsError as fmt::Display>::fmt	4a389d3feb7d	not-applicable	read			Rust type plumbing without behavior.

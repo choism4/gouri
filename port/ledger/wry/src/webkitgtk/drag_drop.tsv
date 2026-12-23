@@ -1,16 +1,17 @@
-line	os	kind	id	status	evidence	go	note
-31	linux	method	DragDropController::new	unreviewed			
-40	linux	method	DragDropController::store_paths	unreviewed			
-44	linux	method	DragDropController::take_paths	unreviewed			
-48	linux	method	DragDropController::store_position	unreviewed			
-52	linux	method	DragDropController::enter	unreviewed			
-56	linux	method	DragDropController::leaving	unreviewed			
-60	linux	method	DragDropController::leave	unreviewed			
-64	linux	method	DragDropController::state	unreviewed			
-68	linux	method	DragDropController::call	unreviewed			
-73	linux	fn	connect_drag_event	unreviewed			
-78	linux	signal	connect_drag_event::connect_drag_data_received	unreviewed			
-94	linux	signal	connect_drag_event::connect_drag_motion	unreviewed			
-106	linux	signal	connect_drag_event::connect_drag_drop	unreviewed			
-122	linux	signal	connect_drag_event::connect_drag_leave	unreviewed			
-136	linux	fn	path_buf_from_uri	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	linux	method	DragDropController::new	c75335c99764	unreviewed				
+40	linux	method	DragDropController::store_paths	e2dd21c627f5	unreviewed				
+44	linux	method	DragDropController::take_paths	c339a7c3ff8d	unreviewed				
+48	linux	method	DragDropController::store_position	a2bbdd0a857a	unreviewed				
+52	linux	method	DragDropController::enter	d1996aa1fd40	unreviewed				
+56	linux	method	DragDropController::leaving	f84ba1f5d5ad	unreviewed				
+60	linux	method	DragDropController::leave	18910e12ff7b	unreviewed				
+64	linux	method	DragDropController::state	3ab57f1df488	unreviewed				
+68	linux	method	DragDropController::call	c2d94c63ce05	unreviewed				
+73	linux	fn	connect_drag_event	80d9ef5a47a2	unreviewed				
+78	linux	signal	connect_drag_event::connect_drag_data_received	abe14f05f95f	unreviewed				
+94	linux	signal	connect_drag_event::connect_drag_motion	e2cc93d12308	unreviewed				
+106	linux	signal	connect_drag_event::connect_drag_drop	9f5e20cd737b	unreviewed				
+122	linux	signal	connect_drag_event::connect_drag_leave	d7983256210b	unreviewed				
+126	linux	handler	connect_drag_event::idle_add_local_once	dd9b0dab4c7c	unreviewed				
+136	linux	fn	path_buf_from_uri	25ad75fa5b50	unreviewed				

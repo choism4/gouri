@@ -1,111 +1,131 @@
-line	os	kind	id	status	evidence	go	note
-117	windows	method	WindowData::send_event	divergent	read	pkg/runtime/windows/window_windows.go#Window.emitEvent	Events go to the page and to app callbacks directly instead of through one ordered event queue.
-128	windows	method	ThreadMsgTargetData::send_event	missing	read		Device events are missing.
-152	windows	impl	<PlatformSpecificEventLoopAttributes as Default>	divergent	read	pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
-153	windows	method	<PlatformSpecificEventLoopAttributes as Default>::default	divergent	read	pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
-172	windows	method	EventLoop::new	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	No any-thread option, no dark mode for the app and no message hook.
-217	windows	method	EventLoop::window_target	not-applicable	read		Rust borrow helper; the Go App owns both roles.
-221	windows	method	EventLoop::run	divergent	read	pkg/runtime/windows/app_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
-229	windows	method	EventLoop::run_return	divergent	read	pkg/runtime/windows/app_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
-286	windows	method	EventLoop::create_proxy	not-applicable	read		Any goroutine may call the App, so there is no proxy object.
-296	windows	method	EventLoopWindowTarget::create_thread_executor	not-applicable	read		The App itself dispatches to the main thread.
-304	windows	method	EventLoopWindowTarget::available_monitors	ported	read	pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
-308	windows	method	EventLoopWindowTarget::primary_monitor	ported	read	pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
-313	windows	method	EventLoopWindowTarget::monitor_from_point	ported	read	pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
-318	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_05	not-applicable	read		raw-window-handle interop for Rust crates.
-323	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_06	not-applicable	read		raw-window-handle interop for Rust crates.
-329	windows	method	EventLoopWindowTarget::set_device_event_filter	missing	read		Device events are missing.
-334	windows	method	EventLoopWindowTarget::cursor_position	ported	read	pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
-339	windows	method	EventLoopWindowTarget::set_theme	missing	read		There is no app-wide theme on Windows.
-347	windows	fn	main_thread_id	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
-353	windows	fn	main_thread_id::initer	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
-362	windows	fn	get_wait_thread_id	not-applicable	read		Serves ControlFlow::WaitUntil, which Gouri does not expose; Go timers cover it.
-380	windows	fn	wait_thread	not-applicable	read		Serves ControlFlow::WaitUntil, which Gouri does not expose; Go timers cover it.
-453	windows	fn	dur2timeout	not-applicable	read		Serves ControlFlow::WaitUntil, which Gouri does not expose; Go timers cover it.
-482	windows	impl	<EventLoop as Drop>	divergent	read	pkg/runtime/windows/app_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
-483	windows	method	<EventLoop as Drop>::drop	divergent	read	pkg/runtime/windows/app_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
-495	windows	impl	<EventLoopThreadExecutor as Send>	not-applicable	read		Rust marker trait.
-496	windows	impl	<EventLoopThreadExecutor as Sync>	not-applicable	read		Rust marker trait.
-500	windows	method	EventLoopThreadExecutor::in_event_loop_thread	ported	read	pkg/runtime/windows/app_windows.go#App.isMainThread	
-518	windows	method	EventLoopThreadExecutor::execute_in_thread	divergent	read	pkg/runtime/windows/app_windows.go#App.dispatchMainSync,pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch	Go uses a queue with one wake-up message instead of boxing each closure into a message, and most calls block until the closure ran.
-557	windows	impl	<EventLoopProxy as Send>	not-applicable	read		Rust marker trait.
-558	windows	impl	<EventLoopProxy as Sync>	not-applicable	read		Rust marker trait.
-560	windows	impl	<EventLoopProxy as Clone>	not-applicable	read		Any goroutine may call the App, so there is no proxy object.
-561	windows	method	<EventLoopProxy as Clone>::clone	not-applicable	read		Any goroutine may call the App, so there is no proxy object.
-570	windows	method	EventLoopProxy::send_event	divergent	read	pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Runs a function on the main thread instead of delivering a user event.
-628	windows	fn	create_event_target_window	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/app_windows.go#gouriDispatchProc	A message-only window is used; tao uses a hidden layered top-level window, which also receives broadcast messages such as WM_ENDSESSION.
-691	windows	fn	insert_event_target_window_data	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/app_windows.go#gouriDispatchProc	A message-only window is used; tao uses a hidden layered top-level window, which also receives broadcast messages such as WM_ENDSESSION.
-710	windows	fn	capture_mouse	missing	read		Mouse, touch and modifier events are not produced.
-717	windows	fn	release_mouse	missing	read		Mouse, touch and modifier events are not produced.
-726	windows	fn	normalize_pointer_pressure	missing	read		Mouse, touch and modifier events are not produced.
-746	windows	fn	flush_paint_messages	missing	read		Redraw events are missing.
-779	windows	fn	process_control_flow	not-applicable	read		Serves ControlFlow::WaitUntil, which Gouri does not expose; Go timers cover it.
-804	windows	fn	update_modifiers	missing	read		Mouse, touch and modifier events are not produced.
-825	windows	fn	gain_active_focus	divergent	read	pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
-835	windows	fn	lose_active_focus	divergent	read	pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
-857	windows	fn	public_window_callback	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc	tao keeps a recursion count so window data outlives nested calls after WM_NCDESTROY; Gouri looks the window up in a registry.
-914	windows	fn	public_window_callback_inner	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc	tao wraps the body in catch_unwind and resumes the panic outside the loop; Gouri recovers only around user callbacks.
-932	windows	branch	public_window_callback_inner::on WM_KEYDOWN	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-932	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-932	windows	branch	public_window_callback_inner::on WM_KEYUP	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-932	windows	branch	public_window_callback_inner::on WM_SYSKEYUP	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-969	windows	branch	public_window_callback_inner::on WM_ENTERSIZEMOVE	ported	unit	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnEnterSizeMove,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ENTERSIZEMOVE	
-977	windows	branch	public_window_callback_inner::on WM_EXITSIZEMOVE	divergent	unit	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnExitSizeMove,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_EXITSIZEMOVE	The flag is tracked; the button release after a drag started by the app is missing (handle_os_dragging).
-987	windows	branch	public_window_callback_inner::on WM_NCLBUTTONDOWN	missing	read		tao clears the dragging state before a move loop starts from the title bar.
-999	windows	branch	public_window_callback_inner::on WM_CLOSE	ported	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_CLOSE,pkg/runtime/windows/window_windows.go#Window.closeRequested	
-1008	windows	branch	public_window_callback_inner::on WM_DESTROY	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_DESTROY,pkg/runtime/windows/window_windows.go#Window.emitDestroyed	The destroyed event is sent, but drop targets are revoked by the webview code, not here.
-1019	windows	branch	public_window_callback_inner::on WM_NCDESTROY	divergent	read	pkg/runtime/windows/window_windows.go#Window.cleanupFromDestroy	Window data is removed from a registry at WM_DESTROY.
-1025	windows	branch	public_window_callback_inner::on WM_PAINT	missing	read		Redraw events are missing.
-1042	windows	branch	public_window_callback_inner::on WM_ERASEBKGND	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ERASEBKGND,pkg/runtime/windows/window_helpers.go#ResolveEraseBackground	Without a colour tao calls DefWindowProc; Gouri paints a theme-dependent default.
-1061	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGING	ported	unit	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnWindowPosChanging,pkg/runtime/windows/app_windows.go#gouriWindowProc@wmWindowPosChanging	
-1149	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGED	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_MOVE,pkg/runtime/windows/window_helpers.go#ParseWMMove	tao reports the outer window position; Gouri reports the client-area position from WM_MOVE.
-1165	windows	branch	public_window_callback_inner::on WM_SIZE	divergent	live	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSize,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE,pkg/runtime/windows/window_helpers.go#ParseWMSize	MAXIMIZED is tracked as in tao; tao also reports the 0x0 size of a minimized window, which Gouri suppresses.
-1194	windows	branch	public_window_callback_inner::on WM_IME_ENDCOMPOSITION	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-1205	windows	branch	public_window_callback_inner::on WM_SYSCOMMAND	ported	unit	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSysCommand,pkg/runtime/windows/app_windows.go#gouriWindowProc@wmSysCommand	
-1227	windows	branch	public_window_callback_inner::on WM_MOUSEMOVE	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1283	windows	branch	public_window_callback_inner::on WM_MOUSELEAVE	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1302	windows	branch	public_window_callback_inner::on WM_MOUSEWHEEL	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1337	windows	branch	public_window_callback_inner::on WM_MOUSEHWHEEL	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1367	windows	branch	public_window_callback_inner::on WM_KEYDOWN#2	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-1367	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#2	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-1368	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#3	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc	Alt+F4 reaches DefWindowProc in both, but by a different path.
-1373	windows	branch	public_window_callback_inner::on WM_LBUTTONDOWN	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1392	windows	branch	public_window_callback_inner::on WM_LBUTTONUP	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1411	windows	branch	public_window_callback_inner::on WM_RBUTTONDOWN	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1430	windows	branch	public_window_callback_inner::on WM_RBUTTONUP	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1449	windows	branch	public_window_callback_inner::on WM_MBUTTONDOWN	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1468	windows	branch	public_window_callback_inner::on WM_MBUTTONUP	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1487	windows	branch	public_window_callback_inner::on WM_XBUTTONDOWN	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1507	windows	branch	public_window_callback_inner::on WM_XBUTTONUP	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1527	windows	branch	public_window_callback_inner::on WM_CAPTURECHANGED	missing	read		No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
-1538	windows	branch	public_window_callback_inner::on WM_TOUCH	missing	read		No touch or pointer events.
-1591	windows	branch	public_window_callback_inner::on WM_POINTERDOWN	missing	read		No touch or pointer events.
-1591	windows	branch	public_window_callback_inner::on WM_POINTERUPDATE	missing	read		No touch or pointer events.
-1591	windows	branch	public_window_callback_inner::on WM_POINTERUP	missing	read		No touch or pointer events.
-1729	windows	branch	public_window_callback_inner::on WM_NCACTIVATE	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ACTIVATE	Gouri uses WM_ACTIVATE; the dark title bar is not redrawn on activation.
-1742	windows	branch	public_window_callback_inner::on WM_SETFOCUS	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS,pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	tao reports focus only when the frame is active and has the keyboard focus; Gouri derives it from three messages.
-1750	windows	branch	public_window_callback_inner::on WM_KILLFOCUS	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS,pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	tao reports focus only when the frame is active and has the keyboard focus; Gouri derives it from three messages.
-1758	windows	branch	public_window_callback_inner::on WM_SETCURSOR	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETCURSOR	Only the composition cursor is handled; there is no cursor icon state.
-1783	windows	branch	public_window_callback_inner::on WM_GETMINMAXINFO	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_GETMINMAXINFO	The maximum size is missing.
-1843	windows	branch	public_window_callback_inner::on WM_DPICHANGED	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_DPICHANGED	Gouri applies the suggested rectangle; tao recomputes it to keep the logical size, corrects the position so the window does not bounce between monitors, and restores a snapped or maximized window.
-2076	windows	branch	public_window_callback_inner::on WM_SETTINGCHANGE	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETTINGCHANGE,pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	High-contrast mode is ignored.
-2080	windows	branch	public_window_callback_inner::on WM_NCCALCSIZE	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCCALCSIZE,pkg/runtime/windows/window_helpers.go#AdjustMaximizedUndecoratedRect	Maximized windows match; the insets of an undecorated window with a shadow are missing.
-2105	windows	fn	public_window_callback_inner::has_edge	ported	read	pkg/runtime/windows/win32_windows.go#queryAutoHideTaskbarEdges	
-2142	windows	branch	public_window_callback_inner::on WM_NCHITTEST	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST,pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Gouri adds the padded border to the resize area and has no shadow variant.
-2196	windows	branch	public_window_callback_inner::on WM_SYSCHAR	missing	read		Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
-2202	windows	branch	public_window_callback_inner::on DESTROY_MSG_ID	divergent	read	pkg/runtime/windows/window_windows.go#Window.Close	Gouri destroys on the main thread through its dispatcher.
-2205	windows	branch	public_window_callback_inner::on SET_RETAIN_STATE_ON_SIZE_MSG_ID	ported	live	internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSetRetainStateOnSize,pkg/runtime/windows/app_windows.go#gouriWindowProc@SetRetainStateOnSizeMsgID	
-2211	windows	branch	public_window_callback_inner::on CHANGE_THEME_MSG_ID	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetTheme	Applied directly, without a theme-changed event.
-2214	windows	branch	public_window_callback_inner::on S_U_TASKBAR_RESTART	missing	read		A window hidden from the taskbar reappears when Explorer restarts.
-2234	windows	fn	update_theme	divergent	read	pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	Gouri only follows AppsUseLightTheme.
-2255	windows	fn	is_show_window_contents_while_dragging_enabled	missing	read		Used by the missing part of WM_DPICHANGED.
-2268	windows	fn	thread_event_target_callback	divergent	read	pkg/runtime/windows/app_windows.go#gouriDispatchProc	Only the dispatch message is handled.
-2288	windows	branch	thread_event_target_callback::on WM_NCDESTROY	divergent	read	pkg/runtime/windows/app_windows.go#App.cleanupOnExit	The registry entry is removed before DestroyWindow.
-2296	windows	branch	thread_event_target_callback::on WM_PAINT	not-applicable	read		Drives tao's Poll and Wait control flow, which Gouri does not expose.
-2319	windows	branch	thread_event_target_callback::on WM_INPUT_DEVICE_CHANGE	missing	read		Raw device events are missing.
-2335	windows	branch	thread_event_target_callback::on WM_INPUT	missing	read		Raw device events are missing.
-2346	windows	branch	thread_event_target_callback::on WM_ENDSESSION	missing	read		On logoff or shutdown tao delivers LoopDestroyed so exit handlers run; Gouri is terminated without them.
-2362	windows	branch	thread_event_target_callback::on USER_EVENT_MSG_ID	divergent	read	pkg/runtime/windows/app_windows.go#gouriDispatchProc,pkg/runtime/windows/app_windows.go#winMainDispatcher.Drain	One wake-up message drains the whole queue, so a nested modal loop also runs queued work.
-2369	windows	branch	thread_event_target_callback::on EXEC_MSG_ID	divergent	read	pkg/runtime/windows/app_windows.go#gouriDispatchProc,pkg/runtime/windows/app_windows.go#winMainDispatcher.Drain	One wake-up message drains the whole queue, so a nested modal loop also runs queued work.
-2375	windows	branch	thread_event_target_callback::on PROCESS_NEW_EVENTS_MSG_ID	not-applicable	read		Drives tao's Poll and Wait control flow, which Gouri does not expose.
-2425	windows	fn	handle_raw_input	missing	read		Raw device events are missing.
+line	os	kind	id	hash	status	evidence	checker	go	note
+95	windows	static	GET_POINTER_FRAME_INFO_HISTORY	80463e307cf6	missing	read			No pointer, touch or pen events.
+97	windows	static	SKIP_POINTER_FRAME_MESSAGES	ea315e198490	missing	read			No pointer, touch or pen events.
+99	windows	static	GET_POINTER_DEVICE_RECTS	4b5b65c7f527	missing	read			No pointer, touch or pen events.
+101	windows	static	GET_POINTER_TOUCH_INFO	f901e91e17d3	missing	read			No pointer, touch or pen events.
+103	windows	static	GET_POINTER_PEN_INFO	f42f536558f1	missing	read			No pointer, touch or pen events.
+117	windows	method	WindowData::send_event	46471490c902	divergent	read		pkg/runtime/windows/window_windows.go#Window.emitEvent	Events go to the page and to app callbacks directly instead of through one ordered event queue.
+128	windows	method	ThreadMsgTargetData::send_event	46471490c902	missing	read			Device events are missing.
+152	windows	impl	<PlatformSpecificEventLoopAttributes as Default>	a1ef5230dd13	divergent	read		pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
+153	windows	method	<PlatformSpecificEventLoopAttributes as Default>::default	036c9a83f1cf	divergent	read		pkg/runtime/windows/app_windows.go#NewApp	any_thread, dpi_aware, msg_hook and preferred_theme are not configurable.
+172	windows	method	EventLoop::new	365fdf9bee76	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	No any-thread option, no dark mode for the app and no message hook.
+193	windows	handler	EventLoop::new::spawn	1cee1723582a	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+217	windows	method	EventLoop::window_target	837b72d1ee14	not-applicable	read			Rust borrow helper; the Go App owns both roles.
+221	windows	method	EventLoop::run	dce41e705e1c	divergent	read		pkg/runtime/windows/app_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
+229	windows	method	EventLoop::run_return	27d81bb84ae2	divergent	read		pkg/runtime/windows/app_windows.go#App.Run	A plain GetMessage loop with accelerator translation; there is no control flow, and a panic in the window procedure is not carried out of the loop.
+240	windows	handler	EventLoop::run_return::set_event_handler	a17c61b02660	missing	read			There is no single handler that receives every event in order; Gouri calls a function per kind of event.
+286	windows	method	EventLoop::create_proxy	33953ec11993	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
+296	windows	method	EventLoopWindowTarget::create_thread_executor	4b2027c0077b	not-applicable	read			The App itself dispatches to the main thread.
+304	windows	method	EventLoopWindowTarget::available_monitors	82baf28d72f2	covered	read		pkg/runtime/windows/monitor_windows.go#App.AvailableMonitors	
+308	windows	method	EventLoopWindowTarget::primary_monitor	422d094ff07a	covered	read		pkg/runtime/windows/monitor_windows.go#App.PrimaryMonitor	
+313	windows	method	EventLoopWindowTarget::monitor_from_point	1d8ec8acd3d0	covered	read		pkg/runtime/windows/monitor_windows.go#App.MonitorFromPoint	
+318	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_05	2dc1befba971	not-applicable	read			raw-window-handle interop for Rust crates.
+323	windows	method	EventLoopWindowTarget::raw_display_handle_rwh_06	721561725add	not-applicable	read			raw-window-handle interop for Rust crates.
+329	windows	method	EventLoopWindowTarget::set_device_event_filter	7701e94816cc	missing	read			Device events are missing.
+334	windows	method	EventLoopWindowTarget::cursor_position	782b9e7a4e93	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+339	windows	method	EventLoopWindowTarget::set_theme	44003ead1d35	missing	read			There is no app-wide theme on Windows.
+347	windows	fn	main_thread_id	e8d8ed10d25c	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
+353	windows	fn	main_thread_id::initer	6b30379b8d0e	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	The main thread is the one that first creates a window or runs the app; tao records it with a CRT initialiser before main.
+362	windows	fn	get_wait_thread_id	7a184894b3a7	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+380	windows	fn	wait_thread	dc6cc0f3ddd6	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+453	windows	fn	dur2timeout	bbf12732f9a2	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+482	windows	impl	<EventLoop as Drop>	7c3d8c661c23	divergent	read		pkg/runtime/windows/app_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
+483	windows	method	<EventLoop as Drop>::drop	7f20951f2a89	divergent	read		pkg/runtime/windows/app_windows.go#App.cleanupOnExit	Destroys the dispatch window and also releases COM and the WebView2 environment.
+495	windows	impl	<EventLoopThreadExecutor as Send>	f44029a1ac97	not-applicable	read			Rust marker trait.
+496	windows	impl	<EventLoopThreadExecutor as Sync>	d3357ba14555	not-applicable	read			Rust marker trait.
+500	windows	method	EventLoopThreadExecutor::in_event_loop_thread	303833953bed	covered	read		pkg/runtime/windows/app_windows.go#App.isMainThread	
+518	windows	method	EventLoopThreadExecutor::execute_in_thread	514b269c407e	divergent	read		pkg/runtime/windows/app_windows.go#App.dispatchMainSync,pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch	Go uses a queue with one wake-up message instead of boxing each closure into a message, and most calls block until the closure ran.
+557	windows	impl	<EventLoopProxy as Send>	91d1f16ec740	not-applicable	read			Rust marker trait.
+558	windows	impl	<EventLoopProxy as Sync>	216e45cc6221	not-applicable	read			Rust marker trait.
+560	windows	impl	<EventLoopProxy as Clone>	86488d637f45	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
+561	windows	method	<EventLoopProxy as Clone>::clone	c3ce0c2809a1	not-applicable	read			Any goroutine may call the App, so there is no proxy object.
+570	windows	method	EventLoopProxy::send_event	48aee75a2d0a	divergent	read		pkg/runtime/windows/app_windows.go#App.DispatchMainAsync	Runs a function on the main thread instead of delivering a user event.
+593	windows	static	USER_EVENT_MSG_ID	c92dd461dcfe	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
+598	windows	static	EXEC_MSG_ID	beb6d2b7f2a4	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
+600	windows	static	PROCESS_NEW_EVENTS_MSG_ID	32c16bb504aa	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+603	windows	static	SEND_WAIT_THREAD_ID_MSG_ID	e2077bea3551	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+607	windows	static	WAIT_UNTIL_MSG_ID	45e1df1a2059	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+609	windows	static	CANCEL_WAIT_UNTIL_MSG_ID	3bf9cf437160	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+613	windows	static	DESTROY_MSG_ID	6c23eb50d0cf	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
+617	windows	static	SET_RETAIN_STATE_ON_SIZE_MSG_ID	3e6c5b435834	translated	live		internal/port/tao/platform_impl/windows/event_loop.go#SetRetainStateOnSizeMsgID	Used by the runtime; nobody but its translator has checked it.
+621	windows	static	CHANGE_THEME_MSG_ID	f5cebe8c1a1b	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	Gouri has one fixed message number for its own dispatch window instead of a registered one per purpose.
+625	windows	static	S_U_TASKBAR_RESTART	844fc2decb36	covered	live		pkg/runtime/windows/window_behaviour_windows.go#taskbarCreatedMsg	
+628	windows	fn	create_event_target_window	ab381bd25e1c	covered	live		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/app_windows.go#registerWin32WindowClasses	The same window. It ignores WM_PAINT and the messages of the event queue, which Gouri does not have.
+691	windows	fn	insert_event_target_window_data	5c04c28c4e33	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/app_windows.go#gouriDispatchProc	The window procedure finds the app by handle in a map instead of through GWL_USERDATA, and there is no event queue.
+710	windows	fn	capture_mouse	d8c26bc81bb5	missing	read			Mouse, touch and modifier events are not produced.
+717	windows	fn	release_mouse	4fc255e7a00c	missing	read			Mouse, touch and modifier events are not produced.
+726	windows	fn	normalize_pointer_pressure	2a3421c67f7a	missing	read			Mouse, touch and modifier events are not produced.
+746	windows	fn	flush_paint_messages	b6590a9b7728	missing	read			Redraw events are missing.
+779	windows	fn	process_control_flow	af8eca1da1a3	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+804	windows	fn	update_modifiers	6f3defa95a23	missing	read			Mouse, touch and modifier events are not produced.
+825	windows	fn	gain_active_focus	f5b06cc6dcc9	divergent	read		pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
+835	windows	fn	lose_active_focus	744673aa7150	divergent	read		pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	Also reports modifiers in tao.
+857	windows	fn	public_window_callback	0b56a81e82ca	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc	tao keeps a recursion count so window data outlives nested calls after WM_NCDESTROY; Gouri looks the window up in a registry.
+865	windows	branch	public_window_callback::on WM_NCCREATE	052b0dbc3b2b	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc	Gouri finds its window by handle in a map that is filled after CreateWindowExW returns, so messages sent during creation go to DefWindowProcW.
+880	windows	branch	public_window_callback::on WM_CREATE	05fe4e85e1e3	not-applicable	read			Upstream guard for a window without its user data, which it calls impossible.
+881	windows	branch	public_window_callback::on WM_CREATE#2	a790209f3b2d	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+914	windows	fn	public_window_callback_inner	eb6c37c5462b	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc	tao wraps the body in catch_unwind and resumes the panic outside the loop; Gouri recovers only around user callbacks.
+932	windows	branch	public_window_callback_inner::on WM_KEYDOWN	4dd840926473	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+932	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN	4dd840926473	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+932	windows	branch	public_window_callback_inner::on WM_KEYUP	4dd840926473	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+932	windows	branch	public_window_callback_inner::on WM_SYSKEYUP	4dd840926473	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+969	windows	branch	public_window_callback_inner::on WM_ENTERSIZEMOVE	0341789d428d	translated	unit		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnEnterSizeMove,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ENTERSIZEMOVE	Used by the runtime; nobody but its translator has checked it.
+977	windows	branch	public_window_callback_inner::on WM_EXITSIZEMOVE	d952cdb031fe	divergent	unit		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnExitSizeMove,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_EXITSIZEMOVE	The flag is tracked; the button release after a drag started by the app is missing (handle_os_dragging).
+987	windows	branch	public_window_callback_inner::on WM_NCLBUTTONDOWN	d6512bdb5a21	missing	read			tao clears the dragging state before a move loop starts from the title bar.
+999	windows	branch	public_window_callback_inner::on WM_CLOSE	e6ecc2e364f6	covered	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_CLOSE,pkg/runtime/windows/window_windows.go#Window.closeRequested	
+1008	windows	branch	public_window_callback_inner::on WM_DESTROY	066392af741b	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_DESTROY,pkg/runtime/windows/window_windows.go#Window.emitDestroyed	The destroyed event is sent, but drop targets are revoked by the webview code, not here.
+1019	windows	branch	public_window_callback_inner::on WM_NCDESTROY	d0e5ee454449	divergent	read		pkg/runtime/windows/window_windows.go#Window.cleanupFromDestroy	Window data is removed from a registry at WM_DESTROY.
+1025	windows	branch	public_window_callback_inner::on WM_PAINT	934453e460f2	missing	read			Redraw events are missing.
+1042	windows	branch	public_window_callback_inner::on WM_ERASEBKGND	2fab815aefb1	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ERASEBKGND,pkg/runtime/windows/window_helpers.go#ResolveEraseBackground	Without a colour tao calls DefWindowProc; Gouri paints a theme-dependent default.
+1061	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGING	b4558f798aa5	translated	unit		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnWindowPosChanging,pkg/runtime/windows/app_windows.go#gouriWindowProc@wmWindowPosChanging	Used by the runtime; nobody but its translator has checked it. Where upstream panics because GetWindowRect fails, the move goes on as requested.
+1149	windows	branch	public_window_callback_inner::on WM_WINDOWPOSCHANGED	1e087f345560	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_MOVE,pkg/runtime/windows/window_helpers.go#ParseWMMove	tao reports the outer window position; Gouri reports the client-area position from WM_MOVE.
+1165	windows	branch	public_window_callback_inner::on WM_SIZE	e35579613498	divergent	live		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSize,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE,pkg/runtime/windows/window_helpers.go#ParseWMSize	MAXIMIZED is tracked as in tao; tao also reports the 0x0 size of a minimized window, which Gouri suppresses.
+1194	windows	branch	public_window_callback_inner::on WM_IME_ENDCOMPOSITION	2c4dac5ea39e	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+1205	windows	branch	public_window_callback_inner::on WM_SYSCOMMAND	ecda62c6f580	translated	unit		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSysCommand,pkg/runtime/windows/app_windows.go#gouriWindowProc@wmSysCommand	Used by the runtime; nobody but its translator has checked it.
+1227	windows	branch	public_window_callback_inner::on WM_MOUSEMOVE	73511e18196f	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1283	windows	branch	public_window_callback_inner::on WM_MOUSELEAVE	1b168f13d4a6	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1302	windows	branch	public_window_callback_inner::on WM_MOUSEWHEEL	6c950dc42c43	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1337	windows	branch	public_window_callback_inner::on WM_MOUSEHWHEEL	9814dcb03c5f	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1367	windows	branch	public_window_callback_inner::on WM_KEYDOWN#2	19781202e534	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+1367	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#2	19781202e534	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+1368	windows	branch	public_window_callback_inner::on WM_SYSKEYDOWN#3	555333b73702	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc	Alt+F4 reaches DefWindowProc in both, but by a different path.
+1373	windows	branch	public_window_callback_inner::on WM_LBUTTONDOWN	5105f49c45e2	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1392	windows	branch	public_window_callback_inner::on WM_LBUTTONUP	7fc5ae1f9f97	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1411	windows	branch	public_window_callback_inner::on WM_RBUTTONDOWN	bcb0a61376c0	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1430	windows	branch	public_window_callback_inner::on WM_RBUTTONUP	5d81156cb463	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1449	windows	branch	public_window_callback_inner::on WM_MBUTTONDOWN	64fa6bd3d32d	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1468	windows	branch	public_window_callback_inner::on WM_MBUTTONUP	4970ecf164c3	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1487	windows	branch	public_window_callback_inner::on WM_XBUTTONDOWN	19a34302e039	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1507	windows	branch	public_window_callback_inner::on WM_XBUTTONUP	e4e8b1872f2b	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1527	windows	branch	public_window_callback_inner::on WM_CAPTURECHANGED	2cf7da1d774d	missing	read			No mouse events for the window; Gouri only forwards these messages to a composition-hosted WebView2.
+1538	windows	branch	public_window_callback_inner::on WM_TOUCH	0fa51e2306e4	missing	read			No touch or pointer events.
+1591	windows	branch	public_window_callback_inner::on WM_POINTERDOWN	08a94f262740	missing	read			No touch or pointer events.
+1591	windows	branch	public_window_callback_inner::on WM_POINTERUPDATE	08a94f262740	missing	read			No touch or pointer events.
+1591	windows	branch	public_window_callback_inner::on WM_POINTERUP	08a94f262740	missing	read			No touch or pointer events.
+1729	windows	branch	public_window_callback_inner::on WM_NCACTIVATE	ab043b95460a	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_ACTIVATE	Gouri uses WM_ACTIVATE; the dark title bar is not redrawn on activation.
+1742	windows	branch	public_window_callback_inner::on WM_SETFOCUS	bf0dac8a9414	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS,pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	tao reports focus only when the frame is active and has the keyboard focus; Gouri derives it from three messages.
+1750	windows	branch	public_window_callback_inner::on WM_KILLFOCUS	6832faa689e6	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS,pkg/runtime/windows/window_windows.go#Window.handleFocusChanged	tao reports focus only when the frame is active and has the keyboard focus; Gouri derives it from three messages.
+1758	windows	branch	public_window_callback_inner::on WM_SETCURSOR	de9951ede472	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETCURSOR	Only the composition cursor is handled; there is no cursor icon state.
+1783	windows	branch	public_window_callback_inner::on WM_GETMINMAXINFO	f0ba7609f084	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_GETMINMAXINFO	The maximum size is missing.
+1843	windows	branch	public_window_callback_inner::on WM_DPICHANGED	18a16f54a1b3	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_DPICHANGED	Gouri applies the suggested rectangle; tao recomputes it to keep the logical size, corrects the position so the window does not bounce between monitors, and restores a snapped or maximized window.
+2076	windows	branch	public_window_callback_inner::on WM_SETTINGCHANGE	27ae07a80227	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETTINGCHANGE,pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	High-contrast mode is ignored.
+2080	windows	branch	public_window_callback_inner::on WM_NCCALCSIZE	01d4053928ef	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCCALCSIZE,pkg/runtime/windows/window_helpers.go#AdjustMaximizedUndecoratedRect	Maximized windows match; the insets of an undecorated window with a shadow are missing.
+2105	windows	fn	public_window_callback_inner::has_edge	69af249f9e22	covered	read		pkg/runtime/windows/win32_windows.go#queryAutoHideTaskbarEdges	
+2142	windows	branch	public_window_callback_inner::on WM_NCHITTEST	c750ca9d90d9	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_NCHITTEST,pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Gouri adds the padded border to the resize area and has no shadow variant.
+2196	windows	branch	public_window_callback_inner::on WM_SYSCHAR	179979fed807	missing	read			Keyboard and IME events of the window itself are missing; the page receives keys through WebView2.
+2202	windows	branch	public_window_callback_inner::on DESTROY_MSG_ID	87053e2bc574	divergent	read		pkg/runtime/windows/window_windows.go#Window.Close	Gouri destroys on the main thread through its dispatcher.
+2205	windows	branch	public_window_callback_inner::on SET_RETAIN_STATE_ON_SIZE_MSG_ID	4b19270a6e5f	translated	live		internal/port/tao/platform_impl/windows/event_loop.go#Window.OnSetRetainStateOnSize,pkg/runtime/windows/app_windows.go#gouriWindowProc@SetRetainStateOnSizeMsgID	Used by the runtime; nobody but its translator has checked it.
+2211	windows	branch	public_window_callback_inner::on CHANGE_THEME_MSG_ID	b5745966f377	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetTheme	Applied directly, without a theme-changed event.
+2214	windows	branch	public_window_callback_inner::on S_U_TASKBAR_RESTART	9be9e9a19bab	covered	live		pkg/runtime/windows/window_behaviour_windows.go#Window.onTaskbarCreated	
+2234	windows	fn	update_theme	0047712a1181	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	Gouri only follows AppsUseLightTheme.
+2255	windows	fn	is_show_window_contents_while_dragging_enabled	2923dcb0c396	missing	read			Used by the missing part of WM_DPICHANGED.
+2268	windows	fn	thread_event_target_callback	2e2a841c12e8	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	Only the dispatch message is handled.
+2288	windows	branch	thread_event_target_callback::on WM_NCDESTROY	75c4ecbb679b	divergent	read		pkg/runtime/windows/app_windows.go#App.cleanupOnExit	The registry entry is removed before DestroyWindow.
+2296	windows	branch	thread_event_target_callback::on WM_PAINT	b7f08dc7724e	missing	read			Ends each round of events: redraws first, then the events-cleared notification Tauri passes on as RunEvent::MainEventsCleared. Gouri has neither.
+2319	windows	branch	thread_event_target_callback::on WM_INPUT_DEVICE_CHANGE	76825b15836f	missing	read			Raw device events are missing.
+2335	windows	branch	thread_event_target_callback::on WM_INPUT	d5b44d7b2d42	missing	read			Raw device events are missing.
+2346	windows	branch	thread_event_target_callback::on WM_ENDSESSION	4613f58fe14b	missing	read			On logoff or shutdown tao delivers LoopDestroyed so exit handlers run; Gouri is terminated without them.
+2362	windows	branch	thread_event_target_callback::on USER_EVENT_MSG_ID	695fbc3e1416	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc,pkg/runtime/windows/app_windows.go#winMainDispatcher.Drain	Gouri takes the whole queue before it runs the first function: if that one opens a modal loop, the rest of the batch waits until it returns. Upstream takes one at a time, so the nested loop goes on with the next, but holds user events back while the handler runs.
+2369	windows	branch	thread_event_target_callback::on EXEC_MSG_ID	c983a5f29553	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc,pkg/runtime/windows/app_windows.go#winMainDispatcher.Drain	Gouri takes the whole queue before it runs the first function: if that one opens a modal loop, the rest of the batch waits until it returns. Upstream takes one at a time, so the nested loop goes on with the next.
+2375	windows	branch	thread_event_target_callback::on PROCESS_NEW_EVENTS_MSG_ID	2a80efc6813c	not-applicable	read			Only acts for ControlFlow::Poll and WaitUntil; tauri-runtime-wry uses Wait and Exit.
+2425	windows	fn	handle_raw_input	9fc8b7235f38	missing	read			Raw device events are missing.

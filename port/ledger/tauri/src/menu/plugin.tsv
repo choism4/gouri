@@ -1,34 +1,35 @@
-line	os	kind	id	status	evidence	go	note
-48	macos,windows,linux	method	AboutMetadata::into_metadata	unreviewed			
-106	macos,windows,linux	method	SubmenuPayload::create_item	unreviewed			
-146	macos,windows,linux	method	CheckMenuItemPayload::create_item	unreviewed			
-194	macos,windows,linux	method	IconMenuItemPayload::create_item	unreviewed			
-241	macos,windows,linux	method	MenuItemPayload::create_item	unreviewed			
-277	macos,windows,linux	method	PredefinedMenuItemPayload::create_item	unreviewed			
-326	macos,windows,linux	method	MenuItemPayloadKind::with_item	unreviewed			
-360	macos,windows,linux	fn	new	unreviewed			
-470	macos,windows,linux	fn	append	unreviewed			
-497	macos,windows,linux	fn	prepend	unreviewed			
-524	macos,windows,linux	fn	insert	unreviewed			
-554	macos,windows,linux	fn	remove	unreviewed			
-578	macos,windows,linux	macro	make_item_resource!	unreviewed			
-593	macos,windows,linux	fn	remove_at	unreviewed			
-620	macos,windows,linux	fn	items	unreviewed			
-641	macos,windows,linux	fn	get	unreviewed			
-668	macos,windows,linux	fn	popup	unreviewed			
-699	macos,windows,linux	fn	create_default	unreviewed			
-711	macos,windows,linux	fn	set_as_app_menu	unreviewed			
-726	macos,windows,linux	fn	set_as_window_menu	unreviewed			
-749	macos,windows,linux	fn	text	unreviewed			
-755	macos,windows,linux	fn	set_text	unreviewed			
-766	macos,windows,linux	fn	is_enabled	unreviewed			
-776	macos,windows,linux	fn	set_enabled	unreviewed			
-793	macos,windows,linux	fn	set_accelerator	unreviewed			
-810	macos,windows,linux	fn	set_as_windows_menu_for_nsapp	unreviewed			
-827	macos,windows,linux	fn	set_as_help_menu_for_nsapp	unreviewed			
-845	macos,windows,linux	fn	is_checked	unreviewed			
-852	macos,windows,linux	fn	set_checked	unreviewed			
-863	macos,windows,linux	fn	set_icon	unreviewed			
-892	macos,windows,linux	fn	remove_menu_channel	unreviewed			
-896	macos,windows,linux	fn	init	unreviewed			
-967	macos,windows,linux	test	tests::new_rejects_invalid_input_without_panicking	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	macos,windows,linux	method	AboutMetadata::into_metadata	d79b238ce5c0	unreviewed				
+106	macos,windows,linux	method	SubmenuPayload::create_item	94044bf528e8	unreviewed				
+146	macos,windows,linux	method	CheckMenuItemPayload::create_item	2c608ad7f679	unreviewed				
+194	macos,windows,linux	method	IconMenuItemPayload::create_item	aff08f38a216	unreviewed				
+241	macos,windows,linux	method	MenuItemPayload::create_item	d1e70a8eabc1	unreviewed				
+277	macos,windows,linux	method	PredefinedMenuItemPayload::create_item	e6339f8f1d6a	unreviewed				
+326	macos,windows,linux	method	MenuItemPayloadKind::with_item	860b2401c983	unreviewed				
+360	macos,windows,linux	fn	new	a06f0a064c08	unreviewed				
+470	macos,windows,linux	fn	append	f1a4f69688fe	unreviewed				
+497	macos,windows,linux	fn	prepend	6a8349fb9cae	unreviewed				
+524	macos,windows,linux	fn	insert	9ba672429259	unreviewed				
+554	macos,windows,linux	fn	remove	5c26aed06bd7	unreviewed				
+578	macos,windows,linux	macro	make_item_resource!	2c036cba8202	unreviewed				
+593	macos,windows,linux	fn	remove_at	c29d7ad510cf	unreviewed				
+620	macos,windows,linux	fn	items	fbf03ea6cd5a	unreviewed				
+641	macos,windows,linux	fn	get	59c37ad3e891	unreviewed				
+668	macos,windows,linux	fn	popup	6c72a49dce93	unreviewed				
+699	macos,windows,linux	fn	create_default	734dd47aeadc	unreviewed				
+711	macos,windows,linux	fn	set_as_app_menu	344bc43794a8	unreviewed				
+726	macos,windows,linux	fn	set_as_window_menu	6f970de0aa7c	unreviewed				
+749	macos,windows,linux	fn	text	76d3412071ee	unreviewed				
+755	macos,windows,linux	fn	set_text	a7a184f9f6fd	unreviewed				
+766	macos,windows,linux	fn	is_enabled	ba8df878972a	unreviewed				
+776	macos,windows,linux	fn	set_enabled	e07ffb97e604	unreviewed				
+793	macos,windows,linux	fn	set_accelerator	d4d2a1050e5a	unreviewed				
+810	macos,windows,linux	fn	set_as_windows_menu_for_nsapp	2af4cb70d3d2	unreviewed				
+827	macos,windows,linux	fn	set_as_help_menu_for_nsapp	1a76a0e7c0ff	unreviewed				
+845	macos,windows,linux	fn	is_checked	a2ad797b5bf0	unreviewed				
+852	macos,windows,linux	fn	set_checked	10adc1526e2d	unreviewed				
+863	macos,windows,linux	fn	set_icon	7ce08214464d	unreviewed				
+892	macos,windows,linux	fn	remove_menu_channel	484ee8b406c6	unreviewed				
+896	macos,windows,linux	fn	init	8c57e5c004ef	unreviewed				
+902	macos,windows,linux	handler	init::on_event	37eb316571d0	unreviewed				
+967	macos,windows,linux	test	tests::new_rejects_invalid_input_without_panicking	6b3efd969ccc	unreviewed				

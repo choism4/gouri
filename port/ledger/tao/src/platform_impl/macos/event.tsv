@@ -1,10 +1,11 @@
-line	os	kind	id	status	evidence	go	note
-23	macos	fn	insert_or_get_key_str	missing	read		No window keyboard events.
-57	macos	fn	get_modifierless_char	missing	read		No window keyboard events.
-113	macos	fn	get_logical_key_char	missing	read		No window keyboard events.
-125	macos	fn	create_key_event	missing	read		No window keyboard events.
-197	macos	fn	code_to_key	missing	read		No window keyboard events.
-255	macos	fn	code_to_location	missing	read		No window keyboard events.
-292	macos	fn	extra_function_key_to_code	missing	read		No window keyboard events.
-306	macos	fn	event_mods	missing	read		No window keyboard events.
-328	macos	fn	get_scancode	missing	read		No window keyboard events.
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos	static	KEY_STRINGS	b9f804642fa5	missing	read			No key events for Go code.
+23	macos	fn	insert_or_get_key_str	8a2d2f9fd050	missing	read			No window keyboard events.
+57	macos	fn	get_modifierless_char	52375bd2b610	missing	read			No window keyboard events.
+113	macos	fn	get_logical_key_char	0e76d7cd5bdf	missing	read			No window keyboard events.
+125	macos	fn	create_key_event	315cbcaccb92	missing	read			No window keyboard events.
+197	macos	fn	code_to_key	fb426f013e0c	missing	read			No window keyboard events.
+255	macos	fn	code_to_location	6e93f1a5a01e	missing	read			No window keyboard events.
+292	macos	fn	extra_function_key_to_code	a98171625b75	missing	read			No window keyboard events.
+306	macos	fn	event_mods	d1cbfda59f09	missing	read			No window keyboard events.
+328	macos	fn	get_scancode	b8d193c0eb7e	missing	read			No window keyboard events.

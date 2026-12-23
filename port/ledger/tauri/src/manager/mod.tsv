@@ -1,42 +1,42 @@
-line	os	kind	id	status	evidence	go	note
-53	macos,windows,linux,ios,android	fn	set_csp	unreviewed			
-110	macos,windows,linux,ios,android	fn	replace_with_callback	unreviewed			
-126	macos,windows,linux,ios,android	fn	replace_csp_nonce	unreviewed			
-168	macos,windows,linux,ios,android	method	Asset::bytes	unreviewed			
-173	macos,windows,linux,ios,android	method	Asset::mime_type	unreviewed			
-178	macos,windows,linux,ios,android	method	Asset::csp_header	unreviewed			
-224	macos,windows,linux,ios,android	impl	<AppManager as fmt::Debug>	unreviewed			
-225	macos,windows,linux,ios,android	method	<AppManager as fmt::Debug>::fmt	unreviewed			
-252	macos,windows,linux,ios,android	method	AppManager::with_handlers	unreviewed			
-336	macos,windows,linux,ios,android	method	AppManager::tauri_protocol_url	unreviewed			
-345	macos,windows,linux,ios,android	method	AppManager::get_app_url	unreviewed			
-361	macos,windows,linux,ios,android	method	AppManager::csp	unreviewed			
-375	macos,windows,linux,ios,android	method	AppManager::get_asset	unreviewed			
-454	macos,windows,linux,ios,android	method	AppManager::listeners	unreviewed			
-458	macos,windows,linux,ios,android	method	AppManager::run_invoke_handler	unreviewed			
-465	macos,windows,linux,ios,android	method	AppManager::run_plugin_invoke_handler	unreviewed			
-473	macos,windows,linux,ios,android	method	AppManager::initialize_plugins	unreviewed			
-481	macos,windows,linux,ios,android	method	AppManager::config	unreviewed			
-486	macos,windows,linux,ios,android	method	AppManager::config_parent	unreviewed			
-490	macos,windows,linux,ios,android	method	AppManager::package_info	unreviewed			
-496	macos,windows,linux,ios,android	method	AppManager::listen	unreviewed			
-507	macos,windows,linux,ios,android	method	AppManager::once	unreviewed			
-516	macos,windows,linux,ios,android	method	AppManager::unlisten	unreviewed			
-524	macos,windows,linux,ios,android	method	AppManager::emit	unreviewed			
-556	macos,windows,linux,ios,android	method	AppManager::emit_filter	unreviewed			
-594	macos,windows,linux,ios,android	method	AppManager::emit_to	unreviewed			
-606	macos,windows,linux,ios,android	fn	AppManager::emit_to::filter_target	unreviewed			
-642	macos,windows,linux,ios,android	method	AppManager::get_window	unreviewed			
-646	macos,windows,linux,ios,android	method	AppManager::get_focused_window	unreviewed			
-655	macos,windows,linux,ios,android	method	AppManager::on_window_close	unreviewed			
-672	macos,windows,linux	method	AppManager::on_webview_close	unreviewed			
-681	macos,windows,linux,ios,android	method	AppManager::windows	unreviewed			
-685	macos,windows,linux,ios,android	method	AppManager::get_webview	unreviewed			
-689	macos,windows,linux,ios,android	method	AppManager::webviews	unreviewed			
-693	macos,windows,linux,ios,android	method	AppManager::resources_table	unreviewed			
-700	macos,windows,linux,ios,android	method	AppManager::invoke_key	unreviewed			
-707	macos,windows,linux	method	AppManager::remove_menu_from_stash_by_id	unreviewed			
-726	macos,windows,linux,ios,android	test	tests::string_replace_with_callback	unreviewed			
-774	macos,windows,linux,ios,android	test	test::check_get_url	unreviewed			
-906	macos,windows,linux,ios,android	test	test::emit	unreviewed			
-951	macos,windows,linux,ios,android	test	test::emit_to	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+53	macos,windows,linux,ios,android	fn	set_csp	5aa87097bb0d	unreviewed				
+110	macos,windows,linux,ios,android	fn	replace_with_callback	003527ccc8ef	unreviewed				
+126	macos,windows,linux,ios,android	fn	replace_csp_nonce	844f12c93502	unreviewed				
+168	macos,windows,linux,ios,android	method	Asset::bytes	2fa18bfcf3ec	unreviewed				
+173	macos,windows,linux,ios,android	method	Asset::mime_type	2123342f900d	unreviewed				
+178	macos,windows,linux,ios,android	method	Asset::csp_header	05d8598eb4b2	unreviewed				
+224	macos,windows,linux,ios,android	impl	<AppManager as fmt::Debug>	9953362ce16f	unreviewed				
+225	macos,windows,linux,ios,android	method	<AppManager as fmt::Debug>::fmt	6b8c9fd52357	unreviewed				
+252	macos,windows,linux,ios,android	method	AppManager::with_handlers	ad61b986d26d	unreviewed				
+336	macos,windows,linux,ios,android	method	AppManager::tauri_protocol_url	fb2a47241202	unreviewed				
+345	macos,windows,linux,ios,android	method	AppManager::get_app_url	610e1078ed8d	unreviewed				
+361	macos,windows,linux,ios,android	method	AppManager::csp	c9364b9295de	unreviewed				
+375	macos,windows,linux,ios,android	method	AppManager::get_asset	07f88183956f	unreviewed				
+454	macos,windows,linux,ios,android	method	AppManager::listeners	4d08294a8988	unreviewed				
+458	macos,windows,linux,ios,android	method	AppManager::run_invoke_handler	cfaa29a77f95	unreviewed				
+465	macos,windows,linux,ios,android	method	AppManager::run_plugin_invoke_handler	0ade9f22319b	unreviewed				
+473	macos,windows,linux,ios,android	method	AppManager::initialize_plugins	3b70f972d9c1	unreviewed				
+481	macos,windows,linux,ios,android	method	AppManager::config	d1b90762c01b	unreviewed				
+486	macos,windows,linux,ios,android	method	AppManager::config_parent	4c65a865f5b7	unreviewed				
+490	macos,windows,linux,ios,android	method	AppManager::package_info	37fc38d1f2e1	unreviewed				
+496	macos,windows,linux,ios,android	method	AppManager::listen	a317405942af	unreviewed				
+507	macos,windows,linux,ios,android	method	AppManager::once	ed9a5ca2f25d	unreviewed				
+516	macos,windows,linux,ios,android	method	AppManager::unlisten	a98718631155	unreviewed				
+524	macos,windows,linux,ios,android	method	AppManager::emit	b368d1ed74b5	unreviewed				
+556	macos,windows,linux,ios,android	method	AppManager::emit_filter	2559be67ce09	unreviewed				
+594	macos,windows,linux,ios,android	method	AppManager::emit_to	66a2537d7bb3	unreviewed				
+606	macos,windows,linux,ios,android	fn	AppManager::emit_to::filter_target	14af5409f9c1	unreviewed				
+642	macos,windows,linux,ios,android	method	AppManager::get_window	af40a60f3022	unreviewed				
+646	macos,windows,linux,ios,android	method	AppManager::get_focused_window	22e932337bd9	unreviewed				
+655	macos,windows,linux,ios,android	method	AppManager::on_window_close	f600820c912c	unreviewed				
+672	macos,windows,linux	method	AppManager::on_webview_close	028882caaf3e	unreviewed				
+681	macos,windows,linux,ios,android	method	AppManager::windows	8a59b6a73160	unreviewed				
+685	macos,windows,linux,ios,android	method	AppManager::get_webview	d4a2a37572b7	unreviewed				
+689	macos,windows,linux,ios,android	method	AppManager::webviews	33f262dda878	unreviewed				
+693	macos,windows,linux,ios,android	method	AppManager::resources_table	2b9aed92ea0a	unreviewed				
+700	macos,windows,linux,ios,android	method	AppManager::invoke_key	ba8eb9eac599	unreviewed				
+707	macos,windows,linux	method	AppManager::remove_menu_from_stash_by_id	d02a46d74b8d	unreviewed				
+726	macos,windows,linux,ios,android	test	tests::string_replace_with_callback	b8f552e8e084	unreviewed				
+774	macos,windows,linux,ios,android	test	test::check_get_url	2fad5e3a972d	unreviewed				
+906	macos,windows,linux,ios,android	test	test::emit	49a2d69a3534	unreviewed				
+951	macos,windows,linux,ios,android	test	test::emit_to	20021dd75393	unreviewed				

@@ -1,2 +1,2 @@
-line	os	kind	id	status	evidence	go	note
-185	macos,windows,linux,ios,android	fn	extract_width_height	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+185	macos,windows,linux,ios,android	fn	extract_width_height	846f69fb6bd0	unreviewed				

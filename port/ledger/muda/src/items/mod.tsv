@@ -1,25 +1,25 @@
-line	os	kind	id	status	evidence	go	note
-28	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::kind	unreviewed			
-30	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::id	unreviewed			
-32	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::into_id	unreviewed			
-89	macos,windows,linux,ios,android	impl	<UnsafeMenuItemKind as Send>	unreviewed			
-92	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::new	unreviewed			
-102	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::borrow	unreviewed			
-113	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::clone	unreviewed			
-124	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::unwrap	unreviewed			
-130	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::snapshot	unreviewed			
-141	macos,windows,linux,ios,android	method	MenuItemKind::snapshot	unreviewed			
-146	macos,windows,linux,ios,android	method	MenuItemKind::id	unreviewed			
-157	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem	unreviewed			
-165	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem_unchecked	unreviewed			
-173	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu	unreviewed			
-181	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu_unchecked	unreviewed			
-189	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem	unreviewed			
-197	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem_unchecked	unreviewed			
-205	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem	unreviewed			
-213	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem_unchecked	unreviewed			
-221	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem	unreviewed			
-229	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem_unchecked	unreviewed			
-237	macos,windows,linux,ios,android	method	MenuItemKind::into_id	unreviewed			
-279	macos,windows,linux,ios,android	test	tests::it_returns_same_id	unreviewed			
-307	macos,windows,linux,ios,android	test	tests::test_convert_from_id_and_into_id	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+28	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::kind	21b250039667	unreviewed				
+30	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::id	8dcee085dd79	unreviewed				
+32	macos,windows,linux,ios,android	trait-fn	trait IsMenuItem::into_id	ba88f0ff925c	unreviewed				
+89	macos,windows,linux,ios,android	impl	<UnsafeMenuItemKind as Send>	3b58e3128c85	unreviewed				
+92	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::new	c952a0c8d897	unreviewed				
+102	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::borrow	9d70de0f873e	unreviewed				
+113	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::clone	6eec7fb316e2	unreviewed				
+124	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::unwrap	5692f52eb8be	unreviewed				
+130	macos,windows,linux,ios,android	method	UnsafeMenuItemKind::snapshot	b931e793a205	unreviewed				
+141	macos,windows,linux,ios,android	method	MenuItemKind::snapshot	79cce435141b	unreviewed				
+146	macos,windows,linux,ios,android	method	MenuItemKind::id	c1d18686cbe5	unreviewed				
+157	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem	ad09a4e1ce95	unreviewed				
+165	macos,windows,linux,ios,android	method	MenuItemKind::as_menuitem_unchecked	41807eab1853	unreviewed				
+173	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu	f0012db6633b	unreviewed				
+181	macos,windows,linux,ios,android	method	MenuItemKind::as_submenu_unchecked	6403976ae589	unreviewed				
+189	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem	d04f8a0cffb0	unreviewed				
+197	macos,windows,linux,ios,android	method	MenuItemKind::as_predefined_menuitem_unchecked	6a9e24a45a4f	unreviewed				
+205	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem	634d17c39d9d	unreviewed				
+213	macos,windows,linux,ios,android	method	MenuItemKind::as_check_menuitem_unchecked	3c614db51fbd	unreviewed				
+221	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem	de3f6a282556	unreviewed				
+229	macos,windows,linux,ios,android	method	MenuItemKind::as_icon_menuitem_unchecked	9d66d213c698	unreviewed				
+237	macos,windows,linux,ios,android	method	MenuItemKind::into_id	da75738691ba	unreviewed				
+279	macos,windows,linux,ios,android	test	tests::it_returns_same_id	b6d13576777c	unreviewed				
+307	macos,windows,linux,ios,android	test	tests::test_convert_from_id_and_into_id	3ad7796505fe	unreviewed				

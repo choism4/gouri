@@ -1,36 +1,36 @@
-line	os	kind	id	status	evidence	go	note
-45	ios	impl	<NSOperatingSystemVersion as Encode>	unreviewed			
-63	ios	impl	<CGPoint as Encode>	unreviewed			
-75	ios	method	CGSize::new	unreviewed			
-83	ios	impl	<CGSize as Encode>	unreviewed			
-95	ios	method	CGRect::new	unreviewed			
-100	ios	impl	<CGRect as Encode>	unreviewed			
-115	ios	impl	<UITouchPhase as Encode>	unreviewed			
-128	ios	impl	<UIForceTouchCapability as Encode>	unreviewed			
-141	ios	impl	<UITouchType as Encode>	unreviewed			
-154	ios	impl	<UIEdgeInsets as Encode>	unreviewed			
-170	ios	impl	<UIUserInterfaceIdiom as Encode>	unreviewed			
-182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	unreviewed			
-183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	unreviewed			
-194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	unreviewed			
-195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	unreviewed			
-211	ios	impl	<UIInterfaceOrientationMask as Encode>	unreviewed			
-228	ios	impl	<UIInterfaceOrientationMask as BitOr>	unreviewed			
-231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	unreviewed			
-237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	unreviewed			
-259	ios	impl	<UIRectEdge as Encode>	unreviewed			
-263	ios	impl	<UIRectEdge as From<ScreenEdge>>	unreviewed			
-264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	unreviewed			
-274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	unreviewed			
-275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	unreviewed			
-285	ios	impl	<UIScreenOverscanCompensation as Encode>	unreviewed			
-409	ios	trait-fn	trait NSStringRust::alloc	unreviewed			
-413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	unreviewed			
-414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	unreviewed			
-415	ios	trait-fn	trait NSStringRust::init_str	unreviewed			
-416	ios	trait-fn	trait NSStringRust::UTF8String	unreviewed			
-419	ios	impl	<id as NSStringRust>	unreviewed			
-420	ios	method	<id as NSStringRust>::initWithUTF8String_	unreviewed			
-424	ios	method	<id as NSStringRust>::stringByAppendingString_	unreviewed			
-428	ios	method	<id as NSStringRust>::init_str	unreviewed			
-433	ios	method	<id as NSStringRust>::UTF8String	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	ios	impl	<NSOperatingSystemVersion as Encode>	c35ff5d0199c	unreviewed				
+63	ios	impl	<CGPoint as Encode>	982ccc712c8e	unreviewed				
+75	ios	method	CGSize::new	d82b6efae321	unreviewed				
+83	ios	impl	<CGSize as Encode>	4a8473dec6d3	unreviewed				
+95	ios	method	CGRect::new	f981075969a8	unreviewed				
+100	ios	impl	<CGRect as Encode>	438df7206359	unreviewed				
+115	ios	impl	<UITouchPhase as Encode>	b36ba88d6d24	unreviewed				
+128	ios	impl	<UIForceTouchCapability as Encode>	c72ed092873f	unreviewed				
+141	ios	impl	<UITouchType as Encode>	027468e00f19	unreviewed				
+154	ios	impl	<UIEdgeInsets as Encode>	dcbeaf11eca3	unreviewed				
+170	ios	impl	<UIUserInterfaceIdiom as Encode>	705be4519ef7	unreviewed				
+182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	037eeda2194c	unreviewed				
+183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	7634fd261916	unreviewed				
+194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	618cad31ec41	unreviewed				
+195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	85d5c7e7cf4b	unreviewed				
+211	ios	impl	<UIInterfaceOrientationMask as Encode>	e54649e69889	unreviewed				
+228	ios	impl	<UIInterfaceOrientationMask as BitOr>	35485a8aa749	unreviewed				
+231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	e1f875e0103a	unreviewed				
+237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	ddb32f2d3fbe	unreviewed				
+259	ios	impl	<UIRectEdge as Encode>	0e019d56397f	unreviewed				
+263	ios	impl	<UIRectEdge as From<ScreenEdge>>	04f6506036fa	unreviewed				
+264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	c4b6ce1238cd	unreviewed				
+274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	5d281732f715	unreviewed				
+275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	5aa10652603a	unreviewed				
+285	ios	impl	<UIScreenOverscanCompensation as Encode>	ec0b9f12126a	unreviewed				
+409	ios	trait-fn	trait NSStringRust::alloc	ab60e7452663	unreviewed				
+413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	1d7bf40832db	unreviewed				
+414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	8f2a97db50d4	unreviewed				
+415	ios	trait-fn	trait NSStringRust::init_str	9467555f79a9	unreviewed				
+416	ios	trait-fn	trait NSStringRust::UTF8String	ecff43e6d045	unreviewed				
+419	ios	impl	<id as NSStringRust>	601405cdaf7a	unreviewed				
+420	ios	method	<id as NSStringRust>::initWithUTF8String_	b588bfb031ed	unreviewed				
+424	ios	method	<id as NSStringRust>::stringByAppendingString_	689614022327	unreviewed				
+428	ios	method	<id as NSStringRust>::init_str	70257a48fda8	unreviewed				
+433	ios	method	<id as NSStringRust>::UTF8String	b420e292089d	unreviewed				

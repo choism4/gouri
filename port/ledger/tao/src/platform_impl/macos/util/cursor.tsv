@@ -1,9 +1,9 @@
-line	os	kind	id	status	evidence	go	note
-17	macos	impl	<CustomCursor as Send>	not-applicable	read		Rust marker trait or impl header.
-18	macos	impl	<CustomCursor as Sync>	not-applicable	read		Rust marker trait or impl header.
-29	macos	impl	<Cursor as From<CursorIcon>>	not-applicable	read		Rust marker trait or impl header.
-30	macos	method	<Cursor as From<CursorIcon>>::from	missing	read		No cursor icons or invisible cursor on macOS.
-85	macos	method	Cursor::load	missing	read		No cursor icons or invisible cursor on macOS.
-112	macos	fn	load_webkit_cursor	missing	read		No cursor icons or invisible cursor on macOS.
-148	macos	fn	invisible_cursor	missing	read		No cursor icons or invisible cursor on macOS.
-159	macos	fn	invisible_cursor::new_invisible	missing	read		No cursor icons or invisible cursor on macOS.
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos	impl	<CustomCursor as Send>	c0937c1117b1	not-applicable	read			Rust marker trait or impl header.
+18	macos	impl	<CustomCursor as Sync>	1ef88098c879	not-applicable	read			Rust marker trait or impl header.
+29	macos	impl	<Cursor as From<CursorIcon>>	8ce2255d7bf0	not-applicable	read			Rust marker trait or impl header.
+30	macos	method	<Cursor as From<CursorIcon>>::from	0eb860b27ad5	missing	read			No cursor icons or invisible cursor on macOS.
+85	macos	method	Cursor::load	182434cc0dc3	missing	read			No cursor icons or invisible cursor on macOS.
+112	macos	fn	load_webkit_cursor	e098f1b00cf7	missing	read			No cursor icons or invisible cursor on macOS.
+148	macos	fn	invisible_cursor	36fec7fdd699	missing	read			No cursor icons or invisible cursor on macOS.
+159	macos	fn	invisible_cursor::new_invisible	3af4772c61d4	missing	read			No cursor icons or invisible cursor on macOS.

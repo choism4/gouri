@@ -1,12 +1,12 @@
-line	os	kind	id	status	evidence	go	note
-39	macos	fn	get_aux_state_mut	not-applicable	read		Rust access to delegate instance variables.
-48	macos	method	AppDelegate::new	ported	read	pkg/runtime/darwin/app.go#App.initAppOnMain,pkg/runtime/darwin/app.go#ensureAppDelegateClass	
-66	macos	impl	<AppDelegate as NSObjectProtocol>	not-applicable	read		Impl header; its methods are listed separately.
-68	macos	impl	<AppDelegate as NSApplicationDelegate>	not-applicable	read		Impl header; its methods are listed separately.
-70	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationDidFinishLaunching:]	missing	read		tao sets the activation policy and activates here; Gouri does both before the loop starts and has no delegate method.
-77	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationWillTerminate:]	ported	read	pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationWillTerminate:	
-84	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:openURLs:]	ported	read	pkg/runtime/darwin/app.go#ensureAppDelegateClass@application:openURLs:	
-96	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:willContinueUserActivityWithType:]	missing	read		Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
-108	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:continueUserActivity:restorationHandler:]	missing	read		Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
-154	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationShouldHandleReopen:hasVisibleWindows:]	divergent	read	pkg/runtime/darwin/app.go#App.handleReopen	tao returns hasVisibleWindows and leaves windows alone; Gouri shows a window when none is visible.
-162	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationSupportsSecureRestorableState:]	ported	read	pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationSupportsSecureRestorableState:	
+line	os	kind	id	hash	status	evidence	checker	go	note
+39	macos	fn	get_aux_state_mut	664c540bd844	not-applicable	read			Rust access to delegate instance variables.
+48	macos	method	AppDelegate::new	097266ed18d9	covered	read		pkg/runtime/darwin/app.go#App.initAppOnMain,pkg/runtime/darwin/app.go#ensureAppDelegateClass	
+66	macos	impl	<AppDelegate as NSObjectProtocol>	aaf39f8cf0d4	not-applicable	read			Impl header; its methods are listed separately.
+68	macos	impl	<AppDelegate as NSApplicationDelegate>	187ef805461c	not-applicable	read			Impl header; its methods are listed separately.
+70	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationDidFinishLaunching:]	9e31e032b7ee	missing	read			tao sets the activation policy and activates here; Gouri does both before the loop starts and has no delegate method.
+77	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationWillTerminate:]	e7827dd26177	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationWillTerminate:	
+84	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:openURLs:]	4f166c07d483	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@application:openURLs:	
+96	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:willContinueUserActivityWithType:]	008b05d65ff7	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
+108	macos	selector	<AppDelegate as NSApplicationDelegate>::[application:continueUserActivity:restorationHandler:]	b6136ddb8166	missing	read			Universal links (NSUserActivityTypeBrowsingWeb) never reach the app.
+154	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationShouldHandleReopen:hasVisibleWindows:]	7cbf63a0f40e	divergent	read		pkg/runtime/darwin/app.go#App.handleReopen	tao returns hasVisibleWindows and leaves windows alone; Gouri shows a window when none is visible.
+162	macos	selector	<AppDelegate as NSApplicationDelegate>::[applicationSupportsSecureRestorableState:]	75847b8e11c6	covered	read		pkg/runtime/darwin/app.go#ensureAppDelegateClass@applicationSupportsSecureRestorableState:	

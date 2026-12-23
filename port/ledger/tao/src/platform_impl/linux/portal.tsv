@@ -1,4 +1,5 @@
-line	os	kind	id	status	evidence	go	note
-17	linux	fn	theme	unreviewed			
-34	linux	fn	receive_theme_changed	unreviewed			
-72	linux	fn	color_scheme_to_theme	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	linux	fn	theme	942ee5f31beb	unreviewed				
+34	linux	fn	receive_theme_changed	6433a051a28e	unreviewed				
+62	linux	handler	receive_theme_changed::spawn	130d6b2c2d51	unreviewed				
+72	linux	fn	color_scheme_to_theme	03c8c67da3c1	unreviewed				

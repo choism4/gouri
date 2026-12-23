@@ -1,62 +1,62 @@
-line	os	kind	id	status	evidence	go	note
-66	macos,windows,linux,ios,android	impl	<InvokeBody as Default>	unreviewed			
-67	macos,windows,linux,ios,android	method	<InvokeBody as Default>::default	unreviewed			
-72	macos,windows,linux,ios,android	impl	<InvokeBody as From<JsonValue>>	unreviewed			
-73	macos,windows,linux,ios,android	method	<InvokeBody as From<JsonValue>>::from	unreviewed			
-78	macos,windows,linux,ios,android	impl	<InvokeBody as From<Vec<u8>>>	unreviewed			
-79	macos,windows,linux,ios,android	method	<InvokeBody as From<Vec<u8>>>::from	unreviewed			
-86	ios,android	method	InvokeBody::into_json	unreviewed			
-106	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<String>>	unreviewed			
-107	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<String>>::from	unreviewed			
-112	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<Vec<u8>>>	unreviewed			
-113	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<Vec<u8>>>::from	unreviewed			
-118	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<InvokeBody>>	unreviewed			
-119	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<InvokeBody>>::from	unreviewed			
-127	macos,windows,linux,ios,android	impl	<InvokeResponseBody as IpcResponse>	unreviewed			
-128	macos,windows,linux,ios,android	method	<InvokeResponseBody as IpcResponse>::body	unreviewed			
-135	macos,windows,linux,ios,android	method	InvokeResponseBody::deserialize	unreviewed			
-155	macos,windows,linux,ios,android	method	Request::body	unreviewed			
-160	macos,windows,linux,ios,android	method	Request::headers	unreviewed			
-165	macos,windows,linux,ios,android	impl	<Request as CommandArg<,R>>	unreviewed			
-167	macos,windows,linux,ios,android	method	<Request as CommandArg<,R>>::from_command	unreviewed			
-178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	unreviewed			
-181	macos,windows,linux,ios,android	impl	<T as IpcResponse>	unreviewed			
-182	macos,windows,linux,ios,android	method	<T as IpcResponse>::body	unreviewed			
-194	macos,windows,linux,ios,android	impl	<Response as IpcResponse>	unreviewed			
-195	macos,windows,linux,ios,android	method	<Response as IpcResponse>::body	unreviewed			
-202	macos,windows,linux,ios,android	method	Response::new	unreviewed			
-229	macos,windows,linux,ios,android	method	InvokeError::from_error	unreviewed			
-235	macos,windows,linux,ios,android	method	InvokeError::from_anyhow	unreviewed			
-240	macos,windows,linux,ios,android	impl	<InvokeError as From<T>>	unreviewed			
-242	macos,windows,linux,ios,android	method	<InvokeError as From<T>>::from	unreviewed			
-249	macos,windows,linux,ios,android	impl	<InvokeError as From<crate::Error>>	unreviewed			
-251	macos,windows,linux,ios,android	method	<InvokeError as From<crate::Error>>::from	unreviewed			
-265	macos,windows,linux,ios,android	impl	<InvokeResponse as From<Result<T,E>>>	unreviewed			
-267	macos,windows,linux,ios,android	method	<InvokeResponse as From<Result<T,E>>>::from	unreviewed			
-278	macos,windows,linux,ios,android	impl	<InvokeResponse as From<InvokeError>>	unreviewed			
-279	macos,windows,linux,ios,android	method	<InvokeResponse as From<InvokeError>>::from	unreviewed			
-294	macos,windows,linux,ios,android	impl	<InvokeResolver as Clone>	unreviewed			
-295	macos,windows,linux,ios,android	method	<InvokeResolver as Clone>::clone	unreviewed			
-307	macos,windows,linux,ios,android	method	InvokeResolver::new	unreviewed			
-324	macos,windows,linux,ios,android	method	InvokeResolver::respond_async	unreviewed			
-343	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized	unreviewed			
-361	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_dyn	unreviewed			
-371	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_inner	unreviewed			
-392	macos,windows,linux,ios,android	method	InvokeResolver::respond	unreviewed			
-404	macos,windows,linux,ios,android	method	InvokeResolver::resolve	unreviewed			
-409	macos,windows,linux,ios,android	method	InvokeResolver::reject	unreviewed			
-421	macos,windows,linux,ios,android	method	InvokeResolver::invoke_error	unreviewed			
-437	macos,windows,linux,ios,android	method	InvokeResolver::return_task	unreviewed			
-459	macos,windows,linux,ios,android	method	InvokeResolver::return_closure	unreviewed			
-477	macos,windows,linux,ios,android	method	InvokeResolver::return_result	unreviewed			
-509	macos,windows,linux,ios,android	impl	<InvokeMessage as Clone>	unreviewed			
-510	macos,windows,linux,ios,android	method	<InvokeMessage as Clone>::clone	unreviewed			
-522	macos,windows,linux,ios,android	method	InvokeMessage::new	unreviewed			
-538	macos,windows,linux,ios,android	method	InvokeMessage::command	unreviewed			
-544	macos,windows,linux,ios,android	method	InvokeMessage::webview	unreviewed			
-550	macos,windows,linux,ios,android	method	InvokeMessage::webview_ref	unreviewed			
-556	macos,windows,linux,ios,android	method	InvokeMessage::payload	unreviewed			
-564	macos,windows,linux,ios,android	method	InvokeMessage::state	unreviewed			
-572	macos,windows,linux,ios,android	method	InvokeMessage::state_ref	unreviewed			
-578	macos,windows,linux,ios,android	method	InvokeMessage::headers	unreviewed			
-592	macos,windows,linux,ios,android	test	tests::deserialize_invoke_response_body	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+66	macos,windows,linux,ios,android	impl	<InvokeBody as Default>	7638f4a7cbe0	unreviewed				
+67	macos,windows,linux,ios,android	method	<InvokeBody as Default>::default	ae984bf02e13	unreviewed				
+72	macos,windows,linux,ios,android	impl	<InvokeBody as From<JsonValue>>	8a3575579764	unreviewed				
+73	macos,windows,linux,ios,android	method	<InvokeBody as From<JsonValue>>::from	c5965b0985c4	unreviewed				
+78	macos,windows,linux,ios,android	impl	<InvokeBody as From<Vec<u8>>>	15ac8282e699	unreviewed				
+79	macos,windows,linux,ios,android	method	<InvokeBody as From<Vec<u8>>>::from	38564940aef7	unreviewed				
+86	ios,android	method	InvokeBody::into_json	f426fbfd3ba6	unreviewed				
+106	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<String>>	6c25fcb6f8cb	unreviewed				
+107	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<String>>::from	b519daa7e781	unreviewed				
+112	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<Vec<u8>>>	bc4692ff4551	unreviewed				
+113	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<Vec<u8>>>::from	38564940aef7	unreviewed				
+118	macos,windows,linux,ios,android	impl	<InvokeResponseBody as From<InvokeBody>>	a0eef30fe694	unreviewed				
+119	macos,windows,linux,ios,android	method	<InvokeResponseBody as From<InvokeBody>>::from	940fd45870aa	unreviewed				
+127	macos,windows,linux,ios,android	impl	<InvokeResponseBody as IpcResponse>	c7fa4e07f196	unreviewed				
+128	macos,windows,linux,ios,android	method	<InvokeResponseBody as IpcResponse>::body	849965cfe588	unreviewed				
+135	macos,windows,linux,ios,android	method	InvokeResponseBody::deserialize	d9e9f1a74e99	unreviewed				
+155	macos,windows,linux,ios,android	method	Request::body	bf1190c76e62	unreviewed				
+160	macos,windows,linux,ios,android	method	Request::headers	e3d9852a3768	unreviewed				
+165	macos,windows,linux,ios,android	impl	<Request as CommandArg<,R>>	a48d23e29297	unreviewed				
+167	macos,windows,linux,ios,android	method	<Request as CommandArg<,R>>::from_command	406689aad600	unreviewed				
+178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	ad7fdb6b8d70	unreviewed				
+181	macos,windows,linux,ios,android	impl	<T as IpcResponse>	d166622dad71	unreviewed				
+182	macos,windows,linux,ios,android	method	<T as IpcResponse>::body	56f6149278e6	unreviewed				
+194	macos,windows,linux,ios,android	impl	<Response as IpcResponse>	e55f4a7b1aa0	unreviewed				
+195	macos,windows,linux,ios,android	method	<Response as IpcResponse>::body	536935dc160d	unreviewed				
+202	macos,windows,linux,ios,android	method	Response::new	85f06d70941e	unreviewed				
+229	macos,windows,linux,ios,android	method	InvokeError::from_error	935e6cae5356	unreviewed				
+235	macos,windows,linux,ios,android	method	InvokeError::from_anyhow	28b179bc2334	unreviewed				
+240	macos,windows,linux,ios,android	impl	<InvokeError as From<T>>	605a844f5c5a	unreviewed				
+242	macos,windows,linux,ios,android	method	<InvokeError as From<T>>::from	f2925b26a270	unreviewed				
+249	macos,windows,linux,ios,android	impl	<InvokeError as From<crate::Error>>	0c447c493e67	unreviewed				
+251	macos,windows,linux,ios,android	method	<InvokeError as From<crate::Error>>::from	085f35608c88	unreviewed				
+265	macos,windows,linux,ios,android	impl	<InvokeResponse as From<Result<T,E>>>	441ec1f94e6d	unreviewed				
+267	macos,windows,linux,ios,android	method	<InvokeResponse as From<Result<T,E>>>::from	02767981b7aa	unreviewed				
+278	macos,windows,linux,ios,android	impl	<InvokeResponse as From<InvokeError>>	f2fd1924d6b1	unreviewed				
+279	macos,windows,linux,ios,android	method	<InvokeResponse as From<InvokeError>>::from	b9d18983ede6	unreviewed				
+294	macos,windows,linux,ios,android	impl	<InvokeResolver as Clone>	22f1d1a6bbb8	unreviewed				
+295	macos,windows,linux,ios,android	method	<InvokeResolver as Clone>::clone	09f5c0b30bbb	unreviewed				
+307	macos,windows,linux,ios,android	method	InvokeResolver::new	0fd282bb7c1e	unreviewed				
+324	macos,windows,linux,ios,android	method	InvokeResolver::respond_async	d3a3c88999c4	unreviewed				
+343	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized	35cfca519290	unreviewed				
+361	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_dyn	abf038fc6017	unreviewed				
+371	macos,windows,linux,ios,android	method	InvokeResolver::respond_async_serialized_inner	f8f9566c9def	unreviewed				
+392	macos,windows,linux,ios,android	method	InvokeResolver::respond	04ac29d80427	unreviewed				
+404	macos,windows,linux,ios,android	method	InvokeResolver::resolve	0c69bf601112	unreviewed				
+409	macos,windows,linux,ios,android	method	InvokeResolver::reject	e99c1dae3aaa	unreviewed				
+421	macos,windows,linux,ios,android	method	InvokeResolver::invoke_error	7b1ec63b500e	unreviewed				
+437	macos,windows,linux,ios,android	method	InvokeResolver::return_task	074aad4a3860	unreviewed				
+459	macos,windows,linux,ios,android	method	InvokeResolver::return_closure	5a7bc3e58ad3	unreviewed				
+477	macos,windows,linux,ios,android	method	InvokeResolver::return_result	da03ad4f98c1	unreviewed				
+509	macos,windows,linux,ios,android	impl	<InvokeMessage as Clone>	593a941d589f	unreviewed				
+510	macos,windows,linux,ios,android	method	<InvokeMessage as Clone>::clone	31260b72e378	unreviewed				
+522	macos,windows,linux,ios,android	method	InvokeMessage::new	0541bb217b03	unreviewed				
+538	macos,windows,linux,ios,android	method	InvokeMessage::command	6ee540b7aca8	unreviewed				
+544	macos,windows,linux,ios,android	method	InvokeMessage::webview	550991c08e8e	unreviewed				
+550	macos,windows,linux,ios,android	method	InvokeMessage::webview_ref	656f7817c285	unreviewed				
+556	macos,windows,linux,ios,android	method	InvokeMessage::payload	8589b771b025	unreviewed				
+564	macos,windows,linux,ios,android	method	InvokeMessage::state	a756c0804943	unreviewed				
+572	macos,windows,linux,ios,android	method	InvokeMessage::state_ref	f24704fc1751	unreviewed				
+578	macos,windows,linux,ios,android	method	InvokeMessage::headers	d641c55c13c8	unreviewed				
+592	macos,windows,linux,ios,android	test	tests::deserialize_invoke_response_body	78ef1a5c07f6	unreviewed				

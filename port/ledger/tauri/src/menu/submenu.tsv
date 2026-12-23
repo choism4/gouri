@@ -1,38 +1,38 @@
-line	os	kind	id	status	evidence	go	note
-16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	unreviewed			
-18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	unreviewed			
-22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	unreviewed			
-26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	unreviewed			
-35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	unreviewed			
-36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	unreviewed			
-76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	unreviewed			
-80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	unreviewed			
-87	macos,windows,linux	method	Submenu::new	unreviewed			
-106	macos,windows,linux	method	Submenu::new_with_icon	unreviewed			
-130	macos,windows,linux	method	Submenu::new_with_native_icon	unreviewed			
-150	macos,windows,linux	method	Submenu::with_id	unreviewed			
-171	macos,windows,linux	method	Submenu::with_id_and_icon	unreviewed			
-197	macos,windows,linux	method	Submenu::with_id_and_native_icon	unreviewed			
-219	macos,windows,linux	method	Submenu::with_items	unreviewed			
-232	macos,windows,linux	method	Submenu::with_id_and_items	unreviewed			
-244	macos,windows,linux	method	Submenu::inner	unreviewed			
-249	macos,windows,linux	method	Submenu::app_handle	unreviewed			
-254	macos,windows,linux	method	Submenu::id	unreviewed			
-259	macos,windows,linux	method	Submenu::append	unreviewed			
-270	macos,windows,linux	method	Submenu::append_items	unreviewed			
-279	macos,windows,linux	method	Submenu::prepend	unreviewed			
-290	macos,windows,linux	method	Submenu::prepend_items	unreviewed			
-295	macos,windows,linux	method	Submenu::insert	unreviewed			
-308	macos,windows,linux	method	Submenu::insert_items	unreviewed			
-317	macos,windows,linux	method	Submenu::remove	unreviewed			
-333	macos,windows,linux	method	Submenu::remove_at	unreviewed			
-341	macos,windows,linux	method	Submenu::get	unreviewed			
-357	macos,windows,linux	method	Submenu::items	unreviewed			
-362	macos,windows,linux	method	Submenu::text	unreviewed			
-369	macos,windows,linux	method	Submenu::set_text	unreviewed			
-375	macos,windows,linux	method	Submenu::is_enabled	unreviewed			
-380	macos,windows,linux	method	Submenu::set_enabled	unreviewed			
-389	macos	method	Submenu::set_as_windows_menu_for_nsapp	unreviewed			
-403	macos	method	Submenu::set_as_help_menu_for_nsapp	unreviewed			
-411	macos,windows,linux	method	Submenu::set_icon	unreviewed			
-424	macos,windows,linux	method	Submenu::set_native_icon	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	macos,windows,linux	impl	<Submenu as super::ContextMenu>	5ebd0bcc09ce	unreviewed				
+18	windows	method	<Submenu as super::ContextMenu>::hpopupmenu	f454b6bbcde4	unreviewed				
+22	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup	c03c954cfbce	unreviewed				
+26	macos,windows,linux	method	<Submenu as super::ContextMenu>::popup_at	1345450f87b9	unreviewed				
+35	macos,windows,linux	impl	<Submenu as ContextMenuBase>	4c713cf05712	unreviewed				
+36	macos,windows,linux	method	<Submenu as ContextMenuBase>::popup_inner	37df11b62e0e	unreviewed				
+76	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context	cf6c3e495812	unreviewed				
+80	macos,windows,linux	method	<Submenu as ContextMenuBase>::inner_context_owned	a028986eb3e7	unreviewed				
+87	macos,windows,linux	method	Submenu::new	a7155cdfdacf	unreviewed				
+106	macos,windows,linux	method	Submenu::new_with_icon	ef98c3a07849	unreviewed				
+130	macos,windows,linux	method	Submenu::new_with_native_icon	a49a2e6481f8	unreviewed				
+150	macos,windows,linux	method	Submenu::with_id	3e0c54abfcb3	unreviewed				
+171	macos,windows,linux	method	Submenu::with_id_and_icon	5470d16288d4	unreviewed				
+197	macos,windows,linux	method	Submenu::with_id_and_native_icon	37f8c4d70fa7	unreviewed				
+219	macos,windows,linux	method	Submenu::with_items	b38dbcdd5c0b	unreviewed				
+232	macos,windows,linux	method	Submenu::with_id_and_items	143447dd183b	unreviewed				
+244	macos,windows,linux	method	Submenu::inner	67c74d1da00b	unreviewed				
+249	macos,windows,linux	method	Submenu::app_handle	d9c3c80ff083	unreviewed				
+254	macos,windows,linux	method	Submenu::id	887ab31d5831	unreviewed				
+259	macos,windows,linux	method	Submenu::append	547a924bb87c	unreviewed				
+270	macos,windows,linux	method	Submenu::append_items	6578c11ae14a	unreviewed				
+279	macos,windows,linux	method	Submenu::prepend	0c5db0647c32	unreviewed				
+290	macos,windows,linux	method	Submenu::prepend_items	4c308f506812	unreviewed				
+295	macos,windows,linux	method	Submenu::insert	4c3a832b8909	unreviewed				
+308	macos,windows,linux	method	Submenu::insert_items	69ede7ecbbd1	unreviewed				
+317	macos,windows,linux	method	Submenu::remove	a7b721d83e5d	unreviewed				
+333	macos,windows,linux	method	Submenu::remove_at	4e74d53525ea	unreviewed				
+341	macos,windows,linux	method	Submenu::get	33a3dc1794fc	unreviewed				
+357	macos,windows,linux	method	Submenu::items	19c9333f2ef8	unreviewed				
+362	macos,windows,linux	method	Submenu::text	c838d46501f6	unreviewed				
+369	macos,windows,linux	method	Submenu::set_text	3dd1cb263a40	unreviewed				
+375	macos,windows,linux	method	Submenu::is_enabled	3d1473470dcb	unreviewed				
+380	macos,windows,linux	method	Submenu::set_enabled	085a8f5babd6	unreviewed				
+389	macos	method	Submenu::set_as_windows_menu_for_nsapp	04b5429f882f	unreviewed				
+403	macos	method	Submenu::set_as_help_menu_for_nsapp	5ec4153f3d1d	unreviewed				
+411	macos,windows,linux	method	Submenu::set_icon	d1074c8aec03	unreviewed				
+424	macos,windows,linux	method	Submenu::set_native_icon	bc1b547a5fd7	unreviewed				

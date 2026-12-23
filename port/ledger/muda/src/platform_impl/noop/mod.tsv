@@ -1,18 +1,18 @@
-line	os	kind	id	status	evidence	go	note
-16	linux	fn	dispatch_on_main_thread	unreviewed			
-26	linux	method	PlatformMenu::new	unreviewed			
-30	linux	method	PlatformMenu::attach	unreviewed			
-34	linux	method	PlatformMenu::remove_at	unreviewed			
-40	linux	method	PlatformMenuItem::new	unreviewed			
-44	linux	method	PlatformMenuItem::new_submenu	unreviewed			
-48	linux	method	PlatformMenuItem::text	unreviewed			
-52	linux	method	PlatformMenuItem::set_text	unreviewed			
-54	linux	method	PlatformMenuItem::set_styled_text	unreviewed			
-62	linux	method	PlatformMenuItem::is_enabled	unreviewed			
-66	linux	method	PlatformMenuItem::set_enabled	unreviewed			
-68	linux	method	PlatformMenuItem::set_accelerator	unreviewed			
-76	linux	method	PlatformMenuItem::is_checked	unreviewed			
-80	linux	method	PlatformMenuItem::set_checked	unreviewed			
-82	linux	method	PlatformMenuItem::set_icon	unreviewed			
-84	linux	method	PlatformMenuItem::attach	unreviewed			
-88	linux	method	PlatformMenuItem::remove_at	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	linux	fn	dispatch_on_main_thread	ca9fcc3f5b04	unreviewed				
+26	linux	method	PlatformMenu::new	8f3e857194b4	unreviewed				
+30	linux	method	PlatformMenu::attach	ce76c3052ef2	unreviewed				
+34	linux	method	PlatformMenu::remove_at	9239f611aa84	unreviewed				
+40	linux	method	PlatformMenuItem::new	10a5a9e3e95d	unreviewed				
+44	linux	method	PlatformMenuItem::new_submenu	207343ee4d46	unreviewed				
+48	linux	method	PlatformMenuItem::text	62213a831a64	unreviewed				
+52	linux	method	PlatformMenuItem::set_text	1a7af08718ba	unreviewed				
+54	linux	method	PlatformMenuItem::set_styled_text	8a44ace86dfb	unreviewed				
+62	linux	method	PlatformMenuItem::is_enabled	94f1cef18aa4	unreviewed				
+66	linux	method	PlatformMenuItem::set_enabled	5d1ce8d5e8a7	unreviewed				
+68	linux	method	PlatformMenuItem::set_accelerator	03ca0cc362a5	unreviewed				
+76	linux	method	PlatformMenuItem::is_checked	4acb2f5e8f8f	unreviewed				
+80	linux	method	PlatformMenuItem::set_checked	d16851f1b1c8	unreviewed				
+82	linux	method	PlatformMenuItem::set_icon	e5e7ef56b665	unreviewed				
+84	linux	method	PlatformMenuItem::attach	ce76c3052ef2	unreviewed				
+88	linux	method	PlatformMenuItem::remove_at	9239f611aa84	unreviewed				

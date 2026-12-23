@@ -1,40 +1,40 @@
-line	os	kind	id	status	evidence	go	note
-34	macos	method	TrayIcon::new	unreviewed			
-49	macos	method	TrayIcon::create	unreviewed			
-95	macos	method	TrayIcon::remove	unreviewed			
-106	macos	method	TrayIcon::set_icon	unreviewed			
-116	macos	method	TrayIcon::set_menu	unreviewed			
-130	macos	method	TrayIcon::set_tooltip	unreviewed			
-141	macos	method	TrayIcon::set_tooltip_inner	unreviewed			
-153	macos	method	TrayIcon::set_title	unreviewed			
-163	macos	method	TrayIcon::set_title_inner	unreviewed			
-176	macos	method	TrayIcon::set_visible	unreviewed			
-190	macos	method	TrayIcon::set_icon_as_template	unreviewed			
-201	macos	method	TrayIcon::set_icon_with_as_template	unreviewed			
-221	macos	method	TrayIcon::set_show_menu_on_left_click	unreviewed			
-228	macos	method	TrayIcon::set_show_menu_on_right_click	unreviewed			
-235	macos	method	TrayIcon::show_menu	unreviewed			
-250	macos	method	TrayIcon::rect	unreviewed			
-257	macos	method	TrayIcon::ns_status_item	unreviewed			
-262	macos	impl	<TrayIcon as Drop>	unreviewed			
-263	macos	method	<TrayIcon as Drop>::drop	unreviewed			
-268	macos	fn	set_icon_for_ns_status_item_button	unreviewed			
-320	macos	selector	TrayTarget::[mouseDown:]	unreviewed			
-334	macos	selector	TrayTarget::[mouseUp:]	unreviewed			
-350	macos	selector	TrayTarget::[rightMouseDown:]	unreviewed			
-364	macos	selector	TrayTarget::[rightMouseUp:]	unreviewed			
-377	macos	selector	TrayTarget::[otherMouseDown:]	unreviewed			
-393	macos	selector	TrayTarget::[otherMouseUp:]	unreviewed			
-409	macos	selector	TrayTarget::[mouseEntered:]	unreviewed			
-414	macos	selector	TrayTarget::[mouseExited:]	unreviewed			
-419	macos	selector	TrayTarget::[mouseMoved:]	unreviewed			
-427	macos	selector	TrayTarget::[updateTrackingAreas]	unreviewed			
-461	macos	method	TrayTarget::update_dimensions	unreviewed			
-468	macos	fn	on_tray_click	unreviewed			
-496	macos	fn	get_tray_rect	unreviewed			
-511	macos	fn	send_mouse_event	unreviewed			
-534	macos	branch	send_mouse_event::on MouseEventType::Click	unreviewed			
-544	macos	branch	send_mouse_event::on MouseEventType::Enter	unreviewed			
-549	macos	branch	send_mouse_event::on MouseEventType::Leave	unreviewed			
-554	macos	branch	send_mouse_event::on MouseEventType::Move	unreviewed			
-589	macos	fn	flip_window_screen_coordinates	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+34	macos	method	TrayIcon::new	c45b7e5e9ca5	unreviewed				
+49	macos	method	TrayIcon::create	56e39e7657a9	unreviewed				
+95	macos	method	TrayIcon::remove	ca4e335a0eb0	unreviewed				
+106	macos	method	TrayIcon::set_icon	30de3cae83ed	unreviewed				
+116	macos	method	TrayIcon::set_menu	61f6b6c26486	unreviewed				
+130	macos	method	TrayIcon::set_tooltip	9d55e768c1be	unreviewed				
+141	macos	method	TrayIcon::set_tooltip_inner	3efd5160f41a	unreviewed				
+153	macos	method	TrayIcon::set_title	2817aa771fd4	unreviewed				
+163	macos	method	TrayIcon::set_title_inner	82f368d6c74f	unreviewed				
+176	macos	method	TrayIcon::set_visible	f4cbc3274f9e	unreviewed				
+190	macos	method	TrayIcon::set_icon_as_template	41ac89f43b18	unreviewed				
+201	macos	method	TrayIcon::set_icon_with_as_template	4e558680feb1	unreviewed				
+221	macos	method	TrayIcon::set_show_menu_on_left_click	f67189a44e1e	unreviewed				
+228	macos	method	TrayIcon::set_show_menu_on_right_click	a09f052e5247	unreviewed				
+235	macos	method	TrayIcon::show_menu	9407d1b1b11b	unreviewed				
+250	macos	method	TrayIcon::rect	d6f3a21f2b9d	unreviewed				
+257	macos	method	TrayIcon::ns_status_item	c415e0c9e247	unreviewed				
+262	macos	impl	<TrayIcon as Drop>	8fd14a5e7b4a	unreviewed				
+263	macos	method	<TrayIcon as Drop>::drop	13d2302d05f1	unreviewed				
+268	macos	fn	set_icon_for_ns_status_item_button	f7be985853a8	unreviewed				
+320	macos	selector	TrayTarget::[mouseDown:]	57358a55b3c1	unreviewed				
+334	macos	selector	TrayTarget::[mouseUp:]	4f41eb45bce8	unreviewed				
+350	macos	selector	TrayTarget::[rightMouseDown:]	020c61c24b1c	unreviewed				
+364	macos	selector	TrayTarget::[rightMouseUp:]	d8b930d65c04	unreviewed				
+377	macos	selector	TrayTarget::[otherMouseDown:]	7cd6e76d9d8c	unreviewed				
+393	macos	selector	TrayTarget::[otherMouseUp:]	19925f1c6ef2	unreviewed				
+409	macos	selector	TrayTarget::[mouseEntered:]	a8bb132fcf3b	unreviewed				
+414	macos	selector	TrayTarget::[mouseExited:]	72f158f5c002	unreviewed				
+419	macos	selector	TrayTarget::[mouseMoved:]	2efb378075c5	unreviewed				
+427	macos	selector	TrayTarget::[updateTrackingAreas]	c487e93b7205	unreviewed				
+461	macos	method	TrayTarget::update_dimensions	78c97ab51cde	unreviewed				
+468	macos	fn	on_tray_click	4880da1693fa	unreviewed				
+496	macos	fn	get_tray_rect	c1aa5c39f150	unreviewed				
+511	macos	fn	send_mouse_event	fdf5222fc049	unreviewed				
+534	macos	branch	send_mouse_event::on MouseEventType::Click	75442aa2f3ef	unreviewed				
+544	macos	branch	send_mouse_event::on MouseEventType::Enter	ca890df80bf3	unreviewed				
+549	macos	branch	send_mouse_event::on MouseEventType::Leave	f0dfc053e25a	unreviewed				
+554	macos	branch	send_mouse_event::on MouseEventType::Move	620f65f61d53	unreviewed				
+589	macos	fn	flip_window_screen_coordinates	99ddcd23da72	unreviewed				

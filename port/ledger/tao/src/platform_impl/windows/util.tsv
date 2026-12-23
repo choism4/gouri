@@ -1,43 +1,51 @@
-line	os	kind	id	status	evidence	go	note
-36	windows	fn	has_flag	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-43	windows	fn	wchar_to_string	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-47	windows	fn	wchar_ptr_to_string	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-53	windows	fn	encode_wide	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-57	windows	fn	get_window_rect	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterSize	
-62	windows	fn	get_client_rect	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getClientRect	Translated and unit tested; the runtime does not call it yet.
-79	windows	fn	adjust_size	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
-91	windows	fn	set_inner_size_physical	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetSize	tao sends SWP_ASYNCWINDOWPOS and invalidates the frame.
-120	windows	fn	adjust_window_rect	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
-135	windows	fn	adjust_window_rect_with_styles	divergent	read	pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
-161	windows	fn	set_cursor_hidden	divergent	unit	internal/port/tao/platform_impl/windows/util.go#setCursorHidden	Translated and unit tested; the runtime does not call it yet.
-169	windows	fn	get_cursor_clip	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getCursorClip	Translated and unit tested; the runtime does not call it yet.
-179	windows	fn	set_cursor_clip	divergent	unit	internal/port/tao/platform_impl/windows/util.go#setCursorClip	Translated and unit tested; the runtime does not call it yet.
-186	windows	fn	get_desktop_rect	divergent	unit	internal/port/tao/platform_impl/windows/util.go#getDesktopRect	Translated and unit tested; the runtime does not call it yet.
-199	windows	fn	is_focused	divergent	unit	internal/port/tao/platform_impl/windows/util.go#isFocused	Translated and unit tested; the runtime does not call it yet.
-203	windows	fn	is_visible	ported	read	pkg/runtime/windows/win32_windows.go#isWindowVisible	
-207	windows	fn	is_maximized	divergent	read	pkg/runtime/windows/app_windows.go#gouriWindowProc@procIsZoomed	IsZoomed instead of the show command of GetWindowPlacement.
-216	windows	fn	cursor_position	ported	read	pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
-223	windows	method	CursorIcon::to_windows_cursor	missing	read		Cursor control is missing.
-251	windows	fn	get_function_impl	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
-264	windows	macro	get_function!	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
-314	windows	fn	SetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle	
-320	windows	fn	SetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#setWindowLongStyle	
-326	windows	fn	GetWindowLongPtrW	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
-332	windows	fn	GetWindowLongPtrW#2	ported	read	pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
-339	windows	fn	LOWORD	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-346	windows	fn	HIWORD	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-353	windows	fn	GET_X_LPARAM	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-360	windows	fn	GET_Y_LPARAM	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-369	windows	fn	MAKELPARAM	ported	read	pkg/runtime/windows/window_helpers.go#MakePointsLParam	
-376	windows	fn	GET_WHEEL_DELTA_WPARAM	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-383	windows	fn	GET_XBUTTON_WPARAM	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-390	windows	fn	PRIMARYLANGID	not-applicable	read		Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
-397	windows	fn	RGB	ported	read	pkg/runtime/windows/window_helpers.go#ColorRefFromRGB	
-401	windows	fn	get_instance_handle	divergent	read	pkg/runtime/windows/win32_windows.go#getModuleHandle	tao uses the module that contains the code (a DLL works); Gouri uses the executable.
-419	windows	fn	get_frame_thickness	divergent	read	pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	Gouri adds the padded border at the call site.
-425	windows	fn	calculate_insets_for_dpi	missing	read		Undecorated shadow insets are missing.
-454	windows	fn	calculate_window_insets	missing	read		Undecorated shadow insets are missing.
-463	windows	fn	window_size_offsets	missing	read		Undecorated shadow insets are missing.
-472	windows	fn	window_rect	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterSize	
-485	windows	fn	client_rect	ported	read	pkg/runtime/windows/window_windows.go#Window.InnerSize	
-498	windows	fn	get_system_metrics_for_dpi	ported	read	pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	
+line	os	kind	id	hash	status	evidence	checker	go	note
+36	windows	fn	has_flag	bd949e17f227	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+43	windows	fn	wchar_to_string	846ddac7cbb3	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+47	windows	fn	wchar_ptr_to_string	568590548741	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+53	windows	fn	encode_wide	d415c0ae0726	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+57	windows	fn	get_window_rect	16ff6946b914	covered	read		pkg/runtime/windows/window_windows.go#Window.OuterSize	
+62	windows	fn	get_client_rect	6551d4804520	translated	unit		internal/port/tao/platform_impl/windows/util.go#getClientRect	Unit tested, but the runtime does not call it yet.
+79	windows	fn	adjust_size	6c0ccb0775f2	divergent	read		pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
+91	windows	fn	set_inner_size_physical	5edd1e594ab4	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetSize	tao sends SWP_ASYNCWINDOWPOS and invalidates the frame.
+120	windows	fn	adjust_window_rect	866f3a086cc3	divergent	read		pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
+135	windows	fn	adjust_window_rect_with_styles	e20654ea07c3	divergent	read		pkg/runtime/windows/win32_windows.go#computeOuterWindowSize	The styles come from the caller; tao converts through the flag set and the shadow state.
+161	windows	fn	set_cursor_hidden	6f02b33e32cb	translated	unit		internal/port/tao/platform_impl/windows/util.go#setCursorHidden	Unit tested, but the runtime does not call it yet.
+169	windows	fn	get_cursor_clip	b2b7f07f6080	translated	unit		internal/port/tao/platform_impl/windows/util.go#getCursorClip	Unit tested, but the runtime does not call it yet.
+179	windows	fn	set_cursor_clip	0fd972f86b24	translated	unit		internal/port/tao/platform_impl/windows/util.go#setCursorClip	Unit tested, but the runtime does not call it yet.
+186	windows	fn	get_desktop_rect	c6b57b2125bf	translated	unit		internal/port/tao/platform_impl/windows/util.go#getDesktopRect	Unit tested, but the runtime does not call it yet.
+199	windows	fn	is_focused	a57b75ce0830	translated	unit		internal/port/tao/platform_impl/windows/util.go#isFocused	Unit tested, but the runtime does not call it yet.
+203	windows	fn	is_visible	d3467ab5fdbc	covered	read		pkg/runtime/windows/win32_windows.go#isWindowVisible	
+207	windows	fn	is_maximized	f88f37820354	divergent	read		pkg/runtime/windows/app_windows.go#gouriWindowProc@procIsZoomed	IsZoomed instead of the show command of GetWindowPlacement.
+216	windows	fn	cursor_position	03de38def4af	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+223	windows	method	CursorIcon::to_windows_cursor	5140f7825aac	missing	read			Cursor control is missing.
+251	windows	fn	get_function_impl	9981e0b24c7b	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
+264	windows	macro	get_function!	b695911407e8	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions; optional ones are checked with Find.
+295	windows	static	GET_DPI_FOR_WINDOW	60820ffe028e	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForWindow	A lazily loaded procedure.
+297	windows	static	ADJUST_WINDOW_RECT_EX_FOR_DPI	d2ca7421652b	covered	read		pkg/runtime/windows/win32_windows.go#procAdjustWindowRectExForDpi	A lazily loaded procedure.
+299	windows	static	GET_DPI_FOR_MONITOR	ad4b11d317c2	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForMonitor	A lazily loaded procedure.
+301	windows	static	GET_SYSTEM_METRICS_FOR_DPI	23c847470f44	covered	read		pkg/runtime/windows/win32_windows.go#procGetSystemMetricsForDpi	A lazily loaded procedure.
+303	windows	static	ENABLE_NON_CLIENT_DPI_SCALING	f862c3448bd4	missing	read			Never called.
+305	windows	static	SET_PROCESS_DPI_AWARENESS_CONTEXT	acb123327535	covered	read		pkg/runtime/windows/win32_windows.go#procSetProcessDpiAwarenessCtx	A lazily loaded procedure.
+307	windows	static	SET_PROCESS_DPI_AWARENESS	f349f530375a	covered	read		pkg/runtime/windows/win32_windows.go#procSetProcessDpiAwareness	A lazily loaded procedure.
+309	windows	static	SET_PROCESS_DPI_AWARE	50e366903802	covered	read		pkg/runtime/windows/win32_windows.go#procSetProcessDPIAware	A lazily loaded procedure.
+314	windows	fn	SetWindowLongPtrW	8a6896011930	covered	read		pkg/runtime/windows/win32_windows.go#setWindowLongStyle	The Go helper only writes GWL_STYLE and drops the previous value.
+320	windows	fn	SetWindowLongPtrW#2	baf92b876c48	covered	read		pkg/runtime/windows/win32_windows.go#setWindowLongStyle	
+326	windows	fn	GetWindowLongPtrW	49d0e18f14f2	covered	read		pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
+332	windows	fn	GetWindowLongPtrW#2	86f66ce748d3	covered	read		pkg/runtime/windows/win32_windows.go#getWindowLongStyle	
+339	windows	fn	LOWORD	34951bcc7cef	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+346	windows	fn	HIWORD	da960bf2a451	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+353	windows	fn	GET_X_LPARAM	3640e3124f25	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+360	windows	fn	GET_Y_LPARAM	9507cb531e62	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+369	windows	fn	MAKELPARAM	0556fc7603ec	covered	read		pkg/runtime/windows/window_helpers.go#MakePointsLParam	
+376	windows	fn	GET_WHEEL_DELTA_WPARAM	93c964870a78	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+383	windows	fn	GET_XBUTTON_WPARAM	2c6ddd63e587	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+390	windows	fn	PRIMARYLANGID	87a683f19f6b	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
+397	windows	fn	RGB	54541ec765e1	covered	read		pkg/runtime/windows/window_helpers.go#ColorRefFromRGB	
+401	windows	fn	get_instance_handle	49e1aca5b1e5	divergent	read		pkg/runtime/windows/win32_windows.go#getModuleHandle	tao uses the module that contains the code (a DLL works); Gouri uses the executable.
+419	windows	fn	get_frame_thickness	49af8bd2c337	divergent	read		pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	Gouri adds the padded border at the call site.
+425	windows	fn	calculate_insets_for_dpi	032b04d65d8f	missing	read			Undecorated shadow insets are missing.
+454	windows	fn	calculate_window_insets	56376729bf4d	missing	read			Undecorated shadow insets are missing.
+463	windows	fn	window_size_offsets	a2cd8e9c80f5	missing	read			Undecorated shadow insets are missing.
+472	windows	fn	window_rect	d6dd6335b542	covered	read		pkg/runtime/windows/window_windows.go#Window.OuterSize	
+485	windows	fn	client_rect	d5e837a98139	covered	read		pkg/runtime/windows/window_windows.go#Window.InnerSize	A failed GetClientRect gives size 0; upstream panics.
+498	windows	fn	get_system_metrics_for_dpi	ef235f4da665	covered	read		pkg/runtime/windows/win32_windows.go#getSystemMetricsForDPI	

@@ -1,12 +1,84 @@
-line	os	kind	id	status	evidence	go	note
-13	macos,windows,linux,ios,android	fn	get_window	unreviewed			
-22	macos,windows,linux,ios,android	macro	getter!	unreviewed			
-31	macos,windows,linux,ios,android	macro	setter!	unreviewed			
-61	macos,windows,linux,ios,android	fn	commands::get_all_windows	unreviewed			
-66	macos,windows,linux,ios,android	fn	commands::create	unreviewed			
-110	macos,windows,linux,ios,android	fn	commands::monitor_from_point	unreviewed			
-176	windows	fn	desktop_commands::set_overlay_icon	unreviewed			
-194	macos,windows,linux	fn	desktop_commands::set_icon	unreviewed			
-206	macos,windows,linux	fn	desktop_commands::toggle_maximize	unreviewed			
-220	macos,windows,linux	fn	desktop_commands::internal_toggle_maximize	unreviewed			
-237	macos,windows,linux,ios,android	fn	init	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	macos,windows,linux,ios,android	fn	get_window	504ee6eaa721	unreviewed				
+22	macos,windows,linux,ios,android	macro	getter!	0f2dc12907b5	unreviewed				
+31	macos,windows,linux,ios,android	macro	setter!	13805c798c31	unreviewed				
+61	macos,windows,linux,ios,android	fn	commands::get_all_windows	0092c7f8eddc	unreviewed				
+66	macos,windows,linux,ios,android	fn	commands::create	6bddc684a83d	unreviewed				
+71	macos,windows,linux,ios,android	fn	commands::scale_factor	b5ec9c9bf23e	unreviewed				
+72	macos,windows,linux,ios,android	fn	commands::inner_position	ef675e1713da	unreviewed				
+73	macos,windows,linux,ios,android	fn	commands::outer_position	05f29a5f4561	unreviewed				
+74	macos,windows,linux,ios,android	fn	commands::inner_size	99ab9cf24ad0	unreviewed				
+75	macos,windows,linux,ios,android	fn	commands::outer_size	f8607b4d6485	unreviewed				
+76	macos,windows,linux,ios,android	fn	commands::is_focused	d12a69e7627f	unreviewed				
+77	macos,windows,linux,ios,android	fn	commands::is_resizable	8902bbe6f67f	unreviewed				
+78	macos,windows,linux,ios,android	fn	commands::is_visible	4437beb2ae1e	unreviewed				
+79	macos,windows,linux,ios,android	fn	commands::is_enabled	235f7866810b	unreviewed				
+80	macos,windows,linux,ios,android	fn	commands::title	2ceea5d85b28	unreviewed				
+81	macos,windows,linux,ios,android	fn	commands::theme	406735564611	unreviewed				
+83	android	fn	commands::activity_name	eef0fbb078db	unreviewed				
+85	ios	fn	commands::scene_identifier	287034085cd8	unreviewed				
+87	macos,windows,linux,ios,android	fn	commands::set_resizable	ac417891eb84	unreviewed				
+88	macos,windows,linux,ios,android	fn	commands::set_title	5aac60cf6d05	unreviewed				
+89	macos,windows,linux,ios,android	fn	commands::show	84a9b394f529	unreviewed				
+90	macos,windows,linux,ios,android	fn	commands::hide	8a3ac491dc47	unreviewed				
+91	macos,windows,linux,ios,android	fn	commands::close	8854f62ffeaa	unreviewed				
+92	macos,windows,linux,ios,android	fn	commands::destroy	46772dd33670	unreviewed				
+93	macos,windows,linux,ios,android	fn	commands::set_content_protected	41001a9b1f7c	unreviewed				
+94	macos,windows,linux,ios,android	fn	commands::set_size	3511934bfc80	unreviewed				
+95	macos,windows,linux,ios,android	fn	commands::set_min_size	0301323797d2	unreviewed				
+96	macos,windows,linux,ios,android	fn	commands::set_max_size	22397f19ed6f	unreviewed				
+97	macos,windows,linux,ios,android	fn	commands::set_position	d41bb95b2397	unreviewed				
+98	macos,windows,linux,ios,android	fn	commands::set_focus	d2d38e501644	unreviewed				
+99	macos,windows,linux,ios,android	fn	commands::set_focusable	ce7ba08f6792	unreviewed				
+100	macos,windows,linux,ios,android	fn	commands::set_background_color	29de84dc376d	unreviewed				
+101	macos,windows,linux,ios,android	fn	commands::set_size_constraints	cb7f0f9c89ff	unreviewed				
+102	macos,windows,linux,ios,android	fn	commands::set_theme	9487f61fac05	unreviewed				
+103	macos,windows,linux,ios,android	fn	commands::set_enabled	9a34859b72e4	unreviewed				
+105	macos,windows,linux,ios,android	fn	commands::current_monitor	ef914ef2b899	unreviewed				
+106	macos,windows,linux,ios,android	fn	commands::primary_monitor	39a4cea71235	unreviewed				
+107	macos,windows,linux,ios,android	fn	commands::available_monitors	139d145e9f75	unreviewed				
+110	macos,windows,linux,ios,android	fn	commands::monitor_from_point	93fbc6181ba8	unreviewed				
+132	macos,windows,linux	fn	desktop_commands::is_fullscreen	84129e8f6c26	unreviewed				
+133	macos,windows,linux	fn	desktop_commands::is_minimized	f5966f7dc659	unreviewed				
+134	macos,windows,linux	fn	desktop_commands::is_maximized	b5b6630a2663	unreviewed				
+135	macos,windows,linux	fn	desktop_commands::is_decorated	5fb2883b0bc6	unreviewed				
+136	macos,windows,linux	fn	desktop_commands::is_maximizable	35a3a873bed0	unreviewed				
+137	macos,windows,linux	fn	desktop_commands::is_minimizable	3fd084d744ef	unreviewed				
+138	macos,windows,linux	fn	desktop_commands::is_closable	c3923ead90d7	unreviewed				
+139	macos,windows,linux	fn	desktop_commands::cursor_position	77a731860064	unreviewed				
+140	macos,windows,linux	fn	desktop_commands::is_always_on_top	34752e6b86f4	unreviewed				
+142	macos,windows,linux	fn	desktop_commands::center	a2322dba9de1	unreviewed				
+143	macos,windows,linux	fn	desktop_commands::request_user_attention	72f80ee6885c	unreviewed				
+144	macos,windows,linux	fn	desktop_commands::set_maximizable	fc92a6b0b994	unreviewed				
+145	macos,windows,linux	fn	desktop_commands::set_minimizable	fcbc78708bca	unreviewed				
+146	macos,windows,linux	fn	desktop_commands::set_closable	f73291c3f223	unreviewed				
+147	macos,windows,linux	fn	desktop_commands::maximize	cbfb0fcf2967	unreviewed				
+148	macos,windows,linux	fn	desktop_commands::unmaximize	dffeb0c69218	unreviewed				
+149	macos,windows,linux	fn	desktop_commands::minimize	d5ef0cc4c23a	unreviewed				
+150	macos,windows,linux	fn	desktop_commands::unminimize	677f2c0b36be	unreviewed				
+151	macos,windows,linux	fn	desktop_commands::set_decorations	fb3781678a2a	unreviewed				
+152	macos,windows,linux	fn	desktop_commands::set_shadow	b46444ce8fe3	unreviewed				
+153	macos,windows,linux	fn	desktop_commands::set_effects	4a5e3a943b74	unreviewed				
+154	macos,windows,linux	fn	desktop_commands::set_always_on_top	7252e5f49898	unreviewed				
+155	macos,windows,linux	fn	desktop_commands::set_always_on_bottom	43d8386ac267	unreviewed				
+156	macos,windows,linux	fn	desktop_commands::set_fullscreen	b7a5bcac7c33	unreviewed				
+157	macos,windows,linux	fn	desktop_commands::set_fullscreen_on_monitor	0497a276af8e	unreviewed				
+158	macos,windows,linux	fn	desktop_commands::set_simple_fullscreen	05eb4989257e	unreviewed				
+159	macos,windows,linux	fn	desktop_commands::set_skip_taskbar	d2e08ebfe3cc	unreviewed				
+160	macos,windows,linux	fn	desktop_commands::set_cursor_grab	2b5b6cea3911	unreviewed				
+161	macos,windows,linux	fn	desktop_commands::set_cursor_visible	5d653b7bacec	unreviewed				
+162	macos,windows,linux	fn	desktop_commands::set_cursor_icon	ac074bb2c056	unreviewed				
+163	macos,windows,linux	fn	desktop_commands::set_cursor_position	1b6945b9cc52	unreviewed				
+164	macos,windows,linux	fn	desktop_commands::set_ignore_cursor_events	78afb94f9b9b	unreviewed				
+165	macos,windows,linux	fn	desktop_commands::start_dragging	28d917fa2563	unreviewed				
+166	macos,windows,linux	fn	desktop_commands::start_resize_dragging	740ad2e0eeb2	unreviewed				
+167	macos,windows,linux	fn	desktop_commands::set_progress_bar	df5207e330e6	unreviewed				
+168	macos,windows,linux	fn	desktop_commands::set_badge_count	029062c939e0	unreviewed				
+170	macos	fn	desktop_commands::set_badge_label	b3ee9bd213ec	unreviewed				
+171	macos,windows,linux	fn	desktop_commands::set_visible_on_all_workspaces	e9e9c846b34f	unreviewed				
+172	macos,windows,linux	fn	desktop_commands::set_title_bar_style	6bf586eadc4a	unreviewed				
+176	windows	fn	desktop_commands::set_overlay_icon	0b6708a312cb	unreviewed				
+194	macos,windows,linux	fn	desktop_commands::set_icon	4201a21011a5	unreviewed				
+206	macos,windows,linux	fn	desktop_commands::toggle_maximize	41d2774b080d	unreviewed				
+220	macos,windows,linux	fn	desktop_commands::internal_toggle_maximize	18227b0a166f	unreviewed				
+237	macos,windows,linux,ios,android	fn	init	9a841016a5a2	unreviewed				

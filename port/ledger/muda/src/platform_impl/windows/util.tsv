@@ -1,20 +1,22 @@
-line	os	kind	id	status	evidence	go	note
-31	windows	trait-fn	trait Free::free	unreviewed			
-44	windows	method	Owned::new	unreviewed			
-49	windows	impl	<Owned as Drop>	unreviewed			
-50	windows	method	<Owned as Drop>::drop	unreviewed			
-55	windows	impl	<Owned as std::ops::Deref>	unreviewed			
-58	windows	method	<Owned as std::ops::Deref>::deref	unreviewed			
-63	windows	impl	<Owned as std::ops::DerefMut>	unreviewed			
-64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	unreviewed			
-69	windows	impl	<HBITMAP as Free>	unreviewed			
-70	windows	method	<HBITMAP as Free>::free	unreviewed			
-77	windows	fn	encode_wide	unreviewed			
-84	windows	fn	LOWORD	unreviewed			
-88	windows	fn	decode_wide	unreviewed			
-96	windows	fn	get_instance_handle	unreviewed			
-111	windows	fn	get_function_impl	unreviewed			
-124	windows	macro	get_function!	unreviewed			
-148	windows	fn	dpi_to_scale_factor	unreviewed			
-153	windows	fn	hwnd_dpi	unreviewed			
-196	windows	fn	cast_mut	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	windows	trait-fn	trait Free::free	787ac0942f0d	unreviewed				
+44	windows	method	Owned::new	7b7e971af6bc	unreviewed				
+49	windows	impl	<Owned as Drop>	f1aa15bdf3b8	unreviewed				
+50	windows	method	<Owned as Drop>::drop	1fab2837db39	unreviewed				
+55	windows	impl	<Owned as std::ops::Deref>	50051f2ebb27	unreviewed				
+58	windows	method	<Owned as std::ops::Deref>::deref	c317376916e1	unreviewed				
+63	windows	impl	<Owned as std::ops::DerefMut>	79c15f03ca51	unreviewed				
+64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	463b42108430	unreviewed				
+69	windows	impl	<HBITMAP as Free>	714796aa7179	unreviewed				
+70	windows	method	<HBITMAP as Free>::free	99f727f56479	unreviewed				
+77	windows	fn	encode_wide	96ccc1fb97c2	unreviewed				
+84	windows	fn	LOWORD	34951bcc7cef	unreviewed				
+88	windows	fn	decode_wide	33f6c12547c2	unreviewed				
+96	windows	fn	get_instance_handle	672bae6b4f79	unreviewed				
+111	windows	fn	get_function_impl	629d9ba28cab	unreviewed				
+124	windows	macro	get_function!	2b9ca3d9f966	unreviewed				
+142	windows	static	GET_DPI_FOR_WINDOW	964d59f734a9	unreviewed				
+144	windows	static	GET_DPI_FOR_MONITOR	17b0a972e70d	unreviewed				
+148	windows	fn	dpi_to_scale_factor	e774ebd9bacd	unreviewed				
+153	windows	fn	hwnd_dpi	ea047bd1d5dc	unreviewed				
+196	windows	fn	cast_mut	1112ddcc4fa7	unreviewed				

@@ -1,16 +1,16 @@
-line	os	kind	id	status	evidence	go	note
-58	ios,android	fn	register_channel	unreviewed			
-68	android	fn	handle_android_plugin_response	unreviewed			
-113	android	fn	send_channel_data	unreviewed			
-147	ios,android	impl	<ErrorResponse as fmt::Display>	unreviewed			
-148	ios,android	method	<ErrorResponse as fmt::Display>::fmt	unreviewed			
-165	ios	method	PluginApi::register_ios_plugin	unreviewed			
-208	android	method	PluginApi::register_android_plugin	unreviewed			
-215	android	fn	PluginApi::register_android_plugin::initialize_plugin	unreviewed			
-293	ios,android	method	PluginHandle::run_mobile_plugin_async	unreviewed			
-332	ios,android	method	PluginHandle::run_mobile_plugin	unreviewed			
-362	ios	fn	run_command	unreviewed			
-382	ios	fn	run_command::plugin_command_response_handler	unreviewed			
-414	ios	fn	run_command::send_channel_data_handler	unreviewed			
-449	android	fn	run_command#2	unreviewed			
-462	android	fn	run_command::run	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+58	ios,android	fn	register_channel	f4e313a5105a	unreviewed				
+68	android	fn	handle_android_plugin_response	271d2d652f54	unreviewed				
+113	android	fn	send_channel_data	db0f40a97e2f	unreviewed				
+147	ios,android	impl	<ErrorResponse as fmt::Display>	e94bf99cca5c	unreviewed				
+148	ios,android	method	<ErrorResponse as fmt::Display>::fmt	759f3415a067	unreviewed				
+165	ios	method	PluginApi::register_ios_plugin	12955767b6bc	unreviewed				
+208	android	method	PluginApi::register_android_plugin	1461d22093d8	unreviewed				
+215	android	fn	PluginApi::register_android_plugin::initialize_plugin	b4e443b5caa0	unreviewed				
+293	ios,android	method	PluginHandle::run_mobile_plugin_async	e4ec65a2752b	unreviewed				
+332	ios,android	method	PluginHandle::run_mobile_plugin	18aa720077a3	unreviewed				
+362	ios	fn	run_command	acd767bcf553	unreviewed				
+382	ios	fn	run_command::plugin_command_response_handler	3c7c6282abb9	unreviewed				
+414	ios	fn	run_command::send_channel_data_handler	f88370cf50e5	unreviewed				
+449	android	fn	run_command#2	6d1c1d55aadf	unreviewed				
+462	android	fn	run_command::run	c012c180d39a	unreviewed				

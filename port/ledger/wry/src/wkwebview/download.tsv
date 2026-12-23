@@ -1,6 +1,6 @@
-line	os	kind	id	status	evidence	go	note
-17	macos,ios	fn	navigation_download_action	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
-32	macos,ios	fn	navigation_download_response	ported	read	pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
-46	macos,ios	fn	download_policy	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:decideDestinationUsingResponse:suggestedFilename:completionHandler:,pkg/runtime/darwin/webview_delegates.go#uniqueDownloadPath	
-93	macos,ios	fn	download_did_finish	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@downloadDidFinish:	
-103	macos,ios	fn	download_did_fail	ported	read	pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:didFailWithError:resumeData:	
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos,ios	fn	navigation_download_action	42e378a3fb4b	covered	read		pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	
+32	macos,ios	fn	navigation_download_response	dca6e0eec356	divergent	read		pkg/runtime/darwin/webview_delegates.go#attachDownloadDelegate	Without download handlers wry installs no download delegate; Gouri always installs one when a download starts.
+46	macos,ios	fn	download_policy	af22e416e71e	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:decideDestinationUsingResponse:suggestedFilename:completionHandler:,pkg/runtime/darwin/webview_delegates.go#uniqueDownloadPath	
+93	macos,ios	fn	download_did_finish	474ba742d722	divergent	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@downloadDidFinish:	Upstream passes no path on success; Gouri passes the destination and the file name.
+103	macos,ios	fn	download_did_fail	1f153b687a9b	covered	read		pkg/runtime/darwin/webview_delegates.go#ensureDownloadDelegateClass@download:didFailWithError:resumeData:	

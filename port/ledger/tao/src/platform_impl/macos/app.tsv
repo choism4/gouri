@@ -1,13 +1,13 @@
-line	os	kind	id	status	evidence	go	note
-25	macos	selector	TaoApp::[sendEvent:]	divergent	read	pkg/runtime/darwin/app.go#ensureApplicationClass@sendEvent:	Same Command key-up fix, but Gouri prefers the event's own window and reports no device events.
-49	macos	fn	maybe_dispatch_device_event	missing	read		No device events (raw mouse motion and buttons).
-52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	missing	read		No device events (raw mouse motion and buttons).
-53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	missing	read		No device events (raw mouse motion and buttons).
-54	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDragged	missing	read		No device events (raw mouse motion and buttons).
-55	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDragged	missing	read		No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDown	missing	read		No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDown	missing	read		No device events (raw mouse motion and buttons).
-92	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDown	missing	read		No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseUp	missing	read		No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseUp	missing	read		No device events (raw mouse motion and buttons).
-105	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseUp	missing	read		No device events (raw mouse motion and buttons).
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos	selector	TaoApp::[sendEvent:]	6c1db14eee6d	divergent	read		pkg/runtime/darwin/app.go#ensureApplicationClass@sendEvent:	Same Command key-up fix, but Gouri prefers the event's own window and reports no device events.
+49	macos	fn	maybe_dispatch_device_event	565891da81e9	missing	read			No device events (raw mouse motion and buttons).
+52	macos	branch	maybe_dispatch_device_event::on NSEventType::MouseMoved	6cf1dac7591e	missing	read			No device events (raw mouse motion and buttons).
+53	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDragged	6cf1dac7591e	missing	read			No device events (raw mouse motion and buttons).
+54	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDragged	6cf1dac7591e	missing	read			No device events (raw mouse motion and buttons).
+55	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDragged	6cf1dac7591e	missing	read			No device events (raw mouse motion and buttons).
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseDown	4f2a30a00cd2	missing	read			No device events (raw mouse motion and buttons).
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseDown	4f2a30a00cd2	missing	read			No device events (raw mouse motion and buttons).
+92	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseDown	4f2a30a00cd2	missing	read			No device events (raw mouse motion and buttons).
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::LeftMouseUp	1e75bd9a954e	missing	read			No device events (raw mouse motion and buttons).
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::RightMouseUp	1e75bd9a954e	missing	read			No device events (raw mouse motion and buttons).
+105	macos	branch	maybe_dispatch_device_event::on NSEventType::OtherMouseUp	1e75bd9a954e	missing	read			No device events (raw mouse motion and buttons).

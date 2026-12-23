@@ -1,6 +1,8 @@
-line	os	kind	id	status	evidence	go	note
-24	windows	fn	get_function_impl	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
-37	windows	fn	get_instance_handle	divergent	read	pkg/runtime/windows/win32_windows.go#getModuleHandle	wry uses the module that contains the code; Gouri uses the executable.
-47	windows	macro	get_function!	divergent	read	pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
-68	windows	fn	dpi_to_scale_factor	ported	read	pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-73	windows	fn	hwnd_dpi	divergent	read	pkg/runtime/windows/win32_windows.go#getWindowDPI	The Windows 8.1 and older fallbacks differ.
+line	os	kind	id	hash	status	evidence	checker	go	note
+24	windows	fn	get_function_impl	b249df02849a	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
+37	windows	fn	get_instance_handle	d3f1b4fe3145	divergent	read		pkg/runtime/windows/win32_windows.go#getModuleHandle	wry uses the module that contains the code; Gouri uses the executable.
+47	windows	macro	get_function!	9b51c8b08e24	divergent	read		pkg/runtime/windows/win32_windows.go#win32GetProcAddress	syscall.LazyDLL resolves functions.
+62	windows	static	GET_DPI_FOR_WINDOW	60820ffe028e	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForWindow	A lazily loaded procedure.
+64	windows	static	GET_DPI_FOR_MONITOR	ad4b11d317c2	covered	read		pkg/runtime/windows/win32_windows.go#procGetDpiForMonitor	A lazily loaded procedure.
+68	windows	fn	dpi_to_scale_factor	e774ebd9bacd	covered	read		pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
+73	windows	fn	hwnd_dpi	ee80394c980f	divergent	read		pkg/runtime/windows/win32_windows.go#getWindowDPI	The Windows 8.1 and older fallbacks differ.

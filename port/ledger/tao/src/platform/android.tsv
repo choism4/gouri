@@ -1,15 +1,15 @@
-line	os	kind	id	status	evidence	go	note
-21	android	impl	<EventLoop as EventLoopExtAndroid>	unreviewed			
-28	android	trait-fn	trait WindowExtAndroid::content_rect	unreviewed			
-30	android	trait-fn	trait WindowExtAndroid::config	unreviewed			
-32	android	trait-fn	trait WindowExtAndroid::activity_name	unreviewed			
-35	android	impl	<Window as WindowExtAndroid>	unreviewed			
-36	android	method	<Window as WindowExtAndroid>::content_rect	unreviewed			
-40	android	method	<Window as WindowExtAndroid>::config	unreviewed			
-44	android	method	<Window as WindowExtAndroid>::activity_name	unreviewed			
-49	android	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtAndroid>	unreviewed			
-54	android	trait-fn	trait WindowBuilderExtAndroid::with_activity_name	unreviewed			
-59	android	trait-fn	trait WindowBuilderExtAndroid::with_created_by_activity_name	unreviewed			
-62	android	impl	<WindowBuilder as WindowBuilderExtAndroid>	unreviewed			
-63	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_activity_name	unreviewed			
-68	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_created_by_activity_name	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	android	impl	<EventLoop as EventLoopExtAndroid>	da86c6fac95c	unreviewed				
+28	android	trait-fn	trait WindowExtAndroid::content_rect	97f0cf0633b9	unreviewed				
+30	android	trait-fn	trait WindowExtAndroid::config	593f452ea84d	unreviewed				
+32	android	trait-fn	trait WindowExtAndroid::activity_name	ce129aeb2275	unreviewed				
+35	android	impl	<Window as WindowExtAndroid>	a9c5011eadb4	unreviewed				
+36	android	method	<Window as WindowExtAndroid>::content_rect	de7fecee006f	unreviewed				
+40	android	method	<Window as WindowExtAndroid>::config	6ee05c2db7ed	unreviewed				
+44	android	method	<Window as WindowExtAndroid>::activity_name	a6d1153a5adf	unreviewed				
+49	android	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtAndroid>	906b9ecc8477	unreviewed				
+54	android	trait-fn	trait WindowBuilderExtAndroid::with_activity_name	79049fa42247	unreviewed				
+59	android	trait-fn	trait WindowBuilderExtAndroid::with_created_by_activity_name	5b4751f2f2d1	unreviewed				
+62	android	impl	<WindowBuilder as WindowBuilderExtAndroid>	d8dc316448fe	unreviewed				
+63	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_activity_name	4d2316668e99	unreviewed				
+68	android	method	<WindowBuilder as WindowBuilderExtAndroid>::with_created_by_activity_name	4cdf719d28d8	unreviewed				

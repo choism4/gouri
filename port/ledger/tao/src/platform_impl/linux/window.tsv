@@ -1,81 +1,81 @@
-line	os	kind	id	status	evidence	go	note
-43	linux	method	WindowId::dummy	unreviewed			
-79	linux	method	Window::new	unreviewed			
-117	linux	signal	Window::new::connect_configure_event	unreviewed			
-235	linux	signal	Window::new::connect_draw	unreviewed			
-303	linux	method	Window::setup_signals	unreviewed			
-334	linux	signal	Window::setup_signals::connect_configure_event	unreviewed			
-370	linux	signal	Window::setup_signals::connect_window_state_event	unreviewed			
-380	linux	signal	Window::setup_signals::connect_scale_factor_notify	unreviewed			
-396	linux	method	Window::new_from_gtk_window	unreviewed			
-443	linux	method	Window::id	unreviewed			
-447	linux	method	Window::scale_factor	unreviewed			
-451	linux	method	Window::request_redraw	unreviewed			
-457	linux	method	Window::inner_position	unreviewed			
-465	linux	method	Window::outer_position	unreviewed			
-473	linux	method	Window::set_outer_position	unreviewed			
-487	linux	method	Window::set_background_color	unreviewed			
-496	linux	method	Window::inner_size	unreviewed			
-506	linux	method	Window::set_inner_size	unreviewed			
-517	linux	method	Window::outer_size	unreviewed			
-527	linux	method	Window::set_size_constraints	unreviewed			
-536	linux	method	Window::set_min_inner_size	unreviewed			
-544	linux	method	Window::set_max_inner_size	unreviewed			
-552	linux	method	Window::set_inner_size_constraints	unreviewed			
-557	linux	method	Window::set_title	unreviewed			
-566	linux	method	Window::title	unreviewed			
-574	linux	method	Window::set_visible	unreviewed			
-583	linux	method	Window::set_focus	unreviewed			
-594	linux	method	Window::set_focusable	unreviewed			
-598	linux	method	Window::is_focused	unreviewed			
-602	linux	method	Window::set_resizable	unreviewed			
-611	linux	method	Window::set_minimizable	unreviewed			
-613	linux	method	Window::set_maximizable	unreviewed			
-615	linux	method	Window::set_closable	unreviewed			
-624	linux	method	Window::set_minimized	unreviewed			
-633	linux	method	Window::set_maximized	unreviewed			
-644	linux	method	Window::is_always_on_top	unreviewed			
-648	linux	method	Window::is_maximized	unreviewed			
-652	linux	method	Window::is_minimized	unreviewed			
-656	linux	method	Window::is_resizable	unreviewed			
-660	linux	method	Window::is_minimizable	unreviewed			
-664	linux	method	Window::is_maximizable	unreviewed			
-667	linux	method	Window::is_closable	unreviewed			
-671	linux	method	Window::is_decorated	unreviewed			
-676	linux	method	Window::is_visible	unreviewed			
-680	linux	method	Window::drag_window	unreviewed			
-690	linux	method	Window::drag_resize_window	unreviewed			
-700	linux	method	Window::set_fullscreen	unreviewed			
-710	linux	method	Window::fullscreen	unreviewed			
-714	linux	method	Window::set_decorations	unreviewed			
-723	linux	method	Window::set_always_on_bottom	unreviewed			
-732	linux	method	Window::set_always_on_top	unreviewed			
-741	linux	method	Window::set_window_icon	unreviewed			
-750	linux	method	Window::set_ime_position	unreviewed			
-754	linux	method	Window::request_user_attention	unreviewed			
-763	linux	method	Window::set_visible_on_all_workspaces	unreviewed			
-771	linux	method	Window::set_cursor_icon	unreviewed			
-780	linux	method	Window::set_cursor_position	unreviewed			
-797	linux	method	Window::set_cursor_grab	unreviewed			
-801	linux	method	Window::set_ignore_cursor_events	unreviewed			
-812	linux	method	Window::set_cursor_visible	unreviewed			
-827	linux	method	Window::cursor_position	unreviewed			
-831	linux	method	Window::current_monitor	unreviewed			
-847	linux	method	Window::available_monitors	unreviewed			
-860	linux	method	Window::primary_monitor	unreviewed			
-869	linux	method	Window::monitor_from_point	unreviewed			
-874	linux	method	Window::is_wayland	unreviewed			
-880	linux	method	Window::raw_window_handle_rwh_04	unreviewed			
-902	linux	method	Window::raw_window_handle_rwh_05	unreviewed			
-924	linux	method	Window::raw_display_handle_rwh_05	unreviewed			
-949	linux	method	Window::raw_window_handle_rwh_06	unreviewed			
-974	linux	method	Window::raw_display_handle_rwh_06	unreviewed			
-1000	linux	method	Window::set_skip_taskbar	unreviewed			
-1011	linux	method	Window::set_progress_bar	unreviewed			
-1020	linux	method	Window::set_badge_count	unreviewed			
-1029	linux	method	Window::theme	unreviewed			
-1042	linux	method	Window::set_theme	unreviewed			
-1055	linux	impl	<Window as Send>	unreviewed			
-1056	linux	impl	<Window as Sync>	unreviewed			
-1094	linux	impl	<Window as Drop>	unreviewed			
-1095	linux	method	<Window as Drop>::drop	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+43	linux	method	WindowId::dummy	0dd802115efb	unreviewed				
+79	linux	method	Window::new	5bfa6ed51cc0	unreviewed				
+117	linux	signal	Window::new::connect_configure_event	1a79dc5dbb25	unreviewed				
+235	linux	signal	Window::new::connect_draw	e9ca4b49923a	unreviewed				
+303	linux	method	Window::setup_signals	7dc20e2a1a7f	unreviewed				
+334	linux	signal	Window::setup_signals::connect_configure_event	5a251ef306e9	unreviewed				
+370	linux	signal	Window::setup_signals::connect_window_state_event	c218b9734331	unreviewed				
+380	linux	signal	Window::setup_signals::connect_scale_factor_notify	fec688f5dc85	unreviewed				
+396	linux	method	Window::new_from_gtk_window	3dc3c50c4d09	unreviewed				
+443	linux	method	Window::id	fd86c5fecd1f	unreviewed				
+447	linux	method	Window::scale_factor	7864b98ba2dd	unreviewed				
+451	linux	method	Window::request_redraw	6be62da6e126	unreviewed				
+457	linux	method	Window::inner_position	fd495e7e59e5	unreviewed				
+465	linux	method	Window::outer_position	ec760e38dec8	unreviewed				
+473	linux	method	Window::set_outer_position	91e8a68c88d3	unreviewed				
+487	linux	method	Window::set_background_color	66de305dc85c	unreviewed				
+496	linux	method	Window::inner_size	698c5bb7922f	unreviewed				
+506	linux	method	Window::set_inner_size	211992bbcad2	unreviewed				
+517	linux	method	Window::outer_size	a74d04224076	unreviewed				
+527	linux	method	Window::set_size_constraints	685a8658f9e8	unreviewed				
+536	linux	method	Window::set_min_inner_size	79ba02c98487	unreviewed				
+544	linux	method	Window::set_max_inner_size	26368b9619f5	unreviewed				
+552	linux	method	Window::set_inner_size_constraints	e00359bed023	unreviewed				
+557	linux	method	Window::set_title	86a104d12912	unreviewed				
+566	linux	method	Window::title	e5557f722897	unreviewed				
+574	linux	method	Window::set_visible	4ea0be4b0f1f	unreviewed				
+583	linux	method	Window::set_focus	97fb5c1e738c	unreviewed				
+594	linux	method	Window::set_focusable	70f6484a66af	unreviewed				
+598	linux	method	Window::is_focused	3b46534f4205	unreviewed				
+602	linux	method	Window::set_resizable	d5751ab91e80	unreviewed				
+611	linux	method	Window::set_minimizable	10a86f28d32f	unreviewed				
+613	linux	method	Window::set_maximizable	7b0600fd96d9	unreviewed				
+615	linux	method	Window::set_closable	791154edd764	unreviewed				
+624	linux	method	Window::set_minimized	3da2dd843818	unreviewed				
+633	linux	method	Window::set_maximized	cfa25f76e17e	unreviewed				
+644	linux	method	Window::is_always_on_top	f9bd9af92921	unreviewed				
+648	linux	method	Window::is_maximized	7538ea65048a	unreviewed				
+652	linux	method	Window::is_minimized	59387c9d6758	unreviewed				
+656	linux	method	Window::is_resizable	262922a1e615	unreviewed				
+660	linux	method	Window::is_minimizable	054e2e9cf9ae	unreviewed				
+664	linux	method	Window::is_maximizable	92b261708b32	unreviewed				
+667	linux	method	Window::is_closable	99aaa496ffd1	unreviewed				
+671	linux	method	Window::is_decorated	2e7d14994b9b	unreviewed				
+676	linux	method	Window::is_visible	f309de734eb8	unreviewed				
+680	linux	method	Window::drag_window	b6bdd0757c80	unreviewed				
+690	linux	method	Window::drag_resize_window	dd1a63a96fd4	unreviewed				
+700	linux	method	Window::set_fullscreen	b7faa4d55fb6	unreviewed				
+710	linux	method	Window::fullscreen	81dedaa3cf9d	unreviewed				
+714	linux	method	Window::set_decorations	b228b3f78f43	unreviewed				
+723	linux	method	Window::set_always_on_bottom	a5fad729fd5a	unreviewed				
+732	linux	method	Window::set_always_on_top	98af0752e286	unreviewed				
+741	linux	method	Window::set_window_icon	87f145cfe716	unreviewed				
+750	linux	method	Window::set_ime_position	504fd47bba84	unreviewed				
+754	linux	method	Window::request_user_attention	b7e766831eaa	unreviewed				
+763	linux	method	Window::set_visible_on_all_workspaces	fcacecc6103c	unreviewed				
+771	linux	method	Window::set_cursor_icon	30011564ec7f	unreviewed				
+780	linux	method	Window::set_cursor_position	01c8ac097064	unreviewed				
+797	linux	method	Window::set_cursor_grab	ab7439caf52c	unreviewed				
+801	linux	method	Window::set_ignore_cursor_events	2c1f10bcc5d8	unreviewed				
+812	linux	method	Window::set_cursor_visible	09f65a8855ad	unreviewed				
+827	linux	method	Window::cursor_position	89005459aa47	unreviewed				
+831	linux	method	Window::current_monitor	eb53eab1d2e8	unreviewed				
+847	linux	method	Window::available_monitors	a5ee6bd4eaa8	unreviewed				
+860	linux	method	Window::primary_monitor	8a0466dfe9a8	unreviewed				
+869	linux	method	Window::monitor_from_point	1399c0d51791	unreviewed				
+874	linux	method	Window::is_wayland	c0ed01823f4c	unreviewed				
+880	linux	method	Window::raw_window_handle_rwh_04	e82e940b5fac	unreviewed				
+902	linux	method	Window::raw_window_handle_rwh_05	df655c66ae1b	unreviewed				
+924	linux	method	Window::raw_display_handle_rwh_05	6937f2bfd043	unreviewed				
+949	linux	method	Window::raw_window_handle_rwh_06	021314ae94c4	unreviewed				
+974	linux	method	Window::raw_display_handle_rwh_06	164489a0185d	unreviewed				
+1000	linux	method	Window::set_skip_taskbar	3fdf18f94b4c	unreviewed				
+1011	linux	method	Window::set_progress_bar	9d1183fb0fe6	unreviewed				
+1020	linux	method	Window::set_badge_count	28123b54e519	unreviewed				
+1029	linux	method	Window::theme	d6d6d7e8c9cb	unreviewed				
+1042	linux	method	Window::set_theme	74e73bf2ad76	unreviewed				
+1055	linux	impl	<Window as Send>	067822b722de	unreviewed				
+1056	linux	impl	<Window as Sync>	6e41f6e22d3c	unreviewed				
+1094	linux	impl	<Window as Drop>	8d0ab89a5302	unreviewed				
+1095	linux	method	<Window as Drop>::drop	d28dc28e3005	unreviewed				

@@ -1,20 +1,20 @@
-line	os	kind	id	status	evidence	go	note
-29	macos,windows,linux,ios,android	impl	<MenuItem as crate::sealed::Sealed>	unreviewed			
-30	macos,windows,linux,ios,android	impl	<MenuItem as IsMenuItem>	unreviewed			
-31	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::kind	unreviewed			
-35	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::id	unreviewed			
-39	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::into_id	unreviewed			
-46	macos,windows,linux,ios,android	method	MenuItem::builder	unreviewed			
-54	macos,windows,linux,ios,android	method	MenuItem::new	unreviewed			
-67	macos,windows,linux,ios,android	method	MenuItem::with_id	unreviewed			
-81	macos,windows,linux,ios,android	method	MenuItem::new_inner	unreviewed			
-105	macos,windows,linux,ios,android	method	MenuItem::id	unreviewed			
-110	macos,windows,linux,ios,android	method	MenuItem::text	unreviewed			
-118	macos,windows,linux,ios,android	method	MenuItem::set_text	unreviewed			
-134	macos,windows,linux,ios,android	method	MenuItem::set_styled_text	unreviewed			
-151	macos,windows,linux,ios,android	method	MenuItem::is_enabled	unreviewed			
-157	macos,windows,linux,ios,android	method	MenuItem::set_enabled	unreviewed			
-165	macos,windows,linux,ios,android	method	MenuItem::set_accelerator	unreviewed			
-172	macos,windows,linux,ios,android	method	MenuItem::set_key_accelerator	unreviewed			
-176	macos,windows,linux,ios,android	method	MenuItem::set_accelerator_inner	unreviewed			
-189	macos,windows,linux,ios,android	method	MenuItem::into_id	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+29	macos,windows,linux,ios,android	impl	<MenuItem as crate::sealed::Sealed>	1466f9b45ba9	unreviewed				
+30	macos,windows,linux,ios,android	impl	<MenuItem as IsMenuItem>	53796ea4ddf5	unreviewed				
+31	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::kind	36e067cfc262	unreviewed				
+35	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
+39	macos,windows,linux,ios,android	method	<MenuItem as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
+46	macos,windows,linux,ios,android	method	MenuItem::builder	23354892eb72	unreviewed				
+54	macos,windows,linux,ios,android	method	MenuItem::new	cfaafe4464c1	unreviewed				
+67	macos,windows,linux,ios,android	method	MenuItem::with_id	c8a06ef23ce1	unreviewed				
+81	macos,windows,linux,ios,android	method	MenuItem::new_inner	7ab4f5b097af	unreviewed				
+105	macos,windows,linux,ios,android	method	MenuItem::id	dcccfb0fc982	unreviewed				
+110	macos,windows,linux,ios,android	method	MenuItem::text	f478dc344921	unreviewed				
+118	macos,windows,linux,ios,android	method	MenuItem::set_text	2ecbe88718cf	unreviewed				
+134	macos,windows,linux,ios,android	method	MenuItem::set_styled_text	800940ef9da4	unreviewed				
+151	macos,windows,linux,ios,android	method	MenuItem::is_enabled	e613ce5df600	unreviewed				
+157	macos,windows,linux,ios,android	method	MenuItem::set_enabled	7763c70ae626	unreviewed				
+165	macos,windows,linux,ios,android	method	MenuItem::set_accelerator	ef9e627c6331	unreviewed				
+172	macos,windows,linux,ios,android	method	MenuItem::set_key_accelerator	812dac550d34	unreviewed				
+176	macos,windows,linux,ios,android	method	MenuItem::set_accelerator_inner	04325de3af97	unreviewed				
+189	macos,windows,linux,ios,android	method	MenuItem::into_id	6c34a435b77f	unreviewed				

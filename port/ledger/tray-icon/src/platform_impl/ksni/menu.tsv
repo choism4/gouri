@@ -1,6 +1,6 @@
-line	os	kind	id	status	evidence	go	note
-11	linux	fn	into_ksni_menu	unreviewed			
-17	linux	fn	into_ksni_item	unreviewed			
-88	linux	fn	to_ksni_mnemonic	unreviewed			
-105	linux	fn	icon_fields	unreviewed			
-120	linux	fn	encode_png	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	linux	fn	into_ksni_menu	274acf51f77d	unreviewed				
+17	linux	fn	into_ksni_item	d9c833282357	unreviewed				
+88	linux	fn	to_ksni_mnemonic	c049774362ff	unreviewed				
+105	linux	fn	icon_fields	fdf1d5737293	unreviewed				
+120	linux	fn	encode_png	d2460eaabd8b	unreviewed				

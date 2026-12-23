@@ -1,24 +1,52 @@
-line	os	kind	id	status	evidence	go	note
-70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	unreviewed			
-74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	unreviewed			
-75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	unreviewed			
-87	macos,windows,linux,ios,android	macro	pass!	unreviewed			
-96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	unreviewed			
-125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	unreviewed			
-146	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_option	unreviewed			
-211	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::blocking_kind	unreviewed			
-216	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::async_kind	unreviewed			
-221	macos,windows,linux,ios,android	impl	private::<&T as ResponseKind>	unreviewed			
-225	macos,windows,linux,ios,android	method	private::ResponseTag::block	unreviewed			
-234	macos,windows,linux,ios,android	method	private::ResponseTag::future	unreviewed			
-248	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::blocking_kind	unreviewed			
-253	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::async_kind	unreviewed			
-258	macos,windows,linux,ios,android	impl	private::<Result as ResultKind>	unreviewed			
-262	macos,windows,linux,ios,android	method	private::ResultTag::block	unreviewed			
-272	macos,windows,linux,ios,android	method	private::ResultTag::future	unreviewed			
-287	macos,windows,linux,ios,android	trait-fn	private::trait FutureKind::async_kind	unreviewed			
-291	macos,windows,linux,ios,android	impl	private::<&F as FutureKind>	unreviewed			
-295	macos,windows,linux,ios,android	method	private::FutureTag::future	unreviewed			
-310	macos,windows,linux,ios,android	trait-fn	private::trait ResultFutureKind::async_kind	unreviewed			
-315	macos,windows,linux,ios,android	impl	private::<F as ResultFutureKind>	unreviewed			
-322	macos,windows,linux,ios,android	method	private::ResultFutureTag::future	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	60f1e57212b8	unreviewed				
+74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	261cd72359ba	unreviewed				
+75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	fade0f76e06c	unreviewed				
+87	macos,windows,linux,ios,android	macro	pass!	77b07a192c2d	unreviewed				
+96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	6327a0adf142	unreviewed				
+125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	8233c70b0bb9	unreviewed				
+128	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_any	34becca6b0db	unreviewed				
+129	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bool	4962b3a918c8	unreviewed				
+130	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i8	7df804a7efec	unreviewed				
+131	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i16	5c3a3eaf4cb0	unreviewed				
+132	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i32	d4493b2d155e	unreviewed				
+133	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i64	bfef81aa22d9	unreviewed				
+134	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u8	17ef18308341	unreviewed				
+135	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u16	6016d5593f44	unreviewed				
+136	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u32	b3f577705049	unreviewed				
+137	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_u64	f8918ae83cdf	unreviewed				
+138	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f32	8ff8ac8e9f71	unreviewed				
+139	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_f64	4a5c751d5e66	unreviewed				
+140	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_char	d3cb8f8d43bc	unreviewed				
+141	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_str	9670dac11784	unreviewed				
+142	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_string	681e4faaf49b	unreviewed				
+143	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bytes	d497ee1b815c	unreviewed				
+144	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_byte_buf	02c9a8438b93	unreviewed				
+146	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_option	8f6caf269960	unreviewed				
+159	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit	28d2494e468e	unreviewed				
+160	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_unit_struct	2179e3975ca8	unreviewed				
+161	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_newtype_struct	5e3e31f9da8f	unreviewed				
+162	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_seq	65dd72792633	unreviewed				
+163	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple	d158712f8a18	unreviewed				
+165	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_tuple_struct	5499837665f5	unreviewed				
+172	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_map	93f22f27cafb	unreviewed				
+174	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_struct	6609526e2684	unreviewed				
+181	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_enum	378941b9df20	unreviewed				
+188	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_identifier	d83a4edb828c	unreviewed				
+189	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_ignored_any	2d7125255a87	unreviewed				
+211	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::blocking_kind	f4ddf5b92627	unreviewed				
+216	macos,windows,linux,ios,android	trait-fn	private::trait ResponseKind::async_kind	37ef7449bbb7	unreviewed				
+221	macos,windows,linux,ios,android	impl	private::<&T as ResponseKind>	af6fb76bbd10	unreviewed				
+225	macos,windows,linux,ios,android	method	private::ResponseTag::block	3547b4c38b33	unreviewed				
+234	macos,windows,linux,ios,android	method	private::ResponseTag::future	8dce45c2d272	unreviewed				
+248	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::blocking_kind	0f05965c80be	unreviewed				
+253	macos,windows,linux,ios,android	trait-fn	private::trait ResultKind::async_kind	fd1fd05f2d06	unreviewed				
+258	macos,windows,linux,ios,android	impl	private::<Result as ResultKind>	9072d21e191a	unreviewed				
+262	macos,windows,linux,ios,android	method	private::ResultTag::block	e73efb8da51c	unreviewed				
+272	macos,windows,linux,ios,android	method	private::ResultTag::future	7a199b044a9d	unreviewed				
+287	macos,windows,linux,ios,android	trait-fn	private::trait FutureKind::async_kind	97445e51068e	unreviewed				
+291	macos,windows,linux,ios,android	impl	private::<&F as FutureKind>	a7b16af852d4	unreviewed				
+295	macos,windows,linux,ios,android	method	private::FutureTag::future	00e0c6b23fae	unreviewed				
+310	macos,windows,linux,ios,android	trait-fn	private::trait ResultFutureKind::async_kind	f6a63db4e605	unreviewed				
+315	macos,windows,linux,ios,android	impl	private::<F as ResultFutureKind>	b3804403c209	unreviewed				
+322	macos,windows,linux,ios,android	method	private::ResultFutureTag::future	bd6757d17282	unreviewed				

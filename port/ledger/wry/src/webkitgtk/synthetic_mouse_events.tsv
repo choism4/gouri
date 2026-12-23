@@ -1,8 +1,8 @@
-line	os	kind	id	status	evidence	go	note
-9	linux	fn	setup	unreviewed			
-15	linux	signal	setup::connect_button_press_event	unreviewed			
-49	linux	signal	setup::connect_button_release_event	unreviewed			
-82	linux	fn	create_js_mouse_event	unreviewed			
-188	linux	method	BackForwardState::set	unreviewed			
-192	linux	method	BackForwardState::remove	unreviewed			
-196	linux	method	BackForwardState::has	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	linux	fn	setup	fb3e32accc06	unreviewed				
+15	linux	signal	setup::connect_button_press_event	6440d2a1dc80	unreviewed				
+49	linux	signal	setup::connect_button_release_event	1055c36ebc09	unreviewed				
+82	linux	fn	create_js_mouse_event	8a16bf802e38	unreviewed				
+188	linux	method	BackForwardState::set	7fde518075ea	unreviewed				
+192	linux	method	BackForwardState::remove	da6ceccd1f85	unreviewed				
+196	linux	method	BackForwardState::has	168db4e678dd	unreviewed				

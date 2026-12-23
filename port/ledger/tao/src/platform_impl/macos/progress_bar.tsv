@@ -1,6 +1,7 @@
-line	os	kind	id	status	evidence	go	note
-14	macos	fn	set_progress_indicator	missing	read		No Dock progress bar.
-36	macos	fn	create_progress_indicator	missing	read		No Dock progress bar.
-66	macos	fn	get_existing_progress_indicator	missing	read		No Dock progress bar.
-84	macos	selector	TaoProgressIndicator::[drawRect:]	missing	read		No Dock progress bar.
-121	macos	fn	draw_rounded_rect	missing	read		No Dock progress bar.
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	macos	fn	set_progress_indicator	f9c919abed8d	missing	read			No Dock progress bar.
+15	macos	handler	set_progress_indicator::exec_async	de5a054b10a3	missing	read			No Dock progress bar.
+36	macos	fn	create_progress_indicator	d98c0fe629dc	missing	read			No Dock progress bar.
+66	macos	fn	get_existing_progress_indicator	979a13ff10a1	missing	read			No Dock progress bar.
+84	macos	selector	TaoProgressIndicator::[drawRect:]	9c679dd26b13	missing	read			No Dock progress bar.
+121	macos	fn	draw_rounded_rect	dfed222b3f25	missing	read			No Dock progress bar.

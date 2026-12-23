@@ -1,18 +1,18 @@
-line	os	kind	id	status	evidence	go	note
-66	macos,windows,linux,ios,android	method	AboutMetadata::full_version	unreviewed			
-90	macos,windows,linux,ios,android	macro	from_cargo_metadata!	unreviewed			
-118	windows,linux,ios,android	fn	from_cargo_metadata!::non_empty	unreviewed			
-142	macos,windows,linux,ios,android	method	AboutMetadataBuilder::new	unreviewed			
-147	macos,windows,linux,ios,android	method	AboutMetadataBuilder::name	unreviewed			
-152	macos,windows,linux,ios,android	method	AboutMetadataBuilder::version	unreviewed			
-161	macos,windows,linux,ios,android	method	AboutMetadataBuilder::short_version	unreviewed			
-170	macos,windows,linux,ios,android	method	AboutMetadataBuilder::authors	unreviewed			
-179	macos,windows,linux,ios,android	method	AboutMetadataBuilder::comments	unreviewed			
-184	macos,windows,linux,ios,android	method	AboutMetadataBuilder::copyright	unreviewed			
-193	macos,windows,linux,ios,android	method	AboutMetadataBuilder::license	unreviewed			
-202	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website	unreviewed			
-211	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website_label	unreviewed			
-220	macos,windows,linux,ios,android	method	AboutMetadataBuilder::credits	unreviewed			
-229	macos,windows,linux,ios,android	method	AboutMetadataBuilder::icon	unreviewed			
-235	macos,windows,linux,ios,android	method	AboutMetadataBuilder::build	unreviewed			
-244	macos,windows,linux,ios,android	test	tests::test_build_from_metadata	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+66	macos,windows,linux,ios,android	method	AboutMetadata::full_version	73569dd82be0	unreviewed				
+90	macos,windows,linux,ios,android	macro	from_cargo_metadata!	c6e9cb2aa989	unreviewed				
+118	windows,linux,ios,android	fn	from_cargo_metadata!::non_empty	12c0b5e0a3ae	unreviewed				
+142	macos,windows,linux,ios,android	method	AboutMetadataBuilder::new	540f1a311007	unreviewed				
+147	macos,windows,linux,ios,android	method	AboutMetadataBuilder::name	53f489707e9e	unreviewed				
+152	macos,windows,linux,ios,android	method	AboutMetadataBuilder::version	2a88830c6eac	unreviewed				
+161	macos,windows,linux,ios,android	method	AboutMetadataBuilder::short_version	e91919d68c85	unreviewed				
+170	macos,windows,linux,ios,android	method	AboutMetadataBuilder::authors	0669938042dc	unreviewed				
+179	macos,windows,linux,ios,android	method	AboutMetadataBuilder::comments	e80c42309688	unreviewed				
+184	macos,windows,linux,ios,android	method	AboutMetadataBuilder::copyright	3d14c3157450	unreviewed				
+193	macos,windows,linux,ios,android	method	AboutMetadataBuilder::license	bba622bde9c0	unreviewed				
+202	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website	0106ccd972d6	unreviewed				
+211	macos,windows,linux,ios,android	method	AboutMetadataBuilder::website_label	98c21d4c5fab	unreviewed				
+220	macos,windows,linux,ios,android	method	AboutMetadataBuilder::credits	7a60d0084643	unreviewed				
+229	macos,windows,linux,ios,android	method	AboutMetadataBuilder::icon	9e2bc1b8a7c5	unreviewed				
+235	macos,windows,linux,ios,android	method	AboutMetadataBuilder::build	b5096b3a054b	unreviewed				
+244	macos,windows,linux,ios,android	test	tests::test_build_from_metadata	2bd900cc9a00	unreviewed				

@@ -1,7 +1,7 @@
-line	os	kind	id	status	evidence	go	note
-30	macos,windows,linux	impl	<TrayManager as fmt::Debug>	unreviewed			
-31	macos,windows,linux	method	<TrayManager as fmt::Debug>::fmt	unreviewed			
-39	macos,windows,linux	method	TrayManager::on_tray_icon_event	unreviewed			
-50	macos,windows,linux	method	TrayManager::tray_by_id	unreviewed			
-66	macos,windows,linux	method	TrayManager::tray_resource_by_id	unreviewed			
-81	macos,windows,linux	method	TrayManager::remove_tray_by_id	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	macos,windows,linux	impl	<TrayManager as fmt::Debug>	afcfc51b3c6a	unreviewed				
+31	macos,windows,linux	method	<TrayManager as fmt::Debug>::fmt	75244670ed43	unreviewed				
+39	macos,windows,linux	method	TrayManager::on_tray_icon_event	7f0b215be1b5	unreviewed				
+50	macos,windows,linux	method	TrayManager::tray_by_id	304fff6a111d	unreviewed				
+66	macos,windows,linux	method	TrayManager::tray_resource_by_id	dcca5a983d45	unreviewed				
+81	macos,windows,linux	method	TrayManager::remove_tray_by_id	c61bd01c3531	unreviewed				

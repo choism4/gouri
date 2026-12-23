@@ -1,164 +1,195 @@
-line	os	kind	id	status	evidence	go	note
-90	macos,windows,linux,ios,android	method	ExitRequestApi::prevent_exit	unreviewed			
-103	macos,windows,linux,ios,android	method	CloseRequestApi::prevent_close	unreviewed			
-172	macos,windows,linux,ios,android	impl	<WindowEvent as From<RuntimeWindowEvent>>	unreviewed			
-173	macos,windows,linux,ios,android	method	<WindowEvent as From<RuntimeWindowEvent>>::from	unreviewed			
-175	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Resized	unreviewed			
-176	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Moved	unreviewed			
-177	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::CloseRequested	unreviewed			
-180	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Destroyed	unreviewed			
-181	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Focused	unreviewed			
-182	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::ScaleFactorChanged	unreviewed			
-189	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::DragDrop	unreviewed			
-190	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::ThemeChanged	unreviewed			
-192	ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Suspended	unreviewed			
-194	ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Resumed	unreviewed			
-207	macos,windows,linux,ios,android	impl	<WebviewEvent as From<RuntimeWebviewEvent>>	unreviewed			
-208	macos,windows,linux,ios,android	method	<WebviewEvent as From<RuntimeWebviewEvent>>::from	unreviewed			
-210	macos,windows,linux,ios,android	branch	<WebviewEvent as From<RuntimeWebviewEvent>>::from::on RuntimeWebviewEvent::DragDrop	unreviewed			
-300	macos,windows,linux,ios,android	impl	<RunEvent as From<EventLoopMessage>>	unreviewed			
-301	macos,windows,linux,ios,android	method	<RunEvent as From<EventLoopMessage>>::from	unreviewed			
-304	macos,windows,linux	branch	<RunEvent as From<EventLoopMessage>>::from::on EventLoopMessage::MenuEvent	unreviewed			
-306	macos,windows,linux	branch	<RunEvent as From<EventLoopMessage>>::from::on EventLoopMessage::TrayIconEvent	unreviewed			
-330	macos,windows,linux,ios,android	method	AssetResolver::get	unreviewed			
-343	macos,windows,linux,ios,android	method	AssetResolver::get_for_scheme	unreviewed			
-377	macos,windows,linux,ios,android	method	AssetResolver::iter	unreviewed			
-403	macos,windows,linux,ios,android	method	AppHandle::create_tao_window	unreviewed			
-413	macos,windows,linux,ios,android	method	AppHandle::send_tao_window_event	unreviewed			
-433	macos,ios	method	AppHandle::fetch_data_store_identifiers	unreviewed			
-456	macos,ios	method	AppHandle::remove_data_store	unreviewed			
-477	macos,windows,linux,ios,android	impl	<AppHandle as Clone>	unreviewed			
-478	macos,windows,linux,ios,android	method	<AppHandle as Clone>::clone	unreviewed			
-487	macos,windows,linux,ios,android	impl	<AppHandle as CommandArg<,R>>	unreviewed			
-489	macos,windows,linux,ios,android	method	<AppHandle as CommandArg<,R>>::from_command	unreviewed			
-496	macos,windows,linux,ios,android	method	AppHandle::run_on_main_thread	unreviewed			
-528	macos,windows,linux,ios,android	method	AppHandle::plugin	unreviewed			
-537	macos,windows,linux,ios,android	method	AppHandle::plugin_boxed	unreviewed			
-570	macos,windows,linux,ios,android	method	AppHandle::remove_plugin	unreviewed			
-581	macos,windows,linux,ios,android	method	AppHandle::exit	unreviewed			
-591	android	method	AppHandle::finish_activity	unreviewed			
-606	macos,windows,linux,ios,android	method	AppHandle::restart	unreviewed			
-633	macos,windows,linux,ios,android	method	AppHandle::request_restart	unreviewed			
-658	macos	method	AppHandle::set_activation_policy	unreviewed			
-678	macos	method	AppHandle::set_dock_visibility	unreviewed			
-692	macos,windows,linux,ios,android	method	AppHandle::set_device_event_filter	unreviewed			
-698	ios	method	AppHandle::supports_multiple_windows	unreviewed			
-709	macos,windows,linux,ios,android	impl	<AppHandle as Manager<R>>	unreviewed			
-710	macos,windows,linux,ios,android	method	<AppHandle as Manager<R>>::resources_table	unreviewed			
-715	macos,windows,linux,ios,android	impl	<AppHandle as ManagerBase<R>>	unreviewed			
-716	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::manager	unreviewed			
-720	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::manager_owned	unreviewed			
-724	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::runtime	unreviewed			
-728	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::managed_app_handle	unreviewed			
-733	android	method	<AppHandle as ManagerBase<R>>::activity_name	unreviewed			
-738	ios	method	<AppHandle as ManagerBase<R>>::scene_identifier	unreviewed			
-755	macos,windows,linux,ios,android	impl	<App as fmt::Debug>	unreviewed			
-756	macos,windows,linux,ios,android	method	<App as fmt::Debug>::fmt	unreviewed			
-765	macos,windows,linux,ios,android	impl	<App as Manager<R>>	unreviewed			
-766	macos,windows,linux,ios,android	method	<App as Manager<R>>::resources_table	unreviewed			
-771	macos,windows,linux,ios,android	impl	<App as ManagerBase<R>>	unreviewed			
-772	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::manager	unreviewed			
-776	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::manager_owned	unreviewed			
-780	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::runtime	unreviewed			
-788	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::managed_app_handle	unreviewed			
-793	android	method	<App as ManagerBase<R>>::activity_name	unreviewed			
-798	ios	method	<App as ManagerBase<R>>::scene_identifier	unreviewed			
-811	macos,windows,linux,ios,android	method	App::wry_plugin	unreviewed			
-821	macos,windows,linux,ios,android	macro	shared_app_impl!	unreviewed			
-826	macos,windows,linux	fn	shared_app_impl!::$app::on_menu_event	unreviewed			
-836	macos,windows,linux	fn	shared_app_impl!::$app::on_tray_icon_event	unreviewed			
-846	macos,windows,linux	fn	shared_app_impl!::$app::tray_by_id	unreviewed			
-860	macos,windows,linux	fn	shared_app_impl!::$app::remove_tray_by_id	unreviewed			
-869	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::config	unreviewed			
-874	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::package_info	unreviewed			
-879	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::asset_resolver	unreviewed			
-888	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::primary_monitor	unreviewed			
-897	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::monitor_from_point	unreviewed			
-906	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::available_monitors	unreviewed			
-928	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::cursor_position	unreviewed			
-941	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::set_theme	unreviewed			
-966	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::default_window_icon	unreviewed			
-972	macos,windows,linux	fn	shared_app_impl!::$app::menu	unreviewed			
-981	macos,windows,linux	fn	shared_app_impl!::$app::set_menu	unreviewed			
-1020	macos,windows,linux	fn	shared_app_impl!::$app::remove_menu	unreviewed			
-1063	macos,windows,linux	fn	shared_app_impl!::$app::hide_menu	unreviewed			
-1088	macos,windows,linux	fn	shared_app_impl!::$app::show_menu	unreviewed			
-1106	macos	fn	shared_app_impl!::$app::show	unreviewed			
-1117	macos	fn	shared_app_impl!::$app::hide	unreviewed			
-1128	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::cleanup_before_exit	unreviewed			
-1147	macos,windows,linux,ios,android	fn	shared_app_impl!::$app::invoke_key	unreviewed			
-1153	macos,windows,linux	fn	shared_app_impl!::$app::supports_multiple_windows	unreviewed			
-1159	android	fn	shared_app_impl!::$app::supports_multiple_windows#2	unreviewed			
-1186	macos,windows,linux,ios,android	impl	shared_app_impl!::<$app as Listener<R>>	unreviewed			
-1203	macos,windows,linux,ios,android	method	shared_app_impl!::<$app as Listener<R>>::listen	unreviewed			
-1214	macos,windows,linux,ios,android	method	shared_app_impl!::<$app as Listener<R>>::once	unreviewed			
-1241	macos,windows,linux,ios,android	method	shared_app_impl!::<$app as Listener<R>>::unlisten	unreviewed			
-1246	macos,windows,linux,ios,android	impl	shared_app_impl!::<$app as Emitter<R>>	unreviewed			
-1258	macos,windows,linux,ios,android	method	App::register_core_plugins	unreviewed			
-1274	macos,windows,linux,ios,android	method	App::run_on_main_thread	unreviewed			
-1279	macos,windows,linux,ios,android	method	App::handle	unreviewed			
-1285	ios	method	App::supports_multiple_windows	unreviewed			
-1304	macos	method	App::set_activation_policy	unreviewed			
-1325	macos	method	App::set_dock_visibility	unreviewed			
-1354	macos,windows,linux,ios,android	method	App::set_device_event_filter	unreviewed			
-1384	macos,windows,linux,ios,android	method	App::run	unreviewed			
-1423	macos,windows,linux,ios,android	method	App::run_return	unreviewed			
-1433	macos,windows,linux,ios,android	method	App::make_run_event_loop_callback	unreviewed			
-1442	macos,windows,linux,ios,android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::Ready	unreviewed			
-1449	macos,windows,linux,ios,android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::Exit	unreviewed			
-1461	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested	unreviewed			
-1491	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested#2	unreviewed			
-1527	macos,windows,linux	method	App::run_iteration	unreviewed			
-1636	macos,windows,linux,ios,android	impl	<Builder as Default>	unreviewed			
-1637	macos,windows,linux,ios,android	method	<Builder as Default>::default	unreviewed			
-1644	macos,windows,linux,ios,android	impl	<Builder as Default>#2	unreviewed			
-1645	macos,windows,linux,ios,android	method	<Builder as Default>::default#2	unreviewed			
-1652	macos,windows,linux,ios,android	method	Builder::new	unreviewed			
-1703	windows,linux	method	Builder::any_thread	unreviewed			
-1723	macos,windows,linux,ios,android	method	Builder::invoke_handler	unreviewed			
-1750	macos,windows,linux,ios,android	method	Builder::invoke_system	unreviewed			
-1763	macos,windows,linux,ios,android	method	Builder::channel_interceptor	unreviewed			
-1810	macos,windows,linux,ios,android	method	Builder::append_invoke_initialization_script	unreviewed			
-1838	macos,windows,linux,ios,android	method	Builder::setup	unreviewed			
-1848	macos,windows,linux,ios,android	method	Builder::on_page_load	unreviewed			
-1890	macos,windows,linux,ios,android	method	Builder::on_permission_request	unreviewed			
-1910	macos,ios	method	Builder::on_web_content_process_terminate	unreviewed			
-1962	macos,windows,linux,ios,android	method	Builder::plugin	unreviewed			
-1971	macos,windows,linux,ios,android	method	Builder::plugin_boxed	unreviewed			
-2055	macos,windows,linux,ios,android	method	Builder::manage	unreviewed			
-2089	macos,windows,linux	method	Builder::menu	unreviewed			
-2112	macos,windows,linux	method	Builder::on_menu_event	unreviewed			
-2135	macos,windows,linux	method	Builder::on_tray_icon_event	unreviewed			
-2151	macos,windows,linux,ios,android	method	Builder::enable_macos_default_menu	unreviewed			
-2176	macos	method	Builder::activate_ignoring_other_apps	unreviewed			
-2197	macos,windows,linux,ios,android	method	Builder::on_window_event	unreviewed			
-2218	macos,windows,linux,ios,android	method	Builder::on_webview_event	unreviewed			
-2267	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	unreviewed			
-2335	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	unreviewed			
-2369	macos,windows,linux,ios,android	method	Builder::device_event_filter	unreviewed			
-2408	macos,windows,linux,ios,android	method	Builder::build	unreviewed			
-2616	macos,windows,linux,ios,android	method	Builder::run	unreviewed			
-2629	macos,windows,linux,ios,android	method	UriSchemeResponder::respond	unreviewed			
-2643	macos,windows,linux,ios,android	method	UriSchemeContext::app_handle	unreviewed			
-2648	macos,windows,linux,ios,android	method	UriSchemeContext::webview_label	unreviewed			
-2654	macos	fn	init_app_menu	unreviewed			
-2671	macos,windows,linux,ios,android	impl	<AppHandle as HasDisplayHandle>	unreviewed			
-2672	macos,windows,linux,ios,android	method	<AppHandle as HasDisplayHandle>::display_handle	unreviewed			
-2679	macos,windows,linux,ios,android	impl	<App as HasDisplayHandle>	unreviewed			
-2680	macos,windows,linux,ios,android	method	<App as HasDisplayHandle>::display_handle	unreviewed			
-2688	macos,windows,linux,ios,android	fn	setup	unreviewed			
-2704	macos,windows,linux,ios,android	fn	on_event_loop_event	unreviewed			
-2718	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Exit	unreviewed			
-2719	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::ExitRequested	unreviewed			
-2723	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::WindowEvent	unreviewed			
-2727	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::WebviewEvent	unreviewed			
-2731	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Ready	unreviewed			
-2750	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Resumed	unreviewed			
-2751	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::MainEventsCleared	unreviewed			
-2752	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::UserEvent	unreviewed			
-2755	macos,windows,linux	branch	on_event_loop_event::on EventLoopMessage::MenuEvent	unreviewed			
-2772	macos,windows,linux	branch	on_event_loop_event::on EventLoopMessage::TrayIconEvent	unreviewed			
-2797	macos,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Opened	unreviewed			
-2799	macos	branch	on_event_loop_event::on RuntimeRunEvent::Reopen	unreviewed			
-2805	ios	branch	on_event_loop_event::on RuntimeRunEvent::SceneRequested	unreviewed			
-2823	macos,windows,linux,ios,android	test	tests::is_send_sync	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+90	macos,windows,linux,ios,android	method	ExitRequestApi::prevent_exit	3ef8badebb07	unreviewed				
+103	macos,windows,linux,ios,android	method	CloseRequestApi::prevent_close	91933534ca11	unreviewed				
+172	macos,windows,linux,ios,android	impl	<WindowEvent as From<RuntimeWindowEvent>>	7bf3d3e8cb60	unreviewed				
+173	macos,windows,linux,ios,android	method	<WindowEvent as From<RuntimeWindowEvent>>::from	6d32b2d675f8	unreviewed				
+175	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Resized	cf6abae1f990	unreviewed				
+176	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Moved	f1e2891d9ac7	unreviewed				
+177	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::CloseRequested	85f0a2487c1d	unreviewed				
+180	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Destroyed	06aa19750b9e	unreviewed				
+181	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Focused	2fc6c5624d69	unreviewed				
+182	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::ScaleFactorChanged	45fe9bbc108a	unreviewed				
+189	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::DragDrop	3e2c9f8168e8	unreviewed				
+190	macos,windows,linux,ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::ThemeChanged	ff8e1d56312d	unreviewed				
+192	ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Suspended	fd17df580527	unreviewed				
+194	ios,android	branch	<WindowEvent as From<RuntimeWindowEvent>>::from::on RuntimeWindowEvent::Resumed	6f03df7fa0ed	unreviewed				
+207	macos,windows,linux,ios,android	impl	<WebviewEvent as From<RuntimeWebviewEvent>>	de39daece6f6	unreviewed				
+208	macos,windows,linux,ios,android	method	<WebviewEvent as From<RuntimeWebviewEvent>>::from	8e403aef6cb6	unreviewed				
+210	macos,windows,linux,ios,android	branch	<WebviewEvent as From<RuntimeWebviewEvent>>::from::on RuntimeWebviewEvent::DragDrop	8eb8014c4bb5	unreviewed				
+300	macos,windows,linux,ios,android	impl	<RunEvent as From<EventLoopMessage>>	0f38c5b38ee1	unreviewed				
+301	macos,windows,linux,ios,android	method	<RunEvent as From<EventLoopMessage>>::from	4a2f4b154ba0	unreviewed				
+304	macos,windows,linux	branch	<RunEvent as From<EventLoopMessage>>::from::on EventLoopMessage::MenuEvent	ea9d09a8c76e	unreviewed				
+306	macos,windows,linux	branch	<RunEvent as From<EventLoopMessage>>::from::on EventLoopMessage::TrayIconEvent	8c8485964436	unreviewed				
+330	macos,windows,linux,ios,android	method	AssetResolver::get	82301e99b7ec	unreviewed				
+343	macos,windows,linux,ios,android	method	AssetResolver::get_for_scheme	8c68a09df8ef	unreviewed				
+377	macos,windows,linux,ios,android	method	AssetResolver::iter	099401fbe42f	unreviewed				
+403	macos,windows,linux,ios,android	method	AppHandle::create_tao_window	9cf4485906ac	unreviewed				
+413	macos,windows,linux,ios,android	method	AppHandle::send_tao_window_event	c57b44e76a62	unreviewed				
+433	macos,ios	method	AppHandle::fetch_data_store_identifiers	6ddc21aaa7b2	unreviewed				
+456	macos,ios	method	AppHandle::remove_data_store	02ed1df38e92	unreviewed				
+477	macos,windows,linux,ios,android	impl	<AppHandle as Clone>	16b028c4d6d9	unreviewed				
+478	macos,windows,linux,ios,android	method	<AppHandle as Clone>::clone	490ad64cba57	unreviewed				
+487	macos,windows,linux,ios,android	impl	<AppHandle as CommandArg<,R>>	174bb6948e47	unreviewed				
+489	macos,windows,linux,ios,android	method	<AppHandle as CommandArg<,R>>::from_command	fd7ee6247950	unreviewed				
+496	macos,windows,linux,ios,android	method	AppHandle::run_on_main_thread	f88c237d2f5d	unreviewed				
+528	macos,windows,linux,ios,android	method	AppHandle::plugin	a2cd91afa845	unreviewed				
+537	macos,windows,linux,ios,android	method	AppHandle::plugin_boxed	f3e47f7b4650	unreviewed				
+570	macos,windows,linux,ios,android	method	AppHandle::remove_plugin	df2575237bb2	unreviewed				
+581	macos,windows,linux,ios,android	method	AppHandle::exit	be44b9e86bed	unreviewed				
+591	android	method	AppHandle::finish_activity	a7a9266d0869	unreviewed				
+606	macos,windows,linux,ios,android	method	AppHandle::restart	7de1c7e5be33	unreviewed				
+633	macos,windows,linux,ios,android	method	AppHandle::request_restart	f1e8342e7062	unreviewed				
+658	macos	method	AppHandle::set_activation_policy	9772d979a874	unreviewed				
+678	macos	method	AppHandle::set_dock_visibility	63b4a27343bd	unreviewed				
+692	macos,windows,linux,ios,android	method	AppHandle::set_device_event_filter	3b221103b350	unreviewed				
+698	ios	method	AppHandle::supports_multiple_windows	1edc2dfd27e8	unreviewed				
+709	macos,windows,linux,ios,android	impl	<AppHandle as Manager<R>>	db55295945a0	unreviewed				
+710	macos,windows,linux,ios,android	method	<AppHandle as Manager<R>>::resources_table	5a1587674f30	unreviewed				
+715	macos,windows,linux,ios,android	impl	<AppHandle as ManagerBase<R>>	4d8f4f76f03c	unreviewed				
+716	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::manager	872396ec026d	unreviewed				
+720	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::manager_owned	11eabaa19986	unreviewed				
+724	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::runtime	440a1b0d32e4	unreviewed				
+728	macos,windows,linux,ios,android	method	<AppHandle as ManagerBase<R>>::managed_app_handle	b3bf7f3f78be	unreviewed				
+733	android	method	<AppHandle as ManagerBase<R>>::activity_name	4ea05bf48958	unreviewed				
+738	ios	method	<AppHandle as ManagerBase<R>>::scene_identifier	719f38c1bc53	unreviewed				
+755	macos,windows,linux,ios,android	impl	<App as fmt::Debug>	5b14e07b6213	unreviewed				
+756	macos,windows,linux,ios,android	method	<App as fmt::Debug>::fmt	b568ddbe826d	unreviewed				
+765	macos,windows,linux,ios,android	impl	<App as Manager<R>>	5fc2032903ef	unreviewed				
+766	macos,windows,linux,ios,android	method	<App as Manager<R>>::resources_table	5a1587674f30	unreviewed				
+771	macos,windows,linux,ios,android	impl	<App as ManagerBase<R>>	c3623d643cf0	unreviewed				
+772	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::manager	872396ec026d	unreviewed				
+776	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::manager_owned	11eabaa19986	unreviewed				
+780	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::runtime	5f4fa2b4a5cf	unreviewed				
+788	macos,windows,linux,ios,android	method	<App as ManagerBase<R>>::managed_app_handle	127af2d3477d	unreviewed				
+793	android	method	<App as ManagerBase<R>>::activity_name	4ea05bf48958	unreviewed				
+798	ios	method	<App as ManagerBase<R>>::scene_identifier	719f38c1bc53	unreviewed				
+811	macos,windows,linux,ios,android	method	App::wry_plugin	926bbb9b0035	unreviewed				
+821	macos,windows,linux,ios,android	macro	shared_app_impl!	2f10014c2b28	unreviewed				
+1250	macos,windows,linux	method	App::on_menu_event	00e3cdd75124	unreviewed				
+1250	macos,windows,linux	method	App::on_tray_icon_event	abd4982c663c	unreviewed				
+1250	macos,windows,linux	method	App::tray_by_id	b3371eb49167	unreviewed				
+1250	macos,windows,linux	method	App::remove_tray_by_id	f4be87714e37	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::config	b4c37a987928	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::package_info	fce010caf2f2	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::asset_resolver	cc9b6f28cd45	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::primary_monitor	fbb304521c43	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::monitor_from_point	bb04ffae82f9	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::available_monitors	7939b4306172	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::cursor_position	b3c66336f30e	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::set_theme	20f1b3cd2255	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::default_window_icon	d050661517cb	unreviewed				
+1250	macos,windows,linux	method	App::menu	caa44314ba32	unreviewed				
+1250	macos,windows,linux	method	App::set_menu	8b1417e8f6fd	unreviewed				
+1250	macos,windows,linux	method	App::remove_menu	2a45c0f2bda3	unreviewed				
+1250	macos,windows,linux	method	App::hide_menu	464160baf864	unreviewed				
+1250	macos,windows,linux	method	App::show_menu	0cdbec2e1896	unreviewed				
+1250	macos	method	App::show	5dcbcd3fc7d3	unreviewed				
+1250	macos	method	App::hide	0f11e5e7a74a	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::cleanup_before_exit	b9f54be43718	unreviewed				
+1250	macos,windows,linux,ios,android	method	App::invoke_key	6dbb5e7ab4e1	unreviewed				
+1250	macos,windows,linux	method	App::supports_multiple_windows	64345a4a6ec7	unreviewed				
+1250	android	method	App::supports_multiple_windows#2	b48705efd143	unreviewed				
+1250	macos,windows,linux,ios,android	impl	<App as Listener<R>>	a9158ca82d47	unreviewed				
+1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::listen	e81bd15f76a2	unreviewed				
+1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::once	b2b4da1b52a0	unreviewed				
+1250	macos,windows,linux,ios,android	method	<App as Listener<R>>::unlisten	2e075dc31a48	unreviewed				
+1250	macos,windows,linux,ios,android	impl	<App as Emitter<R>>	b575755a43cc	unreviewed				
+1251	macos,windows,linux	method	AppHandle::on_menu_event	00e3cdd75124	unreviewed				
+1251	macos,windows,linux	method	AppHandle::on_tray_icon_event	abd4982c663c	unreviewed				
+1251	macos,windows,linux	method	AppHandle::tray_by_id	b3371eb49167	unreviewed				
+1251	macos,windows,linux	method	AppHandle::remove_tray_by_id	f4be87714e37	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::config	b4c37a987928	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::package_info	fce010caf2f2	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::asset_resolver	cc9b6f28cd45	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::primary_monitor	fbb304521c43	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::monitor_from_point	bb04ffae82f9	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::available_monitors	7939b4306172	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::cursor_position	b3c66336f30e	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::set_theme	20f1b3cd2255	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::default_window_icon	d050661517cb	unreviewed				
+1251	macos,windows,linux	method	AppHandle::menu	caa44314ba32	unreviewed				
+1251	macos,windows,linux	method	AppHandle::set_menu	8b1417e8f6fd	unreviewed				
+1251	macos,windows,linux	method	AppHandle::remove_menu	2a45c0f2bda3	unreviewed				
+1251	macos,windows,linux	method	AppHandle::hide_menu	464160baf864	unreviewed				
+1251	macos,windows,linux	method	AppHandle::show_menu	0cdbec2e1896	unreviewed				
+1251	macos	method	AppHandle::show	5dcbcd3fc7d3	unreviewed				
+1251	macos	method	AppHandle::hide	0f11e5e7a74a	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::cleanup_before_exit	b9f54be43718	unreviewed				
+1251	macos,windows,linux,ios,android	method	AppHandle::invoke_key	6dbb5e7ab4e1	unreviewed				
+1251	macos,windows,linux	method	AppHandle::supports_multiple_windows#2	64345a4a6ec7	unreviewed				
+1251	android	method	AppHandle::supports_multiple_windows#3	b48705efd143	unreviewed				
+1251	macos,windows,linux,ios,android	impl	<AppHandle as Listener<R>>	bf87260f26c8	unreviewed				
+1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::listen	e81bd15f76a2	unreviewed				
+1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::once	b2b4da1b52a0	unreviewed				
+1251	macos,windows,linux,ios,android	method	<AppHandle as Listener<R>>::unlisten	2e075dc31a48	unreviewed				
+1251	macos,windows,linux,ios,android	impl	<AppHandle as Emitter<R>>	cdac3354b2b9	unreviewed				
+1258	macos,windows,linux,ios,android	method	App::register_core_plugins	63af8b1384ca	unreviewed				
+1274	macos,windows,linux,ios,android	method	App::run_on_main_thread	d23b38e8fd02	unreviewed				
+1279	macos,windows,linux,ios,android	method	App::handle	592b256cb189	unreviewed				
+1285	ios	method	App::supports_multiple_windows#3	ea682290708f	unreviewed				
+1304	macos	method	App::set_activation_policy	b092c5ef8e1f	unreviewed				
+1325	macos	method	App::set_dock_visibility	66d390d68f02	unreviewed				
+1354	macos,windows,linux,ios,android	method	App::set_device_event_filter	c38b183f4d71	unreviewed				
+1384	macos,windows,linux,ios,android	method	App::run	90da11dfb9de	unreviewed				
+1423	macos,windows,linux,ios,android	method	App::run_return	a957b4455059	unreviewed				
+1433	macos,windows,linux,ios,android	method	App::make_run_event_loop_callback	6f0fc4ccd8a9	unreviewed				
+1442	macos,windows,linux,ios,android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::Ready	13e510689dca	unreviewed				
+1449	macos,windows,linux,ios,android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::Exit	360f748d0b27	unreviewed				
+1461	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested	d82594c3f627	unreviewed				
+1491	android	branch	App::make_run_event_loop_callback::on RuntimeRunEvent::ExitRequested#2	b970b06aec14	unreviewed				
+1527	macos,windows,linux	method	App::run_iteration	b73bd1446cc1	unreviewed				
+1636	macos,windows,linux,ios,android	impl	<Builder as Default>	27928c46aef2	unreviewed				
+1637	macos,windows,linux,ios,android	method	<Builder as Default>::default	20ab362c3aae	unreviewed				
+1644	macos,windows,linux,ios,android	impl	<Builder as Default>#2	da462bccbe6e	unreviewed				
+1645	macos,windows,linux,ios,android	method	<Builder as Default>::default#2	20ab362c3aae	unreviewed				
+1652	macos,windows,linux,ios,android	method	Builder::new	35f172299a42	unreviewed				
+1703	windows,linux	method	Builder::any_thread	850697e146bd	unreviewed				
+1723	macos,windows,linux,ios,android	method	Builder::invoke_handler	82cec01bc9b8	unreviewed				
+1750	macos,windows,linux,ios,android	method	Builder::invoke_system	36387bcb6991	unreviewed				
+1763	macos,windows,linux,ios,android	method	Builder::channel_interceptor	7d2a1e626f9c	unreviewed				
+1810	macos,windows,linux,ios,android	method	Builder::append_invoke_initialization_script	6d4a44433043	unreviewed				
+1838	macos,windows,linux,ios,android	method	Builder::setup	25bdd3ce7579	unreviewed				
+1848	macos,windows,linux,ios,android	method	Builder::on_page_load	a3b34d2a6329	unreviewed				
+1890	macos,windows,linux,ios,android	method	Builder::on_permission_request	ccfa2edd78aa	unreviewed				
+1910	macos,ios	method	Builder::on_web_content_process_terminate	cb8f8eab56d2	unreviewed				
+1962	macos,windows,linux,ios,android	method	Builder::plugin	3f3d269dc54d	unreviewed				
+1971	macos,windows,linux,ios,android	method	Builder::plugin_boxed	2ec1f605eee5	unreviewed				
+2055	macos,windows,linux,ios,android	method	Builder::manage	bc95073a78df	unreviewed				
+2089	macos,windows,linux	method	Builder::menu	559252d07cca	unreviewed				
+2112	macos,windows,linux	method	Builder::on_menu_event	041e6fd154b1	unreviewed				
+2135	macos,windows,linux	method	Builder::on_tray_icon_event	995c8ded0485	unreviewed				
+2151	macos,windows,linux,ios,android	method	Builder::enable_macos_default_menu	f1008a6d48c5	unreviewed				
+2176	macos	method	Builder::activate_ignoring_other_apps	bba74f593aee	unreviewed				
+2197	macos,windows,linux,ios,android	method	Builder::on_window_event	d24b75e2ae9e	unreviewed				
+2218	macos,windows,linux,ios,android	method	Builder::on_webview_event	1b52fad8a77f	unreviewed				
+2267	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	4c20305f3702	unreviewed				
+2335	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	179810b0ec55	unreviewed				
+2369	macos,windows,linux,ios,android	method	Builder::device_event_filter	e45c8358d24b	unreviewed				
+2408	macos,windows,linux,ios,android	method	Builder::build	ff0b4bd2fa89	unreviewed				
+2520	macos,windows,linux	handler	Builder::build::set_event_handler	7f32bda8c991	unreviewed				
+2528	macos,windows,linux	handler	Builder::build::set_event_handler#2	166a16c9206a	unreviewed				
+2616	macos,windows,linux,ios,android	method	Builder::run	211b714c010e	unreviewed				
+2629	macos,windows,linux,ios,android	method	UriSchemeResponder::respond	ccdb09999fa5	unreviewed				
+2643	macos,windows,linux,ios,android	method	UriSchemeContext::app_handle	8d931c4aba31	unreviewed				
+2648	macos,windows,linux,ios,android	method	UriSchemeContext::webview_label	6f78f2c3203a	unreviewed				
+2654	macos	fn	init_app_menu	64e5e0f5a06e	unreviewed				
+2671	macos,windows,linux,ios,android	impl	<AppHandle as HasDisplayHandle>	13647110abbb	unreviewed				
+2672	macos,windows,linux,ios,android	method	<AppHandle as HasDisplayHandle>::display_handle	612b3d172dc3	unreviewed				
+2679	macos,windows,linux,ios,android	impl	<App as HasDisplayHandle>	3fa84cc4d4bf	unreviewed				
+2680	macos,windows,linux,ios,android	method	<App as HasDisplayHandle>::display_handle	75002318d988	unreviewed				
+2688	macos,windows,linux,ios,android	fn	setup	402f759b3c9b	unreviewed				
+2704	macos,windows,linux,ios,android	fn	on_event_loop_event	7c81f3216467	unreviewed				
+2718	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Exit	202d8a1103e4	unreviewed				
+2719	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::ExitRequested	03c0f0710318	unreviewed				
+2723	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::WindowEvent	5bbae4935eb0	unreviewed				
+2727	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::WebviewEvent	e6bcb778c3dd	unreviewed				
+2731	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Ready	0f3ceadb88b2	unreviewed				
+2750	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Resumed	5210943fa135	unreviewed				
+2751	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::MainEventsCleared	e5fc9927a486	unreviewed				
+2752	macos,windows,linux,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::UserEvent	8ebe88930926	unreviewed				
+2755	macos,windows,linux	branch	on_event_loop_event::on EventLoopMessage::MenuEvent	8c6eec10719f	unreviewed				
+2772	macos,windows,linux	branch	on_event_loop_event::on EventLoopMessage::TrayIconEvent	7d121b0140a4	unreviewed				
+2797	macos,ios,android	branch	on_event_loop_event::on RuntimeRunEvent::Opened	a40438797256	unreviewed				
+2799	macos	branch	on_event_loop_event::on RuntimeRunEvent::Reopen	102b1a6b5ce5	unreviewed				
+2805	ios	branch	on_event_loop_event::on RuntimeRunEvent::SceneRequested	75b2124a135c	unreviewed				
+2823	macos,windows,linux,ios,android	test	tests::is_send_sync	c72842def4a2	unreviewed				

@@ -1,11 +1,11 @@
-line	os	kind	id	status	evidence	go	note
-20	macos,windows,linux,ios,android	impl	<MenuItemBuilder as Default>	unreviewed			
-21	macos,windows,linux,ios,android	method	<MenuItemBuilder as Default>::default	unreviewed			
-33	macos,windows,linux,ios,android	method	MenuItemBuilder::new	unreviewed			
-38	macos,windows,linux,ios,android	method	MenuItemBuilder::id	unreviewed			
-46	macos,windows,linux,ios,android	method	MenuItemBuilder::text	unreviewed			
-52	macos,windows,linux,ios,android	method	MenuItemBuilder::enabled	unreviewed			
-60	macos,windows,linux,ios,android	method	MenuItemBuilder::accelerator	unreviewed			
-76	macos,windows,linux,ios,android	method	MenuItemBuilder::key_accelerator	unreviewed			
-95	macos,windows,linux,ios,android	method	MenuItemBuilder::styled_text	unreviewed			
-109	macos,windows,linux,ios,android	method	MenuItemBuilder::build	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos,windows,linux,ios,android	impl	<MenuItemBuilder as Default>	f79e8ae7b53c	unreviewed				
+21	macos,windows,linux,ios,android	method	<MenuItemBuilder as Default>::default	7e2919fda8bb	unreviewed				
+33	macos,windows,linux,ios,android	method	MenuItemBuilder::new	540f1a311007	unreviewed				
+38	macos,windows,linux,ios,android	method	MenuItemBuilder::id	117d0c248828	unreviewed				
+46	macos,windows,linux,ios,android	method	MenuItemBuilder::text	76c2cd5b5035	unreviewed				
+52	macos,windows,linux,ios,android	method	MenuItemBuilder::enabled	2a308fecc931	unreviewed				
+60	macos,windows,linux,ios,android	method	MenuItemBuilder::accelerator	3af4650f1790	unreviewed				
+76	macos,windows,linux,ios,android	method	MenuItemBuilder::key_accelerator	469c1a4be59a	unreviewed				
+95	macos,windows,linux,ios,android	method	MenuItemBuilder::styled_text	8f08be16ed60	unreviewed				
+109	macos,windows,linux,ios,android	method	MenuItemBuilder::build	4a3a50956694	unreviewed				

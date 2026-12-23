@@ -1,2 +1,2 @@
-line	os	kind	id	status	evidence	go	note
-8	ios	fn	set_badge_count	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+8	ios	fn	set_badge_count	d30de248c9cb	unreviewed				

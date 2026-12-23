@@ -1,12 +1,12 @@
-line	os	kind	id	status	evidence	go	note
-21	macos,windows,linux,ios,android	impl	<CheckMenuItemBuilder as Default>	unreviewed			
-22	macos,windows,linux,ios,android	method	<CheckMenuItemBuilder as Default>::default	unreviewed			
-35	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::new	unreviewed			
-40	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::id	unreviewed			
-48	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::text	unreviewed			
-54	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::enabled	unreviewed			
-60	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::checked	unreviewed			
-68	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::accelerator	unreviewed			
-84	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::key_accelerator	unreviewed			
-103	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::styled_text	unreviewed			
-117	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::build	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos,windows,linux,ios,android	impl	<CheckMenuItemBuilder as Default>	06b726de5299	unreviewed				
+22	macos,windows,linux,ios,android	method	<CheckMenuItemBuilder as Default>::default	4a57fcdc7086	unreviewed				
+35	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::new	540f1a311007	unreviewed				
+40	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::id	117d0c248828	unreviewed				
+48	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::text	76c2cd5b5035	unreviewed				
+54	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::enabled	2a308fecc931	unreviewed				
+60	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::checked	c82a5e7521df	unreviewed				
+68	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::accelerator	3af4650f1790	unreviewed				
+84	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::key_accelerator	469c1a4be59a	unreviewed				
+103	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::styled_text	8f08be16ed60	unreviewed				
+117	macos,windows,linux,ios,android	method	CheckMenuItemBuilder::build	fd6ad72a251c	unreviewed				

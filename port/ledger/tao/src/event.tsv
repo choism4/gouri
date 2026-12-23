@@ -1,14 +1,14 @@
-line	os	kind	id	status	evidence	go	note
-156	macos,windows,linux,ios,android	impl	<Event as Clone>	unreviewed			
-157	macos,windows,linux,ios,android	method	<Event as Clone>::clone	unreviewed			
-190	macos,windows,linux,ios,android	method	Event::map_nonuser_event	unreviewed			
-214	macos,windows,linux,ios,android	method	Event::to_static	unreviewed			
-472	macos,windows,linux,ios,android	impl	<WindowEvent as Clone>	unreviewed			
-473	macos,windows,linux,ios,android	method	<WindowEvent as Clone>::clone	unreviewed			
-569	macos,windows,linux,ios,android	method	WindowEvent::to_static	unreviewed			
-672	macos,windows,linux,ios,android	method	DeviceId::dummy	unreviewed			
-805	macos,windows,linux	method	KeyEvent::text_with_all_modifiers	unreviewed			
-819	macos,windows,linux	method	KeyEvent::key_without_modifiers	unreviewed			
-827	ios,android	method	KeyEvent::text_with_all_modifiers#2	unreviewed			
-832	ios,android	method	KeyEvent::key_without_modifiers#2	unreviewed			
-920	macos,windows,linux,ios,android	method	Force::normalized	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+156	macos,windows,linux,ios,android	impl	<Event as Clone>	44f7d451f6b4	unreviewed				
+157	macos,windows,linux,ios,android	method	<Event as Clone>::clone	aad03937dc03	unreviewed				
+190	macos,windows,linux,ios,android	method	Event::map_nonuser_event	e12b22f027bd	unreviewed				
+214	macos,windows,linux,ios,android	method	Event::to_static	3da0333b0fbc	unreviewed				
+472	macos,windows,linux,ios,android	impl	<WindowEvent as Clone>	33f3dcfbcbc8	unreviewed				
+473	macos,windows,linux,ios,android	method	<WindowEvent as Clone>::clone	999ca62a74b8	unreviewed				
+569	macos,windows,linux,ios,android	method	WindowEvent::to_static	70c65a1068ef	unreviewed				
+672	macos,windows,linux,ios,android	method	DeviceId::dummy	ab32e054ecdb	unreviewed				
+805	macos,windows,linux	method	KeyEvent::text_with_all_modifiers	7f9e1dd53828	unreviewed				
+819	macos,windows,linux	method	KeyEvent::key_without_modifiers	8c1188fbfe1c	unreviewed				
+827	ios,android	method	KeyEvent::text_with_all_modifiers#2	793384fadb59	unreviewed				
+832	ios,android	method	KeyEvent::key_without_modifiers#2	a70d71651c13	unreviewed				
+920	macos,windows,linux,ios,android	method	Force::normalized	c9c60b86aa60	unreviewed				

@@ -1,7 +1,7 @@
-line	os	kind	id	status	evidence	go	note
-67	ios	macro	assert_main_thread!	unreviewed			
-108	ios	method	DeviceId::dummy	unreviewed			
-115	ios	impl	<DeviceId as Send>	unreviewed			
-116	ios	impl	<DeviceId as Sync>	unreviewed			
-122	ios	impl	<OsError as fmt::Display>	unreviewed			
-123	ios	method	<OsError as fmt::Display>::fmt	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+67	ios	macro	assert_main_thread!	6e5e31cc8088	unreviewed				
+108	ios	method	DeviceId::dummy	b49bc82e99f1	unreviewed				
+115	ios	impl	<DeviceId as Send>	4b6f9e8bf9fc	unreviewed				
+116	ios	impl	<DeviceId as Sync>	bed8a8f6023c	unreviewed				
+122	ios	impl	<OsError as fmt::Display>	d699f15bbae7	unreviewed				
+123	ios	method	<OsError as fmt::Display>::fmt	0e60923f2c32	unreviewed				

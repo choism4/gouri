@@ -1,51 +1,51 @@
-line	os	kind	id	status	evidence	go	note
-19	ios	trait-fn	trait EventLoopExtIOS::idiom	unreviewed			
-22	ios	impl	<EventLoop as EventLoopExtIOS>	unreviewed			
-23	ios	method	<EventLoop as EventLoopExtIOS>::idiom	unreviewed			
-35	ios	trait-fn	trait WindowExtIOS::ui_window	unreviewed			
-42	ios	trait-fn	trait WindowExtIOS::ui_view_controller	unreviewed			
-49	ios	trait-fn	trait WindowExtIOS::ui_view	unreviewed			
-58	ios	trait-fn	trait WindowExtIOS::set_scale_factor	unreviewed			
-68	ios	trait-fn	trait WindowExtIOS::set_valid_orientations	unreviewed			
-80	ios	trait-fn	trait WindowExtIOS::set_prefers_home_indicator_hidden	unreviewed			
-91	ios	trait-fn	trait WindowExtIOS::set_preferred_screen_edges_deferring_system_gestures	unreviewed			
-101	ios	trait-fn	trait WindowExtIOS::set_prefers_status_bar_hidden	unreviewed			
-104	ios	trait-fn	trait WindowExtIOS::set_badge_count	unreviewed			
-107	ios	trait-fn	trait WindowExtIOS::scene_identifier	unreviewed			
-110	ios	impl	<Window as WindowExtIOS>	unreviewed			
-112	ios	method	<Window as WindowExtIOS>::ui_window	unreviewed			
-117	ios	method	<Window as WindowExtIOS>::ui_view_controller	unreviewed			
-122	ios	method	<Window as WindowExtIOS>::ui_view	unreviewed			
-127	ios	method	<Window as WindowExtIOS>::set_scale_factor	unreviewed			
-132	ios	method	<Window as WindowExtIOS>::set_valid_orientations	unreviewed			
-137	ios	method	<Window as WindowExtIOS>::set_prefers_home_indicator_hidden	unreviewed			
-142	ios	method	<Window as WindowExtIOS>::set_preferred_screen_edges_deferring_system_gestures	unreviewed			
-149	ios	method	<Window as WindowExtIOS>::set_prefers_status_bar_hidden	unreviewed			
-154	ios	method	<Window as WindowExtIOS>::set_badge_count	unreviewed			
-159	ios	method	<Window as WindowExtIOS>::scene_identifier	unreviewed			
-166	ios	trait-fn	trait EventLoopWindowTargetExtIOS::set_badge_count	unreviewed			
-169	ios	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>	unreviewed			
-170	ios	method	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>::set_badge_count	unreviewed			
-182	ios	trait-fn	trait WindowBuilderExtIOS::with_root_view_class	unreviewed			
-191	ios	trait-fn	trait WindowBuilderExtIOS::with_scale_factor	unreviewed			
-199	ios	trait-fn	trait WindowBuilderExtIOS::with_valid_orientations	unreviewed			
-209	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_home_indicator_hidden	unreviewed			
-218	ios	trait-fn	trait WindowBuilderExtIOS::with_preferred_screen_edges_deferring_system_gestures	unreviewed			
-229	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_status_bar_hidden	unreviewed			
-235	ios	trait-fn	trait WindowBuilderExtIOS::with_requesting_scene_identifier	unreviewed			
-238	ios	impl	<WindowBuilder as WindowBuilderExtIOS>	unreviewed			
-240	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_root_view_class	unreviewed			
-246	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_scale_factor	unreviewed			
-252	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_valid_orientations	unreviewed			
-258	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_home_indicator_hidden	unreviewed			
-264	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_preferred_screen_edges_deferring_system_gestures	unreviewed			
-275	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_status_bar_hidden	unreviewed			
-281	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_requesting_scene_identifier	unreviewed			
-295	ios	trait-fn	trait MonitorHandleExtIOS::ui_screen	unreviewed			
-300	ios	trait-fn	trait MonitorHandleExtIOS::preferred_video_mode	unreviewed			
-303	ios	impl	<MonitorHandle as MonitorHandleExtIOS>	unreviewed			
-305	ios	method	<MonitorHandle as MonitorHandleExtIOS>::ui_screen	unreviewed			
-310	ios	method	<MonitorHandle as MonitorHandleExtIOS>::preferred_video_mode	unreviewed			
-328	ios	impl	<ValidOrientations as Default>	unreviewed			
-330	ios	method	<ValidOrientations as Default>::default	unreviewed			
-370	ios	fn	operating_system_version	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+19	ios	trait-fn	trait EventLoopExtIOS::idiom	280c507b379b	unreviewed				
+22	ios	impl	<EventLoop as EventLoopExtIOS>	4d237ea27da3	unreviewed				
+23	ios	method	<EventLoop as EventLoopExtIOS>::idiom	b8dc93dcf1e6	unreviewed				
+35	ios	trait-fn	trait WindowExtIOS::ui_window	78d8d24b2f48	unreviewed				
+42	ios	trait-fn	trait WindowExtIOS::ui_view_controller	dfca13a7f6c3	unreviewed				
+49	ios	trait-fn	trait WindowExtIOS::ui_view	cb7a80622574	unreviewed				
+58	ios	trait-fn	trait WindowExtIOS::set_scale_factor	d0ffda5d6e5d	unreviewed				
+68	ios	trait-fn	trait WindowExtIOS::set_valid_orientations	5f8be4688929	unreviewed				
+80	ios	trait-fn	trait WindowExtIOS::set_prefers_home_indicator_hidden	f6869a7150f8	unreviewed				
+91	ios	trait-fn	trait WindowExtIOS::set_preferred_screen_edges_deferring_system_gestures	11fc469e11e8	unreviewed				
+101	ios	trait-fn	trait WindowExtIOS::set_prefers_status_bar_hidden	bd7d9830ece7	unreviewed				
+104	ios	trait-fn	trait WindowExtIOS::set_badge_count	8597e7ffbc2f	unreviewed				
+107	ios	trait-fn	trait WindowExtIOS::scene_identifier	08973add10e2	unreviewed				
+110	ios	impl	<Window as WindowExtIOS>	814b011db45f	unreviewed				
+112	ios	method	<Window as WindowExtIOS>::ui_window	3b7255a04b78	unreviewed				
+117	ios	method	<Window as WindowExtIOS>::ui_view_controller	f8bb9e47e75c	unreviewed				
+122	ios	method	<Window as WindowExtIOS>::ui_view	5425879fae5e	unreviewed				
+127	ios	method	<Window as WindowExtIOS>::set_scale_factor	92d475aeeea8	unreviewed				
+132	ios	method	<Window as WindowExtIOS>::set_valid_orientations	b18b00757232	unreviewed				
+137	ios	method	<Window as WindowExtIOS>::set_prefers_home_indicator_hidden	4fad8b70728f	unreviewed				
+142	ios	method	<Window as WindowExtIOS>::set_preferred_screen_edges_deferring_system_gestures	3f70c9b3d1b9	unreviewed				
+149	ios	method	<Window as WindowExtIOS>::set_prefers_status_bar_hidden	0886c8f5728a	unreviewed				
+154	ios	method	<Window as WindowExtIOS>::set_badge_count	10b85694f288	unreviewed				
+159	ios	method	<Window as WindowExtIOS>::scene_identifier	0b798e15f41e	unreviewed				
+166	ios	trait-fn	trait EventLoopWindowTargetExtIOS::set_badge_count	8597e7ffbc2f	unreviewed				
+169	ios	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>	5a4b4675ba6f	unreviewed				
+170	ios	method	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>::set_badge_count	ea28d78525cf	unreviewed				
+182	ios	trait-fn	trait WindowBuilderExtIOS::with_root_view_class	47b557991c42	unreviewed				
+191	ios	trait-fn	trait WindowBuilderExtIOS::with_scale_factor	a5817f06315a	unreviewed				
+199	ios	trait-fn	trait WindowBuilderExtIOS::with_valid_orientations	e8fd632d1294	unreviewed				
+209	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_home_indicator_hidden	e643b277ae80	unreviewed				
+218	ios	trait-fn	trait WindowBuilderExtIOS::with_preferred_screen_edges_deferring_system_gestures	c191929cb50b	unreviewed				
+229	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_status_bar_hidden	199560753641	unreviewed				
+235	ios	trait-fn	trait WindowBuilderExtIOS::with_requesting_scene_identifier	080049e5edd0	unreviewed				
+238	ios	impl	<WindowBuilder as WindowBuilderExtIOS>	d94f951be172	unreviewed				
+240	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_root_view_class	cf0a1c8b9bc7	unreviewed				
+246	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_scale_factor	3fac2ddb7568	unreviewed				
+252	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_valid_orientations	9b64e32a96bd	unreviewed				
+258	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_home_indicator_hidden	37aef807b00d	unreviewed				
+264	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_preferred_screen_edges_deferring_system_gestures	3ce9b84c72c2	unreviewed				
+275	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_status_bar_hidden	cf08c7b7233c	unreviewed				
+281	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_requesting_scene_identifier	293261c28044	unreviewed				
+295	ios	trait-fn	trait MonitorHandleExtIOS::ui_screen	e94f2a035dfb	unreviewed				
+300	ios	trait-fn	trait MonitorHandleExtIOS::preferred_video_mode	970a88a13749	unreviewed				
+303	ios	impl	<MonitorHandle as MonitorHandleExtIOS>	f4b7e5b8f199	unreviewed				
+305	ios	method	<MonitorHandle as MonitorHandleExtIOS>::ui_screen	1a64cf0d11f7	unreviewed				
+310	ios	method	<MonitorHandle as MonitorHandleExtIOS>::preferred_video_mode	9ea772330407	unreviewed				
+328	ios	impl	<ValidOrientations as Default>	19f2ce2f64b6	unreviewed				
+330	ios	method	<ValidOrientations as Default>::default	9b0d2447e0db	unreviewed				
+370	ios	fn	operating_system_version	d87e5f33bd34	unreviewed				

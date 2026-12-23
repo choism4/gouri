@@ -1,15 +1,15 @@
-line	os	kind	id	status	evidence	go	note
-19	macos,windows,linux,ios,android	impl	<SubmenuBuilder as Default>	unreviewed			
-20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	unreviewed			
-33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	unreviewed			
-34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	unreviewed			
-43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	unreviewed			
-48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	unreviewed			
-56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	unreviewed			
-62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	unreviewed			
-68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	unreviewed			
-74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	unreviewed			
-82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	unreviewed			
-108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	unreviewed			
-120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	unreviewed			
-134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+19	macos,windows,linux,ios,android	impl	<SubmenuBuilder as Default>	641f5f66bb84	unreviewed				
+20	macos,windows,linux,ios,android	method	<SubmenuBuilder as Default>::default	06b69627900e	unreviewed				
+33	macos,windows,linux,ios,android	impl	<SubmenuBuilder as std::fmt::Debug>	d09466b79440	unreviewed				
+34	macos,windows,linux,ios,android	method	<SubmenuBuilder as std::fmt::Debug>::fmt	0605abc778a2	unreviewed				
+43	macos,windows,linux,ios,android	method	SubmenuBuilder::new	540f1a311007	unreviewed				
+48	macos,windows,linux,ios,android	method	SubmenuBuilder::id	117d0c248828	unreviewed				
+56	macos,windows,linux,ios,android	method	SubmenuBuilder::text	76c2cd5b5035	unreviewed				
+62	macos,windows,linux,ios,android	method	SubmenuBuilder::enabled	2a308fecc931	unreviewed				
+68	macos,windows,linux,ios,android	method	SubmenuBuilder::item	016324629f84	unreviewed				
+74	macos,windows,linux,ios,android	method	SubmenuBuilder::items	eb8e3be7892f	unreviewed				
+82	macos,windows,linux,ios,android	method	SubmenuBuilder::icon	803d05f5a68c	unreviewed				
+108	macos,windows,linux,ios,android	method	SubmenuBuilder::native_icon	21e4417e1e5c	unreviewed				
+120	macos,windows,linux,ios,android	method	SubmenuBuilder::styled_text	8f08be16ed60	unreviewed				
+134	macos,windows,linux,ios,android	method	SubmenuBuilder::build	59b44d0029f8	unreviewed				

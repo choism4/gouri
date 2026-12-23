@@ -1,94 +1,94 @@
-line	os	kind	id	status	evidence	go	note
-72	windows	impl	<WindowWrapper as Sync>	not-applicable	read		Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
-73	windows	impl	<WindowWrapper as Send>	not-applicable	read		Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
-84	windows	method	WindowWrapper::hwnd	ported	read	pkg/runtime/windows/window_windows.go#Window.HWND	
-102	windows	method	Window::new	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	tao builds the window from WindowAttributes on the loop thread; Gouri also starts the asynchronous WebView2 controller here and ignores the requested monitor.
-114	windows	method	Window::set_title	ported	read	pkg/runtime/windows/window_windows.go#Window.SetTitle	
-121	windows	method	Window::title	ported	read	pkg/runtime/windows/title_cursor_windows.go#Window.Title	
-128	windows	method	Window::set_visible	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetVisible,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	
-139	windows	method	Window::set_focus	divergent	read	pkg/runtime/windows/window_windows.go#Window.Focus,pkg/runtime/windows/focus_windows.go#forceWindowActive	tao does nothing for a hidden or minimized window; Gouri shows it first.
-153	windows	method	Window::set_focusable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetFocusable,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagFocusable	
-164	windows	method	Window::is_focused	divergent	read	pkg/runtime/windows/window_windows.go#Window.IsFocused	tao reports its own active-focus state (WM_NCACTIVATE and WM_SETFOCUS); Gouri compares GetForegroundWindow, which is true before the keyboard focus arrives.
-170	windows	method	Window::request_redraw	missing	read		request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
-177	windows	method	Window::outer_position	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterPosition	
-184	windows	method	Window::inner_position	ported	read	pkg/runtime/windows/window_windows.go#Window.InnerPosition	
-193	windows	method	Window::set_outer_position	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetPosition	MAXIMIZED is cleared first as in tao; the move itself is synchronous.
-219	windows	method	Window::inner_size	ported	read	pkg/runtime/windows/window_windows.go#Window.InnerSize	
-228	windows	method	Window::outer_size	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterSize	
-237	windows	method	Window::set_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetSize	MAXIMIZED is cleared first as in tao. Gouri clamps to the minimum size, tao does not; the size offsets of an undecorated window with a shadow are missing.
-273	windows	method	Window::set_min_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetMinSize	tao re-applies the current size so a window that is now too small grows; Gouri only stores the limit.
-288	windows	method	Window::set_max_inner_size	missing	read		No maximum size or combined constraints on Windows.
-303	windows	method	Window::set_inner_size_constraints	missing	read		No maximum size or combined constraints on Windows.
-311	windows	method	Window::set_resizable	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetResizable,pkg/runtime/windows/window_windows.go#Window.SetResizable	
-323	windows	method	Window::set_minimizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMinimizable	
-335	windows	method	Window::set_maximizable	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMaximizable	
-347	windows	method	Window::set_closable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetClosable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagClosable	
-359	windows	method	Window::hwnd	ported	read	pkg/runtime/windows/window_windows.go#Window.HWND	
-364	windows	method	Window::hinstance	ported	read	pkg/runtime/windows/win32_windows.go#getModuleHandle	
-370	windows	method	Window::raw_window_handle_rwh_04	not-applicable	read		raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-380	windows	method	Window::raw_window_handle_rwh_05	not-applicable	read		raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-390	windows	method	Window::raw_display_handle_rwh_05	not-applicable	read		raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-396	windows	method	Window::raw_window_handle_rwh_06	not-applicable	read		raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-409	windows	method	Window::raw_display_handle_rwh_06	not-applicable	read		raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-416	windows	method	Window::set_cursor_icon	missing	read		No cursor icon, grab, visibility or position control on Windows.
-425	windows	method	Window::set_cursor_grab	missing	read		No cursor icon, grab, visibility or position control on Windows.
-442	windows	method	Window::set_cursor_visible	missing	read		No cursor icon, grab, visibility or position control on Windows.
-459	windows	method	Window::cursor_position	ported	read	pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
-464	windows	method	Window::scale_factor	divergent	read	pkg/runtime/windows/window_windows.go#Window.ScaleFactor	tao returns the factor cached from the last WM_DPICHANGED; Gouri asks GetDpiForWindow each time.
-469	windows	method	Window::set_cursor_position	missing	read		No cursor icon, grab, visibility or position control on Windows.
-485	windows	method	Window::handle_os_dragging	missing	read		request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
-526	windows	method	Window::drag_window	divergent	read	pkg/runtime/windows/window_windows.go#Window.StartDragging	tao passes a pointer to POINTS as LPARAM; Gouri packs the coordinates, and does not record the dragging state that turns WM_EXITSIZEMOVE into a button release.
-531	windows	method	Window::drag_resize_window	missing	read		No resize drag from the page on Windows.
-536	windows	method	Window::set_ignore_cursor_events	divergent	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	Gouri also calls SetLayeredWindowAttributes with full opacity; tao only sets the two extended styles.
-549	windows	method	Window::id	ported	read	pkg/runtime/windows/window_windows.go#Window.HWND	
-554	windows	method	Window::set_minimized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMinimized,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	
-571	windows	method	Window::set_maximized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximized,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	
-583	windows	method	Window::is_maximized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.IsMaximized,pkg/runtime/windows/window_windows.go#Window.IsMaximized	
-589	windows	method	Window::is_always_on_top	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsAlwaysOnTop,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagAlwaysOnTop	
-597	windows	method	Window::is_minimized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.IsMinimized,pkg/runtime/windows/window_windows.go#Window.IsMinimized	
-602	windows	method	Window::is_resizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsResizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagResizable	
-608	windows	method	Window::is_minimizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMinimizable	
-614	windows	method	Window::is_maximizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMaximizable	
-620	windows	method	Window::is_closable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsClosable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagClosable	
-626	windows	method	Window::is_decorated	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsDecorated,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagDecorated	
-634	windows	method	Window::is_visible	ported	read	pkg/runtime/windows/window_windows.go#Window.IsVisible	
-639	windows	method	Window::fullscreen	divergent	live	internal/port/tao/platform_impl/windows/window.go#Window.Fullscreen,pkg/runtime/windows/window_windows.go#Window.IsFullscreen	Translated with mode and monitor; the public API still returns only a boolean.
-645	windows	method	Window::set_fullscreen	divergent	live	internal/port/tao/platform_impl/windows/window.go#Window.SetFullscreen,pkg/runtime/windows/window_windows.go#Window.SetFullscreen	Translated in full, but the public API only asks for borderless on the current monitor. A refused display mode is an error instead of a panic.
-798	windows	method	Window::set_decorations	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetDecorations,pkg/runtime/windows/window_windows.go#Window.SetDecorations	
-810	windows	method	Window::set_always_on_bottom	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnBottom,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagAlwaysOnBottom	
-822	windows	method	Window::set_always_on_top	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnTop,pkg/runtime/windows/window_windows.go#Window.SetAlwaysOnTop	
-833	windows	method	Window::set_rtl	divergent	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetRTL	Translated and unit tested; the runtime does not call it yet.
-845	windows	method	Window::current_monitor	ported	read	pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
-852	windows	method	Window::set_window_icon	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetIcon,pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain	Gouri sets the small and the big (taskbar) icon together; tao sets them independently.
-864	windows	method	Window::set_taskbar_icon	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetIcon,pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain	Gouri sets the small and the big (taskbar) icon together; tao sets them independently.
-875	windows	method	Window::set_ime_position_physical	missing	read		No counterpart in the Windows runtime.
-900	windows	method	Window::set_ime_position	missing	read		No counterpart in the Windows runtime.
-906	windows	method	Window::request_user_attention	missing	read		No counterpart in the Windows runtime.
-941	windows	method	Window::theme	divergent	read	pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	The theme is tracked internally and there is no native getter.
-945	windows	method	Window::set_theme	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetTheme	Gouri does not enable dark mode for the app or window through uxtheme and does not report a theme change for an explicit theme.
-957	windows	method	Window::reset_dead_keys	missing	read		No counterpart in the Windows runtime.
-976	windows	method	Window::begin_resize_drag	missing	read		No resize drag from the page on Windows.
-987	windows	method	Window::set_skip_taskbar	divergent	read	pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	Same ITaskbarList call, but the state is lost when Explorer restarts (TaskbarCreated is not handled).
-993	windows	method	Window::set_background_color	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetBackgroundColor	Gouri also changes the WebView2 default background; tao only repaints the window.
-1003	windows	method	Window::set_progress_bar	missing	read		No counterpart in the Windows runtime.
-1034	windows	method	Window::set_overlay_icon	missing	read		No counterpart in the Windows runtime.
-1048	windows	method	Window::set_undecorated_shadow	missing	read		No counterpart in the Windows runtime.
-1060	windows	method	Window::has_undecorated_shadow	missing	read		No counterpart in the Windows runtime.
-1068	windows	method	Window::set_content_protection	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagContentProtected	
-1082	windows	impl	<Window as Drop>	divergent	read	pkg/runtime/windows/window_windows.go#Window.Close	tao posts DESTROY_MSG_ID so the window is destroyed on its own thread; Gouri closes the controller and calls DestroyWindow on the main thread.
-1084	windows	method	<Window as Drop>::drop	divergent	read	pkg/runtime/windows/window_windows.go#Window.Close	tao posts DESTROY_MSG_ID so the window is destroyed on its own thread; Gouri closes the controller and calls DestroyWindow on the main thread.
-1104	windows	method	InitData::create_window	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
-1151	windows	method	InitData::create_window_data	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
-1202	windows	method	InitData::on_nccreate	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
-1215	windows	method	InitData::on_create	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
-1249	windows	fn	init	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
-1437	windows	fn	register_window_class	divergent	read	pkg/runtime/windows/app_windows.go#registerWin32WindowClasses	One class for all windows and no custom class name.
-1465	windows	impl	<ComInitialized as Drop>	divergent	read	pkg/runtime/windows/win32_windows.go#coUninitialize,pkg/runtime/windows/app_windows.go#App.cleanupOnExit	COM is released when the app exits, not when a thread-local is dropped.
-1466	windows	method	<ComInitialized as Drop>::drop	divergent	read	pkg/runtime/windows/win32_windows.go#coUninitialize,pkg/runtime/windows/app_windows.go#App.cleanupOnExit	COM is released when the app exits, not when a thread-local is dropped.
-1486	windows	fn	com_initialized	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/win32_windows.go#coInitializeSTA	COM is initialised once for the main thread, plus OleInitialize.
-1498	windows	fn	taskbar_mark_fullscreen	divergent	read	pkg/runtime/windows/win32_windows.go#markTaskbarFullscreenWindow	A new ITaskbarList2 is created for each call instead of a thread-local one.
-1526	windows	fn	force_window_active	ported	read	pkg/runtime/windows/focus_windows.go#forceWindowActive	
-1555	windows	fn	set_skip_taskbar	divergent	read	pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	Same ITaskbarList call, but the state is lost when Explorer restarts (TaskbarCreated is not handled).
-1568	windows	method	ResizeDirection::to_win32	divergent	read	pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Only the hit-test codes exist; there is no direction type because resize drag is missing.
-1584	windows	fn	position_on_monitor	divergent	unit	internal/port/tao/platform_impl/windows/window.go#positionOnMonitor	Translated and unit tested; the runtime does not call it yet.
-1614	windows	test	tests::logical_position_is_closest_to_the_monitor_it_was_derived_from	ported	unit	internal/port/tao/platform_impl/windows/window_test.go#TestLogicalPositionIsClosestToTheMonitorItWasDerivedFrom	
+line	os	kind	id	hash	status	evidence	checker	go	note
+72	windows	impl	<WindowWrapper as Sync>	536e07c9a464	not-applicable	read			Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
+73	windows	impl	<WindowWrapper as Send>	505e06fc4501	not-applicable	read			Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
+84	windows	method	WindowWrapper::hwnd	bf9429fa21c3	covered	read		pkg/runtime/windows/window_windows.go#Window.HWND	
+102	windows	method	Window::new	af7eab716f6b	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	tao builds the window from WindowAttributes on the loop thread; Gouri also starts the asynchronous WebView2 controller here and ignores the requested monitor.
+114	windows	method	Window::set_title	f0cd130b6bc6	covered	read		pkg/runtime/windows/window_windows.go#Window.SetTitle	
+121	windows	method	Window::title	b5c7188f9cce	covered	read		pkg/runtime/windows/title_cursor_windows.go#Window.Title	
+128	windows	method	Window::set_visible	137351b3ac1f	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetVisible,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	Used by the runtime; nobody but its translator has checked it.
+139	windows	method	Window::set_focus	7ddbcf6f94bf	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetFocus,pkg/runtime/windows/window_windows.go#Window.Focus,pkg/runtime/windows/focus_windows.go#forceWindowActive	Used by the runtime; nobody but its translator has checked it.
+153	windows	method	Window::set_focusable	81bd2ddde1ae	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetFocusable,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagFocusable	Used by the runtime; nobody but its translator has checked it.
+164	windows	method	Window::is_focused	fa0bc382c6f9	divergent	read		pkg/runtime/windows/window_windows.go#Window.IsFocused	tao reports its own active-focus state (WM_NCACTIVATE and WM_SETFOCUS); Gouri compares GetForegroundWindow, which is true before the keyboard focus arrives.
+170	windows	method	Window::request_redraw	09168050d55e	missing	read			request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
+177	windows	method	Window::outer_position	76b87cfb255e	covered	read		pkg/runtime/windows/window_windows.go#Window.OuterPosition	A failed GetWindowRect gives 0,0; upstream panics.
+184	windows	method	Window::inner_position	81ba481e0869	covered	read		pkg/runtime/windows/window_windows.go#Window.InnerPosition	
+193	windows	method	Window::set_outer_position	4846d236d605	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetPosition	MAXIMIZED is cleared first as in tao; the move itself is synchronous.
+219	windows	method	Window::inner_size	fc58ddf5fb23	covered	read		pkg/runtime/windows/window_windows.go#Window.InnerSize	
+228	windows	method	Window::outer_size	93cb2e346ee3	covered	read		pkg/runtime/windows/window_windows.go#Window.OuterSize	
+237	windows	method	Window::set_inner_size	31d3bfbb6ed6	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetSize	MAXIMIZED is cleared first as in tao. The size offsets of an undecorated window with a shadow are missing.
+273	windows	method	Window::set_min_inner_size	8e25f8c6db22	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetMinSize	tao re-applies the current size so a window that is now too small grows; Gouri only stores the limit.
+288	windows	method	Window::set_max_inner_size	f5dd16b228fd	missing	read			No maximum size or combined constraints on Windows.
+303	windows	method	Window::set_inner_size_constraints	5704c9f34e1d	missing	read			No maximum size or combined constraints on Windows.
+311	windows	method	Window::set_resizable	a2c48b202427	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetResizable,pkg/runtime/windows/window_windows.go#Window.SetResizable	Used by the runtime; nobody but its translator has checked it.
+323	windows	method	Window::set_minimizable	aca4ea21deb7	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMinimizable	Used by the runtime; nobody but its translator has checked it.
+335	windows	method	Window::set_maximizable	6fdb790140fa	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMaximizable	Used by the runtime; nobody but its translator has checked it.
+347	windows	method	Window::set_closable	2ab17d6ec324	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetClosable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagClosable	Used by the runtime; nobody but its translator has checked it.
+359	windows	method	Window::hwnd	7d48dcf9f85a	covered	read		pkg/runtime/windows/window_windows.go#Window.HWND	
+364	windows	method	Window::hinstance	f103cfc0424e	covered	read		pkg/runtime/windows/win32_windows.go#getModuleHandle	
+370	windows	method	Window::raw_window_handle_rwh_04	ae98737d418d	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+380	windows	method	Window::raw_window_handle_rwh_05	84d1ea1047af	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+390	windows	method	Window::raw_display_handle_rwh_05	2dc1befba971	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+396	windows	method	Window::raw_window_handle_rwh_06	d5fa9bd4ea78	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+409	windows	method	Window::raw_display_handle_rwh_06	721561725add	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
+416	windows	method	Window::set_cursor_icon	f98a5bb20939	missing	read			No cursor icon, grab, visibility or position control on Windows.
+425	windows	method	Window::set_cursor_grab	2f343df6c98e	missing	read			No cursor icon, grab, visibility or position control on Windows.
+442	windows	method	Window::set_cursor_visible	cf05bea69ed1	missing	read			No cursor icon, grab, visibility or position control on Windows.
+459	windows	method	Window::cursor_position	782b9e7a4e93	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+464	windows	method	Window::scale_factor	b81bc9719979	divergent	read		pkg/runtime/windows/window_windows.go#Window.ScaleFactor	tao returns the factor cached from the last WM_DPICHANGED; Gouri asks GetDpiForWindow each time.
+469	windows	method	Window::set_cursor_position	12bc22acfe12	missing	read			No cursor icon, grab, visibility or position control on Windows.
+485	windows	method	Window::handle_os_dragging	745cb857e257	missing	read			request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
+526	windows	method	Window::drag_window	292a59cd8ae7	divergent	read		pkg/runtime/windows/window_windows.go#Window.StartDragging	tao passes a pointer to POINTS as LPARAM; Gouri packs the coordinates, and does not record the dragging state that turns WM_EXITSIZEMOVE into a button release.
+531	windows	method	Window::drag_resize_window	f2f05c7bb3c1	missing	read			No resize drag from the page on Windows.
+536	windows	method	Window::set_ignore_cursor_events	ef8d83156efc	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	Used by the runtime; nobody but its translator has checked it.
+549	windows	method	Window::id	6da67b525393	covered	read		pkg/runtime/windows/window_windows.go#Window.HWND	
+554	windows	method	Window::set_minimized	5517e01cd1e2	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetMinimized,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	Used by the runtime; nobody but its translator has checked it.
+571	windows	method	Window::set_maximized	acd3a2e9b09b	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetMaximized,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	Used by the runtime; nobody but its translator has checked it.
+583	windows	method	Window::is_maximized	f45263ca4ac3	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.IsMaximized,pkg/runtime/windows/window_windows.go#Window.IsMaximized	Used by the runtime; nobody but its translator has checked it.
+589	windows	method	Window::is_always_on_top	4c54070565f3	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsAlwaysOnTop,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagAlwaysOnTop	Used by the runtime; nobody but its translator has checked it.
+597	windows	method	Window::is_minimized	65cbb33fb833	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.IsMinimized,pkg/runtime/windows/window_windows.go#Window.IsMinimized	Used by the runtime; nobody but its translator has checked it.
+602	windows	method	Window::is_resizable	b0080572e3ba	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsResizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagResizable	Used by the runtime; nobody but its translator has checked it.
+608	windows	method	Window::is_minimizable	7684f1672c7d	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMinimizable	Used by the runtime; nobody but its translator has checked it.
+614	windows	method	Window::is_maximizable	5ab344834453	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMaximizable	Used by the runtime; nobody but its translator has checked it.
+620	windows	method	Window::is_closable	4014d1c8e33b	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsClosable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagClosable	Used by the runtime; nobody but its translator has checked it.
+626	windows	method	Window::is_decorated	4b3b58f9591a	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.IsDecorated,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagDecorated	Used by the runtime; nobody but its translator has checked it.
+634	windows	method	Window::is_visible	250931547607	covered	read		pkg/runtime/windows/window_windows.go#Window.IsVisible	
+639	windows	method	Window::fullscreen	dfaea7a776ee	divergent	live		internal/port/tao/platform_impl/windows/window.go#Window.Fullscreen,pkg/runtime/windows/window_windows.go#Window.IsFullscreen	Translated with mode and monitor; the public API still returns only a boolean.
+645	windows	method	Window::set_fullscreen	b1fc0d5c4423	divergent	live		internal/port/tao/platform_impl/windows/window.go#Window.SetFullscreen,pkg/runtime/windows/window_windows.go#Window.SetFullscreen	Translated and used by the runtime. A refused display mode, a missing monitor and an ended window thread are errors instead of panics. A hook that asks for another state during the native calls wins; in tao none can run there. The public API only asks for borderless on the current monitor.
+798	windows	method	Window::set_decorations	8575ae862d6e	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetDecorations,pkg/runtime/windows/window_windows.go#Window.SetDecorations	Used by the runtime; nobody but its translator has checked it.
+810	windows	method	Window::set_always_on_bottom	ddfcb52f2a51	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnBottom,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagAlwaysOnBottom	Used by the runtime; nobody but its translator has checked it.
+822	windows	method	Window::set_always_on_top	168c98eb4797	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnTop,pkg/runtime/windows/window_windows.go#Window.SetAlwaysOnTop	Used by the runtime; nobody but its translator has checked it.
+833	windows	method	Window::set_rtl	12895c6322a9	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetRTL	Unit tested, but the runtime does not call it yet.
+845	windows	method	Window::current_monitor	1969775e3940	covered	read		pkg/runtime/windows/monitor_windows.go#App.CurrentMonitor	
+852	windows	method	Window::set_window_icon	7de85c1622f7	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetIcon,pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain	Gouri sets the small and the big (taskbar) icon together; tao sets them independently.
+864	windows	method	Window::set_taskbar_icon	311e7a908d22	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetIcon,pkg/runtime/windows/win32_windows.go#setWindowIconHandlesOnMain	Gouri sets the small and the big (taskbar) icon together; tao sets them independently.
+875	windows	method	Window::set_ime_position_physical	a2cb19c0e27d	missing	read			No counterpart in the Windows runtime.
+900	windows	method	Window::set_ime_position	71c60cd281ec	missing	read			No counterpart in the Windows runtime.
+906	windows	method	Window::request_user_attention	c77faa3ce11a	missing	read			No counterpart in the Windows runtime.
+941	windows	method	Window::theme	0a2f71bd7c38	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	The theme is tracked internally and there is no native getter.
+945	windows	method	Window::set_theme	69c73046902a	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetTheme	Gouri does not enable dark mode for the app or window through uxtheme and does not report a theme change for an explicit theme.
+957	windows	method	Window::reset_dead_keys	ab6ee5e7b83e	missing	read			No counterpart in the Windows runtime.
+976	windows	method	Window::begin_resize_drag	0a3f7bf14151	missing	read			No resize drag from the page on Windows.
+987	windows	method	Window::set_skip_taskbar	41f1f6fbeb0d	covered	live		pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	
+993	windows	method	Window::set_background_color	65219f4f931a	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetBackgroundColor	Gouri also changes the WebView2 default background; tao only repaints the window.
+1003	windows	method	Window::set_progress_bar	7876d1fa2da3	missing	read			No counterpart in the Windows runtime.
+1034	windows	method	Window::set_overlay_icon	be32e5a8d68e	missing	read			No counterpart in the Windows runtime.
+1048	windows	method	Window::set_undecorated_shadow	4651e11bd072	missing	read			No counterpart in the Windows runtime.
+1060	windows	method	Window::has_undecorated_shadow	7bcb0aaf95ae	missing	read			No counterpart in the Windows runtime.
+1068	windows	method	Window::set_content_protection	b7e7ef769fc7	covered	read		pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagContentProtected	
+1082	windows	impl	<Window as Drop>	a56ee0f79a87	divergent	read		pkg/runtime/windows/window_windows.go#Window.Close	tao posts DESTROY_MSG_ID so the window is destroyed on its own thread; Gouri closes the controller and calls DestroyWindow on the main thread.
+1084	windows	method	<Window as Drop>::drop	998a291615e1	divergent	read		pkg/runtime/windows/window_windows.go#Window.Close	tao posts DESTROY_MSG_ID so the window is destroyed on its own thread; Gouri closes the controller and calls DestroyWindow on the main thread.
+1104	windows	method	InitData::create_window	4a7b6e16c3f5	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1151	windows	method	InitData::create_window_data	d0135ae08851	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1202	windows	method	InitData::on_nccreate	ad4924a974be	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1215	windows	method	InitData::on_create	2528db1dd7dc	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1249	windows	fn	init	5ec4d8bf8d16	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1437	windows	fn	register_window_class	99c681d291e7	divergent	read		pkg/runtime/windows/app_windows.go#registerWin32WindowClasses	One class for all windows and no custom class name.
+1465	windows	impl	<ComInitialized as Drop>	772ce3e0d408	divergent	read		pkg/runtime/windows/win32_windows.go#coUninitialize,pkg/runtime/windows/app_windows.go#App.cleanupOnExit	COM is released when the app exits, not when a thread-local is dropped.
+1466	windows	method	<ComInitialized as Drop>::drop	fb4ef80cc4a4	divergent	read		pkg/runtime/windows/win32_windows.go#coUninitialize,pkg/runtime/windows/app_windows.go#App.cleanupOnExit	COM is released when the app exits, not when a thread-local is dropped.
+1486	windows	fn	com_initialized	544ba8c3f378	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit,pkg/runtime/windows/win32_windows.go#coInitializeSTA	COM is initialised once for the main thread, plus OleInitialize.
+1498	windows	fn	taskbar_mark_fullscreen	4affaffc70bb	divergent	read		pkg/runtime/windows/win32_windows.go#markTaskbarFullscreenWindow	A new ITaskbarList2 is created for each call instead of a thread-local one.
+1526	windows	fn	force_window_active	636ec86d884e	covered	read		pkg/runtime/windows/focus_windows.go#forceWindowActive	
+1555	windows	fn	set_skip_taskbar	395536dce53a	covered	live		pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	
+1568	windows	method	ResizeDirection::to_win32	a1bcb0830ed0	divergent	read		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Only the hit-test codes exist; there is no direction type because resize drag is missing.
+1584	windows	fn	position_on_monitor	7a8d50a415f8	translated	unit		internal/port/tao/platform_impl/windows/window.go#positionOnMonitor	Unit tested, but the runtime does not call it yet.
+1614	windows	test	tests::logical_position_is_closest_to_the_monitor_it_was_derived_from	cfab792d400b	translated	unit		internal/port/tao/platform_impl/windows/window_test.go#TestLogicalPositionIsClosestToTheMonitorItWasDerivedFrom	The upstream test, carried over. Nobody but its translator has checked it.

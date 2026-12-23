@@ -1,28 +1,29 @@
-line	os	kind	id	status	evidence	go	note
-32	linux	method	WebContextImpl::new	unreviewed			
-54	linux	method	WebContextImpl::new_ephemeral	unreviewed			
-60	linux	method	WebContextImpl::create_context	unreviewed			
-86	linux	method	WebContextImpl::set_allows_automation	unreviewed			
-91	linux	method	WebContextImpl::set_web_extensions_directory	unreviewed			
-101	linux	trait-fn	trait WebContextExt::context	unreviewed			
-104	linux	trait-fn	trait WebContextExt::register_uri_scheme	unreviewed			
-109	linux	trait-fn	trait WebContextExt::load_uri	unreviewed			
-114	linux	trait-fn	trait WebContextExt::allows_automation	unreviewed			
-116	linux	trait-fn	trait WebContextExt::register_automation	unreviewed			
-118	linux	trait-fn	trait WebContextExt::register_download_handler	unreviewed			
-125	linux	impl	<super::WebContext as WebContextExt>	unreviewed			
-126	linux	method	<super::WebContext as WebContextExt>::context	unreviewed			
-130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	unreviewed			
-264	linux	method	<super::WebContext as WebContextExt>::load_uri	unreviewed			
-283	linux	method	<super::WebContext as WebContextExt>::allows_automation	unreviewed			
-287	linux	method	<super::WebContext as WebContextExt>::register_automation	unreviewed			
-289	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_automation_started	unreviewed			
-300	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_create_web_view	unreviewed			
-305	linux	method	<super::WebContext as WebContextExt>::register_download_handler	unreviewed			
-314	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_download_started	unreviewed			
-318	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_decide_destination	unreviewed			
-365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	unreviewed			
-373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	unreviewed			
-397	linux	method	MainThreadRequest::finish_with_response	unreviewed			
-402	linux	impl	<MainThreadRequest as Send>	unreviewed			
-403	linux	impl	<MainThreadRequest as Sync>	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+32	linux	method	WebContextImpl::new	30dcf7e417aa	unreviewed				
+54	linux	method	WebContextImpl::new_ephemeral	55b5906dd689	unreviewed				
+60	linux	method	WebContextImpl::create_context	b4734a976cd5	unreviewed				
+86	linux	method	WebContextImpl::set_allows_automation	119de68aaf1e	unreviewed				
+91	linux	method	WebContextImpl::set_web_extensions_directory	00a3f641a042	unreviewed				
+101	linux	trait-fn	trait WebContextExt::context	a923aa9137b5	unreviewed				
+104	linux	trait-fn	trait WebContextExt::register_uri_scheme	71d78bcb05b2	unreviewed				
+109	linux	trait-fn	trait WebContextExt::load_uri	769fa197fb1f	unreviewed				
+114	linux	trait-fn	trait WebContextExt::allows_automation	eae280c69b8e	unreviewed				
+116	linux	trait-fn	trait WebContextExt::register_automation	f58ce4b80d63	unreviewed				
+118	linux	trait-fn	trait WebContextExt::register_download_handler	a162110199b5	unreviewed				
+125	linux	impl	<super::WebContext as WebContextExt>	1b44827312a4	unreviewed				
+126	linux	method	<super::WebContext as WebContextExt>::context	99b1d2e2bc89	unreviewed				
+130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	fde76fffd857	unreviewed				
+144	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::register_uri_scheme	9c17b4ca2dbb	unreviewed				
+264	linux	method	<super::WebContext as WebContextExt>::load_uri	88202aed8024	unreviewed				
+283	linux	method	<super::WebContext as WebContextExt>::allows_automation	c583edb5f774	unreviewed				
+287	linux	method	<super::WebContext as WebContextExt>::register_automation	74418f62a5b2	unreviewed				
+289	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_automation_started	3c93d9db239a	unreviewed				
+300	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_create_web_view	40384162712a	unreviewed				
+305	linux	method	<super::WebContext as WebContextExt>::register_download_handler	6eadc52860fd	unreviewed				
+314	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_download_started	583cfcbf136d	unreviewed				
+318	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_decide_destination	3618764d7539	unreviewed				
+365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	997683909f93	unreviewed				
+373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	ff396bdc1bb5	unreviewed				
+397	linux	method	MainThreadRequest::finish_with_response	14cf52548a08	unreviewed				
+402	linux	impl	<MainThreadRequest as Send>	3248d1cfdfdf	unreviewed				
+403	linux	impl	<MainThreadRequest as Sync>	f84a3aa88e67	unreviewed				

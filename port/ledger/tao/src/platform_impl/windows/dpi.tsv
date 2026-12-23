@@ -1,6 +1,6 @@
-line	os	kind	id	status	evidence	go	note
-20	windows	fn	become_dpi_aware	ported	read	pkg/runtime/windows/win32_windows.go#enableProcessDPIAwareness	
-42	windows	fn	enable_non_client_dpi_scaling	missing	read		Only matters on Windows 10 1607, where per-monitor V2 is unavailable.
-50	windows	fn	get_monitor_dpi	ported	read	pkg/runtime/windows/win32_windows.go#getMonitorDPI	
-67	windows	fn	dpi_to_scale_factor	ported	read	pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
-71	windows	fn	hwnd_dpi	divergent	read	pkg/runtime/windows/win32_windows.go#getWindowDPI	The Windows 8.1 and older fallbacks differ.
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	windows	fn	become_dpi_aware	bb1b64a3a460	covered	read		pkg/runtime/windows/win32_windows.go#enableProcessDPIAwareness	
+42	windows	fn	enable_non_client_dpi_scaling	b8ebc9c52037	missing	read			Only matters on Windows 10 1607, where per-monitor V2 is unavailable.
+50	windows	fn	get_monitor_dpi	ba2d5fa062aa	covered	read		pkg/runtime/windows/win32_windows.go#getMonitorDPI	
+67	windows	fn	dpi_to_scale_factor	a250e0fe5268	covered	read		pkg/runtime/windows/window_helpers.go#ScaleFactorFromDPI	
+71	windows	fn	hwnd_dpi	466cc561203a	divergent	read		pkg/runtime/windows/win32_windows.go#getWindowDPI	The Windows 8.1 and older fallbacks differ.

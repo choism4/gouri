@@ -1,40 +1,40 @@
-line	os	kind	id	status	evidence	go	note
-57	macos,windows,linux,ios,android	impl	<EventLoop as fmt::Debug>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-58	macos,windows,linux,ios,android	method	<EventLoop as fmt::Debug>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-63	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as fmt::Debug>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-64	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as fmt::Debug>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-81	macos,windows,linux,ios,android	method	EventLoopBuilder::new	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-89	macos,windows,linux,ios,android	method	EventLoopBuilder::with_user_event	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-113	macos,windows,linux,ios,android	method	EventLoopBuilder::build	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-180	macos,windows,linux,ios,android	impl	<ControlFlow as Default>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-182	macos,windows,linux,ios,android	method	<ControlFlow as Default>::default	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-192	macos,windows,linux,ios,android	method	EventLoop::new	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-197	macos,windows,linux,ios,android	impl	<EventLoop as Default>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-198	macos,windows,linux,ios,android	method	<EventLoop as Default>::default	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-220	macos,windows,linux,ios,android	method	EventLoop::run	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-228	macos,windows,linux,ios,android	method	EventLoop::create_proxy	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-235	macos,windows,linux,ios,android	impl	<EventLoop as Deref>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-237	macos,windows,linux,ios,android	method	<EventLoop as Deref>::deref	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-245	macos,windows,linux,ios,android	method	EventLoopWindowTarget::available_monitors	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-257	macos,windows,linux,ios,android	method	EventLoopWindowTarget::primary_monitor	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-267	macos,windows,linux,ios,android	method	EventLoopWindowTarget::monitor_from_point	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-285	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_device_event_filter	missing	read:macos,windows		No device events.
-296	macos,windows,linux,ios,android	method	EventLoopWindowTarget::cursor_position	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-308	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_progress_bar	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-319	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_theme	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-334	macos,windows,linux,ios,android	impl	<EventLoop as rwh_05::HasRawDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-335	macos,windows,linux,ios,android	method	<EventLoop as rwh_05::HasRawDisplayHandle>::raw_display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-341	macos,windows,linux,ios,android	impl	<EventLoop as rwh_06::HasDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-342	macos,windows,linux,ios,android	method	<EventLoop as rwh_06::HasDisplayHandle>::display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-348	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as rwh_05::HasRawDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-349	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as rwh_05::HasRawDisplayHandle>::raw_display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-355	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as rwh_06::HasDisplayHandle>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-356	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as rwh_06::HasDisplayHandle>::display_handle	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-368	macos,windows,linux,ios,android	impl	<EventLoopProxy as Clone>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-369	macos,windows,linux,ios,android	method	<EventLoopProxy as Clone>::clone	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-382	macos,windows,linux,ios,android	method	EventLoopProxy::send_event	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-387	macos,windows,linux,ios,android	impl	<EventLoopProxy as fmt::Debug>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-388	macos,windows,linux,ios,android	method	<EventLoopProxy as fmt::Debug>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-398	macos,windows,linux,ios,android	impl	<EventLoopClosed as fmt::Display>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-399	macos,windows,linux,ios,android	method	<EventLoopClosed as fmt::Display>::fmt	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
-404	macos,windows,linux,ios,android	impl	<EventLoopClosed as error::Error>	not-applicable	read		Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+line	os	kind	id	hash	status	evidence	checker	go	note
+57	macos,windows,linux,ios,android	impl	<EventLoop as fmt::Debug>	8414fcdddac5	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+58	macos,windows,linux,ios,android	method	<EventLoop as fmt::Debug>::fmt	3e49de33003e	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+63	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as fmt::Debug>	852a3bcc8f90	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+64	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as fmt::Debug>::fmt	ed583bce04db	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+81	macos,windows,linux,ios,android	method	EventLoopBuilder::new	3dc9c4237d07	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+89	macos,windows,linux,ios,android	method	EventLoopBuilder::with_user_event	7a229e036bcc	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+113	macos,windows,linux,ios,android	method	EventLoopBuilder::build	3909acfd0768	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+180	macos,windows,linux,ios,android	impl	<ControlFlow as Default>	99d3efcab83f	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+182	macos,windows,linux,ios,android	method	<ControlFlow as Default>::default	28d269f08d75	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+192	macos,windows,linux,ios,android	method	EventLoop::new	4d3076004c57	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+197	macos,windows,linux,ios,android	impl	<EventLoop as Default>	466773ba5328	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+198	macos,windows,linux,ios,android	method	<EventLoop as Default>::default	20ab362c3aae	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+220	macos,windows,linux,ios,android	method	EventLoop::run	537692ca6a7e	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+228	macos,windows,linux,ios,android	method	EventLoop::create_proxy	c19257436e4f	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+235	macos,windows,linux,ios,android	impl	<EventLoop as Deref>	7e7fd4f2c420	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+237	macos,windows,linux,ios,android	method	<EventLoop as Deref>::deref	09fc54b4772f	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+245	macos,windows,linux,ios,android	method	EventLoopWindowTarget::available_monitors	364a555e0b94	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+257	macos,windows,linux,ios,android	method	EventLoopWindowTarget::primary_monitor	a64f1ebb064f	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+267	macos,windows,linux,ios,android	method	EventLoopWindowTarget::monitor_from_point	fdac8bd6fedc	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+285	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_device_event_filter	e2376e4d0eb4	missing	read:macos,windows			No device events.
+296	macos,windows,linux,ios,android	method	EventLoopWindowTarget::cursor_position	dbb37bda10e1	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+308	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_progress_bar	3c56453cca6d	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+319	macos,windows,linux,ios,android	method	EventLoopWindowTarget::set_theme	9397f2482bb8	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+334	macos,windows,linux,ios,android	impl	<EventLoop as rwh_05::HasRawDisplayHandle>	5ed2dd9bf24f	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+335	macos,windows,linux,ios,android	method	<EventLoop as rwh_05::HasRawDisplayHandle>::raw_display_handle	bd503d8f0ada	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+341	macos,windows,linux,ios,android	impl	<EventLoop as rwh_06::HasDisplayHandle>	a88edf8ea99a	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+342	macos,windows,linux,ios,android	method	<EventLoop as rwh_06::HasDisplayHandle>::display_handle	d546a318bf1d	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+348	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as rwh_05::HasRawDisplayHandle>	75dfe06cba01	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+349	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as rwh_05::HasRawDisplayHandle>::raw_display_handle	d1425ff57e18	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+355	macos,windows,linux,ios,android	impl	<EventLoopWindowTarget as rwh_06::HasDisplayHandle>	8210a4741ad1	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+356	macos,windows,linux,ios,android	method	<EventLoopWindowTarget as rwh_06::HasDisplayHandle>::display_handle	7a45d9308206	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+368	macos,windows,linux,ios,android	impl	<EventLoopProxy as Clone>	08530968eeac	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+369	macos,windows,linux,ios,android	method	<EventLoopProxy as Clone>::clone	086fbc51caf4	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+382	macos,windows,linux,ios,android	method	EventLoopProxy::send_event	b8a26018fe45	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+387	macos,windows,linux,ios,android	impl	<EventLoopProxy as fmt::Debug>	6c82f3111f98	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+388	macos,windows,linux,ios,android	method	<EventLoopProxy as fmt::Debug>::fmt	2671ce91ca1c	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+398	macos,windows,linux,ios,android	impl	<EventLoopClosed as fmt::Display>	436e322fb685	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+399	macos,windows,linux,ios,android	method	<EventLoopClosed as fmt::Display>::fmt	d93338e3af69	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
+404	macos,windows,linux,ios,android	impl	<EventLoopClosed as error::Error>	ba06f9c9117e	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.

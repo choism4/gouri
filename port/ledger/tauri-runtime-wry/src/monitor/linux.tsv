@@ -1,3 +1,3 @@
-line	os	kind	id	status	evidence	go	note
-9	linux	impl	<tao::monitor::MonitorHandle as super::MonitorExt>	unreviewed			
-10	linux	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	linux	impl	<tao::monitor::MonitorHandle as super::MonitorExt>	bddf35f9bdea	unreviewed				
+10	linux	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	c70ff04907a8	unreviewed				

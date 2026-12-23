@@ -1,8 +1,8 @@
-line	os	kind	id	status	evidence	go	note
-21	macos,windows,linux	method	CheckMenuItemBuilder::new	unreviewed			
-35	macos,windows,linux	method	CheckMenuItemBuilder::with_id	unreviewed			
-46	macos,windows,linux	method	CheckMenuItemBuilder::id	unreviewed			
-52	macos,windows,linux	method	CheckMenuItemBuilder::enabled	unreviewed			
-58	macos,windows,linux	method	CheckMenuItemBuilder::checked	unreviewed			
-64	macos,windows,linux	method	CheckMenuItemBuilder::accelerator	unreviewed			
-70	macos,windows,linux	method	CheckMenuItemBuilder::build	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos,windows,linux	method	CheckMenuItemBuilder::new	4bec19f34d7e	unreviewed				
+35	macos,windows,linux	method	CheckMenuItemBuilder::with_id	d2b9c43197f8	unreviewed				
+46	macos,windows,linux	method	CheckMenuItemBuilder::id	caa0e62bb5cf	unreviewed				
+52	macos,windows,linux	method	CheckMenuItemBuilder::enabled	2a308fecc931	unreviewed				
+58	macos,windows,linux	method	CheckMenuItemBuilder::checked	c82a5e7521df	unreviewed				
+64	macos,windows,linux	method	CheckMenuItemBuilder::accelerator	7975216b56d8	unreviewed				
+70	macos,windows,linux	method	CheckMenuItemBuilder::build	f2ea4c932ca9	unreviewed				

@@ -1,86 +1,86 @@
-line	os	kind	id	status	evidence	go	note
-22	macos	trait-fn	trait WindowExtMacOS::ns_window	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-27	macos	trait-fn	trait WindowExtMacOS::ns_view	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-30	macos	trait-fn	trait WindowExtMacOS::simple_fullscreen	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-39	macos	trait-fn	trait WindowExtMacOS::set_simple_fullscreen	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-42	macos	trait-fn	trait WindowExtMacOS::has_shadow	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-45	macos	trait-fn	trait WindowExtMacOS::set_has_shadow	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-48	macos	trait-fn	trait WindowExtMacOS::set_traffic_light_inset	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-52	macos	trait-fn	trait WindowExtMacOS::set_is_document_edited	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-55	macos	trait-fn	trait WindowExtMacOS::is_document_edited	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-60	macos	trait-fn	trait WindowExtMacOS::set_allows_automatic_window_tabbing	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-63	macos	trait-fn	trait WindowExtMacOS::allows_automatic_window_tabbing	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-68	macos	trait-fn	trait WindowExtMacOS::set_tabbing_identifier	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-71	macos	trait-fn	trait WindowExtMacOS::tabbing_identifier	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-76	macos	trait-fn	trait WindowExtMacOS::set_fullsize_content_view	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-81	macos	trait-fn	trait WindowExtMacOS::set_titlebar_transparent	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-84	macos	trait-fn	trait WindowExtMacOS::set_badge_label	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-87	macos	impl	<Window as WindowExtMacOS>	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-89	macos	method	<Window as WindowExtMacOS>::ns_window	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-94	macos	method	<Window as WindowExtMacOS>::ns_view	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-99	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-104	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-109	macos	method	<Window as WindowExtMacOS>::has_shadow	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-114	macos	method	<Window as WindowExtMacOS>::set_has_shadow	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-119	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-124	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-129	macos	method	<Window as WindowExtMacOS>::is_document_edited	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-134	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-139	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-144	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-149	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-154	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-159	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-164	macos	method	<Window as WindowExtMacOS>::set_badge_label	not-applicable	read		Declaration of or forwarder to platform_impl; reviewed in window_delegate.
-194	macos	trait-fn	trait WindowBuilderExtMacOS::with_parent_window	missing	read		No option for this in core.WindowOptions.
-196	macos	trait-fn	trait WindowBuilderExtMacOS::with_movable_by_window_background	missing	read		No option for this in core.WindowOptions.
-198	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_transparent	divergent	read	pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
-200	macos	trait-fn	trait WindowBuilderExtMacOS::with_title_hidden	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-202	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_hidden	missing	read		No option for this in core.WindowOptions.
-204	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_buttons_hidden	missing	read		No option for this in core.WindowOptions.
-206	macos	trait-fn	trait WindowBuilderExtMacOS::with_fullsize_content_view	divergent	read	pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
-208	macos	trait-fn	trait WindowBuilderExtMacOS::with_resize_increments	missing	read		No option for this in core.WindowOptions.
-209	macos	trait-fn	trait WindowBuilderExtMacOS::with_disallow_hidpi	missing	read		No option for this in core.WindowOptions.
-211	macos	trait-fn	trait WindowBuilderExtMacOS::with_has_shadow	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-213	macos	trait-fn	trait WindowBuilderExtMacOS::with_traffic_light_inset	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-215	macos	trait-fn	trait WindowBuilderExtMacOS::with_automatic_window_tabbing	missing	read		No option for this in core.WindowOptions.
-219	macos	trait-fn	trait WindowBuilderExtMacOS::with_tabbing_identifier	missing	read		No option for this in core.WindowOptions.
-222	macos	impl	<WindowBuilder as WindowBuilderExtMacOS>	not-applicable	read		Impl header.
-224	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_parent_window	missing	read		No option for this in core.WindowOptions.
-230	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_movable_by_window_background	missing	read		No option for this in core.WindowOptions.
-239	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_transparent	divergent	read	pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
-245	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_hidden	missing	read		No option for this in core.WindowOptions.
-251	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_buttons_hidden	missing	read		No option for this in core.WindowOptions.
-257	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_title_hidden	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-263	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_fullsize_content_view	divergent	read	pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
-269	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_resize_increments	missing	read		No option for this in core.WindowOptions.
-275	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_disallow_hidpi	missing	read		No option for this in core.WindowOptions.
-281	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_has_shadow	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-287	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_traffic_light_inset	ported	read	pkg/runtime/darwin/window.go#App.createWindowOnMain	
-293	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_automatic_window_tabbing	missing	read		No option for this in core.WindowOptions.
-299	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_tabbing_identifier	missing	read		No option for this in core.WindowOptions.
-317	macos	trait-fn	trait EventLoopExtMacOS::set_activation_policy	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
-324	macos	trait-fn	trait EventLoopExtMacOS::set_dock_visibility	missing	read		No option for this.
-334	macos	trait-fn	trait EventLoopExtMacOS::set_activate_ignoring_other_apps	missing	read		No option for this.
-337	macos	impl	<EventLoop as EventLoopExtMacOS>	not-applicable	read		Impl header.
-339	macos	method	<EventLoop as EventLoopExtMacOS>::set_activation_policy	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
-346	macos	method	<EventLoop as EventLoopExtMacOS>::set_dock_visibility	missing	read		No option for this.
-353	macos	method	<EventLoop as EventLoopExtMacOS>::set_activate_ignoring_other_apps	missing	read		No option for this.
-363	macos	trait-fn	trait MonitorHandleExtMacOS::native_id	not-applicable	read		Native display handles for Rust callers; Gouri monitors are plain data.
-365	macos	trait-fn	trait MonitorHandleExtMacOS::ns_screen	not-applicable	read		Native display handles for Rust callers; Gouri monitors are plain data.
-368	macos	impl	<MonitorHandle as MonitorHandleExtMacOS>	not-applicable	read		Native display handles for Rust callers; Gouri monitors are plain data.
-370	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::native_id	not-applicable	read		Native display handles for Rust callers; Gouri monitors are plain data.
-374	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::ns_screen	not-applicable	read		Native display handles for Rust callers; Gouri monitors are plain data.
-385	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_application	missing	read		No runtime call for this; hiding exists only as a menu item.
-387	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::show_application	missing	read		No runtime call for this; hiding exists only as a menu item.
-389	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_other_applications	missing	read		No runtime call for this; it exists only as a menu item.
-395	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_activation_policy_at_runtime	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
-401	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_dock_visibility	missing	read		No runtime call for this; hiding exists only as a menu item.
-404	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_badge_label	missing	read		No runtime call for this; hiding exists only as a menu item.
-407	macos	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>	not-applicable	read		Impl header.
-408	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_application	missing	read		No runtime call for this; hiding exists only as a menu item.
-414	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::show_application	missing	read		No runtime call for this; hiding exists only as a menu item.
-420	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_other_applications	missing	read		No runtime call for this; it exists only as a menu item.
-426	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_activation_policy_at_runtime	ported	read	pkg/runtime/darwin/app.go#App.SetActivationPolicy	
-440	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_dock_visibility	missing	read		No runtime call for this; hiding exists only as a menu item.
-453	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_badge_label	missing	read		No runtime call for this; hiding exists only as a menu item.
+line	os	kind	id	hash	status	evidence	checker	go	note
+22	macos	trait-fn	trait WindowExtMacOS::ns_window	b636b65d6b89	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+27	macos	trait-fn	trait WindowExtMacOS::ns_view	e0bcb3b0ea1b	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+30	macos	trait-fn	trait WindowExtMacOS::simple_fullscreen	5ab72f263d5d	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+39	macos	trait-fn	trait WindowExtMacOS::set_simple_fullscreen	c03c59ebad7a	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+42	macos	trait-fn	trait WindowExtMacOS::has_shadow	71d4ae1f39e1	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+45	macos	trait-fn	trait WindowExtMacOS::set_has_shadow	ee509270513c	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+48	macos	trait-fn	trait WindowExtMacOS::set_traffic_light_inset	e01ab19e72f6	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+52	macos	trait-fn	trait WindowExtMacOS::set_is_document_edited	5f7a3fd70b56	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+55	macos	trait-fn	trait WindowExtMacOS::is_document_edited	99604787bf4f	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+60	macos	trait-fn	trait WindowExtMacOS::set_allows_automatic_window_tabbing	d08ce555eb5e	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+63	macos	trait-fn	trait WindowExtMacOS::allows_automatic_window_tabbing	b51c0a57a57d	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+68	macos	trait-fn	trait WindowExtMacOS::set_tabbing_identifier	a2dae75f67e7	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+71	macos	trait-fn	trait WindowExtMacOS::tabbing_identifier	97f20b273668	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+76	macos	trait-fn	trait WindowExtMacOS::set_fullsize_content_view	6827859f4b7e	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+81	macos	trait-fn	trait WindowExtMacOS::set_titlebar_transparent	07df90d60963	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+84	macos	trait-fn	trait WindowExtMacOS::set_badge_label	d555fa2e25ff	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+87	macos	impl	<Window as WindowExtMacOS>	185994e8da5e	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+89	macos	method	<Window as WindowExtMacOS>::ns_window	0d8847116f88	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+94	macos	method	<Window as WindowExtMacOS>::ns_view	a3ea3c1d43b4	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+99	macos	method	<Window as WindowExtMacOS>::simple_fullscreen	10170b43f077	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+104	macos	method	<Window as WindowExtMacOS>::set_simple_fullscreen	8bdfaeb6484f	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+109	macos	method	<Window as WindowExtMacOS>::has_shadow	5da774d7d52a	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+114	macos	method	<Window as WindowExtMacOS>::set_has_shadow	63b49123f25b	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+119	macos	method	<Window as WindowExtMacOS>::set_traffic_light_inset	b6281af8a6c1	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+124	macos	method	<Window as WindowExtMacOS>::set_is_document_edited	70c9803a0f26	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+129	macos	method	<Window as WindowExtMacOS>::is_document_edited	6b846d68e8ce	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+134	macos	method	<Window as WindowExtMacOS>::set_allows_automatic_window_tabbing	307d2169ac37	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+139	macos	method	<Window as WindowExtMacOS>::allows_automatic_window_tabbing	e0e56dd48341	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+144	macos	method	<Window as WindowExtMacOS>::set_tabbing_identifier	fc0ea203183c	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+149	macos	method	<Window as WindowExtMacOS>::tabbing_identifier	e6b2adfe7159	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+154	macos	method	<Window as WindowExtMacOS>::set_fullsize_content_view	dd2e7009e007	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+159	macos	method	<Window as WindowExtMacOS>::set_titlebar_transparent	11789a2a7cf1	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+164	macos	method	<Window as WindowExtMacOS>::set_badge_label	cba148de6f09	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
+194	macos	trait-fn	trait WindowBuilderExtMacOS::with_parent_window	367b35aa7d28	missing	read			No option for this in core.WindowOptions.
+196	macos	trait-fn	trait WindowBuilderExtMacOS::with_movable_by_window_background	4361dc8b81b0	missing	read			No option for this in core.WindowOptions.
+198	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_transparent	7efba86175a1	divergent	read		pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
+200	macos	trait-fn	trait WindowBuilderExtMacOS::with_title_hidden	e60844193fcd	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+202	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_hidden	e488037ca507	missing	read			No option for this in core.WindowOptions.
+204	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_buttons_hidden	0274ca48623a	missing	read			No option for this in core.WindowOptions.
+206	macos	trait-fn	trait WindowBuilderExtMacOS::with_fullsize_content_view	b6922a8e3ac1	divergent	read		pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
+208	macos	trait-fn	trait WindowBuilderExtMacOS::with_resize_increments	8a07c088e636	missing	read			No option for this in core.WindowOptions.
+209	macos	trait-fn	trait WindowBuilderExtMacOS::with_disallow_hidpi	dc657f30d12c	missing	read			No option for this in core.WindowOptions.
+211	macos	trait-fn	trait WindowBuilderExtMacOS::with_has_shadow	14a4640c73b6	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+213	macos	trait-fn	trait WindowBuilderExtMacOS::with_traffic_light_inset	c2b60266bd0b	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+215	macos	trait-fn	trait WindowBuilderExtMacOS::with_automatic_window_tabbing	fb3487207a06	missing	read			No option for this in core.WindowOptions.
+219	macos	trait-fn	trait WindowBuilderExtMacOS::with_tabbing_identifier	5644023750fd	missing	read			No option for this in core.WindowOptions.
+222	macos	impl	<WindowBuilder as WindowBuilderExtMacOS>	e62f52a190da	not-applicable	read			Impl header.
+224	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_parent_window	405cf451ac39	missing	read			No option for this in core.WindowOptions.
+230	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_movable_by_window_background	4ee83cd563e2	missing	read			No option for this in core.WindowOptions.
+239	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_transparent	d50d598744b5	divergent	read		pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
+245	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_hidden	32e45cbd65e8	missing	read			No option for this in core.WindowOptions.
+251	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_buttons_hidden	7cd7a8c1080d	missing	read			No option for this in core.WindowOptions.
+257	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_title_hidden	0fb05a08c465	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+263	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_fullsize_content_view	4b687d98afb6	divergent	read		pkg/runtime/darwin/window.go#computeWindowStyleMask,pkg/runtime/darwin/window.go#App.createWindowOnMain	Reached only through the combined title bar style.
+269	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_resize_increments	df6609e6d43d	missing	read			No option for this in core.WindowOptions.
+275	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_disallow_hidpi	4073164a9489	missing	read			No option for this in core.WindowOptions.
+281	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_has_shadow	0eb8f539f3ca	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+287	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_traffic_light_inset	1756c65412e3	covered	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	
+293	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_automatic_window_tabbing	1c2c79338592	missing	read			No option for this in core.WindowOptions.
+299	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_tabbing_identifier	3b48ff488f10	missing	read			No option for this in core.WindowOptions.
+317	macos	trait-fn	trait EventLoopExtMacOS::set_activation_policy	3adc5da70a38	covered	read		pkg/runtime/darwin/app.go#App.SetActivationPolicy	
+324	macos	trait-fn	trait EventLoopExtMacOS::set_dock_visibility	2e45c1024844	missing	read			No option for this.
+334	macos	trait-fn	trait EventLoopExtMacOS::set_activate_ignoring_other_apps	2ab1aef8b12a	missing	read			No option for this.
+337	macos	impl	<EventLoop as EventLoopExtMacOS>	4a2b5ee73b54	not-applicable	read			Impl header.
+339	macos	method	<EventLoop as EventLoopExtMacOS>::set_activation_policy	a9c0a0f6c587	divergent	read		pkg/runtime/darwin/app.go#App.SetActivationPolicy	Before launch tao only stores the policy for applicationDidFinishLaunching; Gouri applies it to NSApplication at once.
+346	macos	method	<EventLoop as EventLoopExtMacOS>::set_dock_visibility	083718ca7fbe	missing	read			No option for this.
+353	macos	method	<EventLoop as EventLoopExtMacOS>::set_activate_ignoring_other_apps	4f8b4e8cc263	missing	read			No option for this.
+363	macos	trait-fn	trait MonitorHandleExtMacOS::native_id	7c4d1df88450	not-applicable	read			Native display handles for Rust callers; Gouri monitors are plain data.
+365	macos	trait-fn	trait MonitorHandleExtMacOS::ns_screen	fb1e32314829	not-applicable	read			Native display handles for Rust callers; Gouri monitors are plain data.
+368	macos	impl	<MonitorHandle as MonitorHandleExtMacOS>	ba4a3e321488	not-applicable	read			Native display handles for Rust callers; Gouri monitors are plain data.
+370	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::native_id	528457c04caa	not-applicable	read			Native display handles for Rust callers; Gouri monitors are plain data.
+374	macos	method	<MonitorHandle as MonitorHandleExtMacOS>::ns_screen	739c6241e45b	not-applicable	read			Native display handles for Rust callers; Gouri monitors are plain data.
+385	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_application	61d1a0ac651c	missing	read			No runtime call for this; hiding exists only as a menu item.
+387	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::show_application	382aa1cbf49d	missing	read			No runtime call for this; hiding exists only as a menu item.
+389	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::hide_other_applications	f81044ec4b6b	missing	read			No runtime call for this; it exists only as a menu item.
+395	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_activation_policy_at_runtime	96a83bce29b2	covered	read		pkg/runtime/darwin/app.go#App.SetActivationPolicy	
+401	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_dock_visibility	66140e8ff0c2	missing	read			No runtime call for this; hiding exists only as a menu item.
+404	macos	trait-fn	trait EventLoopWindowTargetExtMacOS::set_badge_label	d555fa2e25ff	missing	read			No runtime call for this; hiding exists only as a menu item.
+407	macos	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>	534ab5ce94eb	not-applicable	read			Impl header.
+408	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_application	f845ab7c0237	missing	read			No runtime call for this; hiding exists only as a menu item.
+414	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::show_application	1fa9d56a9951	missing	read			No runtime call for this; hiding exists only as a menu item.
+420	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::hide_other_applications	8bc8d2f2d446	missing	read			No runtime call for this; it exists only as a menu item.
+426	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_activation_policy_at_runtime	2f227a0c3a59	covered	read		pkg/runtime/darwin/app.go#App.SetActivationPolicy	
+440	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_dock_visibility	c4a4cdd2516f	missing	read			No runtime call for this; hiding exists only as a menu item.
+453	macos	method	<EventLoopWindowTarget as EventLoopWindowTargetExtMacOS>::set_badge_label	abc40f240f4f	missing	read			No runtime call for this; hiding exists only as a menu item.

@@ -1,11 +1,11 @@
-line	os	kind	id	status	evidence	go	note
-45	macos,windows,linux,ios,android	method	WebContext::new	divergent	read:macos,windows	pkg/runtime/windows/options_windows.go#WithUserDataFolder	One data folder per app on Windows; macOS has none in either.
-54	linux	method	WebContext::new_ephemeral	unreviewed			
-63	macos,windows,linux,ios,android	method	WebContext::data_directory	not-applicable	read:macos,windows		Rust getter for the caller.
-74	linux	method	WebContext::register_custom_protocol	unreviewed			
-83	macos,windows,linux,ios,android	method	WebContext::is_custom_protocol_registered	not-applicable	read:macos,windows		Always false on macOS and Windows, where nothing registers through the context.
-91	macos,windows,linux,ios,android	method	WebContext::set_allows_automation	not-applicable	read:macos,windows		Does nothing on macOS and Windows.
-96	macos,windows,linux,ios,android	impl	<WebContext as Default>	not-applicable	read:macos,windows		Empty on macOS and Windows.
-97	macos,windows,linux,ios,android	method	<WebContext as Default>::default	not-applicable	read:macos,windows		Empty on macOS and Windows.
-108	macos,windows,ios,android	method	WebContextImpl::new	not-applicable	read		Empty on macOS and Windows.
-112	macos,windows,ios,android	method	WebContextImpl::set_allows_automation	not-applicable	read		Empty on macOS and Windows.
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	macos,windows,linux,ios,android	method	WebContext::new	71869bf7a232	divergent	read:macos,windows		pkg/runtime/windows/options_windows.go#WithUserDataFolder	One data folder per app on Windows; macOS has none in either.
+54	linux	method	WebContext::new_ephemeral	f14dccd81593	unreviewed				
+63	macos,windows,linux,ios,android	method	WebContext::data_directory	864d9d2e0dd5	not-applicable	read:macos,windows			Rust getter for the caller.
+74	linux	method	WebContext::register_custom_protocol	44531db0fed9	unreviewed				
+83	macos,windows,linux,ios,android	method	WebContext::is_custom_protocol_registered	5cea53d96377	not-applicable	read:macos,windows			Always false on macOS and Windows, where nothing registers through the context.
+91	macos,windows,linux,ios,android	method	WebContext::set_allows_automation	dc1005e18e25	not-applicable	read:macos,windows			Does nothing on macOS and Windows.
+96	macos,windows,linux,ios,android	impl	<WebContext as Default>	51ded97a00d5	not-applicable	read:macos,windows			Empty on macOS and Windows.
+97	macos,windows,linux,ios,android	method	<WebContext as Default>::default	6e02570ce628	not-applicable	read:macos,windows			Empty on macOS and Windows.
+108	macos,windows,ios,android	method	WebContextImpl::new	12f31a63f6a8	not-applicable	read			Empty on macOS and Windows.
+112	macos,windows,ios,android	method	WebContextImpl::set_allows_automation	7a3050cbefa8	not-applicable	read			Empty on macOS and Windows.

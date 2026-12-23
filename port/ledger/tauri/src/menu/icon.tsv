@@ -1,14 +1,14 @@
-line	os	kind	id	status	evidence	go	note
-18	macos,windows,linux	method	IconMenuItem::new	unreviewed			
-52	macos,windows,linux	method	IconMenuItem::with_id	unreviewed			
-92	macos,windows,linux	method	IconMenuItem::with_native_icon	unreviewed			
-126	macos,windows,linux	method	IconMenuItem::with_id_and_native_icon	unreviewed			
-157	macos,windows,linux	method	IconMenuItem::app_handle	unreviewed			
-162	macos,windows,linux	method	IconMenuItem::id	unreviewed			
-167	macos,windows,linux	method	IconMenuItem::text	unreviewed			
-174	macos,windows,linux	method	IconMenuItem::set_text	unreviewed			
-180	macos,windows,linux	method	IconMenuItem::is_enabled	unreviewed			
-185	macos,windows,linux	method	IconMenuItem::set_enabled	unreviewed			
-190	macos,windows,linux	method	IconMenuItem::set_accelerator	unreviewed			
-199	macos,windows,linux	method	IconMenuItem::set_icon	unreviewed			
-212	macos,windows,linux	method	IconMenuItem::set_native_icon	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+18	macos,windows,linux	method	IconMenuItem::new	2182ae3b4196	unreviewed				
+52	macos,windows,linux	method	IconMenuItem::with_id	71a79287c2b1	unreviewed				
+92	macos,windows,linux	method	IconMenuItem::with_native_icon	ec54121a75a1	unreviewed				
+126	macos,windows,linux	method	IconMenuItem::with_id_and_native_icon	e9294081de5b	unreviewed				
+157	macos,windows,linux	method	IconMenuItem::app_handle	d9c3c80ff083	unreviewed				
+162	macos,windows,linux	method	IconMenuItem::id	887ab31d5831	unreviewed				
+167	macos,windows,linux	method	IconMenuItem::text	c838d46501f6	unreviewed				
+174	macos,windows,linux	method	IconMenuItem::set_text	3dd1cb263a40	unreviewed				
+180	macos,windows,linux	method	IconMenuItem::is_enabled	3d1473470dcb	unreviewed				
+185	macos,windows,linux	method	IconMenuItem::set_enabled	085a8f5babd6	unreviewed				
+190	macos,windows,linux	method	IconMenuItem::set_accelerator	c0552ed85b8c	unreviewed				
+199	macos,windows,linux	method	IconMenuItem::set_icon	4deaeb3d577f	unreviewed				
+212	macos,windows,linux	method	IconMenuItem::set_native_icon	bc1b547a5fd7	unreviewed				

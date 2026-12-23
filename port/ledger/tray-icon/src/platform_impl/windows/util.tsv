@@ -1,5 +1,5 @@
-line	os	kind	id	status	evidence	go	note
-7	windows	fn	encode_wide	unreviewed			
-15	windows	fn	get_instance_handle	unreviewed			
-31	windows	fn	get_window_long	unreviewed			
-41	windows	fn	set_window_long	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	windows	fn	encode_wide	96ccc1fb97c2	unreviewed				
+15	windows	fn	get_instance_handle	672bae6b4f79	unreviewed				
+31	windows	fn	get_window_long	829e88a10479	unreviewed				
+41	windows	fn	set_window_long	dd402cc7289f	unreviewed				

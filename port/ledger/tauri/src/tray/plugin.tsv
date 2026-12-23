@@ -1,14 +1,15 @@
-line	os	kind	id	status	evidence	go	note
-38	macos,windows,linux	fn	new	unreviewed			
-98	macos,windows,linux	fn	get_by_id	unreviewed			
-103	macos,windows,linux	fn	remove_by_id	unreviewed			
-111	macos,windows,linux	fn	set_icon	unreviewed			
-128	macos,windows,linux	fn	set_menu	unreviewed			
-156	macos,windows,linux	fn	set_tooltip	unreviewed			
-167	macos,windows,linux	fn	set_title	unreviewed			
-178	macos,windows,linux	fn	set_visible	unreviewed			
-185	macos,windows,linux	fn	set_temp_dir_path	unreviewed			
-196	macos,windows,linux	fn	set_icon_as_template	unreviewed			
-207	macos,windows,linux	fn	set_icon_with_as_template	unreviewed			
-225	macos,windows,linux	fn	set_show_menu_on_left_click	unreviewed			
-235	macos,windows,linux	fn	init	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux	fn	new	08cd3610f816	unreviewed				
+49	macos,windows,linux	handler	new::on_tray_icon_event	a352773eefe8	unreviewed				
+98	macos,windows,linux	fn	get_by_id	fe1dcaaaadbc	unreviewed				
+103	macos,windows,linux	fn	remove_by_id	2ce254f366f0	unreviewed				
+111	macos,windows,linux	fn	set_icon	5e7555d701b6	unreviewed				
+128	macos,windows,linux	fn	set_menu	c842426bc9b2	unreviewed				
+156	macos,windows,linux	fn	set_tooltip	473f759bb135	unreviewed				
+167	macos,windows,linux	fn	set_title	00696c451d0e	unreviewed				
+178	macos,windows,linux	fn	set_visible	2fac3b61c4bd	unreviewed				
+185	macos,windows,linux	fn	set_temp_dir_path	95e373f34a50	unreviewed				
+196	macos,windows,linux	fn	set_icon_as_template	f1c2dc97df2f	unreviewed				
+207	macos,windows,linux	fn	set_icon_with_as_template	28fecea52524	unreviewed				
+225	macos,windows,linux	fn	set_show_menu_on_left_click	e50db8039e38	unreviewed				
+235	macos,windows,linux	fn	init	7b91dae93fcf	unreviewed				

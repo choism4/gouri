@@ -1,49 +1,49 @@
-line	os	kind	id	status	evidence	go	note
-54	macos,windows,linux,ios,android	impl	<Submenu as Drop>	unreviewed			
-55	macos,windows,linux,ios,android	method	<Submenu as Drop>::drop	unreviewed			
-87	macos,windows,linux,ios,android	impl	<Submenu as crate::sealed::Sealed>	unreviewed			
-88	macos,windows,linux,ios,android	impl	<Submenu as IsMenuItem>	unreviewed			
-89	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::kind	unreviewed			
-93	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::id	unreviewed			
-97	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::into_id	unreviewed			
-104	macos,windows,linux,ios,android	method	Submenu::builder	unreviewed			
-112	macos,windows,linux,ios,android	method	Submenu::new	unreviewed			
-120	macos,windows,linux,ios,android	method	Submenu::with_id	unreviewed			
-124	macos,windows,linux,ios,android	method	Submenu::new_inner	unreviewed			
-145	macos,windows,linux,ios,android	method	Submenu::with_items	unreviewed			
-156	macos,windows,linux,ios,android	method	Submenu::with_id_and_items	unreviewed			
-168	macos,windows,linux,ios,android	method	Submenu::id	unreviewed			
-173	macos,windows,linux,ios,android	method	Submenu::append	unreviewed			
-178	macos,windows,linux,ios,android	method	Submenu::append_items	unreviewed			
-187	macos,windows,linux,ios,android	method	Submenu::prepend	unreviewed			
-194	macos,windows,linux,ios,android	method	Submenu::prepend_items	unreviewed			
-199	macos,windows,linux,ios,android	method	Submenu::insert	unreviewed			
-204	macos,windows,linux,ios,android	method	Submenu::insert_items	unreviewed			
-212	macos,windows,linux,ios,android	method	Submenu::add_menu_item	unreviewed			
-239	macos,windows,linux,ios,android	method	Submenu::remove	unreviewed			
-255	macos,windows,linux,ios,android	method	Submenu::remove_at	unreviewed			
-274	macos,windows,linux,ios,android	method	Submenu::items	unreviewed			
-288	macos,windows,linux,ios,android	method	Submenu::text	unreviewed			
-296	macos,windows,linux,ios,android	method	Submenu::set_text	unreviewed			
-306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	unreviewed			
-323	macos,windows,linux,ios,android	method	Submenu::is_enabled	unreviewed			
-329	macos,windows,linux,ios,android	method	Submenu::set_enabled	unreviewed			
-349	macos	method	Submenu::set_as_windows_menu_for_nsapp	unreviewed			
-369	macos	method	Submenu::set_as_help_menu_for_nsapp	unreviewed			
-374	macos,windows,linux,ios,android	method	Submenu::into_id	unreviewed			
-390	macos,windows,linux,ios,android	method	Submenu::set_icon	unreviewed			
-419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	unreviewed			
-429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	unreviewed			
-431	windows	method	<Submenu as ContextMenu>::hpopupmenu	unreviewed			
-436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	unreviewed			
-442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	unreviewed			
-447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	unreviewed			
-461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	unreviewed			
-483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	unreviewed			
-498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	unreviewed			
-504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	unreviewed			
-515	macos	method	<Submenu as ContextMenu>::ns_menu	unreviewed			
-519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	unreviewed			
-524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	unreviewed			
-531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	unreviewed			
-536	macos,windows,linux,ios,android	method	Submenu::contains	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+54	macos,windows,linux,ios,android	impl	<Submenu as Drop>	574e123fa594	unreviewed				
+55	macos,windows,linux,ios,android	method	<Submenu as Drop>::drop	2cbd474950f9	unreviewed				
+87	macos,windows,linux,ios,android	impl	<Submenu as crate::sealed::Sealed>	499dfa64ba2e	unreviewed				
+88	macos,windows,linux,ios,android	impl	<Submenu as IsMenuItem>	688e009b0675	unreviewed				
+89	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::kind	04e3b720a528	unreviewed				
+93	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
+97	macos,windows,linux,ios,android	method	<Submenu as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
+104	macos,windows,linux,ios,android	method	Submenu::builder	33084fe96a3b	unreviewed				
+112	macos,windows,linux,ios,android	method	Submenu::new	5bfb2a8369cf	unreviewed				
+120	macos,windows,linux,ios,android	method	Submenu::with_id	1ef0d6207da1	unreviewed				
+124	macos,windows,linux,ios,android	method	Submenu::new_inner	d53c6f295eff	unreviewed				
+145	macos,windows,linux,ios,android	method	Submenu::with_items	2d5c37277762	unreviewed				
+156	macos,windows,linux,ios,android	method	Submenu::with_id_and_items	d2d38dda3ad0	unreviewed				
+168	macos,windows,linux,ios,android	method	Submenu::id	dcccfb0fc982	unreviewed				
+173	macos,windows,linux,ios,android	method	Submenu::append	34c0ee8e7358	unreviewed				
+178	macos,windows,linux,ios,android	method	Submenu::append_items	840a6d5f5102	unreviewed				
+187	macos,windows,linux,ios,android	method	Submenu::prepend	2edeca296a72	unreviewed				
+194	macos,windows,linux,ios,android	method	Submenu::prepend_items	78f98e50e353	unreviewed				
+199	macos,windows,linux,ios,android	method	Submenu::insert	765d797c2092	unreviewed				
+204	macos,windows,linux,ios,android	method	Submenu::insert_items	f2e391eb5946	unreviewed				
+212	macos,windows,linux,ios,android	method	Submenu::add_menu_item	62194c2faeef	unreviewed				
+239	macos,windows,linux,ios,android	method	Submenu::remove	6f2f4c3a3fea	unreviewed				
+255	macos,windows,linux,ios,android	method	Submenu::remove_at	7267c7fe1c92	unreviewed				
+274	macos,windows,linux,ios,android	method	Submenu::items	0016cc5f2688	unreviewed				
+288	macos,windows,linux,ios,android	method	Submenu::text	f478dc344921	unreviewed				
+296	macos,windows,linux,ios,android	method	Submenu::set_text	f73b4f28896c	unreviewed				
+306	macos,windows,linux,ios,android	method	Submenu::set_styled_text	608794044a12	unreviewed				
+323	macos,windows,linux,ios,android	method	Submenu::is_enabled	e613ce5df600	unreviewed				
+329	macos,windows,linux,ios,android	method	Submenu::set_enabled	7763c70ae626	unreviewed				
+349	macos	method	Submenu::set_as_windows_menu_for_nsapp	c994b17dd610	unreviewed				
+369	macos	method	Submenu::set_as_help_menu_for_nsapp	31ad156e546f	unreviewed				
+374	macos,windows,linux,ios,android	method	Submenu::into_id	796772656b3b	unreviewed				
+390	macos,windows,linux,ios,android	method	Submenu::set_icon	23d7da37a4b3	unreviewed				
+419	macos,windows,linux,ios,android	method	Submenu::set_native_icon	36c4c5dcff10	unreviewed				
+429	macos,windows,linux,ios,android	impl	<Submenu as ContextMenu>	c671ed0cc2a5	unreviewed				
+431	windows	method	<Submenu as ContextMenu>::hpopupmenu	9a01129911cd	unreviewed				
+436	windows	method	<Submenu as ContextMenu>::show_context_menu_for_hwnd	418363e9e3ba	unreviewed				
+442	windows	method	<Submenu as ContextMenu>::attach_menu_subclass_for_hwnd	3e3b04ad982f	unreviewed				
+447	windows	method	<Submenu as ContextMenu>::detach_menu_subclass_from_hwnd	f5c40066e7c3	unreviewed				
+461	linux	method	<Submenu as ContextMenu>::show_context_menu_for_gtk_window	2cebd474bc17	unreviewed				
+483	linux	method	<Submenu as ContextMenu>::gtk_context_menu	11e1cb67d454	unreviewed				
+498	linux	method	<Submenu as ContextMenu>::gtk_context_menu#2	ef7451a7b5e3	unreviewed				
+504	macos	method	<Submenu as ContextMenu>::show_context_menu_for_nsview	36334f3db641	unreviewed				
+515	macos	method	<Submenu as ContextMenu>::ns_menu	853265ba556b	unreviewed				
+519	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::as_submenu	b507dfea4152	unreviewed				
+524	macos,windows,linux,ios,android	method	<Submenu as ContextMenu>::snapshot_handle	e36a576830d4	unreviewed				
+531	macos,windows,linux,ios,android	method	Submenu::is_equal_to	4d2355105a71	unreviewed				
+536	macos,windows,linux,ios,android	method	Submenu::contains	f4f6f2521bb2	unreviewed				

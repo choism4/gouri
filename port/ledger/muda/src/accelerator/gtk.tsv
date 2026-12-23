@@ -1,12 +1,12 @@
-line	os	kind	id	status	evidence	go	note
-11	linux	method	MenuAccelerator::to_gtk	unreviewed			
-20	linux	method	Accelerator::to_gtk	unreviewed			
-28	linux	method	KeyAccelerator::to_gtk	unreviewed			
-35	linux	fn	modifiers_to_gdk_modifier_type	unreviewed			
-68	linux	fn	code_to_gdk_key	unreviewed			
-72	linux	fn	key_to_gdk_key	unreviewed			
-79	linux	fn	character_to_gdk_key	unreviewed			
-84	linux	fn	gdk_key_from_name	unreviewed			
-93	linux	fn	single_character	unreviewed			
-104	linux	fn	code_to_gdk_key_name	unreviewed			
-307	linux	fn	key_to_gdk_named_key_name	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	linux	method	MenuAccelerator::to_gtk	0498b4373446	unreviewed				
+20	linux	method	Accelerator::to_gtk	e6a17be6635b	unreviewed				
+28	linux	method	KeyAccelerator::to_gtk	8806132d0c1e	unreviewed				
+35	linux	fn	modifiers_to_gdk_modifier_type	1783f44cd49f	unreviewed				
+68	linux	fn	code_to_gdk_key	5963cb4e0efd	unreviewed				
+72	linux	fn	key_to_gdk_key	2a6d3e5a837e	unreviewed				
+79	linux	fn	character_to_gdk_key	c99f49376e72	unreviewed				
+84	linux	fn	gdk_key_from_name	2c9f897bf5c3	unreviewed				
+93	linux	fn	single_character	c9a2c44b5baa	unreviewed				
+104	linux	fn	code_to_gdk_key_name	941e7292e724	unreviewed				
+307	linux	fn	key_to_gdk_named_key_name	18a5f9ae7c93	unreviewed				

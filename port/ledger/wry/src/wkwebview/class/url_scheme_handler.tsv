@@ -1,9 +1,9 @@
-line	os	kind	id	status	evidence	go	note
-29	macos,ios	fn	create	divergent	read	pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass	One class for all schemes with a Go registry; wry makes one class per scheme.
-41	macos,ios	selector	create::[webView:startURLSchemeTask:]	ported	read	pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass@webView:startURLSchemeTask:	
-45	macos,ios	selector	create::[webView:stopURLSchemeTask:]	ported	read	pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass@webView:stopURLSchemeTask:	
-57	macos,ios	fn	start_task	divergent	read	pkg/runtime/darwin/scheme.go#newDarwinSchemeTask	wry also reads a body that WebKit supplies as a stream; Gouri reads HTTPBody only, so such a request arrives empty.
-156	macos,ios	fn	start_task::check_webview_id_valid	ported	read	pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped,pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
-169	macos,ios	fn	start_task::check_task_is_valid	ported	read	pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped,pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
-205	macos,ios	fn	start_task::response	divergent	read	pkg/runtime/darwin/scheme.go#darwinSchemeTask.respond	wry adds Content-Length and catches Objective-C exceptions around each call; Gouri does neither.
-336	macos,ios	fn	stop_task	ported	read	pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped	
+line	os	kind	id	hash	status	evidence	checker	go	note
+29	macos,ios	fn	create	85d9063bb725	divergent	read		pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass	One class for all schemes with a Go registry; wry makes one class per scheme.
+41	macos,ios	selector	create::[webView:startURLSchemeTask:]	2fc1cd43cac7	covered	read		pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass@webView:startURLSchemeTask:	
+45	macos,ios	selector	create::[webView:stopURLSchemeTask:]	de1b406bc08c	covered	read		pkg/runtime/darwin/scheme.go#ensureSchemeHandlerClass@webView:stopURLSchemeTask:	
+57	macos,ios	fn	start_task	d7cd703127bf	divergent	read		pkg/runtime/darwin/scheme.go#newDarwinSchemeTask	wry also reads a body that WebKit supplies as a stream; Gouri reads HTTPBody only, so such a request arrives empty.
+156	macos,ios	fn	start_task::check_webview_id_valid	cc983e944302	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped,pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
+169	macos,ios	fn	start_task::check_task_is_valid	ebb5b3bdd492	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped,pkg/runtime/darwin/scheme.go#darwinSchemeTask.releaseFromRegistry	
+205	macos,ios	fn	start_task::response	dcdd2c53ebbc	divergent	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.respond	wry adds Content-Length and catches Objective-C exceptions around each call; Gouri does neither.
+336	macos,ios	fn	stop_task	a7fd2865e248	covered	read		pkg/runtime/darwin/scheme.go#darwinSchemeTask.markStopped	

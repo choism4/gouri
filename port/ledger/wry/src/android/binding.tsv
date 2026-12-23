@@ -1,16 +1,16 @@
-line	os	kind	id	status	evidence	go	note
-28	android	macro	android_binding!	unreviewed			
-100	android	fn	handle_request	unreviewed			
-268	android	fn	onFirstActivityCreateWry	unreviewed			
-292	android	fn	onWebviewDestroy	unreviewed			
-322	android	fn	handleRequest	unreviewed			
-345	android	fn	shouldOverride	unreviewed			
-381	android	fn	onEval	unreviewed			
-400	android	fn	ipc	unreviewed			
-431	android	fn	handleReceivedTitle	unreviewed			
-448	android	fn	assetLoaderDomain	unreviewed			
-449	android	fn	assetLoaderDomain::asset_loader_domain_inner	unreviewed			
-460	android	fn	onPageLoading	unreviewed			
-477	android	fn	onPageLoaded	unreviewed			
-499	android	fn	onPermissionRequestNative	unreviewed			
-538	android	fn	onGeolocationPermissionRequestNative	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+28	android	macro	android_binding!	63f8a903f8da	unreviewed				
+100	android	fn	handle_request	236aa9127e9e	unreviewed				
+268	android	fn	onFirstActivityCreateWry	12f212040031	unreviewed				
+292	android	fn	onWebviewDestroy	652ef0779235	unreviewed				
+322	android	fn	handleRequest	f30ff7447ebb	unreviewed				
+345	android	fn	shouldOverride	4c5701c105fe	unreviewed				
+381	android	fn	onEval	8a4ad444d303	unreviewed				
+400	android	fn	ipc	cea073a76f8a	unreviewed				
+431	android	fn	handleReceivedTitle	5e08a3aa1b76	unreviewed				
+448	android	fn	assetLoaderDomain	e409d51b444b	unreviewed				
+449	android	fn	assetLoaderDomain::asset_loader_domain_inner	aa549f4c49a6	unreviewed				
+460	android	fn	onPageLoading	5e8255aa4af6	unreviewed				
+477	android	fn	onPageLoaded	274bdaa56b1e	unreviewed				
+499	android	fn	onPermissionRequestNative	b33a2bb8e1ab	unreviewed				
+538	android	fn	onGeolocationPermissionRequestNative	75efb27790c8	unreviewed				

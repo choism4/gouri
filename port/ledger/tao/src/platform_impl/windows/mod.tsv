@@ -1,20 +1,20 @@
-line	os	kind	id	status	evidence	go	note
-46	windows	impl	<PlatformSpecificWindowBuilderAttributes as Default>	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
-47	windows	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
-62	windows	impl	<PlatformSpecificWindowBuilderAttributes as Send>	not-applicable	read		Rust marker trait.
-63	windows	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	not-applicable	read		Rust marker trait.
-69	windows	method	DeviceId::dummy	missing	read		Device events are missing.
-75	windows	method	DeviceId::persistent_identifier	missing	read		Device events are missing.
-91	windows	impl	<OsError as std::error::Error>	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-93	windows	impl	<OsError as std::fmt::Display>	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-94	windows	method	<OsError as std::fmt::Display>::fmt	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-102	windows	impl	<OsError as From<windows::core::Error>>	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-103	windows	method	<OsError as From<windows::core::Error>>::from	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-108	windows	impl	<crate::error::OsError as From<windows::core::Error>>	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-109	windows	method	<crate::error::OsError as From<windows::core::Error>>::from	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-114	windows	impl	<crate::error::ExternalError as From<windows::core::Error>>	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-115	windows	method	<crate::error::ExternalError as From<windows::core::Error>>::from	not-applicable	read		Rust error conversions; Go wraps syscall errors.
-123	windows	fn	wrap_device_id	missing	read		Device events are missing.
-135	windows	impl	<WindowId as Send>	not-applicable	read		Rust marker trait.
-136	windows	impl	<WindowId as Sync>	not-applicable	read		Rust marker trait.
-139	windows	method	WindowId::dummy	not-applicable	read		Placeholder for tests in Rust apps.
+line	os	kind	id	hash	status	evidence	checker	go	note
+46	windows	impl	<PlatformSpecificWindowBuilderAttributes as Default>	24f1b8621740	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
+47	windows	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	9be186e6e4b6	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
+62	windows	impl	<PlatformSpecificWindowBuilderAttributes as Send>	ce443f79d9af	not-applicable	read			Rust marker trait.
+63	windows	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	062ff1d0a6ee	not-applicable	read			Rust marker trait.
+69	windows	method	DeviceId::dummy	1ed56b110954	missing	read			Device events are missing.
+75	windows	method	DeviceId::persistent_identifier	6fae693b7bf6	missing	read			Device events are missing.
+91	windows	impl	<OsError as std::error::Error>	f378e6e16c79	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+93	windows	impl	<OsError as std::fmt::Display>	56578883caf1	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+94	windows	method	<OsError as std::fmt::Display>::fmt	29cca58f856f	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+102	windows	impl	<OsError as From<windows::core::Error>>	7464509efcab	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+103	windows	method	<OsError as From<windows::core::Error>>::from	c4d71cf5a96d	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+108	windows	impl	<crate::error::OsError as From<windows::core::Error>>	6c78cd53a67a	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+109	windows	method	<crate::error::OsError as From<windows::core::Error>>::from	1b94dd3edb72	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+114	windows	impl	<crate::error::ExternalError as From<windows::core::Error>>	ff0b14f0d574	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+115	windows	method	<crate::error::ExternalError as From<windows::core::Error>>::from	62a7d14cd554	not-applicable	read			Rust error conversions; Go wraps syscall errors.
+123	windows	fn	wrap_device_id	c188b6db63c9	missing	read			Device events are missing.
+135	windows	impl	<WindowId as Send>	e31f74525ebc	not-applicable	read			Rust marker trait.
+136	windows	impl	<WindowId as Sync>	ff66271a461d	not-applicable	read			Rust marker trait.
+139	windows	method	WindowId::dummy	496475e046da	not-applicable	read			Placeholder for tests in Rust apps.

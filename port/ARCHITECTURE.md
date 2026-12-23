@@ -10,7 +10,12 @@ The rules here were tried on one slice first: tao's Windows window state, in
   function. That beats idiomatic structure whenever the two conflict.
 - `CGO_ENABLED=0` on macOS, Windows and Linux. System calls go through `syscall` and purego.
 - `pkg/core/interfaces.go` does not change. Nothing found so far needs it to.
-- `main` works after every pull request, and the public Go and JavaScript API keeps working.
+- `main` works after every pull request, and the documented Go and JavaScript API keeps working.
+  Exported helpers that were implementation detail may go with the code they served; the pull
+  request says so as a breaking change.
+- An application behaves as it does on Tauri, also where we would have designed it differently. A
+  defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
+  only reasons to depart are a crash, memory unsafety or a security problem.
 
 ## Package layout
 
@@ -74,7 +79,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
-| `as` casts from float | explicit rounding and saturation; Go leaves out-of-range conversions undefined |
+| `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
 
@@ -96,12 +101,32 @@ Native calls can call back into the window procedure or a delegate before they r
   fake operating system in tests sends the same messages back, so a missed unlock hangs the test.
 - State that only the main thread touches needs no mutex but says so in a comment.
 
+The application runs in there too: a focus or resize handler may close the window whose method is
+still on the stack. In tao this cannot happen, because events are buffered while a handler or a
+window operation runs; in Gouri it can until the event loop slices are in. So after every native
+call that can send a message, call a delegate or run a nested loop:
+
+- Do not use a native object read before it. Hold a reference of your own for as long as you use the
+  object (`hold` in `com_hold_windows.go`, `withRetained` in `pkg/runtime/darwin`), and get it from
+  the owner under its lock.
+- Look again whether the window is still open before a call that would create, attach or show
+  something. A held reference is safe to call but may belong to a closed window.
+- If a handler changed the same state meanwhile, its change is the newer one. Do not finish the
+  older one over it (`WindowState.SetWindowFlags`, `Window.superseded`).
+- Creating a window counts. It can be closed before the constructor returns, and must not be
+  registered afterwards.
+- A slice has a test that closes the window from inside each operation it adds
+  (`TestE2EHookClosesWindow`, `TestDarwinHookClosesWindow`).
+
 ### Threads and the event loop
 
 - AppKit, Win32 windows, WebView2 and GTK objects belong to one thread. The runtime locks it in
   `init` with `runtime.LockOSThread`.
 - `EventLoopThreadExecutor::execute_in_thread` is a hook: run now when on the owning thread,
-  otherwise hand over. Translated code never starts a goroutine that touches native objects.
+  otherwise hand over **and wait**. Upstream returns without waiting; in Go the callers return the
+  errors that upstream panics with, so the hook must not return before the function has run. If the
+  thread is gone the function never runs, and the caller must report that (`errWindowThreadGone`)
+  instead of success. Translated code never starts a goroutine that touches native objects.
 - Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
   application between native callbacks. Gouri calls handlers inside them. The event loop slices
   introduce the queue; until then new code must not add handlers called from inside a callback.
@@ -111,11 +136,17 @@ Native calls can call back into the window procedure or a delegate before they r
 
 ### Callbacks
 
-- `syscall.NewCallback` and `purego.NewCallback` slots are never freed and there are about 2000 of
-  them. Create one per signature at package level and find the object from the handle or `self`.
-  Never create one per window or per call.
-- Only integer and pointer arguments work in `syscall.NewCallback`. Check the argument and result
-  classes of every Objective-C method against purego before translating it.
+- `syscall.NewCallback` and `purego.NewCallback` slots are never freed and there are 2000 of them.
+  Create them once at package level, one per distinct behaviour, and find the object from the handle
+  or `self`. Never create one per window or per call.
+- One per behaviour, not per signature: a callback is not told which vtable slot or message it was
+  called through. Two COM methods with the same signature on the same object need two Go functions.
+- `syscall.NewCallback` on Windows amd64 and arm64 takes a function with exactly one result, of the
+  size of a pointer and not floating point (`uintptr`), and arguments that are each at most the size
+  of a pointer and not floating point. Anything else panics when the callback is created. A larger
+  struct arrives as a pointer on amd64, but in registers on arm64; see Struct layout.
+- Check the argument and result classes of every Objective-C method against purego before
+  translating it.
 - Objective-C classes are registered once. A Go value is found from `self` through a map, removed in
   `dealloc` or at close, not through a pointer stored in an ivar.
 - Every Objective-C callback body and every main-thread closure runs in an autorelease pool that is
@@ -123,12 +154,22 @@ Native calls can call back into the window procedure or a delegate before they r
 
 ### Memory
 
-- The Go collector does not see references held by native code. Anything native keeps longer than
-  the call lives in a Go map or in `runtime.Pinner` until native releases it.
+- The Go collector does not see references held by native code. There are two ways to let native code
+  keep something longer than the call:
+  - **An opaque ID.** Give it a number and look the Go value up in a map. Prefer this wherever
+    native only hands the value back (`lParam`, a context argument). The ID is not an address, so
+    nothing has to be pinned.
+  - **A pinned address**, when native reads or calls through the memory itself, as with a COM object
+    implemented in Go. A map keeps the value alive but does **not** promise that it stays at its
+    address. Pin the object with `runtime.Pinner`, and separately everything it points to that native
+    follows, such as the vtable, unless that is a package variable. Keep the `Pinner` itself reachable
+    as long, for instance in the live map next to the object: an unreachable `Pinner` unpins. Unpin
+    when the last native reference is released, not when Go is done with it.
 - A Go pointer becomes a `uintptr` only inside the argument list of the call. Helpers that take
   `uintptr` arguments need `//go:uintptrescapes` (`comSyscall`), because a callback during the call can
   grow and move the goroutine stack while native code still writes to the old address.
-- Never store a `uintptr` that came from a Go pointer.
+- Never store a `uintptr` that came from a Go pointer, except in the native structure of a pinned
+  object.
 - Bytes from native memory are copied before the callback returns, unless native ownership is
   retained explicitly.
 
@@ -137,7 +178,9 @@ Native calls can call back into the window procedure or a delegate before they r
 - `AddRef` and `Release` follow the `windows` crate: a getter returns an owned reference, storing a
   clone adds one, dropping releases. Each `clone()` in Rust is one `AddRef` in Go.
 - A Go object implementing a COM interface starts with a pointer to a static vtable, keeps its own
-  count, and stays in a live map until the count reaches zero.
+  count, and is pinned and in a live map together with its `Pinner` until the count reaches zero.
+  The COM objects in today's `pkg/runtime/windows` are only in a map; W3 pins them.
+- A vtable slot has its own Go function even if another slot has the same signature.
 - `QueryInterface` answers exactly the interfaces upstream implements.
 
 ### Objective-C
@@ -151,10 +194,20 @@ Native calls can call back into the window procedure or a delegate before they r
 
 - Structs passed by pointer are declared field by field, with a size test (`TestStructSizes`) and offset
   tests when they have pointers.
-- Structs passed by value depend on the architecture. On Windows amd64 anything other than 1, 2, 4 or
-  8 bytes goes by hidden pointer; on arm64 up to 16 bytes go in two registers (`PutBounds` has both). On
-  macOS purego handles structs, but `NSRect` results differ between arm64 and amd64
-  (`objc_msgSend_stret`). Each new signature gets a test on both architectures.
+- Structs passed by value depend on the architecture, their size **and their fields**.
+  - Windows amd64: 1, 2, 4 or 8 bytes go in one integer register or stack slot, anything else as a
+    pointer to a copy.
+  - Windows arm64: a struct of one to four fields that are all `float` or all `double` goes in SIMD
+    registers, one per field, which `SyscallN` cannot fill. Otherwise up to 8 bytes take **one** integer
+    register and 9 to 16 bytes take two; a `POINT` is one register, and the next argument follows right
+    after it. If the registers left do not hold all of it, it goes on the stack whole. More than 16
+    bytes go as a pointer to a copy. `PutBounds` shows both cases for a `RECT`, which is 16 bytes of
+    integers; do not copy it for another type without counting.
+    ([Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions),
+    parameter passing, stages B and C.)
+  - macOS: purego handles structs, but `NSRect` results differ between arm64 and amd64
+    (`objc_msgSend_stret`).
+- Each new signature gets a test on both architectures.
 
 ### Panics
 
@@ -162,8 +215,32 @@ Native calls can call back into the window procedure or a delegate before they r
   native stack. Every callback recovers, logs, and returns the value that means "not handled".
 - Upstream catches panics in the window procedure and raises them again from the event loop. The
   loop slices do the same.
-- Where upstream panics on a failed system call, Go returns or logs an error and restores the state
-  from before the call. That is a deliberate difference and is written at the function.
+- **Where upstream panics on a failed system call, Go returns an error** and leaves the state as it was
+  before the call. A message handler has no caller to return to: it logs, changes nothing and lets the
+  system go on as requested. This is one rule for the whole port, so it alone does not make a ledger
+  row `divergent`; the function says what it does.
+
+## Upstream quirks
+
+Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
+"Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
+[reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
+it. "Source" means it was read in the pinned source only.
+
+| Quirk | Seen in | Test |
+|---|---|---|
+| Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
+| Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
+| Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
+| Windows: `SetSize` may go below the minimum size, and shrinks a fullscreen window | Tauri | `size-*` and `min-size*` scenarios, `TestE2EWindowGeometryIsPhysicalAndRoundTrips` |
+| Showing does not activate a visible window or restore a minimized one; focusing does nothing for a hidden or minimized one | Tauri on Windows, source on macOS | `show-*`, `focus-*` and `second-instance*` scenarios, `TestSetFocus`, `TestDarwinShowAndFocusAreSeparate` |
+| Windows: creating a hidden window takes the foreground, because its web view gets the focus | Tauri | `created-hidden` |
+| Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
+| Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
+| Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+
+Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
+structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
 
 ## What stays and what goes
 
@@ -181,18 +258,38 @@ Native calls can call back into the window procedure or a delegate before they r
 ### Swapping one module
 
 1. **Translate.** New files under `internal/port`, upstream tests, call-order tests. Nothing uses them.
-   Rows become `divergent` with "Translated and unit tested; the runtime does not call it yet."
+   Rows become `translated` with "Unit tested, but the runtime does not call it yet."
 2. **Swap.** The adapter creates the translated object and forwards to it, and the code it replaces is
    deleted in the same pull request. There is no switch between old and new: two owners of one
    native state is exactly the kind of bug the port removes. All writers of a state move together (in
-   the first slice: style bits, show state and fullscreen).
-3. **Prove.** A CI test compares what the operating system reports before and after. Only then does
-   the evidence become `live`.
+   the first slice: style bits, show state and fullscreen). Rows stay `translated`.
+3. **Prove.** Run a real Tauri app through the operations of the slice on a runner, record what the
+   operating system reports, and hold Gouri to the record (`port/reference`). Only then does the
+   evidence become `live`.
+4. **Check.** Someone who did not translate it compares each function with upstream. Only that makes a
+   row `ported`, with the name of the checker.
 
-Small slices do all three at once. A swap that breaks a Gate 4 test is reverted, not patched.
+Small slices do the first three at once. A swap that breaks a Gate 4 test is reverted, not patched.
 
 Shared files make swaps collide, translations do not. So any number of translation slices can run at
 once, but only one swap per system and crate at a time.
+
+### Checklist for a slice
+
+Copy it into the pull request and answer every line.
+
+- [ ] **Translated from**: crate, version and files; which functions are left out and why.
+- [ ] **Upstream tests** in those files: carried over, or the reason each one is not.
+- [ ] **Reentrancy points**: every native call that can send a message, call a delegate or run a nested
+      loop, what is held across it and what is checked after it; the test that closes the window there.
+- [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
+      releases it. New callbacks, one per behaviour.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
+      memory unsafety or security.
+- [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
+      what stays unproven.
+- [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed
+      exported names listed as breaking.
 
 ## Slices
 

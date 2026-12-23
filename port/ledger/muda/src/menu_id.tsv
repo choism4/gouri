@@ -1,21 +1,21 @@
-line	os	kind	id	status	evidence	go	note
-10	macos,windows,linux,ios,android	method	MenuId::new	unreviewed			
-15	macos,windows,linux,ios,android	impl	<MenuId as AsRef<str>>	unreviewed			
-16	macos,windows,linux,ios,android	method	<MenuId as AsRef<str>>::as_ref	unreviewed			
-21	macos,windows,linux,ios,android	impl	<MenuId as From<T>>	unreviewed			
-22	macos,windows,linux,ios,android	method	<MenuId as From<T>>::from	unreviewed			
-27	macos,windows,linux,ios,android	impl	<MenuId as FromStr>	unreviewed			
-30	macos,windows,linux,ios,android	method	<MenuId as FromStr>::from_str	unreviewed			
-35	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&str>>	unreviewed			
-36	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&str>>::eq	unreviewed			
-41	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<&str>>	unreviewed			
-42	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<&str>>::eq	unreviewed			
-47	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<String>>	unreviewed			
-48	macos,windows,linux,ios,android	method	<MenuId as PartialEq<String>>::eq	unreviewed			
-53	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<String>>	unreviewed			
-54	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<String>>::eq	unreviewed			
-59	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&String>>	unreviewed			
-60	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&String>>::eq	unreviewed			
-65	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&MenuId>>	unreviewed			
-66	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&MenuId>>::eq	unreviewed			
-76	macos,windows,linux,ios,android	test	tests::is_eq	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	method	MenuId::new	1e2f9f2476f3	unreviewed				
+15	macos,windows,linux,ios,android	impl	<MenuId as AsRef<str>>	89ef78128c32	unreviewed				
+16	macos,windows,linux,ios,android	method	<MenuId as AsRef<str>>::as_ref	f34011b46d4c	unreviewed				
+21	macos,windows,linux,ios,android	impl	<MenuId as From<T>>	e0eb33850943	unreviewed				
+22	macos,windows,linux,ios,android	method	<MenuId as From<T>>::from	414ba87e0573	unreviewed				
+27	macos,windows,linux,ios,android	impl	<MenuId as FromStr>	2e840335c08f	unreviewed				
+30	macos,windows,linux,ios,android	method	<MenuId as FromStr>::from_str	8e384f6868c3	unreviewed				
+35	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&str>>	bd76b3125415	unreviewed				
+36	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
+41	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<&str>>	9e6a316b5139	unreviewed				
+42	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
+47	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<String>>	9906ffc55f5a	unreviewed				
+48	macos,windows,linux,ios,android	method	<MenuId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
+53	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<String>>	97043ddadbc5	unreviewed				
+54	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
+59	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&String>>	e63ad226aef2	unreviewed				
+60	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&String>>::eq	f048ce30481a	unreviewed				
+65	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&MenuId>>	a4a08093dbbd	unreviewed				
+66	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&MenuId>>::eq	20d05042117e	unreviewed				
+76	macos,windows,linux,ios,android	test	tests::is_eq	92d5b5155347	unreviewed				

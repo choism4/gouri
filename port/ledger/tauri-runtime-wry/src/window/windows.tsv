@@ -1,6 +1,6 @@
-line	os	kind	id	status	evidence	go	note
-13	windows	impl	<tao::window::Window as super::WindowExt>	not-applicable	read		Impl header.
-14	windows	method	<tao::window::Window as super::WindowExt>::set_enabled	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
-18	windows	method	<tao::window::Window as super::WindowExt>::is_enabled	ported	read	pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
-22	windows	method	<tao::window::Window as super::WindowExt>::center	divergent	read	pkg/runtime/windows/window_windows.go#Window.Center	Upstream uses the visible frame height of a decorated window, without the invisible border; Gouri uses the full window rectangle.
-46	windows	method	<tao::window::Window as super::WindowExt>::draw_surface	missing	read		Transparent windows are not cleared with a software surface.
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	windows	impl	<tao::window::Window as super::WindowExt>	520dc96756a4	not-applicable	read			Impl header.
+14	windows	method	<tao::window::Window as super::WindowExt>::set_enabled	523b41395c02	covered	read		pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
+18	windows	method	<tao::window::Window as super::WindowExt>::is_enabled	63a869141b20	covered	read		pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagEnabled,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagEnabled	
+22	windows	method	<tao::window::Window as super::WindowExt>::center	0145da882668	divergent	read		pkg/runtime/windows/window_windows.go#Window.Center	Upstream uses the visible frame height of a decorated window, without the invisible border; Gouri uses the full window rectangle.
+46	windows	method	<tao::window::Window as super::WindowExt>::draw_surface	1f5eab9e2a06	missing	read			Transparent windows are not cleared with a software surface.

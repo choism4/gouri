@@ -1,118 +1,119 @@
-line	os	kind	id	status	evidence	go	note
-33	android	method	JniCallError::new	unreviewed			
-41	android	impl	<JniCallError as From<jni::errors::Error>>	unreviewed			
-42	android	method	<JniCallError as From<jni::errors::Error>>::from	unreviewed			
-47	android	impl	<JniCallError as fmt::Display>	unreviewed			
-48	android	method	<JniCallError as fmt::Display>::fmt	unreviewed			
-56	android	impl	<JniCallError as Error>	unreviewed			
-57	android	method	<JniCallError as Error>::source	unreviewed			
-63	android	macro	jni_handle_error!	unreviewed			
-109	android	macro	jni_call_method!	unreviewed			
-134	android	impl	<OsError as std::error::Error>	unreviewed			
-135	android	impl	<OsError as std::fmt::Display>	unreviewed			
-136	android	method	<OsError as std::fmt::Display>::fmt	unreviewed			
-153	android	fn	poll	unreviewed			
-181	android	method	EventLoop::new	unreviewed			
-200	android	method	EventLoop::run	unreviewed			
-209	android	method	EventLoop::run_return	unreviewed			
-229	android	branch	EventLoop::run_return::on Event::Resume	unreviewed			
-239	android	branch	EventLoop::run_return::on Event::WindowEvent	unreviewed			
-243	android	branch	EventLoop::run_return::on WindowEvent::Resized	unreviewed			
-244	android	branch	EventLoop::run_return::on WindowEvent::RedrawNeeded	unreviewed			
-245	android	branch	EventLoop::run_return::on WindowEvent::Started	unreviewed			
-256	android	branch	EventLoop::run_return::on WindowEvent::Focused	unreviewed			
-266	android	branch	EventLoop::run_return::on WindowEvent::Stopped	unreviewed			
-277	android	branch	EventLoop::run_return::on WindowEvent::Destroyed	unreviewed			
-290	android	branch	EventLoop::run_return::on Event::Pause	unreviewed			
-300	android	branch	EventLoop::run_return::on Event::Opened	unreviewed			
-523	android	method	EventLoop::call_event_handler	unreviewed			
-542	android	method	EventLoop::window_target	unreviewed			
-546	android	method	EventLoop::create_proxy	unreviewed			
-560	android	method	EventLoopProxy::send_event	unreviewed			
-567	android	impl	<EventLoopProxy as Clone>	unreviewed			
-568	android	method	<EventLoopProxy as Clone>::clone	unreviewed			
-582	android	method	EventLoopWindowTarget::primary_monitor	unreviewed			
-589	android	method	EventLoopWindowTarget::monitor_from_point	unreviewed			
-594	android	method	EventLoopWindowTarget::available_monitors	unreviewed			
-602	android	method	EventLoopWindowTarget::raw_display_handle_rwh_05	unreviewed			
-608	android	method	EventLoopWindowTarget::raw_display_handle_rwh_06	unreviewed			
-614	android	method	EventLoopWindowTarget::cursor_position	unreviewed			
-624	android	method	WindowId::dummy	unreviewed			
-633	android	method	DeviceId::dummy	unreviewed			
-651	android	method	Window::new	unreviewed			
-686	android	method	Window::id	unreviewed			
-690	android	method	Window::primary_monitor	unreviewed			
-696	android	method	Window::available_monitors	unreviewed			
-703	android	method	Window::monitor_from_point	unreviewed			
-708	android	method	Window::current_monitor	unreviewed			
-714	android	method	Window::scale_factor	unreviewed			
-718	android	method	Window::request_redraw	unreviewed			
-722	android	method	Window::inner_position	unreviewed			
-726	android	method	Window::outer_position	unreviewed			
-730	android	method	Window::set_outer_position	unreviewed			
-734	android	method	Window::inner_size	unreviewed			
-738	android	method	Window::set_inner_size	unreviewed			
-742	android	method	Window::outer_size	unreviewed			
-746	android	method	Window::set_min_inner_size	unreviewed			
-747	android	method	Window::set_max_inner_size	unreviewed			
-748	android	method	Window::set_inner_size_constraints	unreviewed			
-750	android	method	Window::set_title	unreviewed			
-751	android	method	Window::title	unreviewed			
-755	android	method	Window::set_visible	unreviewed			
-757	android	method	Window::set_focus	unreviewed			
-762	android	method	Window::set_focusable	unreviewed			
-766	android	method	Window::is_focused	unreviewed			
-771	android	method	Window::is_always_on_top	unreviewed			
-776	android	method	Window::set_resizable	unreviewed			
-780	android	method	Window::set_minimizable	unreviewed			
-784	android	method	Window::set_maximizable	unreviewed			
-788	android	method	Window::set_closable	unreviewed			
-792	android	method	Window::set_minimized	unreviewed			
-794	android	method	Window::set_maximized	unreviewed			
-796	android	method	Window::is_maximized	unreviewed			
-800	android	method	Window::is_minimized	unreviewed			
-804	android	method	Window::is_visible	unreviewed			
-809	android	method	Window::is_resizable	unreviewed			
-814	android	method	Window::is_minimizable	unreviewed			
-819	android	method	Window::is_maximizable	unreviewed			
-824	android	method	Window::is_closable	unreviewed			
-829	android	method	Window::is_decorated	unreviewed			
-834	android	method	Window::set_fullscreen	unreviewed			
-838	android	method	Window::fullscreen	unreviewed			
-842	android	method	Window::set_decorations	unreviewed			
-844	android	method	Window::set_always_on_bottom	unreviewed			
-846	android	method	Window::set_always_on_top	unreviewed			
-848	android	method	Window::set_window_icon	unreviewed			
-850	android	method	Window::set_ime_position	unreviewed			
-852	android	method	Window::request_user_attention	unreviewed			
-854	android	method	Window::set_cursor_icon	unreviewed			
-856	android	method	Window::set_cursor_position	unreviewed			
-862	android	method	Window::set_cursor_grab	unreviewed			
-868	android	method	Window::set_cursor_visible	unreviewed			
-870	android	method	Window::drag_window	unreviewed			
-876	android	method	Window::drag_resize_window	unreviewed			
-885	android	method	Window::set_background_color	unreviewed			
-887	android	method	Window::set_ignore_cursor_events	unreviewed			
-893	android	method	Window::cursor_position	unreviewed			
-899	android	method	Window::raw_window_handle_rwh_04	unreviewed			
-911	android	method	Window::raw_window_handle_rwh_05	unreviewed			
-923	android	method	Window::raw_display_handle_rwh_05	unreviewed			
-928	android	method	Window::raw_window_handle_rwh_06	unreviewed			
-942	android	method	Window::raw_display_handle_rwh_06	unreviewed			
-947	android	method	Window::config	unreviewed			
-951	android	method	Window::content_rect	unreviewed			
-955	android	method	Window::activity_name	unreviewed			
-959	android	method	Window::theme	unreviewed			
-969	android	fn	current_window_metrics_size	unreviewed			
-988	android	fn	legacy_display_metrics_size	unreviewed			
-1027	android	method	MonitorHandle::name	unreviewed			
-1031	android	method	MonitorHandle::size	unreviewed			
-1068	android	method	MonitorHandle::position	unreviewed			
-1072	android	method	MonitorHandle::scale_factor	unreviewed			
-1080	android	method	MonitorHandle::video_modes	unreviewed			
-1106	android	method	VideoMode::size	unreviewed			
-1110	android	method	VideoMode::bit_depth	unreviewed			
-1114	android	method	VideoMode::refresh_rate	unreviewed			
-1118	android	method	VideoMode::monitor	unreviewed			
-1503	android	fn	keycode_to_scancode	unreviewed			
-1507	android	fn	keycode_from_scancode	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+33	android	method	JniCallError::new	b68837582e11	unreviewed				
+41	android	impl	<JniCallError as From<jni::errors::Error>>	4b88bfc83ea5	unreviewed				
+42	android	method	<JniCallError as From<jni::errors::Error>>::from	7cf0d15a2057	unreviewed				
+47	android	impl	<JniCallError as fmt::Display>	bcaf3ca7fadd	unreviewed				
+48	android	method	<JniCallError as fmt::Display>::fmt	cfcd876a5a25	unreviewed				
+56	android	impl	<JniCallError as Error>	b332aa302385	unreviewed				
+57	android	method	<JniCallError as Error>::source	35307db6868f	unreviewed				
+63	android	macro	jni_handle_error!	3f4663927974	unreviewed				
+109	android	macro	jni_call_method!	9793e9e24863	unreviewed				
+125	android	static	CONFIG	c3ff62a1f0aa	unreviewed				
+134	android	impl	<OsError as std::error::Error>	f378e6e16c79	unreviewed				
+135	android	impl	<OsError as std::fmt::Display>	fc64026cb523	unreviewed				
+136	android	method	<OsError as std::fmt::Display>::fmt	84154a48bb29	unreviewed				
+153	android	fn	poll	b3e4bf7ace3e	unreviewed				
+181	android	method	EventLoop::new	a9040a420ff1	unreviewed				
+200	android	method	EventLoop::run	6e96a4966a36	unreviewed				
+209	android	method	EventLoop::run_return	964098ce2cbb	unreviewed				
+229	android	branch	EventLoop::run_return::on Event::Resume	61e99d0b1044	unreviewed				
+239	android	branch	EventLoop::run_return::on Event::WindowEvent	ff030c9eb277	unreviewed				
+243	android	branch	EventLoop::run_return::on WindowEvent::Resized	be2feff65c32	unreviewed				
+244	android	branch	EventLoop::run_return::on WindowEvent::RedrawNeeded	be19b1935cb8	unreviewed				
+245	android	branch	EventLoop::run_return::on WindowEvent::Started	beda040dd2ed	unreviewed				
+256	android	branch	EventLoop::run_return::on WindowEvent::Focused	4d98ad7fdbca	unreviewed				
+266	android	branch	EventLoop::run_return::on WindowEvent::Stopped	d88c779d4595	unreviewed				
+277	android	branch	EventLoop::run_return::on WindowEvent::Destroyed	14ef615fe0f3	unreviewed				
+290	android	branch	EventLoop::run_return::on Event::Pause	aa11d0d17c5e	unreviewed				
+300	android	branch	EventLoop::run_return::on Event::Opened	5f4fa8cf41f0	unreviewed				
+523	android	method	EventLoop::call_event_handler	041267076011	unreviewed				
+542	android	method	EventLoop::window_target	d1ff0984ef70	unreviewed				
+546	android	method	EventLoop::create_proxy	929f8b7f493b	unreviewed				
+560	android	method	EventLoopProxy::send_event	e5229de95798	unreviewed				
+567	android	impl	<EventLoopProxy as Clone>	c2a3d3e0e14b	unreviewed				
+568	android	method	<EventLoopProxy as Clone>::clone	5c99b118749d	unreviewed				
+582	android	method	EventLoopWindowTarget::primary_monitor	28a96a3100e1	unreviewed				
+589	android	method	EventLoopWindowTarget::monitor_from_point	8dbd792a1d0d	unreviewed				
+594	android	method	EventLoopWindowTarget::available_monitors	3dc0dd54f37e	unreviewed				
+602	android	method	EventLoopWindowTarget::raw_display_handle_rwh_05	3f0a553bea79	unreviewed				
+608	android	method	EventLoopWindowTarget::raw_display_handle_rwh_06	a5d4e7150fa6	unreviewed				
+614	android	method	EventLoopWindowTarget::cursor_position	9141ae857c2c	unreviewed				
+624	android	method	WindowId::dummy	496475e046da	unreviewed				
+633	android	method	DeviceId::dummy	0dcc5f394b2c	unreviewed				
+651	android	method	Window::new	1ab10d4f1db5	unreviewed				
+686	android	method	Window::id	70af631eea19	unreviewed				
+690	android	method	Window::primary_monitor	28a96a3100e1	unreviewed				
+696	android	method	Window::available_monitors	3dc0dd54f37e	unreviewed				
+703	android	method	Window::monitor_from_point	a41c4fb315bf	unreviewed				
+708	android	method	Window::current_monitor	51ac2cfce1ab	unreviewed				
+714	android	method	Window::scale_factor	f7750b87215a	unreviewed				
+718	android	method	Window::request_redraw	d33b475defbd	unreviewed				
+722	android	method	Window::inner_position	e0eb550f07b4	unreviewed				
+726	android	method	Window::outer_position	7182958ef188	unreviewed				
+730	android	method	Window::set_outer_position	570f5eae0d08	unreviewed				
+734	android	method	Window::inner_size	e9946306f16f	unreviewed				
+738	android	method	Window::set_inner_size	55f1766db9e4	unreviewed				
+742	android	method	Window::outer_size	e61cbf0a9ed5	unreviewed				
+746	android	method	Window::set_min_inner_size	99d486bbf508	unreviewed				
+747	android	method	Window::set_max_inner_size	c5cde777bba4	unreviewed				
+748	android	method	Window::set_inner_size_constraints	d2c1ec8346c8	unreviewed				
+750	android	method	Window::set_title	bf631c34c11e	unreviewed				
+751	android	method	Window::title	49b25f45ee99	unreviewed				
+755	android	method	Window::set_visible	123dd8d42e9e	unreviewed				
+757	android	method	Window::set_focus	f918b06f68fa	unreviewed				
+762	android	method	Window::set_focusable	6814960a3d97	unreviewed				
+766	android	method	Window::is_focused	cff7d5249447	unreviewed				
+771	android	method	Window::is_always_on_top	c07f875eaef5	unreviewed				
+776	android	method	Window::set_resizable	003c1301cc36	unreviewed				
+780	android	method	Window::set_minimizable	469d410817bf	unreviewed				
+784	android	method	Window::set_maximizable	9b77ac4742d6	unreviewed				
+788	android	method	Window::set_closable	9bb8f4aadfce	unreviewed				
+792	android	method	Window::set_minimized	1d66e3d47881	unreviewed				
+794	android	method	Window::set_maximized	6d561541d743	unreviewed				
+796	android	method	Window::is_maximized	605ced901c04	unreviewed				
+800	android	method	Window::is_minimized	99b27dddfe98	unreviewed				
+804	android	method	Window::is_visible	5d62a8552f01	unreviewed				
+809	android	method	Window::is_resizable	6118f0802ba7	unreviewed				
+814	android	method	Window::is_minimizable	08afd9fb521a	unreviewed				
+819	android	method	Window::is_maximizable	c8ea6241bb7d	unreviewed				
+824	android	method	Window::is_closable	e37dd64d150b	unreviewed				
+829	android	method	Window::is_decorated	b2298910e89e	unreviewed				
+834	android	method	Window::set_fullscreen	fe1011b254ad	unreviewed				
+838	android	method	Window::fullscreen	14904bb86919	unreviewed				
+842	android	method	Window::set_decorations	65dc468327f5	unreviewed				
+844	android	method	Window::set_always_on_bottom	2ccb06d6cfc6	unreviewed				
+846	android	method	Window::set_always_on_top	3b985d960c00	unreviewed				
+848	android	method	Window::set_window_icon	1509d952be89	unreviewed				
+850	android	method	Window::set_ime_position	95da7e110378	unreviewed				
+852	android	method	Window::request_user_attention	69205678d33e	unreviewed				
+854	android	method	Window::set_cursor_icon	a92ac245a482	unreviewed				
+856	android	method	Window::set_cursor_position	1a26863ebcbc	unreviewed				
+862	android	method	Window::set_cursor_grab	ec95e21ad768	unreviewed				
+868	android	method	Window::set_cursor_visible	cfdd1cf972fa	unreviewed				
+870	android	method	Window::drag_window	04e9c8a9aa50	unreviewed				
+876	android	method	Window::drag_resize_window	136dd80c6c69	unreviewed				
+885	android	method	Window::set_background_color	1866a31a3fc6	unreviewed				
+887	android	method	Window::set_ignore_cursor_events	14ee927fe0c0	unreviewed				
+893	android	method	Window::cursor_position	8e9d404a27c8	unreviewed				
+899	android	method	Window::raw_window_handle_rwh_04	c8b14bc01e6e	unreviewed				
+911	android	method	Window::raw_window_handle_rwh_05	bd03b0228546	unreviewed				
+923	android	method	Window::raw_display_handle_rwh_05	3f0a553bea79	unreviewed				
+928	android	method	Window::raw_window_handle_rwh_06	37067fff3ccd	unreviewed				
+942	android	method	Window::raw_display_handle_rwh_06	a5d4e7150fa6	unreviewed				
+947	android	method	Window::config	a03d9e911cf2	unreviewed				
+951	android	method	Window::content_rect	3c382fe67626	unreviewed				
+955	android	method	Window::activity_name	2f7e781d4524	unreviewed				
+959	android	method	Window::theme	86f07ba51b90	unreviewed				
+969	android	fn	current_window_metrics_size	fa3e8726aaec	unreviewed				
+988	android	fn	legacy_display_metrics_size	69f9d04a505e	unreviewed				
+1027	android	method	MonitorHandle::name	4d523fc62a08	unreviewed				
+1031	android	method	MonitorHandle::size	1e4c060c5d8d	unreviewed				
+1068	android	method	MonitorHandle::position	78d6a2afe94e	unreviewed				
+1072	android	method	MonitorHandle::scale_factor	93c4b721bdb6	unreviewed				
+1080	android	method	MonitorHandle::video_modes	96f90aad78f6	unreviewed				
+1106	android	method	VideoMode::size	b41d59a6fc18	unreviewed				
+1110	android	method	VideoMode::bit_depth	ca2718bef6fd	unreviewed				
+1114	android	method	VideoMode::refresh_rate	a2b81fdc8271	unreviewed				
+1118	android	method	VideoMode::monitor	c499d48b8174	unreviewed				
+1503	android	fn	keycode_to_scancode	6df2dc2180b1	unreviewed				
+1507	android	fn	keycode_from_scancode	82869e363d04	unreviewed				

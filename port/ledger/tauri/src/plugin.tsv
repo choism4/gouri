@@ -1,67 +1,67 @@
-line	os	kind	id	status	evidence	go	note
-39	macos,windows,linux,ios,android	trait-fn	trait Plugin::name	unreviewed			
-43	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialize	unreviewed			
-69	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script	unreviewed			
-76	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script_2	unreviewed			
-87	macos,windows,linux,ios,android	trait-fn	trait Plugin::window_created	unreviewed			
-91	macos,windows,linux,ios,android	trait-fn	trait Plugin::webview_created	unreviewed			
-95	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_navigation	unreviewed			
-101	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_page_load	unreviewed			
-105	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	unreviewed			
-110	macos,windows,linux,ios,android	trait-fn	trait Plugin::extend_api	unreviewed			
-132	macos,windows,linux,ios,android	impl	<PluginHandle as Clone>	unreviewed			
-133	macos,windows,linux,ios,android	method	<PluginHandle as Clone>::clone	unreviewed			
-143	macos,windows,linux,ios,android	method	PluginHandle::app	unreviewed			
-160	macos,windows,linux,ios,android	method	PluginApi::config	unreviewed			
-165	macos,windows,linux,ios,android	method	PluginApi::app	unreviewed			
-170	macos,windows,linux,ios,android	method	PluginApi::scope	unreviewed			
-281	macos,windows,linux,ios,android	method	Builder::new	unreviewed			
-321	macos,windows,linux,ios,android	method	Builder::invoke_handler	unreviewed			
-371	macos,windows,linux,ios,android	method	Builder::js_init_script	unreviewed			
-400	macos,windows,linux,ios,android	method	Builder::js_init_script_on_all_frames	unreviewed			
-432	macos,windows,linux,ios,android	method	Builder::setup	unreviewed			
-459	macos,windows,linux,ios,android	method	Builder::on_navigation	unreviewed			
-483	macos,windows,linux,ios,android	method	Builder::on_page_load	unreviewed			
-507	macos,windows,linux,ios,android	method	Builder::on_window_ready	unreviewed			
-531	macos,windows,linux,ios,android	method	Builder::on_webview_ready	unreviewed			
-563	macos,windows,linux,ios,android	method	Builder::on_event	unreviewed			
-588	macos,windows,linux,ios,android	method	Builder::on_drop	unreviewed			
-636	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	unreviewed			
-710	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	unreviewed			
-728	macos,windows,linux,ios,android	method	Builder::try_build	unreviewed			
-754	macos,windows,linux,ios,android	method	Builder::build	unreviewed			
-775	macos,windows,linux,ios,android	impl	<TauriPlugin as Drop>	unreviewed			
-776	macos,windows,linux,ios,android	method	<TauriPlugin as Drop>::drop	unreviewed			
-783	macos,windows,linux,ios,android	impl	<TauriPlugin as Plugin<R>>	unreviewed			
-784	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::name	unreviewed			
-788	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialize	unreviewed			
-820	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script	unreviewed			
-827	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script_2	unreviewed			
-831	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::window_created	unreviewed			
-835	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::webview_created	unreviewed			
-839	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_navigation	unreviewed			
-843	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_page_load	unreviewed			
-847	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_event	unreviewed			
-851	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::extend_api	unreviewed			
-862	macos,windows,linux,ios,android	impl	<PluginStore as fmt::Debug>	unreviewed			
-863	macos,windows,linux,ios,android	method	<PluginStore as fmt::Debug>::fmt	unreviewed			
-871	macos,windows,linux,ios,android	impl	<PluginStore as Default>	unreviewed			
-872	macos,windows,linux,ios,android	method	<PluginStore as Default>::default	unreviewed			
-881	macos,windows,linux,ios,android	method	PluginStore::register	unreviewed			
-890	macos,windows,linux,ios,android	method	PluginStore::unregister	unreviewed			
-897	macos,windows,linux,ios,android	method	PluginStore::initialize	unreviewed			
-907	macos,windows,linux,ios,android	method	PluginStore::initialize_all	unreviewed			
-919	macos,windows,linux,ios,android	method	PluginStore::initialization_script	unreviewed			
-937	macos,windows,linux,ios,android	method	PluginStore::window_created	unreviewed			
-946	macos,windows,linux,ios,android	method	PluginStore::webview_created	unreviewed			
-953	macos,windows,linux,ios,android	method	PluginStore::on_navigation	unreviewed			
-966	macos,windows,linux,ios,android	method	PluginStore::on_page_load	unreviewed			
-976	macos,windows,linux,ios,android	method	PluginStore::on_event	unreviewed			
-986	macos,windows,linux,ios,android	method	PluginStore::run_invoke_handler	unreviewed			
-1000	macos,windows,linux,ios,android	fn	initialize	unreviewed			
-1028	macos,windows,linux,ios,android	impl	<PermissionState as std::fmt::Display>	unreviewed			
-1029	macos,windows,linux,ios,android	method	<PermissionState as std::fmt::Display>::fmt	unreviewed			
-1039	macos,windows,linux,ios,android	impl	<PermissionState as Serialize>	unreviewed			
-1040	macos,windows,linux,ios,android	method	<PermissionState as Serialize>::serialize	unreviewed			
-1048	macos,windows,linux,ios,android	impl	<PermissionState as Deserialize>	unreviewed			
-1049	macos,windows,linux,ios,android	method	<PermissionState as Deserialize>::deserialize	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+39	macos,windows,linux,ios,android	trait-fn	trait Plugin::name	347c030c832b	unreviewed				
+43	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialize	c00857ea20df	unreviewed				
+69	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script	4679045ceb29	unreviewed				
+76	macos,windows,linux,ios,android	trait-fn	trait Plugin::initialization_script_2	61cd5062b60c	unreviewed				
+87	macos,windows,linux,ios,android	trait-fn	trait Plugin::window_created	3cb9bda6d9f6	unreviewed				
+91	macos,windows,linux,ios,android	trait-fn	trait Plugin::webview_created	fce62cb8f25d	unreviewed				
+95	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_navigation	f69cfed4762c	unreviewed				
+101	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_page_load	6f67c18936bd	unreviewed				
+105	macos,windows,linux,ios,android	trait-fn	trait Plugin::on_event	53d822ff30ce	unreviewed				
+110	macos,windows,linux,ios,android	trait-fn	trait Plugin::extend_api	fc089686ff38	unreviewed				
+132	macos,windows,linux,ios,android	impl	<PluginHandle as Clone>	8fc5b68d6c34	unreviewed				
+133	macos,windows,linux,ios,android	method	<PluginHandle as Clone>::clone	95a341f4ecfa	unreviewed				
+143	macos,windows,linux,ios,android	method	PluginHandle::app	e8dea504c103	unreviewed				
+160	macos,windows,linux,ios,android	method	PluginApi::config	4fad4ad56867	unreviewed				
+165	macos,windows,linux,ios,android	method	PluginApi::app	e8dea504c103	unreviewed				
+170	macos,windows,linux,ios,android	method	PluginApi::scope	4321e07868d3	unreviewed				
+281	macos,windows,linux,ios,android	method	Builder::new	5b544e70e5f3	unreviewed				
+321	macos,windows,linux,ios,android	method	Builder::invoke_handler	82cec01bc9b8	unreviewed				
+371	macos,windows,linux,ios,android	method	Builder::js_init_script	28c3321c2f71	unreviewed				
+400	macos,windows,linux,ios,android	method	Builder::js_init_script_on_all_frames	4d3cbc4b5c9a	unreviewed				
+432	macos,windows,linux,ios,android	method	Builder::setup	bb7bc8c3de53	unreviewed				
+459	macos,windows,linux,ios,android	method	Builder::on_navigation	94d21fe46a27	unreviewed				
+483	macos,windows,linux,ios,android	method	Builder::on_page_load	938b289c80f2	unreviewed				
+507	macos,windows,linux,ios,android	method	Builder::on_window_ready	10bcba769e10	unreviewed				
+531	macos,windows,linux,ios,android	method	Builder::on_webview_ready	a0bfba51cba5	unreviewed				
+563	macos,windows,linux,ios,android	method	Builder::on_event	84ec9ee79421	unreviewed				
+588	macos,windows,linux,ios,android	method	Builder::on_drop	e2ee6e7dd278	unreviewed				
+636	macos,windows,linux,ios,android	method	Builder::register_uri_scheme_protocol	4c20305f3702	unreviewed				
+710	macos,windows,linux,ios,android	method	Builder::register_asynchronous_uri_scheme_protocol	179810b0ec55	unreviewed				
+728	macos,windows,linux,ios,android	method	Builder::try_build	0d4550811464	unreviewed				
+754	macos,windows,linux,ios,android	method	Builder::build	f7ab554ecd44	unreviewed				
+775	macos,windows,linux,ios,android	impl	<TauriPlugin as Drop>	028102fa336e	unreviewed				
+776	macos,windows,linux,ios,android	method	<TauriPlugin as Drop>::drop	8d1378dc8514	unreviewed				
+783	macos,windows,linux,ios,android	impl	<TauriPlugin as Plugin<R>>	7c620e136330	unreviewed				
+784	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::name	daa7719f411b	unreviewed				
+788	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialize	5ab6cad7b29b	unreviewed				
+820	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script	e45b75a9bd58	unreviewed				
+827	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::initialization_script_2	4c1789b8c51b	unreviewed				
+831	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::window_created	80f94504f11c	unreviewed				
+835	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::webview_created	6a858ad94025	unreviewed				
+839	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_navigation	73035b83fd8a	unreviewed				
+843	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_page_load	c4643575d789	unreviewed				
+847	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::on_event	8a6f4602de28	unreviewed				
+851	macos,windows,linux,ios,android	method	<TauriPlugin as Plugin<R>>::extend_api	c8784ab08a57	unreviewed				
+862	macos,windows,linux,ios,android	impl	<PluginStore as fmt::Debug>	d34328cc4325	unreviewed				
+863	macos,windows,linux,ios,android	method	<PluginStore as fmt::Debug>::fmt	202b7822e5bf	unreviewed				
+871	macos,windows,linux,ios,android	impl	<PluginStore as Default>	cd1d0e21b98a	unreviewed				
+872	macos,windows,linux,ios,android	method	<PluginStore as Default>::default	71a6e8b515c6	unreviewed				
+881	macos,windows,linux,ios,android	method	PluginStore::register	7c2181cd28fe	unreviewed				
+890	macos,windows,linux,ios,android	method	PluginStore::unregister	30fe17725543	unreviewed				
+897	macos,windows,linux,ios,android	method	PluginStore::initialize	2296e5cc87f1	unreviewed				
+907	macos,windows,linux,ios,android	method	PluginStore::initialize_all	9e8f1b93a1fe	unreviewed				
+919	macos,windows,linux,ios,android	method	PluginStore::initialization_script	3a2a1948deb6	unreviewed				
+937	macos,windows,linux,ios,android	method	PluginStore::window_created	39c604631cc5	unreviewed				
+946	macos,windows,linux,ios,android	method	PluginStore::webview_created	a4db8e0448c9	unreviewed				
+953	macos,windows,linux,ios,android	method	PluginStore::on_navigation	db24c13542c7	unreviewed				
+966	macos,windows,linux,ios,android	method	PluginStore::on_page_load	7fb22681ae33	unreviewed				
+976	macos,windows,linux,ios,android	method	PluginStore::on_event	71ad58c5620c	unreviewed				
+986	macos,windows,linux,ios,android	method	PluginStore::run_invoke_handler	aa7528a7a9f9	unreviewed				
+1000	macos,windows,linux,ios,android	fn	initialize	adebb15909d6	unreviewed				
+1028	macos,windows,linux,ios,android	impl	<PermissionState as std::fmt::Display>	1befb8d33de5	unreviewed				
+1029	macos,windows,linux,ios,android	method	<PermissionState as std::fmt::Display>::fmt	dae5fa0c4c2c	unreviewed				
+1039	macos,windows,linux,ios,android	impl	<PermissionState as Serialize>	0fb975a943b3	unreviewed				
+1040	macos,windows,linux,ios,android	method	<PermissionState as Serialize>::serialize	6d840971c81b	unreviewed				
+1048	macos,windows,linux,ios,android	impl	<PermissionState as Deserialize>	a75e5d586737	unreviewed				
+1049	macos,windows,linux,ios,android	method	<PermissionState as Deserialize>::deserialize	68bba9932fab	unreviewed				

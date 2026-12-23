@@ -1,15 +1,15 @@
-line	os	kind	id	status	evidence	go	note
-37	macos,windows,linux,ios,android	method	NotSupportedError::new	unreviewed			
-44	macos,windows,linux,ios,android	method	OsError::new	unreviewed			
-50	macos,windows,linux,ios,android	macro	os_error!	unreviewed			
-56	macos,windows,linux,ios,android	impl	<OsError as fmt::Display>	unreviewed			
-57	macos,windows,linux,ios,android	method	<OsError as fmt::Display>::fmt	unreviewed			
-65	macos,windows,linux,ios,android	impl	<ExternalError as fmt::Display>	unreviewed			
-66	macos,windows,linux,ios,android	method	<ExternalError as fmt::Display>::fmt	unreviewed			
-74	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Debug>	unreviewed			
-75	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Debug>::fmt	unreviewed			
-80	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Display>	unreviewed			
-81	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Display>::fmt	unreviewed			
-86	macos,windows,linux,ios,android	impl	<OsError as error::Error>	unreviewed			
-87	macos,windows,linux,ios,android	impl	<ExternalError as error::Error>	unreviewed			
-88	macos,windows,linux,ios,android	impl	<NotSupportedError as error::Error>	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	macos,windows,linux,ios,android	method	NotSupportedError::new	fba4bbe88847	unreviewed				
+44	macos,windows,linux,ios,android	method	OsError::new	09651fe40a16	unreviewed				
+50	macos,windows,linux,ios,android	macro	os_error!	5d0fa6ac8cf6	unreviewed				
+56	macos,windows,linux,ios,android	impl	<OsError as fmt::Display>	7848261d1eec	unreviewed				
+57	macos,windows,linux,ios,android	method	<OsError as fmt::Display>::fmt	6633cbb2d094	unreviewed				
+65	macos,windows,linux,ios,android	impl	<ExternalError as fmt::Display>	a5ede2afdfc5	unreviewed				
+66	macos,windows,linux,ios,android	method	<ExternalError as fmt::Display>::fmt	46c5b02433f1	unreviewed				
+74	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Debug>	0f60c7540185	unreviewed				
+75	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Debug>::fmt	43639a8c41b3	unreviewed				
+80	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Display>	1c435e5abac4	unreviewed				
+81	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Display>::fmt	7442dd1907eb	unreviewed				
+86	macos,windows,linux,ios,android	impl	<OsError as error::Error>	0c2a133247df	unreviewed				
+87	macos,windows,linux,ios,android	impl	<ExternalError as error::Error>	25ff707e4b60	unreviewed				
+88	macos,windows,linux,ios,android	impl	<NotSupportedError as error::Error>	a84e1b0690b4	unreviewed				

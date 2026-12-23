@@ -1,53 +1,53 @@
-line	os	kind	id	status	evidence	go	note
-31	linux	fn	dispatch_on_main_thread	unreviewed			
-47	linux	method	PlatformMenu::new	unreviewed			
-56	linux	method	PlatformMenu::destroy	unreviewed			
-76	linux	method	PlatformMenu::attach	unreviewed			
-98	linux	method	PlatformMenu::remove_at	unreviewed			
-114	linux	method	PlatformMenu::init_for_gtk_window	unreviewed			
-161	linux	method	PlatformMenu::attach_menubar_to_window	unreviewed			
-192	linux	method	PlatformMenu::remove_for_gtk_window	unreviewed			
-219	linux	method	PlatformMenu::hide_for_gtk_window	unreviewed			
-230	linux	method	PlatformMenu::show_for_gtk_window	unreviewed			
-241	linux	method	PlatformMenu::is_visible_on_gtk_window	unreviewed			
-251	linux	method	PlatformMenu::gtk_menubar_for_gtk_window	unreviewed			
-258	linux	method	PlatformMenu::show_context_menu_for_gtk_window	unreviewed			
-268	linux	method	PlatformMenu::gtk_context_menu	unreviewed			
-304	linux	fn	drop_children_from_menu_and_destroy	unreviewed			
-344	linux	method	PlatformMenuItem::new	unreviewed			
-358	linux	method	PlatformMenuItem::new_submenu	unreviewed			
-365	linux	method	PlatformMenuItem::destroy	unreviewed			
-387	linux	method	PlatformMenuItem::register_accelerator	unreviewed			
-420	linux	method	PlatformMenuItem::text	unreviewed			
-435	linux	method	PlatformMenuItem::set_text	unreviewed			
-444	linux	method	PlatformMenuItem::set_styled_text	unreviewed			
-453	linux	method	PlatformMenuItem::is_enabled	unreviewed			
-468	linux	method	PlatformMenuItem::set_enabled	unreviewed			
-476	linux	method	PlatformMenuItem::set_accelerator	unreviewed			
-506	linux	method	PlatformMenuItem::is_checked	unreviewed			
-521	linux	method	PlatformMenuItem::set_checked	unreviewed			
-540	linux	method	PlatformMenuItem::icon_image	unreviewed			
-554	linux	method	PlatformMenuItem::set_icon	unreviewed			
-592	linux	method	PlatformMenuItem::attach	unreviewed			
-618	linux	method	PlatformMenuItem::remove_at	unreviewed			
-636	linux	method	PlatformMenuItem::show_context_menu_for_gtk_window	unreviewed			
-646	linux	method	PlatformMenuItem::gtk_context_menu	unreviewed			
-671	linux	method	PlatformMenuItem::remove_instance_for_parent_at_position	unreviewed			
-728	linux	method	PlatformMenuItem::remove_gtk_menu_item	unreviewed			
-748	linux	method	PlatformMenuItem::create_gtk_submenu	unreviewed			
-823	linux	method	PlatformMenuItem::create_gtk_item	unreviewed			
-843	linux	signal	PlatformMenuItem::create_gtk_item::connect_activate	unreviewed			
-858	linux	method	PlatformMenuItem::create_gtk_predefined_item	unreviewed			
-910	linux	signal	PlatformMenuItem::create_gtk_predefined_item::connect_activate	unreviewed			
-930	linux	method	PlatformMenuItem::create_gtk_check_item	unreviewed			
-958	linux	signal	PlatformMenuItem::create_gtk_check_item::connect_toggled	unreviewed			
-996	linux	method	PlatformMenuItem::create_gtk_icon_item	unreviewed			
-1042	linux	signal	PlatformMenuItem::create_gtk_icon_item::connect_activate	unreviewed			
-1059	linux	method	MenuItemKind::create_gtk	unreviewed			
-1101	linux	fn	show_context_menu	unreviewed			
-1149	linux	signal	show_context_menu::connect_cancel	unreviewed			
-1150	linux	signal	show_context_menu::connect_selection_done	unreviewed			
-1180	linux	method	PredefinedMenuItemType::is_supported_on_gtk	unreviewed			
-1193	linux	method	PredefinedMenuItemType::xdo_keys	unreviewed			
-1204	linux	fn	run_predefined	unreviewed			
-1222	linux	fn	show_about_dialog	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	linux	fn	dispatch_on_main_thread	9bf42c8a214d	unreviewed				
+47	linux	method	PlatformMenu::new	a74f7db438b4	unreviewed				
+56	linux	method	PlatformMenu::destroy	54243d6cdbd8	unreviewed				
+76	linux	method	PlatformMenu::attach	02188f87cef0	unreviewed				
+98	linux	method	PlatformMenu::remove_at	eb7ffc8d0be6	unreviewed				
+114	linux	method	PlatformMenu::init_for_gtk_window	572da8d9a944	unreviewed				
+161	linux	method	PlatformMenu::attach_menubar_to_window	89aba19a69f1	unreviewed				
+192	linux	method	PlatformMenu::remove_for_gtk_window	ec07d8f0f40d	unreviewed				
+219	linux	method	PlatformMenu::hide_for_gtk_window	d1da8da0aabc	unreviewed				
+230	linux	method	PlatformMenu::show_for_gtk_window	cd17a86160d8	unreviewed				
+241	linux	method	PlatformMenu::is_visible_on_gtk_window	8f80c214d640	unreviewed				
+251	linux	method	PlatformMenu::gtk_menubar_for_gtk_window	42a7f799a4a3	unreviewed				
+258	linux	method	PlatformMenu::show_context_menu_for_gtk_window	6ac4b402c480	unreviewed				
+268	linux	method	PlatformMenu::gtk_context_menu	aaa0385d0e6d	unreviewed				
+304	linux	fn	drop_children_from_menu_and_destroy	6a57ef89f861	unreviewed				
+344	linux	method	PlatformMenuItem::new	5f027ec72a64	unreviewed				
+358	linux	method	PlatformMenuItem::new_submenu	94aeee9a0e96	unreviewed				
+365	linux	method	PlatformMenuItem::destroy	9ffb76d33eb6	unreviewed				
+387	linux	method	PlatformMenuItem::register_accelerator	dddf1aaa32f2	unreviewed				
+420	linux	method	PlatformMenuItem::text	653b531b3cf9	unreviewed				
+435	linux	method	PlatformMenuItem::set_text	82a6959b5497	unreviewed				
+444	linux	method	PlatformMenuItem::set_styled_text	39da7abf897a	unreviewed				
+453	linux	method	PlatformMenuItem::is_enabled	397e69bbb58b	unreviewed				
+468	linux	method	PlatformMenuItem::set_enabled	19f465e260fb	unreviewed				
+476	linux	method	PlatformMenuItem::set_accelerator	2e5b45518322	unreviewed				
+506	linux	method	PlatformMenuItem::is_checked	cb77ecd74014	unreviewed				
+521	linux	method	PlatformMenuItem::set_checked	9a1be5c98eca	unreviewed				
+540	linux	method	PlatformMenuItem::icon_image	1178c490ab33	unreviewed				
+554	linux	method	PlatformMenuItem::set_icon	922b3bab9e44	unreviewed				
+592	linux	method	PlatformMenuItem::attach	347ffeabedee	unreviewed				
+618	linux	method	PlatformMenuItem::remove_at	91884ac023a0	unreviewed				
+636	linux	method	PlatformMenuItem::show_context_menu_for_gtk_window	6ac4b402c480	unreviewed				
+646	linux	method	PlatformMenuItem::gtk_context_menu	e252e85695f8	unreviewed				
+671	linux	method	PlatformMenuItem::remove_instance_for_parent_at_position	b1a40eeef601	unreviewed				
+728	linux	method	PlatformMenuItem::remove_gtk_menu_item	d81ec045a646	unreviewed				
+748	linux	method	PlatformMenuItem::create_gtk_submenu	f36877351dc4	unreviewed				
+823	linux	method	PlatformMenuItem::create_gtk_item	80118ff64d54	unreviewed				
+843	linux	signal	PlatformMenuItem::create_gtk_item::connect_activate	a96b6f129c4c	unreviewed				
+858	linux	method	PlatformMenuItem::create_gtk_predefined_item	585af6c700a6	unreviewed				
+910	linux	signal	PlatformMenuItem::create_gtk_predefined_item::connect_activate	0fa2568123d7	unreviewed				
+930	linux	method	PlatformMenuItem::create_gtk_check_item	b2744905ce3a	unreviewed				
+958	linux	signal	PlatformMenuItem::create_gtk_check_item::connect_toggled	468d466e2908	unreviewed				
+996	linux	method	PlatformMenuItem::create_gtk_icon_item	3ce8b507fed9	unreviewed				
+1042	linux	signal	PlatformMenuItem::create_gtk_icon_item::connect_activate	a96b6f129c4c	unreviewed				
+1059	linux	method	MenuItemKind::create_gtk	14807ca85f4f	unreviewed				
+1101	linux	fn	show_context_menu	f4de33990648	unreviewed				
+1149	linux	signal	show_context_menu::connect_cancel	f7ff4a526ccd	unreviewed				
+1150	linux	signal	show_context_menu::connect_selection_done	3aa198ae8d2b	unreviewed				
+1180	linux	method	PredefinedMenuItemType::is_supported_on_gtk	96d92d43a78e	unreviewed				
+1193	linux	method	PredefinedMenuItemType::xdo_keys	6779e6ae2e06	unreviewed				
+1204	linux	fn	run_predefined	c1a5744ec84b	unreviewed				
+1222	linux	fn	show_about_dialog	9c2407f2703a	unreviewed				

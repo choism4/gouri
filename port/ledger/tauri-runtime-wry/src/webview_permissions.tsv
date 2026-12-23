@@ -1,3 +1,3 @@
-line	os	kind	id	status	evidence	go	note
-7	macos,windows,linux,ios,android	fn	from_wry_permission_kind	missing	read:macos,windows		No permission handler.
-29	macos,windows,linux,ios,android	fn	to_wry_permission_response	missing	read:macos,windows		No permission handler.
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	macos,windows,linux,ios,android	fn	from_wry_permission_kind	ca24fdf1890b	missing	read:macos,windows			No permission handler.
+29	macos,windows,linux,ios,android	fn	to_wry_permission_response	df35ce3ca0d0	missing	read:macos,windows			No permission handler.

@@ -1,24 +1,25 @@
-line	os	kind	id	status	evidence	go	note
-52	macos,windows,linux,ios,android	impl	<WindowManager as fmt::Debug>	unreviewed			
-53	macos,windows,linux,ios,android	method	<WindowManager as fmt::Debug>::fmt	unreviewed			
-62	macos,windows,linux,ios,android	method	WindowManager::windows_lock	unreviewed			
-66	macos,windows,linux,ios,android	method	WindowManager::prepare_window	unreviewed			
-83	macos,windows,linux,ios,android	method	WindowManager::attach_window	unreviewed			
-135	macos,windows,linux,ios,android	method	WindowManager::labels	unreviewed			
-142	macos,windows,linux,ios,android	method	Window::emit_to_window	unreviewed			
-156	macos,windows,linux,ios,android	method	Window::has_js_listener	unreviewed			
-173	macos,windows,linux,ios,android	fn	on_window_event	unreviewed			
-175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	unreviewed			
-176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	unreviewed			
-177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	unreviewed			
-183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	unreviewed			
-186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	unreviewed			
-194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	unreviewed			
-205	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::DragDrop	unreviewed			
-206	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Enter	unreviewed			
-223	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Over	unreviewed			
-239	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Drop	unreviewed			
-264	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Leave	unreviewed			
-278	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ThemeChanged	unreviewed			
-280	ios,android	branch	on_window_event::on WindowEvent::Suspended	unreviewed			
-282	ios,android	branch	on_window_event::on WindowEvent::Resumed	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+52	macos,windows,linux,ios,android	impl	<WindowManager as fmt::Debug>	97069d9914aa	unreviewed				
+53	macos,windows,linux,ios,android	method	<WindowManager as fmt::Debug>::fmt	f7a43b2d6cb6	unreviewed				
+62	macos,windows,linux,ios,android	method	WindowManager::windows_lock	ac619ee55383	unreviewed				
+66	macos,windows,linux,ios,android	method	WindowManager::prepare_window	91a093b5c654	unreviewed				
+83	macos,windows,linux,ios,android	method	WindowManager::attach_window	247eb1ed8938	unreviewed				
+99	macos,windows,linux,ios,android	handler	WindowManager::attach_window::on_window_event	033bd596b0b7	unreviewed				
+135	macos,windows,linux,ios,android	method	WindowManager::labels	de13b22eac6e	unreviewed				
+142	macos,windows,linux,ios,android	method	Window::emit_to_window	63f695b6065d	unreviewed				
+156	macos,windows,linux,ios,android	method	Window::has_js_listener	4bdf0fcdcd40	unreviewed				
+173	macos,windows,linux,ios,android	fn	on_window_event	8f14bc58b460	unreviewed				
+175	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Resized	f2be644d45e8	unreviewed				
+176	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Moved	295f79ff9b41	unreviewed				
+177	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::CloseRequested	2f309434bfe4	unreviewed				
+183	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Destroyed	f1a9ebb13341	unreviewed				
+186	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::Focused	c066c13e8500	unreviewed				
+194	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ScaleFactorChanged	f943fe21bb6b	unreviewed				
+205	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::DragDrop	984d67732d95	unreviewed				
+206	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Enter	c6cfb648bf9f	unreviewed				
+223	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Over	96522909268a	unreviewed				
+239	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Drop	f271e74faab2	unreviewed				
+264	macos,windows,linux,ios,android	branch	on_window_event::on DragDropEvent::Leave	caa5aa15b65b	unreviewed				
+278	macos,windows,linux,ios,android	branch	on_window_event::on WindowEvent::ThemeChanged	49001c3d0703	unreviewed				
+280	ios,android	branch	on_window_event::on WindowEvent::Suspended	5470367878ee	unreviewed				
+282	ios,android	branch	on_window_event::on WindowEvent::Resumed	bdcdc6d75ba9	unreviewed				

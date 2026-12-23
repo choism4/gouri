@@ -1,101 +1,103 @@
-line	os	kind	id	status	evidence	go	note
-50	windows	impl	<Error as From<webview2_com::Error>>	not-applicable	read		Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
-51	windows	method	<Error as From<webview2_com::Error>>::from	not-applicable	read		Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
-56	windows	impl	<Error as From<windows::core::Error>>	not-applicable	read		Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
-57	windows	method	<Error as From<windows::core::Error>>::from	not-applicable	read		Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
-76	windows	impl	<InnerWebView as Drop>	divergent	read	pkg/runtime/windows/window_windows.go#cleanupWin32AndCOM	Gouri also removes every event handler; the order (drop targets, controller, window) is the same.
-77	windows	method	<InnerWebView as Drop>::drop	divergent	read	pkg/runtime/windows/window_windows.go#cleanupWin32AndCOM	Gouri also removes every event handler; the order (drop targets, controller, window) is the same.
-94	windows	method	InnerWebView::new	divergent	read	pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain,pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	wry creates the webview synchronously with a nested message pump; Gouri creates it asynchronously and queues scripts and navigation until it is ready.
-107	windows	method	InnerWebView::new_as_child	missing	read		There is one webview per window; child webviews are missing.
-121	windows	method	InnerWebView::new_in_hwnd	divergent	read	pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain,pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	wry creates the webview synchronously with a nested message pump; Gouri creates it asynchronously and queues scripts and navigation until it is ready.
-203	windows	method	InnerWebView::create_container_hwnd	missing	read		wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
-208	windows	fn	InnerWebView::create_container_hwnd::default_window_proc	missing	read		wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
-215	windows	branch	InnerWebView::create_container_hwnd::default_window_proc::on WM_SETFOCUS	missing	read		wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
-332	windows	method	InnerWebView::create_environment	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureWebView2EnvironmentOnMain,pkg/runtime/windows/com_layout.go#DefaultWebView2BrowserArguments,pkg/runtime/windows/com_windows.go#newEnvOptionsCOM	One environment per app with a fixed data folder and arguments: no language, proxy, scroll bar style, browser extensions or per-webview arguments. Gouri also registers custom schemes, which wry does not.
-399	windows	handler	InnerWebView::create_environment::CreateCoreWebView2EnvironmentCompletedHandler	divergent	read	pkg/runtime/windows/app_windows.go#App.ensureWebView2EnvironmentOnMain,pkg/runtime/windows/com_layout.go#DefaultWebView2BrowserArguments,pkg/runtime/windows/com_windows.go#newEnvOptionsCOM	One environment per app with a fixed data folder and arguments: no language, proxy, scroll bar style, browser extensions or per-webview arguments. Gouri also registers custom schemes, which wry does not.
-416	windows	method	InnerWebView::create_controller	divergent	read	pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain	No controller options, so incognito, profile name and the early background colour (which avoids a white flash) are missing.
-428	windows	handler	InnerWebView::create_controller::CreateCoreWebView2ControllerCompletedHandler	divergent	read	pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain	No controller options, so incognito, profile name and the early background colour (which avoids a white flash) are missing.
-475	windows	method	InnerWebView::init_webview	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	The theme, clipboard and permission steps, headers and extensions are missing; the focus is only forwarded when the parent already has it.
-558	windows	handler	InnerWebView::init_webview::add_PermissionRequested	missing	read		No permission handler and no clipboard option, so WebView2 shows its own prompt.
-578	windows	handler	InnerWebView::init_webview::add_PermissionRequested#2	missing	read		No permission handler and no clipboard option, so WebView2 shows its own prompt.
-675	windows	method	InnerWebView::set_webview_settings	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@PutIsScriptEnabled	DevTools are always enabled, also in release builds. Zoom control, pinch zoom, swipe navigation, autofill, default context menus, accelerator keys and non-client region support are not set.
-721	windows	method	InnerWebView::attach_handlers	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	Handlers are always installed and also cover process failure.
-730	windows	handler	InnerWebView::attach_handlers::add_WindowCloseRequested	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@newWindowCloseRequestedHandler	wry destroys the container window; Gouri runs the close-requested flow of the window.
-738	windows	handler	InnerWebView::attach_handlers::add_DocumentTitleChanged	missing	read		No document title handler on Windows.
-762	windows	handler	InnerWebView::attach_handlers::add_ContentLoading	divergent	read	pkg/runtime/windows/window_windows.go#Window.onNavigationStarting@PageLoadStarted	Page load started is reported at NavigationStarting, before redirects and before the navigation is known to succeed.
-774	windows	handler	InnerWebView::attach_handlers::add_NavigationCompleted	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@PageLoadFinished	A failed navigation is reported as failed; wry reports Finished for both.
-790	windows	handler	InnerWebView::attach_handlers::add_NavigationStarting	ported	read	pkg/runtime/windows/window_windows.go#Window.onNavigationStarting	
-817	windows	handler	InnerWebView::attach_handlers::add_NewWindowRequested	divergent	read	pkg/runtime/windows/window_windows.go#Window.onNewWindowRequested	Without a handler wry denies every new window; Gouri lets WebView2 open a popup window. A handler cannot create an app window, and size and position are not passed.
-914	windows	handler	InnerWebView::attach_handlers::add_DownloadStarting	divergent	read	pkg/runtime/windows/window_windows.go#Window.onDownloadStarting	Gouri keeps the WebView2 download UI when the path is not changed and reports the path of a failed download; the long-path prefix is not removed.
-929	windows	handler	InnerWebView::attach_handlers::add_StateChanged	divergent	read	pkg/runtime/windows/window_windows.go#Window.onDownloadStarting	Gouri keeps the WebView2 download UI when the path is not changed and reports the path of a failed download; the long-path prefix is not removed.
-993	windows	method	InnerWebView::attach_ipc_handler	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@AddWebMessageReceived,pkg/runtime/windows/bridge.go#BuildInitScripts	The bridge object is part of Gouri's init scripts instead of a frozen window.ipc property.
-1006	windows	handler	InnerWebView::attach_ipc_handler::add_WebMessageReceived	divergent	read	pkg/runtime/windows/window_windows.go#Window.onWebMessageReceived	JSON messages are also accepted, and the command runs on a goroutine.
-1045	windows	method	InnerWebView::attach_custom_protocol_handler	divergent	read	pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@AddWebResourceRequestedFilter	Gouri registers real custom schemes and intercepts every request; wry maps schemes to http(s)://scheme.localhost and uses ICoreWebView2_22 so shared workers and iframes also reach the handler.
-1085	windows	handler	InnerWebView::attach_custom_protocol_handler::add_WebResourceRequested	divergent	read	pkg/runtime/windows/window_windows.go#Window.onWebResourceRequested	Same deferral pattern; origins differ (scheme://localhost against http://scheme.localhost).
-1172	windows	method	InnerWebView::prepare_request	divergent	read	pkg/runtime/windows/window_windows.go#Window.onWebResourceRequested,pkg/runtime/windows/com_windows.go#IStream.ReadAll,pkg/runtime/windows/com_windows.go#ICoreWebView2HttpRequestHeaders.ToMap	The body is limited in size; repeated headers collapse into one entry.
-1239	windows	method	InnerWebView::prepare_web_request_response	divergent	read	pkg/runtime/windows/scheme_logic.go#FormatWebView2Headers,pkg/runtime/windows/scheme_logic.go#ReasonPhraseForStatus	A failed request returns 400 or 413 with CORS headers instead of an error text in the header field.
-1269	windows	method	InnerWebView::prepare_web_request_err	divergent	read	pkg/runtime/windows/scheme_logic.go#FormatWebView2Headers,pkg/runtime/windows/scheme_logic.go#ReasonPhraseForStatus	A failed request returns 400 or 413 with CORS headers instead of an error text in the header field.
-1290	windows	method	InnerWebView::dispatch_handler	divergent	read	pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
-1318	windows	method	InnerWebView::main_thread_dispatcher_proc	divergent	read	pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
-1327	windows	branch	InnerWebView::main_thread_dispatcher_proc::on EXEC_MSG_ID	divergent	read	pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
-1334	windows	branch	InnerWebView::main_thread_dispatcher_proc::on WM_DESTROY	divergent	read	pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets,pkg/runtime/windows/window_windows.go#Window.cleanupFromDestroy	Revoked from the top-level window's WM_DESTROY, while the children still exist.
-1353	windows	method	InnerWebView::attach_main_thread_dispatcher	divergent	read	pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
-1364	windows	method	InnerWebView::parent_bounds	divergent	read	pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
-1373	windows	method	InnerWebView::parent_subclass_proc	divergent	read	pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
-1383	windows	branch	InnerWebView::parent_subclass_proc::on WM_SIZE	divergent	read	pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
-1411	windows	branch	InnerWebView::parent_subclass_proc::on WM_SETFOCUS	ported	read	pkg/runtime/windows/window_windows.go#Window.moveFocusToWebView,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS	
-1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVE	ported	read	pkg/runtime/windows/window_windows.go#Window.notifyControllerMoved,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_MOVE	
-1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVING	missing	read		The controller is not told about the position during a move loop.
-1421	windows	branch	InnerWebView::parent_subclass_proc::on WM_DESTROY	not-applicable	read		Gouri owns the window procedure, so there is no subclass to attach or remove.
-1438	windows	method	InnerWebView::attach_parent_subclass	not-applicable	read		Gouri owns the window procedure, so there is no subclass to attach or remove.
-1450	windows	method	InnerWebView::dettach_parent_subclass	not-applicable	read		Gouri owns the window procedure, so there is no subclass to attach or remove.
-1462	windows	method	InnerWebView::add_script_to_execute_on_document_created	divergent	read	pkg/runtime/windows/com_windows.go#ICoreWebView2.AddScriptToExecuteOnDocumentCreated	wry waits until the script is registered; Gouri does not check the result. Scripts for the main frame only are not separated.
-1477	windows	method	InnerWebView::execute_script	divergent	read	pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1490	windows	handler	InnerWebView::execute_script::ExecuteScriptWithResultCompletedHandler	divergent	read	pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1524	windows	handler	InnerWebView::execute_script::ExecuteScriptCompletedHandler	divergent	read	pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1542	windows	method	InnerWebView::url_from_webview	divergent	read	pkg/runtime/windows/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
-1549	windows	method	InnerWebView::load_extensions	missing	read		Browser extensions are missing.
-1560	windows	handler	InnerWebView::load_extensions::ProfileAddBrowserExtensionCompletedHandler	missing	read		Browser extensions are missing.
-1572	windows	method	InnerWebView::id	ported	read	pkg/runtime/windows/window_windows.go#Window.ID	
-1577	windows	method	InnerWebView::hwnd	divergent	read	pkg/runtime/windows/window_windows.go#Window.WebViewHWND	Returns WebView2's own child window because there is no container.
-1581	windows	method	InnerWebView::eval	divergent	read	pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
-1594	windows	method	InnerWebView::url	divergent	read	pkg/runtime/windows/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
-1598	windows	method	InnerWebView::zoom	missing	read		No zoom or history control on Windows.
-1602	windows	method	InnerWebView::load_url	ported	read	pkg/runtime/windows/window_windows.go#Window.LoadURL	
-1607	windows	method	InnerWebView::load_url_with_headers	missing	read		Navigation with request headers is missing.
-1611	windows	method	InnerWebView::load_html	ported	read	pkg/runtime/windows/window_windows.go#Window.LoadHTML	
-1616	windows	method	InnerWebView::reload	ported	read	pkg/runtime/windows/window_windows.go#Window.Reload	
-1620	windows	method	InnerWebView::go_forward	missing	read		No zoom or history control on Windows.
-1624	windows	method	InnerWebView::go_back	missing	read		No zoom or history control on Windows.
-1628	windows	method	InnerWebView::can_go_forward	missing	read		No zoom or history control on Windows.
-1634	windows	method	InnerWebView::can_go_back	missing	read		No zoom or history control on Windows.
-1640	windows	method	InnerWebView::bounds	missing	read		The webview always fills the window.
-1662	windows	method	InnerWebView::set_bounds_inner	missing	read		The webview always fills the window.
-1689	windows	method	InnerWebView::set_bounds	missing	read		The webview always fills the window.
-1698	windows	method	InnerWebView::resize_to_parent	divergent	read	pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
-1703	windows	method	InnerWebView::set_visible	divergent	read	pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	The webview follows the window; it cannot be hidden on its own.
-1719	windows	method	InnerWebView::focus	divergent	read	pkg/runtime/windows/window_windows.go#Window.moveFocusToWebView	Only used when the window gets the focus.
-1728	windows	method	InnerWebView::focus_parent	missing	read		No counterpart on Windows.
-1739	windows	method	InnerWebView::cookie_from_win32	missing	read		Cookies are not exposed on Windows.
-1797	windows	method	InnerWebView::cookie_into_win32	missing	read		Cookies are not exposed on Windows.
-1842	windows	method	InnerWebView::cookies_for_url	missing	read		Cookies are not exposed on Windows.
-1847	windows	method	InnerWebView::cookies	missing	read		Cookies are not exposed on Windows.
-1851	windows	method	InnerWebView::cookies_inner	missing	read		Cookies are not exposed on Windows.
-1861	windows	handler	InnerWebView::cookies_inner::GetCookiesCompletedHandler	missing	read		Cookies are not exposed on Windows.
-1895	windows	method	InnerWebView::set_cookie	missing	read		Cookies are not exposed on Windows.
-1905	windows	method	InnerWebView::delete_cookie	missing	read		Cookies are not exposed on Windows.
-1915	windows	method	InnerWebView::reparent	missing	read		No counterpart on Windows.
-1932	windows	method	InnerWebView::print	missing	read		No counterpart on Windows.
-1939	windows	method	InnerWebView::clear_all_browsing_data	missing	read		Browsing data cannot be cleared.
-1946	windows	handler	InnerWebView::clear_all_browsing_data::ClearBrowsingDataCompletedHandler	missing	read		Browsing data cannot be cleared.
-1953	windows	method	InnerWebView::set_theme	missing	read		prefers-color-scheme in the page follows the system, not the window theme.
-1957	windows	method	InnerWebView::set_background_color	divergent	read	pkg/runtime/windows/window_windows.go#Window.applyController2BackgroundColorOnMain	Applied when the webview is created and by SetBackgroundColor.
-1961	windows	method	InnerWebView::set_memory_usage_level	missing	read		No counterpart on Windows.
-1973	windows	method	InnerWebView::open_devtools	missing	read		DevTools can only be opened with the keyboard.
-1978	windows	method	InnerWebView::close_devtools	missing	read		DevTools can only be opened with the keyboard.
-1981	windows	method	InnerWebView::is_devtools_open	missing	read		DevTools can only be opened with the keyboard.
-1998	windows	fn	load_url_with_headers	missing	read		Navigation with request headers is missing.
-2030	windows	fn	set_background_color	divergent	read	pkg/runtime/windows/window_windows.go#Window.applyController2BackgroundColorOnMain,pkg/runtime/windows/window_helpers.go#WebView2ColorFromRGBA	wry raises any non-zero alpha to 255.
-2053	windows	fn	set_theme	missing	read		The preferred colour scheme of the profile is not set.
-2067	windows	fn	platform_webview_version	missing	read		The runtime version is not queried through the loader API.
-2074	windows	fn	is_windows_7	not-applicable	read		Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
+line	os	kind	id	hash	status	evidence	checker	go	note
+47	windows	static	EXEC_MSG_ID	7b428d906a75	divergent	read		pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per web view.
+50	windows	impl	<Error as From<webview2_com::Error>>	51994c00996e	not-applicable	read			Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
+51	windows	method	<Error as From<webview2_com::Error>>::from	2b7e6b286e45	not-applicable	read			Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
+56	windows	impl	<Error as From<windows::core::Error>>	c71d53f3c7a8	not-applicable	read			Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
+57	windows	method	<Error as From<windows::core::Error>>::from	4059f1908e39	not-applicable	read			Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.
+76	windows	impl	<InnerWebView as Drop>	4c9d40d060df	divergent	read		pkg/runtime/windows/window_windows.go#cleanupWin32AndCOM	Gouri also removes every event handler; the order (drop targets, controller, window) is the same.
+77	windows	method	<InnerWebView as Drop>::drop	bd6472db3108	divergent	read		pkg/runtime/windows/window_windows.go#cleanupWin32AndCOM	Gouri also removes every event handler; the order (drop targets, controller, window) is the same.
+94	windows	method	InnerWebView::new	fa3184cf40cf	divergent	read		pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain,pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	wry creates the webview synchronously with a nested message pump; Gouri creates it asynchronously and queues scripts and navigation until it is ready.
+107	windows	method	InnerWebView::new_as_child	ddf66407004e	missing	read			There is one webview per window; child webviews are missing.
+121	windows	method	InnerWebView::new_in_hwnd	a1dd5f84977e	divergent	read		pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain,pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	wry creates the webview synchronously with a nested message pump; Gouri creates it asynchronously and queues scripts and navigation until it is ready.
+203	windows	method	InnerWebView::create_container_hwnd	2aea94145480	missing	read			wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
+208	windows	fn	InnerWebView::create_container_hwnd::default_window_proc	cb2fdad296c0	missing	read			wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
+215	windows	branch	InnerWebView::create_container_hwnd::default_window_proc::on WM_SETFOCUS	5af893e83a7c	missing	read			wry hosts the controller in its own child window (WRY_WEBVIEW); Gouri hosts it directly in the top-level window.
+332	windows	method	InnerWebView::create_environment	c0fc242f6d2d	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureWebView2EnvironmentOnMain,pkg/runtime/windows/com_layout.go#DefaultWebView2BrowserArguments,pkg/runtime/windows/com_windows.go#newEnvOptionsCOM	One environment per app with a fixed data folder and arguments: no language, proxy, scroll bar style, browser extensions or per-webview arguments. Gouri also registers custom schemes, which wry does not.
+399	windows	handler	InnerWebView::create_environment::CreateCoreWebView2EnvironmentCompletedHandler	6b7439102211	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureWebView2EnvironmentOnMain,pkg/runtime/windows/com_layout.go#DefaultWebView2BrowserArguments,pkg/runtime/windows/com_windows.go#newEnvOptionsCOM	One environment per app with a fixed data folder and arguments: no language, proxy, scroll bar style, browser extensions or per-webview arguments. Gouri also registers custom schemes, which wry does not.
+416	windows	method	InnerWebView::create_controller	4d7770f61976	divergent	read		pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain	No controller options, so incognito, profile name and the early background colour (which avoids a white flash) are missing.
+428	windows	handler	InnerWebView::create_controller::CreateCoreWebView2ControllerCompletedHandler	e28cd900f088	divergent	read		pkg/runtime/windows/window_windows.go#Window.initWebView2ControllerOnMain	No controller options, so incognito, profile name and the early background colour (which avoids a white flash) are missing.
+475	windows	method	InnerWebView::init_webview	dd83745e4deb	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	The theme, clipboard and permission steps, headers and extensions are missing; the focus is only forwarded when the parent already has it.
+558	windows	handler	InnerWebView::init_webview::add_PermissionRequested	7344f59c841f	missing	read			No permission handler and no clipboard option, so WebView2 shows its own prompt.
+578	windows	handler	InnerWebView::init_webview::add_PermissionRequested#2	868b3d44c564	missing	read			No permission handler and no clipboard option, so WebView2 shows its own prompt.
+675	windows	method	InnerWebView::set_webview_settings	20d3e50806b4	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@PutIsScriptEnabled	DevTools are always enabled, also in release builds. Zoom control, pinch zoom, swipe navigation, autofill, default context menus, accelerator keys and non-client region support are not set.
+721	windows	method	InnerWebView::attach_handlers	2f89ba15c6f3	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain	Handlers are always installed and also cover process failure.
+730	windows	handler	InnerWebView::attach_handlers::add_WindowCloseRequested	1988d739bb15	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@newWindowCloseRequestedHandler	wry destroys the container window; Gouri runs the close-requested flow of the window.
+738	windows	handler	InnerWebView::attach_handlers::add_DocumentTitleChanged	87b430cc82ff	missing	read			No document title handler on Windows.
+762	windows	handler	InnerWebView::attach_handlers::add_ContentLoading	490f27fa61ae	divergent	read		pkg/runtime/windows/window_windows.go#Window.onNavigationStarting@PageLoadStarted	Page load started is reported at NavigationStarting, before redirects and before the navigation is known to succeed.
+774	windows	handler	InnerWebView::attach_handlers::add_NavigationCompleted	c8b364f5dec7	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@PageLoadFinished	A failed navigation is reported as failed; wry reports Finished for both.
+790	windows	handler	InnerWebView::attach_handlers::add_NavigationStarting	2ddd618e1ed7	covered	read		pkg/runtime/windows/window_windows.go#Window.onNavigationStarting	
+817	windows	handler	InnerWebView::attach_handlers::add_NewWindowRequested	0d844aed519b	divergent	read		pkg/runtime/windows/window_windows.go#Window.onNewWindowRequested	Without a handler wry denies every new window; Gouri lets WebView2 open a popup window. A handler cannot create an app window, and size and position are not passed.
+914	windows	handler	InnerWebView::attach_handlers::add_DownloadStarting	2c0fed483ef2	divergent	read		pkg/runtime/windows/window_windows.go#Window.onDownloadStarting	Gouri keeps the WebView2 download UI when the path is not changed and reports the path of a failed download; the long-path prefix is not removed.
+929	windows	handler	InnerWebView::attach_handlers::add_StateChanged	22fcc6a29e30	divergent	read		pkg/runtime/windows/window_windows.go#Window.onDownloadStarting	Gouri keeps the WebView2 download UI when the path is not changed and reports the path of a failed download; the long-path prefix is not removed.
+993	windows	method	InnerWebView::attach_ipc_handler	753977419014	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@AddWebMessageReceived,pkg/runtime/windows/bridge.go#BuildInitScripts	The bridge object is part of Gouri's init scripts instead of a frozen window.ipc property.
+1006	windows	handler	InnerWebView::attach_ipc_handler::add_WebMessageReceived	b333110f4269	divergent	read		pkg/runtime/windows/window_windows.go#Window.onWebMessageReceived	JSON messages are also accepted, and the command runs on a goroutine.
+1045	windows	method	InnerWebView::attach_custom_protocol_handler	42cca00e4f98	divergent	read		pkg/runtime/windows/window_windows.go#Window.attachControllerOnMain@AddWebResourceRequestedFilter	Gouri registers real custom schemes and intercepts every request; wry maps schemes to http(s)://scheme.localhost and uses ICoreWebView2_22 so shared workers and iframes also reach the handler.
+1085	windows	handler	InnerWebView::attach_custom_protocol_handler::add_WebResourceRequested	1484bbba9eae	divergent	read		pkg/runtime/windows/window_windows.go#Window.onWebResourceRequested	Same deferral pattern; origins differ (scheme://localhost against http://scheme.localhost).
+1172	windows	method	InnerWebView::prepare_request	622b619bfd8d	divergent	read		pkg/runtime/windows/window_windows.go#Window.onWebResourceRequested,pkg/runtime/windows/com_windows.go#IStream.ReadAll,pkg/runtime/windows/com_windows.go#ICoreWebView2HttpRequestHeaders.ToMap	The body is limited in size; repeated headers collapse into one entry.
+1239	windows	method	InnerWebView::prepare_web_request_response	bd2f297569a6	divergent	read		pkg/runtime/windows/scheme_logic.go#FormatWebView2Headers,pkg/runtime/windows/scheme_logic.go#ReasonPhraseForStatus	A failed request returns 400 or 413 with CORS headers instead of an error text in the header field.
+1269	windows	method	InnerWebView::prepare_web_request_err	4dbcbd7b0846	divergent	read		pkg/runtime/windows/scheme_logic.go#FormatWebView2Headers,pkg/runtime/windows/scheme_logic.go#ReasonPhraseForStatus	A failed request returns 400 or 413 with CORS headers instead of an error text in the header field.
+1290	windows	method	InnerWebView::dispatch_handler	446d89b1ee15	divergent	read		pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
+1318	windows	method	InnerWebView::main_thread_dispatcher_proc	85f365a2ee58	divergent	read		pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
+1327	windows	branch	InnerWebView::main_thread_dispatcher_proc::on EXEC_MSG_ID	fadffcd9e873	divergent	read		pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
+1334	windows	branch	InnerWebView::main_thread_dispatcher_proc::on WM_DESTROY	7ccfd6e28e46	divergent	read		pkg/runtime/windows/dragdrop_windows.go#releaseDropTargets,pkg/runtime/windows/window_windows.go#Window.cleanupFromDestroy	Revoked from the top-level window's WM_DESTROY, while the children still exist.
+1353	windows	method	InnerWebView::attach_main_thread_dispatcher	efa90513fa37	divergent	read		pkg/runtime/windows/app_windows.go#winMainDispatcher.Dispatch,pkg/runtime/windows/app_windows.go#gouriDispatchProc	One dispatch window per app instead of a subclass per webview.
+1364	windows	method	InnerWebView::parent_bounds	22bf3498512b	divergent	read		pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
+1373	windows	method	InnerWebView::parent_subclass_proc	2feb686a7e80	divergent	read		pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
+1383	windows	branch	InnerWebView::parent_subclass_proc::on WM_SIZE	5ea17b09d3b4	divergent	read		pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
+1411	windows	branch	InnerWebView::parent_subclass_proc::on WM_SETFOCUS	71b690261163	covered	read		pkg/runtime/windows/window_windows.go#Window.moveFocusToWebView,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SETFOCUS	
+1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVE	511bf8ba4fcb	covered	read		pkg/runtime/windows/window_windows.go#Window.notifyControllerMoved,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_MOVE	
+1416	windows	branch	InnerWebView::parent_subclass_proc::on WM_MOVING	511bf8ba4fcb	missing	read			The controller is not told about the position during a move loop.
+1421	windows	branch	InnerWebView::parent_subclass_proc::on WM_DESTROY	c7f33eab1a61	not-applicable	read			Gouri owns the window procedure, so there is no subclass to attach or remove.
+1438	windows	method	InnerWebView::attach_parent_subclass	80c6a190cb6e	not-applicable	read			Gouri owns the window procedure, so there is no subclass to attach or remove.
+1450	windows	method	InnerWebView::dettach_parent_subclass	cef22c1e48cf	not-applicable	read			Gouri owns the window procedure, so there is no subclass to attach or remove.
+1462	windows	method	InnerWebView::add_script_to_execute_on_document_created	5c64a32efad2	divergent	read		pkg/runtime/windows/com_windows.go#ICoreWebView2.AddScriptToExecuteOnDocumentCreated	wry waits until the script is registered; Gouri does not check the result. Scripts for the main frame only are not separated.
+1464	windows	handler	InnerWebView::add_script_to_execute_on_document_created::AddScriptToExecuteOnDocumentCreatedCompletedHandler	660abda5e6e1	missing	read			Gouri passes no completion handler, so it neither waits for the script nor sees its error.
+1477	windows	method	InnerWebView::execute_script	a6e3d5fbd590	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1490	windows	handler	InnerWebView::execute_script::ExecuteScriptWithResultCompletedHandler	ccd0e9d7b2bc	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1524	windows	handler	InnerWebView::execute_script::ExecuteScriptCompletedHandler	feea62b2df65	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1542	windows	method	InnerWebView::url_from_webview	0b58ba5e3bff	divergent	read		pkg/runtime/windows/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
+1549	windows	method	InnerWebView::load_extensions	b32370cec56c	missing	read			Browser extensions are missing.
+1560	windows	handler	InnerWebView::load_extensions::ProfileAddBrowserExtensionCompletedHandler	a6ed721b53a5	missing	read			Browser extensions are missing.
+1572	windows	method	InnerWebView::id	322fe090cc1e	covered	read		pkg/runtime/windows/window_windows.go#Window.ID	
+1577	windows	method	InnerWebView::hwnd	b9de41e754f6	divergent	read		pkg/runtime/windows/window_windows.go#Window.WebViewHWND	Returns WebView2's own child window because there is no container.
+1581	windows	method	InnerWebView::eval	90b8dfd1e80c	divergent	read		pkg/runtime/windows/window_windows.go#Window.Eval,pkg/runtime/windows/com_windows.go#ICoreWebView2.ExecuteScript	The result of the script is not returned.
+1594	windows	method	InnerWebView::url	33d660faa0fc	divergent	read		pkg/runtime/windows/com_windows.go#ICoreWebView2.GetSource	Used internally; the window has no URL getter.
+1598	windows	method	InnerWebView::zoom	9a7228692693	missing	read			No zoom or history control on Windows.
+1602	windows	method	InnerWebView::load_url	80515e7b1c35	covered	read		pkg/runtime/windows/window_windows.go#Window.LoadURL	
+1607	windows	method	InnerWebView::load_url_with_headers	08aaa44ec382	missing	read			Navigation with request headers is missing.
+1611	windows	method	InnerWebView::load_html	b9c798b18468	covered	read		pkg/runtime/windows/window_windows.go#Window.LoadHTML	
+1616	windows	method	InnerWebView::reload	f344422faff9	covered	read		pkg/runtime/windows/window_windows.go#Window.Reload	
+1620	windows	method	InnerWebView::go_forward	fc12bf646b8f	missing	read			No zoom or history control on Windows.
+1624	windows	method	InnerWebView::go_back	b752699b79a0	missing	read			No zoom or history control on Windows.
+1628	windows	method	InnerWebView::can_go_forward	897d6014a37d	missing	read			No zoom or history control on Windows.
+1634	windows	method	InnerWebView::can_go_back	858c24d51d53	missing	read			No zoom or history control on Windows.
+1640	windows	method	InnerWebView::bounds	88565e0d3361	missing	read			The webview always fills the window.
+1662	windows	method	InnerWebView::set_bounds_inner	bf2df090e89a	missing	read			The webview always fills the window.
+1689	windows	method	InnerWebView::set_bounds	bd8e23a3f468	missing	read			The webview always fills the window.
+1698	windows	method	InnerWebView::resize_to_parent	1ef141768a88	divergent	read		pkg/runtime/windows/window_windows.go#Window.resizeWebViewToClient,pkg/runtime/windows/app_windows.go#gouriWindowProc@WM_SIZE	Handled in Gouri's own window procedure. wry skips the minimized size; Gouri shrinks the webview to 1x1 while minimized.
+1703	windows	method	InnerWebView::set_visible	9f36f6000d9b	missing	read			The web view cannot be hidden on its own. As in Tauri, hiding the window does not touch it.
+1719	windows	method	InnerWebView::focus	993d44ab2ea2	divergent	read		pkg/runtime/windows/window_windows.go#Window.moveFocusToWebView	Only used when the window gets the focus.
+1728	windows	method	InnerWebView::focus_parent	40f9afa81577	missing	read			No counterpart on Windows.
+1739	windows	method	InnerWebView::cookie_from_win32	8d1b024bbc89	missing	read			Cookies are not exposed on Windows.
+1797	windows	method	InnerWebView::cookie_into_win32	9f92b1dddba0	missing	read			Cookies are not exposed on Windows.
+1842	windows	method	InnerWebView::cookies_for_url	b08721e8bc9e	missing	read			Cookies are not exposed on Windows.
+1847	windows	method	InnerWebView::cookies	66725a8d51f4	missing	read			Cookies are not exposed on Windows.
+1851	windows	method	InnerWebView::cookies_inner	2c243ce2b80a	missing	read			Cookies are not exposed on Windows.
+1861	windows	handler	InnerWebView::cookies_inner::GetCookiesCompletedHandler	6f7f007b95b1	missing	read			Cookies are not exposed on Windows.
+1895	windows	method	InnerWebView::set_cookie	a37da922ccf2	missing	read			Cookies are not exposed on Windows.
+1905	windows	method	InnerWebView::delete_cookie	f94a74bb255e	missing	read			Cookies are not exposed on Windows.
+1915	windows	method	InnerWebView::reparent	16f330307d93	missing	read			No counterpart on Windows.
+1932	windows	method	InnerWebView::print	db9e2af93343	missing	read			No counterpart on Windows.
+1939	windows	method	InnerWebView::clear_all_browsing_data	1cdac9069f25	missing	read			Browsing data cannot be cleared.
+1946	windows	handler	InnerWebView::clear_all_browsing_data::ClearBrowsingDataCompletedHandler	748275163fdc	missing	read			Browsing data cannot be cleared.
+1953	windows	method	InnerWebView::set_theme	77b5404cb0cf	missing	read			prefers-color-scheme in the page follows the system, not the window theme.
+1957	windows	method	InnerWebView::set_background_color	6da2490c7d08	divergent	read		pkg/runtime/windows/window_windows.go#Window.applyController2BackgroundColorOnMain	Applied when the webview is created and by SetBackgroundColor.
+1961	windows	method	InnerWebView::set_memory_usage_level	c962824580d1	missing	read			No counterpart on Windows.
+1973	windows	method	InnerWebView::open_devtools	91a20ab04170	missing	read			DevTools can only be opened with the keyboard.
+1978	windows	method	InnerWebView::close_devtools	7d00d5cc3c9c	missing	read			DevTools can only be opened with the keyboard.
+1981	windows	method	InnerWebView::is_devtools_open	b282d6c2aaaf	missing	read			DevTools can only be opened with the keyboard.
+1998	windows	fn	load_url_with_headers	9133b3ca65fc	missing	read			Navigation with request headers is missing.
+2030	windows	fn	set_background_color	f1b3ccd5894a	divergent	read		pkg/runtime/windows/window_windows.go#Window.applyController2BackgroundColorOnMain,pkg/runtime/windows/window_helpers.go#WebView2ColorFromRGBA	wry raises any non-zero alpha to 255.
+2053	windows	fn	set_theme	cc0b3fa9151b	missing	read			The preferred colour scheme of the profile is not set.
+2067	windows	fn	platform_webview_version	c2d812e23c15	missing	read			The runtime version is not queried through the loader API.
+2074	windows	fn	is_windows_7	050fd5ba8697	not-applicable	read			Rust error conversion, or support for Windows 7, which WebView2 and Go no longer support.

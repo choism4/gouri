@@ -1,29 +1,29 @@
-line	os	kind	id	status	evidence	go	note
-23	macos,windows,linux	impl	<Menu as super::ContextMenu>	unreviewed			
-25	windows	method	<Menu as super::ContextMenu>::hpopupmenu	unreviewed			
-29	macos,windows,linux	method	<Menu as super::ContextMenu>::popup	unreviewed			
-33	macos,windows,linux	method	<Menu as super::ContextMenu>::popup_at	unreviewed			
-42	macos,windows,linux	impl	<Menu as ContextMenuBase>	unreviewed			
-43	macos,windows,linux	method	<Menu as ContextMenuBase>::popup_inner	unreviewed			
-82	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context	unreviewed			
-86	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context_owned	unreviewed			
-93	macos,windows,linux	method	Menu::new	unreviewed			
-106	macos,windows,linux	method	Menu::with_id	unreviewed			
-120	macos,windows,linux	method	Menu::with_items	unreviewed			
-131	macos,windows,linux	method	Menu::with_id_and_items	unreviewed			
-142	macos,windows,linux	method	Menu::default	unreviewed			
-243	macos,windows,linux	method	Menu::inner	unreviewed			
-248	macos,windows,linux	method	Menu::app_handle	unreviewed			
-253	macos,windows,linux	method	Menu::id	unreviewed			
-264	macos,windows,linux	method	Menu::append	unreviewed			
-281	macos,windows,linux	method	Menu::append_items	unreviewed			
-296	macos,windows,linux	method	Menu::prepend	unreviewed			
-313	macos,windows,linux	method	Menu::prepend_items	unreviewed			
-324	macos,windows,linux	method	Menu::insert	unreviewed			
-343	macos,windows,linux	method	Menu::insert_items	unreviewed			
-352	macos,windows,linux	method	Menu::remove	unreviewed			
-368	macos,windows,linux	method	Menu::remove_at	unreviewed			
-376	macos,windows,linux	method	Menu::get	unreviewed			
-392	macos,windows,linux	method	Menu::items	unreviewed			
-399	macos,windows,linux	method	Menu::set_as_app_menu	unreviewed			
-406	macos,windows,linux	method	Menu::set_as_window_menu	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	macos,windows,linux	impl	<Menu as super::ContextMenu>	1192e56705df	unreviewed				
+25	windows	method	<Menu as super::ContextMenu>::hpopupmenu	f454b6bbcde4	unreviewed				
+29	macos,windows,linux	method	<Menu as super::ContextMenu>::popup	c03c954cfbce	unreviewed				
+33	macos,windows,linux	method	<Menu as super::ContextMenu>::popup_at	1345450f87b9	unreviewed				
+42	macos,windows,linux	impl	<Menu as ContextMenuBase>	7510f07376df	unreviewed				
+43	macos,windows,linux	method	<Menu as ContextMenuBase>::popup_inner	37df11b62e0e	unreviewed				
+82	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context	cf6c3e495812	unreviewed				
+86	macos,windows,linux	method	<Menu as ContextMenuBase>::inner_context_owned	a028986eb3e7	unreviewed				
+93	macos,windows,linux	method	Menu::new	63020093db5b	unreviewed				
+106	macos,windows,linux	method	Menu::with_id	5cd4d6bff850	unreviewed				
+120	macos,windows,linux	method	Menu::with_items	59cd396b5a78	unreviewed				
+131	macos,windows,linux	method	Menu::with_id_and_items	2f7fce6c16b0	unreviewed				
+142	macos,windows,linux	method	Menu::default	1f7310fb5514	unreviewed				
+243	macos,windows,linux	method	Menu::inner	f3652e2f0d1f	unreviewed				
+248	macos,windows,linux	method	Menu::app_handle	d9c3c80ff083	unreviewed				
+253	macos,windows,linux	method	Menu::id	887ab31d5831	unreviewed				
+264	macos,windows,linux	method	Menu::append	547a924bb87c	unreviewed				
+281	macos,windows,linux	method	Menu::append_items	6578c11ae14a	unreviewed				
+296	macos,windows,linux	method	Menu::prepend	0c5db0647c32	unreviewed				
+313	macos,windows,linux	method	Menu::prepend_items	4c308f506812	unreviewed				
+324	macos,windows,linux	method	Menu::insert	4c3a832b8909	unreviewed				
+343	macos,windows,linux	method	Menu::insert_items	69ede7ecbbd1	unreviewed				
+352	macos,windows,linux	method	Menu::remove	a7b721d83e5d	unreviewed				
+368	macos,windows,linux	method	Menu::remove_at	4e74d53525ea	unreviewed				
+376	macos,windows,linux	method	Menu::get	33a3dc1794fc	unreviewed				
+392	macos,windows,linux	method	Menu::items	19c9333f2ef8	unreviewed				
+399	macos,windows,linux	method	Menu::set_as_app_menu	5ee3139a8a9e	unreviewed				
+406	macos,windows,linux	method	Menu::set_as_window_menu	90427bdd80a2	unreviewed				

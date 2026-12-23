@@ -1,6 +1,8 @@
-line	os	kind	id	status	evidence	go	note
-21	macos	impl	<MainThreadSafe as Send>	not-applicable	read		Rust marker for passing AppKit pointers between threads.
-23	macos	impl	<MainThreadSafe as Deref>	not-applicable	read		Rust marker for passing AppKit pointers between threads.
-25	macos	method	<MainThreadSafe as Deref>::deref	not-applicable	read		Rust marker for passing AppKit pointers between threads.
-32	macos	fn	toggle_full_screen_async	divergent	read	pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	Same mask change before toggleFullScreen:, but Gouri runs it at once instead of queueing it.
-58	macos	fn	set_maximized_async	divergent	read	pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only, without the borderless resize or the saved frame.
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos	impl	<MainThreadSafe as Send>	b8cdfd4784f4	not-applicable	read			Rust marker for passing AppKit pointers between threads.
+23	macos	impl	<MainThreadSafe as Deref>	6e226f912fde	not-applicable	read			Rust marker for passing AppKit pointers between threads.
+25	macos	method	<MainThreadSafe as Deref>::deref	26615e3c8fa7	not-applicable	read			Rust marker for passing AppKit pointers between threads.
+32	macos	fn	toggle_full_screen_async	dc571ac5c035	divergent	read		pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	Same mask change before toggleFullScreen:, but Gouri runs it at once instead of queueing it.
+37	macos	handler	toggle_full_screen_async::exec_async	a25d891258bd	divergent	read		pkg/runtime/darwin/window.go#Window.setFullscreenOnMain	Same mask change before toggleFullScreen:, but Gouri runs it at once instead of queueing it.
+58	macos	fn	set_maximized_async	2e7a3ec02325	divergent	read		pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only, without the borderless resize or the saved frame.
+64	macos	handler	set_maximized_async::exec_async	514499e4dbd1	divergent	read		pkg/runtime/darwin/window.go#Window.Maximize,pkg/runtime/darwin/window.go#Window.Unmaximize	Gouri sends zoom: only, without the borderless resize or the saved frame.

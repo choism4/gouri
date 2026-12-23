@@ -1,5 +1,5 @@
-line	os	kind	id	status	evidence	go	note
-11	linux	method	PlatformIcon::from_rgba	unreviewed			
-26	linux	impl	<ksni::Icon as From<PlatformIcon>>	unreviewed			
-27	linux	method	<ksni::Icon as From<PlatformIcon>>::from	unreviewed			
-37	linux	test	tests::converts_rgba_to_network_order_argb	unreviewed			
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	linux	method	PlatformIcon::from_rgba	59070188823a	unreviewed				
+26	linux	impl	<ksni::Icon as From<PlatformIcon>>	362f52bd07cd	unreviewed				
+27	linux	method	<ksni::Icon as From<PlatformIcon>>::from	ea55a8812013	unreviewed				
+37	linux	test	tests::converts_rgba_to_network_order_argb	5fa1d58abd5a	unreviewed				
