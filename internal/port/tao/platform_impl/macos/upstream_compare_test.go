@@ -23,8 +23,13 @@ import (
 
 var expectedMacLayoutTags = []string{
 	"abc", "uk", "de", "fr", "es", "pl", "trq", "ru", "el",
-	"ar", "he", "ko", "ja", "de_ch", "abc_ext", "ca_csa", "dvorak",
+	"ar", "he", "ko", "de_ch", "abc_ext", "ca_csa", "dvorak",
 }
+
+// ja is an IME input source on macOS 26 runners rather than a static
+// UnicodeKeyLayoutData layout resource, so the probe records LAYOUT_SKIP ja.
+const expectedMacSkippedLayoutTag = "ja"
+const expectedMacSkippedLayoutCandidates = "com.apple.keylayout.Kotoeri.Japanese|com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese|com.apple.keylayout.JIS"
 
 var expectedMacExtraTags = []string{"f21", "f22", "f23", "f24", "other", "empty"}
 
@@ -257,11 +262,22 @@ func compareMacOSRecording(path string) (macCompareCounts, error) {
 	}()
 
 	var backend ScancodeBackend
+	var expToSeq []string
+	for scv := uint32(0); scv <= 0xFF; scv++ {
+		kc := tao.KeyCodeFromScancode(backend, scv)
+		if kc.Kind() == tao.KeyCodeKindUnidentified {
+			continue
+		}
+		expToSeq = append(expToSeq, fmtMacGoKeyCode(kc))
+	}
+	// The probe also emits one Unidentified(MacOS(0x5E)) fallback row at the end.
+	expToSeq = append(expToSeq, "Unidentified:MacOS(94)")
 	fromSeen := make(map[uint32]bool, 256)
-	toSeen := make(map[string]bool, 128)
-	ckSeen := make(map[string]bool, 128)
+	var toSeq []string
+	var ckSeq []string
 	extraSeen := make(map[string]bool, 8)
 	layoutSeen := make(map[string]bool, len(expectedMacLayoutTags))
+	sawExpectedSkipJA := false
 	dispSeen := make(map[string]map[uint16]bool)
 	evSeen := make(map[string]map[[2]uint16]bool)
 	edgeSeen := make(map[string]bool, 8)
@@ -282,7 +298,10 @@ func compareMacOSRecording(path string) (macCompareCounts, error) {
 		p := strings.Split(line, "\t")
 		switch p[0] {
 		case "LAYOUT_SKIP":
-			return counts, fmt.Errorf("line %d: skipped layout recorded: %s", lineNo, line)
+			if len(p) != 3 || p[1] != expectedMacSkippedLayoutTag || p[2] != expectedMacSkippedLayoutCandidates || sawExpectedSkipJA {
+				return counts, fmt.Errorf("line %d: skipped layout recorded: %s", lineNo, line)
+			}
+			sawExpectedSkipJA = true
 		case "FROM":
 			if len(p) != 3 {
 				return counts, fmt.Errorf("line %d: malformed FROM (%d fields)", lineNo, len(p))
@@ -304,10 +323,8 @@ func compareMacOSRecording(path string) (macCompareCounts, error) {
 			if len(p) != 3 {
 				return counts, fmt.Errorf("line %d: malformed TO (%d fields)", lineNo, len(p))
 			}
-			if toSeen[p[1]] {
-				return counts, fmt.Errorf("line %d: duplicate TO %s", lineNo, p[1])
-			}
-			toSeen[p[1]] = true
+			// Keep every TO row in order: tao maps both 0x0a and 0x32 to Backquote.
+			toSeq = append(toSeq, p[1])
 			kc, ok := byName[p[1]]
 			if !ok {
 				return counts, fmt.Errorf("line %d: unknown TO keycode %q", lineNo, p[1])
@@ -325,10 +342,8 @@ func compareMacOSRecording(path string) (macCompareCounts, error) {
 			if len(p) != 3 {
 				return counts, fmt.Errorf("line %d: malformed CODEKEY (%d fields)", lineNo, len(p))
 			}
-			if ckSeen[p[1]] {
-				return counts, fmt.Errorf("line %d: duplicate CODEKEY %s", lineNo, p[1])
-			}
-			ckSeen[p[1]] = true
+			// Keep every CODEKEY row in order alongside TO (both 0x0a and 0x32 emit Backquote).
+			ckSeq = append(ckSeq, p[1])
 			kc, ok := byName[p[1]]
 			if !ok {
 				return counts, fmt.Errorf("line %d: unknown CODEKEY keycode %q", lineNo, p[1])
@@ -551,8 +566,19 @@ func compareMacOSRecording(path string) (macCompareCounts, error) {
 	if len(curDispSeen) != curDispExpected {
 		return counts, fmt.Errorf("CURRENT_DISP count %d != CURRENT_LAYOUT dispRows %d", len(curDispSeen), curDispExpected)
 	}
-	if counts.to == 0 || counts.to != counts.codekey {
-		return counts, fmt.Errorf("TO/CODEKEY mismatch: to=%d codekey=%d", counts.to, counts.codekey)
+	if len(toSeq) != len(expToSeq) || len(ckSeq) != len(expToSeq) {
+		return counts, fmt.Errorf("TO/CODEKEY sequence length mismatch: to=%d codekey=%d want=%d", len(toSeq), len(ckSeq), len(expToSeq))
+	}
+	for i := range expToSeq {
+		if toSeq[i] != expToSeq[i] {
+			return counts, fmt.Errorf("TO[%d] mismatch: got %s, want %s", i, toSeq[i], expToSeq[i])
+		}
+		if ckSeq[i] != expToSeq[i] {
+			return counts, fmt.Errorf("CODEKEY[%d] mismatch: got %s, want %s", i, ckSeq[i], expToSeq[i])
+		}
+	}
+	if !sawExpectedSkipJA && !layoutSeen[expectedMacSkippedLayoutTag] {
+		return counts, fmt.Errorf("layout %s neither loaded nor explicitly recorded as expected LAYOUT_SKIP", expectedMacSkippedLayoutTag)
 	}
 	if counts.edge != 8 {
 		return counts, fmt.Errorf("expected 8 EDGE rows, got %d", counts.edge)
@@ -741,4 +767,28 @@ func TestUpstreamMacOSCompareRejectsIncompleteAndCorrupted(t *testing.T) {
 		}
 	}
 	runCase("retain_count_mismatch", strings.Join(c7, "\n")+"\n")
+
+	// Dropped duplicate Backquote TO row must fail.
+	var dropBackquote []string
+	droppedBQ := false
+	for _, ln := range lines {
+		if !droppedBQ && ln == "TO\tBackquote\t0x32" {
+			droppedBQ = true
+			continue
+		}
+		dropBackquote = append(dropBackquote, ln)
+	}
+	runCase("dropped_backquote_to_row", strings.Join(dropBackquote, "\n")+"\n")
+
+	// Bogus duplicate TO KeyA row must fail.
+	var dupKeyA []string
+	dupedA := false
+	for _, ln := range lines {
+		dupKeyA = append(dupKeyA, ln)
+		if !dupedA && strings.HasPrefix(ln, "TO\tKeyA\t") {
+			dupKeyA = append(dupKeyA, ln)
+			dupedA = true
+		}
+	}
+	runCase("bogus_duplicate_to_keya", strings.Join(dupKeyA, "\n")+"\n")
 }
