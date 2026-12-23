@@ -43,6 +43,8 @@ type scaleSet struct {
 	rel       int32
 }
 
+// changeScale raises the display scale by one step and returns how to put it
+// back; that function checks that the old scale is really in effect.
 func changeScale() (func() error, error) {
 	const onlyActive = 2
 	var paths, modes uint32
@@ -58,13 +60,20 @@ func changeScale() (func() error, error) {
 		uintptr(unsafe.Pointer(&modes)), uintptr(unsafe.Pointer(&modeBuf[0])), 0); rc != 0 {
 		return nil, fmt.Errorf("the display scale cannot be changed: QueryDisplayConfig: %w", syscall.Errno(rc))
 	}
-	get := scaleGet{typ: -3, adapter: pathBuf[0].sourceAdapter, id: pathBuf[0].sourceID}
-	get.size = int32(unsafe.Sizeof(get))
-	if rc := call(pDisplayConfigGetDeviceInfo, uintptr(unsafe.Pointer(&get))); rc != 0 {
-		return nil, fmt.Errorf("the display does not report scale steps: %w", syscall.Errno(rc))
+	read := func() (scaleGet, error) {
+		g := scaleGet{typ: -3, adapter: pathBuf[0].sourceAdapter, id: pathBuf[0].sourceID}
+		g.size = int32(unsafe.Sizeof(g))
+		if rc := call(pDisplayConfigGetDeviceInfo, uintptr(unsafe.Pointer(&g))); rc != 0 {
+			return g, fmt.Errorf("the display does not report scale steps: %w", syscall.Errno(rc))
+		}
+		return g, nil
+	}
+	get, err := read()
+	if err != nil {
+		return nil, err
 	}
 	if get.limit <= get.cur {
-		return nil, fmt.Errorf("the display offers no larger scale (steps %d to %d, current %d)", get.min, get.limit, get.cur)
+		return nil, constraint{fmt.Sprintf("the display offers no larger scale (steps %d to %d, current %d)", get.min, get.limit, get.cur)}
 	}
 	set := func(rel int32) error {
 		s := scaleSet{typ: -4, adapter: get.adapter, id: get.id, rel: rel}
@@ -75,8 +84,15 @@ func changeScale() (func() error, error) {
 		time.Sleep(1500 * time.Millisecond)
 		return nil
 	}
-	if err := set(get.cur + 1); err != nil {
-		return nil, err
+	restore := func() error {
+		if err := set(get.cur); err != nil {
+			return err
+		}
+		now, err := read()
+		if err == nil && now.cur != get.cur {
+			err = fmt.Errorf("the display is at scale step %d, want %d", now.cur, get.cur)
+		}
+		return err
 	}
-	return func() error { return set(get.cur) }, nil
+	return restore, set(get.cur + 1)
 }

@@ -2,58 +2,102 @@ package oracle
 
 import (
 	"fmt"
+	"slices"
 	"sort"
-	"strings"
 )
 
-// Absent is the value reported for a fact, event or step one side does not have.
-const Absent = "(absent)"
-
-// Diff is one observation of the subject that no reference run made.
+// Diff is one observation of the subject that differs from the reference run
+// it is closest to. Tauri and Gouri are rendered values (see render).
 type Diff struct {
 	Scenario string `json:"scenario"`
 	Step     string `json:"step"`
 	Key      string `json:"key"`
-	Tauri    string `json:"tauri"` // every distinct reference value, joined with " | "
+	Tauri    string `json:"tauri"`
 	Gouri    string `json:"gouri"`
 	Seen     int    `json:"seen"` // subject runs that show it
 	Runs     int    `json:"runs"`
 	Known    string `json:"known,omitempty"`
 	Run      int    `json:"run,omitempty"` // the deviating Tauri run (Variance only)
+
+	unit string // the fact, or the stream the event is in
 }
 
 func (d Diff) String() string {
 	return fmt.Sprintf("%s/%s %s: tauri=%s gouri=%s (%d/%d runs)", d.Scenario, d.Step, d.Key, d.Tauri, d.Gouri, d.Seen, d.Runs)
 }
 
-// Compare reports what the subject runs observed that no reference run did.
-// Taking the reference as a set of runs means natural variance that Tauri
-// itself shows is never reported against Gouri.
-func Compare(rules *Rules, reference, subject []*Trace) []Diff {
-	type key struct{ step, key, tauri, gouri string }
-	seen := map[key]int{}
-	var order []key
-	scenario := ""
-	for _, s := range subject {
-		scenario = s.Scenario
-		inRun := map[key]bool{}
-		for _, d := range compareRun(rules, reference, s) {
-			k := key{d.Step, d.Key, d.Tauri, d.Gouri}
-			if inRun[k] {
-				continue
+// verdict is the comparison of one subject run with all reference runs.
+type verdict struct {
+	diffs []Diff
+	// mixed are values that some reference run did show, but no single one
+	// together with the rest: neither a proven difference nor a match.
+	mixed []Diff
+}
+
+// judge compares a subject run with each reference run as a whole and keeps the
+// closest one. Natural variance of Tauri is therefore only accepted in
+// combinations that Tauri itself produced: step by step within one run.
+func judge(rules *Rules, known knownList, refs []*Trace, sub *Trace) verdict {
+	type pairing struct {
+		diffs []Diff
+		open  int // not explained by a known difference
+	}
+	all := make([]pairing, len(refs))
+	best := 0
+	for i, ref := range refs {
+		p := &all[i]
+		for _, d := range compareRun(rules, ref, sub) {
+			d.Scenario = sub.Scenario
+			d.Known = known.find(d)
+			if d.Known == "" {
+				p.open++
 			}
-			inRun[k] = true
-			if seen[k] == 0 {
-				order = append(order, k)
-			}
-			seen[k]++
+			p.diffs = append(p.diffs, d)
+		}
+		if b := &all[best]; p.open < b.open || (p.open == b.open && len(p.diffs) < len(b.diffs)) {
+			best = i
 		}
 	}
-	out := make([]Diff, 0, len(order))
-	for _, k := range order {
-		out = append(out, Diff{Scenario: scenario, Step: k.step, Key: k.key, Tauri: k.tauri, Gouri: k.gouri, Seen: seen[k], Runs: len(subject)})
+	var v verdict
+	for _, d := range all[best].diffs {
+		everywhere := true
+		if d.Known == "" {
+			for _, p := range all {
+				everywhere = everywhere && slices.ContainsFunc(p.diffs, func(o Diff) bool {
+					return o.Known == "" && o.Step == d.Step && o.unit == d.unit
+				})
+			}
+		}
+		if everywhere {
+			v.diffs = append(v.diffs, d)
+		} else {
+			v.mixed = append(v.mixed, d)
+		}
 	}
-	return out
+	return v
+}
+
+// Compare judges every subject run and merges equal differences.
+func Compare(rules *Rules, known knownList, reference, subject []*Trace) (diffs, mixed []Diff) {
+	merge := func(into *[]Diff, found []Diff) {
+		for _, d := range found {
+			at := slices.IndexFunc(*into, func(o Diff) bool {
+				return o.Step == d.Step && o.Key == d.Key && o.Tauri == d.Tauri && o.Gouri == d.Gouri
+			})
+			if at < 0 {
+				d.Runs = len(subject)
+				*into = append(*into, d)
+				at = len(*into) - 1
+			}
+			(*into)[at].Seen++
+		}
+	}
+	for _, s := range subject {
+		v := judge(rules, known, reference, s)
+		merge(&diffs, v.diffs)
+		merge(&mixed, v.mixed)
+	}
+	return diffs, mixed
 }
 
 // Variance compares every reference run against the others. A non-empty result
@@ -65,8 +109,8 @@ func Variance(rules *Rules, runs []*Trace) []Diff {
 		if len(others) == 0 {
 			continue
 		}
-		for _, d := range compareRun(rules, others, r) {
-			d.Scenario, d.Seen, d.Runs, d.Run = r.Scenario, 1, len(runs), r.Run
+		for _, d := range judge(rules, nil, others, r).diffs {
+			d.Seen, d.Runs, d.Run = 1, len(runs), r.Run
 			d.Gouri = fmt.Sprintf("%s (tauri run %d)", d.Gouri, r.Run)
 			out = append(out, d)
 		}
@@ -94,139 +138,52 @@ func Unstable(variance []Diff) []Diff {
 	return out
 }
 
-func compareRun(rules *Rules, reference []*Trace, s *Trace) []Diff {
+// compareRun compares two runs step by step. evidence has already checked that
+// both follow the same plan, and that only the subject may have ended early.
+func compareRun(rules *Rules, ref, sub *Trace) []Diff {
 	var out []Diff
-	subjectSteps := map[string]*Step{}
-	for i := range s.Steps {
-		subjectSteps[s.Steps[i].Name] = &s.Steps[i]
-	}
-	refSteps := map[string][]*Step{}
-	var names []string
-	for _, r := range reference {
-		for i := range r.Steps {
-			n := r.Steps[i].Name
-			if refSteps[n] == nil {
-				names = append(names, n)
-			}
-			refSteps[n] = append(refSteps[n], &r.Steps[i])
-		}
-	}
-	for _, n := range names {
-		sub := subjectSteps[n]
-		if sub == nil {
-			if len(refSteps[n]) == len(reference) {
-				out = append(out, Diff{Step: n, Key: "step", Tauri: "reached", Gouri: Absent})
-			}
-			continue
-		}
-		out = append(out, compareFacts(rules, s.Scenario+"/"+n, n, refSteps[n], sub)...)
-		out = append(out, compareStreams(rules, s.Scenario+"/"+n, n, refSteps[n], sub)...)
-	}
-	for i := range s.Steps {
-		if refSteps[s.Steps[i].Name] == nil {
-			out = append(out, Diff{Step: s.Steps[i].Name, Key: "step", Tauri: Absent, Gouri: "reached"})
+	for i := range max(len(ref.Steps), len(sub.Steps)) {
+		switch {
+		case i >= len(sub.Steps):
+			out = append(out, Diff{Step: ref.Steps[i].Name, Key: "step", unit: "step", Tauri: render(reached), Gouri: render(Absent)})
+		case i >= len(ref.Steps):
+			out = append(out, Diff{Step: sub.Steps[i].Name, Key: "step", unit: "step", Tauri: render(Absent), Gouri: render(reached)})
+		default:
+			out = append(out, compareStep(rules, sub.Scenario, &ref.Steps[i], &sub.Steps[i])...)
 		}
 	}
 	return out
 }
 
-func compareFacts(rules *Rules, place, step string, refs []*Step, sub *Step) []Diff {
-	keys := map[string]bool{}
-	for k := range sub.Facts {
-		keys[k] = true
-	}
-	for _, r := range refs {
-		for k := range r.Facts {
-			keys[k] = true
-		}
-	}
+func compareStep(rules *Rules, scenario string, ref, sub *Step) []Diff {
+	place := scenario + "/" + sub.Name
 	var out []Diff
-	for _, k := range sorted(keys) {
-		if rules.unstable(place, k) {
-			continue
-		}
-		get := func(s *Step) any {
-			if v, ok := s.Facts[k]; ok {
-				return v
-			}
-			return Absent
-		}
-		got := get(sub)
-		var values []string
-		ok := false
-		for _, r := range refs {
-			want := get(r)
-			if rules.same(place, k, want, got) {
-				ok = true
-				break
-			}
-			values = append(values, text(want))
-		}
-		if !ok {
-			out = append(out, Diff{Step: step, Key: k, Tauri: distinct(values), Gouri: text(got)})
+	if ref.Name != sub.Name {
+		out = append(out, Diff{Key: "step", unit: "step", Tauri: render(ref.Name), Gouri: render(sub.Name)})
+	}
+	for _, k := range keys(ref.Facts, sub.Facts) {
+		if a, b := lookup(ref.Facts, k), lookup(sub.Facts, k); !rules.same(place, k, a, b) {
+			out = append(out, Diff{Key: k, unit: k, Tauri: render(a), Gouri: render(b)})
 		}
 	}
-	return out
-}
-
-func compareStreams(rules *Rules, place, step string, refs []*Step, sub *Step) []Diff {
-	streams := map[string]bool{}
-	for s := range sub.Streams {
-		streams[s] = true
-	}
-	for _, r := range refs {
-		for s := range r.Streams {
-			streams[s] = true
+	a, b := view{ref.Facts, map[string][]Event{}}, view{sub.Facts, map[string][]Event{}}
+	for _, stream := range keys(ref.Streams, sub.Streams) {
+		want, got := ref.Streams[stream], sub.Streams[stream]
+		found := compareEvents(rules, place, stream, want, got)
+		if len(found) > 0 {
+			// Only a stream that is not equal as recorded needs the event rules.
+			want, got = rules.loosen(place, stream, want, got)
+			found = compareEvents(rules, place, stream, want, got)
 		}
-	}
-	var out []Diff
-	for _, stream := range sorted(streams) {
-		got := fold(rules, place, stream, sub.Streams[stream])
-		var best []Diff
-		for i, r := range refs {
-			d := compareEvents(rules, place, stream, fold(rules, place, stream, r.Streams[stream]), got)
-			if i == 0 || len(d) < len(best) {
-				best = d
-			}
-			if len(best) == 0 {
-				break
-			}
-		}
-		for _, d := range best {
-			d.Step = step
+		a.streams[stream], b.streams[stream] = want, got
+		for _, d := range found {
+			d.unit = "events." + stream
 			out = append(out, d)
 		}
 	}
-	return out
-}
-
-// fold applies the rules about events. A burst: between two other events, all occurrences of a
-// burst event collapse into its first position with its last payload. How many
-// intermediate sizes a drag reports depends on timing; that it reported, where
-// it ended and whether it reported while the gesture was running do not.
-func fold(rules *Rules, place, stream string, events []Event) []Event {
-	var out []Event
-	open := map[string]int{}
-	for _, e := range rules.loosen(place, stream, events) {
-		if !rules.burst(place, stream+"."+e.Name) || len(rules.match(KindSettled, place, stream+"."+e.Name)) > 0 {
-			open = map[string]int{}
-			out = append(out, e)
-			continue
-		}
-		data := map[string]any{"fired": "once"}
-		for k, v := range e.Data {
-			data[k] = v
-		}
-		if at, ok := open[e.Name]; ok {
-			data["fired"] = "repeatedly"
-			out[at].Data = data
-			for _, rule := range rules.match(KindBurst, place, stream+"."+e.Name) {
-				rule.used = true
-			}
-			continue
-		}
-		open[e.Name] = len(out)
-		out = append(out, Event{Name: e.Name, Data: data})
+	out = rules.dropObserved(place, a, b, out)
+	for i := range out {
+		out[i].Step = sub.Name
 	}
 	return out
 }
@@ -260,9 +217,9 @@ func compareEvents(rules *Rules, place, stream string, want, got []Event) []Diff
 	}
 	after := func(events []Event, at int) string {
 		if at == 0 {
-			return "first"
+			return "(first)"
 		}
-		return "after " + events[at-1].Name
+		return "(after " + events[at-1].Name + ")"
 	}
 	type gap struct {
 		event Event
@@ -281,11 +238,11 @@ func compareEvents(rules *Rules, place, stream string, want, got []Event) []Diff
 			j++
 		case j >= m || (i < n && lcs[i+1][j] >= lcs[i][j+1]):
 			missing[want[i].Name] = append(missing[want[i].Name], gap{want[i], after(want, i), len(out)})
-			out = append(out, Diff{Key: prefix + occurrence("-", want[i].Name), Tauri: "fired", Gouri: Absent})
+			out = append(out, Diff{Key: prefix + occurrence("-", want[i].Name), Tauri: shown(want[i]), Gouri: render(Absent)})
 			i++
 		default:
 			extra = append(extra, gap{got[j], after(got, j), len(out)})
-			out = append(out, Diff{Key: prefix + occurrence("+", got[j].Name), Tauri: Absent, Gouri: "fired"})
+			out = append(out, Diff{Key: prefix + occurrence("+", got[j].Name), Tauri: render(Absent), Gouri: shown(got[j])})
 			j++
 		}
 	}
@@ -313,50 +270,38 @@ func compareEvents(rules *Rules, place, stream string, want, got []Event) []Diff
 	return kept
 }
 
+// shown renders an event the other side does not have, payload included: a
+// tracked extra event with another payload is a new difference.
+func shown(e Event) string {
+	data := e.Data
+	if data == nil {
+		data = map[string]any{}
+	}
+	return "(fired) " + render(data)
+}
+
 func compareData(rules *Rules, place, label string, want, got map[string]any) []Diff {
-	keys := map[string]bool{}
-	for k := range want {
-		keys[k] = true
-	}
-	for k := range got {
-		keys[k] = true
-	}
 	var out []Diff
-	for _, k := range sorted(keys) {
+	for _, k := range keys(want, got) {
 		full := label + ":" + k
-		if rules.unstable(place, full) {
-			continue
-		}
-		get := func(m map[string]any) any {
-			if v, ok := m[k]; ok {
-				return v
-			}
-			return Absent
-		}
-		if a, b := get(want), get(got); !rules.same(place, full, a, b) {
-			out = append(out, Diff{Key: full, Tauri: text(a), Gouri: text(b)})
+		if a, b := lookup(want, k), lookup(got, k); !rules.same(place, full, a, b) {
+			out = append(out, Diff{Key: full, Tauri: render(a), Gouri: render(b)})
 		}
 	}
 	return out
 }
 
-func sorted(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
+// keys returns the sorted union of the keys of two maps.
+func keys[V any](a, b map[string]V) []string {
+	var out []string
+	for k := range a {
 		out = append(out, k)
+	}
+	for k := range b {
+		if _, ok := a[k]; !ok {
+			out = append(out, k)
+		}
 	}
 	sort.Strings(out)
 	return out
-}
-
-func distinct(values []string) string {
-	seen := map[string]bool{}
-	var out []string
-	for _, v := range values {
-		if !seen[v] {
-			seen[v] = true
-			out = append(out, v)
-		}
-	}
-	return strings.Join(out, " | ")
 }

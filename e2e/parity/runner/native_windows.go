@@ -3,11 +3,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
+	"os/exec"
 	"runtime"
 	"sort"
 	"strings"
@@ -638,4 +640,19 @@ func (a *app) trayPoint() (point, error) {
 		}
 	}
 	return point{}, fmt.Errorf("the shell reports no notification icon rectangle for the app")
+}
+
+func prepareMachine() error { return nil }
+
+func setClipboard(text string) error {
+	set := exec.Command("clip.exe")
+	set.Stdin = strings.NewReader(text)
+	if err := set.Run(); err != nil {
+		return err
+	}
+	got, err := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw").Output()
+	if err == nil && strings.TrimSpace(string(got)) != text {
+		err = errors.New("it does not hold the text just put there")
+	}
+	return err
 }

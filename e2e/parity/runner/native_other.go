@@ -17,3 +17,5 @@ func (a *app) nativeState() (*nativeState, error)            { return nil, errPl
 func (a *app) watchNative(func(nativeEvent)) (func(), error) { return nil, errPlatform }
 func (a *app) trayPoint() (point, error)                     { return point{}, errPlatform }
 func captureScreen(string) (image.Image, error)              { return nil, errPlatform }
+func prepareMachine() error                                  { return errPlatform }
+func setClipboard(string) error                              { return errPlatform }

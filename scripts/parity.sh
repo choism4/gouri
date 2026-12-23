@@ -4,7 +4,7 @@
 #
 #   scripts/parity.sh tauri  <out>   build the sample app with Tauri (needs Rust and Node)
 #   scripts/parity.sh gouri  <out>   build it with Gouri, plus the runner and its helpers
-#   scripts/parity.sh record <out>   drive both apps (only with GOURI_GUI_TESTS=1, which CI sets)
+#   scripts/parity.sh record <out>   drive both apps (only with GOURI_GUI_TESTS=1 on a hosted runner)
 #   scripts/parity.sh report <out>   compare the traces below <out>/traces
 #
 # Environment: PARITY_RUNS (default 3), PARITY_SHARD (index/count), PARITY_ONLY
@@ -12,7 +12,9 @@
 # build of e2e/parity/ci/build-mutant.sh: PARITY_SUBJECT=mutant, PARITY_TRACES
 # (trace directory name), PARITY_EXPECT (keys that must be reported as new).
 #
-# WARNING: record moves the real pointer and types on the real keyboard.
+# WARNING: record moves the real pointer, types on the real keyboard and changes
+# the clipboard and the display scale. Outside a GitHub-hosted runner it refuses
+# unless PARITY_DRIVE_THIS_DESKTOP=yes is set as well.
 set -euo pipefail
 
 CMD="${1:?usage: parity.sh tauri|gouri|record|report <out>}"
@@ -67,8 +69,6 @@ case "$CMD" in
     ARGS=(-tauri "$(find_bin tauri)" -gouri "$(find_bin "${PARITY_SUBJECT:-gouri}")" -dragsource "$OUT/dragsource$EXE" -out "$OUT/${PARITY_TRACES:-traces}"
       -runs "${PARITY_RUNS:-3}" -shard "${PARITY_SHARD:-1/1}" -only "${PARITY_ONLY:-}")
     if [ "$OS" = darwin ]; then
-      # A killed run must not make the next one restore or ask about its windows.
-      defaults write io.github.choism4.gouri.parity ApplePersistenceIgnoreState -bool YES
       ARGS+=(-probe "$OUT/probe.dylib")
     fi
     "$OUT/runner$EXE" record "${ARGS[@]}"
@@ -76,7 +76,7 @@ case "$CMD" in
   report)
     RUNNER=("$OUT/runner$EXE")
     [ -x "${RUNNER[0]}" ] || RUNNER=(go run ./e2e/parity/runner)
-    "${RUNNER[@]}" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" \
+    "${RUNNER[@]}" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
       ${PARITY_OS:+-os "$PARITY_OS"} ${PARITY_EXPECT:+-expect "$PARITY_EXPECT"}
     ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;

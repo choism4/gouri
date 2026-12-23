@@ -321,3 +321,26 @@ func (a *app) trayPoint() (point, error) {
 	}
 	return w.Frame.center(), nil
 }
+
+// prepareMachine keeps macOS from restoring, or asking about, the windows of a
+// run that was killed.
+func prepareMachine() error {
+	out, err := exec.Command("/usr/bin/defaults", "write", "io.github.choism4.gouri.parity", "ApplePersistenceIgnoreState", "-bool", "YES").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("defaults write: %w: %s", err, out)
+	}
+	return nil
+}
+
+func setClipboard(text string) error {
+	set := exec.Command("/usr/bin/pbcopy")
+	set.Stdin = strings.NewReader(text)
+	if err := set.Run(); err != nil {
+		return err
+	}
+	got, err := exec.Command("/usr/bin/pbpaste").Output()
+	if err == nil && string(got) != text {
+		err = errors.New("it does not hold the text just put there")
+	}
+	return err
+}

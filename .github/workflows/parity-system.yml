@@ -1,0 +1,141 @@
+name: Parity on one system
+
+# Builds, drives and compares both apps on one OS; called by parity.yml.
+on:
+  workflow_call:
+    inputs:
+      os: { type: string, required: true, description: Runner image }
+      goos: { type: string, required: true, description: GOOS of that image }
+
+permissions:
+  contents: read
+
+env:
+  GOURI_GUI_TESTS: "1"
+  CGO_ENABLED: "0"
+
+jobs:
+  build:
+    name: Build both apps
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Enforce LF line endings on checkout
+        shell: bash
+        run: git config --global core.autocrlf input
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      # The Tauri app only changes with its own sources and the toolchain of the
+      # runner image, so its build is reused.
+      - id: toolchain
+        shell: bash
+        run: echo "id=$(rustc --version --verbose | git hash-object --stdin)-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: tauri
+        uses: actions/cache@v4
+        with:
+          path: parity-out/tauri
+          key: parity-tauri-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('e2e/parity/app/src-tauri/**', 'e2e/parity/app/dist/**') }}
+      - name: Build with Tauri
+        if: steps.tauri.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target
+        run: bash scripts/parity.sh tauri parity-out
+      - name: Build with Gouri
+        shell: bash
+        run: bash scripts/parity.sh gouri parity-out
+      - name: Build a deliberately broken Gouri
+        shell: bash
+        run: bash e2e/parity/ci/build-mutant.sh parity-out
+      # tar keeps the executable bits that upload-artifact drops.
+      - name: Pack
+        shell: bash
+        run: tar -cf parity-apps.tar -C parity-out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-apps-${{ inputs.os }}
+          path: parity-apps.tar
+          retention-days: 3
+
+  record:
+    name: Drive both apps (part ${{ matrix.shard }} of 3)
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-apps-${{ inputs.os }}
+      - name: Unpack
+        shell: bash
+        run: mkdir -p parity-out && tar -xf parity-apps.tar -C parity-out
+      - name: Grant macOS Accessibility, PostEvent and screen capture to the runner binary
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          GATE4_EXTRA_TCC: kTCCServiceScreenCapture
+        run: bash e2e/gate4/ci/macos-grant-input.sh "$PWD/parity-out/runner"
+      - name: Record
+        shell: bash
+        env:
+          PARITY_SHARD: ${{ matrix.shard }}/3
+        run: bash scripts/parity.sh record parity-out
+      - name: A deliberately broken Gouri must be caught
+        if: matrix.shard == 1 && !cancelled()
+        shell: bash
+        env:
+          PARITY_SUBJECT: mutant
+          PARITY_TRACES: traces-mutant
+          PARITY_ONLY: ^chrome$
+          PARITY_RUNS: 2
+          PARITY_EXPECT: events.runtime:main.tauri://move,${{ runner.os == 'macOS' && 'native.main.styleMask.miniaturizable' || 'native.main.style.MINIMIZEBOX' }}
+        run: |
+          bash scripts/parity.sh record parity-out
+          bash scripts/parity.sh report parity-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-traces-${{ inputs.os }}-${{ matrix.shard }}
+          path: parity-out/traces
+          retention-days: 14
+
+  report:
+    name: Tauri versus Gouri
+    needs: record
+    if: always() && needs.record.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parity-traces-${{ inputs.os }}-*
+          path: parity-out/traces
+          merge-multiple: true
+      - name: Compare
+        shell: bash
+        env:
+          PARITY_OS: ${{ inputs.goos }}
+        run: |
+          set +e
+          bash scripts/parity.sh report parity-out
+          status=$?
+          cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-report-${{ inputs.goos }}
+          path: |
+            parity-out/report.md
+            parity-out/traces/report.json
+          retention-days: 30

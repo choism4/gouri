@@ -146,6 +146,7 @@ func run(logger *slog.Logger) error {
 func bindTrace(router *ipc.Router) {
 	router.Bind("trace_obs", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var a struct {
+			Doc   string          `json:"doc"`
 			Seq   uint64          `json:"seq"`
 			Event string          `json:"event"`
 			Data  json.RawMessage `json:"data"`
@@ -154,7 +155,7 @@ func bindTrace(router *ipc.Router) {
 			return nil, err
 		}
 		writeLine(map[string]any{
-			"kind": "page", "label": ipc.WindowLabelFromContext(ctx), "seq": a.Seq, "event": a.Event, "data": a.Data,
+			"kind": "page", "label": ipc.WindowLabelFromContext(ctx), "doc": a.Doc, "seq": a.Seq, "event": a.Event, "data": a.Data,
 		})
 		return nil, nil
 	})

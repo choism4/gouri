@@ -5,6 +5,7 @@
 package oracle
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,60 +15,109 @@ import (
 	"strings"
 )
 
+// FormatVersion changes whenever older traces can no longer be compared.
+const FormatVersion = 2
+
+// The first and the last step of every recording. The last one has no action:
+// it holds what arrived after the last action was already recorded.
+const (
+	LaunchStep = "launch"
+	EndStep    = "end"
+)
+
 // Trace is one run of one scenario against one app.
 type Trace struct {
+	Format   int    `json:"format"`
 	Runtime  string `json:"runtime"` // "tauri" or "gouri"
 	OS       string `json:"os"`
 	Scenario string `json:"scenario"`
 	Run      int    `json:"run"`
-	// CouldNotRun says why the runner could not perform the scenario (for
-	// example no tray area). It is about the machine, never about the app.
-	CouldNotRun string `json:"couldNotRun,omitempty"`
-	Steps       []Step `json:"steps"`
+	// RunID is unique to this run and Recording to the runner process that made
+	// it, so neither a copied trace nor one of another recording passes as a run.
+	RunID     string `json:"runId"`
+	Recording string `json:"recording"`
+	// Build is the hash of the app binary: all runs of a runtime must share it,
+	// and the two runtimes must not.
+	Build string `json:"build"`
+	// Blocked says why this machine cannot perform the scenario (for example a
+	// single display). It is about the machine, never about the app.
+	Blocked string `json:"blocked,omitempty"`
+	Steps   []Step `json:"steps"`
+	// Stopped is the step action the app did not answer to, so that the later
+	// steps could not follow. In the subject that is a difference.
+	Stopped string `json:"stopped,omitempty"`
+	// Complete is written after the last step. A trace with neither Stopped nor
+	// Complete was cut off by the harness and proves nothing.
+	Complete bool `json:"complete"`
 }
 
 // Step is one gesture or call and everything observed until the app was quiet.
+// Every event of a run is in exactly one step: a step starts where the one
+// before it ended.
 type Step struct {
 	Name string `json:"name"`
-	// Streams maps an observer ("page:main", "host", "native") to its events in
+	// Streams maps an observer ("dom:main", "host", "native") to its events in
 	// the order that observer saw them. Order between observers is not recorded:
 	// they reach the runner over independent channels.
 	Streams map[string][]Event `json:"streams"`
-	// Facts is the state after the step, flattened to scalars.
+	// Order lists the events of each page across its streams, as that page
+	// numbered them. It is evidence for a reader and is not compared.
+	Order map[string][]string `json:"order,omitempty"`
+	// Facts is the state after the step, flattened to typed scalars.
 	Facts map[string]any `json:"facts"`
+	// Silent marks a step in which a native loop (an open menu) keeps the page
+	// from answering, also on Tauri.
+	Silent bool `json:"silent,omitempty"`
+	// Problem says why this step is no evidence: the app did not come to rest,
+	// a screen or native reading failed, or page messages were lost.
+	Problem string `json:"problem,omitempty"`
+	// Inputs is what was injected, with milliseconds since the step began.
+	Inputs []string `json:"inputs,omitempty"`
+	Millis int64    `json:"millis"`
 	// Screenshot is a file name next to the trace.
 	Screenshot string `json:"screenshot,omitempty"`
 }
 
-// Event is one observed event with its payload flattened to scalars.
+// Event is one observed event with its payload flattened to typed scalars.
 type Event struct {
 	Name string         `json:"name"`
 	Data map[string]any `json:"data,omitempty"`
 }
 
-// Flatten turns decoded JSON into dotted scalar keys below prefix. Empty
-// objects and arrays are kept as "{}" and "[]" so their presence is compared.
+// word is a statement of the harness, not a value of an app: "(absent)". It
+// renders without quotes, so no string an app sends can equal it.
+type word string
+
+// Absent stands for a fact, field, event or step that one side does not have.
+const Absent word = "(absent)"
+
+const reached word = "(reached)"
+
+// Flatten turns decoded JSON into typed scalars below prefix: "a.b" for a
+// member, "a[0]" for an element. Two different JSON values never give the same
+// result: empty containers stay containers, and a member name that contains a
+// separator is quoted.
 func Flatten(prefix string, v any, out map[string]any) {
-	join := func(k string) string {
-		if prefix == "" {
-			return k
-		}
-		return prefix + "." + k
-	}
 	switch t := v.(type) {
 	case map[string]any:
 		if len(t) == 0 {
-			out[prefix] = "{}"
+			out[prefix] = map[string]any{}
 		}
 		for k, e := range t {
-			Flatten(join(k), e, out)
+			if k == "" || strings.ContainsAny(k, `.[]":`) {
+				k = strconv.Quote(k)
+			}
+			if prefix != "" {
+				k = prefix + "." + k
+			}
+			Flatten(k, e, out)
 		}
 	case []any:
 		if len(t) == 0 {
-			out[prefix] = "[]"
+			out[prefix] = []any{}
 		}
 		for i, e := range t {
-			Flatten(join(strconv.Itoa(i)), e, out)
+			Flatten(prefix+"["+strconv.Itoa(i)+"]", e, out)
 		}
 	default:
 		out[prefix] = v
@@ -89,7 +139,8 @@ func (t *Trace) Save(dir string) error {
 }
 
 // LoadTraces reads every trace below dir, grouped by scenario and runtime and
-// ordered by run.
+// ordered by run. A JSON file that is no trace is an error: a damaged trace
+// must not look like one that was never recorded.
 func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -97,6 +148,9 @@ func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 	}
 	out := map[string]map[string][]*Trace{}
 	for _, f := range files {
+		if filepath.Base(f) == "report.json" {
+			continue
+		}
 		data, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
@@ -105,8 +159,8 @@ func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 		if err := json.Unmarshal(data, &t); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(f), err)
 		}
-		if t.Scenario == "" || t.Runtime == "" {
-			continue
+		if t.Format != FormatVersion || t.Scenario == "" || (t.Runtime != "tauri" && t.Runtime != "gouri") {
+			return nil, fmt.Errorf("%s is not a trace of format %d", filepath.Base(f), FormatVersion)
 		}
 		if out[t.Scenario] == nil {
 			out[t.Scenario] = map[string][]*Trace{}
@@ -121,20 +175,25 @@ func LoadTraces(dir string) (map[string]map[string][]*Trace, error) {
 	return out, nil
 }
 
-// text renders a scalar for reports and equality.
-func text(v any) string {
-	switch t := v.(type) {
-	case nil:
-		return "null"
-	case string:
-		return t
-	case float64:
-		return strconv.FormatFloat(t, 'f', -1, 64)
-	default:
-		data, err := json.Marshal(v)
-		if err != nil {
-			return fmt.Sprint(v)
-		}
-		return strings.TrimSpace(string(data))
+// render writes a value so that equal text means equal type and equal value:
+// true, "true", null, "null", {} and (absent) are all different.
+func render(v any) string {
+	if w, ok := v.(word); ok {
+		return string(w)
 	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return fmt.Sprintf("(unrenderable %T)", v)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// lookup returns m[k] or Absent.
+func lookup(m map[string]any, k string) any {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return Absent
 }
