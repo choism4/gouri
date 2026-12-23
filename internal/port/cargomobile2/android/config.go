@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	Name                    = "android"
 	DefaultMinSDKVersion    = uint32(24)
 	DefaultVulkanValidation = true
 	DefaultProjectDir       = "gen/android"
@@ -53,6 +52,21 @@ type Metadata struct {
 func DefaultMetadata() Metadata {
 	return Metadata{Supported: true}
 }
+
+func (m *Metadata) IsSupported() bool                    { return m.Supported }
+func (m *Metadata) IsNoDefaultFeatures() bool            { return m.NoDefaultFeatures }
+func (m *Metadata) GetCargoArgs() []string               { return m.CargoArgs }
+func (m *Metadata) GetFeatures() []string                { return m.Features }
+func (m *Metadata) GetAppSources() []string              { return m.AppSources }
+func (m *Metadata) GetAppPlugins() []string              { return m.AppPlugins }
+func (m *Metadata) GetProjectDependencies() []string     { return m.ProjectDependencies }
+func (m *Metadata) GetAppDependencies() []string         { return m.AppDependencies }
+func (m *Metadata) GetAppDependenciesPlatform() []string { return m.AppDependenciesPlatform }
+func (m *Metadata) GetAssetPacks() []AssetPackInfo       { return m.AssetPacks }
+func (m *Metadata) GetAppActivityName() *string          { return m.AppActivityName }
+func (m *Metadata) GetAppPermissions() []string          { return m.AppPermissions }
+func (m *Metadata) GetAppThemeParent() *string           { return m.AppThemeParent }
+func (m *Metadata) GetVulkanValidation() *bool           { return m.VulkanValidation }
 
 // ProjectDirInvalidKind identifies a ProjectDirInvalid error variant.
 type ProjectDirInvalidKind int
