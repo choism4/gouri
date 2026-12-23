@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !ios
 
 package darwin
 
@@ -17,7 +17,7 @@ import (
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
