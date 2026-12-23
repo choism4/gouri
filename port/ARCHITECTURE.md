@@ -251,6 +251,25 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
