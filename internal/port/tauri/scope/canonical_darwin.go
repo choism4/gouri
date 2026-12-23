@@ -66,6 +66,7 @@ func canonicalizeUnixPath(path string) (string, error) {
 }
 
 func canonicalizeWindowsPath(path string) (string, error) {
+	// Fallback only reached when unit tests exercise Windows-mode paths on Darwin.
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
