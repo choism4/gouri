@@ -320,6 +320,18 @@ the pinned source only.
 | macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
 | macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
 | macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
+| macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
+| macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
+| macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
+| macOS: when a web view and one that shares its content controller are open and the first is closed first, its message handler stays on the controller | source | `TestSharedController` |
+| macOS: a message to the native side ends at its first NUL character | source | `TestMessages` |
+| macOS: a second web view with the id of an open one takes its entry over, and whichever closes first removes it | source | `TestSameIDTwice` |
+| macOS: of several response headers with one name only the last is sent, and a `Content-Length` of the application replaces the right one | source | `TestQuirkContentLength`, `TestSchemeRequest` |
+| macOS: the cookies for an address leave out those of a parent domain, and all of them when the host is an IP address | source | `TestCookies` |
+| macOS: a cookie without a policy is reported as `SameSite=None`, and `SameSite=None` is not passed on when a cookie is set | source | `TestCookieFromWebKit`, `TestCookieIntoWebKit` |
+| macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
+| macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
+| macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |

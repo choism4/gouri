@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	macos,windows,linux,ios,android	fn	get	4c7e4a6f77ac	translated	unit		internal/port/tauri/protocol/asset.go#GetAssetResponse	synchronous; caller must run off UI thread
+14	macos,windows,linux,ios,android	handler	get::Box::new	f2646acdcc19	translated	unit		internal/port/tauri/protocol/asset.go#GetAssetResponse	inlined into GetAssetResponse
+17	macos,windows,linux,ios,android	handler	get::spawn	992b6f435920	translated	unit		internal/port/tauri/protocol/asset.go#GetAssetResponse	synchronous; async spawn is caller responsibility
+33	macos,windows,linux,ios,android	fn	get_response	939a0434bad7	translated	unit		internal/port/tauri/protocol/asset.go#getAssetResponseErr	HeaderValue::to_str range check, tauri: slog errors (Android external-storage log line omitted), exact cap reservation, header validation
+242	macos,windows,linux,ios,android	fn	random_boundary	dc925a4dd79a	translated	unit		internal/port/tauri/protocol/asset.go#randomBoundary	unpadded lowercase hex verified by TestFormatBoundaryUnpaddedLowercaseHex
+262	macos,windows,linux,ios,android	test	tests::multi_range_request	0cd605b4fabc	translated	unit		internal/port/tauri/protocol/protocol_test.go#TestAssetEdgeCases	ported upstream test
+312	macos,windows,linux,ios,android	test	tests::empty_path_request	10bd61138bbc	translated	unit		internal/port/tauri/protocol/protocol_test.go#TestProtocolAssetFixture	covered by empty_uri fixture row

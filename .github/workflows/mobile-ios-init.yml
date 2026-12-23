@@ -1,0 +1,362 @@
+name: Mobile iOS init
+
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tauricli/mobile/ios/**'
+      - 'internal/port/tauricli/templates/**'
+      - 'internal/port/handlebars/**'
+      - 'internal/port/cargomobile2/**'
+      - '.github/workflows/mobile-ios-init.yml'
+      - 'mobile/native_ios.m'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Same concurrency rule as ci.yml: only pull_request runs cancel superseded heads.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  xcodegen-sim-build:
+    name: iOS init XcodeGen simulator and device build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Ensure xcodegen is installed
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Generate project with ios.Init + real XcodeGen and compile both SDKs in one tree
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          cat > internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go <<'EOF'
+          package ios
+
+          import (
+            "os"
+            "os/exec"
+            "path/filepath"
+            "strings"
+            "testing"
+
+            "github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+            cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
+          )
+
+          type xcodegenRunner struct{}
+
+          func (xcodegenRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
+            if cmd.Program != "xcodegen" {
+              return (&fakeRunner{}).Run(cmd)
+            }
+            c := exec.Command(cmd.Program, cmd.Args...)
+            if cmd.Dir != "" {
+              c.Dir = cmd.Dir
+            }
+            if cmd.InheritStdio {
+              c.Stdout = os.Stdout
+              c.Stderr = os.Stderr
+            }
+            err := c.Run()
+            return cmutil.CheckExitCode(cmd, cmutil.CommandOutput{}, err)
+          }
+
+          func TestCIGenerateForDualSDK(t *testing.T) {
+            root := os.Getenv("IOS_INIT_CI_ROOT")
+            if root == "" {
+              t.Skip("IOS_INIT_CI_ROOT unset")
+            }
+            // Fresh Go module with real source and intentionally absent go.sum.
+            if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/iosinitci\n\ngo 1.26\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            if err := os.WriteFile(filepath.Join(root, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            // Compile the real non-ARC Objective-C boundary into the archive.
+            boundary, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "mobile", "native_ios.m"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            stubSrc := filepath.Join(root, "stub_start_app.m")
+            stub := `
+          #include "libapp.h"
+          void log_stdout(void) {}
+          void start_app(void) {
+              gouri_log_stdout();
+              if (gouri_main_thread() && gouri_default_mode() && gouri_common_modes()) {
+                  (void)gouri_string_init(gouri_string_alloc(), "probe");
+              }
+          }
+          `
+            if err := os.WriteFile(stubSrc, append(boundary, []byte(stub)...), 0o644); err != nil {
+              t.Fatal(err)
+            }
+            // Stub script checks the real `ios xcode-script` prefix, rejects
+            // duplicate flags, compares each ARCHS argument boundary separately
+            // (so "arm64 x86_64" as one arg fails), and writes distinct archives
+            // and generated headers per PLATFORM_NAME/arch/CONFIGURATION.
+            scriptPath := filepath.Join(root, "build_stub.sh")
+            script := "#!/bin/sh\nset -eu\n" +
+              "expect_eq() { if [ \"$2\" != \"$3\" ]; then echo \"arg mismatch for $1: got '$2', env '$3'\" >&2; exit 1; fi; }\n" +
+              "if [ \"$#\" -lt 3 ] || [ \"$1\" != \"ios\" ] || [ \"$2\" != \"xcode-script\" ] || [ \"$3\" != \"-v\" ]; then\n" +
+              "  echo \"expected leading 'ios xcode-script -v', got: $*\" >&2; exit 1\n" +
+              "fi\n" +
+              "shift 3\n" +
+              "arg_platform=''; arg_sdk=''; arg_fw=''; arg_hdr=''; arg_defs=''; arg_cfg=''\n" +
+              "seen_platform=0; seen_sdk=0; seen_fw=0; seen_hdr=0; seen_defs=0; seen_cfg=0\n" +
+              "arch_lines=''\n" +
+              "arch_count=0\n" +
+              "while [ \"$#\" -gt 0 ]; do\n" +
+              "  case \"$1\" in\n" +
+              "    --platform) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_platform\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_platform=\"$2\"; seen_platform=1; shift 2 ;;\n" +
+              "    --sdk-root) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_sdk\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_sdk=\"$2\"; seen_sdk=1; shift 2 ;;\n" +
+              "    --framework-search-paths) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_fw\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_fw=\"$2\"; seen_fw=1; shift 2 ;;\n" +
+              "    --header-search-paths) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_hdr\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_hdr=\"$2\"; seen_hdr=1; shift 2 ;;\n" +
+              "    --gcc-preprocessor-definitions) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_defs\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_defs=\"$2\"; seen_defs=1; shift 2 ;;\n" +
+              "    --configuration) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_cfg\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_cfg=\"$2\"; seen_cfg=1; shift 2 ;;\n" +
+              "    --*) echo \"unexpected flag: $1\" >&2; exit 1 ;;\n" +
+              "    *) arch_count=$((arch_count + 1)); if [ -z \"$arch_lines\" ]; then arch_lines=\"$1\"; else arch_lines=\"$arch_lines\n$1\"; fi; shift ;;\n" +
+              "  esac\n" +
+              "done\n" +
+              "test \"$seen_platform\" -eq 1 || { echo \"missing --platform\" >&2; exit 1; }\n" +
+              "test \"$seen_sdk\" -eq 1 || { echo \"missing --sdk-root\" >&2; exit 1; }\n" +
+              "test \"$seen_fw\" -eq 1 || { echo \"missing --framework-search-paths\" >&2; exit 1; }\n" +
+              "test \"$seen_hdr\" -eq 1 || { echo \"missing --header-search-paths\" >&2; exit 1; }\n" +
+              "test \"$seen_defs\" -eq 1 || { echo \"missing --gcc-preprocessor-definitions\" >&2; exit 1; }\n" +
+              "test \"$seen_cfg\" -eq 1 || { echo \"missing --configuration\" >&2; exit 1; }\n" +
+              "test \"$arch_count\" -ge 1 || { echo \"missing arch args\" >&2; exit 1; }\n" +
+              "expect_eq --platform \"$arg_platform\" \"${PLATFORM_DISPLAY_NAME:?}\"\n" +
+              "expect_eq --sdk-root \"$arg_sdk\" \"${SDKROOT:?}\"\n" +
+              "expect_eq --framework-search-paths \"$arg_fw\" \"${FRAMEWORK_SEARCH_PATHS:?}\"\n" +
+              "expect_eq --header-search-paths \"$arg_hdr\" \"${HEADER_SEARCH_PATHS:?}\"\n" +
+              "expect_eq --gcc-preprocessor-definitions \"$arg_defs\" \"${GCC_PREPROCESSOR_DEFINITIONS:-}\"\n" +
+              "expect_eq --configuration \"$arg_cfg\" \"${CONFIGURATION:?}\"\n" +
+              "set -f\n" +
+              "env_arch_lines=''\n" +
+              "env_arch_count=0\n" +
+              "for a in ${ARCHS:?}; do\n" +
+              "  env_arch_count=$((env_arch_count + 1))\n" +
+              "  if [ -z \"$env_arch_lines\" ]; then env_arch_lines=\"$a\"; else env_arch_lines=\"$env_arch_lines\n$a\"; fi\n" +
+              "done\n" +
+              "set +f\n" +
+              "if [ \"$arch_count\" -ne \"$env_arch_count\" ] || [ \"$arch_lines\" != \"$env_arch_lines\" ]; then\n" +
+              "  echo \"arch argv mismatch: got $arch_count arg(s) [$arch_lines], expected $env_arch_count word(s) [$env_arch_lines]\" >&2; exit 1\n" +
+              "fi\n" +
+              "for arch in ${ARCHS:?}; do\n" +
+              "  outdir=\"${SRCROOT}/Externals/${PLATFORM_NAME}/${arch}/${CONFIGURATION}\"\n" +
+              "  mkdir -p \"${outdir}\"\n" +
+              "  cat > \"${outdir}/libapp.h\" <<HDR\n" +
+              "#pragma once\n" +
+              "/* platform=${PLATFORM_NAME} arch=${arch} config=${CONFIGURATION} */\n" +
+              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n" +
+              "void start_app(void);\n" +
+              "#ifdef __cplusplus\n}\n#endif\n" +
+              "HDR\n" +
+              "  target=${arch}-apple-ios15.0\n" +
+              "  if [ \"$PLATFORM_NAME\" = iphonesimulator ]; then target=$target-simulator; fi\n" +
+              "  obj=\"${TARGET_TEMP_DIR}/boundary-${arch}.o\"\n" +
+              "  xcrun --sdk \"$PLATFORM_NAME\" clang -target \"$target\" -isysroot \"$SDKROOT\" -fno-objc-arc -I\"$outdir\" -c \"" + stubSrc + "\" -o \"$obj\"\n" +
+              "  rm -f \"${outdir}/libapp.a\"\n" +
+              "  ar rcs \"${outdir}/libapp.a\" \"$obj\"\n" +
+              "done\n"
+            if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+              t.Fatal(err)
+            }
+            stylized := "Demo App"
+            a, err := app.FromRaw(root, app.Raw{
+              Name:         "demo-app",
+              StylizedName: &stylized,
+              Identifier:   "com.example.demo-app",
+            })
+            if err != nil {
+              t.Fatal(err)
+            }
+            ver := "1.0.0"
+            if err := Init(InitCommandOptions{
+              App:                a,
+              TauriConfig:        TauriConfig{Version: &ver},
+              TauriDir:           root,
+              Runner:             xcodegenRunner{},
+              Wrapper:            cmutil.DefaultTextWrapper(),
+              GOOS:               "darwin",
+              GOARCH:             "amd64",
+              DeviceCtlAvailable: true,
+              CI:                 true,
+              SkipTargetsInstall: true,
+              BuildPhaseMode:     BuildPhaseGoCArchive,
+              Binary:             scriptPath,
+            }); err != nil {
+              t.Fatal(err)
+            }
+            genDir := filepath.Join(root, "gen", "apple")
+            pbx, err := os.ReadFile(filepath.Join(genDir, "demo-app.xcodeproj", "project.pbxproj"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            for _, marker := range []string{"go-sources.xcfilelist", "go-outputs-$(ARCHS).xcfilelist"} {
+              if !strings.Contains(string(pbx), marker) {
+                t.Fatalf("XcodeGen omitted %s", marker)
+              }
+            }
+            // Verify main.mm consumes generated libapp.h (not bindings/bindings.h).
+            mainMM, err := os.ReadFile(filepath.Join(genDir, "Sources", "demo-app", "main.mm"))
+            if err != nil {
+              t.Fatal(err)
+            }
+            if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
+              t.Fatalf("unexpected main.mm:\n%s", string(mainMM))
+            }
+            // Verify both input lists exist and every entry resolves to a real file.
+            for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
+              listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
+              raw, err := os.ReadFile(listPath)
+              if err != nil {
+                t.Fatalf("missing %s: %v", listPath, err)
+              }
+              entries := strings.Split(strings.TrimSpace(string(raw)), "\n")
+              if len(entries) == 0 {
+                t.Fatalf("empty input list %s", listPath)
+              }
+              for _, e := range entries {
+                resolved := filepath.Join(genDir, filepath.FromSlash(strings.TrimPrefix(e, "$(SRCROOT)/")))
+                if _, err := os.Stat(resolved); err != nil {
+                  t.Fatalf("%s entry %q does not resolve (%s): %v", listPath, e, resolved, err)
+                }
+              }
+            }
+          }
+          EOF
+          trap 'rm -f internal/port/tauricli/mobile/ios/ci_gen_tmp_test.go; rm -rf "$WORK"' EXIT
+          IOS_INIT_CI_ROOT="$WORK" CGO_ENABLED=0 go test -v -run TestCIGenerateForDualSDK ./internal/port/tauricli/mobile/ios
+          check_archive() {
+            local archive="$1" header="$2" platform="$3" arch="$4"
+            test -s "$archive"
+            test -s "$header"
+            # Inspect every non-symdef member in the archive, enforcing CPU type,
+            # CPU subtype (rejects arm64e), and LC_BUILD_VERSION platform.
+            python3 - "$archive" "$platform" "$arch" <<'PYTHON'
+          import pathlib, struct, sys
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          want_plat = {"IOS": 2, "IOSSIMULATOR": 7}[sys.argv[2]]
+          want_arch = {"arm64": (0x0100000c, 0), "x86_64": (0x01000007, 3)}[sys.argv[3]]
+          if not raw.startswith(b"!<arch>\n"):
+              sys.exit("not a Unix ar archive")
+          pos = 8
+          checked = 0
+          while pos < len(raw):
+              if pos + 60 > len(raw):
+                  sys.exit("truncated archive member header")
+              hdr = raw[pos:pos + 60]
+              if hdr[58:60] != b"`\n":
+                  sys.exit("bad archive member header magic")
+              name = hdr[0:16].decode("latin1").rstrip(" ")
+              size_str = hdr[48:58].decode("latin1").strip()
+              if not size_str.isdigit():
+                  sys.exit(f"bad member size for {name!r}: {size_str!r}")
+              size = int(size_str)
+              start = pos + 60
+              end = start + size
+              if end > len(raw):
+                  sys.exit(f"truncated archive member {name!r}")
+              payload = raw[start:end]
+              if name.startswith("#1/"):
+                  ext_len = int(name[3:])
+                  if ext_len > len(payload):
+                      sys.exit(f"bad extended member name length for {name!r}")
+                  name = payload[:ext_len].split(b"\x00", 1)[0].decode("latin1")
+                  payload = payload[ext_len:]
+              pos = end + (size % 2)
+              if name in ("/", "//") or name.startswith("__.SYMDEF"):
+                  continue
+              checked += 1
+              if len(payload) < 32:
+                  sys.exit(f"{name}: truncated Mach-O header")
+              magic, cpu, cpusub, kind, count, lc_size, _, _ = struct.unpack_from("<8I", payload)
+              if (magic, cpu, cpusub & 0x00ffffff, kind) != (0xfeedfacf, want_arch[0], want_arch[1], 1):
+                  sys.exit(f"{name}: expected {sys.argv[3]} MH_OBJECT, got magic={magic:#x} cpu={cpu:#x} subtype={cpusub & 0x00ffffff} kind={kind}")
+              if lc_size > len(payload) - 32:
+                  sys.exit(f"{name}: invalid Mach-O load commands size")
+              lc_pos, platforms = 32, []
+              for _ in range(count):
+                  if lc_pos + 8 > 32 + lc_size:
+                      sys.exit(f"{name}: truncated Mach-O load command")
+                  cmd, length = struct.unpack_from("<II", payload, lc_pos)
+                  if length < 8 or lc_pos + length > 32 + lc_size:
+                      sys.exit(f"{name}: invalid Mach-O load command")
+                  if cmd == 0x32:  # LC_BUILD_VERSION
+                      if length < 24:
+                          sys.exit(f"{name}: short LC_BUILD_VERSION")
+                      platforms.append(struct.unpack_from("<I", payload, lc_pos + 8)[0])
+                  lc_pos += length
+              if lc_pos != 32 + lc_size or platforms != [want_plat]:
+                  sys.exit(f"{name}: expected {sys.argv[2]}, found platforms {platforms}")
+          if checked == 0:
+              sys.exit("archive contains no object members")
+          PYTHON
+          }
+          PROJ="$WORK/gen/apple/demo-app.xcodeproj"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme demo-app_iOS \
+            -sdk iphonesimulator \
+            -arch arm64 \
+            -configuration debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          SIM_LIB="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.a"
+          SIM_HDR="$WORK/gen/apple/Externals/iphonesimulator/arm64/debug/libapp.h"
+          check_archive "$SIM_LIB" "$SIM_HDR" IOSSIMULATOR arm64
+          SIM_LIB_SHA="$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')"
+          SIM_HDR_SHA="$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme demo-app_iOS \
+            -sdk iphonesimulator \
+            -arch x86_64 \
+            -configuration debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          SIM_X64_LIB="$WORK/gen/apple/Externals/iphonesimulator/x86_64/debug/libapp.a"
+          SIM_X64_HDR="$WORK/gen/apple/Externals/iphonesimulator/x86_64/debug/libapp.h"
+          check_archive "$SIM_X64_LIB" "$SIM_X64_HDR" IOSSIMULATOR x86_64
+          SIM_X64_LIB_SHA="$(shasum -a 256 "$SIM_X64_LIB" | awk '{print $1}')"
+          SIM_X64_HDR_SHA="$(shasum -a 256 "$SIM_X64_HDR" | awk '{print $1}')"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme demo-app_iOS \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          DEV_LIB="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.a"
+          DEV_HDR="$WORK/gen/apple/Externals/iphoneos/arm64/debug/libapp.h"
+          check_archive "$DEV_LIB" "$DEV_HDR" IOS arm64
+          # Ensure later builds did not overwrite or alter earlier archives or headers.
+          test "$(shasum -a 256 "$SIM_LIB" | awk '{print $1}')" = "$SIM_LIB_SHA"
+          test "$(shasum -a 256 "$SIM_HDR" | awk '{print $1}')" = "$SIM_HDR_SHA"
+          test "$(shasum -a 256 "$SIM_X64_LIB" | awk '{print $1}')" = "$SIM_X64_LIB_SHA"
+          test "$(shasum -a 256 "$SIM_X64_HDR" | awk '{print $1}')" = "$SIM_X64_HDR_SHA"
+          # Ensure all three SDK/arch builds produced distinct archives and headers in the same tree.
+          DEV_LIB_SHA="$(shasum -a 256 "$DEV_LIB" | awk '{print $1}')"
+          DEV_HDR_SHA="$(shasum -a 256 "$DEV_HDR" | awk '{print $1}')"
+          test "$SIM_LIB_SHA" != "$DEV_LIB_SHA"
+          test "$SIM_LIB_SHA" != "$SIM_X64_LIB_SHA"
+          test "$SIM_X64_LIB_SHA" != "$DEV_LIB_SHA"
+          test "$SIM_HDR_SHA" != "$DEV_HDR_SHA"
+          test "$SIM_HDR_SHA" != "$SIM_X64_HDR_SHA"
+          test "$SIM_X64_HDR_SHA" != "$DEV_HDR_SHA"
+          grep -q "platform=iphonesimulator arch=arm64" "$SIM_HDR"
+          grep -q "platform=iphonesimulator arch=x86_64" "$SIM_X64_HDR"
+          grep -q "platform=iphoneos arch=arm64" "$DEV_HDR"
+          echo "Dual-SDK coexistence verified: sim-arm64=$SIM_LIB_SHA sim-x86_64=$SIM_X64_LIB_SHA dev-arm64=$DEV_LIB_SHA"

@@ -194,4 +194,6 @@ type eventLoopWin32 interface {
 	// GetHighContrastFlags is SystemParametersInfoA(SPI_GETHIGHCONTRAST). It passes a
 	// cbSize of 0, as upstream.
 	GetHighContrastFlags() (uint32, bool)
+
+	procedureWin32
 }

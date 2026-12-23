@@ -1,0 +1,22 @@
+[package]
+name = "tauri-proto-cmp"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["protocol-asset", "isolation"]
+protocol-asset = []
+isolation = []
+
+[dependencies]
+http = "=1.3.1"
+http-range = "=0.1.5"
+mime = "=0.3.17"
+percent-encoding = "=2.3.2"
+serde = "1.0"
+serde_json = { version = "=1.0.154", features = ["raw_value"] }
+serialize-to-javascript = "=0.1.2"
+getrandom = "=0.3.4"
+tokio = { version = "=1.53.3", features = ["rt", "fs", "io-util"] }
+log = "=0.4.34"
+tauri-utils = { path = "../tauri_utils_stub" }

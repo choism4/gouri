@@ -25,6 +25,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
 // ListDisplay mirrors cargo_mobile2::util::list_display.
@@ -408,7 +410,7 @@ func GradlewCommand(runner Runner, projectDir string, env map[string]string, exi
 	if goos == "windows" {
 		gradlewName, gradleName = "gradlew.bat", "gradle.bat"
 	}
-	simp := dunceSimplified(projectDir)
+	simp := rustpath.Windows.Simplified(projectDir)
 	gradlewPath := PrefixPathForOS(simp, gradlewName, goos)
 	args := []string{"--project-dir", simp}
 	if exists(gradlewPath) {
