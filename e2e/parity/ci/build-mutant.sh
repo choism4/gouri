@@ -29,9 +29,8 @@ case "$(uname -s)" in
     mutate pkg/runtime/darwin/window.go 's/styleMask |= nsWindowStyleMaskMiniaturizable$/styleMask \&^= nsWindowStyleMaskMiniaturizable/'
     ;;
   *)
-    mutate pkg/runtime/windows/app_windows.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
-    mutate pkg/runtime/windows/com_layout.go 's/uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX)/uint32(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU)/'
-    mutate pkg/runtime/windows/window_helpers.go 's/next |= WS_MINIMIZEBOX$/next \&^= WS_MINIMIZEBOX/'
+    mutate pkg/runtime/windows/event_loop_windows.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
+    mutate internal/port/tao/platform_impl/windows/window_state.go 's/style |= WS_MINIMIZEBOX$/style \&^= WS_MINIMIZEBOX/'
     ;;
 esac
 echo "{\"Replace\":{$REPLACE}}" > "$WORK/overlay.json"
