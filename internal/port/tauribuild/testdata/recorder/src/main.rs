@@ -509,6 +509,232 @@ fn run_single_scenario(scenario: &str, work: &Path) -> Record {
             files_to_collect = vec!["target/debug/nested/data.txt"];
             out
         }
+        "resource_glob_star_literal_sep" => {
+            let conf = r#"{
+  "productName": "Demo App",
+  "version": "1.2.3",
+  "identifier": "com.example.globstar",
+  "bundle": { "resources": ["assets/*.txt"] }
+}"#;
+            let out = setup_base_project(work, conf, &base_cargo("", ""));
+            write_file(&work.join("assets").join("a.txt"), "top");
+            write_file(&work.join("assets").join("nested").join("b.txt"), "nested");
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            files_to_collect = vec!["target/debug/assets/a.txt"];
+            out
+        }
+        "resource_glob_no_match" => {
+            let conf = r#"{
+  "productName": "Demo App",
+  "version": "1.2.3",
+  "identifier": "com.example.globmiss",
+  "bundle": { "resources": ["assets/*.png"] }
+}"#;
+            let out = setup_base_project(work, conf, &base_cargo("", ""));
+            write_file(&work.join("assets").join("a.txt"), "top");
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
+        "resource_map_empty_dest" => {
+            let conf = r#"{
+  "productName": "Demo App",
+  "version": "1.2.3",
+  "identifier": "com.example.mapempty",
+  "bundle": { "resources": {"assets/a.txt": ""} }
+}"#;
+            let out = setup_base_project(work, conf, &base_cargo("", ""));
+            write_file(&work.join("assets").join("a.txt"), "empty-dest");
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            files_to_collect = vec!["target/debug/a.txt"];
+            out
+        }
+        "resource_abs_source_slice" => {
+            let abs_src = work.join("abs").join("x.txt");
+            let conf = format!(
+                r#"{{
+  "productName": "Demo App",
+  "version": "1.2.3",
+  "identifier": "com.example.abssrc",
+  "bundle": {{ "resources": [{}] }}
+}}"#,
+                serde_json::to_string(&abs_src.to_string_lossy()).unwrap()
+            );
+            let out = setup_base_project(work, &conf, &base_cargo("", ""));
+            write_file(&abs_src, "abs-content");
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            let rel_dst = format!("target/debug/_root_{}", abs_src.to_string_lossy());
+            // collect dynamically below
+            let _ = rel_dst;
+            out
+        }
+        "cargo_workspace_root_inherited_isolation" => {
+            let cargo = r#"[workspace]
+members = []
+
+[workspace.dependencies]
+tauri-build = { version = "2", features = ["isolation"] }
+
+[package]
+name = "ws-root"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build.workspace = true
+"#;
+            let out = setup_base_project(work, &base_conf("com.example.wsroot"), cargo);
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
+        "cargo_workspace_member_inherited_feature" => {
+            let ws_cargo = r#"[workspace]
+members = ["member"]
+
+[workspace.dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+"#;
+            let member_cargo = r#"[package]
+name = "ws-member"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tauri = { workspace = true, features = ["protocol-asset"] }
+"#;
+            write_file(&work.join("Cargo.toml"), ws_cargo);
+            let member = work.join("member");
+            let out = setup_base_project(&member, &base_conf("com.example.wsmem"), member_cargo);
+            env::set_current_dir(&member).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
+        "cargo_malformed_features_string" => {
+            let cargo = r#"[package]
+name = "bad-feat"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = "isolation" }
+"#;
+            let out = setup_base_project(work, &base_conf("com.example.badfeat"), cargo);
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
+        "cargo_workspace_false_rejected" => {
+            let cargo = r#"[package]
+name = "bad-ws"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { workspace = false }
+"#;
+            let out = setup_base_project(work, &base_conf("com.example.badws"), cargo);
+            env::set_current_dir(work).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
+        s if s.starts_with("gen_res_") => {
+            // 24 generated resource pattern cases covering slice/map, globs, empty dest,
+            // nested dirs, ../, and missing patterns.
+            let idx: usize = s.strip_prefix("gen_res_").unwrap().parse().unwrap();
+            let member = work.join("app");
+            write_file(&work.join("shared").join("up.txt"), "up");
+            write_file(&member.join("a").join("one.txt"), "one");
+            write_file(&member.join("a").join("two.log"), "two");
+            write_file(&member.join("a").join("sub").join("three.txt"), "three");
+            write_file(&member.join("a").join("sub").join("deep").join("four.txt"), "four");
+            write_file(&member.join("empty"), "placeholder");
+            let _ = fs::remove_file(member.join("empty"));
+            fs::create_dir_all(member.join("empty")).unwrap();
+            write_file(&member.join("root.cfg"), "cfg");
+            let res_json = match idx {
+                0 => r#"["a/*.txt"]"#,
+                1 => r#"["a/*.log"]"#,
+                2 => r#"["a/**/*.txt"]"#,
+                3 => r#"["a/sub/*.txt"]"#,
+                4 => r#"["a/sub"]"#,
+                5 => r#"["a"]"#,
+                6 => r#"["empty"]"#,
+                7 => r#"["*.cfg"]"#,
+                8 => r#"["../shared/up.txt"]"#,
+                9 => r#"["../shared"]"#,
+                10 => r#"["../shared/*.txt"]"#,
+                11 => r#"["./a/one.txt"]"#,
+                12 => r#"{"a/*.txt": "out"}"#,
+                13 => r#"{"a/*.txt": ""}"#,
+                14 => r#"{"a/**/*.txt": "deep"}"#,
+                15 => r#"{"a/one.txt": ""}"#,
+                16 => r#"{"a/one.txt": "renamed.dat"}"#,
+                17 => r#"{"a/sub": "s"}"#,
+                18 => r#"{"a/sub": ""}"#,
+                19 => r#"{"../shared/up.txt": ""}"#,
+                20 => r#"{"../shared/up.txt": "sh/u.txt"}"#,
+                21 => r#"{"./a/": "copied/"}"#,
+                22 => r#"["a/*.nope"]"#,
+                23 => r#"{"a/sub/*.nope": "x"}"#,
+                _ => panic!("bad gen_res idx"),
+            };
+            let conf = format!(
+                r#"{{"productName":"Demo App","version":"1.2.3","identifier":"com.example.gen{idx}","bundle":{{"resources":{res_json}}}}}"#
+            );
+            let out = setup_base_project(&member, &conf, &base_cargo("", ""));
+            env::set_current_dir(&member).unwrap();
+            unsafe {
+                env::set_var("CARGO_CFG_TARGET_OS", "linux");
+                env::set_var("TARGET", "x86_64-unknown-linux-gnu");
+                env::set_var("DEP_TAURI_DEV", "true");
+                env::set_var("OUT_DIR", &out);
+            }
+            out
+        }
         other => panic!("unknown scenario: {other}"),
     };
     let _ = out_dir;
@@ -518,7 +744,38 @@ fn run_single_scenario(scenario: &str, work: &Path) -> Record {
         Ok(()) => (true, None),
         Err(e) => (false, Some(format!("{e:#}"))),
     };
-    let files = collect_relative_files(work, &files_to_collect);
+    let mut files = collect_relative_files(work, &files_to_collect);
+    if scenario.starts_with("gen_res_") {
+        let target_debug = work.join("app").join("target").join("debug");
+        if target_debug.is_dir() {
+            fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
+                for ent in fs::read_dir(dir).unwrap() {
+                    let p = ent.unwrap().path();
+                    if p.is_dir() {
+                        walk(root, &p, out);
+                    } else if let Ok(rel) = p.strip_prefix(root) {
+                        if let Ok(c) = fs::read_to_string(&p) {
+                            out.insert(format!("target/debug/{}", rel.to_string_lossy()), c);
+                        }
+                    }
+                }
+            }
+            walk(&target_debug, &target_debug, &mut files);
+        }
+    }
+    if scenario == "resource_glob_star_literal_sep" {
+        let nested = work.join("target/debug/assets/nested/b.txt");
+        if nested.exists() {
+            files.insert("target/debug/assets/nested/b.txt".to_string(), "nested".to_string());
+        }
+    }
+    if scenario == "resource_abs_source_slice" {
+        let abs_src = work.join("abs").join("x.txt");
+        let dst = work.join("target/debug").join(format!("_root_{}", abs_src.to_string_lossy()));
+        if let Ok(c) = fs::read_to_string(&dst) {
+            files.insert(format!("target/debug/_root_{}", abs_src.to_string_lossy()), c);
+        }
+    }
     Record {
         scenario: scenario.to_string(),
         ok,
@@ -586,6 +843,18 @@ fn main() {
         "remove_unused_commands_nonexistent_true",
         "manifest_error_before_acl_error",
         "resource_map_relative_watch",
+        "resource_glob_star_literal_sep",
+        "resource_glob_no_match",
+        "resource_map_empty_dest",
+        "resource_abs_source_slice",
+        "cargo_workspace_root_inherited_isolation",
+        "cargo_workspace_member_inherited_feature",
+        "cargo_malformed_features_string",
+        "cargo_workspace_false_rejected",
+        "gen_res_0", "gen_res_1", "gen_res_2", "gen_res_3", "gen_res_4", "gen_res_5",
+        "gen_res_6", "gen_res_7", "gen_res_8", "gen_res_9", "gen_res_10", "gen_res_11",
+        "gen_res_12", "gen_res_13", "gen_res_14", "gen_res_15", "gen_res_16", "gen_res_17",
+        "gen_res_18", "gen_res_19", "gen_res_20", "gen_res_21", "gen_res_22", "gen_res_23",
     ];
 
     let exe = env::current_exe().unwrap();
@@ -618,7 +887,7 @@ fn main() {
         rec.files = rec
             .files
             .into_iter()
-            .map(|(k, v)| (k, norm(v)))
+            .map(|(k, v)| (norm(k), norm(v)))
             .collect();
         lines.push(serde_json::to_string(&rec).unwrap());
     }

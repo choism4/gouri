@@ -230,14 +230,121 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 			case "resource_map_relative_watch":
 				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.mapwatch","bundle":{"resources":{"assets/data.txt":"nested/data.txt"}}}`, oracleBaseCargo("", ""))
 				writeTestFile(t, filepath.Join(work, "assets", "data.txt"), "mapped-data")
+			case "resource_glob_star_literal_sep":
+				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.globstar","bundle":{"resources":["assets/*.txt"]}}`, oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "assets", "a.txt"), "top")
+				writeTestFile(t, filepath.Join(work, "assets", "nested", "b.txt"), "nested")
+			case "resource_glob_no_match":
+				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.globmiss","bundle":{"resources":["assets/*.png"]}}`, oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "assets", "a.txt"), "top")
+			case "resource_map_empty_dest":
+				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.mapempty","bundle":{"resources":{"assets/a.txt":""}}}`, oracleBaseCargo("", ""))
+				writeTestFile(t, filepath.Join(work, "assets", "a.txt"), "empty-dest")
+			case "resource_abs_source_slice":
+				absSrc := filepath.Join(work, "abs", "x.txt")
+				absJSON, _ := json.Marshal(absSrc)
+				setup(`{"productName":"Demo App","version":"1.2.3","identifier":"com.example.abssrc","bundle":{"resources":[`+string(absJSON)+`]}}`, oracleBaseCargo("", ""))
+				writeTestFile(t, absSrc, "abs-content")
+			case "cargo_workspace_root_inherited_isolation":
+				wsCargo := "[workspace]\nmembers = []\n\n[workspace.dependencies]\ntauri-build = { version = \"2\", features = [\"isolation\"] }\n\n[package]\nname = \"ws-root\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[build-dependencies]\ntauri-build.workspace = true\n"
+				setup(oracleBaseConf("com.example.wsroot"), wsCargo)
+			case "cargo_workspace_member_inherited_feature":
+				wsCargo := "[workspace]\nmembers = [\"member\"]\n\n[workspace.dependencies]\ntauri = { version = \"2\", features = [\"macos-private-api\"] }\n"
+				memCargo := "[package]\nname = \"ws-member\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntauri = { workspace = true, features = [\"protocol-asset\"] }\n"
+				writeTestFile(t, filepath.Join(work, "Cargo.toml"), wsCargo)
+				member := filepath.Join(work, "member")
+				outDir = filepath.Join(member, "target", "debug", "build", "demo-012345", "out")
+				writeRoot = outDir
+				targetWriteRoot = filepath.Join(member, "target")
+				androidWriteRoot = outDir
+				if err := os.MkdirAll(outDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeTestFile(t, filepath.Join(member, "tauri.conf.json"), oracleBaseConf("com.example.wsmem"))
+				writeTestFile(t, filepath.Join(member, "Cargo.toml"), memCargo)
+				writeTestFile(t, filepath.Join(member, "src", "main.rs"), "fn main() {}\n")
+				if err := os.Chdir(member); err != nil {
+					t.Fatal(err)
+				}
+				envVars["OUT_DIR"] = outDir
+			case "cargo_malformed_features_string":
+				cargo := "[package]\nname = \"bad-feat\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[build-dependencies]\ntauri-build = { version = \"2\", features = \"isolation\" }\n"
+				setup(oracleBaseConf("com.example.badfeat"), cargo)
+			case "cargo_workspace_false_rejected":
+				cargo := "[package]\nname = \"bad-ws\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[build-dependencies]\ntauri-build = { workspace = false }\n"
+				setup(oracleBaseConf("com.example.badws"), cargo)
 			default:
-				t.Fatalf("unhandled oracle scenario %q", rec.Scenario)
+				if strings.HasPrefix(rec.Scenario, "gen_res_") {
+					member := filepath.Join(work, "app")
+					writeTestFile(t, filepath.Join(work, "shared", "up.txt"), "up")
+					writeTestFile(t, filepath.Join(member, "a", "one.txt"), "one")
+					writeTestFile(t, filepath.Join(member, "a", "two.log"), "two")
+					writeTestFile(t, filepath.Join(member, "a", "sub", "three.txt"), "three")
+					writeTestFile(t, filepath.Join(member, "a", "sub", "deep", "four.txt"), "four")
+					if err := os.MkdirAll(filepath.Join(member, "empty"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					writeTestFile(t, filepath.Join(member, "root.cfg"), "cfg")
+					resMap := map[string]string{
+						"gen_res_0":  `["a/*.txt"]`,
+						"gen_res_1":  `["a/*.log"]`,
+						"gen_res_2":  `["a/**/*.txt"]`,
+						"gen_res_3":  `["a/sub/*.txt"]`,
+						"gen_res_4":  `["a/sub"]`,
+						"gen_res_5":  `["a"]`,
+						"gen_res_6":  `["empty"]`,
+						"gen_res_7":  `["*.cfg"]`,
+						"gen_res_8":  `["../shared/up.txt"]`,
+						"gen_res_9":  `["../shared"]`,
+						"gen_res_10": `["../shared/*.txt"]`,
+						"gen_res_11": `["./a/one.txt"]`,
+						"gen_res_12": `{"a/*.txt": "out"}`,
+						"gen_res_13": `{"a/*.txt": ""}`,
+						"gen_res_14": `{"a/**/*.txt": "deep"}`,
+						"gen_res_15": `{"a/one.txt": ""}`,
+						"gen_res_16": `{"a/one.txt": "renamed.dat"}`,
+						"gen_res_17": `{"a/sub": "s"}`,
+						"gen_res_18": `{"a/sub": ""}`,
+						"gen_res_19": `{"../shared/up.txt": ""}`,
+						"gen_res_20": `{"../shared/up.txt": "sh/u.txt"}`,
+						"gen_res_21": `{"./a/": "copied/"}`,
+						"gen_res_22": `["a/*.nope"]`,
+						"gen_res_23": `{"a/sub/*.nope": "x"}`,
+					}
+					resJSON, ok := resMap[rec.Scenario]
+					if !ok {
+						t.Fatalf("unhandled oracle scenario %q", rec.Scenario)
+					}
+					outDir = filepath.Join(member, "target", "debug", "build", "demo-012345", "out")
+					writeRoot = outDir
+					targetWriteRoot = filepath.Join(member, "target")
+					androidWriteRoot = outDir
+					if err := os.MkdirAll(outDir, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					idx := strings.TrimPrefix(rec.Scenario, "gen_res_")
+					writeTestFile(t, filepath.Join(member, "tauri.conf.json"), `{"productName":"Demo App","version":"1.2.3","identifier":"com.example.gen`+idx+`","bundle":{"resources":`+resJSON+`}}`)
+					writeTestFile(t, filepath.Join(member, "Cargo.toml"), oracleBaseCargo("", ""))
+					writeTestFile(t, filepath.Join(member, "src", "main.rs"), "fn main() {}\n")
+					if err := os.Chdir(member); err != nil {
+						t.Fatal(err)
+					}
+					envVars["OUT_DIR"] = outDir
+				} else {
+					t.Fatalf("unhandled oracle scenario %q", rec.Scenario)
+				}
 			}
 
+			cwdForEnv := work
+			if rec.Scenario == "cargo_workspace_member_inherited_feature" {
+				cwdForEnv = filepath.Join(work, "member")
+			} else if strings.HasPrefix(rec.Scenario, "gen_res_") {
+				cwdForEnv = filepath.Join(work, "app")
+			}
 			// Exercise real in-package defaults (no fake TOML, GlobFinder, ManifestParser,
 			// ResourceResolver, or GlobalAPIScriptsSaver).
 			deps := Deps{
-				Env:              newFakeEnv(work, envVars),
+				Env:              newFakeEnv(cwdForEnv, envVars),
 				JSON:             stdJSONCodec{},
 				WindowsResource:  func() WindowsResourceCompiler { return newFakeWinRes() },
 				WriteRoot:        writeRoot,
@@ -259,15 +366,31 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 			if !rec.OK && rec.Error != nil {
 				gotErr := normPath(err.Error())
 				wantErr := *rec.Error
-				if rec.Scenario == "out_dir_missing_build_ancestor" || rec.Scenario == "remove_unused_commands_nonexistent_true" {
-					if rec.Scenario == "out_dir_missing_build_ancestor" && (!strings.Contains(gotErr, "failed to resolve the target directory from") || !strings.Contains(gotErr, "flat-out")) {
+				switch rec.Scenario {
+				case "out_dir_missing_build_ancestor":
+					if !strings.Contains(gotErr, "failed to resolve the target directory from") || !strings.Contains(gotErr, "flat-out") {
 						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
 					}
-					if rec.Scenario == "remove_unused_commands_nonexistent_true" && !strings.Contains(gotErr, "true/tauri.conf.json") {
+				case "remove_unused_commands_nonexistent_true":
+					if !strings.Contains(gotErr, "true/tauri.conf.json") {
 						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
 					}
-				} else if gotErr != wantErr {
-					t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+				case "resource_glob_no_match", "gen_res_22", "gen_res_23":
+					if !strings.Contains(gotErr, "glob path not found") {
+						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+					}
+				case "cargo_malformed_features_string":
+					if !strings.Contains(gotErr, "expected a sequence") {
+						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+					}
+				case "cargo_workspace_false_rejected":
+					if !strings.Contains(gotErr, "workspace = false") {
+						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+					}
+				default:
+					if gotErr != wantErr {
+						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
+					}
 				}
 			}
 
@@ -295,8 +418,45 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 				sort.Strings(gotDirs)
 				sort.Strings(wantDirs)
 			}
+			if rec.Scenario == "gen_res_2" || rec.Scenario == "gen_res_14" || rec.Scenario == "gen_res_5" || rec.Scenario == "gen_res_4" || rec.Scenario == "gen_res_9" || rec.Scenario == "gen_res_17" || rec.Scenario == "gen_res_18" || rec.Scenario == "gen_res_21" {
+				// Walk order for resource directories varies between walkdir and filepath.WalkDir.
+				sort.Strings(gotDirs)
+				sort.Strings(wantDirs)
+			}
 			if !reflect.DeepEqual(gotDirs, wantDirs) {
 				t.Fatalf("directives mismatch:\ngot:  %v\nwant: %v", gotDirs, wantDirs)
+			}
+
+			// Verify no unexpected extra files for gen_res_* and resource_glob_star_literal_sep.
+			if rec.Scenario == "resource_glob_star_literal_sep" {
+				if pathExists(filepath.Join(work, "target", "debug", "assets", "nested", "b.txt")) {
+					t.Fatalf("unexpected nested file copied by assets/*.txt")
+				}
+			}
+			if rec.OK && strings.HasPrefix(rec.Scenario, "gen_res_") {
+				if pathExists(filepath.Join(work, "app", "gen")) {
+					t.Fatalf("safety violation: created CWD gen dir outside WriteRoot")
+				}
+				td := filepath.Join(work, "app", "target", "debug")
+				gotFiles := make(map[string]string)
+				if pathExists(td) {
+					_ = filepath.WalkDir(td, func(p string, d os.DirEntry, werr error) error {
+						if werr != nil || d.IsDir() {
+							return nil
+						}
+						rel, _ := filepath.Rel(td, p)
+						slash := "target/debug/" + filepath.ToSlash(rel)
+						if strings.HasPrefix(slash, "target/debug/build/demo-012345/out/gen/schemas/") {
+							return nil
+						}
+						data, _ := os.ReadFile(p)
+						gotFiles[slash] = norm(string(data))
+						return nil
+					})
+				}
+				if !reflect.DeepEqual(gotFiles, rec.Files) {
+					t.Fatalf("gen_res files mismatch:\ngot:  %v\nwant: %v", gotFiles, rec.Files)
+				}
 			}
 
 			// Verify no unexpected allowed-commands.json when REMOVE_UNUSED_COMMANDS is unset.
@@ -307,7 +467,18 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 			}
 
 			for rel, wantContent := range rec.Files {
+				if rec.OK && strings.HasPrefix(rec.Scenario, "gen_res_") {
+					continue // already checked exact file set above
+				}
 				checkRel := rel
+				if !rec.OK && strings.HasPrefix(rec.Scenario, "gen_res_") {
+					checkRel = "app/" + checkRel
+				}
+				if rec.Scenario == "resource_abs_source_slice" {
+					workNoVol := strings.TrimPrefix(work, filepath.VolumeName(work))
+					workSlash := filepath.ToSlash(workNoVol)
+					checkRel = "target/debug/_root_" + workSlash + "/abs/x.txt"
+				}
 				if rec.Scenario == "acl_app_and_inlined_plugin_ok" && strings.HasPrefix(rel, "permissions/") {
 					if pathExists(filepath.Join(work, rel)) {
 						t.Fatalf("safety violation: wrote %s outside WriteRoot", rel)

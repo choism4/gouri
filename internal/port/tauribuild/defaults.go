@@ -105,7 +105,8 @@ func tomlValueToAny(v toml.Value) any {
 	}
 }
 
-// defaultGlobPathFinder matches filesystem paths using internal/port/glob,
+// defaultGlobPathFinder matches filesystem paths using internal/port/glob with
+// glob::glob semantics (CaseSensitive: true, RequireLiteralSeparator: true),
 // resolving relative patterns against cwd rather than process CWD.
 type defaultGlobPathFinder struct {
 	cwd string
@@ -117,10 +118,9 @@ func (f defaultGlobPathFinder) GlobPaths(pattern string) ([]string, error) {
 	if !isAbs && f.cwd != "" {
 		pat = rustJoin(f.cwd, pattern)
 	}
-	patSlash := filepath.ToSlash(pat)
 	// Collapse redundant "/./" segments (e.g. "<cwd>/./capabilities/**/*") so
-	// glob.Matches aligns with filepath.WalkDir's cleaned paths.
-	patSlash = path.Clean(patSlash)
+	// glob.MatchesWith aligns with filepath.WalkDir's cleaned paths.
+	patSlash := path.Clean(filepath.ToSlash(pat))
 
 	walkRoot := f.cwd
 	if walkRoot == "" {
@@ -144,12 +144,16 @@ func (f defaultGlobPathFinder) GlobPaths(pattern string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	opts := glob.MatchOptions{
+		CaseSensitive:           true,
+		RequireLiteralSeparator: true,
+	}
 	var matches []string
 	err = filepath.WalkDir(walkRoot, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if compiled.Matches(filepath.ToSlash(path)) {
+		if compiled.MatchesWith(filepath.ToSlash(path), opts) {
 			matches = append(matches, path)
 		}
 		return nil
@@ -161,77 +165,56 @@ func (f defaultGlobPathFinder) GlobPaths(pattern string) ([]string, error) {
 	return matches, nil
 }
 
-// defaultManifestParser parses Cargo.toml via internal/port/toml for
-// manifest::check, package name collision checks, and Windows FileDescription.
-type defaultManifestParser struct{}
-
-func (defaultManifestParser) ParseManifest(path string) (CargoManifest, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return CargoManifest{}, err
-	}
-	tbl, err := toml.Parse(string(raw))
-	if err != nil {
-		return CargoManifest{}, err
-	}
-	var m CargoManifest
-	if pkgVal, ok := tbl.Get("package"); ok {
-		if pkgTbl, ok := pkgVal.(*toml.Table); ok {
-			if n, ok := pkgTbl.Get("name"); ok {
-				if s, ok := n.(toml.StringValue); ok {
-					m.PackageName = string(s)
-					m.HasPackage = true
-				}
-			}
+// resourceRelpath translates tauri_utils::resources::resource_relpath
+// (tauri-utils 2.10.4 src/resources.rs:17-29) using internal/port/rustpath.
+func resourceRelpath(p string) string {
+	sys := rustSystemFor(p)
+	it := sys.Components(p)
+	var out string
+	for {
+		c, ok := it.Next()
+		if !ok {
+			break
 		}
-	}
-	m.Dependencies = parseCargoDepMap(tbl, "dependencies")
-	m.BuildDependencies = parseCargoDepMap(tbl, "build-dependencies")
-	if tVal, ok := tbl.Get("target"); ok {
-		if tTbl, ok := tVal.(*toml.Table); ok {
-			m.TargetDeps = make(map[string]CargoTargetDeps, tTbl.Len())
-			for _, e := range tTbl.Entries() {
-				if sub, ok := e.Value.(*toml.Table); ok {
-					m.TargetDeps[e.Key] = CargoTargetDeps{
-						Dependencies:      parseCargoDepMap(sub, "dependencies"),
-						BuildDependencies: parseCargoDepMap(sub, "build-dependencies"),
-					}
-				}
-			}
+		switch c.Kind {
+		case rustpath.PrefixComponent, rustpath.CurDir:
+		case rustpath.RootDir:
+			out = sys.Join(out, "_root_")
+		case rustpath.ParentDir:
+			out = sys.Join(out, "_up_")
+		case rustpath.Normal:
+			out = sys.Join(out, c.Text)
 		}
-	}
-	return m, nil
-}
-
-func parseCargoDepMap(tbl *toml.Table, key string) map[string]CargoDependency {
-	v, ok := tbl.Get(key)
-	if !ok {
-		return nil
-	}
-	sub, ok := v.(*toml.Table)
-	if !ok {
-		return nil
-	}
-	out := make(map[string]CargoDependency, sub.Len())
-	for _, e := range sub.Entries() {
-		var dep CargoDependency
-		if dt, ok := e.Value.(*toml.Table); ok {
-			if fv, ok := dt.Get("features"); ok {
-				if arr, ok := fv.(*toml.ArrayValue); ok {
-					for _, item := range arr.Items {
-						if s, ok := item.(toml.StringValue); ok {
-							dep.Features = append(dep.Features, string(s))
-						}
-					}
-				}
-			}
-		}
-		out[e.Key] = dep
 	}
 	return out
 }
 
-// defaultResourceResolver implements tauri_utils::resources::{external_binaries, ResourcePaths}.
+// normalizeRustPath translates tauri_utils::resources::normalize
+// (tauri-utils 2.10.4 src/resources.rs:31-42) using internal/port/rustpath.
+func normalizeRustPath(p string) string {
+	sys := rustSystemFor(p)
+	it := sys.Components(p)
+	var out string
+	for {
+		c, ok := it.Next()
+		if !ok {
+			break
+		}
+		switch c.Kind {
+		case rustpath.PrefixComponent, rustpath.RootDir:
+			out = sys.Join(out, c.Text)
+		case rustpath.CurDir:
+		case rustpath.ParentDir:
+			out = sys.Join(out, "..")
+		case rustpath.Normal:
+			out = sys.Join(out, c.Text)
+		}
+	}
+	return out
+}
+
+// defaultResourceResolver implements tauri_utils::resources::{external_binaries, ResourcePaths}
+// (tauri-utils 2.10.4 src/resources.rs:45-305).
 type defaultResourceResolver struct {
 	cwd string
 }
@@ -274,13 +257,40 @@ func (r defaultResourceResolver) ResolveMap(mapping map[string]string, allowWalk
 }
 
 func (r defaultResourceResolver) resolveOne(pattern, dest string, hasDest, allowWalk bool, out *ResolvedResources) error {
-	if strings.ContainsAny(pattern, "*?[") {
+	var destRel string
+	if hasDest {
+		destRel = resourceRelpath(dest)
+	}
+	sys := rustSystemFor(pattern)
+
+	if strings.Contains(pattern, "*") {
+		// Watch the fixed directory prefix before the first wildcard component.
+		var base string
+		it := sys.Components(pattern)
+		for {
+			c, ok := it.Next()
+			if !ok {
+				break
+			}
+			if strings.Contains(c.Text, "*") {
+				break
+			}
+			base = sys.Join(base, c.Text)
+		}
+		if base == "" {
+			base = "."
+		}
+		out.RerunIfChanged = append(out.RerunIfChanged, base)
+
 		finder := defaultGlobPathFinder{cwd: r.cwd}
 		matches, err := finder.GlobPaths(pattern)
 		if err != nil {
 			return err
 		}
-		out.RerunIfChanged = append(out.RerunIfChanged, pattern)
+		// Match ResourcePathsIter::next_pattern: keep non-directory matches and
+		// error with GlobPathNotFound if none exist.
+		matchedCount := 0
+		isAbsPat := hostRustSystem().IsAbsolute(pattern) || filepath.IsAbs(pattern)
 		for _, m := range matches {
 			info, err := os.Stat(m)
 			if err != nil {
@@ -289,62 +299,80 @@ func (r defaultResourceResolver) resolveOne(pattern, dest string, hasDest, allow
 			if info.IsDir() {
 				continue
 			}
-			target := m
-			if hasDest {
-				target = rustJoin(dest, filepath.Base(m))
-			} else if r.cwd != "" {
+			matchedCount++
+			entryPath := m
+			if !isAbsPat && r.cwd != "" {
 				if rel, err := filepath.Rel(r.cwd, m); err == nil {
-					target = rel
+					entryPath = rel
 				}
 			}
-			out.Entries = append(out.Entries, ResourceEntry{SourcePath: m, TargetPath: target})
+			entryNorm := normalizeRustPath(entryPath)
+			var target string
+			if hasDest {
+				baseName, _ := rustSystemFor(entryNorm).FileName(entryNorm)
+				target = rustJoin(destRel, baseName)
+			} else {
+				target = resourceRelpath(entryNorm)
+			}
+			out.Entries = append(out.Entries, ResourceEntry{SourcePath: entryNorm, TargetPath: target})
+		}
+		if matchedCount == 0 {
+			return fmt.Errorf("glob path not found: %s", pattern)
 		}
 		return nil
 	}
 
-	// Non-glob path: resolve against cwd for stat/walk, keeping pattern verbatim
-	// in RerunIfChanged (matching tauri_utils::resources::ResourcePaths).
-	full := pattern
-	if r.cwd != "" && !hostRustSystem().IsAbsolute(pattern) && !filepath.IsAbs(pattern) {
-		full = rustJoin(r.cwd, pattern)
+	normPat := normalizeRustPath(pattern)
+	out.RerunIfChanged = append(out.RerunIfChanged, normPat)
+	full := normPat
+	if r.cwd != "" && !hostRustSystem().IsAbsolute(normPat) && !filepath.IsAbs(normPat) {
+		full = rustJoin(r.cwd, normPat)
 	}
 	info, err := os.Stat(full)
 	if err != nil {
-		return fmt.Errorf("resource path %q doesn't exist: %w", pattern, err)
+		return fmt.Errorf("resource path %q doesn't exist: %w", normPat, err)
 	}
-	if !info.IsDir() {
-		source := pattern
-		target := pattern
-		if hasDest {
-			source = full
-			target = dest
+	if info.IsDir() {
+		if !allowWalk {
+			return fmt.Errorf("not allowed to walk directory %q", normPat)
 		}
-		out.Entries = append(out.Entries, ResourceEntry{SourcePath: source, TargetPath: target})
-		out.RerunIfChanged = append(out.RerunIfChanged, pattern)
-		return nil
-	}
-	if !allowWalk {
-		return fmt.Errorf("resource path %q is a directory", pattern)
-	}
-	out.RerunIfChanged = append(out.RerunIfChanged, pattern)
-	return filepath.WalkDir(full, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
+		return filepath.WalkDir(full, func(walkPath string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				return nil
+			}
+			rel, err := filepath.Rel(full, walkPath)
+			if err != nil {
+				return err
+			}
+			entryNorm := normalizeRustPath(rustJoin(normPat, rel))
+			var target string
+			if hasDest {
+				target = rustJoin(destRel, rel)
+			} else {
+				target = resourceRelpath(entryNorm)
+			}
+			out.Entries = append(out.Entries, ResourceEntry{SourcePath: entryNorm, TargetPath: target})
 			return nil
+		})
+	}
+
+	var target string
+	if hasDest {
+		if destRel == "" {
+			// Match tauri-utils src/resources.rs:226-237: empty dest keeps basename.
+			baseName, _ := rustSystemFor(normPat).FileName(normPat)
+			target = baseName
+		} else {
+			target = destRel
 		}
-		rel, err := filepath.Rel(full, path)
-		if err != nil {
-			return err
-		}
-		target := rustJoin(pattern, rel)
-		if hasDest {
-			target = rustJoin(dest, rel)
-		}
-		out.Entries = append(out.Entries, ResourceEntry{SourcePath: path, TargetPath: target})
-		return nil
-	})
+	} else {
+		target = resourceRelpath(normPat)
+	}
+	out.Entries = append(out.Entries, ResourceEntry{SourcePath: normPat, TargetPath: target})
+	return nil
 }
 
 // collectGlobalAPIScripts collects DEP_TAURI_GLOBAL_API_SCRIPT_PATH (inserted first)

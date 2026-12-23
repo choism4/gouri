@@ -410,6 +410,17 @@ func canonicalizeWithExistingAncestor(path string) (string, error) {
 			// Still check parent if error is e.g. ENOTDIR/ELOOP: bubble real errors.
 			return "", err
 		}
+		if info, lerr := os.Lstat(cur); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			linkTarget, rerr := os.Readlink(cur)
+			if rerr != nil {
+				return "", rerr
+			}
+			if !filepath.IsAbs(linkTarget) {
+				linkTarget = filepath.Join(filepath.Dir(cur), linkTarget)
+			}
+			cur = filepath.Clean(linkTarget)
+			continue
+		}
 		parent := filepath.Dir(cur)
 		if parent == cur {
 			return filepath.Clean(abs), nil
