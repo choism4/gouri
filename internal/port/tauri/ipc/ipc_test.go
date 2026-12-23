@@ -815,8 +815,52 @@ func TestCommandAdditionalHelpers(t *testing.T) {
 	if cloned.Command() != "extra" || cloned.State() != "state-obj" || cloned.StateRef() != "state-obj" || cloned.Headers().Get("X-A") != "1" {
 		t.Fatalf("unexpected cloned message: %+v", cloned)
 	}
-	if req, err := RequestFromCommand(CommandItem{Name: "extra", Message: &msg}); err != nil || req.Headers().Get("X-A") != "1" {
+	if req, err := RequestFromCommand(CommandItem{Name: "extra", Message: &msg}); err != nil || req.Headers().Get("X-A") != "1" || req.Body().Kind != InvokeBodyJSON {
 		t.Fatalf("RequestFromCommand got (%+v, %v)", req, err)
+	}
+	if cloned.Webview() == nil || cloned.WebviewRef() == nil {
+		t.Fatal("expected non-nil webview from message")
+	}
+	if body, err := NewInvokeResponseBodyJSON("1").Body(); err != nil || body.JSON != "1" {
+		t.Fatalf("InvokeResponseBody.Body got (%+v, %v)", body, err)
+	}
+	if rawAny, ie := (CommandItem{Name: "extra", Key: "s", Message: &msg}).DeserializeAny(); ie != nil || string(rawAny) != `"hi"` {
+		t.Fatalf("DeserializeAny got (%s, %v)", rawAny, ie)
+	}
+	chMsg := NewInvokeMessage(fw, "ch_cmd", NewInvokeBodyJSON(json.RawMessage(`{"cb":"__CHANNEL__:5"}`)), nil)
+	chFromCmd, chErr := ChannelFromCommand(CommandItem{Name: "ch_cmd", Key: "cb", Message: &chMsg})
+	if chErr != nil || chFromCmd.ID() != 5 {
+		t.Fatalf("ChannelFromCommand got (%+v, %v)", chFromCmd, chErr)
+	}
+	chFromCmd.Close()
+	// Exercise Respond, Resolve, InvokeError, RespondAsyncSerialized.
+	var lastResp string
+	makeR := func(cmd string) InvokeResolver {
+		return NewInvokeResolver(fw, func(_ Webview, c string, r InvokeResponse, _, _ CallbackFn) {
+			if r.IsErr {
+				lastResp = c + ":err:" + r.Err.Error()
+			} else {
+				lastResp = c + ":ok:" + r.Ok.JSON
+			}
+		}, cmd, 1, 2)
+	}
+	if err := makeR("r1").Respond(NewResponse(NewInvokeResponseBodyJSON("1")), nil); err != nil || lastResp != "r1:ok:1" {
+		t.Fatalf("Respond got (%q, %v)", lastResp, err)
+	}
+	if err := makeR("r2").Resolve(NewResponse(NewInvokeResponseBodyJSON("2"))); err != nil || lastResp != "r2:ok:2" {
+		t.Fatalf("Resolve got (%q, %v)", lastResp, err)
+	}
+	if err := makeR("r3").InvokeError(InvokeErrorFromString("boom")); err != nil || lastResp != "r3:err:boom" {
+		t.Fatalf("InvokeError got (%q, %v)", lastResp, err)
+	}
+	serDone := make(chan string, 1)
+	NewInvokeResolver(fw, func(_ Webview, c string, r InvokeResponse, _, _ CallbackFn) {
+		serDone <- c + ":" + r.Ok.JSON
+	}, "r4", 1, 2).RespondAsyncSerialized(func() (InvokeResponseBody, *InvokeError) {
+		return NewInvokeResponseBodyJSON("9"), nil
+	})
+	if got := <-serDone; got != "r4:9" {
+		t.Fatalf("RespondAsyncSerialized got %q want r4:9", got)
 	}
 	bItem := CommandItem{Name: "extra", Key: "b", Message: &msg}
 	if bs, ie := bItem.DeserializeBytes(); ie != nil || !reflect.DeepEqual(bs, []byte{1, 255}) {

@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	2c220f7bfe00	translated	unit		internal/port/tauri/ipc/command.go#CommandArg	generic CommandArg interface
+70	macos,windows,linux,ios,android	trait-fn	trait CommandArg::from_command	2c220f7bfe00	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	generic CommandArg interface
 74	macos,windows,linux,ios,android	impl	<D as CommandArg<,R>>	0f2487989adf	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	exact error wrapper; encoding/json wording for arbitrary structs
 75	macos,windows,linux,ios,android	method	<D as CommandArg<,R>>::from_command	ad7f30452485	translated	unit		internal/port/tauri/ipc/command.go#CommandArgFromJSON	exact error wrapper; encoding/json wording for arbitrary structs
 87	macos,windows,linux,ios,android	macro	pass!	8115a6e6fa18	not-applicable	read			Rust macro/autoref specialization dispatch with no Go runtime equivalent
 96	macos,windows,linux,ios,android	method	CommandItem::deserialize_json	363af605b19a	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeJSON	exact empty/raw/missing/non-object errors verified against fixture
-125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	66ce24a7c79d	translated	unit		internal/port/tauri/ipc/command.go#CommandItem	explicit Deserialize* helpers per primitive
+125	macos,windows,linux,ios,android	impl	<CommandItem as Deserializer>	66ce24a7c79d	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeJSON	explicit Deserialize* helpers per primitive
 128	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_any	4e29df962a6b	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeAny	exact primitive serde_json wording verified against fixture
 129	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_bool	d7f3e4806432	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeBool	exact primitive serde_json wording verified against fixture
 130	macos,windows,linux,ios,android	method	<CommandItem as Deserializer>::deserialize_i8	d7c7faff3957	translated	unit		internal/port/tauri/ipc/command.go#CommandItem.DeserializeI8	exact primitive serde_json wording verified against fixture

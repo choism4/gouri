@@ -19,7 +19,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 160	macos,windows,linux,ios,android	method	Request::headers	0de1421f09df	translated	unit		internal/port/tauri/ipc/mod.go#Request.Headers	returns http.Header
 165	macos,windows,linux,ios,android	impl	<Request as CommandArg<,R>>	af9d15a14e13	translated	unit		internal/port/tauri/ipc/mod.go#RequestFromCommand	returns Request from CommandItem
 167	macos,windows,linux,ios,android	method	<Request as CommandArg<,R>>::from_command	5bfcfdd0bb59	translated	unit		internal/port/tauri/ipc/mod.go#RequestFromCommand	returns Request from CommandItem
-178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	f782b501f660	translated	unit		internal/port/tauri/ipc/mod.go#IpcResponse	interface method Body()
+178	macos,windows,linux,ios,android	trait-fn	trait IpcResponse::body	f782b501f660	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	interface method Body()
 181	macos,windows,linux,ios,android	impl	<T as IpcResponse>	7fb53c4b3288	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	Go helper replacing blanket Serialize impl
 182	macos,windows,linux,ios,android	method	<T as IpcResponse>::body	3c8ead8bd3d8	translated	unit		internal/port/tauri/ipc/mod.go#MarshalIpcResponse	Go helper replacing blanket Serialize impl
 194	macos,windows,linux,ios,android	impl	<Response as IpcResponse>	fcdca11ea4ca	translated	unit		internal/port/tauri/ipc/mod.go#Response.Body	implements IpcResponse

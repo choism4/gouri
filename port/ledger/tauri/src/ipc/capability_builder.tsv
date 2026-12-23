@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	44b8a0cac819	translated	unit		internal/port/tauri/ipc/capability_builder.go#RuntimeCapability	interface method Build() (acl.CapabilityFile, error)
-20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	449fbe2d4fa4	translated	unit		internal/port/tauri/ipc/capability_builder.go#RawRuntimeCapability	string type implementing RuntimeCapability
+17	macos,windows,linux,ios,android	trait-fn	trait RuntimeCapability::build	44b8a0cac819	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	interface method Build() (acl.CapabilityFile, error)
+20	macos,windows,linux,ios,android	impl	<T as RuntimeCapability>	449fbe2d4fa4	translated	unit		internal/port/tauri/ipc/capability_builder.go#RawRuntimeCapability.Build	string type implementing RuntimeCapability
 21	macos,windows,linux,ios,android	method	<T as RuntimeCapability>::build	80fa93e55153	translated	unit		internal/port/tauri/ipc/capability_builder.go#RawRuntimeCapability.Build	departure: returns error instead of panicking
 31	macos,windows,linux,ios,android	method	CapabilityBuilder::new	cfa646e1f8af	translated	unit		internal/port/tauri/ipc/capability_builder.go#NewCapabilityBuilder	defaults local=true, description empty
 45	macos,windows,linux,ios,android	method	CapabilityBuilder::remote	586de942a1f9	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Remote	appends remote URL
