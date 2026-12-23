@@ -262,10 +262,13 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Source" means it was read in the pinned source only.
+it. "Muda" means a program with the published crate did the same, recorded in or run from
+[platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
+that package are compared with. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
@@ -278,6 +281,7 @@ it. "Source" means it was read in the pinned source only.
 | macOS: window levels are the keys of the levels, so a window on top is on level 5, where AppKit's floating windows are on 3 | source | `TestQuirkWindowLevels` |
 | macOS: going from exclusive fullscreen on one display to exclusive fullscreen on another leaves the first captured | source | `TestQuirkFirstDisplayStaysCaptured` |
 | macOS: closing a window that is in exclusive fullscreen leaves the display captured (one that is closed on the way in gives it back), and in simple fullscreen the Dock and the menu bar hidden | source | `TestQuirkClosingDoesNotRestoreTheScreen` |
+| macOS: of two windows in simple fullscreen, the first to enter shows the Dock and the menu bar again when it leaves, though the other still covers the screen; that one then leaves them hidden | source | `TestQuirkTwoWindowsInSimpleFullscreen` |
 | macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
 | macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
 | macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
@@ -293,6 +297,14 @@ it. "Source" means it was read in the pinned source only.
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
+| macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
+| macOS: when a child of a submenu cannot be created, the instances of the children before it are never freed, and setters go on changing them | muda | `TestQuirkFailedChildLeaks`, scripts |
+| macOS: a submenu that left the menu bar while it was the Windows or Help menu stays that menu of the application | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
+| macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
+| macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.

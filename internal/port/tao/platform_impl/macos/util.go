@@ -64,6 +64,9 @@ func toggleStyleMask(window, view ID, mask NSWindowStyleMask, on bool) {
 		sys.WindowSetStyleMask(window, currentStyleMask&^mask)
 	}
 
+	if windows[window].closed {
+		return
+	}
 	// If we don't do this, key handling will break. Therefore, never call `setStyleMask` directly!
 	sys.WindowMakeFirstResponder(window, view)
 }

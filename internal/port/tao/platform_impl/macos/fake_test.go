@@ -157,6 +157,7 @@ func (f *fake) end() []string {
 	clear(windows)
 	clear(views)
 	clear(delegates)
+	presentationChanges = nil
 	return f.errs
 }
 
@@ -213,6 +214,9 @@ func (f *fake) check() {
 	}
 	for token := range f.fades {
 		f.errorf("fade reservation %d is not released", token)
+	}
+	if n := len(presentationChanges); n != 0 {
+		f.errorf("%d changes of the presentation options are left", n)
 	}
 	if n := len(windows) + len(views) + len(delegates); n != 0 {
 		f.errorf("the state of %d objects is left", n)

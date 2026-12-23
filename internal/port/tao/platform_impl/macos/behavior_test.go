@@ -674,6 +674,29 @@ func TestQuirkClosingDoesNotRestoreTheScreen(t *testing.T) {
 	equal(t, "options", f.options, NSApplicationPresentationAutoHideDock|NSApplicationPresentationAutoHideMenuBar)
 }
 
+// TestQuirkTwoWindowsInSimpleFullscreen: each window restores what it found. If the first to
+// enter is the first to leave, the other one has the menu bar over it, and leaves it hidden.
+func TestQuirkTwoWindowsInSimpleFullscreen(t *testing.T) {
+	const hidden = NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar
+	f := newFake(t)
+	a, b := f.window(), f.window()
+	defer a.Close()
+	defer b.Close()
+	a.SetSimpleFullscreen(true)
+	b.SetSimpleFullscreen(true)
+	b.SetSimpleFullscreen(false)
+	equal(t, "B has left", f.options, hidden)
+	a.SetSimpleFullscreen(false)
+	equal(t, "A too", f.options, 0)
+
+	a.SetSimpleFullscreen(true)
+	b.SetSimpleFullscreen(true)
+	a.SetSimpleFullscreen(false)
+	equal(t, "A has left", f.options, 0)
+	b.SetSimpleFullscreen(false)
+	equal(t, "B too", f.options, hidden)
+}
+
 // TestQuirkFullscreenOnAndOffAtOnce: both blocks are queued before the first transition, so
 // the second toggle comes in the middle of it.
 func TestQuirkFullscreenOnAndOffAtOnce(t *testing.T) {
