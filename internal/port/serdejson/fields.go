@@ -90,9 +90,11 @@ func DecodeNamedStruct(data []byte, name string, fields ...Field) (map[string]an
 		return nil, err
 	}
 	p := newParser(data)
-	p.names = names
+	if fields == nil {
+		fields = []Field{}
+	}
 	p.skipWS()
-	v, err := p.parseValue()
+	v, err := p.parseValue(&Selection{Fields: fields})
 	if err != nil {
 		return nil, err
 	}

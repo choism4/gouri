@@ -1,21 +1,21 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-46	macos,windows,linux,ios,android	impl	<StateCell as Clone>	d07b0d63135e	unreviewed				
-47	macos,windows,linux,ios,android	method	<StateCell as Clone>::clone	8b1ab074e66f	unreviewed				
-54	macos,windows,linux,ios,android	impl	<WeakStateCell as Clone>	7dea5fdb847e	unreviewed				
-55	macos,windows,linux,ios,android	method	<WeakStateCell as Clone>::clone	8b1ab074e66f	unreviewed				
-63	macos,windows,linux,ios,android	method	StateCell::new	f03c3a762bf0	unreviewed				
-72	macos,windows,linux,ios,android	method	StateCell::borrow	b8d715eb104c	unreviewed				
-81	macos,windows,linux,ios,android	method	StateCell::borrow_mut	506a9d27e936	unreviewed				
-90	macos,windows,linux,ios,android	method	StateCell::downgrade	d8b200ccaaf7	unreviewed				
-99	macos,windows,linux,ios,android	method	StateCell::ptr_eq	a8ea94c18d04	unreviewed				
-112	macos,windows,linux,ios,android	method	WeakStateCell::upgrade	00ec66ea533e	unreviewed				
-117	macos,windows,linux,ios,android	impl	<StateRef as Deref>	61b68cb9561e	unreviewed				
-120	macos,windows,linux,ios,android	method	<StateRef as Deref>::deref	1a182ba517ca	unreviewed				
-125	macos,windows,linux,ios,android	impl	<StateRefMut as Deref>	47ce7e9595b8	unreviewed				
-128	macos,windows,linux,ios,android	method	<StateRefMut as Deref>::deref	1a182ba517ca	unreviewed				
-133	macos,windows,linux,ios,android	impl	<StateRefMut as DerefMut>	11dbdf884332	unreviewed				
-134	macos,windows,linux,ios,android	method	<StateRefMut as DerefMut>::deref_mut	33f7928df1b3	unreviewed				
-140	macos,windows,linux,ios,android	impl	<StateRefMut as Drop>	edff92a76c56	unreviewed				
-141	macos,windows,linux,ios,android	method	<StateRefMut as Drop>::drop	7e11463fca5a	unreviewed				
-151	macos,windows,linux,ios,android	test	tests::clones_and_weak_handles_share_state	76627986c39e	unreviewed				
-163	macos,windows,linux,ios,android	test	tests::snapshot_state_is_send_and_sync	50711f29d7b4	unreviewed				
+46	macos,windows,linux,ios,android	impl	<StateCell as Clone>	d07b0d63135e	not-applicable	read			Impl header or Rust marker trait.
+47	macos,windows,linux,ios,android	method	<StateCell as Clone>::clone	8b1ab074e66f	translated	unit		internal/port/muda/state_cell.go#StateCell.Clone	Every clone is closed by its owner. Runtime does not use it yet.
+54	macos,windows,linux,ios,android	impl	<WeakStateCell as Clone>	7dea5fdb847e	not-applicable	read			Impl header or Rust marker trait.
+55	macos,windows,linux,ios,android	method	<WeakStateCell as Clone>::clone	8b1ab074e66f	not-applicable	read			A WeakStateCell is a plain value that Go copies.
+63	macos,windows,linux,ios,android	method	StateCell::new	f03c3a762bf0	translated	unit		internal/port/muda/state_cell.go#NewStateCell	Always the mutex of the feature snapshot. Runtime does not use it yet.
+72	macos,windows,linux,ios,android	method	StateCell::borrow	b8d715eb104c	translated	unit		internal/port/muda/state_cell.go#StateCell.Read	A function gets the value, not a guard. Always the mutex of the feature snapshot. Runtime does not use it yet.
+81	macos,windows,linux,ios,android	method	StateCell::borrow_mut	506a9d27e936	translated	unit		internal/port/muda/state_cell.go#StateCell.Mut	A function gets the value, not a guard. Always the mutex of the feature snapshot. Runtime does not use it yet.
+90	macos,windows,linux,ios,android	method	StateCell::downgrade	d8b200ccaaf7	translated	unit		internal/port/muda/state_cell.go#StateCell.Downgrade	Runtime does not use it yet.
+99	macos,windows,linux,ios,android	method	StateCell::ptr_eq	a8ea94c18d04	translated	unit		internal/port/muda/state_cell.go#StateCell.PtrEq	Runtime does not use it yet.
+112	macos,windows,linux,ios,android	method	WeakStateCell::upgrade	00ec66ea533e	translated	unit		internal/port/muda/state_cell.go#WeakStateCell.Upgrade	Runtime does not use it yet.
+117	macos,windows,linux,ios,android	impl	<StateRef as Deref>	61b68cb9561e	not-applicable	read			Impl header or Rust marker trait.
+120	macos,windows,linux,ios,android	method	<StateRef as Deref>::deref	1a182ba517ca	not-applicable	read			Read and Mut pass the value to a function; there is no guard object.
+125	macos,windows,linux,ios,android	impl	<StateRefMut as Deref>	47ce7e9595b8	not-applicable	read			Impl header or Rust marker trait.
+128	macos,windows,linux,ios,android	method	<StateRefMut as Deref>::deref	1a182ba517ca	not-applicable	read			Read and Mut pass the value to a function; there is no guard object.
+133	macos,windows,linux,ios,android	impl	<StateRefMut as DerefMut>	11dbdf884332	not-applicable	read			Impl header or Rust marker trait.
+134	macos,windows,linux,ios,android	method	<StateRefMut as DerefMut>::deref_mut	33f7928df1b3	not-applicable	read			Read and Mut pass the value to a function; there is no guard object.
+140	macos,windows,linux,ios,android	impl	<StateRefMut as Drop>	edff92a76c56	not-applicable	read			Impl header or Rust marker trait.
+141	macos,windows,linux,ios,android	method	<StateRefMut as Drop>::drop	7e11463fca5a	translated	unit		internal/port/muda/state_cell.go#StateCell.Mut@sendMenuChangeEvent	The event is sent before the lock is given back in both. Runtime does not use it yet.
+151	macos,windows,linux,ios,android	test	tests::clones_and_weak_handles_share_state	76627986c39e	translated	unit		internal/port/muda/ownership_test.go#TestWeakState	Runtime does not use it yet.
+163	macos,windows,linux,ios,android	test	tests::snapshot_state_is_send_and_sync	50711f29d7b4	not-applicable	read			Checks marker traits while compiling.

@@ -31,7 +31,7 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 | `wry/src/*.rs` | `internal/port/wry` |
 | `wry/src/{webview2,wkwebview,webkitgtk}/*.rs` | `internal/port/wry/{webview2,wkwebview,webkitgtk}` |
 | `muda/src/…`, `tray-icon/src/…` | `internal/port/muda/…`, `internal/port/trayicon/…` |
-| `tauri-runtime-wry/src/*.rs` | `internal/port/runtimewry` |
+| `tauri-runtime-wry/src/*.rs` | `internal/port/tauriruntimewry` |
 | app, manager, window, webview, ipc, menu, tray of `tauri` | `internal/port/tauri/…` |
 | the `windows` and `webview2-com` crates | `internal/port/sys/win32`, `internal/port/sys/webview2` |
 | `objc2` and its framework crates | `internal/port/sys/objc` |
@@ -284,7 +284,9 @@ Behaviour that looks like a mistake and is matched on purpose. Add a row when a 
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
 it. "Muda" means a program with the published crate did the same, recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
-that package are compared with. "Source" means it was read in the pinned source only.
+that package are compared with. "Tray-icon" means the same for the
+[scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
+the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
@@ -305,11 +307,31 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
 | macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
 | macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
+| macOS: a position given for a web view that fills the window is used all the same and moves it | source | `TestFrame` |
+| macOS: focusing the parent of a web view that fills the window does nothing, because that view is no longer in the window | source | `TestQuirkFocusParentOfAFullWebView` |
+| macOS: the callback of a script that waits for the first page is never called | source | `TestEval` |
+| macOS: when a web view and one that shares its content controller are open and the first is closed first, its message handler stays on the controller | source | `TestSharedController` |
+| macOS: a message to the native side ends at its first NUL character | source | `TestMessages` |
+| macOS: a second web view with the id of an open one takes its entry over, and whichever closes first removes it | source | `TestSameIDTwice` |
+| macOS: of several response headers with one name only the last is sent, and a `Content-Length` of the application replaces the right one | source | `TestQuirkContentLength`, `TestSchemeRequest` |
+| macOS: the cookies for an address leave out those of a parent domain, and all of them when the host is an IP address | source | `TestCookies` |
+| macOS: a cookie without a policy is reported as `SameSite=None`, and `SameSite=None` is not passed on when a cookie is set | source | `TestCookieFromWebKit`, `TestCookieIntoWebKit` |
+| macOS: a cookie set with an explicit `secure` or `httpOnly` of false gets the attribute, because `NSHTTPCookie` only looks whether there is a value | source, and `NSHTTPCookie` itself | `TestNativeCookies` |
+| macOS: printing changes the margins in the shared print settings of the application | source | `TestSmallMethods` |
+| macOS: moving a web view to another window keeps its frame and leaves the old container behind | source | `TestReparent` |
+| macOS: a link that asks for a download skips the navigation handler, and is cancelled when there is no download handler | source | `TestQuirkDownloadLinkSkipsTheNavigationHandler` |
+| macOS: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` and `.profile` becomes ` (1).profile` | source | `TestDownloadPolicy` |
+| macOS: a finished download is reported without its path | source | `TestDownloadCompleted` |
+| macOS: the position of a drag is counted in the window and turned over with the height of the web view, so it is wrong for a child web view that does not start at the bottom left | source | `TestQuirkDragPositionOfAChild` |
+| macOS: the place of a window that a page opens ignores where the screen starts, so it is wrong on every screen but the primary one | source | `TestQuirkPopupIgnoresTheOriginOfTheScreen` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
 | Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
 | Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| Windows: `update_drag_hwnd_rgn_for_undecorated` turns the shadows off for the drag window whatever the new value is, since the value travels in `lparam` and both procedures read `wparam`. With the next change of size all four edges are cut out again | unmodified file with a simulated system | `TestResizingMatchesUpstream`, `TestNativeResizing` |
+| Windows: in a window without a frame the drag window stays over the edges in fullscreen, because only a maximised window is an exception | source | `TestResizingMatchesUpstream` |
+| GTK: the border for resizing is multiplied by the scale factor, though positions and sizes are logical, so it is twice as wide with a factor of 2 | unmodified file with simulated signals | `TestGtkMatchesUpstream` |
 | Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
@@ -328,6 +350,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
 | macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
 | macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
+| macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
+| macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
+| macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -339,6 +364,9 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
+| Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
+| Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
 
 ## What stays and what goes
 
