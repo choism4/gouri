@@ -1,3 +1,12 @@
+// Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
+// file at the top-level directory of this distribution and at
+// http://rust-lang.org/COPYRIGHT.
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Translated from unicode-segmentation 1.13.3, src/grapheme.rs
+// (grapheme cluster boundary logic only; word, sentence, and chunked cursor
+// APIs are omitted).
+//
 // Package unicodeseg translates the grapheme cluster boundary logic and tables
 // from unicode-segmentation 1.13.3 (src/grapheme.rs and src/tables.rs, Unicode 17.0.0)
 // with zero external Go dependencies.

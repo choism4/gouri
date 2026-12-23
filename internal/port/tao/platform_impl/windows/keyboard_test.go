@@ -211,13 +211,13 @@ func TestKeyEventBuilderSequences(t *testing.T) {
 		t.Fatalf("invalid scalar > U+10FFFF should drop text, got %+v", evs)
 	}
 
-	// 18. Every PeekKeyMessage call uses exact hwnd, WM_KEYFIRST..WM_KEYLAST, PM_NOREMOVE.
+	// 18. Every PeekKeyMessage call uses exact hwnd, WM_KEYFIRST..WM_KEYLAST, and literal PM_NOREMOVE (0).
 	if len(stub.peekCalls) == 0 {
 		t.Fatal("expected PeekKeyMessage calls")
 	}
 	for i, c := range stub.peekCalls {
-		if c.hwnd != 0x100 || c.msgMin != WM_KEYFIRST || c.msgMax != WM_KEYLAST || c.remove != PM_NOREMOVE {
-			t.Fatalf("peekCall[%d] = %+v, want hwnd=0x100 min=WM_KEYFIRST max=WM_KEYLAST remove=PM_NOREMOVE", i, c)
+		if c.hwnd != 0x100 || c.msgMin != WM_KEYFIRST || c.msgMax != WM_KEYLAST || c.remove != 0 {
+			t.Fatalf("peekCall[%d] = %+v, want hwnd=0x100 min=WM_KEYFIRST max=WM_KEYLAST remove=0 (PM_NOREMOVE)", i, c)
 		}
 	}
 }
