@@ -12,13 +12,13 @@ import (
 )
 
 func buildPage(id a.ActivityID) {
-	protect(func() error {
-		uri := "tauri://localhost/"
+	protectFor("wry", func() error {
+		uri := "http://tauri.localhost/"
 		attrs := wry.NewWebViewAttributes(false)
 		attrs.URL = &uri
 		attrs.CustomProtocols["tauri"] = func(_ wry.WebViewID, req wry.Request[[]byte], respond *wry.RequestAsyncResponder) {
 			resp := h.NewResponse([]byte{})
-			if req.URI.String() == uri {
+			if req.URI.String() == "tauri://localhost/" {
 				resp.Body = []byte(page + frameProbe)
 				resp.Headers.Insert(h.MustParseHeaderName("content-type"), h.MustHeaderValue("text/html; charset=utf-8"))
 			} else {

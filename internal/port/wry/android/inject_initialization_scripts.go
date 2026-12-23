@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"log/slog"
 	"strings"
 
 	h "github.com/choism4/gouri/internal/port/http"
@@ -30,35 +32,24 @@ func InjectScriptsIntoHTML(r wry.Response[[]byte], scripts []wry.InitializationS
 	if err != nil || !strings.HasPrefix(strings.ToLower(mime), "text/html") {
 		return r
 	}
-	doc, err := html.Parse(bytes.NewReader(bytes.ToValidUTF8(r.Body, []byte("\uFFFD"))))
-	if err != nil {
-		return r
-	}
-	var head *html.Node
-	for n := range doc.Descendants() {
-		if n.Type == html.ElementNode && n.DataAtom == atom.Head {
-			head = n
-			break
+	raw := bytes.TrimPrefix(r.Body, []byte("\uFEFF"))
+	var body bytes.Buffer
+	if err := renderWithScripts(&body, raw, scripts); err != nil {
+		slog.Warn("wry: HTML injection failed, prepending scripts", "error", err)
+		body.Reset()
+		for _, script := range scripts {
+			body.WriteString("<script>" + script.Script + "</script>")
 		}
-	}
-	if head == nil {
-		return r
+		body.Write(raw)
 	}
 	policy, has := r.Headers.Get(cspHeader)
 	var hashes []string
 	for i := len(scripts) - 1; i >= 0; i-- {
 		code := scripts[i].Script
-		tag := &html.Node{Type: html.ElementNode, DataAtom: atom.Script, Data: "script"}
-		tag.AppendChild(&html.Node{Type: html.TextNode, Data: code})
-		head.InsertBefore(tag, head.FirstChild)
 		if has {
 			digest := sha256.Sum256([]byte(code))
 			hashes = append(hashes, "'sha256-"+base64.StdEncoding.EncodeToString(digest[:])+"'")
 		}
-	}
-	var body bytes.Buffer
-	if html.Render(&body, doc) != nil {
-		return r
 	}
 	if has {
 		text, err := policy.ToStr()
@@ -75,9 +66,32 @@ func InjectScriptsIntoHTML(r wry.Response[[]byte], scripts []wry.InitializationS
 		if err != nil {
 			return r
 		}
+		others := r.Headers.GetAll(cspHeader)[1:]
 		r.Headers = r.Headers.Clone()
 		r.Headers.Insert(cspHeader, value)
+		for _, other := range others {
+			r.Headers.Append(cspHeader, other)
+		}
 	}
 	r.Body = body.Bytes()
 	return r
+}
+
+func renderWithScripts(body *bytes.Buffer, raw []byte, scripts []wry.InitializationScript) error {
+	doc, err := html.Parse(bytes.NewReader(bytes.ToValidUTF8(raw, []byte("\uFFFD"))))
+	if err != nil {
+		return err
+	}
+	for head := range doc.Descendants() {
+		if head.Type != html.ElementNode || head.DataAtom != atom.Head {
+			continue
+		}
+		for i := len(scripts) - 1; i >= 0; i-- {
+			tag := &html.Node{Type: html.ElementNode, DataAtom: atom.Script, Data: "script"}
+			tag.AppendChild(&html.Node{Type: html.TextNode, Data: scripts[i].Script})
+			head.InsertBefore(tag, head.FirstChild)
+		}
+		return html.Render(body, doc)
+	}
+	return errors.New("missing HTML head")
 }

@@ -4,31 +4,45 @@
 package {{package}}
 
 import android.net.Uri
+import android.util.Log
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class Ipc(val webView: RustWebView, val webViewClient: RustWebViewClient) {
     init {
         val key = webView.id
-        val allowed = ipcOrigin(key)
-        if (allowed != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(webView, "ipc", setOf(allowed)) { _, message, origin, main, _ ->
-                if (!main || origin.host == null || origin.toString().removeSuffix("/") != allowed)
+        val allowed = ipcOrigin(key)?.lines()?.toSet().orEmpty()
+        val unavailable = when {
+            allowed.isEmpty() -> "no IPC handler or allowed origins"
+            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ->
+                "provider lacks WEB_MESSAGE_LISTENER"
+            else -> null
+        }
+        if (unavailable != null) {
+            if (warned.compareAndSet(false, true)) Log.w("wry", "window.ipc unavailable: $unavailable")
+        } else {
+            WebViewCompat.addWebMessageListener(webView, "ipc", allowed) { _, message, origin, main, _ ->
+                val sender = origin.toString().removeSuffix("/")
+                if (!main || origin.host == null || sender !in allowed) {
+                    Log.w("wry", "IPC refused for frame or sender")
                     return@addWebMessageListener
+                }
                 val body = try { message.data } catch (_: IllegalStateException) { null }
                 if (body != null) {
                     val page = webView.url?.let(Uri::parse)
                     val url = if (page != null && page.scheme == origin.scheme &&
-                        page.host == origin.host && page.port == origin.port) page.toString() else "$allowed/"
+                        page.host == origin.host && page.port == origin.port) page.toString() else "$sender/"
                     dispatcher.execute { Rust.ipc(key, url, body, origin.toString(), main) }
-                }
+                } else Log.w("wry", "IPC refused for non-text message")
             }
         }
     }
 
     companion object {
         @JvmStatic external fun ipcOrigin(key: String): String?
+        private val warned = AtomicBoolean(false)
         private val dispatcher = Executors.newSingleThreadExecutor()
     }
 

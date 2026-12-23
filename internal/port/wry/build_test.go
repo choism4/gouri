@@ -667,18 +667,47 @@ func TestCheckedIPCRender(t *testing.T) {
 	if _, err := RenderAndroidKotlin(d, "org.example", "probe", nil); err != nil {
 		t.Fatal(err)
 	}
-	src, err := os.ReadFile(filepath.Join(d, "Ipc.kt"))
-	if err != nil {
+	manifest := t.TempDir()
+	if _, err := Main(mapEnv(map[string]string{"CARGO_CFG_TARGET_OS": "android", "CARGO_MANIFEST_DIR": ".", "WRY_ANDROID_KOTLIN_FILES_OUT_DIR": manifest, "WRY_ANDROID_PACKAGE": "org.example", "WRY_ANDROID_LIBRARY": "probe"})); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"addJavascriptInterface", "@JavascriptInterface", `setOf("*")`} {
-		if strings.Contains(string(src), bad) {
-			t.Fatal(bad)
+	for _, dir := range []string{d, manifest} {
+		src, err := os.ReadFile(filepath.Join(dir, "Ipc.kt"))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	for _, want := range []string{"!main", "setOf(allowed)", "origin.host == null", "WEB_MESSAGE_LISTENER", "origin.toString(), main"} {
-		if !strings.Contains(string(src), want) {
-			t.Fatal(want)
+		// Pin the contiguous control flow from provider registration through
+		// dispatch. A dead main-frame check or bypassed sender check must fail.
+		const listener = `        val allowed = ipcOrigin(key)?.lines()?.toSet().orEmpty()
+        val unavailable = when {
+            allowed.isEmpty() -> "no IPC handler or allowed origins"
+            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ->
+                "provider lacks WEB_MESSAGE_LISTENER"
+            else -> null
+        }
+        if (unavailable != null) {
+            if (warned.compareAndSet(false, true)) Log.w("wry", "window.ipc unavailable: $unavailable")
+        } else {
+            WebViewCompat.addWebMessageListener(webView, "ipc", allowed) { _, message, origin, main, _ ->
+                val sender = origin.toString().removeSuffix("/")
+                if (!main || origin.host == null || sender !in allowed) {
+                    Log.w("wry", "IPC refused for frame or sender")
+                    return@addWebMessageListener
+                }
+                val body = try { message.data } catch (_: IllegalStateException) { null }
+                if (body != null) {
+                    val page = webView.url?.let(Uri::parse)
+                    val url = if (page != null && page.scheme == origin.scheme &&
+                        page.host == origin.host && page.port == origin.port) page.toString() else "$sender/"
+                    dispatcher.execute { Rust.ipc(key, url, body, origin.toString(), main) }
+                } else Log.w("wry", "IPC refused for non-text message")
+            }`
+		if !strings.Contains(string(src), listener) || strings.Count(string(src), "Rust.ipc(") != 1 || strings.Contains(string(src), "addJavascriptInterface") || strings.Contains(string(src), "@JavascriptInterface") {
+			t.Fatalf("unsafe listener in %s", dir)
+		}
+		rust, err := os.ReadFile(filepath.Join(dir, "Rust.kt"))
+		if err != nil || !strings.Contains(string(rust), "fun ipc(webviewId: String, url: String, message: String, origin: String, main: Boolean)") {
+			t.Fatal("missing checked JNI signature", err)
 		}
 	}
 }

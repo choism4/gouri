@@ -180,6 +180,11 @@ func TestConstructionOrder(t *testing.T) {
 	}) {
 		t.Fatal(f.constructors)
 	}
+	must(t, v.SetBackgroundColor(wry.RGBA{A: 1, R: 2, G: 3, B: 4}))
+	must(t, p.Recv())
+	if got := f.trace[len(f.trace)-1]; got != "setBackgroundColor 16909060" {
+		t.Fatal(got)
+	}
 	if v.ID() != "1" {
 		t.Fatal(v.ID())
 	}
@@ -497,4 +502,38 @@ func TestOldReceiverCannotDestroyRotatedProxy(t *testing.T) {
 		t.Fatal(err, f.globals)
 	}
 	f.empty(t, p, 1)
+}
+
+// Unsupported Android methods still succeed or return defaults in wry.
+func TestAndroidUnsupportedOperations(t *testing.T) {
+	f, p := newFake(t)
+	v := f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	defer f.empty(t, p, 1)
+	before := len(f.trace)
+	must(t, v.Print())
+	v.OpenDevtools()
+	if v.IsDevtoolsOpen() {
+		t.Fatal("unexpected devtools")
+	}
+	v.CloseDevtools()
+	must(t, v.Zoom(1.5))
+	must(t, v.SetCookie(&wry.Cookie{Name: "a", Value: "b"}))
+	must(t, v.DeleteCookie(&wry.Cookie{Name: "a"}))
+	cookies, err := v.Cookies()
+	must(t, err)
+	if len(cookies) != 0 {
+		t.Fatal(cookies)
+	}
+	bounds, err := v.Bounds()
+	must(t, err)
+	if bounds != wry.DefaultRect() {
+		t.Fatal(bounds)
+	}
+	must(t, v.SetBounds(bounds))
+	must(t, v.SetVisible(false))
+	must(t, v.Focus())
+	must(t, v.FocusParent())
+	if len(f.trace) != before || len(p.queue) != 0 {
+		t.Fatal("unsupported operation reached native code")
+	}
 }

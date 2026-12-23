@@ -71,7 +71,7 @@ func (e webEnv) Response(r w.ResourceResponse) (w.Ref, error) {
 
 //export WebBinding
 func WebBinding(raw *C.JNIEnv, method *C.char, keyRef, x, y, z C.uintptr_t, number C.jint) (out C.uintptr_t) {
-	status := protect(func() error {
+	status := protectFor("wry", func() error {
 		e := webEnv{env{raw}}
 		key, err := e.Text(w.Ref(keyRef))
 		if err != nil {
@@ -128,6 +128,9 @@ func WebBinding(raw *C.JNIEnv, method *C.char, keyRef, x, y, z C.uintptr_t, numb
 		return err
 	})
 	if status != 0 {
+		if C.GoString(method) == "shouldOverride" {
+			return 1
+		}
 		return 0
 	}
 	return out

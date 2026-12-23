@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -315,4 +316,92 @@ func TestPageTitleAssetAndPermissions(t *testing.T) {
 	if p.AssetLoaderDomain(key) != nil || p.ShouldOverride(key, "block") || p.OnGeolocationPermissionRequestNative(key) || p.OnPermissionRequestNative(key, "android.webkit.resource.VIDEO_CAPTURE") != 0 {
 		t.Fatal("expired")
 	}
+}
+
+func TestSenderPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		page    string
+		https   bool
+		allowed string
+	}{
+		{"tauri://localhost/start", false, "http://tauri.localhost"},
+		{"http://tauri.localhost/", false, "http://tauri.localhost"},
+		{"https://tauri.localhost/", true, "https://tauri.localhost"},
+		{"https://tauri.localhost:8443/", true, "https://tauri.localhost:8443"},
+		{"app://example.com/", true, ""},
+		{"https://example.org/", true, ""},
+		{"app://evil.localhost.example/", true, ""},
+	} {
+		t.Run(tc.page, func(t *testing.T) {
+			f, p := newFake(t)
+			attrs := wry.NewWebViewAttributes(false)
+			attrs.URL = &tc.page
+			attrs.CustomProtocols["tauri"] = nil
+			attrs.CustomProtocols["app"] = nil
+			calls := 0
+			attrs.IPCHandler = func(r wry.Request[string]) {
+				calls++
+				value, ok := r.Headers.GetStr("origin")
+				origin, err := value.ToStr()
+				if !ok || err != nil || r.URI.String() != origin+"/path?q=1" {
+					t.Fatalf("sender %q page %s", origin, r.URI.String())
+				}
+			}
+			asset := "app.assets"
+			pl := wry.PlatformSpecificWebViewAttributes{AssetLoaderDomain: &asset, UseHTTPS: tc.https, IPCOrigins: []string{"https://allowed.example", "https://user@host", "https://*.example", "file://host", "https://remote.example/path"}}
+			v := f.create(t, p, 101, attrs, pl)
+			pl.IPCOrigins[0] = "https://mutated.example"
+			key := p.proxies[1].instance.key
+			good := []string{"https://app.assets", "https://allowed.example", v.scheme() + "://tauri.localhost"}
+			if tc.allowed != "" {
+				good = append(good, tc.allowed)
+			}
+			rules := strings.Split(p.IPCOrigin(key), "\n")
+			for _, o := range good {
+				if !slices.Contains(rules, o) || !p.IPC(key, o+"/path?q=1", "test", o, true) {
+					t.Fatal(o, rules)
+				}
+			}
+			for _, o := range []string{"https://example.org", "https://app.example.com", "https://app.evil.localhost.example", "https://user@host", "https://*.example", "file://host", "https://remote.example", "https://mutated.example"} {
+				if slices.Contains(rules, o) || p.IPC(key, o+"/path?q=1", "test", o, true) {
+					t.Fatal(o, rules)
+				}
+			}
+			if calls != len(good) || p.IPC(key, good[0]+"/path?q=1", "test", good[1], true) {
+				t.Fatal(calls)
+			}
+			f.empty(t, p, 1)
+		})
+	}
+	for _, bad := range []string{"https://user@host", "https://*.example", "ftp://other"} {
+		if trustedOrigin(bad) != "" {
+			t.Error(bad)
+		}
+	}
+}
+
+func TestDocumentStartAndCallbackFailure(t *testing.T) {
+	f, p := newFake(t)
+	a := wry.NewWebViewAttributes(false)
+	a.InitializationScripts = []wry.InitializationScript{{Script: "S"}}
+	a.CustomProtocols["demo"] = func(_ wry.WebViewID, _ wry.Request[[]byte], reply *wry.RequestAsyncResponder) {
+		resp := h.NewResponse([]byte("content"))
+		resp.Headers.Insert(contentType, h.MustHeaderValue("text/html"))
+		reply.Respond(resp)
+	}
+	a.PermissionHandler = func(wry.PermissionKind) wry.PermissionResponse { return wry.PermissionResponseDefault }
+	a.NavigationHandler = func(string) bool { panic("failed") }
+	f.create(t, p, 101, a, wry.PlatformSpecificWebViewAttributes{UseHTTPS: true})
+	key := p.proxies[1].instance.key
+	if p.OnGeolocationPermissionRequestNative(key) || !p.ShouldOverride(key, "outside") {
+		t.Fatal("permission or navigation")
+	}
+	for _, start := range []bool{true, false} {
+		e := requestThread()
+		ref, err := p.HandleRequest(e, key, 700, start)
+		if err != nil || ref == 0 || bytes.Contains(e.result.Body, []byte("<script>S</script>")) == start {
+			t.Fatal(start, err, string(e.result.Body))
+		}
+	}
+	f.empty(t, p, 1)
 }

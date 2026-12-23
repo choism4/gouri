@@ -7,6 +7,7 @@ package android
 
 import (
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -80,7 +81,7 @@ type InnerWebView struct {
 	id         string
 	attrs      wry.WebViewAttributes
 	platform   wry.PlatformSpecificWebViewAttributes
-	origin     string
+	origins    []string
 }
 
 // WindowHandle borrows a local manager from the frame opened by New.
@@ -126,14 +127,12 @@ func (p *MainPipe) New(w wry.HasWindowHandle, a *wry.WebViewAttributes, pl *wry.
 		if protocol, _, ok := strings.Cut(raw, "://"); ok {
 			if _, found := a.CustomProtocols[protocol]; found {
 				raw = wry.ApplyURIWorkAround(raw, v.scheme(), protocol)
-				v.origin = trustedOrigin(raw)
 			}
 		}
 		v.attrs.URL = &raw
 	}
-	if v.platform.AssetLoaderDomain != nil {
-		v.origin = trustedOrigin("https://" + *v.platform.AssetLoaderDomain + "/")
-	}
+	v.platform.IPCOrigins = slices.Clone(pl.IPCOrigins)
+	v.origins = v.senderOrigins()
 	if a.ID != nil {
 		v.id = *a.ID
 	} else {
@@ -207,6 +206,7 @@ func (v *InnerWebView) request(req wry.Request[[]byte], documentStart bool, inje
 			return wry.Response[[]byte]{}, false
 		case <-instance.done:
 		case <-time.After(3 * v.pipe.timeout):
+			slog.Warn("wry: protocol response timed out")
 		case <-v.pipe.done:
 		}
 		break

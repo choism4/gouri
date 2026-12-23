@@ -5,10 +5,13 @@
 package android
 
 import (
+	"log/slog"
 	"math"
+	"slices"
 	"strings"
 
 	h "github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -44,6 +47,7 @@ type ResourceResponse struct {
 func (p *MainPipe) HandleRequest(e RequestEnv, key string, request Ref, documentStart bool) (Ref, error) {
 	b := p.lookup(key)
 	if b == nil {
+		slog.Warn("wry: request for expired view")
 		return 0, nil
 	}
 	uri, err := e.Call(request, "getUrl", "()Landroid/net/Uri;")
@@ -112,6 +116,7 @@ func (p *MainPipe) HandleRequest(e RequestEnv, key string, request Ref, document
 	}
 	req, err := h.BuildRequest(builder, []byte{})
 	if err != nil {
+		slog.Warn("wry: malformed resource request")
 		return 0, nil
 	}
 	resp, ok := b.view.request(req, documentStart, InjectScriptsIntoHTML, b)
@@ -124,6 +129,7 @@ func (p *MainPipe) HandleRequest(e RequestEnv, key string, request Ref, document
 	}
 	result, err := e.Response(response)
 	if err != nil || p.lookup(key) != b {
+		slog.Warn("wry: resource response failed or view expired")
 		return 0, err
 	}
 	return result, nil
@@ -132,6 +138,7 @@ func (p *MainPipe) HandleRequest(e RequestEnv, key string, request Ref, document
 func resourceResponse(r wry.Response[[]byte]) (ResourceResponse, bool) {
 	code := int(r.Status.Uint16())
 	if code < 100 || code > 599 || code >= 300 && code <= 399 || int64(len(r.Body)) > math.MaxInt32 {
+		slog.Warn("wry: refused resource response", "status", code, "bytes", len(r.Body))
 		return ResourceResponse{}, false
 	}
 	reason, ok := r.Status.CanonicalReason()
@@ -145,6 +152,7 @@ func resourceResponse(r wry.Response[[]byte]) (ResourceResponse, bool) {
 	if ct, found := r.Headers.Get(contentType); found {
 		value, err := ct.ToStr()
 		if err != nil {
+			slog.Warn("wry: invalid response Content-Type")
 			return ResourceResponse{}, false
 		}
 		parts := strings.Split(strings.TrimSpace(value), ";")
@@ -168,7 +176,13 @@ func resourceResponse(r wry.Response[[]byte]) (ResourceResponse, bool) {
 	return out, true
 }
 
-func (p *MainPipe) ShouldOverride(key, url string) bool {
+func (p *MainPipe) ShouldOverride(key, url string) (block bool) {
+	defer func() {
+		if recover() != nil {
+			block = true
+			slog.Error("wry: navigation handler panicked, blocking navigation")
+		}
+	}()
 	b := p.lookup(key)
 	return b != nil && b.view.attrs.NavigationHandler != nil && !b.view.attrs.NavigationHandler(url)
 }
@@ -176,41 +190,81 @@ func (p *MainPipe) OnEval(key string, id int32, result string) bool {
 	return p.CompleteEval(key, id, result)
 }
 
-// Only explicitly registered custom schemes and the configured asset loader
-// establish a trusted origin. Never learn trust from a navigation or message.
+// Extract the tuple from a page URL. Never turn a wildcard or userinfo into
+// a WebViewCompat rule. Sender strings must also equal this tuple exactly.
 func trustedOrigin(raw string) string {
-	u, err := h.ParseURI(raw)
-	if err != nil {
+	_, rest, ok := strings.Cut(raw, "://")
+	if !ok {
 		return ""
 	}
-	s, _ := u.SchemeStr()
-	a, ok := u.Authority()
-	if !ok || (s != "https" && s != "http") || strings.ContainsAny(a.String(), "@*%\\") {
+	authority, _, _ := strings.Cut(rest, "/")
+	if i := strings.IndexAny(authority, "?#"); i >= 0 {
+		authority = authority[:i]
+	}
+	if authority == "" || strings.ContainsAny(authority, "@*%\\\r\n\t") {
 		return ""
 	}
-	return s + "://" + a.String()
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme() != "http" && u.Scheme() != "https") || !u.HasHost() {
+		return ""
+	}
+	return u.Origin().ASCIISerialization()
 }
+
+func (v *InnerWebView) senderOrigins() []string {
+	var origins []string
+	add := func(s string) {
+		s = strings.TrimSuffix(s, "/")
+		_, authority, ok := strings.Cut(s, "://")
+		if !ok || strings.ContainsAny(authority, "/?#") {
+			return
+		}
+		if origin := trustedOrigin(s); origin != "" && !slices.Contains(origins, origin) {
+			origins = append(origins, origin)
+		}
+	}
+	for protocol := range v.attrs.CustomProtocols {
+		// Register the local root even for HTML or a remote start page.
+		add(wry.WorkAroundURIPrefix(v.scheme(), protocol) + "localhost")
+		if v.attrs.URL != nil && wry.IsWorkAroundURI(*v.attrs.URL, v.scheme(), protocol) {
+			origin := trustedOrigin(*v.attrs.URL)
+			if u, err := url.Parse(origin); err == nil && strings.HasSuffix(u.HostStr(), ".localhost") {
+				add(origin)
+			}
+		}
+	}
+	if asset := v.platform.AssetLoaderDomain; asset != nil {
+		add("https://" + *asset)
+	}
+	for _, origin := range v.platform.IPCOrigins {
+		add(origin)
+	}
+	slices.Sort(origins)
+	return origins
+}
+
+// IPCOrigin transports exact, validated rules over a single JNI string.
+// An HTTP authority cannot contain a literal newline.
 func (p *MainPipe) IPCOrigin(key string) string {
 	b := p.lookup(key)
 	if b == nil || b.view.attrs.IPCHandler == nil {
 		return ""
 	}
-	return b.view.origin
+	return strings.Join(b.view.origins, "\n")
 }
-func (p *MainPipe) IPC(key, url, body, source string, main bool) bool {
+func (p *MainPipe) IPC(key, page, body, source string, main bool) bool {
 	b := p.lookup(key)
-	if b == nil || !main || b.view.origin == "" || strings.TrimSuffix(source, "/") != b.view.origin || trustedOrigin(url) != b.view.origin {
+	origin := strings.TrimSuffix(source, "/")
+	if b == nil || !main || b.view.attrs.IPCHandler == nil || !slices.Contains(b.view.origins, origin) || trustedOrigin(page) != origin {
+		slog.Warn("wry: IPC refused for frame, sender or expired view")
 		return false
 	}
-	ipc := b.view.attrs.IPCHandler
-	if ipc == nil {
-		return false
-	}
-	req, err := h.BuildRequest(h.NewRequestBuilder().URI(url), body)
+	req, err := h.BuildRequest(h.NewRequestBuilder().URI(page).Header("origin", origin), body)
 	if err != nil {
+		slog.Warn("wry: invalid IPC request")
 		return false
 	}
-	ipc(req)
+	b.view.attrs.IPCHandler(req)
 	return true
 }
 func (p *MainPipe) HandleReceivedTitle(key, title string) {

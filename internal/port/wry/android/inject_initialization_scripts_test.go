@@ -6,6 +6,7 @@ package android
 import (
 	h "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/wry"
+	"strings"
 	"testing"
 )
 
@@ -47,5 +48,43 @@ func TestInjectScriptsIntoHTML(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBOMDepthAndRepeatedCSP(t *testing.T) {
+	const first = "script-src 'self'"
+	const last = "default-src 'none'"
+	const tags = "<script>A</script><script>B</script>"
+	for _, deep := range []bool{false, true} {
+		raw := "<!doctype html><html><head><title>t</title></head><body></body></html>"
+		if deep {
+			raw = strings.Repeat("<div>", 2000)
+		}
+		r := h.NewResponse([]byte("\uFEFF" + raw))
+		r.Headers.Insert(contentType, h.MustHeaderValue("TEXT/HTML; charset=utf-8"))
+		r.Headers.Append(cspHeader, h.MustHeaderValue(first))
+		r.Headers.Append(cspHeader, h.MustHeaderValue(last))
+		out := InjectScriptsIntoHTML(r, []wry.InitializationScript{{Script: "A"}, {Script: "B"}})
+		want := "<!DOCTYPE html><html><head>" + tags + "<title>t</title></head><body></body></html>"
+		if deep {
+			want = tags + raw
+		}
+		if string(out.Body) != want {
+			t.Fatalf("deep=%t %.96s", deep, out.Body)
+		}
+		original, _ := r.Headers.Get(cspHeader)
+		if s, _ := original.ToStr(); s != first {
+			t.Fatalf("changed original %s", s)
+		}
+		headers := out.Headers.GetAll(cspHeader)
+		if len(headers) != 2 {
+			t.Fatal(headers)
+		}
+		if s, _ := headers[0].ToStr(); s != "script-src 'sha256-335w5QIVRPSDS77mSp43if68S+gUcN9inK1t2wMyClw=' 'sha256-VZrq0IJk1XldOQlxjN0Fq9SVcuhP5VWQ7vMaiKCP3/0=' 'self'" {
+			t.Fatal(s)
+		}
+		if response, ok := resourceResponse(out); !ok || response.Headers["content-security-policy"] != last {
+			t.Fatal(response.Headers)
+		}
 	}
 }

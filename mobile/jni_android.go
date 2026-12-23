@@ -89,6 +89,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"sync/atomic"
 	"unicode/utf16"
@@ -354,14 +355,18 @@ func (e env) frame(run func() error) error {
 	return run()
 }
 
-func protect(run func() error) (status C.int) {
+func protect(run func() error) C.int { return protectFor("tao", run) }
+func protectFor(crate string, run func() error) (status C.int) {
 	defer func() {
 		if recover() != nil {
+			slog.Error(crate + ": panic in native callback")
+			logLine(crate, "panic in native callback")
 			status = -2
 		}
 	}()
 	if err := run(); err != nil {
-		logLine("A1", err.Error())
+		slog.Warn(crate+": native callback failed", "error", err)
+		logLine(crate, err.Error())
 		return -1
 	}
 	return 0
