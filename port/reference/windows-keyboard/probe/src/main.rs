@@ -303,10 +303,9 @@ fn run_layout_mode(out_path: &PathBuf) {
 
     // 2. Load each target layout without global shell activation, record OS tables and tao output.
     for &(name, klid) in TARGET_LAYOUTS {
-        let Some(hkl) = loader.load_klid(klid) else {
-            writeln!(w, "LAYOUT_SKIP\t{name}\t{klid}").unwrap();
-            continue;
-        };
+        let hkl = loader
+            .load_klid(klid)
+            .unwrap_or_else(|| panic!("failed to load required layout {name} ({klid})"));
         unsafe {
             let _ = ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
         }
@@ -695,19 +694,23 @@ fn run_messages_mode(out_path: &PathBuf) {
 
     let seqs = build_sequences();
     for seq in seqs {
-        let Some(hkl) = loader.load_klid(seq.klid) else {
-            writeln!(w, "SEQ_SKIP\t{}\t{}", seq.id, seq.klid).unwrap();
-            continue;
-        };
+        let hkl = loader
+            .load_klid(seq.klid)
+            .unwrap_or_else(|| panic!("failed to load layout {} for sequence {}", seq.klid, seq.id));
         unsafe {
-            let _ = ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
-            let _ = SetKeyboardState(&seq.kbd_state);
+            let prev = ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0))
+                .expect("ActivateKeyboardLayout failed in message mode");
+            assert!(!prev.0.is_null(), "ActivateKeyboardLayout returned null for sequence {}", seq.id);
+            let active = GetKeyboardLayout(0);
+            assert_eq!(active.0, hkl.0, "thread layout did not switch for sequence {}", seq.id);
+            SetKeyboardState(&seq.kbd_state).expect("SetKeyboardState failed");
             // Clear any queued messages from prior sequence.
             let mut drain = MSG::default();
             while PeekMessageW(&mut drain, Some(hwnd), 0, 0, PM_REMOVE).as_bool() {}
             // Post the entire sequence into the real HWND_MESSAGE queue.
-            for step in &seq.steps {
-                let _ = PostMessageW(Some(hwnd), step.msg, WPARAM(step.wparam), LPARAM(step.lparam));
+            for (i, step) in seq.steps.iter().enumerate() {
+                PostMessageW(Some(hwnd), step.msg, WPARAM(step.wparam), LPARAM(step.lparam))
+                    .unwrap_or_else(|e| panic!("PostMessageW failed for {} step {i}: {e}", seq.id));
             }
         }
 

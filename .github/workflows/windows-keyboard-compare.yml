@@ -8,6 +8,9 @@ on:
       - 'internal/port/tao/platform_impl/windows/keycode*.go'
       - 'internal/port/tao/platform_impl/windows/ime*.go'
       - 'internal/port/tao/platform_impl/windows/upstream_compare_test.go'
+      - 'internal/port/tao/platform_impl/windows/testdata/layouts.tsv.gz'
+      - 'internal/port/tao/platform_impl/windows/testdata/messages.tsv.gz'
+      - 'internal/port/unicodeseg/**'
       - '.github/workflows/windows-keyboard-compare.yml'
   workflow_dispatch:
 
@@ -74,10 +77,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $outDir = Join-Path $env:RUNNER_TEMP 'w6-compare'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          cargo build --release
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
           $bin = 'target/release/tao-windows-keyboard-probe.exe'
           & $bin --mode layout --out (Join-Path $outDir 'layouts.tsv')
+          if ($LASTEXITCODE -ne 0) { throw "probe --mode layout failed with exit code $LASTEXITCODE" }
           & $bin --mode messages --out (Join-Path $outDir 'messages.tsv')
+          if ($LASTEXITCODE -ne 0) { throw "probe --mode messages failed with exit code $LASTEXITCODE" }
           Get-ChildItem $outDir | Format-Table Name, Length
           "W6_COMPARE_DIR=$outDir" | Out-File -FilePath $env:GITHUB_ENV -Append
 
@@ -88,6 +94,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           go test -v -count=1 -run TestUpstreamWindowsKeyboardCompare ./internal/port/tao/platform_impl/windows/...
+          if ($LASTEXITCODE -ne 0) { throw "go test comparison failed with exit code $LASTEXITCODE" }
 
       - name: Upload recordings
         if: always()
