@@ -1,0 +1,16 @@
+{
+  "productName": "Baseline",
+  "identifier": "org.example.baseline",
+  "version": "0.1.0",
+  "build": { "frontendDist": "dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Round trip" }],
+    "security": {
+      "capabilities": [
+        { "identifier": "fixture", "windows": ["main"], "permissions": ["core:event:allow-listen"] }
+      ]
+    }
+  },
+  "bundle": { "icon": [] }
+}
