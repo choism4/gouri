@@ -228,8 +228,8 @@ func gouriLabel(npmName string) string {
 }
 
 // ReadInstalledNPMVersions queries the project's detected Node package manager
-// (pnpm list --json --depth=0, yarn list/info, or npm list --json --depth=0)
-// matching tauri-cli 2.12.6 src/helpers/npm.rs::current_package_versions.
+// (npm, pnpm, yarn classic, yarn berry, bun, or deno) matching tauri-cli 2.12.6
+// src/helpers/npm.rs::current_package_versions.
 func ReadInstalledNPMVersions(packages []string, frontendDir string) (map[string]string, error) {
 	if frontendDir == "" || len(packages) == 0 {
 		return nil, nil
@@ -238,12 +238,30 @@ func ReadInstalledNPMVersions(packages []string, frontendDir string) (map[string
 	if _, err := os.Stat(filepath.Join(frontendDir, "package.json")); err != nil {
 		return nil, nil
 	}
-	pm := detectPackageManager(frontendDir)
+	pm := detectPackageManager(frontendDir, os.Getenv("npm_config_user_agent"), detectYarnOrBerry)
 	switch pm {
 	case "pnpm":
 		args := append([]string{"list"}, packages...)
 		args = append(args, "--json", "--depth=0")
 		return runListJSON(frontendDir, "pnpm", args, true)
+	case "yarn":
+		args := append([]string{"list"}, packages...)
+		args = append(args, "--json", "--depth=0")
+		cmd := exec.Command("yarn", args...)
+		cmd.Dir = frontendDir
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, nil
+		}
+		return parseYarnClassicListJSON(out), nil
+	case "yarn-berry":
+		cmd := exec.Command("yarn", "info", "--json")
+		cmd.Dir = frontendDir
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, nil
+		}
+		return parseYarnBerryInfoJSON(out, packages), nil
 	default:
 		args := append([]string{"list"}, packages...)
 		args = append(args, "--json", "--depth=0")
@@ -251,11 +269,133 @@ func ReadInstalledNPMVersions(packages []string, frontendDir string) (map[string
 	}
 }
 
-func detectPackageManager(frontendDir string) string {
-	if _, err := os.Stat(filepath.Join(frontendDir, "pnpm-lock.yaml")); err == nil {
+func detectYarnOrBerry() string {
+	cmd := exec.Command("yarn", "--version")
+	out, err := cmd.Output()
+	if err != nil {
+		return "yarn"
+	}
+	return yarnManagerFromVersion(strings.TrimSpace(string(out)))
+}
+
+func yarnManagerFromVersion(version string) string {
+	if len(version) > 0 && version[0] > '1' {
+		return "yarn-berry"
+	}
+	return "yarn"
+}
+
+// detectPackageManager mirrors PackageManager::from_project (src/helpers/npm.rs:69-113).
+func detectPackageManager(frontendDir, userAgent string, yarnFlavor func() string) string {
+	if yarnFlavor == nil {
+		yarnFlavor = func() string { return "yarn" }
+	}
+	switch {
+	case strings.HasPrefix(userAgent, "pnpm/"):
 		return "pnpm"
+	case strings.HasPrefix(userAgent, "deno/"):
+		return "deno"
+	case strings.HasPrefix(userAgent, "bun/"):
+		return "bun"
+	case strings.HasPrefix(userAgent, "yarn/"):
+		return yarnFlavor()
+	case strings.HasPrefix(userAgent, "npm/"):
+		return "npm"
+	}
+	entries, err := os.ReadDir(frontendDir)
+	if err != nil {
+		return "npm"
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "package-lock.json":
+			return "npm"
+		case "pnpm-lock.yaml":
+			return "pnpm"
+		case "yarn.lock":
+			return yarnFlavor()
+		case "bun.lock", "bun.lockb":
+			return "bun"
+		case "deno.lock":
+			return "deno"
+		}
 	}
 	return "npm"
+}
+
+// parseYarnClassicListJSON mirrors yarn_package_versions (src/helpers/npm.rs:355-408).
+func parseYarnClassicListJSON(stdout []byte) map[string]string {
+	type yarnListTree struct {
+		Name string `json:"name"`
+	}
+	type yarnListData struct {
+		Trees []yarnListTree `json:"trees"`
+	}
+	type yarnListOutput struct {
+		Data yarnListData `json:"data"`
+	}
+	versions := make(map[string]string)
+	for _, line := range strings.Split(string(stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var out yarnListOutput
+		if err := json.Unmarshal([]byte(line), &out); err != nil || out.Data.Trees == nil {
+			continue
+		}
+		for _, tree := range out.Data.Trees {
+			idx := strings.LastIndex(tree.Name, "@")
+			if idx <= 0 || idx+1 >= len(tree.Name) {
+				continue
+			}
+			name, ver := tree.Name[:idx], tree.Name[idx+1:]
+			if _, err := ParseSemVer(ver); err == nil {
+				versions[name] = ver
+			}
+		}
+		return versions
+	}
+	return versions
+}
+
+// parseYarnBerryInfoJSON mirrors yarn_berry_package_versions (src/helpers/npm.rs:410-459).
+func parseYarnBerryInfoJSON(stdout []byte, packages []string) map[string]string {
+	type yarnBerryChildren struct {
+		Version string `json:"Version"`
+	}
+	type yarnBerryInfoOutput struct {
+		Value    string            `json:"value"`
+		Children yarnBerryChildren `json:"children"`
+	}
+	wanted := make(map[string]bool, len(packages))
+	for _, p := range packages {
+		wanted[p] = true
+	}
+	versions := make(map[string]string)
+	for _, line := range strings.Split(string(stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var out yarnBerryInfoOutput
+		if err := json.Unmarshal([]byte(line), &out); err != nil || out.Value == "" {
+			continue
+		}
+		idx := strings.LastIndex(out.Value, "@")
+		if idx <= 0 {
+			continue
+		}
+		name := out.Value[:idx]
+		if !wanted[name] {
+			continue
+		}
+		ver := out.Children.Version
+		if _, err := ParseSemVer(ver); err == nil {
+			versions[name] = ver
+		}
+	}
+	return versions
 }
 
 type listOutput struct {

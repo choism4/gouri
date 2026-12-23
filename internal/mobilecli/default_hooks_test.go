@@ -408,16 +408,81 @@ func TestPR279ReviewFixes(t *testing.T) {
 		t.Fatalf("android run missing Watch err = %v", err)
 	}
 
-	// 3. runAndroid handles nil ctx safely (mutation #05).
-	if err := runAndroid(nil, "open", []string{"--help"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+	// 3. runAndroid handles nil ctx safely on a non-help path (mutation S05).
+	if err := runAndroid(nil, "open", []string{"--bad"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
 		runner: runner, envLookup: envLookup,
+	}); err == nil {
+		t.Fatal("expected error for runAndroid(nil, open --bad)")
+	} else {
+		assertExitCode(t, err, 2)
+	}
+
+	// 3b. runAndroidRun LogFinished emits a single trailing newline (mutation N07).
+	out.Reset()
+	if err := runAndroid(context.Background(), "run", []string{"--no-watch"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+		runner: runner, envLookup: envLookup,
+		validateEnv: func(bool, *cm.Env, android.EnvOpts) (*cmandroid.Env, map[string]string, error) {
+			return &cmandroid.Env{}, nil, nil
+		},
+		runBuild: func(_ android.BuildOptions, _ cm.NoiseLevel, _ android.BuildDirs, _ android.BuildConfigMeta, d android.BuildDeps) (*android.BuiltApplication, error) {
+			d.LogFinished([]string{"/run.apk"}, "APK")
+			return &android.BuiltApplication{}, nil
+		},
+		runApp: func(_ context.Context, _ android.RunCommandOptions, _ cm.NoiseLevel, d android.RunCommandDeps) error {
+			_, _, err := d.Build(android.BuildOptions{}, cm.NoiseLevelPolite)
+			return err
+		},
 	}); err != nil {
-		t.Fatalf("runAndroid(nil, open --help) = %v", err)
+		t.Fatalf("runAndroidRun LogFinished spy failed: %v", err)
+	}
+	if got := out.String(); !strings.HasSuffix(got, "/run.apk\n") || strings.HasSuffix(got, "\n\n") {
+		t.Fatalf("runAndroidRun LogFinished emitted wrong trailing newlines: %q", got)
+	}
+
+	// 3c. Android identifier with hyphen (com.example.my-app) normalizes to com.example.my_app
+	// in p.app, Kotlin package path, build.gradle.kts, MainActivity.kt, and proguard-tauri.pro.
+	hyphDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(hyphDir, "gouri.conf.json"), []byte(`{"productName":"My App","identifier":"com.example.my-app"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hp, err := load(hyphDir, "android", nil)
+	if err != nil {
+		t.Fatalf("load hyphenated Android identifier: %v", err)
+	}
+	if hp.app.Identifier() != "com.example.my_app" {
+		t.Fatalf("android app.Identifier() = %q, want %q", hp.app.Identifier(), "com.example.my_app")
+	}
+	var initOut, initDiag bytes.Buffer
+	if err := hp.initAndroid(&initOut, &initDiag); err != nil {
+		t.Fatalf("initAndroid with com.example.my-app failed: %v", err)
+	}
+	genDir := filepath.Join(hyphDir, "gen", "android")
+	ktPath := filepath.Join(genDir, "app", "src", "main", "java", "com", "example", "my_app", "MainActivity.kt")
+	ktBytes, err := os.ReadFile(ktPath)
+	if err != nil || !strings.Contains(string(ktBytes), "package com.example.my_app") {
+		t.Fatalf("MainActivity.kt missing normalized package: err=%v body=%q", err, string(ktBytes))
+	}
+	gradleBytes, err := os.ReadFile(filepath.Join(genDir, "app", "build.gradle.kts"))
+	if err != nil || !strings.Contains(string(gradleBytes), `namespace = "com.example.my_app"`) || !strings.Contains(string(gradleBytes), `applicationId = "com.example.my_app"`) {
+		t.Fatalf("build.gradle.kts missing normalized identifier: err=%v", err)
+	}
+	proBytes, err := os.ReadFile(filepath.Join(genDir, "app", "proguard-tauri.pro"))
+	if err != nil || !strings.Contains(string(proBytes), "com.example.my_app") || strings.Contains(string(proBytes), "com.example.my-app") {
+		t.Fatalf("proguard-tauri.pro must use normalized com.example.my_app: err=%v body=%q", err, string(proBytes))
+	}
+	// iOS normalizes '_' to '-'.
+	iosDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(iosDir, "gouri.conf.json"), []byte(`{"productName":"My App","identifier":"com.example.my_app"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ip, err := load(iosDir, "ios", nil)
+	if err != nil || ip.app.Identifier() != "com.example.my-app" {
+		t.Fatalf("ios app.Identifier() = %q err=%v, want com.example.my-app", ip.app.Identifier(), err)
 	}
 
 	// 4. envAdd overrides HookCommand defaults in runAndroidDev SetupDev.
 	var gotEnv map[string]string
-	err := runAndroid(context.Background(), "dev", []string{"--no-watch", "--open"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
+	err = runAndroid(context.Background(), "dev", []string{"--no-watch", "--open"}, root, cm.NoiseLevelPolite, &out, &diag, androidHooks{
 		runner: runner, envLookup: envLookup,
 		validateEnv: func(bool, *cm.Env, android.EnvOpts) (*cmandroid.Env, map[string]string, error) {
 			return &cmandroid.Env{}, nil, nil

@@ -591,7 +591,7 @@ func RunBuild(
 	}
 
 	// 3. Build app + config + metadata (dev=false).
-	a, err := taurimobile.AppFromProductName(dirs.Tauri, meta.ProductName, meta.Identifier)
+	a, err := taurimobile.AppFromProductNameForTarget(taurimobile.TargetAndroid, dirs.Tauri, meta.ProductName, meta.Identifier)
 	if err != nil {
 		return nil, err
 	}

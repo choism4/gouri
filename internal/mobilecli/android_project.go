@@ -29,7 +29,7 @@ func (p *project) androidSources(r *android.GetConfigResult) error {
 	if _, err := tauri.RenderAndroidCodegen(generated, pkg, lib); err != nil {
 		return err
 	}
-	if _, err := tauri.RenderProguard(dir, p.Identifier); err != nil {
+	if _, err := tauri.RenderProguard(dir, p.app.Identifier()); err != nil {
 		return err
 	}
 	dest := filepath.Join(dir, "tauri-android")

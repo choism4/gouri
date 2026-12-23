@@ -5,6 +5,8 @@ package info
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -90,5 +92,55 @@ func TestCheckMismatchedPackagesDeparture(t *testing.T) {
 		Warn:              func(m string) { warns = append(warns, m) },
 	}); err != nil || len(warns) != 0 {
 		t.Fatalf("lookup error must not fail: err=%v warns=%v", err, warns)
+	}
+}
+
+func TestYarnClassicAndBerryVersionParsing(t *testing.T) {
+	// Yarn classic: line-delimited JSON with data.trees[].name.
+	classic := strings.Join([]string{
+		`{"type":"info","data":"ignored"}`,
+		`{"type":"tree","data":{"type":"list","trees":[{"name":"@tauri-apps/api@2.12.7","children":[]},{"name":"@tauri-apps/plugin-dialog@2.1.0","children":[]},{"name":"bad-entry","children":[]},{"name":"@tauri-apps/plugin-fs@notsemver","children":[]}]}}`,
+	}, "\n")
+	gotClassic := parseYarnClassicListJSON([]byte(classic))
+	if gotClassic["@tauri-apps/api"] != "2.12.7" || gotClassic["@tauri-apps/plugin-dialog"] != "2.1.0" || len(gotClassic) != 2 {
+		t.Fatalf("parseYarnClassicListJSON = %+v", gotClassic)
+	}
+
+	// Yarn berry: line-delimited JSON with value and children.Version.
+	berry := strings.Join([]string{
+		`{"value":"@tauri-apps/api@npm:2.13.0","children":{"Version":"2.13.0"}}`,
+		`{"value":"unrelated@npm:9.9.9","children":{"Version":"9.9.9"}}`,
+		`{"value":"@tauri-apps/plugin-dialog@npm:2.2.1","children":{"Version":"2.2.1"}}`,
+		`{"value":"@tauri-apps/plugin-fs@npm:bad","children":{"Version":"not-semver"}}`,
+	}, "\n")
+	gotBerry := parseYarnBerryInfoJSON([]byte(berry), []string{"@tauri-apps/api", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs"})
+	if gotBerry["@tauri-apps/api"] != "2.13.0" || gotBerry["@tauri-apps/plugin-dialog"] != "2.2.1" || len(gotBerry) != 2 {
+		t.Fatalf("parseYarnBerryInfoJSON = %+v", gotBerry)
+	}
+
+	// Yarn flavor detection from version string.
+	if got := yarnManagerFromVersion("1.22.22"); got != "yarn" {
+		t.Fatalf("yarn 1.x = %q, want yarn", got)
+	}
+	if got := yarnManagerFromVersion("4.5.0"); got != "yarn-berry" {
+		t.Fatalf("yarn 4.x = %q, want yarn-berry", got)
+	}
+
+	// Package manager detection from npm_config_user_agent and lockfiles.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "yarn.lock"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectPackageManager(dir, "", func() string { return "yarn-berry" }); got != "yarn-berry" {
+		t.Fatalf("yarn.lock = %q, want yarn-berry", got)
+	}
+	if got := detectPackageManager(dir, "pnpm/9.0.0 npm/?", func() string { return "yarn" }); got != "pnpm" {
+		t.Fatalf("user agent pnpm = %q, want pnpm", got)
+	}
+	if got := detectPackageManager(dir, "yarn/1.22.22", func() string { return "yarn" }); got != "yarn" {
+		t.Fatalf("user agent yarn classic = %q, want yarn", got)
+	}
+	if got := detectPackageManager(dir, "yarn/4.5.0", func() string { return "yarn-berry" }); got != "yarn-berry" {
+		t.Fatalf("user agent yarn berry = %q, want yarn-berry", got)
 	}
 }
