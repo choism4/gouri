@@ -301,8 +301,8 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 		if resp.Headers["Cache-Control"] != "no-store" {
 			t.Fatalf("%s Cache-Control = %q, want no-store", u, resp.Headers["Cache-Control"])
 		}
-		if resp.Headers["Access-Control-Allow-Origin"] != "*" {
-			t.Fatalf("%s ACAO = %q, want *", u, resp.Headers["Access-Control-Allow-Origin"])
+		if resp.Headers["Access-Control-Allow-Origin"] != "" {
+			t.Fatalf("%s ACAO = %q, want none", u, resp.Headers["Access-Control-Allow-Origin"])
 		}
 		if resp.MimeType != "application/octet-stream" {
 			t.Fatalf("%s MimeType = %q", u, resp.MimeType)
@@ -317,8 +317,8 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 	}
 
 	// CORS preflight OPTIONS on binary route
-	optResp := router.Handle(context.Background(), http.MethodOptions, "gouri://localhost/binary/frame", nil, nil)
-	if optResp.StatusCode != http.StatusNoContent || optResp.Headers["Access-Control-Allow-Origin"] != "*" {
+	optResp := router.Handle(context.Background(), http.MethodOptions, "gouri://localhost/binary/frame", map[string]string{"Origin": "gouri://localhost"}, nil)
+	if optResp.StatusCode != http.StatusNoContent || optResp.Headers["Access-Control-Allow-Origin"] != "gouri://localhost" {
 		t.Fatalf("OPTIONS binary resp = %+v", optResp)
 	}
 
@@ -768,7 +768,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 		emb206.Headers["Content-Range"] != "bytes 4-13/37" ||
 		emb206.Headers["Content-Length"] != "10" ||
 		emb206.Headers["Accept-Ranges"] != "bytes" ||
-		emb206.Headers["Access-Control-Allow-Origin"] != "*" ||
+		emb206.Headers["Access-Control-Allow-Origin"] != "" ||
 		!bytes.Equal(emb206.Data, embeddedAudio[4:14]) {
 		t.Fatalf("embedded 206 resp = %+v (data=%q)", emb206, string(emb206.Data))
 	}
@@ -832,7 +832,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 	if headEmb200.StatusCode != http.StatusOK ||
 		headEmb200.Headers["Accept-Ranges"] != "bytes" ||
 		headEmb200.Headers["Content-Length"] != strconv.Itoa(len(embeddedAudio)) ||
-		headEmb200.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb200.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb200.Data) != 0 {
 		t.Fatalf("HEAD embedded 200 resp = %+v", headEmb200)
 	}
@@ -841,7 +841,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 		headEmb206.Headers["Content-Range"] != "bytes 4-13/37" ||
 		headEmb206.Headers["Content-Length"] != "10" ||
 		headEmb206.Headers["Accept-Ranges"] != "bytes" ||
-		headEmb206.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb206.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb206.Data) != 0 {
 		t.Fatalf("HEAD embedded 206 resp = %+v", headEmb206)
 	}
@@ -849,7 +849,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 	if headEmb416.StatusCode != http.StatusRequestedRangeNotSatisfiable ||
 		headEmb416.Headers["Content-Range"] != "bytes */37" ||
 		headEmb416.Headers["Accept-Ranges"] != "bytes" ||
-		headEmb416.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb416.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb416.Data) != 0 {
 		t.Fatalf("HEAD embedded 416 resp = %+v", headEmb416)
 	}

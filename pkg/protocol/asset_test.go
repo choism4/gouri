@@ -95,7 +95,7 @@ func TestLocalFileResponsesAreNotWorldReadable(t *testing.T) {
 	}
 	u := "gouri://localhost/asset/x.txt"
 	resp := router.Handle(context.Background(), http.MethodGet, u, map[string]string{"Origin": "https://evil.example"}, nil)
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 	if v, ok := resp.Headers["Access-Control-Allow-Origin"]; ok {

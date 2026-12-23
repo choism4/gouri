@@ -848,6 +848,10 @@ type Window struct {
 	// used on the GTK main thread only.
 	committedURI  string
 	loadRequested bool
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the GTK main thread.
+	shown      atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
 
 	mu               sync.Mutex
 	closed           bool
@@ -1809,7 +1813,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -1910,6 +1914,38 @@ func (w *Window) handleWindowState(state uint32) {
 	w.mu.Unlock()
 }
 
+// evalEvent sends an event to the page. A page of another site gets it only if
+// a capability allows it to listen. The page is looked at when the script is
+// passed on, on the GTK main thread, because the window can have gone elsewhere since.
+func (w *Window) evalEvent(js string) error {
+	w.mu.Lock()
+	if w.closed || w.webView == 0 {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	w.mu.Unlock()
+
+	w.runOnMain(func() {
+		if _, wv, ok := w.liveHandles(); ok && w.mayReceiveEvents() {
+			w.libs.evalJS(wv, js)
+		}
+	})
+	return nil
+}
+
+// mayReceiveEvents says in the log once per page that it gets no events.
+func (w *Window) mayReceiveEvents() bool {
+	page := w.shown.Load()
+	if w.app.ipcGuard().MayReceiveEvents(page) {
+		return true
+	}
+	if page != nil && w.warnedPage.Swap(page) != page {
+		w.app.Logger().Warn("events_not_sent", "window", w.id, "origin", page.Origin,
+			"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")
+	}
+	return false
+}
+
 // Eval evaluates JavaScript inside the window's WebKitWebView on the main thread.
 func (w *Window) Eval(js string) error {
 	w.mu.Lock()
@@ -1994,6 +2030,8 @@ func (w *Window) trackDocument(wv uintptr, event int32) {
 			// WebKitGTK reports the address of that one already.
 			w.committedURI = ""
 		}
+		page := w.scriptMessageCall()
+		w.shown.Store(&page)
 	}
 }
 

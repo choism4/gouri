@@ -194,6 +194,13 @@ type Window struct {
 	uiDelegate       pureobjc.ID
 	bgActivityToken  pureobjc.ID
 	lastNavURL       string
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the main thread.
+	shown atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
+	// loadRequested is set while a load the application asked for has not
+	// started. Used on the main thread only.
+	loadRequested bool
 	trafficLightPos  *objc.NSPoint
 	hasCustomBG      bool
 	bgColor          [4]float64
@@ -1149,7 +1156,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) reapplyTrafficLightPositionOnMain() {
@@ -1162,6 +1169,41 @@ func (w *Window) reapplyTrafficLightPositionOnMain() {
 	pos := *w.trafficLightPos
 	w.mu.Unlock()
 	applyTrafficLightPositionOnMain(nsWin, pos)
+}
+
+// evalEvent sends an event to the page. A page of another site gets it only if
+// a capability allows it to listen. The page is looked at when the script is
+// passed on, on the main thread, because the window can have gone elsewhere since.
+func (w *Window) evalEvent(js string) error {
+	return w.onMainAsync(func(_, wv pureobjc.ID) {
+		if wv != 0 && w.mayReceiveEvents() {
+			wv.Send(objc.Sel("evaluateJavaScript:completionHandler:"), objc.NSString(js), pureobjc.ID(0))
+		}
+	})
+}
+
+// mayReceiveEvents says in the log once per page that it gets no events.
+func (w *Window) mayReceiveEvents() bool {
+	page := w.shown.Load()
+	if w.app.ipcGuard().MayReceiveEvents(page) {
+		return true
+	}
+	if page != nil && w.warnedPage.Swap(page) != page {
+		w.app.Logger().Warn("events_not_sent", "window", w.id, "origin", page.Origin,
+			"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")
+	}
+	return false
+}
+
+// pageCommitted records the page a navigation has just put into the window. url
+// is the address WKWebView reports. If the application asked for another page
+// in the meantime, that is the address of the other page, and the committed one
+// is unknown.
+func (w *Window) pageCommitted(url string) {
+	if w.loadRequested {
+		url = ""
+	}
+	w.shown.Store(&ipc.PageCall{Window: w.id, Origin: ipc.OriginFromURL(url), PageURL: url, AppDocument: w.htmlDoc.Current()})
 }
 
 // Eval evaluates JavaScript inside the window's WKWebView on the main thread.
@@ -1192,6 +1234,7 @@ func (w *Window) LoadURL(rawURL string) error {
 			return
 		}
 		req := pureobjc.ID(objc.Class("NSURLRequest")).Send(objc.Sel("requestWithURL:"), nsURL)
+		w.loadRequested = true
 		wv.Send(objc.Sel("loadRequest:"), req)
 	})
 }
@@ -1206,6 +1249,7 @@ func (w *Window) LoadHTML(html, baseURL string) error {
 		if baseURL != "" {
 			baseNS = objc.NSURL(baseURL)
 		}
+		w.loadRequested = true
 		nav := wv.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), baseNS)
 		if baseURL == "" {
 			w.trackHTMLNavigation(nav)

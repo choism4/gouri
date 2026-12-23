@@ -43,13 +43,12 @@ func (h *AssetHandler) WithRangeConfig(cfg RangeConfig) *AssetHandler {
 
 // Handle serves one asset protocol request (GET/HEAD with Range support).
 func (h *AssetHandler) Handle(ctx context.Context, method, rawURL string, reqHeaders map[string]string, _ []byte) *SchemeResponse {
-	resp := h.handle(method, rawURL, reqHeaders)
-	if resp.Headers == nil {
-		resp.Headers = map[string]string{}
+	if err := ipc.CheckAppResource(ctx, reqHeaders); err != nil {
+		return refusedResponse(method, err)
 	}
-	delete(resp.Headers, "Access-Control-Allow-Origin")
-	if origin := localCORSOrigin(ctx, reqHeaders); origin != "" {
-		resp.Headers["Access-Control-Allow-Origin"] = origin
+	resp := h.handle(method, rawURL, reqHeaders)
+	resp.Headers = ipc.AllowAppReader(ctx, reqHeaders, resp.Headers)
+	if resp.Headers["Access-Control-Allow-Origin"] != "" {
 		// The page origin differs from asset://, so range metadata must be
 		// exposed explicitly for range-aware loaders to read it.
 		resp.Headers["Access-Control-Expose-Headers"] = "Accept-Ranges, Content-Range, Content-Length"
@@ -114,23 +113,4 @@ func hasDotDotComponent(p string) bool {
 		}
 	}
 	return false
-}
-
-// localCORSOrigin returns the request Origin when it is one of the
-// application's own origins, so app pages (the devUrl included, which the
-// runtime puts on ctx) can fetch local files while others get no CORS grant.
-func localCORSOrigin(ctx context.Context, reqHeaders map[string]string) string {
-	for k, v := range reqHeaders {
-		if strings.EqualFold(k, "Origin") {
-			origin := strings.TrimSpace(v)
-			if origin == "" || origin == "null" {
-				return ""
-			}
-			if ipc.IsAppOrigin(ctx, origin) {
-				return origin
-			}
-			return ""
-		}
-	}
-	return ""
 }

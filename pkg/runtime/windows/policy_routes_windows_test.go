@@ -253,3 +253,38 @@ func TestOnlyTheInjectedScriptMakesCalls(t *testing.T) {
 		return f.log.String()
 	}, ran)
 }
+
+// Events and content follow the page the window shows.
+func TestThePageShownDecidesAboutEventsAndContent(t *testing.T) {
+	f := newPolicyFixture(t)
+	task := &webView2SchemeTask{app: f.app, win: f.win}
+	expect := func(when string, events, content bool) {
+		t.Helper()
+		f.log.Reset()
+		if got := f.win.mayReceiveEvents(); got != events {
+			t.Errorf("%s: events %v, want %v", when, got, events)
+		}
+		if got := ipc.CheckAppResource(SchemeTaskContext(task), nil) == nil; got != content {
+			t.Errorf("%s: content %v, want %v", when, got, content)
+		}
+	}
+	expect("before the first page", false, true)
+	show := func(u string) {
+		f.win.shown.Store(&ipc.PageCall{Window: "main", Origin: ipc.OriginFromURL(u), PageURL: u})
+	}
+	show("gouri://localhost/")
+	expect("own page", true, true)
+	show("https://example.com/")
+	expect("another site", false, false)
+	if !strings.Contains(f.log.String(), "events_not_sent") {
+		t.Error("the log does not say that events are held back")
+	}
+	expect("another site", false, false)
+	if f.log.Len() != 0 {
+		t.Error("the log repeats itself")
+	}
+	f.win.disableIPC = true
+	if ipc.CheckBinaryRequest(SchemeTaskContext(task), map[string]string{"Origin": "gouri://localhost"}) == nil {
+		t.Error("a window without IPC may call binary handlers")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -36,6 +37,25 @@ type SchemeTask interface {
 	Respond(statusCode int, headers map[string]string, body []byte) error
 	Fail(err error)
 	Raw() uintptr
+}
+
+// SchemeTaskContext returns the context for the handler of a custom protocol
+// request: the window that sent it with the page it shows, the installed IPC
+// policy and the application's own origins.
+func SchemeTaskContext(task SchemeTask) context.Context {
+	ctx := context.Background()
+	if task == nil {
+		return ctx
+	}
+	if label := task.WindowLabel(); label != "" {
+		ctx = ipc.WithWindowLabel(ctx, label)
+	}
+	if t, ok := task.(interface {
+		windowContext(context.Context) context.Context
+	}); ok {
+		ctx = t.windowContext(ctx)
+	}
+	return ctx
 }
 
 // SchemeHandler handles custom URL scheme requests registered with an App
@@ -305,6 +325,9 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	if task == nil {
 		return
 	}
+	ctx := SchemeTaskContext(task)
+	reqHeaders := task.Headers()
+	task = readableTask{SchemeTask: task, ctx: ctx, reqHeaders: reqHeaders}
 	isHead := strings.EqualFold(task.Method(), http.MethodHead)
 	rawURL := task.URL()
 
@@ -313,13 +336,21 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		respondText(task, http.StatusBadRequest, parseErr.Error(), isHead)
 		return
 	} else if isBinary {
-		h.serveBinary(task, name, query, isHead)
+		if err := ipc.CheckBinaryRequest(ctx, reqHeaders); err != nil {
+			refuseTask(task, err, isHead)
+			return
+		}
+		h.serveBinary(ctx, task, name, query, isHead)
 		return
 	}
 
 	// 2. Local file roots (if configured) for convertFileSrc URLs.
 	if len(h.localRoots) > 0 {
 		if filePath, totalSize, handled, err := h.resolveLocalFile(rawURL); handled {
+			if refused := ipc.CheckAppResource(ctx, reqHeaders); refused != nil {
+				refuseTask(task, refused, isHead)
+				return
+			}
 			if err != nil {
 				respondError(task, err, isHead)
 				return
@@ -359,13 +390,28 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	respondBytesWithRange(task, data, mimeType, "no-cache", isHead, h.csp)
 }
 
+// readableTask answers so that only the application's own pages can read it.
+type readableTask struct {
+	SchemeTask
+	ctx        context.Context
+	reqHeaders map[string]string
+}
+
+func (t readableTask) Respond(statusCode int, headers map[string]string, body []byte) error {
+	return t.SchemeTask.Respond(statusCode, ipc.AllowAppReader(t.ctx, t.reqHeaders, headers), body)
+}
+
+func refuseTask(task SchemeTask, err error, isHead bool) {
+	slog.Default().Warn("app_resource_refused", "url", task.URL(), "error", err.Error())
+	respondText(task, http.StatusForbidden, err.Error(), isHead)
+}
+
 func (h *assetProviderSchemeHandler) StopURLSchemeTask(SchemeTask) {}
 
-func (h *assetProviderSchemeHandler) serveBinary(task SchemeTask, name string, query map[string]string, isHead bool) {
+func (h *assetProviderSchemeHandler) serveBinary(ctx context.Context, task SchemeTask, name string, query map[string]string, isHead bool) {
 	if strings.EqualFold(task.Method(), http.MethodOptions) {
 		_ = task.Respond(http.StatusNoContent, map[string]string{
 			"Cache-Control":                "no-store",
-			"Access-Control-Allow-Origin":  "*",
 			"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 			"Access-Control-Allow-Headers": "*",
 		}, nil)
@@ -379,7 +425,7 @@ func (h *assetProviderSchemeHandler) serveBinary(task SchemeTask, name string, q
 		respondText(task, http.StatusNotFound, "binary resource not found", isHead)
 		return
 	}
-	data, mimeType, err := h.binaries.Serve(context.Background(), name, query)
+	data, mimeType, err := h.binaries.Serve(ctx, name, query)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -489,12 +535,11 @@ func serveLocalFileTask(task SchemeTask, filePath string, totalSize int64, isHea
 			end = start + chunkLen - 1
 		}
 		_ = task.Respond(http.StatusPartialContent, map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
-			"Content-Length":              strconv.FormatInt(chunkLen, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-cache",
+			"Content-Type":   mimeType,
+			"Accept-Ranges":  "bytes",
+			"Content-Range":  fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
+			"Content-Length": strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":  "no-cache",
 		}, chunk)
 		return
 	}
@@ -510,11 +555,10 @@ func serveLocalFileTask(task SchemeTask, filePath string, totalSize int64, isHea
 		totalSize = int64(len(body))
 	}
 	_ = task.Respond(http.StatusOK, map[string]string{
-		"Content-Type":                mimeType,
-		"Content-Length":              strconv.FormatInt(totalSize, 10),
-		"Accept-Ranges":               "bytes",
-		"Access-Control-Allow-Origin": "*",
-		"Cache-Control":               "no-cache",
+		"Content-Type":   mimeType,
+		"Content-Length": strconv.FormatInt(totalSize, 10),
+		"Accept-Ranges":  "bytes",
+		"Cache-Control":  "no-cache",
 	}, body)
 }
 
@@ -556,12 +600,11 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 			chunk = data[start : end+1]
 		}
 		_ = task.Respond(http.StatusPartialContent, map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, total),
-			"Content-Length":              strconv.FormatInt(chunkLen, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               cacheControl,
+			"Content-Type":   mimeType,
+			"Accept-Ranges":  "bytes",
+			"Content-Range":  fmt.Sprintf("bytes %d-%d/%d", start, end, total),
+			"Content-Length": strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":  cacheControl,
 		}, chunk)
 		return
 	}
@@ -571,11 +614,10 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 		respBody = data
 	}
 	headers := map[string]string{
-		"Content-Type":                mimeType,
-		"Content-Length":              strconv.FormatInt(total, 10),
-		"Accept-Ranges":               "bytes",
-		"Access-Control-Allow-Origin": "*",
-		"Cache-Control":               cacheControl,
+		"Content-Type":   mimeType,
+		"Content-Length": strconv.FormatInt(total, 10),
+		"Accept-Ranges":  "bytes",
+		"Cache-Control":  cacheControl,
 	}
 	if csp != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
 		headers["Content-Security-Policy"] = csp
@@ -585,12 +627,11 @@ func respondBytesWithRange(task SchemeTask, data []byte, mimeType, cacheControl 
 
 func respond416(task SchemeTask, total int64) {
 	_ = task.Respond(http.StatusRequestedRangeNotSatisfiable, map[string]string{
-		"Content-Type":                "text/plain; charset=utf-8",
-		"Accept-Ranges":               "bytes",
-		"Content-Range":               fmt.Sprintf("bytes */%d", total),
-		"Content-Length":              "0",
-		"Access-Control-Allow-Origin": "*",
-		"Cache-Control":               "no-store",
+		"Content-Type":   "text/plain; charset=utf-8",
+		"Accept-Ranges":  "bytes",
+		"Content-Range":  fmt.Sprintf("bytes */%d", total),
+		"Content-Length": "0",
+		"Cache-Control":  "no-store",
 	}, nil)
 }
 
@@ -601,9 +642,8 @@ func respondText(task SchemeTask, statusCode int, msg string, isHead bool) {
 		body = raw
 	}
 	_ = task.Respond(statusCode, map[string]string{
-		"Content-Type":                "text/plain; charset=utf-8",
-		"Content-Length":              strconv.Itoa(len(raw)),
-		"Access-Control-Allow-Origin": "*",
+		"Content-Type":   "text/plain; charset=utf-8",
+		"Content-Length": strconv.Itoa(len(raw)),
 	}, body)
 }
 

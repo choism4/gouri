@@ -276,6 +276,7 @@ func ensureNavDelegateClass() (pureobjc.Class, error) {
 							if win == nil || win.app == nil {
 								return
 							}
+							win.loadRequested = false
 							cb := win.app.getOnPageLoad()
 							if cb == nil {
 								return
@@ -294,12 +295,13 @@ func ensureNavDelegateClass() (pureobjc.Class, error) {
 				},
 				{
 					Cmd: objc.Sel("webView:didCommitNavigation:"),
-					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, _wv pureobjc.ID, nav pureobjc.ID) {
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, wv pureobjc.ID, nav pureobjc.ID) {
 						navDelegateMu.RLock()
 						win := navDelegateWindows[self]
 						navDelegateMu.RUnlock()
 						if win != nil {
 							win.htmlDoc.Committed(uint64(nav))
+							objc.AutoreleasePool(func() { win.pageCommitted(extractWebViewURL(wv)) })
 							if nav != 0 && nav == win.htmlNav {
 								win.htmlNav = 0
 								objc.Release(nav)

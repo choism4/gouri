@@ -181,12 +181,11 @@ func rangeUnsatisfiableResponse(total int64) *SchemeResponse {
 		MimeType:   "text/plain; charset=utf-8",
 		StatusCode: http.StatusRequestedRangeNotSatisfiable,
 		Headers: map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes */%d", total),
-			"Content-Length":              "0",
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-store",
+			"Content-Type":   "text/plain; charset=utf-8",
+			"Accept-Ranges":  "bytes",
+			"Content-Range":  fmt.Sprintf("bytes */%d", total),
+			"Content-Length": "0",
+			"Cache-Control":  "no-store",
 		},
 	}
 }
@@ -216,9 +215,6 @@ func applyMethodAndRangeToResponse(resp *SchemeResponse, method string, reqHeade
 	}
 	if _, exists := resp.Headers["Content-Length"]; !exists {
 		resp.Headers["Content-Length"] = strconv.FormatInt(total, 10)
-	}
-	if _, exists := resp.Headers["Access-Control-Allow-Origin"]; !exists {
-		resp.Headers["Access-Control-Allow-Origin"] = "*"
 	}
 
 	rangeHeader, hasRange := findRangeHeader(reqHeaders)
@@ -259,7 +255,6 @@ func applyMethodAndRangeToResponse(resp *SchemeResponse, method string, reqHeade
 	headers["Accept-Ranges"] = "bytes"
 	headers["Content-Range"] = fmt.Sprintf("bytes %d-%d/%d", start, end, total)
 	headers["Content-Length"] = strconv.FormatInt(chunkLen, 10)
-	headers["Access-Control-Allow-Origin"] = "*"
 
 	return &SchemeResponse{
 		Data:       chunk,
@@ -360,12 +355,11 @@ func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHea
 		MimeType:   mimeType,
 		StatusCode: http.StatusOK,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Length":              strconv.FormatInt(totalSize, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               defaultCacheControl,
-			"X-Content-Type-Options":      "nosniff",
+			"Content-Type":           mimeType,
+			"Accept-Ranges":          "bytes",
+			"Content-Length":         strconv.FormatInt(totalSize, 10),
+			"Cache-Control":          defaultCacheControl,
+			"X-Content-Type-Options": "nosniff",
 		},
 	}
 }
@@ -387,13 +381,12 @@ func buildLocalPartialResponse(filePath, mimeType string, start, end, totalSize 
 		MimeType:   mimeType,
 		StatusCode: http.StatusPartialContent,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
-			"Content-Length":              strconv.FormatInt(chunkLen, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               defaultCacheControl,
-			"X-Content-Type-Options":      "nosniff",
+			"Content-Type":           mimeType,
+			"Accept-Ranges":          "bytes",
+			"Content-Range":          fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
+			"Content-Length":         strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":          defaultCacheControl,
+			"X-Content-Type-Options": "nosniff",
 		},
 	}
 }

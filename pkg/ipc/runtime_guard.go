@@ -75,6 +75,25 @@ func (g RuntimeGuard) SchemeContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, runtimeCallKey{}, runtimeCall{policy: g.Policy, origins: g.Origins})
 }
 
+// WithSchemeWindow adds the window of a custom protocol request to a context
+// made by SchemeContext: the page it shows, nil before the first one, and
+// whether it was created with DisableIPC.
+func WithSchemeWindow(ctx context.Context, page *PageCall, ipcDisabled bool) context.Context {
+	rc := runtimeCallFrom(ctx)
+	rc.page, rc.ipcDisabled = page, ipcDisabled
+	return context.WithValue(ctx, runtimeCallKey{}, rc)
+}
+
+// isOwn reports whether a page is the application's own content.
+func (g RuntimeGuard) isOwn(page PageCall) bool { return g.isLocal(g.caller(page)) }
+
+// MayReceiveEvents reports whether events of the application go to page: to the
+// application's own pages, and to other pages that a capability allows to
+// listen, as in Tauri. page is nil before the window shows one.
+func (g RuntimeGuard) MayReceiveEvents(page *PageCall) bool {
+	return page != nil && (g.isOwn(*page) || g.Authorize(*page, "plugin:event|listen") == nil)
+}
+
 // Authorize decides whether the page may call cmd.
 func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 	c := g.caller(call)

@@ -42,6 +42,9 @@ type runtimeCall struct {
 	policy  *IPCPolicy
 	origins []string
 	probe   *policyProbe
+	// page and ipcDisabled describe the window of a custom protocol request.
+	page        *PageCall
+	ipcDisabled bool
 }
 
 func runtimeCallFrom(ctx context.Context) runtimeCall {

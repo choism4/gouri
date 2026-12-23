@@ -112,6 +112,10 @@ type Window struct {
 	cursorHandlerPtr     uintptr
 	trackingMouse        bool
 	lastNavURL        string
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the UI thread.
+	shown      atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
 	coreMenu          *coreMenuBar
 	pendingURL        string
 	pendingHTML       string
@@ -1168,7 +1172,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -1219,6 +1223,53 @@ func (w *Window) notifyControllerMoved() {
 	if ctrl != nil {
 		ctrl.NotifyParentWindowPositionChanged()
 	}
+}
+
+// evalEvent sends an event to the page. A page of another site gets it only if
+// a capability allows it to listen. The page is looked at when the script is
+// passed on, on the UI thread, because the window can have gone elsewhere since.
+func (w *Window) evalEvent(js string) error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+	if wv == nil {
+		return nil // no page yet, nobody listens
+	}
+
+	w.app.dispatchMainAsync(func() {
+		w.mu.Lock()
+		live := !w.closed && w.webView == wv
+		w.mu.Unlock()
+		if !live || !w.mayReceiveEvents() {
+			return
+		}
+		if err := wv.ExecuteScript(js); err != nil {
+			w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
+		}
+	})
+	return nil
+}
+
+// mayReceiveEvents says in the log once per page that it gets no events.
+func (w *Window) mayReceiveEvents() bool {
+	page := w.shown.Load()
+	if w.app.ipcGuard().MayReceiveEvents(page) {
+		return true
+	}
+	if page != nil && w.warnedPage.Swap(page) != page {
+		w.app.Logger().Warn("events_not_sent", "window", w.id, "origin", page.Origin,
+			"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")
+	}
+	return false
+}
+
+// pageCommitted records the page a navigation has just put into the window.
+func (w *Window) pageCommitted(url string) {
+	w.shown.Store(&ipc.PageCall{Window: w.id, Origin: ipc.OriginFromURL(url), PageURL: url, AppDocument: w.htmlDoc.Current()})
 }
 
 // Eval evaluates JavaScript inside the window's WebView2 instance on the main thread.
@@ -2259,6 +2310,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	contentHandlerPtr := newCOMHandler(IIDCoreWebView2ContentLoadingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
 		if argsPtr != 0 {
 			w.htmlDoc.Committed((*ICoreWebView2ContentLoadingEventArgs)(ptrFromUintptr(argsPtr)).GetNavigationId())
+			w.pageCommitted(wv.GetSource())
 		}
 		return HRESULT_S_OK
 	})
@@ -3098,6 +3150,7 @@ func invokeWithRecover(ctx context.Context, handler core.InvokeHandler, args jso
 // --- WebView2 WebResourceRequested -> Custom Scheme & Range Streaming ---
 
 type webView2SchemeTask struct {
+	win         *Window
 	app         *App
 	env         *ICoreWebView2Environment
 	args        *ICoreWebView2WebResourceRequestedEventArgs
@@ -3111,6 +3164,13 @@ type webView2SchemeTask struct {
 
 	mu   sync.Mutex
 	done bool
+}
+
+func (t *webView2SchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
 }
 
 func (t *webView2SchemeTask) URL() string         { return t.rawURL }
@@ -3206,7 +3266,6 @@ func (t *webView2SchemeTask) Fail(err error) {
 	}
 	_ = t.Respond(500, map[string]string{
 		"Content-Type":                "text/plain; charset=utf-8",
-		"Access-Control-Allow-Origin": "*",
 	}, []byte(msg))
 }
 
@@ -3276,6 +3335,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			}
 			args.AddRef()
 			task := &webView2SchemeTask{
+			win: w,
 				app:         w.app,
 				env:         env,
 				args:        args,
@@ -3306,6 +3366,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		}
 		args.AddRef()
 		task := &webView2SchemeTask{
+			win: w,
 			app:         w.app,
 			env:         env,
 			args:        args,
@@ -3352,6 +3413,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	args.AddRef()
 
 	task := &webView2SchemeTask{
+			win: w,
 		app:         w.app,
 		env:         env,
 		args:        args,
@@ -3371,7 +3433,6 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		w.app.logger.Error("webview2_request_body_failed", "window", w.id, "url", rawURL, "status", status, "error", bodyErr.Error())
 		_ = task.Respond(status, map[string]string{
 			"Content-Type":                "text/plain; charset=utf-8",
-			"Access-Control-Allow-Origin": "*",
 		}, []byte(bodyErr.Error()))
 		return
 	}

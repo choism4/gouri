@@ -300,7 +300,9 @@ func (a *App) Emit(event string, payload any) error {
 }
 
 // EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
-// If label is empty or "*", the event is broadcast to all open windows.
+// If label is empty or "*", the event is broadcast to all open windows. A window
+// that shows a page of another site gets it only if a capability allows that page
+// to listen (core:event:allow-listen).
 func (a *App) EmitTo(label string, event string, payload any) error {
 	js, err := buildEmitJS(event, payload)
 	if err != nil {
@@ -313,7 +315,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 		if !ok {
 			return fmt.Errorf("window %q not found", target)
 		}
-		return w.Eval(js)
+		return w.evalEvent(js)
 	}
 
 	a.mu.RLock()
@@ -322,7 +324,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 
 	var firstErr error
 	for _, w := range wins {
-		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+		if err := w.evalEvent(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -1043,23 +1045,6 @@ func (a *App) checkSecurityConfig(cfg core.Config) error {
 		return nil
 	}
 	return err
-}
-
-// SchemeTaskContext returns the context for the handler of a custom protocol
-// request: the window that sent it, the installed IPC policy and the
-// application's own origins.
-func SchemeTaskContext(task SchemeTask) context.Context {
-	ctx := context.Background()
-	if task == nil {
-		return ctx
-	}
-	if label := task.WindowLabel(); label != "" {
-		ctx = ipc.WithWindowLabel(ctx, label)
-	}
-	if t, ok := task.(*linuxSchemeTask); ok && t.win != nil {
-		ctx = t.win.app.ipcGuard().SchemeContext(ctx)
-	}
-	return ctx
 }
 
 // ipcGuard returns the current settings that decide about calls from pages.

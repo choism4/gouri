@@ -230,6 +230,13 @@ func readGInputStream(l *nativeLibs, stream uintptr, maxBytes int) []byte {
 	return out
 }
 
+func (t *linuxSchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
+}
+
 func (t *linuxSchemeTask) URL() string         { return t.rawURL }
 func (t *linuxSchemeTask) Method() string      { return t.method }
 func (t *linuxSchemeTask) WindowLabel() string { return t.windowLabel }

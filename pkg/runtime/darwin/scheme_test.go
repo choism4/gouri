@@ -85,7 +85,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 	if t200.respHeaders["Accept-Ranges"] != "bytes" ||
 		t200.respHeaders["Content-Length"] != "32" ||
 		t200.respHeaders["Content-Type"] != "video/mp4" ||
-		t200.respHeaders["Access-Control-Allow-Origin"] != "*" {
+		t200.respHeaders["Access-Control-Allow-Origin"] != "" {
 		t.Fatalf("unexpected 200 headers: %+v", t200.respHeaders)
 	}
 
@@ -110,7 +110,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 		if task.statusCode != http.StatusPartialContent ||
 			task.respHeaders["Content-Range"] != tc.wantRange ||
 			task.respHeaders["Accept-Ranges"] != "bytes" ||
-			task.respHeaders["Access-Control-Allow-Origin"] != "*" ||
+			task.respHeaders["Access-Control-Allow-Origin"] != "" ||
 			!bytes.Equal(task.respBody, tc.wantBody) {
 			t.Fatalf("%s 206 mismatch: status=%d headers=%v body=%q", tc.name, task.statusCode, task.respHeaders, string(task.respBody))
 		}
@@ -126,7 +126,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 	if t416.statusCode != http.StatusRequestedRangeNotSatisfiable ||
 		t416.respHeaders["Content-Range"] != "bytes */32" ||
 		t416.respHeaders["Accept-Ranges"] != "bytes" ||
-		t416.respHeaders["Access-Control-Allow-Origin"] != "*" {
+		t416.respHeaders["Access-Control-Allow-Origin"] != "" {
 		t.Fatalf("416 mismatch: %+v", t416)
 	}
 

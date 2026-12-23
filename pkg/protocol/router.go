@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -388,11 +389,32 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 		}
 	}
 
+	resp := r.handleContent(ctx, method, rawURL, reqHeaders, reqBody)
+	if resp == nil {
+		return nil
+	}
+	if _, isProxy := r.assets.(*DevProxyProvider); !isProxy {
+		for name, v := range resp.Headers {
+			if strings.EqualFold(name, "Access-Control-Allow-Origin") && v != "" {
+				// The application set it with WithExtraHeaders.
+				return resp
+			}
+		}
+	}
+	resp.Headers = ipc.AllowAppReader(ctx, reqHeaders, resp.Headers)
+	return resp
+}
+
+// handleContent answers everything but commands. Handle adds who may read it.
+func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) *SchemeResponse {
 	name, query, isBinary, parseErr := parseBinaryRoute(rawURL)
 	if parseErr != nil {
 		return textResponse(http.StatusBadRequest, parseErr.Error())
 	}
 	if isBinary {
+		if err := ipc.CheckBinaryRequest(ctx, reqHeaders); err != nil {
+			return refusedResponse(method, err)
+		}
 		resp := r.handleBinary(ctx, method, name, query)
 		if resp != nil && resp.StatusCode == http.StatusOK {
 			return applyMethodAndRangeToResponse(resp, method, reqHeaders)
@@ -404,6 +426,9 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	}
 
 	if filePath, totalSize, handled, err := r.resolveLocalAssetFile(rawURL); handled {
+		if refused := ipc.CheckAppResource(ctx, reqHeaders); refused != nil {
+			return refusedResponse(method, refused)
+		}
 		if err != nil {
 			resp := errorResponse(err)
 			if strings.EqualFold(method, http.MethodHead) {
@@ -411,16 +436,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 			}
 			return resp
 		}
-		resp := ServeLocalFileRange(filePath, totalSize, method, reqHeaders, r.rangeCfg)
-		// Local files are never readable cross-origin from remote content:
-		// only the app's own origins get a CORS grant.
-		if resp.Headers != nil {
-			delete(resp.Headers, "Access-Control-Allow-Origin")
-			if origin := localCORSOrigin(ctx, reqHeaders); origin != "" {
-				resp.Headers["Access-Control-Allow-Origin"] = origin
-			}
-		}
-		return resp
+		return ServeLocalFileRange(filePath, totalSize, method, reqHeaders, r.rangeCfg)
 	}
 
 	if r.assets == nil {
@@ -481,12 +497,11 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 			MimeType:   mimeType,
 			StatusCode: http.StatusOK,
 			Headers: map[string]string{
-				"Content-Type":                mimeType,
-				"Content-Length":              strconv.Itoa(len(data)),
-				"Accept-Ranges":               "bytes",
-				"Access-Control-Allow-Origin": "*",
-				"Cache-Control":               defaultCacheControl,
-				"X-Content-Type-Options":      "nosniff",
+				"Content-Type":           mimeType,
+				"Content-Length":         strconv.Itoa(len(data)),
+				"Accept-Ranges":          "bytes",
+				"Cache-Control":          defaultCacheControl,
+				"X-Content-Type-Options": "nosniff",
 			},
 		}
 		attachCSPHeader(resp, r.csp)
@@ -704,13 +719,23 @@ func isStrictChildPath(target, root string) bool {
 	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// refusedResponse answers a request of a page that is not the application's.
+func refusedResponse(method string, err error) *SchemeResponse {
+	slog.Default().Warn("app_resource_refused", "error", err.Error())
+	resp := textResponse(http.StatusForbidden, err.Error())
+	resp.Headers["Vary"] = "Origin"
+	if strings.EqualFold(method, http.MethodHead) {
+		resp.Data = nil
+	}
+	return resp
+}
+
 func (r *Router) handleBinary(ctx context.Context, method, name string, query map[string]string) *SchemeResponse {
 	if strings.EqualFold(method, http.MethodOptions) {
 		return &SchemeResponse{
 			StatusCode: http.StatusNoContent,
 			Headers: map[string]string{
 				"Cache-Control":                "no-store",
-				"Access-Control-Allow-Origin":  "*",
 				"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 				"Access-Control-Allow-Headers": "*",
 			},
@@ -744,10 +769,9 @@ func (r *Router) handleBinary(ctx context.Context, method, name string, query ma
 		MimeType:   mimeType,
 		StatusCode: http.StatusOK,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Content-Length":              strconv.Itoa(len(data)),
-			"Cache-Control":               "no-store",
-			"Access-Control-Allow-Origin": "*",
+			"Content-Type":   mimeType,
+			"Content-Length": strconv.Itoa(len(data)),
+			"Cache-Control":  "no-store",
 		},
 	}
 }
@@ -863,10 +887,9 @@ func textResponse(statusCode int, body string) *SchemeResponse {
 		MimeType:   mimeType,
 		StatusCode: statusCode,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Content-Length":              strconv.Itoa(len(data)),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-store",
+			"Content-Type":   mimeType,
+			"Content-Length": strconv.Itoa(len(data)),
+			"Cache-Control":  "no-store",
 		},
 	}
 }

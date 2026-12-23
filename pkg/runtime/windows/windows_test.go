@@ -470,7 +470,7 @@ func TestAssetResponseRangeHeadMIMEAndHeaderFormatting(t *testing.T) {
 	if t200.respHeaders["Accept-Ranges"] != "bytes" ||
 		t200.respHeaders["Content-Length"] != "32" ||
 		t200.respHeaders["Content-Type"] != "video/mp4" ||
-		t200.respHeaders["Access-Control-Allow-Origin"] != "*" {
+		t200.respHeaders["Access-Control-Allow-Origin"] != "" {
 		t.Fatalf("unexpected 200 headers: %+v", t200.respHeaders)
 	}
 
