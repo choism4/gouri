@@ -1,18 +1,29 @@
 // Copyright Ning Sun <sunng@about.me>
 // SPDX-License-Identifier: MIT
 //
-// Translated from handlebars 6.3.0, src/template.rs (subset used by mobile templates
-// and user-supplied custom iOS project.yml templates).
+// Translated from handlebars 6.3.0, src/grammar.pest and src/template.rs.
 //
-// Not translated (all rejected with TemplateError, never silently ignored):
-// partials ({{>}}, {{#>}}), decorators ({{*}}, {{#*}}, inline), raw blocks
-// ({{{{...}}}}), subexpressions, and object literals.
+// Grammar rules are translated one-to-one with matching names and alternative
+// order. Rules accepted by the grammar that this port does not implement are
+// returned as TemplateError (never silently dropped or rendered as empty text):
+//   - subexpression (`(...)`)
+//   - decorator_expression (`{{* ...}}`)
+//   - decorator_block (`{{#* ...}}...{{/ ...}}`)
+//   - partial_expression (`{{> ...}}`)
+//   - partial_block (`{{#> ...}}...{{/ ...}}`)
+//   - raw_block (`{{{{ ... }}}}...{{{{/ ...}}}}`)
+//
+// Builtin helpers `with`, `lookup`, `log`, and `raw` are also rejected with
+// RenderError via registry stubs.
+//
+// Note: upstream template.rs panics with unreachable!() on `{{~else <expr>}}`
+// (leading_tilde_to_omit_whitespace before invert_tag_item in invert_chain_tag);
+// this port handles that cleanly instead of panicking.
 
 package handlebars
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -82,6 +93,13 @@ func (p Parameter) asName() (string, bool) {
 	}
 }
 
+func (p Parameter) debugName() string {
+	if name, ok := p.asName(); ok {
+		return name
+	}
+	return fmt.Sprintf("%+v", p)
+}
+
 // BlockParam mirrors handlebars::template::BlockParam.
 type BlockParam struct {
 	IsPair bool
@@ -110,7 +128,6 @@ type HelperTemplate struct {
 	Block             bool
 	Chain             bool
 	indentBeforeWrite bool
-	seenElse          bool
 }
 
 func newHelperTemplate(exp ExpressionSpec, block bool, indentBeforeWrite bool) *HelperTemplate {
@@ -193,6 +210,1583 @@ func (ht *HelperTemplate) revertChainAndSet(inverse *Template) {
 	}
 }
 
+// --- Pest grammar (handlebars 6.3.0, src/grammar.pest) ---
+
+type pestRule int
+
+const (
+	ruleTemplate pestRule = iota
+	ruleEscape
+	ruleRawText
+	ruleRawBlockText
+	ruleLiteral
+	ruleNullLiteral
+	ruleBooleanLiteral
+	ruleNumberLiteral
+	ruleStringInnerDoubleQuote
+	ruleStringInnerSingleQuote
+	ruleStringLiteral
+	ruleArrayLiteral
+	ruleObjectLiteral
+	ruleIdentifier
+	rulePartialIdentifier
+	ruleReference
+	ruleHelperParameter
+	ruleHash
+	ruleBlockParam
+	ruleSubexpression
+	ruleLeadingTilde
+	ruleTrailingTilde
+	ruleExpression
+	ruleHTMLExpression
+	ruleDecoratorExpression
+	rulePartialExpression
+	ruleInvertTagItem
+	ruleInvertTag
+	ruleInvertChainTag
+	ruleHelperBlockStart
+	ruleHelperBlockEnd
+	ruleDecoratorBlockStart
+	ruleDecoratorBlockEnd
+	rulePartialBlockStart
+	rulePartialBlockEnd
+	ruleRawBlockStart
+	ruleRawBlockEnd
+	ruleHBSComment
+	ruleHBSCommentCompact
+)
+
+type pestPair struct {
+	rule     pestRule
+	start    int
+	end      int
+	children []pestPair
+}
+
+type pestParser struct {
+	src string
+	pos int
+}
+
+// WHITESPACE = _{ " " | "\t" | "\n" | "\r" }
+func isPestWS(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+func (p *pestParser) skipWS() {
+	for p.pos < len(p.src) && isPestWS(p.src[p.pos]) {
+		p.pos++
+	}
+}
+
+func (p *pestParser) matchLit(lit string) bool {
+	if strings.HasPrefix(p.src[p.pos:], lit) {
+		p.pos += len(lit)
+		return true
+	}
+	return false
+}
+
+func (p *pestParser) atEOF() bool {
+	return p.pos >= len(p.src)
+}
+
+func (p *pestParser) peekRune() (rune, int, bool) {
+	if p.pos >= len(p.src) {
+		return 0, 0, false
+	}
+	r, sz := utf8.DecodeRuneInString(p.src[p.pos:])
+	return r, sz, true
+}
+
+// symbol_char = _{ ASCII_ALPHANUMERIC | "-" | "_" | "$" | '\u{80}'..'\u{10ffff}' }
+// (implemented in path.go as isSymbolChar)
+
+// partial_symbol_char = _{ ASCII_ALPHANUMERIC | "-" | "_" | '\u{80}'..'\u{10ffff}' | "/" | "." }
+func isPartialSymbolChar(r rune) bool {
+	if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+		return true
+	}
+	if r == '-' || r == '_' || r == '/' || r == '.' {
+		return true
+	}
+	return r >= 0x80 && r <= 0x10ffff
+}
+
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+func isASCIIHexDigit(b byte) bool {
+	return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+// keywords = { "as" | "else" }
+func (p *pestParser) parseKeywords() bool {
+	save := p.pos
+	if p.matchLit("as") || p.matchLit("else") {
+		return true
+	}
+	p.pos = save
+	return false
+}
+
+// escape = @{ ("\\" ~ "{{" ~ "{{"?) | ("\\" ~ "\\"+ ~ &"{{") }
+func (p *pestParser) parseEscape() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit(`\`) {
+		return pestPair{}, false
+	}
+	if p.matchLit("{{") {
+		// Greedy optional second "{{".
+		p.matchLit("{{")
+		return pestPair{rule: ruleEscape, start: start, end: p.pos}, true
+	}
+	bsStart := p.pos
+	for p.pos < len(p.src) && p.src[p.pos] == '\\' {
+		p.pos++
+	}
+	if p.pos > bsStart && strings.HasPrefix(p.src[p.pos:], "{{") {
+		return pestPair{rule: ruleEscape, start: start, end: p.pos}, true
+	}
+	p.pos = start
+	return pestPair{}, false
+}
+
+// raw_text = ${ ( escape | (!"{{" ~ ANY) )+ }
+func (p *pestParser) parseRawText() (pestPair, bool) {
+	start := p.pos
+	var children []pestPair
+	matched := false
+	for !p.atEOF() {
+		if esc, ok := p.parseEscape(); ok {
+			children = append(children, esc)
+			matched = true
+			continue
+		}
+		if strings.HasPrefix(p.src[p.pos:], "{{") {
+			break
+		}
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+		matched = true
+	}
+	if !matched {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleRawText, start: start, end: p.pos, children: children}, true
+}
+
+// raw_block_text = ${ ( escape | (!"{{{{" ~ ANY) )* }
+func (p *pestParser) parseRawBlockText() pestPair {
+	start := p.pos
+	var children []pestPair
+	for !p.atEOF() {
+		if esc, ok := p.parseEscape(); ok {
+			children = append(children, esc)
+			continue
+		}
+		if strings.HasPrefix(p.src[p.pos:], "{{{{") {
+			break
+		}
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+	}
+	return pestPair{rule: ruleRawBlockText, start: start, end: p.pos, children: children}
+}
+
+// null_literal = @{ "null" ~ !symbol_char }
+func (p *pestParser) parseNullLiteral() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("null") {
+		return pestPair{}, false
+	}
+	if r, _, ok := p.peekRune(); ok && isSymbolChar(r) {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleNullLiteral, start: start, end: p.pos}, true
+}
+
+// boolean_literal = @{ ("true" | "false") ~ !symbol_char }
+func (p *pestParser) parseBooleanLiteral() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("true") && !p.matchLit("false") {
+		return pestPair{}, false
+	}
+	if r, _, ok := p.peekRune(); ok && isSymbolChar(r) {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleBooleanLiteral, start: start, end: p.pos}, true
+}
+
+// number_literal = @{ "-"? ~ ASCII_DIGIT+ ~ "."? ~ ASCII_DIGIT* ~ ("E" ~ "-"? ~ ASCII_DIGIT+)? ~ !symbol_char }
+func (p *pestParser) parseNumberLiteral() (pestPair, bool) {
+	start := p.pos
+	if !p.atEOF() && p.src[p.pos] == '-' {
+		p.pos++
+	}
+	dStart := p.pos
+	for !p.atEOF() && isASCIIDigit(p.src[p.pos]) {
+		p.pos++
+	}
+	if p.pos == dStart {
+		p.pos = start
+		return pestPair{}, false
+	}
+	if !p.atEOF() && p.src[p.pos] == '.' {
+		p.pos++
+	}
+	for !p.atEOF() && isASCIIDigit(p.src[p.pos]) {
+		p.pos++
+	}
+	if !p.atEOF() && p.src[p.pos] == 'E' {
+		expSave := p.pos
+		p.pos++
+		if !p.atEOF() && p.src[p.pos] == '-' {
+			p.pos++
+		}
+		edStart := p.pos
+		for !p.atEOF() && isASCIIDigit(p.src[p.pos]) {
+			p.pos++
+		}
+		if p.pos == edStart {
+			p.pos = expSave
+		}
+	}
+	if r, _, ok := p.peekRune(); ok && isSymbolChar(r) {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleNumberLiteral, start: start, end: p.pos}, true
+}
+
+// json_char_double_quote = {
+//
+//	!("\"" | "\\") ~ ANY
+//	| "\\" ~ ("\"" | "\\" | "/" | "b" | "f" | "n" | "r" | "t")
+//	| "\\" ~ ("u" ~ ASCII_HEX_DIGIT{4})
+//
+// }
+func (p *pestParser) parseJSONCharDoubleQuote() bool {
+	if p.atEOF() {
+		return false
+	}
+	c := p.src[p.pos]
+	if c != '"' && c != '\\' {
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+		return true
+	}
+	if c == '\\' && p.pos+1 < len(p.src) {
+		n := p.src[p.pos+1]
+		switch n {
+		case '"', '\\', '/', 'b', 'f', 'n', 'r', 't':
+			p.pos += 2
+			return true
+		case 'u':
+			if p.pos+6 <= len(p.src) &&
+				isASCIIHexDigit(p.src[p.pos+2]) &&
+				isASCIIHexDigit(p.src[p.pos+3]) &&
+				isASCIIHexDigit(p.src[p.pos+4]) &&
+				isASCIIHexDigit(p.src[p.pos+5]) {
+				p.pos += 6
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// json_char_single_quote = {
+//
+//	!("'" | "\\") ~ ANY
+//	| "\\" ~ ("'" | "\\" | "/" | "b" | "f" | "n" | "r" | "t")
+//	| "\\" ~ ("u" ~ ASCII_HEX_DIGIT{4})
+//
+// }
+func (p *pestParser) parseJSONCharSingleQuote() bool {
+	if p.atEOF() {
+		return false
+	}
+	c := p.src[p.pos]
+	if c != '\'' && c != '\\' {
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+		return true
+	}
+	if c == '\\' && p.pos+1 < len(p.src) {
+		n := p.src[p.pos+1]
+		switch n {
+		case '\'', '\\', '/', 'b', 'f', 'n', 'r', 't':
+			p.pos += 2
+			return true
+		case 'u':
+			if p.pos+6 <= len(p.src) &&
+				isASCIIHexDigit(p.src[p.pos+2]) &&
+				isASCIIHexDigit(p.src[p.pos+3]) &&
+				isASCIIHexDigit(p.src[p.pos+4]) &&
+				isASCIIHexDigit(p.src[p.pos+5]) {
+				p.pos += 6
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// string_literal = ${ ("\"" ~ string_inner_double_quote ~ "\"") | ("'" ~ string_inner_single_quote ~ "'") }
+func (p *pestParser) parseStringLiteral() (pestPair, bool) {
+	start := p.pos
+	if p.matchLit(`"`) {
+		inStart := p.pos
+		for p.parseJSONCharDoubleQuote() {
+		}
+		inEnd := p.pos
+		if p.matchLit(`"`) {
+			return pestPair{
+				rule:     ruleStringLiteral,
+				start:    start,
+				end:      p.pos,
+				children: []pestPair{{rule: ruleStringInnerDoubleQuote, start: inStart, end: inEnd}},
+			}, true
+		}
+		p.pos = start
+		return pestPair{}, false
+	}
+	if p.matchLit(`'`) {
+		inStart := p.pos
+		for p.parseJSONCharSingleQuote() {
+		}
+		inEnd := p.pos
+		if p.matchLit(`'`) {
+			return pestPair{
+				rule:     ruleStringLiteral,
+				start:    start,
+				end:      p.pos,
+				children: []pestPair{{rule: ruleStringInnerSingleQuote, start: inStart, end: inEnd}},
+			}, true
+		}
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{}, false
+}
+
+// array_literal = { "[" ~ literal? ~ ("," ~ literal)* ~ "]" }
+func (p *pestParser) parseArrayLiteral() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("[") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lit, ok := p.parseLiteral(); ok {
+		children = append(children, lit)
+	}
+	for {
+		save := p.pos
+		p.skipWS()
+		if !p.matchLit(",") {
+			p.pos = save
+			break
+		}
+		p.skipWS()
+		lit, ok := p.parseLiteral()
+		if !ok {
+			p.pos = save
+			break
+		}
+		children = append(children, lit)
+	}
+	p.skipWS()
+	if !p.matchLit("]") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleArrayLiteral, start: start, end: p.pos, children: children}, true
+}
+
+// object_literal = { "{" ~ (string_literal ~ ":" ~ literal)? ~ ("," ~ string_literal ~ ":" ~ literal)* ~ "}" }
+func (p *pestParser) parseObjectLiteral() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if k, ok := p.parseStringLiteral(); ok {
+		p.skipWS()
+		if p.matchLit(":") {
+			p.skipWS()
+			if v, ok := p.parseLiteral(); ok {
+				children = append(children, k, v)
+			} else {
+				p.pos = start
+				return pestPair{}, false
+			}
+		} else {
+			p.pos = start
+			return pestPair{}, false
+		}
+	}
+	for {
+		save := p.pos
+		p.skipWS()
+		if !p.matchLit(",") {
+			p.pos = save
+			break
+		}
+		p.skipWS()
+		k, ok := p.parseStringLiteral()
+		if !ok {
+			p.pos = save
+			break
+		}
+		p.skipWS()
+		if !p.matchLit(":") {
+			p.pos = save
+			break
+		}
+		p.skipWS()
+		v, ok := p.parseLiteral()
+		if !ok {
+			p.pos = save
+			break
+		}
+		children = append(children, k, v)
+	}
+	p.skipWS()
+	if !p.matchLit("}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleObjectLiteral, start: start, end: p.pos, children: children}, true
+}
+
+// literal = { string_literal | array_literal | object_literal | number_literal | null_literal | boolean_literal }
+func (p *pestParser) parseLiteral() (pestPair, bool) {
+	start := p.pos
+	var child pestPair
+	var ok bool
+	if child, ok = p.parseStringLiteral(); !ok {
+		if child, ok = p.parseArrayLiteral(); !ok {
+			if child, ok = p.parseObjectLiteral(); !ok {
+				if child, ok = p.parseNumberLiteral(); !ok {
+					if child, ok = p.parseNullLiteral(); !ok {
+						child, ok = p.parseBooleanLiteral()
+					}
+				}
+			}
+		}
+	}
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleLiteral, start: start, end: p.pos, children: []pestPair{child}}, true
+}
+
+// identifier = @{ symbol_char+ }
+func (p *pestParser) parseIdentifier() (pestPair, bool) {
+	start := p.pos
+	for {
+		r, sz, ok := p.peekRune()
+		if !ok || !isSymbolChar(r) {
+			break
+		}
+		p.pos += sz
+	}
+	if p.pos == start {
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleIdentifier, start: start, end: p.pos}, true
+}
+
+// partial_identifier = @{ partial_symbol_char+ | ("[" ~ ANY+ ~ "]") | ("'" ~ (!"'" ~ ("\\'" | ANY))+ ~ "'") }
+func (p *pestParser) parsePartialIdentifier() (pestPair, bool) {
+	start := p.pos
+	for {
+		r, sz, ok := p.peekRune()
+		if !ok || !isPartialSymbolChar(r) {
+			break
+		}
+		p.pos += sz
+	}
+	if p.pos > start {
+		return pestPair{rule: rulePartialIdentifier, start: start, end: p.pos}, true
+	}
+	if p.matchLit("[") {
+		if !p.atEOF() {
+			// ANY+ is greedy in Pest; backtrack to last ']' before end if needed.
+			if idx := strings.LastIndexByte(p.src[p.pos+1:], ']'); idx >= 0 {
+				p.pos = p.pos + 1 + idx + 1
+				return pestPair{rule: rulePartialIdentifier, start: start, end: p.pos}, true
+			}
+		}
+		p.pos = start
+		return pestPair{}, false
+	}
+	if p.matchLit("'") {
+		matched := false
+		for !p.atEOF() && p.src[p.pos] != '\'' {
+			if p.matchLit(`\'`) {
+				matched = true
+				continue
+			}
+			_, sz, _ := p.peekRune()
+			p.pos += sz
+			matched = true
+		}
+		if matched && p.matchLit("'") {
+			return pestPair{rule: rulePartialIdentifier, start: start, end: p.pos}, true
+		}
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{}, false
+}
+
+// reference = ${ path_inline }
+func (p *pestParser) parseReference() (pestPair, bool) {
+	start := p.pos
+	_, n, ok := parsePathPrefix(p.src[p.pos:])
+	if !ok {
+		return pestPair{}, false
+	}
+	p.pos += n
+	return pestPair{rule: ruleReference, start: start, end: p.pos}, true
+}
+
+// name = _{ subexpression | reference }
+func (p *pestParser) parseName() (pestPair, bool) {
+	if sub, ok := p.parseSubexpression(); ok {
+		return sub, true
+	}
+	return p.parseReference()
+}
+
+// helper_parameter = { !(keywords ~ !symbol_char) ~ (literal | reference | subexpression) }
+// Because helper_parameter is non-atomic, Pest skips WHITESPACE between `keywords`
+// and `!symbol_char`, so `as` / `else` followed by whitespace and a symbol_char
+// (e.g. `{{#if as z=1}}`, `{{#each arr as x}}`) is accepted upstream.
+func (p *pestParser) parseHelperParameter() (pestPair, bool) {
+	start := p.pos
+	// Negative lookahead: !(keywords ~ !symbol_char)
+	kwSave := p.pos
+	if p.parseKeywords() {
+		p.skipWS()
+		r, _, ok := p.peekRune()
+		if !ok || !isSymbolChar(r) {
+			p.pos = start
+			return pestPair{}, false
+		}
+	}
+	p.pos = kwSave
+
+	var child pestPair
+	var ok bool
+	if child, ok = p.parseLiteral(); !ok {
+		if child, ok = p.parseReference(); !ok {
+			child, ok = p.parseSubexpression()
+		}
+	}
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHelperParameter, start: start, end: p.pos, children: []pestPair{child}}, true
+}
+
+// hash = { identifier ~ "=" ~ helper_parameter }
+func (p *pestParser) parseHash() (pestPair, bool) {
+	start := p.pos
+	id, ok := p.parseIdentifier()
+	if !ok {
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit("=") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	val, ok := p.parseHelperParameter()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHash, start: start, end: p.pos, children: []pestPair{id, val}}, true
+}
+
+// block_param = { "as" ~ "|" ~ identifier ~ identifier? ~ "|" }
+func (p *pestParser) parseBlockParam() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("as") {
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit("|") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	id1, ok := p.parseIdentifier()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children := []pestPair{id1}
+	save := p.pos
+	p.skipWS()
+	if id2, ok := p.parseIdentifier(); ok {
+		children = append(children, id2)
+	} else {
+		p.pos = save
+	}
+	p.skipWS()
+	if !p.matchLit("|") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleBlockParam, start: start, end: p.pos, children: children}, true
+}
+
+// exp_line = _{ identifier ~ (hash | helper_parameter)* ~ block_param? }
+func (p *pestParser) parseExpLine() ([]pestPair, bool) {
+	start := p.pos
+	id, ok := p.parseIdentifier()
+	if !ok {
+		return nil, false
+	}
+	children := []pestPair{id}
+	for {
+		save := p.pos
+		p.skipWS()
+		if h, ok := p.parseHash(); ok {
+			children = append(children, h)
+			continue
+		}
+		if hp, ok := p.parseHelperParameter(); ok {
+			children = append(children, hp)
+			continue
+		}
+		p.pos = save
+		break
+	}
+	save := p.pos
+	p.skipWS()
+	if bp, ok := p.parseBlockParam(); ok {
+		children = append(children, bp)
+	} else {
+		p.pos = save
+	}
+	_ = start
+	return children, true
+}
+
+// partial_exp_line = _{ (partial_identifier | name) ~ (hash | helper_parameter)* }
+func (p *pestParser) parsePartialExpLine() ([]pestPair, bool) {
+	var head pestPair
+	var ok bool
+	if head, ok = p.parsePartialIdentifier(); !ok {
+		head, ok = p.parseName()
+	}
+	if !ok {
+		return nil, false
+	}
+	children := []pestPair{head}
+	for {
+		save := p.pos
+		p.skipWS()
+		if h, ok := p.parseHash(); ok {
+			children = append(children, h)
+			continue
+		}
+		if hp, ok := p.parseHelperParameter(); ok {
+			children = append(children, hp)
+			continue
+		}
+		p.pos = save
+		break
+	}
+	return children, true
+}
+
+// subexpression = { "(" ~ ((identifier ~ (hash | helper_parameter)+) | reference) ~ ")" }
+func (p *pestParser) parseSubexpression() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("(") {
+		return pestPair{}, false
+	}
+	p.skipWS()
+	var children []pestPair
+	if pair, ok := p.parseHelperCallOrName(); ok {
+		children = pair
+	} else {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit(")") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleSubexpression, start: start, end: p.pos, children: children}, true
+}
+
+// helper_call_or_name matches ((identifier ~ (hash | helper_parameter)+) | reference)
+func (p *pestParser) parseHelperCallOrName() ([]pestPair, bool) {
+	save := p.pos
+	if id, ok := p.parseIdentifier(); ok {
+		children := []pestPair{id}
+		args := 0
+		for {
+			asave := p.pos
+			p.skipWS()
+			if h, ok := p.parseHash(); ok {
+				children = append(children, h)
+				args++
+				continue
+			}
+			if hp, ok := p.parseHelperParameter(); ok {
+				children = append(children, hp)
+				args++
+				continue
+			}
+			p.pos = asave
+			break
+		}
+		if args > 0 {
+			return children, true
+		}
+	}
+	p.pos = save
+	if ref, ok := p.parseReference(); ok {
+		return []pestPair{ref}, true
+	}
+	p.pos = save
+	return nil, false
+}
+
+// helper_call_or_full_name matches ((identifier ~ (hash | helper_parameter)+) | name)
+func (p *pestParser) parseHelperCallOrFullName() ([]pestPair, bool) {
+	save := p.pos
+	if id, ok := p.parseIdentifier(); ok {
+		children := []pestPair{id}
+		args := 0
+		for {
+			asave := p.pos
+			p.skipWS()
+			if h, ok := p.parseHash(); ok {
+				children = append(children, h)
+				args++
+				continue
+			}
+			if hp, ok := p.parseHelperParameter(); ok {
+				children = append(children, hp)
+				args++
+				continue
+			}
+			p.pos = asave
+			break
+		}
+		if args > 0 {
+			return children, true
+		}
+	}
+	p.pos = save
+	if nm, ok := p.parseName(); ok {
+		return []pestPair{nm}, true
+	}
+	p.pos = save
+	return nil, false
+}
+
+// leading_tilde_to_omit_whitespace = { "~" }
+func (p *pestParser) parseLeadingTilde() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("~") {
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleLeadingTilde, start: start, end: p.pos}, true
+}
+
+// trailing_tilde_to_omit_whitespace = { "~" }
+func (p *pestParser) parseTrailingTilde() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("~") {
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleTrailingTilde, start: start, end: p.pos}, true
+}
+
+// invert_tag_item = { "else" | "^" }
+func (p *pestParser) parseInvertTagItem() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("else") && !p.matchLit("^") {
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleInvertTagItem, start: start, end: p.pos}, true
+}
+
+// invert_tag = { !escape ~ "{{" ~ leading_tilde? ~ invert_tag_item ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseInvertTag() (pestPair, bool) {
+	start := p.pos
+	if _, ok := p.parseEscape(); ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	if !p.matchLit("{{") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	item, ok := p.parseInvertTagItem()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, item)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleInvertTag, start: start, end: p.pos, children: children}, true
+}
+
+// invert_chain_tag = { !escape ~ "{{" ~ leading_tilde? ~ invert_tag_item ~ exp_line ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseInvertChainTag() (pestPair, bool) {
+	start := p.pos
+	if _, ok := p.parseEscape(); ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	if !p.matchLit("{{") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	item, ok := p.parseInvertTagItem()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, item)
+	p.skipWS()
+	exp, ok := p.parseExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleInvertChainTag, start: start, end: p.pos, children: children}, true
+}
+
+// expression = { !(invert_tag | invert_chain_tag) ~ "{{" ~ leading_tilde? ~ ((identifier ~ (hash | helper_parameter)+) | name) ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseExpression() (pestPair, bool) {
+	start := p.pos
+	if _, ok := p.parseInvertTag(); ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	if _, ok := p.parseInvertChainTag(); ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	body, ok := p.parseHelperCallOrFullName()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, body...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleExpression, start: start, end: p.pos, children: children}, true
+}
+
+// html_expression = { (html_expression_triple_bracket_legacy | html_expression_triple_bracket) | amp_expression }
+func (p *pestParser) parseHTMLExpression() (pestPair, bool) {
+	start := p.pos
+	// html_expression_triple_bracket_legacy
+	if p.matchLit("{{{") {
+		var children []pestPair
+		p.skipWS()
+		if lt, ok := p.parseLeadingTilde(); ok {
+			children = append(children, lt)
+			p.skipWS()
+		}
+		if body, ok := p.parseHelperCallOrFullName(); ok {
+			children = append(children, body...)
+			p.skipWS()
+			if tt, ok := p.parseTrailingTilde(); ok {
+				children = append(children, tt)
+				p.skipWS()
+			}
+			if p.matchLit("}}}") {
+				return pestPair{rule: ruleHTMLExpression, start: start, end: p.pos, children: children}, true
+			}
+		}
+		p.pos = start
+	}
+	// html_expression_triple_bracket
+	if p.matchLit("{{") {
+		var children []pestPair
+		p.skipWS()
+		if lt, ok := p.parseLeadingTilde(); ok {
+			children = append(children, lt)
+			p.skipWS()
+		}
+		if p.matchLit("{") {
+			p.skipWS()
+			if body, ok := p.parseHelperCallOrFullName(); ok {
+				children = append(children, body...)
+				p.skipWS()
+				if p.matchLit("}") {
+					p.skipWS()
+					if tt, ok := p.parseTrailingTilde(); ok {
+						children = append(children, tt)
+						p.skipWS()
+					}
+					if p.matchLit("}}") {
+						return pestPair{rule: ruleHTMLExpression, start: start, end: p.pos, children: children}, true
+					}
+				}
+			}
+		}
+		p.pos = start
+	}
+	// amp_expression
+	if p.matchLit("{{") {
+		var children []pestPair
+		p.skipWS()
+		if lt, ok := p.parseLeadingTilde(); ok {
+			children = append(children, lt)
+			p.skipWS()
+		}
+		if p.matchLit("&") {
+			p.skipWS()
+			if nm, ok := p.parseName(); ok {
+				children = append(children, nm)
+				p.skipWS()
+				if tt, ok := p.parseTrailingTilde(); ok {
+					children = append(children, tt)
+					p.skipWS()
+				}
+				if p.matchLit("}}") {
+					return pestPair{rule: ruleHTMLExpression, start: start, end: p.pos, children: children}, true
+				}
+			}
+		}
+		p.pos = start
+	}
+	return pestPair{}, false
+}
+
+// helper_block_start = { "{{" ~ leading_tilde? ~ "#" ~ exp_line ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseHelperBlockStart() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("#") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	exp, ok := p.parseExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHelperBlockStart, start: start, end: p.pos, children: children}, true
+}
+
+// helper_block_end = { "{{" ~ leading_tilde? ~ "/" ~ identifier ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseHelperBlockEnd() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("/") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	id, ok := p.parseIdentifier()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, id)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHelperBlockEnd, start: start, end: p.pos, children: children}, true
+}
+
+// helper_block = _{ helper_block_start ~ template ~ (invert_chain_tag ~ template)* ~ (invert_tag ~ template)? ~ helper_block_end }
+func (p *pestParser) parseHelperBlock() ([]pestPair, bool) {
+	start := p.pos
+	hs, ok := p.parseHelperBlockStart()
+	if !ok {
+		return nil, false
+	}
+	out := []pestPair{hs}
+	out = append(out, p.parseTemplate())
+	for {
+		save := p.pos
+		p.skipWS()
+		ict, ok := p.parseInvertChainTag()
+		if !ok {
+			p.pos = save
+			break
+		}
+		out = append(out, ict, p.parseTemplate())
+	}
+	{
+		save := p.pos
+		p.skipWS()
+		if it, ok := p.parseInvertTag(); ok {
+			out = append(out, it, p.parseTemplate())
+		} else {
+			p.pos = save
+		}
+	}
+	p.skipWS()
+	he, ok := p.parseHelperBlockEnd()
+	if !ok {
+		p.pos = start
+		return nil, false
+	}
+	out = append(out, he)
+	return out, true
+}
+
+// decorator_expression = { "{{" ~ leading_tilde? ~ "*" ~ exp_line ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parseDecoratorExpression() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("*") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	exp, ok := p.parseExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleDecoratorExpression, start: start, end: p.pos, children: children}, true
+}
+
+// partial_expression = { "{{" ~ leading_tilde? ~ ">" ~ partial_exp_line ~ trailing_tilde? ~ "}}" }
+func (p *pestParser) parsePartialExpression() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit(">") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	exp, ok := p.parsePartialExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: rulePartialExpression, start: start, end: p.pos, children: children}, true
+}
+
+// decorator_block_start / decorator_block_end / decorator_block
+func (p *pestParser) parseDecoratorBlockStart() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("#") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit("*") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	exp, ok := p.parseExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleDecoratorBlockStart, start: start, end: p.pos, children: children}, true
+}
+
+func (p *pestParser) parseDecoratorBlockEnd() (pestPair, bool) {
+	he, ok := p.parseHelperBlockEnd()
+	if !ok {
+		return pestPair{}, false
+	}
+	he.rule = ruleDecoratorBlockEnd
+	return he, true
+}
+
+func (p *pestParser) parseDecoratorBlock() ([]pestPair, bool) {
+	start := p.pos
+	ds, ok := p.parseDecoratorBlockStart()
+	if !ok {
+		return nil, false
+	}
+	p.skipWS()
+	body := p.parseTemplate()
+	p.skipWS()
+	de, ok := p.parseDecoratorBlockEnd()
+	if !ok {
+		p.pos = start
+		return nil, false
+	}
+	return []pestPair{ds, body, de}, true
+}
+
+// partial_block_start / partial_block_end / partial_block
+func (p *pestParser) parsePartialBlockStart() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("#") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit(">") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	exp, ok := p.parsePartialExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: rulePartialBlockStart, start: start, end: p.pos, children: children}, true
+}
+
+func (p *pestParser) parsePartialBlockEnd() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("/") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	id, ok := p.parsePartialIdentifier()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, id)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: rulePartialBlockEnd, start: start, end: p.pos, children: children}, true
+}
+
+func (p *pestParser) parsePartialBlock() ([]pestPair, bool) {
+	start := p.pos
+	ps, ok := p.parsePartialBlockStart()
+	if !ok {
+		return nil, false
+	}
+	p.skipWS()
+	body := p.parseTemplate()
+	p.skipWS()
+	pe, ok := p.parsePartialBlockEnd()
+	if !ok {
+		p.pos = start
+		return nil, false
+	}
+	return []pestPair{ps, body, pe}, true
+}
+
+// raw_block_start / raw_block_end / raw_block
+func (p *pestParser) parseRawBlockStart() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	exp, ok := p.parseExpLine()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, exp...)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleRawBlockStart, start: start, end: p.pos, children: children}, true
+}
+
+func (p *pestParser) parseRawBlockEnd() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{{{") {
+		return pestPair{}, false
+	}
+	var children []pestPair
+	p.skipWS()
+	if lt, ok := p.parseLeadingTilde(); ok {
+		children = append(children, lt)
+		p.skipWS()
+	}
+	if !p.matchLit("/") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	id, ok := p.parseIdentifier()
+	if !ok {
+		p.pos = start
+		return pestPair{}, false
+	}
+	children = append(children, id)
+	p.skipWS()
+	if tt, ok := p.parseTrailingTilde(); ok {
+		children = append(children, tt)
+		p.skipWS()
+	}
+	if !p.matchLit("}}}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleRawBlockEnd, start: start, end: p.pos, children: children}, true
+}
+
+func (p *pestParser) parseRawBlock() ([]pestPair, bool) {
+	start := p.pos
+	rs, ok := p.parseRawBlockStart()
+	if !ok {
+		return nil, false
+	}
+	p.skipWS()
+	txt := p.parseRawBlockText()
+	p.skipWS()
+	re, ok := p.parseRawBlockEnd()
+	if !ok {
+		p.pos = start
+		return nil, false
+	}
+	return []pestPair{rs, txt, re}, true
+}
+
+// hbs_comment = { "{{!" ~ "--" ~ (!"--}}" ~ ANY)* ~ "--" ~ "}}" }
+func (p *pestParser) parseHBSComment() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{!") {
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit("--") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	for !p.atEOF() {
+		if strings.HasPrefix(p.src[p.pos:], "--}}") {
+			break
+		}
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+	}
+	p.skipWS()
+	if !p.matchLit("--") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	p.skipWS()
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHBSComment, start: start, end: p.pos}, true
+}
+
+// hbs_comment_compact = { "{{!" ~ (!"}}" ~ ANY)* ~ "}}" }
+func (p *pestParser) parseHBSCommentCompact() (pestPair, bool) {
+	start := p.pos
+	if !p.matchLit("{{!") {
+		return pestPair{}, false
+	}
+	p.skipWS()
+	for !p.atEOF() {
+		if strings.HasPrefix(p.src[p.pos:], "}}") {
+			break
+		}
+		_, sz, _ := p.peekRune()
+		p.pos += sz
+	}
+	p.skipWS()
+	if !p.matchLit("}}") {
+		p.pos = start
+		return pestPair{}, false
+	}
+	return pestPair{rule: ruleHBSCommentCompact, start: start, end: p.pos}, true
+}
+
+// template = { (raw_text | expression | html_expression | helper_block | raw_block |
+//
+//	hbs_comment | hbs_comment_compact | decorator_expression | decorator_block |
+//	partial_expression | partial_block)* }
+func (p *pestParser) parseTemplate() pestPair {
+	start := p.pos
+	var children []pestPair
+	for {
+		save := p.pos
+		p.skipWS()
+		if p.atEOF() {
+			if p.pos > save {
+				// Trailing whitespace at EOF matches raw_text so omitProWS/trimLineRequired apply.
+				children = append(children, pestPair{rule: ruleRawText, start: save, end: p.pos})
+			}
+			break
+		}
+		if rt, ok := p.parseRawText(); ok {
+			children = append(children, rt)
+			continue
+		}
+		if ex, ok := p.parseExpression(); ok {
+			children = append(children, ex)
+			continue
+		}
+		if hx, ok := p.parseHTMLExpression(); ok {
+			children = append(children, hx)
+			continue
+		}
+		if hb, ok := p.parseHelperBlock(); ok {
+			children = append(children, hb...)
+			continue
+		}
+		if rb, ok := p.parseRawBlock(); ok {
+			children = append(children, rb...)
+			continue
+		}
+		if cm, ok := p.parseHBSComment(); ok {
+			children = append(children, cm)
+			continue
+		}
+		if cc, ok := p.parseHBSCommentCompact(); ok {
+			children = append(children, cc)
+			continue
+		}
+		if de, ok := p.parseDecoratorExpression(); ok {
+			children = append(children, de)
+			continue
+		}
+		if db, ok := p.parseDecoratorBlock(); ok {
+			children = append(children, db...)
+			continue
+		}
+		if pe, ok := p.parsePartialExpression(); ok {
+			children = append(children, pe)
+			continue
+		}
+		if pb, ok := p.parsePartialBlock(); ok {
+			children = append(children, pb...)
+			continue
+		}
+		p.pos = save
+		break
+	}
+	return pestPair{rule: ruleTemplate, start: start, end: p.pos, children: children}
+}
+
+// --- compile2 (handlebars 6.3.0, src/template.rs) ---
+
+func flattenPairs(pair pestPair, out *[]pestPair) {
+	if pair.rule != ruleEscape {
+		*out = append(*out, pair)
+	}
+	for _, ch := range pair.children {
+		flattenPairs(ch, out)
+	}
+}
+
+func lineColAt(source string, offset int) (int, int) {
+	line := 1
+	col := 1
+	for i := 0; i < offset && i < len(source); i++ {
+		if source[i] == '\n' {
+			line++
+			col = 1
+		} else {
+			col++
+		}
+	}
+	return line, col
+}
+
 func removePreviousWhitespace(stack []*Template) {
 	t := stack[0]
 	if len(t.Elements) == 0 {
@@ -223,56 +1817,26 @@ func processStandaloneStatement(stack []*Template, source string, start, end int
 	return false
 }
 
-// unescapeRaw mirrors handlebars::template::Template::raw_string escape removal
-// for the grammar.pest `escape` rule:
-//
-//	escape = @{ ("\\" ~ "{{" ~ "{{"?) | ("\\" ~ "\\"+ ~ &"{{") }
-//
-// It inspects source[end:] for the `&"{{"` lookahead.
-func unescapeRaw(source string, start, end int) string {
-	var b strings.Builder
-	b.Grow(end - start)
-	for i := start; i < end; {
-		if source[i] == '\\' {
-			bs := i
-			for bs < len(source) && source[bs] == '\\' {
-				bs++
-			}
-			if bs+1 < len(source) && source[bs] == '{' && source[bs+1] == '{' {
-				if bs-i == 1 {
-					// Single backslash escapes `{{` (or `{{{`).
-					b.WriteString("{{")
-					i = bs + 2
-					if i < end && source[i] == '{' {
-						b.WriteByte('{')
-						i++
-					}
-					continue
+// rawString mirrors Template::raw_string in src/template.rs.
+// Each Rule::escape child removes the single backslash at its start position.
+func rawString(source string, pair *pestPair, trimStart, trimStartLine bool) TemplateElement {
+	s := source
+	if pair != nil && len(pair.children) > 0 {
+		b := []byte(s)
+		currentStart := pair.start
+		spanLen := pair.end - currentStart
+		leadingSpaceOffset := len(b) - spanLen
+		for i := len(pair.children) - 1; i >= 0; i-- {
+			sub := pair.children[i]
+			if sub.rule == ruleEscape {
+				relPos := leadingSpaceOffset + sub.start - currentStart
+				if relPos >= 0 && relPos < len(b) {
+					b = append(b[:relPos], b[relPos+1:]...)
 				}
-				// Two or more backslashes followed by `{{`: drop one backslash.
-				writeEnd := bs
-				if writeEnd > end {
-					writeEnd = end
-				}
-				b.WriteString(source[i+1 : writeEnd])
-				i = writeEnd
-				continue
 			}
-			writeEnd := bs
-			if writeEnd > end {
-				writeEnd = end
-			}
-			b.WriteString(source[i:writeEnd])
-			i = writeEnd
-			continue
 		}
-		b.WriteByte(source[i])
-		i++
+		s = string(b)
 	}
-	return b.String()
-}
-
-func rawStringElement(s string, trimStart, trimStartLine bool) TemplateElement {
 	if trimStart {
 		return TemplateElement{Kind: ElemRawString, Raw: strings.TrimLeftFunc(s, unicode.IsSpace)}
 	}
@@ -283,685 +1847,358 @@ func rawStringElement(s string, trimStart, trimStartLine bool) TemplateElement {
 	return TemplateElement{Kind: ElemRawString, Raw: s}
 }
 
-func trimPestWS(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\n' || r == '\r'
-	})
+type pairIter struct {
+	pairs []pestPair
+	idx   int
 }
 
-func isPestWhitespace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
-}
-
-func allPestWhitespace(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if !isPestWhitespace(s[i]) {
-			return false
-		}
+func (it *pairIter) next() (pestPair, bool) {
+	if it.idx >= len(it.pairs) {
+		return pestPair{}, false
 	}
-	return true
+	p := it.pairs[it.idx]
+	it.idx++
+	return p, true
 }
 
-func lineColAt(source string, offset int) (int, int) {
-	line := 1
-	col := 1
-	for i := 0; i < offset && i < len(source); i++ {
-		if source[i] == '\n' {
-			line++
-			col = 1
+func (it *pairIter) peek() (pestPair, bool) {
+	if it.idx >= len(it.pairs) {
+		return pestPair{}, false
+	}
+	return it.pairs[it.idx], true
+}
+
+func parseParamFromIter(name, source string, it *pairIter) (Parameter, error) {
+	param, _ := it.next()
+	if param.rule == ruleHelperParameter {
+		param, _ = it.next()
+	}
+	raw := source[param.start:param.end]
+	var res Parameter
+	switch param.rule {
+	case ruleReference:
+		segs, _, ok := parsePathPrefix(raw)
+		if !ok {
+			lineNo, colNo := lineColAt(source, param.start)
+			return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: fmt.Sprintf("invalid json path %q", raw)}
+		}
+		res = Parameter{Kind: ParamPath, Path: newPath(raw, segs)}
+	case ruleLiteral:
+		lit, _ := it.next()
+		var jsonStr string
+		if lit.rule == ruleStringLiteral {
+			inner, ok := it.peek()
+			if ok && inner.rule == ruleStringInnerSingleQuote {
+				it.next()
+				s := source[inner.start:inner.end]
+				s = strings.ReplaceAll(s, `\'`, `'`)
+				s = strings.ReplaceAll(s, `"`, `\"`)
+				jsonStr = `"` + s + `"`
+			} else {
+				jsonStr = raw
+			}
 		} else {
-			col++
+			jsonStr = raw
 		}
+		v, err := parseSerdeJSON(jsonStr)
+		if err != nil {
+			lineNo, colNo := lineColAt(source, param.start)
+			return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: fmt.Sprintf("invalid parameter %q: %v", raw, err)}
+		}
+		res = Parameter{Kind: ParamLiteral, Literal: v}
+	case ruleSubexpression:
+		lineNo, colNo := lineColAt(source, param.start)
+		return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "subexpressions are not supported"}
+	default:
+		lineNo, colNo := lineColAt(source, param.start)
+		return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unsupported parameter"}
 	}
-	return line, col
+	for {
+		n, ok := it.peek()
+		if !ok || n.end > param.end {
+			break
+		}
+		it.next()
+	}
+	return res, nil
 }
 
-// findNextUnescapedTag returns the byte offset of the next unescaped `{{` starting
-// at pos, or len(source) if none exists.
-func findNextUnescapedTag(source string, pos int) int {
-	for i := pos; i < len(source); {
-		if source[i] == '\\' {
-			bs := i
-			for bs < len(source) && source[bs] == '\\' {
-				bs++
-			}
-			if bs+1 < len(source) && source[bs] == '{' && source[bs+1] == '{' {
-				if bs-i == 1 {
-					// Single backslash escapes `{{` (or `{{{`); keep scanning after it.
-					i = bs + 2
-					if i < len(source) && source[i] == '{' {
-						i++
-					}
-					continue
-				}
-				// Multiple backslashes: tag starts at `bs` (raw_text ends at `bs`).
-				return bs
-			}
-			i = bs
-			continue
+func parseNameFromIter(name, source string, it *pairIter) (Parameter, error) {
+	node, _ := it.next()
+	raw := source[node.start:node.end]
+	switch node.rule {
+	case ruleIdentifier, rulePartialIdentifier, ruleInvertTagItem:
+		return Parameter{Kind: ParamName, Name: raw}, nil
+	case ruleReference:
+		segs, _, ok := parsePathPrefix(raw)
+		if !ok {
+			lineNo, colNo := lineColAt(source, node.start)
+			return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: fmt.Sprintf("invalid json path %q", raw)}
 		}
-		if i+1 < len(source) && source[i] == '{' && source[i+1] == '{' {
-			return i
-		}
-		i++
+		return Parameter{Kind: ParamPath, Path: newPath(raw, segs)}, nil
+	case ruleSubexpression:
+		lineNo, colNo := lineColAt(source, node.start)
+		return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "subexpressions are not supported"}
+	default:
+		lineNo, colNo := lineColAt(source, node.start)
+		return Parameter{}, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unsupported expression name"}
 	}
-	return len(source)
 }
 
-// Compile parses source into a Template matching handlebars 6.3.0 compile2
-// for the subset of grammar used by tauri-cli mobile templates.
+func parseHashFromIter(name, source string, it *pairIter) (string, Parameter, error) {
+	keyNode, _ := it.next()
+	key := source[keyNode.start:keyNode.end]
+	val, err := parseParamFromIter(name, source, it)
+	return key, val, err
+}
+
+func parseBlockParamFromIter(source string, it *pairIter, limit int) *BlockParam {
+	p1Node, _ := it.next()
+	p1 := source[p1Node.start:p1Node.end]
+	if p2Node, ok := it.peek(); ok && p2Node.end <= limit {
+		it.next()
+		p2 := source[p2Node.start:p2Node.end]
+		return &BlockParam{IsPair: true, First: p1, Second: p2}
+	}
+	return &BlockParam{First: p1}
+}
+
+func parseExpressionFromIter(name, source string, it *pairIter, limit int) (ExpressionSpec, error) {
+	spec := ExpressionSpec{Hash: make(map[string]Parameter)}
+	if p, ok := it.peek(); ok && p.rule == ruleLeadingTilde {
+		spec.OmitPreWS = true
+		it.next()
+	}
+	nm, err := parseNameFromIter(name, source, it)
+	if err != nil {
+		return ExpressionSpec{}, err
+	}
+	spec.Name = nm
+	for {
+		p, ok := it.peek()
+		if !ok || p.end >= limit {
+			break
+		}
+		it.next()
+		switch p.rule {
+		case ruleHelperParameter:
+			val, err := parseParamFromIter(name, source, it)
+			if err != nil {
+				return ExpressionSpec{}, err
+			}
+			spec.Params = append(spec.Params, val)
+		case ruleHash:
+			k, v, err := parseHashFromIter(name, source, it)
+			if err != nil {
+				return ExpressionSpec{}, err
+			}
+			spec.Hash[k] = v
+		case ruleBlockParam:
+			spec.BlockParam = parseBlockParamFromIter(source, it, p.end)
+		case ruleTrailingTilde:
+			spec.OmitProWS = true
+		}
+	}
+	return spec, nil
+}
+
+// Compile parses source into a Template matching handlebars 6.3.0.
 func Compile(source string) (*Template, error) {
 	return CompileNamed("", source)
 }
 
-// CompileNamed parses source into a named Template.
-// Follows the exact state machine of handlebars 6.3.0 src/template.rs::compile2:
-//   - omitProWS is ONLY updated when an expression/block/invert/end tag is parsed;
-//     never cleared by raw_text or comments.
-//   - trimLineRequired is set by processStandaloneStatement and cleared ONLY by
-//     raw_text or is_trailing_string; never cleared by expression/html_expression.
-//   - Pure grammar.pest WHITESPACE between tags is handled by is_trailing_string.
-//   - Remaining text after the last tag is appended verbatim at EOF.
+// CompileNamed parses source into a named Template following handlebars 6.3.0
+// src/grammar.pest and src/template.rs::compile2.
 func CompileNamed(name, source string) (*Template, error) {
-	templateStack := []*Template{{Name: name}}
-	var helperStack []*HelperTemplate
+	p := &pestParser{src: source}
+	p.skipWS()
+	rootPair := p.parseTemplate()
+	p.skipWS()
+	if !p.atEOF() {
+		lineNo, colNo := lineColAt(source, p.pos)
+		return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "invalid syntax"}
+	}
 
+	var flat []pestPair
+	flattenPairs(rootPair, &flat)
+	it := &pairIter{pairs: flat}
+
+	var helperStack []*HelperTemplate
+	var templateStack []*Template
 	omitProWS := false
 	trimLineRequired := false
-	prevEnd := 0
+	hasEndPos := false
+	endPos := 0
 
-	pos := 0
-	for pos < len(source) {
-		nextTag := findNextUnescapedTag(source, pos)
-		if nextTag > pos {
-			chunk := source[pos:nextTag]
-			if !allPestWhitespace(chunk) || nextTag == len(source) {
-				// Matched Rule::raw_text (includes any leading whitespace from prevEnd).
-				lineNo, colNo := lineColAt(source, pos)
-				text := unescapeRaw(source, prevEnd, nextTag)
-				templateStack[0].pushElement(rawStringElement(text, omitProWS, trimLineRequired), lineNo, colNo)
-				// Reset standalone statement marker (NOT omitProWS).
-				trimLineRequired = false
-				prevEnd = nextTag
+	for {
+		pair, ok := it.next()
+		if !ok {
+			if endPos < len(source) {
+				lineNo, colNo := lineColAt(source, endPos)
+				templateStack[0].pushElement(TemplateElement{Kind: ElemRawString, Raw: source[endPos:]}, lineNo, colNo)
 			}
-			pos = nextTag
-			if pos >= len(source) {
-				break
-			}
+			return &Template{
+				Name:     name,
+				Elements: templateStack[0].Elements,
+				Mapping:  templateStack[0].Mapping,
+			}, nil
 		}
 
-		// We are at an unescaped `{{` at tagStart = pos.
-		tagStart := pos
-		lineNo, colNo := lineColAt(source, tagStart)
+		prevEnd := 0
+		if hasEndPos {
+			prevEnd = endPos
+		}
+		isTrailingString := pair.rule != ruleTemplate &&
+			pair.start != prevEnd &&
+			!omitProWS &&
+			pair.rule != ruleRawText &&
+			pair.rule != ruleRawBlockText
 
-		// is_trailing_string check (template.rs lines 698-738) BEFORE match rule:
-		// skipped if omitProWS is true (leaving trimLineRequired intact!).
-		if tagStart != prevEnd && !omitProWS {
+		if isTrailingString {
+			lineNo, colNo := lineColAt(source, pair.start)
 			templateStack[0].pushElement(
-				rawStringElement(source[prevEnd:tagStart], false, trimLineRequired),
+				rawString(source[prevEnd:pair.start], nil, false, trimLineRequired),
 				lineNo,
 				colNo,
 			)
 			trimLineRequired = false
 		}
 
-		// Reject raw blocks ({{{{ ... }}}}).
-		if strings.HasPrefix(source[pos:], "{{{{") {
-			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "raw blocks are not supported"}
-		}
+		lineNo, colNo := lineColAt(source, pair.start)
+		switch pair.rule {
+		case ruleTemplate:
+			templateStack = append([]*Template{{Name: name}}, templateStack...)
 
-		// Long comment: {{!-- ... --}}
-		if strings.HasPrefix(source[pos:], "{{!--") {
-			closeIdx := strings.Index(source[pos+5:], "--}}")
-			if closeIdx < 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unclosed comment"}
+		case ruleRawText:
+			start := pair.start
+			if pair.start != prevEnd {
+				start = prevEnd
 			}
-			tagEnd := pos + 5 + closeIdx + 4
-			trimLineRequired = processStandaloneStatement(templateStack, source, tagStart, tagEnd, true, false)
-			// Do NOT modify omitProWS on comments (matches template.rs).
-			templateStack[0].pushElement(TemplateElement{Kind: ElemComment, Raw: source[pos+5 : pos+5+closeIdx]}, lineNo, colNo)
-			prevEnd = tagEnd
-			pos = tagEnd
-			continue
-		}
+			templateStack[0].pushElement(
+				rawString(source[start:pair.end], &pair, omitProWS, trimLineRequired),
+				lineNo,
+				colNo,
+			)
+			trimLineRequired = false
 
-		// Short comment: {{! ... }}
-		if strings.HasPrefix(source[pos:], "{{!") {
-			closeIdx := strings.Index(source[pos+3:], "}}")
-			if closeIdx < 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unclosed comment"}
-			}
-			tagEnd := pos + 3 + closeIdx + 2
-			trimLineRequired = processStandaloneStatement(templateStack, source, tagStart, tagEnd, true, false)
-			// Do NOT modify omitProWS on comments (matches template.rs).
-			templateStack[0].pushElement(TemplateElement{Kind: ElemComment, Raw: source[pos+3 : pos+3+closeIdx]}, lineNo, colNo)
-			prevEnd = tagEnd
-			pos = tagEnd
-			continue
-		}
+		case ruleRawBlockStart, ruleDecoratorBlockStart, rulePartialBlockStart:
+			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "raw blocks, decorators, and partials are not supported"}
 
-		// Triple-brace unescaped expression: {{{ ... }}}
-		isTriple := strings.HasPrefix(source[pos:], "{{{")
-		var inner string
-		var tagEnd int
-		if isTriple {
-			closeIdx := findTagClose(source, pos+3, "}}}")
-			if closeIdx < 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unclosed triple-brace expression"}
-			}
-			inner = source[pos+3 : closeIdx]
-			tagEnd = closeIdx + 3
-		} else {
-			closeIdx := findTagClose(source, pos+2, "}}")
-			if closeIdx < 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unclosed expression"}
-			}
-			inner = source[pos+2 : closeIdx]
-			tagEnd = closeIdx + 2
-		}
-
-		omitPre := false
-		omitPro := false
-		s := inner
-		if strings.HasPrefix(s, "~") {
-			omitPre = true
-			s = s[1:]
-		}
-		if strings.HasSuffix(s, "~") {
-			omitPro = true
-			s = s[:len(s)-1]
-		}
-		s = trimPestWS(s)
-
-		// Handle `{ ... }` or `& ...` HTML expression inside double braces.
-		isHTML := isTriple
-		if !isTriple && strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
-			isHTML = true
-			s = trimPestWS(s[1 : len(s)-1])
-		} else if !isTriple && strings.HasPrefix(s, "&") {
-			isHTML = true
-			s = trimPestWS(s[1:])
-		}
-
-		// Reject unimplemented tag forms explicitly.
-		if !isHTML && (strings.HasPrefix(s, ">") || strings.HasPrefix(s, "*") || strings.HasPrefix(s, "#>") || strings.HasPrefix(s, "#*")) {
-			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "partials and decorators are not supported"}
-		}
-
-		// Block start: {{#...}}
-		if !isHTML && strings.HasPrefix(s, "#") {
-			exp, err := parseExpressionBody(s[1:], omitPre, omitPro, true)
+		case ruleHelperBlockStart:
+			exp, err := parseExpressionFromIter(name, source, it, pair.end)
 			if err != nil {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: err.Error()}
-			}
-			if exp.BlockParam != nil {
-				bn, _ := exp.Name.asName()
-				if bn != "each" {
-					return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "block parameters are only supported on #each"}
-				}
+				return nil, err
 			}
 			if exp.OmitPreWS {
 				removePreviousWhitespace(templateStack)
 			}
 			omitProWS = exp.OmitProWS
-			trimLineRequired = processStandaloneStatement(templateStack, source, tagStart, tagEnd, true, false)
+			trimLineRequired = processStandaloneStatement(templateStack, source, pair.start, pair.end, true, false)
 			indentBeforeWrite := trimLineRequired && !exp.OmitPreWS
 			ht := newHelperTemplate(exp, true, indentBeforeWrite)
 			helperStack = append([]*HelperTemplate{ht}, helperStack...)
-			// Matches handlebars 6.3.0 src/template.rs: record mapping at helper_block_start.
 			templateStack[0].Mapping = append(templateStack[0].Mapping, TemplateMapping{Line: lineNo, Col: colNo})
-			templateStack = append([]*Template{{Name: name}}, templateStack...)
-			prevEnd = tagEnd
-			pos = tagEnd
-			continue
-		}
 
-		// Block end: {{/...}}
-		if !isHTML && strings.HasPrefix(s, "/") {
-			if len(helperStack) == 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unexpected closing tag"}
+		case ruleInvertTag, ruleInvertChainTag:
+			// Upstream template.rs panics with unreachable!() on leading_tilde before
+			// invert_tag_item in invert_chain_tag; consume it cleanly here instead.
+			preOmit := false
+			if pair.rule == ruleInvertChainTag {
+				if next, ok := it.peek(); ok && next.rule == ruleLeadingTilde {
+					preOmit = true
+					it.next()
+				}
+				if _, err := parseNameFromIter(name, source, it); err != nil {
+					return nil, err
+				}
 			}
-			closeName := trimPestWS(s[1:])
-			if closeName == "" {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "empty closing tag"}
+			exp, err := parseExpressionFromIter(name, source, it, pair.end)
+			if err != nil {
+				return nil, err
 			}
-			if omitPre {
+			if preOmit {
+				exp.OmitPreWS = true
+			}
+			if exp.OmitPreWS {
 				removePreviousWhitespace(templateStack)
 			}
-			omitProWS = omitPro
-			trimLineRequired = processStandaloneStatement(templateStack, source, tagStart, tagEnd, true, false)
+			omitProWS = exp.OmitProWS
+			trimLineRequired = processStandaloneStatement(templateStack, source, pair.start, pair.end, true, false)
+			indentBeforeWrite := trimLineRequired && !exp.OmitPreWS
+
+			t := templateStack[0]
+			templateStack = templateStack[1:]
+			h := helperStack[0]
+			if pair.rule == ruleInvertChainTag {
+				h.Chain = true
+			}
+			h.setChainTemplate(t)
+			if pair.rule == ruleInvertChainTag {
+				h.insertInverseNode(newChainHelperTemplate(exp, true, indentBeforeWrite))
+			}
+
+		case ruleExpression, ruleHTMLExpression:
+			exp, err := parseExpressionFromIter(name, source, it, pair.end)
+			if err != nil {
+				return nil, err
+			}
+			if exp.OmitPreWS {
+				removePreviousWhitespace(templateStack)
+			}
+			omitProWS = exp.OmitProWS
+			ht := newHelperTemplate(exp, false, false)
+			kind := ElemExpression
+			if pair.rule == ruleHTMLExpression {
+				kind = ElemHTMLExpression
+			}
+			templateStack[0].pushElement(TemplateElement{Kind: kind, Helper: ht}, lineNo, colNo)
+
+		case ruleDecoratorExpression, rulePartialExpression:
+			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "decorators and partials are not supported"}
+
+		case ruleHelperBlockEnd:
+			exp, err := parseExpressionFromIter(name, source, it, pair.end)
+			if err != nil {
+				return nil, err
+			}
+			if exp.OmitPreWS {
+				removePreviousWhitespace(templateStack)
+			}
+			omitProWS = exp.OmitProWS
+			trimLineRequired = processStandaloneStatement(templateStack, source, pair.start, pair.end, true, false)
 
 			h := helperStack[0]
 			helperStack = helperStack[1:]
 			openName, _ := h.Name.asName()
-			if openName != closeName {
+			closeName, _ := exp.Name.asName()
+			if openName == closeName {
+				prevT := templateStack[0]
+				templateStack = templateStack[1:]
+				h.revertChainAndSet(prevT)
+				templateStack[0].Elements = append(templateStack[0].Elements, TemplateElement{Kind: ElemHelperBlock, Helper: h})
+			} else {
 				return nil, &TemplateError{
 					TemplateName: name,
 					LineNo:       lineNo,
 					ColumnNo:     colNo,
-					Reason:       fmt.Sprintf("mismatching closed helper %q, expected %q", closeName, openName),
+					Reason:       fmt.Sprintf("mismatching closed helper %q, expected %q", h.Name.debugName(), exp.Name.debugName()),
 				}
 			}
-			prevT := templateStack[0]
-			templateStack = templateStack[1:]
-			h.revertChainAndSet(prevT)
-			// Mapping was pushed at helper_block_start (matches template.rs).
-			templateStack[0].Elements = append(templateStack[0].Elements, TemplateElement{Kind: ElemHelperBlock, Helper: h})
-			prevEnd = tagEnd
-			pos = tagEnd
-			continue
+
+		case ruleHBSCommentCompact:
+			trimLineRequired = processStandaloneStatement(templateStack, source, pair.start, pair.end, true, false)
+			text := strings.TrimSuffix(strings.TrimPrefix(source[pair.start:pair.end], "{{!"), "}}")
+			templateStack[0].pushElement(TemplateElement{Kind: ElemComment, Raw: text}, lineNo, colNo)
+
+		case ruleHBSComment:
+			trimLineRequired = processStandaloneStatement(templateStack, source, pair.start, pair.end, true, false)
+			text := strings.TrimSuffix(strings.TrimPrefix(source[pair.start:pair.end], "{{!--"), "--}}")
+			templateStack[0].pushElement(TemplateElement{Kind: ElemComment, Raw: text}, lineNo, colNo)
 		}
 
-		// Invert tag / invert chain tag: matches grammar.pest
-		//   invert_tag_item = { "else" | "^" }
-		//   invert_tag = { !escape ~ "{{" ~ ~? ~ invert_tag_item ~ ~? ~ "}}" }
-		//   invert_chain_tag = { !escape ~ "{{" ~ ~? ~ invert_tag_item ~ exp_line ~ ~? ~ "}}" }
-		// Note: grammar.pest has NO word-boundary check after "else", so `{{elsewhere}}`
-		// parses as invert_chain_tag with helper name `where`.
-		if !isHTML && (strings.HasPrefix(s, "else") || strings.HasPrefix(s, "^")) {
-			prefixLen := 1
-			if strings.HasPrefix(s, "else") {
-				prefixLen = 4
-			}
-			rest := strings.TrimSpace(s[prefixLen:])
-			if len(helperStack) == 0 {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "unexpected else tag"}
-			}
-			h := helperStack[0]
-			if h.seenElse {
-				return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "duplicate else tag in block"}
-			}
-
-			if omitPre {
-				removePreviousWhitespace(templateStack)
-			}
-			omitProWS = omitPro
-			trimLineRequired = processStandaloneStatement(templateStack, source, tagStart, tagEnd, true, false)
-			indentBeforeWrite := trimLineRequired && !omitPre
-
-			t := templateStack[0]
-			templateStack = templateStack[1:]
-
-			if rest == "" {
-				h.seenElse = true
-				h.setChainTemplate(t)
-				templateStack = append([]*Template{{Name: name}}, templateStack...)
-			} else {
-				exp, err := parseExpressionBody(rest, omitPre, omitPro, true)
-				if err != nil {
-					return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: err.Error()}
-				}
-				if exp.BlockParam != nil {
-					return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "block parameters are only supported on #each"}
-				}
-				h.Chain = true
-				h.setChainTemplate(t)
-				h.insertInverseNode(newChainHelperTemplate(exp, true, indentBeforeWrite))
-				templateStack = append([]*Template{{Name: name}}, templateStack...)
-			}
-			prevEnd = tagEnd
-			pos = tagEnd
-			continue
+		if pair.rule != ruleTemplate {
+			endPos = pair.end
+			hasEndPos = true
 		}
-
-		// Regular expression or unescaped HTML expression.
-		exp, err := parseExpressionBody(s, omitPre, omitPro, false)
-		if err != nil {
-			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: err.Error()}
-		}
-		if isHTML && !isTriple && strings.HasPrefix(trimPestWS(strings.TrimPrefix(strings.TrimSuffix(inner, "~"), "~")), "&") && (len(exp.Params) > 0 || len(exp.Hash) > 0) {
-			return nil, &TemplateError{TemplateName: name, LineNo: lineNo, ColumnNo: colNo, Reason: "amp expression does not accept arguments"}
-		}
-		if exp.OmitPreWS {
-			removePreviousWhitespace(templateStack)
-		}
-		omitProWS = exp.OmitProWS
-		// Do NOT reset trimLineRequired here (matches template.rs lines 875-895).
-		ht := newHelperTemplate(exp, false, false)
-		kind := ElemExpression
-		if isHTML {
-			kind = ElemHTMLExpression
-		}
-		templateStack[0].pushElement(TemplateElement{Kind: kind, Helper: ht}, lineNo, colNo)
-		prevEnd = tagEnd
-		pos = tagEnd
-	}
-
-	// Trailing text after the last tag is pushed verbatim (template.rs lines 1031-1039).
-	if prevEnd < len(source) {
-		lineNo, colNo := lineColAt(source, prevEnd)
-		templateStack[0].pushElement(TemplateElement{Kind: ElemRawString, Raw: source[prevEnd:]}, lineNo, colNo)
-	}
-	if len(helperStack) > 0 {
-		openName, _ := helperStack[0].Name.asName()
-		return nil, &TemplateError{TemplateName: name, Reason: fmt.Sprintf("unclosed block helper %q", openName)}
-	}
-	return templateStack[0], nil
-}
-
-func findTagClose(source string, start int, closeSeq string) int {
-	inSingle := false
-	inDouble := false
-	escaped := false
-	for i := start; i <= len(source)-len(closeSeq); i++ {
-		c := source[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if (inSingle || inDouble) && c == '\\' {
-			escaped = true
-			continue
-		}
-		if !inDouble && c == '\'' {
-			inSingle = !inSingle
-			continue
-		}
-		if !inSingle && c == '"' {
-			inDouble = !inDouble
-			continue
-		}
-		if !inSingle && !inDouble && source[i:i+len(closeSeq)] == closeSeq {
-			return i
-		}
-	}
-	return -1
-}
-
-func parseExpressionBody(s string, omitPre, omitPro, allowBlockParam bool) (ExpressionSpec, error) {
-	s = trimPestWS(s)
-	if s == "" {
-		return ExpressionSpec{}, fmt.Errorf("empty expression")
-	}
-	if s[0] == '(' {
-		return ExpressionSpec{}, fmt.Errorf("subexpressions are not supported")
-	}
-	spec := ExpressionSpec{
-		Hash:      make(map[string]Parameter),
-		OmitPreWS: omitPre,
-		OmitProWS: omitPro,
-	}
-
-	namePath, n, ok := parsePathPrefix(s)
-	if !ok {
-		return ExpressionSpec{}, fmt.Errorf("invalid expression name in %q", s)
-	}
-	rawName := s[:n]
-	s = trimPestWS(s[n:])
-	if s == "" {
-		// Name-only expression (could be helper or path).
-		spec.Name = Parameter{Kind: ParamPath, Path: newPath(rawName, namePath)}
-		return spec, nil
-	}
-	spec.Name = Parameter{Kind: ParamName, Name: rawName}
-
-	for s != "" {
-		// Block param: `as |v|` or `as |v k|`
-		if strings.HasPrefix(s, "as") && len(s) > 2 && isPestWhitespace(s[2]) {
-			if !allowBlockParam {
-				return ExpressionSpec{}, fmt.Errorf("block parameters are only allowed on block helpers")
-			}
-			rest := trimPestWS(s[2:])
-			if !strings.HasPrefix(rest, "|") {
-				return ExpressionSpec{}, fmt.Errorf("expected '|' after 'as'")
-			}
-			end := strings.IndexByte(rest[1:], '|')
-			if end < 0 {
-				return ExpressionSpec{}, fmt.Errorf("unclosed block param")
-			}
-			fields := strings.Fields(rest[1 : 1+end])
-			if len(fields) == 1 {
-				spec.BlockParam = &BlockParam{First: fields[0]}
-			} else if len(fields) == 2 {
-				spec.BlockParam = &BlockParam{IsPair: true, First: fields[0], Second: fields[1]}
-			} else {
-				return ExpressionSpec{}, fmt.Errorf("invalid block param %q", rest[1:1+end])
-			}
-			s = trimPestWS(rest[1+end+1:])
-			if rest[1+end+1:] != "" && !isPestWhitespace(rest[1+end+1]) {
-				return ExpressionSpec{}, fmt.Errorf("unexpected trailing token after block param")
-			}
-			continue
-		}
-
-		// Reject subexpressions as parameters.
-		if s[0] == '(' {
-			return ExpressionSpec{}, fmt.Errorf("subexpressions are not supported")
-		}
-
-		// Check for hash parameter: `ident=value`.
-		if key, rest, isHash := tryParseHashKey(s); isHash {
-			val, rem, err := parseParamValue(rest)
-			if err != nil {
-				return ExpressionSpec{}, err
-			}
-			spec.Hash[key] = val
-			s = trimPestWS(rem)
-			continue
-		}
-
-		val, rem, err := parseParamValue(s)
-		if err != nil {
-			return ExpressionSpec{}, err
-		}
-		spec.Params = append(spec.Params, val)
-		s = trimPestWS(rem)
-	}
-
-	return spec, nil
-}
-
-func tryParseHashKey(s string) (string, string, bool) {
-	i := 0
-	for i < len(s) {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if !isSymbolChar(r) {
-			break
-		}
-		i += size
-	}
-	if i == 0 {
-		return "", "", false
-	}
-	j := i
-	for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
-		j++
-	}
-	if j < len(s) && s[j] == '=' {
-		return s[:i], trimPestWS(s[j+1:]), true
-	}
-	return "", "", false
-}
-
-// parseLiteral parses a grammar.pest `literal` (string, array, number, null, bool).
-// Object literals are explicitly rejected with an error.
-func parseLiteral(s string) (Value, string, bool, error) {
-	s = trimPestWS(s)
-	if s == "" {
-		return nil, "", false, fmt.Errorf("expected literal")
-	}
-	// Object literal (not implemented -> explicit error).
-	if s[0] == '{' {
-		return nil, "", false, fmt.Errorf("object literals are not supported")
-	}
-	// Array literal: `[` literal? (`,` literal)* `]`
-	if s[0] == '[' {
-		rest := trimPestWS(s[1:])
-		arr := ArrayValue{}
-		if strings.HasPrefix(rest, "]") {
-			return arr, rest[1:], true, nil
-		}
-		for {
-			elem, rem, ok, err := parseLiteral(rest)
-			if err != nil {
-				return nil, "", false, err
-			}
-			if !ok {
-				return nil, "", false, fmt.Errorf("invalid array literal element in %q", rest)
-			}
-			arr = append(arr, elem)
-			rest = trimPestWS(rem)
-			if strings.HasPrefix(rest, ",") {
-				rest = trimPestWS(rest[1:])
-				continue
-			}
-			if strings.HasPrefix(rest, "]") {
-				return arr, rest[1:], true, nil
-			}
-			return nil, "", false, fmt.Errorf("expected ',' or ']' in array literal")
-		}
-	}
-	// String literal
-	if s[0] == '"' || s[0] == '\'' {
-		quote := s[0]
-		var buf strings.Builder
-		i := 1
-		for i < len(s) {
-			c := s[i]
-			if c == '\\' && i+1 < len(s) {
-				i++
-				switch s[i] {
-				case '"', '\'', '\\', '/':
-					buf.WriteByte(s[i])
-				case 'b':
-					buf.WriteByte('\b')
-				case 'f':
-					buf.WriteByte('\f')
-				case 'n':
-					buf.WriteByte('\n')
-				case 'r':
-					buf.WriteByte('\r')
-				case 't':
-					buf.WriteByte('\t')
-				case 'u':
-					if i+4 < len(s) {
-						cp, err := strconv.ParseUint(s[i+1:i+5], 16, 32)
-						if err != nil {
-							return nil, "", false, fmt.Errorf("invalid unicode escape")
-						}
-						buf.WriteRune(rune(cp))
-						i += 4
-					} else {
-						return nil, "", false, fmt.Errorf("truncated unicode escape")
-					}
-				default:
-					buf.WriteByte(s[i])
-				}
-				i++
-				continue
-			}
-			if c == quote {
-				return StringValue(buf.String()), s[i+1:], true, nil
-			}
-			buf.WriteByte(c)
-			i++
-		}
-		return nil, "", false, fmt.Errorf("unterminated string literal")
-	}
-
-	// null / true / false literals
-	for _, kw := range []string{"null", "true", "false"} {
-		if strings.HasPrefix(s, kw) {
-			if len(s) == len(kw) {
-				return keywordLiteralValue(kw), "", true, nil
-			}
-			r, _ := utf8.DecodeRuneInString(s[len(kw):])
-			if !isSymbolChar(r) {
-				return keywordLiteralValue(kw), s[len(kw):], true, nil
-			}
-		}
-	}
-
-	// Number literal
-	if (s[0] == '-' && len(s) > 1 && s[1] >= '0' && s[1] <= '9') || (s[0] >= '0' && s[0] <= '9') {
-		i := 0
-		if s[i] == '-' {
-			i++
-		}
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if i < len(s) && s[i] == '.' {
-			i++
-			for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-				i++
-			}
-		}
-		if i < len(s) && s[i] == 'E' {
-			i++
-			if i < len(s) && s[i] == '-' {
-				i++
-			}
-			for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-				i++
-			}
-		}
-		endOK := i == len(s)
-		if !endOK {
-			r, _ := utf8.DecodeRuneInString(s[i:])
-			endOK = !isSymbolChar(r)
-		}
-		if endOK {
-			raw := s[:i]
-			f, _ := strconv.ParseFloat(raw, 64)
-			return NumberValue{Raw: raw, F64: f}, s[i:], true, nil
-		}
-	}
-
-	return nil, s, false, nil
-}
-
-func parseParamValue(s string) (Parameter, string, error) {
-	s = trimPestWS(s)
-	if s == "" {
-		return Parameter{}, "", fmt.Errorf("expected parameter")
-	}
-	if s[0] == '(' {
-		return Parameter{}, "", fmt.Errorf("subexpressions are not supported")
-	}
-	// Reject bare reserved keywords `as` / `else` as parameters (grammar.pest helper_parameter).
-	for _, kw := range []string{"as", "else"} {
-		if strings.HasPrefix(s, kw) {
-			if len(s) == len(kw) {
-				return Parameter{}, "", fmt.Errorf("reserved keyword %q cannot be used as parameter", kw)
-			}
-			r, _ := utf8.DecodeRuneInString(s[len(kw):])
-			if !isSymbolChar(r) {
-				return Parameter{}, "", fmt.Errorf("reserved keyword %q cannot be used as parameter", kw)
-			}
-		}
-	}
-	if s[0] == '[' {
-		// Disambiguate array literal `[...]` vs bracketed path segment `[key]`.
-		if val, rem, ok, err := parseLiteral(s); err == nil && ok {
-			return Parameter{Kind: ParamLiteral, Literal: val}, rem, nil
-		}
-		segs, n, ok := parsePathPrefix(s)
-		if !ok {
-			return Parameter{}, "", fmt.Errorf("invalid array literal or path %q", s)
-		}
-		return Parameter{Kind: ParamPath, Path: newPath(s[:n], segs)}, s[n:], nil
-	}
-	if val, rem, ok, err := parseLiteral(s); err != nil {
-		return Parameter{}, "", err
-	} else if ok {
-		return Parameter{Kind: ParamLiteral, Literal: val}, rem, nil
-	}
-	// Path reference
-	segs, n, ok := parsePathPrefix(s)
-	if !ok {
-		return Parameter{}, "", fmt.Errorf("invalid parameter %q", s)
-	}
-	return Parameter{Kind: ParamPath, Path: newPath(s[:n], segs)}, s[n:], nil
-}
-
-func keywordLiteralValue(kw string) Value {
-	switch kw {
-	case "null":
-		return NullValue{}
-	case "true":
-		return BoolValue(true)
-	default:
-		return BoolValue(false)
 	}
 }

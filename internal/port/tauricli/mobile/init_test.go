@@ -743,6 +743,9 @@ func TestValidationMatchesUpstreamFixture(t *testing.T) {
 			t.Errorf("rustDebugQuote(%q) = %q, want %q", pair[0], got, pair[1])
 		}
 	}
+	if got, want := rustDebugQuote("cafe\u0301"), `"cafe\u{301}"`; got != want {
+		t.Errorf("rustDebugQuote combining mark = %q, want %q", got, want)
+	}
 }
 
 func TestRenderingIsDeterministic(t *testing.T) {

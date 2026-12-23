@@ -12,7 +12,13 @@
 
 package handlebars
 
-import "testing"
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestParseEscapedTagRawString(t *testing.T) {
 	tmpl, err := Compile(`foo \{{bar}}`)
@@ -205,6 +211,21 @@ func TestReviewEdgeCasesAndOmittedConstructErrors(t *testing.T) {
 		{"{{#if t~}}\n{{! c }}\n x{{/if}}", "x"},
 		{"  {{!-- x --}}\n\n", "\n"},
 		{"{{a~}}\n{{b}}\nZ", "A\nZ"},
+		{`{{#each [{"name":"a"}]}}{{this.name}}{{else}}none{{/each}}`, "a"},
+		{`{{#each [{"name":"a"},{"name":"b"}] as |f|}}{{f.name}},{{/each}}`, "a,b,"},
+		{`{{#if [{}]}}y{{else}}n{{/if}}`, "y"},
+		{`{{#if {"a":1}}}y{{/if}}`, "y"},
+		{"{{#if t as |x|}}y{{/if}}", "y"},
+		{"{{#if t as |x|}}{{x}}{{/if}}", ""},
+		{`\{{{{{a}}`, `{{{{{a}}`},
+		{"{{#each arr as |x\u00a0i|}}[{{x}},{{i}}]{{/each}}", "[,][,]"},
+		{"{{else.x}}", ""},
+		{"{{#if f}}1{{else if/t}}2{{/if}}", ""},
+		{"{{!-- a }}b", "b"},
+		{"{{~{a}~}}", "A"},
+		{"{{~{a}}}", "A"},
+		{"{{{a}~}}", "A"},
+		{"{{a~ }}b", "Ab"},
 	}
 	for _, tc := range renderCases {
 		got, err := hbs.RenderTemplate(tc.tmpl, data)
@@ -226,14 +247,20 @@ func TestReviewEdgeCasesAndOmittedConstructErrors(t *testing.T) {
 		"{{log}}",
 		"{{raw}}",
 		"{{a as |x|}}",
-		"{{#if t as |x|}}{{x}}{{/if}}",
+		`{{#each ['a','b']}}{{this}}{{else}}none{{/each}}`,
+		`{{#each [,"a"]}}{{this}}{{else}}none{{/each}}`,
+		"{{#if 01}}y{{/if}}",
+		"{{#if 1.}}y{{/if}}",
+		"{{#if 1E400}}y{{/if}}",
+		`{{#each arr as |x,y|}}{{x}}{{/each}}`,
+		`{{#each arr as |x, i|}}{{x}}{{/each}}`,
+		"{{#if f}}1{{else\u00a0}}2{{/if}}",
 		"{{> partial}}",
 		"{{#> layout}}x{{/layout}}",
 		"{{* dec}}",
 		"{{#*inline \"p\"}}x{{/inline}}",
 		"{{{{raw}}}}x{{{{/raw}}}}",
 		"{{#if (eq a b)}}y{{/if}}",
-		`{{#if {"a":1}}}y{{/if}}`,
 		"{{unknown a}}",
 		"{{& if a}}",
 		"{{#if as}}y{{/if}}",
@@ -243,5 +270,68 @@ func TestReviewEdgeCasesAndOmittedConstructErrors(t *testing.T) {
 		if got, err := hbs.RenderTemplate(tmpl, data); err == nil {
 			t.Errorf("%q expected error, got %q", tmpl, got)
 		}
+	}
+}
+
+func TestMatchesUpstreamOracleSample(t *testing.T) {
+	// Exact dataset shared by the reviewer's b2/f-*.in differential generator
+	// (drv/gen.py + b2/gen2.py).
+	dataJSON := []byte(`{"a":"A&<b>\"'` + "`" + `=","n":0,"m":12,"neg":-3,"f":1.0,"big":1e21,"t":true,"fl":false,"nu":null,"e":"","es":[],"eo":{},"arr":["x","y","z"],"obj":{"k1":"v1","k2":{"in":"deep"}},"list":[{"name":"n1","v":1,"sub":["p","q"]},{"name":"n2","sub":[]}],"nested":{"arr":[1,2,3],"x":{"y":"Y"}},"ml":"l1\nl2\n","a-b":"dash","this_x":"tx","sp":" pad ","else":"EL","elsev":"EV","größe":"G","0":"zero","as":"AS","asx":"AX"}`)
+	data, err := ParseJSON(dataJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := os.Open(filepath.Join("testdata", "upstream_sample.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	type wantRec struct {
+		OK  *string `json:"ok"`
+		Err int     `json:"err"`
+	}
+	type sampleRec struct {
+		S      string  `json:"s"`
+		NoEsc  bool    `json:"noesc"`
+		Strict bool    `json:"strict"`
+		Want   wantRec `json:"want"`
+	}
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	n := 0
+	for sc.Scan() {
+		n++
+		var rec sampleRec
+		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
+			t.Fatalf("line %d: invalid JSON: %v", n, err)
+		}
+		hbs := New()
+		if rec.NoEsc {
+			hbs.RegisterEscapeFn(NoEscape)
+		}
+		if rec.Strict {
+			hbs.SetStrictMode(true)
+		}
+		got, rerr := hbs.RenderTemplate(rec.S, data)
+		if rec.Want.OK != nil {
+			if rerr != nil {
+				t.Errorf("line %d (%q): unexpected err: %v (want %q)", n, rec.S, rerr, *rec.Want.OK)
+			} else if got != *rec.Want.OK {
+				t.Errorf("line %d (%q): got %q, want %q", n, rec.S, got, *rec.Want.OK)
+			}
+		} else {
+			if rerr == nil {
+				t.Errorf("line %d (%q): expected error, got %q", n, rec.S, got)
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("upstream_sample.jsonl is empty")
 	}
 }
