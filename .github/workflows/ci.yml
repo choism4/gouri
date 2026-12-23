@@ -38,6 +38,10 @@ jobs:
   # darwin/arm64 line in e2e/gate4/known_failures.txt) turns the run red. Set
   # MACOS to macos-latest to gate PRs on arm64 again; the extra arm64 jobs then
   # drop out.
+  # A request into another branch runs on macOS only what its files need (step
+  # "Decide macOS scope"). The request of port-ledger into main changes with every
+  # merge, so it starts no macOS job: run it by hand once a day and before the merge
+  # (gh workflow run ci.yml --ref choism4/port-ledger).
   runners:
     name: Runner labels
     if: github.event.action != 'closed'
@@ -45,6 +49,8 @@ jobs:
     outputs:
       macos: ${{ steps.pick.outputs.macos }}
       os: ${{ steps.pick.outputs.os }}
+      gate4_os: ${{ steps.pick.outputs.gate4_os }}
+      mac_full: ${{ steps.pick.outputs.mac_full }}
       run_full: ${{ steps.pick.outputs.run_full }}
       reason: ${{ steps.pick.outputs.reason }}
     steps:
@@ -71,6 +77,54 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci_scope.sh
 
+      # What a port request (base other than main) needs from the few macOS runners:
+      #   full  the old backend changed: Go on MACOS, Gate 2 and both Gate 4 jobs
+      #   go    Darwin code, code below the old backend, or code whose tests run only in
+      #         the macOS job: Go on MACOS_ARM64
+      #   none  no macOS job
+      # If this step fails, the pick step takes "full".
+      - name: Decide macOS scope
+        id: mac
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed() { git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- "$@"; }
+          docs=(':!*.md' ':!*LICENSE*')
+
+          # The old backend, its Objective-C bindings and its live tests.
+          backend="$(changed pkg/runtime internal/port/sys/objc \
+            'pkg/plugin/*darwin*' examples/smoke-app e2e/gate4 scripts/gate2.sh scripts/gate4.sh go.mod go.sum \
+            ':!pkg/runtime/linux' ':!pkg/runtime/windows' ':!*_linux.go' ':!*_windows.go' \
+            ':!*_linux_test.go' ':!*_windows_test.go' "${docs[@]}")"
+
+          # Tested by the macOS job only (Linux and Windows skip these or run a part of them),
+          # and the packages below the old backend.
+          only="$(changed pkg/core pkg/ipc pkg/protocol cmd/gouri pkg/migrate pkg/minisign tools/portledger ':(glob)mobile/*.go' \
+            skills .claude/skills scripts/lint_skill_pr.sh scripts/gate1.sh ':!*_android.go' \
+            ':!*_linux.go' ':!*_windows.go' ':!pkg/*.md' ':!cmd/*.md')"
+
+          # Darwin code: by path, or by a build tag that names darwin or ios without "!".
+          changed internal pkg cmd "${docs[@]}" > "$RUNNER_TEMP/changed"
+          tagged() {
+            { git grep -E '^//go:build ' "$1" -- internal pkg cmd || [ $? -eq 1 ]; } |
+              sed -E 's/![[:space:]]*(darwin|ios)//g; s/^[^:]*://' |
+              awk -F: '{f=$1; sub(/^[^:]*:/, ""); if ($0 ~ /(^|[^a-z0-9_])(darwin|ios)([^a-z0-9_]|$)/) print f}'
+          }
+          { tagged "$BASE_SHA"; tagged "$HEAD_SHA"; } | sort -u > "$RUNNER_TEMP/tagged"
+          darwin="$(awk 'NR == FNR {tag[$0]; next}
+            ($0 in tag) || /(^|[\/_.-])(darwin|macos|ios|apple|wkwebview|objc|swiftrs|xcode)([\/_.-]|$)/' \
+            "$RUNNER_TEMP/tagged" "$RUNNER_TEMP/changed")"
+
+          if [ -n "$backend" ]; then mac=full why="$backend"
+          elif [ -n "$darwin" ]; then mac=go why="$darwin"
+          elif [ -n "$only" ]; then mac=go why="$only"
+          else mac=none why="no Darwin code"; fi
+          { echo "mac=$mac"; echo "why=${why%%$'\n'*}"; } | tee -a "$GITHUB_OUTPUT"
+
       - id: pick
         env:
           MACOS: macos-15-intel
@@ -80,6 +134,10 @@ jobs:
           SCOPE_OUTCOME: ${{ steps.scope.outcome }}
           SCOPE_RUN_FULL: ${{ steps.scope.outputs.run_full }}
           SCOPE_REASON: ${{ steps.scope.outputs.reason }}
+          MAC_OUTCOME: ${{ steps.mac.outcome }}
+          MAC: ${{ steps.mac.outputs.mac }}
+          MAC_WHY: ${{ steps.mac.outputs.why }}
+          HEAD_LABEL: ${{ github.event.pull_request.head.label }}
         run: |
           set -euo pipefail
           if [ "$EVENT" != "pull_request" ]; then
@@ -96,21 +154,39 @@ jobs:
             reason="$SCOPE_REASON"
           fi
 
-          if [ "$run_full" = "true" ]; then
-            macos="$MACOS"
-            os="\"$MACOS\", \"ubuntu-latest\", \"windows-latest\""
-            if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
-              os="$os, \"$MACOS_ARM64\""
+          mac=full
+          mac_why="every macOS job"
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_LABEL" = "choism4:choism4/port-ledger" ]; then
+              mac=none
+              mac_why="port-ledger runs macOS by hand once a day"
             fi
-          else
-            macos="$MACOS_ARM64"
-            os="\"$MACOS_ARM64\", \"ubuntu-latest\", \"windows-latest\""
+          elif [ "$EVENT" = "pull_request" ] && [ "$MAC_OUTCOME" = "success" ] && [ -n "$MAC" ]; then
+            mac="$MAC"
+            mac_why="$MAC_WHY"
           fi
+
+          macos="$MACOS"
+          os='"ubuntu-latest", "windows-latest"'
+          gate4_os="$os"
+          mac_full=false
+          case "$mac" in
+            full)
+              mac_full=true
+              os="\"$MACOS\", $os"
+              if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
+                os="$os, \"$MACOS_ARM64\""
+              fi
+              gate4_os="$os"
+              ;;
+            go) os="\"$MACOS_ARM64\", $os" ;;
+          esac
 
           echo "::notice title=CI scope::${reason}"
           {
             echo "### CI scope"
             echo "- \`run_full=${run_full}\`: ${reason}"
+            echo "- macOS \`${mac}\`: ${mac_why}"
             if [ "$run_full" != "true" ]; then
               echo "- Skipped jobs: \`gate4\`, \`gate4-meaningful\`, \`linux-gtk\` (${reason})"
             fi
@@ -119,6 +195,8 @@ jobs:
           {
             echo "macos=$macos"
             echo "os=[$os]"
+            echo "gate4_os=[$gate4_os]"
+            echo "mac_full=$mac_full"
             echo "run_full=$run_full"
             echo "reason=$reason"
           } | tee -a "$GITHUB_OUTPUT"
@@ -314,7 +392,7 @@ jobs:
         run: bash scripts/ci_scope_test.sh
 
       - name: Gate 2 WKWebView smoke test (macOS, guarded for headless runner)
-        if: runner.os == 'macOS' && needs.runners.outputs.run_full == 'true'
+        if: runner.os == 'macOS' && needs.runners.outputs.mac_full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -333,7 +411,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.runners.outputs.os) }}
+        os: ${{ fromJSON(needs.runners.outputs.gate4_os) }}
 
     env:
       CGO_ENABLED: "0"
@@ -396,7 +474,7 @@ jobs:
   gate4-meaningful:
     name: Gate 4 catches the v0.4.0 drag crash (${{ needs.runners.outputs.macos }})
     needs: runners
-    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
+    if: github.event.action != 'closed' && needs.runners.outputs.mac_full == 'true'
     runs-on: ${{ needs.runners.outputs.macos }}
     timeout-minutes: 30
     env:
