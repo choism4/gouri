@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // PlistKind mirrors crate::helpers::plist::PlistKind.
@@ -50,11 +51,11 @@ func MergePlist(src []PlistKind) (map[string]any, error) {
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse plist from %s: %w", kind.Path, err)
 			}
-			parsed, err := ParsePlistXML(data)
+			parsed, err := ParsePlistValueXML(data)
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse plist from %s: %w", kind.Path, err)
 			}
-			dict = parsed
+			dict, _ = parsed.(map[string]any)
 		case kind.HasD:
 			dict = kind.Dict
 		}
@@ -83,6 +84,9 @@ func ParsePlistXML(data []byte) (map[string]any, error) {
 
 // ParsePlistValueXML parses any Apple XML plist value.
 func ParsePlistValueXML(data []byte) (any, error) {
+	if bytes.HasPrefix(data, []byte("bplist")) {
+		return nil, errors.New("binary plist is unsupported, convert to XML first")
+	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	// Ignore external DTD lookups so plist parsing never touches the network or filesystem.
 	dec.Strict = true
@@ -98,14 +102,42 @@ func ParsePlistValueXML(data []byte) (any, error) {
 		if !ok {
 			continue
 		}
-		if se.Name.Local == "plist" {
-			return decodeNextPlistValue(dec, true)
+		wrapper := se.Name.Local == "plist"
+		var v any
+		if wrapper {
+			v, err = decodeNextPlistValue(dec, true, 0)
+		} else {
+			v, err = decodePlistElement(dec, se, 0)
 		}
-		return decodePlistElement(dec, se)
+		if err != nil {
+			return nil, err
+		}
+		for {
+			tok, e := dec.Token()
+			if e == io.EOF && !wrapper {
+				return v, nil
+			}
+			if e != nil {
+				return nil, e
+			}
+			switch tail := tok.(type) {
+			case xml.EndElement:
+				if !wrapper || tail.Name.Local != "plist" {
+					return nil, errors.New("unexpected plist end")
+				}
+				wrapper = false
+			case xml.StartElement:
+				return nil, errors.New("multiple plist roots")
+			case xml.CharData:
+				if len(bytes.TrimSpace(tail)) != 0 {
+					return nil, errors.New("trailing plist data")
+				}
+			}
+		}
 	}
 }
 
-func decodeNextPlistValue(dec *xml.Decoder, insideRoot bool) (any, error) {
+func decodeNextPlistValue(dec *xml.Decoder, insideRoot bool, depth int) (any, error) {
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -119,7 +151,7 @@ func decodeNextPlistValue(dec *xml.Decoder, insideRoot bool) (any, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			return decodePlistElement(dec, t)
+			return decodePlistElement(dec, t, depth+1)
 		case xml.EndElement:
 			if insideRoot && t.Name.Local == "plist" {
 				return nil, nil
@@ -129,7 +161,10 @@ func decodeNextPlistValue(dec *xml.Decoder, insideRoot bool) (any, error) {
 	}
 }
 
-func decodePlistElement(dec *xml.Decoder, start xml.StartElement) (any, error) {
+func decodePlistElement(dec *xml.Decoder, start xml.StartElement, depth int) (any, error) {
+	if depth > 128 {
+		return nil, errors.New("plist nesting too deep")
+	}
 	switch start.Name.Local {
 	case "dict":
 		dict := make(map[string]any)
@@ -152,7 +187,7 @@ func decodePlistElement(dec *xml.Decoder, start xml.StartElement) (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				val, err := decodeNextPlistValue(dec, false)
+				val, err := decodeNextPlistValue(dec, false, depth)
 				if err != nil {
 					return nil, err
 				}
@@ -173,7 +208,7 @@ func decodePlistElement(dec *xml.Decoder, start xml.StartElement) (any, error) {
 				}
 				return nil, fmt.Errorf("unexpected closing tag </%s> inside <array>", t.Name.Local)
 			case xml.StartElement:
-				val, err := decodePlistElement(dec, t)
+				val, err := decodePlistElement(dec, t, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -183,17 +218,25 @@ func decodePlistElement(dec *xml.Decoder, start xml.StartElement) (any, error) {
 	case "string":
 		return readPlistText(dec, "string")
 	case "date":
-		return readPlistText(dec, "date")
+		s, e := readPlistText(dec, "date")
+		if e != nil {
+			return nil, e
+		}
+		return time.Parse(time.RFC3339Nano, s)
 	case "integer":
 		raw, err := readPlistText(dec, "integer")
 		if err != nil {
 			return nil, err
 		}
 		raw = strings.TrimSpace(raw)
-		if i, err := strconv.ParseInt(raw, 0, 64); err == nil {
+		base := 10
+		if strings.HasPrefix(raw, "0x") {
+			base = 0
+		}
+		if i, err := strconv.ParseInt(raw, base, 64); err == nil {
 			return i, nil
 		}
-		if u, err := strconv.ParseUint(raw, 0, 64); err == nil {
+		if u, err := strconv.ParseUint(raw, base, 64); err == nil {
 			return u, nil
 		}
 		return nil, fmt.Errorf("invalid integer %q in plist", raw)
@@ -342,6 +385,9 @@ func writePlistValue(b *bytes.Buffer, val any, indent int) error {
 		}
 		b.WriteString(pad)
 		b.WriteString("</array>\n")
+		return nil
+	case time.Time:
+		fmt.Fprintf(b, "%s<date>%s</date>\n", pad, v.UTC().Format(time.RFC3339Nano))
 		return nil
 	case string:
 		b.WriteString(pad)

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	applecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -56,6 +57,10 @@ func TestParseXcodeScriptArgs(t *testing.T) {
 }
 
 func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
+	t.Setenv("IOS_CERTIFICATE_PASSWORD", "FAKE_SIGNING_INPUT")
+	t.Setenv("NODE_OPTIONS", "--max-old-space-size=4096")
+	t.Setenv("KEYCHAIN_PASSWORD", "4096")
+	t.Setenv("NPM_TOKEN", "npm-test")
 	root := t.TempDir()
 	cfg, a := makeTestIOSConfig(t, root)
 	sdkRoot := filepath.Join(root, "Platforms", "iPhoneOS.platform", "Developer", "SDKs", "iPhoneOS.sdk")
@@ -101,16 +106,31 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 		ResolveTauriDir: func() (string, bool) { return "", false },
 		ReadOptions: func(string) (mobile.CliOptions, map[string]string, error) {
 			return mobile.CliOptions{
-				Config: []json.RawMessage{json.RawMessage(`{"x":1}`)},
+				Features: []string{"sample"}, Args: []string{"--example"}, Config: []json.RawMessage{json.RawMessage(`{"x":1}`)},
 			}, map[string]string{"CUSTOM": "1"}, nil
 		},
 		ReloadConfig: func(ov []string) error { reloaded = ov; return nil },
-		MergeConfig:  func(ov []string) error { merged = ov; return nil },
-		Config:       cfg,
-		App:          a,
-		Env:          env,
-		OutDir:       func(p cm.Profile, triple string) string { return filepath.Join(root, "out", triple, p.String()) },
+		GetConfig: func(o mobile.CliOptions) (*applecfg.Config, applecfg.Metadata, error) {
+			if len(reloaded) != 1 || len(merged) != 0 {
+				t.Fatal("config order")
+			}
+			return cfg, applecfg.Metadata{Supported: true, IOS: applecfg.Platform{Features: o.Features, CargoArgs: o.Args}}, nil
+		},
+		EnsureInit: func(c *applecfg.Config) error {
+			if c != cfg || len(merged) != 0 {
+				t.Fatal("ensure order")
+			}
+			return nil
+		},
+		MergeConfig: func(ov []string) error { merged = ov; return nil },
+		Config:      cfg,
+		App:         a,
+		Env:         env,
+		OutDir:      func(p cm.Profile, triple string) string { return filepath.Join(root, "out", triple, p.String()) },
 		BuildGoLib: func(req XcodeScriptBuildRequest) error {
+			if !req.Metadata.Supported || len(merged) != 1 || !reflect.DeepEqual(req.Metadata.IOS.Features, []string{"sample"}) || !reflect.DeepEqual(req.Metadata.IOS.CargoArgs, []string{"--example"}) {
+				t.Fatal("lost options or metadata")
+			}
 			requests = append(requests, req)
 			if err := os.MkdirAll(filepath.Dir(req.LibPath), 0o755); err != nil {
 				return err
@@ -129,7 +149,7 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 		t.Fatalf("expected ReloadConfig & MergeConfig called, got %v %v", reloaded, merged)
 	}
 	if len(requests) != 2 || requests[0].RustTriple != "aarch64-apple-ios" || requests[1].RustTriple != "x86_64-apple-ios" {
-		t.Fatalf("requests = %+v", requests)
+		t.Fatal("wrong Xcode build requests")
 	}
 	if requests[0].TargetEnv["FRAMEWORK_SEARCH_PATHS"] != "/fw/a /fw/b" {
 		t.Fatalf("FRAMEWORK_SEARCH_PATHS = %q", requests[0].TargetEnv["FRAMEWORK_SEARCH_PATHS"])
@@ -140,8 +160,11 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 	if requests[0].TargetEnv["CFLAGS_aarch64_apple_ios"] != "-isysroot "+sdkRoot {
 		t.Fatalf("CFLAGS = %q", requests[0].TargetEnv["CFLAGS_aarch64_apple_ios"])
 	}
+	if c := requests[0].GoCommand; !c.ReplaceEnv || c.InheritStdio || c.Env["IOS_CERTIFICATE_PASSWORD"] != "" || c.Env["NODE_OPTIONS"] != "--max-old-space-size=4096" || c.Env["NPM_TOKEN"] != "npm-test" || c.Env["KEYCHAIN_PASSWORD"] != "" {
+		t.Fatal("Xcode command inherited signing material")
+	}
 	if requests[0].GoCommand.Env["GOOS"] != "ios" || requests[0].GoCommand.Env["GOARCH"] != "arm64" || requests[0].GoCommand.Env["CGO_ENABLED"] != "1" {
-		t.Fatalf("GoCommand env = %+v", requests[0].GoCommand.Env)
+		t.Fatal("wrong Go target environment")
 	}
 	// Backwards-compat libapp.a copied for both arches.
 	for _, arch := range []string{"arm64", "x86_64"} {
@@ -163,6 +186,7 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 		TauriDir:    root,
 		HostGOARCH:  "arm64",
 		ReadOptions: func(string) (mobile.CliOptions, map[string]string, error) { return mobile.CliOptions{}, nil, nil },
+		Config:      cfg,
 		OutDir:      func(p cm.Profile, triple string) string { return filepath.Join(root, "sim-out", triple, p.String()) },
 		BuildGoLib: func(req XcodeScriptBuildRequest) error {
 			simReqs = append(simReqs, req)
@@ -175,7 +199,7 @@ func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(simReqs) != 1 || simReqs[0].RustTriple != "aarch64-apple-ios-sim" || simReqs[0].GoCommand.Env["GOURI_IOS_SIMULATOR"] != "1" {
-		t.Fatalf("simulator requests = %+v", simReqs)
+		t.Fatal("wrong simulator target or environment")
 	}
 
 	// Invalid arch error matches upstream.

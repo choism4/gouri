@@ -27,9 +27,9 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 450	macos,windows,linux	impl	<RejectOrigin as tower::Service<HttpRequest>>	f69321948e87	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Origin header rejected with 403 Forbidden
 459	macos,windows,linux	method	<RejectOrigin as tower::Service<HttpRequest>>::poll_ready	e01bc7083df6	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Handled inside HTTP handler
 466	macos,windows,linux	method	<RejectOrigin as tower::Service<HttpRequest>>::call	bc419185ef3a	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Origin header rejected with 403 Forbidden
-484	macos,windows,linux	impl	<OptionsHandle as Drop>	8a6db7b2f11c	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Stops server and removes server file if unchanged
-485	macos,windows,linux	method	<OptionsHandle as Drop>::drop	6101cbba6d14	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Stops server and removes server file if unchanged
-495	macos,windows,linux	fn	write_options	ac03d79553a6	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Pure Go loopback WebSocket JSON-RPC 2.0 server
+484	macos,windows,linux	impl	<OptionsHandle as Drop>	8a6db7b2f11c	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Closes listener and upgraded streams, waits for handlers and removes unchanged server file.
+485	macos,windows,linux	method	<OptionsHandle as Drop>::drop	6101cbba6d14	translated	unit		internal/port/tauricli/mobile/mod.go#OptionsHandle.Close	Closes listener and upgraded streams, waits for handlers and removes unchanged server file.
+495	macos,windows,linux	fn	write_options	ac03d79553a6	translated	unit		internal/port/tauricli/mobile/mod.go#WriteOptions	Loopback WebSocket JSON-RPC with validated immutable options and tracked upgraded streams.
 551	macos,windows,linux	fn	fetch_options	3a78f9225f10	translated	unit		internal/port/tauricli/mobile/mod.go#FetchOptions	Loopback WebSocket JSON-RPC 2.0 client
 588	macos,windows,linux	fn	read_options	5e6711676391	translated	unit		internal/port/tauricli/mobile/mod.go#ReadOptions	Returns vars map instead of mutating process env
 596	macos,windows,linux	fn	get_app	d9fbaae8c5e7	translated	unit		internal/port/tauricli/mobile/mod.go#GetApp	Existing C1 translation

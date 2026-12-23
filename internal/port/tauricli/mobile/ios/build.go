@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
@@ -313,11 +314,7 @@ func ResolveIOSTargets(opts BuildOptions, env *cm.Env, hooks DeviceHooks) ([]cma
 		}
 		return out, nil
 	}
-	if !opts.HasTargets {
-		if t, ok := DetectTargetOK(env, hooks); ok {
-			return []cmapple.Target{t}, nil
-		}
-	}
+	// clap supplies the default device target when --target is omitted.
 	return []cmapple.Target{cmapple.DefaultTarget()}, nil
 }
 
@@ -330,6 +327,12 @@ type BuildDirs struct {
 // Call Close() to stop the options server and remove all temporary signing artifacts
 // (ExportOptions.plist, temporary keychain, and decoded provisioning profile).
 type BuiltApplication struct {
+	policy              *signingPolicy
+	mu                  sync.Mutex
+	stop                func() bool
+	locks               []*os.File
+	session             *signingSession
+	closeErr            error
 	Config              *cmapplecfg.Config
 	OutFiles            []string
 	optionsHandle       *mobile.OptionsHandle
@@ -343,37 +346,53 @@ func (b *BuiltApplication) Close() error {
 	if b == nil {
 		return nil
 	}
-	var firstErr error
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stop != nil {
+		b.stop()
+		b.stop = nil
+	}
+	var errs []error
 	if b.optionsHandle != nil {
-		if err := b.optionsHandle.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, b.optionsHandle.Close())
 		b.optionsHandle = nil
 	}
 	if b.exportOptionsTmp != "" {
-		if err := os.Remove(b.exportOptionsTmp); err != nil && !errors.Is(err, os.ErrNotExist) && firstErr == nil {
-			firstErr = err
+		if e := os.Remove(b.exportOptionsTmp); e != nil && !errors.Is(e, os.ErrNotExist) {
+			errs = append(errs, e)
 		}
 		b.exportOptionsTmp = ""
 	}
 	if b.keychain != nil {
-		if err := b.keychain.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, b.keychain.Close())
 		b.keychain = nil
 	}
 	if b.provisioningProfile != nil {
-		if err := b.provisioningProfile.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, b.provisioningProfile.Close())
 		b.provisioningProfile = nil
 	}
-	return firstErr
+	if s := b.session; s != nil {
+		errs = append(errs, s.recover(SigningDeps{}.withDefaults()), unlockBuild(s.lock))
+		b.session = nil
+	}
+	for _, l := range b.locks {
+		errs = append(errs, unlockBuild(l))
+	}
+	b.locks = nil
+	if len(errs) > 0 {
+		b.closeErr = errors.Join(errs...)
+	}
+	if b.policy != nil {
+		b.closeErr = b.policy.clean(b.closeErr)
+		b.policy = nil
+	}
+	return b.closeErr
 }
 
 // BuildDeps injects external collaborators for RunBuild so headless tests never
 // invoke real Xcode, simctl, codesign, or the login keychain.
 type BuildDeps struct {
+	BeforeBuild           BuildHook
 	Runner                cmutil.Runner
 	Env                   *cm.Env
 	Environ               []string
@@ -403,23 +422,97 @@ type BuildDeps struct {
 // RunBuild mirrors run + run_build in src/mobile/ios/build.rs.
 // Ensures all temporary certificates, keychains, provisioning profiles,
 // ExportOptions.plist files, and the options server are cleaned up on error
-// or context cancellation; on success they remain held by the returned
-// BuiltApplication until Close() is called.
-func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, dirs BuildDirs, deps BuildDeps) (*BuiltApplication, error) {
+// or cancellation. Only --open transfers ownership until Close or cancellation.
+func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, dirs BuildDirs, deps BuildDeps) (result *BuiltApplication, resultErr error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	built := &BuiltApplication{}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	policy := newSigningPolicy(deps)
+	built := &BuiltApplication{policy: policy}
 	keepBuilt := false
 	defer func() {
 		if !keepBuilt {
-			_ = built.Close()
+			if e := built.Close(); e != nil {
+				result = nil
+				resultErr = errors.Join(resultErr, e)
+			}
 		}
+		resultErr = policy.clean(resultErr)
 	}()
-
-	envLookup := deps.EnvLookup
-	if envLookup == nil {
-		envLookup = func(string) (string, bool) { return "", false }
+	lookup := deps.EnvLookup
+	if lookup == nil {
+		lookup = func(k string) (string, bool) { v, ok := policy.host[k]; return v, ok && deps.Environ != nil }
+	}
+	envLookup := snapshotLookup(lookup, policy)
+	if deps.SigningDeps.EnvLookup == nil {
+		deps.SigningDeps.EnvLookup = envLookup
+	} else {
+		deps.SigningDeps.EnvLookup = snapshotLookup(deps.SigningDeps.EnvLookup, policy)
+	}
+	creds, err := AuthCredentialsFromEnv(envLookup)
+	if err != nil {
+		return nil, err
+	}
+	checkInputs := func() error {
+		for _, entry := range []struct {
+			destination string
+			data        any
+		}{
+			{"cli-options-server.json response", opts},
+			{"project.pbxproj", []any{dirs, deps.OutDir, deps.TauriConfig, deps.ConfigMetadata}},
+			{"beforeBuildCommand", deps.BeforeBuild},
+			{"resources", deps.Resources},
+			{"Info.plist", []any{deps.FileAssociationsPlist, deps.InfoPlistPath}},
+		} {
+			if e := policy.checkJSON(entry.destination, entry.data); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	if err = checkInputs(); err != nil {
+		return nil, err
+	}
+	opts.Config, err = resolveConfigs(opts.Config)
+	if err != nil {
+		return nil, err
+	}
+	if err = policy.checkJSON("cli-options-server.json config", stringsToRawJSON(opts.Config)); err != nil {
+		return nil, err
+	}
+	if dirs.Tauri == "" {
+		return nil, errors.New("missing iOS project directory")
+	}
+	if !opts.Open && (deps.Runner == nil || deps.Env == nil) {
+		return nil, errors.New("missing iOS runner or environment")
+	}
+	if opts.Open && deps.OpenXcode == nil {
+		return nil, errors.New("missing Xcode opener")
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err = built.lock(filepath.Dir(mobile.OptionsServerFile(mobile.TargetIos, dirs.Tauri))); err != nil {
+		return nil, err
+	}
+	if deps.OutDir != "" && filepath.Clean(deps.OutDir) != filepath.Dir(mobile.OptionsServerFile(mobile.TargetIos, dirs.Tauri)) {
+		if err = built.lock(deps.OutDir); err != nil {
+			return nil, err
+		}
+	}
+	signingDeps, err := built.prepareSigning(ctx, deps, policy, creds)
+	if err != nil {
+		return nil, err
+	}
+	deps.Runner = policy.protect(ctx, deps.Runner)
+	if deps.Env != nil {
+		deps.Env = (&cm.Env{}).ExplicitEnvVars(policy.environment(deps.Env.ExplicitEnv(), true))
+	}
+	if err = checkInputs(); err != nil {
+		return nil, err
 	}
 	goarch := deps.HostGOARCH
 	if goarch == "" {
@@ -460,16 +553,38 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		return nil, errors.New("missing Apple config")
 	}
 	built.Config = cfg
+	// Keep the temporary plist path out of the reusable caller configuration.
+	copyConfig := *cfg
+	cfg = &copyConfig
+	if err = policy.checkJSON("project.pbxproj", cfg); err != nil {
+		return nil, err
+	}
+	if err = policy.check("project.pbxproj", cfg.ProjectDir(), cfg.Scheme(), cfg.App().Identifier(), cfg.App().StylizedName()); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	if deps.EnsureInit != nil {
 		if err := deps.EnsureInit(deps.TauriConfig, deps.App, cfg.ProjectDir(), opts.CI); err != nil {
 			return nil, err
 		}
 	}
-	if err := InjectResources(cfg, deps.Resources); err != nil {
-		return nil, err
+	resources := make([][]byte, len(deps.Resources))
+	for i, res := range deps.Resources {
+		if !filepath.IsLocal(res.TargetRel) {
+			return nil, errors.New("invalid iOS resource destination")
+		}
+		data, e := os.ReadFile(res.SourcePath)
+		if e != nil {
+			return nil, e
+		}
+		resources[i] = data
+		if err = policy.check(res.TargetRel, string(data)); err != nil {
+			return nil, err
+		}
 	}
-
 	// Merge Info.plist following build.rs:235-268.
 	infoPlistPath := filepath.Join(cfg.ProjectDir(), cfg.Scheme(), "Info.plist")
 	srcPlists := []helpers.PlistKind{
@@ -498,25 +613,12 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(infoPlistPath), 0o755); err != nil {
-		return nil, fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
+	if err = policy.checkJSON(infoPlistPath, mergedInfo); err != nil {
+		return nil, err
 	}
-	if err := os.WriteFile(infoPlistPath, infoBytes, 0o644); err != nil {
-		return nil, fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
+	if err = policy.check(infoPlistPath, infoPlistPath, string(infoBytes)); err != nil {
+		return nil, err
 	}
-
-	if !opts.Open {
-		if deps.EnsureRuntime != nil {
-			if err := deps.EnsureRuntime(); err != nil {
-				return nil, err
-			}
-		} else if deps.Runner != nil {
-			if err := EnsureIOSRuntimeInstalled(deps.Runner, nil); err != nil {
-				return nil, err
-			}
-		}
-	}
-
 	// Start from user's ExportOptions.plist so inferred project settings never override it.
 	exportOptionsPath := filepath.Join(cfg.ProjectDir(), "ExportOptions.plist")
 	exportOptions := make(map[string]any)
@@ -546,13 +648,31 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		exportOptions["method"] = methodName
 	}
 
-	signingDeps := deps.SigningDeps
-	if signingDeps.Runner == nil {
-		signingDeps.Runner = deps.Runner
+	if err = policy.checkJSON(exportOptionsPath, exportOptions); err != nil {
+		return nil, err
 	}
-	if signingDeps.EnvLookup == nil {
-		signingDeps.EnvLookup = envLookup
+	pbx, err := LoadPbxproj(cfg)
+	if err != nil {
+		return nil, err
 	}
+	if err = policy.check(pbx.Path, pbx.Path, pbx.Serialize()); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !opts.Open {
+		if deps.EnsureRuntime != nil {
+			if err := deps.EnsureRuntime(); err != nil {
+				return nil, err
+			}
+		} else if deps.Runner != nil {
+			if err := EnsureIOSRuntimeInstalled(deps.Runner, nil); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	kc, pp, err := SigningFromEnvWithDeps(signingDeps)
 	if err != nil {
 		return nil, err
@@ -560,20 +680,26 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 	built.keychain = kc
 	built.provisioningProfile = pp
 
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	pc := ProjectConfigFromSigning(kc, pp)
-	pbx, err := LoadPbxproj(cfg)
-	if err != nil {
+	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
 	SynchronizeProjectConfig(cfg, deps.ConfigMetadata, pbx, exportOptions, pc, opts.Debug)
-	if pbx.HasChanges() {
-		if err := pbx.Save(); err != nil {
-			return nil, fmt.Errorf("failed to save pbxproj file %s: %w", pbx.Path, err)
-		}
+	if err = policy.check(pbx.Path, pbx.Serialize()); err != nil {
+		return nil, err
 	}
-
+	if err = policy.checkJSON(exportOptionsPath, exportOptions); err != nil {
+		return nil, err
+	}
 	if len(exportOptions) > 0 {
-		tmpFile, err := os.CreateTemp("", "tauri-export-options-*.plist")
+		tmpDir := dirs.Tauri
+		if built.session != nil {
+			tmpDir = built.session.dir
+		}
+		tmpFile, err := os.CreateTemp(tmpDir, "tauri-export-options-*.plist")
 		if err != nil {
 			return nil, fmt.Errorf("failed to create temporary file: %w", err)
 		}
@@ -583,6 +709,10 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		if err != nil {
 			_ = tmpFile.Close()
 			return nil, fmt.Errorf("failed to save export options plist file %s: %w", tmpPath, err)
+		}
+		if err = policy.check(exportOptionsPath, string(data)); err != nil {
+			_ = tmpFile.Close()
+			return nil, err
 		}
 		if _, err := tmpFile.Write(data); err != nil {
 			_ = tmpFile.Close()
@@ -603,6 +733,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		profile = cm.ProfileDebug
 	}
 
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	if deps.SetupBuild != nil {
 		if err := deps.SetupBuild(&buildOpts, deps.TauriConfig, dirs); err != nil {
 			return nil, err
@@ -618,16 +751,59 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		Config:       stringsToRawJSON(buildOpts.Config),
 		TargetDevice: opts.TargetDevice,
 	}
-	handle, err := mobile.WriteOptions(mobile.TargetIos, dirs.Tauri, cliOpts, deps.Environ)
+	if err = policy.checkJSON("cli-options-server.json response", cliOpts); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	// A path component or heap setting can happen to contain a password.
+	// Refuse a verbatim copy in published options, without rewriting the
+	// environment of a hook or a build tool.
+	environ := policy.optionsEnv()
+	for key, v := range mobile.EnvVars(environ) {
+		if _, ok := policy.names[v]; ok {
+			return nil, policy.check("cli-options-server.json variable "+key, v)
+		}
+	}
+	if err = injectResources(cfg, deps.Resources, resources); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(infoPlistPath), 0o755); err != nil {
+		return nil, fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
+	}
+	if err := os.WriteFile(infoPlistPath, infoBytes, 0o644); err != nil {
+		return nil, fmt.Errorf("failed to save merged Info.plist file %s: %w", infoPlistPath, err)
+	}
+
+	if pbx.HasChanges() {
+		if err := pbx.Save(); err != nil {
+			return nil, fmt.Errorf("failed to save pbxproj file %s: %w", pbx.Path, err)
+		}
+	}
+
+	if err = deps.BeforeBuild.run(deps.Runner, triple, opts.Debug); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	handle, err := mobile.WriteOptions(mobile.TargetIos, dirs.Tauri, cliOpts, environ)
 	if err != nil {
 		return nil, err
 	}
 	built.optionsHandle = handle
 
 	if opts.Open {
-		if err := OpenAndWait(cfg, deps.Env, deps.OpenXcode); err != nil {
+		if err := OpenAndWait(cfg, deps.Env, func(dir string, env *cm.Env) error { return policy.clean(deps.OpenXcode(dir, env)) }); err != nil {
 			return nil, err
 		}
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		built.mu.Lock()
+		built.stop = context.AfterFunc(ctx, func() { _ = built.Close() })
+		built.mu.Unlock()
 		keepBuilt = true
 		return built, nil
 	}
@@ -650,10 +826,6 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		appVersion := cfg.BundleVersion()
 		if opts.BuildNumber != nil {
 			appVersion = fmt.Sprintf("%s.%d", appVersion, *opts.BuildNumber)
-		}
-		creds, err := AuthCredentialsFromEnv(envLookup)
-		if err != nil {
-			return nil, err
 		}
 		skipSigning := opts.NoSign || creds != nil
 
@@ -685,6 +857,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 			return nil, fmt.Errorf("failed to archive iOS app: %w", err)
 		}
 
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
 		if opts.ArchiveOnly {
 			outFiles = append(outFiles, filepath.Join(cfg.ArchiveDir(), cfg.Scheme()+".xcarchive"))
 			continue
@@ -742,6 +917,9 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		}
 	}
 
+	if err = policy.check("build output paths", outFiles...); err != nil {
+		return nil, err
+	}
 	built.OutFiles = outFiles
 	if len(outFiles) > 0 {
 		if deps.LogFinished != nil {
@@ -750,15 +928,20 @@ func RunBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 			mobile.LogFinished(outFiles, "iOS Bundle")
 		}
 	}
-	keepBuilt = true
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	return built, nil
 }
 
-func signWithDummyCert(cfg *cmapplecfg.Config, deps SigningDeps, genFn func(password string) ([]byte, error)) error {
+func signWithDummyCert(cfg *cmapplecfg.Config, deps SigningDeps, genFn func(password string) ([]byte, error)) (result error) {
 	d := deps.withDefaults()
 	password, err := d.RandomID(16)
 	if err != nil {
 		return err
+	}
+	if d.policy != nil {
+		d.policy.add("generated certificate password", password)
 	}
 	if genFn == nil {
 		return errors.New("failed to create self signed certificate: no generator configured")
@@ -767,20 +950,23 @@ func signWithDummyCert(cfg *cmapplecfg.Config, deps SigningDeps, genFn func(pass
 	if err != nil {
 		return fmt.Errorf("failed to create self signed certificate: %w", err)
 	}
+	if d.policy != nil {
+		d.policy.add("generated certificate", string(certBytes))
+	}
 	tmpDir, err := d.MkdirTemp("", "tauri-ios-dummy-cert-*")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 	certPath := filepath.Join(tmpDir, "cert.p12")
-	if err := os.WriteFile(certPath, certBytes, 0o600); err != nil {
+	if err := privateFile(certPath, certBytes); err != nil {
 		return fmt.Errorf("failed to write certificate %s: %w", certPath, err)
 	}
 	kc, err := NewKeychainWithCertificateFile(certPath, password, d)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = kc.Close() }()
+	defer func() { result = errors.Join(result, kc.Close()) }()
 
 	appDir := filepath.Join(cfg.ExportDir(), cfg.Scheme()+".xcarchive", "Products", "Applications", cfg.App().StylizedName()+".app")
 	entitlements := filepath.Join(cfg.ProjectDir(), cfg.Scheme(), cfg.Scheme()+".entitlements")

@@ -142,6 +142,10 @@ func ParseXcodeScriptArgs(args []string) (XcodeScriptOptions, error) {
 // XcodeScriptBuildRequest describes one per-architecture Go static library build
 // replacing `target.compile_lib(...)` in src/mobile/ios/xcode_script.rs.
 type XcodeScriptBuildRequest struct {
+	// The adapter maps supported features and extra arguments into Go build
+	// settings. Never append arbitrary Cargo switches to go build.
+	Metadata   cmapplecfg.Metadata
+	Options    mobile.CliOptions
 	Arch       string
 	Simulator  bool
 	MacOS      bool
@@ -159,6 +163,8 @@ type XcodeScriptBuildRequest struct {
 // XcodeScriptDeps injects dependencies for RunXcodeScript so tests never invoke
 // real Xcode, compilers, or mutate global cwd/env.
 type XcodeScriptDeps struct {
+	GetConfig       func(mobile.CliOptions) (*cmapplecfg.Config, cmapplecfg.Metadata, error)
+	EnsureInit      func(*cmapplecfg.Config) error
 	Cwd             func() (string, error)
 	Chdir           func(string) error
 	ResolveTauriDir func() (string, bool)
@@ -212,7 +218,12 @@ func GoStaticLibCommand(arch string, simulator bool, macos bool, outPath string,
 }
 
 // RunXcodeScript mirrors command in src/mobile/ios/xcode_script.rs.
-func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) error {
+func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) (result error) {
+	policy := newSigningPolicy(BuildDeps{Env: deps.Env})
+	defer func() { result = policy.clean(result) }()
+	if err := policy.checkJSON("Xcode script arguments", opts); err != nil {
+		return err
+	}
 	cwdFn := deps.Cwd
 	if cwdFn == nil {
 		cwdFn = os.Getwd
@@ -285,24 +296,51 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) error {
 		cliOpts, cliVars = o, v
 	}
 
-	if len(cliOpts.Config) > 0 {
-		overlays := make([]string, len(cliOpts.Config))
-		for i, c := range cliOpts.Config {
-			overlays[i] = string(c)
+	for k, v := range cliVars {
+		policy.observe(k, v)
+	}
+	if err := policy.checkJSON("cli-options-server.json response", cliOpts); err != nil {
+		return err
+	}
+	cliVars = policy.environment(cliVars, true)
+	overlays := make([]string, len(cliOpts.Config))
+	for i, c := range cliOpts.Config {
+		overlays[i] = string(c)
+	}
+	if len(overlays) > 0 {
+		if deps.ReloadConfig == nil || deps.GetConfig == nil || deps.EnsureInit == nil || deps.MergeConfig == nil {
+			return errors.New("Xcode overlays require reload, config, initialization and merge adapters")
 		}
-		if deps.ReloadConfig != nil {
-			if err := deps.ReloadConfig(overlays); err != nil {
-				return err
-			}
-		}
-		if deps.MergeConfig != nil {
-			if err := deps.MergeConfig(overlays); err != nil {
-				return err
-			}
+		if err := deps.ReloadConfig(overlays); err != nil {
+			return err
 		}
 	}
-
+	if deps.GetConfig != nil {
+		cfg, meta, err := deps.GetConfig(cliOpts)
+		if err != nil {
+			return err
+		}
+		deps.Config, deps.Metadata = cfg, meta
+	} else if len(cliOpts.Features) > 0 || len(cliOpts.Args) > 0 {
+		return errors.New("Xcode features and arguments require a config adapter")
+	}
+	if deps.EnsureInit != nil {
+		if deps.Config == nil {
+			return errors.New("missing Apple config")
+		}
+		if err := deps.EnsureInit(deps.Config); err != nil {
+			return err
+		}
+	}
+	if len(overlays) > 0 {
+		if err := deps.MergeConfig(overlays); err != nil {
+			return err
+		}
+	}
 	env := deps.Env
+	if env != nil {
+		env = (&cm.Env{}).ExplicitEnvVars(policy.environment(env.ExplicitEnv(), true))
+	}
 	if env != nil && len(cliVars) > 0 {
 		env = env.ExplicitEnvVars(cliVars)
 	}
@@ -382,38 +420,69 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) error {
 			target = t
 		}
 
+		if deps.BuildGoLib == nil {
+			return errors.New("missing Go static library builder")
+		}
+		if deps.Config == nil || deps.Config.App() == nil {
+			return errors.New("missing Apple config")
+		}
 		var outDir string
 		if deps.OutDir != nil {
 			outDir = deps.OutDir(profile, rustTriple)
 		} else {
 			outDir = filepath.Join(tauriDir, "target", rustTriple, profile.String())
 		}
-		libName := "app"
-		if deps.Config != nil && deps.Config.App() != nil {
-			libName = deps.Config.App().LibName()
-		}
+		libName := deps.Config.App().LibName()
 		libPath := filepath.Join(outDir, "lib"+libName+".a")
 
 		goCmd := GoStaticLibCommand(arch, simulator, macos, libPath, targetEnv)
+		goCmd.Env["SDKROOT"] = opts.SDKRoot
+		goCmd.Env["CC"] = "clang"
+		targetOS := "ios"
+		if macos {
+			targetOS = "macos"
+		} else if simulator {
+			targetOS = "ios-simulator"
+		}
+		flags := "-target " + arch + "-apple-" + targetOS + " -isysroot " + strconv.Quote(opts.SDKRoot)
+		for _, k := range []string{"CGO_CFLAGS", "CGO_CXXFLAGS", "CGO_LDFLAGS"} {
+			goCmd.Env[k] = flags
+		}
+
 		infoFn(fmt.Sprintf("Building %s (%s)", rustTriple, profile.String()))
-		if deps.BuildGoLib != nil {
-			req := XcodeScriptBuildRequest{
-				Arch:       arch,
-				Simulator:  simulator,
-				MacOS:      macos,
-				EnvTriple:  envTriple,
-				RustTriple: rustTriple,
-				Target:     target,
-				Profile:    profile,
-				NoiseLevel: cliOpts.NoiseLevel,
-				Env:        env,
-				TargetEnv:  targetEnv,
-				LibPath:    libPath,
-				GoCommand:  goCmd,
+		childEnv := policy.environment(cliVars, false)
+		if env != nil {
+			for k, v := range env.ExplicitEnv() {
+				childEnv[k] = v
 			}
-			if err := deps.BuildGoLib(req); err != nil {
-				return fmt.Errorf("failed to compile iOS app: %w", err)
-			}
+		}
+		for k, v := range goCmd.Env {
+			childEnv[k] = v
+		}
+		goCmd.Env = policy.environment(childEnv, true)
+		goCmd.ReplaceEnv = true
+		goCmd.InheritStdio = false
+		goCmd.Stdout, goCmd.Stderr = cmutil.Capture, cmutil.Capture
+		if err := policy.check("Go build command", goCmd.Argv()...); err != nil {
+			return err
+		}
+		req := XcodeScriptBuildRequest{
+			Metadata: deps.Metadata, Options: cliOpts,
+			Arch:       arch,
+			Simulator:  simulator,
+			MacOS:      macos,
+			EnvTriple:  envTriple,
+			RustTriple: rustTriple,
+			Target:     target,
+			Profile:    profile,
+			NoiseLevel: cliOpts.NoiseLevel,
+			Env:        env,
+			TargetEnv:  targetEnv,
+			LibPath:    libPath,
+			GoCommand:  goCmd,
+		}
+		if err := deps.BuildGoLib(req); err != nil {
+			return fmt.Errorf("failed to compile iOS app: %w", err)
 		}
 
 		if !fileExists(libPath) {
@@ -427,9 +496,6 @@ func RunXcodeScript(opts XcodeScriptOptions, deps XcodeScriptDeps) error {
 			return err
 		}
 
-		if deps.Config == nil || deps.Config.App() == nil {
-			continue
-		}
 		projectDir := deps.Config.ProjectDir()
 		externalsDir := filepath.Join(projectDir, "Externals", arch, profile.String())
 		if err := mkdirAll(externalsDir, 0o755); err != nil {

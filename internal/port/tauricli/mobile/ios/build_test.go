@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,29 @@ func allCmdArgs(cmd cmutil.Command) []string {
 
 func (f *fakeIOSRunner) Run(cmd cmutil.Command) (cmutil.CommandOutput, error) {
 	f.calls = append(f.calls, cmd)
+	if cmd.Program == "security" {
+		if cmd.InheritStdio || cmd.Stdout != cmutil.Capture || cmd.Stderr != cmutil.Capture {
+			return cmutil.CommandOutput{}, errors.New("signing output not captured")
+		}
+		if cmd.Args[0] == "default-keychain" && len(cmd.Args) == 3 {
+			return cmutil.CommandOutput{Stdout: []byte(`"/fake/login.keychain-db"`)}, nil
+		}
+		if cmd.Args[0] == "-i" {
+			cmd.Args = nil
+			for line := strings.TrimSpace(string(cmd.Input)); line != ""; {
+				token, err := strconv.QuotedPrefix(line)
+				if err != nil {
+					return cmutil.CommandOutput{}, err
+				}
+				value, err := strconv.Unquote(token)
+				if err != nil {
+					return cmutil.CommandOutput{}, err
+				}
+				cmd.Args = append(cmd.Args, value)
+				line = strings.TrimSpace(line[len(token):])
+			}
+		}
+	}
 	if f.fn != nil {
 		return f.fn(cmd)
 	}
@@ -461,7 +485,20 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 		root := t.TempDir()
 		cfg, a := makeTestIOSConfig(t, root)
 		env, readSDK := makeFakeIOSEnv(t, root)
-		r := &fakeIOSRunner{}
+		var rawExp []byte
+		var path string
+		r := &fakeIOSRunner{fn: func(c cmutil.Command) (cmutil.CommandOutput, error) {
+			if c.Program == "xcodebuild" {
+				files, _ := filepath.Glob(filepath.Join(root, "tauri-export-options-*.plist"))
+				for _, f := range files {
+					if b, e := os.ReadFile(f); e == nil && bytes.Contains(b, []byte("app-store")) {
+						rawExp = b
+						path = f
+					}
+				}
+			}
+			return cmutil.CommandOutput{}, nil
+		}}
 		bn := uint32(99)
 		em := ExportMethodAppStoreConnect
 		var finished []string
@@ -487,9 +524,8 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 		defer built.Close()
 
 		// ExportOptions.plist temp file has pre-15.4 name "app-store".
-		rawExp, err := os.ReadFile(cfg.ExportPlistPath())
-		if err != nil {
-			t.Fatal(err)
+		if _, err := os.Stat(path); path == "" || !os.IsNotExist(err) {
+			t.Fatal("export plist not cleaned")
 		}
 		expDict, err := helpers.ParsePlistXML(rawExp)
 		if err != nil || expDict["method"] != "app-store" {
@@ -623,7 +659,7 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 						case "IOS_CERTIFICATE_PASSWORD":
 							return "secret-pw", true
 						case "IOS_MOBILE_PROVISION":
-							return base64.StdEncoding.EncodeToString([]byte("prov")), true
+							return base64.StdEncoding.EncodeToString([]byte("TEST_PROFILE_BYTES")), true
 						}
 						return "", false
 					},
@@ -701,10 +737,24 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 		cfg, a := makeTestIOSConfig(t, root)
 		env, readSDK := makeFakeIOSEnv(t, root)
 		certPEM := makeTestCertPEM(t, "Apple Distribution: Tauri (unset)", "Tauri", "unset")
-		var dummyCertPath string
+		if err := os.WriteFile(filepath.Join(root, "AuthKey.p8"), []byte("PRIVATE_FILE_MARKER"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var dummyCertPath, staged string
 		r := &fakeIOSRunner{fn: func(cmd cmutil.Command) (cmutil.CommandOutput, error) {
 			if cmd.Program == "security" && len(cmd.Args) > 0 && cmd.Args[0] == "import" {
 				dummyCertPath = cmd.Args[1]
+				privateArtifact(t, dummyCertPath)
+			}
+			if i := slices.Index(cmd.Argv(), "-authenticationKeyPath"); i >= 0 {
+				staged = cmd.Argv()[i+1]
+				if staged == filepath.Join(root, "AuthKey.p8") {
+					t.Fatal("used original key in child")
+				}
+				privateArtifact(t, staged)
+				if data, e := os.ReadFile(staged); e != nil || string(data) != "PRIVATE_FILE_MARKER" {
+					t.Fatal("incorrect staged key")
+				}
 			}
 			if cmd.Program == "security" && len(cmd.Args) >= 5 && cmd.Args[0] == "find-certificate" && cmd.Args[4] == "Apple Distribution:" {
 				return cmutil.CommandOutput{Stdout: certPEM}, nil
@@ -756,6 +806,12 @@ func TestRunBuildFlowsAndCleanup(t *testing.T) {
 			if c.Program == "security" && len(c.Args) > 0 && c.Args[0] == "delete-keychain" {
 				sawDeleteKC = true
 			}
+		}
+		if _, e := os.Stat(staged); staged == "" || !os.IsNotExist(e) {
+			t.Fatal("missing key staging or cleanup")
+		}
+		if data, e := os.ReadFile(filepath.Join(root, "AuthKey.p8")); e != nil || string(data) != "PRIVATE_FILE_MARKER" {
+			t.Fatal("caller key changed")
 		}
 		if !sawCodesign || !sawDeleteKC {
 			t.Fatalf("codesign=%v deleteKC=%v", sawCodesign, sawDeleteKC)

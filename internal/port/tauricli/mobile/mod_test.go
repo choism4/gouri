@@ -8,7 +8,11 @@
 package mobile
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -17,6 +21,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
@@ -504,5 +509,43 @@ func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
 	got, err := os.ReadFile(h2.ServerFile())
 	if err != nil || string(got) != sentinel {
 		t.Fatalf("Close overwrote/removed replaced server file: got=%q err=%v", got, err)
+	}
+}
+
+func TestOptionsConnections(t *testing.T) {
+	root := t.TempDir()
+	h, e := WriteOptions(TargetIos, root, CliOptions{}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h.Close()
+	c, e := net.DialTimeout("tcp", h.Addr(), time.Second)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Close()
+	if _, e = fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", h.Addr()); e != nil {
+		t.Fatal(e)
+	}
+	reader := bufio.NewReader(c)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		line, e := reader.ReadString('\n')
+		if e != nil {
+			t.Fatal(e)
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	if e = h.Close(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = reader.ReadByte(); !errors.Is(e, io.EOF) {
+		t.Fatalf("open connection after Close: %v", e)
+	}
+	if other, e := WriteOptions(TargetIos, root, CliOptions{Config: []json.RawMessage{[]byte("missing.json")}}, nil); e == nil {
+		other.Close()
+		t.Fatal("accepted unserializable options")
 	}
 }

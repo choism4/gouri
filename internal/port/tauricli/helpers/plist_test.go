@@ -7,6 +7,7 @@ package helpers
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,5 +73,20 @@ func TestParsePlistXMLErrors(t *testing.T) {
 	}
 	if _, err := MergePlist([]PlistKind{PlistPath(filepath.Join(t.TempDir(), "missing.plist"))}); err == nil {
 		t.Fatal("expected error for missing plist file")
+	}
+}
+
+func TestDateAndTruncatedPlist(t *testing.T) {
+	const raw = "<plist><dict><key>Created</key><date>2024-01-02T00:00:00Z</date></dict>"
+	if _, err := ParsePlistXML([]byte(raw)); err == nil {
+		t.Fatal("incomplete plist")
+	}
+	d, e := ParsePlistXML([]byte(raw + "</plist>"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	out, e := MarshalPlistXML(d)
+	if e != nil || !strings.Contains(string(out), "<date>2024-01-02T00:00:00Z</date>") {
+		t.Fatal(string(out), e)
 	}
 }

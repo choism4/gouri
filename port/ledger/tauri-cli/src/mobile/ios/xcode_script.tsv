@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-55	macos	fn	command	bc96f89912f5	divergent	unit		internal/port/tauricli/mobile/ios/xcode_script.go#RunXcodeScript	Rust rustup target add and target.compile_lib replaced with GoStaticLibCommand (go build -buildmode=c-archive) via injectable BuildGoLib hook
+55	macos	fn	command	bc96f89912f5	divergent	unit		internal/port/tauricli/mobile/ios/xcode_script.go#RunXcodeScript	Rebuilds metadata through injected config hooks. BuildGoLib receives resolved options and a Go c-archive command instead of Rust compilation.
 56	macos	fn	command::macos_from_platform	d50d1d841577	translated	unit		internal/port/cargomobile2/apple/cli.go#MacOSFromPlatform	Reuses cargomobile2/apple helper
 60	macos	fn	command::profile_from_configuration	dae5f0a31353	translated	unit		internal/port/cargomobile2/apple/cli.go#ProfileFromConfiguration	Reuses cargomobile2/apple helper
 314	macos	fn	validate_lib	0cdfd07aab40	translated	unit		internal/port/tauricli/mobile/ios/xcode_script.go#ValidateStaticLib	Pure Go Unix ar (incl. BSD #1/<len>) + stdlib debug/macho symbol check for start_app
