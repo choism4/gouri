@@ -23,13 +23,13 @@ import (
 //   - parses "-0" as -0.0 and falls back to float64 for out-of-range integers
 //
 // The values are nil, bool, string, int64, uint64, float64, []any or *Object.
-func Parse(data []byte) (any, error) { return parse(data, false) }
+func Parse(data []byte) (any, error) { return parse(data, false, nil) }
 
 // ValidateIgnoreOverflow validates the entire document including strings,
 // but does not convert number tokens. Callers must still check the types
 // and ranges of any values they consume.
 func ValidateIgnoreOverflow(data []byte) error {
-	_, err := parse(data, true)
+	_, err := parse(data, true, nil)
 	return err
 }
 
@@ -37,11 +37,27 @@ func newParser(data []byte) *strictJSONParser {
 	return &strictJSONParser{data: data, line: 1, col: 1, depth: recursionLimit}
 }
 
-func parse(data []byte, ignoreOverflow bool) (any, error) {
+// Selection describes which members a typed visitor consumes. A non-nil
+// Fields slice marks a derived struct, including an empty one. Unknown keys
+// are skipped as IgnoredAny. Member takes the canonical field name (or map
+// key), Element the sequence index. Nil callbacks buffer children in full.
+// Type validation and required field checks still belong to the visitor.
+type Selection struct {
+	Fields  []Field
+	Member  func(string) *Selection
+	Element func(int) *Selection
+}
+
+// ParseSelected preserves IgnoredAny semantics inside typed containers.
+func ParseSelected(data []byte, selection *Selection) (any, error) {
+	return parse(data, false, selection)
+}
+
+func parse(data []byte, ignoreOverflow bool, selection *Selection) (any, error) {
 	p := newParser(data)
 	p.ignoreOverflow = ignoreOverflow
 	p.skipWS()
-	v, err := p.parseValue()
+	v, err := p.parseValue(selection)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +78,6 @@ func (p *strictJSONParser) finish() error {
 const recursionLimit = 128
 
 type strictJSONParser struct {
-	names          map[string]string
 	ignoreOverflow bool
 	ignoring       bool
 	data           []byte
@@ -108,15 +123,15 @@ func (p *strictJSONParser) skipWS() {
 	}
 }
 
-func (p *strictJSONParser) parseValue() (any, error) {
+func (p *strictJSONParser) parseValue(selection *Selection) (any, error) {
 	if p.pos >= len(p.data) {
 		return nil, p.errf("EOF while parsing a value")
 	}
 	switch p.data[p.pos] {
 	case '{':
-		return p.parseObject()
+		return p.parseObject(selection)
 	case '[':
-		return p.parseArray()
+		return p.parseArray(selection)
 	case '"':
 		return p.parseString()
 	case 't':
@@ -145,7 +160,7 @@ func (p *strictJSONParser) parseLiteral(lit string, val any) (any, error) {
 	return val, nil
 }
 
-func (p *strictJSONParser) parseObject() (*Object, error) {
+func (p *strictJSONParser) parseObject(selection *Selection) (*Object, error) {
 	p.advance() // '{'
 	p.depth--
 	if p.depth == 0 {
@@ -155,7 +170,13 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 
 	obj := &Object{}
 	var seen map[string]bool
-	if p.names != nil && p.depth == recursionLimit-1 {
+	var names map[string]string
+	if selection != nil && selection.Fields != nil {
+		var err error
+		names, err = fieldNames(selection.Fields)
+		if err != nil {
+			return nil, err
+		}
 		seen = make(map[string]bool)
 	}
 	p.skipWS()
@@ -178,7 +199,7 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		if err != nil {
 			return nil, err
 		}
-		canonical, known := p.names[k]
+		canonical, known := names[k]
 		if seen != nil && known {
 			if seen[canonical] {
 				return nil, p.consumed(fmt.Sprintf("duplicate field `%s`", canonical))
@@ -199,7 +220,14 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 				return nil, err
 			}
 		} else {
-			v, err := p.parseValue()
+			var child *Selection
+			if selection != nil && selection.Member != nil {
+				if names == nil {
+					canonical = k
+				}
+				child = selection.Member(canonical)
+			}
+			v, err := p.parseValue(child)
 			if err != nil {
 				return nil, err
 			}
@@ -221,7 +249,7 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 	}
 }
 
-func (p *strictJSONParser) parseArray() ([]any, error) {
+func (p *strictJSONParser) parseArray(selection *Selection) ([]any, error) {
 	p.advance() // '['
 	p.depth--
 	if p.depth == 0 {
@@ -243,7 +271,11 @@ func (p *strictJSONParser) parseArray() ([]any, error) {
 		if p.pos < len(p.data) && p.data[p.pos] == ']' {
 			return nil, p.errf("trailing comma")
 		}
-		v, err := p.parseValue()
+		var child *Selection
+		if selection != nil && selection.Element != nil {
+			child = selection.Element(len(arr))
+		}
+		v, err := p.parseValue(child)
 		if err != nil {
 			return nil, err
 		}
@@ -497,7 +529,7 @@ func (p *strictJSONParser) skipIgnored() error {
 				continue
 			}
 		default:
-			if _, err := p.parseValue(); err != nil {
+			if _, err := p.parseValue(nil); err != nil {
 				return err
 			}
 		}

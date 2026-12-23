@@ -191,3 +191,24 @@ func TestAmbiguousDeclarations(t *testing.T) {
 	}
 	checkText(t, &Object{Pairs: []Pair{{Key: "x", Val: 1}, {Key: "x", Val: 2}}}, `{"x":1,"x":2}`)
 }
+
+func TestSelectedChildren(t *testing.T) {
+	leaf := &Selection{Fields: []Field{{Name: "v"}}}
+	selection := &Selection{Fields: []Field{{Name: "child", Aliases: []string{"c"}}}, Member: func(key string) *Selection {
+		if key != "child" {
+			t.Fatalf("wrong canonical key %s", key)
+		}
+		return leaf
+	}}
+	for _, s := range []string{`{"c":{"v":1,"ignored":2e999}}`, `{"child":{"v":2,"ignored":"\ud800"}}`} {
+		if _, err := ParseSelected([]byte(s), selection); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse([]byte(s)); err == nil {
+			t.Fatal("buffered parse skipped a member")
+		}
+	}
+	if _, err := ParseSelected([]byte(`{"c":{"v":0,"v":1e999}}`), selection); err == nil || !strings.Contains(err.Error(), "duplicate field") {
+		t.Fatal(err)
+	}
+}

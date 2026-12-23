@@ -205,19 +205,7 @@ func (b InvokeResponseBody) DeserializeInto(dst any) error {
 		v = seq
 	} else {
 		raw := []byte(b.normalized().JSON)
-		if next.Kind() == reflect.Struct && !out.Type().Implements(reflect.TypeFor[json.Unmarshaler]()) && bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
-			fields, indices := structFields(next.Type())
-			values, err := serdejson.DecodeStruct(raw, fields...)
-			if err != nil {
-				return err
-			}
-			if err := decodeFields(next, fields, indices, values); err != nil {
-				return err
-			}
-			out.Elem().Set(next)
-			return nil
-		}
-		v, err = serdejson.Parse(raw)
+		v, err = serdejson.ParseSelected(raw, responseSelection(next.Type()))
 		if err != nil {
 			return err
 		}
@@ -226,6 +214,43 @@ func (b InvokeResponseBody) DeserializeInto(dst any) error {
 		return err
 	}
 	out.Elem().Set(next)
+	return nil
+}
+
+// Choose children lazily so recursive types need only the depth of the
+// input. A custom visitor receives the entire object, including its tag.
+func responseSelection(t reflect.Type) *serdejson.Selection {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		return nil
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		fields, indices := structFields(t)
+		if fields == nil {
+			fields = []serdejson.Field{}
+		}
+		element := func(i int) *serdejson.Selection {
+			if i >= len(indices) {
+				return nil
+			}
+			return responseSelection(t.Field(indices[i]).Type)
+		}
+		return &serdejson.Selection{Fields: fields, Element: element, Member: func(name string) *serdejson.Selection {
+			for i, f := range fields {
+				if f.Name == name {
+					return element(i)
+				}
+			}
+			return nil
+		}}
+	case reflect.Slice, reflect.Array:
+		return &serdejson.Selection{Element: func(int) *serdejson.Selection { return responseSelection(t.Elem()) }}
+	case reflect.Map:
+		return &serdejson.Selection{Member: func(string) *serdejson.Selection { return responseSelection(t.Elem()) }}
+	}
 	return nil
 }
 

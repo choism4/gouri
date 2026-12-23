@@ -375,3 +375,43 @@ func TestResponseVisitors(t *testing.T) {
 		t.Fatal(v.JSON, err)
 	}
 }
+
+func TestNestedResponseSelection(t *testing.T) {
+	type item struct {
+		Path string `json:"path"`
+		Next *item  `json:"next"`
+	}
+	type envelope struct {
+		Items []*item `json:"items"`
+	}
+	for _, raw := range []string{`{"path":"x","other":2e999}`, `{"path":"x","other":"\ud800"}`, `{"path":"x","next":{"path":"y","other":2e999}}`} {
+		var ptr *item
+		var list []item
+		var env envelope
+		var byKey map[string]item
+		for _, c := range []struct {
+			text string
+			dst  any
+		}{
+			{raw, &ptr}, {"[" + raw + "]", &list}, {`{"items":[` + raw + "]}", &env}, {`{"id":` + raw + "}", &byKey}, {"[[" + raw + "]]", &env},
+		} {
+			if err := NewInvokeResponseBodyJSON(c.text).DeserializeInto(c.dst); err != nil {
+				t.Fatalf("%s: %v", c.text, err)
+			}
+		}
+		if ptr.Path != "x" || list[0].Path != "x" || env.Items[0].Path != "x" || byKey["id"].Path != "x" {
+			t.Fatal("lost nested path")
+		}
+	}
+	for _, raw := range []string{`[{"path":"a","path":"b"}]`, `[{}]`, `[{"path":"x","other":1e}]`, `[{"path":"x","next":{"path":2e999}}]`} {
+		if NewInvokeResponseBodyJSON(raw).DeserializeInto(new([]item)) == nil {
+			t.Fatalf("accepted %s", raw)
+		}
+	}
+	var numbers []struct {
+		N float64 `json:"n"`
+	}
+	if NewInvokeResponseBodyJSON(`[{"n":2e999}]`).DeserializeInto(&numbers) == nil {
+		t.Fatal("accepted overflow in consumed number")
+	}
+}

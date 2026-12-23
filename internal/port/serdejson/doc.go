@@ -9,6 +9,8 @@
 //   - DecodeStruct skips unknown fields as IgnoredAny. Struct matches fields
 //     on an already buffered object or positional sequence. MatchFields is
 //     the lower-level matcher for types with their own defaults and aliases.
+//   - ParseSelected follows nested struct fields and container elements
+//     while skipping unknown members with IgnoredAny semantics.
 //   - DecodeNamedStruct adds a struct name to sequence diagnostics.
 //     Optional permits omission from a map. Default permits omission
 //     from a map or sequence. Callers supply the actual defaults.
