@@ -224,7 +224,11 @@ func (c *Context) handleWindowMessage(w *windowWrapper, message WindowMessage) {
 	case WindowMessageOuterSize:
 		m.Send(window.OuterSize())
 	case WindowMessageIsFullscreen:
-		m.Send(window.Fullscreen() != nil)
+		fullscreen := window.Fullscreen()
+		if fullscreen != nil && fullscreen.Exclusive != nil {
+			fullscreen.Exclusive.Close() // it is a reference of ours
+		}
+		m.Send(fullscreen != nil)
 	case WindowMessageIsMinimized:
 		m.Send(window.IsMinimized())
 	case WindowMessageIsMaximized:
