@@ -98,6 +98,9 @@ func (p *wirePosition) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if s, ok := v.(string); ok {
+		if s == "Physical" || s == "Logical" {
+			return fmt.Errorf("invalid type: unit variant, expected newtype variant")
+		}
 		return fmt.Errorf("unknown variant `%s`, expected `Physical` or `Logical`", s)
 	}
 	obj, ok := v.(*serdejson.Object)
@@ -110,36 +113,30 @@ func (p *wirePosition) UnmarshalJSON(data []byte) error {
 	pair := obj.Pairs[0]
 	switch pair.Key {
 	case "Physical":
-		fields, err := serdejson.Struct(pair.Val,
-			serdejson.Field{Name: "x"},
-			serdejson.Field{Name: "y"},
-		)
+		xRaw, yRaw, err := decodePairStruct(pair.Val, "PhysicalPosition", "x", "y")
 		if err != nil {
 			return err
 		}
-		x, err := decodeWireI32(fields["x"])
+		x, err := decodeWireI32(xRaw)
 		if err != nil {
 			return err
 		}
-		y, err := decodeWireI32(fields["y"])
+		y, err := decodeWireI32(yRaw)
 		if err != nil {
 			return err
 		}
 		p.pos = dpi.PhysicalPosition{X: x, Y: y}
 		return nil
 	case "Logical":
-		fields, err := serdejson.Struct(pair.Val,
-			serdejson.Field{Name: "x"},
-			serdejson.Field{Name: "y"},
-		)
+		xRaw, yRaw, err := decodePairStruct(pair.Val, "LogicalPosition", "x", "y")
 		if err != nil {
 			return err
 		}
-		x, err := decodeWireF64(fields["x"])
+		x, err := decodeWireF64(xRaw)
 		if err != nil {
 			return err
 		}
-		y, err := decodeWireF64(fields["y"])
+		y, err := decodeWireF64(yRaw)
 		if err != nil {
 			return err
 		}
@@ -160,6 +157,9 @@ func (s *wireSize) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if str, ok := v.(string); ok {
+		if str == "Physical" || str == "Logical" {
+			return fmt.Errorf("invalid type: unit variant, expected newtype variant")
+		}
 		return fmt.Errorf("unknown variant `%s`, expected `Physical` or `Logical`", str)
 	}
 	obj, ok := v.(*serdejson.Object)
@@ -172,36 +172,30 @@ func (s *wireSize) UnmarshalJSON(data []byte) error {
 	pair := obj.Pairs[0]
 	switch pair.Key {
 	case "Physical":
-		fields, err := serdejson.Struct(pair.Val,
-			serdejson.Field{Name: "width"},
-			serdejson.Field{Name: "height"},
-		)
+		wRaw, hRaw, err := decodePairStruct(pair.Val, "PhysicalSize", "width", "height")
 		if err != nil {
 			return err
 		}
-		w, err := decodeWireU32(fields["width"])
+		w, err := decodeWireU32(wRaw)
 		if err != nil {
 			return err
 		}
-		h, err := decodeWireU32(fields["height"])
+		h, err := decodeWireU32(hRaw)
 		if err != nil {
 			return err
 		}
 		s.size = dpi.PhysicalSize{Width: w, Height: h}
 		return nil
 	case "Logical":
-		fields, err := serdejson.Struct(pair.Val,
-			serdejson.Field{Name: "width"},
-			serdejson.Field{Name: "height"},
-		)
+		wRaw, hRaw, err := decodePairStruct(pair.Val, "LogicalSize", "width", "height")
 		if err != nil {
 			return err
 		}
-		w, err := decodeWireF64(fields["width"])
+		w, err := decodeWireF64(wRaw)
 		if err != nil {
 			return err
 		}
-		h, err := decodeWireF64(fields["height"])
+		h, err := decodeWireF64(hRaw)
 		if err != nil {
 			return err
 		}
@@ -210,6 +204,22 @@ func (s *wireSize) UnmarshalJSON(data []byte) error {
 	default:
 		return fmt.Errorf("unknown variant `%s`, expected `Physical` or `Logical`", pair.Key)
 	}
+}
+
+func decodePairStruct(v any, typeName, f0, f1 string) (any, any, error) {
+	switch v.(type) {
+	case *serdejson.Object, []any:
+	default:
+		return nil, nil, &wireTypeError{got: describeWireValue(v), want: "struct " + typeName}
+	}
+	fields, err := serdejson.Struct(v,
+		serdejson.Field{Name: f0},
+		serdejson.Field{Name: f1},
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return fields[f0], fields[f1], nil
 }
 
 type wireColor tauriutils.Color
@@ -266,40 +276,33 @@ func (c *wireColor) UnmarshalJSON(data []byte) error {
 }
 
 type wireWindowConfig struct {
-	label string
-	raw   any
+	cfg tauriutils.WindowConfig
 }
 
 func (c *wireWindowConfig) UnmarshalJSON(data []byte) error {
-	v, err := serdejson.Parse(data)
+	cfg, err := tauriutils.DecodeWindowConfig(data)
 	if err != nil {
 		return err
 	}
-	obj, ok := v.(*serdejson.Object)
-	if !ok {
-		return &wireTypeError{got: describeWireValue(v), want: "struct WindowConfig"}
-	}
-	c.raw = serdejson.Generic(obj)
-	if m, ok := c.raw.(map[string]any); ok {
-		if lv, exists := m["label"]; exists {
-			s, ok := lv.(string)
-			if !ok {
-				return &wireTypeError{got: describeWireValue(lv), want: "a string"}
-			}
-			c.label = s
-		} else {
-			c.label = tauriutils.DefaultWindowConfig().Label
-		}
-	}
+	c.cfg = cfg
 	return nil
 }
 
 func decodeWireU8(v any) (uint8, error) {
-	u, err := decodeWireU32(v)
-	if err != nil || u > 255 {
-		return 0, fmt.Errorf("invalid value: %s, expected u8", describeWireValue(v))
+	switch n := v.(type) {
+	case uint64:
+		if n <= 255 {
+			return uint8(n), nil
+		}
+		return 0, fmt.Errorf("invalid value: integer `%d`, expected u8", n)
+	case int64:
+		if n >= 0 && n <= 255 {
+			return uint8(n), nil
+		}
+		return 0, fmt.Errorf("invalid value: integer `%d`, expected u8", n)
+	default:
+		return 0, &wireTypeError{got: describeWireValue(v), want: "u8"}
 	}
-	return uint8(u), nil
 }
 
 func decodeWireU32(v any) (uint32, error) {
@@ -349,42 +352,40 @@ func decodeWireF64(v any) (float64, error) {
 	}
 }
 
-func getTargetWebview(invoke ipc.Invoke, label *string) (*Webview, bool) {
+func getTargetWebviewErr(invoke ipc.Invoke, label *string) (*Webview, error) {
 	caller, ok := invoke.Message.Webview().(*Webview)
 	if !ok || caller == nil {
-		_ = invoke.Resolver.Reject(MissingSliceError{"webview handle"})
-		return nil, false
+		return nil, MissingSliceError{"webview handle"}
 	}
 	if label != nil && *label != "" {
 		target := caller.GetWebview(*label)
 		if target == nil {
-			_ = invoke.Resolver.Reject(&taurierr.Error{Kind: ErrKindWebviewNotFound})
-			return nil, false
+			return nil, &taurierr.Error{Kind: ErrKindWebviewNotFound}
 		}
-		return target, true
+		return target, nil
 	}
-	return caller, true
+	return caller, nil
 }
 
-func requireWebviewDispatcher(invoke ipc.Invoke, target *Webview, op string) (rt.WebviewDispatch, bool) {
+func webviewDispatcherOrErr(target *Webview, op string) (rt.WebviewDispatch, error) {
 	if target.Dispatcher() == nil {
-		_ = invoke.Resolver.Reject(MissingSliceError{"webview/mod.rs " + op})
-		return nil, false
+		return nil, MissingSliceError{"webview/mod.rs " + op}
 	}
-	return target.Dispatcher(), true
+	return target.Dispatcher(), nil
 }
 
 type webviewWindowCreator interface {
-	CreateWebviewWindowFromConfig(cfg any) error
+	CreateWebviewWindowFromConfig(cfg tauriutils.WindowConfig) error
 }
 
 type webviewReparenter interface {
 	Reparent(window *Window) error
 }
 
-// webviewPlugin mirrors tauri::webview::plugin::init.
-func webviewPlugin() (*Plugin, error) {
-	return webviewPluginForOS(runtime.GOOS, true)
+// webviewPlugin mirrors tauri::webview::plugin::init with the caller's build
+// devtools setting (matching cfg(any(debug_assertions, feature = "devtools"))).
+func webviewPlugin(devtools bool) (*Plugin, error) {
+	return webviewPluginForOS(runtime.GOOS, devtools)
 }
 
 func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
@@ -406,56 +407,60 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 			cmd := invoke.Message.Command()
 			switch cmd {
 			case "get_all_webviews":
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				wvs := app.Webviews()
-				out := make([]webviewRef, 0, len(wvs))
-				for _, wv := range wvs {
-					if wv == nil {
-						continue
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
 					}
-					winLabel := ""
-					if wv.Window() != nil {
-						winLabel = wv.Window().Label()
+					wvs := app.Webviews()
+					out := make([]webviewRef, 0, len(wvs))
+					for _, wv := range wvs {
+						if wv == nil {
+							continue
+						}
+						winLabel := ""
+						if wv.Window() != nil {
+							winLabel = wv.Window().Label()
+						}
+						out = append(out, webviewRef{
+							WindowLabel: winLabel,
+							Label:       wv.Label(),
+						})
 					}
-					out = append(out, webviewRef{
-						WindowLabel: winLabel,
-						Label:       wv.Label(),
-					})
-				}
-				_ = invoke.Resolver.ResolveAny(out)
+					return jsonIpcResp(out)
+				})
 				return true
 
 			case "create_webview_window":
-				cfg, ok := decodeCommandArg[wireWindowConfig](invoke, plugin, "options")
-				if !ok {
-					return true
-				}
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				if app.GetWebview(cfg.label) != nil {
-					_ = invoke.Resolver.Reject(&taurierr.Error{
-						Kind: ErrKindWebviewLabelAlreadyExists,
-						Arg0: cfg.label,
-					})
-					return true
-				}
-				if app.GetWindow(cfg.label) != nil {
-					_ = invoke.Resolver.Reject(&taurierr.Error{
-						Kind: ErrKindWindowLabelAlreadyExists,
-						Arg0: cfg.label,
-					})
-					return true
-				}
-				if c, ok := any(app).(webviewWindowCreator); ok {
-					resolveCommandResult(invoke, nil, c.CreateWebviewWindowFromConfig(cfg.raw))
-					return true
-				}
-				_ = invoke.Resolver.Reject(MissingSliceError{"webview/webview_window.rs build"})
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					options, ie := decodeArgAsync[wireWindowConfig](invoke, plugin, "options")
+					if ie != nil {
+						return nil, ie
+					}
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if app.GetWebview(options.cfg.Label) != nil {
+						return nil, invokeErrPtr(&taurierr.Error{
+							Kind: ErrKindWebviewLabelAlreadyExists,
+							Arg0: options.cfg.Label,
+						})
+					}
+					if app.GetWindow(options.cfg.Label) != nil {
+						return nil, invokeErrPtr(&taurierr.Error{
+							Kind: ErrKindWindowLabelAlreadyExists,
+							Arg0: options.cfg.Label,
+						})
+					}
+					if c, ok := any(app).(webviewWindowCreator); ok {
+						if err := c.CreateWebviewWindowFromConfig(options.cfg); err != nil {
+							return nil, invokeErrPtr(err)
+						}
+						return jsonIpcResp(nil)
+					}
+					return nil, invokeErrPtr(MissingSliceError{"webview/webview_window.rs build"})
+				})
 				return true
 			}
 
@@ -465,295 +470,359 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 
 			switch cmd {
 			case "create_webview":
-				_ = invoke.Resolver.Reject(&taurierr.Error{Kind: ErrKindUnstableFeatureNotSupported})
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindUnstableFeatureNotSupported})
+				})
 				return true
 
 			case "webview_position":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "position")
-				if !ok {
-					return true
-				}
-				pos, err := disp.Position()
-				resolveCommandResult(invoke, map[string]int32{"x": pos.X, "y": pos.Y}, err)
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "position")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					pos, err := disp.Position()
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(map[string]int32{"x": pos.X, "y": pos.Y})
+				})
 				return true
 
 			case "webview_size":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "size")
-				if !ok {
-					return true
-				}
-				sz, err := disp.Size()
-				resolveCommandResult(invoke, map[string]uint32{"width": sz.Width, "height": sz.Height}, err)
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "size")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					sz, err := disp.Size()
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(map[string]uint32{"width": sz.Width, "height": sz.Height})
+				})
 				return true
 
 			case "print":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "print")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.Print())
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "print")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.Print(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "webview_close":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "close")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.Close())
+				// Upstream Webview::close unregisters the webview, its listeners,
+				// and its channel data. Until the webview cleanup slice lands,
+				// reject instead of reporting success while leaving it registered.
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					if _, err := getTargetWebviewErr(invoke, label); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return nil, invokeErrPtr(MissingSliceError{"webview/mod.rs close"})
+				})
 				return true
 
 			case "set_webview_size":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				value, ok := decodeCommandArg[wireSize](invoke, plugin, "value")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_size")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.SetSize(value.size))
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					value, ie := decodeArgAsync[wireSize](invoke, plugin, "value")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_size")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.SetSize(value.size); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_webview_position":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				value, ok := decodeCommandArg[wirePosition](invoke, plugin, "value")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_position")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.SetPosition(value.pos))
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					value, ie := decodeArgAsync[wirePosition](invoke, plugin, "value")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_position")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.SetPosition(value.pos); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_webview_focus":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_focus")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.SetFocus())
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_focus")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.SetFocus(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_webview_auto_resize":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				value, ok := decodeCommandArg[bool](invoke, plugin, "value")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_auto_resize")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.SetAutoResize(value))
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					value, ie := decodeArgAsync[bool](invoke, plugin, "value")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_auto_resize")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.SetAutoResize(value); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "webview_hide":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "hide")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.Hide())
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "hide")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.Hide(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "webview_show":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "show")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.Show())
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "show")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.Show(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_webview_zoom":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				value, ok := decodeCommandArg[float64](invoke, plugin, "value")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_zoom")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.SetZoom(value))
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					value, ie := decodeArgAsync[float64](invoke, plugin, "value")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_zoom")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.SetZoom(value); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_webview_background_color":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				value, ok := decodeCommandArg[*wireColor](invoke, plugin, "value")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "set_background_color")
-				if !ok {
-					return true
-				}
-				var color *tauriutils.Color
-				if value != nil {
-					c := tauriutils.Color(*value)
-					color = &c
-				}
-				resolveCommandResult(invoke, nil, disp.SetBackgroundColor(color))
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					value, ie := decodeArgAsync[*wireColor](invoke, plugin, "value")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "set_background_color")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					var color *tauriutils.Color
+					if value != nil {
+						c := tauriutils.Color(*value)
+						color = &c
+					}
+					if err := disp.SetBackgroundColor(color); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "clear_all_browsing_data":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "clear_all_browsing_data")
-				if !ok {
-					return true
-				}
-				resolveCommandResult(invoke, nil, disp.ClearAllBrowsingData())
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "clear_all_browsing_data")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := disp.ClearAllBrowsingData(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "reparent":
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				windowLabel, ok := decodeCommandArg[string](invoke, plugin, "window")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				if win := target.GetWindow(windowLabel); win != nil {
-					if rep, ok := any(target).(webviewReparenter); ok {
-						resolveCommandResult(invoke, nil, rep.Reparent(win))
-						return true
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
 					}
-					_ = invoke.Resolver.Reject(MissingSliceError{"webview/mod.rs reparent"})
-					return true
-				}
-				_ = invoke.Resolver.ResolveAny(nil)
+					windowLabel, ie := decodeArgAsync[string](invoke, plugin, "window")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if win := target.GetWindow(windowLabel); win != nil {
+						if rep, ok := any(target).(webviewReparenter); ok {
+							if err := rep.Reparent(win); err != nil {
+								return nil, invokeErrPtr(err)
+							}
+							return jsonIpcResp(nil)
+						}
+						return nil, invokeErrPtr(MissingSliceError{"webview/mod.rs reparent"})
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "internal_toggle_devtools":
 				if !devtools {
 					return false
 				}
-				label, ok := decodeCommandArg[*string](invoke, plugin, "label")
-				if !ok {
-					return true
-				}
-				target, ok := getTargetWebview(invoke, label)
-				if !ok {
-					return true
-				}
-				disp, ok := requireWebviewDispatcher(invoke, target, "devtools")
-				if !ok {
-					return true
-				}
-				open, err := disp.IsDevtoolsOpen()
-				if err != nil {
-					_ = invoke.Resolver.Reject(err)
-					return true
-				}
-				if open {
-					disp.CloseDevtools()
-				} else {
-					disp.OpenDevtools()
-				}
-				_ = invoke.Resolver.ResolveAny(nil)
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
+					if ie != nil {
+						return nil, ie
+					}
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					disp, err := webviewDispatcherOrErr(target, "devtools")
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					// Match upstream Webview::is_devtools_open(): errors are treated as closed.
+					open, _ := disp.IsDevtoolsOpen()
+					if open {
+						disp.CloseDevtools()
+					} else {
+						disp.OpenDevtools()
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			default:

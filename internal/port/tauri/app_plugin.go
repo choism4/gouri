@@ -29,7 +29,10 @@ func (u *wireUUID16) UnmarshalJSON(data []byte) error {
 	if !ok {
 		return &wireTypeError{got: describeWireValue(v), want: "an array of length 16"}
 	}
-	if len(seq) != 16 {
+	if len(seq) > 16 {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
+	}
+	if len(seq) < 16 {
 		return fmt.Errorf("invalid length %d, expected an array of length 16", len(seq))
 	}
 	for i, elem := range seq {
@@ -83,6 +86,35 @@ func isAppleOS(goos string) bool {
 
 func isDesktopOS(goos string) bool {
 	return goos != "ios" && goos != "android"
+}
+
+func appHandleOrErr(invoke ipc.Invoke) (*AppHandle, error) {
+	app := appHandleFromInvoke(invoke)
+	if app == nil {
+		return nil, MissingSliceError{"app handle"}
+	}
+	return app, nil
+}
+
+func decodeArgAsync[T any](invoke ipc.Invoke, plugin, key string) (T, *ipc.InvokeError) {
+	var val T
+	if err := ipc.CommandArgFromJSON(commandItem(invoke, plugin, key), &val); err != nil {
+		return val, err
+	}
+	return val, nil
+}
+
+func invokeErrPtr(err error) *ipc.InvokeError {
+	ie := ipc.InvokeErrorFromValue(err)
+	return &ie
+}
+
+func jsonIpcResp(v any) (ipc.IpcResponse, *ipc.InvokeError) {
+	body, err := ipc.MarshalIpcResponse(v)
+	if err != nil {
+		return nil, invokeErrPtr(err)
+	}
+	return body, nil
 }
 
 func requireAppHandle(invoke ipc.Invoke) (*AppHandle, bool) {
@@ -203,57 +235,73 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "fetch_data_store_identifiers":
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				if !isAppleOS(goos) {
-					_ = invoke.Resolver.ResolveAny([][16]byte{})
-					return true
-				}
-				if app.RuntimeHandle() == nil {
-					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs fetch_data_store_identifiers"})
-					return true
-				}
-				ch := make(chan [][16]byte, 1)
-				if err := app.RuntimeHandle().FetchDataStoreIdentifiers(func(ids [][16]byte) {
-					if ids == nil {
-						ids = [][16]byte{}
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
 					}
-					ch <- ids
-				}); err != nil {
-					_ = invoke.Resolver.Reject(err)
-					return true
-				}
-				ids := <-ch
-				_ = invoke.Resolver.ResolveAny(ids)
+					if !isAppleOS(goos) {
+						return jsonIpcResp([][16]byte{})
+					}
+					if app.RuntimeHandle() == nil {
+						return nil, invokeErrPtr(MissingSliceError{"app.rs fetch_data_store_identifiers"})
+					}
+					type result struct {
+						ids [][16]byte
+						err error
+					}
+					ch := make(chan result, 1)
+					if err := app.RunOnMainThread(func() {
+						if err := app.RuntimeHandle().FetchDataStoreIdentifiers(func(ids [][16]byte) {
+							if ids == nil {
+								ids = [][16]byte{}
+							}
+							ch <- result{ids: ids}
+						}); err != nil {
+							ch <- result{err: err}
+						}
+					}); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					res := <-ch
+					if res.err != nil {
+						return nil, invokeErrPtr(res.err)
+					}
+					return jsonIpcResp(res.ids)
+				})
 				return true
 
 			case "remove_data_store":
-				uuid, ok := decodeCommandArg[wireUUID16](invoke, plugin, "uuid")
-				if !ok {
-					return true
-				}
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				if !isAppleOS(goos) {
-					_ = invoke.Resolver.ResolveAny(nil)
-					return true
-				}
-				if app.RuntimeHandle() == nil {
-					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs remove_data_store"})
-					return true
-				}
-				ch := make(chan error, 1)
-				if err := app.RuntimeHandle().RemoveDataStore([16]byte(uuid), func(err error) {
-					ch <- err
-				}); err != nil {
-					_ = invoke.Resolver.Reject(err)
-					return true
-				}
-				resolveCommandResult(invoke, nil, <-ch)
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, "uuid")
+					if ie != nil {
+						return nil, ie
+					}
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if !isAppleOS(goos) {
+						return jsonIpcResp(nil)
+					}
+					if app.RuntimeHandle() == nil {
+						return nil, invokeErrPtr(MissingSliceError{"app.rs remove_data_store"})
+					}
+					ch := make(chan error, 1)
+					if err := app.RunOnMainThread(func() {
+						if err := app.RuntimeHandle().RemoveDataStore([16]byte(uuid), func(err error) {
+							ch <- err
+						}); err != nil {
+							ch <- err
+						}
+					}); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := <-ch; err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "default_window_icon":
@@ -261,12 +309,20 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				var icon *image.Image
+				var (
+					provider defaultWindowIconProvider
+					hasProv  bool
+				)
 				if p, ok := any(app).(defaultWindowIconProvider); ok {
-					icon = p.DefaultWindowIcon()
+					provider, hasProv = p, true
 				} else if p, ok := any(app.manager()).(defaultWindowIconProvider); ok {
-					icon = p.DefaultWindowIcon()
+					provider, hasProv = p, true
 				}
+				if !hasProv {
+					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs default_window_icon"})
+					return true
+				}
+				icon := provider.DefaultWindowIcon()
 				if icon == nil {
 					_ = invoke.Resolver.ResolveAny(nil)
 					return true
@@ -281,59 +337,61 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "set_app_theme":
-				theme, ok := decodeCommandArg[*wireTheme](invoke, plugin, "theme")
-				if !ok {
-					return true
-				}
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				if app.RuntimeHandle() == nil {
-					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs set_theme"})
-					return true
-				}
-				var t *tauriutils.Theme
-				if theme != nil {
-					val := tauriutils.Theme(*theme)
-					t = &val
-				}
-				app.RuntimeHandle().SetTheme(t)
-				_ = invoke.Resolver.ResolveAny(nil)
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					theme, ie := decodeArgAsync[*wireTheme](invoke, plugin, "theme")
+					if ie != nil {
+						return nil, ie
+					}
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if app.RuntimeHandle() == nil {
+						return nil, invokeErrPtr(MissingSliceError{"app.rs set_theme"})
+					}
+					var t *tauriutils.Theme
+					if theme != nil {
+						val := tauriutils.Theme(*theme)
+						t = &val
+					}
+					// Window menu themes on Windows are not yet updated until menu/window slices land.
+					app.RuntimeHandle().SetTheme(t)
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "set_dock_visibility":
-				visible, ok := decodeCommandArg[bool](invoke, plugin, "visible")
-				if !ok {
-					return true
-				}
-				app, ok := requireAppHandle(invoke)
-				if !ok {
-					return true
-				}
-				if goos == "darwin" {
-					if app.RuntimeHandle() == nil {
-						_ = invoke.Resolver.Reject(MissingSliceError{"app.rs set_dock_visibility"})
-						return true
+				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+					visible, ie := decodeArgAsync[bool](invoke, plugin, "visible")
+					if ie != nil {
+						return nil, ie
 					}
-					var focused *Window
-					for _, w := range app.Windows() {
-						if w != nil && w.Dispatcher() != nil {
-							if isFocused, err := w.Dispatcher().IsFocused(); err == nil && isFocused {
-								focused = w
-								break
+					app, err := appHandleOrErr(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if goos == "darwin" {
+						if app.RuntimeHandle() == nil {
+							return nil, invokeErrPtr(MissingSliceError{"app.rs set_dock_visibility"})
+						}
+						var focused *Window
+						for _, w := range app.Windows() {
+							if w != nil && w.Dispatcher() != nil {
+								if isFocused, err := w.Dispatcher().IsFocused(); err == nil && isFocused {
+									focused = w
+									break
+								}
 							}
 						}
+						if err := app.RuntimeHandle().SetDockVisibility(visible); err != nil {
+							return nil, invokeErrPtr(err)
+						}
+						if focused != nil {
+							_ = focused.Dispatcher().SetFocus()
+						}
 					}
-					if err := app.RuntimeHandle().SetDockVisibility(visible); err != nil {
-						_ = invoke.Resolver.Reject(err)
-						return true
-					}
-					if focused != nil {
-						_ = focused.Dispatcher().SetFocus()
-					}
-				}
-				_ = invoke.Resolver.ResolveAny(nil)
+					return jsonIpcResp(nil)
+				})
 				return true
 
 			case "bundle_type":

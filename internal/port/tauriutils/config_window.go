@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
@@ -544,6 +545,23 @@ var windowKeys = map[string]string{
 	"requested-by-scene-identifier":          "requestedBySceneIdentifier",
 	"generalAutofillEnabled":                 "generalAutofillEnabled",
 	"general-autofill-enabled":               "generalAutofillEnabled",
+}
+
+// DecodeWindowConfig parses a JSON object into a typed WindowConfig using
+// serde-compatible field validation (including unknown-field rejection).
+func DecodeWindowConfig(data []byte) (WindowConfig, error) {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return WindowConfig{}, err
+	}
+	switch x := v.(type) {
+	case *serdejson.Object:
+		return decodeWindowConfig(x)
+	case []any:
+		return WindowConfig{}, fmt.Errorf("invalid length %d, expected struct WindowConfig with 63 elements", len(x))
+	default:
+		return WindowConfig{}, fmt.Errorf("invalid type: %s, expected struct WindowConfig", serdeTypeName(v))
+	}
 }
 
 func decodeWindowConfig(v any) (WindowConfig, error) {

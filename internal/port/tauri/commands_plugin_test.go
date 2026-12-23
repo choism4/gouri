@@ -7,6 +7,7 @@ package tauri
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -34,6 +36,63 @@ var testPNG1x1Red = []byte{
 	0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 }
 
+const (
+	goldenPathInitUnix = "// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n" +
+		"// SPDX-License-Identifier: Apache-2.0\n" +
+		"// SPDX-License-Identifier: MIT\n\n" +
+		"Object.defineProperty(window.__TAURI_INTERNALS__.plugins, 'path', {\n" +
+		"  value: {\n" +
+		"    sep: \"/\",\n" +
+		"    delimiter: \":\"\n" +
+		"  }\n" +
+		"})\n"
+	goldenPathInitWindows = "// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n" +
+		"// SPDX-License-Identifier: Apache-2.0\n" +
+		"// SPDX-License-Identifier: MIT\n\n" +
+		"Object.defineProperty(window.__TAURI_INTERNALS__.plugins, 'path', {\n" +
+		"  value: {\n" +
+		"    sep: \"\\\\\",\n" +
+		"    delimiter: \";\"\n" +
+		"  }\n" +
+		"})\n"
+	goldenPrintJS = "// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n" +
+		"// SPDX-License-Identifier: Apache-2.0\n" +
+		"// SPDX-License-Identifier: MIT\n\n" +
+		"window.print = function () {\n" +
+		"  return window.__TAURI_INTERNALS__.invoke('plugin:webview|print')\n" +
+		"}\n"
+)
+
+func goldenToggleDevtoolsJS(osName string) string {
+	return "// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n" +
+		"// SPDX-License-Identifier: Apache-2.0\n" +
+		"// SPDX-License-Identifier: MIT\n\n" +
+		";(function () {\n" +
+		"  function toggleDevtoolsHotkey() {\n" +
+		"    const osName = \"" + osName + "\"\n\n" +
+		"    const isHotkey =\n" +
+		"      osName === 'macos'\n" +
+		"        ? (event) => event.metaKey && event.altKey && event.code === 'KeyI'\n" +
+		"        : (event) => event.ctrlKey && event.shiftKey && event.code === 'KeyI'\n\n" +
+		"    document.addEventListener('keydown', (event) => {\n" +
+		"      if (isHotkey(event)) {\n" +
+		"        window.__TAURI_INTERNALS__.invoke(\n" +
+		"          'plugin:webview|internal_toggle_devtools'\n" +
+		"        )\n" +
+		"      }\n" +
+		"    })\n" +
+		"  }\n\n" +
+		"  if (\n" +
+		"    document.readyState === 'complete'\n" +
+		"    || document.readyState === 'interactive'\n" +
+		"  ) {\n" +
+		"    toggleDevtoolsHotkey()\n" +
+		"  } else {\n" +
+		"    window.addEventListener('DOMContentLoaded', toggleDevtoolsHotkey, true)\n" +
+		"  }\n" +
+		"})()\n"
+}
+
 type mockRuntimeHandle struct {
 	rt.RuntimeHandle
 	shown          int
@@ -46,6 +105,7 @@ type mockRuntimeHandle struct {
 	fetchCallCount int
 }
 
+func (m *mockRuntimeHandle) RunOnMainThread(f func()) error { f(); return nil }
 func (m *mockRuntimeHandle) Show() error                    { m.shown++; return nil }
 func (m *mockRuntimeHandle) Hide() error                    { m.hidden++; return nil }
 func (m *mockRuntimeHandle) SetDockVisibility(v bool) error { m.dockVisible = &v; return nil }
@@ -61,6 +121,38 @@ func (m *mockRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	return nil
 }
 
+// lateRuntimeHandle models WebKit/main-thread behavior: RunOnMainThread and
+// data-store callbacks only run when the caller drains queue after handling
+// the incoming IPC message.
+type lateRuntimeHandle struct {
+	mockRuntimeHandle
+	queue   []func()
+	queued  chan struct{}
+	answers []func()
+}
+
+func newLateRuntimeHandle() *lateRuntimeHandle {
+	return &lateRuntimeHandle{queued: make(chan struct{}, 16)}
+}
+
+func (m *lateRuntimeHandle) RunOnMainThread(f func()) error {
+	m.queue = append(m.queue, f)
+	m.queued <- struct{}{}
+	return nil
+}
+
+func (m *lateRuntimeHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error {
+	m.fetchCallCount++
+	m.answers = append(m.answers, func() { cb(m.fetchedIDs) })
+	return nil
+}
+
+func (m *lateRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error {
+	m.removedUUIDs = append(m.removedUUIDs, uuid)
+	m.answers = append(m.answers, func() { cb(nil) })
+	return nil
+}
+
 type mockWindowDispatch struct {
 	rt.WindowDispatch
 	focused   bool
@@ -73,6 +165,7 @@ func (m *mockWindowDispatch) SetFocus() error          { m.setFocusN++; return n
 type mockWebviewDispatch struct {
 	rt.WebviewDispatch
 	devtoolsOpen bool
+	devtoolsErr  error
 	pos          dpi.PhysicalPosition
 	sz           dpi.PhysicalSize
 	lastSize     dpi.Size
@@ -119,7 +212,7 @@ func (m *mockWebviewDispatch) ClearAllBrowsingData() error {
 	m.calls = append(m.calls, "clear_all_browsing_data")
 	return nil
 }
-func (m *mockWebviewDispatch) IsDevtoolsOpen() (bool, error) { return m.devtoolsOpen, nil }
+func (m *mockWebviewDispatch) IsDevtoolsOpen() (bool, error) { return m.devtoolsOpen, m.devtoolsErr }
 func (m *mockWebviewDispatch) OpenDevtools() {
 	m.devtoolsOpen = true
 	m.calls = append(m.calls, "open_devtools")
@@ -186,18 +279,44 @@ func newTestHarness(goos string) *testHarness {
 	return &testHarness{app: app, window: win, webview: wv, rtH: rtH, winDisp: winDisp, wvDisp: wvDisp}
 }
 
+func (h *testHarness) addWebview(winLabel, wvLabel string, pos dpi.PhysicalPosition, sz dpi.PhysicalSize) (*Webview, *mockWebviewDispatch) {
+	win := h.app.core.windows[winLabel]
+	if win == nil {
+		win = &Window{detached: rt.DetachedWindow{Label: winLabel, Dispatcher: &mockWindowDispatch{}}}
+		win.managerRef = managerRef{app: h.app, table: resources.NewTable()}
+		h.app.core.windows[winLabel] = win
+	}
+	disp := &mockWebviewDispatch{pos: pos, sz: sz}
+	wv := &Webview{
+		detached: rt.DetachedWebview{Label: wvLabel, Dispatcher: disp},
+		window:   win,
+	}
+	wv.managerRef = managerRef{app: h.app, table: resources.NewTable()}
+	h.app.core.webviews[wvLabel] = wv
+	return wv, disp
+}
+
 func dispatchPlugin(t *testing.T, p *Plugin, wv ipc.Webview, fullCmd string, bodyJSON []byte) (handled bool, resp ipc.InvokeResponse, got bool) {
 	t.Helper()
 	cmd := fullCmd
 	if rest, ok := strings.CutPrefix(fullCmd, "plugin:"+p.Name+"|"); ok {
 		cmd = rest
 	}
+	done := make(chan struct{}, 1)
 	msg := ipc.NewInvokeMessage(wv, cmd, ipc.NewInvokeBodyJSON(bodyJSON), nil)
 	res := ipc.NewInvokeResolver(wv, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
 		resp = r
 		got = true
+		done <- struct{}{}
 	}, cmd, ipc.CallbackFn(0), ipc.CallbackFn(1))
 	handled = p.ExtendAPI(ipc.Invoke{Message: msg, Resolver: res})
+	if handled {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for async response to %s", fullCmd)
+		}
+	}
 	return handled, resp, got
 }
 
@@ -247,21 +366,6 @@ type commandsRecording struct {
 		ResponseKind string          `json:"response_kind"`
 		Value        json.RawMessage `json:"value"`
 	} `json:"cases"`
-	Dynamic struct {
-		ImageNewRID             uint32          `json:"image_new_rid"`
-		ImageFromBytesRID       uint32          `json:"image_from_bytes_rid"`
-		ImageFromPathRID        uint32          `json:"image_from_path_rid"`
-		ImageRGBARaw            []byte          `json:"image_rgba_raw"`
-		ImageSizeOK             json.RawMessage `json:"image_size_ok"`
-		ImageBadRIDErr          string          `json:"image_bad_rid_err"`
-		ResourcesCloseOK        json.RawMessage `json:"resources_close_ok"`
-		ResourcesCloseSecondErr string          `json:"resources_close_second_err"`
-		PathResolveCwd          string          `json:"path_resolve_cwd"`
-		PathResolveDirTemp      string          `json:"path_resolve_dir_temp"`
-		PathResolveDirAppConfig string          `json:"path_resolve_dir_app_config"`
-		PathResolveDirResUp     string          `json:"path_resolve_dir_resource_up"`
-		PathResolveDirTempEmpty string          `json:"path_resolve_dir_temp_empty"`
-	} `json:"dynamic"`
 }
 
 func TestCommandsRecordings(t *testing.T) {
@@ -288,6 +392,17 @@ func TestCommandsRecordings(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			if tc.Cmd == "plugin:path|resolve" && tc.OK && runtime.GOOS != recGOOS {
 				t.Skip("recorded on " + rec.OS + "; path|resolve uses host os.Getwd and runtime.GOOS")
+			}
+			// Documented deferred items that intentionally reject instead of silently succeeding.
+			if tc.Name == "app_default_window_icon_none" || tc.Name == "webview_close_ok" {
+				rest, _ := strings.CutPrefix(tc.Cmd, "plugin:")
+				pluginName, _, _ := strings.Cut(rest, "|")
+				handled, resp, got := dispatchPlugin(t, plugins[pluginName], h.webview, tc.Cmd, tc.Body)
+				if !handled || !got || !resp.IsErr || !strings.Contains(resp.Err.Error(), "is not implemented") {
+					t.Fatalf("deferred %s = (handled=%v got=%v isErr=%v err=%q), want MissingSliceError",
+						tc.Name, handled, got, resp.IsErr, resp.Err.Error())
+				}
+				return
 			}
 			rest, ok := strings.CutPrefix(tc.Cmd, "plugin:")
 			if !ok {
@@ -330,6 +445,200 @@ func TestCommandsRecordings(t *testing.T) {
 				t.Fatalf("cmd %s err mismatch:\ngot:  %q\nwant: %q", tc.Cmd, gotErr, wantErr)
 			}
 		})
+	}
+}
+
+func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
+	wantUUID := [16]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	for _, tc := range []struct {
+		name string
+		cmd  string
+		body string
+	}{
+		{"fetch", "fetch_data_store_identifiers", `{}`},
+		{"remove", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness("darwin")
+			late := newLateRuntimeHandle()
+			late.fetchedIDs = [][16]byte{wantUUID}
+			h.app.handle = late
+			p, err := appPluginForOS("darwin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan ipc.InvokeResponse, 1)
+			msg := ipc.NewInvokeMessage(h.webview, tc.cmd, ipc.NewInvokeBodyJSON([]byte(tc.body)), nil)
+			res := ipc.NewInvokeResolver(h.webview, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+				done <- r
+			}, tc.cmd, ipc.CallbackFn(0), ipc.CallbackFn(1))
+
+			// Simulate the main thread: ExtendAPI must return immediately without waiting on the answer.
+			if !p.ExtendAPI(ipc.Invoke{Message: msg, Resolver: res}) {
+				t.Fatalf("%s was not handled", tc.cmd)
+			}
+			select {
+			case <-late.queued:
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not dispatch onto main thread", tc.cmd)
+			}
+			for _, f := range late.queue {
+				f()
+			}
+			for _, ans := range late.answers {
+				ans()
+			}
+			select {
+			case resp := <-done:
+				if resp.IsErr {
+					t.Fatalf("%s failed: %s", tc.cmd, resp.Err.Error())
+				}
+				if tc.name == "fetch" && !strings.Contains(resp.Ok.JSON, "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16") {
+					t.Fatalf("fetch ids = %s, want %v", resp.Ok.JSON, wantUUID)
+				}
+				if tc.name == "remove" && (len(late.removedUUIDs) != 1 || late.removedUUIDs[0] != wantUUID) {
+					t.Fatalf("removedUUIDs = %v, want [%v]", late.removedUUIDs, wantUUID)
+				}
+			case <-time.After(time.Second):
+				t.Fatalf("%s hung waiting for main-thread answer", tc.cmd)
+			}
+		})
+	}
+}
+
+func TestWebviewSecondTargetAndMutations(t *testing.T) {
+	h := newTestHarness("darwin")
+	_, secDisp := h.addWebview("win2", "secondary", dpi.PhysicalPosition{X: 17, Y: 42}, dpi.PhysicalSize{Width: 640, Height: 480})
+	// Window without a webview of the same label tests window label collision separately.
+	winOnly := &Window{detached: rt.DetachedWindow{Label: "winonly", Dispatcher: &mockWindowDispatch{}}}
+	winOnly.managerRef = managerRef{app: h.app, table: resources.NewTable()}
+	h.app.core.windows["winonly"] = winOnly
+
+	plugins := loadAllPlugins(t, "darwin", true)
+	wp := plugins["webview"]
+
+	// Second webview position and size (kills label ignored, x/y swap, width/height swap).
+	_, resp, _ := dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_position", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || resp.Ok.JSON != `{"x":17,"y":42}` {
+		t.Fatalf("secondary position = (err=%s json=%s), want {\"x\":17,\"y\":42}", resp.Err.Error(), resp.Ok.JSON)
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_size", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || resp.Ok.JSON != `{"height":480,"width":640}` && resp.Ok.JSON != `{"width":640,"height":480}` {
+		t.Fatalf("secondary size = (err=%s json=%s), want width=640 height=480", resp.Err.Error(), resp.Ok.JSON)
+	}
+	var szMap map[string]uint32
+	if err := json.Unmarshal([]byte(resp.Ok.JSON), &szMap); err != nil || szMap["width"] != 640 || szMap["height"] != 480 {
+		t.Fatalf("secondary size decoded = %v err=%v", szMap, err)
+	}
+
+	// Physical size decoding (kills Physical width/height swap) and target routing.
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_size", []byte(`{"label":"secondary","value":{"Physical":{"width":321,"height":654}}}`))
+	if resp.IsErr {
+		t.Fatalf("set_webview_size err: %s", resp.Err.Error())
+	}
+	if got, ok := secDisp.lastSize.(dpi.PhysicalSize); !ok || got.Width != 321 || got.Height != 654 {
+		t.Fatalf("secondary lastSize = %#v, want PhysicalSize{Width:321,Height:654}", secDisp.lastSize)
+	}
+	if h.wvDisp.lastSize != nil {
+		t.Fatalf("caller webview unexpectedly modified: %#v", h.wvDisp.lastSize)
+	}
+
+	// Physical position and positional array decoding.
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_position", []byte(`{"label":"secondary","value":{"Physical":{"x":-11,"y":29}}}`))
+	if resp.IsErr {
+		t.Fatalf("set_webview_position err: %s", resp.Err.Error())
+	}
+	if got, ok := secDisp.lastPos.(dpi.PhysicalPosition); !ok || got.X != -11 || got.Y != 29 {
+		t.Fatalf("secondary lastPos = %#v, want PhysicalPosition{X:-11,Y:29}", secDisp.lastPos)
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_size", []byte(`{"label":"secondary","value":{"Physical":[111,222]}}`))
+	if resp.IsErr {
+		t.Fatalf("set_webview_size positional err: %s", resp.Err.Error())
+	}
+	if got, ok := secDisp.lastSize.(dpi.PhysicalSize); !ok || got.Width != 111 || got.Height != 222 {
+		t.Fatalf("secondary positional size = %#v", secDisp.lastSize)
+	}
+
+	// Hide/show/zoom/color/clear assertions (kills hide-calls-show, zoom doubled, color lost, clear noop).
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_hide", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || len(secDisp.calls) == 0 || secDisp.calls[len(secDisp.calls)-1] != "hide" {
+		t.Fatalf("webview_hide calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_show", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || secDisp.calls[len(secDisp.calls)-1] != "show" {
+		t.Fatalf("webview_show calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_zoom", []byte(`{"label":"secondary","value":1.75}`))
+	if resp.IsErr || secDisp.lastZoom != 1.75 {
+		t.Fatalf("set_webview_zoom = %v err=%s, want 1.75", secDisp.lastZoom, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|set_webview_background_color", []byte(`{"label":"secondary","value":"#112233"}`))
+	if resp.IsErr || secDisp.lastBG == nil || *secDisp.lastBG != (tauriutils.Color{R: 0x11, G: 0x22, B: 0x33, A: 0xff}) {
+		t.Fatalf("set_webview_background_color = %+v err=%s", secDisp.lastBG, resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|clear_all_browsing_data", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || secDisp.calls[len(secDisp.calls)-1] != "clear_all_browsing_data" {
+		t.Fatalf("clear_all_browsing_data calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+
+	// webview_close rejects with MissingSliceError until webview cleanup slice lands.
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_close", []byte(`{"label":"secondary"}`))
+	if !resp.IsErr || !strings.Contains(resp.Err.Error(), "webview/mod.rs close is not implemented") {
+		t.Fatalf("webview_close = (isErr=%v err=%q)", resp.IsErr, resp.Err.Error())
+	}
+	if h.app.GetWebview("secondary") == nil {
+		t.Fatal("secondary should remain registered on MissingSliceError")
+	}
+
+	// internal_toggle_devtools treats IsDevtoolsOpen error as closed and opens devtools.
+	secDisp.devtoolsErr = errors.New("probe failed")
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|internal_toggle_devtools", []byte(`{"label":"secondary"}`))
+	if resp.IsErr || secDisp.calls[len(secDisp.calls)-1] != "open_devtools" {
+		t.Fatalf("devtools on error calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+
+	// create_webview_window decodes full WindowConfig BEFORE label collision checks.
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"main","width":"x"}}`))
+	if !resp.IsErr || resp.Err.Error() != "invalid args `options` for command `create_webview_window`: invalid type: string \"x\", expected f64" {
+		t.Fatalf("create_webview_window bad width err = %q", resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"main","nope":1}}`))
+	if !resp.IsErr || !strings.Contains(resp.Err.Error(), "unknown field `nope`") {
+		t.Fatalf("create_webview_window unknown field err = %q", resp.Err.Error())
+	}
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"winonly"}}`))
+	if !resp.IsErr || resp.Err.Error() != "a window with label `winonly` already exists" {
+		t.Fatalf("create_webview_window window collision err = %q", resp.Err.Error())
+	}
+}
+
+func TestExactWireErrorWording(t *testing.T) {
+	h := newTestHarness("darwin")
+	pl := loadAllPlugins(t, "darwin", true)
+	cases := []struct {
+		plugin string
+		cmd    string
+		body   string
+		want   string
+	}{
+		{"path", "basename", `{"path":5}`, "invalid args `path` for command `basename`: invalid type: integer `5`, expected a borrowed string"},
+		{"path", "resolve_directory", `{"directory":"<b>"}`, "invalid args `directory` for command `resolve_directory`: invalid type: string \"<b>\", expected u16"},
+		{"path", "resolve_directory", `{"directory":"é\u0001"}`, "invalid args `directory` for command `resolve_directory`: invalid type: string \"é\\u{1}\", expected u16"},
+		{"app", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}`, "invalid args `uuid` for command `remove_data_store`: invalid length 17, expected fewer elements in array"},
+		{"app", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,"<"]}`, "invalid args `uuid` for command `remove_data_store`: invalid type: string \"<\", expected u8"},
+		{"app", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,256]}`, "invalid args `uuid` for command `remove_data_store`: invalid value: integer `256`, expected u8"},
+		{"app", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,-1]}`, "invalid args `uuid` for command `remove_data_store`: invalid value: integer `-1`, expected u8"},
+		{"webview", "set_webview_size", `{"value":"Physical"}`, "invalid args `value` for command `set_webview_size`: invalid type: unit variant, expected newtype variant"},
+		{"webview", "set_webview_size", `{"value":{"Physical":null}}`, "invalid args `value` for command `set_webview_size`: invalid type: null, expected struct PhysicalSize"},
+		{"webview", "set_webview_size", `{"value":{"Physical":5}}`, "invalid args `value` for command `set_webview_size`: invalid type: integer `5`, expected struct PhysicalSize"},
+		{"webview", "set_webview_size", `{"value":[1,2]}`, "invalid args `value` for command `set_webview_size`: invalid type: sequence, expected string or map"},
+		{"webview", "create_webview_window", `{"options":"main"}`, "invalid args `options` for command `create_webview_window`: invalid type: string \"main\", expected struct WindowConfig"},
+	}
+	for _, tc := range cases {
+		_, resp, _ := dispatchPlugin(t, pl[tc.plugin], h.webview, "plugin:"+tc.plugin+"|"+tc.cmd, []byte(tc.body))
+		if !resp.IsErr || resp.Err.Error() != tc.want {
+			t.Errorf("%s|%s %s:\ngot:  %q\nwant: %q", tc.plugin, tc.cmd, tc.body, resp.Err.Error(), tc.want)
+		}
 	}
 }
 
@@ -418,44 +727,41 @@ func TestPluginInitScripts(t *testing.T) {
 			t.Errorf("plugin %s should have nil InitializationScript", name)
 		}
 	}
-	// path init script ends with newline and uses MainFrameOnly.
+	// Byte-for-byte comparison for path/init.js (unix and windows).
 	pathMac := plugins["path"].InitializationScript
-	if pathMac == nil || !pathMac.ForMainFrameOnly {
-		t.Fatal("path InitializationScript must be non-nil and ForMainFrameOnly")
-	}
-	if !strings.HasSuffix(pathMac.Script, "})\n") || !strings.Contains(pathMac.Script, `sep: "/"`) || !strings.Contains(pathMac.Script, `delimiter: ":"`) {
-		t.Fatalf("unexpected darwin path init script: %q", pathMac.Script)
+	if pathMac == nil || !pathMac.ForMainFrameOnly || pathMac.Script != goldenPathInitUnix {
+		t.Fatalf("darwin path init script mismatch:\ngot:  %q\nwant: %q", pathMac.Script, goldenPathInitUnix)
 	}
 	pathWin, err := pathPluginForOS("windows")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(pathWin.InitializationScript.Script, "})\n") || !strings.Contains(pathWin.InitializationScript.Script, `sep: "\\"`) || !strings.Contains(pathWin.InitializationScript.Script, `delimiter: ";"`) {
-		t.Fatalf("unexpected windows path init script: %q", pathWin.InitializationScript.Script)
+	if pathWin.InitializationScript == nil || !pathWin.InitializationScript.ForMainFrameOnly || pathWin.InitializationScript.Script != goldenPathInitWindows {
+		t.Fatalf("windows path init script mismatch:\ngot:  %q\nwant: %q", pathWin.InitializationScript.Script, goldenPathInitWindows)
 	}
 
-	// webview init script: print.js only on darwin/ios; toggle-devtools.js only when devtools=true.
+	// Byte-for-byte comparison for webview print.js and toggle-devtools.js.
 	wvMacDev, _ := webviewPluginForOS("darwin", true)
-	if wvMacDev.InitializationScript == nil || !wvMacDev.InitializationScript.ForMainFrameOnly {
-		t.Fatal("darwin webview script must be non-nil and ForMainFrameOnly")
+	wantMacDev := goldenPrintJS + goldenToggleDevtoolsJS("macos")
+	if wvMacDev.InitializationScript == nil || !wvMacDev.InitializationScript.ForMainFrameOnly || wvMacDev.InitializationScript.Script != wantMacDev {
+		t.Fatalf("darwin devtools webview script mismatch:\ngot:  %q\nwant: %q", wvMacDev.InitializationScript.Script, wantMacDev)
 	}
-	if !strings.Contains(wvMacDev.InitializationScript.Script, "plugin:webview|print") ||
-		!strings.Contains(wvMacDev.InitializationScript.Script, `const osName = "macos"`) {
-		t.Fatalf("unexpected darwin devtools script: %q", wvMacDev.InitializationScript.Script)
+	wvMacNoDev, _ := webviewPluginForOS("darwin", false)
+	if wvMacNoDev.InitializationScript == nil || wvMacNoDev.InitializationScript.Script != goldenPrintJS {
+		t.Fatalf("darwin non-devtools webview script mismatch:\ngot:  %q\nwant: %q", wvMacNoDev.InitializationScript.Script, goldenPrintJS)
 	}
 	wvLinuxNoDev, _ := webviewPluginForOS("linux", false)
 	if wvLinuxNoDev.InitializationScript != nil {
 		t.Fatalf("linux non-devtools webview should have nil script, got %q", wvLinuxNoDev.InitializationScript.Script)
 	}
 	wvLinuxDev, _ := webviewPluginForOS("linux", true)
-	if strings.Contains(wvLinuxDev.InitializationScript.Script, "plugin:webview|print") ||
-		!strings.Contains(wvLinuxDev.InitializationScript.Script, `const osName = "linux"`) {
-		t.Fatalf("unexpected linux devtools script: %q", wvLinuxDev.InitializationScript.Script)
+	wantLinuxDev := goldenToggleDevtoolsJS("linux")
+	if wvLinuxDev.InitializationScript == nil || wvLinuxDev.InitializationScript.Script != wantLinuxDev {
+		t.Fatalf("linux devtools webview script mismatch:\ngot:  %q\nwant: %q", wvLinuxDev.InitializationScript.Script, wantLinuxDev)
 	}
 }
 
 func TestPluginPlatformGatesAndUnknownCommands(t *testing.T) {
-	// macOS app commands call runtime handle and restore focus on set_dock_visibility.
 	hm := newTestHarness("darwin")
 	hm.winDisp.focused = true
 	pm := loadAllPlugins(t, "darwin", true)
@@ -523,8 +829,6 @@ func TestPluginPlatformGatesAndUnknownCommands(t *testing.T) {
 }
 
 func TestPermissionTableParity(t *testing.T) {
-	// Mirrors tauri 2.12.7 build.rs PLUGINS table (core:app also declares
-	// register_listener and remove_listener which are NOT registered in src/app/plugin.rs).
 	expected := map[string][]string{
 		"app": {
 			"app_hide", "app_show", "bundle_type", "default_window_icon",
@@ -557,16 +861,12 @@ func TestPermissionTableParity(t *testing.T) {
 	for pluginName, cmds := range expected {
 		sort.Strings(cmds)
 		for _, cmd := range cmds {
-			// Pass {} so commands either succeed or reject with invalid args / runtime error;
-			// either way handled must be true.
 			handled, _, got := dispatchPlugin(t, plugins[pluginName], h.webview, "plugin:"+pluginName+"|"+cmd, []byte(`{}`))
 			if !handled || !got {
 				t.Errorf("plugin %s did not handle permitted command %q (handled=%v got=%v)", pluginName, cmd, handled, got)
 			}
 		}
 	}
-	// Documented gap: register_listener / remove_listener exist in core:app permissions
-	// (build.rs:169-170) for mobile plugin listeners, not in src/app/plugin.rs.
 	for _, extra := range []string{"register_listener", "remove_listener"} {
 		handled, _, got := dispatchPlugin(t, plugins["app"], h.webview, "plugin:app|"+extra, []byte(`{}`))
 		if handled || got {

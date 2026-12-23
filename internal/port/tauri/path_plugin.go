@@ -63,8 +63,7 @@ func describeWireValue(v any) string {
 	case float64:
 		return fmt.Sprintf("floating point `%s`", serdejson.Float64(x))
 	case string:
-		b, _ := json.Marshal(x)
-		return "string " + string(b)
+		return "string " + ipc.DebugString(x)
 	case []any:
 		return "sequence"
 	case *serdejson.Object:
@@ -209,7 +208,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "basename":
-				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				p, ok := decodeCommandArg[wireBorrowedStr](invoke, plugin, "path")
 				if !ok {
 					return true
 				}
@@ -227,7 +226,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 					_ = invoke.Resolver.Reject(err)
 					return true
 				}
-				out, err := path.Basename(resolver, p, ext)
+				out, err := path.Basename(resolver, string(p), ext)
 				resolveCommandResult(invoke, out, err)
 				return true
 

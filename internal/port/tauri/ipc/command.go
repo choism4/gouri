@@ -780,6 +780,9 @@ func (c CommandItem) DeserializeMap() (map[string]json.RawMessage, *InvokeError)
 	return out, nil
 }
 
+// DebugString formats s using Rust's str Debug escaping, including \0 and \u{...}.
+func DebugString(s string) string { return debugString(s) }
+
 // Serde's Unexpected::Str uses Rust Debug, including \0 and \u{...}.
 func debugString(s string) string {
 	var b strings.Builder
