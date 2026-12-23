@@ -6,6 +6,7 @@
 //	portledger check    fail on absent, stale or dangling rows (CI)
 //	portledger mark     apply review rows from stdin
 //	portledger summary  rewrite port/SUMMARY.md
+//	portledger list     print the upstream entries as the scanner sees them
 //	portledger export   print all rows with Go references resolved to file:line
 //
 // See port/README.md for the row format and the meaning of each status.
@@ -27,7 +28,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: portledger update|check|mark|summary|export [flags]")
+		return fmt.Errorf("usage: portledger update|check|mark|summary|list|export [flags]")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
@@ -72,6 +73,15 @@ func run(args []string) error {
 		return l.mark(os.Stdin)
 	case "summary":
 		return os.WriteFile(filepath.Join(*root, "port", "SUMMARY.md"), []byte(l.summary()), 0o644)
+	case "list":
+		up, err := l.upstream(*cache)
+		if err != nil {
+			return err
+		}
+		for _, e := range flatten(up) {
+			fmt.Printf("%s:%d\t%s\t%s\t%s\t%s\n", e.File, e.Line, e.OS, e.Kind, e.ID, e.Hash)
+		}
+		return nil
 	case "export":
 		return l.export(os.Stdout)
 	}

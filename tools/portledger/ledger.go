@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,17 +25,22 @@ type crateSpec struct {
 	Reference bool `json:"reference,omitempty"`
 }
 
-// Review states. ported, divergent, missing and not-applicable may only be set
-// after reading both the upstream entry and the Go side.
+// Review states. Everything but unreviewed may only be set after reading both the
+// upstream entry and the Go side. See port/README.md for the definitions.
 const (
 	stUnreviewed = "unreviewed"
-	stPorted     = "ported"
-	stDivergent  = "divergent"
+	stPorted     = "ported"     // translated, used by the runtime, independently checked
+	stTranslated = "translated" // translated, but not yet used or not yet checked
+	stCovered    = "covered"    // older handwritten code does this and will be replaced
+	stDivergent  = "divergent"  // Go code covers it and is known to behave differently
 	stMissing    = "missing"
 	stNA         = "not-applicable"
 )
 
-var statuses = []string{stPorted, stDivergent, stMissing, stNA, stUnreviewed}
+var statuses = []string{stPorted, stTranslated, stCovered, stDivergent, stMissing, stNA, stUnreviewed}
+
+// portDir holds the translated code; everything else is handwritten.
+const portDir = "internal/port/"
 
 // Evidence states how the status is backed, weakest first. A row shared by
 // several systems of which only some were compared names them: "read:macos,windows".
@@ -45,8 +51,10 @@ type row struct {
 	OS       osSet
 	Kind     string
 	ID       string
+	Hash     string // of the upstream body the row is about
 	Status   string
 	Evidence string
+	Checker  string // who compared a ported row, other than its translator
 	Go       string // comma separated file.go#Symbol or file.go#Symbol@TOKEN
 	Note     string
 }
@@ -57,7 +65,7 @@ type ledger struct {
 	rows   map[string][]row // "crate/src/file.rs" -> rows
 }
 
-const header = "line\tos\tkind\tid\tstatus\tevidence\tgo\tnote"
+const header = "line\tos\tkind\tid\thash\tstatus\tevidence\tchecker\tgo\tnote"
 
 func openLedger(root string) (*ledger, error) {
 	l := &ledger{root: root, rows: map[string][]row{}}
@@ -105,14 +113,14 @@ func readRows(p string) ([]row, error) {
 			continue
 		}
 		c := strings.Split(line, "\t")
-		if len(c) != 8 {
-			return nil, fmt.Errorf("line %d: want 8 columns, got %d", i+1, len(c))
+		if len(c) != 10 {
+			return nil, fmt.Errorf("line %d: want 10 columns, got %d", i+1, len(c))
 		}
 		n, err := strconv.Atoi(c[0])
 		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
-		out = append(out, row{n, parseOSSet(c[1]), c[2], c[3], c[4], c[5], c[6], c[7]})
+		out = append(out, row{n, parseOSSet(c[1]), c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9]})
 	}
 	return out, nil
 }
@@ -129,7 +137,7 @@ func (l *ledger) save(key string) error {
 	var sb strings.Builder
 	sb.WriteString(header + "\n")
 	for _, r := range l.rows[key] {
-		fmt.Fprintf(&sb, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Line, r.OS, r.Kind, r.ID, r.Status, r.Evidence, r.Go, r.Note)
+		fmt.Fprintf(&sb, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Line, r.OS, r.Kind, r.ID, r.Hash, r.Status, r.Evidence, r.Checker, r.Go, r.Note)
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
@@ -194,39 +202,58 @@ func (c crateSpec) wants(file string) bool {
 	return len(c.Paths) == 0
 }
 
-// update brings the rows in line with upstream and keeps every review whose
-// entry still exists.
+// baseID is an id without the #2, #3... that number entries of one name.
+func baseID(id string) string { return variant.ReplaceAllString(id, "$1") }
+
+var variant = regexp.MustCompile(`#\d+(::|$)`)
+
+// update brings the rows in line with upstream. A review follows the body it was
+// made for: it is kept when an entry of the same name, kind and systems still has
+// the same source, wherever that moved to, and is dropped otherwise.
 func (l *ledger) update(up map[string][]upstreamEntry) error {
 	added, dropped := 0, 0
+	drop := func(k string, r row) {
+		dropped++
+		if r.Status != stUnreviewed {
+			fmt.Printf("dropped the review of %s %s (%s): its source is gone or changed\n", k, r.ID, r.Status)
+		}
+	}
 	for _, k := range l.keys() {
 		if _, ok := up[k]; !ok {
-			dropped += len(l.rows[k])
+			for _, r := range l.rows[k] {
+				drop(k, r)
+			}
 			l.rows[k] = nil
 			if err := l.save(k); err != nil {
 				return err
 			}
 		}
 	}
+	type body struct {
+		id, kind, hash string
+		os             osSet
+	}
 	for k, entries := range up {
-		old := map[string]row{}
+		old := map[body][]row{}
 		for _, r := range l.rows[k] {
-			old[r.ID] = r
+			b := body{baseID(r.ID), r.Kind, r.Hash, r.OS}
+			old[b] = append(old[b], r)
 		}
 		rows := make([]row, 0, len(entries))
 		for _, e := range entries {
-			r, ok := old[e.ID]
-			if !ok {
-				r.Status = stUnreviewed
+			b := body{baseID(e.ID), e.Kind, e.Hash, e.OS}
+			r := row{Status: stUnreviewed}
+			if have := old[b]; len(have) > 0 {
+				r, old[b] = have[0], have[1:]
+			} else {
 				added++
 			}
-			delete(old, e.ID)
-			r.Line, r.OS, r.Kind, r.ID = e.Line, e.OS, e.Kind, e.ID
+			r.Line, r.OS, r.Kind, r.ID, r.Hash = e.Line, e.OS, e.Kind, e.ID, e.Hash
 			rows = append(rows, r)
 		}
-		for _, r := range old {
-			dropped++
-			if r.Status != stUnreviewed {
-				fmt.Printf("dropped reviewed row %s %s (%s)\n", k, r.ID, r.Status)
+		for _, left := range old {
+			for _, r := range left {
+				drop(k, r)
 			}
 		}
 		l.rows[k] = rows
@@ -250,6 +277,8 @@ func (l *ledger) checkUpstream(up map[string][]upstreamEntry) []string {
 			switch {
 			case !ok:
 				out = append(out, fmt.Sprintf("%s:%d: %s %s is not in the ledger (run portledger update)", k, e.Line, e.Kind, e.ID))
+			case r.Hash != e.Hash:
+				out = append(out, fmt.Sprintf("%s:%d: the source of %s is not the one its row was reviewed against (run portledger update)", k, e.Line, e.ID))
 			case r.Line != e.Line || r.OS != e.OS || r.Kind != e.Kind:
 				out = append(out, fmt.Sprintf("%s:%d: row %s is out of date (run portledger update)", k, e.Line, e.ID))
 			}
@@ -286,6 +315,9 @@ func (r row) problem() string {
 		if r.Evidence != "" {
 			return "an unreviewed row cannot have evidence"
 		}
+		if r.Checker != "" {
+			return "an unreviewed row cannot have a checker"
+		}
 		return ""
 	}
 	level, systems, partial := strings.Cut(r.Evidence, ":")
@@ -297,14 +329,36 @@ func (r row) problem() string {
 			return fmt.Sprintf("evidence %q must name systems the entry is compiled on", r.Evidence)
 		}
 	}
-	if (r.Status == stPorted || r.Status == stDivergent) && r.Go == "" {
-		return "status " + r.Status + " needs a Go reference"
+	translated := false
+	for _, ref := range splitRefs(r.Go) {
+		translated = translated || strings.HasPrefix(ref, portDir)
 	}
-	if r.Status != stPorted && r.Note == "" {
-		return "status " + r.Status + " needs a note"
+	switch r.Status {
+	case stPorted, stTranslated:
+		if !translated {
+			return "status " + r.Status + " needs a Go reference into " + portDir
+		}
+	case stCovered, stDivergent:
+		if r.Go == "" {
+			return "status " + r.Status + " needs a Go reference"
+		}
 	}
-	if r.Status == stPorted && r.Note != "" {
-		return "a ported row cannot have a note; a difference makes it divergent"
+	switch r.Status {
+	case stPorted:
+		if r.Checker == "" {
+			return "a ported row needs a checker other than its translator"
+		}
+		if r.Note != "" {
+			return "a ported row cannot have a note; a difference makes it divergent"
+		}
+	case stCovered: // the note is optional
+	default:
+		if r.Note == "" {
+			return "status " + r.Status + " needs a note"
+		}
+	}
+	if r.Status != stPorted && r.Checker != "" {
+		return "only a ported row has a checker"
 	}
 	return ""
 }
@@ -340,7 +394,7 @@ func splitRefs(s string) []string {
 	return strings.Split(s, ",")
 }
 
-// mark applies review rows: file, id, status, evidence, go, note. The id may
+// mark applies review rows: file, id, status, evidence, go, note, checker. The id may
 // contain * wildcards. Lines starting with # and blank lines are skipped.
 func (l *ledger) mark(in io.Reader) error {
 	sc := bufio.NewScanner(in)
@@ -353,11 +407,11 @@ func (l *ledger) mark(in io.Reader) error {
 			continue
 		}
 		c := strings.Split(line, "\t")
-		for len(c) < 6 {
+		for len(c) < 7 {
 			c = append(c, "")
 		}
-		if len(c) != 6 {
-			return fmt.Errorf("mark line %d: want 6 columns, got %d", ln, len(c))
+		if len(c) != 7 {
+			return fmt.Errorf("mark line %d: want at most 7 columns, got %d", ln, len(c))
 		}
 		rows, ok := l.rows[c[0]]
 		if !ok {
@@ -370,7 +424,7 @@ func (l *ledger) mark(in io.Reader) error {
 			}
 			hit = true
 			r := rows[i]
-			r.Status, r.Evidence, r.Go, r.Note = c[2], c[3], c[4], c[5]
+			r.Status, r.Evidence, r.Go, r.Note, r.Checker = c[2], c[3], c[4], c[5], c[6]
 			if p := r.problem(); p != "" {
 				return fmt.Errorf("mark line %d: %s: %s", ln, r.ID, p)
 			}
@@ -415,7 +469,7 @@ func glob(pat, s string) bool {
 
 func (l *ledger) export(w io.Writer) error {
 	syms := newGoSymbols(l.root)
-	fmt.Fprintln(w, "upstream\tos\tkind\tid\tstatus\tevidence\tgo\tnote")
+	fmt.Fprintln(w, "upstream\tos\tkind\tid\thash\tstatus\tevidence\tchecker\tgo\tnote")
 	for _, k := range l.keys() {
 		for _, r := range l.rows[k] {
 			var refs []string
@@ -426,7 +480,7 @@ func (l *ledger) export(w io.Writer) error {
 				}
 				refs = append(refs, at)
 			}
-			fmt.Fprintf(w, "%s:%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, r.Line, r.OS, r.Kind, r.ID, r.Status, r.Evidence, strings.Join(refs, ","), r.Note)
+			fmt.Fprintf(w, "%s:%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, r.Line, r.OS, r.Kind, r.ID, r.Hash, r.Status, r.Evidence, r.Checker, strings.Join(refs, ","), r.Note)
 		}
 	}
 	return nil
@@ -463,9 +517,10 @@ func (l *ledger) summary() string {
 	}
 	var sb strings.Builder
 	sb.WriteString("# Port ledger summary\n\nGenerated by `go run ./tools/portledger summary`. Do not edit.\n\n" +
-		"Statuses and evidence levels are defined in [README.md](README.md). `ported` here means that\n" +
-		"both sides were read and agree; it is not a claim that the behaviour was exercised on a real\n" +
-		"system. The `evidence` column of each row says how far that went.\n")
+		"Statuses and evidence levels are defined in [README.md](README.md). Only `ported` is a claim of\n" +
+		"equivalence: translated from that upstream function, used by the runtime and checked by someone\n" +
+		"other than its translator. `covered` is handwritten code that does the same job and still has to\n" +
+		"be replaced; nobody claims that it behaves the same.\n")
 	table := func(title string, m map[key]map[string]int, groups []string) {
 		fmt.Fprintf(&sb, "\n## %s\n\n| crate | os | entries |", title)
 		for _, s := range statuses {

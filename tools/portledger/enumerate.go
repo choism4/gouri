@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path"
@@ -17,6 +19,7 @@ type upstreamEntry struct {
 	OS   osSet
 	Kind string
 	ID   string // unique within File
+	Hash string // of the entry's own source tokens, without comments
 }
 
 // Entry kinds.
@@ -30,6 +33,7 @@ const (
 	kindSignal   = "signal"   // GTK signal connection
 	kindHandler  = "handler"  // WebView2 event or completion handler
 	kindBlock    = "block"    // Objective-C block or notification observer
+	kindStatic   = "static"   // module-level value computed by a closure
 	kindMacro    = "macro"    // macro_rules!, which can generate any of these
 	kindTest     = "test"     // upstream #[test]
 )
@@ -64,6 +68,16 @@ type fileScan struct {
 	t       []token
 	seen    map[int]bool // token index of every accounted "fn"
 	entries []upstreamEntry
+	macros  map[string][]macroRule // macros of this file that define functions
+	used    map[string]bool        // those of them expanded outside tests
+	defs    []macroDef             // where they are defined
+	depth   int                    // macro expansion depth
+}
+
+type macroDef struct {
+	name     string
+	from, to int
+	s        scope
 }
 
 // scanCrate walks the module tree from src/lib.rs, so that cfg attributes on
@@ -97,17 +111,28 @@ func (c *crateScan) scanFile(file, childDir string, set osSet) {
 		c.errs = append(c.errs, err)
 		return
 	}
-	f := &fileScan{c: c, file: file, t: lexRust(string(b)), seen: map[int]bool{}}
+	f := &fileScan{c: c, file: file, t: lexRust(string(b)), seen: map[int]bool{}, macros: map[string][]macroRule{}, used: map[string]bool{}}
 	if err := balanced(f.t); err != nil {
 		c.errs = append(c.errs, fmt.Errorf("%s: %w", file, err))
 		return
 	}
-	f.items(0, len(f.t), scope{os: set}, childDir)
-	for i := 0; i+1 < len(f.t); i++ {
-		if f.t[i].kind == tIdent && f.t[i].text == "fn" && f.t[i+1].kind == tIdent && !f.seen[i] {
-			c.errs = append(c.errs, fmt.Errorf("%s:%d: fn %s not accounted for", file, f.t[i].line, f.t[i+1].text))
+	for name, rules := range macroRules(f.t) {
+		if definesFn(rules) {
+			f.macros[name] = rules
 		}
 	}
+	f.items(0, len(f.t), scope{os: set}, childDir)
+	for _, d := range f.defs {
+		if f.used[d.name] { // its functions are listed where it is called
+			for k := d.from; k < d.to; k++ {
+				f.seen[k] = true
+			}
+		} else {
+			f.body(d.from, d.to, d.s)
+		}
+	}
+	f.unaccounted()
+	sort.SliceStable(f.entries, func(i, j int) bool { return f.entries[i].Line < f.entries[j].Line })
 	// Repeated ids (cfg variants, several matches over one enum) get #2, #3...
 	n := map[string]int{}
 	for i := range f.entries {
@@ -120,11 +145,93 @@ func (c *crateScan) scanFile(file, childDir string, set osSet) {
 	c.entries = append(c.entries, f.entries...)
 }
 
-func (f *fileScan) emit(line int, s scope, kind, name string) {
+// unaccounted reports every fn the scan did not reach.
+func (f *fileScan) unaccounted() {
+	for i := 0; i+1 < len(f.t); i++ {
+		if f.t[i].kind == tIdent && f.t[i].text == "fn" && f.t[i+1].kind == tIdent && !f.seen[i] {
+			f.c.errs = append(f.c.errs, fmt.Errorf("%s:%d: fn %s not accounted for", f.file, f.t[i].line, f.t[i+1].text))
+		}
+	}
+}
+
+// call handles name!(...) at i. A macro of this file that defines functions is
+// expanded; false means the caller scans the arguments as usual.
+func (f *fileScan) call(i int, s scope, dir string) bool {
+	rules := f.macros[f.t[i].text]
+	if rules == nil {
+		return false
+	}
+	args := f.t[i+3 : f.t[i+2].match]
+	for _, k := range args {
+		if k.text == "$" { // inside the definition of another macro
+			return false
+		}
+	}
+	at := fmt.Sprintf("%s:%d: %s!", f.file, f.t[i].line, f.t[i].text)
+	out, ok := expandMacro(rules, args)
+	if !ok || f.depth > 8 {
+		f.c.errs = append(f.c.errs, fmt.Errorf("%s cannot be expanded", at))
+		return true
+	}
+	x := &fileScan{c: f.c, file: f.file, t: relex(out, f.t[i].line), seen: map[int]bool{}, macros: f.macros, used: f.used, depth: f.depth + 1}
+	if err := balanced(x.t); err != nil {
+		f.c.errs = append(f.c.errs, fmt.Errorf("%s: %w", at, err))
+		return true
+	}
+	if s.inFn {
+		x.body(0, len(x.t), s)
+	} else {
+		x.items(0, len(x.t), s, dir)
+	}
+	x.unaccounted()
+	if !s.inTest && s.os != 0 {
+		f.used[f.t[i].text] = true
+	}
+	f.entries = append(f.entries, x.entries...)
+	return true
+}
+
+// emit adds the entry whose source is the tokens [i, end).
+func (f *fileScan) emit(i, end int, s scope, kind, name string) {
 	if s.os == 0 || (s.inTest && kind != kindTest) {
 		return
 	}
-	f.entries = append(f.entries, upstreamEntry{File: f.file, Line: line, OS: s.os, Kind: kind, ID: s.id(name)})
+	f.entries = append(f.entries, upstreamEntry{File: f.file, Line: f.t[i].line, OS: s.os, Kind: kind, ID: s.id(name), Hash: hashTokens(f.t[i:end])})
+}
+
+func hashTokens(t []token) string {
+	h := sha256.New()
+	for _, k := range t {
+		h.Write([]byte(k.text))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// callEnd is the end of the call expression that starts at i.
+func (f *fileScan) callEnd(i, end int) int {
+	for k := i; k < end; k++ {
+		if f.t[k].text == "(" {
+			return f.t[k].match + 1
+		}
+	}
+	return end
+}
+
+// thenEnd is the end of the block that a condition at i guards, or of the statement.
+func (f *fileScan) thenEnd(i, end int) int {
+	for k := i; k < end; k++ {
+		switch f.t[k].text {
+		case "{":
+			return f.t[k].match + 1
+		case ";", "}":
+			return k
+		}
+		if f.t[k].match > k {
+			k = f.t[k].match
+		}
+	}
+	return end
 }
 
 type attrs struct {
@@ -265,7 +372,7 @@ func (f *fileScan) item(i, end int, s scope, a attrs, dir string) int {
 		if k := f.openBrace(j, end); k > 0 {
 			name, isTrait := implName(f.t[j+1 : k])
 			if isTrait {
-				f.emit(f.t[j].line, s, kindImpl, name)
+				f.emit(j, f.t[k].match+1, s, kindImpl, name)
 			}
 			cs := s.push(name)
 			f.items(k+1, f.t[k].match, cs, dir)
@@ -279,16 +386,31 @@ func (f *fileScan) item(i, end int, s scope, a attrs, dir string) int {
 	case "macro_rules":
 		if j+3 < end && f.t[j+3].match > 0 {
 			name := f.t[j+2].text + "!"
-			f.emit(f.t[j].line, s, kindMacro, name)
-			f.body(j+4, f.t[j+3].match, s.push(name))
+			f.emit(j, f.t[j+3].match+1, s, kindMacro, name)
+			f.defs = append(f.defs, macroDef{f.t[j+2].text, j + 4, f.t[j+3].match, s.push(name)})
 			return f.t[j+3].match + 1
 		}
-	case "struct", "enum", "union", "use", "type", "static":
+	case "static":
+		// Inside a function it belongs to that function's entry.
+		e := f.plain(j, end, s)
+		if k := j + 1; !s.inFn && k+1 < e {
+			if f.t[k].text == "mut" {
+				k++
+			}
+			if f.hasClosure(k, min(e, end)) {
+				f.emit(j, min(e, end), s, kindStatic, f.t[k].text)
+			}
+		}
+		return e
+	case "struct", "enum", "union", "use", "type":
 		return f.plain(j, end, s)
 	}
 	// name! { ... } at item position: descend, it may contain items.
 	if f.t[j].kind == tIdent && j+2 < end && f.t[j+1].text == "!" && f.t[j+2].match > j {
 		m := f.t[j+2].match
+		if f.call(j, s, dir) {
+			return m + 1
+		}
 		if f.t[j].text == "define_class" || f.t[j].text == "extern_methods" {
 			f.items(j+3, m, s, dir)
 		} else {
@@ -401,7 +523,11 @@ func (f *fileScan) fn(i, end int, s scope, a attrs) int {
 	case !s.inFn && len(s.path) > 0 && isTypeSeg(parent):
 		kind = kindMethod
 	}
-	f.emit(f.t[i].line, s, kind, name)
+	fnEnd := k
+	if k < end && f.t[k].text == "{" {
+		fnEnd = f.t[k].match + 1
+	}
+	f.emit(i, fnEnd, s, kind, name)
 	if k < end && f.t[k].text == "{" {
 		b := s.push(name)
 		b.inFn = true
@@ -417,6 +543,10 @@ var (
 	eventEnum = regexp.MustCompile(`(Message|Event|Request|EventType)$`)
 	eventName = regexp.MustCompile(`^(WM_[A-Z0-9_]+|TDN_[A-Z_]+|[A-Z_]+_MSG_ID|S_U_TASKBAR_RESTART)$`)
 	webviewEv = regexp.MustCompile(`^add_[A-Z]`)
+	// laterCall names calls that keep a closure and run it later, on an event, on
+	// another thread or on the main thread.
+	laterCall = regexp.MustCompile(`^(exec_async|idle_add\w*|timeout_add\w*|register_uri_scheme\w*|\w+_async|\w+_future|` +
+		`with_\w+_(handler|hook|builder)|with_msg_hook|set_event_handler|on_[a-z]\w*|spawn|dispatch_on_main_thread)$`)
 )
 
 // body scans function bodies and macro arguments for nested items, event
@@ -461,27 +591,45 @@ func (f *fileScan) body(i, end int, s scope) {
 				j++
 			}
 			if n := f.pathAt(j, end); len(n) > 0 && eventName.MatchString(n[len(n)-1]) {
-				f.emit(k.line, s, kindBranch, "on "+n[len(n)-1])
+				f.emit(i, f.thenEnd(i, end), s, kindBranch, "on "+n[len(n)-1])
 			}
+		case k.kind == tIdent && i+2 < end && f.t[i+1].text == "!" && f.t[i+2].match > i && f.macros[k.text] != nil:
+			f.call(i, s, "")
+			i = f.t[i+2].match + 1
+			continue
 		case k.text == "." && i+2 < end && f.t[i+2].text == "(":
 			n := f.t[i+1].text
 			switch {
 			case strings.HasPrefix(n, "connect_") && n != "connect_":
-				f.emit(k.line, s, kindSignal, n)
+				f.emit(i, f.callEnd(i, end), s, kindSignal, n)
 			case webviewEv.MatchString(n):
-				f.emit(k.line, s, kindHandler, n)
+				f.emit(i, f.callEnd(i, end), s, kindHandler, n)
 			case strings.HasPrefix(n, "addObserver"):
-				f.emit(k.line, s, kindBlock, n)
+				f.emit(i, f.callEnd(i, end), s, kindBlock, n)
+			case laterCall.MatchString(n) && f.hasClosure(i+3, f.t[i+2].match):
+				f.emit(i, f.callEnd(i, end), s, kindHandler, n)
 			case n == "add_method":
-				f.emit(k.line, s, kindSelector, "["+selArg(f.t[i+3:f.t[i+2].match])+"]")
+				f.emit(i, f.callEnd(i, end), s, kindSelector, "["+selArg(f.t[i+3:f.t[i+2].match])+"]")
 			}
-		case strings.HasSuffix(k.text, "CompletedHandler") && i+2 < end && f.t[i+1].text == "::" && f.t[i+2].text == "create":
-			f.emit(k.line, s, kindHandler, k.text)
+		case strings.HasSuffix(k.text, "CompletedHandler") && i+2 < end && f.t[i+1].text == "::" && (f.t[i+2].text == "create" || f.t[i+2].text == "wait_for_async_operation"):
+			f.emit(i, f.callEnd(i, end), s, kindHandler, k.text)
+		case k.kind == tIdent && i > 0 && f.t[i-1].text != "." && f.t[i-1].text != "fn" && i+1 < end && f.t[i+1].text == "(" && laterCall.MatchString(k.text) && f.hasClosure(i+2, f.t[i+1].match):
+			f.emit(i, f.callEnd(i, end), s, kindHandler, k.text)
 		case k.text == "RcBlock" && i+2 < end && f.t[i+1].text == "::" && f.t[i+2].text == "new":
-			f.emit(k.line, s, kindBlock, "RcBlock")
+			f.emit(i, f.callEnd(i, end), s, kindBlock, "RcBlock")
 		}
 		i++
 	}
+}
+
+// hasClosure reports whether one of the arguments in [i, end) is a closure.
+func (f *fileScan) hasClosure(i, end int) bool {
+	for k := i; k < end; k++ {
+		if (f.t[k].text == "|" || f.t[k].text == "||") && (k == i || f.t[k-1].text == "," || f.t[k-1].text == "move" || f.t[k-1].text == "(") {
+			return true
+		}
+	}
+	return false
 }
 
 func selArg(t []token) string {
@@ -563,7 +711,15 @@ func (f *fileScan) arms(i, end int, s scope) {
 		if i >= end {
 			return
 		}
-		f.pattern(pat, i, as)
+		armEnd := i + 1
+		if armEnd < end && f.t[armEnd].text == "{" {
+			armEnd = f.t[armEnd].match + 1
+		} else {
+			for armEnd < end && f.t[armEnd].text != "," {
+				armEnd = max(armEnd, f.t[armEnd].match) + 1
+			}
+		}
+		f.pattern(pat, i, min(armEnd, end), as)
 		i++
 		if i < end && f.t[i].text == "{" {
 			m := f.t[i].match
@@ -586,7 +742,9 @@ func (f *fileScan) arms(i, end int, s scope) {
 	}
 }
 
-func (f *fileScan) pattern(i, end int, s scope) {
+// pattern lists the events in the pattern [i, end) of the arm that ends at armEnd,
+// also inside tuples, structs and wrappers such as Some(..).
+func (f *fileScan) pattern(i, end, armEnd int, s scope) {
 	guard := end
 	for k := i; k < end; k++ {
 		if f.t[k].text == "if" && f.t[k].kind == tIdent {
@@ -597,26 +755,27 @@ func (f *fileScan) pattern(i, end int, s scope) {
 			k = f.t[k].match
 		}
 	}
-	for k := i; k < guard; {
-		if f.t[k].text == "|" || f.t[k].text == "&" {
-			k++
+	for k := i; k < guard; k++ {
+		p := f.pathAt(k, guard)
+		if len(p) == 0 {
 			continue
 		}
-		p := f.pathAt(k, guard)
-		if len(p) > 0 {
-			last := p[len(p)-1]
-			if eventName.MatchString(last) {
-				f.emit(f.t[k].line, s, kindBranch, "on "+last)
-			} else if len(p) > 1 && eventEnum.MatchString(p[len(p)-2]) {
-				f.emit(f.t[k].line, s, kindBranch, "on "+p[len(p)-2]+"::"+last)
+		last := p[len(p)-1]
+		name := ""
+		if eventName.MatchString(last) {
+			name = "on " + last
+		} else if len(p) > 1 && eventEnum.MatchString(p[len(p)-2]) {
+			name = "on " + p[len(p)-2] + "::" + last
+		}
+		if name != "" {
+			// The hash covers the whole arm, also when several events share it.
+			line := f.t[k].line
+			f.emit(i, armEnd, s, kindBranch, name)
+			if n := len(f.entries); n > 0 && f.entries[n-1].ID == s.id(name) {
+				f.entries[n-1].Line = line
 			}
 		}
-		for k < guard && f.t[k].text != "|" {
-			if f.t[k].match > k {
-				k = f.t[k].match
-			}
-			k++
-		}
+		k += 2 * (len(p) - 1)
 	}
 	f.body(guard, end, s)
 }
@@ -728,11 +887,20 @@ func skipAngles(t []token) int {
 	return len(t)
 }
 
-func sortEntries(e []upstreamEntry) {
-	sort.SliceStable(e, func(i, j int) bool {
-		if e[i].File != e[j].File {
-			return e[i].File < e[j].File
+// flatten lists all entries by crate file and line, with the crate in File.
+func flatten(up map[string][]upstreamEntry) []upstreamEntry {
+	var out []upstreamEntry
+	for k, entries := range up {
+		for _, e := range entries {
+			e.File = k
+			out = append(out, e)
 		}
-		return e[i].Line < e[j].Line
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].File != out[j].File {
+			return out[i].File < out[j].File
+		}
+		return out[i].Line < out[j].Line
 	})
+	return out
 }
