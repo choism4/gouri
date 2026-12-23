@@ -25,9 +25,10 @@ Tauri's as soon as the caller passes `tauri`.
 
 The address, the `Origin` header and the text of a message come from the page. So each message also has a
 `wry.RequestSender` in its extensions, which upstream does not have. WebKit fills it from `WKScriptMessage.frameInfo`: the
-address of the document in the frame that sends, and whether this is the main frame of the web view that the handler
-belongs to. It is read when the message arrives, before any code of the application. A window that a page opened shares
-the handlers of its opener; its main frame does not count as one of the opener's.
+address of the document in the frame that sends, whether the frame is in the web view that the handler belongs to, and
+whether it is the main frame there. It is read when the message arrives, before any code of the application. A window that a page opened shares
+the handlers of its opener; its frames do not count as the opener's, also
+after the opener is closed.
 
 A request to a custom protocol has no `wry.RequestSender`. WebKit names its frame only in the private `_frame` of the
 task. wry does not read that, and neither does this package. A caller that needs the sender must refuse the request or

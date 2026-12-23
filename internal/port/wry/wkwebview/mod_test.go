@@ -442,7 +442,6 @@ func everything(o *options) {
 	o.InitializationScripts = []wry.InitializationScript{{Script: "a"}}
 	o.BackgroundColor = &wry.RGBA{}
 	o.Devtools = true
-	o.ProxyConfig = wry.ProxyConfigHTTP{Endpoint: wry.ProxyEndpoint{Host: "a", Port: "1"}}
 	o.BackgroundThrottling = ptr(wry.BackgroundThrottlingDisabled)
 	o.UserAgent = ptr("agent")
 	o.Visible = true

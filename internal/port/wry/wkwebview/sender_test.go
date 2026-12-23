@@ -4,6 +4,8 @@
 package wkwebview
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
@@ -26,8 +28,8 @@ func TestSender(t *testing.T) {
 				change func(*object)
 				want   *wry.RequestSender
 			}{
-				{"main", func(o *object) { o.url = "tauri://localhost/a" }, &wry.RequestSender{URL: "tauri://localhost/a", MainFrame: true}},
-				{"subframe", func(o *object) { o.url, o.main = "https://b/", false }, &wry.RequestSender{URL: "https://b/"}},
+				{"main", func(o *object) { o.url = "tauri://localhost/a" }, &wry.RequestSender{URL: "tauri://localhost/a", ThisWebView: true, MainFrame: true}},
+				{"subframe", func(o *object) { o.url, o.main = "https://b/", false }, &wry.RequestSender{URL: "https://b/", ThisWebView: true}},
 				{"popup", func(o *object) { o.url, o.from = "tauri://localhost/c", other }, &wry.RequestSender{URL: "tauri://localhost/c"}},
 				{"no web view", func(o *object) { o.url, o.from = "tauri://localhost/d", 0 }, &wry.RequestSender{URL: "tauri://localhost/d"}},
 				{"no URL", func(o *object) { o.url = "" }, nil},
@@ -54,5 +56,49 @@ func TestSender(t *testing.T) {
 			}
 			f.drop(other)
 		})
+	}
+}
+
+// TestSenderAfterOpener: a popup keeps the handler of its closed opener on the shared controller. A later web view
+// that gets the address of the opener does not count as the opener.
+func TestSenderAfterOpener(t *testing.T) {
+	for _, start := range platforms {
+		f := start(t)
+		config := f.NewConfiguration()
+		shared := func(o *options) { o.WebViewConfiguration = NewOwned(f.Retain(config)) }
+		var got wry.RequestSender
+		opener, _ := f.webview(shared, func(o *options) {
+			o.IPCHandler = func(r wry.Request[string]) { got, _ = http.GetExtension[wry.RequestSender](r.Extensions) }
+		})
+		popup, _ := f.webview(shared)
+		old := opener.webview
+		f.post(old, "opener", "tauri://localhost/", true)
+		if !got.ThisWebView || !got.MainFrame {
+			t.Errorf("iOS %v, opener: %+v", f.phone, got)
+		}
+		opener.Close()
+		if !slices.Contains(f.freed, old) {
+			t.Fatal("the opener is not deallocated")
+		}
+		w := f.window()
+		f.freed = []ID{old} // The next web view gets the address, after the controller is read.
+		f.onCall = func(_ int, name string) { f.recycle = strings.Contains(name, "ConfigurationUserContentController") }
+		next, err := f.make(w, false, shared)
+		f.recycle, f.onCall = false, nil
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.webview != old {
+			t.Fatalf("the address is %#x, not %#x", next.webview, old)
+		}
+		f.post(next.webview, "next", "tauri://localhost/next", true)
+		if want := (wry.RequestSender{URL: "tauri://localhost/next"}); got != want {
+			t.Errorf("iOS %v, later web view: %+v", f.phone, got)
+		}
+		removeIPCHandler(next.manager) // Upstream leaves it there.
+		next.Close()
+		popup.Close()
+		w.close()
+		f.drop(config)
 	}
 }

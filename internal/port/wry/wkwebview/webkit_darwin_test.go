@@ -116,50 +116,12 @@ func exceptionsChild() error {
 		}
 		sys.ControllerRemoveScriptMessageHandler(controller, "ipc")
 
-		if major, _, _ := operatingSystemVersion(); major >= 14 {
-			store := sys.NonPersistentDataStore()
-			defer sys.Release(store)
-			c := &creation{attributes: &wry.WebViewAttributes{}, osMajor: major}
-			for _, c.attributes.ProxyConfig = range nativeProxies {
-				if err := c.setProxy(store); err != nil {
-					fail("%v: %v", c.attributes.ProxyConfig, err)
-				}
-				if n := len(elements(send(store, "proxyConfigurations"))); n != 1 {
-					fail("%v: %d proxies", c.attributes.ProxyConfig, n)
-				}
-			}
-		}
-
 		// An object that is no task refuses the messages of one, and so does a task that WebKit has stopped.
 		if sys.TaskDidReceiveResponse(handler, 0) || sys.TaskDidReceiveData(handler, nil) || sys.TaskDidFinish(handler) {
 			fail("a message has been answered")
 		}
 	})
 	return errors.Join(errs...)
-}
-
-var nativeProxies = []wry.ProxyConfig{
-	wry.ProxyConfigHTTP{Endpoint: wry.ProxyEndpoint{Host: "127.0.0.1", Port: "3128"}},
-	wry.ProxyConfigSocks5{Endpoint: wry.ProxyEndpoint{Host: "localhost", Port: "1080"}},
-}
-
-// TestNativeProxy makes the objects of Network.framework. Nothing connects.
-func TestNativeProxy(t *testing.T) {
-	if major, _, _ := operatingSystemVersion(); major < 14 {
-		t.Skip("needs macOS 14")
-	}
-	for _, socks5 := range []bool{false, true} {
-		endpoint, err := newNWEndpoint(wry.ProxyEndpoint{Host: "localhost", Port: "1080"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		proxy := sys.NewProxyConfig(endpoint, socks5)
-		if proxy == 0 {
-			t.Errorf("SOCKS %v: no configuration", socks5)
-		}
-		sys.Release(proxy)
-		sys.Release(endpoint)
-	}
 }
 
 // TestNativeSender asks for the selectors that say who sent a request; the objects exist only in a page.

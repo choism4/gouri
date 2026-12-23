@@ -22,7 +22,6 @@ var counter = wry.NewCounter()
 
 // webviewState is WebViewState.
 type webviewState struct {
-	webview   ID // only to compare; 0 until there is one
 	protocols []wry.CustomProtocolHandler
 }
 
@@ -274,10 +273,6 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 
 	half.configure(c)
 
-	if err := c.setProxy(w.dataStore); err != nil {
-		return nil, err
-	}
-
 	// NOTE: Private API on macOS — allowsPictureInPictureMediaPlayback is a private KVC key on
 	// WKPreferences.
 	sys.SetBoolForKey(preferences, "allowsPictureInPictureMediaPlayback", true)
@@ -309,7 +304,6 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 		return nil, err
 	}
 	webview := w.webview
-	state.webview = webview
 
 	// change background throttling policy if attributes.background_throttling is set
 	// which works for iOS 17.0+,iPadOS 17.0+,Mac Catalyst 17.0+, macOS 14.0+, visionOS 1.0+

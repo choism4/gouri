@@ -652,20 +652,6 @@ func (f *fake) RemoveDataStoreForIdentifier(_ [16]byte, done func(bool)) {
 	f.enqueue(func() { done(f.storeInUse); done(f.storeInUse) })
 }
 
-func (f *fake) NewNetworkEndpoint(host, port string) ID {
-	return f.made("NewNetworkEndpoint", "endpoint "+host+" "+port)
-}
-func (f *fake) NewProxyConfig(endpoint ID, socks5 bool) ID {
-	defer f.on("NewProxyConfig", endpoint, socks5)()
-	if f.fail["NewProxyConfig"] {
-		return 0
-	}
-	return f.object("proxy")
-}
-func (f *fake) DataStoreSetProxyConfiguration(store, proxy ID) {
-	defer f.on("DataStoreSetProxyConfiguration", store, proxy)()
-}
-
 func (f *fake) enqueue(fn func()) {
 	if f.cookies != nil {
 		f.cookies(fn)

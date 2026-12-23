@@ -71,12 +71,6 @@ type webkit interface {
 	FetchAllDataStoreIdentifiers(done func([][16]byte))
 	RemoveDataStoreForIdentifier(uuid [16]byte, done func(failed bool))
 
-	// These are for macOS 14 and iOS 17. NewNetworkEndpoint is nw_endpoint_create_host. NewProxyConfig is
-	// nw_proxy_config_create_socksv5, or nw_proxy_config_create_http_connect without TLS to the proxy.
-	NewNetworkEndpoint(host, port string) ID
-	NewProxyConfig(endpoint ID, socks5 bool) ID
-	DataStoreSetProxyConfiguration(store, proxy ID)
-
 	// The cookie functions call done on the main thread, from the run loop.
 	StoreGetAllCookies(store ID, done func([]nativeCookie))
 	StoreSetCookie(store, cookie ID, done func())

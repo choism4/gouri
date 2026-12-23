@@ -320,48 +320,6 @@ func (cocoa) RemoveDataStoreForIdentifier(uuid [16]byte, done func(failed bool))
 	})
 }
 
-// network has the functions of Network.framework, or nil without them.
-var network = sync.OnceValue(func() (n struct {
-	endpointCreateHost func(host, port string) objcID
-	socks5             func(endpoint objcID) objcID
-	httpConnect        func(endpoint, tls objcID) objcID
-}) {
-	library, err := purego.Dlopen("/System/Library/Frameworks/Network.framework/Network", purego.RTLD_LAZY)
-	if err != nil {
-		slog.Error("wry: Network.framework cannot be loaded", "err", err)
-		return n
-	}
-	for name, fn := range map[string]any{
-		"nw_endpoint_create_host": &n.endpointCreateHost, "nw_proxy_config_create_socksv5": &n.socks5,
-		"nw_proxy_config_create_http_connect": &n.httpConnect,
-	} {
-		if address, err := purego.Dlsym(library, name); err == nil {
-			purego.RegisterFunc(fn, address)
-		}
-	}
-	return n
-})
-
-func (cocoa) NewNetworkEndpoint(host, port string) ID {
-	if network().endpointCreateHost == nil {
-		return 0
-	}
-	return ID(network().endpointCreateHost(host, port))
-}
-func (cocoa) NewProxyConfig(endpoint ID, socks5 bool) ID {
-	n := network()
-	switch {
-	case socks5 && n.socks5 != nil:
-		return ID(n.socks5(obj(endpoint)))
-	case !socks5 && n.httpConnect != nil:
-		return ID(n.httpConnect(obj(endpoint), 0))
-	}
-	return 0
-}
-func (cocoa) DataStoreSetProxyConfiguration(store, proxy ID) {
-	send(store, "setValue:forKey:", send(class("NSArray"), "arrayWithObject:", obj(proxy)), objc.NSString("proxyConfigurations"))
-}
-
 func elements(array objcID) []objcID {
 	if array == 0 {
 		return nil
