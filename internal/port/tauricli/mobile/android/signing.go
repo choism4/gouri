@@ -5,6 +5,7 @@ package android
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -128,7 +129,14 @@ func (p signingPolicy) clean(err error) error {
 		return nil
 	}
 	if msg := err.Error(); p.contains(msg) {
-		return errors.New(p.redact(msg))
+		clean := errors.New(p.redact(msg))
+		// Keep cancellation observable without retaining a sensitive error chain.
+		for _, sentinel := range []error{context.Canceled, context.DeadlineExceeded} {
+			if errors.Is(err, sentinel) {
+				return errors.Join(clean, sentinel)
+			}
+		}
+		return clean
 	}
 	return err
 }
@@ -288,4 +296,26 @@ func (p signingPolicy) callbacks(deps BuildDeps) BuildDeps {
 	deps.Warn = p.logger(deps.Warn)
 	deps.Error = p.logger(deps.Error)
 	return deps
+}
+
+// checkInputs checks structured callback inputs before any side effects.
+// Check CliOptions.Vars separately because their native wire encoding is numeric.
+func (p signingPolicy) checkInputs(inputs ...any) error {
+	if len(p.values) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(inputs)
+	if err != nil {
+		return err
+	}
+	return p.checkJSON("development options", b)
+}
+
+// The dev runner accepts an absent raw configuration when the caller
+// supplies the parsed configuration directly.
+func (p signingPolicy) checkDevConfig(raw []byte) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	return p.checkJSON("tauri.conf.json", raw)
 }

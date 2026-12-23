@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-33	android	method	JniCallError::new	8d78ce5f0ad6	unreviewed				
-41	android	impl	<JniCallError as From<jni::errors::Error>>	466895ae1434	unreviewed				
-42	android	method	<JniCallError as From<jni::errors::Error>>::from	6df2448a7d4d	unreviewed				
-47	android	impl	<JniCallError as fmt::Display>	5c34f8b59623	unreviewed				
-48	android	method	<JniCallError as fmt::Display>::fmt	92cba79e720a	unreviewed				
-56	android	impl	<JniCallError as Error>	6a49259f5334	unreviewed				
-57	android	method	<JniCallError as Error>::source	f2e6c9ef8e5d	unreviewed				
-63	android	macro	jni_handle_error!	d02e93c921af	unreviewed				
-109	android	macro	jni_call_method!	7318dd47d76e	unreviewed				
+33	android	method	JniCallError::new	8d78ce5f0ad6	translated	unit		internal/port/tao/platform_impl/android/mod.go#NewJniCallError	Copies optional Java text including an empty message. Awaiting independent review.
+41	android	impl	<JniCallError as From<jni::errors::Error>>	466895ae1434	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallErrorFrom	Explicit conversion in Go. Awaiting independent review.
+42	android	method	<JniCallError as From<jni::errors::Error>>::from	6df2448a7d4d	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallErrorFrom	No exception attached on direct conversion. Awaiting independent review.
+47	android	impl	<JniCallError as fmt::Display>	5c34f8b59623	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallError.Error	Preserves presence of an empty Java exception. Awaiting independent review.
+48	android	method	<JniCallError as fmt::Display>::fmt	92cba79e720a	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallError.Error	Preserves presence of an empty Java exception. Awaiting independent review.
+56	android	impl	<JniCallError as Error>	6a49259f5334	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallError.Unwrap	Unwrap exposes the original error. Awaiting independent review.
+57	android	method	<JniCallError as Error>::source	f2e6c9ef8e5d	translated	unit		internal/port/tao/platform_impl/android/mod.go#JniCallError.Unwrap	Unwrap exposes the original error. Awaiting independent review.
+63	android	macro	jni_handle_error!	d02e93c921af	translated	unit		internal/port/tao/platform_impl/android/mod.go#handleJNIError,internal/port/tao/platform_impl/android/mod.go#pendingException	JNI adapter fake. Preserve source even if reading the throwable fails. Awaiting independent review.
+109	android	macro	jni_call_method!	7318dd47d76e	translated	unit		internal/port/tao/platform_impl/android/mod.go#JNICallMethod	Typed extraction with optional arguments. JNI tested with a fake. Awaiting independent review.
 125	android	static	CONFIG	d8250c7aaa1a	unreviewed				
 134	android	impl	<OsError as std::error::Error>	25ef663803d9	unreviewed				
 135	android	impl	<OsError as std::fmt::Display>	a957a0608be6	unreviewed				

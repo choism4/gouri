@@ -193,6 +193,8 @@ func (w *Window) Close() error {
 	if fs := w.Fullscreen(); fs != nil && fs.IsExclusive() {
 		fsErr = w.SetFullscreen(nil)
 		fs.Exclusive.Close()
+	} else if fs != nil && fs.Monitor != nil {
+		fs.Monitor.Close()
 	}
 	w.window.Close()
 	return fsErr
