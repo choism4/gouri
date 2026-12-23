@@ -159,7 +159,7 @@
     {"scenario": "tray", "key": "events.native.NSWindowDidResize@NSPopupMenuWindow:frame.0"},
     {"scenario": "tray", "key": "events.native.NSWindowWillClose@NSStatusBarWindow"}
   ]},
-  {"id": "M25", "os": "darwin", "title": "A centred window is placed with AppKit center (above the middle); Tauri centres it in the visible area", "match": [
+  {"id": "M25", "os": "darwin", "title": "A window without a position, or with center set, is placed by AppKit center (above the middle); Tauri uses another height for both", "match": [
     {"scenario": "*", "step": "launch", "key": "native.main.content.1"},
     {"scenario": "*", "step": "launch", "key": "native.main.frame.1"},
     {"scenario": "*", "step": "launch", "key": "page.main.api.window.*Position.y"},
