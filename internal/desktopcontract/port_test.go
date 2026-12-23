@@ -2,4 +2,9 @@
 
 package desktopcontract_test
 
-const portBuild = true
+import (
+	"errors"
+	"github.com/choism4/gouri/pkg/runtime"
+)
+
+func awaitingAdapter(err error) bool { return errors.Is(err, runtime.ErrPortUnavailable) }

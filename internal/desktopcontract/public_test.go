@@ -119,7 +119,7 @@ func TestDesktopValue(t *testing.T) {
 	app, err := runtime.NewApp()
 	// During step 2 there is no tagged app value. As soon as the adapter
 	// returns one, exercise the same plugin assertions on both builds.
-	if portBuild && app == nil && err != nil && err.Error() == "runtime: gouri_port requires the Tauri application and tauriruntimewry adapter" {
+	if app == nil && awaitingAdapter(err) {
 		return
 	}
 	if err != nil {

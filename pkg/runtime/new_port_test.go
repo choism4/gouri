@@ -4,10 +4,10 @@ package runtime_test
 
 import (
 	"errors"
-	"github.com/choism4/gouri/internal/desktopadapter"
+	"testing"
+
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/runtime"
-	"testing"
 )
 
 func TestPortConstructors(t *testing.T) {
@@ -22,7 +22,14 @@ func TestPortConstructors(t *testing.T) {
 		}
 	}
 	check(runtime.ErrPortUnavailable)
-	_, err := desktopadapter.Construct(func() (bool, error) { check(runtime.ErrPortOwnerExists); return false, runtime.ErrPortUnavailable })
+	calls := 0
+	_, err := runtime.NewApp(func(*runtime.AppOptions) {
+		calls++
+		check(runtime.ErrPortOwnerExists)
+	})
+	if calls != 1 {
+		t.Fatal("option calls", calls)
+	}
 	if !errors.Is(err, runtime.ErrPortUnavailable) {
 		t.Fatal(err)
 	}
