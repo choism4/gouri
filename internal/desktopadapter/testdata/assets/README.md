@@ -32,3 +32,13 @@ The port manager keeps its own tauri scheme and a static asset store with exact 
 RequestContext is the integration point for the owner to bind the current window and committed page before work leaves the callback thread. Supply a context canceled on detach. Without a lookup only the label is passed, as in the standalone public router adapters. No origin is inferred from a target URL. Permission decisions remain in the public packages. The runtime accepts one byte slice per response, so bounded range reads do not imply a streaming native response API.
 
 Native scheme rewriting, browser storage, page navigation, and production owner wiring are outside this comparison.
+
+TestAdapterConfiguredFiles compares 24 requests through Config.Assets alone
+with the desktop BuildAssetResponseWithCSP function and the macOS provider
+fallback. This is a headless comparison of the response code. Directory
+indexes and invalid paths have separate expectations in ADOPTION.md.
+TestAdapterOwnerQueue delivers eight callbacks from other goroutines before
+the owner processes one turn. Set Options.DevMode for concurrent development
+handlers. Window cancellation comes from RequestContext. The port has no
+stopped-load signal for the development proxy. Direct IPC and the response
+store are connected in step 8.

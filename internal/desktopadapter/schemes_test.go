@@ -3,27 +3,40 @@ package desktopadapter
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func TestSchemeRegistration(t *testing.T) {
+	guitest.Headless(t, "build scheme tables with the in-memory runtime only")
+	builder := func() *tauri.Builder { return tauri.NewBuilder(&runtimetest.Fake{}) }
 	dummy := func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 200, nil, nil
 	}
+	for _, name := range []string{"a", " DEMO ", "app+7.a-b"} {
+		if _, e := (Schemes{Handlers: map[string]SchemeHandler{name: dummy}}).Connect(builder(), &tauri.Context{}, Application{}); e != nil {
+			t.Fatal(e)
+		}
+	}
 	for _, name := range []string{"", "tauri", "IPC", "File", "HTTP", " https ", "about", "data", "Private", "a%", "4file", "demo:"} {
 		ctx := &tauri.Context{Pattern: tauri.Pattern{Schema: "private"}}
-		if _, e := (Schemes{Handlers: map[string]SchemeHandler{name: dummy}}).Connect(nil, ctx, Application{}); e == nil {
+		if _, e := (Schemes{Handlers: map[string]SchemeHandler{name: dummy}}).Connect(builder(), ctx, Application{}); e == nil {
 			t.Errorf("accepted %q", name)
 		}
 	}
 	for _, m := range []map[string]SchemeHandler{{"Demo": dummy, "demo": dummy}, {"a": nil}} {
-		if _, e := (Schemes{Handlers: m}).Connect(nil, &tauri.Context{}, Application{}); e == nil {
+		if _, e := (Schemes{Handlers: m}).Connect(builder(), &tauri.Context{}, Application{}); e == nil {
 			t.Error("accepted duplicate or nil handler")
 		}
 	}
@@ -110,5 +123,82 @@ func TestSchemeCancelDuringRequest(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no completion")
+	}
+}
+
+func TestSchemeBeforeAndDuringSchedule(t *testing.T) {
+	for _, mode := range []string{"before", "queued", "failed"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if mode == "before" {
+			cancel()
+		}
+		scheduled := false
+		h := adaptScheme(func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+			t.Fatal("unexpected handler")
+			return 200, nil, nil
+		}, func(string) (context.Context, error) { return ctx, nil }, func(f func()) error {
+			scheduled = true
+			if mode == "failed" {
+				return errors.New("closed")
+			}
+			cancel()
+			f()
+			return nil
+		})
+		code := 0
+		h("main", http.NewRequest([]byte(nil)), func(r http.Response[[]byte]) { code = int(r.Status.Uint16()) })
+		cancel()
+		want := 403
+		if mode == "failed" {
+			want = 500
+		}
+		if code != want || scheduled != (mode != "before") {
+			t.Fatalf("%s: status %d scheduled %v", mode, code, scheduled)
+		}
+	}
+}
+
+func TestSchemeDrops(t *testing.T) {
+	guitest.Headless(t, "only a fake builder and temporary file scopes")
+	app := Application{}
+	c := &tauri.Context{}
+	if err := configureFiles(c, app, nil); err != nil || c.AssetProtocol != nil || c.AllowDrop != nil {
+		t.Fatal("disabled asset protocol")
+	}
+	app.Config.App.Security.AssetProtocol.Enable = true
+	if _, e := (Schemes{Handlers: map[string]SchemeHandler{"bad%": nil}}).Connect(tauri.NewBuilder(&runtimetest.Fake{}), c, app); e == nil || c.AssetProtocol != nil || c.AllowDrop != nil {
+		t.Fatal("failed connection changed context")
+	}
+	var last string
+	c.AllowDrop = func(name string, dir, recursive bool) { last = fmt.Sprint(name, dir, recursive) }
+	if err := configureFiles(c, app, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ dir, recursive bool }{{false, false}, {true, false}, {true, true}} {
+		root := t.TempDir()
+		p := filepath.Join(root, "drop")
+		child := filepath.Join(p, "sub")
+		leaf := filepath.Join(child, "file")
+		if tc.dir {
+			if err := os.MkdirAll(child, 0700); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := os.WriteFile(p, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.AllowDrop(p, tc.dir, tc.recursive)
+		allow := c.AssetProtocol.Scope.IsAllowed
+		if !allow(p) || allow(child) != tc.dir || allow(leaf) != tc.recursive || last != fmt.Sprint(p, tc.dir, tc.recursive) {
+			t.Fatalf("drop %v: %v %v %v", tc, allow(p), allow(child), allow(leaf))
+		}
+	}
+	f, e := (assetFiles{}).Open(t.TempDir())
+	if e == nil {
+		f.Close()
+		if runtime.GOOS == "windows" {
+			t.Fatal("directory opened on Windows")
+		}
 	}
 }
