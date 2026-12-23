@@ -307,8 +307,10 @@ func TestLoopRecording(t *testing.T) {
 	}
 	// Where want is a list of lines, the order of the others is up to AppKit.
 	for name, want := range map[string][]string{
-		"basic":     {"init\nwait\nwait-cancelled\nuser 7\ndeadline\nmain-cleared\nredraw\nredraw-cleared\ndestroyed\nloop-destroyed\nreturn 23\nexit 0\n"},
-		"visible":   {"init\ndrawn\ndisplay\ndisplayed\ndrawn again\nloop-destroyed\nreturn 4\nexit 0\n"},
+		"basic": {"init\nwait\nwait-cancelled\nuser 7\ndeadline\nmain-cleared\nredraw\nredraw-cleared\ndestroyed\nloop-destroyed\nreturn 23\nexit 0\n"},
+		// As tao 0.37.3 did on macOS 15: AppKit draws the window before the launch is over. Whether another
+		// version does so later, after init, has not been recorded.
+		"visible":   {"drawn\ninit\ndisplay\ndisplayed\ndrawn again\nloop-destroyed\nreturn 4\nexit 0\n"},
 		"twice":     {"1 init\n1 loop-destroyed\n1 return 1\n2 ", "2 loop-destroyed\n2 return 1\nexit 0\n"},
 		"delegate":  {"reopen answers true\n", "init\n", "reopen false\nreopen answers false\n", "opened https://example.org/a%20b file:///tmp/x\nreopen true\nreopen answers true\nopened https://example.org/activity\nactivity answers true\nloop-destroyed\nreturn 0\nexit 0\n"},
 		"policy":    {"policy 1\npolicy 0\nreturn 0\nexit 0\n"},
