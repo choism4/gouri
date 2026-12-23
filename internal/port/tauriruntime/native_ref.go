@@ -25,8 +25,9 @@ type nativeRef struct {
 }
 
 // NewNativeRef takes over a reference to object. release gives it back and runs at most once. onOwner
-// runs a function on the thread the object belongs to, like RuntimeHandle.RunOnMainThread; nil stands
-// for an object that every thread may release.
+// runs it on the thread the object belongs to: RuntimeHandle.ReleaseOnMainThread, not RunOnMainThread,
+// which does nothing any more once the loop has ended. nil stands for an object that every thread may
+// release.
 func NewNativeRef(object any, onOwner func(f func()) error, release func()) NativeRef {
 	return NativeRef{&nativeRef{object: object, release: release, onOwner: onOwner}}
 }
@@ -48,8 +49,9 @@ func (r NativeRef) Take() any {
 	return object
 }
 
-// Release gives the reference back, on the thread of the object, which may be later. If that thread
-// takes no more work, the object stays until the process ends: releasing it elsewhere is not safe.
+// Release gives the reference back, on the thread of the object, which may be later. Only on another
+// thread, once the loop has ended, there is no way there any more: then the object stays until the
+// process ends, as releasing it on the wrong thread is not safe.
 func (r NativeRef) Release() {
 	_, release, onOwner := r.empty()
 	switch {
@@ -58,7 +60,7 @@ func (r NativeRef) Release() {
 		release()
 	default:
 		if err := onOwner(release); err != nil {
-			slog.Warn("tauri-runtime: a native object is not released, its thread is gone", "err", err)
+			slog.Warn("tauri-runtime: a native object is not released, its thread takes no more work", "err", err)
 		}
 	}
 }

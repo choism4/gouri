@@ -165,8 +165,10 @@ call that can send a message, call a delegate or run a nested loop:
 ### The runtime contract
 
 `internal/port/tauriruntime` has the interfaces between `tauri` and `tauri-runtime-wry`. tauri imports
-only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The fake
-runtime in its tests keeps to all of it.
+only this package, and `tauriruntimewry` implements it. What Rust says in types is agreed here. The package
+`runtimetest` below it has these rules as a test: `Check` takes any runtime, so `tauriruntimewry` can run it
+against its own fakes and against real windows. Its `Fake` is a runtime without a window system that keeps
+to the rules, for the tests of what is written against the contract.
 
 **Associated types and generics.** There are no type parameters. The user event is an `any`. The
 associated types are the interfaces themselves, so a runtime can be given a window builder of another
@@ -192,15 +194,35 @@ and returns nil; a getter fails with `FailedToReceiveMessageError`.
 **Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
 the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
 fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its
-listeners and webviews stay until that event has been delivered. `Reparent` changes the window for every
-copy of the dispatcher, after the system has moved the webview. If it fails with the webview taken from the
-old window, the webview is closed, so its error has to reach whoever keeps a window of their own for it. A
-dispatcher finds its window or webview by an ID that is never used again, not by the label.
+entry stays until that event has been delivered, with its listeners and webviews, and as upstream what needs
+only the entry goes on until then:
+
+| Between the approved close and `WindowEventDestroyed` | |
+|---|---|
+| another `Close` | asks the listeners and the callback again, with no effect on the window |
+| an event of one of its webviews | is delivered |
+| `Reparent` of a webview out of the window | works, and the webview lives on |
+| `Reparent` into it, `CreateWebview` | fail as for an unknown window |
+
+`CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
+with `FailedToReceiveMessageError` from a handle or dispatcher.
+
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+it fails with the webview taken from the old window, the webview is closed, so its error has to reach
+whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
+method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime
+here must not do that. A dispatcher finds its window or webview by an ID that is never used again, not by the
+label.
+
+**Start and end of the loop.** `Run` and `RunReturn` begin with `RunEventReady` and end with `RunEventExit`.
+Each `RunIteration` ends with `RunEventExit` too, although the runtime goes on. On Windows and Linux each one
+also begins with `RunEventReady`, on macOS only the first, as in tao. Whoever acts on either with
+`RunIteration` has to expect it more than once.
 
 **After the loop has ended**, which is when the callback has returned from `RunEventExit`, every call
 returns at once: with `FailedToSendMessageError`, or `EventLoopClosedError` from a proxy. A getter still
 in the queue gets `FailedToReceiveMessageError`. A queued command is dropped without a word, as the
-caller has gone on. This departs from upstream on the main thread: there the windows live as long as any
+caller has gone on; only what `ReleaseOnMainThread` has queued still runs. This departs from upstream on the main thread: there the windows live as long as any
 handle, and a call goes on to a window whose loop is gone. Go has no such count, so the runtime releases
 them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: after them its methods fail with
 `AlreadyUsedError`.
@@ -212,11 +234,14 @@ them and the call fails. `Run`, `RunReturn` and `Close` use up the runtime: afte
   there is nothing to close, and they keep nothing alive.
 - A native object in `WebviewAttributes` is in a `NativeRef`: one reference, whatever the number of copies.
   The first `Release` or `Take` counts for all. It is released on the thread that its maker names, for
-  AppKit, COM and GTK the main thread by way of `RunOnMainThread`, also when a creation fails on a worker.
-  If that thread takes no more work, the object is left to the end of the process.
+  AppKit, COM and GTK the main thread by way of `ReleaseOnMainThread`, also when a creation fails on a
+  worker. The end of the loop does not end the thread: there the release runs at once, whatever the loop
+  does, and what is still queued when the loop ends runs then. `RunOnMainThread` is not good enough, as it
+  fails after the end. Only a release from another thread after the end has no way to the main thread any
+  more. Then the object is left to the end of the process.
 - A window builder, `WebviewAttributes`, `PendingWindow` and `PendingWebview` own the native references
   in them. Giving one away (`SetWebview`, `CreateWindow`) gives away the ownership, also when the call
-  fails. The receiver calls `Take` first, which works once. Whoever keeps one calls `Close`, which does
+  fails. The receiver calls `Take` first, which works once and takes the webview with its window. Whoever keeps one calls `Close`, which does
   nothing after `Take`, so it can be deferred.
 - What a callback gets is borrowed for the call: `RawWindow`, the argument of `WithWebview`, the opener
   of a new window. To keep it, make a reference of its own.
@@ -393,6 +418,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
 
 ## What stays and what goes
 
