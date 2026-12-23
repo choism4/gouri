@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+107	macos,windows,linux,ios,android	impl	<PermissionKind as std::fmt::Display>	d0334b2e03a0	translated	unit		internal/port/tauriruntime/webview_permissions.go#PermissionKind.String	no runtime uses it yet
+108	macos,windows,linux,ios,android	method	<PermissionKind as std::fmt::Display>::fmt	f9486f8e1855	translated	unit		internal/port/tauriruntime/webview_permissions.go#PermissionKind.String	no runtime uses it yet
+153	macos,windows,linux,ios,android	impl	<PermissionResponse as std::fmt::Display>	657084e71e2e	translated	unit		internal/port/tauriruntime/webview_permissions.go#PermissionResponse.String	no runtime uses it yet
+154	macos,windows,linux,ios,android	method	<PermissionResponse as std::fmt::Display>::fmt	c87598816815	translated	unit		internal/port/tauriruntime/webview_permissions.go#PermissionResponse.String	no runtime uses it yet
