@@ -327,6 +327,10 @@ func (w *Window) SetSize(width, height int) {
 		if w.native.IsMaximized() {
 			w.native.SetMaximized(false)
 		}
+		// Not in tao, whose WM_WINDOWPOSCHANGING handler skips the clamping
+		// DefWindowProcW does: a size below the minimum becomes the minimum.
+		minW, minH := w.minInnerSizeAt(getWindowDPI(hwnd))
+		width, height := max(width, minW), max(height, minH)
 		style, exStyle := w.native.State().WindowFlags().ToWindowStyles()
 		decorated := w.native.IsDecorated()
 		// width/height are the physical client size (tao set_inner_size semantics).

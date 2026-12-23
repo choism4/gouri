@@ -15,7 +15,7 @@ line	os	kind	id	status	evidence	go	note
 193	windows	method	Window::set_outer_position	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetPosition	MAXIMIZED is cleared first as in tao; the move itself is synchronous.
 219	windows	method	Window::inner_size	ported	read	pkg/runtime/windows/window_windows.go#Window.InnerSize	
 228	windows	method	Window::outer_size	ported	read	pkg/runtime/windows/window_windows.go#Window.OuterSize	
-237	windows	method	Window::set_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetSize	MAXIMIZED is cleared first as in tao; the size offsets of an undecorated window with a shadow are missing.
+237	windows	method	Window::set_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetSize	MAXIMIZED is cleared first as in tao. Gouri clamps to the minimum size, tao does not; the size offsets of an undecorated window with a shadow are missing.
 273	windows	method	Window::set_min_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetMinSize	tao re-applies the current size so a window that is now too small grows; Gouri only stores the limit.
 288	windows	method	Window::set_max_inner_size	missing	read		No maximum size or combined constraints on Windows.
 303	windows	method	Window::set_inner_size_constraints	missing	read		No maximum size or combined constraints on Windows.

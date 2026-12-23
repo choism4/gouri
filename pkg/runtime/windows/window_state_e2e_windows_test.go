@@ -44,6 +44,8 @@ func must(t *testing.T, what string, err error) {
 // monitor without a frame and that leaving it brings back exactly what was there.
 func TestE2EFullscreenRoundTrip(t *testing.T) {
 	h := startE2EApp(t)
+	// Closing the last window quits the app.
+	h.openWindow(t, "keep-alive", "<p>keep</p>", core.WindowOptions{})
 	undecorated := false
 	for _, tc := range []struct {
 		name     string
