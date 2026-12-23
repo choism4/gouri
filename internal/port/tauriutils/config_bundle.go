@@ -419,19 +419,16 @@ func decodeRpmCompression(v any) (RpmCompression, error) {
 	if err != nil {
 		return RpmCompression{}, err
 	}
-	tv, ok := m["type"]
+	tv, rest, ok, err := takeTag(m, "type")
+	if err != nil {
+		return RpmCompression{}, err
+	}
 	if !ok {
 		return RpmCompression{}, fmt.Errorf("missing field `type`")
 	}
 	typ, err := serdeExpectString(tv)
 	if err != nil {
 		return RpmCompression{}, err
-	}
-	rest := make(map[string]any, len(m)-1)
-	for k, val := range m {
-		if k != "type" {
-			rest[k] = val
-		}
 	}
 	switch typ {
 	case "gzip", "xz", "bzip2":
@@ -1068,16 +1065,16 @@ func decodeWixLanguage(v any) (WixLanguage, error) {
 			return WixLanguage{Kind: WixLanguageList, List: l}, nil
 		}
 	}
-	if m, ok := v.(map[string]any); ok {
-		loc := make(map[string]WixLanguageConfig, len(m))
+	if obj, ok := asRawObject(v); ok {
+		loc := make(map[string]WixLanguageConfig, len(obj.pairs))
 		okAll := true
-		for k, val := range m {
-			cfg, err := decodeWixLanguageConfig(val)
+		for _, kv := range obj.pairs {
+			cfg, err := decodeWixLanguageConfig(kv.Val)
 			if err != nil {
 				okAll = false
 				break
 			}
-			loc[k] = cfg
+			loc[kv.Key] = cfg
 		}
 		if okAll {
 			return WixLanguage{Kind: WixLanguageLocalized, Localized: loc}, nil
@@ -1497,19 +1494,16 @@ func decodeWebviewInstallMode(v any) (WebviewInstallMode, error) {
 	if err != nil {
 		return WebviewInstallMode{}, err
 	}
-	tv, ok := m["type"]
+	tv, rest, ok, err := takeTag(m, "type")
+	if err != nil {
+		return WebviewInstallMode{}, err
+	}
 	if !ok {
 		return WebviewInstallMode{}, serdeMissingField("type")
 	}
 	typ, err := serdeExpectString(tv)
 	if err != nil {
 		return WebviewInstallMode{}, err
-	}
-	rest := make(map[string]any, len(m)-1)
-	for k, val := range m {
-		if k != "type" {
-			rest[k] = val
-		}
 	}
 	switch typ {
 	case "skip":
@@ -1574,7 +1568,7 @@ func decodeCustomSignCommandConfig(v any) (CustomSignCommandConfig, error) {
 	if s, ok := v.(string); ok {
 		return CustomSignCommandConfig{Command: s}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, map[string]string{"cmd": "cmd", "args": "args"}, "`cmd`, `args`", true)
 		if err == nil {
 			cv, okC := fm["cmd"]
@@ -2282,7 +2276,7 @@ func decodeBundleResources(v any) (BundleResources, error) {
 			return BundleResources{List: l}, nil
 		}
 	}
-	if _, ok := v.(map[string]any); ok {
+	if _, ok := asRawObject(v); ok {
 		m, err := serdeExpectStringMap(v)
 		if err == nil {
 			return BundleResources{IsMap: true, Map: m}, nil

@@ -299,7 +299,7 @@ func decodePreventOverflowConfig(v any) (PreventOverflowConfig, error) {
 	if b, ok := v.(bool); ok {
 		return PreventOverflowConfig{Enable: b}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, map[string]string{"width": "width", "height": "height"}, "`width`, `height`", true)
 		if err == nil {
 			wv, okW := fm["width"]

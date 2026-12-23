@@ -98,16 +98,16 @@ func decodeCsp(v any) (Csp, error) {
 	if s, ok := v.(string); ok {
 		return Csp{IsPolicy: true, Policy: s}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
-		dm := make(map[string]CspDirectiveSources, len(m))
+	if obj, ok := asRawObject(v); ok {
+		dm := make(map[string]CspDirectiveSources, len(obj.pairs))
 		okAll := true
-		for k, val := range m {
-			src, err := decodeCspDirectiveSources(val)
+		for _, kv := range obj.pairs {
+			src, err := decodeCspDirectiveSources(kv.Val)
 			if err != nil {
 				okAll = false
 				break
 			}
-			dm[k] = src
+			dm[kv.Key] = src
 		}
 		if okAll {
 			return Csp{DirectiveMap: dm}, nil
@@ -275,7 +275,7 @@ func decodeFsScope(v any) (FsScope, error) {
 			return FsScope{AllowedPaths: l}, nil
 		}
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		// FsScope::Scope does NOT have deny_unknown_fields.
 		fm, err := serdeMatchFields(m, fsScopeKeys, "`allow`, `deny`, `requireLiteralLeadingDot`", false)
 		if err == nil {
@@ -392,7 +392,7 @@ func decodeHeaderSource(v any) (HeaderSource, error) {
 			return HeaderSource{Kind: HeaderSourceList, List: l}, nil
 		}
 	}
-	if _, ok := v.(map[string]any); ok {
+	if _, ok := asRawObject(v); ok {
 		m, err := serdeExpectStringMap(v)
 		if err == nil {
 			return HeaderSource{Kind: HeaderSourceMap, Map: m}, nil
@@ -666,8 +666,12 @@ func decodePermissionEntry(v any) (PermissionEntry, error) {
 		}
 		return PermissionEntry{Identifier: id}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
-		iv, okID := m["identifier"]
+	if obj, ok := asRawObject(v); ok {
+		fm, err := serdeMatchFields(obj, map[string]string{"identifier": "identifier", "allow": "allow", "deny": "deny"}, "`identifier`, `allow`, `deny`", false)
+		if err != nil {
+			return PermissionEntry{}, err
+		}
+		iv, okID := fm["identifier"]
 		if !okID {
 			return PermissionEntry{}, serdeMissingField("identifier")
 		}
@@ -680,18 +684,20 @@ func decodePermissionEntry(v any) (PermissionEntry, error) {
 			return PermissionEntry{}, err
 		}
 		var scope Scopes
-		if av, ok := m["allow"]; ok && av != nil {
-			arr, err := serdeExpectArray(av)
+		if av, ok := fm["allow"]; ok && av != nil {
+			rawArr, err := serdeExpectArray(av)
 			if err != nil {
 				return PermissionEntry{}, err
 			}
+			arr := rawToGenericValue(rawArr).([]any)
 			scope.Allow = &arr
 		}
-		if dv, ok := m["deny"]; ok && dv != nil {
-			arr, err := serdeExpectArray(dv)
+		if dv, ok := fm["deny"]; ok && dv != nil {
+			rawArr, err := serdeExpectArray(dv)
 			if err != nil {
 				return PermissionEntry{}, err
 			}
+			arr := rawToGenericValue(rawArr).([]any)
 			scope.Deny = &arr
 		}
 		return PermissionEntry{IsExtended: true, Identifier: id, Scope: scope}, nil
@@ -723,11 +729,15 @@ type CapabilityRemote struct {
 }
 
 func decodeCapabilityRemote(v any) (CapabilityRemote, error) {
-	m, err := serdeExpectObject(v)
+	obj, err := serdeExpectObject(v)
 	if err != nil {
 		return CapabilityRemote{}, err
 	}
-	uv, ok := m["urls"]
+	fm, err := serdeMatchFields(obj, map[string]string{"urls": "urls"}, "`urls`", false)
+	if err != nil {
+		return CapabilityRemote{}, err
+	}
+	uv, ok := fm["urls"]
 	if !ok {
 		return CapabilityRemote{}, serdeMissingField("urls")
 	}
@@ -757,7 +767,21 @@ type Capability struct {
 }
 
 func decodeCapability(v any) (Capability, error) {
-	m, err := serdeExpectObject(v)
+	obj, err := serdeExpectObject(v)
+	if err != nil {
+		return Capability{}, err
+	}
+	capKeys := map[string]string{
+		"identifier":  "identifier",
+		"description": "description",
+		"remote":      "remote",
+		"local":       "local",
+		"windows":     "windows",
+		"webviews":    "webviews",
+		"permissions": "permissions",
+		"platforms":   "platforms",
+	}
+	m, err := serdeMatchFields(obj, capKeys, "`identifier`, `description`, `remote`, `local`, `windows`, `webviews`, `permissions`, `platforms`", false)
 	if err != nil {
 		return Capability{}, err
 	}
@@ -895,7 +919,7 @@ func decodeCapabilityEntry(v any) (CapabilityEntry, error) {
 	if s, ok := v.(string); ok {
 		return CapabilityEntry{Reference: s}, nil
 	}
-	if _, ok := v.(map[string]any); ok {
+	if _, ok := asRawObject(v); ok {
 		capVal, err := decodeCapability(v)
 		if err != nil {
 			return CapabilityEntry{}, err
@@ -923,11 +947,14 @@ type PatternKind struct {
 func DefaultPatternKind() PatternKind { return PatternKind{Use: "brownfield"} }
 
 func decodePatternKind(v any) (PatternKind, error) {
-	m, err := serdeExpectObject(v)
+	obj, err := serdeExpectObject(v)
 	if err != nil {
 		return PatternKind{}, err
 	}
-	uv, ok := m["use"]
+	uv, rest, ok, err := takeTag(obj, "use")
+	if err != nil {
+		return PatternKind{}, err
+	}
 	if !ok {
 		return PatternKind{}, serdeMissingField("use")
 	}
@@ -939,15 +966,23 @@ func decodePatternKind(v any) (PatternKind, error) {
 	case "brownfield":
 		return PatternKind{Use: "brownfield"}, nil
 	case "isolation":
-		ov, ok := m["options"]
-		if !ok {
-			return PatternKind{}, serdeMissingField("options")
-		}
-		om, err := serdeExpectObject(ov)
+		fm, err := serdeMatchFields(rest, map[string]string{"options": "options"}, "`options`", false)
 		if err != nil {
 			return PatternKind{}, err
 		}
-		dv, ok := om["dir"]
+		ov, ok := fm["options"]
+		if !ok {
+			return PatternKind{}, serdeMissingField("options")
+		}
+		oobj, err := serdeExpectObject(ov)
+		if err != nil {
+			return PatternKind{}, err
+		}
+		ofm, err := serdeMatchFields(oobj, map[string]string{"dir": "dir"}, "`dir`", false)
+		if err != nil {
+			return PatternKind{}, err
+		}
+		dv, ok := ofm["dir"]
 		if !ok {
 			return PatternKind{}, serdeMissingField("dir")
 		}
@@ -1193,7 +1228,7 @@ func decodeAppDirectoriesOverride(v any) (AppDirectoriesOverride, error) {
 	var out AppDirectoriesOverride
 	if s, ok := v.(string); ok {
 		out = AppDirectoriesOverride{Root: s}
-	} else if m, ok := v.(map[string]any); ok {
+	} else if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, appDirOverrideKeys, "`config`, `data`, `localData`, `cache`, `log`", true)
 		if err != nil {
 			return AppDirectoriesOverride{}, err

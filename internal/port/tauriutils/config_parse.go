@@ -200,15 +200,10 @@ func pathExtension(path string) string {
 }
 
 // FolderHasConfigurationFile reports whether folder contains any base or target
-// platform configuration file for EnabledFormats.
+// platform configuration file (all six file names regardless of enabled formats,
+// matching src/config/parse.rs:140-150).
 func FolderHasConfigurationFile(target Target, folder string) bool {
-	return FolderHasConfigurationFileWithFormats(target, folder, currentFormatOptions())
-}
-
-// FolderHasConfigurationFileWithFormats reports whether folder contains any base
-// or target platform configuration file for the formats enabled in opts.
-func FolderHasConfigurationFileWithFormats(target Target, folder string, opts FormatOptions) bool {
-	for _, f := range opts.enabledFormats() {
+	for _, f := range SupportedFormats {
 		if pathExists(filepath.Join(folder, f.IntoFileName())) ||
 			pathExists(filepath.Join(folder, f.intoPlatformFileName(target))) {
 			return true
@@ -217,22 +212,29 @@ func FolderHasConfigurationFileWithFormats(target Target, folder string, opts Fo
 	return false
 }
 
-// IsConfigurationFile reports whether path's file name is a Tauri configuration file
-// for target and EnabledFormats.
-func IsConfigurationFile(target Target, path string) bool {
-	return IsConfigurationFileWithFormats(target, path, currentFormatOptions())
+// FolderHasConfigurationFileWithFormats matches src/config/parse.rs:140-150,
+// which recognizes all six configuration file names regardless of opts.
+func FolderHasConfigurationFileWithFormats(target Target, folder string, _ FormatOptions) bool {
+	return FolderHasConfigurationFile(target, folder)
 }
 
-// IsConfigurationFileWithFormats reports whether path's file name is a Tauri
-// configuration file for target and the formats enabled in opts.
-func IsConfigurationFileWithFormats(target Target, path string, opts FormatOptions) bool {
+// IsConfigurationFile reports whether path's file name is a Tauri configuration
+// file for target (all six file names regardless of enabled formats, matching
+// src/config/parse.rs:152-163).
+func IsConfigurationFile(target Target, path string) bool {
 	base := filepath.Base(path)
-	for _, f := range opts.enabledFormats() {
+	for _, f := range SupportedFormats {
 		if base == f.IntoFileName() || base == f.intoPlatformFileName(target) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsConfigurationFileWithFormats matches src/config/parse.rs:152-163, which
+// recognizes all six configuration file names regardless of opts.
+func IsConfigurationFileWithFormats(target Target, path string, _ FormatOptions) bool {
+	return IsConfigurationFile(target, path)
 }
 
 // ReadFrom reads the base configuration and optional platform-specific overlay
@@ -463,11 +465,7 @@ func ParseJSON(raw, path string) (Config, error) {
 	if err != nil {
 		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON, Path: path, Err: err}
 	}
-	val, err := validateAndConvertTypedConfig(rawVal)
-	if err != nil {
-		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON, Path: path, Err: err}
-	}
-	cfg, err := DecodeConfigValue(val)
+	cfg, err := DecodeConfigValue(rawVal)
 	if err != nil {
 		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON, Path: path, Err: err}
 	}
@@ -491,11 +489,7 @@ func ParseJSON5(raw, path string) (Config, error) {
 	if err != nil {
 		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON5, Path: path, Err: err}
 	}
-	val, err := validateAndConvertTypedConfig(rawVal)
-	if err != nil {
-		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON5, Path: path, Err: err}
-	}
-	cfg, err := DecodeConfigValue(val)
+	cfg, err := DecodeConfigValue(rawVal)
 	if err != nil {
 		return Config{}, &ConfigError{Kind: ConfigErrorFormatJSON5, Path: path, Err: err}
 	}

@@ -198,11 +198,11 @@ func TestFormatOptionsDiscoveryAndParsing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tomlDir, "Tauri.toml"), []byte("identifier = \"com.example.toml\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if FolderHasConfigurationFileWithFormats(TargetLinux, tomlDir, DefaultBuildFormats) {
-		t.Fatalf("DefaultBuildFormats must not discover Tauri.toml")
+	if !FolderHasConfigurationFileWithFormats(TargetLinux, tomlDir, DefaultBuildFormats) {
+		t.Fatalf("FolderHasConfigurationFileWithFormats must recognize all six file names regardless of opts (src/config/parse.rs:140-150)")
 	}
-	if IsConfigurationFileWithFormats(TargetLinux, filepath.Join(tomlDir, "Tauri.toml"), DefaultBuildFormats) {
-		t.Fatalf("DefaultBuildFormats must not treat Tauri.toml as enabled")
+	if !IsConfigurationFileWithFormats(TargetLinux, filepath.Join(tomlDir, "Tauri.toml"), DefaultBuildFormats) {
+		t.Fatalf("IsConfigurationFileWithFormats must recognize all six file names regardless of opts (src/config/parse.rs:152-163)")
 	}
 	if DoesSupportedFileNameExistWithFormats(TargetLinux, filepath.Join(tomlDir, "tauri.conf.json"), DefaultBuildFormats) {
 		t.Fatalf("DefaultBuildFormats must not report Tauri.toml as existing supported config")
@@ -229,8 +229,8 @@ func TestFormatOptionsDiscoveryAndParsing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(j5Dir, "tauri.conf.json5"), []byte("{identifier:'com.example.j5'}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if FolderHasConfigurationFileWithFormats(TargetMacOS, j5Dir, DefaultBuildFormats) {
-		t.Fatalf("DefaultBuildFormats must not discover tauri.conf.json5")
+	if !FolderHasConfigurationFileWithFormats(TargetMacOS, j5Dir, DefaultBuildFormats) {
+		t.Fatalf("FolderHasConfigurationFileWithFormats must recognize tauri.conf.json5 regardless of opts")
 	}
 	if _, _, err := ParseWithFormats(TargetMacOS, filepath.Join(j5Dir, "tauri.conf.json"), DefaultBuildFormats); !errors.As(err, &ce) || ce.Kind != ConfigErrorDisabledFormat || ce.Extension != ".json5" || ce.Feature != "config-json5" {
 		t.Fatalf("DefaultBuildFormats on .json5: got %v, want DisabledFormat(.json5, config-json5)", err)

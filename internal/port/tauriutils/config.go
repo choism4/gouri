@@ -90,7 +90,7 @@ func decodeBeforeDevCommand(v any) (BeforeDevCommand, error) {
 	if s, ok := v.(string); ok {
 		return BeforeDevCommand{Script: s}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, beforeDevKeys, "`script`, `cwd`, `wait`", false)
 		if err == nil {
 			sv, okS := fm["script"]
@@ -146,7 +146,7 @@ func decodeHookCommand(v any) (HookCommand, error) {
 	if s, ok := v.(string); ok {
 		return HookCommand{Script: s}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, hookCommandKeys, "`script`, `cwd`", false)
 		if err == nil {
 			sv, okS := fm["script"]
@@ -225,7 +225,7 @@ func decodeRunnerConfig(v any) (RunnerConfig, error) {
 	if s, ok := v.(string); ok {
 		return RunnerConfig{Command: s}, nil
 	}
-	if m, ok := v.(map[string]any); ok {
+	if m, ok := asRawObject(v); ok {
 		fm, err := serdeMatchFields(m, runnerKeys, "`cmd`, `cwd`, `args`", false)
 		if err == nil {
 			cv, okC := fm["cmd"]
@@ -465,11 +465,11 @@ func (c BuildConfig) writeJSON(j *jsonBuf) {
 type PluginConfig map[string]any
 
 func decodePluginConfig(v any) (PluginConfig, error) {
-	m, err := serdeExpectObject(v)
+	obj, err := serdeExpectObject(v)
 	if err != nil {
 		return nil, err
 	}
-	return PluginConfig(m), nil
+	return PluginConfig(rawToGenericValue(obj).(map[string]any)), nil
 }
 
 func (p PluginConfig) writeJSON(j *jsonBuf) {
@@ -630,11 +630,7 @@ func UnmarshalConfigJSON(raw string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	val, err := validateAndConvertTypedConfig(rawVal)
-	if err != nil {
-		return Config{}, err
-	}
-	return DecodeConfigValue(val)
+	return DecodeConfigValue(rawVal)
 }
 
 // MarshalConfigJSON serializes Config deterministically matching serde_json::to_string.
