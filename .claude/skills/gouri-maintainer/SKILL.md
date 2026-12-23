@@ -18,7 +18,7 @@ Execute every rule and verification gate strictly in order. Never skip gates or 
 Before accepting an issue, writing a fix, or approving a PR, evaluate it against Gouri's **4 Non-Negotiable Core Boundaries**:
 
 1. **Zero Cgo (`CGO_ENABLED=0`):**
-   - Gouri binds macOS Cocoa/WebKit purely through `github.com/ebitengine/purego` (`pkg/runtime/darwin/objc`).
+   - Gouri binds macOS Cocoa/WebKit purely through `github.com/ebitengine/purego` (`internal/port/sys/objc`).
    - **Rule:** Immediately reject or redirect any PR, dependency, or feature request that introduces `import "C"`, `#cgo` directives, C/C++ toolchains, or native linker dependencies. Enforced automatically by `scripts/gate1.sh`.
 2. **Locked Core Contract (`pkg/core/interfaces.go`):**
    - `pkg/core/interfaces.go` defines `InvokeHandler`, `App`, `Window`, `AssetProvider`, and `FSAssetProvider`, and is checksum-locked by `pkg/core/interfaces.sha256` (checked in `scripts/gate1.sh`).
@@ -40,7 +40,7 @@ Apply labels consistently during triage:
 | `triage/out-of-scope` | Violates Zero-Cgo, Binary Fast-Path, or Minimal Core boundaries |
 | `triage/needs-repro` | Missing deterministic reproduction steps, environment details, or expected vs. actual behavior |
 | `core-contract` | Proposes or touches `pkg/core/interfaces.go` (requires RFC + owner approval) |
-| `area/darwin` | Affects `pkg/runtime/darwin`, `pkg/runtime/darwin/objc`, or `pkg/runtime` |
+| `area/darwin` | Affects `pkg/runtime/darwin`, `internal/port/sys/objc`, or `pkg/runtime` |
 | `area/ipc` | Affects `pkg/ipc` (`Router`, `Binder`, `BinaryRegistry`, `bridge.js`, `tsgen.go`) |
 | `area/protocol` | Affects `pkg/protocol` (`gouri://` router, `DevProxyProvider`, `EmbedProvider`, `darwin_attach.go`) |
 | `area/plugin` | Affects `pkg/plugin` (`dialog`, `fs`, `clipboard`) |
@@ -52,7 +52,7 @@ Apply labels consistently during triage:
 Keep rejections specific, appreciative, and actionable—explain the architectural constraint and point contributors to the right extension point.
 
 **Template A — Zero-Cgo Rejection (`triage/out-of-scope`):**
-> Thanks for putting this together! Gouri enforces a strict **Zero-Cgo (`CGO_ENABLED=0`)** invariant (`scripts/gate1.sh`) so applications build and cross-compile cleanly without a C/C++ toolchain. Because this change introduces `import "C"` / native linker dependencies, we can't accept it into the repository. If this targets macOS system frameworks, please consider implementing it via `purego` bindings (see `pkg/runtime/darwin/objc`) or hosting it as a separate external Go package.
+> Thanks for putting this together! Gouri enforces a strict **Zero-Cgo (`CGO_ENABLED=0`)** invariant (`scripts/gate1.sh`) so applications build and cross-compile cleanly without a C/C++ toolchain. Because this change introduces `import "C"` / native linker dependencies, we can't accept it into the repository. If this targets macOS system frameworks, please consider implementing it via `purego` bindings (see `internal/port/sys/objc`) or hosting it as a separate external Go package.
 
 **Template B — Locked Core Contract (`core-contract`):**
 > Thanks for the proposal. `pkg/core/interfaces.go` is checksum-locked (`pkg/core/interfaces.sha256`) to keep the runtime contract stable across releases and downstream apps. Before we can review implementation changes to `App`, `Window`, `AssetProvider`, or `InvokeHandler`, please open a brief RFC describing the motivation, backwards-compatibility impact, and migration path so a maintainer can approve the contract change first.
@@ -86,7 +86,7 @@ Map the symptom to its package(s) and apply the corresponding `area/*` label:
 
 | Symptom / Subsystem | Repository Path | Label |
 | --- | --- | --- |
-| macOS window, `WKWebView`, `purego`, autorelease pool, main-thread dispatch | `pkg/runtime/darwin/`, `pkg/runtime/darwin/objc/`, `pkg/runtime/` | `area/darwin` |
+| macOS window, `WKWebView`, `purego`, autorelease pool, main-thread dispatch | `pkg/runtime/darwin/`, `internal/port/sys/objc/`, `pkg/runtime/` | `area/darwin` |
 | Command invocation, `BindStruct`, `Emit`, `BinaryRegistry`, `bridge.js`, TS codegen | `pkg/ipc/` | `area/ipc` |
 | `gouri://` scheme, embedded assets, dev server proxy, binary URL routing | `pkg/protocol/` | `area/protocol` |
 | Built-in `dialog`, `fs`, `clipboard` plugins | `pkg/plugin/` | `area/plugin` |
@@ -116,8 +116,8 @@ Map the symptom to its package(s) and apply the corresponding `area/*` label:
 
 While implementing the fix, verify every invariant below:
 
-- **Main-thread safety (`area/darwin` & `area/plugin`):** Keep main OS thread affinity via `runtime.LockOSThread()` on entry/window loops and route AppKit / WebKit calls through `objc.DispatchMainSync(...)` (`pkg/runtime/darwin/objc/dispatch.go`).
-- **Zero Objective-C leaks:** Wrap Objective-C allocations and callbacks in `objc.AutoreleasePool(...)`, pair every `objc.Retain(...)` with `objc.Release(...)` (`pkg/runtime/darwin/objc/objc.go`), and verify deterministic cleanup in `Window.Close()` / `App.Quit()`.
+- **Main-thread safety (`area/darwin` & `area/plugin`):** Keep main OS thread affinity via `runtime.LockOSThread()` on entry/window loops and route AppKit / WebKit calls through `objc.DispatchMainSync(...)` (`internal/port/sys/objc/dispatch.go`).
+- **Zero Objective-C leaks:** Wrap Objective-C allocations and callbacks in `objc.AutoreleasePool(...)`, pair every `objc.Retain(...)` with `objc.Release(...)` (`internal/port/sys/objc/objc.go`), and verify deterministic cleanup in `Window.Close()` / `App.Quit()`.
 - **Core & fast-path safety:** Keep `CGO_ENABLED=0`, leave `pkg/core/interfaces.go` untouched (unless RFC-approved), and keep binary traffic on `pkg/ipc.BinaryRegistry` / `gouri://*/binary/*`.
 
 Confirm your new regression test now passes:

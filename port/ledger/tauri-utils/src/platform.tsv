@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+50	macos,windows,linux,ios,android	impl	<Target as Display>	7d2c14724f21	unreviewed				
+51	macos,windows,linux,ios,android	method	<Target as Display>::fmt	8177ad904935	unreviewed				
+68	macos,windows,linux,ios,android	method	Target::from_triple	2b352fcd2482	unreviewed				
+83	macos,windows,linux,ios,android	method	Target::current	f7085a908afc	unreviewed				
+98	macos,windows,linux,ios,android	method	Target::is_mobile	922c3f883afc	unreviewed				
+103	macos,windows,linux,ios,android	method	Target::is_desktop	67c23f3afd6f	unreviewed				
+180	macos,windows,linux,ios,android	fn	current_exe	98025a474f2c	missing	read			Omitted from config slice; depends on starting_binary::STARTING_BINARY
+193	macos,windows,linux,ios,android	fn	target_triple	eda5a7da37f6	unreviewed				
+240	macos,windows,linux,ios	fn	is_cargo_output_directory	c25684c6673e	unreviewed				
+292	macos,windows,linux,ios,android	fn	resource_dir	6d892e81982b	unreviewed				
+303	android	fn	resource_dir_android	384adee5786d	unreviewed				
+309	macos,windows,linux,ios	fn	resource_dir_from	af28dafec9f7	unreviewed				
+381	macos,windows,linux,ios,android	fn	bundle_type	8034f3207b8e	missing	read			Omitted from config slice; reads linker-patched __TAURI_BUNDLE_TYPE marker
+407	macos,windows,linux,ios,android	impl	build::<Target as ToTokens>	a0e1786aba84	unreviewed				
+408	macos,windows,linux,ios,android	method	build::<Target as ToTokens>::to_tokens	c64aa157784a	unreviewed				
+430	macos,windows,linux,ios	test	tests::resolve_resource_dir	6fc22a4bbabe	unreviewed				
