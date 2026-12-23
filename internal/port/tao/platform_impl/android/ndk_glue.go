@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -20,7 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	rusturl "github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type ActivityID int32
@@ -407,40 +406,20 @@ type Record struct {
 	ID   ActivityID
 }
 
-// URLParser separates the shared WHATWG parser from tao.EventOpened,
-// whose public representation remains net/url.
-type URLParser interface{ Canonical(string) (string, error) }
-type sharedParser struct{}
-
-func (sharedParser) Canonical(raw string) (string, error) {
-	u, err := rusturl.Parse(raw)
-	if err != nil {
-		return "", err
-	}
-	return u.String(), nil
-}
-
 type Events struct {
-	Parser URLParser
 	closed bool
 	mu     sync.Mutex
-	urls   []string
+	urls   []*url.URL
 }
 
 func (q *Events) TakeIntentURLs() []*url.URL {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	raw := q.urls
+	urls := q.urls
 	q.urls = nil
-	// EventOpened compares URL.String(). Opaque carries the already
-	// serialized suffix verbatim, including bare percent and empty fragment.
-	var urls []*url.URL
-	for _, text := range raw {
-		scheme, rest, _ := strings.Cut(text, ":")
-		urls = append(urls, &url.URL{Scheme: scheme, Opaque: rest})
-	}
 	return urls
 }
+
 func (q *Events) close() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -499,17 +478,13 @@ func (q *Events) HandleIntent(n Native, i IntentReader) error {
 	default:
 		return nil
 	}
-	urls := make(map[string]struct{})
+	urls := make(map[string]*url.URL)
 	add := func(raw string) bool {
-		parser := q.Parser
-		if parser == nil {
-			parser = sharedParser{}
-		}
-		canonical, err := parser.Canonical(raw)
+		u, err := url.Parse(raw)
 		if err != nil {
 			return false
 		}
-		urls[canonical] = struct{}{}
+		urls[u.AsStr()] = u
 		return true
 	}
 	if i.MIME() == "text/plain" {
@@ -548,7 +523,7 @@ func (q *Events) HandleIntent(n Native, i IntentReader) error {
 		q.mu.Unlock()
 		return nil
 	}
-	for u := range urls {
+	for _, u := range urls {
 		q.urls = append(q.urls, u)
 	}
 	q.mu.Unlock()
