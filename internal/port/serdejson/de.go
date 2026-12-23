@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Strict JSON reader shared with the tauri-utils 2.10.4 config/parse.rs translation.
+// Translated from tauri-utils 2.10.4, src/config/parse.rs.
+// Shared strict JSON reader only. Format discovery stays in tauriutils.
+
 package serdejson
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -62,6 +62,7 @@ const recursionLimit = 128
 type strictJSONParser struct {
 	names          map[string]string
 	ignoreOverflow bool
+	ignoring       bool
 	data           []byte
 	pos            int
 	line           int
@@ -168,15 +169,8 @@ func (p *strictJSONParser) parseObject() (*Object, error) {
 		p.skipWS()
 		_, known := p.names[k]
 		if p.depth == recursionLimit-1 && p.names != nil && !known {
-			// Serde skips unknown derived-struct fields without constructing
-			// Content. Scan one JSON value without converting escapes or floats.
-			dec := json.NewDecoder(bytes.NewReader(p.data[p.pos:]))
-			var raw json.RawMessage
-			if err := dec.Decode(&raw); err != nil {
+			if err := p.skipIgnored(); err != nil {
 				return nil, err
-			}
-			for range dec.InputOffset() {
-				p.advance()
 			}
 		} else {
 			v, err := p.parseValue()
@@ -303,6 +297,9 @@ func (p *strictJSONParser) parseString() (string, error) {
 				if err != nil {
 					return "", err
 				}
+				if p.ignoring {
+					continue
+				}
 				if u1 >= 0xD800 && u1 <= 0xDBFF {
 					// Must be followed by \uDC00..\uDFFF.
 					if p.pos+6 > len(p.data) || p.data[p.pos] != '\\' || p.data[p.pos+1] != 'u' {
@@ -390,7 +387,7 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 			p.advance()
 		}
 	}
-	if p.ignoreOverflow {
+	if p.ignoreOverflow || p.ignoring {
 		return nil, nil
 	}
 	s := string(p.data[start:p.pos])
@@ -425,4 +422,84 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 		return nil, p.errf("number out of range")
 	}
 	return f, nil
+}
+
+// skipIgnored mirrors deserialize_ignored_any. It checks JSON syntax but never
+// converts numbers or combines surrogate pairs. Its explicit stack does not
+// consume the recursion budget of the enclosing typed deserializer.
+func (p *strictJSONParser) skipIgnored() error {
+	p.ignoring = true
+	defer func() { p.ignoring = false }()
+	var stack []byte
+	for {
+		if p.pos == len(p.data) {
+			return p.errf("EOF while parsing a value")
+		}
+		switch p.data[p.pos] {
+		case '{', '[':
+			end := byte(']')
+			if p.advance() == '{' {
+				end = '}'
+			}
+			p.skipWS()
+			if !p.consume(end) {
+				stack = append(stack, end)
+				if end == '}' {
+					if err := p.skipKey(); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+		default:
+			if _, err := p.parseValue(); err != nil {
+				return err
+			}
+		}
+		// A scalar or a complete container can finish several parent containers.
+		for {
+			if len(stack) == 0 {
+				return nil
+			}
+			end := stack[len(stack)-1]
+			p.skipWS()
+			if p.consume(end) {
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			if !p.consume(',') {
+				return p.errf("expected comma or container end")
+			}
+			p.skipWS()
+			if end == '}' {
+				if err := p.skipKey(); err != nil {
+					return err
+				}
+			}
+			break
+		}
+	}
+}
+
+func (p *strictJSONParser) consume(c byte) bool {
+	if p.pos == len(p.data) || p.data[p.pos] != c {
+		return false
+	}
+	p.advance()
+	return true
+}
+
+func (p *strictJSONParser) skipKey() error {
+	if p.pos == len(p.data) || p.data[p.pos] != '"' {
+		return p.errf("key must be a string")
+	}
+	if _, err := p.parseString(); err != nil {
+		return err
+	}
+	p.skipWS()
+	if !p.consume(':') {
+		return p.errf("expected colon")
+	}
+	p.skipWS()
+	return nil
 }

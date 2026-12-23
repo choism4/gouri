@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Field matching shared with the tauri-utils configuration translation.
+// Translated from tauri-utils 2.10.4, src/config.rs.
+// Field matching only. Go helpers expose variant selection to other ports.
+
 package serdejson
 
 import "fmt"
@@ -65,7 +67,7 @@ func fieldNames(fields []Field) map[string]string {
 }
 
 // DecodeStruct parses a plain derived struct. Unknown object members are
-// skipped without materializing numbers or strings, like IgnoredAny. Known
+// skipped without converting numbers or pairing surrogates, like IgnoredAny. Known
 // values are buffered in full. Use Parse first for internally tagged enums.
 func DecodeStruct(data []byte, fields ...Field) (map[string]any, error) {
 	names := fieldNames(fields)

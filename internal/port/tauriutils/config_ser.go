@@ -12,9 +12,10 @@ package tauriutils
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/choism4/gouri/internal/port/serdejson"
 	"sort"
 	"strconv"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 type jsonBuf struct {

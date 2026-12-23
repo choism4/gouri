@@ -8,11 +8,11 @@ package tauriutils
 
 import (
 	"fmt"
-	"github.com/choism4/gouri/internal/port/serdejson"
 	"math"
 	"os"
 	"path/filepath"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/toml"
 )
 
