@@ -1,44 +1,44 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-44	macos	static	HANDLER	6b6bdb6aac62	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-47	macos	method	Event::userify	9540a9b93781	not-applicable	read			Changes only the type parameter of an event that cannot be a user event.
-58	macos	trait-fn	trait EventHandler::handle_nonuser_event	8b18278dcc92	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-59	macos	trait-fn	trait EventHandler::handle_user_events	4a621abb3459	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-68	macos	method	EventLoopHandler::with_callback	38db5f1f1fb0	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-87	macos	impl	<EventLoopHandler as Debug>	329da44c4db7	not-applicable	read			Rust type plumbing without behavior.
-88	macos	method	<EventLoopHandler as Debug>::fmt	d854a37242d4	not-applicable	read			Rust type plumbing without behavior.
-96	macos	impl	<EventLoopHandler as EventHandler>	a2fd8c868183	not-applicable	read			Impl header; its methods are listed separately.
-97	macos	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	c7b2965d91b3	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-108	macos	method	<EventLoopHandler as EventHandler>::handle_user_events	f005d34b659d	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-135	macos	impl	<Handler as Send>	14ce0f6ab7ca	not-applicable	read			Rust type plumbing without behavior.
-136	macos	impl	<Handler as Sync>	c257b3d5c222	not-applicable	read			Rust type plumbing without behavior.
-139	macos	method	Handler::events	15dbfc221c5c	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-143	macos	method	Handler::redraw	092b1c8cff32	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-147	macos	method	Handler::waker	43d169bf1502	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-151	macos	method	Handler::is_ready	1b1debab3164	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-155	macos	method	Handler::set_ready	1369ca9e7bf6	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-159	macos	method	Handler::should_exit	782db1aece85	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-166	macos	method	Handler::get_control_flow_and_update_prev	c16a329829e2	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-172	macos	method	Handler::get_old_and_new_control_flow	fa26d6150830	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-178	macos	method	Handler::get_start_time	b7b1bb33e8a1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-182	macos	method	Handler::update_start_time	61ea93a4a3e2	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-186	macos	method	Handler::take_events	77847a417951	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-190	macos	method	Handler::should_redraw	051ef584de88	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-194	macos	method	Handler::get_in_callback	f97c30fa317e	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-198	macos	method	Handler::set_in_callback	dfec821027b4	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-202	macos	method	Handler::handle_nonuser_event	e890768e102c	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-213	macos	method	Handler::handle_user_events	9144d352bd1c	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-219	macos	method	Handler::handle_scale_factor_changed_event	73775ed106e1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-245	macos	method	Handler::handle_proxy	149a8ab7399b	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-261	macos	method	AppState::set_callback	ac3394024fa1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-271	macos	method	AppState::exit	dbeadd6c8d67	divergent	read		pkg/runtime/darwin/app_delegate.go#App.handleWillTerminate	tao sends LoopDestroyed through the callback; Gouri runs its shutdown handler.
-283	macos	method	AppState::launched	6249411242b2	divergent	read		pkg/runtime/darwin/app.go#App.Run	Gouri sets the policy and activates before running the loop, not after launch.
-308	macos	method	AppState::open_urls	3c8e953c3c11	covered	read		pkg/runtime/darwin/app_delegate.go#App.handleOpenURLs	
-312	macos	method	AppState::reopen	c06a7659e311	divergent	read		pkg/runtime/darwin/app_delegate.go#App.handleReopen	See applicationShouldHandleReopen:.
-318	macos	method	AppState::wakeup	b922aaa8f35f	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-354	macos	method	AppState::queue_redraw	345279e4d834	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-365	macos	method	AppState::handle_redraw	c8eae93a81fb	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-378	macos	method	AppState::queue_event	4f905c00f1f1	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-385	macos	method	AppState::queue_events	63cf6bf82b2e	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-392	macos	method	AppState::cleared	4fc0afa712a4	missing	read			Gouri has no ordered event queue, control flow or loop phases; AppKit callbacks run handlers directly on the main thread.
-440	macos	fn	window_activation_hack	3ff7033960d7	missing	read			tao re-orders visible windows front after launch so that an unbundled app gets focus.
-456	macos	fn	apply_activation_policy	ba047b82c7f8	covered	read		pkg/runtime/darwin/app_delegate.go#App.ensureNSAppOnMain	
+44	macos	static	HANDLER	6b6bdb6aac62	translated	read		internal/port/tao/platform_impl/macos/event_loop.go#currentLoop	The runtime does not use this translation yet.
+47	macos	method	Event::userify	9540a9b93781	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.dispatch	The runtime does not use this translation yet.
+58	macos	trait-fn	trait EventHandler::handle_nonuser_event	8b18278dcc92	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.dispatch	The runtime does not use this translation yet.
+59	macos	trait-fn	trait EventHandler::handle_user_events	4a621abb3459	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.drain	The runtime does not use this translation yet.
+68	macos	method	EventLoopHandler::with_callback	38db5f1f1fb0	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.dispatch	The runtime does not use this translation yet.
+87	macos	impl	<EventLoopHandler as Debug>	329da44c4db7	not-applicable	read			Rust Debug formatting for the private callback wrapper.
+88	macos	method	<EventLoopHandler as Debug>::fmt	d854a37242d4	not-applicable	read			Rust Debug formatting for the private callback wrapper.
+96	macos	impl	<EventLoopHandler as EventHandler>	a2fd8c868183	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.dispatch	The runtime does not use this translation yet.
+97	macos	method	<EventLoopHandler as EventHandler>::handle_nonuser_event	c7b2965d91b3	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.dispatch	The runtime does not use this translation yet.
+108	macos	method	<EventLoopHandler as EventHandler>::handle_user_events	f005d34b659d	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.drain	The runtime does not use this translation yet.
+135	macos	impl	<Handler as Send>	14ce0f6ab7ca	not-applicable	read			Rust marker or extension trait. Its methods have separate rows.
+136	macos	impl	<Handler as Sync>	c257b3d5c222	not-applicable	read			Rust marker or extension trait. Its methods have separate rows.
+139	macos	method	Handler::events	15dbfc221c5c	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.QueueEvent	The runtime does not use this translation yet.
+143	macos	method	Handler::redraw	092b1c8cff32	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.QueueRedraw	The runtime does not use this translation yet.
+147	macos	method	Handler::waker	43d169bf1502	translated	unit		internal/port/tao/platform_impl/macos/observer.go#loopState.startAt	The runtime does not use this translation yet.
+151	macos	method	Handler::is_ready	1b1debab3164	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+155	macos	method	Handler::set_ready	1369ca9e7bf6	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.launched	The runtime does not use this translation yet.
+159	macos	method	Handler::should_exit	782db1aece85	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.cleared	The runtime does not use this translation yet.
+166	macos	method	Handler::get_control_flow_and_update_prev	c16a329829e2	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+172	macos	method	Handler::get_old_and_new_control_flow	fa26d6150830	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.cleared	The runtime does not use this translation yet.
+178	macos	method	Handler::get_start_time	b7b1bb33e8a1	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+182	macos	method	Handler::update_start_time	61ea93a4a3e2	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.cleared	The runtime does not use this translation yet.
+186	macos	method	Handler::take_events	77847a417951	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.drain	The runtime does not use this translation yet.
+190	macos	method	Handler::should_redraw	051ef584de88	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.drain	The runtime does not use this translation yet.
+194	macos	method	Handler::get_in_callback	f97c30fa317e	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+198	macos	method	Handler::set_in_callback	dfec821027b4	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.batch	The runtime does not use this translation yet.
+202	macos	method	Handler::handle_nonuser_event	e890768e102c	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.deliver	The runtime does not use this translation yet. Do not resize a window closed in the DPI callback, to avoid messaging a closed window.
+213	macos	method	Handler::handle_user_events	9144d352bd1c	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.drain	The runtime does not use this translation yet.
+219	macos	method	Handler::handle_scale_factor_changed_event	73775ed106e1	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.deliver	The runtime does not use this translation yet. Do not resize a window closed in the DPI callback, to avoid messaging a closed window.
+245	macos	method	Handler::handle_proxy	149a8ab7399b	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.deliver	The runtime does not use this translation yet. Do not resize a window closed in the DPI callback, to avoid messaging a closed window.
+261	macos	method	AppState::set_callback	ac3394024fa1	translated	unit		internal/port/tao/platform_impl/macos/event_loop.go#EventLoop.RunReturn	The runtime does not use this translation yet.
+271	macos	method	AppState::exit	dbeadd6c8d67	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.exit	The runtime does not use this translation yet.
+283	macos	method	AppState::launched	6249411242b2	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.launched	The runtime does not use this translation yet.
+308	macos	method	AppState::open_urls	3c8e953c3c11	translated	unit		internal/port/tao/platform_impl/macos/app_delegate.go#loopState.openURLs	The runtime does not use this translation yet. Nested delegate delivery is deferred to avoid reentering the borrowed callback.
+312	macos	method	AppState::reopen	c06a7659e311	translated	unit		internal/port/tao/platform_impl/macos/app_delegate.go#loopState.reopen	The runtime does not use this translation yet. Nested delegate delivery is deferred to avoid reentering the borrowed callback.
+318	macos	method	AppState::wakeup	b922aaa8f35f	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.wakeup	The runtime does not use this translation yet.
+354	macos	method	AppState::queue_redraw	345279e4d834	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.QueueRedraw	The runtime does not use this translation yet.
+365	macos	method	AppState::handle_redraw	c8eae93a81fb	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.HandleRedraw	The runtime does not use this translation yet.
+378	macos	method	AppState::queue_event	4f905c00f1f1	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.QueueEvent	The runtime does not use this translation yet.
+385	macos	method	AppState::queue_events	63cf6bf82b2e	translated	read		internal/port/tao/platform_impl/macos/app_state.go#loopState.QueueEvents	The runtime does not use this translation yet.
+392	macos	method	AppState::cleared	4fc0afa712a4	translated	unit		internal/port/tao/platform_impl/macos/app_state.go#loopState.cleared	The runtime does not use this translation yet.
+440	macos	fn	window_activation_hack	3ff7033960d7	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#cocoaLoop.activate	The runtime does not use this translation yet.
+456	macos	fn	apply_activation_policy	ba047b82c7f8	translated	read		internal/port/tao/platform_impl/macos/loop_darwin.go#cocoaLoop.policy	The runtime does not use this translation yet.

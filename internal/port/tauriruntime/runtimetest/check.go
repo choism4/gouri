@@ -33,8 +33,8 @@ type Subject struct {
 	// main thread, and the event may come in a later turn. Without it the events of webviews are not
 	// checked.
 	SendWebviewEvent func(runtime rt.Runtime, webview rt.DetachedWebview)
-	// RealObjects says that the native objects in WebviewAttributes have to be real ones. Then only
-	// webviews that are never created get the made up ones of the rules.
+	// RealObjects says that the native objects in WebviewAttributes have to be real ones, or that a new
+	// webview takes them over. Then only webviews that are never created get the made up ones of the rules.
 	RealObjects bool
 }
 
