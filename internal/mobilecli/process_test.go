@@ -10,12 +10,30 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 )
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 func TestDefaultHookProcessWithProctreeHost(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -41,10 +59,10 @@ func TestDefaultHookProcessWithProctreeHost(t *testing.T) {
 
 	// Background hook starts with proctree.Start and keeps stdin pipe open
 	// (child exits immediately on EOF, so staying alive proves stdin is open).
-	var bgOut bytes.Buffer
+	var bgOut, bgErr syncBuffer
 	bgCmd := helpers.HookCommand("linux", "cat; echo EOF_SEEN", t.TempDir(), "aarch64-linux-android", "1.0", true)
 	start := time.Now()
-	stop, err = defaultHookProcess(context.Background(), util.Host{}, bgCmd, false, &bgOut, &bytes.Buffer{})
+	stop, err = defaultHookProcess(context.Background(), util.Host{}, bgCmd, false, &bgOut, &bgErr)
 	if err != nil || stop == nil {
 		t.Fatalf("proctree wait=false: stopNil=%v err=%v", stop == nil, err)
 	}

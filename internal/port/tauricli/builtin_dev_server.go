@@ -3,6 +3,13 @@
 //
 // Translated from tauri-cli 2.12.6, src/dev/builtin_dev_server.rs and
 // src/dev/auto-reload.js.
+//
+// Open gap (documented in port/ARCHITECTURE.md): StartBuiltinDevServer does
+// not start a recursive debounced filesystem watcher on frontendDist yet
+// (upstream src/dev/builtin_dev_server.rs:58-60,250-269). It exposes
+// NotifyReload(), which currently has no caller until the file watcher slice
+// lands. Edits under frontendDist therefore do not trigger automatic browser
+// reloads yet.
 
 package tauricli
 
@@ -118,6 +125,8 @@ func (s *BuiltinDevServer) URL() string {
 
 // NotifyReload broadcasts {"reload": true} to all connected /__tauri_cli
 // WebSocket clients. Call this when watched frontend files change.
+// Currently has no caller: the recursive debounced frontendDist watcher
+// (src/dev/builtin_dev_server.rs:58-60) is open pending the file watcher slice.
 func (s *BuiltinDevServer) NotifyReload() {
 	if s == nil {
 		return

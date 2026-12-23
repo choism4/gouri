@@ -62,8 +62,8 @@ func TestStartBuiltinDevServerServesAndBlocksTraversal(t *testing.T) {
 		t.Fatalf("GET /sub = (%d, %q)", resp.StatusCode, string(body))
 	}
 
-	// Disallowed Host header and invalid/overflowing ports return 403 Forbidden.
-	for _, badHost := range []string{"evil.example", "127.0.0.1:notaport", "127.0.0.1:99999", "127.0.0.1:0", "127.0.0.1:"} {
+	// Disallowed Host header, invalid/overflowing ports, and malformed colons return 403 Forbidden (incl. M31).
+	for _, badHost := range []string{"evil.example", "127.0.0.1:notaport", "127.0.0.1:99999", "127.0.0.1:0", "127.0.0.1:", "::1", "evil:foo.localhost", "[::1]:bad", "127.0.0.1:80:80"} {
 		req, _ := http.NewRequest(http.MethodGet, srv.URL()+"/", nil)
 		req.Host = badHost
 		resp, err = http.DefaultClient.Do(req)
@@ -74,6 +74,18 @@ func TestStartBuiltinDevServerServesAndBlocksTraversal(t *testing.T) {
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("bad host %q status = %d, want 403", badHost, resp.StatusCode)
 		}
+	}
+
+	// Valid bracketed IPv6 loopback without port remains allowed.
+	req, _ := http.NewRequest(http.MethodGet, srv.URL()+"/", nil)
+	req.Host = "[::1]"
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET valid [::1]: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("valid [::1] status = %d, want 200", resp.StatusCode)
 	}
 
 	// Traversal path does not expose secret.txt outside dist.
@@ -117,6 +129,8 @@ func TestBuiltinDevServerReloadWebSocket(t *testing.T) {
 		{srv.Addr.String(), "https://evil.example"},
 		{"127.0.0.1:notaport", "http://127.0.0.1"},
 		{"127.0.0.1:99999", "http://127.0.0.1"},
+		{"::1", "http://127.0.0.1"},
+		{"evil:foo.localhost", "http://localhost"},
 	} {
 		badConn, err := net.DialTimeout("tcp", srv.Addr.String(), 2*time.Second)
 		if err != nil {
