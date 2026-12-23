@@ -1,0 +1,388 @@
+package desktopadapter
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	porturl "github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// The address of the application page. Existing applications keep it, because the origin decides
+// about storage, cookies and permissions. Tauri itself would use tauri://localhost/.
+const appBaseURL = "gouri://localhost/"
+
+// Settings is what the options of a constructor and the environment add to the configuration.
+type Settings struct {
+	GOOS      string // the system to convert for, as in runtime.GOOS
+	DevMode   bool   // WithDevMode
+	SmokeTest bool   // WithSmokeTest, which ignores the development server
+	UserAgent string // WithUserAgent, for windows without one of their own
+
+	EnvDevURL string // GOURI_DEV_URL
+	EnvDev    string // GOURI_DEV
+}
+
+// Application is a configuration in the types of the port. Config.App.Windows has the configured
+// windows in their order.
+type Application struct {
+	Config  tauriutils.Config
+	Package tauriutils.PackageInfo
+	Assets  fs.FS // Config.Assets as given, nil if there are none
+
+	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
+	// setting for a window.
+	DisableIPC map[string]bool
+}
+
+// Window is one window in the types of the port.
+type Window struct {
+	Config     tauriutils.WindowConfig
+	DisableIPC bool
+}
+
+// InvalidLabelError is the refusal of a window label that the port does not know. The current
+// backends take any label.
+type InvalidLabelError struct{ Label string }
+
+func (e InvalidLabelError) Error() string {
+	return fmt.Sprintf("window label %q must include only alphanumeric characters, `-`, `/`, `:` and `_`", e.Label)
+}
+
+// ConvertConfig translates the configuration of an application. It does not repeat the checks of
+// core.ParseConfig: a Config made in code may leave out what the parser requires, as today.
+//
+// Settings that only the gouri command reads are not translated: bundle.frameworks, targets,
+// createUpdaterArtifacts, macOS, windows and linux. notConverted in the tests is the exact list.
+func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
+	app := Application{Assets: cfg.Assets, DisableIPC: map[string]bool{}}
+	c := tauriutils.DefaultConfig()
+	c.Schema = optional(cfg.Schema)
+	c.ProductName = optional(cfg.ProductName)
+	c.MainBinaryName = optional(cfg.MainBinaryName)
+	version := cfg.Version
+	if strings.TrimSpace(version) == "" {
+		version = core.DefaultVersion
+	}
+	// Tauri takes only a semantic version or the path of a package.json. Gouri has always taken
+	// the text as it is.
+	c.Version = &version
+	c.Identifier = strings.TrimSpace(cfg.Identifier)
+	c.Build = convertBuild(cfg.Build)
+	c.App.Security = convertSecurity(cfg.App.Security)
+	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
+	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
+	c.Bundle = convertBundle(cfg.Bundle)
+
+	var err error
+	if c.Plugins, err = convertPlugins(cfg.Plugins); err != nil {
+		return Application{}, err
+	}
+	for i, options := range cfg.App.Windows {
+		w, err := ConvertWindow(&cfg, options, s)
+		if err != nil {
+			return Application{}, fmt.Errorf("config: app.windows[%d]: %w", i, err)
+		}
+		for _, other := range c.App.Windows {
+			if other.Label == w.Config.Label {
+				return Application{}, fmt.Errorf("config: duplicate window label %q", w.Config.Label)
+			}
+		}
+		c.App.Windows = append(c.App.Windows, w.Config)
+		if w.DisableIPC {
+			app.DisableIPC[w.Config.Label] = true
+		}
+	}
+	app.Config = c
+	// tauri-codegen takes these from the configuration and Cargo.toml. Gouri has no Cargo.toml.
+	app.Package = tauriutils.PackageInfo{
+		Name:        cfg.ProductName,
+		Version:     version,
+		Authors:     cfg.Bundle.Publisher,
+		Description: cfg.Bundle.ShortDescription,
+		CrateName:   cfg.MainBinaryName,
+	}
+	if app.Package.CrateName == "" {
+		app.Package.CrateName = cfg.ProductName
+	}
+	return app, nil
+}
+
+// ConvertWindow translates the options of one window, configured or given to CreateWindow. cfg is
+// nil if the application was not configured.
+//
+// A value that the current backends ignore is ignored here too: a size or minimum size that is not
+// positive, a theme, background color or throttling policy they do not know. core.ParseConfig
+// refuses some of them earlier.
+func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, error) {
+	w := tauriutils.DefaultWindowConfig()
+
+	w.Label = strings.TrimSpace(o.Label)
+	if w.Label == "" {
+		w.Label = core.DefaultWindowLabel
+	}
+	if !tauriruntime.IsLabelValid(w.Label) {
+		return Window{}, InvalidLabelError{w.Label}
+	}
+	w.Title = o.Title
+	if w.Title == "" {
+		w.Title = "Gouri"
+		if cfg != nil && cfg.ProductName != "" {
+			w.Title = cfg.ProductName
+		}
+	}
+
+	address, err := windowURL(cfg, o.URL, s)
+	if err != nil {
+		return Window{}, fmt.Errorf("window %q: %w", w.Label, err)
+	}
+	w.URL = address
+
+	w.Width, w.Height = core.DefaultWindowWidth, core.DefaultWindowHeight
+	if o.Width > 0 {
+		w.Width = float64(o.Width)
+	}
+	if o.Height > 0 {
+		w.Height = float64(o.Height)
+	}
+	if o.MinWidth > 0 {
+		w.MinWidth = pointer(float64(o.MinWidth))
+	}
+	if o.MinHeight > 0 {
+		w.MinHeight = pointer(float64(o.MinHeight))
+	}
+	// Every current backend centers a new window, whatever o.Center says.
+	w.Center = true
+
+	w.Resizable = o.Resizable
+	w.Maximizable = o.IsMaximizable()
+	w.Minimizable = o.IsMinimizable()
+	w.Visible = o.IsVisible()
+	w.Decorations = o.HasDecorations()
+	w.Shadow = o.HasShadow()
+	w.DragDropEnabled = o.IsDragDropEnabled()
+	w.Fullscreen = o.Fullscreen
+	w.AlwaysOnTop = o.AlwaysOnTop
+	w.SkipTaskbar = o.SkipTaskbar
+	w.AcceptFirstMouse = o.AcceptFirstMouse
+	w.HiddenTitle = o.HiddenTitle
+	w.Transparent = o.Transparent
+
+	w.TitleBarStyle = tauriutils.ParseTitleBarStyle(strings.TrimSpace(o.TitleBarStyle))
+	if p := o.TrafficLightPosition; p != nil {
+		w.TrafficLightPosition = &tauriutils.LogicalPosition{X: p.X, Y: p.Y}
+	}
+	if s.GOOS == "linux" && (w.HiddenTitle || w.TitleBarStyle != tauriutils.TitleBarStyleVisible) {
+		// GTK cannot hide only the title or lay the page under it, so the current backend leaves
+		// out the whole title bar. Tauri reads both options on macOS only.
+		w.Decorations = false
+	}
+	switch theme := tauriutils.Theme(strings.ToLower(strings.TrimSpace(o.Theme))); theme {
+	case tauriutils.ThemeLight, tauriutils.ThemeDark:
+		w.Theme = &theme
+	}
+	if r, g, b, a, ok := core.ParseHexColor(o.BackgroundColor); ok && !(s.GOOS == "linux" && o.Transparent) {
+		// core knows #RGBA, which ParseColor of the port does not. On Linux transparent wins.
+		w.BackgroundColor = &tauriutils.Color{R: r, G: g, B: b, A: a}
+	}
+	switch policy := tauriutils.BackgroundThrottlingPolicy(strings.ToLower(strings.TrimSpace(o.BackgroundThrottling))); policy {
+	case tauriutils.BackgroundThrottlingDisabled, tauriutils.BackgroundThrottlingSuspend, tauriutils.BackgroundThrottlingThrottle:
+		w.BackgroundThrottling = &policy
+	}
+	if s.GOOS == "darwin" {
+		w.WindowEffects = vibrancy(o.Vibrancy)
+	}
+
+	agent := strings.TrimSpace(o.UserAgent)
+	if agent == "" {
+		agent = strings.TrimSpace(s.UserAgent)
+	}
+	w.UserAgent = optional(agent)
+	return Window{Config: w, DisableIPC: o.DisableIPC}, nil
+}
+
+// vibrancy translates WindowOptions.Vibrancy, which only macOS has. The current backend shows the
+// standard material for every name. A name that Tauri knows as a macOS material gets that material,
+// any other name still gets the standard one.
+func vibrancy(name string) *tauriutils.WindowEffectsConfig {
+	if name = strings.TrimSpace(name); name == "" {
+		return nil
+	}
+	effect := tauriutils.WindowEffectAppearanceBased
+	for _, known := range macOSMaterials {
+		if strings.EqualFold(name, string(known)) {
+			effect = known
+		}
+	}
+	return &tauriutils.WindowEffectsConfig{Effects: []tauriutils.WindowEffect{effect}}
+}
+
+var macOSMaterials = []tauriutils.WindowEffect{
+	tauriutils.WindowEffectAppearanceBased, tauriutils.WindowEffectLight, tauriutils.WindowEffectDark,
+	tauriutils.WindowEffectMediumLight, tauriutils.WindowEffectUltraDark, tauriutils.WindowEffectTitlebar,
+	tauriutils.WindowEffectSelection, tauriutils.WindowEffectMenu, tauriutils.WindowEffectPopover,
+	tauriutils.WindowEffectSidebar, tauriutils.WindowEffectHeaderView, tauriutils.WindowEffectSheet,
+	tauriutils.WindowEffectWindowBackground, tauriutils.WindowEffectHudWindow, tauriutils.WindowEffectFullScreenUI,
+	tauriutils.WindowEffectTooltip, tauriutils.WindowEffectContentBackground,
+	tauriutils.WindowEffectUnderWindowBackground, tauriutils.WindowEffectUnderPageBackground,
+}
+
+// windowURL finds the first page of a window by the rules of the current backends. The result is
+// always a complete address, never WebviewUrlApp, for which the port would use tauri://localhost/.
+func windowURL(cfg *core.Config, own string, s Settings) (tauriutils.WebviewUrl, error) {
+	base := appBaseURL
+	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
+		base = dev
+	} else if cfg != nil && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev)) {
+		if dev := strings.TrimSpace(cfg.Build.DevURL); dev != "" {
+			base = dev
+		}
+	}
+
+	address := strings.TrimSpace(own)
+	switch {
+	case address == "":
+		address = base
+	case strings.Contains(address, "://"), strings.HasPrefix(strings.ToLower(address), "about:"):
+	default:
+		address = resolveRelativeURL(base, address)
+	}
+	parsed, err := porturl.Parse(address)
+	if err != nil {
+		return tauriutils.WebviewUrl{}, fmt.Errorf("invalid URL %q: %w", address, err)
+	}
+	kind := tauriutils.WebviewUrlCustomProtocol
+	if scheme := parsed.Scheme(); scheme == "http" || scheme == "https" {
+		kind = tauriutils.WebviewUrlExternal
+	}
+	return tauriutils.WebviewUrl{Kind: kind, Value: parsed.AsStr()}, nil
+}
+
+func resolveRelativeURL(base, relative string) string {
+	b, baseErr := url.Parse(base)
+	r, relativeErr := url.Parse(relative)
+	if baseErr == nil && relativeErr == nil {
+		if b.Path == "" {
+			b.Path = "/"
+		}
+		return b.ResolveReference(r).String()
+	}
+	return strings.TrimRight(base, "/") + "/" + strings.TrimLeft(relative, "/")
+}
+
+func isTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// convertBuild keeps the hook commands for whoever reads the configuration. Only the gouri command
+// runs them. An address that is not valid is left out: a packaged application never opens it, and
+// windowURL reports it in development.
+func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
+	out := tauriutils.DefaultBuildConfig()
+	if dev := strings.TrimSpace(b.DevURL); dev != "" {
+		if u, err := porturl.Parse(dev); err == nil {
+			out.DevURL = pointer(u.AsStr())
+		}
+	}
+	if len(b.FrontendDistFiles) > 0 {
+		out.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistFiles, Files: clone(b.FrontendDistFiles)}
+	} else {
+		dir := b.FrontendDist
+		if strings.TrimSpace(dir) == "" {
+			dir = core.DefaultFrontendDist
+		}
+		out.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistDirectory, Directory: dir}
+	}
+	if h := b.BeforeDevCommand; h != nil {
+		out.BeforeDevCommand = &tauriutils.BeforeDevCommand{IsObject: h.Cwd != "" || h.Wait, Script: h.Script, Cwd: optional(h.Cwd), Wait: h.Wait}
+	}
+	if h := b.BeforeBuildCommand; h != nil {
+		out.BeforeBuildCommand = &tauriutils.HookCommand{IsObject: h.Cwd != "", Script: h.Script, Cwd: optional(h.Cwd)}
+	}
+	return out
+}
+
+func convertSecurity(c core.SecurityConfig) tauriutils.SecurityConfig {
+	out := tauriutils.DefaultSecurityConfig()
+	if csp := strings.TrimSpace(c.CSP); csp != "" {
+		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: csp}
+	}
+	if p := c.AssetProtocol; p != nil {
+		out.AssetProtocol.Enable = p.Enable
+		if p.Scope.Deny == nil && p.Scope.RequireLiteralLeadingDot == nil {
+			out.AssetProtocol.Scope.AllowedPaths = clone(p.Scope.Allow)
+		} else {
+			scope := tauriutils.FsScope{IsScope: true, Allow: clone(p.Scope.Allow), Deny: clone(p.Scope.Deny)}
+			if dot := p.Scope.RequireLiteralLeadingDot; dot != nil {
+				scope.RequireLiteralLeadingDot = pointer(*dot)
+			}
+			out.AssetProtocol.Scope = scope
+		}
+	}
+	return out
+}
+
+func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
+	out := tauriutils.DefaultBundleConfig()
+	out.Icon = clone(b.Icon)
+	if b.Resources != nil {
+		r := &tauriutils.BundleResources{List: []string{}, Map: map[string]string{}}
+		for _, entry := range b.Resources {
+			r.IsMap = r.IsMap || entry.Dest != ""
+			r.List = append(r.List, entry.Source)
+			r.Map[entry.Source] = entry.Dest
+		}
+		if r.IsMap {
+			r.List = nil
+		} else {
+			r.Map = nil
+		}
+		out.Resources = r
+	}
+	if b.ExternalBin != nil {
+		out.ExternalBin = pointer(clone(b.ExternalBin))
+	}
+	out.Publisher = optional(b.Publisher)
+	out.Homepage = optional(b.Homepage)
+	out.Copyright = optional(b.Copyright)
+	out.ShortDescription = optional(b.ShortDescription)
+	out.LongDescription = optional(b.LongDescription)
+	return out
+}
+
+func convertPlugins(p *core.PluginsConfig) (tauriutils.PluginConfig, error) {
+	if p == nil {
+		return tauriutils.PluginConfig{}, nil
+	}
+	// The JSON form of core has the names of Tauri. The decoder of the port reads numbers as Rust does.
+	data, err := json.Marshal(p)
+	if err != nil {
+		return nil, fmt.Errorf("config: plugins: %w", err)
+	}
+	c, err := tauriutils.UnmarshalConfigJSON(`{"identifier":"","plugins":` + string(data) + `}`)
+	if err != nil {
+		return nil, fmt.Errorf("config: plugins: %w", err)
+	}
+	return c.Plugins, nil
+}
+
+func pointer[T any](v T) *T { return &v }
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// clone never returns nil, as the lists of the port are never nil after decoding.
+func clone(list []string) []string { return append([]string{}, list...) }
