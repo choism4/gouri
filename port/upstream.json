@@ -71,7 +71,10 @@
     "name": "tauri-utils",
     "version": "2.10.4",
     "sha256": "28d1d33d4453c5df0bf1672dbc7ada69d8ed74f56a4316d964a4aa73d4ecd3ad",
-    "reference": true
+    "paths": [
+      "src/platform.rs",
+      "src/platform/"
+    ]
   },
   {
     "name": "window-vibrancy",

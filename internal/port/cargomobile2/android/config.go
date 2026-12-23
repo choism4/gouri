@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	Name                    = "android"
 	DefaultMinSDKVersion    = uint32(24)
 	DefaultVulkanValidation = true
 	DefaultProjectDir       = "gen/android"
@@ -28,6 +27,35 @@ const (
 type AssetPackInfo struct {
 	Name         string `json:"name"`
 	DeliveryType string `json:"delivery_type"`
+}
+
+// UnmarshalJSON requires both `name` and `delivery_type` (matching serde).
+func (a *AssetPackInfo) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	nv, ok := fields["name"]
+	if !ok {
+		return fmt.Errorf("missing field `name`")
+	}
+	if err := json.Unmarshal(nv, &a.Name); err != nil {
+		return err
+	}
+	if bytes.Equal(bytes.TrimSpace(nv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a string for field `name`")
+	}
+	dv, ok := fields["delivery_type"]
+	if !ok {
+		return fmt.Errorf("missing field `delivery_type`")
+	}
+	if err := json.Unmarshal(dv, &a.DeliveryType); err != nil {
+		return err
+	}
+	if bytes.Equal(bytes.TrimSpace(dv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a string for field `delivery_type`")
+	}
+	return nil
 }
 
 // Metadata mirrors cargo_mobile2::android::config::Metadata.
@@ -49,10 +77,47 @@ type Metadata struct {
 	VulkanValidation        *bool             `json:"vulkan-validation"`
 }
 
+// UnmarshalJSON defaults `supported` to true when omitted and rejects null,
+// matching serde `#[serde(default = "default_true")] pub supported: bool`.
+func (m *Metadata) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected Metadata object")
+	}
+	type metadataAlias Metadata
+	tmp := metadataAlias(DefaultMetadata())
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if sv, ok := fields["supported"]; ok && bytes.Equal(bytes.TrimSpace(sv), []byte("null")) {
+		return fmt.Errorf("invalid type: null, expected a boolean for field `supported`")
+	}
+	if err := json.Unmarshal(data, &tmp); err != nil {
+		return err
+	}
+	*m = Metadata(tmp)
+	return nil
+}
+
 // DefaultMetadata mirrors Metadata::default.
 func DefaultMetadata() Metadata {
 	return Metadata{Supported: true}
 }
+
+func (m *Metadata) IsSupported() bool                    { return m.Supported }
+func (m *Metadata) IsNoDefaultFeatures() bool            { return m.NoDefaultFeatures }
+func (m *Metadata) GetCargoArgs() []string               { return m.CargoArgs }
+func (m *Metadata) GetFeatures() []string                { return m.Features }
+func (m *Metadata) GetAppSources() []string              { return m.AppSources }
+func (m *Metadata) GetAppPlugins() []string              { return m.AppPlugins }
+func (m *Metadata) GetProjectDependencies() []string     { return m.ProjectDependencies }
+func (m *Metadata) GetAppDependencies() []string         { return m.AppDependencies }
+func (m *Metadata) GetAppDependenciesPlatform() []string { return m.AppDependenciesPlatform }
+func (m *Metadata) GetAssetPacks() []AssetPackInfo       { return m.AssetPacks }
+func (m *Metadata) GetAppActivityName() *string          { return m.AppActivityName }
+func (m *Metadata) GetAppPermissions() []string          { return m.AppPermissions }
+func (m *Metadata) GetAppThemeParent() *string           { return m.AppThemeParent }
+func (m *Metadata) GetVulkanValidation() *bool           { return m.VulkanValidation }
 
 // ProjectDirInvalidKind identifies a ProjectDirInvalid error variant.
 type ProjectDirInvalidKind int

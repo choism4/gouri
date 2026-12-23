@@ -98,28 +98,31 @@ jobs:
             if err := os.WriteFile(stubSrc, append(boundary, []byte(stub)...), 0o644); err != nil {
               t.Fatal(err)
             }
-            // Stub script checks CLI arguments against Xcode env vars, then writes
-            // distinct archive + generated header per PLATFORM_NAME/arch/CONFIGURATION.
+            // Stub script checks the real `ios xcode-script` prefix, rejects
+            // duplicate flags, compares each ARCHS argument boundary separately
+            // (so "arm64 x86_64" as one arg fails), and writes distinct archives
+            // and generated headers per PLATFORM_NAME/arch/CONFIGURATION.
             scriptPath := filepath.Join(root, "build_stub.sh")
             script := "#!/bin/sh\nset -eu\n" +
               "expect_eq() { if [ \"$2\" != \"$3\" ]; then echo \"arg mismatch for $1: got '$2', env '$3'\" >&2; exit 1; fi; }\n" +
-              "if [ \"$#\" -lt 2 ] || [ \"$1\" != \"--\" ] || [ \"$2\" != \"-v\" ]; then\n" +
-              "  echo \"expected leading '-- -v', got: $*\" >&2; exit 1\n" +
+              "if [ \"$#\" -lt 3 ] || [ \"$1\" != \"ios\" ] || [ \"$2\" != \"xcode-script\" ] || [ \"$3\" != \"-v\" ]; then\n" +
+              "  echo \"expected leading 'ios xcode-script -v', got: $*\" >&2; exit 1\n" +
               "fi\n" +
-              "shift 2\n" +
+              "shift 3\n" +
               "arg_platform=''; arg_sdk=''; arg_fw=''; arg_hdr=''; arg_defs=''; arg_cfg=''\n" +
               "seen_platform=0; seen_sdk=0; seen_fw=0; seen_hdr=0; seen_defs=0; seen_cfg=0\n" +
-              "arg_archs=''\n" +
+              "arch_lines=''\n" +
+              "arch_count=0\n" +
               "while [ \"$#\" -gt 0 ]; do\n" +
               "  case \"$1\" in\n" +
-              "    --platform) arg_platform=\"$2\"; seen_platform=1; shift 2 ;;\n" +
-              "    --sdk-root) arg_sdk=\"$2\"; seen_sdk=1; shift 2 ;;\n" +
-              "    --framework-search-paths) arg_fw=\"$2\"; seen_fw=1; shift 2 ;;\n" +
-              "    --header-search-paths) arg_hdr=\"$2\"; seen_hdr=1; shift 2 ;;\n" +
-              "    --gcc-preprocessor-definitions) arg_defs=\"$2\"; seen_defs=1; shift 2 ;;\n" +
-              "    --configuration) arg_cfg=\"$2\"; seen_cfg=1; shift 2 ;;\n" +
+              "    --platform) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_platform\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_platform=\"$2\"; seen_platform=1; shift 2 ;;\n" +
+              "    --sdk-root) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_sdk\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_sdk=\"$2\"; seen_sdk=1; shift 2 ;;\n" +
+              "    --framework-search-paths) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_fw\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_fw=\"$2\"; seen_fw=1; shift 2 ;;\n" +
+              "    --header-search-paths) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_hdr\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_hdr=\"$2\"; seen_hdr=1; shift 2 ;;\n" +
+              "    --gcc-preprocessor-definitions) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_defs\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_defs=\"$2\"; seen_defs=1; shift 2 ;;\n" +
+              "    --configuration) test \"$#\" -ge 2 || { echo \"missing value for $1\" >&2; exit 1; }; test \"$seen_cfg\" -eq 0 || { echo \"duplicate flag: $1\" >&2; exit 1; }; arg_cfg=\"$2\"; seen_cfg=1; shift 2 ;;\n" +
               "    --*) echo \"unexpected flag: $1\" >&2; exit 1 ;;\n" +
-              "    *) if [ -z \"$arg_archs\" ]; then arg_archs=\"$1\"; else arg_archs=\"$arg_archs $1\"; fi; shift ;;\n" +
+              "    *) arch_count=$((arch_count + 1)); if [ -z \"$arch_lines\" ]; then arch_lines=\"$1\"; else arch_lines=\"$arch_lines\n$1\"; fi; shift ;;\n" +
               "  esac\n" +
               "done\n" +
               "test \"$seen_platform\" -eq 1 || { echo \"missing --platform\" >&2; exit 1; }\n" +
@@ -128,15 +131,25 @@ jobs:
               "test \"$seen_hdr\" -eq 1 || { echo \"missing --header-search-paths\" >&2; exit 1; }\n" +
               "test \"$seen_defs\" -eq 1 || { echo \"missing --gcc-preprocessor-definitions\" >&2; exit 1; }\n" +
               "test \"$seen_cfg\" -eq 1 || { echo \"missing --configuration\" >&2; exit 1; }\n" +
-              "test -n \"$arg_archs\" || { echo \"missing arch args\" >&2; exit 1; }\n" +
+              "test \"$arch_count\" -ge 1 || { echo \"missing arch args\" >&2; exit 1; }\n" +
               "expect_eq --platform \"$arg_platform\" \"${PLATFORM_DISPLAY_NAME:?}\"\n" +
               "expect_eq --sdk-root \"$arg_sdk\" \"${SDKROOT:?}\"\n" +
               "expect_eq --framework-search-paths \"$arg_fw\" \"${FRAMEWORK_SEARCH_PATHS:?}\"\n" +
               "expect_eq --header-search-paths \"$arg_hdr\" \"${HEADER_SEARCH_PATHS:?}\"\n" +
               "expect_eq --gcc-preprocessor-definitions \"$arg_defs\" \"${GCC_PREPROCESSOR_DEFINITIONS:-}\"\n" +
               "expect_eq --configuration \"$arg_cfg\" \"${CONFIGURATION:?}\"\n" +
-              "expect_eq archs \"$arg_archs\" \"${ARCHS:?}\"\n" +
-              "for arch in $arg_archs; do\n" +
+              "set -f\n" +
+              "env_arch_lines=''\n" +
+              "env_arch_count=0\n" +
+              "for a in ${ARCHS:?}; do\n" +
+              "  env_arch_count=$((env_arch_count + 1))\n" +
+              "  if [ -z \"$env_arch_lines\" ]; then env_arch_lines=\"$a\"; else env_arch_lines=\"$env_arch_lines\n$a\"; fi\n" +
+              "done\n" +
+              "set +f\n" +
+              "if [ \"$arch_count\" -ne \"$env_arch_count\" ] || [ \"$arch_lines\" != \"$env_arch_lines\" ]; then\n" +
+              "  echo \"arch argv mismatch: got $arch_count arg(s) [$arch_lines], expected $env_arch_count word(s) [$env_arch_lines]\" >&2; exit 1\n" +
+              "fi\n" +
+              "for arch in ${ARCHS:?}; do\n" +
               "  outdir=\"${SRCROOT}/Externals/${PLATFORM_NAME}/${arch}/${CONFIGURATION}\"\n" +
               "  mkdir -p \"${outdir}\"\n" +
               "  cat > \"${outdir}/libapp.h\" <<HDR\n" +
@@ -179,7 +192,6 @@ jobs:
               SkipTargetsInstall: true,
               BuildPhaseMode:     BuildPhaseGoCArchive,
               Binary:             scriptPath,
-              BuildArgs:          []string{"--"},
             }); err != nil {
               t.Fatal(err)
             }
