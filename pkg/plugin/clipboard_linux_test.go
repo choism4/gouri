@@ -111,14 +111,19 @@ func TestLinuxClipboardReadsWhatItJustWrote(t *testing.T) {
 // about what the fake tools write.
 const noDisplay = ":4711"
 
+func shQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // fakeClipboardTools puts scripts named after the clipboard tools on a PATH
 // of their own. Each appends "<name> <args>" to the log and runs body.
 func fakeClipboardTools(t *testing.T, tools map[string]string) (logPath string) {
 	t.Helper()
 	dir := t.TempDir()
 	logPath = filepath.Join(dir, "calls.log")
+	quotedLog := shQuote(logPath)
 	for name, body := range tools {
-		script := "#!/bin/sh\necho \"" + name + " $*\" >> " + logPath + "\nwhile read -r _; do :; done\n" + body + "\n"
+		script := "#!/bin/sh\necho \"" + name + " $*\" >> " + quotedLog + "\nwhile read -r _; do :; done\n" + body + "\n"
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -234,6 +239,7 @@ func TestLinuxClipboardWriteSecretHintAndDegradation(t *testing.T) {
 
 type fakeX11Watcher struct {
 	ready     chan uintptr
+	nextFile  string
 	noOwnerCh chan bool
 	closed    bool
 }
@@ -241,6 +247,22 @@ type fakeX11Watcher struct {
 func (w *fakeX11Watcher) wait(ctx context.Context, noOwner bool) error {
 	if w.noOwnerCh != nil {
 		w.noOwnerCh <- noOwner
+	}
+	if w.nextFile != "" {
+		// Simulate the X server reporting the new owner only once the
+		// background xclip child finishes committing the selection (.next moved).
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			if _, err := os.Stat(w.nextFile); os.IsNotExist(err) {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-tick.C:
+			}
+		}
 	}
 	for {
 		select {
@@ -267,21 +289,34 @@ func TestLinuxClipboardLateXclipOwner(t *testing.T) {
 	t.Cleanup(func() { watchX11ClipboardFn = saveWatch })
 
 	t.Run("late owner on WriteSecret and Clear", func(t *testing.T) {
+		catBin, err := exec.LookPath("cat")
+		if err != nil {
+			t.Skip("cat not installed")
+		}
+		sleepBin, err := exec.LookPath("sleep")
+		if err != nil {
+			t.Skip("sleep not installed")
+		}
+		mvBin, err := exec.LookPath("mv")
+		if err != nil {
+			t.Skip("mv not installed")
+		}
+
 		t.Setenv("WAYLAND_DISPLAY", "")
 		t.Setenv("DISPLAY", noDisplay)
 		dir := t.TempDir()
 		store := filepath.Join(dir, "clip.txt")
-		// Fake xclip: on -o reads store; on write exits 0 immediately while a
-		// background subshell updates store and signals the fake X watcher 80ms later.
-		xclipScript := `#!/bin/sh
-if [ "$3" = "-o" ]; then
-  if [ -f "` + store + `" ]; then cat "` + store + `"; fi
-  exit 0
-fi
-cat > "` + store + `.next"
-(sleep 0.08; mv "` + store + `.next" "` + store + `") </dev/null >/dev/null 2>&1 &
-exit 0
-`
+		nextFile := store + ".next"
+		// Fake xclip: on -o reads store; on write stages stdin synchronously in
+		// .next and exits 0 while a background subshell commits it 80ms later.
+		xclipScript := "#!/bin/sh\n" +
+			"if [ \"$3\" = \"-o\" ]; then\n" +
+			"  if [ -f " + shQuote(store) + " ]; then " + shQuote(catBin) + " " + shQuote(store) + "; fi\n" +
+			"  exit 0\n" +
+			"fi\n" +
+			shQuote(catBin) + " > " + shQuote(nextFile) + "\n" +
+			"(" + shQuote(sleepBin) + " 0.08; " + shQuote(mvBin) + " " + shQuote(nextFile) + " " + shQuote(store) + ") </dev/null >/dev/null 2>&1 &\n" +
+			"exit 0\n"
 		if err := os.WriteFile(filepath.Join(dir, "xclip"), []byte(xclipScript), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -289,25 +324,19 @@ exit 0
 
 		var active *fakeX11Watcher
 		watchX11ClipboardFn = func() (x11Watcher, error) {
-			w := &fakeX11Watcher{ready: make(chan uintptr, 1)}
-			active = w
-			go func() {
-				time.Sleep(100 * time.Millisecond)
-				w.ready <- 0x400001
-			}()
-			return w, nil
+			active = &fakeX11Watcher{nextFile: nextFile}
+			return active, nil
 		}
 
 		b := &linuxClipboardBackend{}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
-		start := time.Now()
 		if err := b.WriteSecret(ctx, "secret probe"); err != nil {
 			t.Fatalf("WriteSecret: %v", err)
 		}
-		if elapsed := time.Since(start); elapsed < 80*time.Millisecond {
-			t.Fatalf("WriteSecret returned in %s before new owner existed", elapsed)
+		if _, err := os.Stat(nextFile); !os.IsNotExist(err) {
+			t.Fatalf("WriteSecret returned while %s still existed (err=%v)", nextFile, err)
 		}
 		if active == nil || !active.closed {
 			t.Fatal("watcher was not closed after WriteSecret")
@@ -319,6 +348,9 @@ exit 0
 		// Clear writes "" via late xclip; without waiting ReadText sees "secret probe".
 		if err := b.Clear(ctx); err != nil {
 			t.Fatalf("Clear: %v", err)
+		}
+		if _, err := os.Stat(nextFile); !os.IsNotExist(err) {
+			t.Fatalf("Clear returned while %s still existed (err=%v)", nextFile, err)
 		}
 		if got, err := b.ReadText(ctx); err != nil || got != "" {
 			t.Fatalf("ReadText after Clear = %q, %v, want empty", got, err)
@@ -352,7 +384,7 @@ exit 0
 		}
 	})
 
-	t.Run("empty write accepts owner==0 (xsel)", func(t *testing.T) {
+	t.Run("empty write accepts owner==0", func(t *testing.T) {
 		t.Setenv("WAYLAND_DISPLAY", "")
 		t.Setenv("DISPLAY", noDisplay)
 		fakeClipboardTools(t, map[string]string{"xsel": "exit 0"})

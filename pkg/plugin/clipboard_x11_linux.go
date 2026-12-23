@@ -114,7 +114,8 @@ func watchX11Clipboard() (x11Watcher, error) {
 	if d == 0 {
 		return nil, errors.New("cannot open the X display")
 	}
-	// Selection notifications require XFixes 2.0+.
+	// XFixes had selection notifications in version 1.0 already; 2.0 is not
+	// required for them.
 	var base, errBase, major, minor int32 = 0, 0, 2, 0
 	if l.fixes(d, &base, &errBase) == 0 || l.fixesVersion(d, &major, &minor) == 0 || major < 2 {
 		l.close(d)
