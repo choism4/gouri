@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/guitest"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -34,6 +35,7 @@ func hasApartment() bool {
 // An app leaves no COM apartment on its thread, however Run ends. Windows would close it when the thread
 // ends, and call the drop targets, which are Go, where Go cannot run any more.
 func TestAppClosesTheApartment(t *testing.T) {
+	guitest.Require(t) // the window that wakes the event loop is a real one
 	planted := errors.New("planted")
 	noPanic := func(t *testing.T, f func()) {
 		defer func() {
@@ -108,6 +110,9 @@ func TestAppClosesTheApartment(t *testing.T) {
 func TestDropTargetAtTheEndOfTheThread(t *testing.T) {
 	const child = "GOURI_TEST_DROP_TARGET_CHILD"
 	if os.Getenv(child) == "" {
+		if !guitest.Enabled() {
+			t.Skip(guitest.SkipReason("this test"))
+		}
 		cmd := exec.Command(os.Args[0], "-test.run=^TestDropTargetAtTheEndOfTheThread$", "-test.count=1")
 		cmd.Env = append(os.Environ(), child+"=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -115,6 +120,7 @@ func TestDropTargetAtTheEndOfTheThread(t *testing.T) {
 		}
 		return
 	}
+	guitest.Require(t) // not above: the two processes would wait for each other
 	for range 10 {
 		onEndingThread(func() {
 			a, err := NewApp()
