@@ -1,17 +1,32 @@
 #!/bin/bash
 set -euo pipefail
+
 adb install android/build/outputs/apk/debug/*.apk
-adb install "$(find reference/gen/android -name '*debug*.apk' | head -1)"
-adb shell settings put system accelerometer_rotation 0
+adb install "$(find reference/gen/android -name '*debug*.apk' -print -quit)"
+
+rotate_and_capture() {
+  local rotation=$1 aspect=$2 label=$3
+  # The launcher can temporarily mask the previous app's landscape lock.
+  # Set it with the tested activity in front, then wait for a fresh page report.
+  adb shell wm user-rotation lock "$rotation"
+  for attempt in {1..30}; do
+    sleep 1
+    if adb logcat -d -v raw Probe:I '*:S' | tail -1 | grep -Fq "PASS hello/42 $aspect"; then
+      adb exec-out screencap -p > "results/$name-$label.png"
+      return
+    fi
+    if [[ $attempt == 10 ]]; then adb shell wm user-rotation lock "$rotation"; fi
+  done
+  adb exec-out screencap -p > "results/$name-$label.png"
+  echo "No $aspect report from $name" >&2
+  # Still collect the lifecycle trace. compare.py fails missing transitions.
+}
+
 for name in probe baseline; do
-  adb shell settings put system user_rotation 0
   adb logcat -c
   adb shell am start -W org.example.$name/.MainActivity
-  sleep 12
-  adb exec-out screencap -p > results/$name-initial.png
-  adb shell settings put system user_rotation 1
-  sleep 6
-  adb exec-out screencap -p > results/$name-rotated.png
+  rotate_and_capture 0 tall initial
+  rotate_and_capture 1 wide rotated
   adb shell input keyevent HOME
   sleep 4
   adb shell am start -W org.example.$name/.MainActivity

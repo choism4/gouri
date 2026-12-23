@@ -90,12 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Only the mobile sample can export Go symbols to JNI and Swift.
-          test "$(head -n 1 mobile/bridge.go | tr -d '\r')" = '//go:build android || ios'
-          if grep -rlE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' . | grep -vxF './mobile/bridge.go'; then
-            echo "FAIL: Cgo import \"C\" detected. Only the mobile ABI bridge may use cgo." >&2
-            exit 1
-          fi
+          bash scripts/gate1.sh --cgo-only
           if command -v shasum >/dev/null 2>&1; then
             tr -d '\r' < pkg/core/interfaces.sha256 | shasum -a 256 -c -
           else

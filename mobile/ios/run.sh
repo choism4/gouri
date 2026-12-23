@@ -2,7 +2,7 @@
 set -euo pipefail
 device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if "iPhone" in d["name"]))')
 xcrun simctl bootstatus "$device" -b
-xcrun simctl install "$device" build/ios-amd64-iphonesimulator/Probe.app
+xcrun simctl install "$device" build/ios-arm64-iphonesimulator/Probe.app
 baseline=$(find reference/gen/apple -name 'Baseline.app' -type d | head -1)
 test -n "$baseline"
 codesign --force --sign - "$baseline"

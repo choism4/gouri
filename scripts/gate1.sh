@@ -11,11 +11,16 @@ if [ -L "$DEFAULT_MODCACHE" ] && [ ! -e "$DEFAULT_MODCACHE" ]; then
 fi
 
 echo "==> [Gate 1.1] Checking for forbidden Cgo imports (\"C\")..."
-if grep -rnE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' .; then
-  echo "FAIL: Cgo import \"C\" detected. Gouri must remain Zero-Cgo." >&2
+# Only the mobile sample can export Go symbols to JNI and Swift.
+test "$(head -n 1 mobile/bridge.go | tr -d '\r')" = '//go:build android || ios'
+if grep -rlE --include='*.go' --exclude-dir='.git' --exclude-dir='node_modules' '^[[:space:]]*import[[:space:]]+"C"|^[[:space:]]*"C"[[:space:]]*$' . | grep -vxF './mobile/bridge.go'; then
+  echo "FAIL: Cgo import \"C\" detected. Only the mobile ABI bridge may use cgo." >&2
   exit 1
 fi
-echo "PASS: Zero Cgo imports detected."
+echo "PASS: No cgo imports outside the tagged mobile bridge."
+if [[ ${1:-} == --cgo-only ]]; then
+  exit 0
+fi
 
 echo "==> [Gate 1.2] Verifying locked pkg/core/interfaces.go checksum..."
 shasum -a 256 -c pkg/core/interfaces.sha256
