@@ -17,7 +17,7 @@ const ipcMessageHandlerName = "ipc"
 
 type wryWebViewDelegateIvars struct {
 	controller ID // retained
-	webview    ID // only to compare
+	webview    ID // only to compare; 0 once the web view is closed
 	ipcHandler func(wry.Request[string])
 }
 

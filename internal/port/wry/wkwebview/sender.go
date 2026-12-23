@@ -19,5 +19,6 @@ func senderOf(frame, webview ID) *wry.RequestSender {
 	}
 	from := sys.FrameWebView(frame)
 	defer sys.Release(from)
-	return &wry.RequestSender{URL: url, MainFrame: from != 0 && from == webview && sys.FrameIsMain(frame)}
+	this := from != 0 && from == webview
+	return &wry.RequestSender{URL: url, ThisWebView: this, MainFrame: this && sys.FrameIsMain(frame)}
 }

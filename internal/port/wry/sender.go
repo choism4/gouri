@@ -11,7 +11,9 @@ package wry
 type RequestSender struct {
 	// URL is the address of the document that is loaded in the frame, never of one that the frame navigates to.
 	URL string
-	// MainFrame is true only for the main frame of the web view that the handler was given to. It is false for the
-	// main frame of another web view with the same handlers, as a window that the page has opened.
+	// ThisWebView is true for a frame of the web view that the handler was given to. It is false for one of another
+	// web view with the same handlers, as a window that the page has opened, also after this web view is closed.
+	ThisWebView bool
+	// MainFrame is true only for the main frame of ThisWebView.
 	MainFrame bool
 }

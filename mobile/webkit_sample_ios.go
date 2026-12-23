@@ -158,7 +158,7 @@ func exerciseWebKit(id tao.WindowId, root uintptr) {
 	}
 	a.IPCHandler = func(request wry.Request[string]) {
 		sender, _ := http.GetExtension[wry.RequestSender](request.Extensions)
-		if named = request.Body == "sender" && sender == (wry.RequestSender{URL: url, MainFrame: true}); !named {
+		if named = request.Body == "sender" && sender == (wry.RequestSender{URL: url, ThisWebView: true, MainFrame: true}); !named {
 			record(fmt.Sprintf("wrong-sender %q %+v", request.Body, sender))
 		}
 	}
