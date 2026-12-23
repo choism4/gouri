@@ -39,10 +39,11 @@ type cookie struct {
 	data                 *rawInput
 }
 
-type xEvent struct {
-	cookie
-	padding [24*unsafe.Sizeof(uintptr(0)) - unsafe.Sizeof(cookie{})]byte
-}
+// Other union variants contain arbitrary scalar data at the offset
+// of cookie.data. Never let the garbage collector scan that word.
+type xEvent [24]uintptr
+
+func (e *xEvent) header() *cookie { return (*cookie)(unsafe.Pointer(e)) }
 
 type xiMask struct {
 	device, length int32
@@ -104,7 +105,7 @@ func (d *deviceAPI) XNextEvent(p uintptr) (RawXEvent, bool) {
 		}
 	}
 	d.next(p, &d.event)
-	return RawXEvent{Type: d.event.kind, Window: uint64(*(*uintptr)(unsafe.Pointer(&d.event.extension))), EvType: d.event.eventType}, true
+	return RawXEvent{Type: d.event.header().kind, Window: uint64(*(*uintptr)(unsafe.Pointer(&d.event.header().extension))), EvType: d.event.header().eventType}, true
 }
 
 func (d *deviceAPI) XFilterEvent(_ RawXEvent, w uint64) bool {
@@ -112,20 +113,20 @@ func (d *deviceAPI) XFilterEvent(_ RawXEvent, w uint64) bool {
 }
 
 func (d *deviceAPI) XGetEventData(p uintptr, e *RawXEvent) bool {
-	if d.event.extension != d.opcode || d.get(p, &d.event.cookie) == 0 {
+	if d.event.header().extension != d.opcode || d.get(p, d.event.header()) == 0 {
 		return false
 	}
 	if e.EvType == x11.XIRawKeyPress || e.EvType == x11.XIRawKeyRelease {
-		if d.event.data == nil {
-			d.free(p, &d.event.cookie)
+		if d.event.header().data == nil {
+			d.free(p, d.event.header())
 			return false
 		}
-		e.Detail = d.event.data.detail
+		e.Detail = d.event.header().data.detail
 	}
 	return true
 }
 
-func (d *deviceAPI) XFreeEventData(p uintptr, _ *RawXEvent) { d.free(p, &d.event.cookie) }
+func (d *deviceAPI) XFreeEventData(p uintptr, _ *RawXEvent) { d.free(p, d.event.header()) }
 
 var loadDevice = sync.OnceValue(func() *deviceAPI {
 	x, err := x11.DefaultLoader().OpenXlib()

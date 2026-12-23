@@ -70,7 +70,7 @@ func TestLinuxSignalABI(t *testing.T) {
 	}
 	var x xEvent
 	var raw rawInput
-	if unsafe.Sizeof(x) != 192 || unsafe.Offsetof(x.cookie.data) != 48 || unsafe.Offsetof(x.cookie.number) != 40 ||
+	if unsafe.Sizeof(x) != 192 || unsafe.Offsetof(x.header().data) != 48 || unsafe.Offsetof(x.header().number) != 40 ||
 		unsafe.Offsetof(raw.detail) != 56 || unsafe.Sizeof(xiMask{}) != 16 || unsafe.Sizeof(pollFD{}) != 8 ||
 		unsafe.Sizeof(gList{}) != 24 {
 		t.Fatal("Xlib or GLib layout")
