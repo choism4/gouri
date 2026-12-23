@@ -10,7 +10,7 @@ package tauribuild
 
 import (
 	"fmt"
-	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -204,7 +204,7 @@ func extensionToMimeType(ext string) (string, bool) {
 
 // rustDebugString matches Rust's str::fmt Debug ({:?}) escaping:
 // escapes \0, \t, \r, \n, \\, \", keeps ASCII printable and non-combining Unicode
-// printable runes (including '\''), and formats control/non-printable/combining
+// printable runes (including '\”), and formats control/non-printable/combining
 // runes (such as U+00A0 NBSP and U+0301 combining acute accent) as \u{hex}.
 func rustDebugString(s string) string {
 	var b strings.Builder
@@ -242,14 +242,27 @@ func rustDebugString(s string) string {
 // osJoinPath joins base and elem using the host OS separator without lexically
 // cleaning "." or ".." segments (matching Rust PathBuf::join).
 func osJoinPath(base, elem string) string {
+	return osJoinPathForOS(base, elem, runtime.GOOS)
+}
+
+func osJoinPathForOS(base, elem, goos string) string {
 	if base == "" {
 		return elem
 	}
-	sep := string(os.PathSeparator)
-	if strings.HasSuffix(base, sep) || strings.HasSuffix(base, "/") {
+	if goos == "windows" {
+		// Bare drive letter (e.g. "C:") joins directly to "C:x", matching Rust PathBuf::join.
+		if len(base) == 2 && base[1] == ':' && ((base[0] >= 'a' && base[0] <= 'z') || (base[0] >= 'A' && base[0] <= 'Z')) {
+			return base + elem
+		}
+		if strings.HasSuffix(base, `\`) || strings.HasSuffix(base, "/") {
+			return base + elem
+		}
+		return base + `\` + elem
+	}
+	if strings.HasSuffix(base, "/") {
 		return base + elem
 	}
-	return base + sep + elem
+	return base + "/" + elem
 }
 
 // GenerateGradleFiles translates tauri_build::mobile::generate_gradle_files

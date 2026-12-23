@@ -249,6 +249,27 @@ func TestGenerateGradleFiles(t *testing.T) {
 	}
 }
 
+func TestOSJoinPathForOS(t *testing.T) {
+	cases := []struct {
+		base, elem, goos, want string
+	}{
+		{"C:", "x", "windows", "C:x"},
+		{"c:", "x", "windows", "c:x"},
+		{"C:/x/", "y", "windows", "C:/x/y"},
+		{`C:\x`, "y", "windows", `C:\x\y`},
+		{`C:\x\`, "y", "windows", `C:\x\y`},
+		{"", "x", "windows", "x"},
+		{"/a", "b", "linux", "/a/b"},
+		{"/a/", "b", "linux", "/a/b"},
+		{"C:", "x", "linux", "C:/x"},
+	}
+	for _, tc := range cases {
+		if got := osJoinPathForOS(tc.base, tc.elem, tc.goos); got != tc.want {
+			t.Errorf("osJoinPathForOS(%q, %q, %q) = %q, want %q", tc.base, tc.elem, tc.goos, got, tc.want)
+		}
+	}
+}
+
 // TestDifferentialAgainstRealTauriBuild runs when GOURI_REAL_TAURI_BUILD_HARNESS
 // points to a Rust binary compiled directly against the published tauri-build 2.7.6 crate.
 func TestDifferentialAgainstRealTauriBuild(t *testing.T) {

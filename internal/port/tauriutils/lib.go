@@ -7,6 +7,7 @@ package tauriutils
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,17 +44,42 @@ func DisplayPath(p string) string {
 	return strings.Join(kept, "/")
 }
 
-// writeFileAtomic writes content to a temporary file in the same directory as path,
-// preserves existing file permissions (defaulting to 0o644), and renames it into place.
-// On any write or close error the temporary file is removed and the original file is
-// left intact. This is an intentional safety departure from upstream's truncating
-// std::fs::write.
+// writeFileAtomic resolves symlinks first (writing beside the real target so
+// links stay intact and dangling links return an error instead of being silently
+// replaced), checks that an existing target is writable without truncating it
+// (so read-only files are refused as upstream refuses them), writes content to a
+// temporary file in the target's directory, preserves existing permissions
+// (defaulting to 0o644), and renames it into place.
+// On any error the temporary file is removed and the original file is left intact.
 func writeFileAtomic(path string, content []byte) error {
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
+	target := path
+	if linfo, err := os.Lstat(path); err == nil {
+		if linfo.Mode()&os.ModeSymlink != 0 {
+			resolved, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				return fmt.Errorf("failed to resolve symlink %s: %w", path, err)
+			}
+			target = resolved
+		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
-	dir := filepath.Dir(path)
+
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm()
+		// Open O_WRONLY without O_TRUNC so read-only files (e.g. 0444) are
+		// refused by the OS without modifying a single byte.
+		f, err := os.OpenFile(target, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_ = f.Close()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	dir := filepath.Dir(target)
 	tmp, err := os.CreateTemp(dir, ".gouri-tmp-*")
 	if err != nil {
 		return err
@@ -76,7 +102,7 @@ func writeFileAtomic(path string, content []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := os.Rename(tmpPath, target); err != nil {
 		return err
 	}
 	cleanup = false
