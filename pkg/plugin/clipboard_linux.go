@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -192,6 +193,14 @@ func runLinuxClipboardWrite(ctx context.Context, bin string, tool linuxClipboard
 		_ = errFile.Close()
 		_ = os.Remove(errFile.Name())
 	}()
+	// The clear flags end only after the server has the change; a writer that
+	// forks may still be on its way to it.
+	var watch x11Watcher
+	if !tool.wayland && !slices.Equal(tool.writeArg, tool.clearArg) {
+		if watch, err = watchX11ClipboardFn(); err == nil {
+			defer watch.close()
+		}
+	}
 	cmd := exec.CommandContext(ctx, bin, tool.writeArg...)
 	cmd.Stdin = strings.NewReader(text)
 	cmd.Stdout = nil
@@ -201,6 +210,13 @@ func runLinuxClipboardWrite(ctx context.Context, bin string, tool linuxClipboard
 	if runErr := cmd.Run(); runErr != nil {
 		msg, _ := os.ReadFile(errFile.Name())
 		return codedErrf(ErrCodeInternal, "clipboard %s: %v (%s)", tool.writeCmd, runErr, strings.TrimSpace(string(msg)))
+	}
+	if watch != nil {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if err := watch.wait(ctx, text == ""); err != nil {
+			return codedErrf(ErrCodeInternal, "clipboard %s: selection owner did not update: %v", tool.writeCmd, err)
+		}
 	}
 	return nil
 }
