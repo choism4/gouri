@@ -1,6 +1,7 @@
 name: Mobile C1 (tauri-build and tauri-macros hooks)
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauribuild/**'
       - 'internal/port/taurimacros/**'
@@ -17,6 +18,7 @@ concurrency:
 
 jobs:
   c1-build-verify:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

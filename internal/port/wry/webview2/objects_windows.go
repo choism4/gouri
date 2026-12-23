@@ -83,10 +83,13 @@ func (o comObject) Release() { win32.ComRelease(o.pointer) }
 //go:uintptrescapes
 //go:noinline
 func (o comObject) call(slot uintptr, args ...uintptr) error {
-	vtable := *(*unsafe.Pointer)(o.pointer)
-	method := *(*uintptr)(unsafe.Add(vtable, slot*unsafe.Sizeof(slot)))
-	r, _, _ := win32.ComSyscall(method, append([]uintptr{uintptr(o.pointer)}, args...)...)
+	r, _, _ := win32.ComSyscall(o.method(slot), append([]uintptr{uintptr(o.pointer)}, args...)...)
 	return NativeSys{}.check(HRESULT(r))
+}
+
+func (o comObject) method(slot uintptr) uintptr {
+	vtable := *(*unsafe.Pointer)(o.pointer)
+	return *(*uintptr)(unsafe.Add(vtable, slot*unsafe.Sizeof(slot)))
 }
 
 // object calls a method that returns an interface pointer. Like the windows crate, it
