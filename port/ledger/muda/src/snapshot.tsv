@@ -1,41 +1,41 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	macos,windows,linux,ios,android	static	MENU_CHANGE_CHANNEL	1b5fa4c9231b	unreviewed				
-25	macos,windows,linux,ios,android	method	MenuChangeEvent::receiver	146d58dd6dc0	unreviewed				
-29	macos,windows,linux,ios,android	method	MenuChangeEvent::send	141c5a7e0f32	unreviewed				
-40	macos,windows,linux,ios,android	impl	<UnsafeSend as Send>	8835c0342026	unreviewed				
-42	macos,windows,linux,ios,android	impl	<UnsafeSend as Sync>	4d749c27bd1e	unreviewed				
-44	macos,windows,linux,ios,android	impl	<UnsafeSendDrop as Send>	1d037ee76e3f	unreviewed				
-47	macos,windows,linux,ios,android	method	UnsafeSend::new	9304bde733bf	unreviewed				
-54	macos,windows,linux,ios,android	method	UnsafeSend::local	0a2f45ff8759	unreviewed				
-59	macos,windows,linux,ios,android	impl	<UnsafeSend as Drop>	fafdbac358f0	unreviewed				
-60	macos,windows,linux,ios,android	method	<UnsafeSend as Drop>::drop	5c11cceba12c	unreviewed				
-64	macos,windows,linux,ios,android	handler	<UnsafeSend as Drop>::drop::dispatch_on_main_thread	1e89ad53538c	unreviewed				
-143	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_menu	8409aa43b6cc	unreviewed				
-149	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_submenu	f07d785688fa	unreviewed				
-156	macos,windows,linux,ios,android	method	MenuSnapshotHandle::items	6941f83ec34f	unreviewed				
-162	macos,windows,linux,ios,android	method	MenuSnapshotSource::items	d1d738450436	unreviewed				
-173	macos,windows,linux,ios,android	method	MenuItemSnapshot::text	6e87e7b329ce	unreviewed				
-178	macos,windows,linux,ios,android	method	MenuItemSnapshot::is_enabled	0b19892fc9c2	unreviewed				
-185	macos,windows,linux,ios,android	method	SubmenuSnapshot::text	6e87e7b329ce	unreviewed				
-190	macos,windows,linux,ios,android	method	SubmenuSnapshot::is_enabled	0b19892fc9c2	unreviewed				
-195	macos,windows,linux,ios,android	method	SubmenuSnapshot::icon	b0bef0e6b766	unreviewed				
-200	macos,windows,linux,ios,android	method	SubmenuSnapshot::items	747c851d5d1f	unreviewed				
-212	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::text	6e87e7b329ce	unreviewed				
-217	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_enabled	0b19892fc9c2	unreviewed				
-222	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_separator	5acce25fe94e	unreviewed				
-232	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::text	6e87e7b329ce	unreviewed				
-237	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_enabled	0b19892fc9c2	unreviewed				
-242	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_checked	c17c165ea33d	unreviewed				
-249	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::text	6e87e7b329ce	unreviewed				
-254	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::is_enabled	0b19892fc9c2	unreviewed				
-259	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::icon	b0bef0e6b766	unreviewed				
-264	macos,windows,linux,ios,android	impl	<Option as From<&IconType>>	733682abdf69	unreviewed				
-265	macos,windows,linux,ios,android	method	<Option as From<&IconType>>::from	fa85afeef7a0	unreviewed				
-286	macos,windows,linux,ios,android	impl	<MenuItemKindSnapshot as From<&MenuItemKind>>	f9bd2afd5da4	unreviewed				
-287	macos,windows,linux,ios,android	method	<MenuItemKindSnapshot as From<&MenuItemKind>>::from	9b91388a8a86	unreviewed				
-293	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new	a7a212ef2567	unreviewed				
-311	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new#2	e2e36bebaa8e	unreviewed				
-319	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::dispatch_on_main_thread	60edbd4b68d5	unreviewed				
-335	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new#3	a7a212ef2567	unreviewed				
-356	macos,windows,linux,ios,android	test	tests::unsafe_menu_item_kind_is_send	bae9803da3dc	unreviewed				
-364	macos,windows,linux,ios,android	test	tests::shared_state_can_be_projected_off_thread_and_local_value_recovered	856f7f5dadcd	unreviewed				
+20	macos,windows,linux,ios,android	static	MENU_CHANGE_CHANNEL	3eae54541622	unreviewed				
+25	macos,windows,linux,ios,android	method	MenuChangeEvent::receiver	563b85c42a2d	unreviewed				
+29	macos,windows,linux,ios,android	method	MenuChangeEvent::send	7262d07495be	unreviewed				
+40	macos,windows,linux,ios,android	impl	<UnsafeSend as Send>	ce1aa3351475	unreviewed				
+42	macos,windows,linux,ios,android	impl	<UnsafeSend as Sync>	3e6401941006	unreviewed				
+44	macos,windows,linux,ios,android	impl	<UnsafeSendDrop as Send>	da193a9a5f81	unreviewed				
+47	macos,windows,linux,ios,android	method	UnsafeSend::new	3dc4dfd8b43d	unreviewed				
+54	macos,windows,linux,ios,android	method	UnsafeSend::local	bb8b0c820c21	unreviewed				
+59	macos,windows,linux,ios,android	impl	<UnsafeSend as Drop>	b6aa31c70277	unreviewed				
+60	macos,windows,linux,ios,android	method	<UnsafeSend as Drop>::drop	4d0c4c8bac76	unreviewed				
+64	macos,windows,linux,ios,android	handler	<UnsafeSend as Drop>::drop::dispatch_on_main_thread	c21311fa7a27	unreviewed				
+143	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_menu	6f2b06c176a6	unreviewed				
+149	macos,windows,linux,ios,android	method	MenuSnapshotHandle::from_submenu	88ffe909a495	unreviewed				
+156	macos,windows,linux,ios,android	method	MenuSnapshotHandle::items	3dbccd558724	unreviewed				
+162	macos,windows,linux,ios,android	method	MenuSnapshotSource::items	9d930700873d	unreviewed				
+173	macos,windows,linux,ios,android	method	MenuItemSnapshot::text	f84bdc1643b3	unreviewed				
+178	macos,windows,linux,ios,android	method	MenuItemSnapshot::is_enabled	df8d72d7b47c	unreviewed				
+185	macos,windows,linux,ios,android	method	SubmenuSnapshot::text	f84bdc1643b3	unreviewed				
+190	macos,windows,linux,ios,android	method	SubmenuSnapshot::is_enabled	df8d72d7b47c	unreviewed				
+195	macos,windows,linux,ios,android	method	SubmenuSnapshot::icon	2277e52f590d	unreviewed				
+200	macos,windows,linux,ios,android	method	SubmenuSnapshot::items	c905011e0e22	unreviewed				
+212	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::text	f84bdc1643b3	unreviewed				
+217	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_enabled	df8d72d7b47c	unreviewed				
+222	macos,windows,linux,ios,android	method	PredefinedMenuItemSnapshot::is_separator	7b0a15b22e26	unreviewed				
+232	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::text	f84bdc1643b3	unreviewed				
+237	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_enabled	df8d72d7b47c	unreviewed				
+242	macos,windows,linux,ios,android	method	CheckMenuItemSnapshot::is_checked	d28825ee4139	unreviewed				
+249	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::text	f84bdc1643b3	unreviewed				
+254	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::is_enabled	df8d72d7b47c	unreviewed				
+259	macos,windows,linux,ios,android	method	IconMenuItemSnapshot::icon	2277e52f590d	unreviewed				
+264	macos,windows,linux,ios,android	impl	<Option as From<&IconType>>	e69967bcc787	unreviewed				
+265	macos,windows,linux,ios,android	method	<Option as From<&IconType>>::from	708576cd6bb7	unreviewed				
+286	macos,windows,linux,ios,android	impl	<MenuItemKindSnapshot as From<&MenuItemKind>>	f567016cd79f	unreviewed				
+287	macos,windows,linux,ios,android	method	<MenuItemKindSnapshot as From<&MenuItemKind>>::from	1d97dc7c76be	unreviewed				
+293	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new	42ef04776296	unreviewed				
+311	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new#2	1243f139eea4	unreviewed				
+319	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::dispatch_on_main_thread	a11ef7066dc4	unreviewed				
+335	macos,windows,linux,ios,android	handler	<MenuItemKindSnapshot as From<&MenuItemKind>>::from::Arc::new#3	42ef04776296	unreviewed				
+356	macos,windows,linux,ios,android	test	tests::unsafe_menu_item_kind_is_send	967c9529f5dd	unreviewed				
+364	macos,windows,linux,ios,android	test	tests::shared_state_can_be_projected_off_thread_and_local_value_recovered	45f2ad3b4c9d	unreviewed				

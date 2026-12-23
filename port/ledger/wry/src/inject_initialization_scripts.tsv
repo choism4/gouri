@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	android	fn	inject_scripts_into_html	110ae3d7ee3f	unreviewed				
-78	android	fn	hash_script	b04d58757b9f	unreviewed				
-91	android	test	tests::test_no_scripts_returns_original_response	b0adf1c20d35	unreviewed				
-100	android	test	tests::test_non_html_response_not_modified	d25e3ef1466a	unreviewed				
-110	android	test	tests::test_inject_single_script	ae94e26a9fa4	unreviewed				
-123	android	test	tests::test_inject_multiple_scripts	2ca8e7a5fdcb	unreviewed				
-141	android	test	tests::test_inject_script_creates_head_if_missing	778821f24144	unreviewed				
-154	android	test	tests::test_inject_script_creates_html_structure_if_missing	ff58fe79e655	unreviewed				
-167	android	test	tests::test_csp_header_updated_with_script_hashes	03b9f759c371	unreviewed				
+19	android	fn	inject_scripts_into_html	cfb9c7060664	unreviewed				
+78	android	fn	hash_script	553f78c0ab4e	unreviewed				
+91	android	test	tests::test_no_scripts_returns_original_response	37e1a97da3fd	unreviewed				
+100	android	test	tests::test_non_html_response_not_modified	ff9c0cd5dfe5	unreviewed				
+110	android	test	tests::test_inject_single_script	d692079bde8b	unreviewed				
+123	android	test	tests::test_inject_multiple_scripts	f38e3b293090	unreviewed				
+141	android	test	tests::test_inject_script_creates_head_if_missing	0ac99642a988	unreviewed				
+154	android	test	tests::test_inject_script_creates_html_structure_if_missing	54cf5d455591	unreviewed				
+167	android	test	tests::test_csp_header_updated_with_script_hashes	202d3aaa9cef	unreviewed				

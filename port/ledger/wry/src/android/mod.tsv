@@ -1,65 +1,65 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-47	android	macro	define_static_handlers!	73d4f38ab8ee	unreviewed				
-70	android	static	IPC	138bba7bdca1	unreviewed				
-70	android	method	UnsafeIpc::new	831b0bd0785a	unreviewed				
-70	android	impl	<UnsafeIpc as Send>	0304b4ce03c7	unreviewed				
-70	android	impl	<UnsafeIpc as Sync>	886dd13318e2	unreviewed				
-70	android	static	REQUEST_HANDLER	81a1fd53d223	unreviewed				
-70	android	method	UnsafeRequestHandler::new	fee3d899a6c4	unreviewed				
-70	android	impl	<UnsafeRequestHandler as Send>	c4588f03df9d	unreviewed				
-70	android	impl	<UnsafeRequestHandler as Sync>	4c1fb8b2d216	unreviewed				
-70	android	static	TITLE_CHANGE_HANDLER	0f538f41982c	unreviewed				
-70	android	method	UnsafeTitleHandler::new	db77ff57d152	unreviewed				
-70	android	impl	<UnsafeTitleHandler as Send>	3964d729712e	unreviewed				
-70	android	impl	<UnsafeTitleHandler as Sync>	57ed824b1c8f	unreviewed				
-70	android	static	URL_LOADING_OVERRIDE	9bf09d331148	unreviewed				
-70	android	method	UnsafeUrlLoadingOverride::new	71d4d878c1d6	unreviewed				
-70	android	impl	<UnsafeUrlLoadingOverride as Send>	536ec8b37146	unreviewed				
-70	android	impl	<UnsafeUrlLoadingOverride as Sync>	fd21dae9fb61	unreviewed				
-70	android	static	ON_LOAD_HANDLER	9611bf08be1e	unreviewed				
-70	android	method	UnsafeOnPageLoadHandler::new	ed851cbab0d6	unreviewed				
-70	android	impl	<UnsafeOnPageLoadHandler as Send>	fb8ea135bb16	unreviewed				
-70	android	impl	<UnsafeOnPageLoadHandler as Sync>	8e5bde5c9da4	unreviewed				
-70	android	static	PERMISSION_HANDLER	5d5a9701ebed	unreviewed				
-70	android	method	UnsafePermissionHandler::new	3b08a4248ce2	unreviewed				
-70	android	impl	<UnsafePermissionHandler as Send>	3d2a3748a199	unreviewed				
-70	android	impl	<UnsafePermissionHandler as Sync>	71129d8bb5e7	unreviewed				
-78	android	static	ASSET_LOADER_DOMAIN	3f64c856ee20	unreviewed				
-78	android	static	WEBVIEW_ATTRIBUTES	2462da210731	unreviewed				
-90	android	fn	destroy_webview	ba8f98f86e3d	unreviewed				
-109	android	fn	android_setup	3953a16796c7	unreviewed				
-156	android	method	InnerWebView::new_as_child	f948c2532047	unreviewed				
-164	android	method	InnerWebView::new	6a25a2bd9022	unreviewed				
-230	android	handler	InnerWebView::new::Arc::new	4ac7c4347eae	unreviewed				
-251	android	handler	InnerWebView::new::Box::new	9ba9e0058ad1	unreviewed				
-337	android	method	InnerWebView::print	d2ed5a12c1e1	unreviewed				
-341	android	method	InnerWebView::id	1d87ade68b07	unreviewed				
-345	android	method	InnerWebView::url	0c5916cb1a9b	unreviewed				
-351	android	method	InnerWebView::eval	fb64ff5e0b4c	unreviewed				
-363	android	method	InnerWebView::open_devtools	f07b2c4ae23e	unreviewed				
-366	android	method	InnerWebView::close_devtools	d34f6cf3a340	unreviewed				
-369	android	method	InnerWebView::is_devtools_open	eea12da0a836	unreviewed				
-373	android	method	InnerWebView::zoom	acfe44a13ed6	unreviewed				
-377	android	method	InnerWebView::set_background_color	9cd94b6ebb8e	unreviewed				
-385	android	method	InnerWebView::load_url	49d8a152284c	unreviewed				
-393	android	method	InnerWebView::load_url_with_headers	b0493f6f2c24	unreviewed				
-401	android	method	InnerWebView::load_html	f450c9e55032	unreviewed				
-406	android	method	InnerWebView::reload	a3e803319c21	unreviewed				
-411	android	method	InnerWebView::go_forward	525f2133d9b7	unreviewed				
-416	android	method	InnerWebView::go_back	353972ad3b0f	unreviewed				
-421	android	method	InnerWebView::can_go_forward	b081bd69ae65	unreviewed				
-427	android	method	InnerWebView::can_go_back	3034b7cc6080	unreviewed				
-433	android	method	InnerWebView::clear_all_browsing_data	8c9718d0242b	unreviewed				
-438	android	method	InnerWebView::cookies_for_url	0b2aeff7ccee	unreviewed				
-447	android	method	InnerWebView::set_cookie	bb2d06e24cf6	unreviewed				
-452	android	method	InnerWebView::delete_cookie	a746102c5d8a	unreviewed				
-457	android	method	InnerWebView::cookies	649fd3638db8	unreviewed				
-461	android	method	InnerWebView::bounds	99aa451be54f	unreviewed				
-465	android	method	InnerWebView::set_bounds	8de0d100f007	unreviewed				
-470	android	method	InnerWebView::set_visible	38f0dcd2b0cf	unreviewed				
-475	android	method	InnerWebView::focus	d1c6ddfa2383	unreviewed				
-480	android	method	InnerWebView::focus_parent	e5fd3c1889d2	unreviewed				
-494	android	method	JniHandle::exec	012ba63582c8	unreviewed				
-502	android	fn	platform_webview_version	d17e4f498dd5	unreviewed				
-517	android	fn	find_class	1568918c34d6	unreviewed				
-538	android	fn	dispatch	f4fd2c474761	unreviewed				
+47	android	macro	define_static_handlers!	8988b254b3cd	unreviewed				
+70	android	static	IPC	d658feafdbe9	unreviewed				
+70	android	method	UnsafeIpc::new	f8bad8f4fad4	unreviewed				
+70	android	impl	<UnsafeIpc as Send>	91260b5181bb	unreviewed				
+70	android	impl	<UnsafeIpc as Sync>	4aa4a19fbf4d	unreviewed				
+70	android	static	REQUEST_HANDLER	a7502cfdfb44	unreviewed				
+70	android	method	UnsafeRequestHandler::new	b39df82aec1e	unreviewed				
+70	android	impl	<UnsafeRequestHandler as Send>	7f45f3f68055	unreviewed				
+70	android	impl	<UnsafeRequestHandler as Sync>	b413c022a354	unreviewed				
+70	android	static	TITLE_CHANGE_HANDLER	180f3da2240f	unreviewed				
+70	android	method	UnsafeTitleHandler::new	b27b3795e168	unreviewed				
+70	android	impl	<UnsafeTitleHandler as Send>	22196dc9d82d	unreviewed				
+70	android	impl	<UnsafeTitleHandler as Sync>	6f79bd377fb5	unreviewed				
+70	android	static	URL_LOADING_OVERRIDE	76cd4ef10bd1	unreviewed				
+70	android	method	UnsafeUrlLoadingOverride::new	2578e4dde1c4	unreviewed				
+70	android	impl	<UnsafeUrlLoadingOverride as Send>	d2c6002a69e4	unreviewed				
+70	android	impl	<UnsafeUrlLoadingOverride as Sync>	ca430030f618	unreviewed				
+70	android	static	ON_LOAD_HANDLER	83a1103931d2	unreviewed				
+70	android	method	UnsafeOnPageLoadHandler::new	eb907aec5f88	unreviewed				
+70	android	impl	<UnsafeOnPageLoadHandler as Send>	e856742b92d6	unreviewed				
+70	android	impl	<UnsafeOnPageLoadHandler as Sync>	e4a0445c422a	unreviewed				
+70	android	static	PERMISSION_HANDLER	1865f0a79d59	unreviewed				
+70	android	method	UnsafePermissionHandler::new	c45f35e9f065	unreviewed				
+70	android	impl	<UnsafePermissionHandler as Send>	e71499139f6d	unreviewed				
+70	android	impl	<UnsafePermissionHandler as Sync>	0598f6f79aa1	unreviewed				
+78	android	static	ASSET_LOADER_DOMAIN	e92cdb2f32d3	unreviewed				
+78	android	static	WEBVIEW_ATTRIBUTES	a677cca6fc69	unreviewed				
+90	android	fn	destroy_webview	14ac1180b604	unreviewed				
+109	android	fn	android_setup	ee56923ff2c0	unreviewed				
+156	android	method	InnerWebView::new_as_child	96e777f46162	unreviewed				
+164	android	method	InnerWebView::new	1b7023502cba	unreviewed				
+230	android	handler	InnerWebView::new::Arc::new	d53684b07238	unreviewed				
+251	android	handler	InnerWebView::new::Box::new	84e5f6cd658f	unreviewed				
+337	android	method	InnerWebView::print	7cc7a6d73f4c	unreviewed				
+341	android	method	InnerWebView::id	e57387d297c5	unreviewed				
+345	android	method	InnerWebView::url	a341f4b8fd95	unreviewed				
+351	android	method	InnerWebView::eval	d5bda0513304	unreviewed				
+363	android	method	InnerWebView::open_devtools	879189d5b989	unreviewed				
+366	android	method	InnerWebView::close_devtools	d8bb34aaae5e	unreviewed				
+369	android	method	InnerWebView::is_devtools_open	7bd76f069e8a	unreviewed				
+373	android	method	InnerWebView::zoom	6f36c28296ab	unreviewed				
+377	android	method	InnerWebView::set_background_color	67187f0d8d8e	unreviewed				
+385	android	method	InnerWebView::load_url	aa8d3797f58e	unreviewed				
+393	android	method	InnerWebView::load_url_with_headers	7e44c7c125fe	unreviewed				
+401	android	method	InnerWebView::load_html	e96099e30a05	unreviewed				
+406	android	method	InnerWebView::reload	9a2a30c465e5	unreviewed				
+411	android	method	InnerWebView::go_forward	201873fa0f77	unreviewed				
+416	android	method	InnerWebView::go_back	24d9aa6d6564	unreviewed				
+421	android	method	InnerWebView::can_go_forward	479017aca854	unreviewed				
+427	android	method	InnerWebView::can_go_back	915127ba63b4	unreviewed				
+433	android	method	InnerWebView::clear_all_browsing_data	1461b213b822	unreviewed				
+438	android	method	InnerWebView::cookies_for_url	7106c3a3096c	unreviewed				
+447	android	method	InnerWebView::set_cookie	6356a966e307	unreviewed				
+452	android	method	InnerWebView::delete_cookie	b29482feb063	unreviewed				
+457	android	method	InnerWebView::cookies	18483c62b48a	unreviewed				
+461	android	method	InnerWebView::bounds	cc13ca3f2fd8	unreviewed				
+465	android	method	InnerWebView::set_bounds	4096cd896023	unreviewed				
+470	android	method	InnerWebView::set_visible	974750366cce	unreviewed				
+475	android	method	InnerWebView::focus	eaf56ddc5b97	unreviewed				
+480	android	method	InnerWebView::focus_parent	3057a9bd1468	unreviewed				
+494	android	method	JniHandle::exec	4aa83d745185	unreviewed				
+502	android	fn	platform_webview_version	e234c880efbe	unreviewed				
+517	android	fn	find_class	8cccb96d4b95	unreviewed				
+538	android	fn	dispatch	12f174e83eff	unreviewed				

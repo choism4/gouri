@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	macos,windows,linux	method	MenuItemBuilder::new	42ed850ea3f0	unreviewed				
-33	macos,windows,linux	method	MenuItemBuilder::with_id	bbf938642557	unreviewed				
-43	macos,windows,linux	method	MenuItemBuilder::id	8f46c4d2f97b	unreviewed				
-49	macos,windows,linux	method	MenuItemBuilder::enabled	97b882dbd8f4	unreviewed				
-55	macos,windows,linux	method	MenuItemBuilder::accelerator	26afd8b0d887	unreviewed				
-61	macos,windows,linux	method	MenuItemBuilder::build	30387989e396	unreviewed				
+20	macos,windows,linux	method	MenuItemBuilder::new	c71a487c6c80	unreviewed				
+33	macos,windows,linux	method	MenuItemBuilder::with_id	54b3ac52b9c6	unreviewed				
+43	macos,windows,linux	method	MenuItemBuilder::id	2e25b3179165	unreviewed				
+49	macos,windows,linux	method	MenuItemBuilder::enabled	07201188edec	unreviewed				
+55	macos,windows,linux	method	MenuItemBuilder::accelerator	4c6c4380eec3	unreviewed				
+61	macos,windows,linux	method	MenuItemBuilder::build	61d93aded4cb	unreviewed				

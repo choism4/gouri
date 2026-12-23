@@ -1,79 +1,79 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-45	windows	fn	dispatch_on_main_thread	eca4d47f06ba	unreviewed				
-61	windows	method	AcceleratorTable::insert	929f965293b7	unreviewed				
-66	windows	method	AcceleratorTable::remove	7446f6247274	unreviewed				
-72	windows	method	AcceleratorTable::rebuild	a3a1bab68f82	unreviewed				
-88	windows	impl	<AcceleratorTable as Drop>	db85404a32ea	unreviewed				
-89	windows	method	<AcceleratorTable as Drop>::drop	02481e45a173	unreviewed				
-130	windows	impl	<PlatformMenu as Drop>	369c3272dac8	unreviewed				
-131	windows	method	<PlatformMenu as Drop>::drop	a0de30507388	unreviewed				
-147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	b58b15a17b63	unreviewed				
-199	windows	impl	<PlatformMenuItem as Drop>	3b1274ebeb6f	unreviewed				
-200	windows	method	<PlatformMenuItem as Drop>::drop	124a5c28a961	unreviewed				
-241	windows	method	PlatformMenu::new	a07421c91528	unreviewed				
-257	windows	method	PlatformMenu::haccel	ba32bd1db507	unreviewed				
-261	windows	method	PlatformMenu::hpopupmenu	1fe73364602e	unreviewed				
-265	windows	method	PlatformMenu::init_for_hwnd_with_theme	5398445726c1	unreviewed				
-286	windows	method	PlatformMenu::init_for_hwnd	153c8f6d612e	unreviewed				
-290	windows	method	PlatformMenu::remove_for_hwnd	06ed4ce9fb0c	unreviewed				
-299	windows	method	PlatformMenu::remove_from_hwnd	a34f2b168086	unreviewed				
-305	windows	method	PlatformMenu::attach_menu_subclass_for_hwnd	f601e8a9f298	unreviewed				
-318	windows	method	PlatformMenu::detach_menu_subclass_from_hwnd	1140c925bb7d	unreviewed				
-324	windows	method	PlatformMenu::hide_for_hwnd	0e8dbd5c078a	unreviewed				
-336	windows	method	PlatformMenu::show_for_hwnd	915413813d7f	unreviewed				
-348	windows	method	PlatformMenu::is_visible_on_hwnd	14f74251fdd2	unreviewed				
-354	windows	method	PlatformMenu::show_context_menu	85c836ba7818	unreviewed				
-362	windows	method	PlatformMenu::set_theme_for_hwnd	be20b0cc56f6	unreviewed				
-373	windows	method	PlatformMenu::attach	5b874c5052f2	unreviewed				
-391	windows	method	PlatformMenu::remove_at	50207080e955	unreviewed				
-409	windows	method	PlatformMenu::accelerator_tables	89dc06035d2a	unreviewed				
-419	windows	method	PlatformMenu::find_by_id	dc9756472340	unreviewed				
-423	windows	method	PlatformMenu::redraw_menu_bars	8d9a2515ca56	unreviewed				
-431	windows	method	PlatformMenuItem::new	1f07058c97f2	unreviewed				
-446	windows	method	PlatformMenuItem::new_submenu	83c3f334fce0	unreviewed				
-465	windows	method	PlatformMenuItem::id	41ba17b1897d	unreviewed				
-476	windows	method	PlatformMenuItem::text	0d193cde9b1b	unreviewed				
-502	windows	method	PlatformMenuItem::set_text	67bcc2b22a9f	unreviewed				
-520	windows	method	PlatformMenuItem::set_styled_text	80d440103d08	unreviewed				
-529	windows	method	PlatformMenuItem::state	0a55c139376d	unreviewed				
-543	windows	method	PlatformMenuItem::is_enabled	65623ac5009e	unreviewed				
-548	windows	method	PlatformMenuItem::set_enabled	cfa4ec8c7f5f	unreviewed				
-558	windows	method	PlatformMenuItem::is_checked	9e2077568488	unreviewed				
-563	windows	method	PlatformMenuItem::set_checked	dac246f31b77	unreviewed				
-575	windows	method	PlatformMenuItem::set_accelerator	c3860ad54680	unreviewed				
-601	windows	method	PlatformMenuItem::redraw_menu_bars	58a4dee83f30	unreviewed				
-614	windows	method	PlatformMenuItem::set_icon	0a2088e4b007	unreviewed				
-626	windows	method	PlatformMenuItem::create_hbitmap	0055162e4dee	unreviewed				
-638	windows	method	PlatformMenuItem::attach	d3b5ed0eadf5	unreviewed				
-658	windows	method	PlatformMenuItem::remove_at	18f77abc8781	unreviewed				
-678	windows	method	PlatformMenuItem::find_by_id	e6bf7157ccc8	unreviewed				
-682	windows	method	PlatformMenuItem::hpopupmenu	1fe73364602e	unreviewed				
-686	windows	method	PlatformMenuItem::show_context_menu	85c836ba7818	unreviewed				
-694	windows	method	PlatformMenuItem::attach_menu_subclass_for_hwnd	407ed35bc85a	unreviewed				
-707	windows	method	PlatformMenuItem::detach_menu_subclass_from_hwnd	071b02049d3b	unreviewed				
-714	windows	fn	attach_item	04c17120751c	unreviewed				
-794	windows	fn	insert_into	ba201bf4373b	unreviewed				
-811	windows	fn	register_accelerator_tables_for_subtree	3e132d228ebe	unreviewed				
-841	windows	fn	unregister_accelerator_tables_from_subtree	b790e0911ad6	unreviewed				
-866	windows	fn	forget_container	219141be276a	unreviewed				
-879	windows	fn	forget_one_parent	d39fd2a64659	unreviewed				
-886	windows	fn	find_by_id	d54697c97ced	unreviewed				
-906	windows	fn	show_context_menu	569ba5bf789b	unreviewed				
-938	windows	fn	create_icon_item_info	bf5de2f784e0	unreviewed				
-946	windows	fn	native_icon_hbitmap	36ada4b1f242	unreviewed				
-968	windows	fn	stock_icon_id	c7b0de39ca41	unreviewed				
-1007	windows	fn	menu_subclass_proc	500851cf160e	unreviewed				
-1016	windows	branch	menu_subclass_proc::on WM_NCDESTROY	58d495e486d9	unreviewed				
-1051	windows	branch	menu_subclass_proc::on WM_COMMAND	073b64f4a644	unreviewed				
-1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENUITEM	6037eb8aa97d	unreviewed				
-1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENU	6037eb8aa97d	unreviewed				
-1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	df3a1e7490a1	unreviewed				
-1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	df3a1e7490a1	unreviewed				
-1112	windows	fn	dispatch_selection	b3883e825025	unreviewed				
-1125	windows	fn	handle_item_activate	826308ee0e67	unreviewed				
-1151	windows	fn	run_predefined	5ff206a57fd1	unreviewed				
-1182	windows	method	MenuTheme::should_use_dark	dc81a206a160	unreviewed				
-1201	windows	method	EditCommand::run	88cb2cc08d06	unreviewed				
-1234	windows	fn	show_about_dialog	83e7609ab815	unreviewed				
-1276	windows	handler	show_about_dialog::spawn	c1aa1ace8ec4	unreviewed				
-1293	windows	handler	show_about_dialog::spawn#2	028dc0f2cfee	unreviewed				
+45	windows	fn	dispatch_on_main_thread	2cb6e625ced6	unreviewed				
+61	windows	method	AcceleratorTable::insert	6e21774072ec	unreviewed				
+66	windows	method	AcceleratorTable::remove	a86f85914509	unreviewed				
+72	windows	method	AcceleratorTable::rebuild	05c60fbdccdc	unreviewed				
+88	windows	impl	<AcceleratorTable as Drop>	37bb9e955a65	unreviewed				
+89	windows	method	<AcceleratorTable as Drop>::drop	5e7a432abecf	unreviewed				
+130	windows	impl	<PlatformMenu as Drop>	bf7e6f89338f	unreviewed				
+131	windows	method	<PlatformMenu as Drop>::drop	9658cb0b6ee9	unreviewed				
+147	windows	fn	<PlatformMenu as Drop>::drop::remove_accelerator_table_from_children	80382c8ca06a	unreviewed				
+199	windows	impl	<PlatformMenuItem as Drop>	f678c045bac8	unreviewed				
+200	windows	method	<PlatformMenuItem as Drop>::drop	56699a0d7f0b	unreviewed				
+241	windows	method	PlatformMenu::new	6ccfd7fbe619	unreviewed				
+257	windows	method	PlatformMenu::haccel	7d4eed108eb4	unreviewed				
+261	windows	method	PlatformMenu::hpopupmenu	b7692cd2c86e	unreviewed				
+265	windows	method	PlatformMenu::init_for_hwnd_with_theme	213aba7987d8	unreviewed				
+286	windows	method	PlatformMenu::init_for_hwnd	68961dc682a4	unreviewed				
+290	windows	method	PlatformMenu::remove_for_hwnd	31166421b25f	unreviewed				
+299	windows	method	PlatformMenu::remove_from_hwnd	c6d089f45582	unreviewed				
+305	windows	method	PlatformMenu::attach_menu_subclass_for_hwnd	2bb128ada8f5	unreviewed				
+318	windows	method	PlatformMenu::detach_menu_subclass_from_hwnd	a85a9a0ea502	unreviewed				
+324	windows	method	PlatformMenu::hide_for_hwnd	a83cb87c5584	unreviewed				
+336	windows	method	PlatformMenu::show_for_hwnd	f40adf2ded34	unreviewed				
+348	windows	method	PlatformMenu::is_visible_on_hwnd	88713fe1d702	unreviewed				
+354	windows	method	PlatformMenu::show_context_menu	b6f7e1d6ed08	unreviewed				
+362	windows	method	PlatformMenu::set_theme_for_hwnd	cdd030a163fd	unreviewed				
+373	windows	method	PlatformMenu::attach	c58f032ec78d	unreviewed				
+391	windows	method	PlatformMenu::remove_at	bd2529fafe7d	unreviewed				
+409	windows	method	PlatformMenu::accelerator_tables	8c91fdd2fb8f	unreviewed				
+419	windows	method	PlatformMenu::find_by_id	afae2c39f152	unreviewed				
+423	windows	method	PlatformMenu::redraw_menu_bars	3f327fb72be7	unreviewed				
+431	windows	method	PlatformMenuItem::new	7e7e7d0b5304	unreviewed				
+446	windows	method	PlatformMenuItem::new_submenu	46ec57a1cb64	unreviewed				
+465	windows	method	PlatformMenuItem::id	b52a061795e9	unreviewed				
+476	windows	method	PlatformMenuItem::text	f5ed0285801d	unreviewed				
+502	windows	method	PlatformMenuItem::set_text	168e7c64b167	unreviewed				
+520	windows	method	PlatformMenuItem::set_styled_text	23d9ff9ada77	unreviewed				
+529	windows	method	PlatformMenuItem::state	19b1cb3b2180	unreviewed				
+543	windows	method	PlatformMenuItem::is_enabled	a9def51c0d82	unreviewed				
+548	windows	method	PlatformMenuItem::set_enabled	5b2667c17df4	unreviewed				
+558	windows	method	PlatformMenuItem::is_checked	9c3654e65497	unreviewed				
+563	windows	method	PlatformMenuItem::set_checked	c3979b04c734	unreviewed				
+575	windows	method	PlatformMenuItem::set_accelerator	0eab4d7c0cee	unreviewed				
+601	windows	method	PlatformMenuItem::redraw_menu_bars	b1fb9131bd63	unreviewed				
+614	windows	method	PlatformMenuItem::set_icon	847ab59a8069	unreviewed				
+626	windows	method	PlatformMenuItem::create_hbitmap	fe7392096794	unreviewed				
+638	windows	method	PlatformMenuItem::attach	68d403ad5e5a	unreviewed				
+658	windows	method	PlatformMenuItem::remove_at	543ce95231e2	unreviewed				
+678	windows	method	PlatformMenuItem::find_by_id	3a82b57de2cc	unreviewed				
+682	windows	method	PlatformMenuItem::hpopupmenu	b7692cd2c86e	unreviewed				
+686	windows	method	PlatformMenuItem::show_context_menu	b6f7e1d6ed08	unreviewed				
+694	windows	method	PlatformMenuItem::attach_menu_subclass_for_hwnd	bbed13474360	unreviewed				
+707	windows	method	PlatformMenuItem::detach_menu_subclass_from_hwnd	fba1ec89fb7f	unreviewed				
+714	windows	fn	attach_item	4435d6711944	unreviewed				
+794	windows	fn	insert_into	7a534c8261a3	unreviewed				
+811	windows	fn	register_accelerator_tables_for_subtree	f3050b591bf9	unreviewed				
+841	windows	fn	unregister_accelerator_tables_from_subtree	eb37b2e6f8ff	unreviewed				
+866	windows	fn	forget_container	26f518c289d7	unreviewed				
+879	windows	fn	forget_one_parent	52443eb3b8a2	unreviewed				
+886	windows	fn	find_by_id	c067310030ee	unreviewed				
+906	windows	fn	show_context_menu	68e7a500d874	unreviewed				
+938	windows	fn	create_icon_item_info	428dc7bec1fe	unreviewed				
+946	windows	fn	native_icon_hbitmap	f12b475d0479	unreviewed				
+968	windows	fn	stock_icon_id	6f73f658a7af	unreviewed				
+1007	windows	fn	menu_subclass_proc	a0a48756a16c	unreviewed				
+1016	windows	branch	menu_subclass_proc::on WM_NCDESTROY	113531b7949b	unreviewed				
+1051	windows	branch	menu_subclass_proc::on WM_COMMAND	4c2ee48745db	unreviewed				
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENUITEM	63c9a3db104d	unreviewed				
+1074	windows	branch	menu_subclass_proc::on WM_UAHDRAWMENU	63c9a3db104d	unreviewed				
+1088	windows	branch	menu_subclass_proc::on WM_NCACTIVATE	f701878078da	unreviewed				
+1088	windows	branch	menu_subclass_proc::on WM_NCPAINT	f701878078da	unreviewed				
+1112	windows	fn	dispatch_selection	0a9a7b2dff67	unreviewed				
+1125	windows	fn	handle_item_activate	7014995cf05e	unreviewed				
+1151	windows	fn	run_predefined	75a0952c093a	unreviewed				
+1182	windows	method	MenuTheme::should_use_dark	4b78306e85e7	unreviewed				
+1201	windows	method	EditCommand::run	c68b3daf1858	unreviewed				
+1234	windows	fn	show_about_dialog	575350f30f3d	unreviewed				
+1276	windows	handler	show_about_dialog::spawn	e531b091ab0f	unreviewed				
+1293	windows	handler	show_about_dialog::spawn#2	80b1511a7547	unreviewed				
