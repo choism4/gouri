@@ -92,6 +92,8 @@ func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
 	if !ok {
 		return MonitorWorkAreaMacOS(nil, m)
 	}
+	// tao gives a reference away (into_raw), and upstream never releases it.
+	defer objc.Release(o.ID(screen))
 	return MonitorWorkAreaMacOS(&NSScreenInfo{
 		Frame:        rectF64(objc.SendRect(o.ID(screen), objc.Sel("frame"))),
 		VisibleFrame: rectF64(objc.SendRect(o.ID(screen), objc.Sel("visibleFrame"))),

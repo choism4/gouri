@@ -317,9 +317,20 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
+// The scenario "macos", which run_macos.go has.
+var (
+	macosFirstWindow func(rt.WindowBuilder) rt.WindowBuilder
+	macosScript      func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow)
+)
+
 // record opens the first window and runs the event loop.
-func record(file string, run int) {
+func record(file string, run int, scenario string) {
 	rec := newRecorder()
+	rec.scenario = "runtime-window"
+	macos := scenario == "macos" && macosScript != nil
+	if macos {
+		rec.scenario = "runtime-window-macos"
+	}
 	time.AfterFunc(wholeRun, func() {
 		rec.cut("the run took too long")
 		rec.save(file, run, false)
@@ -329,6 +340,9 @@ func record(file string, run int) {
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
 	r := must(runtimeType.New(rt.RuntimeInitArgs{}))
 	builder := runtimeType.NewWindowBuilder().Title("First").InnerSize(640, 480).Position(60, 80)
+	if macos {
+		builder = macosFirstWindow(builder)
+	}
 	pending := must(rt.NewPendingWindow(builder, "main"))
 	pending.SetWebview(pendingWebview(rec, "main", "first.html"))
 	window := must(r.CreateWindow(pending, func(rt.RawWindow) { rec.event("after window creation", nil) }))
@@ -340,7 +354,13 @@ func record(file string, run int) {
 		switch e := e.(type) {
 		case rt.RunEventReady:
 			rec.event("Ready", nil)
-			start.Do(func() { go script(rec, runtimeType, handle, window) })
+			start.Do(func() {
+				if macos {
+					go macosScript(rec, runtimeType, handle, window)
+					return
+				}
+				go script(rec, runtimeType, handle, window)
+			})
 		case rt.RunEventWindowEvent:
 			name, value := windowEvent(e.Event)
 			rec.event("WindowEvent", object{"label": e.Label, "event": name, "value": value})

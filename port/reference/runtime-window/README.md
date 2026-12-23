@@ -8,6 +8,7 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 |---|---|
 | `probe/` | the original, with its `Cargo.lock` |
 | `run.go` | the translation. Nothing of Gouri's public API is used |
+| `probe/src/macos.rs`, `run_macos.go` | the scenario `macos` on both sides |
 | `trace.go` | the trace, and the comparison |
 
 The steps are: one window with a page; setters and getters called from another thread; tasks for the main
@@ -16,6 +17,13 @@ navigation; a second window, made on the main thread; a child web view that foll
 moves to the other window and is closed; a close that the application refuses, and one that it does not; a
 close from inside the message handler of the page that is in the window; a window that is destroyed at once;
 and an exit with the code 7.
+
+The scenario `macos` has other steps, for what only macOS has. The window begins with an overlay title bar and
+moved traffic lights. Then come the changes of the style, the title bar, both kinds of fullscreen, minimizing,
+the level, the sheet of a disabled window, the badge, the theme, the activation policy, and hiding the
+application. Eight more windows are made in different ways and destroyed, and the red button closes the first
+one. After each step the program also asks AppKit: which view has the keyboard, the style mask, the level, and
+the places of the content, the page and the three buttons.
 
 ## Running it
 
@@ -31,7 +39,9 @@ probe/target/debug/runtime-window-probe tauri/1.json 1
 ./runtime-window compare tauri gouri
 ```
 
-`.github/workflows/runtime-window-compare.yml` does that three times each on Windows.
+`.github/workflows/runtime-window-compare.yml` does that three times each on Windows, and
+`runtime-window-compare-macos.yml` both scenarios on macOS. A third argument names the scenario, `common` or
+`macos`; each needs folders of its own for the traces.
 
 ## Reading the result
 

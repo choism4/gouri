@@ -2054,6 +2054,7 @@ name = "runtime-window-probe"
 version = "0.0.0"
 dependencies = [
  "http",
+ "objc2",
  "serde_json",
  "tao",
  "tauri-runtime",

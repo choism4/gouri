@@ -45,7 +45,7 @@ type event struct {
 const (
 	quiet    = 500 * time.Millisecond
 	patience = 20 * time.Second
-	wholeRun = 120 * time.Second
+	wholeRun = 180 * time.Second
 )
 
 type recorder struct {
@@ -55,6 +55,8 @@ type recorder struct {
 	events []event
 	last   time.Time
 	facts  map[string]any
+
+	scenario string
 }
 
 func newRecorder() *recorder {
@@ -124,7 +126,7 @@ func (r *recorder) save(file string, run int, complete bool) {
 	defer r.mu.Unlock()
 	id := fmt.Sprintf("gouri-%d-%d", os.Getpid(), run)
 	data, err := json.MarshalIndent(trace{
-		Format: 2, Runtime: "gouri", OS: runtime.GOOS, Scenario: "runtime-window", Run: run,
+		Format: 2, Runtime: "gouri", OS: runtime.GOOS, Scenario: r.scenario, Run: run,
 		RunID: id, Recording: id, Build: "gouri", Steps: r.steps, Complete: complete,
 	}, "", "  ")
 	if err == nil {

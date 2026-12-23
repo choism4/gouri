@@ -5,6 +5,9 @@
 //! It opens windows: see README.md. The two files are kept line for line alike where the languages
 //! allow it.
 
+#[cfg(target_os = "macos")]
+mod macos;
+
 use std::{
   borrow::Cow,
   collections::BTreeMap,
@@ -31,7 +34,12 @@ type Webview = DetachedWebview<String, Rt>;
 /// How long nothing may happen before a step is over, and how long to wait at most.
 const QUIET: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_secs(20);
-const WHOLE_RUN: Duration = Duration::from_secs(120);
+const WHOLE_RUN: Duration = Duration::from_secs(180);
+
+/// The third argument asks for the steps of macos.rs.
+fn macos_scenario() -> bool {
+  cfg!(target_os = "macos") && std::env::args().nth(3).as_deref() == Some("macos")
+}
 
 fn page(path: &str) -> String {
   let name = path.trim_start_matches('/').trim_end_matches(".html");
@@ -109,7 +117,7 @@ impl Recorder {
     let id = format!("tauri-{}-{run}", std::process::id());
     let trace = json!({
       "format": 2, "runtime": "tauri", "os": if cfg!(windows) { "windows" } else { "darwin" },
-      "scenario": "runtime-window", "run": run, "runId": id, "recording": id, "build": "tauri",
+      "scenario": if macos_scenario() { "runtime-window-macos" } else { "runtime-window" }, "run": run, "runId": id, "recording": id, "build": "tauri",
       "steps": t.steps, "complete": t.complete,
     });
     let file = std::env::args().nth(1).expect("the file to write");
@@ -382,6 +390,8 @@ fn main() {
 
   let runtime = Rt::new(RuntimeInitArgs::default()).unwrap();
   let builder = WindowBuilderWrapper::new().title("First").inner_size(640.0, 480.0).position(60.0, 80.0);
+  #[cfg(target_os = "macos")]
+  let builder = if macos_scenario() { macos::first_window(builder) } else { builder };
   let mut pending = PendingWindow::new(builder, "main").unwrap();
   pending.set_webview(pending_webview(&rec, "main", "first.html"));
   let r = rec.clone();
@@ -391,7 +401,13 @@ fn main() {
   listen(&rec, &window);
 
   let (r, handle) = (rec.clone(), runtime.handle());
-  let mut start = Some(move || std::thread::spawn(move || script(r, handle, window)));
+  let mut start = Some(move || std::thread::spawn(move || {
+    #[cfg(target_os = "macos")]
+    if macos_scenario() {
+      return macos::script(r, handle, window);
+    }
+    script(r, handle, window)
+  }));
   let r = rec.clone();
   let mut refused = false;
   let code = runtime.run_return(move |event| match event {
