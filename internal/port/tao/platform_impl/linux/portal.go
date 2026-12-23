@@ -92,9 +92,12 @@ func PortalTheme(open DBusSessionOpener) (tao.Theme, error) {
 // color-scheme updates to onTheme, and runs conn.Process in a goroutine until
 // Process returns an error (connection ended), closing conn before exiting.
 // Returns the done channel of the background goroutine so callers/tests can wait.
-func ReceiveThemeChanged(open DBusSessionOpener, onTheme func(tao.Theme) bool) (<-chan struct{}, error) {
+func ReceiveThemeChanged(open DBusSessionOpener, post func(func()), onTheme func(tao.Theme) bool) (<-chan struct{}, error) {
 	if open == nil {
 		return nil, ErrNoDBusSession
+	}
+	if post == nil {
+		return nil, errors.New("portal: missing GTK dispatcher")
 	}
 	if onTheme == nil {
 		return nil, errors.New("portal: theme callback is nil")
@@ -107,11 +110,18 @@ func ReceiveThemeChanged(open DBusSessionOpener, onTheme func(tao.Theme) bool) (
 		return nil, ErrNoDBusSession
 	}
 
+	// post enqueues FIFO without blocking the bus. Only GTK reads or clears
+	// receiver, including callbacks already queued when the receiver breaks.
+	receiver := onTheme
 	if err := conn.AddSignalMatch(PortalSettingsInterface, PortalSettingChangedSignal, func(sig DBusSettingChanged) {
 		if sig.Namespace == PortalAppearanceNamespace && sig.Key == PortalColorSchemeKey {
-			if !onTheme(ColorSchemeToTheme(sig.Value)) {
-				slog.Warn("Failed to send theme change request")
-			}
+			theme := ColorSchemeToTheme(sig.Value)
+			post(func() {
+				if receiver != nil && !receiver(theme) {
+					receiver = nil
+					slog.Warn("Failed to send theme change request")
+				}
+			})
 		}
 	}); err != nil {
 		_ = conn.Close()

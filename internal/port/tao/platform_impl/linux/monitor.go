@@ -7,7 +7,7 @@
 // Ownership:
 // - GdkDisplay* and GdkMonitor* pointers returned by gdk_display_get_default,
 //   gdk_display_get_monitor, gdk_display_get_primary_monitor, and
-//   gdk_display_get_monitor_at_point are borrowed (owned by GDK); never unreffed.
+//   gdk_display_get_monitor_at_point are borrowed (owned by GDK); retain each published monitor until Close on the GTK thread.
 // - Strings returned by gdk_monitor_get_model are owned by GDK (const char*) and
 //   copied into Go strings without freeing.
 
@@ -31,6 +31,8 @@ type GdkRectangle struct {
 
 // GdkDisplaySys abstracts GDK display and monitor calls used by monitor.go.
 type GdkDisplaySys interface {
+	Ref(uintptr)
+	Unref(uintptr)
 	// GdkDisplayGetDefault returns a borrowed GdkDisplay* (0 when no display).
 	GdkDisplayGetDefault() uintptr
 	// GdkDisplayGetNMonitors returns the number of monitors attached to display.
@@ -39,7 +41,7 @@ type GdkDisplaySys interface {
 	GdkDisplayGetMonitor(display uintptr, number int32) uintptr
 	// GdkDisplayGetPrimaryMonitor returns the borrowed primary GdkMonitor* (0 if absent).
 	GdkDisplayGetPrimaryMonitor(display uintptr) uintptr
-	// GdkDisplayGetMonitorAtPoint returns the borrowed GdkMonitor* containing (x, y), or 0.
+	// GdkDisplayGetMonitorAtPoint returns the borrowed GdkMonitor* nearest (x, y), or 0 if unavailable.
 	GdkDisplayGetMonitorAtPoint(display uintptr, x, y int32) uintptr
 	// GdkMonitorGetModel returns the monitor model string (borrowed const char* copied to Go).
 	GdkMonitorGetModel(monitor uintptr) (string, bool)
@@ -59,9 +61,34 @@ var ErrMonitorNotFound = errors.New("monitor: monitor index out of range")
 var ErrVideoModeUnsupported = errors.New("VideoMode is unsupported on Linux.")
 
 // MonitorHandle mirrors tao::platform_impl::linux::monitor::MonitorHandle.
-type MonitorHandle struct {
+type MonitorHandle struct{ *monitorOwner }
+
+func retainMonitor(sys GdkDisplaySys, mon uintptr) *MonitorHandle {
+	sys.Ref(mon)
+	return &MonitorHandle{&monitorOwner{sys, mon}}
+}
+
+// Clone acquires an independent reference on the GTK thread.
+func (m *MonitorHandle) Clone() *MonitorHandle {
+	if m.Ptr() == 0 {
+		return nil
+	}
+	return retainMonitor(m.sys, m.monitor)
+}
+
+// Close invalidates all copies on the GTK thread, before native unref can reenter.
+func (m *MonitorHandle) Close() {
+	if m == nil || m.monitorOwner == nil || m.monitor == 0 {
+		return
+	}
+	v := m.monitor
+	m.monitor = 0
+	m.sys.Unref(v)
+}
+
+type monitorOwner struct {
 	sys     GdkDisplaySys
-	monitor uintptr // borrowed GdkMonitor*; never unreffed
+	monitor uintptr // owned GdkMonitor*
 }
 
 // NewMonitorHandle mirrors MonitorHandle::new, returning an error instead of
@@ -80,12 +107,12 @@ func NewMonitorHandle(sys GdkDisplaySys, display uintptr, number int32) (*Monito
 	if mon == 0 {
 		return nil, fmt.Errorf("%w: %d", ErrMonitorNotFound, number)
 	}
-	return &MonitorHandle{sys: sys, monitor: mon}, nil
+	return retainMonitor(sys, mon), nil
 }
 
 // Ptr returns the borrowed GdkMonitor* handle.
 func (m *MonitorHandle) Ptr() uintptr {
-	if m == nil {
+	if m == nil || m.monitorOwner == nil {
 		return 0
 	}
 	return m.monitor
@@ -93,7 +120,7 @@ func (m *MonitorHandle) Ptr() uintptr {
 
 // String implements fmt.Stringer.
 func (m *MonitorHandle) String() string {
-	if m == nil {
+	if m == nil || m.monitorOwner == nil {
 		return "MonitorHandle(nil)"
 	}
 	if name, ok := m.Name(); ok {
@@ -104,7 +131,7 @@ func (m *MonitorHandle) String() string {
 
 // Name mirrors MonitorHandle::name.
 func (m *MonitorHandle) Name() (string, bool) {
-	if m == nil || m.sys == nil || m.monitor == 0 {
+	if m == nil || m.monitorOwner == nil || m.sys == nil || m.monitor == 0 {
 		return "", false
 	}
 	return m.sys.GdkMonitorGetModel(m.monitor)
@@ -112,7 +139,7 @@ func (m *MonitorHandle) Name() (string, bool) {
 
 // ScaleFactor mirrors MonitorHandle::scale_factor.
 func (m *MonitorHandle) ScaleFactor() float64 {
-	if m == nil || m.sys == nil || m.monitor == 0 {
+	if m == nil || m.monitorOwner == nil || m.sys == nil || m.monitor == 0 {
 		return 1.0
 	}
 	return m.sys.GdkMonitorGetScaleFactor(m.monitor)
@@ -120,7 +147,7 @@ func (m *MonitorHandle) ScaleFactor() float64 {
 
 // Size mirrors MonitorHandle::size, converting logical geometry to physical pixels.
 func (m *MonitorHandle) Size() dpi.PhysicalSize {
-	if m == nil || m.sys == nil || m.monitor == 0 {
+	if m == nil || m.monitorOwner == nil || m.sys == nil || m.monitor == 0 {
 		return dpi.PhysicalSize{}
 	}
 	rect := m.sys.GdkMonitorGetGeometry(m.monitor)
@@ -140,7 +167,7 @@ func (m *MonitorHandle) Size() dpi.PhysicalSize {
 
 // Position mirrors MonitorHandle::position, converting logical coordinates to physical pixels.
 func (m *MonitorHandle) Position() dpi.PhysicalPosition {
-	if m == nil || m.sys == nil || m.monitor == 0 {
+	if m == nil || m.monitorOwner == nil || m.sys == nil || m.monitor == 0 {
 		return dpi.PhysicalPosition{}
 	}
 	rect := m.sys.GdkMonitorGetGeometry(m.monitor)
@@ -158,24 +185,24 @@ func (m *MonitorHandle) VideoModes() []tao.VideoMode {
 
 // Equal implements tao.PlatformMonitorHandle.
 func (m *MonitorHandle) Equal(other tao.PlatformMonitorHandle) bool {
-	if m == nil {
+	if m == nil || m.monitorOwner == nil {
 		return other == nil
 	}
 	o, ok := other.(*MonitorHandle)
 	if !ok || o == nil {
 		return false
 	}
-	return m.monitor == o.monitor
+	return m.Ptr() == o.Ptr()
 }
 
 // Compare implements tao.PlatformMonitorHandle.
 func (m *MonitorHandle) Compare(other tao.PlatformMonitorHandle) int {
 	var a, b uintptr
 	if m != nil {
-		a = m.monitor
+		a = m.Ptr()
 	}
 	if o, ok := other.(*MonitorHandle); ok && o != nil {
-		b = o.monitor
+		b = o.Ptr()
 	}
 	switch {
 	case a < b:
@@ -196,7 +223,7 @@ func PrimaryMonitor(sys GdkDisplaySys, display uintptr) *MonitorHandle {
 	if mon == 0 {
 		return nil
 	}
-	return &MonitorHandle{sys: sys, monitor: mon}
+	return retainMonitor(sys, mon)
 }
 
 // AvailableMonitors returns handles for all monitors reported by display.
@@ -218,7 +245,7 @@ func AvailableMonitors(sys GdkDisplaySys, display uintptr) []*MonitorHandle {
 }
 
 // FromPoint mirrors monitor::from_point.
-// Returns nil when display is 0, point is outside all monitors, or no monitor
+// Returns nil when display is 0, GDK reports no nearest monitor, or no monitor
 // matches the returned geometry.
 func FromPoint(sys GdkDisplaySys, display uintptr, x, y float64) *MonitorHandle {
 	if sys == nil || display == 0 {

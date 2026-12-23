@@ -12,18 +12,23 @@ import (
 
 type fakeXlib struct {
 	initCalled int
+	handler    XErrorHandler
 	setErr     int
 	openDisp   Display
 	fd         int32
 	closed     []Display
 }
 
-func (f *fakeXlib) XInitThreads() int32                          { f.initCalled++; return 1 }
-func (f *fakeXlib) XSetErrorHandler(XErrorHandler) XErrorHandler { f.setErr++; return nil }
-func (f *fakeXlib) XOpenDisplay(string) Display                  { return f.openDisp }
-func (f *fakeXlib) XConnectionNumber(Display) int32              { return f.fd }
-func (f *fakeXlib) XCloseDisplay(d Display) int32                { f.closed = append(f.closed, d); return 0 }
-func (f *fakeXlib) XDefaultRootWindow(Display) uint64            { return 1 }
+func (f *fakeXlib) XInitThreads() int32 { f.initCalled++; return 1 }
+func (f *fakeXlib) XSetErrorHandler(h XErrorHandler) XErrorHandler {
+	f.handler = h
+	f.setErr++
+	return nil
+}
+func (f *fakeXlib) XOpenDisplay(string) Display       { return f.openDisp }
+func (f *fakeXlib) XConnectionNumber(Display) int32   { return f.fd }
+func (f *fakeXlib) XCloseDisplay(d Display) int32     { f.closed = append(f.closed, d); return 0 }
+func (f *fakeXlib) XDefaultRootWindow(Display) uint64 { return 1 }
 
 type fakeLoader struct {
 	xlib        Xlib
@@ -114,6 +119,95 @@ func TestXConnectionLifecycleAndErrors(t *testing.T) {
 	} {
 		if _, err := NewXConnection(l, nil); err == nil || !errors.As(err, &ns) || !strings.Contains(ns.Unwrap().Error(), name) {
 			t.Fatalf("library %s error = %v", name, err)
+		}
+	}
+}
+
+func TestOwnedDisplay(t *testing.T) {
+	lib := &fakeXlib{}
+	handler := func(Display, *XErrorEvent) int32 { return 7 }
+	if _, err := NewXConnection(fakeLoader{xlib: lib}, handler); err == nil || lib.handler(1, nil) != 0 {
+		t.Fatal("failed registration remains live")
+	}
+	lib.openDisp = 42
+	c, err := NewXConnection(fakeLoader{xlib: lib}, handler)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy := *c
+	if lib.handler(42, nil) != 7 {
+		t.Fatal("lost registration")
+	}
+	copy.Close()
+	c.Close()
+	if len(lib.closed) != 1 || c.Display != 0 || lib.handler(42, nil) != 0 {
+		t.Fatal(lib.closed)
+	}
+}
+
+func TestOneTrampoline(t *testing.T) {
+	var r handlerRegistry
+	made := 0
+	var trampoline XErrorHandler
+	create := func(h XErrorHandler) uintptr { made++; trampoline = h; return 9 }
+	var installed uintptr
+	set := func(p uintptr) uintptr { installed = p; return 0 }
+	for i := int32(1); i <= 5000; i++ {
+		r.install(func(Display, *XErrorEvent) int32 { return i }, set, create)
+		if installed != 9 || trampoline(0, nil) != i {
+			t.Fatal(i)
+		}
+	}
+	r.install(func(Display, *XErrorEvent) int32 { panic("callback") }, set, create)
+	if trampoline(0, nil) != 0 {
+		t.Fatal("panic crossed callback")
+	}
+	r.install(nil, set, create)
+	if made != 1 || installed != 0 || trampoline(0, nil) != 0 {
+		t.Fatal(made, installed)
+	}
+}
+
+func TestLoadTables(t *testing.T) {
+	for _, tc := range []struct {
+		spec   *librarySpec
+		count  int
+		absent string
+	}{
+		{&xlibSpec, 767, "XCloseDisplay"}, {&xcursorSpec, 59, "XcursorImageDestroy"},
+		{&old_xrandrSpec, 65, "XRRGetScreenInfo"}, {&xrandrSpec, 70, "XRRFreeMonitors"},
+		{&xinput2Spec, 34, "XISelectEvents"}, {&xlib_xcbSpec, 2, "XGetXCBConnection"},
+		{&xrenderSpec, 44, "XRenderFreePicture"},
+	} {
+		opens, closes, lookups := 0, 0, 0
+		missing := tc.absent
+		c := libraryCache{open: func(name string) (uintptr, error) {
+			opens++
+			if tc.spec == &old_xrandrSpec && name != "libXrandr.so.2.2.0" {
+				t.Fatal(name)
+			}
+			return 42, nil
+		},
+			close: func(uintptr) error { closes++; return nil },
+			lookup: func(_ uintptr, s string) (uintptr, error) {
+				lookups++
+				if s == missing {
+					return 0, nil
+				}
+				return 1, nil
+			}}
+		if _, err := c.load(tc.spec); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Fatal(missing, err)
+		}
+		missing = ""
+		lookups = 0
+		for i := 0; i < 100; i++ {
+			if h, err := c.load(tc.spec); err != nil || h != 42 {
+				t.Fatal(h, err)
+			}
+		}
+		if opens != 2 || closes != 1 || lookups != tc.count || len(c.handles) != 1 {
+			t.Fatal(opens, closes, lookups)
 		}
 	}
 }

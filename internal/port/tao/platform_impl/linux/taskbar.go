@@ -12,11 +12,13 @@
 // Ownership:
 // - UnityLib handle stays open for the process lifetime (or until unloaded).
 // - unity_inspector_get_default returns a borrowed singleton; never unreffed.
-// - unity_launcher_entry_get_for_desktop_id returns a borrowed cached entry; never unreffed.
+// - unity_launcher_entry_get_for_desktop_id transfers a full reference (Unity-7.0.gir).
 
 package linux
 
 import (
+	"strings"
+
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
@@ -25,20 +27,21 @@ var UnityLibNames = []string{"libunity.so.4", "libunity.so.6", "libunity.so.9"}
 
 // UnityLib abstracts the libunity C API used by taskbar.rs.
 type UnityLib interface {
+	Unref(uintptr)
 	// InspectorGetDefault returns a borrowed UnityInspector* (0 if unavailable).
 	InspectorGetDefault() uintptr
 	// InspectorGetUnityRunning returns true when the inspector reports Unity running (== 1).
 	InspectorGetUnityRunning(inspector uintptr) bool
-	// LauncherEntryGetForDesktopID returns a borrowed UnityLauncherEntry* for desktopID.
+	// LauncherEntryGetForDesktopID returns an owned UnityLauncherEntry* for desktopID.
 	LauncherEntryGetForDesktopID(desktopID string) uintptr
 	// SetProgress sets progress in [0.0, 1.0].
-	SetProgress(entry uintptr, value float64) int32
+	SetProgress(entry uintptr, value float64)
 	// SetProgressVisible toggles progress bar visibility (1 or 0).
-	SetProgressVisible(entry uintptr, visible int32) int32
+	SetProgressVisible(entry uintptr, visible int32)
 	// SetCount sets the badge count.
-	SetCount(entry uintptr, value int64) int32
+	SetCount(entry uintptr, value int64)
 	// SetCountVisible toggles badge visibility.
-	SetCountVisible(entry uintptr, visible bool) bool
+	SetCountVisible(entry uintptr, visible int32)
 }
 
 // UnityLoader loads libunity (trying libunity.so.4, .6, .9 in order).
@@ -46,7 +49,22 @@ type UnityLib interface {
 type UnityLoader func() (UnityLib, error)
 
 // TaskbarIndicator mirrors tao::platform_impl::linux::taskbar::TaskbarIndicator.
-type TaskbarIndicator struct {
+type TaskbarIndicator struct{ *indicatorOwner }
+
+// Close on the GTK thread. The inspector is borrowed, the entry is owned.
+func (t *TaskbarIndicator) Close() {
+	if t == nil || t.indicatorOwner == nil || t.closed {
+		return
+	}
+	t.closed = true
+	if e := t.unityEntry; e != 0 {
+		t.unityEntry = 0
+		t.unityLib.Unref(e)
+	}
+}
+
+type indicatorOwner struct {
+	closed          bool
 	desktopFilename string
 	hasDesktopFile  bool
 
@@ -55,17 +73,17 @@ type TaskbarIndicator struct {
 	attemptedLoad  bool
 	loadErr        error
 	unityInspector uintptr // borrowed singleton; never freed
-	unityEntry     uintptr // borrowed cached entry; never freed
+	unityEntry     uintptr // owned until Close
 }
 
 // NewTaskbarIndicator mirrors TaskbarIndicator::new.
 func NewTaskbarIndicator(loader UnityLoader) *TaskbarIndicator {
-	return &TaskbarIndicator{loader: loader}
+	return &TaskbarIndicator{&indicatorOwner{loader: loader}}
 }
 
 // LoadError returns the error recorded when libunity could not be loaded (if any).
 func (t *TaskbarIndicator) LoadError() error {
-	if t == nil {
+	if t == nil || t.indicatorOwner == nil || t.closed {
 		return nil
 	}
 	return t.loadErr
@@ -97,7 +115,11 @@ func (t *TaskbarIndicator) ensureEntryLoad() {
 	if t.unityLib == nil || !t.hasDesktopFile {
 		return
 	}
-	if h := t.unityLib.LauncherEntryGetForDesktopID(t.desktopFilename); h != 0 {
+	id := t.desktopFilename
+	if strings.IndexByte(id, 0) >= 0 {
+		id = ""
+	}
+	if h := t.unityLib.LauncherEntryGetForDesktopID(id); h != 0 {
 		t.unityEntry = h
 	}
 }
@@ -111,7 +133,7 @@ func (t *TaskbarIndicator) isUnityRunning() bool {
 
 // Update mirrors TaskbarIndicator::update.
 func (t *TaskbarIndicator) Update(progress tao.ProgressBarState) {
-	if t == nil {
+	if t == nil || t.indicatorOwner == nil || t.closed {
 		return
 	}
 	if progress.DesktopFilename != nil {
@@ -146,7 +168,7 @@ func (t *TaskbarIndicator) Update(progress tao.ProgressBarState) {
 
 // UpdateCount mirrors TaskbarIndicator::update_count.
 func (t *TaskbarIndicator) UpdateCount(count *int64, desktopFilename *string) {
-	if t == nil {
+	if t == nil || t.indicatorOwner == nil || t.closed {
 		return
 	}
 	if desktopFilename != nil {
@@ -165,9 +187,9 @@ func (t *TaskbarIndicator) UpdateCount(count *int64, desktopFilename *string) {
 	}
 	if count != nil {
 		t.unityLib.SetCount(t.unityEntry, *count)
-		t.unityLib.SetCountVisible(t.unityEntry, true)
+		t.unityLib.SetCountVisible(t.unityEntry, 1)
 	} else {
 		t.unityLib.SetCount(t.unityEntry, 0)
-		t.unityLib.SetCountVisible(t.unityEntry, false)
+		t.unityLib.SetCountVisible(t.unityEntry, 0)
 	}
 }

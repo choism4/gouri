@@ -10,8 +10,8 @@
 //   gdk_display_get_primary_monitor, gdk_display_get_monitor_at_point,
 //   gdk_display_get_default_seat, gdk_seat_get_pointer, and
 //   gdk_monitor_get_model return borrowed pointers owned by GDK; never freed.
-// - unity_inspector_get_default and unity_launcher_entry_get_for_desktop_id
-//   return borrowed handles owned by libunity; never freed.
+// - unity_inspector_get_default is borrowed. The launcher entry transfers full.
+//   Use unity.h void setters and 32-bit gboolean, correcting tao's declarations.
 
 package linux
 
@@ -25,6 +25,8 @@ import (
 )
 
 type gdkDisplayBindings struct {
+	ref                      func(uintptr) uintptr
+	unref                    func(uintptr)
 	displayGetDefault        func() uintptr
 	displayGetNMonitors      func(display uintptr) int32
 	displayGetMonitor        func(display uintptr, number int32) uintptr
@@ -57,6 +59,7 @@ func loadGDKDisplayLib() (*gdkDisplayBindings, error) {
 			fn   any
 			name string
 		}{
+			{&b.ref, "g_object_ref"}, {&b.unref, "g_object_unref"},
 			{&b.displayGetDefault, "gdk_display_get_default"},
 			{&b.displayGetNMonitors, "gdk_display_get_n_monitors"},
 			{&b.displayGetMonitor, "gdk_display_get_monitor"},
@@ -71,6 +74,7 @@ func loadGDKDisplayLib() (*gdkDisplayBindings, error) {
 		}
 		for _, s := range syms {
 			if err := registerSym(s.fn, h, lib, s.name); err != nil {
+				_ = purego.Dlclose(h)
 				gdkDispErr = err
 				return
 			}
@@ -90,15 +94,15 @@ func goStringFromC(p *byte) (string, bool) {
 	if p == nil {
 		return "", false
 	}
-	const maxLen = 4096
-	raw := unsafe.Slice(p, maxLen)
-	for i, b := range raw {
-		if b == 0 {
-			return string(raw[:i]), true
-		}
+	n := 0
+	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
+		n++
 	}
-	return string(raw), true
+	return string(unsafe.Slice(p, n)), true
 }
+
+func (p *puregoGDKDisplay) Ref(v uintptr)   { p.f.ref(v) }
+func (p *puregoGDKDisplay) Unref(v uintptr) { p.f.unref(v) }
 
 // PuregoGDKDisplaySys returns a GdkDisplaySys backed by libgdk-3.so.0 via purego.
 func PuregoGDKDisplaySys() (GdkDisplaySys, error) {
@@ -159,14 +163,17 @@ func (p *puregoGDKDisplay) GdkMonitorGetScaleFactor(monitor uintptr) float64 {
 	return float64(p.f.monitorGetScaleFactor(monitor))
 }
 
+func (u *unityBindings) Unref(v uintptr) { u.unref(v) }
+
 type unityBindings struct {
+	unref              func(uintptr)
 	entryForDesktopID  func(id string) uintptr
 	inspectorDefault   func() uintptr
 	inspectorIsRunning func(inspector uintptr) int32
-	setProgress        func(entry uintptr, value float64) int32
-	setProgressVisible func(entry uintptr, visible int32) int32
-	setCount           func(entry uintptr, value int64) int32
-	setCountVisible    func(entry uintptr, visible bool) bool
+	setProgress        func(entry uintptr, value float64)
+	setProgressVisible func(entry uintptr, visible int32)
+	setCount           func(entry uintptr, value int64)
+	setCountVisible    func(entry uintptr, visible int32)
 }
 
 func (u *unityBindings) InspectorGetDefault() uintptr { return u.inspectorDefault() }
@@ -176,17 +183,17 @@ func (u *unityBindings) InspectorGetUnityRunning(insp uintptr) bool {
 func (u *unityBindings) LauncherEntryGetForDesktopID(id string) uintptr {
 	return u.entryForDesktopID(id)
 }
-func (u *unityBindings) SetProgress(entry uintptr, value float64) int32 {
-	return u.setProgress(entry, value)
+func (u *unityBindings) SetProgress(entry uintptr, value float64) {
+	u.setProgress(entry, value)
 }
-func (u *unityBindings) SetProgressVisible(entry uintptr, visible int32) int32 {
-	return u.setProgressVisible(entry, visible)
+func (u *unityBindings) SetProgressVisible(entry uintptr, visible int32) {
+	u.setProgressVisible(entry, visible)
 }
-func (u *unityBindings) SetCount(entry uintptr, value int64) int32 {
-	return u.setCount(entry, value)
+func (u *unityBindings) SetCount(entry uintptr, value int64) {
+	u.setCount(entry, value)
 }
-func (u *unityBindings) SetCountVisible(entry uintptr, visible bool) bool {
-	return u.setCountVisible(entry, visible)
+func (u *unityBindings) SetCountVisible(entry uintptr, visible int32) {
+	u.setCountVisible(entry, visible)
 }
 
 var (
@@ -212,6 +219,7 @@ func PuregoUnityLoader() (UnityLib, error) {
 				fn   any
 				name string
 			}{
+				{&b.unref, "g_object_unref"},
 				{&b.entryForDesktopID, "unity_launcher_entry_get_for_desktop_id"},
 				{&b.inspectorDefault, "unity_inspector_get_default"},
 				{&b.inspectorIsRunning, "unity_inspector_get_unity_running"},
@@ -228,7 +236,9 @@ func PuregoUnityLoader() (UnityLib, error) {
 					break
 				}
 			}
-			if !symFailed {
+			if symFailed {
+				_ = purego.Dlclose(h)
+			} else {
 				unityVal = &b
 				return
 			}

@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-18	linux	method	MonitorHandle::new	f32dd1c76d63	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#NewMonitorHandle	Not wired into the runtime or checked by another reviewer yet; returns error instead of panicking when display is absent or index out of range.
+18	linux	method	MonitorHandle::new	f32dd1c76d63	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#NewMonitorHandle	Retains a GObject per published handle. Copies share Close and Clone retains independently on GTK. Returns errors for absent or invalid monitors.
 24	linux	method	MonitorHandle::name	c4b8df5f8834	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#MonitorHandle.Name	Not wired into the runtime or checked by another reviewer yet.
 29	linux	method	MonitorHandle::size	8a84e796f017	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#MonitorHandle.Size	Not wired into the runtime or checked by another reviewer yet.
 39	linux	method	MonitorHandle::position	b9a91c40cf7c	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#MonitorHandle.Position	Not wired into the runtime or checked by another reviewer yet.
@@ -11,4 +11,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 72	linux	method	VideoMode::bit_depth	b149e0de9ba7	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#VideoMode.BitDepth	Not wired into the runtime or checked by another reviewer yet; returns ErrVideoModeUnsupported instead of panicking.
 77	linux	method	VideoMode::refresh_rate	7994912b7b10	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#VideoMode.RefreshRate	Not wired into the runtime or checked by another reviewer yet; returns ErrVideoModeUnsupported instead of panicking.
 82	linux	method	VideoMode::monitor	280e435c36d2	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#VideoMode.Monitor	Not wired into the runtime or checked by another reviewer yet; returns ErrVideoModeUnsupported instead of panicking.
-87	linux	fn	from_point	3d7e32ea5f4e	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#FromPoint	Not wired into the runtime or checked by another reviewer yet.
+87	linux	fn	from_point	3d7e32ea5f4e	translated	unit		internal/port/tao/platform_impl/linux/monitor.go#FromPoint	GDK selects the nearest monitor outside all rectangles. The returned handle owns a reference.

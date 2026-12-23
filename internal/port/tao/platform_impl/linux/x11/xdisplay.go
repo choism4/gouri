@@ -16,6 +16,7 @@ package x11
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/tao"
 )
@@ -24,7 +25,9 @@ import (
 type XErrorHandler func(display Display, event *XErrorEvent) int32
 
 // XConnection mirrors tao::platform_impl::linux::x11::XConnection.
-type XConnection struct {
+type XConnection struct{ *connectionState }
+type connectionState struct {
+	handler     *atomic.Pointer[XErrorHandler]
 	Xlib        Xlib
 	Xrandr      Xrandr220
 	Xrandr15    Xrandr // nil if XRandR 1.5 could not be opened
@@ -82,15 +85,29 @@ func NewXConnection(loader Loader, errorHandler XErrorHandler) (*XConnection, er
 	}
 
 	xlib.XInitThreads()
-	xlib.XSetErrorHandler(errorHandler)
+	// The native slot is process-wide. Invalidate this registration without
+	// resetting a newer connection's handler or retaining a closed owner.
+	slot := new(atomic.Pointer[XErrorHandler])
+	if errorHandler == nil {
+		xlib.XSetErrorHandler(nil)
+	} else {
+		slot.Store(&errorHandler)
+		xlib.XSetErrorHandler(func(d Display, e *XErrorEvent) int32 {
+			if fn := slot.Load(); fn != nil {
+				return (*fn)(d, e)
+			}
+			return 0
+		})
+	}
 
 	display := xlib.XOpenDisplay("")
 	if display == 0 {
+		slot.Store(nil)
 		return nil, &XNotSupportedError{Kind: XNotSupportedXOpenDisplayFailed}
 	}
 	fd := xlib.XConnectionNumber(display)
 
-	return &XConnection{
+	return &XConnection{&connectionState{handler: slot,
 		Xlib:        xlib,
 		Xrandr:      xrandr,
 		Xrandr15:    xrandr15,
@@ -101,12 +118,12 @@ func NewXConnection(loader Loader, errorHandler XErrorHandler) (*XConnection, er
 		Display:     display,
 		X11FD:       fd,
 		CursorCache: make(map[*tao.CursorIcon]Cursor),
-	}, nil
+	}}, nil
 }
 
 // CheckErrors mirrors XConnection::check_errors (takes and clears LatestError).
 func (c *XConnection) CheckErrors() error {
-	if c == nil {
+	if c == nil || c.connectionState == nil {
 		return nil
 	}
 	c.mu.Lock()
@@ -121,7 +138,7 @@ func (c *XConnection) CheckErrors() error {
 
 // SetLatestError records an XError under the connection mutex (used by error handlers).
 func (c *XConnection) SetLatestError(err *XError) {
-	if c == nil {
+	if c == nil || c.connectionState == nil {
 		return
 	}
 	c.mu.Lock()
@@ -131,7 +148,7 @@ func (c *XConnection) SetLatestError(err *XError) {
 
 // IgnoreError mirrors XConnection::ignore_error.
 func (c *XConnection) IgnoreError() {
-	if c == nil {
+	if c == nil || c.connectionState == nil {
 		return
 	}
 	c.mu.Lock()
@@ -141,7 +158,7 @@ func (c *XConnection) IgnoreError() {
 
 // String mirrors <XConnection as fmt::Debug>::fmt.
 func (c *XConnection) String() string {
-	if c == nil {
+	if c == nil || c.connectionState == nil {
 		return "0x0"
 	}
 	return fmt.Sprintf("0x%x", c.Display)
@@ -149,7 +166,7 @@ func (c *XConnection) String() string {
 
 // Close mirrors <XConnection as Drop>::drop. Safe to call more than once.
 func (c *XConnection) Close() {
-	if c == nil {
+	if c == nil || c.connectionState == nil {
 		return
 	}
 	c.mu.Lock()
@@ -159,6 +176,7 @@ func (c *XConnection) Close() {
 		return
 	}
 	c.closed = true
+	c.handler.Store(nil)
 	d := c.Display
 	c.Display = 0
 	c.X11FD = -1
