@@ -42,14 +42,15 @@ type localRoot struct {
 // local filesystem roots (convertFileSrc), live dev-server proxying, and
 // high-throughput zero-JSON binary fast-paths.
 type Router struct {
-	assets           core.AssetProvider
-	binaries         *ipc.BinaryRegistry
-	ipcResponses     *ipc.ResponseStore
-	directIPC        ipc.DirectIPCHandler
-	localRoots       []localRoot
-	localAssetPrefix string
-	csp              string
-	rangeCfg         RangeConfig
+	binaryAssetFallback bool
+	assets              core.AssetProvider
+	binaries            *ipc.BinaryRegistry
+	ipcResponses        *ipc.ResponseStore
+	directIPC           ipc.DirectIPCHandler
+	localRoots          []localRoot
+	localAssetPrefix    string
+	csp                 string
+	rangeCfg            RangeConfig
 }
 
 // NewRouter constructs a Router configured with the given options.
@@ -109,6 +110,23 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 	}
 	baseOpts = append(baseOpts, opts...)
 	return NewRouter(baseOpts...), nil
+}
+
+// WithBinaryAssetFallback lets ordinary files under /binary/ coexist with
+// registered binary resources. The binary host remains reserved.
+func WithBinaryAssetFallback() RouterOption {
+	return func(r *Router) { r.binaryAssetFallback = true }
+}
+
+func (r *Router) binaryRoute(raw string) (string, map[string]string, bool, error) {
+	name, query, binary, err := parseBinaryRoute(raw)
+	if err == nil && binary && r.binaryAssetFallback && (r.binaries == nil || !r.binaries.Has(name)) {
+		u, parseErr := url.Parse(strings.TrimSpace(raw))
+		if parseErr == nil && !strings.EqualFold(u.Host, "binary") {
+			return "", nil, false, nil
+		}
+	}
+	return name, query, binary, err
 }
 
 // WithAssetProvider sets the fallback core.AssetProvider (FSAssetProvider or DevProxyProvider).
@@ -284,7 +302,7 @@ func (r *Router) ServeAsset(assetPath string) ([]byte, string, error) {
 		return nil, "", fs.ErrNotExist
 	}
 
-	if name, query, isBinary, err := parseBinaryRoute(assetPath); err != nil {
+	if name, query, isBinary, err := r.binaryRoute(assetPath); err != nil {
 		return nil, "", err
 	} else if isBinary {
 		if r.binaries == nil {
@@ -386,7 +404,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 		}
 	}
 
-	name, query, isBinary, parseErr := parseBinaryRoute(rawURL)
+	name, query, isBinary, parseErr := r.binaryRoute(rawURL)
 	if parseErr != nil {
 		return textResponse(http.StatusBadRequest, parseErr.Error())
 	}
@@ -760,7 +778,7 @@ func (r *Router) isAsyncAsset(rawURL string) bool {
 	if r.directIPC != nil && ipc.IsDirectIPCURL(rawURL) {
 		return true
 	}
-	if _, _, isBinary, err := parseBinaryRoute(rawURL); err == nil && isBinary {
+	if _, _, isBinary, err := r.binaryRoute(rawURL); err == nil && isBinary {
 		return false
 	}
 	_, isProxy := r.assets.(*DevProxyProvider)

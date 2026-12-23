@@ -269,7 +269,7 @@ For implicit `Config.Assets`, keep the macOS extensionless route fallback on
 all three desktops. Windows and Linux previously returned a missing-file
 response on these routes. A directory with its own index uses that index,
 as in Tauri. The public router still rejects invalid path components before
-lookup. Explicit handlers override implicit assets. Keep desktop binary MIME
+lookup. Explicit handlers override implicit assets. For configured files, /binary/ falls back to the file when the name has no registered resource. A registered handler keeps its own error and the binary host stays reserved. Keep desktop binary MIME
 defaults for unknown dot files and extensionless files, and desktop headers
 on full and partial responses. Explicit providers retain their own metadata.
 
