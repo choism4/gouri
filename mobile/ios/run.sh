@@ -17,13 +17,18 @@ ditto "$scene" "$runtime"
 plutil -replace CFBundleIdentifier -string org.example.runtime "$runtime/Info.plist"
 codesign -s - --force "$runtime"
 xcrun simctl install "$device" "$runtime"
+document=build/ios-arm64-iphonesimulator/Document.app
+ditto "$probe" "$document"
+plutil -replace CFBundleIdentifier -string org.example.document "$document/Info.plist"
+codesign -s - --force "$document"
+xcrun simctl install "$device" "$document"
 baseline=$(find reference/gen/apple -name 'Baseline.app' -type d | head -1)
 test -n "$baseline"
 codesign --force --sign - "$baseline"
 xcrun simctl install "$device" "$baseline"
 out=$PWD/results
 collect() {
-  for name in probe baseline scene runtime; do
+  for name in probe baseline scene runtime document; do
     cp "$(xcrun simctl get_app_container "$device" org.example.$name data)/Documents/probe.log" "$out/$name.log" || true
   done
   cp "$(xcrun simctl get_app_container "$device" org.example.probe data)/Documents/entry.log" "$out/entry.log" || true
@@ -42,6 +47,15 @@ printf 'main-thread\nsignal-ok\nrefused\nreleased\n' | diff -u - "$out/entry.log
 printf 'connected\nmain-thread\nsignal-ok\nrefused\nreleased\n' | diff -u - "$out/scene-entry.log"
 printf 'connected\nmain-thread\nsignal-ok\n' | diff -u - "$out/runtime-entry.log"
 cd ../..
+# Who may call a command: port/reference/runtime-window/document has the steps.
+python3 - <<'PYTEST'
+import json
+from pathlib import Path
+steps = json.loads(Path("../port/reference/runtime-window/document/steps.json").read_text())
+want = ["PASS " + name for name in ["launch", *(s["name"] for s in steps), "values"]]
+got = Path("results/document.log").read_text().splitlines()
+assert got == want, "\n".join(got)
+PYTEST
 python3 - <<'PYTEST'
 from pathlib import Path
 from compare import compare

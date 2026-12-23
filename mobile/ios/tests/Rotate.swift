@@ -25,6 +25,14 @@ class Rotate: XCTestCase {
         }
     }
 
+    // The application goes through its steps alone and then ends itself. run.sh reads what it wrote.
+    func testDocument() {
+        let app = XCUIApplication(bundleIdentifier: "org.example.document")
+        app.launchEnvironment["GOURI_RUNTIME_SAMPLE"] = "document"
+        app.launch()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 120))
+    }
+
     func capture(_ label: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = label

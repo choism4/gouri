@@ -25,8 +25,12 @@ func runSample(h appleHost, api ios.Frameworks) {
 		Timer: uintptr(C.gouri_callback(3)), Perform: uintptr(C.gouri_callback(4)),
 		InvalidateObserver: func(id uintptr) { C.gouri_invalidate(C.uintptr_t(id)) },
 	})
-	if os.Getenv("GOURI_RUNTIME_SAMPLE") == "1" {
+	switch os.Getenv("GOURI_RUNTIME_SAMPLE") {
+	case "1":
 		runIOSRuntime()
+		return
+	case "document":
+		runDocument()
 		return
 	}
 	t.NewEventLoopFromPlatform(loop).Run(func(event t.Event, _ *t.EventLoopWindowTarget, flow *t.ControlFlow) {

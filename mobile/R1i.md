@@ -31,6 +31,13 @@ comparisons remain separate.
 The arm64 build and Swift link cannot prove launch, rendering or UIKit
 lifetime. The headless tests cover reentrant close, rejected incomplete
 borrows, event routing and the message boundary. The runtime variant does
-not exercise live plugins, multiple simultaneous scenes or channel
-fetches through the ipc scheme. Those fetches need separate document
-proof from the application layer.
+not exercise live plugins or multiple simultaneous scenes.
+
+A fifth copy of the executable runs the application of
+`port/reference/runtime-window/document` with the whole manager on the
+real web view. It checks that the page gets large channel answers once,
+and that a subframe with the invoke key, a request without the value of
+its document and one with the value of the last document are refused. It
+also checks that the address of each commit is the one the document has
+at its start. Each step writes PASS or FAIL. This copy has no counterpart
+with Tauri here; the macOS comparison has one.

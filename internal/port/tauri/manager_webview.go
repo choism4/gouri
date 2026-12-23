@@ -393,9 +393,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
+		proxy := m.context.Dev && mobileOS
+		var provider protocol.TauriAssetProvider = m
+		if proxy {
+			server, err := newDevServer(m, origin)
+			if err != nil {
+				return err
+			}
+			provider = server
+		}
 		p.RegisterUriSchemeProtocol("tauri", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 			go func() {
-				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
+				res := protocol.GetTauriResponse(provider, origin, proxy, nil, protocolRequest(r))
 				out := runtimeResponse(res)
 				if handler != nil && out.Status.Uint16() != 500 {
 					handler(r, &out)
