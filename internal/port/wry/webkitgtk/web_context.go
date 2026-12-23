@@ -31,7 +31,12 @@ var _ wry.WebContextFactory = Factory{}
 
 // WebContextImpl is WebContextImpl. It is made on the thread of GTK. If that failed, every web view that is to
 // use it gets the error.
-type WebContextImpl struct {
+//
+// Copies of the value are the same context: what it owns is behind one pointer, so it is given back once. Rust
+// forbids the copy. The zero value is a closed context.
+type WebContextImpl struct{ *webContextImpl }
+
+type webContextImpl struct {
 	context    ID // owned
 	automation bool
 	appInfo    ID // owned; Option<ApplicationInfo>, until it is registered
@@ -46,7 +51,7 @@ type WebContextImpl struct {
 // New is WebContextImpl::new.
 func (Factory) New(dataDirectory *string) wry.WebContextImpl {
 	if err := ready(); err != nil {
-		return &WebContextImpl{err: err}
+		return &WebContextImpl{&webContextImpl{err: err}}
 	}
 	var dataManager ID
 	if dataDirectory != nil {
@@ -63,7 +68,7 @@ func (Factory) New(dataDirectory *string) wry.WebContextImpl {
 // NewEphemeral is WebContextImpl::new_ephemeral.
 func (Factory) NewEphemeral() wry.WebContextImpl {
 	if err := ready(); err != nil {
-		return &WebContextImpl{err: err}
+		return &WebContextImpl{&webContextImpl{err: err}}
 	}
 	return createContext(sys.NewEphemeralWebContext())
 }
@@ -71,11 +76,11 @@ func (Factory) NewEphemeral() wry.WebContextImpl {
 // createContext is create_context. It takes the context over.
 func createContext(context ID) *WebContextImpl {
 	sys.ContextSetAutomationAllowed(context, false)
-	return &WebContextImpl{
+	return &WebContextImpl{&webContextImpl{
 		context: context,
 		// e.g. wry 0.9.4
 		appInfo: sys.NewApplicationInfo(pkgName, versionMajor, versionMinor, versionPatch),
-	}
+	}}
 }
 
 // SetAllowsAutomation is set_allows_automation.
@@ -105,6 +110,9 @@ func (c *WebContextImpl) usable() error {
 	if err := ready(); err != nil {
 		return err
 	}
+	if c.webContextImpl == nil {
+		return ErrContextClosed
+	}
 	if c.err != nil {
 		return c.err
 	}
@@ -119,6 +127,9 @@ func (c *WebContextImpl) usable() error {
 func (c *WebContextImpl) Close() error {
 	if err := ready(); err != nil {
 		return err
+	}
+	if c.webContextImpl == nil {
+		return nil
 	}
 	if c.appInfo != 0 {
 		sys.ApplicationInfoUnref(take(&c.appInfo))
@@ -159,6 +170,10 @@ type schemeRequest struct {
 // schemeRequests are the requests that have not been answered. Go does not see that an application has
 // dropped a responder, so they are held here, and given back when the web view is closed. For the thread of
 // GTK only.
+//
+// A web view that was destroyed with its parent, but not closed, keeps its requests. An answer then goes to
+// WebKit, as upstream: the reference held here keeps the request alive, and WebKit drops an answer that no page
+// waits for.
 var schemeRequests = map[*schemeRequest]struct{}{}
 
 func (r *schemeRequest) open() bool { _, ok := schemeRequests[r]; return ok }

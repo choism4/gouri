@@ -2,6 +2,7 @@ name: Resources oracle (Linux)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauribuild/testdata/resources-oracle/**'
       - 'internal/port/tauribuild/testdata/resources_oracle*.jsonl'
@@ -19,6 +20,7 @@ concurrency:
 jobs:
   record-and-compare:
     name: Record and compare unmodified tauri-utils 2.10.4 on Linux
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

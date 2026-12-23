@@ -6,6 +6,7 @@ name: tray-icon Windows compare
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/trayicon/platform_impl/windows/**'
       - 'internal/port/trayicon/*.go'
@@ -26,6 +27,7 @@ env:
 jobs:
   compare:
     name: tray-icon ${{ matrix.os }}
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
