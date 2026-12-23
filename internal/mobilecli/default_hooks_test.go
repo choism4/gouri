@@ -255,12 +255,13 @@ func TestDefaultHookWiring(t *testing.T) {
 		t.Fatalf("unexpected ios dev default error: %v", err)
 	}
 
-	// 2. ios run: only SetupBuild remains unported (LookupTarget and TargetOps are wired).
+	// 2. ios run: LookupTarget, TargetOps, and SetupBuild are all wired;
+	// reaches PrepareGoBuild (which fails only because writeMinimalProject has no go.mod).
 	err = runIOS(context.Background(), "run", []string{"--no-watch"}, root, cm.NoiseLevelPolite, &out, &diag, iosHooks{
 		goos: "darwin", goarch: "arm64", runner: runner, envLookup: envLookup,
 		loadEnv: func() (*cm.Env, error) { return baseEnv, nil },
 	})
-	if err == nil || !strings.Contains(err.Error(), "SetupBuild") || strings.Contains(err.Error(), "LookupTarget") || strings.Contains(err.Error(), "TargetOps") {
+	if err == nil || strings.Contains(err.Error(), "SetupBuild") || strings.Contains(err.Error(), "LookupTarget") || strings.Contains(err.Error(), "TargetOps") || !strings.Contains(err.Error(), "go list") {
 		t.Fatalf("unexpected ios run default error: %v", err)
 	}
 
@@ -275,6 +276,16 @@ func TestDefaultHookWiring(t *testing.T) {
 	}
 	if deps.BeforeBuild.PlatformVersion == "" || deps.ConfigMetadata.ProductName == nil || *deps.ConfigMetadata.ProductName != "Sample App" {
 		t.Fatalf("iosBuildDeps missing PlatformVersion or ProductName: %+v %+v", deps.BeforeBuild, deps.ConfigMetadata)
+	}
+	if !deps.SetupRunsBeforeBuild || deps.SetupBuild == nil {
+		t.Fatalf("iosBuildDeps must wire SetupBuild with SetupRunsBeforeBuild=true")
+	}
+	beforeCount := len(runner.cmds)
+	if err := deps.SetupBuild(&ios.RootBuildOptions{Debug: true}, p.appleConfig(), ios.BuildDirs{Tauri: root}); err != nil {
+		t.Fatalf("SetupBuild failed: %v", err)
+	}
+	if got := len(runner.cmds) - beforeCount; got != 1 {
+		t.Fatalf("SetupBuild ran beforeBuildCommand %d times, want 1", got)
 	}
 
 	// 4. ios open & android open reject init-only flags.

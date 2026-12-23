@@ -35,17 +35,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"unicode"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/tauricli"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -311,60 +310,9 @@ func SetupAndroidBuild(opts BuildOptions, dirs BuildDirs, meta BuildConfigMeta, 
 }
 
 func setupAndroidBuild(opts BuildOptions, dirs BuildDirs, meta BuildConfigMeta, deps BuildDeps) error {
-	info, warn, errLog := deps.Info, deps.Warn, deps.Error
-	stat := deps.Stat
-	if stat == nil {
-		stat = os.Stat
-	}
-
-	if info != nil {
-		info("Looking up installed tauri packages to check mismatched versions...")
-	}
-	if deps.CheckMismatchedPackages != nil {
-		if err := deps.CheckMismatchedPackages(dirs.Frontend, dirs.Tauri); err != nil {
-			if opts.IgnoreVersionMismatches {
-				if errLog != nil {
-					errLog(err.Error())
-				}
-			} else {
-				return err
-			}
-		}
-	}
-
-	source := meta.BundleIdentifierSource
-	if source == "" {
-		source = "tauri.conf.json"
-	}
-
-	if meta.Identifier == "com.tauri.dev" {
-		return fmt.Errorf(
-			"You must change the bundle identifier in `%s identifier`. The default value `com.tauri.dev` is not allowed as it must be unique across applications.",
-			source,
-		)
-	}
-	for _, ch := range meta.Identifier {
-		isAlphaNum := unicode.IsLetter(ch) || unicode.IsNumber(ch) || unicode.Is(unicode.Other_Alphabetic, ch)
-		if !isAlphaNum && ch != '-' && ch != '.' {
-			return fmt.Errorf(
-				"The bundle identifier %q set in `%q identifier`. The bundle identifier string must contain only alphanumeric characters (A-Z, a-z, and 0-9), hyphens (-), and periods (.).",
-				meta.Identifier,
-				source,
-			)
-		}
-	}
-	if strings.HasSuffix(meta.Identifier, ".app") && warn != nil {
-		warn(fmt.Sprintf(
-			"The bundle identifier %q set in `%q identifier` ends with `.app`. This is not recommended because it conflicts with the application bundle extension on macOS.",
-			meta.Identifier,
-			source,
-		))
-	}
-	if meta.ProductName == "tauri-app" && warn != nil {
-		warn("The `productName` is still set to the default value `tauri-app`, it must be unique across applications since it is written into install paths and platform metadata that are expected to be unique to your application, like the Windows installer upgrade code.")
-	}
-
-	if script := strings.Join(meta.BeforeBuildCommand, " "); script != "" {
+	script := strings.Join(meta.BeforeBuildCommand, " ")
+	var triple string
+	if script != "" {
 		if deps.Runner == nil {
 			return errors.New("android build: Runner is required to execute beforeBuildCommand")
 		}
@@ -372,92 +320,46 @@ func setupAndroidBuild(opts BuildOptions, dirs BuildDirs, meta BuildConfigMeta, 
 		if err != nil {
 			return err
 		}
-		cwd := meta.BeforeBuildCWD
-		if cwd == "" {
-			cwd = dirs.Frontend
-		} else if !filepath.IsAbs(cwd) {
-			cwd = filepath.Join(dirs.Tauri, cwd)
-		}
-		host := deps.HostGOOS
-		if host == "" {
-			host = deps.EnvOpts.GOOS
-		}
-		if host == "" {
-			host = runtime.GOOS
-		}
-		if info != nil {
-			info("Running beforeBuildCommand " + script)
-		}
-		cmd := helpers.HookCommand(host, script, cwd, targets[0].Triple, deps.PlatformVersion, opts.Debug)
-		if _, err := util.RunCommand(deps.Runner, cmd); err != nil {
-			return fmt.Errorf("beforeBuildCommand failed: %w", err)
-		}
+		triple = targets[0].Triple
 	}
-
-	if meta.FrontendDistDir != "" {
-		if _, err := stat(meta.FrontendDistDir); err != nil {
-			return fmt.Errorf(
-				"Unable to find your web assets, did you forget to build your web app? Your frontendDist is set to %q (which is `%s`).",
-				meta.FrontendDistDir,
-				meta.FrontendDistDir,
-			)
-		}
-		dist := meta.FrontendDistDir
-		if real, err := filepath.EvalSymlinks(dist); err == nil {
-			dist = real
-		} else if deps.Stat == nil {
-			return fmt.Errorf("failed to canonicalize path: %w", err)
-		}
-		if filepath.Base(filepath.Clean(dist)) == "src-tauri" {
-			return errors.New("The configured frontendDist is the `src-tauri` folder. Please isolate your web assets on a separate folder and update `tauri.conf.json > build > frontendDist`.")
-		}
-		var badFolders []string
-		target := deps.OutDir
-		if target == "" {
-			target = filepath.Join(dirs.Tauri, "target")
-		}
-		for i, a := range opts.Args {
-			if a == "--target-dir" && i+1 < len(opts.Args) {
-				target = opts.Args[i+1]
-				break
-			}
-			if v, ok := strings.CutPrefix(a, "--target-dir="); ok {
-				target = v
-				break
-			}
-		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(dirs.Tauri, target)
-		}
-		if real, err := filepath.EvalSymlinks(target); err == nil {
-			target = real
-		}
-		if rel, err := filepath.Rel(dist, target); err == nil && rel != "." && filepath.IsLocal(rel) {
-			badFolders = append(badFolders, rel)
-		}
-		for _, folder := range []string{"node_modules", "src-tauri"} {
-			if fi, err := stat(filepath.Join(dist, folder)); err == nil && fi != nil && fi.IsDir() {
-				badFolders = append(badFolders, folder)
-			}
-		}
-
-		if len(badFolders) > 0 {
-			noun := "folder"
-			if len(badFolders) != 1 {
-				noun = "folders"
-			}
-			for i, name := range badFolders {
-				badFolders[i] = fmt.Sprintf("%q", name)
-			}
-			return fmt.Errorf(
-				"The configured frontendDist includes the `[%s]` %s. Please isolate your web assets on a separate folder and update `tauri.conf.json > build > frontendDist`.",
-				strings.Join(badFolders, ", "),
-				noun,
-			)
-		}
+	host := deps.HostGOOS
+	if host == "" {
+		host = deps.EnvOpts.GOOS
 	}
-
-	return nil
+	if host == "" {
+		host = runtime.GOOS
+	}
+	setupOpts := tauricli.BuildSetupOptions{
+		Debug:                   opts.Debug,
+		Target:                  triple,
+		Features:                append([]string(nil), opts.Features...),
+		Args:                    append([]string(nil), opts.Args...),
+		IgnoreVersionMismatches: opts.IgnoreVersionMismatches,
+	}
+	setupCfg := tauricli.BuildSetupConfig{
+		Identifier:             meta.Identifier,
+		BundleIdentifierSource: meta.BundleIdentifierSource,
+		ProductName:            meta.ProductName,
+		BeforeBuildScript:      script,
+		BeforeBuildCWD:         meta.BeforeBuildCWD,
+		FrontendDistDir:        meta.FrontendDistDir,
+	}
+	setupDirs := tauricli.Dirs{
+		Frontend: dirs.Frontend,
+		Tauri:    dirs.Tauri,
+	}
+	return tauricli.SetupBuild(&setupOpts, setupCfg, setupDirs, true, tauricli.BuildSetupDeps{
+		Runner:                  deps.Runner,
+		CheckMismatchedPackages: deps.CheckMismatchedPackages,
+		Stat:                    deps.Stat,
+		HostGOOS:                host,
+		PlatformVersion:         deps.PlatformVersion,
+		TargetTriple:            triple,
+		TargetDir:               deps.OutDir,
+		Info:                    deps.Info,
+		Warn:                    deps.Warn,
+		Error:                   deps.Error,
+	})
 }
 
 // NDKClangPath computes the NDK clang wrapper path for the given target and API level.

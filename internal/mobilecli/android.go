@@ -20,6 +20,7 @@ import (
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/tauricli"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
@@ -176,6 +177,18 @@ func runAndroid(ctx context.Context, subcmd string, args []string, root string, 
 	}
 }
 
+func acquireAndroidLock(diagnostics io.Writer) func(string) (func(), error) {
+	return func(lockPath string) (func(), error) {
+		lk, err := helpers.OpenRWWithLog(lockPath, "Android", func(msg string) {
+			fmt.Fprintln(diagnostics, msg)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return func() { _ = lk.Close() }, nil
+	}
+}
+
 func runAndroidBuild(ctx context.Context, args []string, root string, noise cm.NoiseLevel, out, diagnostics io.Writer, hooks androidHooks) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -198,6 +211,7 @@ func runAndroidBuild(ctx context.Context, args []string, root string, noise cm.N
 		Runner:            hooks.runner,
 		Environ:           hooks.environ,
 		Resources:         tauriResourceResolver{},
+		AcquireLock:       acquireAndroidLock(diagnostics),
 		OpenAndroidStudio: hooks.openStudio,
 		GoBin:             "go",
 		GoSrcDir:          p.root,
@@ -256,16 +270,16 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		}
 	}
 	var (
-		hookMu   sync.Mutex
-		stopHook func()
+		hookMu     sync.Mutex
+		devSession *tauricli.DevSession
 	)
 	killBeforeDev := func() {
 		hookMu.Lock()
-		fn := stopHook
-		stopHook = nil
+		s := devSession
+		devSession = nil
 		hookMu.Unlock()
-		if fn != nil {
-			fn()
+		if s != nil {
+			s.Stop()
 		}
 	}
 	deps := android.DevDeps{
@@ -277,6 +291,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		TauriConfig:       &cfg,
 		RawConfigJSON:     p.raw,
 		DevURL:            devURL,
+		AcquireLock:       acquireAndroidLock(diagnostics),
 		DeviceDeps:        android.DevicePromptDeps{Runner: hooks.runner, Context: ctx},
 		ResourceResolver:  tauriResourceResolver{},
 		OpenAndroidStudio: hooks.openStudio,
@@ -292,30 +307,67 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 			return &rc, reloaded.raw, nil
 		},
 		SetupDev: func(devOpts *android.RootDevOptions, _ *android.TauriConfig, envAdd map[string]string) error {
-			if p.beforeDevScript == "" {
-				return nil
+			setupOpts := tauricli.DevSetupOptions{
+				Features:               append([]string(nil), opts.Features...),
+				ExitOnPanic:            opts.ExitOnPanic,
+				Config:                 append([]string(nil), opts.Config...),
+				ReleaseMode:            opts.ReleaseMode,
+				Args:                   append([]string(nil), opts.Args...),
+				NoDevServerWait:        opts.NoDevServerWait,
+				NoWatch:                opts.NoWatch,
+				AdditionalWatchFolders: append([]string(nil), opts.AdditionalWatchFolders...),
+				NoDevServer:            opts.NoDevServer,
+				Port:                   opts.Port,
 			}
-			cwd := p.beforeDevCWD
-			if cwd == "" {
-				cwd = p.root
-			} else if !filepath.IsAbs(cwd) {
-				cwd = filepath.Join(p.root, cwd)
+			if devOpts != nil {
+				if devOpts.Target != nil {
+					setupOpts.Target = *devOpts.Target
+				}
+				if devOpts.Host != nil {
+					setupOpts.Host = append(setupOpts.Host, devOpts.Host...)
+				}
+				setupOpts.Config = append([]string(nil), devOpts.Config...)
 			}
-			triple := ""
-			if devOpts != nil && devOpts.Target != nil {
-				triple = *devOpts.Target
+			distDir := p.Build.FrontendDist
+			if distDir != "" && !filepath.IsAbs(distDir) {
+				distDir = filepath.Join(p.root, distDir)
 			}
-			cmd := helpers.HookCommand(runtime.GOOS, p.beforeDevScript, cwd, triple, helpers.HostVersion(), devOpts == nil || !devOpts.ReleaseMode)
-			cmd = cmd.Vars(envAdd)
-			stop, err := hooks.hookProcess(ctx, hooks.runner, cmd, p.beforeDevWait, out, diagnostics)
+			setupCfg := tauricli.DevSetupConfig{
+				BeforeDevScript: p.beforeDevScript,
+				BeforeDevCWD:    p.beforeDevCWD,
+				BeforeDevWait:   p.beforeDevWait,
+				DevURL:          devURL,
+				FrontendDistDir: distDir,
+			}
+			session, err := tauricli.SetupDev(ctx, &setupOpts, setupCfg, tauricli.DevSetupDeps{
+				Dirs:            tauricli.Dirs{Frontend: p.root, Tauri: p.root},
+				Env:             envAdd,
+				HostGOOS:        runtime.GOOS,
+				PlatformVersion: helpers.HostVersion(),
+				StartHook: func(hctx context.Context, cmd util.Command, wait bool) (func(), error) {
+					return hooks.hookProcess(hctx, hooks.runner, cmd, wait, out, diagnostics)
+				},
+				ReloadConfig: func(overlays []string) error {
+					reloaded, err := loadResolved(p.root, "android", overlays)
+					if err != nil {
+						return err
+					}
+					p = reloaded
+					if devOpts != nil {
+						devOpts.Config = append([]string(nil), overlays...)
+					}
+					return nil
+				},
+				Info:  func(msg string) { fmt.Fprintln(out, msg) },
+				Warn:  func(msg string) { fmt.Fprintln(diagnostics, msg) },
+				Error: func(msg string) { fmt.Fprintln(diagnostics, msg) },
+			})
 			if err != nil {
-				return fmt.Errorf("beforeDevCommand failed: %w", err)
+				return err
 			}
-			if stop != nil {
-				hookMu.Lock()
-				stopHook = stop
-				hookMu.Unlock()
-			}
+			hookMu.Lock()
+			devSession = session
+			hookMu.Unlock()
 			return nil
 		},
 		KillBeforeDevProcess: killBeforeDev,
@@ -378,6 +430,7 @@ func runAndroidRun(ctx context.Context, args []string, root string, noise cm.Noi
 				Runner:            hooks.runner,
 				Environ:           hooks.environ,
 				Resources:         tauriResourceResolver{},
+				AcquireLock:       acquireAndroidLock(diagnostics),
 				OpenAndroidStudio: hooks.openStudio,
 				GoBin:             "go",
 				GoSrcDir:          bp.root,
