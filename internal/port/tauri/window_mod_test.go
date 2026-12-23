@@ -203,10 +203,17 @@ type fakeWin32Handle struct{ hwnd uintptr }
 
 func (h fakeWin32Handle) HWND() uintptr { return h.hwnd }
 
-type fakeAppKitHandle struct{ nsWin, nsView uintptr }
+// viewsInWindows answers [view window] without AppKit.
+func viewsInWindows(t *testing.T, windows map[uintptr]uintptr) {
+	old := windowOfNSView
+	windowOfNSView = func(view uintptr) uintptr { return windows[view] }
+	t.Cleanup(func() { windowOfNSView = old })
+}
 
-func (h fakeAppKitHandle) NSWindow() uintptr { return h.nsWin }
-func (h fakeAppKitHandle) NSView() uintptr   { return h.nsView }
+func isInvalidWindowHandle(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Kind == ErrKindInvalidWindowHandle
+}
 
 type fakeRTDispatcher struct {
 	mu           sync.Mutex
@@ -805,7 +812,21 @@ func TestWindowCloseVsDestroyAndMethods(t *testing.T) {
 	if h, err := win.HWND(); err != nil || h != 0x1234 {
 		t.Fatalf("HWND = %x, %v", h, err)
 	}
-	disp.handle = fakeAppKitHandle{nsWin: 11, nsView: 22}
+	viewsInWindows(t, map[uintptr]uintptr{22: 11})
+	for _, handle := range []any{fakeWin32Handle{hwnd: 1}, uintptr(1), appKitWindowHandle{}, nil} {
+		disp.handle = handle
+		if h, err := win.NSView(); h != 0 || !isInvalidWindowHandle(err) {
+			t.Errorf("NSView of %T = %d, %v", handle, h, err)
+		}
+		if h, err := win.NSWindow(); h != 0 || !isInvalidWindowHandle(err) {
+			t.Errorf("NSWindow of %T = %d, %v", handle, h, err)
+		}
+	}
+	disp.handle = appKitWindowHandle{NSView: 23} // in no window
+	if h, err := win.NSWindow(); h != 0 || !isInvalidWindowHandle(err) {
+		t.Errorf("NSWindow of a view without one = %d, %v", h, err)
+	}
+	disp.handle = appKitWindowHandle{NSView: 22}
 	if h, err := win.NSWindow(); err != nil || h != 11 {
 		t.Fatalf("NSWindow = %d, %v", h, err)
 	}
@@ -1196,11 +1217,12 @@ func TestWindowParentGatingAndMenuRollbackAndHandles(t *testing.T) {
 		wantCall string
 	}{
 		{"windows", fakeWin32Handle{hwnd: 0x42}, "Owner(66)"},
-		{"darwin", fakeAppKitHandle{nsWin: 0x55}, "Parent(85)"},
+		{"darwin", appKitWindowHandle{NSView: 0x56}, "Parent(85)"},
 		{"linux", fakeWin32Handle{hwnd: 1}, "TransientFor(gtk-win)"},
 	} {
 		t.Run("parent_"+tc.osName, func(t *testing.T) {
 			saveWindowGOOS(t, tc.osName)
+			viewsInWindows(t, map[uintptr]uintptr{0x56: 0x55})
 			app, pWin, pDisp, rtType, _ := newTestWindowEnv(t, "parent")
 			pDisp.handle = tc.handle
 			cfg := tauriutils.DefaultWindowConfig()

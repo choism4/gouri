@@ -392,6 +392,7 @@ func (t *TrayIcon) CheckThread() error {
 func (t *TrayIcon) Close() {
 	u := t.userData
 	if t.CheckThread() == nil {
+		t.lost() // a new thread can have the number of the one that ended with the window
 		t.finish()
 		return
 	}
