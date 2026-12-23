@@ -7,8 +7,8 @@
 // WebView2 environment and controller, settings, theme, background color, memory
 // usage level, DevTools, bounds, visibility, focus, reparenting and the version.
 //
-// The package has no build tag and does not import pkg/. Every native call goes
-// through Sys, so tests on any system see the exact calls. The second half
+// The package does not import pkg/. Every native call goes through Sys, so tests on any
+// system see the exact calls. NativeSys, for Windows only, is the real one. The second half
 // (handlers, IPC, custom protocols, permissions, cookies, scripts, drag and drop,
 // extensions) is slice W4 and plugs in through Handlers. The runtime does not use
 // this package yet.

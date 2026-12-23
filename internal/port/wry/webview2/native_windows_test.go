@@ -532,9 +532,10 @@ func TestNativeCloseWhileCreating(t *testing.T) {
 			for _, child := range []bool{false, true} {
 				t.Run(how+"/"+stage, func(t *testing.T) {
 					s := newNativeScene(t)
+					var environmentOf InnerWebView
 					if stage == "controller" {
 						first := newNativeScene(t).mustOpen(true)
-						defer func() { _ = first.Close() }()
+						environmentOf = first
 						s.platform.Environment = first.Environment()
 					}
 					if how == "destroyed" {
@@ -556,6 +557,7 @@ func TestNativeCloseWhileCreating(t *testing.T) {
 					if left, err := s.sys.GetWindow(s.parent, GW_CHILD); err == nil {
 						t.Errorf("container %#x left", left)
 					}
+					_ = environmentOf.Close()
 					s.checkTables()
 				})
 			}
