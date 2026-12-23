@@ -1,0 +1,91 @@
+name: Linux keyboard compare
+
+on:
+  pull_request:
+    paths:
+      - 'port/reference/linux-keyboard/**'
+      - 'internal/port/tao/platform_impl/linux/**'
+      - '.github/workflows/linux-keyboard-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    name: Compare unmodified tao 0.37.3 Linux keyboard/icon with Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install GTK3, Xvfb and setxkbmap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev xvfb x11-xkb-utils xkb-data
+
+      - name: Download and verify tao 0.37.3 from crates.io
+        run: |
+          set -euo pipefail
+          expected=$(python3 -c "import json; print([x['sha256'] for x in json.load(open('port/upstream.json')) if x['name']=='tao' and x['version']=='0.37.3'][0].lower())")
+          index_cksum=$(curl -fsSL https://index.crates.io/3/t/tao | python3 -c "import json,sys; print([json.loads(l)['cksum'] for l in sys.stdin if l.strip() and json.loads(l)['vers']=='0.37.3'][0].lower())")
+          if [ "$index_cksum" != "$expected" ]; then
+            echo "registry index cksum $index_cksum != port/upstream.json sha256 $expected" >&2
+            exit 1
+          fi
+          archive="$RUNNER_TEMP/tao-0.37.3.crate"
+          curl -fsSL https://static.crates.io/crates/tao/tao-0.37.3.crate -o "$archive"
+          actual=$(shasum -a 256 "$archive" | awk '{print tolower($1)}')
+          if [ "$actual" != "$expected" ]; then
+            echo "downloaded crate sha256 $actual != expected $expected" >&2
+            exit 1
+          fi
+          echo "Verified tao-0.37.3.crate sha256: $actual"
+          mkdir -p "$RUNNER_TEMP/tao-src"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/tao-src"
+          echo "TAO_CRATE_DIR=$RUNNER_TEMP/tao-src/tao-0.37.3" >> "$GITHUB_ENV"
+
+      - name: Build and run unmodified upstream Rust probe under Xvfb
+        working-directory: port/reference/linux-keyboard/probe
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/linux-compare"
+          mkdir -p "$out_dir"
+          cargo build --release --locked
+          bin="target/release/tao-linux-keyboard-probe"
+          xvfb-run -a "$bin" --out "$out_dir/linux_keyboard.tsv"
+          ls -lh "$out_dir"
+          echo "L_COMPARE_DIR=$out_dir" >> "$GITHUB_ENV"
+
+      - name: Compare Go translation with upstream recordings
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          go test -v -count=1 -run TestUpstreamLinuxKeyboardCompare ./internal/port/tao/platform_impl/linux/...
+
+      - name: Verify real purego GDK/GLib/GdkPixbuf ABI under Xvfb
+        env:
+          CGO_ENABLED: '0'
+          L_REAL_GDK: '1'
+        run: |
+          set -euo pipefail
+          xvfb-run -a go test -v -count=1 -run TestLinuxRealGDKPuregoABI ./internal/port/tao/platform_impl/linux/...
+
+      - name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-keyboard-compare
+          path: ${{ runner.temp }}/linux-compare
+          if-no-files-found: warn

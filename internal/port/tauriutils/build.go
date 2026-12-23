@@ -154,10 +154,11 @@ func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifie
 		return fmt.Errorf("failed to read AndroidManifest.xml as UTF-8: invalid UTF-8 sequence")
 	}
 	manifest := string(raw)
-	if err := validateManifestMarkers(manifest, blockIdentifier, parent); err != nil {
+	recognized, err := validateManifestMarkers(manifest, blockIdentifier, parent)
+	if err != nil {
 		return err
 	}
-	rewritten := insertIntoXML(manifest, blockIdentifier, parent, insert)
+	rewritten := insertIntoXMLRecognized(manifest, blockIdentifier, parent, insert, recognized)
 	if rewritten != manifest {
 		if err := writeFileAtomic(manifestPath, []byte(rewritten)); err != nil {
 			return err
@@ -167,12 +168,18 @@ func UpdateAndroidManifest(lookupEnv func(string) (string, bool), blockIdentifie
 }
 
 // validateManifestMarkers scans XML tokens in position order (ignoring tags inside
-// comments, CDATA, processing instructions, and quoted attribute values) and refuses
-// lone/unclosed markers, multiple markers on the same line, or markers crossing
-// <parentTag> boundaries. Balanced paired blocks outside <parentTag> are allowed
-// because upstream insertIntoXML itself emits one before a line like
-// "<activity b></activity><activity a>".
-func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
+// comments, CDATA, processing instructions, and quoted attribute values) and returns
+// the byte offsets of recognized standalone block-comment markers.
+// It refuses:
+//   - any raw marker text appearing outside a standalone comment marker (such as in
+//     CDATA, processing instructions, attribute values, or comments with extra text),
+//   - lone/unclosed markers,
+//   - multiple markers on the same line, and
+//   - markers crossing <parentTag> boundaries.
+//
+// Balanced paired blocks outside <parentTag> are allowed because upstream
+// insertIntoXML itself emits one before a line like "<activity b></activity><activity a>".
+func validateManifestMarkers(xml, blockIdentifier, parentTag string) ([]int, error) {
 	blockComment := xmlBlockComment(blockIdentifier)
 	openPrefix := "<" + parentTag
 	closePrefix := "</" + parentTag
@@ -181,6 +188,7 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 	blockStartLine := 0
 	lineNo := 1
 	markersOnLine := 0
+	var recognized []int
 
 	advance := func(s string) {
 		if n := strings.Count(s, "\n"); n > 0 {
@@ -189,11 +197,12 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 		}
 	}
 
-	handleMarker := func() error {
+	handleMarker := func(pos int) error {
 		markersOnLine++
 		if markersOnLine > 1 {
 			return fmt.Errorf("invalid AndroidManifest.xml: line %d contains %d %q markers on the same line", lineNo, markersOnLine, blockIdentifier)
 		}
+		recognized = append(recognized, pos)
 		if !inBlock {
 			inBlock = true
 			blockStartLine = lineNo
@@ -216,26 +225,19 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 			continue
 		}
 
-		// XML comments.
+		// XML comments. Only an exact standalone block comment counts as a marker;
+		// raw marker text inside a comment with surrounding text is rejected below.
 		if strings.HasPrefix(xml[i:], "<!--") {
 			endRel := strings.Index(xml[i+4:], "-->")
 			if endRel < 0 {
-				if idx := strings.Index(xml[i:], blockComment); idx >= 0 {
-					advance(xml[i : i+idx])
-					if err := handleMarker(); err != nil {
-						return err
-					}
-				}
 				break
 			}
 			end := i + 4 + endRel + 3
 			comment := xml[i:end]
-			if idx := strings.Index(comment, blockComment); idx >= 0 {
-				advance(comment[:idx])
-				if err := handleMarker(); err != nil {
-					return err
+			if comment == blockComment {
+				if err := handleMarker(i); err != nil {
+					return nil, err
 				}
-				advance(comment[idx:])
 			} else {
 				advance(comment)
 			}
@@ -268,7 +270,7 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 		// Closing </parentTag ...>
 		if strings.HasPrefix(xml[i:], closePrefix) && isTagNameBoundary(xml, i+len(closePrefix), false) {
 			if inBlock {
-				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses </%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+				return nil, fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses </%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
 			}
 			end, ok := scanTagEnd(xml, i+len(closePrefix))
 			if !ok {
@@ -282,7 +284,7 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 		// Opening <parentTag ...> or self-closing <parentTag .../>
 		if strings.HasPrefix(xml[i:], openPrefix) && isTagNameBoundary(xml, i+len(openPrefix), true) {
 			if inBlock {
-				return fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
+				return nil, fmt.Errorf("invalid AndroidManifest.xml: %q block starting on line %d crosses <%s> boundary at line %d", blockIdentifier, blockStartLine, parentTag, lineNo)
 			}
 			end, ok := scanTagEnd(xml, i+len(openPrefix))
 			if !ok {
@@ -304,10 +306,30 @@ func validateManifestMarkers(xml, blockIdentifier, parentTag string) error {
 		i = end
 	}
 
-	if inBlock {
-		return fmt.Errorf("invalid AndroidManifest.xml: unclosed %q marker starting on line %d", blockIdentifier, blockStartLine)
+	// Refuse any raw marker occurrence that the scanner did not recognize as a
+	// standalone comment marker (CDATA, PI, attribute value, comment with extra
+	// text, or unclosed comment).
+	recSet := make(map[int]struct{}, len(recognized))
+	for _, pos := range recognized {
+		recSet[pos] = struct{}{}
 	}
-	return nil
+	for search := 0; search < len(xml); {
+		rel := strings.Index(xml[search:], blockComment)
+		if rel < 0 {
+			break
+		}
+		pos := search + rel
+		if _, ok := recSet[pos]; !ok {
+			line := strings.Count(xml[:pos], "\n") + 1
+			return nil, fmt.Errorf("invalid AndroidManifest.xml: unrecognized %q marker on line %d outside standalone comment", blockIdentifier, line)
+		}
+		search = pos + len(blockComment)
+	}
+
+	if inBlock {
+		return nil, fmt.Errorf("invalid AndroidManifest.xml: unclosed %q marker starting on line %d", blockIdentifier, blockStartLine)
+	}
+	return recognized, nil
 }
 
 func isTagNameBoundary(xml string, pos int, allowSlash bool) bool {
@@ -347,6 +369,47 @@ func scanTagEnd(xml string, pos int) (end int, ok bool) {
 
 func xmlBlockComment(id string) string {
 	return fmt.Sprintf("<!-- %s. AUTO-GENERATED. DO NOT REMOVE. -->", id)
+}
+
+// insertIntoXMLRecognized rewrites xml using the exact marker positions validated
+// by validateManifestMarkers so the scanner and rewriter can never disagree.
+func insertIntoXMLRecognized(xml, blockIdentifier, parentTag, contents string, recognized []int) string {
+	blockComment := xmlBlockComment(blockIdentifier)
+	var rewritten []string
+	foundBlock := false
+	parentClosingTag := "</" + parentTag + ">"
+
+	recIdx := 0
+	offset := 0
+	for _, line := range strings.Split(xml, "\n") {
+		lineEnd := offset + len(line)
+		hasRecognized := false
+		for recIdx < len(recognized) && recognized[recIdx] < lineEnd {
+			if recognized[recIdx] >= offset {
+				hasRecognized = true
+			}
+			recIdx++
+		}
+		offset = lineEnd + 1
+
+		if hasRecognized {
+			foundBlock = !foundBlock
+			continue
+		}
+		if foundBlock {
+			continue
+		}
+		if idx := strings.Index(line, parentClosingTag); idx >= 0 {
+			indentation := strings.Repeat(" ", idx+4)
+			rewritten = append(rewritten, indentation+blockComment)
+			for _, l := range strings.Split(contents, "\n") {
+				rewritten = append(rewritten, indentation+l)
+			}
+			rewritten = append(rewritten, indentation+blockComment)
+		}
+		rewritten = append(rewritten, line)
+	}
+	return strings.Join(rewritten, "\n")
 }
 
 // insertIntoXML matches tauri-utils 2.10.4 src/build.rs:139-169 line by line,

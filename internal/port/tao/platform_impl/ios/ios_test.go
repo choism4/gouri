@@ -46,6 +46,9 @@ func TestStart(t *testing.T) {
 	}}
 	run := func() { b.Run(h, s, f) }
 	panics(t, run) // Off-thread must not consume the singleton.
+	if len(h.calls) != 0 || b.started.Load() {
+		t.Fatalf("off-thread entry reached bootstrap: calls=%v started=%v", h.calls, b.started.Load())
+	}
 	h.main = true
 	panics(t, run) // UIKit must never return.
 	panics(t, run) // Even a returned loop cannot be started again.

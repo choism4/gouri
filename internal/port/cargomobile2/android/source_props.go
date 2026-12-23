@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -213,6 +214,9 @@ func SourcePropsFromPath(path string) (SourceProps, error) {
 // key value, '#'/'!' comments, backslash escapes, and line continuations).
 func parseJavaProperties(content string) (map[string]string, error) {
 	props := make(map[string]string)
+	content = strings.TrimPrefix(content, "\ufeff")
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	content = strings.ReplaceAll(content, "\r", "\n")
 	rawLines := strings.Split(content, "\n")
 	var logical []string
 	var buf strings.Builder
@@ -326,7 +330,21 @@ func unescapePropChar(s string, i int) (string, int, error) {
 		if err != nil {
 			return "", i + 6, fmt.Errorf("malformed \\uXXXX escape: %w", err)
 		}
-		return string(rune(code)), i + 6, nil
+		r := rune(code)
+		if utf16.IsSurrogate(r) {
+			if r >= 0xDC00 {
+				return "", i + 6, fmt.Errorf("unexpected low surrogate \\u%04x", code)
+			}
+			if i+12 > len(s) || s[i+6] != '\\' || s[i+7] != 'u' {
+				return "", i + 6, fmt.Errorf("unpaired high surrogate \\u%04x", code)
+			}
+			low, err := strconv.ParseUint(s[i+8:i+12], 16, 16)
+			if err != nil || rune(low) < 0xDC00 || rune(low) > 0xDFFF {
+				return "", i + 12, fmt.Errorf("invalid low surrogate after \\u%04x", code)
+			}
+			return string(utf16.DecodeRune(r, rune(low))), i + 12, nil
+		}
+		return string(r), i + 6, nil
 	default:
 		return string(s[i+1]), i + 2, nil
 	}

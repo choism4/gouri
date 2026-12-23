@@ -145,6 +145,11 @@ call that can send a message, call a delegate or run a nested loop:
   Nothing the function should have set may be used, a window it should have made above all.
   Getters without an error return the zero value, and commands without one do nothing.
 - Translated code never starts a goroutine that touches native objects.
+- **Menu snapshots reach the native side later than upstream.** On Windows and macOS muda's
+  `dispatch_on_main_thread` runs the function at once, on the calling thread, despite its name. Here
+  `DispatchOnMainThread` hands it to the owner thread. So after a snapshot of a check item is activated,
+  the native check mark changes in a later turn, and with the state it has by then. What the last
+  snapshot or queued action leaves behind (state, icon, native item) is also released there.
 - A window is created and entered in the list of the app in one turn on its thread
   (`createAndRegisterOnMain`), so nothing sees it half registered.
 - Upstream collects events in an ordered queue (`event_loop/runner.rs`, `app_state.rs`) and calls the
@@ -255,10 +260,13 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Source" means it was read in the pinned source only.
+it. "Muda" means a program with the published crate did the same, recorded in or run from
+[platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
+that package are compared with. "Source" means it was read in the pinned source only.
 
 | Quirk | Seen in | Test |
 |---|---|---|
+| Android activities use random IDs (wry 0.57.4 WryActivity.kt, startActivity). If an ID collides with a live activity, tao 0.37.3 treats onCreate as replacement and an existing window can return the other manager. Concurrent launches of the same class with the same ID can claim the wrong completion. | source | `TestQuirkCollidingActivityIDs` |
 | Windows: leaving fullscreen while the window is hidden shows it, and hiding it again does nothing, because the state already says hidden | Tauri | `fullscreen-hide-exit` and similar scenarios |
 | Windows: a style change made while the window is minimized is stored but not written, and restoring does not write it; the next other change does | Tauri | `minimized-*` scenarios |
 | Windows: any change that writes the styles, hiding included, enables a disabled window again | Tauri | `disabled-*` scenarios |
@@ -268,6 +276,26 @@ it. "Source" means it was read in the pinned source only.
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
+| Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
+| Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
+| Windows: a background color with any alpha but 0 is opaque | source | `TestThemeAndBackground`, `TestNativeSettings` |
+| Windows: before Windows 8.1, reading the DPI keeps the device context | source | `TestHWNDDPI` |
+| Linux: `make_key_event` populates both `text` and `text_with_all_modifiers` with the group-0/level-0 character (not the event's modified character) and takes `location` from the group-0/level-0 keyval | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
+| Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
+| `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
+| An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
+| macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
+| macOS: when a child of a submenu cannot be created, the instances of the children before it are never freed, and setters go on changing them | muda | `TestQuirkFailedChildLeaks`, scripts |
+| macOS: a submenu that left the menu bar while it was the Windows or Help menu stays that menu of the application | muda, not run yet | `TestMenusOfTheApplication` |
+| macOS: every instance of the services item brings a new services menu, and only the last one is that of the application | muda, not run yet | `TestServicesMenus` |
+| macOS: taking an item out of a submenu ends the tracking of every menu of that submenu | source | `TestSubmenuCalls` |
+| macOS: an item in several menus reports the text, state and check mark of one instance, which differ when a menu around it is disabled. Upstream takes the first that its `HashMap` gives, the port the one in the menu that was created first | muda | scripts |
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
@@ -277,7 +305,7 @@ structure in all the same and sets `length`, so the later `SetWindowPlacement` w
 | Gouri today | Decision |
 |---|---|
 | `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
-| `pkg/runtime/darwin/objc`; COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/win32`, `internal/port/sys/webview2` on Windows) |
+| `pkg/runtime/darwin/objc` (moved to `internal/port/sys/objc`); COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/objc`, `internal/port/sys/win32`, `internal/port/sys/webview2`) |
 | `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
 | window, event loop and frame code inside them | replaced file by file by the tao slices |
 | web view creation, handlers and custom schemes | replaced by the wry slices |
@@ -377,6 +405,18 @@ Windows shared files and owning lanes after slice 1:
 | `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
 | `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
 
+macOS shared files and owning lanes after slice 2:
+
+| File / symbol | Owner | Why it is shared |
+|---|---|---|
+| `window.go` (`type Window`, `ID`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `emitEvent`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers serve both lanes; `emitEvent` calls `Window.Eval` (`webview.go`); `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go`) |
+| `window_native.go` (`App.createWindowOnMain`) | Lane C (window) | Creates both `NSWindow` and `WKWebView`, calling `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView` |
+| `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
+| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:` |
+| `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
+| `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
+| `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
+
 ## Open pull requests
 
 Read, not changed. The JavaScript modules, plugin commands and Gate 4 tests in these are written
@@ -434,3 +474,4 @@ Outside a function-by-function translation:
 | Generic user events | one runtime, one type | the runtime's message type |
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
+| `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |

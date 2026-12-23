@@ -236,6 +236,8 @@ type GenerateOptions struct {
 	TemplateFS fs.FS
 	// beforeCreateFile is an unexported hook used by tests to simulate interrupted runs.
 	beforeCreateFile func(relPath string) error
+	// renameFile is an unexported hook used by tests to inject rename failures during migration.
+	renameFile func(oldPath, newPath string) error
 }
 
 // Generate translates tauri-cli 2.12.6 src/mobile/android/project.rs::generate.
@@ -367,16 +369,30 @@ func Generate(
 	}
 
 	createdDirs := make(map[string]struct{})
+	stagedPair := make(map[string][]byte)
 	err := helpers.RenderWithGenerator(hbs, data.Inner(), tmplFS, ".", dest, func(relPath string) (io.WriteCloser, error) {
 		if opts.beforeCreateFile != nil {
 			if err := opts.beforeCreateFile(relPath); err != nil {
 				return nil, err
 			}
 		}
-		return generateOutFile(relPath, dest, packagePath, createdDirs, goos, replaceRustPlugin)
+		if replaceRustPlugin {
+			base := path.Base(strings.ReplaceAll(relPath, `\`, "/"))
+			if base == "BuildTask.kt" || base == "RustPlugin.kt" {
+				return &bufferCaptureCloser{onClose: func(b []byte) { stagedPair[base] = b }}, nil
+			}
+		}
+		return generateOutFile(relPath, dest, packagePath, createdDirs, goos)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to process template: %w", err)
+	}
+	if replaceRustPlugin {
+		btPath := resolveOutPath("buildSrc/src/main/kotlin/BuildTask.kt", dest, packagePath)
+		rpPath := resolveOutPath("buildSrc/src/main/kotlin/RustPlugin.kt", dest, packagePath)
+		if err := replaceHookPair(btPath, stagedPair["BuildTask.kt"], rpPath, stagedPair["RustPlugin.kt"], opts.renameFile); err != nil {
+			return err
+		}
 	}
 
 	if len(assetPacks) > 0 && opts.ReportOut != nil {
@@ -447,7 +463,6 @@ func generateOutFile(
 	packagePath string,
 	createdDirs map[string]struct{},
 	goos string,
-	replaceRustPlugin bool,
 ) (io.WriteCloser, error) {
 	outPath := resolveOutPath(relPath, dest, packagePath)
 	parent := filepath.Dir(outPath)
@@ -463,8 +478,7 @@ func generateOutFile(
 		mode = 0o755
 	}
 
-	base := filepath.Base(outPath)
-	if base == "BuildTask.kt" || (base == "RustPlugin.kt" && replaceRustPlugin) {
+	if filepath.Base(outPath) == "BuildTask.kt" {
 		return &writeIfChangedCloser{path: outPath, mode: mode}, nil
 	}
 	// os.Stat follows symlinks (matching Rust path.exists()), so a dangling
@@ -541,6 +555,151 @@ func (a *atomicCreateCloser) Close() error {
 		return err
 	}
 	cleanup = false
+	return nil
+}
+
+type bufferCaptureCloser struct {
+	buf     bytes.Buffer
+	onClose func([]byte)
+}
+
+func (b *bufferCaptureCloser) Write(p []byte) (int, error) {
+	return b.buf.Write(p)
+}
+
+func (b *bufferCaptureCloser) Close() error {
+	if b.onClose != nil {
+		b.onClose(append([]byte(nil), b.buf.Bytes()...))
+	}
+	return nil
+}
+
+func stageTempFile(target string, content []byte, mode os.FileMode) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".gouri-tmp-*")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	if _, err := tmp.Write(content); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	return tmpPath, nil
+}
+
+// replaceHookPair stages both BuildTask.kt and RustPlugin.kt to temporary files
+// before renaming either one. If the second rename fails, it restores the first
+// file from its previous bytes; if restoring also fails, the returned error names
+// both files and states that a second run repairs them.
+func replaceHookPair(btPath string, btNew []byte, rpPath string, rpNew []byte, renameFn func(string, string) error) error {
+	if renameFn == nil {
+		renameFn = os.Rename
+	}
+	btTarget, err := resolveSymlinkTarget(btPath)
+	if err != nil {
+		return err
+	}
+	rpTarget, err := resolveSymlinkTarget(rpPath)
+	if err != nil {
+		return err
+	}
+
+	btExists := false
+	btMode := os.FileMode(0o644)
+	var btOld []byte
+	if info, err := os.Stat(btTarget); err == nil {
+		btExists = true
+		btMode = info.Mode().Perm()
+		f, err := os.OpenFile(btTarget, os.O_WRONLY, 0)
+		if err != nil {
+			return fmt.Errorf("cannot update %s: %w", btPath, err)
+		}
+		_ = f.Close()
+		btOld, err = os.ReadFile(btTarget)
+		if err != nil {
+			return fmt.Errorf("failed to read %s for rollback: %w", btPath, err)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	rpMode := os.FileMode(0o644)
+	if info, err := os.Stat(rpTarget); err == nil {
+		rpMode = info.Mode().Perm()
+		f, err := os.OpenFile(rpTarget, os.O_WRONLY, 0)
+		if err != nil {
+			return fmt.Errorf("cannot update %s: %w", rpPath, err)
+		}
+		_ = f.Close()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	btTmp, err := stageTempFile(btTarget, btNew, btMode)
+	if err != nil {
+		return fmt.Errorf("failed to stage %s: %w", btPath, err)
+	}
+	btTmpLive := true
+	defer func() {
+		if btTmpLive {
+			_ = os.Remove(btTmp)
+		}
+	}()
+
+	rpTmp, err := stageTempFile(rpTarget, rpNew, rpMode)
+	if err != nil {
+		return fmt.Errorf("failed to stage %s: %w", rpPath, err)
+	}
+	rpTmpLive := true
+	defer func() {
+		if rpTmpLive {
+			_ = os.Remove(rpTmp)
+		}
+	}()
+
+	if err := renameFn(btTmp, btTarget); err != nil {
+		return fmt.Errorf("failed to replace %s: %w", btPath, err)
+	}
+	btTmpLive = false
+
+	if err := renameFn(rpTmp, rpTarget); err != nil {
+		var restoreErr error
+		if btExists {
+			var restoreTmp string
+			restoreTmp, restoreErr = stageTempFile(btTarget, btOld, btMode)
+			if restoreErr == nil {
+				if rerr := renameFn(restoreTmp, btTarget); rerr != nil {
+					_ = os.Remove(restoreTmp)
+					restoreErr = rerr
+				}
+			}
+		} else {
+			if rerr := os.Remove(btTarget); rerr != nil && !os.IsNotExist(rerr) {
+				restoreErr = rerr
+			}
+		}
+		if restoreErr != nil {
+			return fmt.Errorf(
+				"failed to replace %s (%v) and failed to restore %s (%v); re-run init to repair both files",
+				rpPath, err, btPath, restoreErr,
+			)
+		}
+		return fmt.Errorf("failed to replace %s (%w); restored %s to its previous contents", rpPath, err, btPath)
+	}
+	rpTmpLive = false
 	return nil
 }
 
