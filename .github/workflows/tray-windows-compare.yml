@@ -1,0 +1,111 @@
+name: tray-icon Windows compare
+
+# Runs the same scenarios with the unmodified tray-icon crate and with its Go translation, and compares
+# what the shell gets, what they answer and which events come: once with a taskbar of the test, once with
+# that of Windows and a mouse. Nothing else uses the translation yet.
+
+on:
+  pull_request:
+    paths:
+      - 'internal/port/trayicon/platform_impl/windows/**'
+      - 'internal/port/trayicon/*.go'
+      - '.github/workflows/tray-windows-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CGO_ENABLED: '0'
+  PACKAGE: internal/port/trayicon/platform_impl/windows
+
+jobs:
+  compare:
+    name: tray-icon ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The taskbar of Server 2022 shows new icons. That of Server 2025 hides them in a menu, where the
+        # mouse of the test does not reach them.
+        include:
+          - { os: windows-latest, explorer: false }
+          - { os: windows-2022, explorer: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Check that the crate is the pinned one
+        run: |
+          want=$(jq -r '.[] | select(.name == "tray-icon") | .version + " " + .sha256' port/upstream.json)
+          got=$(tr -d '\r' < "$PACKAGE/testdata/upstream/Cargo.lock" | awk -F'"' '
+            /^name = /{name=$2} /^version = /{version=$2} /^checksum = /&&name=="tray-icon"{print version " " $2}')
+          echo "$got"
+          test "$got" = "$want"
+
+      # As testdata/README.md says, from an archive, where nothing but the target folder may change.
+      - name: Build the program with the unmodified crate, and the Go tests
+        run: |
+          temp="$(cygpath -u "$RUNNER_TEMP")"; mkdir -p "$temp/out" "$temp/archive"
+          git archive HEAD | tar -x -C "$temp/archive"
+          files() { (cd "$temp/archive" && find . -path "./$PACKAGE/testdata/upstream/target" -prune -o -type f -print0 | sort -z | xargs -0 sha256sum); }
+          files > "$temp/before"
+          (
+            cd "$temp/archive/$PACKAGE/testdata/upstream"
+            export CARGO_TARGET_DIR="$PWD/target"
+            cargo build --release --locked
+          )
+          files | diff "$temp/before" -
+          cp "$temp/archive/$PACKAGE/testdata/upstream/target/release/tray-icon-windows-reference.exe" "$temp/reference.exe"
+          go test -c -o "$temp/out/tray.test.exe" "./$PACKAGE"
+
+      - name: Without the taskbar of Windows
+        run: |
+          # Otherwise the system starts it again.
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' //v AutoRestartShell //t REG_DWORD //d 0 //f
+          taskkill //f //im explorer.exe || true
+          sleep 2
+          out="$(cygpath -u "$RUNNER_TEMP")/out"; cd "$PACKAGE"
+          for n in 1 2; do
+            timeout 120 "$(cygpath -u "$RUNNER_TEMP")/reference.exe" testdata/scenarios.txt > "$out/upstream-$n.txt"
+          done
+          wc -l "$out"/upstream-*.txt
+          diff "$out/upstream-1.txt" "$out/upstream-2.txt"
+          export TRAY_REFERENCE="$RUNNER_TEMP\\out\\upstream-1.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\go.txt" TRAY_SCENARIOS=scenarios.txt GOURI_GUI_TESTS=1
+          "$out/tray.test.exe" -test.v -test.run 'TestMatchesUpstream|TestNative'
+
+      - name: The recording is what the crate does
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/out"
+          diff --strip-trailing-cr "$PACKAGE/testdata/upstream.txt" "$out/upstream-1.txt"
+
+      - name: With the taskbar of Windows
+        if: matrix.explorer
+        run: |
+          reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer' //v EnableAutoTray //t REG_DWORD //d 0 //f
+          powershell -c "Start-Process explorer.exe"; sleep 8
+          out="$(cygpath -u "$RUNNER_TEMP")/out"; cd "$PACKAGE"
+          timeout 180 "$(cygpath -u "$RUNNER_TEMP")/reference.exe" testdata/explorer.txt explorer > "$out/explorer-upstream.txt"
+          cat "$out/explorer-upstream.txt"
+          export TRAY_REFERENCE="$RUNNER_TEMP\\out\\explorer-upstream.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\explorer-go.txt" TRAY_SCENARIOS=explorer.txt,explorer GOURI_GUI_TESTS=1
+          "$out/tray.test.exe" -test.v -test.run TestMatchesUpstream
+
+      - name: The other tests, without a desktop
+        run: go test "./$PACKAGE" -count=1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tray-windows-compare-${{ matrix.os }}
+          path: ${{ runner.temp }}/out/*.txt
+          if-no-files-found: warn

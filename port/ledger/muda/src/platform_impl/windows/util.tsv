@@ -1,22 +1,22 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	windows	trait-fn	trait Free::free	5ea2fd9f02be	unreviewed				
-44	windows	method	Owned::new	07002916e2a2	unreviewed				
-49	windows	impl	<Owned as Drop>	2fb508501459	unreviewed				
-50	windows	method	<Owned as Drop>::drop	f79d97e56dfa	unreviewed				
-55	windows	impl	<Owned as std::ops::Deref>	604301a22101	unreviewed				
-58	windows	method	<Owned as std::ops::Deref>::deref	4e06f96654f8	unreviewed				
-63	windows	impl	<Owned as std::ops::DerefMut>	fa4683ef5d03	unreviewed				
-64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	9e9dcff43fb9	unreviewed				
-69	windows	impl	<HBITMAP as Free>	2182ac1534ab	unreviewed				
-70	windows	method	<HBITMAP as Free>::free	9699b73d6ba3	unreviewed				
-77	windows	fn	encode_wide	e8104619a6ef	unreviewed				
-84	windows	fn	LOWORD	bba0fed95c11	unreviewed				
-88	windows	fn	decode_wide	e66bc3a9838b	unreviewed				
-96	windows	fn	get_instance_handle	375f23b5373d	unreviewed				
-111	windows	fn	get_function_impl	6b69baa84901	unreviewed				
-124	windows	macro	get_function!	571a47bdca21	unreviewed				
-142	windows	static	GET_DPI_FOR_WINDOW	342b3b937f7c	unreviewed				
-144	windows	static	GET_DPI_FOR_MONITOR	e1508bc0743c	unreviewed				
-148	windows	fn	dpi_to_scale_factor	ef64cb723d92	unreviewed				
-153	windows	fn	hwnd_dpi	c9c143e66c61	unreviewed				
-196	windows	fn	cast_mut	240fa8d04acc	unreviewed				
+31	windows	trait-fn	trait Free::free	5ea2fd9f02be	not-applicable	read			HBITMAP is the only type that has it; see ownedBitmap.close.
+44	windows	method	Owned::new	07002916e2a2	translated	unit		internal/port/muda/platform_impl/windows/util.go#newOwnedBitmap	The runtime does not call it yet.
+49	windows	impl	<Owned as Drop>	2fb508501459	translated	unit		internal/port/muda/platform_impl/windows/util.go#ownedBitmap.close	The runtime does not call it yet.
+50	windows	method	<Owned as Drop>::drop	f79d97e56dfa	translated	unit		internal/port/muda/platform_impl/windows/util.go#ownedBitmap.close	The runtime does not call it yet.
+55	windows	impl	<Owned as std::ops::Deref>	604301a22101	not-applicable	read			Go reads the handle with ownedBitmap.get.
+58	windows	method	<Owned as std::ops::Deref>::deref	4e06f96654f8	not-applicable	read			Go reads the handle with ownedBitmap.get.
+63	windows	impl	<Owned as std::ops::DerefMut>	fa4683ef5d03	not-applicable	read			Go reads the handle with ownedBitmap.get.
+64	windows	method	<Owned as std::ops::DerefMut>::deref_mut	9e9dcff43fb9	not-applicable	read			Go reads the handle with ownedBitmap.get.
+69	windows	impl	<HBITMAP as Free>	2182ac1534ab	translated	unit		internal/port/muda/platform_impl/windows/util.go#ownedBitmap.close	The runtime does not call it yet.
+70	windows	method	<HBITMAP as Free>::free	9699b73d6ba3	translated	unit		internal/port/muda/platform_impl/windows/util.go#ownedBitmap.close	The runtime does not call it yet.
+77	windows	fn	encode_wide	e8104619a6ef	translated	unit		internal/port/muda/platform_impl/windows/util.go#encodeWide	The runtime does not call it yet.
+84	windows	fn	LOWORD	bba0fed95c11	translated	unit		internal/port/muda/platform_impl/windows/util.go#loword	The runtime does not call it yet.
+88	windows	fn	decode_wide	e66bc3a9838b	translated	unit		internal/port/muda/platform_impl/windows/util.go#decodeWide	The runtime does not call it yet.
+96	windows	fn	get_instance_handle	375f23b5373d	translated	live		internal/port/muda/platform_impl/windows/sys_windows.go#system.GetInstanceHandle	Upstream also works in a DLL, which Go does not build without Cgo. The runtime does not call it yet.
+111	windows	fn	get_function_impl	6b69baa84901	not-applicable	read			syscall.LazyProc does this.
+124	windows	macro	get_function!	571a47bdca21	not-applicable	read			syscall.LazyProc does this.
+142	windows	static	GET_DPI_FOR_WINDOW	342b3b937f7c	translated	live		internal/port/muda/platform_impl/windows/sys_windows.go#system.GetDpiForWindow	The runtime does not call it yet.
+144	windows	static	GET_DPI_FOR_MONITOR	e1508bc0743c	translated	read		internal/port/muda/platform_impl/windows/sys_windows.go#system.HasGetDpiForMonitor,internal/port/muda/platform_impl/windows/sys_windows.go#system.GetDpiForMonitor	The runtime does not call it yet.
+148	windows	fn	dpi_to_scale_factor	ef64cb723d92	translated	unit		internal/port/muda/platform_impl/windows/util.go#dpiToScaleFactor	The runtime does not call it yet.
+153	windows	fn	hwnd_dpi	c9c143e66c61	translated	unit		internal/port/muda/platform_impl/windows/util.go#hwndDPI	The runtime does not call it yet.
+196	windows	fn	cast_mut	240fa8d04acc	not-applicable	read			Makes the address of the menu mutable; Go looks the menu up by a number (subclassTarget).

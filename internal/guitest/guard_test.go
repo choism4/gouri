@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -38,6 +39,11 @@ import (
 //
 // An if statement whose condition calls guitest.Enabled is treated as gated,
 // and so is the rest of a block after `if !guitest.Enabled() { ...; return }`.
+// A test whose first statement is guitest.Headless(t, "reason") may call NewApp and
+// CreateWindow of a fake and re-execute the test binary. It must not reach anything else
+// from the list, nor guitest.Require, also not behind guitest.Enabled. In a package of
+// windowPackages, or with a test file that imports one, the mark is refused.
+//
 // TestMain is checked too, except inside an if/switch whose condition calls
 // os.Getenv or guitest.Enabled: that is the re-executed child dispatch, which
 // only runs when a guarded parent test set the variable.
@@ -79,36 +85,195 @@ func TestGUITestsAreGuarded(t *testing.T) {
 
 	var violations []string
 	for dir, files := range pkgs {
-		c := newChecker(files)
-		for _, file := range files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Body == nil || fn.Recv != nil {
-					continue
-				}
-				name := fn.Name.Name
-				var why string
-				switch {
-				case name == "TestMain":
-					why = c.reach(fn.Body, true)
-				case isTestRoot(fn):
-					if c.guarded(fn.Body) {
-						continue
-					}
-					why = c.reach(fn.Body, false)
-				default:
-					continue
-				}
-				if why != "" {
-					rel, _ := filepath.Rel(root, filepath.Join(dir, filepath.Base(fset.Position(fn.Pos()).Filename)))
-					violations = append(violations, rel+": "+name+" reaches "+why+" without guitest.Require")
-				}
-			}
+		rel, err := filepath.Rel(root, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
+		for _, v := range checkPackage(rel, files) {
+			violations = append(violations, path.Join(rel, filepath.Base(fset.Position(v.fn.Pos()).Filename))+": "+v.fn.Name.Name+" "+v.what)
 		}
 	}
 	sort.Strings(violations)
 	if len(violations) > 0 {
-		t.Fatalf("tests that open windows or send OS input must call guitest.Require(t) first (see CONTRIBUTING.md):\n  %s", strings.Join(violations, "\n  "))
+		t.Fatalf("tests that open windows or send OS input must call guitest.Require(t) first, those that only use a fake guitest.Headless(t, reason) (see CONTRIBUTING.md):\n  %s", strings.Join(violations, "\n  "))
+	}
+}
+
+// violation is what is wrong with a test function.
+type violation struct {
+	fn   *ast.FuncDecl
+	what string
+}
+
+// checkPackage checks the test files of the package in dir, relative to the module.
+func checkPackage(dir string, files []*ast.File) (found []violation) {
+	c, marked := newChecker(files), newChecker(files)
+	marked.headless = true
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			add := func(what string) { found = append(found, violation{fn, what}) }
+			calls, valid := headlessCalls(fn)
+			if calls > 0 && !valid {
+				add(`calls guitest.Headless other than once, as the first statement of a test function, with a reason in a string literal`)
+				continue
+			}
+			var why string
+			switch {
+			case fn.Recv != nil:
+				continue
+			case fn.Name.Name == "TestMain":
+				why = c.reach(fn.Body, true)
+			case !isTestRoot(fn):
+				continue
+			case valid:
+				if real := realWindows(dir, files); real != "" {
+					add("calls guitest.Headless in a package that can open real windows: " + real)
+				} else if why := marked.reach(fn.Body, false); why != "" {
+					add("reaches " + why + " after guitest.Headless")
+				}
+				continue
+			case c.guarded(fn.Body):
+				continue
+			default:
+				why = c.reach(fn.Body, false)
+			}
+			if why != "" {
+				add("reaches " + why + " without guitest.Require")
+			}
+		}
+	}
+	return found
+}
+
+// windowPackages open real windows or send real input, with everything below them.
+var windowPackages = []string{
+	"pkg/runtime/darwin", "pkg/runtime/windows", "pkg/runtime/linux",
+	"e2e/gate4",
+	"internal/port/tao/platform_impl", "internal/port/wry", "internal/port/tauriruntimewry",
+}
+
+// realWindows names the package of windowPackages that dir belongs to or that one of its
+// test files imports, or "".
+func realWindows(dir string, files []*ast.File) string {
+	pkgs := []string{dir}
+	for _, file := range files {
+		for _, spec := range file.Imports {
+			if p, err := strconv.Unquote(spec.Path.Value); err == nil {
+				if p, ok := strings.CutPrefix(p, "github.com/choism4/gouri/"); ok {
+					pkgs = append(pkgs, p)
+				}
+			}
+		}
+	}
+	for _, p := range pkgs {
+		for _, real := range windowPackages {
+			if p == real || strings.HasPrefix(p, real+"/") {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// headlessCalls counts the calls of guitest.Headless in fn. They are valid if there is
+// one, as the first statement of a test function, with a reason.
+func headlessCalls(fn *ast.FuncDecl) (calls int, valid bool) {
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if sel, ok := n.(ast.Expr); ok && isSelector(sel, "guitest", "Headless") {
+			calls++
+		}
+		return true
+	})
+	if calls != 1 || fn.Recv != nil || !isTestRoot(fn) {
+		return calls, false
+	}
+	stmt, ok := fn.Body.List[0].(*ast.ExprStmt)
+	if !ok {
+		return calls, false
+	}
+	call, ok := stmt.X.(*ast.CallExpr)
+	if !ok || !isSelector(call.Fun, "guitest", "Headless") || len(call.Args) != 2 {
+		return calls, false
+	}
+	lit, ok := call.Args[1].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return calls, false
+	}
+	reason, err := strconv.Unquote(lit.Value)
+	return calls, err == nil && strings.TrimSpace(reason) != ""
+}
+
+// TestGuardChecksHeadless shows what guitest.Headless excuses and what it does not.
+func TestGuardChecksHeadless(t *testing.T) {
+	const mark = `guitest.Headless(t, "a fake runtime")` + "\n"
+	const helpers = `
+func fakeWindow(r *Fake) { r.CreateWindow(o) }
+func gui(t *testing.T) { guitest.Require(t); app.CreateWindow(o) }
+func press() { osinput.New() }
+`
+	for _, tc := range []struct {
+		name, dir, imports, body string
+		want                     string // part of the message, "" for none
+	}{
+		{"fake window", "", "", mark + `r.CreateWindow(o); fakeWindow(r)`, ""},
+		{"fake app", "", "", mark + `NewApp()`, ""},
+		{"own binary", "", "", mark + `exe, _ := os.Executable(); exec.Command(exe).Run()`, ""},
+		{"nothing to excuse", "", "", mark, ""},
+		{"no mark", "", "", `r.CreateWindow(o)`, "without guitest.Require"},
+		{"empty reason", "", "", `guitest.Headless(t, ""); r.CreateWindow(o)`, "with a reason"},
+		{"blank reason", "", "", "guitest.Headless(t, ` `); r.CreateWindow(o)", "with a reason"},
+		{"computed reason", "", "", `guitest.Headless(t, why); r.CreateWindow(o)`, "with a reason"},
+		{"not first", "", "", `r.CreateWindow(o); ` + mark, "first statement"},
+		{"in a branch", "", "", `if fake { ` + mark + ` }; r.CreateWindow(o)`, "first statement"},
+		{"twice", "", "", mark + mark, "once"},
+		{"as a value", "", "", `f := guitest.Headless; f(t, "")`, "first statement"},
+		{"native window", "", "", mark + `procCreateWindowExW.Call(0)`, "after guitest.Headless"},
+		{"native window by name", "", "", mark + `createWindowEx(0)`, "after guitest.Headless"},
+		{"input", "", "", mark + `procSendInput.Call(1, 0, 40)`, "after guitest.Headless"},
+		{"input symbol", "", "", mark + `user32.NewProc("SendInput")`, "after guitest.Headless"},
+		{"osinput in a helper", "", "", mark + `press()`, "after guitest.Headless"},
+		{"smoke test", "", "", mark + `exec.Command(path, "--smoke-test").Run()`, "after guitest.Headless"},
+		{"built program", "", "", mark + `exec.Command("go", "build", "-o", bin, ".").Run(); exec.Command(bin).Run()`, "after guitest.Headless"},
+		{"Require too", "", "", mark + `guitest.Require(t)`, "guitest.Require after guitest.Headless"},
+		{"Require in a helper", "", "", mark + `gui(t)`, "guitest.Require via gui after guitest.Headless"},
+		{"input if enabled", "", "", mark + `if guitest.Enabled() { press() }`, "after guitest.Headless"},
+		{"input unless disabled", "", "", mark + `if !guitest.Enabled() { return }; press()`, "after guitest.Headless"},
+		{"package with windows", "pkg/runtime/windows", "", mark, "pkg/runtime/windows"},
+		{"package below one", "internal/port/tao/platform_impl/macos", "", mark, "platform_impl/macos"},
+		{"imports a runtime", "", `import rt "github.com/choism4/gouri/pkg/runtime/linux"`, mark, "pkg/runtime/linux"},
+		{"imports osinput", "", `import "github.com/choism4/gouri/e2e/gate4/osinput"`, mark, "osinput"},
+		{"imports the contract", "internal/port/tauriruntime/runtimetest", `import rt "github.com/choism4/gouri/internal/port/tauriruntime"`, mark + `r.CreateWindow(o)`, ""},
+	} {
+		dir := tc.dir
+		if dir == "" {
+			dir = "internal/port/tauri"
+		}
+		src := "package p\n" + tc.imports + "\nfunc TestX(t *testing.T) {\n" + tc.body + "\n}\n" + helpers
+		file, err := parser.ParseFile(token.NewFileSet(), "x_test.go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		got := ""
+		for _, v := range checkPackage(dir, []*ast.File{file}) {
+			got += v.fn.Name.Name + " " + v.what + "\n"
+		}
+		if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	src := "package p\nfunc fake(t *testing.T) {\n" + mark + "}\nfunc TestX(t *testing.T) { fake(t); r.CreateWindow(o) }\n"
+	file, err := parser.ParseFile(token.NewFileSet(), "x_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := checkPackage("p", []*ast.File{file}); len(got) != 2 {
+		t.Errorf("the mark in a helper: %d violations, want one for the helper and one for the test", len(got))
 	}
 }
 
@@ -208,6 +373,8 @@ type checker struct {
 	builtBins map[string]bool
 	memo      map[*ast.FuncDecl]string
 	active    map[*ast.FuncDecl]bool
+	// headless is for tests marked with guitest.Headless.
+	headless bool
 }
 
 func newChecker(files []*ast.File) *checker {
@@ -278,7 +445,7 @@ func (c *checker) opens(fn *ast.FuncDecl) string {
 	}
 	c.active[fn] = true
 	why := ""
-	if !c.guarded(fn.Body) {
+	if c.headless || !c.guarded(fn.Body) {
 		why = c.reach(fn.Body, false)
 		if why != "" && !strings.Contains(why, " via ") {
 			why += " via " + fn.Name.Name
@@ -301,13 +468,13 @@ func (c *checker) reach(body ast.Node, childGate bool) string {
 		case *ast.BlockStmt:
 			// `if !guitest.Enabled() { ...; return }` gates the rest of the block.
 			for _, stmt := range node.List {
-				if why = c.reach(stmt, childGate); why != "" || isEnabledReturnGate(stmt) {
+				if why = c.reach(stmt, childGate); why != "" || !c.headless && isEnabledReturnGate(stmt) {
 					break
 				}
 			}
 			return false
 		case *ast.IfStmt:
-			if callsEnabled(node.Cond) || (childGate && callsEnvGate(node.Cond)) {
+			if !c.headless && callsEnabled(node.Cond) || (childGate && callsEnvGate(node.Cond)) {
 				return false
 			}
 		case *ast.SwitchStmt:
@@ -345,7 +512,9 @@ func (c *checker) callOpens(call *ast.CallExpr) string {
 		name = fun.Sel.Name
 		if id, ok := fun.X.(*ast.Ident); ok {
 			switch {
-			case id.Name == "os" && name == "Executable":
+			case c.headless && id.Name == "guitest" && name == "Require":
+				return "guitest.Require"
+			case !c.headless && id.Name == "os" && name == "Executable":
 				return "os.Executable (re-exec as a GUI child)"
 			case id.Name == "osinput":
 				return "osinput." + name
@@ -371,9 +540,9 @@ func (c *checker) callOpens(call *ast.CallExpr) string {
 	}
 	for _, n := range names {
 		switch {
-		case n == "NewApp":
+		case !c.headless && n == "NewApp":
 			return "NewApp"
-		case strings.HasPrefix(n, "CreateWindow"), strings.HasPrefix(strings.ToLower(n), "proccreatewindow"), strings.Contains(strings.ToLower(n), "createwindowex"):
+		case !c.headless && strings.HasPrefix(n, "CreateWindow"), strings.HasPrefix(strings.ToLower(n), "proccreatewindow"), strings.Contains(strings.ToLower(n), "createwindowex"):
 			return n
 		case mentionsInput(n):
 			return n

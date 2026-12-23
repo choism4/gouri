@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+92	macos,windows,linux	fn	command	a74077cf78d4	missing	read			Desktop build command outside Android slice
+148	macos,windows,linux	fn	setup	d9b2f7229b36	divergent	unit		internal/port/tauricli/mobile/android/build.go#setupAndroidBuild,internal/port/tauricli/helpers/hook.go#HookCommand	Android subset. Host version uses native version probes or an override. Output is filtered after command exit. The target directory comes from arguments, OutDir or the project default. No Cargo metadata or runner selection. Hooks and Go omit named signing variables, retaining unrelated tokens. Checks exclude generated paths and template text.
