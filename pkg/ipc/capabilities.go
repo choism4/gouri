@@ -125,6 +125,15 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 		if dir == "." {
 			rel = name
 		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			// WalkDir does not follow a linked folder, and a deny in it would be
+			// lost without a word.
+			if info, err := fs.Stat(fsys, name); err != nil {
+				return err
+			} else if info.IsDir() {
+				return fmt.Errorf("%s is a link to a folder, which is not followed; put the folder itself here", name)
+			}
+		}
 		if !d.IsDir() && IsCapabilityFile(rel) {
 			files = append(files, rel)
 		}

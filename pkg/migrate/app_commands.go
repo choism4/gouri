@@ -13,6 +13,7 @@ import (
 
 var (
 	appManifestCommandsRe = regexp.MustCompile(`(?s)AppManifest\s*::\s*(?:new|default)\s*\(\s*\).*?\.\s*commands\s*\(`)
+	appManifestAliasRe    = regexp.MustCompile(`\bAppManifest\s+as\s+(\w+)`)
 	rustStringListRe      = regexp.MustCompile(`(?s)^\s*&?\s*\[((?:\s*"[^"\\]*"\s*,?)*\s*)\]\s*\)`)
 	rustStringRe          = regexp.MustCompile(`"([^"\\]*)"`)
 )
@@ -30,6 +31,9 @@ func scanDeclaredCommands(srcTauriDir string) (commands, warnings []string, err 
 	code := stripRustCommentsPreserveLines(string(src))
 	if strings.Contains(code, "capabilities_path_pattern") {
 		warnings = append(warnings, "build.rs: capabilities_path_pattern is not supported; only src-tauri/capabilities is read")
+	}
+	if m := appManifestAliasRe.FindStringSubmatch(code); m != nil {
+		code = regexp.MustCompile(`\b`+m[1]+`\s*::`).ReplaceAllString(code, "AppManifest::")
 	}
 	declares, literal := false, false
 	if loc := appManifestCommandsRe.FindStringIndex(code); loc != nil {

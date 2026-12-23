@@ -212,6 +212,9 @@ func TestMigrateDeclaredCommands(t *testing.T) {
 		"written out": {map[string]string{
 			"src-tauri/build.rs": build(".app_manifest(\n tauri_build::AppManifest::new().commands(&[\n \"ping\", \"pong_all\",\n ]))"),
 		}, []string{"ping", "pong_all"}, ""},
+		"renamed": {map[string]string{
+			"src-tauri/build.rs": "use tauri_build::AppManifest as M;\n" + build(".app_manifest(M::new().commands(&[\"ping\", \"pong_all\"]))"),
+		}, []string{"ping", "pong_all"}, ""},
 		"constant": {map[string]string{"src-tauri/build.rs": build(".app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))")},
 			[]string{"ping", "pong_all"}, "declaredCommands"},
 		"constant, generated files": {map[string]string{

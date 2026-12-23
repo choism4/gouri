@@ -2,7 +2,11 @@ package ipc
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -39,5 +43,35 @@ func TestMisspeltPermissions(t *testing.T) {
 		if (log.Len() > 0) != (tc.wantLog != "") || !strings.Contains(log.String(), tc.wantLog) || (log.Len() > 0 && !strings.Contains(log.String(), file)) {
 			t.Errorf("%s: log %q, want %q", tc.entry, log.String(), tc.wantLog)
 		}
+	}
+}
+
+// unreadable fails to read one file, as a file without read permission does.
+type unreadable struct{ fstest.MapFS }
+
+func (u unreadable) ReadFile(name string) ([]byte, error) {
+	if name == "closed.json" {
+		return nil, fs.ErrPermission
+	}
+	return u.MapFS.ReadFile(name)
+}
+
+// No capability file is left out without a word: it can hold a deny.
+func TestCapabilityFilesAreNeverSkipped(t *testing.T) {
+	file := &fstest.MapFile{Data: []byte(`{"identifier":"a","windows":["main"],"permissions":["core:default"]}`)}
+	if _, err := ParseTauriCapabilitiesFS(unreadable{fstest.MapFS{"a.json": file, "closed.json": file}}, "."); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a file that cannot be read: %v", err)
+	}
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	for _, name := range []string{filepath.Join(dir, "a.json"), filepath.Join(elsewhere, "b.json")} {
+		if err := os.WriteFile(name, file.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(dir, "linked")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := ParseTauriCapabilitiesDir(dir); err == nil || !strings.Contains(err.Error(), "linked") {
+		t.Errorf("a linked folder: %v", err)
 	}
 }
