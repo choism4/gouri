@@ -15,14 +15,22 @@ import (
 )
 
 var (
-	kernel32                      = syscall.NewLazyDLL("kernel32.dll")
-	procGetFinalPathNameByHandleW = kernel32.NewProc("GetFinalPathNameByHandleW")
+	kernel32                         = syscall.NewLazyDLL("kernel32.dll")
+	procGetFinalPathNameByHandleW    = kernel32.NewProc("GetFinalPathNameByHandleW")
+	procGetFileInformationByHandleEx = kernel32.NewProc("GetFileInformationByHandleEx")
 )
 
 const (
-	winVolumeNameDOS         = 0x0
-	winErrorSharingViolation = syscall.Errno(32)
+	winVolumeNameDOS           = 0x0
+	winErrorSharingViolation   = syscall.Errno(32)
+	winFileFlagOpenReparsePt   = 0x00200000
+	winFileAttributeTagInfoCls = 9
 )
+
+type fileAttributeTagInfo struct {
+	FileAttributes uint32
+	ReparseTag     uint32
+}
 
 func canonicalizeUnixPath(path string) (string, error) {
 	real, err := filepath.EvalSymlinks(path)
@@ -110,8 +118,9 @@ func (realWinFSAPI) GetFinalPath(h uintptr) (string, error) {
 }
 
 func (realWinFSAPI) FindFirstFile(path string) (bool, error) {
-	// Never let Win32 wildcard expansion match an unrelated file.
-	if strings.ContainsAny(path, "*?") {
+	// Never let Win32 wildcard expansion match an unrelated file, while skipping
+	// the `?` inside a leading `\\?\` or `\\.\` prefix.
+	if hasWildcardOutsideVerbatimPrefix(path) {
 		return false, nil
 	}
 	ptr, err := syscall.UTF16PtrFromString(path)
@@ -142,24 +151,80 @@ func tryCanonicalizeIfExistsWindows(p string) (string, error) {
 	return tryResolveWindowsWithAPI(p, realWinFSAPI{})
 }
 
-// isSymlink matches Rust std::fs::FileType::is_symlink on Windows.
-// Since Go 1.23, os.Lstat reports NTFS junctions as ModeIrregular rather than
-// ModeSymlink, so inspect Win32finddata.Reserved0 (the reparse tag) directly.
-func isSymlink(path string) bool {
-	if strings.ContainsAny(path, "*?") {
-		return false
+func windowsLongPath(p string) string {
+	if strings.HasPrefix(p, `\\?\`) || strings.HasPrefix(p, `\\.\`) || len(p) < 248 {
+		return p
 	}
+	return ensureWindowsVerbatim(p)
+}
+
+func isAccessOrSharingErr(err error) bool {
+	return errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, winErrorSharingViolation)
+}
+
+func getFileAttrTagInfo(h syscall.Handle) (fileAttributeTagInfo, error) {
+	var tagInfo fileAttributeTagInfo
+	r1, _, callErr := procGetFileInformationByHandleEx.Call(
+		uintptr(h),
+		winFileAttributeTagInfoCls,
+		uintptr(unsafe.Pointer(&tagInfo)),
+		uintptr(unsafe.Sizeof(tagInfo)),
+	)
+	if r1 == 0 {
+		return fileAttributeTagInfo{}, callErr
+	}
+	return tagInfo, nil
+}
+
+// isSymlink matches Rust std::fs::FileType::is_symlink on Windows
+// (library/std/src/sys/fs/windows.rs:1181-1188, 1468-1540): open the entry
+// itself with access 0 and FILE_FLAG_OPEN_REPARSE_POINT, read its attribute tag
+// information, and fall back to FindFirstFile only on ERROR_ACCESS_DENIED or
+// ERROR_SHARING_VIOLATION (skipping a leading `\\?\` or `\\.\` prefix before
+// checking for Win32 wildcards).
+func isSymlink(path string) bool {
 	p := strings.TrimRight(path, `\/`)
 	if p == "" || (len(p) == 2 && isASCIIAlpha(p[0]) && p[1] == ':') {
 		return false
 	}
-	ptr, err := syscall.UTF16PtrFromString(p)
+	openPath := windowsLongPath(p)
+	ptr, err := syscall.UTF16PtrFromString(openPath)
 	if err != nil {
 		return false
 	}
+	h, err := syscall.CreateFile(
+		ptr,
+		0,
+		syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE,
+		nil,
+		syscall.OPEN_EXISTING,
+		syscall.FILE_FLAG_BACKUP_SEMANTICS|winFileFlagOpenReparsePt,
+		0,
+	)
+	if err == nil {
+		defer syscall.CloseHandle(h)
+		var info syscall.ByHandleFileInformation
+		if err := syscall.GetFileInformationByHandle(h, &info); err != nil {
+			return false
+		}
+		if info.FileAttributes&winFileAttrReparsePoint == 0 {
+			return false
+		}
+		tagInfo, err := getFileAttrTagInfo(h)
+		if err != nil {
+			return false
+		}
+		return isNameSurrogateReparsePoint(tagInfo.FileAttributes, tagInfo.ReparseTag)
+	}
+	if !isAccessOrSharingErr(err) {
+		return false
+	}
+	if hasWildcardOutsideVerbatimPrefix(openPath) {
+		return false
+	}
 	var data syscall.Win32finddata
-	sh, err := syscall.FindFirstFile(ptr, &data)
-	if err != nil {
+	sh, findErr := syscall.FindFirstFile(ptr, &data)
+	if findErr != nil {
 		return false
 	}
 	_ = syscall.FindClose(sh)

@@ -533,3 +533,25 @@ func TestIsNameSurrogateReparsePoint(t *testing.T) {
 		}
 	}
 }
+
+func TestHasWildcardOutsideVerbatimPrefix(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{`\\?\C:\t\allow\j`, false},
+		{`\\.\C:\t\allow\j`, false},
+		{`C:\t\allow\j`, false},
+		{`\\?\C:\t\allow\*`, true},
+		{`\\?\C:\t\allow\a?b`, true},
+		{`\\.\C:\t\allow\a?b`, true},
+		{`C:\t\allow\a<b`, true},
+		{`C:\t\allow\a>b`, true},
+		{`C:\t\allow\a"b`, true},
+	}
+	for _, tc := range cases {
+		if got := hasWildcardOutsideVerbatimPrefix(tc.path); got != tc.want {
+			t.Errorf("hasWildcardOutsideVerbatimPrefix(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}

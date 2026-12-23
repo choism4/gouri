@@ -499,6 +499,17 @@ func isNameSurrogateReparsePoint(fileAttributes, reparseTag uint32) bool {
 		reparseTag&winReparseTagNameSurrogate != 0
 }
 
+// hasWildcardOutsideVerbatimPrefix reports whether p contains Win32 FindFirstFile
+// wildcard characters after skipping an initial `\\?\` or `\\.\` prefix so
+// verbatim paths are never rejected because of their leading `?`.
+func hasWildcardOutsideVerbatimPrefix(p string) bool {
+	rest := p
+	if strings.HasPrefix(rest, `\\?\`) || strings.HasPrefix(rest, `\\.\`) {
+		rest = rest[4:]
+	}
+	return strings.ContainsAny(rest, `*?<>"`)
+}
+
 // tryResolveSymlinkAndCanonicalize matches tauri 2.12.7 src/scope/fs.rs:463-474:
 // performs a single read_link when path is a symlink (including Windows NTFS
 // junctions, which Rust's is_symlink reports via the name-surrogate reparse
