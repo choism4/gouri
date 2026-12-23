@@ -22,7 +22,7 @@ var (
 	dlgTestUser32       = syscall.NewLazyDLL("user32.dll")
 	dlgTestFindWindowW  = dlgTestUser32.NewProc("FindWindowW")
 	dlgTestPostMessageW = dlgTestUser32.NewProc("PostMessageW")
-	dlgTestIsWindow     = dlgTestUser32.NewProc("IsWindow")
+	dlgTestIsVisible    = dlgTestUser32.NewProc("IsWindowVisible")
 )
 
 const (
@@ -42,6 +42,8 @@ func uniqueDialogTitle(t *testing.T) string {
 	return fmt.Sprintf("gouri dialog test %s %d", t.Name(), time.Now().UnixNano())
 }
 
+// findDialogWindow waits until the dialog is shown. Before that it exists but is still
+// being filled, and ignores commands.
 func findDialogWindow(t *testing.T, title string) uintptr {
 	t.Helper()
 	ptr, err := syscall.UTF16PtrFromString(title)
@@ -52,31 +54,29 @@ func findDialogWindow(t *testing.T, title string) uintptr {
 	for time.Now().Before(deadline) {
 		hwnd, _, _ := dlgTestFindWindowW.Call(0, uintptr(unsafe.Pointer(ptr)))
 		if hwnd != 0 {
-			return hwnd
+			if visible, _, _ := dlgTestIsVisible.Call(hwnd); visible != 0 {
+				return hwnd
+			}
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("dialog window %q never appeared", title)
 	return 0
 }
 
-// pressDialogButton posts the command until the dialog window goes away (the Common
-// Item Dialog ignores commands that arrive before it has finished initialising).
+// pressDialogButton posts the command once and waits for the dialog to return.
 func pressDialogButton(t *testing.T, hwnd uintptr, id uintptr, done <-chan dialogOutcome) dialogOutcome {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if alive, _, _ := dlgTestIsWindow.Call(hwnd); alive != 0 {
-			dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, id, 0)
-		}
-		select {
-		case out := <-done:
-			return out
-		case <-time.After(250 * time.Millisecond):
-		}
+	if ok, _, err := dlgTestPostMessageW.Call(hwnd, dlgTestWMCommand, id, 0); ok == 0 {
+		t.Fatalf("PostMessage(WM_COMMAND %d): %v", id, err)
 	}
-	t.Fatalf("dialog did not close after WM_COMMAND %d", id)
-	return dialogOutcome{}
+	select {
+	case out := <-done:
+		return out
+	case <-time.After(15 * time.Second):
+		t.Fatalf("dialog did not close after WM_COMMAND %d", id)
+		return dialogOutcome{}
+	}
 }
 
 // samePath compares by file identity: the runner's temp dir is reported in 8.3

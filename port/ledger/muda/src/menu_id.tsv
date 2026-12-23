@@ -1,21 +1,21 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-10	macos,windows,linux,ios,android	method	MenuId::new	40fdc8a22708	unreviewed				
-15	macos,windows,linux,ios,android	impl	<MenuId as AsRef<str>>	89ef78128c32	unreviewed				
-16	macos,windows,linux,ios,android	method	<MenuId as AsRef<str>>::as_ref	f34011b46d4c	unreviewed				
-21	macos,windows,linux,ios,android	impl	<MenuId as From<T>>	e0eb33850943	unreviewed				
-22	macos,windows,linux,ios,android	method	<MenuId as From<T>>::from	414ba87e0573	unreviewed				
-27	macos,windows,linux,ios,android	impl	<MenuId as FromStr>	2e840335c08f	unreviewed				
-30	macos,windows,linux,ios,android	method	<MenuId as FromStr>::from_str	8e384f6868c3	unreviewed				
-35	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&str>>	bd76b3125415	unreviewed				
-36	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
-41	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<&str>>	9e6a316b5139	unreviewed				
-42	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
-47	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<String>>	9906ffc55f5a	unreviewed				
-48	macos,windows,linux,ios,android	method	<MenuId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
-53	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<String>>	97043ddadbc5	unreviewed				
-54	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
-59	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&String>>	e63ad226aef2	unreviewed				
-60	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&String>>::eq	f048ce30481a	unreviewed				
-65	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&MenuId>>	a4a08093dbbd	unreviewed				
-66	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&MenuId>>::eq	20d05042117e	unreviewed				
-76	macos,windows,linux,ios,android	test	tests::is_eq	2b50c3667142	unreviewed				
+10	macos,windows,linux,ios,android	method	MenuId::new	40fdc8a22708	translated	unit		internal/port/muda/menu_id.go#NewMenuId	Runtime does not use it yet.
+15	macos,windows,linux,ios,android	impl	<MenuId as AsRef<str>>	89ef78128c32	not-applicable	read			Impl header or Rust marker trait.
+16	macos,windows,linux,ios,android	method	<MenuId as AsRef<str>>::as_ref	f34011b46d4c	translated	unit		internal/port/muda/menu_id.go#MenuId.String	Runtime does not use it yet.
+21	macos,windows,linux,ios,android	impl	<MenuId as From<T>>	e0eb33850943	not-applicable	read			Impl header or Rust marker trait.
+22	macos,windows,linux,ios,android	method	<MenuId as From<T>>::from	414ba87e0573	translated	unit		internal/port/muda/menu_id.go#NewMenuId	From a string only; the caller formats other types. Runtime does not use it yet.
+27	macos,windows,linux,ios,android	impl	<MenuId as FromStr>	2e840335c08f	not-applicable	read			Impl header or Rust marker trait.
+30	macos,windows,linux,ios,android	method	<MenuId as FromStr>::from_str	8e384f6868c3	translated	unit		internal/port/muda/menu_id.go#NewMenuId	Runtime does not use it yet.
+35	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&str>>	bd76b3125415	not-applicable	read			Impl header or Rust marker trait.
+36	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&str>>::eq	2db145bee224	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	A string is compared through NewMenuId or Value. Runtime does not use it yet.
+41	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<&str>>	9e6a316b5139	not-applicable	read			Impl header or Rust marker trait.
+42	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<&str>>::eq	2db145bee224	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	A string is compared through NewMenuId or Value. Runtime does not use it yet.
+47	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<String>>	9906ffc55f5a	not-applicable	read			Impl header or Rust marker trait.
+48	macos,windows,linux,ios,android	method	<MenuId as PartialEq<String>>::eq	b78b5e3b796b	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	A string is compared through NewMenuId or Value. Runtime does not use it yet.
+53	macos,windows,linux,ios,android	impl	<&MenuId as PartialEq<String>>	97043ddadbc5	not-applicable	read			Impl header or Rust marker trait.
+54	macos,windows,linux,ios,android	method	<&MenuId as PartialEq<String>>::eq	b78b5e3b796b	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	A string is compared through NewMenuId or Value. Runtime does not use it yet.
+59	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&String>>	e63ad226aef2	not-applicable	read			Impl header or Rust marker trait.
+60	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&String>>::eq	f048ce30481a	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	A string is compared through NewMenuId or Value. Runtime does not use it yet.
+65	macos,windows,linux,ios,android	impl	<MenuId as PartialEq<&MenuId>>	a4a08093dbbd	not-applicable	read			Impl header or Rust marker trait.
+66	macos,windows,linux,ios,android	method	<MenuId as PartialEq<&MenuId>>::eq	20d05042117e	translated	unit		internal/port/muda/menu_id.go#MenuId.Equal	Runtime does not use it yet.
+76	macos,windows,linux,ios,android	test	tests::is_eq	2b50c3667142	translated	unit		internal/port/muda/items_test.go#TestMenuIdAndCounter	Without the cases that differ only in the Rust type of the other side. Runtime does not use it yet.

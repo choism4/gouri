@@ -23,8 +23,9 @@ type platformHalf interface {
 	hasElementFullscreen(major, minor int) bool
 	// configure is what only iOS sets on the configuration.
 	configure(c *creation)
-	// newWebView makes the web view with its frame and background. The caller owns it.
-	newWebView(c *creation, ivars *WryWebViewIvars) (ID, error)
+	// newWebView initializes the web view, with creation.initWebView, and sets its background. The caller
+	// owns it.
+	newWebView(c *creation) (ID, error)
 	arrange(c *creation, webview, preferences ID)
 	prepareWindow(c *creation) error
 	inject(c *creation, w *InnerWebView) error
@@ -50,7 +51,7 @@ func (macOS) hasElementFullscreen(major, minor int) bool {
 
 func (macOS) configure(*creation) {}
 
-func (macOS) newWebView(c *creation, ivars *WryWebViewIvars) (ID, error) {
+func (macOS) newWebView(c *creation) (ID, error) {
 	window, err := c.nsWindow()
 	if err != nil {
 		return 0, err
@@ -88,8 +89,7 @@ func (macOS) newWebView(c *creation, ivars *WryWebViewIvars) (ID, error) {
 	} else {
 		frame.Origin = NSPoint{X: float64(x), Y: -float64(y)}
 	}
-	webview := newObject(webviews, ivars, sys.AllocWryWebView,
-		func(allocated ID) ID { return sys.InitWryWebView(allocated, frame, c.config) }, func() {})
+	webview := c.initWebView(frame)
 	if webview == 0 {
 		return 0, fmt.Errorf("%w: WryWebView", ErrNativeObject)
 	}
@@ -304,9 +304,7 @@ func (w *InnerWebView) SetTrafficLightInset(position tao.Position) error {
 			return ErrWindowClosed
 		}
 		defer sys.Release(window)
-		parent := sys.Retain(w.parentView)
-		defer sys.Release(parent)
-		return parentSetTrafficLightInset(parent, window, position)
+		return parentSetTrafficLightInset(w.parentView, window, position)
 	})
 }
 

@@ -1,52 +1,52 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-46	macos,windows,linux,ios,android	impl	<Menu as Drop>	ba42e4822986	unreviewed				
-47	macos,windows,linux,ios,android	method	<Menu as Drop>::drop	2cbd474950f9	unreviewed				
-78	macos,windows,linux,ios,android	impl	<Menu as Default>	a92b6bd48c9e	unreviewed				
-79	macos,windows,linux,ios,android	method	<Menu as Default>::default	20ab362c3aae	unreviewed				
-86	macos,windows,linux,ios,android	method	Menu::new	a143c4c378be	unreviewed				
-91	macos,windows,linux,ios,android	method	Menu::with_id	ebf2b640a057	unreviewed				
-95	macos,windows,linux,ios,android	method	Menu::new_inner	3120af6f65ee	unreviewed				
-106	macos,windows,linux,ios,android	method	Menu::with_items	cafb938e7e17	unreviewed				
-113	macos,windows,linux,ios,android	method	Menu::with_id_and_items	d37546264a51	unreviewed				
-123	macos,windows,linux,ios,android	method	Menu::id	62021c24fce0	unreviewed				
-134	macos,windows,linux,ios,android	method	Menu::append	89d6b2c1bc8b	unreviewed				
-145	macos,windows,linux,ios,android	method	Menu::append_items	f92e122d0395	unreviewed				
-160	macos,windows,linux,ios,android	method	Menu::prepend	381f841cc6f7	unreviewed				
-171	macos,windows,linux,ios,android	method	Menu::prepend_items	87ffd8508953	unreviewed				
-182	macos,windows,linux,ios,android	method	Menu::insert	c579d40af0f7	unreviewed				
-193	macos,windows,linux,ios,android	method	Menu::insert_items	883b8830cebd	unreviewed				
-201	macos,windows,linux,ios,android	method	Menu::add_menu_item	7c801bcc4924	unreviewed				
-221	macos,windows,linux,ios,android	method	Menu::remove	caa70a6e3b3f	unreviewed				
-237	macos,windows,linux,ios,android	method	Menu::remove_at	9faf8f1f8262	unreviewed				
-256	macos,windows,linux,ios,android	method	Menu::items	4973b94c5bac	unreviewed				
-306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	unreviewed				
-347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	unreviewed				
-361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	unreviewed				
-379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	unreviewed				
-389	windows	method	Menu::haccel	42c072fa68e3	unreviewed				
-404	linux	method	Menu::remove_for_gtk_window	5c8c1bae2a11	unreviewed				
-421	windows	method	Menu::remove_for_hwnd	7c420fe22ff2	unreviewed				
-436	linux	method	Menu::hide_for_gtk_window	7e8bc10a4b2c	unreviewed				
-449	windows	method	Menu::hide_for_hwnd	7bc28946e937	unreviewed				
-464	linux	method	Menu::show_for_gtk_window	e4d22008c76e	unreviewed				
-477	windows	method	Menu::show_for_hwnd	7474c8eeb364	unreviewed				
-492	linux	method	Menu::is_visible_on_gtk_window	ab6affa1946c	unreviewed				
-512	linux	method	Menu::gtk_menubar_for_gtk_window	af6c330c41a1	unreviewed				
-531	linux	method	Menu::gtk_menubar_for_gtk_window#2	f35a42b2bffe	unreviewed				
-544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	unreviewed				
-550	macos	method	Menu::init_for_nsapp	b718ccad575c	unreviewed				
-556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	unreviewed				
-561	macos,windows,linux,ios,android	impl	<Menu as crate::sealed::Sealed>	9c8078d6c4cd	unreviewed				
-562	macos,windows,linux,ios,android	impl	<Menu as ContextMenu>	ef41841a4d0f	unreviewed				
-564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	unreviewed				
-569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	unreviewed				
-575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	unreviewed				
-580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	unreviewed				
-594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	da85d18eacdc	unreviewed				
-616	linux	method	<Menu as ContextMenu>::gtk_context_menu	6c9407b73766	unreviewed				
-631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	unreviewed				
-637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	unreviewed				
-648	macos	method	<Menu as ContextMenu>::ns_menu	304ea9cec888	unreviewed				
-652	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::as_menu	6a25d1b31787	unreviewed				
-657	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::snapshot_handle	55f3a032abbc	unreviewed				
-673	macos,windows,linux,ios,android	fn	positions_of	7a6c5fd8aad4	unreviewed				
+46	macos,windows,linux,ios,android	impl	<Menu as Drop>	ba42e4822986	not-applicable	read			Impl header or Rust marker trait.
+47	macos,windows,linux,ios,android	method	<Menu as Drop>::drop	2cbd474950f9	translated	unit		internal/port/muda/menu.go#children.destroy	When the last handle is closed. Windows backends get Destroy too; upstream calls it on the other systems. Runtime does not use it yet.
+78	macos,windows,linux,ios,android	impl	<Menu as Default>	a92b6bd48c9e	not-applicable	read			Impl header or Rust marker trait.
+79	macos,windows,linux,ios,android	method	<Menu as Default>::default	20ab362c3aae	translated	unit		internal/port/muda/menu.go#NewMenu	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+86	macos,windows,linux,ios,android	method	Menu::new	a143c4c378be	translated	unit		internal/port/muda/menu.go#NewMenu	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+91	macos,windows,linux,ios,android	method	Menu::with_id	ebf2b640a057	translated	unit		internal/port/muda/menu.go#NewMenuWithID	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+95	macos,windows,linux,ios,android	method	Menu::new_inner	3120af6f65ee	translated	unit		internal/port/muda/menu.go#newMenuInner	An error if the system cannot create it, where upstream panics. Runtime does not use it yet.
+106	macos,windows,linux,ios,android	method	Menu::with_items	cafb938e7e17	translated	unit		internal/port/muda/menu.go#NewMenuWithItems	Runtime does not use it yet.
+113	macos,windows,linux,ios,android	method	Menu::with_id_and_items	d37546264a51	translated	unit		internal/port/muda/menu.go#NewMenuWithIDAndItems	Runtime does not use it yet.
+123	macos,windows,linux,ios,android	method	Menu::id	62021c24fce0	translated	unit		internal/port/muda/menu.go#Menu.ID	Runtime does not use it yet.
+134	macos,windows,linux,ios,android	method	Menu::append	89d6b2c1bc8b	translated	unit		internal/port/muda/menu.go#Menu.Append	Runtime does not use it yet.
+145	macos,windows,linux,ios,android	method	Menu::append_items	f92e122d0395	translated	unit		internal/port/muda/menu.go#Menu.AppendItems	Runtime does not use it yet.
+160	macos,windows,linux,ios,android	method	Menu::prepend	381f841cc6f7	translated	unit		internal/port/muda/menu.go#Menu.Prepend	Runtime does not use it yet.
+171	macos,windows,linux,ios,android	method	Menu::prepend_items	87ffd8508953	translated	unit		internal/port/muda/menu.go#Menu.PrependItems	Runtime does not use it yet.
+182	macos,windows,linux,ios,android	method	Menu::insert	c579d40af0f7	translated	unit		internal/port/muda/menu.go#Menu.Insert	Runtime does not use it yet.
+193	macos,windows,linux,ios,android	method	Menu::insert_items	883b8830cebd	translated	unit		internal/port/muda/menu.go#Menu.InsertItems	Runtime does not use it yet.
+201	macos,windows,linux,ios,android	method	Menu::add_menu_item	7c801bcc4924	translated	unit		internal/port/muda/menu.go#Menu.addMenuItem,internal/port/muda/menu.go#children.add	ErrBusy or ErrClosed where upstream panics or cannot be called; ErrInvalidPosition where it panics. Runtime does not use it yet.
+221	macos,windows,linux,ios,android	method	Menu::remove	caa70a6e3b3f	translated	unit		internal/port/muda/menu.go#Menu.Remove,internal/port/muda/menu.go#children.remove	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+237	macos,windows,linux,ios,android	method	Menu::remove_at	9faf8f1f8262	translated	unit		internal/port/muda/menu.go#Menu.RemoveAt,internal/port/muda/menu.go#children.removeAt	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+256	macos,windows,linux,ios,android	method	Menu::items	4973b94c5bac	translated	unit		internal/port/muda/menu.go#Menu.Items	The caller closes the items. Runtime does not use it yet.
+306	linux	method	Menu::init_for_gtk_window	9ef45d038e88	divergent	read:linux		pkg/runtime/linux/app_linux.go#App.buildGTKMenuBarOnMain	GTK 3 only, and only while a window is created: a menu cannot be given to a window that exists, nor be put into a container of the caller.
+347	windows	method	Menu::init_for_hwnd	70e3eef1cfd6	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwnd	The runtime does not call it yet.
+361	windows	method	Menu::init_for_hwnd_with_theme	0da1227b06b4	translated	unit		internal/port/muda/platform_impl/windows/items.go#InitForHwndWithTheme	The runtime does not call it yet.
+379	windows	method	Menu::set_theme_for_hwnd	bc540a57a57d	translated	unit		internal/port/muda/platform_impl/windows/items.go#SetThemeForHwnd	The runtime does not call it yet.
+389	windows	method	Menu::haccel	42c072fa68e3	translated	unit		internal/port/muda/platform_impl/windows/items.go#Haccel	The runtime does not call it yet.
+404	linux	method	Menu::remove_for_gtk_window	5c8c1bae2a11	missing	read:linux			The menu bar belongs to the window from its creation and is not changed later.
+421	windows	method	Menu::remove_for_hwnd	7c420fe22ff2	translated	unit		internal/port/muda/platform_impl/windows/items.go#RemoveForHwnd	The runtime does not call it yet.
+436	linux	method	Menu::hide_for_gtk_window	7e8bc10a4b2c	missing	read:linux			The menu bar belongs to the window from its creation and is not changed later.
+449	windows	method	Menu::hide_for_hwnd	7bc28946e937	translated	unit		internal/port/muda/platform_impl/windows/items.go#HideForHwnd	The runtime does not call it yet.
+464	linux	method	Menu::show_for_gtk_window	e4d22008c76e	missing	read:linux			The menu bar belongs to the window from its creation and is not changed later.
+477	windows	method	Menu::show_for_hwnd	7474c8eeb364	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowForHwnd	The runtime does not call it yet.
+492	linux	method	Menu::is_visible_on_gtk_window	ab6affa1946c	missing	read:linux			The menu bar belongs to the window from its creation and is not changed later.
+512	linux	method	Menu::gtk_menubar_for_gtk_window	af6c330c41a1	missing	read:linux			Nothing hands out the menu bar.
+531	linux	method	Menu::gtk_menubar_for_gtk_window#2	f35a42b2bffe	missing	read:linux			Nothing hands out the menu bar, and there is no GTK 4.
+544	windows	method	Menu::is_visible_on_hwnd	1d8662130f19	translated	unit		internal/port/muda/platform_impl/windows/items.go#IsVisibleOnHwnd	The runtime does not call it yet.
+550	macos	method	Menu::init_for_nsapp	b718ccad575c	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#InitForNSApp	Runtime does not use it yet. Not observed in a running application yet.
+556	macos	method	Menu::remove_for_nsapp	0eba506e59bb	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#RemoveForNSApp	Runtime does not use it yet. Not observed in a running application yet.
+561	macos,windows,linux,ios,android	impl	<Menu as crate::sealed::Sealed>	9c8078d6c4cd	not-applicable	read			Impl header or Rust marker trait.
+562	macos,windows,linux,ios,android	impl	<Menu as ContextMenu>	ef41841a4d0f	not-applicable	read			Impl header or Rust marker trait.
+564	windows	method	<Menu as ContextMenu>::hpopupmenu	58b10845e939	translated	unit		internal/port/muda/platform_impl/windows/items.go#Hpopupmenu	The runtime does not call it yet.
+569	windows	method	<Menu as ContextMenu>::show_context_menu_for_hwnd	ec1d4beaede9	translated	unit		internal/port/muda/platform_impl/windows/items.go#ShowContextMenuForHwnd	The runtime does not call it yet.
+575	windows	method	<Menu as ContextMenu>::attach_menu_subclass_for_hwnd	11a876ea291b	translated	unit		internal/port/muda/platform_impl/windows/items.go#AttachMenuSubclassForHwnd	The runtime does not call it yet.
+580	windows	method	<Menu as ContextMenu>::detach_menu_subclass_from_hwnd	b2b14c8f5e2a	translated	unit		internal/port/muda/platform_impl/windows/items.go#DetachMenuSubclassFromHwnd	The runtime does not call it yet.
+594	linux	method	<Menu as ContextMenu>::show_context_menu_for_gtk_window	da85d18eacdc	missing	read:linux			The menu plugin returns an error for menus that open at a position on Linux.
+616	linux	method	<Menu as ContextMenu>::gtk_context_menu	6c9407b73766	missing	read:linux			Nothing hands out a GTK menu.
+631	linux	method	<Menu as ContextMenu>::gtk_context_menu#2	7ed6553fd927	missing	read:linux			Nothing hands out a GTK menu.
+637	macos	method	<Menu as ContextMenu>::show_context_menu_for_nsview	2a9ed8df2af8	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet. Not observed in a running application yet.
+648	macos	method	<Menu as ContextMenu>::ns_menu	304ea9cec888	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
+652	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::as_menu	6a25d1b31787	translated	unit		internal/port/muda/menu.go#Menu.AsMenu	Runtime does not use it yet.
+657	macos,windows,linux,ios,android	method	<Menu as ContextMenu>::snapshot_handle	55f3a032abbc	translated	unit		internal/port/muda/menu.go#Menu.SnapshotHandle	Runtime does not use it yet.
+673	macos,windows,linux,ios,android	fn	positions_of	7a6c5fd8aad4	translated	unit		internal/port/muda/menu.go#children.remove	Runtime does not use it yet.

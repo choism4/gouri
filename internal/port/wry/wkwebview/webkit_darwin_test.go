@@ -4,6 +4,7 @@ package wkwebview
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -33,6 +34,15 @@ func TestNativeClasses(t *testing.T) {
 		c.message: {"userContentController:didReceiveScriptMessage:"},
 		c.title:   {"observeValueForKeyPath:ofObject:change:context:"},
 		c.scheme:  {"webView:startURLSchemeTask:", "webView:stopURLSchemeTask:"},
+		c.navigation: {"webView:decidePolicyForNavigationAction:decisionHandler:", "webView:decidePolicyForNavigationResponse:decisionHandler:",
+			"webView:didFinishNavigation:", "webView:didCommitNavigation:", "webView:navigationAction:didBecomeDownload:",
+			"webView:navigationResponse:didBecomeDownload:", "webViewWebContentProcessDidTerminate:"},
+		c.download: {"download:decideDestinationUsingResponse:suggestedFilename:completionHandler:", "downloadDidFinish:",
+			"download:didFailWithError:resumeData:"},
+		c.ui: {"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
+			"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"},
+		c.window: {"windowWillClose:"},
 	} {
 		for _, method := range methods {
 			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
@@ -40,22 +50,78 @@ func TestNativeClasses(t *testing.T) {
 			}
 		}
 	}
-	if !get[bool](ID(c.scheme), "conformsToProtocol:", pureobjc.GetProtocol("WKURLSchemeHandler")) {
-		t.Error("the scheme handler does not adopt WKURLSchemeHandler")
+	for class, name := range map[pureobjc.Class]string{
+		c.scheme: "WKURLSchemeHandler", c.navigation: "WKNavigationDelegate", c.download: "WKDownloadDelegate",
+		c.ui: "WKUIDelegate", c.window: "NSWindowDelegate",
+	} {
+		// A protocol that the runtime does not know is not adopted; WebKit asks for the methods.
+		if p := pureobjc.GetProtocol(name); p != nil && !get[bool](ID(class), "conformsToProtocol:", p) {
+			t.Errorf("a class does not adopt %s", name)
+		}
 	}
 }
 
-// TestNativeURLSchemes compares checkURLScheme with what WebKit serves itself. That WebKit raises an
-// exception for the refused ones cannot be tested here: it would end the test.
-func TestNativeURLSchemes(t *testing.T) {
-	for scheme, handles := range map[string]bool{
-		"tauri": false, "asset": false, "ipc": false, "http": true, "https": true, "file": true, "about": true,
-		"data": true, "blob": true, "HTTP": true,
-	} {
-		if got := sys.HandlesURLScheme(scheme); got != handles {
-			t.Errorf("HandlesURLScheme(%q) = %v", scheme, got)
-		}
+// TestNativeExceptions makes the real WebKit raise the exceptions that upstream catches. An exception that got
+// through would end the program. WebKit ends it too if a configuration is made away from the main thread, so this
+// is a child process. It has no window and no web view.
+func TestNativeExceptions(t *testing.T) {
+	guitest.Require(t) // it opens no window, but starts this binary again
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
+	cmd := exec.Command(exe, "-test.run=^$")
+	cmd.Env = append(os.Environ(), childVariable+"=exceptions")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+func exceptionsChild() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	sys.AutoreleasePool(func() {
+		config := sys.NewConfiguration()
+		defer sys.Release(config)
+		handler := createURLSchemeHandler("exceptions", 0)
+		defer sys.Release(handler)
+		for _, c := range []struct {
+			scheme string
+			ok     bool
+		}{
+			{"tauri", true}, {"tauri", false}, {"TAURI", false}, {"asset+a.b-1", true},
+			{"http", false}, {"HTTPS", false}, {"file", false}, {"about", false}, {"data", false}, {"blob", false},
+			{"", false}, {"1a", false}, {"a_b", false}, {"a b", false}, {"é", false}, {"-a", false},
+		} {
+			if ok := sys.ConfigurationSetURLSchemeHandler(config, handler, c.scheme); ok != c.ok {
+				fail("scheme %q: %v", c.scheme, ok)
+			}
+		}
+
+		// The first handler is not ours, as in a configuration that the application brings.
+		controller := sys.ConfigurationUserContentController(config)
+		defer sys.Release(controller)
+		if !sys.ControllerAddScriptMessageHandler(controller, handler, "ipc") {
+			fail("the first message handler is refused")
+		}
+		sys.AutoreleasePool(func() {
+			delegate := newWryWebViewDelegate(controller, func(wry.Request[string]) {})
+			if delegate == 0 {
+				fail("no delegate")
+			}
+			sys.Release(delegate)
+		})
+		if len(messageDelegates) != 0 {
+			fail("the delegate was refused and is still retained")
+		}
+		sys.ControllerRemoveScriptMessageHandler(controller, "ipc")
+
+		// An object that is no task refuses the messages of one, and so does a task that WebKit has stopped.
+		if sys.TaskDidReceiveResponse(handler, 0) || sys.TaskDidReceiveData(handler, nil) || sys.TaskDidFinish(handler) {
+			fail("a message has been answered")
+		}
+	})
+	return errors.Join(errs...)
 }
 
 func TestNativeVersion(t *testing.T) {
@@ -97,6 +163,73 @@ func TestNativeJSON(t *testing.T) {
 }
 
 func inf() float64 { zero := 0.0; return 1 / zero }
+
+// TestNativeBlock calls blocks through their address, as those of WebKit are called.
+func TestNativeBlock(t *testing.T) {
+	var got []uintptr
+	withBlock(func(_ pureobjc.Block, v uintptr) { got = append(got, v) }, func(b pureobjc.Block) {
+		sys.CallBlockInt(ID(b), 2)
+		sys.CallBlockID(ID(b), 0)
+		sys.CallBlockID(ID(b), 0x1234)
+	})
+	sys.CallBlockInt(0, 1) // no block is no call
+	if len(got) != 3 || got[0] != 2 || got[1] != 0 || got[2] != 0x1234 {
+		t.Errorf("%#x", got)
+	}
+}
+
+func TestNativeFileURL(t *testing.T) {
+	sys.AutoreleasePool(func() {
+		url := sys.FileURLWithPath("/a b/c#?.txt")
+		defer sys.Release(url)
+		if got := text(send(url, "path")); got != "/a b/c#?.txt" || !get[bool](url, "isFileURL") {
+			t.Errorf("%q", got)
+		}
+	})
+}
+
+// TestNativeWebViewClass asks for the class of what is no web view. TestE2ENativeWebView has a real one.
+func TestNativeWebViewClass(t *testing.T) {
+	sys.AutoreleasePool(func() {
+		for _, object := range []ID{ID(objc.NSString("a")), ID(class("NSObject"))} {
+			if mac.IsWKWebView(object) {
+				t.Errorf("%#x is a web view", object)
+			}
+		}
+	})
+}
+
+// TestNativePasteboard uses a pasteboard of its own, not the one of the user.
+func TestNativePasteboard(t *testing.T) {
+	guitest.Require(t) // it needs the pasteboard service
+	sys.AutoreleasePool(func() {
+		dir := t.TempDir()
+		pasteboard := ID(send(class("NSPasteboard"), "pasteboardWithUniqueName"))
+		defer send(pasteboard, "releaseGlobally")
+		clear := func() { get[int](pasteboard, "clearContents") }
+		clear()
+		if fileURLPaths(pasteboard) != nil || filenames(pasteboard) != nil {
+			t.Error("an empty pasteboard has files")
+		}
+		file := sys.FileURLWithPath(dir)
+		defer sys.Release(file)
+		reference := send(file, "fileReferenceURL")
+		page := sys.URLWithString("https://example.com/")
+		defer sys.Release(page)
+		get[bool](pasteboard, "writeObjects:", objc.NSArray(obj(page), reference))
+		want := text(send(ID(send(ID(reference), "filePathURL")), "path"))
+		if got := fileURLPaths(pasteboard); len(got) != 1 || got[0] != want || want == "" {
+			t.Errorf("files %q, want %q", got, want)
+		}
+		clear()
+		kind := stringConstant("NSFilenamesPboardType")
+		send(pasteboard, "declareTypes:owner:", objc.NSArray(kind), objcID(0))
+		get[bool](pasteboard, "setPropertyList:forType:", objc.NSArray(objc.NSString("/a"), objc.NSString("/b")), kind)
+		if got := filenames(pasteboard); len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
+			t.Errorf("names %q", got)
+		}
+	})
+}
 
 func TestNativeRequest(t *testing.T) {
 	sys.AutoreleasePool(func() {
@@ -220,7 +353,7 @@ func runLoopChild() error {
 
 const childVariable = "GOURI_WRY_WKWEBVIEW_CHILD"
 
-var children = map[string]func() error{"runloop": runLoopChild}
+var children = map[string]func() error{"runloop": runLoopChild, "exceptions": exceptionsChild}
 
 func init() {
 	if os.Getenv(childVariable) != "" {

@@ -1,22 +1,22 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	macos,windows,linux,ios,android	method	TrayIconId::new	40fdc8a22708	unreviewed				
-17	macos,windows,linux,ios,android	method	TrayIconId::new_unique	bd2599e5aed0	unreviewed				
-22	macos,windows,linux,ios,android	impl	<TrayIconId as AsRef<str>>	17474b335c30	unreviewed				
-23	macos,windows,linux,ios,android	method	<TrayIconId as AsRef<str>>::as_ref	f34011b46d4c	unreviewed				
-28	macos,windows,linux,ios,android	impl	<TrayIconId as From<T>>	deaa547cf466	unreviewed				
-29	macos,windows,linux,ios,android	method	<TrayIconId as From<T>>::from	4b1a7302f9ae	unreviewed				
-34	macos,windows,linux,ios,android	impl	<TrayIconId as FromStr>	383425a01f23	unreviewed				
-37	macos,windows,linux,ios,android	method	<TrayIconId as FromStr>::from_str	8e384f6868c3	unreviewed				
-42	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&str>>	6a9e1ce288a2	unreviewed				
-43	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
-48	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<&str>>	690c197b060f	unreviewed				
-49	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<&str>>::eq	2db145bee224	unreviewed				
-54	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<String>>	136b3b55dc48	unreviewed				
-55	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
-60	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<String>>	f0c9680f7241	unreviewed				
-61	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<String>>::eq	b78b5e3b796b	unreviewed				
-66	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&String>>	1725b7ad4a18	unreviewed				
-67	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&String>>::eq	f048ce30481a	unreviewed				
-72	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&TrayIconId>>	eedba2b5f59c	unreviewed				
-73	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&TrayIconId>>::eq	aac28ba4fdb0	unreviewed				
-83	macos,windows,linux,ios,android	test	test::is_eq	c22e4efaec72	unreviewed				
+12	macos,windows,linux,ios,android	method	TrayIconId::new	40fdc8a22708	translated	unit		internal/port/trayicon/tray_icon_id.go#NewTrayIconId	not used by the runtime yet; not reviewed by another checker yet
+17	macos,windows,linux,ios,android	method	TrayIconId::new_unique	bd2599e5aed0	translated	unit		internal/port/trayicon/tray_icon_id.go#newUniqueTrayIconId	not used by the runtime yet; not reviewed by another checker yet
+22	macos,windows,linux,ios,android	impl	<TrayIconId as AsRef<str>>	17474b335c30	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId	Rust trait; Go uses TrayIconId.String and exported Value field
+23	macos,windows,linux,ios,android	method	<TrayIconId as AsRef<str>>::as_ref	f34011b46d4c	translated	unit		internal/port/trayicon/tray_icon_id.go#TrayIconId.String	not used by the runtime yet; not reviewed by another checker yet
+28	macos,windows,linux,ios,android	impl	<TrayIconId as From<T>>	deaa547cf466	not-applicable	read		internal/port/trayicon/tray_icon_id.go#NewTrayIconId	Rust trait; Go calls NewTrayIconId directly
+29	macos,windows,linux,ios,android	method	<TrayIconId as From<T>>::from	4b1a7302f9ae	not-applicable	read		internal/port/trayicon/tray_icon_id.go#NewTrayIconId	Rust trait; Go calls NewTrayIconId directly
+34	macos,windows,linux,ios,android	impl	<TrayIconId as FromStr>	383425a01f23	not-applicable	read		internal/port/trayicon/tray_icon_id.go#NewTrayIconId	Rust infallible trait; Go calls NewTrayIconId directly
+37	macos,windows,linux,ios,android	method	<TrayIconId as FromStr>::from_str	8e384f6868c3	not-applicable	read		internal/port/trayicon/tray_icon_id.go#NewTrayIconId	Rust infallible trait; Go calls NewTrayIconId directly
+42	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&str>>	6a9e1ce288a2	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	Rust operator overload; Go uses EqualString
+43	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&str>>::eq	2db145bee224	translated	unit		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	not used by the runtime yet; not reviewed by another checker yet
+48	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<&str>>	690c197b060f	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	Rust ref operator overload; Go uses EqualString
+49	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<&str>>::eq	2db145bee224	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	covered by TrayIconId.EqualString
+54	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<String>>	136b3b55dc48	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	Rust operator overload; Go uses EqualString
+55	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<String>>::eq	b78b5e3b796b	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	covered by TrayIconId.EqualString
+60	macos,windows,linux,ios,android	impl	<&TrayIconId as PartialEq<String>>	f0c9680f7241	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	Rust ref operator overload; Go uses EqualString
+61	macos,windows,linux,ios,android	method	<&TrayIconId as PartialEq<String>>::eq	b78b5e3b796b	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	covered by TrayIconId.EqualString
+66	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&String>>	1725b7ad4a18	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	Rust ref operator overload; Go uses EqualString
+67	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&String>>::eq	f048ce30481a	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.EqualString	covered by TrayIconId.EqualString
+72	macos,windows,linux,ios,android	impl	<TrayIconId as PartialEq<&TrayIconId>>	eedba2b5f59c	not-applicable	read		internal/port/trayicon/tray_icon_id.go#TrayIconId.Equal	Rust ref operator overload; Go uses Equal
+73	macos,windows,linux,ios,android	method	<TrayIconId as PartialEq<&TrayIconId>>::eq	aac28ba4fdb0	translated	unit		internal/port/trayicon/tray_icon_id.go#TrayIconId.Equal	not used by the runtime yet; not reviewed by another checker yet
+83	macos,windows,linux,ios,android	test	test::is_eq	c22e4efaec72	translated	unit		internal/port/trayicon/trayicon_test.go#TestCounterAndTrayIconId	translated in TestCounterAndTrayIconId

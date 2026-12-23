@@ -258,11 +258,11 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
     NSMutableArray *urls = [NSMutableArray array];
     for (UIOpenURLContext *ctx in contexts)
         [urls addObject:ctx.URL];
-    EVENT(OpenURLs, urls, 0, 0);
+    EVENT(OpenURLs, urls, NSStringFromSelector(_cmd), 0);
 }
 - (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity {
     if (activity.webpageURL)
-        EVENT(OpenURLs, @[ activity.webpageURL ], 0, 0);
+        EVENT(OpenURLs, @[ activity.webpageURL ], NSStringFromSelector(_cmd), 0);
 }
 - (NSUserActivity *)stateRestorationActivityForScene:(UIScene *)scene {
     return nil;
@@ -309,7 +309,7 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
     return cfg;
 }
 - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary *)options {
-    EVENT(OpenURLs, @[ url ], 0, 0);
+    EVENT(OpenURLs, @[ url ], NSStringFromSelector(_cmd), 0);
     return YES;
 }
 - (BOOL)application:(UIApplication *)app
@@ -317,7 +317,7 @@ static void activate(uintptr_t requesting, uintptr_t scene, int modern) {
       restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>> *))handler {
     if (!activity.webpageURL)
         return NO;
-    EVENT(OpenURLs, @[ activity.webpageURL ], 0, 0);
+    EVENT(OpenURLs, @[ activity.webpageURL ], NSStringFromSelector(_cmd), 0);
     return YES;
 }
 - (void)applicationWillResignActive:(UIApplication *)app {

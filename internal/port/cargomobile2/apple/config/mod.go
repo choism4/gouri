@@ -358,7 +358,42 @@ func (c *Config) ExportDir() string  { return util.PrefixPath(c.ProjectDir(), "b
 func (c *Config) ExportPlistPath() string {
 	return util.PrefixPath(c.ProjectDir(), c.exportOptionsPlistPath)
 }
+
+// IpaMissingError reports the two candidate paths checked by IpaPath.
+type IpaMissingError struct {
+	Old string
+	New string
+}
+
+func (e *IpaMissingError) Error() string {
+	return fmt.Sprintf("IPA appears to be missing. Not found at either %s or %s", e.Old, e.New)
+}
+
+// IpaPath mirrors Config::ipa_path.
+// Requires a regular file (following symlinks, matching Rust's Path::is_file()).
+func (c *Config) IpaPath() (string, error) {
+	oldPath := filepath.Join(c.ExportDir(), c.Scheme()+".ipa")
+	// Upstream comment: "It seems like the format changed recently?"
+	newPath := filepath.Join(c.ExportDir(), c.app.StylizedName()+".ipa")
+	for _, p := range []string{oldPath, newPath} {
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+			return p, nil
+		}
+	}
+	return "", &IpaMissingError{Old: oldPath, New: newPath}
+}
+
+// AppPath mirrors Config::app_path.
+func (c *Config) AppPath() string {
+	return filepath.Join(c.ExportDir(), "Payload", c.app.StylizedName()+".app")
+}
+
 func (c *Config) Scheme() string             { return c.app.Name() + "_iOS" }
 func (c *Config) BundleVersion() string      { return c.bundleVersion }
 func (c *Config) BundleVersionShort() string { return c.bundleVersionShort }
 func (c *Config) DevelopmentTeam() *string   { return c.developmentTeam }
+func (c *Config) IOSVersion() string         { return c.iosVersion }
+func (c *Config) MacOSVersion() string       { return c.macosVersion }
+func (c *Config) UseLegacyBuildSystem() bool { return c.useLegacyBuildSystem }
+func (c *Config) PlistPairs() []PListPair    { return c.plistPairs }
+func (c *Config) EnableBitcode() bool        { return c.enableBitcode }

@@ -41,7 +41,7 @@ func response(t *testing.T, status uint16, body string, headers ...string) wry.R
 func TestSchemeRequest(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	task := f.start(v.webview, "tauri://localhost/a?b=c", func(o *object) {
 		o.method, o.headers = "PUT", [][2]string{{"Range", "bytes=0-1"}, {"X-A", "1"}}
 		o.body, o.hasBody = []byte("body"), true
@@ -73,13 +73,13 @@ func TestSchemeRequest(t *testing.T) {
 func TestSchemeRequestBody(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	for name, c := range map[string]struct {
 		reads []int
 		want  int
 	}{
 		"parts": {[]int{100, 64 << 10, 1}, 100 + 64<<10 + 1}, "empty": {nil, 0},
-		"end": {[]int{5, 0, 7}, 5}, "error": {[]int{5, -1, 7}, 5},
+		"an empty read is not the end": {[]int{5, 0, 7}, 12},
 	} {
 		got = nil
 		stream := f.object("stream")
@@ -96,11 +96,125 @@ func TestSchemeRequestBody(t *testing.T) {
 	}
 }
 
+// TestSchemeBodyError has a body that breaks off. The application must not take the part for the whole.
+func TestSchemeBodyError(t *testing.T) {
+	f := newFake(t)
+	var got []request
+	v, _ := f.webview(asynchronous(&got))
+	stream := f.object("stream")
+	f.o(stream).reads = []int{5, -1, 7}
+	task := f.start(v.webview, "tauri://localhost/", func(o *object) { o.stream = stream })
+	if o := f.o(task); len(got) != 0 || o.state != "finished" || o.status != 404 || f.o(stream).open {
+		t.Errorf("%d requests, %+v", len(got), o)
+	}
+	if len(schemeTasks) != 0 {
+		t.Error("the task is still held")
+	}
+	f.drop(task)
+}
+
+// TestStoppedWhileStarting stops the task, or closes the web view, from inside each call that reads the
+// request. The answer of the application comes too late.
+func TestStoppedWhileStarting(t *testing.T) {
+	for _, shut := range []bool{false, true} {
+		for _, invalid := range []bool{false, true} {
+			n, reached := 1, true
+			for ; reached; n++ {
+				reached = false
+				f := startFake(t)
+				f.loose = true
+				w := f.window()
+				var got []request
+				v, err := f.make(w, false, asynchronous(&got))
+				if err != nil {
+					t.Fatal(err)
+				}
+				stream := f.object("stream")
+				f.o(stream).reads = []int{5}
+				calls, in := 0, ""
+				f.onCall = func(_ int, name string) {
+					if calls++; calls == n && len(got) == 0 && !strings.HasPrefix(name, "TaskDid") {
+						reached, in = true, name
+						if shut {
+							v.Close()
+						} else {
+							f.stop(f.o(v.webview).tasks[0])
+						}
+					}
+				}
+				task := f.start(v.webview, "tauri://localhost/", func(o *object) {
+					o.stream = stream
+					if invalid {
+						o.method = "A B"
+					}
+				})
+				f.onCall = nil
+				if reached && (len(schemeTasks) != 0 || f.o(task).state != "stopped") {
+					t.Errorf("stopped in %s: %d tasks are held, the state is %q", in, len(schemeTasks), f.o(task).state)
+				}
+				for _, r := range got {
+					r.r.Respond(response(t, 200, "late")) // the fake refuses a message to a stopped task
+				}
+				v.Close()
+				w.close()
+				for _, e := range f.end() {
+					t.Errorf("close %v, stopped in %s: %s", shut, in, e)
+				}
+			}
+			if n < 5 {
+				t.Errorf("only %d calls", n)
+			}
+		}
+	}
+}
+
+// TestTheAnswerIsUsedUp has answers that end in an error. Nothing can answer the task again, so nothing may be held
+// for it, before the web view is closed.
+func TestTheAnswerIsUsedUp(t *testing.T) {
+	opaque, _ := wry.ParseHeaderValueBytes([]byte{0xe9})
+	for _, thread := range []string{"main", "other"} {
+		for _, fail := range []string{"NewHTTPURLResponse", "TaskDidReceiveResponse", "TaskDidReceiveData", "TaskDidFinish", "content-type", "ExecAsync"} {
+			if fail == "ExecAsync" && thread == "main" {
+				continue
+			}
+			t.Run(fail+" "+thread, func(t *testing.T) {
+				f := newFake(t)
+				var got []request
+				v, _ := f.webview(asynchronous(&got))
+				task := f.start(v.webview, "tauri://localhost/")
+				url := schemeTasks[task].url
+				f.fail[fail] = true
+				r := response(t, 200, "x")
+				if fail == "content-type" {
+					r.Headers.Insert(wry.MustParseHeaderName(fail), opaque)
+				}
+				answer(f, thread, got[0], r)
+				if fail == "ExecAsync" {
+					// The other thread may not release anything. The next call on the main thread does.
+					if len(schemeTasks) != 1 {
+						t.Error("released on another thread")
+					}
+					f.drop(f.start(v.webview, "tauri://localhost/next"))
+					if schemeTasks[task] != nil {
+						t.Error("still held after the next task")
+					}
+					got[1].r.Respond(response(t, 200, "x"))
+				}
+				if len(schemeTasks) != 0 || f.o(url).refs != 0 || f.o(task).refs != 2 { // the page's and ours
+					t.Errorf("%d tasks are held, the URL has %d references and the task %d", len(schemeTasks), f.o(url).refs, f.o(task).refs)
+				}
+				f.stop(task) // later the page gives up
+				f.drop(task)
+			})
+		}
+	}
+}
+
 // TestSchemeInvalidRequest has requests that the http crate refuses.
 func TestSchemeInvalidRequest(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	for name, change := range map[string]func(*object){
 		"method": func(o *object) { o.method = "A B" },
 		"header": func(o *object) { o.headers = [][2]string{{"a b", "c"}} },
@@ -123,7 +237,7 @@ func TestSchemeInvalidRequest(t *testing.T) {
 func TestSchemeInvalidResponse(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	opaque, _ := wry.ParseHeaderValueBytes([]byte{0xe9})
 	for _, name := range []string{"content-type", "x-opaque"} {
 		task := f.start(v.webview, "tauri://localhost/")
@@ -151,7 +265,7 @@ func TestSchemeInvalidResponse(t *testing.T) {
 // TestQuirkContentLength: the application has the last word.
 func TestQuirkContentLength(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(serve("tauri", func(_ string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
+	v, _ := f.webview(serve("tauri", func(_ string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
 		r.Respond(response(t, 200, "four", "content-length", "99"))
 	}))
 	task := f.start(v.webview, "tauri://localhost/")
@@ -173,7 +287,7 @@ func TestLateAnswers(t *testing.T) {
 			t.Run(name+" "+thread, func(t *testing.T) {
 				f := newFake(t)
 				var got []request
-				v, _, _ := f.webview(asynchronous(&got))
+				v, _ := f.webview(asynchronous(&got))
 				task := f.start(v.webview, "tauri://localhost/")
 				end(f, v, task)
 				if len(schemeTasks) != 0 {
@@ -207,7 +321,7 @@ func answer(f *fake, thread string, r request, response wry.Response[[]byte]) {
 func TestStoppedWhileQueued(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	stopped, kept := f.start(v.webview, "tauri://localhost/1"), f.start(v.webview, "tauri://localhost/2")
 	f.threads = true
 	var wait sync.WaitGroup
@@ -233,7 +347,7 @@ func TestStoppedWhileQueued(t *testing.T) {
 func TestAddressUsedAgain(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	task := f.start(v.webview, "tauri://localhost/old")
 	f.stop(task)
 	o := f.o(task)
@@ -252,6 +366,24 @@ func TestAddressUsedAgain(t *testing.T) {
 	f.drop(task)
 }
 
+// TestStartedTwice has WebKit start a task that it has not stopped. The first request is over then.
+func TestStartedTwice(t *testing.T) {
+	f := newFake(t)
+	var got []request
+	v, _ := f.webview(asynchronous(&got))
+	task := f.start(v.webview, "tauri://localhost/")
+	startTask(f.o(task).handler, v.webview, task)
+	got[0].r.Respond(response(t, 200, "first"))
+	if f.o(task).state != "" {
+		t.Error("the first request is answered")
+	}
+	got[1].r.Respond(response(t, 200, "second"))
+	if string(f.o(task).body) != "second" {
+		t.Errorf("%q", f.o(task).body)
+	}
+	f.drop(task)
+}
+
 // TestStoppedWhileAnswering stops the task, or closes the web view, from inside each message.
 func TestStoppedWhileAnswering(t *testing.T) {
 	for _, name := range []string{"NewHTTPURLResponse", "TaskDidReceiveResponse", "TaskDidReceiveData", "TaskDidFinish"} {
@@ -259,8 +391,9 @@ func TestStoppedWhileAnswering(t *testing.T) {
 			for _, invalid := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s close %v invalid %v", name, shut, invalid), func(t *testing.T) {
 					f := newFake(t)
+					f.loose = true
 					var got []request
-					v, _, _ := f.webview(asynchronous(&got))
+					v, _ := f.webview(asynchronous(&got))
 					var task ID
 					hook := func(_ int, call string) {
 						if call != name {
@@ -288,7 +421,6 @@ func TestStoppedWhileAnswering(t *testing.T) {
 					if state != "stopped" && !(name == "TaskDidFinish" && state == "finished") && !(invalid && name == "TaskDidReceiveData") {
 						t.Errorf("the task is %q", state)
 					}
-					f.drop(task)
 				})
 			}
 		}
@@ -298,7 +430,7 @@ func TestStoppedWhileAnswering(t *testing.T) {
 // TestForgottenResponder has an application that never answers. Nothing may be left when the web view is closed.
 func TestForgottenResponder(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(serve("tauri", func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) {}))
+	v, _ := f.webview(serve("tauri", func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) {}))
 	task := f.start(v.webview, "tauri://localhost/")
 	webview := v.webview
 	v.Close()
@@ -311,7 +443,7 @@ func TestForgottenResponder(t *testing.T) {
 func TestSchemeAfterTheLoop(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	task := f.start(v.webview, "tauri://localhost/")
 	f.fail["ExecAsync"] = true
 	answer(f, "other", got[0], response(t, 200, ""))
@@ -326,7 +458,7 @@ func TestSchemeAfterTheLoop(t *testing.T) {
 func TestPopupWithoutAWryWebView(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	plain := f.object("plain web view")
 	f.o(plain).config = f.keep(f.o(v.webview).config)
 	one := f.start(plain, "tauri://localhost/1")
@@ -347,7 +479,7 @@ func TestPopupWithoutAWryWebView(t *testing.T) {
 
 func TestHandlerPanics(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(serve("tauri", func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) { panic("on purpose") }))
+	v, _ := f.webview(serve("tauri", func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) { panic("on purpose") }))
 	task := f.start(v.webview, "tauri://localhost/")
 	if f.o(task).state != "" || !slices.ContainsFunc(f.log, func(s string) bool { return strings.Contains(s, "on purpose") }) {
 		t.Error("the panic is not logged")
@@ -358,7 +490,7 @@ func TestHandlerPanics(t *testing.T) {
 func TestNoURL(t *testing.T) {
 	f := newFake(t)
 	var got []request
-	v, _, _ := f.webview(asynchronous(&got))
+	v, _ := f.webview(asynchronous(&got))
 	task := f.start(v.webview, "tauri://localhost/", func(o *object) { o.url = "" })
 	if len(got) != 0 || len(schemeTasks) != 0 {
 		t.Error("a request without a URL is passed on")

@@ -148,7 +148,7 @@ func nativeEvent(kind int, a, b, c uintptr) {
 		for _, id := range list(5, a) {
 			urls = append(urls, C.GoString(C.gouri_url(C.uintptr_t(id))))
 		}
-		loop.OpenURLs(urls)
+		loop.OpenURLs(C.GoString(C.gouri_utf8(C.uintptr_t(b))), urls)
 	}
 }
 

@@ -9,12 +9,10 @@ package wkwebview
 import (
 	"fmt"
 	"math"
-	"net"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -131,7 +129,7 @@ func cookieIntoWKWebView(cookie *wry.Cookie) (ID, error) {
 // out, and so is every cookie of a host that is an IP address, although upstream means to
 // include 127.0.0.1.
 func (w *InnerWebView) CookiesForURL(rawURL string) ([]wry.Cookie, error) {
-	scheme, domain, err := parseURL(rawURL)
+	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, wry.URLParseError{Err: err}
 	}
@@ -139,40 +137,19 @@ func (w *InnerWebView) CookiesForURL(rawURL string) ([]wry.Cookie, error) {
 	if err != nil {
 		return nil, err
 	}
+	scheme := u.Scheme()
+	host, _ := u.Host()
+	domain, hasDomain := host.Domain, host.Kind == url.HostDomain
 	var matching []wry.Cookie
 	for _, cookie := range cookies {
 		secure := cookie.Secure != nil && *cookie.Secure
 		cookieDomain := cookie.DomainNormalized()
-		if domain != nil && cookieDomain != nil && *cookieDomain == *domain &&
-			(!secure || scheme == "https" || scheme == "http" && *domain == "localhost") {
+		if hasDomain && cookieDomain != nil && *cookieDomain == domain &&
+			(!secure || scheme == "https" || scheme == "http" && domain == "localhost") {
 			matching = append(matching, cookie)
 		}
 	}
 	return matching, nil
-}
-
-// parseURL gives what Url::scheme and Url::domain of the url crate say. domain is nil without a host
-// and for an IP address. Unlike the crate it does not turn a host in another script into its ASCII form.
-func parseURL(raw string) (scheme string, domain *string, err error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return "", nil, err
-	}
-	if u.Scheme == "" {
-		return "", nil, fmt.Errorf("relative URL without a base")
-	}
-	host := u.Hostname()
-	switch u.Scheme {
-	case "http", "https", "ws", "wss", "ftp", "file":
-		host = strings.ToLower(host)
-		if net.ParseIP(host) != nil {
-			return u.Scheme, nil, nil
-		}
-	}
-	if host == "" || strings.HasPrefix(u.Host, "[") {
-		return u.Scheme, nil, nil
-	}
-	return u.Scheme, &host, nil
 }
 
 // Cookies is cookies. The main run loop works while it waits.

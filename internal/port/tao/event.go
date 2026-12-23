@@ -7,7 +7,6 @@
 // Missing / deferred items:
 // - Generic user event type T is dropped per port/ARCHITECTURE.md; EventUser
 //   holds any until the runtime message type replaces it.
-// - url::Url is represented by net/url.URL pointer.
 //
 // Equality note: do not compare Event, WindowEvent, KeyEvent, StartCause or
 // ControlFlow values with Go's == operator; some variants hold slices
@@ -18,11 +17,10 @@ package tao
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"reflect"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 // PlatformDeviceId is the platform_impl::DeviceId interface consumed by
@@ -211,7 +209,9 @@ func (EventLoopDestroyed) Equal(other Event) bool {
 	return ok
 }
 
-// EventOpened is Event::Opened { urls }.
+// EventOpened is Event::Opened { urls }. URLs retain the url crate's
+// components, including present but empty queries and fragments.
+// Equal compares the serialized addresses in order.
 type EventOpened struct {
 	URLs []*url.URL
 }
@@ -274,8 +274,8 @@ type StartCause interface {
 
 // StartCauseResumeTimeReached is StartCause::ResumeTimeReached.
 type StartCauseResumeTimeReached struct {
-	Start           time.Time
-	RequestedResume time.Time
+	Start           Instant
+	RequestedResume Instant
 }
 
 func (StartCauseResumeTimeReached) isStartCause() {}
@@ -286,8 +286,8 @@ func (s StartCauseResumeTimeReached) Equal(other StartCause) bool {
 
 // StartCauseWaitCancelled is StartCause::WaitCancelled.
 type StartCauseWaitCancelled struct {
-	Start           time.Time
-	RequestedResume *time.Time
+	Start           Instant
+	RequestedResume *Instant
 }
 
 func (StartCauseWaitCancelled) isStartCause() {}

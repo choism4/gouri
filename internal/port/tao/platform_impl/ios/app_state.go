@@ -7,7 +7,6 @@ package ios
 import (
 	"log/slog"
 	"math"
-	"time"
 
 	t "github.com/choism4/gouri/internal/port/tao"
 )
@@ -39,7 +38,7 @@ var transitions = [8]uint8{
 type appState struct {
 	phase                     phase
 	flow, active              t.ControlFlow
-	start                     time.Time
+	start                     t.Instant
 	ready, firstScene         bool
 	key, awaiting, unassigned []*Window
 	queue                     []eventWrapper
@@ -182,7 +181,7 @@ func (l *EventLoop) Wakeup() {
 	case t.ControlFlowWait:
 		cause = t.StartCauseWaitCancelled{Start: s.start}
 	case t.ControlFlowWaitUntil:
-		if l.now().Before(f.Instant) {
+		if l.now().Compare(f.Instant) < 0 {
 			cause = t.StartCauseWaitCancelled{Start: s.start, RequestedResume: &f.Instant}
 		} else {
 			cause = t.StartCauseResumeTimeReached{Start: s.start, RequestedResume: f.Instant}

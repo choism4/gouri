@@ -1,46 +1,46 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-246	macos,windows,linux,ios,android	impl	<TrayIconAttributes as Default>	5d5d74400e44	unreviewed				
-247	macos,windows,linux,ios,android	method	<TrayIconAttributes as Default>::default	081708e4e2c7	unreviewed				
-273	macos,windows,linux,ios,android	method	TrayIconBuilder::new	dc34c235d7aa	unreviewed				
-281	macos,windows,linux,ios,android	method	TrayIconBuilder::with_id	d3248baea76b	unreviewed				
-292	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu	ba1b803b980d	unreviewed				
-303	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon	ab0f73fe2bc9	unreviewed				
-313	macos,windows,linux,ios,android	method	TrayIconBuilder::with_tooltip	627a93966694	unreviewed				
-328	macos,windows,linux,ios,android	method	TrayIconBuilder::with_title	ff6e9ee0ac26	unreviewed				
-337	macos,windows,linux,ios,android	method	TrayIconBuilder::with_temp_dir_path	8de291172c91	unreviewed				
-343	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon_as_template	7c41cf6a3725	unreviewed				
-353	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_left_click	c1a7c9ef28f3	unreviewed				
-363	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_right_click	18906b56b225	unreviewed				
-371	macos,windows,linux,ios,android	method	TrayIconBuilder::with_guid	b39763aa146a	unreviewed				
-378	macos,windows,linux,ios,android	method	TrayIconBuilder::id	b2e8a79855b8	unreviewed				
-383	macos,windows,linux,ios,android	method	TrayIconBuilder::build	cc76c2b40e39	unreviewed				
-404	macos,windows,linux,ios,android	method	TrayIcon::new	d1bd2e52b665	unreviewed				
-418	macos,windows,linux,ios,android	method	TrayIcon::with_id	3e31cd32eba0	unreviewed				
-430	macos,windows,linux,ios,android	method	TrayIcon::id	b2e8a79855b8	unreviewed				
-435	macos,windows,linux,ios,android	method	TrayIcon::set_icon	476cb954c911	unreviewed				
-445	macos,windows,linux,ios,android	method	TrayIcon::set_menu	fbedbf0705ff	unreviewed				
-454	macos,windows,linux,ios,android	method	TrayIcon::set_tooltip	19f23eb07a4d	unreviewed				
-468	macos,windows,linux,ios,android	method	TrayIcon::set_title	d21d49b9e5ca	unreviewed				
-473	macos,windows,linux,ios,android	method	TrayIcon::set_visible	c8968e4c21d9	unreviewed				
-481	macos,windows,linux,ios,android	method	TrayIcon::set_temp_dir_path	5c3c87d48412	unreviewed				
-501	macos,windows,linux,ios,android	method	TrayIcon::set_icon_as_template	2d86d28b5500	unreviewed				
-508	macos,windows,linux,ios,android	method	TrayIcon::set_icon_with_as_template	a1fd446c115c	unreviewed				
-527	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_left_click	4f0b2d67c93c	unreviewed				
-539	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_right_click	6b3af4d99e37	unreviewed				
-554	macos,windows,linux,ios,android	method	TrayIcon::show_menu	49834efa9917	unreviewed				
-564	macos,windows,linux,ios,android	method	TrayIcon::rect	500b98fc52bf	unreviewed				
-572	windows	method	TrayIcon::window_handle	e9f7e950832b	unreviewed				
-580	macos	method	TrayIcon::ns_status_item	52fb77f0a976	unreviewed				
-596	linux,ios,android	method	TrayIcon::app_indicator	efb654a3cb8d	unreviewed				
-698	macos,windows,linux,ios,android	impl	<Rect as Default>	b88e363806de	unreviewed				
-699	macos,windows,linux,ios,android	method	<Rect as Default>::default	87ed4ef429ac	unreviewed				
-716	macos,windows,linux,ios,android	method	TrayIconEvent::id	87319d588409	unreviewed				
-718	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Click	e8c6209ceef3	unreviewed				
-719	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::DoubleClick	a574e624b845	unreviewed				
-720	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Enter	e0ab90426c01	unreviewed				
-721	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Move	451463fd8627	unreviewed				
-722	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Leave	a30967f019ef	unreviewed				
-732	macos,windows,linux,ios,android	method	TrayIconEvent::receiver	c3a0e80f21c8	unreviewed				
-742	macos,windows,linux,ios,android	method	TrayIconEvent::set_event_handler	817ba07f0bf3	unreviewed				
-751	macos,windows,linux,ios,android	method	TrayIconEvent::send	b6a1e4eb8118	unreviewed				
-765	macos,windows,linux,ios,android	test	tests::it_serializes	0e3b039b68ba	unreviewed				
+246	macos,windows,linux,ios,android	impl	<TrayIconAttributes as Default>	5d5d74400e44	not-applicable	read		internal/port/trayicon/lib.go#DefaultTrayIconAttributes	Rust trait; Go uses DefaultTrayIconAttributes
+247	macos,windows,linux,ios,android	method	<TrayIconAttributes as Default>::default	081708e4e2c7	translated	unit		internal/port/trayicon/lib.go#DefaultTrayIconAttributes	not used by the runtime yet; not reviewed by another checker yet
+273	macos,windows,linux,ios,android	method	TrayIconBuilder::new	dc34c235d7aa	translated	unit		internal/port/trayicon/lib.go#NewTrayIconBuilder	not used by the runtime yet; not reviewed by another checker yet
+281	macos,windows,linux,ios,android	method	TrayIconBuilder::with_id	d3248baea76b	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithID	not used by the runtime yet; not reviewed by another checker yet
+292	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu	ba1b803b980d	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithMenu	not used by the runtime yet; not reviewed by another checker yet
+303	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon	ab0f73fe2bc9	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithIcon	not used by the runtime yet; not reviewed by another checker yet
+313	macos,windows,linux,ios,android	method	TrayIconBuilder::with_tooltip	627a93966694	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithTooltip	not used by the runtime yet; not reviewed by another checker yet
+328	macos,windows,linux,ios,android	method	TrayIconBuilder::with_title	ff6e9ee0ac26	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithTitle	not used by the runtime yet; not reviewed by another checker yet
+337	macos,windows,linux,ios,android	method	TrayIconBuilder::with_temp_dir_path	8de291172c91	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithTempDirPath	not used by the runtime yet; not reviewed by another checker yet
+343	macos,windows,linux,ios,android	method	TrayIconBuilder::with_icon_as_template	7c41cf6a3725	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithIconAsTemplate	not used by the runtime yet; not reviewed by another checker yet
+353	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_left_click	c1a7c9ef28f3	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithMenuOnLeftClick	not used by the runtime yet; not reviewed by another checker yet
+363	macos,windows,linux,ios,android	method	TrayIconBuilder::with_menu_on_right_click	18906b56b225	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithMenuOnRightClick	not used by the runtime yet; not reviewed by another checker yet
+371	macos,windows,linux,ios,android	method	TrayIconBuilder::with_guid	b39763aa146a	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.WithGUID	not used by the runtime yet; not reviewed by another checker yet
+378	macos,windows,linux,ios,android	method	TrayIconBuilder::id	b2e8a79855b8	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.ID	not used by the runtime yet; not reviewed by another checker yet
+383	macos,windows,linux,ios,android	method	TrayIconBuilder::build	cc76c2b40e39	translated	unit		internal/port/trayicon/lib.go#TrayIconBuilder.Build	not used by the runtime yet; not reviewed by another checker yet
+404	macos,windows,linux,ios,android	method	TrayIcon::new	d1bd2e52b665	translated	unit		internal/port/trayicon/lib.go#NewTrayIcon	not used by the runtime yet; not reviewed by another checker yet
+418	macos,windows,linux,ios,android	method	TrayIcon::with_id	3e31cd32eba0	translated	unit		internal/port/trayicon/lib.go#NewTrayIconWithID	not used by the runtime yet; not reviewed by another checker yet
+430	macos,windows,linux,ios,android	method	TrayIcon::id	b2e8a79855b8	translated	unit		internal/port/trayicon/lib.go#TrayIcon.ID	not used by the runtime yet; not reviewed by another checker yet
+435	macos,windows,linux,ios,android	method	TrayIcon::set_icon	476cb954c911	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetIcon	not used by the runtime yet; not reviewed by another checker yet
+445	macos,windows,linux,ios,android	method	TrayIcon::set_menu	fbedbf0705ff	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetMenu	not used by the runtime yet; not reviewed by another checker yet
+454	macos,windows,linux,ios,android	method	TrayIcon::set_tooltip	19f23eb07a4d	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetTooltip	not used by the runtime yet; not reviewed by another checker yet
+468	macos,windows,linux,ios,android	method	TrayIcon::set_title	d21d49b9e5ca	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetTitle	not used by the runtime yet; not reviewed by another checker yet
+473	macos,windows,linux,ios,android	method	TrayIcon::set_visible	c8968e4c21d9	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetVisible	not used by the runtime yet; not reviewed by another checker yet
+481	macos,windows,linux,ios,android	method	TrayIcon::set_temp_dir_path	5c3c87d48412	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetTempDirPath	not used by the runtime yet; not reviewed by another checker yet
+501	macos,windows,linux,ios,android	method	TrayIcon::set_icon_as_template	2d86d28b5500	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetIconAsTemplate	not used by the runtime yet; not reviewed by another checker yet
+508	macos,windows,linux,ios,android	method	TrayIcon::set_icon_with_as_template	a1fd446c115c	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetIconWithAsTemplate	not used by the runtime yet; not reviewed by another checker yet
+527	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_left_click	4f0b2d67c93c	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetShowMenuOnLeftClick	not used by the runtime yet; not reviewed by another checker yet
+539	macos,windows,linux,ios,android	method	TrayIcon::set_show_menu_on_right_click	6b3af4d99e37	translated	unit		internal/port/trayicon/lib.go#TrayIcon.SetShowMenuOnRightClick	not used by the runtime yet; not reviewed by another checker yet
+554	macos,windows,linux,ios,android	method	TrayIcon::show_menu	49834efa9917	translated	unit		internal/port/trayicon/lib.go#TrayIcon.ShowMenu	not used by the runtime yet; not reviewed by another checker yet
+564	macos,windows,linux,ios,android	method	TrayIcon::rect	500b98fc52bf	translated	unit		internal/port/trayicon/lib.go#TrayIcon.Rect	not used by the runtime yet; not reviewed by another checker yet
+572	windows	method	TrayIcon::window_handle	e9f7e950832b	translated	unit		internal/port/trayicon/platform_impl/windows/lib.go#WindowHandle	The runtime does not call it yet.
+580	macos	method	TrayIcon::ns_status_item	52fb77f0a976	translated	unit		internal/port/trayicon/platform_impl/macos/mod.go#NSStatusItem	A function; its result is an owner of the status item that the caller closes, as the clone of upstream. Runtime does not use it yet.
+596	linux,ios,android	method	TrayIcon::app_indicator	efb654a3cb8d	missing	read			belongs to Linux AppIndicator platform slice
+698	macos,windows,linux,ios,android	impl	<Rect as Default>	b88e363806de	not-applicable	read		internal/port/trayicon/lib.go#DefaultRect	Rust trait; Go uses DefaultRect
+699	macos,windows,linux,ios,android	method	<Rect as Default>::default	87ed4ef429ac	translated	unit		internal/port/trayicon/lib.go#DefaultRect	not used by the runtime yet; not reviewed by another checker yet
+716	macos,windows,linux,ios,android	method	TrayIconEvent::id	87319d588409	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID	not used by the runtime yet; not reviewed by another checker yet
+718	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Click	e8c6209ceef3	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID@TrayIconEventClick	not used by the runtime yet; not reviewed by another checker yet
+719	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::DoubleClick	a574e624b845	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID@TrayIconEventDoubleClick	not used by the runtime yet; not reviewed by another checker yet
+720	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Enter	e0ab90426c01	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID@TrayIconEventEnter	not used by the runtime yet; not reviewed by another checker yet
+721	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Move	451463fd8627	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID@TrayIconEventMove	not used by the runtime yet; not reviewed by another checker yet
+722	macos,windows,linux,ios,android	branch	TrayIconEvent::id::on TrayIconEvent::Leave	a30967f019ef	translated	unit		internal/port/trayicon/lib.go#TrayIconEvent.ID@TrayIconEventLeave	not used by the runtime yet; not reviewed by another checker yet
+732	macos,windows,linux,ios,android	method	TrayIconEvent::receiver	c3a0e80f21c8	translated	unit		internal/port/trayicon/lib.go#TrayIconEventReceiver	not used by the runtime yet; not reviewed by another checker yet
+742	macos,windows,linux,ios,android	method	TrayIconEvent::set_event_handler	817ba07f0bf3	translated	unit		internal/port/trayicon/lib.go#SetTrayIconEventHandler	not used by the runtime yet; not reviewed by another checker yet
+751	macos,windows,linux,ios,android	method	TrayIconEvent::send	b6a1e4eb8118	translated	unit		internal/port/trayicon/lib.go#SendTrayIconEvent	not used by the runtime yet; not reviewed by another checker yet
+765	macos,windows,linux,ios,android	test	tests::it_serializes	0e3b039b68ba	translated	unit		internal/port/trayicon/trayicon_test.go#TestTrayIconEventJSONAndRoundTrip	translated in TestTrayIconEventJSONAndRoundTrip

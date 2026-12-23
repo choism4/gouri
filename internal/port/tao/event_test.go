@@ -7,11 +7,10 @@ package tao
 import (
 	"cmp"
 	"math"
-	"net/url"
 	"testing"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type fakeDeviceId int
@@ -167,7 +166,7 @@ func TestEventMapNonuserToStaticAndClone(t *testing.T) {
 	}
 
 	// StartCauseWaitCancelled Equal compares time values, not pointer addresses.
-	now := time.Now()
+	now := InstantNow()
 	t1, t2 := now, now
 	sc1 := StartCauseWaitCancelled{Start: now, RequestedResume: &t1}
 	sc2 := StartCauseWaitCancelled{Start: now, RequestedResume: &t2}
@@ -289,5 +288,19 @@ func TestEventEnumOrderings(t *testing.T) {
 	}
 	if ElementStatePressed != 0 || ElementStateReleased != 1 {
 		t.Error("ElementState order mismatch")
+	}
+}
+
+func TestOpenedSerializedEquality(t *testing.T) {
+	opened := func(raw string) EventOpened {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return EventOpened{URLs: []*url.URL{u}}
+	}
+	a := opened("https://EXAMPLE.org:443/x#")
+	if !a.Equal(opened("https://example.org/x#")) || a.Equal(opened("https://example.org/x")) {
+		t.Fatal("Opened must compare the serialized text, including an empty fragment")
 	}
 }

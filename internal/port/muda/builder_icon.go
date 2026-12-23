@@ -116,7 +116,7 @@ func (b *IconMenuItemBuilder) Build(backend PlatformBackend) *IconMenuItem {
 		_ = item.setAcceleratorInner(b.accelerator)
 	}
 	if b.styledText != nil {
-		item.SetStyledText(b.styledText)
+		_ = item.SetStyledText(b.styledText) // nobody else has the item yet
 	}
 	return item
 }

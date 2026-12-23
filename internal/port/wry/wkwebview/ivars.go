@@ -15,24 +15,36 @@ import (
 
 // The ivars of the live objects. Main thread only.
 var (
-	webviews         = map[ID]*WryWebViewIvars{}
-	parents          = map[ID]*wryWebViewParentIvars{}
-	messageDelegates = map[ID]*wryWebViewDelegateIvars{}
-	titleObservers   = map[ID]*documentTitleChangedObserverIvars{}
-	schemeHandlers   = map[ID]*urlSchemeHandlerIvars{}
+	webviews            = map[ID]*wryWebViewIvars{}
+	parents             = map[ID]*wryWebViewParentIvars{}
+	messageDelegates    = map[ID]*wryWebViewDelegateIvars{}
+	titleObservers      = map[ID]*documentTitleChangedObserverIvars{}
+	schemeHandlers      = map[ID]*urlSchemeHandlerIvars{}
+	navigationDelegates = map[ID]*wryNavigationDelegateIvars{}
+	downloadDelegates   = map[ID]*wryDownloadDelegateIvars{}
+	uiDelegates         = map[ID]*wryWebViewUIDelegateIvars{}
+	windowDelegates     = map[ID]*wryNSWindowDelegateIvars{}
 )
 
 // newObject is alloc, set_ivars and init. It returns an owned reference, or 0. The object
 // owns what is in state, which dealloc drops, also if init fails. Only if there is no object at
 // all, unused has to do that.
 func newObject[S any](m map[ID]*S, state *S, alloc func() ID, init func(ID) ID, unused func()) ID {
-	self := alloc()
+	self := allocObject(m, state, alloc)
 	if self == 0 {
 		unused()
 		return 0
 	}
-	m[self] = state
 	return init(self)
+}
+
+// allocObject is alloc and set_ivars. It returns an owned object that init has to be called on, or 0.
+func allocObject[S any](m map[ID]*S, state *S, alloc func() ID) ID {
+	self := alloc()
+	if self != 0 {
+		m[self] = state
+	}
+	return self
 }
 
 // enterObject runs a callback of the object self, which stays alive until it returns, in an
@@ -61,6 +73,13 @@ func deallocObject(self ID) {
 	delete(webviews, self)
 	delete(parents, self)
 	delete(schemeHandlers, self)
+	delete(downloadDelegates, self)
+	delete(uiDelegates, self)
+	delete(windowDelegates, self)
+	if d, ok := navigationDelegates[self]; ok {
+		delete(navigationDelegates, self)
+		d.drop()
+	}
 	if d, ok := messageDelegates[self]; ok {
 		delete(messageDelegates, self)
 		sys.Release(d.controller)

@@ -471,13 +471,14 @@ func (p *PredefinedMenuItem) Text() (out string) {
 }
 
 // SetText sets the text.
-func (p *PredefinedMenuItem) SetText(text string) {
-	p.handle().with(func(i *item[PredefinedMenuItemState]) {
+func (p *PredefinedMenuItem) SetText(text string) error {
+	return change(p.handle(), func(i *item[PredefinedMenuItemState], native PlatformMenuItem) error {
 		var acc *MenuAccelerator
 		i.state.Mut(func(s *PredefinedMenuItemState) {
 			s.Text = text
 			acc = s.PredefinedItemType.Accelerator(s.OS)
 		})
-		i.platform.Item().SetText(text, acc)
+		native.SetText(text, acc)
+		return nil
 	})
 }
