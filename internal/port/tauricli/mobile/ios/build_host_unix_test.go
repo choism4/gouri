@@ -17,12 +17,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	u "github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
 // Both processes are copies of this test binary. The descendant deliberately
 // holds the output descriptors after the leader has exited.
 func TestHostProcessGroup(t *testing.T) {
+	guitest.Headless(t, "Runs this test binary as a pipe and process group helper without a GUI.")
 	const selector = "-test.run=^TestHostProcessGroup$"
 	exe, err := os.Executable()
 	if err != nil {

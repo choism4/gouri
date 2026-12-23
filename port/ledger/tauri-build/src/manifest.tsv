@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	macos,windows,linux,ios,android	fn	check	a96c0b5baca1	translated	unit		internal/port/tauribuild/manifest.go#CheckManifest	Unchecked; Cargo.toml feature validation is Cargo-only, callers inject ManifestParser
+83	macos,windows,linux,ios,android	fn	find_dependency	114108ecd7a5	translated	unit		internal/port/tauribuild/manifest.go#findDependency	Unchecked; sorts target keys for deterministic iteration
+105	macos,windows,linux,ios,android	fn	features_diff	b6a646f24c35	translated	unit		internal/port/tauribuild/manifest.go#featuresDiff	Unchecked by independent reviewer
+123	macos,windows,linux,ios,android	fn	check_features	4f66453b55dc	translated	unit		internal/port/tauribuild/manifest.go#checkFeatures	Unchecked by independent reviewer
+173	macos,windows,linux,ios,android	test	tests::array_diff	9154eb500707	translated	unit		internal/port/tauribuild/manifest_test.go#TestArrayDiffUpstream	Unchecked by independent reviewer

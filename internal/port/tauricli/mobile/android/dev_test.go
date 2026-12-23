@@ -22,6 +22,7 @@ import (
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
+	"github.com/choism4/gouri/internal/port/tauricli/mobile/internal/testchild"
 )
 
 func TestParseDevArgs(t *testing.T) {
@@ -385,11 +386,7 @@ func TestDevRebuildRulesAndRealChildInterruption(t *testing.T) {
 		KillBeforeDevProcess: func() { beforeDevKilled.Store(true) },
 		BuildTarget:          func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
 		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
-			prog, execErr := os.Executable()
-			if execErr != nil {
-				panic(execErr)
-			}
-			args := []string{"-test.run=^TestDevSleepingChild$"}
+			prog, args := testchild.Sleep()
 			h, err := taurimobile.StartOSProcess(prog, args, root, nil, nil, nil)
 			if err != nil {
 				return nil, err
@@ -559,12 +556,6 @@ func TestC4OracleRecordings(t *testing.T) {
 	}
 }
 
-func TestDevSleepingChild(t *testing.T) {
-	if len(os.Args) == 2 && os.Args[1] == "-test.run=^TestDevSleepingChild$" {
-		time.Sleep(30 * time.Second)
-	}
-}
-
 // Exercise both configuration paths while the initial replacement is still
 // waiting. Real child handles let the test count starts, waits and live PIDs.
 func TestConcurrentChanges(t *testing.T) {
@@ -575,10 +566,7 @@ func TestConcurrentChanges(t *testing.T) {
 			dev := testConnectedDevice(t, "SER10001", "Pixel 8 Pro", "arm64-v8a")
 			second := testConnectedDevice(t, "SER10002", "Pixel 8", "arm64-v8a")
 			q := "8"
-			child, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
+			child, childArgs := testchild.Sleep()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			var waits, active, builds atomic.Int32
@@ -616,7 +604,7 @@ func TestConcurrentChanges(t *testing.T) {
 					if !opt.Dev || opt.TargetDevice == nil || opt.TargetDevice.ID != dev.SerialNo() || len(opt.Config) != 2 || !strings.Contains(string(opt.Config[1]), "192.0.2.3:1444") {
 						t.Error("lost dev options")
 					}
-					h, err := taurimobile.StartOSProcess(child, []string{"-test.run=^TestDevSleepingChild$"}, root, nil, nil, nil)
+					h, err := taurimobile.StartOSProcess(child, childArgs, root, nil, nil, nil)
 					if err != nil {
 						return nil, err
 					}

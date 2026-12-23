@@ -481,7 +481,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	if err := policy.checkInputs(opts, wireFeatures, deps.TauriDir, deps.OutDir, deps.TauriConfig); err != nil {
 		return state, err
 	}
-	if err := policy.checkJSON(deps.RawConfigJSON); err != nil {
+	if err := policy.checkDevConfig(deps.RawConfigJSON); err != nil {
 		return state, err
 	}
 	if deps.DevURL != nil {
@@ -532,7 +532,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 		return state, err
 	}
 	for _, overlay := range devOpts.Config {
-		if err := policy.checkJSON([]byte(overlay)); err != nil {
+		if err := policy.checkJSON("--config", []byte(overlay)); err != nil {
 			return state, err
 		}
 	}
@@ -600,7 +600,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	if err := policy.checkInputs(devOpts, deps.TauriConfig, state.ScopedEnv); err != nil {
 		return state, err
 	}
-	if err := policy.checkJSON(deps.RawConfigJSON); err != nil {
+	if err := policy.checkDevConfig(deps.RawConfigJSON); err != nil {
 		return state, err
 	}
 	if deps.SetupDev != nil {
@@ -617,7 +617,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	}
 	overlays := make([]json.RawMessage, 0, len(devOpts.Config))
 	for _, raw := range devOpts.Config {
-		if err := policy.checkJSON([]byte(raw)); err != nil {
+		if err := policy.checkJSON("--config", []byte(raw)); err != nil {
 			return state, err
 		}
 		if !json.Valid([]byte(raw)) {
@@ -704,7 +704,7 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			if err := policy.checkInputs(updatedCfg, state.ScopedEnv); err != nil {
 				return nil, nil, err
 			}
-			if err := policy.checkJSON(updatedRaw); err != nil {
+			if err := policy.checkDevConfig(updatedRaw); err != nil {
 				return nil, nil, err
 			}
 			if updatedCfg != nil {

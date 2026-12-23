@@ -29,6 +29,7 @@ func SkipReason(what string) string {
 // windows of the test are closed when the next one starts.
 func Require(t testing.TB) {
 	t.Helper()
+	refuseHeadless(t, "guitest.Require")
 	if !Enabled() {
 		t.Skip("skipping GUI test: " + SkipReason("this test"))
 	}

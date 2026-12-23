@@ -1313,6 +1313,7 @@ func WriteOptions(target Target, tauriDir string, options CliOptions, environ []
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// RejectOrigin middleware: browsers always send Origin on WS upgrades.
+		// Match upstream headers().contains_key("origin") by rejecting presence even if empty.
 		if _, present := r.Header["Origin"]; present {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
