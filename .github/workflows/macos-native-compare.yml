@@ -51,7 +51,7 @@ jobs:
         run: |
           for n in 1 2; do
             mkdir -p "$RUNNER_TEMP/out/upstream-$n"
-            for what in glass proxy; do
+            for what in glass vibrancy proxy; do
               "$RUNNER_TEMP/rust/debug/macos-native-reference" "$what" > "$RUNNER_TEMP/out/upstream-$n/$what.txt"
             done
           done
@@ -65,9 +65,9 @@ jobs:
         run: |
           export GOURI_NATIVE_REFERENCE="$RUNNER_TEMP/out/upstream-1"
           for tags in '' macos_proxy; do
-            go test -tags "$tags" -count=1 -v -run 'NativeViews|NativeLiquidGlass|NativeAssociation|Proxy' ./internal/port/windowvibrancy ./internal/port/wry/wkwebview | tee "$RUNNER_TEMP/out/go-$tags.txt"
+            go test -tags "$tags" -count=1 -v -run 'NativeViews|NativeLiquidGlass|NativeVibrancy|NativeAssociation|Proxy' ./internal/port/windowvibrancy ./internal/port/wry/wkwebview | tee "$RUNNER_TEMP/out/go-$tags.txt"
           done
-          for name in TestNativeViews TestNativeLiquidGlassMatchesUpstream TestNativeProxyOfAStore TestE2EProxyMatchesUpstream; do
+          for name in TestNativeViews TestNativeLiquidGlassMatchesUpstream TestNativeVibrancyMatchesUpstream TestNativeProxyOfAStore TestE2EProxyMatchesUpstream; do
             grep -q -- "--- PASS: $name" "$RUNNER_TEMP/out/go-.txt"
           done
 
