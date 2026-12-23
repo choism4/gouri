@@ -429,6 +429,7 @@ type loopWindow struct {
 	scale      float64
 	disabled   bool
 	redraws    int
+	closes     int
 	focused    bool
 	minimized  bool
 	fullscreen *tao.Fullscreen
@@ -445,6 +446,7 @@ func (w *loopWindow) event(e tao.WindowEvent) {
 
 func (w *loopWindow) Close() {
 	w.closed = true
+	w.closes++
 	w.set("close", "")
 	w.event(tao.WindowEventDestroyed{})
 }
@@ -639,6 +641,7 @@ type fakeWebview struct {
 	platform            *wry.PlatformSpecificWebViewAttributes
 	bounds              *wry.Rect
 	devtools, closed    bool
+	closes              int
 	gotFocus, lostFocus func()
 	fullscreenChanged   func(bool)
 }
@@ -686,5 +689,6 @@ func (v *fakeWebview) SetBounds(b wry.Rect) error {
 }
 func (v *fakeWebview) Close() error {
 	v.closed = true
+	v.closes++
 	return v.do("close", "")
 }

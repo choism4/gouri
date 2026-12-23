@@ -477,6 +477,7 @@ type webviewWrapper struct {
 	label                 string
 	id                    WebviewID
 	refs                  int
+	moving                bool // a Reparent of it is under way
 	contextStore          *WebContextStore
 	webviewEventListeners eventListeners[WebviewEventHandler]
 	contextKey            webContextKey

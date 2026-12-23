@@ -519,6 +519,8 @@ func TestFocusOnWindows(t *testing.T) {
 	a.lostFocus()
 	step(lost)
 	isFocused(false)
+	window.event(tao.WindowEventFocused{Focused: false})
+	step()
 	// The window itself gets the focus, and the runtime gives it to the last webview.
 	window.event(tao.WindowEventFocused{Focused: true})
 	window.event(tao.WindowEventFocused{Focused: true})
@@ -621,9 +623,7 @@ func TestUndecoratedResizing(t *testing.T) {
 
 	s = newFakeSystem(OSLinux)
 	s.resize = fakeResize{s}
-	_, _ = openWindow(t, s)
-	r = newRuntime(t, s)
-	s.take()
+	r, _ = openWindow(t, s)
 	if _, err := r.CreateWindow(pendingWindow(t, s, "x", true), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -639,11 +639,18 @@ func TestRawWindow(t *testing.T) {
 	h := r.Handle().(WryHandle)
 	weak, err := h.CreateTaoWindow(func() (string, TaoWindowBuilder) {
 		b := NewTaoWindowBuilder()
-		b.WindowBuilder = b.WithTitle("raw")
+		icon, err := taoIcon(s, tauriruntime.Icon{RGBA: make([]byte, 4), Width: 1, Height: 1})
+		if err != nil {
+			t.Error(err)
+		}
+		b.WindowBuilder = b.WithTitle("raw").WithWindowIcon(&icon)
 		return "raw", b
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if log := s.take(); !slices.Contains(log, "icon close") {
+		t.Errorf("the icon is not released: %q", log)
 	}
 	window, release := weak.Upgrade()
 	if window == nil || window.Title() != "raw" {

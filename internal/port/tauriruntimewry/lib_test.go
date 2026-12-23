@@ -20,12 +20,26 @@ func onEverySystem(t *testing.T, f func(t *testing.T, s *fakeSystem)) {
 	}
 }
 
+// newRuntime makes a runtime. When the test is over, it has closed every window and webview once.
 func newRuntime(t *testing.T, s *fakeSystem) *Wry {
 	t.Helper()
 	r, err := Type{System: s}.New(tauriruntime.RuntimeInitArgs{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		r.Close()
+		for _, w := range s.windows {
+			if w.closes != 1 {
+				t.Errorf("window %d is closed %d times", w.id, w.closes)
+			}
+		}
+		for _, v := range s.webviews {
+			if v.closes != 1 {
+				t.Errorf("webview %s is closed %d times", v.id, v.closes)
+			}
+		}
+	})
 	return r.(*Wry)
 }
 

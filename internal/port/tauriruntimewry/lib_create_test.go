@@ -478,3 +478,27 @@ func TestTabbing(t *testing.T) {
 		r.Close()
 	}
 }
+
+func TestBackgroundThrottling(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSMacOS)
+	r := newRuntime(t, s)
+	w, err := r.CreateWindow(pendingWindow(t, s, "main", false), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for policy, want := range map[tauriutils.BackgroundThrottlingPolicy]wry.BackgroundThrottlingPolicy{
+		tauriutils.BackgroundThrottlingDisabled: wry.BackgroundThrottlingDisabled,
+		tauriutils.BackgroundThrottlingSuspend:  wry.BackgroundThrottlingSuspend,
+		tauriutils.BackgroundThrottlingThrottle: wry.BackgroundThrottlingThrottle,
+	} {
+		p := pendingWebview(t, "child")
+		p.WebviewAttributes.BackgroundThrottling = &policy
+		if _, err := r.CreateWebview(w.ID, p); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.webviews[len(s.webviews)-1].attributes.BackgroundThrottling; got == nil || *got != want {
+			t.Errorf("%v: got %v", policy, got)
+		}
+	}
+}

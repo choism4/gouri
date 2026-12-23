@@ -225,7 +225,9 @@ only the entry goes on until then:
 `CreateWebview` in a window that is unknown or closed fails with `WindowNotFoundError` from the `Runtime`, and
 with `FailedToReceiveMessageError` from a handle or dispatcher.
 
-`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview. If
+`Reparent` changes the window for every copy of the dispatcher, after the system has moved the webview and
+before the main thread does anything else. What the system calls back until then finds the webview in its old
+window: it can be used and closed there, and then `Reparent` returns nil. If
 it fails with the webview taken from the old window, the webview is closed, so its error has to reach
 whoever keeps a window of their own for it. While it waits, tauri-runtime-wry holds the lock that every
 method of the dispatcher takes, so a main thread that uses the dispatcher at that moment hangs. A runtime

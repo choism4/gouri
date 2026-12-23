@@ -259,3 +259,92 @@ func TestWindowBuilderOfTheType(t *testing.T) {
 		t.Error("not the title of the configuration")
 	}
 }
+
+// Bounds that are set, or that a webview has when it begins to resize with its window, are kept in parts of
+// the window, with the position.
+func TestAutoResizeKeepsThePosition(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSWindows)
+	r, w := openWindow(t, s)
+	child, err := r.CreateWebview(w.ID, pendingWebview(t, "child"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, d := s.windows[0], child.Dispatcher
+	resized := func(width, height uint32, want string) {
+		t.Helper()
+		s.take()
+		window.size = dpi.PhysicalSize{Width: width, Height: height}
+		window.event(tao.WindowEventResized{Size: window.size})
+		turn(t, r, s)
+		if log := s.take(); len(log) != 3 || log[1] != "webview child bounds "+want {
+			t.Errorf("got %q, want %s", log, want)
+		}
+	}
+	turn(t, r, s)
+	window.size = dpi.PhysicalSize{Width: 1000, Height: 1000}
+	bounds := func(x, y int32, side uint32) tauriruntime.Rect {
+		return tauriruntime.Rect{Position: dpi.PhysicalPosition{X: x, Y: y}, Size: dpi.PhysicalSize{Width: side, Height: side}}
+	}
+	if err := errors.Join(d.SetBounds(bounds(100, 200, 500)), d.SetAutoResize(true)); err != nil {
+		t.Fatal(err)
+	}
+	resized(2000, 1000, "{{100 100} {500 250}}") // logical, with a scale factor of 2
+	if err := d.SetBounds(bounds(400, 1000, 200)); err != nil {
+		t.Fatal(err)
+	}
+	resized(1000, 3000, "{{100 1500} {50 300}}")
+}
+
+func TestMainEventsCleared(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	r, _ := openWindow(t, newFakeSystem(OSMacOS))
+	cleared := 0
+	if err := r.RunIteration(func(event tauriruntime.RunEvent) {
+		if _, ok := event.(tauriruntime.RunEventMainEventsCleared); ok {
+			cleared++
+		}
+	}); err != nil || cleared == 0 {
+		t.Errorf("%d times, %v", cleared, err)
+	}
+}
+
+func TestPluginAfterTheEnd(t *testing.T) {
+	r := newRuntime(t, newFakeSystem(OSMacOS))
+	r.Close()
+	r.Handle().(WryHandle).Plugin(pluginFunc(func(tao.Event) bool { return false }))
+}
+
+// The webviews get the theme of the window on Windows only.
+func TestThemeOfTheWebviews(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r, _ := openWindow(t, s)
+		s.windows[0].event(tao.WindowEventThemeChanged{Theme: tao.ThemeDark})
+		turn(t, r, s)
+		want := []string{"event main tauriruntime.WindowEventThemeChanged{dark}"}
+		if s.os == OSWindows {
+			want = append(want, fmt.Sprintf("webview main theme %d", wry.ThemeDark))
+		}
+		s.want(t, append(want, "event tauriruntime.RunEventExit{}")...)
+	})
+}
+
+// A message can also come from another package, which cannot name the cell of a dispatcher.
+func TestReparentMessage(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSMacOS)
+	r, a := openWindow(t, s)
+	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := NewReply[error]()
+	if err := r.Handle().(WryHandle).SendEvent(MessageWebview{a.ID, 0, WebviewMessageReparent{WindowID: b.ID, Reply: reply}}); err != nil {
+		t.Fatal(err)
+	}
+	turn(t, r, s)
+	if n := len(r.context.mainThread.windows.get(b.ID).webviews); n != 1 {
+		t.Errorf("%d webviews", n)
+	}
+}

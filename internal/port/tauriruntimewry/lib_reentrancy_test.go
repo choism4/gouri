@@ -94,6 +94,86 @@ func TestWebviewClosedInsideItsOwnCall(t *testing.T) {
 	}
 }
 
+// The system calls back while it moves a webview. The webview is in its old window then: it can be used, a
+// second move fails, and a close closes it, although the move goes on.
+func TestCallsFromInsideReparent(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	for _, closed := range []bool{false, true} {
+		s := newFakeSystem(OSMacOS)
+		r, a := openWindow(t, s)
+		b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := a.Webview.Webview.Dispatcher
+		s.take()
+		s.inside("webview main reparent", func() {
+			if _, err := d.URL(); err != nil {
+				t.Errorf("URL: %v", err)
+			}
+			if err := d.Reparent(b.ID); err == nil {
+				t.Error("a second move during the first")
+			}
+			if closed {
+				if err := d.Close(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+		if err := d.Reparent(b.ID); err != nil {
+			t.Error(err)
+		}
+		if closed {
+			s.want(t, "webview main reparent to 101", "webview main close ")
+			if _, err := d.URL(); err == nil {
+				t.Error("a closed webview has a URL")
+			}
+			continue
+		}
+		s.want(t, "webview main reparent to 101")
+		if n, m := len(r.context.mainThread.windows.get(a.ID).webviews), len(r.context.mainThread.windows.get(b.ID).webviews); n != 0 || m != 1 {
+			t.Errorf("%d and %d webviews", n, m)
+		}
+	}
+}
+
+// What the main thread does next after a move that another goroutine asked for finds the webview, also if
+// that goroutine has not run again.
+func TestCallsAfterReparentFromElsewhere(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	for range 50 {
+		s := newFakeSystem(OSMacOS)
+		r, a := openWindow(t, s)
+		b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := a.Webview.Webview.Dispatcher
+		h := r.Handle()
+		s.inside("webview main reparent", func() {
+			_ = r.context.Proxy.send(MessageTask{func() {
+				if _, err := d.URL(); err != nil {
+					t.Errorf("URL: %v", err)
+				}
+			}})
+		})
+		done := make(chan error, 1)
+		if _, err := r.RunReturn(func(event tauriruntime.RunEvent) {
+			if _, ok := event.(tauriruntime.RunEventReady); ok {
+				go func() {
+					done <- d.Reparent(b.ID)
+					_ = h.RequestExit(0)
+				}()
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Upstream holds the list of plugins during an event, and a plugin that adds another one waits for itself.
 func TestPluginAddedDuringAnEvent(t *testing.T) {
 	s := newFakeSystem(OSMacOS)
