@@ -15,29 +15,34 @@ import (
 )
 
 // ReadLine reads all bytes until '\n' or '\r' is reached, appending them to buf,
-// matching tauri_utils::io::read_line. Returns the total bytes appended.
+// matching tauri_utils::io::read_line. It fills the buffer first so '\n' is
+// searched across the entire available chunk before '\r'.
+// Returns the total bytes appended.
 func ReadLine(r *bufio.Reader, buf *[]byte) (int, error) {
 	read := 0
 	for {
-		available, err := r.Peek(r.Buffered())
-		if len(available) == 0 {
-			// Fill the buffer with at least one byte.
-			b, rerr := r.ReadByte()
-			if rerr != nil {
-				if errors.Is(rerr, syscall.EINTR) {
+		if r.Buffered() == 0 {
+			// Fill the buffer without consuming the first byte so '\n' is checked
+			// across the whole available chunk before '\r' (matching io.rs:22-37).
+			if _, perr := r.Peek(1); perr != nil {
+				if errors.Is(perr, syscall.EINTR) {
 					continue
 				}
-				if errors.Is(rerr, io.EOF) {
+				if errors.Is(perr, io.EOF) {
 					return read, nil
 				}
-				return read, rerr
+				return read, perr
 			}
-			*buf = append(*buf, b)
-			read++
-			if b == '\n' || b == '\r' {
-				return read, nil
+		}
+		available, err := r.Peek(r.Buffered())
+		if len(available) == 0 {
+			if err != nil && !errors.Is(err, io.EOF) {
+				if errors.Is(err, syscall.EINTR) {
+					continue
+				}
+				return read, err
 			}
-			continue
+			return read, nil
 		}
 		if err != nil && !errors.Is(err, io.EOF) {
 			if errors.Is(err, syscall.EINTR) {

@@ -9,10 +9,17 @@
 package tauriutils
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
+
+// ErrMissingBrotliDecompressor is returned by GetWithError when an asset is
+// compressed (tauri feature `compression`, enabled by default in tauri 2.12.7)
+// and no BrotliDecompressor was configured.
+var ErrMissingBrotliDecompressor = errors.New("compressed asset requires a BrotliDecompressor")
 
 const (
 	// ScriptNonceToken is the token used for script nonces.
@@ -150,23 +157,32 @@ func NewCompressedEmbeddedAssets(assets map[string][]byte, globalHashes []CspHas
 	}
 }
 
-// Get retrieves an asset by normalized key.
+// Get retrieves an asset by normalized key. Callers that must distinguish a
+// missing BrotliDecompressor on compressed assets from a missing asset should
+// call GetWithError instead.
 func (a *EmbeddedAssets) Get(key AssetKey) ([]byte, bool) {
-	data, ok := a.assets[key.key]
-	if !ok {
-		return nil, false
-	}
-	if !a.compressed {
-		return data, true
-	}
-	if a.brotli == nil {
-		return nil, false
-	}
-	out, err := a.brotli.Decompress(data)
+	data, err := a.GetWithError(key)
 	if err != nil {
 		return nil, false
 	}
-	return out, true
+	return data, true
+}
+
+// GetWithError retrieves an asset by normalized key, returning os.ErrNotExist
+// if absent, ErrMissingBrotliDecompressor if compressed with no decompressor
+// configured, or the decompressor error on failure.
+func (a *EmbeddedAssets) GetWithError(key AssetKey) ([]byte, error) {
+	data, ok := a.assets[key.key]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	if !a.compressed {
+		return data, nil
+	}
+	if a.brotli == nil {
+		return nil, ErrMissingBrotliDecompressor
+	}
+	return a.brotli.Decompress(data)
 }
 
 // Iter returns all raw asset entries.

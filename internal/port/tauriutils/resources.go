@@ -8,6 +8,7 @@
 package tauriutils
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -125,6 +126,11 @@ type patternEntry struct {
 	dest    string
 }
 
+type walkQueueItem struct {
+	path string
+	err  error
+}
+
 // ResourcePaths iterates resource source paths and targets matching ResourcePaths.
 type ResourcePaths struct {
 	entries        []patternEntry
@@ -135,7 +141,7 @@ type ResourcePaths struct {
 	hasCurrentDest bool
 	currentMode    int // 0=none, 1=walk, 2=glob
 	currentPattern string
-	queue          []string
+	queue          []walkQueueItem
 	rerunIfChanged []string
 	done           bool
 }
@@ -214,12 +220,20 @@ func (r *ResourcePaths) Next() (Resource, error, bool) {
 		if strings.Contains(e.pattern, "*") {
 			base := fixedGlobPrefix(e.pattern)
 			r.rerunIfChanged = append(r.rerunIfChanged, base)
-			matches, err := globWalkPaths(e.pattern)
+			results, err := glob.Glob(e.pattern)
 			if err != nil {
 				return Resource{}, err, true
 			}
+			items := make([]walkQueueItem, 0, len(results))
+			for _, gr := range results {
+				if gr.Err != nil {
+					items = append(items, walkQueueItem{err: gr.Err})
+				} else {
+					items = append(items, walkQueueItem{path: gr.Path})
+				}
+			}
 			r.currentMode = 2
-			r.queue = matches
+			r.queue = items
 			res, err, ok := r.nextCurrent()
 			if ok {
 				return res, err, true
@@ -236,10 +250,7 @@ func (r *ResourcePaths) Next() (Resource, error, bool) {
 			if !r.allowWalk {
 				return Resource{}, &NotAllowedToWalkDirError{Path: p}, true
 			}
-			items, werr := walkDirNoFollow(p)
-			if werr != nil {
-				return Resource{}, werr, true
-			}
+			items := walkDirNoFollow(p)
 			r.currentMode = 1
 			if r.isMap {
 				r.currentPattern = p
@@ -257,12 +268,19 @@ func (r *ResourcePaths) Next() (Resource, error, bool) {
 
 func (r *ResourcePaths) nextCurrent() (Resource, error, bool) {
 	for len(r.queue) > 0 {
-		entry := r.queue[0]
+		item := r.queue[0]
 		r.queue = r.queue[1:]
+		if item.err != nil {
+			return Resource{}, item.err, true
+		}
+		entry := item.path
 		info, err := os.Stat(entry)
 		if err != nil {
-			// File vanished while walking: match resource_from_path behavior.
-			return Resource{}, &ResourcePathNotFoundError{Path: normalizePath(entry)}, true
+			if errors.Is(err, fs.ErrNotExist) {
+				// File vanished while walking: match resource_from_path behavior.
+				return Resource{}, &ResourcePathNotFoundError{Path: normalizePath(entry)}, true
+			}
+			return Resource{}, err, true
 		}
 		if info.IsDir() {
 			continue
@@ -275,14 +293,18 @@ func (r *ResourcePaths) nextCurrent() (Resource, error, bool) {
 
 func (r *ResourcePaths) resourceFromPath(path string) (Resource, error) {
 	if _, err := os.Stat(path); err != nil {
-		return Resource{}, &ResourcePathNotFoundError{Path: path}
+		if errors.Is(err, fs.ErrNotExist) {
+			return Resource{}, &ResourcePathNotFoundError{Path: path}
+		}
+		return Resource{}, err
 	}
 	var target string
 	if r.hasCurrentDest {
 		switch r.currentMode {
 		case 1: // Walk
 			if r.currentPattern != "" {
-				if rel, err := filepath.Rel(r.currentPattern, path); err == nil && !strings.HasPrefix(rel, "..") {
+				parentPrefix := ".." + string(filepath.Separator)
+				if rel, err := filepath.Rel(r.currentPattern, path); err == nil && rel != ".." && !strings.HasPrefix(rel, parentPrefix) {
 					target = filepath.Join(r.currentDest, rel)
 				} else {
 					target = filepath.Join(r.currentDest, path)
@@ -306,8 +328,19 @@ func (r *ResourcePaths) resourceFromPath(path string) (Resource, error) {
 }
 
 func fixedGlobPrefix(pattern string) string {
-	prefix, hasRoot, parts := splitComponents(pattern, runtime.GOOS == "windows")
+	isWin := runtime.GOOS == "windows"
+	prefix, hasRoot, parts := splitComponents(pattern, isWin)
+	// Preserve a leading "." segment (e.g. "./res/*" keeps "./res" in watch list).
+	rawLeadingDot := false
+	if prefix == "" && !hasRoot && strings.HasPrefix(pattern, ".") {
+		if len(pattern) == 1 || pattern[1] == '/' || (isWin && pattern[1] == '\\') {
+			rawLeadingDot = true
+		}
+	}
 	var kept []string
+	if rawLeadingDot {
+		kept = append(kept, ".")
+	}
 	for _, seg := range parts {
 		if strings.Contains(seg, "*") {
 			break
@@ -331,56 +364,36 @@ func fixedGlobPrefix(pattern string) string {
 	return b.String()
 }
 
-// walkDirNoFollow walks root without following directory symlinks (avoiding cycles),
-// matching walkdir::WalkDir::new(root) default follow_links(false).
-func walkDirNoFollow(root string) ([]string, error) {
-	var out []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// walkDirNoFollow mirrors walkdir::WalkDir::new(root) default follow_links(false):
+// the root itself may be a symlink to a directory (already verified via os.Stat),
+// child symlinks are NOT followed, and unreadable subdirectories yield an error
+// item while traversal continues to sibling entries.
+func walkDirNoFollow(root string) []walkQueueItem {
+	var out []walkQueueItem
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			return err
+			out = append(out, walkQueueItem{err: err})
+			return
 		}
-		out = append(out, p)
-		return nil
-	})
-	return out, err
-}
-
-// globWalkPaths expands pattern using internal/port/glob (glob 0.3.4) matching semantics
-// without following directory symlinks (preventing symlink cycles).
-func globWalkPaths(pattern string) ([]string, error) {
-	compiled, err := glob.New(pattern)
-	if err != nil {
-		return nil, err
+		sort.Slice(entries, func(i, j int) bool {
+			return entries[i].Name() < entries[j].Name()
+		})
+		for _, e := range entries {
+			p := filepath.Join(dir, e.Name())
+			if e.Type()&os.ModeSymlink != 0 {
+				out = append(out, walkQueueItem{path: p})
+				continue
+			}
+			if e.IsDir() {
+				out = append(out, walkQueueItem{path: p})
+				walk(p)
+			} else {
+				out = append(out, walkQueueItem{path: p})
+			}
+		}
 	}
-	opts := glob.MatchOptions{
-		CaseSensitive:            true,
-		RequireLiteralSeparator:  false,
-		RequireLiteralLeadingDot: false,
-	}
-	base := fixedGlobPrefix(pattern)
-	if _, err := os.Stat(base); err != nil {
-		return nil, nil
-	}
-	var matches []string
-	err = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if p == base && base == "." {
-			return nil
-		}
-		cand := p
-		if base == "." {
-			cand = strings.TrimPrefix(cand, "./")
-		}
-		if compiled.MatchesWith(cand, opts) {
-			matches = append(matches, cand)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	sort.Strings(matches)
-	return matches, nil
+	walk(root)
+	return out
 }
