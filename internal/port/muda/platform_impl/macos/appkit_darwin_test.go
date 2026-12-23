@@ -174,7 +174,7 @@ func (p *realProbe) popup(w *world, name string, position any) any {
 	p.kit.send(window, "orderFrontRegardless")
 	view := p.kit.send(window, "contentView")
 	menu := w.menu(name)
-	nsMenu := id(NSMenu(menu))
+	nsMenu := native(menu)
 	shown, asked := "", 0
 	var look func()
 	look = func() {

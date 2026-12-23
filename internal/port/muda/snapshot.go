@@ -11,6 +11,8 @@
 
 package muda
 
+import "log/slog"
+
 // MenuChangeEvent is a notification emitted after a menu or menu item changes.
 type MenuChangeEvent struct{}
 
@@ -132,9 +134,16 @@ func (a *activation) toggle() {
 	a.dispatch(func() {
 		defer platform.Close()
 		defer state.Close()
-		var checked bool
-		state.Read(func(s *CheckMenuItemState) { checked = s.Checked })
-		platform.Item().SetChecked(checked)
+		err := platform.WithMut(func(item PlatformMenuItem) {
+			var checked bool
+			state.Read(func(s *CheckMenuItemState) { checked = s.Checked })
+			item.SetChecked(checked)
+		})
+		if err != nil {
+			// Upstream panics. Taken back, so that the state is what the native item shows.
+			state.Mut(func(s *CheckMenuItemState) { s.Checked = !s.Checked })
+			slog.Error("muda: a check item was activated while it was being changed", "error", err)
+		}
 	})
 }
 

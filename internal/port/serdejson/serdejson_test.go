@@ -192,6 +192,19 @@ func TestAmbiguousDeclarations(t *testing.T) {
 	checkText(t, &Object{Pairs: []Pair{{Key: "x", Val: 1}, {Key: "x", Val: 2}}}, `{"x":1,"x":2}`)
 }
 
+func TestStructSyntaxDiagnostics(t *testing.T) {
+	for input, want := range map[string]string{
+		`{"zz":[1}`:             "expected `,` or `]` at line 1 column 9",
+		`{"zz":{""}}`:           "expected `:` at line 1 column 10",
+		`{"x":1,"x"   :2}`:      "duplicate field `x` at line 1 column 13",
+		"{\"x\":1,\"x\"\n  :2}": "duplicate field `x` at line 2 column 2",
+		`{"x":1,`:               "EOF while parsing a value at line 1 column 7",
+	} {
+		if _, err := DecodeStruct([]byte(input), Field{Name: "x"}); err == nil || err.Error() != want {
+			t.Errorf("%q got %v, want %s", input, err, want)
+		}
+	}
+}
 func TestSelectedChildren(t *testing.T) {
 	leaf := &Selection{Fields: []Field{{Name: "v"}}}
 	selection := &Selection{Fields: []Field{{Name: "child", Aliases: []string{"c"}}}, Member: func(key string) *Selection {

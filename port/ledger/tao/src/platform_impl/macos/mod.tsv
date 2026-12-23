@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 45	macos	method	DeviceId::dummy	94fd64440366	not-applicable	read			Constant placeholder; there is only one device id on macOS.
-59	macos	impl	<OsError as fmt::Display>	b3f372a81987	not-applicable	read			Rust type plumbing without behavior.
-60	macos	method	<OsError as fmt::Display>::fmt	e78ecc834124	not-applicable	read			Rust type plumbing without behavior.
+59	macos	impl	<OsError as fmt::Display>	b3f372a81987	translated	unit		internal/port/tao/platform_impl/macos/mod.go#OsError.Error	The runtime does not use it yet.
+60	macos	method	<OsError as fmt::Display>::fmt	e78ecc834124	translated	unit		internal/port/tao/platform_impl/macos/mod.go#OsError.Error	The runtime does not use it yet.

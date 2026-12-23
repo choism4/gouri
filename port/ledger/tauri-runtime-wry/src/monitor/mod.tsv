@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	macos,windows,linux,ios,android	trait-fn	trait MonitorExt::work_area	a5c775974502	not-applicable	read			Declaration; reviewed per system.
-30	ios,android	impl	<tao::monitor::MonitorHandle as MonitorExt>	b3549524d111	unreviewed				
-31	ios,android	method	<tao::monitor::MonitorHandle as MonitorExt>::work_area	d057013b217b	unreviewed				
+26	macos,windows,linux,ios,android	trait-fn	trait MonitorExt::work_area	a5c775974502	not-applicable	read			Declaration; translated per system.
+30	ios,android	impl	<tao::monitor::MonitorHandle as MonitorExt>	b3549524d111	not-applicable	read			Impl header.
+31	ios,android	method	<tao::monitor::MonitorHandle as MonitorExt>::work_area	d057013b217b	translated	unit		internal/port/tauriruntimewry/monitor.go#MobileWorkArea	Not wired into the runtime or checked by another reviewer yet; iOS/Android fallback.

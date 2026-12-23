@@ -1,0 +1,57 @@
+# One scenario per line: name [creation options]: step | step ...
+# Run against Tauri by probe/ and against the translation by TestE2EMatchesTauri. The state
+# is recorded after creation and after every step; see README.md.
+created: look
+created-hidden [hidden]: show | hide
+created-unfocused [unfocused]: focus
+created-undecorated [undecorated]: decorations on | decorations off
+created-maximized [maximized]: unmaximize
+created-undecorated-maximized [undecorated maximized]: unmaximize
+created-fullscreen [fullscreen]: fullscreen off
+created-overlay [overlay hidden-title]: title other | fullscreen on | fullscreen off
+created-transparent-title-bar [transparent-title-bar]: look
+created-fixed [unresizable unmaximizable unminimizable unclosable]: resizable on | maximizable on | minimizable on | closable on
+created-top [top]: top off | bottom on | bottom off
+created-bottom [bottom]: top on
+created-protected [protected all-workspaces]: protected off | all-workspaces off
+created-position [position]: position
+created-min [min]: size 100x100
+created-max [max]: size 900x700
+size-limits: min-size 700x500 | max-size 720x520 | size 100x100 | size 1000x800 | min-size 100x100 | max-size 200x150
+maximize: maximize | maximize | unmaximize
+maximize-undecorated [undecorated]: maximize | unmaximize
+maximize-unresizable [unresizable]: maximize | unmaximize
+maximize-hidden [hidden]: maximize | show | unmaximize
+maximize-size: maximize | size 300x200 | unmaximize
+minimize: minimize | unminimize
+minimize-show: minimize | show | unminimize
+minimize-focus: minimize | focus | unminimize
+minimize-maximize: minimize | maximize | unminimize
+hide-focus: hide | focus | show
+unfocusable: focusable off | hide | show | focusable on | focus
+fullscreen: fullscreen on | fullscreen off
+fullscreen-undecorated [undecorated]: fullscreen on | fullscreen off
+fullscreen-unresizable [unresizable]: fullscreen on | fullscreen off
+fullscreen-maximized: maximize | fullscreen on | fullscreen off | unmaximize
+fullscreen-maximize: fullscreen on | maximize | fullscreen off | unmaximize
+fullscreen-resizable: fullscreen on | resizable off | fullscreen off
+fullscreen-decorations: fullscreen on | decorations off | fullscreen off
+fullscreen-top [top]: fullscreen on | fullscreen off
+fullscreen-hidden [hidden]: fullscreen on | fullscreen off
+fullscreen-title: fullscreen on | title other | fullscreen off
+simple-fullscreen: simple-fullscreen on | simple-fullscreen off
+simple-fullscreen-undecorated [undecorated]: simple-fullscreen on | simple-fullscreen off
+simple-fullscreen-native: simple-fullscreen on | fullscreen on | simple-fullscreen off
+native-fullscreen-simple: fullscreen on | simple-fullscreen on | fullscreen off
+simple-fullscreen-resizable: simple-fullscreen on | resizable off | simple-fullscreen off
+theme: theme dark | theme light | theme none
+shadow: shadow off | shadow on
+at-once-fullscreen: at-once fullscreen-on,fullscreen-off | fullscreen off
+at-once-fullscreen-three: at-once fullscreen-on,fullscreen-off,fullscreen-on | fullscreen off
+at-once-maximize: at-once maximize,unmaximize | unmaximize
+at-once-maximize-fullscreen: at-once maximize,fullscreen-on | fullscreen off
+close: close
+close-fullscreen: fullscreen on | close
+close-simple-fullscreen: simple-fullscreen on | close
+close-queued-maximize: at-once maximize,close
+close-queued-fullscreen: at-once fullscreen-on,close | look
