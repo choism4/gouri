@@ -21,29 +21,30 @@ func newMenuSystem(h *AppHandle) (menuSystem, error) {
 
 func (windowsMenus) targetOS() muda.TargetOS { return muda.TargetOSWindows }
 
-func (windowsMenus) rawWindow(w *Window) (rt.RawWindow, error) {
+func (windowsMenus) withWindow(w *Window, f func(rt.RawWindow) error) error {
 	owner, ok := any(w).(interface{ HWND() (uintptr, error) })
 	if !ok {
-		return rt.RawWindow{}, MissingSliceError{"window/mod.rs hwnd"}
+		return MissingSliceError{"window/mod.rs hwnd"}
 	}
 	hwnd, err := owner.HWND()
-	return rt.RawWindow{HWND: hwnd}, err
+	if err != nil {
+		return err
+	}
+	return f(rt.RawWindow{HWND: hwnd})
 }
 
 func (s windowsMenus) popup(menu muda.ContextMenu, w *Window, position dpi.Position) error {
-	raw, err := s.rawWindow(w)
-	if err != nil {
-		if _, missing := err.(MissingSliceError); missing {
+	var found bool
+	err := s.with(w, func(h windows.HWND) error {
+		found = true
+		// ShowContextMenuForHwnd has no error for a menu that is open or being changed.
+		if err := menu.WithPlatform(func(muda.PlatformContainer) {}); err != nil {
 			return err
 		}
-		return nil // as upstream
-	}
-	// ShowContextMenuForHwnd has no error for a menu that is open or being changed.
-	if err := menu.WithPlatform(func(muda.PlatformContainer) {}); err != nil {
-		return err
-	}
-	windows.ShowContextMenuForHwnd(menu, windows.HWND(raw.HWND), position)
-	return nil
+		windows.ShowContextMenuForHwnd(menu, h, position)
+		return nil
+	})
+	return popupError(found, err)
 }
 
 func (windowsMenus) initForWindow(menu *muda.Menu, w rt.RawWindow, theme muda.MenuTheme) error {
@@ -51,11 +52,7 @@ func (windowsMenus) initForWindow(menu *muda.Menu, w rt.RawWindow, theme muda.Me
 }
 
 func (s windowsMenus) with(w *Window, f func(windows.HWND) error) error {
-	raw, err := s.rawWindow(w)
-	if err != nil {
-		return err
-	}
-	return f(windows.HWND(raw.HWND))
+	return s.withWindow(w, func(raw rt.RawWindow) error { return f(windows.HWND(raw.HWND)) })
 }
 
 func (s windowsMenus) removeForWindow(menu *muda.Menu, w *Window) error {

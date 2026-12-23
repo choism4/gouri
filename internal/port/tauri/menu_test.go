@@ -469,8 +469,11 @@ func (s *headlessWindows) setThemeForWindow(menu *muda.Menu, w *Window, theme mu
 	s.native(menuNumber(menu), "theme for %s: %v", w.Label(), theme)
 	return s.fail
 }
-func (s *headlessWindows) rawWindow(*Window) (rt.RawWindow, error) {
-	return rt.RawWindow{HWND: 7}, s.fail
+func (s *headlessWindows) withWindow(_ *Window, f func(rt.RawWindow) error) error {
+	if s.fail != nil {
+		return s.fail
+	}
+	return f(rt.RawWindow{HWND: 7})
 }
 func (s *headlessWindows) haccel(*muda.Menu) uintptr           { return 8 }
 func (s *headlessWindows) hpopupmenu(muda.ContextMenu) uintptr { return 9 }
@@ -897,6 +900,16 @@ func TestMenuFailures(t *testing.T) {
 		t.Error("a menu that comes with an error is not released:", v, err)
 	}
 
+	// A closed owner is of no use, although another one keeps the item.
+	item := need[*MenuItem](t)(NewMenuItem(s.app, "A", true, nil))
+	other := item.Clone()
+	item.Close()
+	wantKind(t, "a closed owner", item.SetText("B"), ErrKindMenu, muda.ErrClosed)
+	if err := other.SetText("C"); err != nil || item.Clone() != nil {
+		t.Error("the other owner:", err)
+	}
+	other.Close()
+
 	known, missing := &Error{Kind: ErrKindAnyhow}, MissingSliceError{"x"}
 	for _, wrap := range []func(error) error{menuError, trayError, menuRuntimeError} {
 		if wrap(nil) != nil || wrap(known) != error(known) {
@@ -905,6 +918,10 @@ func TestMenuFailures(t *testing.T) {
 	}
 	if menuError(missing) != error(missing) || trayError(missing) != error(missing) {
 		t.Error("an unfinished slice looks like an error of the system")
+	}
+
+	if popupError(false, errHeadless) != nil || popupError(true, errHeadless) != errHeadless || popupError(false, missing) != error(missing) {
+		t.Error("only a window without a native handle goes without an error")
 	}
 
 	// A webview of another kind.

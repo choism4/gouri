@@ -126,7 +126,8 @@ type windowMenuSystem interface {
 	showForWindow(menu *muda.Menu, w *Window) error
 	isVisibleOnWindow(menu *muda.Menu, w *Window) bool
 	setThemeForWindow(menu *muda.Menu, w *Window, theme muda.MenuTheme) error
-	rawWindow(w *Window) (rt.RawWindow, error)
+	// withWindow lends the native window to f.
+	withWindow(w *Window, f func(rt.RawWindow) error) error
 	haccel(menu *muda.Menu) uintptr
 	hpopupmenu(menu muda.ContextMenu) uintptr
 }
@@ -876,4 +877,13 @@ func (n *NativeIcon) UnmarshalJSON(data []byte) error {
 		*n = NativeIcon(i)
 	}
 	return err
+}
+
+// popupError leaves out that the window has no native handle, as upstream does.
+func popupError(found bool, err error) error {
+	var missing MissingSliceError
+	if found || errors.As(err, &missing) {
+		return err
+	}
+	return nil
 }

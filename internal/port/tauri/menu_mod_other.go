@@ -4,7 +4,7 @@
 //
 // Translated from tauri 2.12.7, src/menu/mod.rs, for the systems whose part of muda is not translated.
 
-//go:build !windows && (!darwin || ios)
+//go:build !windows && (!darwin || ios) && (!linux || android)
 
 package tauri
 

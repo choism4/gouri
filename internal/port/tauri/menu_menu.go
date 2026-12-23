@@ -438,11 +438,7 @@ func logMenuError(call string, err error) {
 
 func (m *Menu) initForWindowNative(w *Window, theme *tauriutils.Theme) {
 	logMenuError("init_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
-		raw, err := s.rawWindow(w)
-		if err != nil {
-			return err
-		}
-		return s.initForWindow(n, raw, mapToMenuTheme(theme))
+		return s.withWindow(w, func(raw rt.RawWindow) error { return s.initForWindow(n, raw, mapToMenuTheme(theme)) })
 	}))
 }
 
