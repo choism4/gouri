@@ -3,7 +3,10 @@
 This is a migration plan. No public call changes in this pull request. The endpoint is one
 `internal/port/tauri.App` on `tauriruntimewry` per running application. Its manager owns
 the window and webview registries. Its runtime owns the event loop, native windows and
-thread-affine objects. The current desktop backends can be removed when the gates below pass.
+thread-affine objects. Leave the existing native backends unchanged until step 14. Keep
+[PR 199](https://github.com/choism4/gouri/pull/199) unmerged as comparison evidence.
+Drop the proposed Windows event loop swap. Neither platform needs an intermediate
+runtime replacement inside its current backend.
 
 Keep [the public interfaces](../pkg/core/interfaces.go) byte-for-byte intact, including
 `interfaces.sha256`. Keep the public constructors and optional interface assertions working.
@@ -15,8 +18,10 @@ The port has no dependencies on the public facade. See [the runtime contract](AR
 ## Ownership and selection
 
 Build the same application twice. Initially the ordinary build selects the current backend
-and `-tags gouri_port` selects the adapter. Put selection at every constructor, including
-direct imports of the desktop packages. A process uses exactly one implementation throughout
+and `-tags gouri_port` selects the adapter. Select at `pkg/runtime.NewApp`.
+Direct imports of the desktop packages retain their existing constructors until the
+compatibility facades replace them in step 14. Use the portable constructor to opt in.
+Do not mix direct and portable constructors in a comparison executable. A process uses exactly one implementation throughout
 its lifetime. Run the two executables separately with isolated profiles and identical inputs.
 A missing runtime, option or platform hook fails the tagged build or setup with a named
 error. Never start a second backend as recovery.
@@ -51,7 +56,7 @@ A reused label must never redirect a stale handle or reply.
 | Window.SetSize(width,height) | SetSize with physical inner pixels at current scale. Test nonpositive input and rounding. Creation dimensions are logical. |
 | Window.Eval(js) | Webview.Eval, returning dispatch errors. No implicit wait for a JavaScript result. |
 | Window.LoadURL(url) | Resolve the public URL, parse with port/url and call Navigate through the same navigation policy as page links. |
-| Window.Close() | Distinguish Destroy from vetoable Close. Preserve idempotence and decide the programmatic veto rule below. |
+| Window.Close() | Use Destroy without asking for approval. Preserve idempotence. User clicks and the plugin close command use vetoable Close. |
 | AssetProvider.ServeAsset(path) | Protocol adapter returns bytes, MIME and errors. Preserve custom providers, index handling and missing-asset behavior. |
 | FSAssetProvider.FS() | Keep fs.FS access for file metadata, seeking and ranges. No direct Tauri asset trait equivalent. |
 | InvokeRequest.ID, Cmd, Args | Keep the string request ID and raw arguments on the Gouri wire. Associate a one-shot port resolver with the originating view and request. |
@@ -124,7 +129,7 @@ Use typed conversions so absent pointers, explicit false and empty arrays stay d
 | Bundle.MacOS.InfoPlist (Path, Values), Frameworks, SigningIdentity, Entitlements, HardenedRuntime | Existing packaging pipeline, no live runtime operation. |
 | Bundle.Windows.Wix.UpgradeCode, NSIS.InstallMode, Bundle.Linux.Deb.Depends, Recommends, Section, Priority | Installer and package inputs only. |
 | Plugins.Other, Updater.PubKey, Endpoints, RequireSignedVersion, AllowDowngrades, Windows.InstallMode and InstallerArgs | Keep raw per-plugin config and typed updater checks. Transfer to registered plugins at initialization. |
-| WindowOptions.Label, Title | Use the label for window and webview. Preserve trimmed labels, main then window-N, duplicate rejection and product title fallback. Validate the Tauri label alphabet before building. |
+| WindowOptions.Label, Title | Use the label for window and webview. Preserve trimmed labels, main then window-N, duplicate rejection and product title fallback. Reject invalid labels at conversion in the opt-in build, before allocating a window. |
 | Width, Height, MinWidth, MinHeight, Center | Logical inner size, constraints and placement via the window builder. Test partial minima and multi-monitor centering. |
 | Resizable, Visible, Decorations, Shadow, Maximizable, Minimizable | Corresponding window builder switches. A synthesized default is resizable. A supplied zero Resizable remains false. Nil pointer flags here mean true. |
 | Fullscreen, AlwaysOnTop, SkipTaskbar | Corresponding window attributes, subject to native support. |
@@ -223,7 +228,7 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
   channel paths need equivalent checks. Preserve request cancellation and bind delayed
   replies to the original generation.
 
-## Differences requiring sign-off
+## Compatibility decisions and open questions
 
 The [published desktop feature list](../README.md) promises zero-cgo builds, per-window
 and per-origin capabilities, automatic CSP, webview hooks on all three systems, cross-window
@@ -236,14 +241,21 @@ surface. Record an explicit decision and a regression test before changing any o
 
 | Observable difference | Proposed winner and decision |
 | --- | --- |
-| Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Decide whether to reject previously accepted labels outside the port alphabet, with a migration diagnostic. |
-| Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Tauri normally serves `tauri://localhost/` or HTTP(S) on `tauri.localhost`. Changing origin affects storage, cookies, CSP, relative links and permissions. Require an explicit profile migration decision. Test development URLs and custom schemes separately. |
-| Close and exit | Native close requests use Tauri prevention and ordered teardown. The three public Close implementations currently signal destruction directly. Decide whether callers keep forced close or receive a vetoable request. Test reentry, repeated Close, Quit, restart and last-window exit. |
+| Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
+| Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Tauri normally serves `tauri://localhost/` or HTTP(S) on `tauri.localhost`. Changing origin affects storage, cookies, CSP, relative links and permissions. An application moving from Tauri loses access to its stored page data when the address changes, whichever backend it runs. Profile migration remains an open choice for the application owner and does not gate opt-in. Test development URLs and custom schemes separately. |
+| Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
 | Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. |
 | Asset ranges | Public RangeConfig defaults to MaxChunkBytes 2 MiB, ReadBufferBytes 256 KiB and MaxFullBodyBytes 0 (disabled). Keep public streaming and media behavior. Use port asset semantics for the Tauri scheme. Test seeking, partial reads and empty files. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
+
+At step 3, validate each normalized label in `internal/desktopadapter/config.go` for both
+configured windows and explicit CreateWindow calls. Return an error naming the rejected
+label and the allowed characters (alphanumerics plus `-`, `/`, `:` and `_`). Keep the
+port's Unicode rules. `TestWindowLabel` in `internal/desktopadapter/config_test.go` must
+cover generated labels, Unicode, allowed punctuation and a rejected embedded space or dot.
+Check the error before allocating a native object. Leave legacy validation unchanged.
 
 ## Pull request sequence and exit criteria
 
