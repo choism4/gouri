@@ -24,10 +24,13 @@ type statxBuf struct {
 	_ [160]byte
 }
 
-// identifyFile reads the identity of the file info describes. The error is
+// fileIdentifier reads the identities for one scan.
+type fileIdentifier struct{}
+
+// identify reads the identity of the file info describes. The error is
 // fs.ErrNotExist if the file is not at path anymore. The creation time comes from statx
 // only, and not on every file system.
-func identifyFile(path string, info os.FileInfo, _ fsSnapshotEntry) (fileIdentity, error) {
+func (*fileIdentifier) identify(path string, info os.FileInfo, _ fsSnapshotEntry) (fileIdentity, error) {
 	const (
 		atFDCWD           = -100
 		atSymlinkNofollow = 0x100

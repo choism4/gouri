@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -114,6 +115,66 @@ func TestFSWatchSeesRenameDuringAScan(t *testing.T) {
 	}
 }
 
+// The file changes after the scan has looked at it and before its identity is read. The scan
+// then has to start again, or the entry gets the size and time of one file and the identity of
+// another, or is missing.
+func TestFSWatchSeesChangeBeforeIdentity(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("size, time and identity are read in one call")
+	}
+	for _, c := range []struct {
+		name string
+		step func(a, b, other string) error
+		want []string
+	}{
+		{"renamed", func(a, b, _ string) error { return os.Rename(a, b) }, []string{"create file [b]"}},
+		{"replaced", func(a, _, other string) error { return os.Rename(other, a) }, []string{"create file [a]"}},
+	} {
+		for _, recursive := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/recursive=%v", c.name, recursive), func(t *testing.T) {
+				dir, outside := t.TempDir(), t.TempDir()
+				a, b, other := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(outside, "other")
+				at := time.Now().Add(-time.Hour).Truncate(time.Second)
+				for _, path := range []string{a, other} {
+					if err := os.WriteFile(path, nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chtimes(path, at, at); err != nil {
+						t.Fatal(err)
+					}
+				}
+				p := NewFSPlugin(WithFSAllowedDirs(dir))
+				defer p.Close()
+				if !p.takeWatchSnapshot([]string{dir}, recursive, nil)[a].id.known() {
+					t.Skip("this file system does not identify files")
+				}
+				done := false
+				p.beforeWatchIdentify = func(string) {
+					if !done {
+						done = true
+						if err := c.step(a, b, other); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+				snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+				if got := describeEvents(diffWatchSnapshots(nil, snap)); !reflect.DeepEqual(got, c.want) {
+					t.Errorf("events = %q, want %q", got, c.want)
+				}
+				for path, e := range snap {
+					if now, err := os.Lstat(path); err != nil || !os.SameFile(e.info, now) {
+						t.Errorf("%s: size and time are those of another file (%v)", filepath.Base(path), err)
+					}
+				}
+				again := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+				if got := describeEvents(diffWatchSnapshots(snap, again)); got != nil {
+					t.Errorf("events without a change: %q", got)
+				}
+			})
+		}
+	}
+}
+
 func describeEvents(events []FSWatchEvent) (out []string) {
 	for _, ev := range events {
 		var names []string
@@ -136,6 +197,18 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		e.modTime++
 		return e
 	}
+	once := func(size int, number uint64) fsSnapshotEntry {
+		e := file(size, 1, number, 0)
+		e.id.unique = true
+		return e
+	}
+	share := func(size int, number uint64, born int64) fsSnapshotEntry {
+		e := file(size, 1, number, born)
+		e.id.bornMoves = true
+		return e
+	}
+	folder := file(1, 0, 0, 0) // with the size and time of the file
+	folder.isDir = true
 	replaced := []string{"create file [b]", "remove file [a]"}
 	renamed := []string{"modify name [a b]"}
 	type snap = map[string]fsSnapshotEntry
@@ -150,6 +223,8 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		{"not renamed, other time", snap{"a": file(1, 1, 2, 3)}, snap{"a": later(file(1, 1, 2, 3))}, []string{"modify data [a]"}},
 		{"not renamed, other file", snap{"a": file(1, 1, 2, 3)}, snap{"a": file(1, 1, 4, 3)}, []string{"modify data [a]"}},
 		{"not renamed, identity not known anymore", snap{"a": file(1, 1, 2, 3)}, snap{"a": file(1, 0, 0, 0)}, nil},
+		{"not renamed, other number, no creation times", snap{"a": file(1, 1, 2, 0)}, snap{"a": file(1, 1, 4, 0)}, nil},
+		{"folder replaced by a file", snap{"a": folder}, snap{"a": file(1, 1, 2, 3)}, []string{"modify data [a]"}},
 		{"no identities, other time", snap{"a": file(1, 0, 0, 0)}, snap{"b": later(file(1, 0, 0, 0))}, replaced},
 		{"other number", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 1, 4, 3)}, replaced},
 		{"other volume", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 5, 2, 3)}, replaced},
@@ -164,6 +239,13 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		{"only one identity", snap{"a": file(1, 1, 2, 3)}, snap{"b": file(1, 0, 0, 0)}, replaced},
 		{"other number, no creation times", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(1, 1, 4, 0)}, replaced},
 		{"same number, no creation times", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(1, 1, 2, 0)}, renamed},
+		{"same number, no creation times, other content", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(9, 1, 2, 0)}, replaced},
+		{"same number, given out once", snap{"a": once(1, 2)}, snap{"b": once(9, 2)}, append(renamed, "modify data [b]")},
+		{"creation time moved", snap{"a": share(1, 2, 3)}, snap{"b": share(1, 2, 4)}, renamed},
+		{"creation time moved, other content", snap{"a": share(1, 2, 3)}, snap{"b": share(9, 2, 4)}, replaced},
+		{"creation time moved, other number", snap{"a": share(1, 2, 3)}, snap{"b": share(1, 5, 4)}, replaced},
+		{"creation time moved, same name", snap{"a": share(1, 2, 3)}, snap{"a": share(1, 2, 4)}, []string{"modify data [a]"}},
+		{"other number, given out once", snap{"a": once(1, 2)}, snap{"b": once(1, 4)}, replaced},
 	} {
 		if got := describeEvents(diffWatchSnapshots(c.before, c.after)); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: events = %q, want %q", c.name, got, c.want)
@@ -205,6 +287,41 @@ func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 			next := p.takeWatchSnapshot([]string{dir}, recursive, snap)
 			if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
 				t.Errorf("recursive=%v, %s to %s: events = %q, want %q", recursive, filepath.Base(step.from), filepath.Base(step.to), got, step.want)
+			}
+			snap = next
+		}
+	}
+}
+
+// NTFS gives a file that takes a name freed in the last 15 seconds the creation time of the file
+// that had it before. It is still the file it was.
+func TestFSWatchSeesRenameToAFreedName(t *testing.T) {
+	for _, recursive := range []bool{true, false} {
+		dir := t.TempDir()
+		a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+		p := NewFSPlugin(WithFSAllowedDirs(dir))
+		defer p.Close()
+		for _, path := range []string{a, b} {
+			if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(50 * time.Millisecond) // two creation times
+		}
+		snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		for _, step := range []struct {
+			name string
+			do   func() error
+			want []string
+		}{
+			{"remove a", func() error { return os.Remove(a) }, []string{"remove file [a]"}},
+			{"rename b to a", func() error { return os.Rename(b, a) }, []string{"modify name [b a]"}},
+		} {
+			if err := step.do(); err != nil {
+				t.Fatal(err)
+			}
+			next := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+			if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
+				t.Errorf("recursive=%v, %s: events = %q, want %q (identities before: %v, after: %v)", recursive, step.name, got, step.want, snap[b].id, next[a].id)
 			}
 			snap = next
 		}
