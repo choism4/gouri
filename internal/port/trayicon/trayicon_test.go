@@ -75,11 +75,85 @@ func TestErrors(t *testing.T) {
 		t.Fatal("zero PngEncodingError message mismatch")
 	}
 	ke := KsniError{Err: inner}
-	if ke.Error() != "ksni error" && !errors.Is(ke, inner) {
+	if ke.Error() != "encode boom" || !errors.Is(ke, inner) {
 		t.Fatalf("KsniError mismatch: %v", ke)
 	}
 	if (KsniError{}).Error() != "ksni error" {
 		t.Fatal("zero KsniError message mismatch")
+	}
+	if ErrClosed.Error() != "this tray icon was closed" {
+		t.Fatalf("ErrClosed = %q", ErrClosed)
+	}
+	if ErrBusy.Error() != "tray icon platform object is already borrowed" {
+		t.Fatalf("ErrBusy = %q", ErrBusy)
+	}
+}
+
+func TestRustDebugStringAndEventEdgeCases(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", `""`},
+		{"\x00\t\r\n\\\"", `"\0\t\r\n\\\""`},
+		{"\x1f ~ \x7f", `"\u{1f} ~ \u{7f}"`},
+		{"café 경로 e\u0301 \u00a0", `"café 경로 e\u{301} \u{a0}"`},
+	}
+	for _, tc := range cases {
+		if got := rustDebugString(tc.in); got != tc.want {
+			t.Errorf("rustDebugString(%q) = %s, want %s", tc.in, got, tc.want)
+		}
+	}
+	if MouseButtonStateUp.String() != "Up" || MouseButtonStateDown.String() != "Down" || MouseButtonState(9).String() != "MouseButtonState(9)" {
+		t.Fatal("MouseButtonState.String mismatch")
+	}
+	if _, err := MouseButtonState(9).MarshalJSON(); err == nil {
+		t.Fatal("invalid MouseButtonState must fail MarshalJSON")
+	}
+	var ms MouseButtonState
+	if err := json.Unmarshal([]byte(`"Up"`), &ms); err != nil || ms != MouseButtonStateUp {
+		t.Fatalf("unmarshal Up: %v %v", ms, err)
+	}
+	if err := json.Unmarshal([]byte(`"Bad"`), &ms); err == nil {
+		t.Fatal("invalid MouseButtonState must fail UnmarshalJSON")
+	}
+	if err := json.Unmarshal([]byte(`123`), &ms); err == nil {
+		t.Fatal("non-string MouseButtonState must fail UnmarshalJSON")
+	}
+
+	if MouseButtonLeft.String() != "Left" || MouseButtonRight.String() != "Right" || MouseButtonMiddle.String() != "Middle" || MouseButton(9).String() != "MouseButton(9)" {
+		t.Fatal("MouseButton.String mismatch")
+	}
+	if _, err := MouseButton(9).MarshalJSON(); err == nil {
+		t.Fatal("invalid MouseButton must fail MarshalJSON")
+	}
+	var mb MouseButton
+	if err := json.Unmarshal([]byte(`"Middle"`), &mb); err != nil || mb != MouseButtonMiddle {
+		t.Fatalf("unmarshal Middle: %v %v", mb, err)
+	}
+	if err := json.Unmarshal([]byte(`123`), &mb); err == nil {
+		t.Fatal("non-string MouseButton must fail UnmarshalJSON")
+	}
+
+	if _, err := (TrayIconEvent{Kind: "Nope"}).MarshalJSON(); err == nil {
+		t.Fatal("unknown TrayIconEvent kind must fail MarshalJSON")
+	}
+}
+
+func TestIconDimensionsOverflowRefused(t *testing.T) {
+	// Memory-safety departure from tray-icon 0.25.1 release wraparound:
+	// 65536*65536 = 4294967296 must NOT wrap to 0 in uint32.
+	_, err := NewRgbaIconFromRGBA([]byte{}, 65536, 65536)
+	if err == nil {
+		t.Fatal("expected overflow dimensions to be refused")
+	}
+	dimErr, ok := err.(BadIconDimensionsVsPixelCount)
+	if !ok {
+		t.Fatalf("expected BadIconDimensionsVsPixelCount, got %T (%v)", err, err)
+	}
+	if dimErr.Width != 65536 || dimErr.Height != 65536 || dimErr.WidthXHeight != 4294967296 || dimErr.PixelCount != 0 {
+		t.Fatalf("unexpected overflow error fields: %+v", dimErr)
+	}
+	want := "The specified dimensions (65536x65536) don't match the number of pixels supplied by the `rgba` argument (0). For those dimensions, the expected pixel count is 4294967296."
+	if dimErr.Error() != want {
+		t.Fatalf("overflow error text mismatch:\ngot =%q\nwant=%q", dimErr.Error(), want)
 	}
 }
 
@@ -109,7 +183,7 @@ func TestIconValidationAndLifecycle(t *testing.T) {
 	}
 
 	// Verify pixel copy isolation and ref-counted Close.
-	fb := &fakeBackend{}
+	fb := &fakeBackend{t: t}
 	src := []byte{10, 20, 30, 40}
 	icon, bad := IconFromRGBA(fb, src, 1, 1)
 	if bad != nil {
@@ -125,11 +199,18 @@ func TestIconValidationAndLifecycle(t *testing.T) {
 	}
 	cl := icon.Clone()
 	icon.Close()
-	if len(fb.log) != 1 { // Only IconFromRGBA, NOT Close yet.
-		t.Fatalf("icon closed prematurely while clone lives: %v", fb.log)
+	icon.Close() // Double close on same owner must NOT release clone's count.
+	if fb.liveIcons != 1 || len(fb.log) != 1 {
+		t.Fatalf("icon closed prematurely while clone lives: live=%d log=%v", fb.liveIcons, fb.log)
+	}
+	if cl.String() != "icon#1" {
+		t.Fatalf("clone should remain alive after first owner closed: %s", cl.String())
 	}
 	cl.Close()
 	cl.Close() // Double close is a no-op.
+	if fb.liveIcons != 0 || len(fb.doubleClose) != 0 {
+		t.Fatalf("icon leak/double-close: live=%d double=%v", fb.liveIcons, fb.doubleClose)
+	}
 	if cl.String() != "<closed>" || cl.Inner() != nil {
 		t.Fatalf("closed icon mismatch: %s", cl.String())
 	}
@@ -138,7 +219,7 @@ func TestIconValidationAndLifecycle(t *testing.T) {
 	}
 
 	// Backend error propagates.
-	fbErr := &fakeBackend{iconErr: osErr}
+	fbErr := &fakeBackend{t: t, iconErr: osErr}
 	if _, err := IconFromRGBA(fbErr, []byte{0, 0, 0, 0}, 1, 1); err == nil {
 		t.Fatal("expected backend icon error")
 	}
@@ -154,25 +235,31 @@ func TestBuilderTrayIconAndCallOrder(t *testing.T) {
 	}
 
 	fb := &fakeBackend{
+		t:      t,
 		rect:   Rect{Size: dpi.PhysicalSize{Width: 22, Height: 22}, Position: dpi.PhysicalPositionF64{X: 100.5, Y: 4}},
 		rectOK: true,
 	}
-	icon, bad := IconFromRGBA(fb, []byte{1, 2, 3, 4}, 1, 1)
+	icon1, bad := IconFromRGBA(fb, []byte{1, 2, 3, 4}, 1, 1)
 	if bad != nil {
 		t.Fatal(bad)
 	}
-	defer icon.Close()
+	icon2, bad := IconFromRGBA(fb, []byte{5, 6, 7, 8}, 1, 1)
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	menu1 := newFakeContextMenu(t, "m1")
+	menu2 := newFakeContextMenu(t, "m2")
 
 	builder := NewTrayIconBuilder().
 		WithID(NewTrayIconId("main-tray")).
-		WithMenu(nil).
-		WithIcon(icon).
+		WithMenu(menu1).
+		WithIcon(icon1).
 		WithTooltip("tip").
 		WithTitle("title").
 		WithTempDirPath("/tmp/tray").
 		WithIconAsTemplate(true).
 		WithMenuOnLeftClick(false).
-		WithMenuOnRightClick(true).
+		WithMenuOnRightClick(false).
 		WithGUID(Uint128{Hi: 1, Lo: 2})
 	if builder.ID().Value != "main-tray" {
 		t.Fatalf("builder ID = %q", builder.ID().Value)
@@ -186,23 +273,76 @@ func TestBuilderTrayIconAndCallOrder(t *testing.T) {
 		t.Fatalf("tray ID = %q", ti.ID().Value)
 	}
 
-	_ = ti.SetIcon(&icon)
-	ti.SetMenu(nil)
-	_ = ti.SetTooltip(strPtr("updated"))
-	ti.SetTitle(strPtr("new"))
-	_ = ti.SetVisible(false)
-	ti.SetTempDirPath(strPtr("/var/tmp"))
-	ti.SetIconAsTemplate(false)
-	_ = ti.SetIconWithAsTemplate(&icon, true)
-	ti.SetShowMenuOnLeftClick(true)
-	ti.SetShowMenuOnRightClick(false)
-	ti.ShowMenu()
+	// Verify every builder field reached the backend.
+	var gotAttrs TrayIconAttributes
+	if err := ti.WithPlatform(func(p PlatformTrayIcon) { gotAttrs = p.(*fakeTrayIcon).lastAttrs }); err != nil {
+		t.Fatal(err)
+	}
+	if gotAttrs.Menu == nil || gotAttrs.Icon == nil || gotAttrs.Tooltip == nil || *gotAttrs.Tooltip != "tip" ||
+		gotAttrs.Title == nil || *gotAttrs.Title != "title" || gotAttrs.TempDirPath == nil || *gotAttrs.TempDirPath != "/tmp/tray" ||
+		!gotAttrs.IconIsTemplate || gotAttrs.MenuOnLeftClick || gotAttrs.MenuOnRightClick ||
+		gotAttrs.GUID == nil || *gotAttrs.GUID != (Uint128{Hi: 1, Lo: 2}) {
+		t.Fatalf("builder attrs not preserved: %+v", gotAttrs)
+	}
+
+	// Backend cloned menu1 and icon1, so closing caller owners keeps them alive.
+	if menu1.shared.owners.Load() != 2 {
+		t.Fatalf("expected menu1 owners=2 after Build, got %d", menu1.shared.owners.Load())
+	}
+	menu1.Close()
+	icon1.Close()
+	if menu1.shared.owners.Load() != 1 || menu1.shared.drops.Load() != 0 || fb.liveIcons != 2 {
+		t.Fatalf("backend clone prematurely dropped: m1Owners=%d m1Drops=%d liveIcons=%d", menu1.shared.owners.Load(), menu1.shared.drops.Load(), fb.liveIcons)
+	}
+
+	// Replacing icon/menu closes previous backend clones cleanly down to 0 owners.
+	if err := ti.SetIcon(&icon2); err != nil {
+		t.Fatal(err)
+	}
+	if fb.liveIcons != 1 {
+		t.Fatalf("expected icon1 closed on SetIcon replacement, liveIcons=%d", fb.liveIcons)
+	}
+	if err := ti.SetMenu(menu2); err != nil {
+		t.Fatal(err)
+	}
+	if menu1.shared.owners.Load() != 0 || menu1.shared.drops.Load() != 1 {
+		t.Fatalf("expected menu1 dropped on SetMenu replacement: owners=%d drops=%d", menu1.shared.owners.Load(), menu1.shared.drops.Load())
+	}
+	menu2.Close()
+	if err := ti.SetTooltip(strPtr("updated")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetTitle(strPtr("new")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetVisible(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetTempDirPath(strPtr("/var/tmp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetIconAsTemplate(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetIconWithAsTemplate(&icon2, true); err != nil {
+		t.Fatal(err)
+	}
+	icon2.Close()
+	if err := ti.SetShowMenuOnLeftClick(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.SetShowMenuOnRightClick(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.ShowMenu(); err != nil {
+		t.Fatal(err)
+	}
 	gotRect, ok := ti.Rect()
 	if !ok || gotRect != fb.rect {
 		t.Fatalf("Rect = (%+v, %v)", gotRect, ok)
 	}
 
-	// Clone keeps native tray alive until last owner closes.
+	// Clone keeps native tray (plus retained icon2 and menu2) alive until last owner closes.
 	ti2 := ti.Clone()
 	ti.Close()
 	if ti.SetVisible(true) != ErrClosed {
@@ -211,27 +351,35 @@ func TestBuilderTrayIconAndCallOrder(t *testing.T) {
 	if ti.ID().Value != "main-tray" {
 		t.Fatal("ID must stay readable after Close")
 	}
-	if slices.Contains(fb.log, "TrayIcon.Close(tray#1)") {
-		t.Fatalf("tray closed prematurely while clone lives: %v", fb.log)
+	if fb.liveTrays != 1 || fb.liveIcons != 1 || menu2.shared.owners.Load() != 1 {
+		t.Fatalf("tray/assets closed prematurely while clone lives: trays=%d icons=%d m2=%d", fb.liveTrays, fb.liveIcons, menu2.shared.owners.Load())
 	}
 	ti2.Close()
 	ti2.Close()
 
+	if fb.liveTrays != 0 || fb.liveIcons != 0 || menu2.shared.owners.Load() != 0 || menu2.shared.drops.Load() != 1 || len(fb.doubleClose) != 0 {
+		t.Fatalf("leak/double-close after final Close: trays=%d icons=%d m2=%d drops=%d double=%v",
+			fb.liveTrays, fb.liveIcons, menu2.shared.owners.Load(), menu2.shared.drops.Load(), fb.doubleClose)
+	}
+
 	wantOrder := []string{
 		"IconFromRGBA(1x1,len=4)->icon#1",
-		"NewTrayIcon(id=main-tray,left=false,right=true,tmpl=true)->tray#1",
-		"SetIcon(tray#1,icon#1)",
-		"SetMenu(tray#1,nil)",
+		"IconFromRGBA(1x1,len=4)->icon#2",
+		"NewTrayIcon(id=main-tray,left=false,right=false,tmpl=true)->tray#1",
+		"SetIcon(tray#1,icon#2)",
+		"Icon.Close(icon#1)",
+		"SetMenu(tray#1,menu)",
 		"SetTooltip(tray#1,updated)",
 		"SetTitle(tray#1,new)",
 		"SetVisible(tray#1,false)",
 		"SetTempDirPath(tray#1,/var/tmp)",
 		"SetIconAsTemplate(tray#1,false)",
-		"SetIconWithAsTemplate(tray#1,icon#1,true)",
+		"SetIconWithAsTemplate(tray#1,icon#2,true)",
 		"SetShowMenuOnLeftClick(tray#1,true)",
 		"SetShowMenuOnRightClick(tray#1,false)",
 		"ShowMenu(tray#1)",
 		"Rect(tray#1)",
+		"Icon.Close(icon#2)",
 		"TrayIcon.Close(tray#1)",
 	}
 	if !slices.Equal(fb.log, wantOrder) {
@@ -240,6 +388,191 @@ func TestBuilderTrayIconAndCallOrder(t *testing.T) {
 
 	if _, err := NewTrayIcon(nil, DefaultTrayIconAttributes()); err == nil {
 		t.Fatal("nil backend should return error")
+	}
+}
+
+func TestBuilderClosedHandlesAndNilBackendReturn(t *testing.T) {
+	fb := &fakeBackend{t: t}
+	ic, bad := IconFromRGBA(fb, []byte{1, 2, 3, 4}, 1, 1)
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	ic.Close()
+	if _, err := NewTrayIconBuilder().WithIcon(ic).Build(fb); err == nil {
+		t.Fatal("Build must refuse closed icon")
+	}
+
+	menu := newFakeContextMenu(t, "closed-menu")
+	menu.Close()
+	if _, err := NewTrayIconBuilder().WithMenu(menu).Build(fb); err == nil {
+		t.Fatal("Build must refuse closed menu")
+	}
+
+	fbNil := &fakeBackend{t: t, returnNil: true}
+	if _, err := NewTrayIcon(fbNil, DefaultTrayIconAttributes()); err == nil {
+		t.Fatal("NewTrayIcon must return error when backend returns (nil, nil)")
+	}
+}
+
+func TestClosedHandleAllMethods(t *testing.T) {
+	fb := &fakeBackend{t: t}
+	ti, err := NewTrayIcon(fb, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ti.Close()
+
+	for name, err := range map[string]error{
+		"SetIcon":                 ti.SetIcon(nil),
+		"SetMenu":                 ti.SetMenu(nil),
+		"SetTooltip":              ti.SetTooltip(nil),
+		"SetTitle":                ti.SetTitle(nil),
+		"SetVisible":              ti.SetVisible(true),
+		"SetTempDirPath":          ti.SetTempDirPath(nil),
+		"SetIconAsTemplate":       ti.SetIconAsTemplate(true),
+		"SetIconWithAsTemplate":   ti.SetIconWithAsTemplate(nil, true),
+		"SetShowMenuOnLeftClick":  ti.SetShowMenuOnLeftClick(false),
+		"SetShowMenuOnRightClick": ti.SetShowMenuOnRightClick(false),
+		"ShowMenu":                ti.ShowMenu(),
+		"WithPlatform":            ti.WithPlatform(func(PlatformTrayIcon) { t.Fatal("called on closed tray") }),
+		"WithPlatformMut":         ti.WithPlatformMut(func(PlatformTrayIcon) { t.Fatal("called on closed tray") }),
+	} {
+		if err != ErrClosed {
+			t.Errorf("%s on closed tray = %v, want ErrClosed", name, err)
+		}
+	}
+	if _, ok := ti.Rect(); ok {
+		t.Fatal("Rect on closed tray must return ok=false")
+	}
+	var nilTray *TrayIcon
+	if nilTray.WithPlatform(func(PlatformTrayIcon) {}) != ErrClosed || nilTray.WithPlatformMut(func(PlatformTrayIcon) {}) != ErrClosed {
+		t.Fatal("nil TrayIcon WithPlatform/WithPlatformMut must return ErrClosed")
+	}
+	if nilTray.Clone() != nil || nilTray.ID().Value != "" {
+		t.Fatal("nil TrayIcon Clone/ID mismatch")
+	}
+	nilTray.Close()
+}
+
+func TestBorrowRulesAndReentrancy(t *testing.T) {
+	var ti *TrayIcon
+	var showMenuErrors []error
+	var rectErr error
+	fb := &fakeBackend{t: t}
+	fb.onShowMenu = func(*fakeTrayIcon) {
+		// Shared borrow can nest inside ShowMenu.
+		if err := ti.WithPlatform(func(PlatformTrayIcon) {}); err != nil {
+			showMenuErrors = append(showMenuErrors, fmt.Errorf("nested WithPlatform: %w", err))
+		}
+		// Mutable borrow and setters MUST return ErrBusy and never reach PlatformTrayIcon.
+		showMenuErrors = append(showMenuErrors, ti.SetMenu(nil))
+		showMenuErrors = append(showMenuErrors, ti.WithPlatformMut(func(PlatformTrayIcon) { t.Fatal("WithPlatformMut ran during ShowMenu") }))
+	}
+	fb.onRect = func(*fakeTrayIcon) {
+		rectErr = ti.SetTitle(strPtr("blocked"))
+	}
+	var err error
+	ti, err = NewTrayIcon(fb, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.ShowMenu(); err != nil {
+		t.Fatal(err)
+	}
+	if len(showMenuErrors) != 2 || showMenuErrors[0] != ErrBusy || showMenuErrors[1] != ErrBusy {
+		t.Fatalf("ShowMenu reentrancy errors = %v, want [ErrBusy ErrBusy]", showMenuErrors)
+	}
+	_, _ = ti.Rect()
+	if rectErr != ErrBusy {
+		t.Fatalf("Rect reentrancy SetTitle err = %v, want ErrBusy", rectErr)
+	}
+	// Inside WithPlatformMut, both WithPlatform and WithPlatformMut return ErrBusy.
+	if err := ti.WithPlatformMut(func(PlatformTrayIcon) {
+		if e := ti.WithPlatform(func(PlatformTrayIcon) { t.Fatal("WithPlatform ran during WithPlatformMut") }); e != ErrBusy {
+			t.Errorf("WithPlatform during WithPlatformMut = %v, want ErrBusy", e)
+		}
+		if e := ti.ShowMenu(); e != ErrBusy {
+			t.Errorf("ShowMenu during WithPlatformMut = %v, want ErrBusy", e)
+		}
+		if e := ti.SetTitle(strPtr("nested")); e != ErrBusy {
+			t.Errorf("SetTitle during WithPlatformMut = %v, want ErrBusy", e)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// After borrows end, setters succeed again.
+	if err := ti.SetTitle(strPtr("after")); err != nil {
+		t.Fatalf("SetTitle after borrows = %v", err)
+	}
+	for _, entry := range fb.log {
+		if strings.Contains(entry, "SetMenu(") || strings.Contains(entry, "blocked") || strings.Contains(entry, "nested") {
+			t.Fatalf("blocked reentrant setter reached PlatformTrayIcon: %v", fb.log)
+		}
+	}
+	ti.Close()
+}
+
+func TestCloseInsideShowMenuAndEventHandler(t *testing.T) {
+	// 1. Last owner closed during ShowMenu waits until ShowMenu returns.
+	fb := &fakeBackend{t: t}
+	var ti *TrayIcon
+	var closedDuringShow bool
+	fb.onShowMenu = func(pt *fakeTrayIcon) {
+		ti.Close()
+		closedDuringShow = pt.closed
+	}
+	var err error
+	ti, err = NewTrayIcon(fb, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ti.ShowMenu(); err != nil {
+		t.Fatal(err)
+	}
+	if closedDuringShow {
+		t.Fatal("PlatformTrayIcon.Close must wait until ShowMenu returns")
+	}
+	if fb.liveTrays != 0 {
+		t.Fatalf("expected tray closed after ShowMenu returned, liveTrays=%d", fb.liveTrays)
+	}
+
+	// 2. Last owner closed inside event handler closes synchronously before handler returns.
+	fb2 := &fakeBackend{t: t}
+	ti2, err := NewTrayIconWithID(fb2, NewTrayIconId("evt-close"), DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := newEventHub()
+	var liveBefore, liveInside int
+	var errAfterClose error
+	hub.setHandler(func(TrayIconEvent) {
+		liveBefore = fb2.liveTrays
+		ti2.Close()
+		liveInside = fb2.liveTrays
+		errAfterClose = ti2.SetVisible(false)
+	})
+	hub.send(TrayIconEvent{Kind: TrayIconEventClick, Id: ti2.ID()})
+	if liveBefore != 1 || liveInside != 0 || errAfterClose != ErrClosed {
+		t.Fatalf("handler close mismatch: before=%d inside=%d after=%v", liveBefore, liveInside, errAfterClose)
+	}
+	if len(fb2.doubleClose) != 0 {
+		t.Fatalf("double closes recorded: %v", fb2.doubleClose)
+	}
+
+	// 3. Closing a clone while another owner lives keeps PlatformTrayIcon alive.
+	fb3 := &fakeBackend{t: t}
+	ti3, err := NewTrayIcon(fb3, DefaultTrayIconAttributes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone3 := ti3.Clone()
+	clone3.Close()
+	if fb3.liveTrays != 1 {
+		t.Fatalf("tray closed while original owner still lives: liveTrays=%d", fb3.liveTrays)
+	}
+	ti3.Close()
+	if fb3.liveTrays != 0 || len(fb3.doubleClose) != 0 {
+		t.Fatalf("tray leak/double-close: live=%d double=%v", fb3.liveTrays, fb3.doubleClose)
 	}
 }
 

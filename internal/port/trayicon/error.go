@@ -28,6 +28,9 @@ var (
 	// ErrClosed is returned when a closed TrayIcon handle is used (no upstream counterpart;
 	// Rust prevents use-after-drop at compile time).
 	ErrClosed = errors.New("this tray icon was closed")
+	// ErrBusy is returned when a platform borrow conflicts with an active borrow
+	// (matching RefCell borrow/borrow_mut conflicts where upstream panics).
+	ErrBusy = errors.New("tray icon platform object is already borrowed")
 )
 
 // PngEncodingError mirrors Error::PngEncodingError (Linux/BSD and macOS).

@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -17,23 +16,33 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 )
 
+type recordedTrayIconOracle struct {
+	Events        json.RawMessage `json:"events"`
+	BadIconErrors []string        `json:"badIconErrors"`
+	RejectCases   []struct {
+		Input string  `json:"input"`
+		Error *string `json:"error"`
+	} `json:"rejectCases"`
+}
+
 // TestDifferentialAgainstRealTrayIcon compares JSON serialization of all 5
-// TrayIconEvent variants and BadIcon error strings against a binary compiled
-// directly from unmodified tray-icon 0.25.1 (serde_json with float_roundtrip).
+// TrayIconEvent variants, strict JSON rejection cases, and BadIcon error strings
+// against the committed output recorded from unmodified tray-icon 0.25.1
+// (testdata/oracle -> testdata/tray_icon_0_25_1.json).
 func TestDifferentialAgainstRealTrayIcon(t *testing.T) {
-	bin := os.Getenv("GOURI_REAL_TRAY_ICON_ORACLE")
-	if bin == "" {
-		t.Skip("set GOURI_REAL_TRAY_ICON_ORACLE to compare against real tray-icon 0.25.1")
+	raw, err := os.ReadFile(filepath.Join("testdata", "tray_icon_0_25_1.json"))
+	if err != nil {
+		t.Fatalf("read recorded oracle output: %v", err)
+	}
+	var oracle recordedTrayIconOracle
+	if err := json.Unmarshal(raw, &oracle); err != nil {
+		t.Fatalf("parse recorded oracle output: %v", err)
 	}
 
 	// 1. Compare all 5 TrayIconEvent JSON encodings (parsed JSON equality handles 0 vs 0.0).
-	out, err := exec.Command(bin, "json").Output()
-	if err != nil {
-		t.Fatalf("oracle json failed: %v", err)
-	}
 	var rustEvents any
-	if err := json.Unmarshal(bytes.TrimSpace(out), &rustEvents); err != nil {
-		t.Fatalf("parse rust json: %v (%s)", err, out)
+	if err := json.Unmarshal(oracle.Events, &rustEvents); err != nil {
+		t.Fatalf("parse oracle events: %v", err)
 	}
 	goEvents := []TrayIconEvent{
 		{
@@ -67,12 +76,12 @@ func TestDifferentialAgainstRealTrayIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(goParsed, rustEvents) {
-		t.Fatalf("event JSON mismatch:\nrust=%s\ngo  =%s", bytes.TrimSpace(out), goRaw)
+		t.Fatalf("event JSON mismatch:\nrust=%s\ngo  =%s", bytes.TrimSpace(oracle.Events), goRaw)
 	}
 
 	// Verify Rust output also unmarshals back cleanly into Go TrayIconEvent slice.
 	var roundTrip []TrayIconEvent
-	if err := json.Unmarshal(bytes.TrimSpace(out), &roundTrip); err != nil {
+	if err := json.Unmarshal(oracle.Events, &roundTrip); err != nil {
 		t.Fatalf("failed to unmarshal real Rust JSON: %v", err)
 	}
 	if !reflect.DeepEqual(roundTrip, goEvents) {
@@ -80,21 +89,34 @@ func TestDifferentialAgainstRealTrayIcon(t *testing.T) {
 	}
 
 	// 2. Compare BadIcon Display strings verbatim (ByteCountNotDivisibleBy4 and DimensionsVsPixelCount).
-	badOut, err := exec.Command(bin, "badicon").Output()
-	if err != nil {
-		t.Fatalf("oracle badicon failed: %v", err)
-	}
-	var rustBad []string
-	if err := json.Unmarshal(bytes.TrimSpace(badOut), &rustBad); err != nil {
-		t.Fatalf("parse rust badicon: %v", err)
+	if len(oracle.BadIconErrors) != 2 {
+		t.Fatalf("expected 2 bad icon errors, got %d", len(oracle.BadIconErrors))
 	}
 	_, goBad4 := NewRgbaIconFromRGBA([]byte{1, 2, 3}, 1, 1)
 	_, goBadDim := NewRgbaIconFromRGBA([]byte{1, 2, 3, 4}, 2, 2)
-	if goBad4.Error() != rustBad[0] {
-		t.Fatalf("ByteCountNotDivisibleBy4 mismatch:\nrust=%q\ngo  =%q", rustBad[0], goBad4.Error())
+	if goBad4.Error() != oracle.BadIconErrors[0] {
+		t.Fatalf("ByteCountNotDivisibleBy4 mismatch:\nrust=%q\ngo  =%q", oracle.BadIconErrors[0], goBad4.Error())
 	}
-	if goBadDim.Error() != rustBad[1] {
-		t.Fatalf("DimensionsVsPixelCount mismatch:\nrust=%q\ngo  =%q", rustBad[1], goBadDim.Error())
+	if goBadDim.Error() != oracle.BadIconErrors[1] {
+		t.Fatalf("DimensionsVsPixelCount mismatch:\nrust=%q\ngo  =%q", oracle.BadIconErrors[1], goBadDim.Error())
+	}
+
+	// 3. Compare strict JSON accept/reject decisions against real tray-icon 0.25.1 (serde).
+	if len(oracle.RejectCases) == 0 {
+		t.Fatal("missing rejectCases in recorded oracle output")
+	}
+	for _, rc := range oracle.RejectCases {
+		var ev TrayIconEvent
+		goErr := json.Unmarshal([]byte(rc.Input), &ev)
+		if rc.Error == nil {
+			if goErr != nil {
+				t.Errorf("input %s: rust accepted, go rejected with %v", rc.Input, goErr)
+			}
+			continue
+		}
+		if goErr == nil {
+			t.Errorf("input %s: rust rejected (%s), go accepted", rc.Input, *rc.Error)
+		}
 	}
 }
 
@@ -120,7 +142,7 @@ func TestLedgerAndFakeCompleteness(t *testing.T) {
 	}
 
 	// Ensure every method of PlatformTrayIcon is exercised and recorded by fakeTrayIcon.
-	fb := &fakeBackend{}
+	fb := &fakeBackend{t: t}
 	pt, err := fb.NewTrayIcon(NewTrayIconId("chk"), DefaultTrayIconAttributes())
 	if err != nil {
 		t.Fatal(err)
@@ -142,5 +164,8 @@ func TestLedgerAndFakeCompleteness(t *testing.T) {
 	if len(fb.log) != ptType.NumMethod()+1 { // +1 for NewTrayIcon
 		t.Fatalf("fakeBackend recorded %d calls, want %d (PlatformTrayIcon has %d methods + NewTrayIcon): %v",
 			len(fb.log), ptType.NumMethod()+1, ptType.NumMethod(), fb.log)
+	}
+	if fb.liveTrays != 0 || fb.liveIcons != 0 || len(fb.doubleClose) != 0 {
+		t.Fatalf("fakeBackend leak/double-close: trays=%d icons=%d double=%v", fb.liveTrays, fb.liveIcons, fb.doubleClose)
 	}
 }

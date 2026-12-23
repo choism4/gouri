@@ -13,7 +13,9 @@
 package trayicon
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -31,15 +33,15 @@ type Uint128 struct {
 
 // TrayIconAttributes mirrors tray_icon::TrayIconAttributes.
 type TrayIconAttributes struct {
-	Tooltip            *string
-	Menu               muda.ContextMenu
-	Icon               *Icon
-	TempDirPath        *string
-	IconIsTemplate     bool
-	MenuOnLeftClick    bool
-	MenuOnRightClick   bool
-	Title              *string
-	GUID               *Uint128
+	Tooltip          *string
+	Menu             muda.ContextMenu
+	Icon             *Icon
+	TempDirPath      *string
+	IconIsTemplate   bool
+	MenuOnLeftClick  bool
+	MenuOnRightClick bool
+	Title            *string
+	GUID             *Uint128
 }
 
 // DefaultTrayIconAttributes matches <TrayIconAttributes as Default>::default.
@@ -78,11 +80,15 @@ func (b *TrayIconBuilder) WithID(id TrayIconId) *TrayIconBuilder {
 	return b
 }
 
+// WithMenu borrows menu until Build is called; closing menu before Build causes
+// Build to return an error.
 func (b *TrayIconBuilder) WithMenu(menu muda.ContextMenu) *TrayIconBuilder {
 	b.attrs.Menu = menu
 	return b
 }
 
+// WithIcon borrows icon until Build is called; closing icon before Build causes
+// Build to return an error.
 func (b *TrayIconBuilder) WithIcon(icon Icon) *TrayIconBuilder {
 	cp := icon
 	b.attrs.Icon = &cp
@@ -132,15 +138,31 @@ func (b *TrayIconBuilder) WithGUID(guid Uint128) *TrayIconBuilder {
 func (b *TrayIconBuilder) ID() TrayIconId { return b.id }
 
 // Build creates and registers the TrayIcon using backend.
+// It refuses an Icon or ContextMenu handle that was closed after WithIcon / WithMenu.
 func (b *TrayIconBuilder) Build(backend PlatformBackend) (*TrayIcon, error) {
+	if b.attrs.Icon != nil && b.attrs.Icon.Inner() == nil {
+		return nil, errors.New("trayicon: icon passed to WithIcon was closed before Build")
+	}
+	if b.attrs.Menu != nil {
+		cl := b.attrs.Menu.CloneContextMenu()
+		if cl == nil {
+			return nil, errors.New("trayicon: menu passed to WithMenu was closed before Build")
+		}
+		cl.Close()
+	}
 	return NewTrayIconWithID(backend, b.id, b.attrs)
+}
+
+type trayIconValue struct {
+	platform PlatformTrayIcon
+	borrow   platformBorrow
 }
 
 // TrayIcon is a reference-counted handle to a system tray icon.
 // The underlying PlatformTrayIcon is closed once the last owner closes.
 type TrayIcon struct {
 	id  TrayIconId
-	ref *owner[PlatformTrayIcon]
+	ref *owner[trayIconValue]
 }
 
 // NewTrayIcon mirrors TrayIcon::new (assigns a unique id).
@@ -157,9 +179,12 @@ func NewTrayIconWithID(backend PlatformBackend, id TrayIconId, attrs TrayIconAtt
 	if err != nil {
 		return nil, err
 	}
+	if pt == nil {
+		return nil, errors.New("trayicon: PlatformBackend.NewTrayIcon returned nil PlatformTrayIcon")
+	}
 	return &TrayIcon{
 		id:  id,
-		ref: newOwner(pt, func(p *PlatformTrayIcon) { (*p).Close() }),
+		ref: newOwner(trayIconValue{platform: pt}, func(v *trayIconValue) { v.platform.Close() }),
 	}, nil
 }
 
@@ -177,6 +202,8 @@ func (t *TrayIcon) Clone() *TrayIcon {
 }
 
 // Close releases this owner. When the last owner closes, PlatformTrayIcon.Close runs.
+// Inside WithPlatform, WithPlatformMut, ShowMenu, Rect, or any setter, Close waits
+// until the call returns; inside SendTrayIconEvent, Close runs immediately.
 func (t *TrayIcon) Close() {
 	if t == nil {
 		return
@@ -192,77 +219,116 @@ func (t *TrayIcon) ID() TrayIconId {
 	return t.id
 }
 
-func (t *TrayIcon) withPlatform(fn func(PlatformTrayIcon)) bool {
+// WithPlatform performs a shared borrow (RefCell::borrow) of the underlying
+// PlatformTrayIcon, keeping it alive until fn returns. Nested shared borrows are
+// allowed; returns ErrBusy if a mutable borrow is active, or ErrClosed if closed.
+func (t *TrayIcon) WithPlatform(fn func(PlatformTrayIcon)) error {
 	if t == nil {
-		return false
+		return ErrClosed
 	}
-	return t.ref.with(func(p *PlatformTrayIcon) { fn(*p) })
+	var borrowErr error
+	ok := t.ref.with(func(v *trayIconValue) {
+		release, err := v.borrow.borrow()
+		if err != nil {
+			borrowErr = err
+			return
+		}
+		defer release()
+		fn(v.platform)
+	})
+	if !ok {
+		return ErrClosed
+	}
+	return borrowErr
+}
+
+// WithPlatformMut performs an exclusive borrow (RefCell::borrow_mut) of the
+// underlying PlatformTrayIcon, keeping it alive until fn returns. Returns
+// ErrBusy if any shared or mutable borrow is active, or ErrClosed if closed.
+func (t *TrayIcon) WithPlatformMut(fn func(PlatformTrayIcon)) error {
+	if t == nil {
+		return ErrClosed
+	}
+	var borrowErr error
+	ok := t.ref.with(func(v *trayIconValue) {
+		release, err := v.borrow.borrowMut()
+		if err != nil {
+			borrowErr = err
+			return
+		}
+		defer release()
+		fn(v.platform)
+	})
+	if !ok {
+		return ErrClosed
+	}
+	return borrowErr
 }
 
 func (t *TrayIcon) SetIcon(icon *Icon) error {
 	var err error
-	if !t.withPlatform(func(p PlatformTrayIcon) { err = p.SetIcon(icon) }) {
-		return ErrClosed
+	if berr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetIcon(icon) }); berr != nil {
+		return berr
 	}
 	return err
 }
 
-func (t *TrayIcon) SetMenu(menu muda.ContextMenu) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetMenu(menu) })
+func (t *TrayIcon) SetMenu(menu muda.ContextMenu) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetMenu(menu) })
 }
 
 func (t *TrayIcon) SetTooltip(tooltip *string) error {
 	var err error
-	if !t.withPlatform(func(p PlatformTrayIcon) { err = p.SetTooltip(tooltip) }) {
-		return ErrClosed
+	if berr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetTooltip(tooltip) }); berr != nil {
+		return berr
 	}
 	return err
 }
 
-func (t *TrayIcon) SetTitle(title *string) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetTitle(title) })
+func (t *TrayIcon) SetTitle(title *string) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetTitle(title) })
 }
 
 func (t *TrayIcon) SetVisible(visible bool) error {
 	var err error
-	if !t.withPlatform(func(p PlatformTrayIcon) { err = p.SetVisible(visible) }) {
-		return ErrClosed
+	if berr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetVisible(visible) }); berr != nil {
+		return berr
 	}
 	return err
 }
 
-func (t *TrayIcon) SetTempDirPath(path *string) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetTempDirPath(path) })
+func (t *TrayIcon) SetTempDirPath(path *string) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetTempDirPath(path) })
 }
 
-func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetIconAsTemplate(isTemplate) })
+func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetIconAsTemplate(isTemplate) })
 }
 
 func (t *TrayIcon) SetIconWithAsTemplate(icon *Icon, isTemplate bool) error {
 	var err error
-	if !t.withPlatform(func(p PlatformTrayIcon) { err = p.SetIconWithAsTemplate(icon, isTemplate) }) {
-		return ErrClosed
+	if berr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetIconWithAsTemplate(icon, isTemplate) }); berr != nil {
+		return berr
 	}
 	return err
 }
 
-func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetShowMenuOnLeftClick(enable) })
+func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetShowMenuOnLeftClick(enable) })
 }
 
-func (t *TrayIcon) SetShowMenuOnRightClick(enable bool) {
-	t.withPlatform(func(p PlatformTrayIcon) { p.SetShowMenuOnRightClick(enable) })
+func (t *TrayIcon) SetShowMenuOnRightClick(enable bool) error {
+	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetShowMenuOnRightClick(enable) })
 }
 
-func (t *TrayIcon) ShowMenu() {
-	t.withPlatform(func(p PlatformTrayIcon) { p.ShowMenu() })
+func (t *TrayIcon) ShowMenu() error {
+	return t.WithPlatform(func(p PlatformTrayIcon) { p.ShowMenu() })
 }
 
 func (t *TrayIcon) Rect() (Rect, bool) {
 	var out Rect
 	var ok bool
-	t.withPlatform(func(p PlatformTrayIcon) { out, ok = p.Rect() })
+	_ = t.WithPlatform(func(p PlatformTrayIcon) { out, ok = p.Rect() })
 	return out, ok
 }
 
@@ -394,22 +460,87 @@ func (r Rect) MarshalJSON() ([]byte, error) {
 	})
 }
 
-func (r *Rect) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		Size     *jsonPhysicalSize        `json:"size"`
-		Position *jsonPhysicalPositionF64 `json:"position"`
+// decodeExactObject decodes data into a JSON object map while rejecting null,
+// non-objects, and duplicate keys is handled via standard map lookup.
+func decodeExactObject(data []byte) (map[string]json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, fmt.Errorf("expected JSON object")
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func decodeRequiredField[T any](m map[string]json.RawMessage, name string) (T, error) {
+	var zero T
+	raw, ok := m[name]
+	if !ok {
+		return zero, fmt.Errorf("missing field `%s`", name)
+	}
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return zero, fmt.Errorf("invalid type: null for field `%s`", name)
+	}
+	var v T
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return zero, fmt.Errorf("invalid field `%s`: %w", name, err)
+	}
+	return v, nil
+}
+
+func (s *jsonPhysicalSize) UnmarshalJSON(data []byte) error {
+	m, err := decodeExactObject(data)
+	if err != nil {
 		return err
 	}
-	if raw.Size == nil {
-		return fmt.Errorf("missing field `size`")
+	w, err := decodeRequiredField[uint32](m, "width")
+	if err != nil {
+		return err
 	}
-	if raw.Position == nil {
-		return fmt.Errorf("missing field `position`")
+	h, err := decodeRequiredField[uint32](m, "height")
+	if err != nil {
+		return err
 	}
-	r.Size = dpi.PhysicalSize{Width: raw.Size.Width, Height: raw.Size.Height}
-	r.Position = dpi.PhysicalPositionF64{X: raw.Position.X, Y: raw.Position.Y}
+	s.Width = w
+	s.Height = h
+	return nil
+}
+
+func (p *jsonPhysicalPositionF64) UnmarshalJSON(data []byte) error {
+	m, err := decodeExactObject(data)
+	if err != nil {
+		return err
+	}
+	x, err := decodeRequiredField[float64](m, "x")
+	if err != nil {
+		return err
+	}
+	y, err := decodeRequiredField[float64](m, "y")
+	if err != nil {
+		return err
+	}
+	p.X = x
+	p.Y = y
+	return nil
+}
+
+func (r *Rect) UnmarshalJSON(data []byte) error {
+	m, err := decodeExactObject(data)
+	if err != nil {
+		return err
+	}
+	sz, err := decodeRequiredField[jsonPhysicalSize](m, "size")
+	if err != nil {
+		return err
+	}
+	pos, err := decodeRequiredField[jsonPhysicalPositionF64](m, "position")
+	if err != nil {
+		return err
+	}
+	r.Size = dpi.PhysicalSize{Width: sz.Width, Height: sz.Height}
+	r.Position = dpi.PhysicalPositionF64{X: pos.X, Y: pos.Y}
 	return nil
 }
 
@@ -497,54 +628,54 @@ func (e TrayIconEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (e *TrayIconEvent) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		Type        *TrayIconEventKind       `json:"type"`
-		ID          *TrayIconId              `json:"id"`
-		Position    *jsonPhysicalPositionF64 `json:"position"`
-		Rect        *Rect                    `json:"rect"`
-		Button      *MouseButton             `json:"button"`
-		ButtonState *MouseButtonState        `json:"buttonState"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	m, err := decodeExactObject(data)
+	if err != nil {
 		return err
 	}
-	if raw.Type == nil {
-		return fmt.Errorf("missing tag field `type`")
+	typ, err := decodeRequiredField[TrayIconEventKind](m, "type")
+	if err != nil {
+		return err
 	}
-	if raw.ID == nil {
-		return fmt.Errorf("missing field `id`")
+	id, err := decodeRequiredField[TrayIconId](m, "id")
+	if err != nil {
+		return err
 	}
-	if raw.Position == nil {
-		return fmt.Errorf("missing field `position`")
+	pos, err := decodeRequiredField[jsonPhysicalPositionF64](m, "position")
+	if err != nil {
+		return err
 	}
-	if raw.Rect == nil {
-		return fmt.Errorf("missing field `rect`")
+	rect, err := decodeRequiredField[Rect](m, "rect")
+	if err != nil {
+		return err
 	}
 	out := TrayIconEvent{
-		Kind:     *raw.Type,
-		Id:       *raw.ID,
-		Position: dpi.PhysicalPositionF64{X: raw.Position.X, Y: raw.Position.Y},
-		Rect:     *raw.Rect,
+		Kind:     typ,
+		Id:       id,
+		Position: dpi.PhysicalPositionF64{X: pos.X, Y: pos.Y},
+		Rect:     rect,
 	}
-	switch *raw.Type {
+	switch typ {
 	case TrayIconEventClick:
-		if raw.Button == nil {
-			return fmt.Errorf("missing field `button`")
+		btn, err := decodeRequiredField[MouseButton](m, "button")
+		if err != nil {
+			return err
 		}
-		if raw.ButtonState == nil {
-			return fmt.Errorf("missing field `buttonState`")
+		st, err := decodeRequiredField[MouseButtonState](m, "buttonState")
+		if err != nil {
+			return err
 		}
-		out.Button = *raw.Button
-		out.ButtonState = *raw.ButtonState
+		out.Button = btn
+		out.ButtonState = st
 	case TrayIconEventDoubleClick:
-		if raw.Button == nil {
-			return fmt.Errorf("missing field `button`")
+		btn, err := decodeRequiredField[MouseButton](m, "button")
+		if err != nil {
+			return err
 		}
-		out.Button = *raw.Button
+		out.Button = btn
 	case TrayIconEventEnter, TrayIconEventMove, TrayIconEventLeave:
 		// No extra fields.
 	default:
-		return fmt.Errorf("unknown TrayIconEvent type %q", *raw.Type)
+		return fmt.Errorf("unknown TrayIconEvent type %q", typ)
 	}
 	*e = out
 	return nil
@@ -670,6 +801,11 @@ func SetTrayIconEventHandler(handler TrayIconEventHandler) {
 
 // SendTrayIconEvent dispatches event to the registered handler if any, or to the
 // unbounded channel otherwise (TrayIconEvent::send). No lock is held while the handler runs.
+//
+// Reentrancy: SendTrayIconEvent does not hold a TrayIcon owner reference, so Close
+// called inside the handler runs PlatformTrayIcon.Close before the handler returns
+// (matching upstream macOS on_tray_click). Backends must retain any native objects
+// they still need until their native callback returns.
 func SendTrayIconEvent(event TrayIconEvent) {
 	defaultEventHub.send(event)
 }

@@ -94,8 +94,10 @@ func (r RgbaIcon) Clone() RgbaIcon {
 type NoIcon struct{}
 
 // NewRgbaIconFromRGBA validates 32bpp RGBA data matching tray-icon 0.25.1
-// RgbaIcon::from_rgba and copies rgba. Uses uint64 multiplication to avoid
-// 32-bit wraparound when checking dimensions.
+// RgbaIcon::from_rgba and copies rgba. Memory-safety departure (documented in
+// port/ARCHITECTURE.md): uses uint64 multiplication so dimensions like
+// 65536x65536 with no pixels return BadIconDimensionsVsPixelCount instead of
+// wrapping in u32 release builds.
 func NewRgbaIconFromRGBA(rgba []byte, width, height uint32) (RgbaIcon, BadIcon) {
 	if len(rgba)%PixelSize != 0 {
 		return RgbaIcon{}, BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}

@@ -11,6 +11,7 @@
 package trayicon
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/muda"
@@ -18,6 +19,8 @@ import (
 
 // PlatformBackend constructs platform icons and tray icons.
 // All returned handles belong to the owner thread that created them.
+// Callers of TrayIconBuilder.WithIcon / WithMenu borrow handles until Build;
+// Build refuses a handle that was closed before Build is called.
 type PlatformBackend interface {
 	IconBackend
 	NewTrayIcon(id TrayIconId, attrs TrayIconAttributes) (PlatformTrayIcon, error)
@@ -25,11 +28,17 @@ type PlatformBackend interface {
 
 // PlatformTrayIcon is the platform_impl::TrayIcon interface expected by TrayIcon.
 //
-// Ownership contract:
+// Ownership and reentrancy contract:
 //   - Arguments passed to NewTrayIcon / SetIcon / SetMenu are borrowed for the call.
 //     A backend that retains an Icon or ContextMenu must clone its own owner
 //     (icon.Clone(), menu.CloneContextMenu()) and close it on replacement or Close.
 //   - Close is Rust Drop: called once when the last TrayIcon owner closes.
+//   - Calls that go through TrayIcon (ShowMenu, Rect, WithPlatform, WithPlatformMut,
+//     and setters) keep the PlatformTrayIcon alive until they return, so a Close
+//     inside them runs afterwards. By contrast, Close CAN run synchronously inside
+//     SendTrayIconEvent (matching upstream macOS on_tray_click after mouseDown
+//     dispatches its event); backends must retain any native objects they still
+//     need until their native callback returns.
 //   - Platform-specific methods that are unsupported on a given backend
 //     (SetTempDirPath outside Linux/BSD AppIndicator, SetIconAsTemplate /
 //     SetIconWithAsTemplate outside macOS, SetShowMenuOnLeftClick /
@@ -48,6 +57,45 @@ type PlatformTrayIcon interface {
 	ShowMenu()
 	Rect() (Rect, bool)
 	Close()
+}
+
+// platformBorrow enforces Rust RefCell borrow/borrow_mut rules on a PlatformTrayIcon:
+// shared borrows (WithPlatform, ShowMenu, Rect) may nest, while mutable borrows
+// (WithPlatformMut and all setters) are exclusive. Conflicts return ErrBusy.
+type platformBorrow struct {
+	mu      sync.Mutex
+	readers int
+	mut     bool
+}
+
+func (b *platformBorrow) borrow() (func(), error) {
+	b.mu.Lock()
+	if b.mut {
+		b.mu.Unlock()
+		return nil, ErrBusy
+	}
+	b.readers++
+	b.mu.Unlock()
+	return func() {
+		b.mu.Lock()
+		b.readers--
+		b.mu.Unlock()
+	}, nil
+}
+
+func (b *platformBorrow) borrowMut() (func(), error) {
+	b.mu.Lock()
+	if b.mut || b.readers > 0 {
+		b.mu.Unlock()
+		return nil, ErrBusy
+	}
+	b.mut = true
+	b.mu.Unlock()
+	return func() {
+		b.mu.Lock()
+		b.mut = false
+		b.mu.Unlock()
+	}, nil
 }
 
 // shared is the allocation behind an Rc-style owner, matching internal/port/muda/rc.go.
