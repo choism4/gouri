@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -80,6 +81,7 @@ func viewURL(t *testing.T, raw string) *url.URL {
 	return u
 }
 func TestWebviewOrigins(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	dev := "https://example.org:8443/a"
 	v.manager().context.Dev = true
@@ -101,6 +103,7 @@ type countedViewRef struct{ released int }
 
 func (r *countedViewRef) Release() { r.released++ }
 func TestWebviewOwnership(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	first, last := new(countedViewRef), new(countedViewRef)
 	b := NewWebviewBuilder("main", tauriutils.DefaultWebviewUrl()).WithEnvironment(rt.NewNativeRef(first, nil, first.Release))
@@ -156,6 +159,7 @@ func TestWebviewOwnership(t *testing.T) {
 	(<-winners).Close()
 }
 func TestWebviewCallbacks(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, d := testView(t)
 	u := viewURL(t, "https://example.org")
 	var got []string
@@ -205,6 +209,7 @@ func TestWebviewCallbacks(t *testing.T) {
 	}
 }
 func TestWebviewInvokeLifetime(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	var resolver ipc.InvokeResolver
 	calls, replies := 0, 0
@@ -251,6 +256,7 @@ func TestWebviewInvokeLifetime(t *testing.T) {
 	}
 }
 func TestWebviewWindowDelegation(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, d := testView(t)
 	w := pairWindowView(v.Window(), v)
 	other := &Window{managerRef: v.Window().managerRef, detached: rt.DetachedWindow{ID: 7, Label: "other"}}
@@ -286,6 +292,7 @@ func TestWebviewWindowDelegation(t *testing.T) {
 	}
 }
 func TestWebviewRecording(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	data, e := os.ReadFile("testdata/webview/record.json")
 	if e != nil {
 		t.Fatal(e)
@@ -393,6 +400,7 @@ func recordingApp(t *testing.T) (*AppHandle, *recordingBuilder, *recordingHandle
 	return h, b, handle
 }
 func TestWebviewWindowBuildFailure(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	h, b, r := recordingApp(t)
 	r.fail = errors.New("creation failed")
 	releases := 0
@@ -407,6 +415,7 @@ func TestWebviewWindowBuildFailure(t *testing.T) {
 	}
 }
 func TestWebviewConfiguredWindow(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	h, b, r := recordingApp(t)
 	cfg := tauriutils.DefaultWindowConfig()
 	dir := t.TempDir()
@@ -428,6 +437,7 @@ func TestWebviewConfiguredWindow(t *testing.T) {
 func (d *viewDispatch) IsDevtoolsOpen() (bool, error) { return true, d.fail }
 
 func TestWebviewListeners(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, d := testView(t)
 	name, e := event.NewEventName("updated")
 	if e != nil {
@@ -454,6 +464,7 @@ func TestWebviewListeners(t *testing.T) {
 	}
 }
 func TestWebviewWindowPendingHooks(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	var order []string
 	add := func(s string) { order = append(order, s) }
@@ -498,6 +509,7 @@ func TestWebviewWindowPendingHooks(t *testing.T) {
 	}
 }
 func TestWebviewPluginDispatch(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	v.manager().plugins.replace("sample", &Plugin{Name: "sample", ExtendAPI: func(i ipc.Invoke) bool {
 		if i.Message.Command() != "run" || !i.HasACL || !reflect.DeepEqual(i.Message.Payload().Raw, []byte{1, 2}) {
@@ -519,6 +531,7 @@ func TestWebviewPluginDispatch(t *testing.T) {
 }
 
 func TestWebviewWindowRetainedPending(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	h, _, r := recordingApp(t)
 	r.hold = true
 	released := 0
@@ -547,6 +560,7 @@ func (d *viewParentDispatch) CreateWebview(p *rt.PendingWebview) (rt.DetachedWeb
 	return rt.DetachedWebview{Label: p.Label, Dispatcher: appViewDispatch{}}, nil
 }
 func TestWebviewChild(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	win := v.Window()
 	d := &viewParentDispatch{}
@@ -568,6 +582,7 @@ func TestWebviewChild(t *testing.T) {
 }
 
 func TestWebviewHandlerPanic(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	for _, answered := range []bool{false, true} {
 		v, _ := testView(t)
 		u, err := v.manager().AppURL(false)
@@ -598,6 +613,7 @@ func TestWebviewHandlerPanic(t *testing.T) {
 	}
 }
 func TestWebviewCommittedDelivery(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	u, err := v.manager().AppURL(false)
 	if err != nil {
@@ -644,6 +660,7 @@ func (d *argumentView) SetCookie(rt.Cookie) error      { panic("unexpected SetCo
 func (d *argumentView) SetZoom(f float64) error        { d.zoom = f; return d.fail }
 func (d *argumentView) SetAutoResize(v bool) error     { d.resize = v; return d.fail }
 func TestWebviewDispatcherArguments(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, d := testView(t)
 	a := &argumentView{viewDispatch: d}
 	v.detached.Dispatcher = a
@@ -691,6 +708,7 @@ func TestWebviewOpenerRelease(t *testing.T) {
 }
 
 func TestWebviewSimpleFullscreen(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	saveWindowGOOS(t, "darwin")
 	_, win, d, _, _ := newTestWindowEnv(t, "main")
 	v, err := newWebview(win, rt.DetachedWebview{Label: "main", Dispatcher: &viewDispatch{}}, false)
@@ -708,6 +726,7 @@ type recordingWindow struct{ appWindowDispatch }
 func (*recordingWindow) Destroy() error { return nil }
 
 func TestWebviewReadyHookRetiresOwner(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	for _, stage := range []string{"window", "webview"} {
 		t.Run(stage, func(t *testing.T) {
 			h, _, _ := recordingApp(t)
@@ -739,6 +758,7 @@ type viewResource struct{ closed int }
 func (*viewResource) ResourceName() string { return "test" }
 func (r *viewResource) Close()             { r.closed++ }
 func TestWebviewTerminalMove(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, d := testView(t)
 	r := new(viewResource)
 	v.ResourcesTable().Add(r)
@@ -760,6 +780,7 @@ func TestWebviewTerminalMove(t *testing.T) {
 }
 
 func TestWebviewLateGeneration(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	m := v.manager()
 	var callbacks int
@@ -794,6 +815,7 @@ func TestWebviewLateGeneration(t *testing.T) {
 }
 
 func TestInstalledWebviewSender(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	v, _ := testView(t)
 	m := v.manager()
 	local, err := m.AppURL(false)
