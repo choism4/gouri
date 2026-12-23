@@ -420,7 +420,7 @@ func compareLayoutsAndMessages(t *testing.T, layoutPath, msgPath string) (layout
 			gotSc, gotOK := kc.ToScancode(backend)
 			got := "NONE"
 			if gotOK {
-				got = fmt.Sprintf("%#06x", gotSc)
+				got = fmt.Sprintf("0x%04x", gotSc)
 			}
 			layoutRows++
 			if got != kcRow[1] {
