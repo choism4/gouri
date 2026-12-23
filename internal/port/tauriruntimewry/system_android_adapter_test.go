@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tao"
 	a "github.com/choism4/gouri/internal/port/tao/platform_impl/android"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
@@ -547,4 +548,63 @@ func TestAndroidRuntimeLifecycle(t *testing.T) {
 		t.Fatal(code, l.closes, got)
 	}
 	must(pipe.Recv())
+}
+
+// Document negotiation belongs to the manager. Preserve the first message,
+// lifecycle notifications and headers verbatim even on a large delayed reply.
+func TestAndroidDocumentTransport(t *testing.T) {
+	guitest.Headless(t, "fakeSystem and in-memory protocol handlers")
+	s := newFakeSystem(OSAndroid)
+	r := newRuntime(t, s)
+	p := pendingWindow(t, s, "main", true)
+	const page = "http://tauri.localhost/path"
+	const value = "0123456789abcdef0123456789abcdef"
+	const first = "opaque-prefix" + value + ":" + page
+	var events []string
+	p.Webview.IpcHandler = func(_ rt.DetachedWebview, req http.Request[string]) {
+		sender, ok := http.GetExtension[rt.CommittedSender](req.Extensions)
+		if !ok || sender.Label != "main" || sender.URL != page || !sender.MainFrame || sender.FrameUnknown {
+			t.Fatal(sender)
+		}
+		events = append(events, req.Body)
+	}
+	p.Webview.OnPageLoadHandler = func(u *url.URL, e rt.PageLoadEvent) {
+		if u.String() != page || e != rt.PageLoadEventStarted {
+			t.Fatal(u, e)
+		}
+		events = append(events, "started")
+	}
+	var reply func(http.Response[[]byte])
+	p.Webview.UriSchemeProtocols["ipc"] = func(label string, req http.Request[[]byte], respond func(http.Response[[]byte])) {
+		if _, ok := http.GetExtension[rt.CommittedSender](req.Extensions); ok || label != "main" {
+			t.Fatal(label, ok)
+		}
+		if h, ok := req.Headers.GetStr("gouri-document"); !ok || string(h.Bytes()) != value {
+			t.Fatal("lost document header")
+		}
+		reply = respond
+	}
+	if _, err := r.CreateWindow(p, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := s.webviews[0].attributes
+	load, err := http.BuildRequest(http.NewRequestBuilder().URI("ipc://localhost/fetch").Header("Gouri-Document", value), []byte{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := 0
+	a.CustomProtocols["ipc"]("main", load, wry.NewRequestAsyncResponder(func(res http.Response[[]byte]) { size = len(res.Body) }))
+	for _, main := range []bool{false, true} {
+		msg := http.NewRequest(first)
+		msg.Extensions.Insert(jni.CommittedDocument{URL: page, MainFrame: main})
+		a.IPCHandler(msg)
+	}
+	a.OnPageLoadHandler(wry.PageLoadStarted, page)
+	if reply == nil || size != 0 || !slices.Equal(events, []string{first, "started"}) {
+		t.Fatal(events, size)
+	}
+	reply(http.NewResponse(make([]byte, 8192)))
+	if size != 8192 {
+		t.Fatal(size)
+	}
 }

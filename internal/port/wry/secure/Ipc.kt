@@ -23,9 +23,9 @@ class Ipc(val webView: RustWebView, val webViewClient: RustWebViewClient) {
         if (unavailable != null) {
             if (warned.compareAndSet(false, true)) Log.w("wry", "window.ipc unavailable: $unavailable")
         } else {
-            WebViewCompat.addWebMessageListener(webView, "ipc", allowed) { _, message, origin, main, _ ->
+            WebViewCompat.addWebMessageListener(webView, "ipc", allowed) { sourceView, message, origin, main, _ ->
                 val sender = origin.toString().removeSuffix("/")
-                if (!main || origin.host == null || sender !in allowed) {
+                if (sourceView !== webView || !main || origin.host == null || sender !in allowed) {
                     Log.w("wry", "IPC refused for frame or sender")
                     return@addWebMessageListener
                 }
