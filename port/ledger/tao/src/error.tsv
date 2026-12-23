@@ -10,6 +10,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 75	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Debug>::fmt	43639a8c41b3	translated	unit		internal/port/tao/error.go#NotSupportedError.DebugString	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
 80	macos,windows,linux,ios,android	impl	<NotSupportedError as fmt::Display>	1c435e5abac4	translated	read		internal/port/tao/error.go#NotSupportedError.Error	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
 81	macos,windows,linux,ios,android	method	<NotSupportedError as fmt::Display>::fmt	7442dd1907eb	translated	unit		internal/port/tao/error.go#NotSupportedError.Error	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
-86	macos,windows,linux,ios,android	impl	<OsError as error::Error>	0c2a133247df	translated	read		internal/port/tao/error.go#OsError.Unwrap	Not in checker list; runtime does not use it yet.
-87	macos,windows,linux,ios,android	impl	<ExternalError as error::Error>	25ff707e4b60	translated	read		internal/port/tao/error.go#ExternalErrorNotSupported.Unwrap,internal/port/tao/error.go#ExternalErrorOs.Unwrap	Not in checker list; runtime does not use it yet.
+86	macos,windows,linux,ios,android	impl	<OsError as error::Error>	0c2a133247df	unreviewed				
+87	macos,windows,linux,ios,android	impl	<ExternalError as error::Error>	25ff707e4b60	unreviewed				
 88	macos,windows,linux,ios,android	impl	<NotSupportedError as error::Error>	a84e1b0690b4	translated	read		internal/port/tao/error.go#NotSupportedError.Error	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
