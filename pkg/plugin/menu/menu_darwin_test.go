@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 

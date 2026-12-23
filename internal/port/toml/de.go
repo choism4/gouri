@@ -1,9 +1,13 @@
-// Copyright (c) 2014 Alex Crichton
+// Copyright (c) Individual contributors
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Typed serde-style decoding and encoding helpers matching toml 1.0.6+spec-1.1.0
-// (wrong type, missing field, unknown field, optional pointer, and default).
+// Translated from toml 1.0.6+spec-1.1.0 (src/de/deserializer/table.rs,
+// src/de/deserializer/value.rs, src/ser/) with Go-only reflection helpers for
+// typed struct/map/slice decoding and encoding.
+//
+// Note: omitted fields in a reused destination struct retain their existing
+// values (callers can seed defaults before calling Decode).
 
 package toml
 
@@ -44,7 +48,7 @@ func Decode(t *Table, dst any, opts DecodeOptions) error {
 	if rv.Kind() != reflect.Ptr || rv.IsNil() {
 		return newCustomError("decode target must be a non-nil pointer")
 	}
-	return decodeValue(t, rv.Elem(), opts, nil)
+	return decodeValue(t, rv.Elem(), opts, nil, t.span, t.span.Start != 0 || t.span.End != 0, t.input)
 }
 
 // Marshal encodes a Go struct, map[string]T, or *Table into TOML text.
@@ -107,15 +111,25 @@ func joinPath(path []string, key string) string {
 	return strings.Join(path, ".") + "." + key
 }
 
-func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) error {
+func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string, span Span, hasSpan bool, input string) error {
 	if !dst.CanSet() {
 		return newCustomError("destination value is not settable", path...)
 	}
+	mkErr := func(msg string) *Error {
+		if hasSpan && input != "" {
+			return newParseError(input, msg, span.Start, span.End)
+		}
+		return newCustomError(msg, path...)
+	}
 	// Handle direct Value / *Table / Datetime targets
+	if dst.Type() == reflect.TypeOf((*Value)(nil)).Elem() {
+		dst.Set(reflect.ValueOf(v))
+		return nil
+	}
 	if dst.Type() == reflect.TypeOf((*Table)(nil)) {
 		t, ok := v.(*Table)
 		if !ok {
-			return typeErr("table", v, path)
+			return typeErrAt("table", v, path, span, hasSpan, input)
 		}
 		dst.Set(reflect.ValueOf(t))
 		return nil
@@ -123,7 +137,7 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	if dst.Type() == reflect.TypeOf(Datetime{}) {
 		dt, ok := v.(DatetimeValue)
 		if !ok {
-			return typeErr("datetime", v, path)
+			return typeErrAt("datetime", v, path, span, hasSpan, input)
 		}
 		dst.Set(reflect.ValueOf(Datetime(dt)))
 		return nil
@@ -134,7 +148,7 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	}
 	if dst.Kind() == reflect.Ptr {
 		elem := reflect.New(dst.Type().Elem())
-		if err := decodeValue(v, elem.Elem(), opts, path); err != nil {
+		if err := decodeValue(v, elem.Elem(), opts, path, span, hasSpan, input); err != nil {
 			return err
 		}
 		dst.Set(elem)
@@ -145,7 +159,7 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.String:
 		s, ok := v.(StringValue)
 		if !ok {
-			return typeErr("string", v, path)
+			return typeErrAt("a string", v, path, span, hasSpan, input)
 		}
 		dst.SetString(string(s))
 		return nil
@@ -153,7 +167,7 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.Bool:
 		b, ok := v.(BooleanValue)
 		if !ok {
-			return typeErr("boolean", v, path)
+			return typeErrAt("a boolean", v, path, span, hasSpan, input)
 		}
 		dst.SetBool(bool(b))
 		return nil
@@ -161,10 +175,10 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		i, ok := v.(IntegerValue)
 		if !ok {
-			return typeErr("integer", v, path)
+			return typeErrAt(rustIntName(dst.Kind()), v, path, span, hasSpan, input)
 		}
 		if dst.OverflowInt(int64(i)) {
-			return newCustomError(fmt.Sprintf("invalid value: integer `%d`, expected %s", i, dst.Kind()), path...)
+			return mkErr(fmt.Sprintf("invalid value: integer `%d`, expected %s", i, rustIntName(dst.Kind())))
 		}
 		dst.SetInt(int64(i))
 		return nil
@@ -172,10 +186,10 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		i, ok := v.(IntegerValue)
 		if !ok {
-			return typeErr("integer", v, path)
+			return typeErrAt(rustIntName(dst.Kind()), v, path, span, hasSpan, input)
 		}
 		if i < 0 || dst.OverflowUint(uint64(i)) {
-			return newCustomError(fmt.Sprintf("invalid value: integer `%d`, expected %s", i, dst.Kind()), path...)
+			return mkErr(fmt.Sprintf("invalid value: integer `%d`, expected %s", i, rustIntName(dst.Kind())))
 		}
 		dst.SetUint(uint64(i))
 		return nil
@@ -185,7 +199,7 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 		case FloatValue:
 			f := float64(x)
 			if dst.Kind() == reflect.Float32 && !math.IsNaN(f) && !math.IsInf(f, 0) && math.Abs(f) > math.MaxFloat32 {
-				return newCustomError("float value out of range for float32", path...)
+				return mkErr("float value out of range for float32")
 			}
 			dst.SetFloat(f)
 			return nil
@@ -193,18 +207,24 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 			dst.SetFloat(float64(x))
 			return nil
 		default:
-			return typeErr("float", v, path)
+			return typeErrAt("float", v, path, span, hasSpan, input)
 		}
 
 	case reflect.Slice:
 		arr, ok := v.(*ArrayValue)
 		if !ok {
-			return typeErr("array", v, path)
+			return typeErrAt("a sequence", v, path, span, hasSpan, input)
 		}
 		sl := reflect.MakeSlice(dst.Type(), len(arr.Items), len(arr.Items))
 		for i, it := range arr.Items {
 			sub := append(append([]string(nil), path...), fmt.Sprintf("[%d]", i))
-			if err := decodeValue(it, sl.Index(i), opts, sub); err != nil {
+			var itemSpan Span
+			itemHasSpan := false
+			if i < len(arr.itemSpans) {
+				itemSpan = arr.itemSpans[i]
+				itemHasSpan = true
+			}
+			if err := decodeValue(it, sl.Index(i), opts, sub, itemSpan, itemHasSpan, input); err != nil {
 				return err
 			}
 		}
@@ -214,19 +234,25 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.Map:
 		tbl, ok := v.(*Table)
 		if !ok {
-			return typeErr("table", v, path)
+			return typeErrAt("a table", v, path, span, hasSpan, input)
 		}
 		if dst.Type().Key().Kind() != reflect.String {
-			return newCustomError("map key type must be string", path...)
+			return mkErr("map key type must be string")
 		}
 		m := reflect.MakeMapWithSize(dst.Type(), tbl.Len())
+		keyType := dst.Type().Key()
 		for _, e := range tbl.entries {
 			ev := reflect.New(dst.Type().Elem()).Elem()
 			sub := append(append([]string(nil), path...), e.Key)
-			if err := decodeValue(e.Value, ev, opts, sub); err != nil {
+			vs, vOk := tbl.valSpans[e.Key]
+			if err := decodeValue(e.Value, ev, opts, sub, vs, vOk, input); err != nil {
 				return err
 			}
-			m.SetMapIndex(reflect.ValueOf(e.Key), ev)
+			kv := reflect.ValueOf(e.Key)
+			if kv.Type() != keyType {
+				kv = kv.Convert(keyType)
+			}
+			m.SetMapIndex(kv, ev)
 		}
 		dst.Set(m)
 		return nil
@@ -234,45 +260,121 @@ func decodeValue(v Value, dst reflect.Value, opts DecodeOptions, path []string) 
 	case reflect.Struct:
 		tbl, ok := v.(*Table)
 		if !ok {
-			return typeErr("table", v, path)
+			return typeErrAt("a table", v, path, span, hasSpan, input)
 		}
 		fields := structFields(dst.Type())
-		known := make(map[string]struct{}, len(fields))
-		for _, fm := range fields {
-			known[fm.name] = struct{}{}
-			val, exists := tbl.Get(fm.name)
-			fv := dst.FieldByIndex(fm.index)
-			if !exists {
-				// Optional pointer, omitempty, or default: leave field as-is.
-				if fv.Kind() == reflect.Ptr || fm.hasDef || fm.omitEmpty {
-					continue
+		byName := make(map[string]fieldMeta, len(fields))
+		expected := make([]string, len(fields))
+		for i, fm := range fields {
+			byName[fm.name] = fm
+			expected[i] = "`" + fm.name + "`"
+		}
+		seen := make(map[string]bool, len(fields))
+		// Validate entries in source order first (matching serde + toml 1.0.6),
+		// so unknown fields and value type errors report before missing fields.
+		for _, e := range tbl.entries {
+			fm, known := byName[e.Key]
+			if !known {
+				if opts.DenyUnknownFields {
+					ks, kOk := tbl.keySpans[e.Key]
+					msg := fmt.Sprintf("unknown field `%s`, expected one of %s", e.Key, strings.Join(expected, ", "))
+					if len(expected) == 0 {
+						msg = fmt.Sprintf("unknown field `%s`, there are no fields", e.Key)
+					}
+					if kOk && tbl.input != "" {
+						return newParseError(tbl.input, msg, ks.Start, ks.End)
+					}
+					return newCustomError(msg, path...)
 				}
-				return newCustomError(fmt.Sprintf("missing field `%s`", fm.name), path...)
+				continue
 			}
+			seen[fm.name] = true
+			fv := dst.FieldByIndex(fm.index)
 			sub := append(append([]string(nil), path...), fm.name)
-			if err := decodeValue(val, fv, opts, sub); err != nil {
+			vs, vOk := tbl.valSpans[e.Key]
+			src := input
+			if src == "" {
+				src = tbl.input
+			}
+			if err := decodeValue(e.Value, fv, opts, sub, vs, vOk, src); err != nil {
 				return err
 			}
 		}
-		if opts.DenyUnknownFields {
-			for _, e := range tbl.entries {
-				if _, ok := known[e.Key]; !ok {
-					return newCustomError(fmt.Sprintf("unknown field `%s`", e.Key), path...)
-				}
+		for _, fm := range fields {
+			if seen[fm.name] {
+				continue
 			}
+			fv := dst.FieldByIndex(fm.index)
+			if fv.Kind() == reflect.Ptr || fm.hasDef || fm.omitEmpty {
+				continue
+			}
+			msg := fmt.Sprintf("missing field `%s`", fm.name)
+			src := input
+			if src == "" {
+				src = tbl.input
+			}
+			if src != "" && (tbl.span.Start != 0 || tbl.span.End != 0) {
+				return newParseError(src, msg, tbl.span.Start, tbl.span.End)
+			}
+			if src != "" {
+				return newParseError(src, msg, 0, 0)
+			}
+			return newCustomError(msg, path...)
 		}
 		return nil
 	default:
-		return newCustomError(fmt.Sprintf("unsupported destination type %s", dst.Type()), path...)
+		return mkErr(fmt.Sprintf("unsupported destination type %s", dst.Type()))
 	}
 }
 
-func typeErr(want string, got Value, path []string) *Error {
-	gotName := "<nil>"
-	if got != nil {
-		gotName = got.TypeName()
+func rustIntName(k reflect.Kind) string {
+	switch k {
+	case reflect.Int8:
+		return "i8"
+	case reflect.Int16:
+		return "i16"
+	case reflect.Int32:
+		return "i32"
+	case reflect.Int64:
+		return "i64"
+	case reflect.Uint8:
+		return "u8"
+	case reflect.Uint16:
+		return "u16"
+	case reflect.Uint32:
+		return "u32"
+	case reflect.Uint64:
+		return "u64"
+	default:
+		return k.String()
 	}
-	return newCustomError(fmt.Sprintf("invalid type: %s, expected %s", gotName, want), path...)
+}
+
+func typeErrAt(want string, got Value, path []string, span Span, hasSpan bool, input string) *Error {
+	gotDesc := "<nil>"
+	switch x := got.(type) {
+	case StringValue:
+		gotDesc = fmt.Sprintf("string %q", string(x))
+	case IntegerValue:
+		gotDesc = fmt.Sprintf("integer `%d`", int64(x))
+	case FloatValue:
+		var fb strings.Builder
+		writeFloat(&fb, float64(x))
+		gotDesc = fmt.Sprintf("floating point `%s`", fb.String())
+	case BooleanValue:
+		gotDesc = fmt.Sprintf("boolean `%t`", bool(x))
+	case DatetimeValue:
+		gotDesc = "datetime"
+	case *ArrayValue:
+		gotDesc = "array"
+	case *Table:
+		gotDesc = "table"
+	}
+	msg := fmt.Sprintf("invalid type: %s, expected %s", gotDesc, want)
+	if hasSpan && input != "" {
+		return newParseError(input, msg, span.Start, span.End)
+	}
+	return newCustomError(msg, path...)
 }
 
 func encodeValue(rv reflect.Value) (Value, error) {

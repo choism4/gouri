@@ -167,18 +167,26 @@ func TeamFromX509(cert *x509.Certificate) (Team, error) {
 }
 
 // ParsePEMCertificates parses zero or more PEM-encoded X.509 CERTIFICATE blocks.
-// Mirrors x509-certificate 0.24.0 certificate.rs:107-125:
+// Mirrors pem 3.0.6 src/parser.rs and x509-certificate 0.24.0 certificate.rs:107-125:
+//   - matches each `-----BEGIN <tag>-----` with the next `-----END <endtag>-----`
+//     and fails immediately on mismatched tags (MismatchedTags)
 //   - ignores well-formed non-CERTIFICATE PEM blocks (e.g. OTHER, PRIVATE KEY)
-//   - rejects invalid base64 inside a CERTIFICATE block (unlike encoding/pem.Decode,
-//     which silently skips corrupted blocks)
+//   - rejects invalid base64 in any parsed PEM block (unlike encoding/pem.Decode)
 func ParsePEMCertificates(data []byte) ([]*x509.Certificate, error) {
 	const beginPrefix = "-----BEGIN "
 	const endPrefix = "-----END "
 	const dashes = "-----"
 
+	skipWS := func(b []byte) []byte {
+		for len(b) > 0 && (b[0] == ' ' || b[0] == '\t' || b[0] == '\n' || b[0] == '\r') {
+			b = b[1:]
+		}
+		return b
+	}
+
 	var certs []*x509.Certificate
 	rest := data
-	for {
+	for len(rest) > 0 {
 		start := bytes.Index(rest, []byte(beginPrefix))
 		if start < 0 {
 			break
@@ -188,16 +196,33 @@ func ParsePEMCertificates(data []byte) ([]*x509.Certificate, error) {
 		if labelEnd < 0 {
 			break
 		}
-		label := string(afterBegin[:labelEnd])
-		bodyStart := afterBegin[labelEnd+len(dashes):]
+		beginTag := string(afterBegin[:labelEnd])
+		afterHeader := skipWS(afterBegin[labelEnd+len(dashes):])
 
-		endMarker := []byte(endPrefix + label + dashes)
-		endIdx := bytes.Index(bodyStart, endMarker)
-		if endIdx < 0 {
+		endStart := bytes.Index(afterHeader, []byte(endPrefix))
+		if endStart < 0 {
 			break
 		}
-		rawBody := bodyStart[:endIdx]
-		rest = bodyStart[endIdx+len(endMarker):]
+		payload := afterHeader[:endStart]
+		afterEndPrefix := afterHeader[endStart+len(endPrefix):]
+		endTagEnd := bytes.Index(afterEndPrefix, []byte(dashes))
+		if endTagEnd < 0 {
+			break
+		}
+		endTag := string(afterEndPrefix[:endTagEnd])
+		rest = skipWS(afterEndPrefix[endTagEnd+len(dashes):])
+
+		if beginTag != endTag {
+			return nil, fmt.Errorf("mismatched PEM tags: BEGIN %q, END %q", beginTag, endTag)
+		}
+
+		// Strip optional RFC 7468 / OpenSSL header section (`\n\n` or `\r\n\r\n`).
+		rawBody := payload
+		if idx := bytes.Index(payload, []byte("\n\n")); idx >= 0 {
+			rawBody = payload[idx+2:]
+		} else if idx := bytes.Index(payload, []byte("\r\n\r\n")); idx >= 0 {
+			rawBody = payload[idx+4:]
+		}
 
 		// Strip ASCII whitespace before base64 decoding (matching pem crate).
 		var clean strings.Builder
@@ -209,9 +234,9 @@ func ParsePEMCertificates(data []byte) ([]*x509.Certificate, error) {
 		}
 		decoded, err := base64.StdEncoding.DecodeString(clean.String())
 		if err != nil {
-			return nil, fmt.Errorf("invalid base64 in PEM block %q: %w", label, err)
+			return nil, fmt.Errorf("invalid base64 in PEM block %q: %w", beginTag, err)
 		}
-		if label != "CERTIFICATE" {
+		if beginTag != "CERTIFICATE" {
 			// Well-formed non-CERTIFICATE PEM block: ignore.
 			continue
 		}

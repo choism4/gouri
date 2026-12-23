@@ -1,15 +1,61 @@
 // Copyright (c) 2015 Andrew Gallant
 // SPDX-License-Identifier: MIT
 //
-// Translated from globset 0.4.20, src/glob.rs.
+// Translated from globset 0.4.20, src/glob.rs and src/lib.rs.
+//
+// Matching uses a byte-level Thompson NFA matching globset's `(?-u)` regex
+// semantics (one `?` or class matches one byte, ASCII-only case folding when
+// enabled, empty alternations elided while retaining surrounding tokens, and
+// shared continuation states across alternatives for O(states * len(path))
+// worst-case time and O(states) memory).
+//
+// Compilation uses an arena-backed singly-linked patch list so nested
+// alternatives compile in O(tokens) time and memory without recopying child
+// patch lists. Regex-build limits (syntax nesting depth <= 100 and combined
+// pre-compile cost <= 10 MiB) fail at the set boundary in Builder.Build(),
+// returning an empty matcher (fail-closed) matching ignore 0.4.33 and globset 0.4.20.
 
 package gitignore
 
 import (
 	"errors"
 	"fmt"
-	"unicode"
 	"unicode/utf8"
+)
+
+const (
+	// maxRegexNestDepth is a conservative cap on the AST depth of the regex
+	// that globset::Tokens::to_regex_with would emit (counting groups,
+	// alternation, concatenation, repetition, classes, and outer wrappers).
+	// Refusing above 100 stays well below regex-syntax's nest_limit of 250.
+	maxRegexNestDepth = 100
+
+	// maxCombinedNFABytes mirrors globset 0.4.20's nfa_size_limit of 10 MiB
+	// across the combined regex set (src/lib.rs:289-297), charged using a
+	// conservative pre-compile cost model measured at >= 2x Rust's implied
+	// bytes per rule/operator (single-line and multi-line).
+	maxCombinedNFABytes = 10 * (1 << 20)
+
+	// Conservative pre-compile cost weights (bytes) derived from binary
+	// searching ignore 0.4.33 / globset 0.4.20:
+	//   - rule fixed:       1024  (measured empty-alt multi-line: 484 B/rule, 2x = 968)
+	//   - literal byte:       32  (measured single-line: < 11 B/byte)
+	//   - '?' (any):         320  (measured multi-line a?b minus rule: ~144 B, 2x = 288)
+	//   - '*' (zeroOrMore):  320  (measured single-line *: 120 B, multi-line a*b minus rule: ~184 B)
+	//   - '**' (any form):   640  (measured single-line a/**/: 312 B, 2x = 624)
+	//   - class base:        128  (plus 64 per single byte or byte range)
+	//   - class entry:        64  (16-range class: 128+16*64=1152 vs 2*312=624)
+	//   - alt non-empty:     256  (measured {ab,cd}: 252 B, 2*256+4*32=640 vs 2*252=504)
+	//   - alt empty:          64
+	costPerRule        = 1024
+	costPerLiteralByte = 32
+	costPerAny         = 320
+	costPerStar        = 320
+	costPerDoubleStar  = 640
+	costClassBase      = 128
+	costClassEntry     = 64
+	costAltBranch      = 256
+	costAltEmpty       = 64
 )
 
 // Glob syntax errors matching globset::ErrorKind.
@@ -18,6 +64,8 @@ var (
 	ErrUnclosedAlternates = errors.New("unclosed alternate group; missing '}'")
 	ErrUnopenedAlternates = errors.New("unopened alternate group; missing '{'")
 	ErrDanglingEscape     = errors.New("dangling '\\'")
+	ErrRegexNestLimit     = errors.New("regex parse error: pattern nesting limit exceeded")
+	ErrNFASizeLimit       = errors.New("regex build error: compiled NFA exceeds 10 MiB limit")
 )
 
 // InvalidRangeError reports an invalid character class range like [z-a].
@@ -64,10 +112,141 @@ type token struct {
 	alternates [][]token
 }
 
+type opKind uint8
+
+const (
+	opByte opKind = iota
+	opAny
+	opAnyNoSlash
+	opClass
+	opSplit
+	opJump
+	opMatch
+)
+
+type nfaInst struct {
+	op   opKind
+	b    byte
+	ci   bool
+	cls  *[256]bool
+	out1 int
+	out2 int
+}
+
 type compiledGlob struct {
-	glob   string
-	tokens []token
-	opts   globOptions
+	glob     string
+	opts     globOptions
+	matchAll bool
+	prog     []nfaInst
+	start    int
+	nfaBytes int64
+}
+
+// estimateRuleCost computes the conservative pre-compile byte cost of a
+// parsed glob token sequence (plus costPerRule overhead) before any NFA
+// instructions are allocated.
+func estimateRuleCost(tokens []token, emptyAlternates bool) int64 {
+	return costPerRule + estimateTokensCost(tokens, emptyAlternates)
+}
+
+func estimateTokensCost(tokens []token, emptyAlternates bool) int64 {
+	var total int64
+	for _, tok := range tokens {
+		switch tok.kind {
+		case tokLiteral:
+			rl := utf8.RuneLen(tok.lit)
+			if rl < 1 {
+				rl = 1
+			}
+			total += int64(rl) * costPerLiteralByte
+		case tokAny:
+			total += costPerAny
+		case tokZeroOrMore:
+			total += costPerStar
+		case tokRecursivePrefix, tokRecursiveSuffix, tokRecursiveZeroOrMore:
+			total += costPerDoubleStar
+		case tokClass:
+			total += costClassBase + int64(len(tok.ranges))*costClassEntry
+		case tokAlternates:
+			for _, alt := range tok.alternates {
+				if altEmitsGroup(alt, emptyAlternates) {
+					total += costAltBranch + estimateTokensCost(alt, emptyAlternates)
+				} else {
+					total += costAltEmpty
+				}
+			}
+		}
+	}
+	return total
+}
+
+// regexSyntaxDepth computes a conservative upper bound on the AST nesting depth
+// of the regex emitted by globset::Tokens::to_regex_with (including outer
+// wrapper, groups, alternation, concatenation, repetition, and classes).
+func regexSyntaxDepth(tokens []token, emptyAlternates bool) int {
+	// Outer `^...$` wrapper adds 1 level around the sequence.
+	return 1 + seqSyntaxDepth(tokens, emptyAlternates)
+}
+
+func seqSyntaxDepth(tokens []token, emptyAlternates bool) int {
+	emitted := 0
+	maxChild := 0
+	for _, tok := range tokens {
+		d, ok := tokSyntaxDepth(tok, emptyAlternates)
+		if !ok {
+			continue
+		}
+		emitted++
+		if d > maxChild {
+			maxChild = d
+		}
+	}
+	if emitted >= 2 {
+		return 1 + maxChild
+	}
+	return maxChild
+}
+
+func tokSyntaxDepth(tok token, emptyAlternates bool) (int, bool) {
+	switch tok.kind {
+	case tokLiteral:
+		return 0, true
+	case tokAny:
+		return 1, true
+	case tokZeroOrMore:
+		return 2, true
+	case tokRecursivePrefix, tokRecursiveZeroOrMore:
+		// (?:/?|.*/) or (?:/|/.*/): group + alternation + concat + repetition
+		return 4, true
+	case tokRecursiveSuffix:
+		// /.*: concat + repetition
+		return 2, true
+	case tokClass:
+		return 1, true
+	case tokAlternates:
+		emittedBranches := 0
+		maxBranch := 0
+		for _, alt := range tok.alternates {
+			if !altEmitsGroup(alt, emptyAlternates) && !emptyAlternates {
+				continue
+			}
+			emittedBranches++
+			bd := seqSyntaxDepth(alt, emptyAlternates)
+			if bd > maxBranch {
+				maxBranch = bd
+			}
+		}
+		if emittedBranches == 0 {
+			return 0, false
+		}
+		d := maxBranch + 1 // non-capturing group (?:...)
+		if emittedBranches >= 2 {
+			d++ // alternation |
+		}
+		return d, true
+	default:
+		return 0, false
+	}
 }
 
 type globParser struct {
@@ -85,6 +264,10 @@ type globParser struct {
 }
 
 func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
+	return parseGlobWithBudget(pattern, opts, maxCombinedNFABytes)
+}
+
+func parseGlobWithBudget(pattern string, opts globOptions, remaining int64) (*compiledGlob, error) {
 	p := &globParser{
 		glob:     pattern,
 		runes:    []rune(pattern),
@@ -97,11 +280,60 @@ func parseGlob(pattern string, opts globOptions) (*compiledGlob, error) {
 	if len(p.branches) > 1 {
 		return nil, ErrUnclosedAlternates
 	}
-	return &compiledGlob{
-		glob:   pattern,
-		tokens: p.branches[0],
-		opts:   opts,
-	}, nil
+	tokens := p.branches[0]
+	cg := &compiledGlob{
+		glob: pattern,
+		opts: opts,
+	}
+	// Check generated regex AST nesting depth BEFORE expanding or compiling.
+	if regexSyntaxDepth(tokens, opts.emptyAlternates) > maxRegexNestDepth {
+		return nil, ErrRegexNestLimit
+	}
+	// Charge conservative pre-compile cost BEFORE allocating any NFA instructions.
+	cost := estimateRuleCost(tokens, opts.emptyAlternates)
+	if cost > remaining {
+		return nil, ErrNFASizeLimit
+	}
+	// Special case matching globset::Tokens::to_regex_with: single `**` matches everything.
+	if len(tokens) == 1 && tokens[0].kind == tokRecursivePrefix {
+		cg.matchAll = true
+		cg.nfaBytes = cost
+		return cg, nil
+	}
+	c := &nfaCompiler{opts: opts}
+	start, _, pend, err := c.emitSeq(tokens)
+	if err != nil {
+		return nil, err
+	}
+	matchIdx := c.add(nfaInst{op: opMatch})
+	c.patchList(pend, matchIdx)
+	cg.prog = c.prog
+	cg.start = start
+	cg.nfaBytes = cost
+	return cg, nil
+}
+
+// isBuildError reports errors that globset/ignore raise during regex-set
+// compilation (Builder.Build) rather than per-line glob token parsing.
+func isBuildError(err error) bool {
+	return errors.Is(err, ErrRegexNestLimit) || errors.Is(err, ErrNFASizeLimit)
+}
+
+func altEmitsGroup(tokens []token, emptyAlternates bool) bool {
+	if len(tokens) == 0 {
+		return emptyAlternates
+	}
+	for _, tok := range tokens {
+		if tok.kind != tokAlternates {
+			return true
+		}
+		for _, alt := range tok.alternates {
+			if altEmitsGroup(alt, emptyAlternates) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (p *globParser) bump() (rune, bool) {
@@ -346,171 +578,352 @@ func (p *globParser) parseClass() error {
 	}
 }
 
-func (g *compiledGlob) match(path string) bool {
-	// Special case matching globset: single RecursivePrefix (`**`) matches everything.
-	if len(g.tokens) == 1 && g.tokens[0].kind == tokRecursivePrefix {
-		return true
+// patchNode and patchList form an arena-backed singly-linked list so
+// concatenating pending patch lists across nested alternatives is O(1).
+type patchNode struct {
+	idx  int
+	slot uint8 // 1 = out1, 2 = out2
+	next int   // -1 = end
+}
+
+type patchList struct {
+	head int
+	tail int
+}
+
+var emptyPatchList = patchList{head: -1, tail: -1}
+
+type nfaCompiler struct {
+	opts    globOptions
+	prog    []nfaInst
+	patches []patchNode
+}
+
+func (c *nfaCompiler) add(inst nfaInst) int {
+	idx := len(c.prog)
+	c.prog = append(c.prog, inst)
+	return idx
+}
+
+func (c *nfaCompiler) newPatch(idx int, slot uint8) patchList {
+	id := len(c.patches)
+	c.patches = append(c.patches, patchNode{idx: idx, slot: slot, next: -1})
+	return patchList{head: id, tail: id}
+}
+
+func (c *nfaCompiler) appendList(a, b patchList) patchList {
+	if a.head < 0 {
+		return b
 	}
-	return matchSeqMemo(g.tokens, path, g.opts)
+	if b.head < 0 {
+		return a
+	}
+	c.patches[a.tail].next = b.head
+	return patchList{head: a.head, tail: b.tail}
 }
 
-type memoKey struct {
-	tok int
-	pos int
+func (c *nfaCompiler) patchList(pl patchList, target int) {
+	for id := pl.head; id >= 0; id = c.patches[id].next {
+		node := c.patches[id]
+		if node.slot == 1 {
+			c.prog[node.idx].out1 = target
+		} else {
+			c.prog[node.idx].out2 = target
+		}
+	}
 }
 
-// matchSeqMemo executes tokens against path from position 0 to len(path) with
-// memoization over (tokenIndex, byteOffset) for O(T * N) worst-case runtime.
-func matchSeqMemo(tokens []token, path string, opts globOptions) bool {
-	memo := make(map[memoKey]bool)
-	var rec func(ti, pi int) bool
-	rec = func(ti, pi int) bool {
-		if ti == len(tokens) {
-			return pi == len(path)
+func (c *nfaCompiler) emitSeq(tokens []token) (start int, nonEmpty bool, pend patchList, err error) {
+	start = -1
+	pend = emptyPatchList
+	emitFrag := func(fragStart int, fragOut patchList) {
+		if start < 0 {
+			start = fragStart
+		} else {
+			c.patchList(pend, fragStart)
 		}
-		k := memoKey{ti, pi}
-		if res, ok := memo[k]; ok {
-			return res
-		}
-		tok := tokens[ti]
-		res := false
+		pend = fragOut
+		nonEmpty = true
+	}
+
+	for _, tok := range tokens {
 		switch tok.kind {
 		case tokLiteral:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if runeEqual(r, tok.lit, opts.caseInsensitive) {
-					res = rec(ti+1, pi+sz)
+			var buf [utf8.UTFMax]byte
+			n := utf8.EncodeRune(buf[:], tok.lit)
+			var litStart int
+			litPend := emptyPatchList
+			for i := 0; i < n; i++ {
+				idx := c.add(nfaInst{op: opByte, b: buf[i], ci: c.opts.caseInsensitive})
+				if i == 0 {
+					litStart = idx
+				} else {
+					c.patchList(litPend, idx)
 				}
+				litPend = c.newPatch(idx, 1)
 			}
+			emitFrag(litStart, litPend)
+
 		case tokAny:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if !opts.literalSeparator || r != '/' {
-					res = rec(ti+1, pi+sz)
-				}
+			op := opAny
+			if c.opts.literalSeparator {
+				op = opAnyNoSlash
 			}
+			idx := c.add(nfaInst{op: op})
+			emitFrag(idx, c.newPatch(idx, 1))
+
 		case tokZeroOrMore:
-			// Match 0..N runes (stopping at '/' if literalSeparator).
-			for p := pi; ; {
-				if rec(ti+1, p) {
-					res = true
-					break
-				}
-				if p >= len(path) {
-					break
-				}
-				r, sz := utf8.DecodeRuneInString(path[p:])
-				if opts.literalSeparator && r == '/' {
-					break
-				}
-				p += sz
+			op := opAny
+			if c.opts.literalSeparator {
+				op = opAnyNoSlash
 			}
+			sp := c.add(nfaInst{op: opSplit})
+			body := c.add(nfaInst{op: op, out1: sp})
+			c.prog[sp].out1 = body
+			emitFrag(sp, c.newPatch(sp, 2))
+
 		case tokRecursivePrefix:
-			// (?:/?|.*/) -> matches "", "/", or anything ending in "/"
-			if rec(ti+1, pi) {
-				res = true
-			} else {
-				for p := pi; p < len(path); p++ {
-					if path[p] == '/' && rec(ti+1, p+1) {
-						res = true
-						break
-					}
-				}
-			}
+			// (?:/?|.*/) -> matches "", "/", or <any bytes>/
+			slash := c.add(nfaInst{op: opByte, b: '/'})
+			anyOp := c.add(nfaInst{op: opAny})
+			anySplit := c.add(nfaInst{op: opSplit, out1: anyOp, out2: slash})
+			c.prog[anyOp].out1 = anySplit
+			top := c.add(nfaInst{op: opSplit, out1: anySplit})
+			emitFrag(top, c.appendList(c.newPatch(top, 2), c.newPatch(slash, 1)))
+
 		case tokRecursiveSuffix:
 			// /.*
-			if pi < len(path) && path[pi] == '/' {
-				res = true
-				if ti+1 < len(tokens) {
-					res = false
-					for p := pi + 1; ; p++ {
-						if rec(ti+1, p) {
-							res = true
-							break
-						}
-						if p >= len(path) {
-							break
-						}
-					}
-				}
-			}
+			slash := c.add(nfaInst{op: opByte, b: '/'})
+			sp := c.add(nfaInst{op: opSplit})
+			body := c.add(nfaInst{op: opAny, out1: sp})
+			c.prog[slash].out1 = sp
+			c.prog[sp].out1 = body
+			emitFrag(slash, c.newPatch(sp, 2))
+
 		case tokRecursiveZeroOrMore:
 			// (?:/|/.*/)
-			if pi < len(path) && path[pi] == '/' {
-				for p := pi + 1; ; p++ {
-					if (p == pi+1 || path[p-1] == '/') && rec(ti+1, p) {
-						res = true
-						break
-					}
-					if p >= len(path) {
-						break
-					}
-				}
-			}
+			slash1 := c.add(nfaInst{op: opByte, b: '/'})
+			sp := c.add(nfaInst{op: opSplit})
+			slash2 := c.add(nfaInst{op: opByte, b: '/'})
+			anyLoop := c.add(nfaInst{op: opSplit})
+			anyBody := c.add(nfaInst{op: opAny, out1: anyLoop})
+			c.prog[slash1].out1 = sp
+			c.prog[sp].out1 = anyLoop
+			c.prog[anyLoop].out1 = anyBody
+			c.prog[anyLoop].out2 = slash2
+			emitFrag(slash1, c.appendList(c.newPatch(sp, 2), c.newPatch(slash2, 1)))
+
 		case tokClass:
-			if pi < len(path) {
-				r, sz := utf8.DecodeRuneInString(path[pi:])
-				if matchClass(r, tok.negated, tok.ranges, opts.caseInsensitive) {
-					res = rec(ti+1, pi+sz)
-				}
+			bm, err := compileByteClass(tok.negated, tok.ranges, c.opts.caseInsensitive)
+			if err != nil {
+				return 0, false, emptyPatchList, err
 			}
+			idx := c.add(nfaInst{op: opClass, cls: bm})
+			emitFrag(idx, c.newPatch(idx, 1))
+
 		case tokAlternates:
+			// Match globset::tokens_to_regex: empty alternatives are dropped
+			// unless opts.emptyAlternates is true. All alternatives link their
+			// pending patch lists in O(1) to the single shared continuation.
+			type altFrag struct {
+				start int
+				pend  patchList
+				empty bool
+			}
+			var frags []altFrag
 			for _, alt := range tok.alternates {
-				if len(alt) == 0 && !opts.emptyAlternates {
+				savedLen := len(c.prog)
+				aStart, aNonEmpty, aPend, err := c.emitSeq(alt)
+				if err != nil {
+					return 0, false, emptyPatchList, err
+				}
+				if !aNonEmpty {
+					c.prog = c.prog[:savedLen]
+					if c.opts.emptyAlternates {
+						frags = append(frags, altFrag{empty: true})
+					}
 					continue
 				}
-				// Concatenate alt + remaining tokens so backtracking across the
-				// alternation boundary works identically to regex `(?:alt1|alt2)rest`.
-				combined := make([]token, 0, len(alt)+len(tokens)-ti-1)
-				combined = append(combined, alt...)
-				combined = append(combined, tokens[ti+1:]...)
-				if matchSeqMemo(combined, path[pi:], opts) {
-					res = true
-					break
+				frags = append(frags, altFrag{start: aStart, pend: aPend})
+			}
+			if len(frags) == 0 {
+				continue
+			}
+			if len(frags) == 1 {
+				if frags[0].empty {
+					continue
+				}
+				emitFrag(frags[0].start, frags[0].pend)
+				continue
+			}
+			allPend := emptyPatchList
+			entry := -1
+			prevSplit := -1
+			for i, f := range frags {
+				if i < len(frags)-1 {
+					sp := c.add(nfaInst{op: opSplit})
+					if f.empty {
+						allPend = c.appendList(allPend, c.newPatch(sp, 1))
+					} else {
+						c.prog[sp].out1 = f.start
+						allPend = c.appendList(allPend, f.pend)
+					}
+					if entry < 0 {
+						entry = sp
+					} else {
+						c.prog[prevSplit].out2 = sp
+					}
+					prevSplit = sp
+				} else {
+					if f.empty {
+						allPend = c.appendList(allPend, c.newPatch(prevSplit, 2))
+					} else {
+						c.prog[prevSplit].out2 = f.start
+						allPend = c.appendList(allPend, f.pend)
+					}
 				}
 			}
+			emitFrag(entry, allPend)
 		}
-		memo[k] = res
-		return res
 	}
-	return rec(0, 0)
+
+	if !nonEmpty {
+		return -1, false, emptyPatchList, nil
+	}
+	return start, true, pend, nil
 }
 
-func runeEqual(a, b rune, caseInsensitive bool) bool {
-	if a == b {
-		return true
+// compileByteClass mirrors globset's `(?-u)` regex class emission:
+// non-ASCII chars are encoded to raw UTF-8 bytes inside `[...]`, and ASCII-only
+// case folding applies when ci is true.
+func compileByteClass(negated bool, ranges []charRange, ci bool) (*[256]bool, error) {
+	var bm [256]bool
+	mark := func(b byte) {
+		bm[b] = true
+		if ci {
+			if b >= 'a' && b <= 'z' {
+				bm[b-('a'-'A')] = true
+			} else if b >= 'A' && b <= 'Z' {
+				bm[b+('a'-'A')] = true
+			}
+		}
 	}
-	if !caseInsensitive {
-		return false
-	}
-	return unicode.ToLower(a) == unicode.ToLower(b)
-}
-
-func matchClass(r rune, negated bool, ranges []charRange, caseInsensitive bool) bool {
-	hit := false
-	for _, cr := range ranges {
-		if caseInsensitive {
-			// Match globset (?i)(?-u) / Unicode simple case folding on ranges.
-			if r >= cr.start && r <= cr.end {
-				hit = true
-				break
+	for _, r := range ranges {
+		var b0, b1 [utf8.UTFMax]byte
+		n0 := utf8.EncodeRune(b0[:], r.start)
+		if r.start == r.end {
+			for i := 0; i < n0; i++ {
+				mark(b0[i])
 			}
-			lr := unicode.ToLower(r)
-			ls := unicode.ToLower(cr.start)
-			le := unicode.ToLower(cr.end)
-			if lr >= ls && lr <= le {
-				hit = true
-				break
-			}
-		} else {
-			if r >= cr.start && r <= cr.end {
-				hit = true
-				break
-			}
+			continue
+		}
+		n1 := utf8.EncodeRune(b1[:], r.end)
+		for i := 0; i < n0-1; i++ {
+			mark(b0[i])
+		}
+		lo, hi := b0[n0-1], b1[0]
+		if lo > hi {
+			return nil, &InvalidRangeError{Start: r.start, End: r.end}
+		}
+		for b := int(lo); b <= int(hi); b++ {
+			mark(byte(b))
+		}
+		for i := 1; i < n1; i++ {
+			mark(b1[i])
 		}
 	}
 	if negated {
-		return !hit
+		for i := 0; i < 256; i++ {
+			bm[i] = !bm[i]
+		}
 	}
-	return hit
+	return &bm, nil
+}
+
+func (g *compiledGlob) match(path string) bool {
+	if g.matchAll {
+		return true
+	}
+	if len(g.prog) == 0 || g.start < 0 {
+		return len(path) == 0
+	}
+	n := len(g.prog)
+	seen := make([]int, n)
+	curr := make([]int, 0, n)
+	next := make([]int, 0, n)
+	stack := make([]int, 0, n)
+	gen := 1
+	addState := func(dst *[]int, s int) {
+		stack = append(stack[:0], s)
+		for len(stack) > 0 {
+			st := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if seen[st] == gen {
+				continue
+			}
+			seen[st] = gen
+			inst := g.prog[st]
+			switch inst.op {
+			case opSplit:
+				stack = append(stack, inst.out2, inst.out1)
+			case opJump:
+				stack = append(stack, inst.out1)
+			default:
+				*dst = append(*dst, st)
+			}
+		}
+	}
+
+	addState(&curr, g.start)
+	for i := 0; i < len(path); i++ {
+		if len(curr) == 0 {
+			return false
+		}
+		b := path[i]
+		gen++
+		next = next[:0]
+		for _, st := range curr {
+			inst := g.prog[st]
+			switch inst.op {
+			case opByte:
+				if byteEqual(b, inst.b, inst.ci) {
+					addState(&next, inst.out1)
+				}
+			case opAny:
+				addState(&next, inst.out1)
+			case opAnyNoSlash:
+				if b != '/' {
+					addState(&next, inst.out1)
+				}
+			case opClass:
+				if inst.cls[b] {
+					addState(&next, inst.out1)
+				}
+			}
+		}
+		curr, next = next, curr
+	}
+	for _, st := range curr {
+		if g.prog[st].op == opMatch {
+			return true
+		}
+	}
+	return false
+}
+
+func byteEqual(a, b byte, ci bool) bool {
+	if a == b {
+		return true
+	}
+	if !ci {
+		return false
+	}
+	return asciiToLower(a) == asciiToLower(b)
+}
+
+func asciiToLower(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
 }

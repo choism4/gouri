@@ -19,6 +19,7 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/deps"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
 // RunErrorKind tags RunError.
@@ -95,6 +96,9 @@ type installOutput struct {
 // devicectl install JSON output, matching serde strictness (requires non-null
 // result, installedApplications, and non-null string bundleID; rejects duplicates).
 func ParseInstallOutput(data []byte) (string, error) {
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
+		return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: err}
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
@@ -115,10 +119,6 @@ func ParseInstallOutput(data []byte) (string, error) {
 		if !ok {
 			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected string key")}
 		}
-		if seenRoot[key] {
-			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", key)}
-		}
-		seenRoot[key] = true
 		if key != "result" {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
@@ -126,6 +126,10 @@ func ParseInstallOutput(data []byte) (string, error) {
 			}
 			continue
 		}
+		if seenRoot[key] {
+			return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", key)}
+		}
+		seenRoot[key] = true
 		hasResult = true
 		rTok, err := dec.Token()
 		if err != nil {
@@ -145,10 +149,6 @@ func ParseInstallOutput(data []byte) (string, error) {
 			if !ok {
 				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("expected string key in `result`")}
 			}
-			if seenRes[rKey] {
-				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", rKey)}
-			}
-			seenRes[rKey] = true
 			if rKey != "installedApplications" {
 				var skip json.RawMessage
 				if err := dec.Decode(&skip); err != nil {
@@ -156,6 +156,10 @@ func ParseInstallOutput(data []byte) (string, error) {
 				}
 				continue
 			}
+			if seenRes[rKey] {
+				return "", &RunError{Kind: ErrInvalidDevicectlJSON, Cause: fmt.Errorf("duplicate field `%s`", rKey)}
+			}
+			seenRes[rKey] = true
 			hasApps = true
 			aTok, err := dec.Token()
 			if err != nil {
@@ -229,11 +233,11 @@ func decodeStrictInstalledApp(dec *json.Decoder) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("expected string key")
 		}
-		if seen[key] {
-			return "", fmt.Errorf("duplicate field `%s`", key)
-		}
-		seen[key] = true
 		if key == "bundleID" {
+			if seen[key] {
+				return "", fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return "", err

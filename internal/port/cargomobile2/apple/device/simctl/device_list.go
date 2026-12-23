@@ -17,6 +17,7 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
 // DeviceListErrorKind tags DeviceListError.
@@ -65,6 +66,11 @@ type deviceListOutput struct {
 //   - validates ALL runtime keys (including watchOS/tvOS) before platform filtering
 //   - rejects null/missing/wrong-type/wrong-case `name` and `udid`, and duplicate keys
 func decodeStrictDeviceList(data []byte) (map[string][]outputDevice, error) {
+	// Validate full JSON syntax using serde_json rules (rejects lone surrogates,
+	// raw control chars, non-finite numbers like 2e999, trailing commas, etc.).
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
@@ -85,10 +91,6 @@ func decodeStrictDeviceList(data []byte) (map[string][]outputDevice, error) {
 		if !ok {
 			return nil, fmt.Errorf("expected string key")
 		}
-		if seenRoot[key] {
-			return nil, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seenRoot[key] = true
 		if key != "devices" {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
@@ -96,6 +98,10 @@ func decodeStrictDeviceList(data []byte) (map[string][]outputDevice, error) {
 			}
 			continue
 		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
 		hasDevices = true
 		mTok, err := dec.Token()
 		if err != nil {
@@ -185,12 +191,12 @@ func decodeStrictOutputDevice(dec *json.Decoder) (outputDevice, error) {
 		if !ok {
 			return outputDevice{}, fmt.Errorf("expected string key")
 		}
-		if seen[key] {
-			return outputDevice{}, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seen[key] = true
 		switch key {
 		case "name":
+			if seen[key] {
+				return outputDevice{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return outputDevice{}, err
@@ -202,6 +208,10 @@ func decodeStrictOutputDevice(dec *json.Decoder) (outputDevice, error) {
 			item.Name = s
 			hasName = true
 		case "udid":
+			if seen[key] {
+				return outputDevice{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return outputDevice{}, err

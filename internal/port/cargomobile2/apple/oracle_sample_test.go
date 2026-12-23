@@ -153,7 +153,7 @@ func TestCommandMetadataAndInheritStdio(t *testing.T) {
 	if r.calls[0].Program != "xcrun" || r.calls[0].Dir != cfg.ProjectDir() || r.calls[0].ReplaceEnv || r.calls[0].Stdout != util.Duplicate || r.calls[0].Stderr != util.Duplicate {
 		t.Fatalf("unexpected agvtool call: %s dir=%q replace=%v out=%v err=%v", r.calls[0].Program, r.calls[0].Dir, r.calls[0].ReplaceEnv, r.calls[0].Stdout, r.calls[0].Stderr)
 	}
-	if r.calls[1].Program != "xcodebuild" || !r.calls[1].ReplaceEnv || r.calls[1].Stdout != util.Duplicate || r.calls[1].Stderr != util.Duplicate || !strings.Contains(strings.Join(r.calls[1].Args, " "), "-quiet") {
+	if r.calls[1].Program != "xcodebuild" || len(r.calls[1].Args) != 0 || !r.calls[1].ReplaceEnv || r.calls[1].Stdout != util.Duplicate || r.calls[1].Stderr != util.Duplicate || !strings.Contains(strings.Join(r.calls[1].Argv(), " "), "-quiet") {
 		t.Fatalf("unexpected xcodebuild archive call: %s replace=%v out=%v err=%v", r.calls[1].Program, r.calls[1].ReplaceEnv, r.calls[1].Stdout, r.calls[1].Stderr)
 	}
 	if err := target.Export(r, cfg, env, cm.NoiseLevelPolite, NewExportConfig()); err != nil {

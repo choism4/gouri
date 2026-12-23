@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/handlebars"
 )
 
 // Upstream quirk preserved: the regex defines capture group `latest_version`,
@@ -176,6 +177,9 @@ func outdatedBrewDeps(runner util.Runner) ([]Formula, error) {
 // requires non-null formulae, name, installed_versions (array of non-null strings),
 // and current_version, and rejects duplicate keys.
 func parseBrewOutdatedJSON(data []byte) ([]Formula, error) {
+	if err := handlebars.ValidateSerdeJSONIgnoreOverflow(data); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
@@ -196,10 +200,6 @@ func parseBrewOutdatedJSON(data []byte) ([]Formula, error) {
 		if !ok {
 			return nil, fmt.Errorf("expected string key")
 		}
-		if seenRoot[key] {
-			return nil, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seenRoot[key] = true
 		if key != "formulae" {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
@@ -207,6 +207,10 @@ func parseBrewOutdatedJSON(data []byte) ([]Formula, error) {
 			}
 			continue
 		}
+		if seenRoot[key] {
+			return nil, fmt.Errorf("duplicate field `%s`", key)
+		}
+		seenRoot[key] = true
 		hasFormulae = true
 		arrTok, err := dec.Token()
 		if err != nil {
@@ -266,12 +270,12 @@ func decodeStrictFormula(dec *json.Decoder) (Formula, error) {
 		if !ok {
 			return Formula{}, fmt.Errorf("expected string key")
 		}
-		if seen[key] {
-			return Formula{}, fmt.Errorf("duplicate field `%s`", key)
-		}
-		seen[key] = true
 		switch key {
 		case "name":
+			if seen[key] {
+				return Formula{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return Formula{}, err
@@ -283,6 +287,10 @@ func decodeStrictFormula(dec *json.Decoder) (Formula, error) {
 			f.Name = s
 			hasName = true
 		case "current_version":
+			if seen[key] {
+				return Formula{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			vTok, err := dec.Token()
 			if err != nil {
 				return Formula{}, err
@@ -294,6 +302,10 @@ func decodeStrictFormula(dec *json.Decoder) (Formula, error) {
 			f.CurrentVersion = s
 			hasCurrent = true
 		case "installed_versions":
+			if seen[key] {
+				return Formula{}, fmt.Errorf("duplicate field `%s`", key)
+			}
+			seen[key] = true
 			arrTok, err := dec.Token()
 			if err != nil {
 				return Formula{}, err

@@ -7,11 +7,14 @@ package gitignore
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const utf8BOM = "\ufeff"
@@ -123,7 +126,7 @@ func (g *Gitignore) MatchedPathOrAnyParentsChecked(path string, isDir bool) (Mat
 		return Match{Kind: MatchNone}, nil
 	}
 	p := g.strip(path)
-	if hasRoot(p) {
+	if hasRoot(p, g.windowsSeparators) {
 		return Match{Kind: MatchNone}, ErrPathNotUnderRoot
 	}
 	if m := g.matchedStripped(p, isDir); !m.IsNone() {
@@ -165,12 +168,13 @@ func normalizeSeps(p string, win bool) string {
 	return strings.ReplaceAll(p, `\`, "/")
 }
 
-func hasRoot(p string) bool {
+func hasRoot(p string, win bool) bool {
 	if strings.HasPrefix(p, "/") {
 		return true
 	}
-	// Windows drive letter prefix like C:/ or C:
-	if len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
+	// Mirror Rust std::path::Path::has_root on Windows: C:/ and C:\ are rooted,
+	// while drive-relative C:gen (no slash after ':') is NOT rooted.
+	if win && len(p) >= 3 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' && p[2] == '/' {
 		return true
 	}
 	return false
@@ -224,16 +228,31 @@ func parentDir(p string) (string, bool) {
 		return "", false
 	}
 	// Match Rust std::path::Path::parent() on relative normalized paths:
-	// "a/b/c" -> ("a/b", true), "a/b" -> ("a", true), "a" -> ("", true), "" -> ("", false).
-	trimmed := strings.TrimRight(p, "/")
-	if trimmed == "" {
+	// strip trailing '/' and '/.' segments BEFORE removing the last component,
+	// so "a/b/." -> ("a", true), "gen/." -> ("", true), "gen/./keep.txt" -> ("gen", true),
+	// "gen//keep.txt" -> ("gen", true), "a/b" -> ("a", true), "a" -> ("", true).
+	cur := strings.TrimRight(p, "/")
+	for cur == "." || strings.HasSuffix(cur, "/.") {
+		if cur == "." {
+			return "", false
+		}
+		cur = strings.TrimRight(cur[:len(cur)-2], "/")
+	}
+	if cur == "" {
 		return "", false
 	}
-	i := strings.LastIndexByte(trimmed, '/')
+	i := strings.LastIndexByte(cur, '/')
 	if i < 0 {
 		return "", true
 	}
-	return trimmed[:i], true
+	parent := strings.TrimRight(cur[:i], "/")
+	for parent == "." || strings.HasSuffix(parent, "/.") {
+		if parent == "." {
+			return "", true
+		}
+		parent = strings.TrimRight(parent[:len(parent)-2], "/")
+	}
+	return parent, true
 }
 
 func (g *Gitignore) strip(path string) string {
@@ -263,6 +282,8 @@ type Builder struct {
 	root               string
 	windowsSeparators  bool
 	globs              []*Glob
+	buildErr           error
+	totalNFABytes      int64
 	caseInsensitive    bool
 	allowUnclosedClass bool
 }
@@ -309,24 +330,43 @@ func (b *Builder) AddFile(path string) []error {
 	return b.AddReader(path, f)
 }
 
-// AddReader reads gitignore lines from r, stripping a leading UTF-8 BOM from line 0.
+// AddReader reads gitignore lines from r matching ignore::GitignoreBuilder::add
+// (src/gitignore.rs:403-423):
+//   - no artificial line length cap (unlike bufio.Scanner)
+//   - strips trailing `\n` or `\r\n` (matching BufRead::lines)
+//   - validates UTF-8 per line; on the first invalid UTF-8 line or read error,
+//     records the error and stops reading (keeping prior valid rules)
+//   - strips leading UTF-8 BOM (`\ufeff`) characters from line 0
 func (b *Builder) AddReader(from string, r io.Reader) []error {
 	var errs []error
-	sc := bufio.NewScanner(r)
-	sc.Buffer(nil, 4<<20)
+	br := bufio.NewReader(r)
 	lineNo := 0
-	for sc.Scan() {
-		line := sc.Text()
+	for {
+		raw, err := br.ReadBytes('\n')
+		if len(raw) == 0 && err == io.EOF {
+			break
+		}
+		if err != nil && err != io.EOF {
+			errs = append(errs, fmt.Errorf("%s:%d: %w", from, lineNo+1, err))
+			break
+		}
+		raw = bytes.TrimSuffix(raw, []byte{'\n'})
+		raw = bytes.TrimSuffix(raw, []byte{'\r'})
+		if !utf8.Valid(raw) {
+			errs = append(errs, fmt.Errorf("%s:%d: stream did not contain valid UTF-8", from, lineNo+1))
+			break
+		}
+		line := string(raw)
 		if lineNo == 0 {
-			line = strings.TrimPrefix(line, utf8BOM)
+			line = strings.TrimLeft(line, utf8BOM)
 		}
 		lineNo++
-		if err := b.AddLine(from, line); err != nil {
-			errs = append(errs, err)
+		if lerr := b.AddLine(from, line); lerr != nil {
+			errs = append(errs, fmt.Errorf("%s:%d: %w", from, lineNo, lerr))
 		}
-	}
-	if err := sc.Err(); err != nil {
-		errs = append(errs, err)
+		if err == io.EOF {
+			break
+		}
 	}
 	return errs
 }
@@ -346,7 +386,12 @@ func firstErr(errs []error) error {
 
 // AddLine parses and adds a single gitignore line (matching
 // ignore::GitignoreBuilder::add_line, src/gitignore.rs:455-530).
+// Once a regex-build limit has been hit, AddLine stops compiling further rules
+// immediately and Builder.Build() returns an empty matcher with that error.
 func (b *Builder) AddLine(from, line string) error {
+	if b.buildErr != nil {
+		return nil
+	}
 	if strings.HasPrefix(line, "#") {
 		return nil
 	}
@@ -392,23 +437,38 @@ func (b *Builder) AddLine(from, line string) error {
 	if strings.HasSuffix(g.actual, "/**") {
 		g.actual = g.actual + "/*"
 	}
-	compiled, err := parseGlob(g.actual, globOptions{
+	remaining := maxCombinedNFABytes - b.totalNFABytes
+	compiled, err := parseGlobWithBudget(g.actual, globOptions{
 		caseInsensitive:    b.caseInsensitive,
 		literalSeparator:   true,
 		backslashEscape:    true,
 		emptyAlternates:    false,
 		allowUnclosedClass: b.allowUnclosedClass,
-	})
+	}, remaining)
 	if err != nil {
+		// Regex-build failures (nesting limit, NFA size limit) fail the WHOLE
+		// matcher in Builder.Build() and stop compiling immediately, matching
+		// ignore 0.4.33 / globset 0.4.20 (fail-closed).
+		if isBuildError(err) {
+			b.buildErr = fmt.Errorf("error parsing pattern %d: %w", len(b.globs), err)
+			b.globs = nil
+			return nil
+		}
 		return err
 	}
+	b.totalNFABytes += compiled.nfaBytes
 	g.compiled = compiled
 	b.globs = append(b.globs, g)
 	return nil
 }
 
-// Build finalizes the Gitignore matcher.
+// Build finalizes the Gitignore matcher. If any pattern triggered a regex-set
+// build failure (nesting depth > 100 or combined pre-compile cost > 10 MiB),
+// Build returns an empty matcher and that error (fail-closed, matching ignore 0.4.33).
 func (b *Builder) Build() (*Gitignore, error) {
+	if b.buildErr != nil {
+		return Empty(), b.buildErr
+	}
 	root := normalizeSeps(b.root, b.windowsSeparators)
 	if rest, ok := stripDotSlashOnce(root); ok {
 		root = rest
