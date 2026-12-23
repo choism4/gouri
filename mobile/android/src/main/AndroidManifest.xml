@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Probe">
     <activity android:name=".ChildActivity" android:exported="false"/>
-    <activity android:name=".ExerciseActivity" android:exported="true"/>
+    <activity android:name=".ExerciseActivity" android:exported="true"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
     <activity android:name=".MainActivity" android:launchMode="singleTask"
       android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
       android:exported="true">

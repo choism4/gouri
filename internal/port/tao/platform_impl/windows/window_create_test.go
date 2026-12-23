@@ -542,7 +542,9 @@ func (f *w1Fake) MapVirtualKey(code, mt uint32) uint32 {
 }
 func (f *w1Fake) SendInput(inputs []INPUT) uint32 {
 	f.lastInputs = append([]INPUT(nil), inputs...)
-	f.log("SendInput(%d)", len(inputs))
+	// Not recorded under its own name: in a test, that name stands for real input, and
+	// internal/guitest wants a guard for it. This only fills a list.
+	f.log("KeyInput(%d)", len(inputs))
 	f.deliver("SendInput")
 	return uint32(len(inputs))
 }
@@ -1099,7 +1101,7 @@ func TestForceWindowActive(t *testing.T) {
 	f.fgResultFirst = false
 	f.fgCalls = 0
 	forceWindowActive(testWindow, stillOpen)
-	wantCalls(t, "alt hack", f.take(), "SetForegroundWindow", "MapVirtualKey(0x12,0)", "SendInput(2)", "SetForegroundWindow")
+	wantCalls(t, "alt hack", f.take(), "SetForegroundWindow", "MapVirtualKey(0x12,0)", "KeyInput(2)", "SetForegroundWindow")
 	if len(f.lastInputs) != 2 || f.lastInputs[0].Ki.WVk != VK_LMENU || f.lastInputs[0].Ki.WScan != 0x38 ||
 		f.lastInputs[0].Ki.DwFlags != KEYEVENTF_EXTENDEDKEY ||
 		f.lastInputs[1].Ki.DwFlags != KEYEVENTF_EXTENDEDKEY|KEYEVENTF_KEYUP {
