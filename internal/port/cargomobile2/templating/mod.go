@@ -84,8 +84,8 @@ type Pack struct {
 
 // Lookup mirrors Pack::lookup.
 func Lookup(dir, name string) (Pack, error) {
-	tomlPath := filepath.Join(dir, name+".toml")
-	plainPath := filepath.Join(dir, name)
+	tomlPath := util.PrefixPath(dir, name+".toml")
+	plainPath := util.PrefixPath(dir, name)
 	var chosen string
 	if _, err := os.Stat(tomlPath); err == nil {
 		chosen = tomlPath

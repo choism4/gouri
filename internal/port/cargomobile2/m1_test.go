@@ -165,10 +165,10 @@ func TestExecInitAndHooks(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(root, "assets")); err != nil || !info.IsDir() {
 		t.Fatal("asset dir missing")
 	}
-	// Verify exact external commands (no shell quoting).
+	// Verify exact external commands (no shell interpolation).
 	wantCalls := []util.Command{
 		{Program: "git", Args: []string{"-C", root, "init"}},
-		{Program: "which", Args: []string{"code"}},
+		{Program: "sh", Args: []string{"-c", `command -v "$1"`, "sh", "code"}},
 		{Program: "code", Args: []string{"--install-extension", "vadimcn.vscode-lldb", "--force"}},
 	}
 	if !reflect.DeepEqual(runner.calls, wantCalls) {

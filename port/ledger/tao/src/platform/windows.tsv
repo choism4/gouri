@@ -5,7 +5,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 102	windows	trait-fn	trait EventLoopBuilderExtWindows::with_theme	12aa86ea8516	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 105	windows	impl	<EventLoopBuilder as EventLoopBuilderExtWindows>	d8eec7886f40	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 107	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_any_thread	031beac79f01	missing	read			The event loop only runs on the thread locked at start.
-113	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_dpi_aware	9cb69fcb40e8	divergent	read		pkg/runtime/windows/app_windows.go#App.ensureMainThreadInit	Always per-monitor aware; upstream lets the app turn it off.
+113	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_dpi_aware	9cb69fcb40e8	divergent	read		pkg/runtime/windows/event_loop_windows.go#App.ensureMainThreadInit	Always per-monitor aware; upstream lets the app turn it off.
 119	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_msg_hook	266892d408a6	missing	read			No message hook; menu accelerators are translated in the message loop itself.
 128	windows	method	<EventLoopBuilder as EventLoopBuilderExtWindows>::with_theme	d10c7a6d2251	missing	read			No theme for the whole app, only per window.
 137	windows	trait-fn	trait WindowExtWindows::hinstance	5f0dde411be0	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
@@ -46,13 +46,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 320	windows	impl	<WindowBuilder as WindowBuilderExtWindows>	b4641eabc9cd	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 322	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_parent_window	f05ff38a5862	missing	read			No parent or owner window.
 328	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_owner_window	9ecddb61e7a7	missing	read			No parent or owner window.
-334	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_menu	a5b89466e448	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain@applyCoreMenuOnMain	The menu is attached after creation and the window is grown to keep its client size.
-340	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_taskbar_icon	9f32896b2525	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain@defaultIcon	One icon for title bar and taskbar.
+334	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_menu	a5b89466e448	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain@applyCoreMenuOnMain	The menu is attached after creation and the window is grown to keep its client size.
+340	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_taskbar_icon	9f32896b2525	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain@defaultIcon	One icon for title bar and taskbar.
 346	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_no_redirection_bitmap	9a78965018ec	missing	read			The flag exists in the translated state, but nothing sets it.
-352	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_drag_and_drop	eb0d1815fb80	covered	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain@dragDropEnabled	
-358	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_skip_taskbar	cb7ec43099bc	covered	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain@skipTaskbar	
+352	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_drag_and_drop	eb0d1815fb80	covered	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain@dragDropEnabled	
+358	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_skip_taskbar	cb7ec43099bc	covered	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain@skipTaskbar	
 364	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_window_classname	2ee71a497f0b	missing	read			One class for all windows and no custom class name.
-370	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_undecorated_shadow	331e9d5929dd	divergent	read		pkg/runtime/windows/window_windows.go#App.createWindowOnMain@HasShadow	The shadow comes from a DWM margin instead of the insets upstream leaves in WM_NCCALCSIZE.
+370	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_undecorated_shadow	331e9d5929dd	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain@HasShadow	The shadow comes from a DWM margin instead of the insets upstream leaves in WM_NCCALCSIZE.
 376	windows	method	<WindowBuilder as WindowBuilderExtWindows>::with_rtl	1a6f231bc1ec	missing	read			No creation option for a right to left layout.
 385	windows	trait-fn	trait MonitorHandleExtWindows::native_id	74592b7ac9aa	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.
 388	windows	trait-fn	trait MonitorHandleExtWindows::hmonitor	8c314479d7f8	not-applicable	read			Public wrapper around platform_impl, reviewed there, or Rust plumbing.

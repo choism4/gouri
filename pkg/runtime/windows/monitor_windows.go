@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/choism4/gouri/pkg/core"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 func monitorInfoFromHandle(hMon uintptr) (*core.MonitorInfo, bool) {
@@ -17,15 +18,15 @@ func monitorInfoFromHandle(hMon uintptr) (*core.MonitorInfo, bool) {
 	}
 	var mi MONITORINFOEXW
 	mi.CbSize = uint32(unsafe.Sizeof(mi))
-	ok, _, _ := procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
+	ok, _, _ := syswin32.ProcGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
 	if ok == 0 {
 		return nil, false
 	}
 	var namePtr *string
-	if name := utf16SliceToString(mi.SzDevice[:]); name != "" {
+	if name := syswin32.UTF16SliceToString(mi.SzDevice[:]); name != "" {
 		namePtr = &name
 	}
-	scale := ScaleFactorFromDPI(getMonitorDPI(hMon))
+	scale := ScaleFactorFromDPI(syswin32.GetMonitorDPI(hMon))
 	info := &core.MonitorInfo{
 		Name: namePtr,
 		Position: core.MonitorPosition{
@@ -85,7 +86,7 @@ func (a *App) CurrentMonitor(label string) (*core.MonitorInfo, error) {
 	}
 	var out *core.MonitorInfo
 	err = a.dispatchMainSync(func() {
-		hMon, _, _ := procMonitorFromWindow.Call(hwnd, MONITOR_DEFAULTTONEAREST)
+		hMon, _, _ := syswin32.ProcMonitorFromWindow.Call(hwnd, MONITOR_DEFAULTTONEAREST)
 		if info, ok := monitorInfoFromHandle(hMon); ok {
 			out = info
 		}
@@ -98,7 +99,7 @@ func (a *App) PrimaryMonitor() (*core.MonitorInfo, error) {
 	var out *core.MonitorInfo
 	err := a.dispatchMainSync(func() {
 		// Point (0, 0) is always on the primary monitor in Win32 virtual screen coordinates.
-		hMon, _, _ := procMonitorFromPoint.Call(0, MONITOR_DEFAULTTONEAREST)
+		hMon, _, _ := syswin32.ProcMonitorFromPoint.Call(0, MONITOR_DEFAULTTONEAREST)
 		if info, ok := monitorInfoFromHandle(hMon); ok {
 			out = info
 		}
@@ -112,7 +113,7 @@ func (a *App) AvailableMonitors() ([]core.MonitorInfo, error) {
 	err := a.dispatchMainSync(func() {
 		enumMonitorsMu.Lock()
 		enumMonitorsList = nil
-		_, _, _ = procEnumDisplayMonitors.Call(0, 0, ensureEnumMonitorsCallback(), 0)
+		_, _, _ = syswin32.ProcEnumDisplayMonitors.Call(0, 0, ensureEnumMonitorsCallback(), 0)
 		out = append([]core.MonitorInfo(nil), enumMonitorsList...)
 		enumMonitorsList = nil
 		enumMonitorsMu.Unlock()
@@ -126,7 +127,7 @@ func (a *App) MonitorFromPoint(x, y float64) (*core.MonitorInfo, error) {
 	err := a.dispatchMainSync(func() {
 		// Win32 POINT (two int32 values) is packed into one 64-bit register on x64/arm64.
 		ptPacked := uintptr(uint64(uint32(int32(x))) | (uint64(uint32(int32(y))) << 32))
-		hMon, _, _ := procMonitorFromPoint.Call(ptPacked, MONITOR_DEFAULTTONULL)
+		hMon, _, _ := syswin32.ProcMonitorFromPoint.Call(ptPacked, MONITOR_DEFAULTTONULL)
 		if info, ok := monitorInfoFromHandle(hMon); ok {
 			out = info
 		}

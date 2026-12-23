@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-43	macos,windows,linux,ios,android	fn	serialize_js_with	ae69e364aa8e	unreviewed				
-83	macos,windows,linux,ios,android	fn	format	271d4276663f	unreviewed				
-93	macos,windows,linux,ios,android	fn	format_raw	d9487e235893	unreviewed				
-101	macos,windows,linux,ios,android	fn	format_raw_js	d832b7a406d8	unreviewed				
-102	macos,windows,linux,ios,android	fn	format_raw_js::format_inner	95cd7ff76d9e	unreviewed				
-111	macos,windows,linux,ios,android	fn	format_result	0b4f0b8e65af	unreviewed				
-132	macos,windows,linux,ios,android	fn	format_result_raw	02e22ce92655	unreviewed				
-183	macos,windows,linux,ios,android	test	test::test_serialize_js	20b1ffd6cbf3	unreviewed				
-232	macos,windows,linux,ios,android	test	test::qc_formatting	e2f6a7dcd846	unreviewed				
-248	macos,windows,linux,ios,android	test	test::qc_format_res	78083caec4ca	unreviewed				
-263	macos,windows,linux,ios,android	test	test::test_serialize_js_raw	85344ae497e2	unreviewed				
-316	macos,windows,linux,ios,android	test	test::qc_formatting_raw	01126fdbf1d0	unreviewed				
-331	macos,windows,linux,ios,android	test	test::qc_format_raw_res	1aff57a67e28	unreviewed				
+43	macos,windows,linux,ios,android	fn	serialize_js_with	d09807aa7c5e	unreviewed				
+83	macos,windows,linux,ios,android	fn	format	2266eb835441	unreviewed				
+93	macos,windows,linux,ios,android	fn	format_raw	e45935e2632f	unreviewed				
+101	macos,windows,linux,ios,android	fn	format_raw_js	bc3683fd3899	unreviewed				
+102	macos,windows,linux,ios,android	fn	format_raw_js::format_inner	39ca312983cc	unreviewed				
+111	macos,windows,linux,ios,android	fn	format_result	a69b096b5997	unreviewed				
+132	macos,windows,linux,ios,android	fn	format_result_raw	a20dcc4b6347	unreviewed				
+183	macos,windows,linux,ios,android	test	test::test_serialize_js	43ab38dd688d	unreviewed				
+232	macos,windows,linux,ios,android	test	test::qc_formatting	27c2908cfd52	unreviewed				
+248	macos,windows,linux,ios,android	test	test::qc_format_res	135f00e8ee8a	unreviewed				
+263	macos,windows,linux,ios,android	test	test::test_serialize_js_raw	7e63bc0a86a2	unreviewed				
+316	macos,windows,linux,ios,android	test	test::qc_formatting_raw	ed59ebb904b0	unreviewed				
+331	macos,windows,linux,ios,android	test	test::qc_format_raw_res	0eb27f166cd9	unreviewed				

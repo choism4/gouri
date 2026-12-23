@@ -31,8 +31,11 @@ func (f *fakeRunner) Run(cmd Command) (CommandOutput, error) {
 func TestCommandPresentAndRunAndSearch(t *testing.T) {
 	r := &fakeRunner{
 		fn: func(c Command) (CommandOutput, error) {
-			if c.Program == "which" && len(c.Args) == 1 && c.Args[0] == "my tool" {
+			if c.Program == "sh" && len(c.Args) == 4 && c.Args[3] == "my tool" {
 				return CommandOutput{Stdout: []byte("/usr/bin/my tool\n"), ExitCode: 0}, nil
+			}
+			if c.Program == "command" && len(c.Args) == 2 && c.Args[0] == "-v" && c.Args[1] == "xcodebuild" {
+				return CommandOutput{Stdout: []byte("/usr/bin/xcodebuild\n"), ExitCode: 0}, nil
 			}
 			if c.Program == "where.exe" && len(c.Args) == 1 && c.Args[0] == "code" {
 				return CommandOutput{ExitCode: 1}, nil
@@ -43,15 +46,20 @@ func TestCommandPresentAndRunAndSearch(t *testing.T) {
 	if !CommandPresent(r, "my tool", "linux") {
 		t.Fatal("expected my tool present on linux")
 	}
+	if !CommandPresent(r, "xcodebuild", "darwin") {
+		t.Fatal("expected xcodebuild present on darwin")
+	}
 	if CommandPresent(r, "code", "windows") {
 		t.Fatal("expected code absent on windows")
 	}
-	// Verify zero shell invocation: program is "which" / "where.exe" directly.
-	if r.calls[0].Program != "which" || !reflect.DeepEqual(r.calls[0].Args, []string{"my tool"}) {
+	if r.calls[0].Program != "sh" || !reflect.DeepEqual(r.calls[0].Args, []string{"-c", `command -v "$1"`, "sh", "my tool"}) {
 		t.Fatalf("unexpected linux lookup: %+v", r.calls[0])
 	}
-	if r.calls[1].Program != "where.exe" || !reflect.DeepEqual(r.calls[1].Args, []string{"code"}) {
-		t.Fatalf("unexpected windows lookup: %+v", r.calls[1])
+	if r.calls[1].Program != "command" || !reflect.DeepEqual(r.calls[1].Args, []string{"-v", "xcodebuild"}) || !r.calls[1].InheritStdio {
+		t.Fatalf("unexpected darwin lookup: %+v", r.calls[1])
+	}
+	if r.calls[2].Program != "where.exe" || !reflect.DeepEqual(r.calls[2].Args, []string{"code"}) {
+		t.Fatalf("unexpected windows lookup: %+v", r.calls[2])
 	}
 
 	re := regexp.MustCompile(`version=(?P<v>\d+\.\d+)`)
@@ -176,6 +184,41 @@ func TestReportAndTextWrapper(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "error: Bad") || stdout.Len() != 0 {
 		t.Fatalf("stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+	if got := ReportError("", "").Format(DefaultTextWrapper()); got != "error:\n    \n" {
+		t.Fatalf("ReportError empty = %q, want %q", got, "error:\\n    \\n")
+	}
+	// textwrap 0.16.4 behavior: Hangul syllable breaking, slash break-after,
+	// OptimalFit short-last-line avoidance, and Report initial indent wrapping.
+	if got := (TextWrapper{Width: 8}).Fill("안녕하세요"); got != "안녕하세\n요" {
+		t.Fatalf("Hangul wrap = %q, want %q", got, "안녕하세\n요")
+	}
+	kr := strings.Repeat("한국어 ", 20)
+	if got := (TextWrapper{Width: 40}).Fill(kr); !strings.Contains(got, "한국\n어") {
+		t.Fatalf("Hangul width 40 should break inside word per UAX #14: %q", got)
+	}
+	longPath := strings.Repeat("/very/long/path/", 8) + " tail"
+	if got := ReportError(longPath, longPath).Format(TextWrapper{Width: 40}); !strings.HasPrefix(got, "error: /very/long/path//very/long/path//\n") {
+		t.Fatalf("slash report wrap mismatch: %q", got)
+	}
+	// Wide chars, preserved spaces/tabs, and long-word breaking.
+	if got := (TextWrapper{Width: 80}).Fill("a  b\tc"); got != "a  b\tc" {
+		t.Fatalf("Fill preserve spaces/tabs = %q", got)
+	}
+	if got := (TextWrapper{Width: 80}).Fill("  lead"); got != "  lead" {
+		t.Fatalf("Fill preserve lead = %q", got)
+	}
+	longOut := (TextWrapper{Width: 10}).Fill("abcdefghijklmno")
+	if longOut != "abcdefghij\nklmno" {
+		t.Fatalf("Fill long word = %q", longOut)
+	}
+	cjkOut := (TextWrapper{Width: 6}).Fill("한국어한")
+	if cjkOut != "한국어\n한" {
+		t.Fatalf("Fill CJK = %q", cjkOut)
+	}
+	// RustDebugQuote escapes combining marks and control chars like Rust {:?}.
+	if got := RustDebugQuote("e\u0301\a\u200b"); got != `"e\u{301}\u{7}\u{200b}"` {
+		t.Fatalf("RustDebugQuote = %s", got)
 	}
 }
 

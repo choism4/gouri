@@ -2,12 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Translated from cargo-mobile2 0.22.5, src/config/raw.rs.
-//
-// NOTE: parseTOMLSections is a temporary caller placeholder awaiting the
-// dedicated internal/port/toml package being translated in parallel. It maps
-// every key of [app], [apple], and [android] for reading and writing. Do not
-// expand this placeholder into a TOML parser; wire internal/port/toml here once
-// that branch lands.
+// Uses internal/port/toml (toml 1.0.6+spec-1.1.0).
 
 package config
 
@@ -15,13 +10,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/android"
 	applecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
-	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/toml"
 )
 
 // Raw mirrors cargo_mobile2::config::Raw.
@@ -105,385 +98,302 @@ func LoadRaw(cwd string) (rootDir string, raw Raw, found bool, err error) {
 	return root, parsed, true, nil
 }
 
-// quoteTOMLString formats a basic TOML string without emitting Go-only escapes
-// such as \a or \v (uses \uXXXX for control chars not in TOML's short list).
-func quoteTOMLString(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range s {
-		switch r {
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '"':
-			b.WriteString(`\"`)
-		case '\\':
-			b.WriteString(`\\`)
-		default:
-			if r < 0x20 || r == 0x7f {
-				fmt.Fprintf(&b, `\u%04X`, r)
-			} else {
-				b.WriteRune(r)
-			}
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
-}
-
-func formatTOMLStringArray(items []string) string {
-	parts := make([]string, len(items))
-	for i, s := range items {
-		parts[i] = quoteTOMLString(s)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
-}
-
-func formatPlistValueTOML(v applecfg.PlistValue) string {
-	switch x := v.(type) {
-	case applecfg.PlistBool:
-		return strconv.FormatBool(bool(x))
-	case applecfg.PlistString:
-		return quoteTOMLString(string(x))
-	case applecfg.PlistArray:
-		parts := make([]string, len(x))
-		for i, elem := range x {
-			parts[i] = formatPlistValueTOML(elem)
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	case applecfg.PlistDictionary:
-		parts := make([]string, len(x.Dictionary))
-		for i, pair := range x.Dictionary {
-			parts[i] = fmt.Sprintf("{ key = %s, value = %s }", quoteTOMLString(pair.Key), formatPlistValueTOML(pair.Value))
-		}
-		return "{ dictionary = [" + strings.Join(parts, ", ") + "] }"
-	default:
-		return `""`
-	}
-}
-
-// WriteRaw mirrors Raw::write, emitting every [app], [apple], and [android] key.
+// WriteRaw mirrors Raw::write using toml.MarshalTable.
 func (r Raw) Write(rootDir string) error {
-	var b strings.Builder
-	b.WriteString("[app]\n")
-	fmt.Fprintf(&b, "name = %s\n", quoteTOMLString(r.App.Name))
+	doc, err := MarshalRawTOML(r)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(rootDir, FileName()), []byte(doc), 0o644)
+}
+
+// MarshalRawTOML encodes Raw into TOML using internal/port/toml.
+func MarshalRawTOML(r Raw) (string, error) {
+	root := toml.NewTable()
+
+	appTbl := toml.NewTable()
+	appTbl.Set("name", toml.StringValue(r.App.Name))
 	if r.App.LibName != nil {
-		fmt.Fprintf(&b, "lib-name = %s\n", quoteTOMLString(*r.App.LibName))
+		appTbl.Set("lib-name", toml.StringValue(*r.App.LibName))
 	}
 	if r.App.StylizedName != nil {
-		fmt.Fprintf(&b, "stylized-name = %s\n", quoteTOMLString(*r.App.StylizedName))
+		appTbl.Set("stylized-name", toml.StringValue(*r.App.StylizedName))
 	}
-	fmt.Fprintf(&b, "identifier = %s\n", quoteTOMLString(r.App.Identifier))
+	appTbl.Set("identifier", toml.StringValue(r.App.Identifier))
 	if r.App.AssetDir != nil {
-		fmt.Fprintf(&b, "asset-dir = %s\n", quoteTOMLString(*r.App.AssetDir))
+		appTbl.Set("asset-dir", toml.StringValue(*r.App.AssetDir))
 	}
 	if r.App.TemplatePack != nil {
-		fmt.Fprintf(&b, "template-pack = %s\n", quoteTOMLString(*r.App.TemplatePack))
+		appTbl.Set("template-pack", toml.StringValue(*r.App.TemplatePack))
 	}
+	root.Set("app", appTbl)
+
 	if r.Apple != nil {
-		b.WriteString("\n[apple]\n")
-		if r.Apple.DevelopmentTeam != nil {
-			fmt.Fprintf(&b, "development-team = %s\n", quoteTOMLString(*r.Apple.DevelopmentTeam))
-		}
-		if r.Apple.ProjectDir != nil {
-			fmt.Fprintf(&b, "project-dir = %s\n", quoteTOMLString(*r.Apple.ProjectDir))
-		}
-		if r.Apple.IOSNoDefaultFeatures != nil {
-			fmt.Fprintf(&b, "ios-no-default-features = %t\n", *r.Apple.IOSNoDefaultFeatures)
-		}
-		if r.Apple.IOSFeatures != nil {
-			fmt.Fprintf(&b, "ios-features = %s\n", formatTOMLStringArray(r.Apple.IOSFeatures))
-		}
-		if r.Apple.MacOSNoDefaultFeatures != nil {
-			fmt.Fprintf(&b, "macos-no-default-features = %t\n", *r.Apple.MacOSNoDefaultFeatures)
-		}
-		if r.Apple.MacOSFeatures != nil {
-			fmt.Fprintf(&b, "macos-features = %s\n", formatTOMLStringArray(r.Apple.MacOSFeatures))
-		}
-		if r.Apple.BundleVersion != nil {
-			fmt.Fprintf(&b, "bundle-version = %s\n", quoteTOMLString(*r.Apple.BundleVersion))
-		}
-		if r.Apple.BundleVersionShort != nil {
-			fmt.Fprintf(&b, "bundle-version-short = %s\n", quoteTOMLString(*r.Apple.BundleVersionShort))
-		}
-		if r.Apple.IOSVersion != nil {
-			fmt.Fprintf(&b, "ios-version = %s\n", quoteTOMLString(*r.Apple.IOSVersion))
-		}
-		if r.Apple.MacOSVersion != nil {
-			fmt.Fprintf(&b, "macos-version = %s\n", quoteTOMLString(*r.Apple.MacOSVersion))
-		}
-		if r.Apple.UseLegacyBuildSystem != nil {
-			fmt.Fprintf(&b, "use-legacy-build-system = %t\n", *r.Apple.UseLegacyBuildSystem)
-		}
-		if r.Apple.EnableBitcode != nil {
-			fmt.Fprintf(&b, "enable-bitcode = %t\n", *r.Apple.EnableBitcode)
-		}
-		if r.Apple.ExportOptionsPlistPath != nil {
-			fmt.Fprintf(&b, "export-options-plist-path = %s\n", quoteTOMLString(*r.Apple.ExportOptionsPlistPath))
-		}
-		if len(r.Apple.PlistPairs) > 0 {
-			for _, pair := range r.Apple.PlistPairs {
-				fmt.Fprintf(&b, "\n[[apple.plist-pairs]]\nkey = %s\nvalue = %s\n", quoteTOMLString(pair.Key), formatPlistValueTOML(pair.Value))
+		apTbl := toml.NewTable()
+		setOptStr(apTbl, "development-team", r.Apple.DevelopmentTeam)
+		setOptStr(apTbl, "project-dir", r.Apple.ProjectDir)
+		setOptBool(apTbl, "ios-no-default-features", r.Apple.IOSNoDefaultFeatures)
+		setOptStrSlice(apTbl, "ios-features", r.Apple.IOSFeatures)
+		setOptBool(apTbl, "macos-no-default-features", r.Apple.MacOSNoDefaultFeatures)
+		setOptStrSlice(apTbl, "macos-features", r.Apple.MacOSFeatures)
+		setOptStr(apTbl, "bundle-version", r.Apple.BundleVersion)
+		setOptStr(apTbl, "bundle-version-short", r.Apple.BundleVersionShort)
+		setOptStr(apTbl, "ios-version", r.Apple.IOSVersion)
+		setOptStr(apTbl, "macos-version", r.Apple.MacOSVersion)
+		setOptBool(apTbl, "use-legacy-build-system", r.Apple.UseLegacyBuildSystem)
+		if r.Apple.PlistPairs != nil {
+			arr := &toml.ArrayValue{Items: make([]toml.Value, len(r.Apple.PlistPairs))}
+			for i, pair := range r.Apple.PlistPairs {
+				pt := toml.NewTable()
+				pt.Set("key", toml.StringValue(pair.Key))
+				pv, err := encodePlistValueTOML(pair.Value)
+				if err != nil {
+					return "", err
+				}
+				pt.Set("value", pv)
+				arr.Items[i] = pt
 			}
+			apTbl.Set("plist-pairs", arr)
 		}
+		setOptBool(apTbl, "enable-bitcode", r.Apple.EnableBitcode)
+		setOptStr(apTbl, "export-options-plist-path", r.Apple.ExportOptionsPlistPath)
+		root.Set("apple", apTbl)
 	}
+
 	if r.Android != nil {
-		b.WriteString("\n[android]\n")
+		adTbl := toml.NewTable()
 		if r.Android.MinSDKVersion != nil {
-			fmt.Fprintf(&b, "min-sdk-version = %d\n", *r.Android.MinSDKVersion)
+			adTbl.Set("min-sdk-version", toml.IntegerValue(int64(*r.Android.MinSDKVersion)))
 		}
-		if r.Android.ProjectDir != nil {
-			fmt.Fprintf(&b, "project-dir = %s\n", quoteTOMLString(*r.Android.ProjectDir))
-		}
-		if r.Android.NoDefaultFeatures != nil {
-			fmt.Fprintf(&b, "no-default-features = %t\n", *r.Android.NoDefaultFeatures)
-		}
-		if r.Android.Features != nil {
-			fmt.Fprintf(&b, "features = %s\n", formatTOMLStringArray(r.Android.Features))
-		}
+		setOptStr(adTbl, "project-dir", r.Android.ProjectDir)
+		setOptBool(adTbl, "no-default-features", r.Android.NoDefaultFeatures)
+		setOptStrSlice(adTbl, "features", r.Android.Features)
 		if r.Android.LogcatFilterSpecs != nil {
-			fmt.Fprintf(&b, "logcat-filter-specs = %s\n", formatTOMLStringArray(r.Android.LogcatFilterSpecs))
+			setOptStrSlice(adTbl, "logcat-filter-specs", r.Android.LogcatFilterSpecs)
+		} else {
+			adTbl.Set("logcat-filter-specs", &toml.ArrayValue{})
 		}
+		root.Set("android", adTbl)
 	}
-	return os.WriteFile(filepath.Join(rootDir, FileName()), []byte(b.String()), 0o644)
+
+	return toml.MarshalTable(root)
 }
 
-// ParseRawTOML maps every [app], [apple], and [android] key into Raw.
-// Placeholder parser: will be wired to internal/port/toml once that branch arrives.
+func setOptStr(t *toml.Table, k string, v *string) {
+	if v != nil {
+		t.Set(k, toml.StringValue(*v))
+	}
+}
+
+func setOptBool(t *toml.Table, k string, v *bool) {
+	if v != nil {
+		t.Set(k, toml.BooleanValue(*v))
+	}
+}
+
+func setOptStrSlice(t *toml.Table, k string, v []string) {
+	if v != nil {
+		arr := &toml.ArrayValue{Items: make([]toml.Value, len(v))}
+		for i, s := range v {
+			arr.Items[i] = toml.StringValue(s)
+		}
+		t.Set(k, arr)
+	}
+}
+
+func encodePlistValueTOML(v applecfg.PlistValue) (toml.Value, error) {
+	switch x := v.(type) {
+	case applecfg.PlistBool:
+		return toml.BooleanValue(bool(x)), nil
+	case applecfg.PlistString:
+		return toml.StringValue(string(x)), nil
+	case applecfg.PlistArray:
+		arr := &toml.ArrayValue{Items: make([]toml.Value, len(x))}
+		for i, elem := range x {
+			ev, err := encodePlistValueTOML(elem)
+			if err != nil {
+				return nil, err
+			}
+			arr.Items[i] = ev
+		}
+		return arr, nil
+	case applecfg.PlistDictionary:
+		// Upstream cargo-mobile2 0.22.5 src/apple/config/raw.rs implements Serialize
+		// for PlistDictionary as a formatted string "{k: v,...}" (which cannot be
+		// re-parsed as a PlistDictionary table by Deserialize).
+		return toml.StringValue(x.String()), nil
+	default:
+		return nil, fmt.Errorf("unsupported PlistValue %T", v)
+	}
+}
+
+func decodePlistValueTOML(v toml.Value) (applecfg.PlistValue, error) {
+	switch x := v.(type) {
+	case toml.BooleanValue:
+		return applecfg.PlistBool(bool(x)), nil
+	case toml.StringValue:
+		return applecfg.PlistString(string(x)), nil
+	case *toml.ArrayValue:
+		arr := make(applecfg.PlistArray, len(x.Items))
+		for i, it := range x.Items {
+			ev, err := decodePlistValueTOML(it)
+			if err != nil {
+				return nil, err
+			}
+			arr[i] = ev
+		}
+		return arr, nil
+	case *toml.Table:
+		dictVal, ok := x.Get("dictionary")
+		if !ok {
+			return nil, fmt.Errorf("data did not match any variant of untagged enum PlistValue")
+		}
+		dictArr, ok := dictVal.(*toml.ArrayValue)
+		if !ok {
+			return nil, fmt.Errorf("data did not match any variant of untagged enum PlistValue")
+		}
+		pairs, err := decodePlistPairsTOML(dictArr)
+		if err != nil {
+			return nil, err
+		}
+		return applecfg.PlistDictionary{Dictionary: pairs}, nil
+	default:
+		return nil, fmt.Errorf("data did not match any variant of untagged enum PlistValue")
+	}
+}
+
+func decodePlistPairsTOML(arr *toml.ArrayValue) ([]applecfg.PListPair, error) {
+	out := make([]applecfg.PListPair, len(arr.Items))
+	for i, it := range arr.Items {
+		tbl, ok := it.(*toml.Table)
+		if !ok {
+			return nil, fmt.Errorf("invalid type: %s, expected struct PListPair", it.TypeName())
+		}
+		kv, ok := tbl.Get("key")
+		if !ok {
+			return nil, fmt.Errorf("missing field `key`")
+		}
+		ks, ok := kv.(toml.StringValue)
+		if !ok {
+			return nil, fmt.Errorf("invalid type: %s, expected a string", kv.TypeName())
+		}
+		vv, ok := tbl.Get("value")
+		if !ok {
+			return nil, fmt.Errorf("missing field `value`")
+		}
+		pv, err := decodePlistValueTOML(vv)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = applecfg.PListPair{Key: string(ks), Value: pv}
+	}
+	return out, nil
+}
+
+type rawAppTOML struct {
+	Name         string  `toml:"name"`
+	LibName      *string `toml:"lib-name"`
+	StylizedName *string `toml:"stylized-name"`
+	Identifier   string  `toml:"identifier"`
+	AssetDir     *string `toml:"asset-dir"`
+	TemplatePack *string `toml:"template-pack"`
+}
+
+type rawAppleTOML struct {
+	DevelopmentTeam        *string  `toml:"development-team"`
+	ProjectDir             *string  `toml:"project-dir"`
+	IOSNoDefaultFeatures   *bool    `toml:"ios-no-default-features"`
+	IOSFeatures            []string `toml:"ios-features,default"`
+	MacOSNoDefaultFeatures *bool    `toml:"macos-no-default-features"`
+	MacOSFeatures          []string `toml:"macos-features,default"`
+	BundleVersion          *string  `toml:"bundle-version"`
+	BundleVersionShort     *string  `toml:"bundle-version-short"`
+	IOSVersion             *string  `toml:"ios-version"`
+	MacOSVersion           *string  `toml:"macos-version"`
+	UseLegacyBuildSystem   *bool    `toml:"use-legacy-build-system"`
+	PlistPairs             any      `toml:"plist-pairs,default"`
+	EnableBitcode          *bool    `toml:"enable-bitcode"`
+	ExportOptionsPlistPath *string  `toml:"export-options-plist-path"`
+}
+
+type rawAndroidTOML struct {
+	MinSDKVersion     *uint32  `toml:"min-sdk-version"`
+	ProjectDir        *string  `toml:"project-dir"`
+	NoDefaultFeatures *bool    `toml:"no-default-features"`
+	Features          []string `toml:"features,default"`
+	LogcatFilterSpecs []string `toml:"logcat-filter-specs,default"`
+}
+
+type rawDocTOML struct {
+	App     rawAppTOML      `toml:"app"`
+	Apple   *rawAppleTOML   `toml:"apple"`
+	Android *rawAndroidTOML `toml:"android"`
+}
+
+// ParseRawTOML parses mobile.toml into Raw using internal/port/toml.
 func ParseRawTOML(src string) (Raw, error) {
-	sections, err := parseTOMLSections(src)
+	tbl, err := toml.Parse(src)
 	if err != nil {
 		return Raw{}, err
 	}
-	appSec, ok := sections["app"]
-	if !ok {
-		return Raw{}, fmt.Errorf("missing section [app]")
-	}
-	raw := Raw{}
-	if err := readReqStr(appSec, "name", &raw.App.Name); err != nil {
+	var doc rawDocTOML
+	if err := toml.Decode(tbl, &doc, toml.DecodeOptions{}); err != nil {
 		return Raw{}, err
 	}
-	if err := readReqStr(appSec, "identifier", &raw.App.Identifier); err != nil {
-		return Raw{}, err
+	raw := Raw{
+		App: app.Raw{
+			Name:         doc.App.Name,
+			LibName:      doc.App.LibName,
+			StylizedName: doc.App.StylizedName,
+			Identifier:   doc.App.Identifier,
+			AssetDir:     doc.App.AssetDir,
+			TemplatePack: doc.App.TemplatePack,
+		},
 	}
-	if err := readOptStr(appSec, "lib-name", &raw.App.LibName); err != nil {
-		return Raw{}, err
+	if doc.Apple != nil {
+		var pairs []applecfg.PListPair
+		if doc.Apple.PlistPairs != nil {
+			arr, ok := doc.Apple.PlistPairs.(*toml.ArrayValue)
+			if !ok {
+				if v, isVal := doc.Apple.PlistPairs.(toml.Value); isVal {
+					return Raw{}, fmt.Errorf("invalid type: %s, expected a sequence\nin `apple.plist-pairs`", v.TypeName())
+				}
+				return Raw{}, fmt.Errorf("invalid type for `apple.plist-pairs`, expected a sequence")
+			}
+			pairs, err = decodePlistPairsTOML(arr)
+			if err != nil {
+				return Raw{}, err
+			}
+		}
+		raw.Apple = &applecfg.Raw{
+			DevelopmentTeam:        doc.Apple.DevelopmentTeam,
+			ProjectDir:             doc.Apple.ProjectDir,
+			IOSNoDefaultFeatures:   doc.Apple.IOSNoDefaultFeatures,
+			IOSFeatures:            doc.Apple.IOSFeatures,
+			MacOSNoDefaultFeatures: doc.Apple.MacOSNoDefaultFeatures,
+			MacOSFeatures:          doc.Apple.MacOSFeatures,
+			BundleVersion:          doc.Apple.BundleVersion,
+			BundleVersionShort:     doc.Apple.BundleVersionShort,
+			IOSVersion:             doc.Apple.IOSVersion,
+			MacOSVersion:           doc.Apple.MacOSVersion,
+			UseLegacyBuildSystem:   doc.Apple.UseLegacyBuildSystem,
+			PlistPairs:             pairs,
+			EnableBitcode:          doc.Apple.EnableBitcode,
+			ExportOptionsPlistPath: doc.Apple.ExportOptionsPlistPath,
+		}
 	}
-	if err := readOptStr(appSec, "stylized-name", &raw.App.StylizedName); err != nil {
-		return Raw{}, err
-	}
-	if err := readOptStr(appSec, "asset-dir", &raw.App.AssetDir); err != nil {
-		return Raw{}, err
-	}
-	if err := readOptStr(appSec, "template-pack", &raw.App.TemplatePack); err != nil {
-		return Raw{}, err
-	}
-	if aSec, ok := sections["apple"]; ok {
-		ar := &applecfg.Raw{}
-		if err := readOptStr(aSec, "development-team", &ar.DevelopmentTeam); err != nil {
-			return Raw{}, err
+	if doc.Android != nil {
+		specs := doc.Android.LogcatFilterSpecs
+		if specs == nil {
+			specs = []string{}
 		}
-		if err := readOptStr(aSec, "project-dir", &ar.ProjectDir); err != nil {
-			return Raw{}, err
+		raw.Android = &android.Raw{
+			MinSDKVersion:     doc.Android.MinSDKVersion,
+			ProjectDir:        doc.Android.ProjectDir,
+			NoDefaultFeatures: doc.Android.NoDefaultFeatures,
+			Features:          doc.Android.Features,
+			LogcatFilterSpecs: specs,
 		}
-		if err := readOptBool(aSec, "ios-no-default-features", &ar.IOSNoDefaultFeatures); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStrArray(aSec, "ios-features", &ar.IOSFeatures); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptBool(aSec, "macos-no-default-features", &ar.MacOSNoDefaultFeatures); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStrArray(aSec, "macos-features", &ar.MacOSFeatures); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(aSec, "bundle-version", &ar.BundleVersion); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(aSec, "bundle-version-short", &ar.BundleVersionShort); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(aSec, "ios-version", &ar.IOSVersion); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(aSec, "macos-version", &ar.MacOSVersion); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptBool(aSec, "use-legacy-build-system", &ar.UseLegacyBuildSystem); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptBool(aSec, "enable-bitcode", &ar.EnableBitcode); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(aSec, "export-options-plist-path", &ar.ExportOptionsPlistPath); err != nil {
-			return Raw{}, err
-		}
-		raw.Apple = ar
-	}
-	if adSec, ok := sections["android"]; ok {
-		adr := &android.Raw{}
-		if err := readOptUint32(adSec, "min-sdk-version", &adr.MinSDKVersion); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStr(adSec, "project-dir", &adr.ProjectDir); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptBool(adSec, "no-default-features", &adr.NoDefaultFeatures); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStrArray(adSec, "features", &adr.Features); err != nil {
-			return Raw{}, err
-		}
-		if err := readOptStrArray(adSec, "logcat-filter-specs", &adr.LogcatFilterSpecs); err != nil {
-			return Raw{}, err
-		}
-		raw.Android = adr
 	}
 	return raw, nil
 }
-
-func readReqStr(sec map[string]string, key string, dst *string) error {
-	v, ok := sec[key]
-	if !ok {
-		return fmt.Errorf("missing field %q", key)
-	}
-	s, err := parseTOMLString(v)
-	if err != nil {
-		return fmt.Errorf("field %q: %w", key, err)
-	}
-	*dst = s
-	return nil
-}
-
-func readOptStr(sec map[string]string, key string, dst **string) error {
-	v, ok := sec[key]
-	if !ok {
-		return nil
-	}
-	s, err := parseTOMLString(v)
-	if err != nil {
-		return fmt.Errorf("field %q: %w", key, err)
-	}
-	*dst = &s
-	return nil
-}
-
-func readOptBool(sec map[string]string, key string, dst **bool) error {
-	v, ok := sec[key]
-	if !ok {
-		return nil
-	}
-	b, err := parseTOMLBoolStrict(v)
-	if err != nil {
-		return fmt.Errorf("field %q: %w", key, err)
-	}
-	*dst = &b
-	return nil
-}
-
-func readOptUint32(sec map[string]string, key string, dst **uint32) error {
-	v, ok := sec[key]
-	if !ok {
-		return nil
-	}
-	u, err := strconv.ParseUint(v, 10, 32)
-	if err != nil {
-		return fmt.Errorf("field %q: %w", key, err)
-	}
-	u32 := uint32(u)
-	*dst = &u32
-	return nil
-}
-
-func readOptStrArray(sec map[string]string, key string, dst *[]string) error {
-	v, ok := sec[key]
-	if !ok {
-		return nil
-	}
-	arr, err := parseTOMLStringArray(v)
-	if err != nil {
-		return fmt.Errorf("field %q: %w", key, err)
-	}
-	*dst = arr
-	return nil
-}
-
-func parseTOMLBoolStrict(v string) (bool, error) {
-	if v == "true" {
-		return true, nil
-	}
-	if v == "false" {
-		return false, nil
-	}
-	return false, fmt.Errorf("expected boolean (true or false), got %q", v)
-}
-
-func parseTOMLSections(src string) (map[string]map[string]string, error) {
-	sections := map[string]map[string]string{"": {}}
-	cur := ""
-	for lineNum, raw := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			cur = strings.TrimSpace(line[1 : len(line)-1])
-			if _, ok := sections[cur]; !ok {
-				sections[cur] = map[string]string{}
-			}
-			continue
-		}
-		eq := strings.IndexByte(line, '=')
-		if eq < 0 {
-			return nil, fmt.Errorf("line %d: expected key = value", lineNum+1)
-		}
-		k := strings.TrimSpace(line[:eq])
-		v := stripTOMLComment(strings.TrimSpace(line[eq+1:]))
-		sections[cur][k] = v
-	}
-	return sections, nil
-}
-
-func stripTOMLComment(val string) string {
-	inSingle, inDouble, escaped := false, false, false
-	for i := 0; i < len(val); i++ {
-		c := val[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if inDouble && c == '\\' {
-			escaped = true
-			continue
-		}
-		if !inSingle && c == '"' {
-			inDouble = !inDouble
-		} else if !inDouble && c == '\'' {
-			inSingle = !inSingle
-		} else if !inSingle && !inDouble && c == '#' {
-			return strings.TrimSpace(val[:i])
-		}
-	}
-	return val
-}
-
-func parseTOMLString(val string) (string, error) {
-	if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
-		return strconv.Unquote(val)
-	}
-	if len(val) >= 2 && val[0] == '\'' && val[len(val)-1] == '\'' {
-		return val[1 : len(val)-1], nil
-	}
-	return "", fmt.Errorf("expected quoted string, got %q", val)
-}
-
-// Unused import guard when util types are referenced by future M2/M3 callers.
-var _ util.Runner

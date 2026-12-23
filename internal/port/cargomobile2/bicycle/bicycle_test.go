@@ -98,6 +98,12 @@ func TestTransformPathNormalizesBackslashes(t *testing.T) {
 	if err != nil || gotEmpty != "" {
 		t.Fatalf("TransformPath empty = %q err %v", gotEmpty, err)
 	}
+	gotDot, err := bike.TransformPathForOS(`/a/./{{name}}//`, func(m *JsonMap) {
+		m.Insert("name", "N")
+	}, "linux")
+	if err != nil || gotDot != "/a/N" {
+		t.Fatalf("TransformPath dot/slashes = %q err %v, want /a/N", gotDot, err)
+	}
 }
 
 func TestTraverseSymlinkDotHBSAndInvalidUTF8(t *testing.T) {

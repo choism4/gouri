@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	macos	fn	collect_paths	43e75c7f2c0e	divergent	read		pkg/runtime/darwin/dragdrop.go#extractPasteboardFilePaths	wry resolves file reference URLs to paths; Gouri takes the URL's path as it is.
-69	macos	fn	dragging_entered	d6b1a39207ee	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingEntered:	wry reports every drag, also with no files; Gouri reports file drags only and lets WebKit handle the rest.
-87	macos	fn	dragging_updated	dd1fea43c7a4	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingUpdated:	Gouri passes WebKit's answer through; wry turns "no operation" into copy.
-114	macos	fn	perform_drag_operation	e5d25a56e9c5	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@performDragOperation:	File drags only.
-132	macos	fn	dragging_exited	7d1f739b17ec	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingExited:	File drags only.
+20	macos	fn	collect_paths	e09e110a353d	divergent	read		pkg/runtime/darwin/dragdrop.go#extractPasteboardFilePaths	wry resolves file reference URLs to paths; Gouri takes the URL's path as it is.
+69	macos	fn	dragging_entered	779a557001e9	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingEntered:	wry reports every drag, also with no files; Gouri reports file drags only and lets WebKit handle the rest.
+87	macos	fn	dragging_updated	70cc059d5f0a	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingUpdated:	Gouri passes WebKit's answer through; wry turns "no operation" into copy.
+114	macos	fn	perform_drag_operation	ba068c44824b	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@performDragOperation:	File drags only.
+132	macos	fn	dragging_exited	22e09f99bb4a	divergent	read		pkg/runtime/darwin/dragdrop.go#ensureDragWebViewClass@draggingExited:	File drags only.
