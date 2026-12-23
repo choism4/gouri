@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -161,8 +162,16 @@ func TestUpdateAndroidManifest(t *testing.T) {
 	if err := UpdateAndroidManifest(lookup(map[string]string{"TAURI_ANDROID_PROJECT_PATH": proj}), "blk", "activity", "<tag/>"); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(manifestPath); err != nil || fi.Mode().Perm() != 0o640 {
-		t.Fatalf("expected preserved mode 0640, got %v err=%v", fi.Mode().Perm(), err)
+	if fi, err := os.Stat(manifestPath); err != nil {
+		t.Fatalf("stat updated manifest failed: %v", err)
+	} else if runtime.GOOS == "windows" {
+		// Windows does not store Unix group/other bits (-rw-rw-rw- vs -r--r--r--);
+		// verify the file remains writable here and check read-only preservation below.
+		if fi.Mode().Perm()&0o200 == 0 {
+			t.Fatalf("expected updated writable manifest to remain writable on Windows, got %v", fi.Mode().Perm())
+		}
+	} else if fi.Mode().Perm() != 0o640 {
+		t.Fatalf("expected preserved mode 0640, got %v", fi.Mode().Perm())
 	}
 
 	// UpdateAndroidManifest refuses lone, doubled-on-one-line, and out-of-place markers without modifying the file.
@@ -317,44 +326,12 @@ func TestUpdateAndroidManifestScannerForms(t *testing.T) {
 }
 
 func TestWriteFileAtomicSymlinkAndReadOnly(t *testing.T) {
-	// Symlink to a real file stays a symlink and updates the real target.
 	realDir := t.TempDir()
 	linkDir := t.TempDir()
 	realFile := filepath.Join(realDir, "real.xml")
-	linkFile := filepath.Join(linkDir, "AndroidManifest.xml")
-	if err := os.WriteFile(realFile, []byte("before"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(realFile, linkFile); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	if err := WriteIfChanged(linkFile, []byte("after")); err != nil {
-		t.Fatalf("WriteIfChanged through symlink failed: %v", err)
-	}
-	linfo, err := os.Lstat(linkFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if linfo.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected %s to remain a symlink, got mode %v", linkFile, linfo.Mode())
-	}
-	gotReal, _ := os.ReadFile(realFile)
-	if string(gotReal) != "after" {
-		t.Fatalf("real target not updated: got %q, want %q", gotReal, "after")
-	}
-
-	// UpdateAndroidManifest through a symlink preserves the symlink too.
 	proj := t.TempDir()
 	mdir := filepath.Join(proj, "app/src/main")
 	if err := os.MkdirAll(mdir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	origXML := "<manifest>\n  <activity>\n  </activity>\n</manifest>\n"
-	if err := os.WriteFile(realFile, []byte(origXML), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	manifestLink := filepath.Join(mdir, "AndroidManifest.xml")
-	if err := os.Symlink(realFile, manifestLink); err != nil {
 		t.Fatal(err)
 	}
 	lookup := func(k string) (string, bool) {
@@ -363,80 +340,123 @@ func TestWriteFileAtomicSymlinkAndReadOnly(t *testing.T) {
 		}
 		return "", false
 	}
-	if err := UpdateAndroidManifest(lookup, "blk", "activity", "<tag/>"); err != nil {
-		t.Fatalf("UpdateAndroidManifest through symlink failed: %v", err)
-	}
-	if li, err := os.Lstat(manifestLink); err != nil || li.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("manifest symlink was replaced: mode=%v err=%v", li.Mode(), err)
-	}
-	if got, _ := os.ReadFile(realFile); !strings.Contains(string(got), "<tag/>") {
-		t.Fatalf("real manifest target not updated: %q", got)
-	}
 
-	// Symlink inside a non-writable directory updates the writable real target
-	// because the temporary file is created beside the target, not the link.
-	if os.Geteuid() != 0 {
-		roLinkDir := t.TempDir()
-		roLink := filepath.Join(roLinkDir, "link.xml")
-		if err := os.Symlink(realFile, roLink); err != nil {
+	t.Run("symlink", func(t *testing.T) {
+		// Symlink to a real file stays a symlink and updates the real target.
+		linkFile := filepath.Join(linkDir, "AndroidManifest.xml")
+		if err := os.WriteFile(realFile, []byte("before"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(roLinkDir, 0o555); err != nil {
+		if err := os.Symlink(realFile, linkFile); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		if err := WriteIfChanged(linkFile, []byte("after")); err != nil {
+			t.Fatalf("WriteIfChanged through symlink failed: %v", err)
+		}
+		linfo, err := os.Lstat(linkFile)
+		if err != nil {
 			t.Fatal(err)
 		}
-		defer os.Chmod(roLinkDir, 0o755)
-		if err := WriteIfChanged(roLink, []byte("via-ro-link-dir")); err != nil {
-			t.Fatalf("WriteIfChanged through symlink in read-only dir failed: %v", err)
+		if linfo.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("expected %s to remain a symlink, got mode %v", linkFile, linfo.Mode())
 		}
-		if got, _ := os.ReadFile(realFile); string(got) != "via-ro-link-dir" {
-			t.Fatalf("real target not updated via read-only link dir: %q", got)
+		gotReal, _ := os.ReadFile(realFile)
+		if string(gotReal) != "after" {
+			t.Fatalf("real target not updated: got %q, want %q", gotReal, "after")
 		}
-	}
 
-	// Dangling symlink is refused by WriteIfChanged and never silently replaced.
-	dangling := filepath.Join(linkDir, "dangling.xml")
-	if err := os.Symlink(filepath.Join(realDir, "missing.xml"), dangling); err != nil {
-		t.Fatal(err)
-	}
-	if err := WriteIfChanged(dangling, []byte("hello")); err == nil || !strings.Contains(err.Error(), "resolve symlink") {
-		t.Fatalf("expected dangling symlink error, got %v", err)
-	}
-	if li, err := os.Lstat(dangling); err != nil || li.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("dangling symlink was replaced: mode=%v err=%v", li.Mode(), err)
-	}
+		// UpdateAndroidManifest through a symlink preserves the symlink too.
+		origXML := "<manifest>\n  <activity>\n  </activity>\n</manifest>\n"
+		if err := os.WriteFile(realFile, []byte(origXML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		manifestLink := filepath.Join(mdir, "AndroidManifest.xml")
+		if err := os.Symlink(realFile, manifestLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := UpdateAndroidManifest(lookup, "blk", "activity", "<tag/>"); err != nil {
+			t.Fatalf("UpdateAndroidManifest through symlink failed: %v", err)
+		}
+		if li, err := os.Lstat(manifestLink); err != nil || li.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("manifest symlink was replaced: mode=%v err=%v", li.Mode(), err)
+		}
+		if got, _ := os.ReadFile(realFile); !strings.Contains(string(got), "<tag/>") {
+			t.Fatalf("real manifest target not updated: %q", got)
+		}
 
-	// Read-only file (0444) is refused when content changes, and untouched.
-	if os.Geteuid() == 0 {
-		t.Skip("skipping 0444 write refusal test as root")
-	}
-	ro := filepath.Join(realDir, "readonly.xml")
-	roContent := "<manifest>\n  <activity>\n  </activity>\n</manifest>\n"
-	if err := os.WriteFile(ro, []byte(roContent), 0o444); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(ro, 0o644)
-	if err := WriteIfChanged(ro, []byte("changed")); err == nil {
-		t.Fatal("expected WriteIfChanged to refuse 0444 file")
-	}
-	if got, _ := os.ReadFile(ro); string(got) != roContent {
-		t.Fatalf("0444 file was modified: %q", got)
-	}
-	// Identical content on a 0444 file is a no-op and returns nil.
-	if err := WriteIfChanged(ro, []byte(roContent)); err != nil {
-		t.Fatalf("expected identical WriteIfChanged on 0444 file to succeed, got %v", err)
-	}
-	roManifest := filepath.Join(mdir, "AndroidManifest.xml")
-	_ = os.Remove(roManifest)
-	if err := os.WriteFile(roManifest, []byte(roContent), 0o444); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(roManifest, 0o644)
-	if err := UpdateAndroidManifest(lookup, "blk", "activity", "<tag/>"); err == nil {
-		t.Fatal("expected UpdateAndroidManifest to refuse 0444 manifest")
-	}
-	if got, _ := os.ReadFile(roManifest); string(got) != roContent {
-		t.Fatalf("0444 manifest was modified: %q", got)
-	}
+		// Symlink inside a non-writable directory updates the writable real target
+		// because the temporary file is created beside the target, not the link.
+		if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+			roLinkDir := t.TempDir()
+			roLink := filepath.Join(roLinkDir, "link.xml")
+			if err := os.Symlink(realFile, roLink); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(roLinkDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			defer os.Chmod(roLinkDir, 0o755)
+			if err := WriteIfChanged(roLink, []byte("via-ro-link-dir")); err != nil {
+				t.Fatalf("WriteIfChanged through symlink in read-only dir failed: %v", err)
+			}
+			if got, _ := os.ReadFile(realFile); string(got) != "via-ro-link-dir" {
+				t.Fatalf("real target not updated via read-only link dir: %q", got)
+			}
+		}
+
+		// Dangling symlink is refused by WriteIfChanged and never silently replaced.
+		dangling := filepath.Join(linkDir, "dangling.xml")
+		if err := os.Symlink(filepath.Join(realDir, "missing.xml"), dangling); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteIfChanged(dangling, []byte("hello")); err == nil || !strings.Contains(err.Error(), "resolve symlink") {
+			t.Fatalf("expected dangling symlink error, got %v", err)
+		}
+		if li, err := os.Lstat(dangling); err != nil || li.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("dangling symlink was replaced: mode=%v err=%v", li.Mode(), err)
+		}
+	})
+
+	t.Run("readonly", func(t *testing.T) {
+		// Read-only file (0444) is refused when content changes, untouched, and keeps read-only attribute.
+		if os.Geteuid() == 0 {
+			t.Skip("skipping 0444 write refusal test as root")
+		}
+		ro := filepath.Join(realDir, "readonly.xml")
+		roContent := "<manifest>\n  <activity>\n  </activity>\n</manifest>\n"
+		if err := os.WriteFile(ro, []byte(roContent), 0o444); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(ro, 0o644)
+		if err := WriteIfChanged(ro, []byte("changed")); err == nil {
+			t.Fatal("expected WriteIfChanged to refuse 0444 file")
+		}
+		if got, _ := os.ReadFile(ro); string(got) != roContent {
+			t.Fatalf("0444 file was modified: %q", got)
+		}
+		if fi, err := os.Stat(ro); err != nil || fi.Mode().Perm()&0o222 != 0 {
+			t.Fatalf("expected read-only attribute kept on %s, got mode=%v err=%v", ro, fi.Mode(), err)
+		}
+		// Identical content on a 0444 file is a no-op and returns nil.
+		if err := WriteIfChanged(ro, []byte(roContent)); err != nil {
+			t.Fatalf("expected identical WriteIfChanged on 0444 file to succeed, got %v", err)
+		}
+		roManifest := filepath.Join(mdir, "AndroidManifest.xml")
+		_ = os.Remove(roManifest)
+		if err := os.WriteFile(roManifest, []byte(roContent), 0o444); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(roManifest, 0o644)
+		if err := UpdateAndroidManifest(lookup, "blk", "activity", "<tag/>"); err == nil {
+			t.Fatal("expected UpdateAndroidManifest to refuse 0444 manifest")
+		}
+		if got, _ := os.ReadFile(roManifest); string(got) != roContent {
+			t.Fatalf("0444 manifest was modified: %q", got)
+		}
+		if fi, err := os.Stat(roManifest); err != nil || fi.Mode().Perm()&0o222 != 0 {
+			t.Fatalf("expected read-only attribute kept on %s, got mode=%v err=%v", roManifest, fi.Mode(), err)
+		}
+	})
 }
 
 // TestDifferentialAgainstRealTauriUtils compares UpdateAndroidManifest byte-for-byte
