@@ -17,7 +17,9 @@ import (
 	"log/slog"
 	"math/big"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -605,6 +607,16 @@ func TestFreshGoProjectInputsAndActiveOutputs(t *testing.T) {
 	}
 }
 
+func writeMinimalGoModule(t *testing.T, root string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/testapp\n\ngo 1.26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 	// SkipTargetsInstall=false returns explicit RetiredError.
 	var retired *deps.RetiredError
@@ -648,6 +660,7 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 			bin, args := "node", []string{"tauri", "ios", "xcode-script"}
 			if mode == BuildPhaseGoCArchive {
 				bin, args = "", nil
+				writeMinimalGoModule(t, root)
 			}
 			err = Init(InitCommandOptions{
 				App:                a,
@@ -750,6 +763,7 @@ func TestGenerateRealCLIFixturesAndGoBuildPhase(t *testing.T) {
 
 func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	root := t.TempDir()
+	writeMinimalGoModule(t, root)
 	a, _ := app.FromRaw(root, app.Raw{Name: "edit-app", StylizedName: strPtr("Edit App"), Identifier: "com.example.edit"})
 	r := &fakeRunner{}
 	opts := InitCommandOptions{
@@ -828,6 +842,7 @@ func TestReinitPreservesEditsAndCustomTemplateAndPods(t *testing.T) {
 	}
 
 	// Go mode with an incompatible custom template must error without overwriting project.yml.
+	writeMinimalGoModule(t, root)
 	if err := os.WriteFile(yml, []byte("KEEP_GO"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -935,16 +950,36 @@ func TestInitGoTarget(t *testing.T) {
 		{"arm64", "iphoneos", []string{"x86_64"}, "", ""},
 	} {
 		root := t.TempDir()
-		inputs := []string{"pkg/gen/types.go", "target/entry.go", "native.cc", "web/index.html", "assets/.hidden", "foo/bar baz", "gen/other/data"}
-		for _, input := range inputs {
-			path := filepath.Join(root, input)
-			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/demo\n\ngo 1.26\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "pkg", "gen"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "pkg", "gen", "types.go"), []byte("package gen\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "web"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "web", "index.html"), []byte("<h1>hi</h1>\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mainSrc := "package main\n\nimport (\n\t_ \"embed\"\n\t_ \"example.com/demo/pkg/gen\"\n)\n\n//go:embed web/index.html\nvar html string\n\nfunc main() { _ = html }\n"
+		if err := os.WriteFile(filepath.Join(root, "main.go"), []byte(mainSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Unrelated files must not appear in go-sources.xcfilelist.
+		for _, ignored := range []string{".env.private", "signing.p12", "app.mobileprovision", "target/unused.txt", "gen/other/data"} {
+			p := filepath.Join(root, ignored)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte("data"), 0644); err != nil {
+			if err := os.WriteFile(p, []byte("secret"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
+		expected := []string{"go.mod", "main.go", "pkg/gen/types.go", "web/index.html"}
 		a, err := app.FromRaw(root, app.Raw{Name: "demo", Identifier: "com.example.demo"})
 		if err != nil {
 			t.Fatal(err)
@@ -1039,23 +1074,18 @@ func TestInitGoTarget(t *testing.T) {
 				}
 				got = append(got, filepath.ToSlash(rel))
 			}
-			if len(got) != len(inputs) {
-				t.Fatal(got)
+			if len(got) != len(expected) {
+				t.Fatalf("got %v, want %v", got, expected)
 			}
-			for _, input := range inputs {
+			for _, input := range expected {
 				if !slices.Contains(got, input) {
-					t.Fatal(input, got)
+					t.Fatalf("missing %s in %v", input, got)
 				}
 			}
 		}
 		if err := os.Symlink("missing", filepath.Join(root, "broken.go")); err == nil {
-			if _, err := PrepareGoBuild(root, dir); err != nil {
-				t.Fatalf("dangling input should be skipped, got: %v", err)
-			}
-			for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
-				if strings.Contains(read("Externals/"+sdk+"/go-sources.xcfilelist"), "broken.go") {
-					t.Fatalf("dangling symlink broken.go was listed for %s", sdk)
-				}
+			if _, err := PrepareGoBuild(root, dir); err == nil || !strings.Contains(err.Error(), "broken.go") {
+				t.Fatalf("dangling .go symlink should surface go list error, got: %v", err)
 			}
 		}
 	}
@@ -1121,10 +1151,58 @@ func TestPrepareGoBuildRestoresExternals(t *testing.T) {
 }
 
 func TestWriteGoBuildInputsEdgeCases(t *testing.T) {
-	// Skip excluded directories (.git, node_modules, gen/android) and dangling links.
-	root := t.TempDir()
+	// Only go list build inputs, go.{mod,sum,work}, and Tauri config files are listed.
+	// Private files, worktree .git files, dangling links, and links leaving root are excluded.
+	base := t.TempDir()
+	root := filepath.Join(base, "app")
+	localDep := filepath.Join(base, "localdep")
+	outside := filepath.Join(base, "outside-secret.txt")
 	genDir := filepath.Join(root, "gen", "apple")
-	for _, f := range []string{"main.go", ".git/config", "web/node_modules/pkg/index.js", "gen/android/build/out.apk"} {
+	if err := os.MkdirAll(filepath.Join(root, "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(localDep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(outside, []byte("outside"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(localDep, "go.mod"), []byte("module example.com/localdep\n\ngo 1.26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(localDep, "dep.go"), []byte("package localdep\nconst V = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	goMod := "module example.com/edge\n\ngo 1.26\n\nrequire example.com/localdep v0.0.0\n\nreplace example.com/localdep => ../localdep\n"
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte(goMod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.work"), []byte("go 1.26\n\nuse .\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nimport (_ \"embed\"\n \"example.com/localdep\")\n//go:embed web/embedded.txt\nvar e string\nfunc main() { _ = e; _ = localdep.V }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ios_only.go"), []byte("//go:build ios\n\npackage main\nfunc iosOnly() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "desktop_only.go"), []byte("//go:build !ios\n\npackage main\nfunc desktopOnly() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "web", "embedded.txt"), []byte("embedded"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{
+		"tauri.conf.json",
+		"tauri.ios.conf.json",
+		".env.private",
+		"signing.p12",
+		"app.mobileprovision",
+		".git", // worktree .git file
+		".gitdir/config",
+		"web/node_modules/pkg/index.js",
+		"gen/android/build/out.apk",
+	} {
 		p := filepath.Join(root, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -1135,34 +1213,38 @@ func TestWriteGoBuildInputsEdgeCases(t *testing.T) {
 	}
 	symlinkOK := os.Symlink("missing", filepath.Join(root, ".#main.go")) == nil
 	if symlinkOK {
-		_ = os.MkdirAll(filepath.Join(root, "web", "node_modules", ".bin"), 0o755)
-		_ = os.Symlink("missing-bin", filepath.Join(root, "web", "node_modules", ".bin", "x"))
+		_ = os.Symlink(outside, filepath.Join(root, "outside-link"))
 	}
 	if _, err := WriteGoBuildInputs(root, genDir); err != nil {
-		t.Fatalf("WriteGoBuildInputs failed with dangling link/excluded dirs: %v", err)
+		t.Fatalf("WriteGoBuildInputs failed: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(genDir, "Externals", "iphoneos", "go-sources.xcfilelist"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	if !strings.Contains(text, "main.go") {
-		t.Fatalf("missing main.go in %q", text)
+	for _, want := range []string{"go.mod", "go.work", "main.go", "ios_only.go", "web/embedded.txt", "tauri.conf.json", "tauri.ios.conf.json", "localdep/dep.go", "localdep/go.mod"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing expected input %q in:\n%s", want, text)
+		}
 	}
-	for _, bad := range []string{".git", "node_modules", "gen/android", ".#main.go"} {
+	for _, bad := range []string{".env.private", "signing.p12", "app.mobileprovision", ".git", "node_modules", "gen/android", ".#main.go", "outside-link", "outside-secret.txt", "desktop_only.go"} {
 		if strings.Contains(text, bad) {
-			t.Fatalf("excluded/dangling entry %q leaked into %q", bad, text)
+			t.Fatalf("forbidden entry %q leaked into:\n%s", bad, text)
 		}
 	}
 
-	// Symlinked appRoot must still list files (not return empty lists).
+	// Symlinked appRoot must still resolve and list Go inputs.
 	if symlinkOK {
 		realRoot := filepath.Join(t.TempDir(), "real")
 		linkRoot := filepath.Join(t.TempDir(), "link")
 		if err := os.MkdirAll(realRoot, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(realRoot, "app.go"), []byte("package main\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(realRoot, "go.mod"), []byte("module example.com/sym\n\ngo 1.26\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realRoot, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Symlink(realRoot, linkRoot); err != nil {
@@ -1178,28 +1260,27 @@ func TestWriteGoBuildInputsEdgeCases(t *testing.T) {
 		}
 	}
 
-	// Unreadable directory returns an error naming the folder.
-	permRoot := t.TempDir()
-	lockedDir := filepath.Join(permRoot, "secret-dir")
-	if err := os.Mkdir(lockedDir, 0o755); err != nil {
+	// Failing go list must stop and surface its error message.
+	badRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(badRoot, "go.mod"), []byte("module example.com/bad\n\ngo 1.26\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(lockedDir, 0o000); err == nil {
-		defer os.Chmod(lockedDir, 0o755)
-		// Only assert when the OS actually enforces chmod 0000 (skip if running as root or on Windows).
-		if _, readErr := os.ReadDir(lockedDir); readErr != nil {
-			if _, err := WriteGoBuildInputs(permRoot, filepath.Join(permRoot, "gen", "apple")); err == nil || !strings.Contains(err.Error(), "secret-dir") {
-				t.Fatalf("expected error naming secret-dir, got %v", err)
-			}
-		}
+	if err := os.WriteFile(filepath.Join(badRoot, "main.go"), []byte("not valid go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteGoBuildInputs(badRoot, filepath.Join(badRoot, "gen", "apple")); err == nil || !strings.Contains(err.Error(), "main.go") {
+		t.Fatalf("expected go list error mentioning main.go, got %v", err)
 	}
 
-	// Unrepresentable names (newlines, Xcode var expansions, trailing space).
-	for _, badName := range []string{"bad\nname.go", "bad\rname.go", "web/$(HOME)/a", "web/${HOME}/a", "trailing.go "} {
-		badRoot := t.TempDir()
-		p := filepath.Join(badRoot, badName)
+	// Unrepresentable embedded filenames (Xcode var expansion, trailing space).
+	for _, badName := range []string{"web/$(HOME)/a", "web/${HOME}/a", "trailing.txt "} {
+		unrepRoot := t.TempDir()
+		if err := os.WriteFile(filepath.Join(unrepRoot, "go.mod"), []byte("module example.com/unrep\n\ngo 1.26\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(unrepRoot, badName)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			continue // host OS forbids this filename character (e.g. Windows)
+			continue
 		}
 		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
 			continue
@@ -1219,15 +1300,99 @@ func TestWriteGoBuildInputsEdgeCases(t *testing.T) {
 		if !stored {
 			continue
 		}
-		if _, err := WriteGoBuildInputs(badRoot, filepath.Join(badRoot, "gen", "apple")); err == nil {
-			t.Fatalf("expected error for unrepresentable filename %q", badName)
+		mainSrc := "package main\nimport _ \"embed\"\n//go:embed \"" + filepath.ToSlash(badName) + "\"\nvar s string\nfunc main() { _ = s }\n"
+		if err := os.WriteFile(filepath.Join(unrepRoot, "main.go"), []byte(mainSrc), 0o644); err != nil {
+			t.Fatal(err)
 		}
+		if _, err := WriteGoBuildInputs(unrepRoot, filepath.Join(unrepRoot, "gen", "apple")); err == nil {
+			t.Fatalf("expected error for unrepresentable embedded filename %q", badName)
+		}
+	}
+}
+
+func TestWorkflowStubArgChecks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX /bin/sh stub test runs on Unix")
+	}
+	wfBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", ".github", "workflows", "mobile-ios-init.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(wfBytes)
+	start := strings.Index(wf, `script := "#!/bin/sh\n`)
+	if start < 0 {
+		t.Fatal("build_stub.sh script literal not found in workflow")
+	}
+	end := strings.Index(wf[start:], `for arch in ${ARCHS:?}; do`)
+	if end < 0 {
+		t.Fatal("for arch loop marker not found in workflow stub")
+	}
+	// Reconstruct the shell script lines from the Go concatenated string literal up to the build loop.
+	var sb strings.Builder
+	for _, rawLine := range strings.Split(wf[start:start+end], "\n") {
+		line := strings.TrimSpace(rawLine)
+		line = strings.TrimPrefix(line, "script := ")
+		line = strings.TrimSuffix(line, " +")
+		if len(line) >= 2 && line[0] == '"' && line[len(line)-1] == '"' {
+			unesc := strings.ReplaceAll(line[1:len(line)-1], `\"`, `"`)
+			unesc = strings.ReplaceAll(unesc, `\n`, "\n")
+			sb.WriteString(unesc)
+		}
+	}
+	stubPath := filepath.Join(t.TempDir(), "stub.sh")
+	if err := os.WriteFile(stubPath, []byte(sb.String()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	baseEnv := func(archs string) []string {
+		return append(os.Environ(),
+			"PLATFORM_DISPLAY_NAME=iOS Simulator",
+			"SDKROOT=/fake/sdk",
+			"FRAMEWORK_SEARCH_PATHS=/fake/fw",
+			"HEADER_SEARCH_PATHS=/fake/hdr",
+			"GCC_PREPROCESSOR_DEFINITIONS=DEBUG=1",
+			"CONFIGURATION=debug",
+			"ARCHS="+archs,
+		)
+	}
+	runStub := func(archs string, args ...string) error {
+		cmd := exec.Command("/bin/sh", append([]string{stubPath}, args...)...)
+		cmd.Env = baseEnv(archs)
+		return cmd.Run()
+	}
+	common := []string{
+		"--platform", "iOS Simulator",
+		"--sdk-root", "/fake/sdk",
+		"--framework-search-paths", "/fake/fw",
+		"--header-search-paths", "/fake/hdr",
+		"--gcc-preprocessor-definitions", "DEBUG=1",
+		"--configuration", "debug",
+	}
+	// Valid cases
+	if err := runStub("arm64", append(append([]string{"ios", "xcode-script", "-v"}, common...), "arm64")...); err != nil {
+		t.Fatalf("valid single-arch stub failed: %v", err)
+	}
+	if err := runStub("arm64 x86_64", append(append([]string{"ios", "xcode-script", "-v"}, common...), "arm64", "x86_64")...); err != nil {
+		t.Fatalf("valid dual-arch stub failed: %v", err)
+	}
+	// Invalid cases
+	if err := runStub("arm64", append(append([]string{"--", "-v"}, common...), "arm64")...); err == nil {
+		t.Fatal("stub accepted '--' instead of 'ios xcode-script'")
+	}
+	if err := runStub("arm64", append(append([]string{"ios", "xcode-script", "-v", "--platform", "wrong"}, common...), "arm64")...); err == nil {
+		t.Fatal("stub accepted duplicate --platform flag")
+	}
+	if err := runStub("arm64 x86_64", append(append([]string{"ios", "xcode-script", "-v"}, common...), "arm64 x86_64")...); err == nil {
+		t.Fatal("stub accepted combined 'arm64 x86_64' as a single argument")
+	}
+	if err := runStub("arm64", "ios", "xcode-script", "-v", "--configuration"); err == nil {
+		t.Fatal("stub accepted dangling --configuration flag")
 	}
 }
 
 func TestReinitWarningsInGoMode(t *testing.T) {
 	// 1. Second Init with a different ActiveSDK keeps project.yml and warns clearly.
 	root := t.TempDir()
+	writeMinimalGoModule(t, root)
 	a, err := app.FromRaw(root, app.Raw{Name: "warn-app", Identifier: "com.example.warn"})
 	if err != nil {
 		t.Fatal(err)
@@ -1258,6 +1423,7 @@ func TestReinitWarningsInGoMode(t *testing.T) {
 
 	// 2. Go Init over an existing Rust project keeps project.yml and warns clearly.
 	rustRoot := t.TempDir()
+	writeMinimalGoModule(t, rustRoot)
 	a2, err := app.FromRaw(rustRoot, app.Raw{Name: "rust-app", Identifier: "com.example.rust"})
 	if err != nil {
 		t.Fatal(err)

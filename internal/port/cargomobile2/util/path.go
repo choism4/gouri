@@ -549,14 +549,21 @@ func NormalizePath(path string) (string, error) {
 }
 
 // UnderRoot mirrors cargo_mobile2::util::under_root.
+// Normalize root too so Windows 8.3 short paths (e.g. RUNNER~1) and symlinks
+// match the canonicalized target path returned by NormalizePath.
 func UnderRoot(path, root string) (bool, error) {
 	simpRoot := dunceSimplified(root)
-	joined := PrefixPath(simpRoot, path)
+	normRoot, err := NormalizePath(simpRoot)
+	if err != nil {
+		return false, err
+	}
+	normRoot = dunceSimplified(normRoot)
+	joined := PrefixPath(normRoot, path)
 	norm, err := NormalizePath(joined)
 	if err != nil {
 		return false, err
 	}
-	return hasPathPrefixForOS(dunceSimplified(norm), simpRoot, runtime.GOOS), nil
+	return hasPathPrefixForOS(dunceSimplified(norm), normRoot, runtime.GOOS), nil
 }
 
 // LastModified mirrors cargo_mobile2::util::last_modified.

@@ -23,12 +23,15 @@
 package ios
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -258,48 +261,144 @@ func resolveRootAndProject(appRoot, projectDir string) (string, string, error) {
 	return root, projectDir, nil
 }
 
-// WriteGoBuildInputs includes all regular files because go:embed and native
-// compilers can read files with arbitrary extensions. Only this Xcode tree,
-// .git, node_modules, and gen/android build output are excluded. WalkDir does
-// not descend into symlinked directories inside appRoot, though a symlinked
-// appRoot itself is resolved first. Dangling symlinks and files deleted mid-walk
-// are skipped; unreadable directories return an error naming the folder.
+type goListModule struct {
+	Path    string        `json:"Path"`
+	Version string        `json:"Version"`
+	Main    bool          `json:"Main"`
+	Dir     string        `json:"Dir"`
+	GoMod   string        `json:"GoMod"`
+	Replace *goListModule `json:"Replace"`
+}
+
+type goListError struct {
+	Pos string `json:"Pos"`
+	Err string `json:"Err"`
+}
+
+type goListPackage struct {
+	Dir          string         `json:"Dir"`
+	Standard     bool           `json:"Standard"`
+	Module       *goListModule  `json:"Module"`
+	Error        *goListError   `json:"Error"`
+	DepsErrors   []*goListError `json:"DepsErrors"`
+	GoFiles      []string       `json:"GoFiles"`
+	CgoFiles     []string      `json:"CgoFiles"`
+	CFiles       []string      `json:"CFiles"`
+	CXXFiles     []string      `json:"CXXFiles"`
+	MFiles       []string      `json:"MFiles"`
+	HFiles       []string      `json:"HFiles"`
+	FFiles       []string      `json:"FFiles"`
+	SFiles       []string      `json:"SFiles"`
+	SwigFiles    []string      `json:"SwigFiles"`
+	SwigCXXFiles []string      `json:"SwigCXXFiles"`
+	SysoFiles    []string      `json:"SysoFiles"`
+	EmbedFiles   []string      `json:"EmbedFiles"`
+}
+
+var goBuildConfigFiles = []string{
+	"go.mod",
+	"go.sum",
+	"go.work",
+	"tauri.conf.json",
+	"tauri.conf.json5",
+	"Tauri.toml",
+	"tauri.ios.conf.json",
+	"tauri.ios.conf.json5",
+	"Tauri.ios.toml",
+}
+
+func goListEnv(env []string) []string {
+	out := make([]string, 0, len(env)+2)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "GOOS=") || strings.HasPrefix(entry, "CGO_ENABLED=") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "GOOS=ios", "CGO_ENABLED=1")
+}
+
+func goListInputFiles(root string) ([]string, error) {
+	cmd := exec.Command("go", "list", "-deps", "-json", "./...")
+	cmd.Dir = root
+	cmd.Env = goListEnv(os.Environ())
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			return nil, fmt.Errorf("go list -deps -json ./... failed: %w", err)
+		}
+		return nil, fmt.Errorf("go list -deps -json ./... failed: %w: %s", err, msg)
+	}
+	var files []string
+	dec := json.NewDecoder(&stdout)
+	for {
+		var pkg goListPackage
+		if err := dec.Decode(&pkg); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("failed to decode go list output: %w", err)
+		}
+		if pkg.Error != nil && pkg.Error.Err != "" {
+			return nil, fmt.Errorf("go list -deps -json ./... failed: %s", pkg.Error.Err)
+		}
+		for _, de := range pkg.DepsErrors {
+			if de != nil && de.Err != "" {
+				return nil, fmt.Errorf("go list -deps -json ./... failed: %s", de.Err)
+			}
+		}
+		if pkg.Standard || pkg.Module == nil {
+			continue
+		}
+		localReplace := pkg.Module.Replace != nil && pkg.Module.Replace.Version == "" && pkg.Module.Replace.Dir != ""
+		if !pkg.Module.Main && !localReplace {
+			continue
+		}
+		if pkg.Module.GoMod != "" {
+			files = append(files, pkg.Module.GoMod)
+		}
+		for _, list := range [][]string{
+			pkg.GoFiles, pkg.CgoFiles, pkg.CFiles, pkg.CXXFiles,
+			pkg.MFiles, pkg.HFiles, pkg.FFiles, pkg.SFiles,
+			pkg.SwigFiles, pkg.SwigCXXFiles, pkg.SysoFiles, pkg.EmbedFiles,
+		} {
+			for _, name := range list {
+				files = append(files, filepath.Join(pkg.Dir, name))
+			}
+		}
+	}
+	return files, nil
+}
+
+// WriteGoBuildInputs writes go-sources.xcfilelist for both SDKs containing only
+// the files that the Go iOS build actually reads: sources and embedded files
+// reported by `go list -deps -json ./...` for the application module and any
+// local `replace` modules on disk, plus go.mod, go.sum, go.work, and the Tauri
+// configuration files present in appRoot. It never walks appRoot, so unrelated
+// files (.env*, keys, profiles, .git files, arbitrary symlinks) are excluded.
 func WriteGoBuildInputs(appRoot, projectDir string) ([]string, error) {
 	root, proj, err := resolveRootAndProject(appRoot, projectDir)
 	if err != nil {
 		return nil, err
 	}
-	cleanProj := filepath.Clean(proj)
-	cleanAndroid := filepath.Clean(filepath.Join(root, "gen", "android"))
+	listed, err := goListInputFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(listed)+len(goBuildConfigFiles))
+	manifestSeen := make(map[string]struct{}, 2)
 	var entries, manifest []string
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			return fmt.Errorf("failed to read %s: %w", path, err)
+	addPath := func(path string, isManifest bool) error {
+		resolved := path
+		if r, statErr := filepath.EvalSymlinks(path); statErr == nil {
+			resolved = r
 		}
-		if d.IsDir() {
-			clean := filepath.Clean(path)
-			name := d.Name()
-			if clean == cleanProj || clean == cleanAndroid || name == ".git" || name == "node_modules" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		info, err := os.Stat(path)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(proj, path)
-		if err != nil {
-			return err
+		rel, relErr := filepath.Rel(proj, resolved)
+		if relErr != nil {
+			return relErr
 		}
 		if strings.ContainsAny(rel, "\r\n") {
 			return fmt.Errorf("cannot represent %q in an Xcode file list", rel)
@@ -308,16 +407,51 @@ func WriteGoBuildInputs(appRoot, projectDir string) ([]string, error) {
 			return fmt.Errorf("cannot safely represent %q in an Xcode file list", rel)
 		}
 		entry := "$(SRCROOT)/" + filepath.ToSlash(rel)
-		entries = append(entries, entry)
-		if path == filepath.Join(root, "go.mod") || path == filepath.Join(root, "go.sum") {
-			manifest = append(manifest, entry)
+		if _, dup := seen[entry]; !dup {
+			seen[entry] = struct{}{}
+			entries = append(entries, entry)
+		}
+		if isManifest {
+			if _, dup := manifestSeen[entry]; !dup {
+				manifestSeen[entry] = struct{}{}
+				manifest = append(manifest, entry)
+			}
 		}
 		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	for _, p := range listed {
+		info, statErr := os.Stat(p)
+		if statErr != nil {
+			if errors.Is(statErr, os.ErrNotExist) {
+				continue
+			}
+			return nil, statErr
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := addPath(p, false); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range goBuildConfigFiles {
+		p := filepath.Join(root, name)
+		info, statErr := os.Stat(p)
+		if statErr != nil {
+			if errors.Is(statErr, os.ErrNotExist) {
+				continue
+			}
+			return nil, statErr
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := addPath(p, name == "go.mod" || name == "go.sum"); err != nil {
+			return nil, err
+		}
 	}
 	sort.Strings(entries)
+	sort.Strings(manifest)
 	content := strings.Join(entries, "\n")
 	if len(entries) > 0 {
 		content += "\n"
