@@ -24,7 +24,6 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
-	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 //go:embed scripts/*.js
@@ -484,7 +483,7 @@ func androidWebviewCreated(ctx rt.CreationContext) error {
 	if err != nil {
 		return err
 	}
-	return c.managerCall("onWebViewCreated", "(Landroid/webkit/WebView;)V", jni.Arg{Object: c.view})
+	return c.managerCall("onWebViewCreated", "(Landroid/webkit/WebView;)V", pluginArg{Object: c.view})
 }
 
 func iosWebviewCreated(w *Webview, bridge IOSBridge) error {

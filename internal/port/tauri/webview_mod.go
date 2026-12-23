@@ -16,10 +16,10 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/heck"
 	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -678,34 +678,15 @@ func (w *Webview) ClearAllBrowsingData() error {
 func (w *Webview) ActivityName() (string, error)    { return w.Window().ActivityName() }
 func (w *Webview) SceneIdentifier() (string, error) { return w.Window().SceneIdentifier() }
 
-// heck splits before an uppercase run and before its final upper-case
-// letter when followed by a lowercase letter. Digits preserve word mode.
+// heck lowercases the first word and capitalizes the remaining words.
+// Use the shared word boundaries and Unicode mappings for both parts.
 func mobileCommand(s string) string {
-	var b strings.Builder
-	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }) {
-		chars := []rune(word)
-		start := 0
-		upper, lower := false, false
-		for i, r := range chars {
-			if i > start && unicode.IsUpper(r) && (lower || upper && i+1 < len(chars) && unicode.IsLower(chars[i+1])) {
-				writeMobileWord(&b, chars[start:i])
-				start = i
-			}
-			if unicode.IsUpper(r) || unicode.IsLower(r) {
-				upper = unicode.IsUpper(r)
-				lower = !upper
-			}
-		}
-		writeMobileWord(&b, chars[start:])
+	first, _, more := strings.Cut(heck.ToSnakeCase(s), "_")
+	if !more {
+		return first
 	}
-	return b.String()
-}
-func writeMobileWord(b *strings.Builder, word []rune) {
-	if b.Len() > 0 {
-		b.WriteRune(unicode.ToUpper(word[0]))
-		word = word[1:]
-	}
-	b.WriteString(strings.ToLower(string(word)))
+	_, rest, _ := strings.Cut(heck.ToTitleCase(s), " ")
+	return first + strings.ReplaceAll(rest, " ", "")
 }
 
 func (w *Webview) invokeMobile(os, plugin, cmd string, body ipc.InvokeBody, resolver ipc.InvokeResolver) {

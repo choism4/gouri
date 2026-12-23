@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"reflect"
 	"strings"
@@ -16,13 +15,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
-	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 type mobileJNI struct {
-	jni.Env
 	trace []string
 	fail  string
 	id    int32
@@ -37,28 +35,28 @@ func (e *mobileJNI) mark(s string) error {
 	return nil
 }
 func (e *mobileJNI) SDK() int { return e.sdk }
-func (e *mobileJNI) String(s string) (jni.Ref, error) {
-	return jni.Ref(10 + len(e.trace)), e.mark("string " + s)
+func (e *mobileJNI) String(s string) (pluginRef, error) {
+	return pluginRef(10 + len(e.trace)), e.mark("string " + s)
 }
-func (e *mobileJNI) New(c jni.Ref, s string, args ...jni.Ref) (jni.Ref, error) {
+func (e *mobileJNI) New(c pluginRef, s string, args ...pluginRef) (pluginRef, error) {
 	if c != 3 || s != "(Landroid/app/Activity;)V" || len(args) != 1 || args[0] != 1 {
 		panic("constructor")
 	}
 	return 4, e.mark("new")
 }
-func (e *mobileJNI) Call(r jni.Ref, name, sig string, args ...jni.Arg) (jni.Value, error) {
+func (e *mobileJNI) Call(r pluginRef, name, sig string, args ...pluginArg) (pluginValue, error) {
 	switch name {
 	case "getPluginManager":
 		if r != 1 || sig != "()Lapp/tauri/plugin/PluginManager;" || len(args) != 0 {
 			panic("manager")
 		}
-		return jni.Value{Object: 5}, e.mark(name)
+		return pluginValue{Object: 5}, e.mark(name)
 	case "load":
-		if r != 5 || sig != "(Landroid/webkit/WebView;Ljava/lang/String;Lapp/tauri/plugin/Plugin;Ljava/lang/String;)V" || !reflect.DeepEqual(args, []jni.Arg{{Object: 2}, {Object: 14}, {Object: 4}, {Object: 15}}) {
+		if r != 5 || sig != "(Landroid/webkit/WebView;Ljava/lang/String;Lapp/tauri/plugin/Plugin;Ljava/lang/String;)V" || !reflect.DeepEqual(args, []pluginArg{{Object: 2}, {Object: 14}, {Object: 4}, {Object: 15}}) {
 			panic(fmt.Sprint(args))
 		}
 	case "runCommand":
-		if r != 5 || sig != "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V" || !reflect.DeepEqual(args[1:], []jni.Arg{{Object: 11}, {Object: 12}, {Object: 13}}) {
+		if r != 5 || sig != "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V" || !reflect.DeepEqual(args[1:], []pluginArg{{Object: 11}, {Object: 12}, {Object: 13}}) {
 			panic(fmt.Sprint(args))
 		}
 		e.id = args[0].Int
@@ -69,7 +67,7 @@ func (e *mobileJNI) Call(r jni.Ref, name, sig string, args ...jni.Arg) (jni.Valu
 	default:
 		panic(name)
 	}
-	return jni.Value{}, e.mark(name)
+	return pluginValue{}, e.mark(name)
 }
 
 type mobileRuntime struct {
@@ -78,15 +76,15 @@ type mobileRuntime struct {
 }
 
 func (h mobileRuntime) FindClass(env, activity any, name string) (any, error) {
-	if env != h.e || activity != jni.Ref(1) {
+	if env != h.e || activity != pluginRef(1) {
 		panic("class")
 	}
-	return jni.Ref(3), h.e.mark("class " + name)
+	return pluginRef(3), h.e.mark("class " + name)
 }
 func (h mobileRuntime) RunOnAndroidContext(f func(any, any, any)) {
 	_ = h.e.mark("enter")
 	defer h.e.mark("leave")
-	f(h.e, jni.Ref(1), jni.Ref(2))
+	f(h.e, pluginRef(1), pluginRef(2))
 }
 func mobileAPI(e *mobileJNI, b IOSBridge) *PluginAPI[struct{}] {
 	h := &AppHandle{handle: mobileRuntime{e: e}, core: &AppManager{context: &Context{IOS: b}}}
@@ -102,7 +100,7 @@ func TestMobileJNI(t *testing.T) {
 		t.Fatal(e.trace, err)
 	}
 	e.trace = nil
-	if err := androidWebviewCreated(rt.CreationContext{Env: e, Activity: jni.Ref(1), Webview: jni.Ref(2)}); err != nil || strings.Join(e.trace, ",") != "getPluginManager,onWebViewCreated" {
+	if err := androidWebviewCreated(rt.CreationContext{Env: e, Activity: pluginRef(1), Webview: pluginRef(2)}); err != nil || strings.Join(e.trace, ",") != "getPluginManager,onWebViewCreated" {
 		t.Fatal(e.trace, err)
 	}
 	for _, sdk := range []int{31, 32, 33} {
@@ -274,7 +272,7 @@ func TestMobileSwift(t *testing.T) {
 	}
 }
 func TestMobileConversions(t *testing.T) {
-	for input, want := range map[string]string{"do_something": "doSomething", "openURLRequest": "openUrlRequest", "HTTP_server-ID": "httpServerId", "": "", "getFileNameFromUri": "getFileNameFromUri"} {
+	for input, want := range map[string]string{"ΟΣ_ßeta": "οςSSeta", "do_something": "doSomething", "openURLRequest": "openUrlRequest", "HTTP_server-ID": "httpServerId", "": "", "getFileNameFromUri": "getFileNameFromUri"} {
 		if got := mobileCommand(input); got != want {
 			t.Fatal(input, got)
 		}

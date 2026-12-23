@@ -123,21 +123,34 @@ func sendChannelData(lookup func(uint32) ipc.Channel, id uint64, data string) er
 	return ch.SendValue(json.RawMessage(data))
 }
 
+// The native runtime supplies the local JNI frame. Only string creation,
+// construction and method calls are needed inside that frame.
+type pluginRef = jni.Ref
+type pluginArg = jni.Arg
+type pluginValue = jni.Value
+type pluginEnv interface {
+	String(string) (pluginRef, error)
+	New(pluginRef, string, ...pluginRef) (pluginRef, error)
+	Call(pluginRef, string, string, ...pluginArg) (pluginValue, error)
+}
+
+var _ pluginEnv = (jni.Env)(nil)
+
 type androidContext struct {
-	env            jni.Env
-	activity, view jni.Ref
+	env            pluginEnv
+	activity, view pluginRef
 }
 
 func borrowAndroid(env, activity, view any) (androidContext, error) {
-	e, ok := env.(jni.Env)
-	a, _ := activity.(jni.Ref)
-	v, hasView := view.(jni.Ref)
+	e, ok := env.(pluginEnv)
+	a, _ := activity.(pluginRef)
+	v, hasView := view.(pluginRef)
 	if !ok || a == 0 || view != nil && !hasView {
 		return androidContext{}, MissingSliceError{"Android JNI context"}
 	}
 	return androidContext{e, a, v}, nil
 }
-func (c androidContext) managerCall(name, sig string, args ...jni.Arg) error {
+func (c androidContext) managerCall(name, sig string, args ...pluginArg) error {
 	m, err := c.env.Call(c.activity, "getPluginManager", "()Lapp/tauri/plugin/PluginManager;")
 	if err != nil {
 		return err
@@ -149,13 +162,13 @@ func (c androidContext) managerCall(name, sig string, args ...jni.Arg) error {
 	return err
 }
 func (c androidContext) run(id int32, name, command, payload string) error {
-	args := []jni.Arg{{Int: id}}
+	args := []pluginArg{{Int: id}}
 	for _, s := range []string{name, command, payload} {
 		r, err := c.env.String(s)
 		if err != nil {
 			return err
 		}
-		args = append(args, jni.Arg{Object: r})
+		args = append(args, pluginArg{Object: r})
 	}
 	return c.managerCall("runCommand", "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", args...)
 }
@@ -164,7 +177,7 @@ func (c androidContext) load(h rt.RuntimeHandle, class, name, config string) err
 	if err != nil {
 		return err
 	}
-	ref, ok := cls.(jni.Ref)
+	ref, ok := cls.(pluginRef)
 	if !ok || ref == 0 {
 		return errors.New("invalid Android plugin class")
 	}
@@ -188,7 +201,7 @@ func (c androidContext) load(h rt.RuntimeHandle, class, name, config string) err
 	if err != nil {
 		return err
 	}
-	_, err = c.env.Call(m.Object, "load", "(Landroid/webkit/WebView;Ljava/lang/String;Lapp/tauri/plugin/Plugin;Ljava/lang/String;)V", jni.Arg{Object: c.view}, jni.Arg{Object: n}, jni.Arg{Object: instance}, jni.Arg{Object: cfg})
+	_, err = c.env.Call(m.Object, "load", "(Landroid/webkit/WebView;Ljava/lang/String;Lapp/tauri/plugin/Plugin;Ljava/lang/String;)V", pluginArg{Object: c.view}, pluginArg{Object: n}, pluginArg{Object: instance}, pluginArg{Object: cfg})
 	return err
 }
 func (p *PluginAPI[C]) mobileConfig() (string, error) {
