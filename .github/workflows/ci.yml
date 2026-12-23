@@ -166,6 +166,15 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
 
+      # Same steps, same window states as a real Tauri app: see
+      # port/reference/windows-window/README.md.
+      - name: Windows window states compared with Tauri
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GOURI_TAURI_REFERENCE: "1"
+        run: CGO_ENABLED=0 go test -race=false -count=1 -timeout 15m -run '^TestE2EMatchesTauri$' ./pkg/runtime/windows/
+
       # The file-drop E2E failed intermittently with RPC_E_WRONG_THREAD when its shell
       # COM calls ran on whichever OS thread the test goroutine was on. That depends
       # on the COM state earlier tests leave on Go's pooled threads, so repeat the
