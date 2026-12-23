@@ -96,6 +96,7 @@ type WindowDelegate struct {
 
 // drop releases what the state owns, in upstream's order.
 func (d *WindowDelegate) drop() {
+	d.endPresentation()
 	for _, id := range []*ID{&d.nsWindow, &d.nsView, &d.inputContext} {
 		sys.Release(*id)
 		*id = 0
@@ -162,6 +163,9 @@ func (d *WindowDelegate) close() {
 
 func (d *WindowDelegate) setStyleMask(mask NSWindowStyleMask) {
 	sys.WindowSetStyleMask(d.nsWindow, mask)
+	if d.closed() {
+		return
+	}
 	// Restore keyboard handling after changing the window style.
 	sys.WindowMakeFirstResponder(d.nsWindow, d.nsView)
 }
@@ -665,6 +669,7 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) (err error)
 			restoreState()
 			return err
 		}
+		d.endPresentation()
 		// Rest of the state is restored by `window_did_exit_fullscreen`
 	case oldFullscreen.IsBorderless() && fullscreen.IsExclusive():
 		// If we're already in fullscreen mode, calling
@@ -675,12 +680,13 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) (err error)
 		// of the menu bar, and this looks broken, so we must make sure
 		// that the menu bar is disabled. This is done in the window
 		// delegate in `window:willUseFullScreenPresentationOptions:`.
-		options := sys.AppPresentationOptions()
+		change := d.beginPresentation()
+		undo = append(undo, func() error { change.undo(); return nil })
 		if d.closed() {
 			return ErrWindowClosed
 		}
+		options := change.before
 		d.savePresentationOpts = &options
-		undo = append(undo, func() error { sys.AppSetPresentationOptions(options); return nil })
 
 		sys.AppSetPresentationOptions(NSApplicationPresentationFullScreen |
 			NSApplicationPresentationHideDock |
@@ -691,20 +697,23 @@ func (d *WindowDelegate) applyFullscreen(fullscreen *tao.Fullscreen) (err error)
 
 		sys.WindowSetLevel(d.nsWindow, int(sys.DisplayShieldingWindowLevel())+1)
 	case oldFullscreen.IsExclusive() && fullscreen.IsBorderless():
-		oldOptions := sys.AppPresentationOptions()
+		change := d.beginPresentation()
 		options := NSApplicationPresentationFullScreen |
 			NSApplicationPresentationAutoHideDock |
 			NSApplicationPresentationAutoHideMenuBar
 		if d.savePresentationOpts != nil {
 			options = *d.savePresentationOpts
 		}
+		d.passOnPresentation(options)
 		sys.AppSetPresentationOptions(options)
 
 		if err := restoreDisplayMode(displayOf(oldFullscreen)); err != nil {
-			sys.AppSetPresentationOptions(oldOptions)
+			change.undo()
 			restoreState()
 			return err
 		}
+
+		d.endPresentation()
 
 		// Restore the normal window level following the Borderless fullscreen
 		// `CGShieldingWindowLevel() + 1` hack.
@@ -1006,7 +1015,8 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 		d.standardFrame = &standardFrame
 		savedStyle := sys.WindowStyleMask(d.nsWindow)
 		d.savedStyleMask = &savedStyle
-		presentationOpts := sys.AppPresentationOptions()
+		presentation := d.beginPresentation()
+		presentationOpts := presentation.before
 		d.savePresentationOpts = &presentationOpts
 
 		// Tell our window's state that we're in fullscreen
@@ -1039,7 +1049,7 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 		})
 		if d.closed() && d.simpleFullscreenChanges == change {
 			// Closed on the way in. Only an established session leaves the screen as it is.
-			sys.AppSetPresentationOptions(presentationOpts)
+			presentation.undo()
 		}
 
 		return true
@@ -1049,6 +1059,10 @@ func (d *WindowDelegate) setSimpleFullscreen(fullscreen bool) bool {
 	d.isSimpleFullscreen = false
 
 	presentationOpts := d.savePresentationOpts
+	if presentationOpts != nil {
+		d.passOnPresentation(*presentationOpts)
+	}
+	d.endPresentation()
 	frame := defaultStandardFrame
 	if d.standardFrame != nil {
 		frame = *d.standardFrame
