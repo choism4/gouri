@@ -366,6 +366,14 @@ func RunGeometryChild() int {
 
 	go func() {
 		defer app.Quit()
+		// Events go to the application's own pages only, so the window needs one.
+		if err := w.LoadHTML("<!doctype html><p>geometry</p>", ""); err != nil {
+			fail("LoadHTML: %v", err)
+			return
+		}
+		if !waitFor("the page that receives the events", func() bool { return app.ipcGuard().MayReceiveEvents(w.shown.Load()) }) {
+			return
+		}
 		if sf := w.ScaleFactor(); sf != 2 {
 			fail("ScaleFactor = %v, want 2 (run with GDK_SCALE=2)", sf)
 			return
