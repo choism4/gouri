@@ -37,10 +37,12 @@ func InjectScriptsIntoHTML(r wry.Response[[]byte], scripts []wry.InitializationS
 	if err := renderWithScripts(&body, raw, scripts); err != nil {
 		slog.Warn("wry: HTML injection failed, prepending scripts", "error", err)
 		body.Reset()
+		offset := afterDoctype(raw)
+		body.Write(raw[:offset])
 		for _, script := range scripts {
 			body.WriteString("<script>" + script.Script + "</script>")
 		}
-		body.Write(raw)
+		body.Write(raw[offset:])
 	}
 	policy, has := r.Headers.Get(cspHeader)
 	var hashes []string
@@ -77,10 +79,54 @@ func InjectScriptsIntoHTML(r wry.Response[[]byte], scripts []wry.InitializationS
 	return r
 }
 
+// Keep the document mode even if tree construction reaches the depth limit.
+// Tokenize the prologue only, preserving its spelling, whitespace and comments.
+func afterDoctype(raw []byte) int {
+	z := html.NewTokenizer(bytes.NewReader(raw))
+	end := 0
+	for {
+		kind := z.Next()
+		end += len(z.Raw())
+		switch kind {
+		case html.DoctypeToken:
+			return end
+		case html.CommentToken:
+		case html.TextToken:
+			if len(bytes.Trim(z.Raw(), " \t\n\r\f")) != 0 {
+				return 0
+			}
+		default:
+			return 0
+		}
+	}
+}
+
 func renderWithScripts(body *bytes.Buffer, raw []byte, scripts []wry.InitializationScript) error {
-	doc, err := html.Parse(bytes.NewReader(bytes.ToValidUTF8(raw, []byte("\uFFFD"))))
+	doc, err := html.ParseWithOptions(bytes.NewReader(bytes.ToValidUTF8(raw, []byte("\uFFFD"))), html.ParseOptionEnableScripting(false))
 	if err != nil {
 		return err
+	}
+	// dom_query parses with scripting disabled. Its serializer emits only
+	// the text remaining after parsing, even when a reload consumes another LF.
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode || node.Namespace != "" {
+			continue
+		}
+		switch node.DataAtom {
+		case atom.Pre, atom.Listing, atom.Textarea:
+			if c := node.FirstChild; c != nil && c.Type == html.TextNode && strings.HasPrefix(c.Data, "\n") {
+				// An empty text node suppresses x/net/html's compensating LF.
+				node.InsertBefore(&html.Node{Type: html.TextNode}, c)
+			}
+		case atom.Noscript:
+			// Render treats noscript as raw text. Preserve escaped text in the
+			// scripting-disabled tree so it cannot become an end tag on reload.
+			for c := node.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == html.TextNode {
+					c.Data = html.EscapeString(c.Data)
+				}
+			}
+		}
 	}
 	for head := range doc.Descendants() {
 		if head.Type != html.ElementNode || head.DataAtom != atom.Head {

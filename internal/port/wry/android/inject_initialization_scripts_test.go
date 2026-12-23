@@ -6,6 +6,7 @@ package android
 import (
 	h "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/wry"
+	"golang.org/x/net/html"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,57 @@ func TestBOMDepthAndRepeatedCSP(t *testing.T) {
 		}
 		if response, ok := resourceResponse(out); !ok || response.Headers["content-security-policy"] != last {
 			t.Fatal(response.Headers)
+		}
+	}
+}
+
+func TestFallbackReadBack(t *testing.T) {
+	inject := func(raw string) string {
+		r := h.NewResponse([]byte(raw))
+		r.Headers.Insert(contentType, h.MustHeaderValue("text/html"))
+		return string(InjectScriptsIntoHTML(r, []wry.InitializationScript{{Script: "init()"}}).Body)
+	}
+	for _, tag := range []string{"textarea", "pre", "listing"} {
+		for _, n := range []int{1, 2, 3} {
+			raw := "<!doctype html><" + tag + ">" + strings.Repeat("\n", n) + "a &amp; b</" + tag + ">"
+			out := inject(raw)
+			doc, err := html.Parse(strings.NewReader(out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var value string
+			for node := range doc.Descendants() {
+				if node.Type == html.ElementNode && node.Data == tag && node.FirstChild != nil {
+					value = node.FirstChild.Data
+				}
+			}
+			if want := strings.Repeat("\n", max(0, n-2)) + "a & b"; value != want {
+				t.Errorf("%s with %d LF: %q want %q, output %q", tag, n, value, want, out)
+			}
+		}
+	}
+	out := inject("\uFEFF<noscript>Offline &amp; local</noscript>")
+	doc, err := html.Parse(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var visible string
+	for node := range doc.Descendants() {
+		if node.Type == html.TextNode && node.Parent.Data == "body" {
+			visible += node.Data
+		}
+	}
+	if visible != "Offline & local" {
+		t.Fatal(out)
+	}
+	out = inject("<body><noscript>&lt;/noscript&gt;&lt;b&gt;</noscript>")
+	if strings.Contains(out, "<b>") {
+		t.Fatal(out)
+	}
+	for _, prefix := range []string{"<!DOCTYPE html>", " \n<!--a > b--><!doctype html>"} {
+		raw := strings.Repeat("<div>", 600)
+		if out := inject("\uFEFF" + prefix + raw); out != prefix+"<script>init()</script>"+raw {
+			t.Errorf("prologue %.100q", out)
 		}
 	}
 }

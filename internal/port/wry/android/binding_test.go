@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -404,4 +405,24 @@ func TestDocumentStartAndCallbackFailure(t *testing.T) {
 		}
 	}
 	f.empty(t, p, 1)
+}
+
+func TestRefusalLog(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	_, p := newFake(t)
+	if p.IPC("expired", "https://example.org/", "sensitive", "https://example.org", true) {
+		t.Fatal("accepted")
+	}
+	r := h.NewResponse([]byte("sensitive"))
+	r.Status, _ = h.StatusCodeFromUint16(302)
+	if _, ok := resourceResponse(r); ok {
+		t.Fatal("redirect accepted")
+	}
+	log := buf.String()
+	if !strings.Contains(log, `msg="wry: IPC refused`) || !strings.Contains(log, `msg="wry: refused resource response`) || strings.Contains(log, "sensitive") {
+		t.Fatal(log)
+	}
 }

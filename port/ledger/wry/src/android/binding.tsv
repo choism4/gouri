@@ -1,8 +1,8 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 28	android	macro	android_binding!	9adbf6446b66	divergent	unit		internal/port/wry/android/binding.go#MainPipe.IPC	Android requires verified main-frame IPC and an allowed sender. No legacy bridge. See mobile/A4.md.
 100	android	fn	handle_request	dc95e10468f6	divergent	unit		internal/port/wry/android/binding.go#resourceResponse	Declines unreadable Content-Type and oversized Java bodies.
-268	android	fn	onFirstActivityCreateWry	c753ec5fffcc	translated	unit		internal/port/wry/android/main_pipe.go#NewMainPipe	Android sample only. Runtime integration pending.
-292	android	fn	onWebviewDestroy	65e2df20963c	translated	unit		internal/port/wry/android/mod.go#MainPipe.DestroyObserved	Android sample only. Runtime integration pending.
+268	android	fn	onFirstActivityCreateWry	c753ec5fffcc	translated	live		mobile/jni_android.go#env.dispatch,mobile/web_pipe_android.go#uiHost.start,mobile/web_pipe_android.go#WebReady,internal/port/wry/android/main_pipe.go#MainPipe.Recv	Android emulator run 51312666033 exercises pipe creation, registerWeb in jni_android.c and wake dispatch. Sample only.
+292	android	fn	onWebviewDestroy	65e2df20963c	translated	unit		mobile/web_destroy.go#destroyWebView,internal/port/wry/android/mod.go#MainPipe.DestroyObserved	Read the activity ID and configuration flag before queueing teardown. Sample only.
 322	android	fn	handleRequest	76afd5ac46b4	translated	unit		internal/port/wry/android/binding.go#MainPipe.HandleRequest	Android sample only. Runtime integration pending.
 345	android	fn	shouldOverride	a5c1739544a1	divergent	unit		internal/port/wry/android/binding.go#MainPipe.ShouldOverride	Block on navigation panic instead of unwinding through JNI.
 381	android	fn	onEval	1e27eaa0c7aa	divergent	unit		internal/port/wry/android/binding.go#MainPipe.OnEval	Only the originating view instance can complete an evaluation.
