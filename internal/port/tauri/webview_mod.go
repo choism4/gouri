@@ -7,32 +7,700 @@
 package tauri
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"unicode/utf8"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/path"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
+type NewWindowResponse interface{ webviewResponse() }
+type NewWindowAllow struct{}
+type NewWindowDeny struct{}
+type NewWindowCreate struct{ Window *WebviewWindow }
+
+func (NewWindowAllow) webviewResponse()  {}
+func (NewWindowDeny) webviewResponse()   {}
+func (NewWindowCreate) webviewResponse() {}
+
+type webviewOptions struct {
+	label      string
+	attrs      rt.WebviewAttributes
+	navigation rt.NavigationHandler
+	resource   rt.WebResourceRequestHandler
+	newWindow  func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
+	title      func(*Webview, string)
+	download   func(*Webview, rt.DownloadEvent) bool
+	page       func(*Webview, PageLoadPayload)
+	permission func(*Webview, rt.PermissionKind) rt.PermissionResponse
+}
+
+// Each setter moves the state into a new owner. Copies share the same claim.
+type WebviewBuilder struct {
+	state *atomic.Pointer[webviewOptions]
+}
+
+func ownWebview(o *webviewOptions) *WebviewBuilder {
+	b := &WebviewBuilder{new(atomic.Pointer[webviewOptions])}
+	b.state.Store(o)
+	return b
+}
+func NewWebviewBuilder(label string, u tauriutils.WebviewUrl) *WebviewBuilder {
+	return ownWebview(&webviewOptions{label: label, attrs: rt.NewWebviewAttributes(u)})
+}
+func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder, error) {
+	if config == nil {
+		return nil, rt.InvalidArgumentError{What: "the window config is nil"}
+	}
+	// The pinned runtime conversion currently ignores DataDirectory. Keep
+	// the upstream path preparation separate from its attribute mapping.
+	c := *config
+	if dir := c.DataDirectory; dir != nil && !filepath.IsAbs(*dir) {
+		safe := true
+		for _, part := range strings.Split(filepath.ToSlash(*dir), "/") {
+			if part == ".." {
+				safe = false
+				break
+			}
+		}
+		if base, e := path.NewPathResolver("", "").LocalDataDir(); safe && e == nil {
+			resolved := filepath.Join(base, c.Label, *dir)
+			c.DataDirectory = &resolved
+		}
+	}
+	a, e := rt.WebviewAttributesFromConfig(&c)
+	if e != nil {
+		return nil, e
+	}
+	return ownWebview(&webviewOptions{label: c.Label, attrs: a}), nil
+}
+func (b *WebviewBuilder) take() *webviewOptions {
+	if b == nil || b.state == nil {
+		return nil
+	}
+	return b.state.Swap(nil)
+}
+func (b *WebviewBuilder) Close() {
+	if o := b.take(); o != nil {
+		o.attrs.Close()
+	}
+}
+func (b *WebviewBuilder) change(f func(*webviewOptions)) *WebviewBuilder {
+	o := b.take()
+	if o == nil {
+		return nil
+	}
+	f(o)
+	return ownWebview(o)
+}
+func (b *WebviewBuilder) native(x rt.NativeRef, field func(*rt.WebviewAttributes) *rt.NativeRef) *WebviewBuilder {
+	o := b.take()
+	if o != nil {
+		p := field(&o.attrs)
+		x, *p = *p, x
+	}
+	x.Release()
+	if o == nil {
+		return nil
+	}
+	return ownWebview(o)
+}
+func (b *WebviewBuilder) UserAgent(userAgent string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithUserAgent(userAgent) })
+}
+func (b *WebviewBuilder) InitializationScript(script string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithInitializationScript(script) })
+}
+func (b *WebviewBuilder) InitializationScriptForAllFrames(script string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithInitializationScriptOnAllFrames(script) })
+}
+func (b *WebviewBuilder) DataDirectory(dataDirectory string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithDataDirectory(dataDirectory) })
+}
+func (b *WebviewBuilder) DisableDragDropHandler() *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.DisableDragDropHandler() })
+}
+func (b *WebviewBuilder) EnableClipboardAccess() *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.EnableClipboardAccess() })
+}
+func (b *WebviewBuilder) AcceptFirstMouse(accept bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithAcceptFirstMouse(accept) })
+}
+func (b *WebviewBuilder) AdditionalBrowserArgs(additionalArgs string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithAdditionalBrowserArgs(additionalArgs) })
+}
+func (b *WebviewBuilder) Incognito(incognito bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithIncognito(incognito) })
+}
+func (b *WebviewBuilder) Transparent(transparent bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithTransparent(transparent) })
+}
+func (b *WebviewBuilder) Focused(focus bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithFocused(focus) })
+}
+func (b *WebviewBuilder) AutoResize() *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithAutoResize() })
+}
+func (b *WebviewBuilder) ProxyURL(url *url.URL) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithProxyURL(url) })
+}
+func (b *WebviewBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithZoomHotkeysEnabled(enabled) })
+}
+func (b *WebviewBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBrowserExtensionsEnabled(enabled) })
+}
+func (b *WebviewBuilder) UseHTTPSScheme(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithUseHTTPSScheme(enabled) })
+}
+func (b *WebviewBuilder) Devtools(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithDevtools(&enabled) })
+}
+func (b *WebviewBuilder) BackgroundColor(color tauriutils.Color) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBackgroundColor(color) })
+}
+func (b *WebviewBuilder) AllowLinkPreview(allowLinkPreview bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithAllowLinkPreview(allowLinkPreview) })
+}
+func (b *WebviewBuilder) LimitNavigationsToAppBoundDomains(limitNavigations bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithLimitNavigationsToAppBoundDomains(limitNavigations) })
+}
+func (b *WebviewBuilder) BackgroundThrottling(policy tauriutils.BackgroundThrottlingPolicy) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBackgroundThrottling(&policy) })
+}
+func (b *WebviewBuilder) ScrollBarStyle(style rt.ScrollBarStyle) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithScrollBarStyle(style) })
+}
+func (b *WebviewBuilder) GeneralAutofillEnabled(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithGeneralAutofillEnabled(enabled) })
+}
+func (b *WebviewBuilder) ExtensionsPath(v string) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.ExtensionsPath = &v })
+}
+func (b *WebviewBuilder) DataStoreIdentifier(v [16]byte) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.DataStoreIdentifier = &v })
+}
+func (b *WebviewBuilder) DisableJavaScript() *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.JavaScriptDisabled = true })
+}
+func (b *WebviewBuilder) WithInputAccessoryViewBuilder(v rt.InputAccessoryViewBuilder) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.InputAccessoryViewBuilder = v })
+}
+func (b *WebviewBuilder) WithEnvironment(v rt.NativeRef) *WebviewBuilder {
+	return b.native(v, func(a *rt.WebviewAttributes) *rt.NativeRef { return &a.Environment })
+}
+func (b *WebviewBuilder) WithRelatedView(v rt.NativeRef) *WebviewBuilder {
+	return b.native(v, func(a *rt.WebviewAttributes) *rt.NativeRef { return &a.RelatedView })
+}
+func (b *WebviewBuilder) WithWebviewConfiguration(v rt.NativeRef) *WebviewBuilder {
+	return b.native(v, func(a *rt.WebviewAttributes) *rt.NativeRef { return &a.WebviewConfiguration })
+}
+func (b *WebviewBuilder) OnNavigation(f rt.NavigationHandler) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.navigation = f })
+}
+func (b *WebviewBuilder) OnWebResourceRequest(f rt.WebResourceRequestHandler) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.resource = f })
+}
+func (b *WebviewBuilder) OnNewWindow(f func(*url.URL, rt.NewWindowFeatures) NewWindowResponse) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.newWindow = f })
+}
+func (b *WebviewBuilder) OnDocumentTitleChanged(f func(*Webview, string)) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.title = f })
+}
+func (b *WebviewBuilder) OnDownload(f func(*Webview, rt.DownloadEvent) bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.download = f })
+}
+func (b *WebviewBuilder) OnPageLoad(f func(*Webview, PageLoadPayload)) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.page = f })
+}
+func (b *WebviewBuilder) OnPermissionRequest(f func(*Webview, rt.PermissionKind) rt.PermissionResponse) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.permission = f })
+}
+
+// Runtime callbacks run inline on the thread chosen by the dispatcher.
+// Only handlers receiving a Webview need a fresh registry lookup.
+func (b *WebviewBuilder) pending(m Manager) (*rt.PendingWebview, error) {
+	return b.pendingFor(m, nil)
+}
+func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.PendingWebview, error) {
+	o := b.take()
+	if o == nil {
+		return nil, errors.New("webview builder already consumed")
+	}
+	p, e := rt.NewPendingWebview(o.attrs, o.label)
+	if e != nil {
+		return nil, e
+	}
+	label, core := o.label, m.manager()
+	if identity == nil {
+		if v := core.GetWebview(label); v != nil {
+			identity = v.identity
+		}
+	}
+	lookup := core.viewLookup(label, identity)
+	p.NavigationHandler = o.navigation
+	p.WebResourceRequestHandler = o.resource
+	if f := o.newWindow; f != nil {
+		p.NewWindowHandler = func(u *url.URL, features rt.NewWindowFeatures) rt.NewWindowResponse {
+			switch r := f(u, features).(type) {
+			case NewWindowAllow:
+				return rt.NewWindowResponseAllow{}
+			case NewWindowCreate:
+				if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+					return rt.NewWindowResponseAllow{}
+				}
+				if r.Window != nil && r.Window.Window != nil {
+					return rt.NewWindowResponseCreate{WindowID: r.Window.Window.detached.ID}
+				}
+			}
+			return rt.NewWindowResponseDeny{}
+		}
+	}
+	if f := o.title; f != nil {
+		p.DocumentTitleChangedHandler = func(title string) {
+			if w := lookup(); w != nil {
+				f(w, title)
+			}
+		}
+	}
+	if f := o.download; f != nil {
+		p.DownloadHandler = func(d rt.DownloadEvent) bool { w := lookup(); return w != nil && f(w, d) }
+	}
+	page := o.page
+	p.OnPageLoadHandler = func(u *url.URL, ev rt.PageLoadEvent) {
+		if w := lookup(); w != nil && page != nil {
+			page(w, PageLoadPayload{u, ev})
+		}
+	}
+	if f := o.permission; f != nil {
+		p.PermissionRequestHandler = func(k rt.PermissionKind) rt.PermissionResponse {
+			if w := lookup(); w != nil {
+				return f(w, k)
+			}
+			return rt.PermissionResponseDefault
+		}
+	}
+	return p, nil
+}
+
+type preparedView struct {
+	*rt.PendingWebview
+	identity *viewIdentity
+	cancel   func()
+}
+
+func (b *WebviewBuilder) intoPendingWebview(m Manager, label string) (*preparedView, error) {
+	identity := new(viewIdentity)
+	p, e := b.pendingFor(m, identity)
+	if e != nil {
+		return nil, e
+	}
+	if e = m.manager().prepareWebview(m, p, label, identity); e != nil {
+		p.Close()
+		return nil, e
+	}
+	core, name := m.manager(), p.Label
+	return &preparedView{p, identity, func() { core.cancelView(name, identity) }}, nil
+}
+func (b *WebviewBuilder) Build(w *Window, position dpi.Position, size dpi.Size) (*Webview, error) {
+	p, e := b.intoPendingWebview(w, w.Label())
+	if e != nil {
+		return nil, e
+	}
+	defer p.cancel()
+	defer p.Close()
+	p.WebviewAttributes.Bounds = &rt.Rect{Position: position, Size: size}
+	https := p.WebviewAttributes.UseHTTPSScheme
+	d, e := w.Dispatcher().CreateWebview(p.PendingWebview)
+	if e != nil {
+		return nil, e
+	}
+	v, e := w.manager().AttachWebview(w, d, https)
+	if e != nil && d.Dispatcher != nil {
+		_ = d.Dispatcher.Close()
+	}
+	return v, e
+}
+
 type Webview struct {
+	identity *viewIdentity
 	managerRef
 	detached rt.DetachedWebview
+	mu       sync.RWMutex
 	window   *Window
 	https    bool
 }
 
-func (w *Webview) Label() string                                { return w.detached.Label }
-func (w *Webview) Dispatcher() rt.WebviewDispatch               { return w.detached.Dispatcher }
-func (w *Webview) Window() *Window                              { return w.window }
-func (w *Webview) IsRegistered() bool                           { return w.GetWebview(w.Label()) == w }
-func (w *Webview) Eval(js string) error                         { return w.Dispatcher().EvalScript(js) }
+func newWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
+	if w == nil || w.AppHandle() == nil || d.Dispatcher == nil {
+		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "missing webview dispatcher or owner"})
+	}
+	return &Webview{identity: new(viewIdentity), managerRef: managerRef{app: w.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(d.Label)}, detached: d, window: w, https: https}, nil
+}
+
+// OnDocumentEnd registers f for the end of every document of this view: it navigates, or it closes. f
+// also runs when a document begins, before its first request, and on any goroutine. What an earlier
+// document has stored can be dropped then. Not part of Tauri.
+func (w *Webview) OnDocumentEnd(f func()) {
+	if d := w.identity.known(); d != nil {
+		d.OnEnd(f)
+	}
+}
+func (w *Webview) Label() string                  { return w.detached.Label }
+func (w *Webview) Dispatcher() rt.WebviewDispatch { return w.detached.Dispatcher }
+func (w *Webview) Window() *Window                { w.mu.RLock(); defer w.mu.RUnlock(); return w.window }
+func (w *Webview) WindowLabel() string            { return w.Window().Label() }
+func (w *Webview) IsRegistered() bool {
+	current := w.GetWebview(w.Label())
+	return current != nil && current.table == w.table
+}
+func (w *Webview) UseHTTPSScheme() bool                         { return w.https }
+func (w *Webview) Equal(other *Webview) bool                    { return other != nil && w.Label() == other.Label() }
+func (w *Webview) Clone() *Webview                              { return w }
+func (w *Webview) String() string                               { return fmt.Sprintf("Webview { label: %q }", w.Label()) }
 func (w *Webview) ChannelQueue() *ipc.ChannelDataIpcQueue       { return w.manager().channels }
 func (w *Webview) ChannelInterceptor() ipc.ChannelInterceptorFn { return w.manager().interceptor }
 func (w *Webview) StateManager() any                            { return w.manager().state }
-func (w *Webview) EmitJS(args event.EmitArgs, ids []event.EventId) error {
-	return MissingSliceError{"webview/mod.rs emit_js"}
-}
-func newWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
-	return nil, MissingSliceError{"webview/mod.rs"}
+func (w *Webview) Close() error {
+	if e := w.Dispatcher().Close(); e != nil {
+		return wrapRuntimeErr(e)
+	}
+	w.manager().closeWebview(w)
+	return nil
 }
 
+// Reparent follows the unstable API, including its owner update before dispatch.
+func (w *Webview) Reparent(win *Window) error {
+	w.mu.Lock()
+	w.window = win
+	w.mu.Unlock()
+	err := w.Dispatcher().Reparent(win.detached.ID)
+	// The runtime closes the detached view when the move fails.
+	if err != nil {
+		w.manager().closeWebview(w)
+	}
+	return wrapRuntimeErr(err)
+}
+func (w *Webview) URL() (*url.URL, error) {
+	s, e := w.Dispatcher().URL()
+	if e != nil {
+		return nil, wrapRuntimeErr(e)
+	}
+	return url.Parse(s)
+}
+func (w *Webview) CursorPosition() (dpi.PhysicalPositionF64, error) {
+	return webviewResult(w.AppHandle().RuntimeHandle().CursorPosition())
+}
+func (w *Webview) OnWebviewEvent(f func(WebviewEvent)) { w.Dispatcher().OnWebviewEvent(f) }
+func (w *Webview) ConvertFileSrc(file string, scheme *string) (string, error) {
+	if !utf8.ValidString(file) {
+		return "", errors.New("non-UTF-8 path")
+	}
+	if runtime.GOOS == "windows" {
+		file = rustpath.Windows.Simplified(file)
+	}
+	s := "asset"
+	if scheme != nil {
+		s = *scheme
+	}
+	return protocol.Origin(s, w.https, runtime.GOOS == "windows" || runtime.GOOS == "android") + "/" + protocol.EncodeURIComponent(file), nil
+}
+
+// PlatformWebview carries borrowed native handles for the duration of WithWebview.
+type PlatformWebview struct{ Inner, Controller, Environment, NSWindow, ViewController, JNIHandle any }
+
+func (w *Webview) WithWebview(f func(PlatformWebview)) error {
+	return w.Dispatcher().WithWebview(func(raw any) {
+		if v, ok := raw.(PlatformWebview); ok {
+			f(v)
+			return
+		}
+		f(PlatformWebview{Inner: raw})
+	})
+}
+func (w *Webview) IsLocalURL(u *url.URL) bool {
+	return w.localURL(u, runtime.GOOS == "windows" || runtime.GOOS == "android")
+}
+func (w *Webview) localURL(u *url.URL, windowsOrAndroid bool) bool {
+	if u == nil {
+		return false
+	}
+	https := u.Scheme() == "https"
+	host, hasHost := u.Host()
+	scheme, domain := "tauri", "localhost"
+	if windowsOrAndroid {
+		scheme, domain = "http", "tauri.localhost"
+		if https {
+			scheme = "https"
+		}
+	}
+	if u.Scheme() == scheme && host.Domain == domain {
+		return true
+	}
+	m := w.manager()
+	// url::Url::make_relative ignores credentials and the path.
+	if base, e := m.AppURL(https); e == nil && !base.CannotBeABase() {
+		bh, ok := base.Host()
+		bp, explicit := base.Port()
+		p, set := u.Port()
+		if base.Scheme() == u.Scheme() && ok == hasHost && bh == host && bp == p && explicit == set {
+			return true
+		}
+	}
+	if !windowsOrAndroid {
+		return m.HasProtocol(u.Scheme())
+	}
+	name, ok := strings.CutSuffix(host.Domain, ".localhost")
+	return ok && u.Scheme() == scheme && m.HasProtocol(name)
+}
+func (w *Webview) origin(u *url.URL) ipc.Origin {
+	if u == nil {
+		return ipc.Origin{}
+	}
+	if w.IsLocalURL(u) && u.HasHost() && !u.CannotBeABase() {
+		return ipc.LocalOrigin()
+	}
+	return ipc.RemoteOrigin(u.String())
+}
+
+type ResolvedScope[T any] struct {
+	GlobalScope  ipc.GlobalScope[T]
+	CommandScope ipc.CommandScope[T]
+}
+
+func ResolveWebviewCommandScope[T any](w *Webview, plugin, command string, decode ipc.ScopeObject[T]) (*ResolvedScope[T], error) {
+	u, e := w.URL()
+	if e != nil {
+		return nil, e
+	}
+	a := w.manager().context.Authority
+	if a == nil {
+		return nil, nil
+	}
+	access := a.ResolveAccess("plugin:"+plugin+"|"+command, w.WindowLabel(), w.Label(), w.origin(u))
+	if access == nil {
+		return nil, nil
+	}
+	cs, e := ipc.ResolveCommandScope(a, access, decode)
+	if e != nil {
+		return nil, e
+	}
+	gs, e := ipc.ResolveGlobalScope(a, &plugin, decode)
+	if e != nil {
+		return nil, e
+	}
+	return &ResolvedScope[T]{gs, cs}, nil
+}
+
+func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponder) {
+	m := w.manager()
+	protocol := ipc.Protocol{WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.InvokeKey(), Debug: m.context.Dev}
+	if req.Sender.IsCurrent != nil {
+		deliver := reply
+		reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
+			if req.DocumentCurrent() {
+				deliver(v, cmd, response, success, failure)
+			}
+		}
+	}
+	checked, denial := protocol.Authorize(w, req)
+	if denial != "" {
+		r := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
+		_ = r.Reject(denial)
+		return
+	}
+	if request, entries, ok := checked.For(w); ok {
+		w.invoke(request, entries, reply)
+	}
+}
+
+// Dispatch accepts only a request authorized for this live view.
+func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) {
+	req, entries, ok := checked.For(w)
+	if !ok {
+		return
+	}
+	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
+		if r.IsErr {
+			b.Data = r.Err.Value
+		} else if r.Ok.Kind == ipc.InvokeResponseBodyRaw {
+			b = ipc.ProtocolBody{Raw: true, Data: r.Ok.Raw}
+		}
+		respond(ipc.ProtocolReply{IsErr: r.IsErr, Body: b})
+	})
+}
+func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
+	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
+	// A synchronous Go panic must not unwind through the native callback.
+	// The resolver consumes its first response, even if the handler then panics.
+	defer func() {
+		if recover() != nil {
+			_ = resolver.Reject("Command handler panicked")
+		}
+	}()
+	body := ipc.InvokeBody{JSON: req.Body.Data}
+	if req.Body.Raw {
+		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
+	}
+	headers := make(http.Header)
+	for _, h := range req.Headers.Iter() {
+		headers.Add(h.Name.String(), string(h.Value.Bytes()))
+	}
+	cmd := req.Command
+	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
+	var plugin string
+	if isPlugin {
+		plugin, cmd, _ = strings.Cut(raw, "|")
+		cmd, _, _ = strings.Cut(cmd, "|")
+	}
+	call := ipc.Invoke{Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
+	if isPlugin {
+		if w.manager().ExtendAPI(plugin, call) {
+			return
+		}
+		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+			var args map[string]any
+			if !req.Body.Raw && json.Unmarshal(req.Body.Data, &args) == nil {
+				for _, val := range args {
+					if s, ok := val.(string); ok {
+						if id, e := ipc.ParseJavaScriptChannelID(s); e == nil {
+							ch := id.ChannelOn(w)
+							ch.Close()
+						}
+					}
+				}
+			}
+			_ = resolver.Reject(MissingSliceError{"plugin/mobile.rs run_command"}.Error())
+			return
+		}
+	} else if w.manager().RunInvokeHandler(call) {
+		return
+	}
+	_ = resolver.Reject("Command " + cmd + " not found")
+}
+func (w *Webview) SendChannel(id uint32, b ipc.ProtocolBody) error {
+	ch := ipc.JavaScriptChannelID{Callback: ipc.CallbackFn(id)}.ChannelOn(w)
+	defer ch.Close()
+	if b.Raw {
+		return ch.Send(ipc.InvokeResponseBody{Kind: ipc.InvokeResponseBodyRaw, Raw: b.Data})
+	}
+	return ch.Send(ipc.NewInvokeResponseBodyJSON(string(b.Data)))
+}
+func (w *Webview) FormatRaw(id uint32, s string) (string, error) {
+	return ipc.FormatRaw(ipc.CallbackFn(id), s)
+}
+func (w *Webview) ListenJS(name event.EventName, target event.EventTarget, handler event.CallbackFn) (event.EventId, error) {
+	l := w.manager().listeners
+	id := l.NextEventID()
+	data, e := json.Marshal(target)
+	if e != nil {
+		return 0, e
+	}
+	if e = w.Eval(event.ListenJSScript(l.ListenersObjectName(), string(data), name, id, handler)); e != nil {
+		return 0, e
+	}
+	l.ListenJS(name, w.Label(), target, id)
+	return id, nil
+}
+func (w *Webview) UnlistenJS(name event.EventName, id event.EventId) error {
+	w.manager().listeners.UnlistenJS(name, id)
+	return nil
+}
+func (w *Webview) EmitJS(args event.EmitArgs, ids []event.EventId) error {
+	if ids == nil {
+		ids = []event.EventId{}
+	}
+	data, e := json.Marshal(ids)
+	if e != nil {
+		return e
+	}
+	return w.Eval(event.EmitJSScript(w.manager().listeners.FunctionName(), args, string(data)))
+}
+func WebviewFromCommand(item ipc.CommandItem) (*Webview, error) {
+	if item.Message != nil {
+		if w, ok := item.Message.Webview().(*Webview); ok {
+			return w, nil
+		}
+	}
+	return nil, errors.New("command has no webview")
+}
+
+var _ ipc.ProtocolView = (*Webview)(nil)
 var _ ipc.Webview = (*Webview)(nil)
 var _ event.WebviewEmitter = (*Webview)(nil)
+
+func webviewResult[T any](value T, err error) (T, error) { return value, wrapRuntimeErr(err) }
+
+func (w *Webview) RunOnMainThread(f func()) error {
+	return wrapRuntimeErr(w.Dispatcher().RunOnMainThread(f))
+}
+func (w *Webview) OpenDevtools()  { w.Dispatcher().OpenDevtools() }
+func (w *Webview) CloseDevtools() { w.Dispatcher().CloseDevtools() }
+func (w *Webview) IsDevtoolsOpen() bool {
+	open, e := w.Dispatcher().IsDevtoolsOpen()
+	return e == nil && open
+}
+func (w *Webview) Bounds() (rt.Rect, error) { return webviewResult(w.Dispatcher().Bounds()) }
+func (w *Webview) Position() (dpi.PhysicalPosition, error) {
+	return webviewResult(w.Dispatcher().Position())
+}
+func (w *Webview) Size() (dpi.PhysicalSize, error) { return webviewResult(w.Dispatcher().Size()) }
+func (w *Webview) Navigate(url *url.URL) error     { return wrapRuntimeErr(w.Dispatcher().Navigate(url)) }
+func (w *Webview) Reload() error                   { return wrapRuntimeErr(w.Dispatcher().Reload()) }
+func (w *Webview) Print() error                    { return wrapRuntimeErr(w.Dispatcher().Print()) }
+func (w *Webview) SetBounds(bounds rt.Rect) error {
+	return wrapRuntimeErr(w.Dispatcher().SetBounds(bounds))
+}
+func (w *Webview) SetSize(size dpi.Size) error { return wrapRuntimeErr(w.Dispatcher().SetSize(size)) }
+func (w *Webview) SetPosition(position dpi.Position) error {
+	return wrapRuntimeErr(w.Dispatcher().SetPosition(position))
+}
+func (w *Webview) SetFocus() error          { return wrapRuntimeErr(w.Dispatcher().SetFocus()) }
+func (w *Webview) Hide() error              { return wrapRuntimeErr(w.Dispatcher().Hide()) }
+func (w *Webview) Show() error              { return wrapRuntimeErr(w.Dispatcher().Show()) }
+func (w *Webview) Eval(script string) error { return wrapRuntimeErr(w.Dispatcher().EvalScript(script)) }
+func (w *Webview) EvalWithCallback(script string, callback func(string)) error {
+	return wrapRuntimeErr(w.Dispatcher().EvalScriptWithCallback(script, callback))
+}
+func (w *Webview) CookiesForURL(url *url.URL) ([]rt.Cookie, error) {
+	return webviewResult(w.Dispatcher().CookiesForURL(url))
+}
+func (w *Webview) Cookies() ([]rt.Cookie, error) { return webviewResult(w.Dispatcher().Cookies()) }
+func (w *Webview) SetCookie(cookie rt.Cookie) error {
+	return wrapRuntimeErr(w.Dispatcher().SetCookie(cookie))
+}
+func (w *Webview) DeleteCookie(cookie rt.Cookie) error {
+	return wrapRuntimeErr(w.Dispatcher().DeleteCookie(cookie))
+}
+func (w *Webview) SetAutoResize(autoResize bool) error {
+	return wrapRuntimeErr(w.Dispatcher().SetAutoResize(autoResize))
+}
+func (w *Webview) SetZoom(scaleFactor float64) error {
+	return wrapRuntimeErr(w.Dispatcher().SetZoom(scaleFactor))
+}
+func (w *Webview) SetBackgroundColor(color *tauriutils.Color) error {
+	return wrapRuntimeErr(w.Dispatcher().SetBackgroundColor(color))
+}
+func (w *Webview) ClearAllBrowsingData() error {
+	return wrapRuntimeErr(w.Dispatcher().ClearAllBrowsingData())
+}
+func (w *Webview) ActivityName() (string, error)    { return w.Window().ActivityName() }
+func (w *Webview) SceneIdentifier() (string, error) { return w.Window().SceneIdentifier() }

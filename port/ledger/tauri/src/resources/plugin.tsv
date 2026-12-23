@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-13	macos,windows,linux,ios,android	fn	close	954112c06438	translated	unit		internal/port/tauri/resources/plugin.go#Close	searches webview then window then app; not yet wired into runtime
-24	macos,windows,linux,ios,android	fn	init	9c69243e0539	missing	read			plugin IPC registration awaits runtime plugin layer
+13	macos,windows,linux,ios,android	fn	close	954112c06438	translated	unit		internal/port/tauri/resources/plugin.go#Close	wired via resources_plugin.go searching webview then window then app; awaiting App.Build wiring
+24	macos,windows,linux,ios,android	fn	init	9c69243e0539	translated	unit		internal/port/tauri/resources_plugin.go#resourcesPlugin	registers core:resources|close command; awaiting App.Build wiring
