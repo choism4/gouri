@@ -12,9 +12,9 @@ func probe(_ input: String) -> String {
     }
 }
 
-func record(_ message: String) {
+func record(_ message: String, fileName: String = "probe.log") {
     Logger.info(message)
-    let file = NSHomeDirectory() + "/Documents/probe.log"
+    let file = NSHomeDirectory() + "/Documents/" + fileName
     if !FileManager.default.fileExists(atPath: file) {
         FileManager.default.createFile(atPath: file, contents: nil)
     }
@@ -25,11 +25,14 @@ func record(_ message: String) {
     }
 }
 
+@objc(AppDelegate)
 class Host: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKScriptMessageHandler {
     var window: UIWindow?
 
     func application(_ application: UIApplication,
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        record(Thread.isMainThread ? "main-thread" : "wrong-thread", fileName: "entry.log")
+        record(probe("reporter-test"), fileName: "entry.log")
         record(probe("callback"))
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(self, forURLScheme: "tauri")
@@ -74,4 +77,4 @@ class Host: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKScriptMess
     }
 }
 
-UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(Host.self))
+start_app()

@@ -58,7 +58,7 @@ jobs:
         run: |
           which xcodegen || brew install xcodegen
           for pair in "arm64 iphoneos" "arm64 iphonesimulator" "amd64 iphonesimulator"; do
-            bash build.sh ios $pair
+            GOFLAGS=-tags=mobilecheck bash build.sh ios $pair
             bash ios/link.sh $pair
           done
       - run: bash reference/build.sh ${{ matrix.platform }}
