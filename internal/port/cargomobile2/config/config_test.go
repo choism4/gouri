@@ -165,6 +165,27 @@ func TestDiscoverLoadWriteAndMetadata(t *testing.T) {
 		len(tm.Apple.IOS.Pods) != 1 || tm.Apple.IOS.Pods[0].Name != "RealmSwift" || tm.Apple.IOS.Pods[0].Version == nil || *tm.Apple.IOS.Pods[0].Version != "10.0" {
 		t.Fatalf("tuple Cargo.toml metadata = %+v err %v", tm, err)
 	}
+	// Positional pod with length 1 must fail like serde ("invalid length 1, expected struct Pod with 2 elements");
+	// named table {name="Short"} stays valid with nil version, and >2 positions stay ignored.
+	shortPosDir := t.TempDir()
+	shortPosCargo := "[package]\nname = \"game\"\nversion = \"0.1.0\"\n[package.metadata.cargo-apple.macos]\npods = [[\"Short\"]]\n"
+	if err := os.WriteFile(filepath.Join(shortPosDir, "Cargo.toml"), []byte(shortPosCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadMetadataForOS(shortPosDir, "darwin"); err == nil || !strings.Contains(err.Error(), "invalid length 1, expected struct Pod with 2 elements") {
+		t.Fatalf("expected invalid length 1 error for positional pod, got %v", err)
+	}
+	podEdgeDir := t.TempDir()
+	podEdgeCargo := "[package]\nname = \"game\"\nversion = \"0.1.0\"\n[package.metadata.cargo-apple.macos]\npods = [{ name = \"Short\" }, [\"Extra\", \"1.0\", \"ignored\"]]\n"
+	if err := os.WriteFile(filepath.Join(podEdgeDir, "Cargo.toml"), []byte(podEdgeCargo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pm, err := LoadMetadataForOS(podEdgeDir, "darwin")
+	if err != nil || len(pm.Apple.MacOS.Pods) != 2 ||
+		pm.Apple.MacOS.Pods[0].Name != "Short" || pm.Apple.MacOS.Pods[0].Version != nil ||
+		pm.Apple.MacOS.Pods[1].Name != "Extra" || pm.Apple.MacOS.Pods[1].Version == nil || *pm.Apple.MacOS.Pods[1].Version != "1.0" {
+		t.Fatalf("edge pods metadata = %+v err %v", pm, err)
+	}
 	badAppleDir := t.TempDir()
 	badAppleCargo := strings.Join([]string{
 		"[package]",

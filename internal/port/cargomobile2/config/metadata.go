@@ -297,23 +297,19 @@ func decodePodsTOML(raw any) ([]util.Pod, error) {
 			}
 			out[i] = util.Pod{Name: string(ns), Version: ver}
 		case *toml.ArrayValue:
-			if len(node.Items) < 1 {
-				return nil, fmt.Errorf("invalid length 0, expected struct Pod with at least 1 element")
+			if len(node.Items) < 2 {
+				return nil, fmt.Errorf("invalid length %d, expected struct Pod with 2 elements", len(node.Items))
 			}
 			ns, ok := node.Items[0].(toml.StringValue)
 			if !ok {
 				return nil, fmt.Errorf("invalid type: %s, expected a string", node.Items[0].TypeName())
 			}
-			var ver *string
-			if len(node.Items) >= 2 {
-				vs, ok := node.Items[1].(toml.StringValue)
-				if !ok {
-					return nil, fmt.Errorf("invalid type: %s, expected a string", node.Items[1].TypeName())
-				}
-				s := string(vs)
-				ver = &s
+			vs, ok := node.Items[1].(toml.StringValue)
+			if !ok {
+				return nil, fmt.Errorf("invalid type: %s, expected a string", node.Items[1].TypeName())
 			}
-			out[i] = util.Pod{Name: string(ns), Version: ver}
+			s := string(vs)
+			out[i] = util.Pod{Name: string(ns), Version: &s}
 		default:
 			return nil, fmt.Errorf("invalid type: %s, expected struct Pod", it.TypeName())
 		}
