@@ -1,0 +1,17 @@
+<!-- Adapted from tauri-cli 2.12.6 templates/mobile/android/app/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Probe">
+    <activity android:name=".a3.ProbeActivity" android:theme="@style/Theme.AppCompat.Light.NoActionBar" android:exported="true"/>
+    <activity android:name=".ChildActivity" android:exported="false"/>
+    <activity android:name=".ExerciseActivity" android:exported="true"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
+    <activity android:name=".MainActivity" android:theme="@style/Theme.AppCompat.Light.NoActionBar" android:launchMode="singleTask"
+      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

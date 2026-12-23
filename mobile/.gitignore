@@ -1,0 +1,9 @@
+build/
+.gradle/
+jniLibs/
+target/
+gen/
+Cargo.lock
+dist/
+node_modules/
+.kotlin/

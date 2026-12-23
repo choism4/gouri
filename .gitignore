@@ -8,6 +8,8 @@
 
 # Build artifacts & bundles
 bin/
+!internal/port/cargomobile2/templates/apps/*/gen/bin/
+!internal/port/cargomobile2/templates/apps/*/gen/bin/*
 dist/
 !e2e/gate4/app/dist/
 build/
@@ -32,6 +34,8 @@ node_modules/
 
 # Editor / IDE
 .idea/
+!internal/port/cargomobile2/templates/platforms/android-studio/.idea/
+!internal/port/cargomobile2/templates/platforms/android-studio/.idea/*
 .vscode/
 *.swp
 *.swo
@@ -39,3 +43,6 @@ node_modules/
 # Rust reference checker build output
 tools/updater-reference/target/
 port/reference/*/probe/target/
+
+# Generated port ledger summary (run: go run ./tools/portledger summary)
+port/SUMMARY.md

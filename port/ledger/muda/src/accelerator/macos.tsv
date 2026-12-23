@@ -1,13 +1,13 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	macos	method	MenuAccelerator::key_equivalent	1e2a0a44580a	unreviewed				
-20	macos	method	MenuAccelerator::modifier_mask	c29d3ff35282	unreviewed				
-29	macos	method	Accelerator::key_equivalent	eaac3e1d9698	unreviewed				
-33	macos	method	Accelerator::modifier_mask	a5d163a645d8	unreviewed				
-43	macos	method	KeyAccelerator::key_equivalent	232f0feffb5f	unreviewed				
-47	macos	method	KeyAccelerator::modifier_mask	dda5c2d8ceb6	unreviewed				
-52	macos	fn	modifiers_to_mask	8646d77feb0c	unreviewed				
-70	macos	fn	code_key_equivalent	fc8f43a305e0	unreviewed				
-193	macos	fn	key_key_equivalent	d3d12cc690d1	unreviewed				
-200	macos	fn	named_key_key_equivalent	ea165f3c4b7d	unreviewed				
-268	macos	fn	character_key_equivalent	a1d007a13224	unreviewed				
-276	macos	fn	code_is_numpad	01dd9f2c48d1	unreviewed				
+12	macos	method	MenuAccelerator::key_equivalent	1e2a0a44580a	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#keyEquivalent	Runtime does not use it yet.
+20	macos	method	MenuAccelerator::modifier_mask	c29d3ff35282	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#modifierMask	Runtime does not use it yet.
+29	macos	method	Accelerator::key_equivalent	eaac3e1d9698	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#keyEquivalent	Runtime does not use it yet.
+33	macos	method	Accelerator::modifier_mask	a5d163a645d8	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#modifierMask	Runtime does not use it yet.
+43	macos	method	KeyAccelerator::key_equivalent	232f0feffb5f	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#keyEquivalent	Runtime does not use it yet.
+47	macos	method	KeyAccelerator::modifier_mask	dda5c2d8ceb6	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#modifierMask	Runtime does not use it yet.
+52	macos	fn	modifiers_to_mask	8646d77feb0c	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#modifiersToMask	Runtime does not use it yet.
+70	macos	fn	code_key_equivalent	fc8f43a305e0	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#codeKeyEquivalent	Runtime does not use it yet.
+193	macos	fn	key_key_equivalent	d3d12cc690d1	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#keyKeyEquivalent	Runtime does not use it yet.
+200	macos	fn	named_key_key_equivalent	ea165f3c4b7d	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#namedKeyKeyEquivalent	Runtime does not use it yet.
+268	macos	fn	character_key_equivalent	a1d007a13224	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#characterKeyEquivalent	Runtime does not use it yet.
+276	macos	fn	code_is_numpad	01dd9f2c48d1	translated	unit		internal/port/muda/platform_impl/macos/accelerator.go#codeIsNumpad	Runtime does not use it yet.

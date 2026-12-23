@@ -47,10 +47,10 @@ run_case() {
 }
 
 echo "==> [1/3] Synthetic rule cases..."
-run_case "push_main"          "push"         "main"                $'port/SUMMARY.md\n'                                 "true"  "Event is push"
+run_case "push_main"          "push"         "main"                $'port/README.md\n'                                  "true"  "Event is push"
 run_case "schedule"           "schedule"     ""                    $'README.md\n'                                       "true"  "Event is schedule"
-run_case "pr_to_main"         "pull_request" "main"                $'port/SUMMARY.md\n'                                 "true"  "targets main"
-run_case "port_ledger_only"    "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\nport/ledger/tao/src/window.tsv\n' "false" "skipping"
+run_case "pr_to_main"         "pull_request" "main"                $'port/README.md\n'                                  "true"  "targets main"
+run_case "port_ledger_only"    "pull_request" "choism4/port-ledger" $'port/README.md\nport/ledger/tao/src/window.tsv\n'  "false" "skipping"
 run_case "port_reference"      "pull_request" "choism4/port-ledger" $'port/reference/windows-window/README.md\n'        "true"  "port/reference/"
 run_case "port_reference_json" "pull_request" "choism4/port-ledger" $'port/reference/windows-window/recorded.json\n'    "true"  "port/reference/"
 run_case "docs_only"          "pull_request" "choism4/port-ledger" $'README.md\ndocs/guide.md\nLICENSE\n'               "false" "skipping"
@@ -62,7 +62,7 @@ run_case "imported_port_doc"   "pull_request" "choism4/port-ledger" $'internal/p
 run_case "unimported_port_sub" "pull_request" "choism4/port-ledger" $'internal/port/wry/testdata/a.json\n'                "false" "skipping"
 run_case "mobile_unimported"   "pull_request" "choism4/port-ledger" $'mobile/android/MainActivity.kt\n'                     "false" "skipping"
 run_case "mobile_workflow"     "pull_request" "choism4/port-ledger" $'.github/workflows/mobile.yml\n.github/workflows/mobile-ios.yml\n' "false" "skipping"
-run_case "mixed_unimp_pkg"     "pull_request" "choism4/port-ledger" $'port/SUMMARY.md\ninternal/port/wry/lib.go\npkg/core/config.go\n' "true" "pkg/core/config.go"
+run_case "mixed_unimp_pkg"     "pull_request" "choism4/port-ledger" $'port/README.md\ninternal/port/wry/lib.go\npkg/core/config.go\n' "true" "pkg/core/config.go"
 run_case "cmd_change"         "pull_request" "choism4/port-ledger" $'cmd/gouri/main.go\n'                               "true"  "cmd/gouri/main.go"
 run_case "gomod_change"       "pull_request" "choism4/port-ledger" $'go.mod\n'                                          "true"  "go.mod"
 run_case "script_change"      "pull_request" "choism4/port-ledger" $'scripts/ci_scope.sh\n'                             "true"  "scripts/ci_scope.sh"

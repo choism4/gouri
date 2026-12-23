@@ -6,8 +6,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 74	linux	trait-fn	trait ContextMenu::show_context_menu_for_gtk_window	c9f3a0d1dec0	unreviewed				
 94	linux	trait-fn	trait ContextMenu::gtk_context_menu	98d5a4625f49	unreviewed				
 109	linux	trait-fn	trait ContextMenu::gtk_context_menu#2	4235a3f9a474	unreviewed				
-121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	3e6c5850bcd3	unreviewed				
-132	macos	trait-fn	trait ContextMenu::ns_menu	5eba78c9e371	unreviewed				
+121	macos	trait-fn	trait ContextMenu::show_context_menu_for_nsview	3e6c5850bcd3	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#ShowContextMenuForNSView	A function, not a method. Runtime does not use it yet.
+132	macos	trait-fn	trait ContextMenu::ns_menu	5eba78c9e371	translated	unit		internal/port/muda/platform_impl/macos/mod_context_menu.go#NSMenu	A function, not a method. Runtime does not use it yet.
 135	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu	a71103a3b01e	unreviewed				
 140	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_menu_unchecked	a272bad2110d	unreviewed				
 145	macos,windows,linux,ios,android	trait-fn	trait ContextMenu::as_submenu	fd3d86cb669d	unreviewed				

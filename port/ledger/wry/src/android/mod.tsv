@@ -1,65 +1,65 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-47	android	macro	define_static_handlers!	8988b254b3cd	unreviewed				
-70	android	static	IPC	d658feafdbe9	unreviewed				
-70	android	method	UnsafeIpc::new	f8bad8f4fad4	unreviewed				
-70	android	impl	<UnsafeIpc as Send>	91260b5181bb	unreviewed				
-70	android	impl	<UnsafeIpc as Sync>	4aa4a19fbf4d	unreviewed				
-70	android	static	REQUEST_HANDLER	a7502cfdfb44	unreviewed				
-70	android	method	UnsafeRequestHandler::new	b39df82aec1e	unreviewed				
-70	android	impl	<UnsafeRequestHandler as Send>	7f45f3f68055	unreviewed				
-70	android	impl	<UnsafeRequestHandler as Sync>	b413c022a354	unreviewed				
-70	android	static	TITLE_CHANGE_HANDLER	180f3da2240f	unreviewed				
-70	android	method	UnsafeTitleHandler::new	b27b3795e168	unreviewed				
-70	android	impl	<UnsafeTitleHandler as Send>	22196dc9d82d	unreviewed				
-70	android	impl	<UnsafeTitleHandler as Sync>	6f79bd377fb5	unreviewed				
-70	android	static	URL_LOADING_OVERRIDE	76cd4ef10bd1	unreviewed				
-70	android	method	UnsafeUrlLoadingOverride::new	2578e4dde1c4	unreviewed				
-70	android	impl	<UnsafeUrlLoadingOverride as Send>	d2c6002a69e4	unreviewed				
-70	android	impl	<UnsafeUrlLoadingOverride as Sync>	ca430030f618	unreviewed				
-70	android	static	ON_LOAD_HANDLER	83a1103931d2	unreviewed				
-70	android	method	UnsafeOnPageLoadHandler::new	eb907aec5f88	unreviewed				
-70	android	impl	<UnsafeOnPageLoadHandler as Send>	e856742b92d6	unreviewed				
-70	android	impl	<UnsafeOnPageLoadHandler as Sync>	e4a0445c422a	unreviewed				
-70	android	static	PERMISSION_HANDLER	1865f0a79d59	unreviewed				
-70	android	method	UnsafePermissionHandler::new	c45f35e9f065	unreviewed				
-70	android	impl	<UnsafePermissionHandler as Send>	e71499139f6d	unreviewed				
-70	android	impl	<UnsafePermissionHandler as Sync>	0598f6f79aa1	unreviewed				
-78	android	static	ASSET_LOADER_DOMAIN	e92cdb2f32d3	unreviewed				
-78	android	static	WEBVIEW_ATTRIBUTES	a677cca6fc69	unreviewed				
-90	android	fn	destroy_webview	14ac1180b604	unreviewed				
-109	android	fn	android_setup	ee56923ff2c0	unreviewed				
-156	android	method	InnerWebView::new_as_child	96e777f46162	unreviewed				
-164	android	method	InnerWebView::new	1b7023502cba	unreviewed				
-230	android	handler	InnerWebView::new::Arc::new	d53684b07238	unreviewed				
-251	android	handler	InnerWebView::new::Box::new	84e5f6cd658f	unreviewed				
-337	android	method	InnerWebView::print	7cc7a6d73f4c	unreviewed				
-341	android	method	InnerWebView::id	e57387d297c5	unreviewed				
-345	android	method	InnerWebView::url	a341f4b8fd95	unreviewed				
-351	android	method	InnerWebView::eval	d5bda0513304	unreviewed				
-363	android	method	InnerWebView::open_devtools	879189d5b989	unreviewed				
-366	android	method	InnerWebView::close_devtools	d8bb34aaae5e	unreviewed				
-369	android	method	InnerWebView::is_devtools_open	7bd76f069e8a	unreviewed				
-373	android	method	InnerWebView::zoom	6f36c28296ab	unreviewed				
-377	android	method	InnerWebView::set_background_color	67187f0d8d8e	unreviewed				
-385	android	method	InnerWebView::load_url	aa8d3797f58e	unreviewed				
-393	android	method	InnerWebView::load_url_with_headers	7e44c7c125fe	unreviewed				
-401	android	method	InnerWebView::load_html	e96099e30a05	unreviewed				
-406	android	method	InnerWebView::reload	9a2a30c465e5	unreviewed				
-411	android	method	InnerWebView::go_forward	201873fa0f77	unreviewed				
-416	android	method	InnerWebView::go_back	24d9aa6d6564	unreviewed				
-421	android	method	InnerWebView::can_go_forward	479017aca854	unreviewed				
-427	android	method	InnerWebView::can_go_back	915127ba63b4	unreviewed				
-433	android	method	InnerWebView::clear_all_browsing_data	1461b213b822	unreviewed				
-438	android	method	InnerWebView::cookies_for_url	7106c3a3096c	unreviewed				
-447	android	method	InnerWebView::set_cookie	6356a966e307	unreviewed				
-452	android	method	InnerWebView::delete_cookie	b29482feb063	unreviewed				
-457	android	method	InnerWebView::cookies	18483c62b48a	unreviewed				
-461	android	method	InnerWebView::bounds	cc13ca3f2fd8	unreviewed				
-465	android	method	InnerWebView::set_bounds	4096cd896023	unreviewed				
-470	android	method	InnerWebView::set_visible	974750366cce	unreviewed				
-475	android	method	InnerWebView::focus	eaf56ddc5b97	unreviewed				
-480	android	method	InnerWebView::focus_parent	3057a9bd1468	unreviewed				
-494	android	method	JniHandle::exec	4aa83d745185	unreviewed				
-502	android	fn	platform_webview_version	e234c880efbe	unreviewed				
-517	android	fn	find_class	8cccb96d4b95	unreviewed				
-538	android	fn	dispatch	12f174e83eff	unreviewed				
+47	android	macro	define_static_handlers!	8988b254b3cd	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	static	IPC	d658feafdbe9	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafeIpc::new	f8bad8f4fad4	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafeIpc as Send>	91260b5181bb	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafeIpc as Sync>	4aa4a19fbf4d	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	static	REQUEST_HANDLER	a7502cfdfb44	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafeRequestHandler::new	b39df82aec1e	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafeRequestHandler as Send>	7f45f3f68055	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafeRequestHandler as Sync>	b413c022a354	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	static	TITLE_CHANGE_HANDLER	180f3da2240f	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafeTitleHandler::new	b27b3795e168	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafeTitleHandler as Send>	22196dc9d82d	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafeTitleHandler as Sync>	6f79bd377fb5	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	static	URL_LOADING_OVERRIDE	76cd4ef10bd1	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafeUrlLoadingOverride::new	2578e4dde1c4	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafeUrlLoadingOverride as Send>	d2c6002a69e4	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafeUrlLoadingOverride as Sync>	ca430030f618	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	static	ON_LOAD_HANDLER	83a1103931d2	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafeOnPageLoadHandler::new	eb907aec5f88	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafeOnPageLoadHandler as Send>	e856742b92d6	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafeOnPageLoadHandler as Sync>	e4a0445c422a	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	static	PERMISSION_HANDLER	1865f0a79d59	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	method	UnsafePermissionHandler::new	c45f35e9f065	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+70	android	impl	<UnsafePermissionHandler as Send>	e71499139f6d	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+70	android	impl	<UnsafePermissionHandler as Sync>	0598f6f79aa1	not-applicable	read			Rust marker trait or tracing wrapper. Go uses locked, per-instance storage.
+78	android	static	ASSET_LOADER_DOMAIN	e92cdb2f32d3	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+78	android	static	WEBVIEW_ATTRIBUTES	a677cca6fc69	translated	unit		internal/port/wry/android/mod.go#MainPipe.New	Android sample only. Runtime integration pending.
+90	android	fn	destroy_webview	14ac1180b604	translated	unit		internal/port/wry/android/mod.go#MainPipe.DestroyObserved	Android sample only. Runtime integration pending.
+109	android	fn	android_setup	ee56923ff2c0	translated	unit		internal/port/wry/android/mod.go#MainPipe.AndroidSetup	Android sample only. Runtime integration pending.
+156	android	method	InnerWebView::new_as_child	96e777f46162	translated	unit		internal/port/wry/android/mod.go#MainPipe.NewAsChild	Android sample only. Runtime integration pending.
+164	android	method	InnerWebView::new	1b7023502cba	divergent	unit		internal/port/wry/android/mod.go#MainPipe.New	Reject duplicate live IDs. Bind by instance to prevent delivery across recreation.
+230	android	handler	InnerWebView::new::Arc::new	d53684b07238	translated	unit		internal/port/wry/android/mod.go#InnerWebView.request	Android sample only. Runtime integration pending.
+251	android	handler	InnerWebView::new::Box::new	84e5f6cd658f	translated	unit		internal/port/wry/android/mod.go#InnerWebView.request@NewRequestAsyncResponder	Android sample only. Runtime integration pending.
+337	android	method	InnerWebView::print	7cc7a6d73f4c	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Print	Android sample only. Runtime integration pending.
+341	android	method	InnerWebView::id	e57387d297c5	translated	unit		internal/port/wry/android/mod.go#InnerWebView.ID	Android sample only. Runtime integration pending.
+345	android	method	InnerWebView::url	a341f4b8fd95	translated	unit		internal/port/wry/android/mod.go#InnerWebView.URL	Android sample only. Runtime integration pending.
+351	android	method	InnerWebView::eval	d5bda0513304	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Eval	Android sample only. Runtime integration pending.
+363	android	method	InnerWebView::open_devtools	879189d5b989	translated	unit		internal/port/wry/android/mod.go#InnerWebView.OpenDevtools	Android sample only. Runtime integration pending.
+366	android	method	InnerWebView::close_devtools	d8bb34aaae5e	translated	unit		internal/port/wry/android/mod.go#InnerWebView.CloseDevtools	Android sample only. Runtime integration pending.
+369	android	method	InnerWebView::is_devtools_open	7bd76f069e8a	translated	unit		internal/port/wry/android/mod.go#InnerWebView.IsDevtoolsOpen	Android sample only. Runtime integration pending.
+373	android	method	InnerWebView::zoom	6f36c28296ab	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Zoom	Android sample only. Runtime integration pending.
+377	android	method	InnerWebView::set_background_color	67187f0d8d8e	translated	unit		internal/port/wry/android/mod.go#InnerWebView.SetBackgroundColor	Android sample only. Runtime integration pending.
+385	android	method	InnerWebView::load_url	aa8d3797f58e	translated	unit		internal/port/wry/android/mod.go#InnerWebView.LoadURL	Android sample only. Runtime integration pending.
+393	android	method	InnerWebView::load_url_with_headers	7e44c7c125fe	translated	unit		internal/port/wry/android/mod.go#InnerWebView.LoadURLWithHeaders	Android sample only. Runtime integration pending.
+401	android	method	InnerWebView::load_html	e96099e30a05	translated	unit		internal/port/wry/android/mod.go#InnerWebView.LoadHTML	Android sample only. Runtime integration pending.
+406	android	method	InnerWebView::reload	9a2a30c465e5	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Reload	Android sample only. Runtime integration pending.
+411	android	method	InnerWebView::go_forward	201873fa0f77	translated	unit		internal/port/wry/android/mod.go#InnerWebView.GoForward	Android sample only. Runtime integration pending.
+416	android	method	InnerWebView::go_back	24d9aa6d6564	translated	unit		internal/port/wry/android/mod.go#InnerWebView.GoBack	Android sample only. Runtime integration pending.
+421	android	method	InnerWebView::can_go_forward	479017aca854	translated	unit		internal/port/wry/android/mod.go#InnerWebView.CanGoForward	Android sample only. Runtime integration pending.
+427	android	method	InnerWebView::can_go_back	915127ba63b4	translated	unit		internal/port/wry/android/mod.go#InnerWebView.CanGoBack	Android sample only. Runtime integration pending.
+433	android	method	InnerWebView::clear_all_browsing_data	1461b213b822	translated	unit		internal/port/wry/android/mod.go#InnerWebView.ClearAllBrowsingData	Android sample only. Runtime integration pending.
+438	android	method	InnerWebView::cookies_for_url	7106c3a3096c	translated	unit		internal/port/wry/android/mod.go#InnerWebView.CookiesForURL	Android sample only. Runtime integration pending.
+447	android	method	InnerWebView::set_cookie	6356a966e307	translated	unit		internal/port/wry/android/mod.go#InnerWebView.SetCookie	Android sample only. Runtime integration pending.
+452	android	method	InnerWebView::delete_cookie	b29482feb063	translated	unit		internal/port/wry/android/mod.go#InnerWebView.DeleteCookie	Android sample only. Runtime integration pending.
+457	android	method	InnerWebView::cookies	18483c62b48a	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Cookies	Android sample only. Runtime integration pending.
+461	android	method	InnerWebView::bounds	cc13ca3f2fd8	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Bounds	Android sample only. Runtime integration pending.
+465	android	method	InnerWebView::set_bounds	4096cd896023	translated	unit		internal/port/wry/android/mod.go#InnerWebView.SetBounds	Android sample only. Runtime integration pending.
+470	android	method	InnerWebView::set_visible	974750366cce	translated	unit		internal/port/wry/android/mod.go#InnerWebView.SetVisible	Android sample only. Runtime integration pending.
+475	android	method	InnerWebView::focus	eaf56ddc5b97	translated	unit		internal/port/wry/android/mod.go#InnerWebView.Focus	Android sample only. Runtime integration pending.
+480	android	method	InnerWebView::focus_parent	3057a9bd1468	translated	unit		internal/port/wry/android/mod.go#InnerWebView.FocusParent	Android sample only. Runtime integration pending.
+494	android	method	JniHandle::exec	4aa83d745185	translated	unit		internal/port/wry/android/mod.go#JniHandle.Exec	Android sample only. Runtime integration pending.
+502	android	fn	platform_webview_version	e234c880efbe	translated	unit		internal/port/wry/android/mod.go#MainPipe.WebViewVersion	Android sample only. Runtime integration pending.
+517	android	fn	find_class	8cccb96d4b95	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.create@AppClass	Android sample only. Runtime integration pending.
+538	android	fn	dispatch	12f174e83eff	translated	unit		internal/port/wry/android/mod.go#MainPipe.Dispatch	Android sample only. Runtime integration pending.

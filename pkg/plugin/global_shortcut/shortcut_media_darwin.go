@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !ios
 
 package global_shortcut
 
@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/ebitengine/purego"
 	pureobjc "github.com/ebitengine/purego/objc"
 )

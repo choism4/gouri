@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !ios
 
 package darwin
 
@@ -7,7 +7,7 @@ import (
 
 	pureobjc "github.com/ebitengine/purego/objc"
 
-	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
 // Window flag names of plugin.WindowFlagsController handled here.
