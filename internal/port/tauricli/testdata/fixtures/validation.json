@@ -1,0 +1,174 @@
+{
+  "identifiers": [
+    {
+      "input": "com.example",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "com.tauri-apps.dev",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "com-tauri.apps_demo.core",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "com.mykotlin",
+      "ok": false,
+      "error": "\"kotlin\" is a reserved package name in this project and can't be used as a top-level identifier."
+    },
+    {
+      "input": "com.kotlin",
+      "ok": false,
+      "error": "\"kotlin\" is a reserved package name in this project and can't be used as a top-level identifier."
+    },
+    {
+      "input": "com.java",
+      "ok": false,
+      "error": "\"java\" is a reserved package name in this project and can't be used as a top-level identifier."
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "Identifier can't be empty."
+    },
+    {
+      "input": ".bad.dot.syntax",
+      "ok": false,
+      "error": "Identifier can't start or end with a dot."
+    },
+    {
+      "input": "bad.dot.",
+      "ok": false,
+      "error": "Identifier can't start or end with a dot."
+    },
+    {
+      "input": "com..empty.label",
+      "ok": false,
+      "error": "Labels can't be empty."
+    },
+    {
+      "input": "test.digits.87",
+      "ok": false,
+      "error": "\"87\" label starts with a digit, which is not allowed in java/kotlin packages."
+    },
+    {
+      "input": "some.identifier.catch.com",
+      "ok": false,
+      "error": "\"catch\" is a reserved keyword in java/kotlin and can't be used. For more info, please visit https://kotlinlang.org/docs/reference/keyword-reference.html and https://docs.oracle.com/javase/tutorial/java/nutsandbolts/_keywords.html"
+    },
+    {
+      "input": "ラスト.テスト",
+      "ok": false,
+      "error": "'ラ', 'ス', and 'ト' characters were used in identifier, but only ASCII letters and numbers are allowed."
+    },
+    {
+      "input": "com.example.a!b@",
+      "ok": false,
+      "error": "'!' and '@' characters were used in identifier, but only ASCII letters and numbers are allowed."
+    }
+  ],
+  "app_names": [
+    {
+      "input": "my-app",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "my_app",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "valid123",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "The app name can't be empty."
+    },
+    {
+      "input": "fn",
+      "ok": false,
+      "error": "\"fn\" is a reserved keyword: https://doc.rust-lang.org/reference/keywords.html"
+    },
+    {
+      "input": "con",
+      "ok": false,
+      "error": "\"con\" is a reserved name on Windows."
+    },
+    {
+      "input": "deps",
+      "ok": false,
+      "error": "\"deps\" is reserved by Cargo."
+    }
+  ],
+  "lib_names": [
+    {
+      "input": "my_lib",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "valid123",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "The app name can't be empty."
+    },
+    {
+      "input": "fn",
+      "ok": false,
+      "error": "\"fn\" is a reserved keyword: https://doc.rust-lang.org/reference/keywords.html"
+    },
+    {
+      "input": "con",
+      "ok": false,
+      "error": "\"con\" is a reserved name on Windows."
+    },
+    {
+      "input": "build",
+      "ok": false,
+      "error": "\"build\" is reserved by Cargo."
+    },
+    {
+      "input": "my-lib",
+      "ok": true,
+      "error": ""
+    }
+  ],
+  "quote_and_join": [
+    [
+      "plain",
+      "\"plain\""
+    ],
+    [
+      "has \"quote\" and \\slash",
+      "\"has \\\"quote\\\" and \\\\slash\""
+    ],
+    [
+      "tabs\t\r\nnewline",
+      "\"tabs\\t\\r\\nnewline\""
+    ],
+    [
+      "ctrl\u0000\u0007\u001b",
+      "\"ctrl\\0\\u{7}\\u{1b}\\u{7f}\""
+    ],
+    [
+      "日本語",
+      "\"日本語\""
+    ],
+    [
+      "it's ok",
+      "\"it's ok\""
+    ]
+  ]
+}
