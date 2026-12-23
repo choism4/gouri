@@ -88,7 +88,6 @@ type fileIdentity struct {
 	volume, file uint64
 	born         int64 // 0 if it is not known or unique is set
 	unique       bool  // the number is never given to another file
-	bornMoves    bool  // a rename can give the file another creation time
 }
 
 // known reports whether the system told enough to tell this file from all others.
@@ -592,11 +591,6 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 		}
 	}
 	pairRenames(func(a, b fsSnapshotEntry) bool { return a.id.known() && a.id == b.id })
-	pairRenames(func(a, b fsSnapshotEntry) bool {
-		// The number was given out again or the rename changed the creation time. The content tells.
-		return a.id.known() && b.id.known() && a.id.bornMoves &&
-			a.id.volume == b.id.volume && a.id.file == b.id.file && a.sameContent(b)
-	})
 	pairRenames(func(a, b fsSnapshotEntry) bool {
 		// A file number without a creation time still says that two files differ.
 		return !a.id.known() && !b.id.known() && a.id.volume == b.id.volume && a.id.file == b.id.file && a.sameContent(b)

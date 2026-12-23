@@ -202,11 +202,6 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		e.id.unique = true
 		return e
 	}
-	share := func(size int, number uint64, born int64) fsSnapshotEntry {
-		e := file(size, 1, number, born)
-		e.id.bornMoves = true
-		return e
-	}
 	folder := file(1, 0, 0, 0) // with the size and time of the file
 	folder.isDir = true
 	replaced := []string{"create file [b]", "remove file [a]"}
@@ -241,10 +236,6 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 		{"same number, no creation times", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(1, 1, 2, 0)}, renamed},
 		{"same number, no creation times, other content", snap{"a": file(1, 1, 2, 0)}, snap{"b": file(9, 1, 2, 0)}, replaced},
 		{"same number, given out once", snap{"a": once(1, 2)}, snap{"b": once(9, 2)}, append(renamed, "modify data [b]")},
-		{"creation time moved", snap{"a": share(1, 2, 3)}, snap{"b": share(1, 2, 4)}, renamed},
-		{"creation time moved, other content", snap{"a": share(1, 2, 3)}, snap{"b": share(9, 2, 4)}, replaced},
-		{"creation time moved, other number", snap{"a": share(1, 2, 3)}, snap{"b": share(1, 5, 4)}, replaced},
-		{"creation time moved, same name", snap{"a": share(1, 2, 3)}, snap{"a": share(1, 2, 4)}, []string{"modify data [a]"}},
 		{"other number, given out once", snap{"a": once(1, 2)}, snap{"b": once(1, 4)}, replaced},
 	} {
 		if got := describeEvents(diffWatchSnapshots(c.before, c.after)); !reflect.DeepEqual(got, c.want) {
