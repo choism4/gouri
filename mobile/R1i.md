@@ -11,9 +11,9 @@ link preview, data store and content process termination handling.
 | --- | --- |
 | Scene and connection options | tao retains the pair while delivering EventSceneRequested. The runtime passes the borrowed pair to the application for that call only. The first scene and scenes requested for existing windows stay with tao. |
 | UIView and controller | The tao window owns both. The UIKit handle lends the root view to WebKit. WithWebview takes a temporary retain on the controller because Go permits a callback to close its window. |
-| WKWebView and WKUserContentController | RawWebView and Manager each return an Owned. WithWebview lends both pointers and the controller to the plugin, then releases the controller, manager and view, also on panic. A missing pointer cancels the callback. Inline dispatch returns an error. An off-thread caller receives the enqueue result only. |
+| WKWebView and WKUserContentController | RawWebView and Manager each return an Owned. WithWebview lends both pointers and the controller to the plugin, then releases the controller, manager and view, also on panic. A missing pointer cancels the callback. The owner runs inline. A worker waits for a valid borrow or an error if the borrow fails, the window disappears or shutdown drops the message. The worker gets the acknowledgement before the callback runs. |
 | New window | The shared Darwin backend hands the owned WebKit reference to the new-window response. It is independent of WithWebview. |
-| Message sender | The WKFrameInfo snapshot supplied by wry must identify the main frame of this view and its document address. The runtime adds the configured label. A custom protocol request receives no such attestation. |
+| Message sender | The WKFrameInfo snapshot must identify this web view. The runtime forwards its address, main-frame flag and configured label to the manager on both Apple systems. The manager refuses subframes. A missing or foreign sender is logged and dropped. A custom protocol request receives no such attestation. |
 
 The tauri side consumes `WebviewIOS.IOSWebviewHandles()` in its plugin
 bridge. It must finish using the pointers before returning. A plugin that

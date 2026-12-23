@@ -3,6 +3,7 @@ package tauriruntimewry
 
 import (
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/http"
@@ -66,42 +67,97 @@ func TestIOSBorrow(t *testing.T) {
 	}
 }
 
-func TestIOSMessageSender(t *testing.T) {
+func TestWebKitMessageSender(t *testing.T) {
 	guitest.Headless(t, "fakeSystem and request extensions")
-	s := newFakeSystem(OSIOS)
-	r := newRuntime(t, s)
-	defer r.Close()
-	p := pendingWindow(t, s, "main", true)
-	calls := 0
-	p.Webview.IpcHandler = func(v rt.DetachedWebview, req http.Request[string]) {
-		calls++
-		got, ok := http.GetExtension[rt.CommittedSender](req.Extensions)
-		if !ok || got.Label != "main" || got.URL != "tauri://localhost/a" || !got.MainFrame || got.FrameUnknown {
-			t.Fatal(got)
+	for _, os := range []OS{OSIOS, OSMacOS} {
+		s := newFakeSystem(os)
+		r := newRuntime(t, s)
+		p := pendingWindow(t, s, "main", true)
+		var got []rt.CommittedSender
+		p.Webview.IpcHandler = func(v rt.DetachedWebview, req http.Request[string]) {
+			sender, ok := http.GetExtension[rt.CommittedSender](req.Extensions)
+			if !ok || sender.Label != "main" || sender.FrameUnknown || v.Label != "main" {
+				t.Fatal(sender)
+			}
+			got = append(got, sender)
 		}
-	}
-	protocolCalls := 0
-	p.Webview.UriSchemeProtocols["ipc"] = func(_ string, req http.Request[[]byte], respond func(http.Response[[]byte])) {
-		protocolCalls++
-		if _, ok := http.GetExtension[rt.CommittedSender](req.Extensions); ok {
-			t.Fatal("scheme request claimed a frame")
+		protocolCalls := 0
+		p.Webview.UriSchemeProtocols["ipc"] = func(label string, req http.Request[[]byte], respond func(http.Response[[]byte])) {
+			protocolCalls++
+			if _, ok := http.GetExtension[rt.CommittedSender](req.Extensions); ok || label != "main" {
+				t.Fatal("scheme request claimed a frame or changed label")
+			}
+			respond(http.NewResponse([]byte{}))
 		}
-		respond(http.NewResponse([]byte{}))
+		if _, err := r.CreateWindow(p, nil); err != nil {
+			t.Fatal(err)
+		}
+		attr := s.webviews[0].attributes
+		attr.IPCHandler(http.NewRequest("no frame"))
+		const page = "tauri://localhost/a"
+		for _, frame := range []wry.RequestSender{{URL: page, MainFrame: true}, {URL: page, ThisWebView: true}, {URL: page, ThisWebView: true, MainFrame: true}, {ThisWebView: true}} {
+			req := http.NewRequest("message")
+			req.Extensions.Insert(frame)
+			attr.IPCHandler(req)
+			load := http.NewRequest([]byte{})
+			load.Extensions.Insert(frame)
+			attr.CustomProtocols["ipc"]("main", load, wry.NewRequestAsyncResponder(func(http.Response[[]byte]) {}))
+		}
+		if len(got) != 3 || got[0].MainFrame || got[0].URL != page || !got[1].MainFrame || got[1].URL != page || got[2].URL != "" || got[2].MainFrame || protocolCalls != 4 {
+			t.Fatal(os, got, protocolCalls)
+		}
+		r.Close()
 	}
-	if _, err := r.CreateWindow(p, nil); err != nil {
-		t.Fatal(err)
-	}
-	attr := s.webviews[0].attributes
-	attr.IPCHandler(http.NewRequest("no frame"))
-	for _, frame := range []wry.RequestSender{{URL: "tauri://localhost/a"}, {MainFrame: true}, {URL: "tauri://localhost/a", MainFrame: true}} {
-		req := http.NewRequest("message")
-		req.Extensions.Insert(frame)
-		attr.IPCHandler(req)
-		load := http.NewRequest([]byte{})
-		load.Extensions.Insert(frame)
-		attr.CustomProtocols["ipc"]("main", load, wry.NewRequestAsyncResponder(func(http.Response[[]byte]) {}))
-	}
-	if calls != 1 || protocolCalls != 3 {
-		t.Fatal(calls, protocolCalls)
+}
+
+func TestIOSQueuedBorrow(t *testing.T) {
+	guitest.Headless(t, "fakeSystem and counted borrowed references")
+	for _, mode := range []string{"valid", "missing", "removed", "shutdown"} {
+		s := &borrowedSystem{fakeSystem: newFakeSystem(OSIOS), handles: WebviewIOS{1, 2, 3}}
+		if mode == "missing" {
+			s.handles.Webview = 0
+		}
+		r, w := openWindow(t, s.fakeSystem)
+		r.context.system = s
+		d := w.Webview.Webview.Dispatcher
+		called := false
+		done := make(chan error, 1)
+		go func() {
+			done <- d.WithWebview(func(v any) {
+				called = true
+				if v != s.handles || s.order != "" || !r.context.onMainThread() {
+					t.Error("invalid callback", mode, v)
+				}
+			})
+		}()
+		loop := s.loop
+		loop.mu.Lock()
+		for len(loop.queue) == 0 {
+			loop.wake.Wait()
+		}
+		loop.mu.Unlock()
+		if mode == "removed" {
+			r.context.mainThread.windows.remove(w.ID).drop()
+		}
+		if mode == "shutdown" {
+			r.Close()
+		} else {
+			turn(t, r, s.fakeSystem)
+		}
+		select {
+		case err := <-done:
+			if (err == nil) != (mode == "valid") || called != (mode == "valid") {
+				t.Fatal(mode, err, called)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("lost queued borrow", mode)
+		}
+		want := ""
+		if mode == "valid" || mode == "missing" {
+			want = "cmv"
+		}
+		if s.order != want {
+			t.Fatal(mode, s.order)
+		}
 	}
 }

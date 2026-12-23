@@ -374,7 +374,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	// create_ipc_handler.
 	if handler := pending.IpcHandler; handler != nil {
 		builder.WithIPCHandler(func(request http.Request[string]) {
-			if system == OSIOS && !iosMessageSender(label, request.Extensions) {
+			if (system == OSIOS || system == OSMacOS) && !webKitMessageSender(label, request.Extensions) {
 				return
 			}
 			handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
@@ -581,9 +581,10 @@ func (c *Context) addFocusChangeListeners(webview *wry.WebView, windowID *window
 
 // Only WebKit's message frame can attest the sender. A protocol load
 // has no equivalent caller proof, even when its target is the main frame.
-func iosMessageSender(label string, ext *http.Extensions) bool {
+func webKitMessageSender(label string, ext *http.Extensions) bool {
 	sender, ok := http.GetExtension[wry.RequestSender](ext)
-	if !ok || !sender.MainFrame || sender.URL == "" {
+	if !ok || !sender.ThisWebView {
+		slog.Warn("tauri-runtime-wry: missing or foreign WebKit sender")
 		return false
 	}
 	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: sender.URL, MainFrame: sender.MainFrame})

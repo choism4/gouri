@@ -773,6 +773,8 @@ func TestIpcHandlerFollowsTheWebview(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.take()
-	s.webviews[0].attributes.IPCHandler(http.NewRequest("hello"))
+	req := http.NewRequest("hello")
+	req.Extensions.Insert(wry.RequestSender{ThisWebView: true, MainFrame: true, URL: "tauri://localhost/"})
+	s.webviews[0].attributes.IPCHandler(req)
 	s.want(t, "ipc main hello", "webview main eval answer")
 }
