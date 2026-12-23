@@ -179,6 +179,20 @@ func runAndroid(ctx context.Context, subcmd string, args []string, root string, 
 	}
 }
 
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	if s.w == nil {
+		return len(p), nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
 func acquireAndroidLock(diagnostics io.Writer) func(string) (func(), error) {
 	return func(lockPath string) (func(), error) {
 		lk, err := helpers.OpenRWWithLog(lockPath, "Android", func(msg string) {
@@ -283,6 +297,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		hookMu     sync.Mutex
 		devSession *tauricli.DevSession
 	)
+	diag := &syncWriter{w: diagnostics}
 	killBeforeDev := func() {
 		hookMu.Lock()
 		s := devSession
@@ -301,7 +316,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		TauriConfig:       &cfg,
 		RawConfigJSON:     p.raw,
 		DevURL:            devURL,
-		AcquireLock:       acquireAndroidLock(diagnostics),
+		AcquireLock:       acquireAndroidLock(diag),
 		DeviceDeps:        android.DevicePromptDeps{Runner: hooks.runner, Context: ctx},
 		ResourceResolver:  tauriResourceResolver{},
 		OpenAndroidStudio: hooks.openStudio,
@@ -356,11 +371,11 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 				PlatformVersion: helpers.HostVersion(),
 				CheckMismatchedPackages: func(frontendDir, _ string) error {
 					return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
-						Warn: func(msg string) { fmt.Fprintln(diagnostics, msg) },
+						Warn: func(msg string) { fmt.Fprintln(diag, msg) },
 					})
 				},
 				StartHook: func(hctx context.Context, cmd util.Command, wait bool) (func(), error) {
-					return hooks.hookProcess(hctx, hooks.runner, cmd, wait, out, diagnostics)
+					return hooks.hookProcess(hctx, hooks.runner, cmd, wait, out, diag)
 				},
 				ReloadConfig: func(overlays []string) error {
 					reloaded, err := loadResolved(p.root, "android", overlays)
@@ -374,8 +389,8 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 					return nil
 				},
 				Info:  func(msg string) { fmt.Fprintln(out, msg) },
-				Warn:  func(msg string) { fmt.Fprintln(diagnostics, msg) },
-				Error: func(msg string) { fmt.Fprintln(diagnostics, msg) },
+				Warn:  func(msg string) { fmt.Fprintln(diag, msg) },
+				Error: func(msg string) { fmt.Fprintln(diag, msg) },
 			})
 			if err != nil {
 				return err
@@ -403,7 +418,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		StartApp: androidStartAppFn(hooks.runner, out),
 		Watch:    hooks.watch,
 		Info:     func(msg string) { fmt.Fprintln(out, msg) },
-		Error:    func(msg string) { fmt.Fprintln(diagnostics, msg) },
+		Error:    func(msg string) { fmt.Fprintln(diag, msg) },
 	}
 	_, err = hooks.runDev(ctx, opts, noise, deps)
 	return err

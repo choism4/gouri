@@ -62,16 +62,18 @@ func TestStartBuiltinDevServerServesAndBlocksTraversal(t *testing.T) {
 		t.Fatalf("GET /sub = (%d, %q)", resp.StatusCode, string(body))
 	}
 
-	// Disallowed Host header returns 403 Forbidden.
-	req, _ := http.NewRequest(http.MethodGet, srv.URL()+"/", nil)
-	req.Host = "evil.example"
-	resp, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("GET bad host: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("bad host status = %d, want 403", resp.StatusCode)
+	// Disallowed Host header and invalid/overflowing ports return 403 Forbidden.
+	for _, badHost := range []string{"evil.example", "127.0.0.1:notaport", "127.0.0.1:99999", "127.0.0.1:0", "127.0.0.1:"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL()+"/", nil)
+		req.Host = badHost
+		resp, err = http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET bad host %q: %v", badHost, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("bad host %q status = %d, want 403", badHost, resp.StatusCode)
+		}
 	}
 
 	// Traversal path does not expose secret.txt outside dist.
@@ -110,20 +112,26 @@ func TestBuiltinDevServerReloadWebSocket(t *testing.T) {
 	}
 	defer srv.Close()
 
-	// Cross-origin WebSocket upgrade must be rejected with 403 Forbidden.
-	badConn, err := net.DialTimeout("tcp", srv.Addr.String(), 2*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer badConn.Close()
-	fmt.Fprintf(badConn, "GET /__tauri_cli HTTP/1.1\r\nHost: %s\r\nOrigin: https://evil.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", srv.Addr.String())
-	badResp, err := http.ReadResponse(bufio.NewReader(badConn), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	badResp.Body.Close()
-	if badResp.StatusCode != http.StatusForbidden {
-		t.Fatalf("cross-origin WS status = %d, want 403", badResp.StatusCode)
+	// Cross-origin WebSocket upgrade and invalid Host port must be rejected with 403 Forbidden.
+	for _, tc := range []struct{ host, origin string }{
+		{srv.Addr.String(), "https://evil.example"},
+		{"127.0.0.1:notaport", "http://127.0.0.1"},
+		{"127.0.0.1:99999", "http://127.0.0.1"},
+	} {
+		badConn, err := net.DialTimeout("tcp", srv.Addr.String(), 2*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(badConn, "GET /__tauri_cli HTTP/1.1\r\nHost: %s\r\nOrigin: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", tc.host, tc.origin)
+		badResp, err := http.ReadResponse(bufio.NewReader(badConn), nil)
+		_ = badConn.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		badResp.Body.Close()
+		if badResp.StatusCode != http.StatusForbidden {
+			t.Fatalf("WS host=%q origin=%q status = %d, want 403", tc.host, tc.origin, badResp.StatusCode)
+		}
 	}
 
 	// Allowed origin upgrades to 101 and receives {"reload": true} on NotifyReload.

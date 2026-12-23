@@ -174,10 +174,12 @@ func SetupDev(ctx context.Context, opts *DevSetupOptions, cfg DevSetupConfig, de
 		if cwd == "" {
 			cwd = deps.Dirs.Frontend
 		} else if !filepath.IsAbs(cwd) {
-			if deps.Dirs.Frontend != "" {
-				cwd = filepath.Join(deps.Dirs.Frontend, cwd)
-			} else if deps.Dirs.Tauri != "" {
+			// Upstream src/dev.rs:148 calls set_current_dir(dirs.tauri) before
+			// running beforeDevCommand, matching src/build.rs:163.
+			if deps.Dirs.Tauri != "" {
 				cwd = filepath.Join(deps.Dirs.Tauri, cwd)
+			} else if deps.Dirs.Frontend != "" {
+				cwd = filepath.Join(deps.Dirs.Frontend, cwd)
 			}
 		}
 		host := deps.HostGOOS

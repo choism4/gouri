@@ -58,7 +58,7 @@ func TestSetupDevHookWaitBuiltinAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetupDev: %v", err)
 	}
-	if gotWait || gotCmd.Program != "sh" || gotCmd.Dir != "/proj/web" {
+	if gotWait || gotCmd.Program != "sh" || gotCmd.Dir != "/proj/src/web" {
 		t.Fatalf("unexpected hook: wait=%v cmd=%+v", gotWait, gotCmd)
 	}
 	if gotCmd.Env["TAURI_DEV_HOST"] != "192.168.1.5" || gotCmd.Env["TAURI_ENV_DEBUG"] != "true" || gotCmd.Env["TAURI_ENV_TARGET_TRIPLE"] != "aarch64-linux-android" {
@@ -120,5 +120,25 @@ func TestWaitForDevServerRetriesMessagesAndLimit(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) || stopped != 1 {
 		t.Fatalf("expected cancel cleanup: err=%v stopped=%d", err, stopped)
+	}
+
+	// ReloadConfig failure cleans up both background hook and built-in dev server (mutation M14).
+	reloadErr := errors.New("reload failed")
+	var rStopped, rClosed int
+	_, err = SetupDev(context.Background(), &DevSetupOptions{}, DevSetupConfig{
+		BeforeDevScript: "npm run dev",
+		FrontendDistDir: t.TempDir(),
+	}, DevSetupDeps{
+		Dirs: Dirs{Frontend: "/proj", Tauri: "/proj/src"},
+		StartHook: func(context.Context, util.Command, bool) (func(), error) {
+			return func() { rStopped++ }, nil
+		},
+		StartBuiltinServer: func(_ string, ip net.IP, _ *uint16) (net.Addr, func() error, error) {
+			return &net.TCPAddr{IP: ip, Port: 1430}, func() error { rClosed++; return nil }, nil
+		},
+		ReloadConfig: func([]string) error { return reloadErr },
+	})
+	if !errors.Is(err, reloadErr) || rStopped != 1 || rClosed != 1 {
+		t.Fatalf("expected reload cleanup: err=%v stopped=%d closed=%d", err, rStopped, rClosed)
 	}
 }

@@ -411,7 +411,7 @@ func readFileScoped(path, scope string) ([]byte, error) {
 		return nil, os.ErrPermission
 	}
 	info, err := os.Stat(canon)
-	if err != nil || info.IsDir() {
+	if err != nil || !info.Mode().IsRegular() {
 		return nil, os.ErrNotExist
 	}
 	return os.ReadFile(canon)
@@ -428,10 +428,23 @@ func requestHostAndPort(r *http.Request) (string, int) {
 	host := raw
 	port := 0
 	if h, p, err := net.SplitHostPort(raw); err == nil {
-		host = h
-		if v, perr := strconv.Atoi(p); perr == nil {
-			port = v
+		if p == "" {
+			return "", 0
 		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return "", 0
+			}
+		}
+		v, perr := strconv.Atoi(p)
+		if perr != nil || v < 1 || v > 65535 {
+			return "", 0
+		}
+		host = h
+		port = v
+	} else if strings.Contains(raw, ":") && !(strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]")) {
+		// Reject malformed host:port values (e.g. IPv6 without brackets or trailing colon).
+		return "", 0
 	}
 	host = strings.TrimPrefix(host, "[")
 	host = strings.TrimSuffix(host, "]")
