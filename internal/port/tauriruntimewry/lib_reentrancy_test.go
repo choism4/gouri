@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
@@ -26,6 +27,7 @@ func (s *fakeSystem) inside(prefix string, f func()) {
 // During a native call the system can call the application back, and that calls the runtime. Upstream
 // panics, as its windows are borrowed; here the call goes through, in the state of that moment.
 func TestCallsFromInsideNativeCalls(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, w := openWindow(t, s)
 		main, d, page := w.Webview.Webview.Dispatcher, w.Dispatcher, "webview main "
@@ -71,6 +73,7 @@ func TestCallsFromInsideNativeCalls(t *testing.T) {
 
 // The web view goes while a native call of its own message runs.
 func TestWebviewClosedInsideItsOwnCall(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	_, w := openWindow(t, s)
 	main := w.Webview.Webview.Dispatcher

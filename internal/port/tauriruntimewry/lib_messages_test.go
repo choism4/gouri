@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -61,6 +62,7 @@ func run(t *testing.T, r *Wry, s *fakeSystem) {
 
 // tao resets its runner after each run on every system but macOS, so the application gets Init again.
 func TestReadyOfEveryIteration(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		run(t, r, s)
@@ -84,6 +86,7 @@ func mustURL(t *testing.T, raw string) *url.URL {
 }
 
 func TestWindowSetters(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	dark := tauriutils.ThemeDark
 	icon := tauriruntime.Icon{RGBA: make([]byte, 4), Width: 1, Height: 1}
 	type d = tauriruntime.WindowDispatch
@@ -195,6 +198,7 @@ func get[T any](v T, err error) any {
 }
 
 func TestWindowGetters(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, w := openWindow(t, s)
 		d := w.Dispatcher
@@ -270,6 +274,7 @@ func TestWindowGetters(t *testing.T) {
 }
 
 func TestWebviewMessages(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, w := openWindow(t, s)
 	d := w.Webview.Webview.Dispatcher
@@ -325,6 +330,7 @@ func TestWebviewMessages(t *testing.T) {
 
 // A webview that is a child resizes with its window if it was told to, and its events are its own.
 func TestChildWebview(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r, w := openWindow(t, s)
 	p := pendingWebview(t, "child")
@@ -373,6 +379,7 @@ func TestChildWebview(t *testing.T) {
 }
 
 func TestReparent(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, a := openWindow(t, s)
 	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
@@ -438,6 +445,7 @@ func TestReparent(t *testing.T) {
 
 // Two goroutines reparent a webview at the same time while its handlers use the window ID.
 func TestReparentOffTheMainThread(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, a := openWindow(t, s)
 	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
@@ -465,6 +473,7 @@ func TestReparentOffTheMainThread(t *testing.T) {
 }
 
 func TestFocusOnWindows(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r, w := openWindow(t, s)
 	isFocused := func(want bool) {
@@ -536,6 +545,7 @@ func TestFocusOnWindows(t *testing.T) {
 }
 
 func TestWindowEvents(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		turn(t, r, s)
@@ -567,6 +577,7 @@ func TestWindowEvents(t *testing.T) {
 
 // A transparent window on Windows is drawn, and lets go of its surface when it closes.
 func TestTransparentWindow(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r := newRuntime(t, s)
 	p, err := tauriruntime.NewPendingWindow(newWindowBuilder(s).Transparent(true).BackgroundColor(tauriutils.Color{A: 1}), "main")
@@ -588,6 +599,7 @@ func TestTransparentWindow(t *testing.T) {
 }
 
 func TestUndecoratedResizing(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	s.resize = fakeResize{s}
 	r := newRuntime(t, s)
@@ -660,6 +672,7 @@ func TestRawWindow(t *testing.T) {
 }
 
 func TestApplicationMessages(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r, _ := openWindow(t, s)
 		h := r.Handle()
@@ -715,6 +728,7 @@ func TestApplicationMessages(t *testing.T) {
 }
 
 func TestIpcHandlerFollowsTheWebview(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	defer r.Close()

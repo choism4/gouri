@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -83,6 +84,7 @@ func (s *fakeSystem) logged(f func(event tauriruntime.RunEvent)) func(taurirunti
 
 // One window with one webview from Init to Exit: the user closes the window, and the runtime ends.
 func TestOneWindowFromInitToExit(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r := newRuntime(t, s)
 		window, err := r.CreateWindow(pendingWindow(t, s, "main", true), func(raw tauriruntime.RawWindow) {
@@ -156,6 +158,7 @@ func TestOneWindowFromInitToExit(t *testing.T) {
 
 // Closing a window from inside a callback, and from another goroutine, is queued.
 func TestCloseInsideCallbacks(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	a, err := r.CreateWindow(pendingWindow(t, s, "a", true), nil)
@@ -215,6 +218,7 @@ func TestCloseInsideCallbacks(t *testing.T) {
 // What is still open when the loop ends is dropped after the last event: the windows by ID, each before its
 // webviews. A call that waits meanwhile fails, and a queued task never runs.
 func TestDropOrderAtTheEnd(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSWindows)
 	r := newRuntime(t, s)
 	var first tauriruntime.DetachedWindow
@@ -307,6 +311,7 @@ func TestPluginPreventsAMessage(t *testing.T) {
 
 // Each iteration ends with Exit, and the runtime goes on.
 func TestRunIteration(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	w, err := r.CreateWindow(pendingWindow(t, s, "main", false), nil)
@@ -363,6 +368,7 @@ func TestRunExitsTheProcess(t *testing.T) {
 }
 
 func TestWrongThreadAndNilArguments(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	s.take()

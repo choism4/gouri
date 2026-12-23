@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -18,6 +19,7 @@ import (
 
 // Every attribute and handler of the contract gets to wry, on the systems that upstream has it on.
 func TestWebviewAttributes(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r := newRuntime(t, s)
 		defer r.Close()
@@ -123,6 +125,7 @@ func TestWebviewAttributes(t *testing.T) {
 }
 
 func TestWebviewHandlers(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
 	defer r.Close()
@@ -213,6 +216,7 @@ func TestWebviewHandlers(t *testing.T) {
 }
 
 func TestWebContexts(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
 	r, w := openWindow(t, s)
 	add := func(label string, dir *string) tauriruntime.DetachedWebview {
@@ -239,6 +243,7 @@ func TestWebContexts(t *testing.T) {
 
 // Only the first context of all can be automated, and it is never dropped, as upstream.
 func TestAutomation(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	t.Setenv("TAURI_WEBVIEW_AUTOMATION", "true")
 	s := newFakeSystem(OSMacOS)
 	r := newRuntime(t, s)
@@ -258,6 +263,7 @@ func TestAutomation(t *testing.T) {
 
 // On Linux a context takes a scheme once, and stays when its last webview is gone.
 func TestProtocolsOnLinux(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSLinux)
 	r := newRuntime(t, s)
 	defer r.Close()
@@ -279,6 +285,7 @@ func TestProtocolsOnLinux(t *testing.T) {
 }
 
 func TestCreationErrors(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r := newRuntime(t, s)
 		defer r.Close()
@@ -330,6 +337,7 @@ func TestCreationErrors(t *testing.T) {
 }
 
 func TestMissingWebviewRuntime(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		for _, debug := range []bool{true, false} {
 			s.versionErr = errors.New("missing")
@@ -375,6 +383,7 @@ func TestInitArguments(t *testing.T) {
 }
 
 func TestPlacement(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	type b = tauriruntime.WindowBuilder
 	center := dpi.LogicalPosition{X: 560, Y: 260} // 800x600 in 1920x1040 below 40
 	for _, c := range []struct {
@@ -418,6 +427,7 @@ func TestPlacement(t *testing.T) {
 }
 
 func TestFullscreenAndPosition(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
 		r := newRuntime(t, s)
 		defer r.Close()
@@ -442,6 +452,7 @@ func TestFullscreenAndPosition(t *testing.T) {
 }
 
 func TestTabbing(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	type b = tauriruntime.WindowBuilder
 	for i, c := range []struct {
 		os    OS

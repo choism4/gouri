@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,7 +43,8 @@ import (
 // A test whose first statement is guitest.Headless(t, "reason") may call NewApp and
 // CreateWindow of a fake and re-execute the test binary. It must not reach anything else
 // from the list, nor guitest.Require, also not behind guitest.Enabled. In a package of
-// windowPackages, or with a test file that imports one, the mark is refused.
+// windowPackages, or with a test file that imports one, the mark is refused. The exception is
+// fakePackage, where it must not reach the real system either.
 //
 // TestMain is checked too, except inside an if/switch whose condition calls
 // os.Getenv or guitest.Enabled: that is the re-executed child dispatch, which
@@ -50,6 +52,10 @@ import (
 func TestGUITestsAreGuarded(t *testing.T) {
 	root, err := moduleRoot()
 	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string][]source{}
+	if sources[fakePackage], err = parseSources(filepath.Join(root, filepath.FromSlash(fakePackage))); err != nil {
 		t.Fatal(err)
 	}
 	pkgs := map[string][]*ast.File{}
@@ -90,7 +96,7 @@ func TestGUITestsAreGuarded(t *testing.T) {
 			t.Fatal(err)
 		}
 		rel = filepath.ToSlash(rel)
-		for _, v := range checkPackage(rel, files) {
+		for _, v := range checkPackage(rel, files, sources[rel]) {
 			violations = append(violations, path.Join(rel, filepath.Base(fset.Position(v.fn.Pos()).Filename))+": "+v.fn.Name.Name+" "+v.what)
 		}
 	}
@@ -106,10 +112,12 @@ type violation struct {
 	what string
 }
 
-// checkPackage checks the test files of the package in dir, relative to the module.
-func checkPackage(dir string, files []*ast.File) (found []violation) {
+// checkPackage checks the test files of the package in dir, relative to the module. The other files
+// of the package are only needed for fakePackage.
+func checkPackage(dir string, files []*ast.File, sources []source) (found []violation) {
 	c, marked := newChecker(files), newChecker(files)
 	marked.headless = true
+	names := newRealNames(sources, files)
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -135,6 +143,14 @@ func checkPackage(dir string, files []*ast.File) (found []violation) {
 					add("calls guitest.Headless in a package that can open real windows: " + real)
 				} else if why := marked.reach(fn.Body, false); why != "" {
 					add("reaches " + why + " after guitest.Headless")
+				} else if dir != fakePackage {
+					continue
+				} else if len(sources) == 0 {
+					add("calls guitest.Headless in a package whose files the guard has not read")
+				} else if why := realFile("", file); why != "" {
+					add("calls guitest.Headless in a file that " + why)
+				} else if why := names.reach(fn.Body); why != "" {
+					add("reaches the real system after guitest.Headless: " + why)
 				}
 				continue
 			case c.guarded(fn.Body):
@@ -161,10 +177,14 @@ var windowPackages = []string{
 // test files imports, or "".
 func realWindows(dir string, files []*ast.File) string {
 	pkgs := []string{dir}
+	if dir == fakePackage {
+		pkgs = nil // checkPackage looks closer
+	}
 	for _, file := range files {
 		for _, spec := range file.Imports {
 			if p, err := strconv.Unquote(spec.Path.Value); err == nil {
-				if p, ok := strings.CutPrefix(p, "github.com/choism4/gouri/"); ok {
+				p, ok := strings.CutPrefix(p, "github.com/choism4/gouri/")
+				if ok && !(dir == fakePackage && slices.Contains(harmless, p)) {
 					pkgs = append(pkgs, p)
 				}
 			}
@@ -259,7 +279,7 @@ func press() { osinput.New() }
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		got := ""
-		for _, v := range checkPackage(dir, []*ast.File{file}) {
+		for _, v := range checkPackage(dir, []*ast.File{file}, nil) {
 			got += v.fn.Name.Name + " " + v.what + "\n"
 		}
 		if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) {
@@ -272,7 +292,7 @@ func press() { osinput.New() }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := checkPackage("p", []*ast.File{file}); len(got) != 2 {
+	if got := checkPackage("p", []*ast.File{file}, nil); len(got) != 2 {
 		t.Errorf("the mark in a helper: %d violations, want one for the helper and one for the test", len(got))
 	}
 }
