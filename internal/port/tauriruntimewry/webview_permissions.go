@@ -6,10 +6,13 @@
 
 package tauriruntimewry
 
-import "github.com/choism4/gouri/internal/port/wry"
+import (
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/wry"
+)
 
 // PermissionKind mirrors tauri_runtime::webview::PermissionKind.
-type PermissionKind int
+type PermissionKind = tauriruntime.PermissionKind
 
 const (
 	PermissionKindMicrophone PermissionKind = iota
@@ -31,7 +34,7 @@ const (
 )
 
 // PermissionResponse mirrors tauri_runtime::webview::PermissionResponse.
-type PermissionResponse int
+type PermissionResponse = tauriruntime.PermissionResponse
 
 const (
 	PermissionResponseAllow PermissionResponse = iota

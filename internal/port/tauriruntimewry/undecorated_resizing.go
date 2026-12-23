@@ -5,9 +5,7 @@
 // Translated from tauri-runtime-wry 2.12.5, src/undecorated_resizing.rs.
 //
 // Windows: all of it. The system calls are in undecorated_resizing_windows_impl.go.
-// GTK: only the decisions, which edge is hit, which cursor it has and whether a drag
-// begins. The GTK calls around them are missing: connecting the three signals, looking
-// up the toplevel, setting the cursor and beginning the drag.
+// GTK: the signals below borrow event data only until the callback returns.
 //
 // # Who owns what (Windows)
 //
@@ -47,7 +45,13 @@ package tauriruntimewry
 
 import (
 	"errors"
+	"math"
 	"sync"
+	"unsafe"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tao"
+	"github.com/choism4/gouri/internal/port/wry"
 )
 
 const (
@@ -768,4 +772,136 @@ func gtkTouch(w gtkToplevel, begin bool, rootX, rootY float64) (gdkWindowEdge, b
 		return 0, false
 	}
 	return w.hitTestWindowRoot(rootX, rootY).toGtkEdge()
+}
+
+// GTK 3. GObject holds a signal token until its closure notifier runs.
+// Never capture the widget here. The signal supplies it, even after reparent.
+type gtkRuntime struct {
+	ref                             func(uintptr) uintptr
+	unref                           func(uintptr)
+	connect                         func(uintptr, string, func(uintptr, unsafe.Pointer) int32) uintptr
+	workarea                        func(uintptr, *GdkWorkarea)
+	setSensitive                    func(uintptr, int32)
+	isSensitive                     func(uintptr) int32
+	addEvents                       func(uintptr, int32)
+	toplevel                        func(uintptr) uintptr
+	windowType                      func() uintptr
+	isA                             func(uintptr, uintptr) int32
+	decorated, resizable, maximized func(uintptr) int32
+	window, display                 func(uintptr) uintptr
+	position                        func(uintptr, *int32, *int32)
+	scale, width, height            func(uintptr) int32
+	root                            func(unsafe.Pointer, *float64, *float64) int32
+	cursor                          func(uintptr, gdkCursorType) uintptr
+	setCursor                       func(uintptr, uintptr)
+	button                          func(unsafe.Pointer, *uint32) int32
+	eventType                       func(unsafe.Pointer) int32
+	device                          func(unsafe.Pointer) uintptr
+	time                            func(unsafe.Pointer) uint32
+	drag                            func(uintptr, gdkWindowEdge, int32, int32, int32, uint32)
+	dragDevice                      func(uintptr, gdkWindowEdge, uintptr, int32, int32, int32, uint32)
+}
+
+func (*gtkRuntime) AttachWindow(*tao.Window)           {}
+func (*gtkRuntime) DetachWindow(*tao.Window)           {}
+func (*gtkRuntime) UpdateDragRegion(*tao.Window, bool) {}
+
+func (g *gtkRuntime) AttachWebview(w *wry.WebView) {
+	view := gtkView(w).RawWebView().(ownedWebkit)
+	defer view.Release()
+	v := view.Get()
+	if v == 0 {
+		return
+	}
+	const motion, button1Motion, press, touch = 1 << 2, 1 << 5, 1 << 8, 1 << 22
+	g.addEvents(v, motion|button1Motion|press|touch)
+	g.connect(v, "motion-notify-event", g.motion)
+	g.connect(v, "button-press-event", g.press)
+	g.connect(v, "touch-event", g.touch)
+}
+
+func (g *gtkRuntime) resizableWindow(v uintptr) uintptr {
+	top := g.toplevel(v)
+	if top == 0 || g.isA(top, g.windowType()) == 0 || g.decorated(top) != 0 || g.resizable(top) == 0 || g.maximized(top) != 0 {
+		return 0
+	}
+	return g.window(top)
+}
+
+func (g *gtkRuntime) geometry(win uintptr) (t gtkToplevel) {
+	t.resizable = true
+	g.position(win, &t.x, &t.y)
+	t.scaleFactor = g.scale(win)
+	t.width = g.width(win)
+	t.height = g.height(win)
+	return
+}
+
+func (g *gtkRuntime) motion(v uintptr, event unsafe.Pointer) int32 {
+	win := g.resizableWindow(v)
+	if win == 0 {
+		return 0
+	}
+	view := g.window(v)
+	if view == 0 {
+		return 0
+	}
+	var x, y float64
+	if g.root(event, &x, &y) == 0 {
+		return 0
+	}
+	kind, ok := gtkMotion(g.geometry(win), x, y)
+	if !ok {
+		return 0
+	}
+	c := g.cursor(g.display(view), kind)
+	if c != 0 {
+		defer g.unref(c)
+	}
+	g.setCursor(view, c)
+	return 1
+}
+
+func (g *gtkRuntime) press(v uintptr, event unsafe.Pointer) int32 {
+	var button uint32
+	if g.button(event, &button) == 0 || button != 1 {
+		return 0
+	}
+	win := g.resizableWindow(v)
+	if win == 0 {
+		return 0
+	}
+	var x, y float64
+	if g.root(event, &x, &y) == 0 {
+		return 0
+	}
+	edge, ok := gtkButtonPress(g.geometry(win), button, x, y)
+	if !ok {
+		return 0
+	}
+	g.drag(win, edge, 1, dpi.PixelI32(math.Trunc(x)), dpi.PixelI32(math.Trunc(y)), g.time(event))
+	return 1
+}
+
+func (g *gtkRuntime) touch(v uintptr, event unsafe.Pointer) int32 {
+	const touchBegin = 37
+	if g.eventType(event) != touchBegin {
+		return 0
+	}
+	win := g.resizableWindow(v)
+	if win == 0 {
+		return 0
+	}
+	var x, y float64
+	if g.root(event, &x, &y) == 0 {
+		return 0
+	}
+	d := g.device(event)
+	if d == 0 {
+		return 0
+	}
+	if edge, ok := gtkTouch(g.geometry(win), true, x, y); ok {
+		g.dragDevice(win, edge, d, 0, dpi.PixelI32(math.Trunc(x)), dpi.PixelI32(math.Trunc(y)), g.time(event))
+	}
+	return 0
 }

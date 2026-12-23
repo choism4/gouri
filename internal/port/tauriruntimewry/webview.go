@@ -1,0 +1,24 @@
+// Copyright 2019-2024 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri-runtime-wry 2.12.5, src/webview.rs: what with_webview passes on. The type of each
+// system has its own name here. On Linux it is the webkit2gtk::WebView and on Android the JniHandle, as
+// wry gives them.
+
+package tauriruntimewry
+
+// WebviewMacOS holds borrowed pointers to a WKWebView, its WKUserContentController and its NSWindow.
+type WebviewMacOS struct{ Webview, Manager, NSWindow uintptr }
+
+// WebviewIOS holds borrowed pointers to a WKWebView, its WKUserContentController and its UIViewController.
+type WebviewIOS struct{ Webview, Manager, ViewController uintptr }
+
+// IOSWebviewHandles returns the three pointers. The port of tauri does not import this package and knows
+// the value by this method.
+func (w WebviewIOS) IOSWebviewHandles() (view, manager, controller uintptr) {
+	return w.Webview, w.Manager, w.ViewController
+}
+
+// WebviewWindows holds the ICoreWebView2Controller and the ICoreWebView2Environment, as wry has them.
+type WebviewWindows struct{ Controller, Environment any }

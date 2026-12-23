@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -31,10 +33,27 @@ type scene struct {
 	platform   wry.PlatformSpecificWebViewAttributes
 }
 
+// realHandlers makes the next scenes use the translated handlers. It is the path of a
+// folder with two extensions, "a" and "b".
+var realHandlers string
+
+func withRealHandlers(t *testing.T) {
+	realHandlers = t.TempDir()
+	t.Cleanup(func() { realHandlers = "" })
+	for _, name := range []string{"a", "b"} {
+		if err := os.Mkdir(filepath.Join(realHandlers, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func newScene(child bool) *scene {
 	sys := newFakeSys()
 	s := &scene{sys: sys, handlers: &fakeHandlers{sys: sys}, child: child, parent: sys.addParent(800, 600)}
 	s.host = Host{Sys: sys, Handlers: s.handlers}
+	if realHandlers != "" {
+		s.host.Handlers = nil
+	}
 	s.attributes = wry.DefaultWebViewAttributes()
 	s.platform = wry.DefaultPlatformSpecificWebViewAttributes()
 	return s
@@ -59,6 +78,16 @@ func (s *scene) everything() *scene {
 	p.ProfileName = ptr("work")
 	p.BrowserExtensionsEnabled = true
 	p.ExtensionPath = ptr("dir")
+	if realHandlers != "" {
+		sys := s.sys
+		sys.inner = 2
+		p.ExtensionPath = &realHandlers
+		a.DocumentTitleChangedHandler = func(string) {}
+		a.OnPageLoadHandler = func(wry.PageLoadEvent, string) {}
+		a.NavigationHandler = func(string) bool { return true }
+		a.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse { return nil }
+		a.DownloadStartedHandler = func(string, *string) bool { return true }
+	}
 	return s
 }
 
@@ -234,7 +263,7 @@ func TestReferencesDuringPump(t *testing.T) {
 func TestGivenEnvironmentIsUsedUp(t *testing.T) {
 	for name, broken := range map[string]func(s *scene){
 		"no handle":  func(s *scene) { s.parent = 0 },
-		"no host":    func(s *scene) { s.host.Handlers = nil },
+		"no host":    func(s *scene) { s.host.Sys = nil },
 		"no window":  func(s *scene) { s.sys.fail["CreateWindowExW"] = WindowsError{Code: -1} },
 		"controller": func(s *scene) { s.sys.controllerHR = E_UNEXPECTED },
 	} {
@@ -1029,6 +1058,20 @@ func TestReusedNumbers(t *testing.T) {
 		"OperationsOnADeadContainer": TestOperationsOnADeadContainer,
 		"ParentOfAnotherThread":      TestParentOfAnotherThread,
 		"NewParentWithTheOldNumber":  testNewParentWithTheOldNumber,
+
+		"RealCreation":               TestRealCreation,
+		"WindowCloseRequested":       TestWindowCloseRequested,
+		"CloseInsideEvents":          TestCloseInsideEvents,
+		"NewWindowOpensAnother":      TestNewWindowOpensAnotherWebView,
+		"CloseInsideNewWindow":       TestCloseInsideNewWindow,
+		"NewWindowWithoutItsMessage": TestNewWindowWithoutItsMessage,
+		"ProtocolResponder":          TestProtocolResponder,
+		"ProtocolAnswersRaceWithEnd": TestProtocolAnswersRaceWithTheEnd,
+		"CloseInsideRequests":        TestCloseInsideRequests,
+		"DropTargetsAreRevoked":      TestDropTargetsAreRevoked,
+		"CloseInsideADrop":           TestCloseInsideADrop,
+		"WebOperations":              TestWebOperations,
+		"CookiesWait":                TestCookiesWait,
 	} {
 		t.Run(name, f)
 	}
@@ -1459,8 +1502,6 @@ func TestErrors(t *testing.T) {
 	}
 	_, err := New(s.host, fakeHandle{err: errors.New("gone")}, s.attributes, s.platform)
 	equal(t, "handle error", err, error(wry.WindowHandleError{Err: errors.New("gone")}))
-	_, err = New(Host{Sys: s.sys}, fakeHandle{raw: s.parent}, s.attributes, s.platform)
-	equal(t, "no handlers", err, ErrIncompleteHost)
 	_, err = New(Host{Handlers: s.handlers}, fakeHandle{raw: s.parent}, s.attributes, s.platform)
 	equal(t, "no system", err, ErrIncompleteHost)
 

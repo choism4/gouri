@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-34	macos	fn	generate	4ebe3495aad3	divergent	unit		internal/port/tauricli/mobile/ios/project.go#Generate	Upstream mode matches published CLI; Go mode replaces Build Rust Code with Go c-archive phase and xcfilelists; rustup target install retired
+34	macos	fn	generate	4ebe3495aad3	divergent	unit		internal/port/tauricli/mobile/ios/project.go#Generate	Upstream mode matches published CLI; Go mode replaces Build Rust Code with Go c-archive phase and xcfilelists, omits fileGroups: [../../src] when <root>/src does not exist (preserves it verbatim when present), and retires rustup target install
