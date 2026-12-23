@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+59	macos,windows,linux,ios,android	method	EventTarget::any	1f8e31891675	translated	unit		internal/port/tauri/event/mod.go#TargetOfAny	covered by TestEventTargetsAndScriptsMatchFixture
+64	macos,windows,linux,ios,android	method	EventTarget::app	ba7d81ab9078	translated	unit		internal/port/tauri/event/mod.go#TargetOfApp	covered by TestEventTargetsAndScriptsMatchFixture
+69	macos,windows,linux,ios,android	method	EventTarget::labeled	479dae5dfa39	translated	unit		internal/port/tauri/event/mod.go#TargetOfLabeled	covered by TestEventTargetsAndScriptsMatchFixture
+76	macos,windows,linux,ios,android	method	EventTarget::window	6d6971dffa94	translated	unit		internal/port/tauri/event/mod.go#TargetOfWindow	covered by TestEventTargetsAndScriptsMatchFixture
+83	macos,windows,linux,ios,android	method	EventTarget::webview	0fc007d26db7	translated	unit		internal/port/tauri/event/mod.go#TargetOfWebview	covered by TestEventTargetsAndScriptsMatchFixture
+90	macos,windows,linux,ios,android	method	EventTarget::webview_window	5a2512871e51	translated	unit		internal/port/tauri/event/mod.go#TargetOfWebviewWindow	covered by TestEventTargetsAndScriptsMatchFixture
+97	macos,windows,linux,ios,android	impl	<EventTarget as From<T>>	1af988c3ac9a	translated	unit		internal/port/tauri/event/mod.go#ParseEventTarget	returns AnyLabel
+98	macos,windows,linux,ios,android	method	<EventTarget as From<T>>::from	74cfe4ffae4e	translated	unit		internal/port/tauri/event/mod.go#ParseEventTarget	returns AnyLabel
+105	macos,windows,linux,ios,android	impl	<EventTarget as FromStr>	bc0ade98e719	translated	unit		internal/port/tauri/event/mod.go#ParseEventTarget	returns AnyLabel
+108	macos,windows,linux,ios,android	method	<EventTarget as FromStr>::from_str	d0782264f44e	translated	unit		internal/port/tauri/event/mod.go#ParseEventTarget	returns AnyLabel
+125	macos,windows,linux,ios,android	method	EmitArgs::new	3c076aa2c801	translated	unit		internal/port/tauri/event/mod.go#NewEmitArgs	uses SetEscapeHTML(false) matching serde_json
+134	macos,windows,linux,ios,android	method	EmitArgs::new_str	4aee9f4f8197	translated	unit		internal/port/tauri/event/mod.go#NewEmitArgsStr	covered by TestEventTargetsAndScriptsMatchFixture
+152	macos,windows,linux,ios,android	method	Event::new	aca3e03fe73d	translated	unit		internal/port/tauri/event/mod.go#newEvent	covered by TestEventSequencesMatchUpstreamFixture
+157	macos,windows,linux,ios,android	method	Event::id	0f653f1a4b9d	translated	unit		internal/port/tauri/event/mod.go#Event.ID	covered by TestEventSequencesMatchUpstreamFixture
+162	macos,windows,linux,ios,android	method	Event::payload	f784dcf62a03	translated	unit		internal/port/tauri/event/mod.go#Event.Payload	covered by TestEventSequencesMatchUpstreamFixture
+167	macos,windows,linux,ios,android	fn	listen_js_script	ae97efdb79fc	translated	unit		internal/port/tauri/event/mod.go#ListenJSScript	byte-for-byte matched fixture
+194	macos,windows,linux,ios,android	fn	emit_js_script	22c7ae6e6031	translated	unit		internal/port/tauri/event/mod.go#EmitJSScript	byte-for-byte matched fixture
+208	macos,windows,linux,ios,android	fn	unlisten_js_script	d6b06c1ff920	translated	unit		internal/port/tauri/event/mod.go#UnlistenJSScript	byte-for-byte matched fixture
+227	macos,windows,linux,ios,android	fn	event_initialization_script	bd5435f54702	translated	unit		internal/port/tauri/event/mod.go#EventInitializationScript	byte-for-byte matched fixture
+249	macos,windows,linux,ios,android	test	tests::test_illegal_event_name	d0e05ebf9a99	translated	unit		internal/port/tauri/event/event_test.go#TestIllegalEventNameUpstream	ported upstream unit test

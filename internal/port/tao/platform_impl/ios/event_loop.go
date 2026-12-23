@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"math"
 	"sync"
-	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	t "github.com/choism4/gouri/internal/port/tao"
@@ -85,7 +84,7 @@ type EventLoop struct {
 	ui        Native
 	api       Frameworks
 	callbacks Callbacks
-	now       func() time.Time
+	now       func() t.Instant
 	observers []ID
 	timer     ID
 	windows   map[ID]*Window
@@ -103,7 +102,7 @@ type EventLoop struct {
 }
 
 func NewEventLoop(ui Native, api Frameworks, callbacks Callbacks) *EventLoop {
-	l := &EventLoop{ui: ui, api: api, callbacks: callbacks, now: time.Now, windows: make(map[ID]*Window)}
+	l := &EventLoop{ui: ui, api: api, callbacks: callbacks, now: t.InstantNow, windows: make(map[ID]*Window)}
 	l.main()
 	l.state.flow = t.ControlFlowPoll{}
 	l.state.gpu = make(map[*Window]bool)

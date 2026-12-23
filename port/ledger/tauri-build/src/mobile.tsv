@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux,ios,android	fn	update_android_manifest_file_associations	351cf1370ebe	translated	unit		internal/port/tauribuild/mobile.go#UpdateAndroidManifestFileAssociations	Reused from PR 169; delegates to tauriutils.UpdateAndroidManifest (unchecked in this PR)
+22	macos,windows,linux,ios,android	fn	generate_file_association_intent_filters	cb2e61e31282	translated	unit		internal/port/tauribuild/mobile.go#generateFileAssociationIntentFilters	Reused from PR 169; preserves insertion order instead of HashSet order for determinism
+115	macos,windows,linux,ios,android	fn	extension_to_mime_type	db808cc7fa0f	translated	unit		internal/port/tauribuild/mobile.go#extensionToMimeType	Reused from PR 169
+147	macos,windows,linux,ios,android	fn	generate_gradle_files	522818cbe3d4	translated	unit		internal/port/tauribuild/mobile.go#GenerateGradleFiles	Reused from PR 169; TryBuild checks WriteRoot containment and sorts environ before calling

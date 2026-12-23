@@ -1,0 +1,103 @@
+name: Mobile C1 (tauri-build and tauri-macros hooks)
+on:
+  pull_request:
+    paths:
+      - 'internal/port/tauribuild/**'
+      - 'internal/port/taurimacros/**'
+      - 'internal/port/tauriutils/lib*.go'
+      - 'internal/port/tauriutils/build*.go'
+      - 'mobile/C1_BUILD.md'
+      - '.github/workflows/mobile-c1-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('mobile-c1-build-pr-{0}', github.event.pull_request.number) || format('mobile-c1-build-{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  c1-build-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.26.2'
+
+      - name: Verify tauri-build 2.7.6, tauri-macros 2.7.6, and tauri-utils 2.10.4 checksums
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/c1-crates"
+          mkdir -p "$WORK"
+          python3 - <<'PY'
+          import hashlib, json, os, tarfile, urllib.request
+          work = os.environ["RUNNER_TEMP"] + "/c1-crates"
+          for name, ver, idx_path in [
+              ("tauri-build", "2.7.6", "ta/ur/tauri-build"),
+              ("tauri-macros", "2.7.6", "ta/ur/tauri-macros"),
+              ("tauri-utils", "2.10.4", "ta/ur/tauri-utils"),
+          ]:
+              idx_url = f"https://index.crates.io/{idx_path}"
+              with urllib.request.urlopen(urllib.request.Request(idx_url, headers={"User-Agent": "gouri-ci"})) as r:
+                  idx_cksum = next(json.loads(l)["cksum"] for l in r.read().decode().splitlines() if json.loads(l)["vers"] == ver)
+              url = f"https://static.crates.io/crates/{name}/{name}-{ver}.crate"
+              with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gouri-ci"})) as r:
+                  raw = r.read()
+              got = hashlib.sha256(raw).hexdigest()
+              assert got == idx_cksum, f"{name} checksum mismatch: {got} != {idx_cksum}"
+              p = f"{work}/{name}-{ver}.crate"
+              with open(p, "wb") as f:
+                  f.write(raw)
+              with tarfile.open(p, "r:gz") as tf:
+                  tf.extractall(work)
+              print(f"{name} {ver} verified sha256={got}")
+          PY
+
+      - name: Run unit tests and differential comparison against real tauri-build 2.7.6
+        run: |
+          set -euo pipefail
+          HARNESS="$RUNNER_TEMP/c1-harness"
+          SRC_MOBILE="$RUNNER_TEMP/c1-crates/tauri-build-2.7.6/src/mobile.rs"
+          mkdir -p "$HARNESS/src"
+          cat <<'TOML' > "$HARNESS/Cargo.toml"
+          [package]
+          name = "c1-real-harness"
+          version = "0.1.0"
+          edition = "2024"
+
+          [dependencies]
+          anyhow = "1"
+          serde_json = { version = "1", features = ["float_roundtrip"] }
+          tauri-utils = { version = "=2.10.4", features = ["build-2", "resources"] }
+          TOML
+          cat <<RS > "$HARNESS/src/main.rs"
+          #[path = "$SRC_MOBILE"]
+          mod mobile;
+
+          use std::path::PathBuf;
+          fn main() {
+              let mut args = std::env::args().skip(1);
+              match args.next().as_deref() {
+                  Some("gradle") => {
+                      let proj = PathBuf::from(args.next().expect("project dir"));
+                      mobile::generate_gradle_files(proj).expect("generate_gradle_files");
+                  }
+                  Some("manifest") => {
+                      let raw = args.next().expect("json");
+                      let assoc: Vec<tauri_utils::config::FileAssociation> =
+                          serde_json::from_str(&raw).expect("parse FileAssociation");
+                      mobile::update_android_manifest_file_associations(&assoc)
+                          .expect("update_android_manifest_file_associations");
+                  }
+                  other => panic!("unknown mode: {other:?}"),
+              }
+          }
+          RS
+          cargo build --manifest-path "$HARNESS/Cargo.toml"
+          GOURI_REAL_TAURI_BUILD_HARNESS="$HARNESS/target/debug/c1-real-harness" \
+          go test -count=1 -v ./internal/port/tauriutils/... ./internal/port/tauribuild/... ./internal/port/taurimacros/...
+          bash scripts/lint_skill_pr.sh
+          bash scripts/gate1.sh --cgo-only

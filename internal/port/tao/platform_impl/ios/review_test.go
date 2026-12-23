@@ -171,8 +171,8 @@ func TestSeveralWindows(test *testing.T) {
 
 func TestLinksAndPastDeadline(test *testing.T) {
 	l, k := fixture(test)
-	now := time.Unix(100, 0)
-	l.now = func() time.Time { return now }
+	now := t.Instant{}.Add(100 * time.Second)
+	l.now = func() t.Instant { return now }
 	l.WillLaunch(func(e t.Event, target *t.EventLoopWindowTarget, flow *t.ControlFlow) {
 		k.handle(e, target, flow)
 		*flow = t.ControlFlowWaitUntil{Instant: now.Add(-time.Second)}

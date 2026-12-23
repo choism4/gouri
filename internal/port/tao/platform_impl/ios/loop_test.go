@@ -269,8 +269,8 @@ func TestReentrantScaleAndReuse(test *testing.T) {
 func TestSleepAndRedraw(test *testing.T) {
 	l, k := fixture(test)
 	k.gpu = true
-	now := time.Unix(100, 0)
-	l.now = func() time.Time { return now }
+	now := t.Instant{}.Add(100 * time.Second)
+	l.now = func() t.Instant { return now }
 	var next t.ControlFlow = t.ControlFlowWait{}
 	var w *Window
 	l.WillLaunch(func(e t.Event, target *t.EventLoopWindowTarget, flow *t.ControlFlow) {

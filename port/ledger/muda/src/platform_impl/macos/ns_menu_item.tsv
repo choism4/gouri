@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	macos	selector	NsMenuItem::[customAction:]	622e5999c5e5	unreviewed				
-36	macos	selector	NsMenuItem::[customShowAboutPanel:]	b577f265d036	unreviewed				
-43	macos	method	NsMenuItem::new	9c2059dfabb0	unreviewed				
-55	macos	method	NsMenuItem::create	54c3186dd740	unreviewed				
+31	macos	selector	NsMenuItem::[customAction:]	622e5999c5e5	translated	unit		internal/port/muda/platform_impl/macos/ns_menu_item.go#Backend.nativeCustomAction	Runtime does not use it yet.
+36	macos	selector	NsMenuItem::[customShowAboutPanel:]	b577f265d036	translated	unit		internal/port/muda/platform_impl/macos/ns_menu_item.go#Backend.nativeCustomShowAboutPanel	Runtime does not use it yet. Not observed in a running application yet.
+43	macos	method	NsMenuItem::new	9c2059dfabb0	translated	unit		internal/port/muda/platform_impl/macos/ns_menu_item.go#Backend.newNSMenuItem	Runtime does not use it yet.
+55	macos	method	NsMenuItem::create	54c3186dd740	translated	unit		internal/port/muda/platform_impl/macos/ns_menu_item.go#Backend.createNSMenuItem	Runtime does not use it yet.

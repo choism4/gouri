@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	windows	fn	apply_effects	e9227e966885	translated	unit		internal/port/tauri/vibrancy/windows.go#ApplyEffectsWindows	Not wired into the runtime or checked by another reviewer yet.
+49	windows	fn	clear_effects	d6e7ac6854d9	translated	unit		internal/port/tauri/vibrancy/windows.go#ClearEffectsWindows	Not wired into the runtime or checked by another reviewer yet.

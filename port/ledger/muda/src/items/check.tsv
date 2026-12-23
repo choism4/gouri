@@ -1,22 +1,22 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-37	macos,windows,linux,ios,android	impl	<CheckMenuItem as crate::sealed::Sealed>	75dc843ee2ea	unreviewed				
-38	macos,windows,linux,ios,android	impl	<CheckMenuItem as IsMenuItem>	9cf8ad71cda1	unreviewed				
-39	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::kind	364c1fd5a0e8	unreviewed				
-43	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::id	f2fbd3d2e314	unreviewed				
-47	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::into_id	a2a35c6593a8	unreviewed				
-54	macos,windows,linux,ios,android	method	CheckMenuItem::builder	e1aa7e6402ba	unreviewed				
-62	macos,windows,linux,ios,android	method	CheckMenuItem::new	b3f57ae90059	unreviewed				
-81	macos,windows,linux,ios,android	method	CheckMenuItem::with_id	b95af53dcd15	unreviewed				
-97	macos,windows,linux,ios,android	method	CheckMenuItem::new_inner	0e53293e8b16	unreviewed				
-126	macos,windows,linux,ios,android	method	CheckMenuItem::id	62021c24fce0	unreviewed				
-131	macos,windows,linux,ios,android	method	CheckMenuItem::text	2a3a2811382f	unreviewed				
-139	macos,windows,linux,ios,android	method	CheckMenuItem::set_text	03d8f91f0952	unreviewed				
-153	macos,windows,linux,ios,android	method	CheckMenuItem::set_styled_text	55854ba640eb	unreviewed				
-170	macos,windows,linux,ios,android	method	CheckMenuItem::is_enabled	e7f214001d2c	unreviewed				
-176	macos,windows,linux,ios,android	method	CheckMenuItem::set_enabled	3525efa1ea07	unreviewed				
-184	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator	7868ab64019c	unreviewed				
-191	macos,windows,linux,ios,android	method	CheckMenuItem::set_key_accelerator	71142ce7a314	unreviewed				
-195	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator_inner	04325de3af97	unreviewed				
-208	macos,windows,linux,ios,android	method	CheckMenuItem::is_checked	89ccf9527f5a	unreviewed				
-214	macos,windows,linux,ios,android	method	CheckMenuItem::set_checked	4441e3a96b14	unreviewed				
-220	macos,windows,linux,ios,android	method	CheckMenuItem::into_id	fc5c2c83214d	unreviewed				
+37	macos,windows,linux,ios,android	impl	<CheckMenuItem as crate::sealed::Sealed>	75dc843ee2ea	not-applicable	read			Impl header or Rust marker trait.
+38	macos,windows,linux,ios,android	impl	<CheckMenuItem as IsMenuItem>	9cf8ad71cda1	not-applicable	read			Impl header or Rust marker trait.
+39	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::kind	364c1fd5a0e8	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.Kind	The kind owns a clone of the item. Runtime does not use it yet.
+43	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::id	f2fbd3d2e314	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.ID	Runtime does not use it yet.
+47	macos,windows,linux,ios,android	method	<CheckMenuItem as IsMenuItem>::into_id	a2a35c6593a8	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.IntoID	Runtime does not use it yet.
+54	macos,windows,linux,ios,android	method	CheckMenuItem::builder	e1aa7e6402ba	translated	unit		internal/port/muda/builder_check.go#NewCheckMenuItemBuilder	Runtime does not use it yet.
+62	macos,windows,linux,ios,android	method	CheckMenuItem::new	b3f57ae90059	translated	unit		internal/port/muda/item_check.go#NewCheckMenuItem	Runtime does not use it yet.
+81	macos,windows,linux,ios,android	method	CheckMenuItem::with_id	b95af53dcd15	translated	unit		internal/port/muda/item_check.go#NewCheckMenuItemWithID	Runtime does not use it yet.
+97	macos,windows,linux,ios,android	method	CheckMenuItem::new_inner	0e53293e8b16	translated	unit		internal/port/muda/item_check.go#newCheckMenuItemInner	Runtime does not use it yet.
+126	macos,windows,linux,ios,android	method	CheckMenuItem::id	62021c24fce0	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.ID	Runtime does not use it yet.
+131	macos,windows,linux,ios,android	method	CheckMenuItem::text	2a3a2811382f	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.Text	Runtime does not use it yet.
+139	macos,windows,linux,ios,android	method	CheckMenuItem::set_text	03d8f91f0952	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+153	macos,windows,linux,ios,android	method	CheckMenuItem::set_styled_text	55854ba640eb	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetStyledText	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+170	macos,windows,linux,ios,android	method	CheckMenuItem::is_enabled	e7f214001d2c	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.IsEnabled	Runtime does not use it yet.
+176	macos,windows,linux,ios,android	method	CheckMenuItem::set_enabled	3525efa1ea07	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetEnabled	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+184	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator	7868ab64019c	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetAccelerator	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+191	macos,windows,linux,ios,android	method	CheckMenuItem::set_key_accelerator	71142ce7a314	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetKeyAccelerator	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+195	macos,windows,linux,ios,android	method	CheckMenuItem::set_accelerator_inner	04325de3af97	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.setAcceleratorInner	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+208	macos,windows,linux,ios,android	method	CheckMenuItem::is_checked	89ccf9527f5a	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.IsChecked	Runtime does not use it yet.
+214	macos,windows,linux,ios,android	method	CheckMenuItem::set_checked	4441e3a96b14	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.SetChecked	ErrBusy or ErrClosed where upstream panics or cannot be called. Runtime does not use it yet.
+220	macos,windows,linux,ios,android	method	CheckMenuItem::into_id	fc5c2c83214d	translated	unit		internal/port/muda/item_check.go#CheckMenuItem.IntoID	Closes the item. Runtime does not use it yet.

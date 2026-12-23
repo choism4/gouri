@@ -1,0 +1,58 @@
+{"case":"remove_hyperlink","input":"","output":""}
+{"case":"remove_hyperlink","input":"plain error","output":"plain error"}
+{"case":"remove_hyperlink","input":"This is a <A href=\"some link\">test</A> string.","output":"This is a test string."}
+{"case":"remove_hyperlink","input":"<a>one</a> and <b>two</b>","output":"one and two"}
+{"case":"remove_hyperlink","input":"unclosed <a href='x'>tail","output":"unclosed tail"}
+{"case":"remove_hyperlink","input":"nested <<inner>>after","output":"nested after"}
+{"case":"remove_hyperlink","input":"angle > before <tag>ok</tag>","output":"angle  before ok"}
+{"case":"remove_hyperlink","input":"unicode 한글 <a href=\"https://example.com\">링크</a> 끝","output":"unicode 한글 링크 끝"}
+{"case":"material","name":"AppearanceBased","value":0}
+{"case":"material","name":"Light","value":1}
+{"case":"material","name":"Dark","value":2}
+{"case":"material","name":"Titlebar","value":3}
+{"case":"material","name":"Selection","value":4}
+{"case":"material","name":"Menu","value":5}
+{"case":"material","name":"Popover","value":6}
+{"case":"material","name":"Sidebar","value":7}
+{"case":"material","name":"MediumLight","value":8}
+{"case":"material","name":"UltraDark","value":9}
+{"case":"material","name":"HeaderView","value":10}
+{"case":"material","name":"Sheet","value":11}
+{"case":"material","name":"WindowBackground","value":12}
+{"case":"material","name":"HudWindow","value":13}
+{"case":"material","name":"FullScreenUI","value":15}
+{"case":"material","name":"Tooltip","value":17}
+{"case":"material","name":"ContentBackground","value":18}
+{"case":"material","name":"UnderWindowBackground","value":21}
+{"case":"material","name":"UnderPageBackground","value":22}
+{"case":"effect_state","name":"FollowsWindowActiveState","value":0}
+{"case":"effect_state","name":"Active","value":1}
+{"case":"effect_state","name":"Inactive","value":2}
+{"case":"glass_style","name":"Regular","value":0}
+{"case":"glass_style","name":"Clear","value":1}
+{"case":"glass_style","name":"Dock","value":2}
+{"case":"glass_style","name":"AppIcons","value":3}
+{"case":"glass_style","name":"Widgets","value":4}
+{"case":"glass_style","name":"Text","value":5}
+{"case":"glass_style","name":"AvPlayer","value":6}
+{"case":"glass_style","name":"FaceTime","value":7}
+{"case":"glass_style","name":"ControlCenter","value":8}
+{"case":"glass_style","name":"NotificationCenter","value":9}
+{"case":"glass_style","name":"Monogram","value":10}
+{"case":"glass_style","name":"Bubbles","value":11}
+{"case":"glass_style","name":"Identity","value":12}
+{"case":"glass_style","name":"FocusBorder","value":13}
+{"case":"glass_style","name":"FocusPlatter","value":14}
+{"case":"glass_style","name":"Keyboard","value":15}
+{"case":"glass_style","name":"Sidebar","value":16}
+{"case":"glass_style","name":"AbuttedSidebar","value":17}
+{"case":"glass_style","name":"Inspector","value":18}
+{"case":"glass_style","name":"Control","value":19}
+{"case":"glass_style","name":"Loupe","value":20}
+{"case":"glass_style","name":"Slider","value":21}
+{"case":"glass_style","name":"Camera","value":22}
+{"case":"glass_style","name":"CartouchePopover","value":23}
+{"case":"center","wa_x":0,"wa_y":0,"wa_w":1920,"wa_h":1080,"win_w":800,"win_h":600,"x":560,"y":240}
+{"case":"center","wa_x":100,"wa_y":50,"wa_w":1001,"wa_h":701,"win_w":300,"win_h":200,"x":450,"y":300}
+{"case":"center","wa_x":-1920,"wa_y":0,"wa_w":1920,"wa_h":1040,"win_w":800,"win_h":600,"x":-1360,"y":220}
+{"case":"center","wa_x":0,"wa_y":25,"wa_w":800,"wa_h":600,"win_w":1001,"win_h":701,"x":-100,"y":-25}
