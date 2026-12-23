@@ -221,13 +221,19 @@ func (t *TrayIcon) ID() TrayIconId {
 
 // WithPlatform performs a shared borrow (RefCell::borrow) of the underlying
 // PlatformTrayIcon, keeping it alive until fn returns. Nested shared borrows are
-// allowed; returns ErrBusy if a mutable borrow is active, or ErrClosed if closed.
+// allowed; returns ErrBusy if a mutable borrow is active, ErrClosed if closed, or
+// the error of ThreadChecker on a wrong thread.
 func (t *TrayIcon) WithPlatform(fn func(PlatformTrayIcon)) error {
 	if t == nil {
 		return ErrClosed
 	}
 	var borrowErr error
 	ok := t.ref.with(func(v *trayIconValue) {
+		if c, ok := v.platform.(ThreadChecker); ok {
+			if borrowErr = c.CheckThread(); borrowErr != nil {
+				return
+			}
+		}
 		release, err := v.borrow.borrow()
 		if err != nil {
 			borrowErr = err
@@ -244,13 +250,19 @@ func (t *TrayIcon) WithPlatform(fn func(PlatformTrayIcon)) error {
 
 // WithPlatformMut performs an exclusive borrow (RefCell::borrow_mut) of the
 // underlying PlatformTrayIcon, keeping it alive until fn returns. Returns
-// ErrBusy if any shared or mutable borrow is active, or ErrClosed if closed.
+// ErrBusy if any shared or mutable borrow is active, ErrClosed if closed, or
+// the error of ThreadChecker on a wrong thread.
 func (t *TrayIcon) WithPlatformMut(fn func(PlatformTrayIcon)) error {
 	if t == nil {
 		return ErrClosed
 	}
 	var borrowErr error
 	ok := t.ref.with(func(v *trayIconValue) {
+		if c, ok := v.platform.(ThreadChecker); ok {
+			if borrowErr = c.CheckThread(); borrowErr != nil {
+				return
+			}
+		}
 		release, err := v.borrow.borrowMut()
 		if err != nil {
 			borrowErr = err
@@ -274,7 +286,11 @@ func (t *TrayIcon) SetIcon(icon *Icon) error {
 }
 
 func (t *TrayIcon) SetMenu(menu muda.ContextMenu) error {
-	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetMenu(menu) })
+	var err error
+	if berr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetMenu(menu) }); berr != nil {
+		return berr
+	}
+	return err
 }
 
 func (t *TrayIcon) SetTooltip(tooltip *string) error {
@@ -325,11 +341,10 @@ func (t *TrayIcon) ShowMenu() error {
 	return t.WithPlatform(func(p PlatformTrayIcon) { p.ShowMenu() })
 }
 
-func (t *TrayIcon) Rect() (Rect, bool) {
-	var out Rect
-	var ok bool
-	_ = t.WithPlatform(func(p PlatformTrayIcon) { out, ok = p.Rect() })
-	return out, ok
+// Rect returns the place of the tray icon. ok is false if it has none, where upstream returns None.
+func (t *TrayIcon) Rect() (rect Rect, ok bool, err error) {
+	err = t.WithPlatform(func(p PlatformTrayIcon) { rect, ok = p.Rect() })
+	return rect, ok, err
 }
 
 // MouseButtonState mirrors tray_icon::MouseButtonState.
