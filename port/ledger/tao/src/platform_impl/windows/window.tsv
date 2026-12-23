@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 72	windows	impl	<WindowWrapper as Sync>	e09491c1fd91	not-applicable	read			Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
 73	windows	impl	<WindowWrapper as Send>	dbe2f47d9e00	not-applicable	read			Rust marker trait; Go has no Send/Sync, thread rules are enforced by dispatchMainSync.
-84	windows	method	WindowWrapper::hwnd	32221ebdeeb4	covered	read		pkg/runtime/windows/window_windows.go#Window.HWND	
+84	windows	method	WindowWrapper::hwnd	32221ebdeeb4	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.HWND	Translated and unit tested; runtime does not call it yet.
 102	windows	method	Window::new	5857ce1f9e7a	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitWindow	Translated and unit tested; runtime does not call it yet.
 114	windows	method	Window::set_title	130e1c546179	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetTitle	Translated and unit tested; runtime does not call it yet.
 121	windows	method	Window::title	006ce8611613	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.Title	Translated and unit tested; runtime does not call it yet.
@@ -38,19 +38,19 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 390	windows	method	Window::raw_display_handle_rwh_05	1271d87c5c72	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
 396	windows	method	Window::raw_window_handle_rwh_06	5433c65b6cfa	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
 409	windows	method	Window::raw_display_handle_rwh_06	996d1572ea41	not-applicable	read			raw-window-handle interop for Rust crates; the public handle is App.WindowNativeHandle.
-416	windows	method	Window::set_cursor_icon	d1ea4ebe1e46	missing	read			No cursor icon, grab, visibility or position control on Windows.
-418	windows	handler	Window::set_cursor_icon::execute_in_thread	68809dca22ce	missing	read			No cursor icon, grab or visibility control on Windows.
-425	windows	method	Window::set_cursor_grab	54b389e7ae4d	missing	read			No cursor icon, grab, visibility or position control on Windows.
-430	windows	handler	Window::set_cursor_grab::execute_in_thread	d2b8f29ea5e2	missing	read			No cursor icon, grab or visibility control on Windows.
-442	windows	method	Window::set_cursor_visible	70a528c82ac8	missing	read			No cursor icon, grab, visibility or position control on Windows.
-447	windows	handler	Window::set_cursor_visible::execute_in_thread	0902cd1f8506	missing	read			No cursor icon, grab or visibility control on Windows.
-459	windows	method	Window::cursor_position	c595279245a6	covered	read		pkg/runtime/windows/title_cursor_windows.go#App.CursorPosition	
+416	windows	method	Window::set_cursor_icon	d1ea4ebe1e46	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorIcon	Translated and unit tested; posted without waiting, as upstream. A window that is closed by then leaves the cursor alone, where upstream still sets it. Runtime does not call it yet.
+418	windows	handler	Window::set_cursor_icon::execute_in_thread	68809dca22ce	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorIcon	Translated and unit tested; runtime does not call it yet.
+425	windows	method	Window::set_cursor_grab	54b389e7ae4d	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorGrab	Translated and unit tested; runtime does not call it yet.
+430	windows	handler	Window::set_cursor_grab::execute_in_thread	d2b8f29ea5e2	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorGrab	Translated and unit tested; runtime does not call it yet.
+442	windows	method	Window::set_cursor_visible	70a528c82ac8	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorVisible	Translated and unit tested; runtime does not call it yet.
+447	windows	handler	Window::set_cursor_visible::execute_in_thread	0902cd1f8506	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorVisible	Translated and unit tested; runtime does not call it yet.
+459	windows	method	Window::cursor_position	c595279245a6	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.CursorPosition	Translated and unit tested; the runtime has its own.
 464	windows	method	Window::scale_factor	0cdb84ed9a83	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.ScaleFactor	Translated and unit tested; runtime does not call it yet.
-469	windows	method	Window::set_cursor_position	371a6545b311	missing	read			No cursor icon, grab, visibility or position control on Windows.
-485	windows	method	Window::handle_os_dragging	1343023c889f	missing	read			request_redraw has no Go counterpart; handle_os_dragging marks the window as being dragged, which Gouri does not track.
-489	windows	handler	Window::handle_os_dragging::execute_in_thread	afd16444cbd3	missing	read			Marks the window as being dragged and starts the native move; Gouri does not track such a drag.
-526	windows	method	Window::drag_window	402d1601c8db	divergent	read		pkg/runtime/windows/window_windows.go#Window.StartDragging	tao passes a pointer to POINTS as LPARAM; Gouri packs the coordinates, and does not record the dragging state that turns WM_EXITSIZEMOVE into a button release.
-531	windows	method	Window::drag_resize_window	d56f1f1d8357	missing	read			No resize drag from the page on Windows.
+469	windows	method	Window::set_cursor_position	371a6545b311	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetCursorPosition	Translated and unit tested; runtime does not call it yet.
+485	windows	method	Window::handle_os_dragging	1343023c889f	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.handleOSDragging	Translated and unit tested; the position is in LPARAM instead of the address of a local variable. Runtime does not call it yet.
+489	windows	handler	Window::handle_os_dragging::execute_in_thread	afd16444cbd3	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.handleOSDragging	Translated and unit tested; runtime does not call it yet.
+526	windows	method	Window::drag_window	402d1601c8db	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.DragWindow	Translated and unit tested; runtime does not call it yet.
+531	windows	method	Window::drag_resize_window	d56f1f1d8357	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.DragResizeWindow	Translated and unit tested; runtime does not call it yet.
 536	windows	method	Window::set_ignore_cursor_events	2a7175e1d4f6	ported	live	Orca d8fb1e05-bf49-4b9f-9bba-bdc76b5d000c	internal/port/tao/platform_impl/windows/window.go#Window.SetIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	
 539	windows	handler	Window::set_ignore_cursor_events::execute_in_thread	f4936421f453	translated	live		internal/port/tao/platform_impl/windows/window.go#Window.SetIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	Not checked as an entry of its own.
 549	windows	method	Window::id	cdfe4b04c757	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.ID	Translated and unit tested; runtime does not call it yet.
@@ -81,14 +81,14 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 845	windows	method	Window::current_monitor	0a335cd1754d	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.CurrentMonitor	Translated and unit tested; runtime does not call it yet.
 852	windows	method	Window::set_window_icon	8ffc65d8f9a2	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetWindowIcon	Translated and unit tested; every icon Windows may show is kept until it is replaced or the window is gone. Runtime does not call it yet.
 864	windows	method	Window::set_taskbar_icon	a9ebcb873d94	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetTaskbarIcon	Translated and unit tested; every icon Windows may show is kept until it is replaced or the window is gone. Runtime does not call it yet.
-875	windows	method	Window::set_ime_position_physical	952a3493f09b	missing	read			No counterpart in the Windows runtime.
-900	windows	method	Window::set_ime_position	0dd8b2656f2a	missing	read			No counterpart in the Windows runtime.
-906	windows	method	Window::request_user_attention	e12f0eeb506a	missing	read			No counterpart in the Windows runtime.
-921	windows	handler	Window::request_user_attention::execute_in_thread	5f64da7b8516	missing	read			No counterpart in the Windows runtime.
+875	windows	method	Window::set_ime_position_physical	952a3493f09b	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.setIMEPositionPhysical	Translated and unit tested; the candidate window is not set when the window ends while the composition window is set. Runtime does not call it yet.
+900	windows	method	Window::set_ime_position	0dd8b2656f2a	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetImePosition	Translated and unit tested; runtime does not call it yet.
+906	windows	method	Window::request_user_attention	e12f0eeb506a	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.RequestUserAttention	Translated and unit tested; runtime does not call it yet.
+921	windows	handler	Window::request_user_attention::execute_in_thread	5f64da7b8516	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.RequestUserAttention	Translated and unit tested; runtime does not call it yet.
 941	windows	method	Window::theme	f838a54d7e9d	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.Theme	Translated and unit tested; runtime does not call it yet.
 945	windows	method	Window::set_theme	402e9595809f	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetTheme	Translated and unit tested; runtime does not call it yet.
-957	windows	method	Window::reset_dead_keys	9f1c48c352b0	missing	read			No counterpart in the Windows runtime.
-976	windows	method	Window::begin_resize_drag	f84f50a0601e	missing	read			No resize drag from the page on Windows.
+957	windows	method	Window::reset_dead_keys	9f1c48c352b0	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.ResetDeadKeys	Translated and unit tested; does nothing for a closed window, where upstream still clears the dead keys of the thread. Runtime does not call it yet.
+976	windows	method	Window::begin_resize_drag	f84f50a0601e	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.BeginResizeDrag	Translated and unit tested; runtime does not call it yet.
 987	windows	method	Window::set_skip_taskbar	24f2dc3d1e44	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetSkipTaskbar	Translated with hook for COM slice and unit tested; runtime does not call it yet.
 993	windows	method	Window::set_background_color	1926be90b4be	translated	unit		internal/port/tao/platform_impl/windows/window.go#Window.SetBackgroundColor	Translated and unit tested; runtime does not call it yet.
 1003	windows	method	Window::set_progress_bar	e52cb6ccdc97	missing	read			No counterpart in the Windows runtime.
@@ -100,8 +100,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1082	windows	impl	<Window as Drop>	c9c93f7f3f19	translated	unit		internal/port/tao/platform_impl/windows/window_lifetime.go#Window.Close	Translated as Close: posts DESTROY_MSG_ID once, after the methods that are running have returned; what the window owns is released after WM_NCDESTROY. Runtime does not call it yet.
 1084	windows	method	<Window as Drop>::drop	2de83c3b2556	translated	unit		internal/port/tao/platform_impl/windows/window_lifetime.go#Window.Close	Translated as Close: posts DESTROY_MSG_ID once, after the methods that are running have returned; what the window owns is released after WM_NCDESTROY. Runtime does not call it yet.
 1104	windows	method	InitData::create_window	a142d3ec7f76	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.createWindow	Translated and unit tested; runtime does not call it yet.
-1151	windows	method	InitData::create_window_data	27977091e1dd	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.createWindowData	Translated with hooks for W6 drag-and-drop and W2 WindowData; runtime does not call it yet.
-1172	windows	handler	InitData::create_window_data::Box::new	1aae9ee90e5e	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain	Gouri does not honour the requested monitor, uses the system DPI for the first size, and applies the window attributes in a different order after CreateWindowExW instead of from WM_NCCREATE and WM_CREATE.
+1151	windows	method	InitData::create_window_data	27977091e1dd	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.createWindowData,internal/port/tao/platform_impl/windows/window_create.go#InitData.createLoopWindowData	Translated and unit tested; returns an error instead of a panic; runtime does not call it yet.
+1172	windows	handler	InitData::create_window_data::Box::new	1aae9ee90e5e	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.createLoopWindowData	Translated and unit tested; returns an error instead of a panic; runtime does not call it yet.
 1202	windows	method	InitData::on_nccreate	152ed92cb251	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.OnNCCreate	Translated and unit tested, with the catch_unwind of the event loop runner around it. Runtime does not call it yet.
 1215	windows	method	InitData::on_create	768756e7af58	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitData.OnCreate	Translated and unit tested; a panic goes on in InitWindow instead of aborting. Runtime does not call it yet.
 1249	windows	fn	init	23f5d2158ec2	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#InitWindow	Translated and unit tested; every way it fails destroys the window. Runtime does not call it yet.
@@ -112,6 +112,6 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1498	windows	fn	taskbar_mark_fullscreen	cfc690d5fb78	divergent	read		internal/port/sys/win32/win32_windows.go#MarkTaskbarFullscreenWindow	A new ITaskbarList2 is created for each call instead of a thread-local one.
 1526	windows	fn	force_window_active	b03f2d0981c0	translated	unit		internal/port/tao/platform_impl/windows/window_create.go#forceWindowActive	Translated and unit tested; runtime does not call it yet.
 1555	windows	fn	set_skip_taskbar	937a41f8708a	covered	live		pkg/runtime/windows/window_behaviour_windows.go#setTaskbarTab	
-1568	windows	method	ResizeDirection::to_win32	15177efb99a3	divergent	read		pkg/runtime/windows/window_helpers.go#HitTestUndecoratedBorder	Only the hit-test codes exist; there is no direction type because resize drag is missing.
+1568	windows	method	ResizeDirection::to_win32	15177efb99a3	translated	unit		internal/port/tao/platform_impl/windows/window.go#resizeDirectionToWin32	Translated and unit tested; runtime does not call it yet.
 1584	windows	fn	position_on_monitor	18f880ae1b52	translated	unit		internal/port/tao/platform_impl/windows/window.go#positionOnMonitor	Unit tested, but the runtime does not call it yet.
 1614	windows	test	tests::logical_position_is_closest_to_the_monitor_it_was_derived_from	6d461afd6819	translated	unit		internal/port/tao/platform_impl/windows/window_test.go#TestLogicalPositionIsClosestToTheMonitorItWasDerivedFrom	The upstream test, carried over. Nobody but its translator has checked it.

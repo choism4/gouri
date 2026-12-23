@@ -293,7 +293,7 @@ func (w DetachedWebview) Equal(other DetachedWebview) bool { return w.Label == o
 // NewWebviewAttributes: the zero value does not have the defaults of upstream.
 //
 // The setters return a changed copy and leave the receiver alone. Copies share the native
-// references, which are released once.
+// references, and closing any of them releases these for all, once.
 type WebviewAttributes struct {
 	URL                       tauriutils.WebviewUrl
 	UserAgent                 *string
@@ -327,15 +327,12 @@ type WebviewAttributes struct {
 	// LimitNavigationsToAppBoundDomains is for iOS.
 	LimitNavigationsToAppBoundDomains bool
 
-	// Environment is the ICoreWebView2Environment to share (Windows), an owned reference as
-	// wry/webview2 takes it, or nil.
-	Environment any
-	// RelatedView is the webkit2gtk::WebView to be related to (Linux and the BSDs), an owned
-	// reference, or nil.
-	RelatedView any
-	// WebviewConfiguration is the WKWebViewConfiguration to use (macOS), an owned reference as
-	// wry/wkwebview takes it, or nil.
-	WebviewConfiguration any
+	// Environment is the ICoreWebView2Environment to share (Windows), as wry/webview2 takes it.
+	Environment NativeRef
+	// RelatedView is the webkit2gtk::WebView to be related to (Linux and the BSDs).
+	RelatedView NativeRef
+	// WebviewConfiguration is the WKWebViewConfiguration to use (macOS), as wry/wkwebview takes it.
+	WebviewConfiguration NativeRef
 }
 
 // WebviewAttributesFromConfig is From<&WindowConfig>. The proxy URL is a string in the Go config, so
@@ -410,11 +407,9 @@ func NewWebviewAttributes(url tauriutils.WebviewUrl) WebviewAttributes {
 // Close releases the native references of attributes that no webview was made of. A PendingWebview
 // does it for those it was given.
 func (a WebviewAttributes) Close() {
-	for _, ref := range []any{a.Environment, a.RelatedView, a.WebviewConfiguration} {
-		if owned, ok := ref.(interface{ Release() }); ok {
-			owned.Release()
-		}
-	}
+	a.Environment.Release()
+	a.RelatedView.Release()
+	a.WebviewConfiguration.Release()
 }
 
 // WithUserAgent sets the user agent.
