@@ -77,23 +77,9 @@ ENTRY(onWebviewDestroy)(JNIEnv *e,jclass c,jobject a,jstring id) {
 JNIEXPORT void JNICALL Java_org_example_probe_a3_ProbeActivity_buildView(JNIEnv *e,jobject a) {
     dispatch(e,"buildView",a,0);
 }
-// A4 test doubles. No navigation policy, request handling or IPC.
-#define STUB(name) ENTRY(name)(JNIEnv *e,jclass c,jstring id,jstring text) {}
-STUB(onPageLoading)
-STUB(onPageLoaded)
-STUB(handleReceivedTitle)
-ENTRY(onEval)(JNIEnv *e,jclass c,jstring id,jint i,jstring result) {}
-ENTRY(ipc)(JNIEnv *e,jclass c,jstring id,jstring url,jstring message) {}
-JNIEXPORT jstring JNICALL Java_org_example_probe_a3_Rust_assetLoaderDomain(JNIEnv *e,jclass c,jstring id){return NULL;}
-JNIEXPORT jobject JNICALL Java_org_example_probe_a3_Rust_handleRequest(JNIEnv *e,jclass c,jstring id,jobject req,jboolean enabled){return NULL;}
-JNIEXPORT jboolean JNICALL Java_org_example_probe_a3_Rust_shouldOverride(JNIEnv *e,jclass c,jstring id,jstring url){return JNI_FALSE;}
-
 #include <android/looper.h>
 static int webReady(int fd,int events,void *data) {return WebReady()==0;}
 int registerWeb(int fd) {
     ALooper *loop=ALooper_forThread();
     return loop?ALooper_addFd(loop,fd,ALOOPER_POLL_CALLBACK,ALOOPER_EVENT_INPUT,webReady,NULL):-1;
 }
-// Deny permissions in the fixture until A4 installs the real handlers.
-JNIEXPORT jint JNICALL Java_org_example_probe_a3_RustWebChromeClient_onPermissionRequestNative(JNIEnv *e,jobject c,jstring id,jstring resource){return 2;}
-JNIEXPORT jboolean JNICALL Java_org_example_probe_a3_RustWebChromeClient_onGeolocationPermissionRequestNative(JNIEnv *e,jobject c,jstring id,jstring origin){return JNI_TRUE;}
