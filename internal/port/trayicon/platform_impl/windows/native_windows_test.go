@@ -52,20 +52,37 @@ func TestNativeCloseInsideAClick(t *testing.T) {
 	}
 }
 
+// firstThread is that of the program, which a goroutine does not end.
+var firstThread = System.GetCurrentThreadId()
+
+// onEndingThread runs f on a thread that ends after it.
+func onEndingThread(f func()) {
+	go func() {
+		runtime.LockOSThread()
+		if System.GetCurrentThreadId() != firstThread {
+			f()
+			return // without UnlockOSThread
+		}
+		other := make(chan struct{}) // so that the next goroutine is not on this thread
+		onEndingThread(func() { close(other); f() })
+		<-other
+		runtime.UnlockOSThread()
+	}()
+}
+
 // A window ends with its thread. Close does the rest on the thread of the caller then, and nothing is left.
 func TestNativeCloseAfterTheThreadEnded(t *testing.T) {
 	r, out := newNativeBench(t)
 	runLines(r, "icon i rgba:16x16:1")
 	icon := r.icons["i"]
 	trays := make(chan *TrayIcon)
-	go func() {
-		runtime.LockOSThread() // and not unlocked, so the thread ends with the goroutine
+	onEndingThread(func() {
 		tray, err := newTrayIcon(System, trayicon.NewTrayIconId("gone"), trayicon.TrayIconAttributes{Icon: &icon})
 		if err != nil {
 			t.Error(err)
 		}
 		trays <- tray
-	}()
+	})
 	var tray *TrayIcon
 	for tray == nil { // the taskbar is of this thread
 		select {
