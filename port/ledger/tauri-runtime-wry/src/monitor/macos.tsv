@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 7	macos	impl	<tao::monitor::MonitorHandle as super::MonitorExt>	e179a0d070dd	not-applicable	read			Impl header.
-8	macos	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	dbf57859056e	covered	read		pkg/runtime/darwin/monitor.go#monitorInfoOnMain	
+8	macos	method	<tao::monitor::MonitorHandle as super::MonitorExt>::work_area	dbf57859056e	translated	unit		internal/port/tauriruntimewry/monitor_macos.go#MonitorWorkAreaMacOS	Not wired into the runtime or checked by another reviewer yet.

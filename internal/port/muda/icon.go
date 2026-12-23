@@ -50,8 +50,8 @@ func (e BadIconByteCountNotDivisibleBy4) Error() string {
 type BadIconDimensionsVsPixelCount struct {
 	Width        uint32
 	Height       uint32
-	WidthXHeight uint
-	PixelCount   uint
+	WidthXHeight uint64
+	PixelCount   uint64
 }
 
 func (BadIconDimensionsVsPixelCount) isBadIcon() {}
@@ -96,13 +96,15 @@ func (r RgbaIcon) Clone() RgbaIcon {
 type NoIcon struct{}
 
 // NewRgbaIconFromRGBA validates 32bpp RGBA data matching muda 0.20.0
-// RgbaIcon::from_rgba and copies rgba.
+// RgbaIcon::from_rgba and copies rgba. Upstream multiplies in 32 bits, which panics in a debug build and
+// wraps in a release build. Here a size that does not fit is refused, because Windows would read past
+// the pixels.
 func NewRgbaIconFromRGBA(rgba []byte, width, height uint32) (RgbaIcon, BadIcon) {
 	if len(rgba)%PixelSize != 0 {
 		return RgbaIcon{}, BadIconByteCountNotDivisibleBy4{ByteCount: len(rgba)}
 	}
-	pixelCount := uint(len(rgba)) / uint(PixelSize)
-	expected := uint(width * height)
+	pixelCount := uint64(len(rgba)) / uint64(PixelSize)
+	expected := uint64(width) * uint64(height)
 	if pixelCount != expected {
 		return RgbaIcon{}, BadIconDimensionsVsPixelCount{
 			Width:        width,

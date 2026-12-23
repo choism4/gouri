@@ -730,3 +730,14 @@ func TestGlobalEventHandlerAndReceiver(t *testing.T) {
 		t.Fatalf("global FIFO mismatch: (%+v,%v) (%+v,%v)", e1, ok1, e2, ok2)
 	}
 }
+
+func TestVariantDuplicates(t *testing.T) {
+	const fields = `"id":"i","position":[1,2],"rect":[[3,4],[5,6]],"button":"Left","button":"Right"`
+	var event TrayIconEvent
+	if err := event.UnmarshalJSON([]byte(`{"type":"Enter",` + fields + `}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := event.UnmarshalJSON([]byte(`{"type":"DoubleClick",` + fields + `}`)); err == nil {
+		t.Fatal("duplicate button")
+	}
+}
