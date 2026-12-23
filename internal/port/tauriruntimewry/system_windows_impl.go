@@ -108,10 +108,7 @@ func (systemWindows) RawWindow(w *tao.Window) tauriruntime.RawWindow {
 }
 
 func (systemWindows) WorkArea(m tao.MonitorHandle) PhysicalRect {
-	var handle uintptr
-	if inner, ok := m.Inner().(interface{ Hmonitor() uintptr }); ok {
-		handle = inner.Hmonitor()
-	}
+	handle := m.Inner().(interface{ Hmonitor() uintptr }).Hmonitor()
 	return MonitorWorkAreaWindows(nativeMonitorInfo{}, handle, m)
 }
 
