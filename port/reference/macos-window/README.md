@@ -7,7 +7,7 @@ versions pinned in [upstream.json](../../upstream.json). It takes one window thr
 | File | Content |
 |---|---|
 | `scenarios.txt` | one scenario per line: `name [options]: step | step | …` |
-| `tauri.txt` | what the probe printed; compared, never edited by hand |
+| `tauri.txt` | what the probe printed; compared, never edited by hand. Not recorded yet, see below |
 | `probe/` | the Tauri app, with its `Cargo.lock` |
 
 `TestE2EMatchesTauri` in `internal/port/tao/platform_impl/macos` takes a window of the translation through
@@ -40,7 +40,8 @@ probe/target/debug/tauri-window-probe-macos scenarios.txt > tauri.txt
 Record on two machines and compare. The probe waits 700 ms after each step, and 2.5 s after a change of
 fullscreen.
 
-@@RECORDED@@
+**`tauri.txt` is not here yet.** It is added when two hosted machines have recorded the same with the probe as
+it is now. Until then the test needs `GOURI_TAURI_RECORDING`.
 
-It shows one macOS version and one screen at one scale. Tauri has no exclusive fullscreen, so that is not in
+A recording shows one macOS version and one screen at one scale. Tauri has no exclusive fullscreen, so that is not in
 here; nor are several monitors, a user who drags or clicks, or the look of an animation.
