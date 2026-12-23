@@ -212,6 +212,21 @@ func TestKnownDifferencesStayVisible(t *testing.T) {
 	}
 }
 
+func TestAKnownOffsetDoesNotCoverAnotherOne(t *testing.T) {
+	known, err := ParseKnown([]byte(`[{"id":"M","os":"darwin","title":"taller by the title bar","match":[{"scenario":"*","key":"frame.height","delta":28}]}]`), "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for gouri, want := range map[string]bool{"668": true, "667": false, "640": false, "(absent)": false} {
+		if got := known[0].matches(Diff{Scenario: "s", Key: "frame.height", Tauri: "640", Gouri: gouri}); got != want {
+			t.Errorf("%s: got %v", gouri, got)
+		}
+	}
+	if _, err := ParseKnown([]byte(`[{"id":"M","os":"darwin","title":"covers all scenarios","match":[{"scenario":"*","key":"frame.height"}]}]`), "darwin"); err == nil {
+		t.Error("an entry for every scenario without a value was accepted")
+	}
+}
+
 func TestCouldNotRunIsNeverSame(t *testing.T) {
 	blockedTrace := trace("gouri", map[string]any{"value": 1.0})
 	blockedTrace.CouldNotRun = "no tray area"

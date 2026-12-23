@@ -75,7 +75,8 @@ covers a whole branch, or has no reason, is rejected by a unit test.
 `known_differences.json` is for real differences. CI fails on a difference that
 is not listed, and on an entry that no longer shows, so the change that fixes
 one also removes its entry. An entry matches by scenario, step and key, and by
-value where one is given: then a changed value counts as new again.
+value or offset where one is given: then any other value counts as new again.
+An entry that covers every scenario must give one.
 
 ## Commands
 

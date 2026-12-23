@@ -6,15 +6,15 @@
     {"scenario": "*", "key": "events.reply:*:value", "tauri": "null", "gouri": "(absent)"}
   ]},
   {"id": "M03", "os": "darwin", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null"},
-    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null"}
+    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null", "gouri": "true"},
+    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null", "gouri": "false"}
   ]},
   {"id": "M04", "os": "darwin", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
     {"scenario": "*", "key": "events.runtime:main.tauri://window-created", "tauri": "fired", "gouri": "(absent)"},
     {"scenario": "*", "key": "events.runtime:main.tauri://webview-created", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "M05", "os": "darwin", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:main.tauri://destroyed:payload*"}
+    {"scenario": "second-window", "step": "close-button", "key": "events.runtime:main.tauri://destroyed:payload*"}
   ]},
   {"id": "M06", "os": "darwin", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
     {"scenario": "close-veto", "step": "vetoed-api", "key": "events.host.close-requested", "tauri": "fired", "gouri": "(absent)"}
@@ -35,15 +35,15 @@
     {"scenario": "*", "key": "events.reply:*:value", "tauri": "null", "gouri": "(absent)"}
   ]},
   {"id": "W03", "os": "windows", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null"},
-    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null"}
+    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null", "gouri": "true"},
+    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null", "gouri": "false"}
   ]},
   {"id": "W04", "os": "windows", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
     {"scenario": "*", "key": "events.runtime:main.tauri://window-created", "tauri": "fired", "gouri": "(absent)"},
     {"scenario": "*", "key": "events.runtime:main.tauri://webview-created", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "W05", "os": "windows", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:main.tauri://destroyed:payload*"}
+    {"scenario": "second-window", "step": "close-button", "key": "events.runtime:main.tauri://destroyed:payload*"}
   ]},
   {"id": "W06", "os": "windows", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
     {"scenario": "close-veto", "step": "vetoed-api", "key": "events.host.close-requested", "tauri": "fired", "gouri": "(absent)"}
@@ -87,13 +87,20 @@
     {"scenario": "menu-quit", "step": "press", "key": "events.host.destroyed"}
   ]},
   {"id": "M13", "os": "darwin", "title": "Default menu content differs: no File, View, Help and Services menus, extra Show All and Close All, other separators, standard About panel instead of a custom item", "match": [
-    {"scenario": "*", "key": "native.menu:items"},
-    {"scenario": "*", "key": "native.menu>Parity App*"},
-    {"scenario": "*", "key": "native.menu>File*"},
-    {"scenario": "*", "key": "native.menu>View*"},
-    {"scenario": "*", "key": "native.menu>Help*"},
-    {"scenario": "*", "key": "native.menu>Window*"},
-    {"scenario": "*", "key": "native.app.helpMenu"}
+    {"scenario": "*", "key": "native.menu:items", "gouri": "Parity App | Edit | Window"},
+    {"scenario": "*", "key": "native.menu>Parity App:items", "gouri": "About Parity App | --- | Hide Parity App | Hide Others | Show All | --- | Quit Parity App*"},
+    {"scenario": "*", "key": "native.menu>Parity App>About Parity App", "tauri": "custom*", "gouri": "orderFrontStandardAboutPanel:*"},
+    {"scenario": "*", "key": "native.menu>File*", "gouri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>View*", "gouri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>Help*", "gouri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>Parity App>Services*", "gouri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>Parity App>Show All", "tauri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>Window>*", "tauri": "(absent)"},
+    {"scenario": "*", "key": "native.menu>Window:items", "gouri": "Minimize | *Zoom | *Close Window | Close All | ---*"},
+    {"scenario": "focus", "step": "*", "key": "native.menu>Window>Parity*"},
+    {"scenario": "html-fullscreen", "step": "*", "key": "native.menu>*"},
+    {"scenario": "menu-minimize", "step": "*", "key": "native.menu>Window>Minimize"},
+    {"scenario": "*", "key": "native.app.helpMenu", "tauri": "Help", "gouri": ""}
   ]},
   {"id": "M14", "os": "darwin", "title": "Automatic window tabbing stays on, which also adds the tab items to the Window menu", "match": [
     {"scenario": "*", "key": "native.app.automaticTabbing", "tauri": "false", "gouri": "true"}
@@ -108,7 +115,7 @@
     {"scenario": "*", "key": "native.*.acceptsMouseMoved", "tauri": "true", "gouri": "false"}
   ]},
   {"id": "M18", "os": "darwin", "title": "The web view registers one more dragged type, public.file-url", "match": [
-    {"scenario": "*", "key": "native.*.webviews.0.draggedTypes"}
+    {"scenario": "*", "key": "native.*.webviews.0.draggedTypes", "gouri": "*public.file-url*"}
   ]},
   {"id": "M19", "os": "darwin", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
     {"scenario": "focus", "key": "native.second.content.0"},
@@ -136,7 +143,10 @@
     {"scenario": "hidden-window", "key": "screen.main.*"}
   ]},
   {"id": "M22", "os": "darwin", "title": "tauri://move is not sent when the window origin changes through a resize, maximize or fullscreen", "match": [
-    {"scenario": "*", "key": "events.runtime:main.tauri://move", "tauri": "fired", "gouri": "(absent)"}
+    {"scenario": "resize-edge", "step": "left-*", "key": "events.runtime:main.tauri://move", "tauri": "fired", "gouri": "(absent)"},
+    {"scenario": "maximize", "key": "events.runtime:main.tauri://move", "tauri": "fired", "gouri": "(absent)"},
+    {"scenario": "*fullscreen", "key": "events.runtime:main.tauri://move", "tauri": "fired", "gouri": "(absent)"},
+    {"scenario": "drag-region", "step": "double-click*", "key": "events.runtime:main.tauri://move", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "M23", "os": "darwin", "title": "Drag and drop positions are fractional; Tauri sends whole pixels", "match": [
     {"scenario": "file-drop", "step": "leave", "key": "events.runtime:main.tauri://drag-over:payload.position.x"},
@@ -167,33 +177,36 @@
     {"scenario": "second-window", "key": "page.main.api.cursor.y"},
     {"scenario": "second-window", "key": "screen.main.*"}
   ]},
-  {"id": "M26", "os": "darwin", "title": "The window is moved after it exists, and the launch notifications arrive in another order", "match": [
+  {"id": "M26", "os": "darwin", "title": "The window is moved after it exists: one more NSWindowDidMove per window", "match": [
     {"scenario": "*", "step": "launch", "key": "events.native.NSWindowDidMove@main"},
     {"scenario": "*", "step": "launch", "key": "events.native.NSWindowDidMove@hidden"},
-    {"scenario": "*", "step": "launch", "key": "events.native.NSApplicationDidFinishLaunching:order"},
-    {"scenario": "*", "key": "events.native.NSWindowDidMove@second"}
+    {"scenario": "*", "key": "events.native.NSWindowDidMove@second", "tauri": "(absent)", "gouri": "fired"}
   ]},
   {"id": "M27", "os": "darwin", "title": "The page does not extend under the title bar (no fullSizeContentView), so the same height option gives a window 28 points taller, a taller viewport and shifted page coordinates", "match": [
-    {"scenario": "*", "key": "native.*.styleMask.fullSizeContentView"},
-    {"scenario": "*", "key": "native.*.minSize.1"},
-    {"scenario": "*", "key": "native.*.buttons.*.frame.1"},
-    {"scenario": "*", "key": "native.*.contentLayout.3"},
-    {"scenario": "*", "key": "native.*.frame.1"},
-    {"scenario": "*", "key": "native.*.frame.3"},
-    {"scenario": "*", "key": "native.*.content.1"},
-    {"scenario": "*", "key": "native.*.content.3"},
-    {"scenario": "*", "key": "native.*.webviews.0.frameInWindow.3"},
-    {"scenario": "*", "key": "page.*.api.window.innerPosition.y"},
-    {"scenario": "*", "key": "page.*.api.window.outerPosition.y"},
-    {"scenario": "*", "key": "page.*.api.window.outerSize.height"},
-    {"scenario": "*", "key": "page.*.api.window.innerSize.height"},
-    {"scenario": "*", "key": "page.*.dom.innerH"},
-    {"scenario": "*", "key": "events.dom:*.resize:h"},
-    {"scenario": "*", "key": "events.native.NSWindowDid*:frame.3"},
-    {"scenario": "*", "key": "events.runtime:main.tauri://resize:payload.height"},
-    {"scenario": "*", "key": "page.main.api.cursor.y"},
-    {"scenario": "*", "key": "page.second.api.cursor.y"},
-    {"scenario": "file-drop", "key": "events.runtime:main.tauri://drag-*:payload.position.y"}
+    {"scenario": "*", "key": "native.*.styleMask.fullSizeContentView", "tauri": "true", "gouri": "false"},
+    {"scenario": "*", "key": "native.*.minSize.1", "delta": 28},
+    {"scenario": "*", "key": "native.*.buttons.*.frame.1", "delta": 28},
+    {"scenario": "*", "key": "native.*.contentLayout.3", "delta": 28},
+    {"scenario": "*", "key": "native.*.frame.1", "delta": 28},
+    {"scenario": "*", "key": "native.*.frame.3", "delta": 28},
+    {"scenario": "*", "key": "native.*.content.1", "delta": 28},
+    {"scenario": "*", "key": "native.*.content.3", "delta": 28},
+    {"scenario": "*", "key": "native.*.webviews.0.frameInWindow.3", "delta": 28},
+    {"scenario": "*", "key": "page.*.api.window.innerPosition.y", "delta": 28},
+    {"scenario": "*", "key": "page.*.api.window.outerPosition.y", "delta": 28},
+    {"scenario": "*", "key": "page.*.api.window.outerSize.height", "delta": 28},
+    {"scenario": "*", "key": "page.*.api.window.innerSize.height", "delta": 28},
+    {"scenario": "*", "key": "page.*.dom.innerH", "delta": 28},
+    {"scenario": "*", "key": "events.dom:*.resize:h", "delta": 28},
+    {"scenario": "*", "key": "events.native.NSWindowDid*:frame.3", "delta": 28},
+    {"scenario": "*", "key": "page.main.api.cursor.y", "delta": 28},
+    {"scenario": "*", "key": "page.second.api.cursor.y", "delta": 28},
+    {"scenario": "*", "key": "native.*.content.3", "delta": -28},
+    {"scenario": "*", "key": "native.*.webviews.0.frameInWindow.3", "delta": -28},
+    {"scenario": "*", "key": "page.*.api.window.innerSize.height", "delta": -28},
+    {"scenario": "*", "key": "events.runtime:main.tauri://resize:payload.height", "delta": -28},
+    {"scenario": "*", "key": "page.main.api.cursor.y", "delta": 14},
+    {"scenario": "file-drop", "key": "events.runtime:main.tauri://drag-*:payload.position.y", "delta": -28}
   ]},
   {"id": "W10", "os": "windows", "title": "The page origin is gouri://localhost; Tauri uses http://tauri.localhost, which changes cookies, storage keys and CORS", "match": [
     {"scenario": "*", "key": "page.*.dom.origin", "tauri": "http://tauri.localhost", "gouri": "gouri://localhost"}
@@ -209,7 +222,8 @@
     {"scenario": "*", "key": "native.*.exStyle.APPWINDOW", "tauri": "true", "gouri": "false"}
   ]},
   {"id": "W14", "os": "windows", "title": "The icon is set on the window class; Tauri sets the small icon on the window with WM_SETICON", "match": [
-    {"scenario": "*", "key": "native.*.icon.*"}
+    {"scenario": "*", "key": "native.*.icon.class*", "tauri": "none"},
+    {"scenario": "*", "key": "native.*.icon.small*", "gouri": "none"}
   ]},
   {"id": "W15", "os": "windows", "title": "The app window has WS_CLIPCHILDREN", "match": [
     {"scenario": "*", "key": "native.*.style.CLIPCHILDREN", "tauri": "false", "gouri": "true"}
@@ -218,7 +232,8 @@
     {"scenario": "*", "key": "page.*.api.window.isFocused", "tauri": "false", "gouri": "true"}
   ]},
   {"id": "W17", "os": "windows", "title": "tauri://move carries the client position; Tauri sends the outer position", "match": [
-    {"scenario": "*", "key": "events.runtime:*.tauri://move:payload.*"}
+    {"scenario": "*", "key": "events.runtime:*.tauri://move:payload.x", "delta": 8},
+    {"scenario": "*", "key": "events.runtime:*.tauri://move:payload.y", "delta": 31}
   ]},
   {"id": "W18", "os": "windows", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
     {"scenario": "focus", "key": "native.second.client.*"},
@@ -249,7 +264,7 @@
     {"scenario": "second-window", "key": "page.main.api.cursor.y"}
   ]},
   {"id": "W20", "os": "windows", "title": "The window is created at its final place; Tauri moves or resizes it after creation", "match": [
-    {"scenario": "*", "key": "events.native.location-change@main", "tauri": "fired", "gouri": "(absent)"},
+    {"scenario": "*", "step": "launch", "key": "events.native.location-change@main", "tauri": "fired", "gouri": "(absent)"},
     {"scenario": "*", "key": "events.native.location-change@second", "tauri": "fired", "gouri": "(absent)"},
     {"scenario": "*", "key": "events.native.location-change@hidden", "tauri": "fired", "gouri": "(absent)"}
   ]},

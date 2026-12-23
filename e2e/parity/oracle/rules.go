@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -255,6 +256,18 @@ type KnownMatch struct {
 	Key      string  `json:"key"`
 	Tauri    *string `json:"tauri,omitempty"`
 	Gouri    *string `json:"gouri,omitempty"`
+	// Delta is the exact offset (Gouri minus Tauri) of a number that is off by
+	// the same amount everywhere, so any other offset is new.
+	Delta *float64 `json:"delta,omitempty"`
+}
+
+func (m *KnownMatch) offset(d Diff) bool {
+	if m.Delta == nil {
+		return true
+	}
+	a, errA := strconv.ParseFloat(d.Tauri, 64)
+	b, errB := strconv.ParseFloat(d.Gouri, 64)
+	return errA == nil && errB == nil && b-a == *m.Delta
 }
 
 // ParseKnown reads known_differences.json for goos.
@@ -280,6 +293,11 @@ func ParseKnown(data []byte, goos string) ([]*Known, error) {
 			if m.Scenario == "" || len(strings.ReplaceAll(m.Key, "*", "")) < 4 {
 				return nil, fmt.Errorf("%s: match %q in %q is too wide", k.ID, m.Key, m.Scenario)
 			}
+			// An entry for every scenario and step must say what the value is, or
+			// it would also cover whatever breaks there next.
+			if m.Scenario == "*" && m.Step == "" && m.Tauri == nil && m.Gouri == nil && m.Delta == nil {
+				return nil, fmt.Errorf("%s: match %q covers every scenario and needs a value", k.ID, m.Key)
+			}
 		}
 		if k.OS == goos {
 			out = append(out, k)
@@ -294,7 +312,8 @@ func (k *Known) matches(d Diff) bool {
 			(m.Step == "" || pattern(m.Step).MatchString(d.Step)) &&
 			pattern(m.Key).MatchString(d.Key) &&
 			(m.Tauri == nil || pattern(*m.Tauri).MatchString(d.Tauri)) &&
-			(m.Gouri == nil || pattern(*m.Gouri).MatchString(d.Gouri)) {
+			(m.Gouri == nil || pattern(*m.Gouri).MatchString(d.Gouri)) &&
+			m.offset(d) {
 			return true
 		}
 	}

@@ -466,8 +466,14 @@ func (a *app) nativeState() (*nativeState, error) {
 		st.Facts[key] = windowFacts(hwnd, pid)
 	}
 	sort.Strings(helpers)
-	sort.Strings(others)
-	st.Facts["otherVisibleWindows"] = strings.Join(others, ", ")
+	if len(others) > 0 {
+		classes := map[string]any{}
+		for _, class := range others {
+			n, _ := classes[class].(float64)
+			classes[class] = n + 1
+		}
+		st.Facts["otherVisibleWindows"] = classes
+	}
 	st.Facts["windowCount"] = float64(total)
 	st.Facts["order"] = strings.Join(order, " > ")
 	st.Facts["helperWindows"] = strings.Join(helpers, ", ")
