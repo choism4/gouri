@@ -420,6 +420,8 @@ type PlatformSpecificWebViewAttributes struct {
 	// Android
 	OnWebViewCreated  func(any) error
 	AssetLoaderDomain *string
+	// Additional exact HTTP(S) origins allowed to send Android IPC. No command permissions.
+	IPCOrigins []string
 
 	// Unix (Linux / BSD)
 	RelatedView any
@@ -452,6 +454,7 @@ func (p *PlatformSpecificWebViewAttributes) clone() PlatformSpecificWebViewAttri
 	}
 	cp.ExtensionPath = cloneStringPtr(p.ExtensionPath)
 	cp.ProfileName = cloneStringPtr(p.ProfileName)
+	cp.IPCOrigins = append([]string(nil), p.IPCOrigins...)
 	cp.AssetLoaderDomain = cloneStringPtr(p.AssetLoaderDomain)
 	cp.TrafficLightInset = clonePosition(p.TrafficLightInset)
 	return cp

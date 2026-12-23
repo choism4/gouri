@@ -28,6 +28,16 @@ fn record(value: &str) {
 
 #[tauri::command]
 fn echo(app: tauri::AppHandle, value: String) -> String {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        app.get_webview_window("main")
+            .unwrap()
+            .eval_with_callback("6 * 7", |result| {
+                record(if result == "42" { "eval-42" } else { "FAIL" });
+            })
+            .unwrap();
+    }
     app.emit("pulse", 42).unwrap();
     value
 }
