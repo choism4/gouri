@@ -1,0 +1,1 @@
+[{"in":"","out":"/"},{"in":"/","out":"/"},{"in":"index.html","out":"/index.html"},{"in":"/index.html","out":"/index.html"},{"in":"a/b/c.js","out":"/a/b/c.js"},{"in":"a/b/","out":"/a/b/"},{"in":"./a/b","out":"/./a/b"},{"in":"../a/b","out":"/../a/b"},{"in":"a\\b","out":"/a\\b"}]
