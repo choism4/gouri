@@ -1,6 +1,6 @@
 import { getWindow, invoke } from './core.js';
 
-const GOURI_COMPAT_TAURI_VERSION = '2.0.0-gouri';
+const GOURI_COMPAT_TAURI_VERSION = '2.12.7';
 
 /**
  * Gets the application version via `plugin:app|version`.

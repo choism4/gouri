@@ -43,6 +43,16 @@ const (
 	CmdPathResolveDirectory = "plugin:path|resolve_directory"
 	// CmdPathResolve resolves a sequence of paths against the working directory (upstream resolve()).
 	CmdPathResolve = "plugin:path|resolve"
+	// CmdPathNormalize normalizes a path removing "." and ".." segments (upstream normalize()).
+	CmdPathNormalize = "plugin:path|normalize"
+	// CmdPathJoin joins path segments and normalizes the result (upstream join()).
+	CmdPathJoin = "plugin:path|join"
+	// CmdPathDirname returns the parent directory of a path (upstream dirname()).
+	CmdPathDirname = "plugin:path|dirname"
+	// CmdPathExtname returns the file extension without leading "." (upstream extname()).
+	CmdPathExtname = "plugin:path|extname"
+	// CmdPathBasename returns the final path element with optional suffix stripped (upstream basename()).
+	CmdPathBasename = "plugin:path|basename"
 	// CmdPathIsAbsolute reports whether a path is absolute (upstream isAbsolute()).
 	CmdPathIsAbsolute = "plugin:path|is_absolute"
 	// CmdPathResolveResource is the IPC command name for resolving a bundled resource path.
@@ -165,6 +175,11 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
 	b.Bind(CmdPathResolveDirectory, p.handleResolveDirectory)
 	b.Bind(CmdPathResolve, handlePathResolve)
+	b.Bind(CmdPathNormalize, handlePathNormalize)
+	b.Bind(CmdPathJoin, handlePathJoin)
+	b.Bind(CmdPathDirname, handlePathDirname)
+	b.Bind(CmdPathExtname, handlePathExtname)
+	b.Bind(CmdPathBasename, handlePathBasename)
 	b.Bind(CmdPathIsAbsolute, handlePathIsAbsolute)
 	return nil
 }
@@ -254,6 +269,153 @@ func handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, erro
 		return nil, codedErrf(ErrCodeInvalidArgs, "is_absolute payload: %v", err)
 	}
 	return filepath.IsAbs(args.Path), nil
+}
+
+type pathSingleArg struct {
+	Path string `json:"path"`
+}
+
+type pathBasenameArgs struct {
+	Path string  `json:"path"`
+	Ext  *string `json:"ext"`
+}
+
+// normalizePathNoAbs translates upstream tauri src/path/plugin.rs normalize_path_no_absolute.
+func normalizePathNoAbs(raw string) string {
+	isAbs := filepath.IsAbs(raw)
+	vol := filepath.VolumeName(raw)
+	rest := raw[len(vol):]
+	rest = strings.ReplaceAll(rest, "\\", "/")
+	parts := strings.Split(rest, "/")
+	var stack []string
+	for _, part := range parts {
+		switch part {
+		case "", ".":
+		case "..":
+			if len(stack) > 0 && stack[len(stack)-1] != ".." {
+				stack = stack[:len(stack)-1]
+			} else if !isAbs {
+				stack = append(stack, "..")
+			}
+		default:
+			stack = append(stack, part)
+		}
+	}
+	sep := string(filepath.Separator)
+	out := strings.Join(stack, sep)
+	if isAbs {
+		if vol != "" {
+			return vol + sep + out
+		}
+		return sep + out
+	}
+	if vol != "" {
+		return vol + out
+	}
+	return out
+}
+
+func handlePathNormalize(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "normalize payload: %v", err)
+	}
+	p := normalizePathNoAbs(args.Path)
+	switch {
+	case p == "" && args.Path == "..":
+		return "..", nil
+	case p == "" && (args.Path == "" || args.Path == "."):
+		return ".", nil
+	default:
+		sep := string(filepath.Separator)
+		if (strings.HasSuffix(args.Path, "/") || strings.HasSuffix(args.Path, "\\")) &&
+			!strings.HasSuffix(p, "/") && !strings.HasSuffix(p, "\\") {
+			p += sep
+		}
+		return p, nil
+	}
+}
+
+func handlePathJoin(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathResolveArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "join payload: %v", err)
+	}
+	sep := string(filepath.Separator)
+	var b strings.Builder
+	for _, seg := range args.Paths {
+		if seg == "" {
+			continue
+		}
+		b.WriteString(seg)
+		if !strings.HasSuffix(seg, "/") && !strings.HasSuffix(seg, "\\") {
+			b.WriteString(sep)
+		}
+	}
+	p := normalizePathNoAbs(b.String())
+	if p == "" {
+		return ".", nil
+	}
+	return p, nil
+}
+
+func handlePathDirname(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "dirname payload: %v", err)
+	}
+	trimmed := strings.TrimRight(args.Path, "/\\")
+	if args.Path == "" || trimmed == "" {
+		return nil, codedErr(ErrCodeInvalidArgs, "no parent directory")
+	}
+	dir := filepath.Dir(trimmed)
+	if dir == trimmed {
+		return nil, codedErr(ErrCodeInvalidArgs, "no parent directory")
+	}
+	return dir, nil
+}
+
+func pathFileName(raw string) (string, bool) {
+	trimmed := strings.TrimRight(raw, "/\\")
+	if trimmed == "" || trimmed == "." || trimmed == ".." {
+		return "", false
+	}
+	base := filepath.Base(trimmed)
+	if base == "" || base == "." || base == ".." || base == "/" || base == "\\" {
+		return "", false
+	}
+	return base, true
+}
+
+func handlePathExtname(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "extname payload: %v", err)
+	}
+	name, ok := pathFileName(args.Path)
+	if !ok {
+		return nil, codedErr(ErrCodeInvalidArgs, "no extension")
+	}
+	ext := filepath.Ext(name)
+	if ext == "" || ext == name {
+		return nil, codedErr(ErrCodeInvalidArgs, "no extension")
+	}
+	return strings.TrimPrefix(ext, "."), nil
+}
+
+func handlePathBasename(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathBasenameArgs
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "basename payload: %v", err)
+	}
+	name, ok := pathFileName(args.Path)
+	if !ok {
+		return nil, codedErr(ErrCodeInvalidArgs, "no basename")
+	}
+	if args.Ext != nil && *args.Ext != "" {
+		name = strings.TrimSuffix(name, *args.Ext)
+	}
+	return name, nil
 }
 
 func (p *PathPlugin) handleHomeDir(_ context.Context, _ json.RawMessage) (any, error) {

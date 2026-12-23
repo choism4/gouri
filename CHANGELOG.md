@@ -4,6 +4,18 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **JS API parity with Tauri 2.12.7:**
+  - `window.theme()` (`plugin:window|theme`) is now implemented on macOS, Windows, and Linux via temporary standalone getters (`pkg/runtime/{darwin,windows,linux}/theme_get*.go`, to be replaced by the window lanes).
+  - Commands without a return value in `window`, `webview`, `menu`, `tray`, and `event` now resolve to `null` instead of `undefined` (matching Tauri's `Ok(())` JSON serialization).
+  - `tauri://focus`, `tauri://blur`, and `tauri://destroyed` now deliver `null` payloads in JS listeners (`event.js`, `tauri_internals.js`, `bridge.js`) instead of `true`, `false`, or `{"label": ...}`, matching upstream `src/manager/window.rs`.
+  - Dynamic window creation (`plugin:window|create`) now emits `tauri://webview-created` followed by `tauri://window-created` with `{"label": ...}` to all windows.
+  - `plugin:window|create` with `url: "index.html"` now loads the root URL (`"/"`), matching upstream `src/manager/webview.rs`.
+  - `Menu.new()`, `Submenu.new()`, and `append`/`prepend`/`insert` now materialize inline option objects recursively (including `CheckMenuItem`, `IconMenuItem`, `Submenu`, and `PredefinedMenuItem`) so inline `action` callbacks fire.
+  - `plugin:menu|remove_at` is now implemented and called by `removeAt()` (previously routed to `plugin:menu|remove`); `IconMenuItem` (`KindIcon`) is supported in the menu plugin (native icon rendering remains pending).
+  - `plugin:window|create` now accepts and forwards `x`, `y` (when `center` is false), `fullscreen`, `acceptFirstMouse`, `backgroundColor` (hex, `[r,g,b,a]`, or `{red,green,blue,alpha}`), `backgroundThrottling`, `maximized`, `closable`, `focusable`, `alwaysOnBottom`, `visibleOnAllWorkspaces`, `contentProtected`, and `focus`.
+  - Added non-native `plugin:app|{tauri_version,identifier,supports_multiple_windows,bundle_type}` and `plugin:path|{normalize,join,dirname,extname,basename}` handlers matching upstream return values and error text.
+
 ### Fixed
 - **macOS: clicking a tray or app menu item after the menu changed could crash (`pkg/plugin/menu`).** Every `append`/`insert`/`remove`/`popup`/`NativeHandle` rebuilt a new `NSMenu` and released the old one together with its click target, while `NSStatusItem`, `NSApp.mainMenu` and open popups kept the old menu whose items' weak target now pointed at freed memory. Menus are now rebuilt in place on one stable `NSMenu`/target, and `Destroy` detaches items before releasing the target.
 - **macOS: menu item updates raced with menu rebuilds (`pkg/plugin/menu`).** `setText`/`setEnabled`/`setChecked` read the native item maps off the main thread while a rebuild replaced them, which crashed under concurrent use; the lookup now runs on the main thread.

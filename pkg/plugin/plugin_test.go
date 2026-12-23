@@ -1272,13 +1272,16 @@ func TestWindowPluginIPC(t *testing.T) {
 		t.Fatalf("is_visible(settings) after focus = %+v, want true", visAfter)
 	}
 
-	// emit_to targeted window and broadcast
+	// emit_to targeted window and broadcast (create already emitted webview-created and window-created)
 	emitResp := r.Handle(context.Background(), core.InvokeRequest{
 		ID:   "w_19",
 		Cmd:  plugin.CmdWindowEmitTo,
 		Args: json.RawMessage(`{"target":"settings","event":"sync-theme","payload":{"dark":true}}`),
 	})
-	if !emitResp.OK || len(ctrl.emitCalls) != 1 || ctrl.emitCalls[0].label != "settings" || ctrl.emitCalls[0].event != "sync-theme" {
+	if !emitResp.OK || len(ctrl.emitCalls) != 3 ||
+		ctrl.emitCalls[0].label != "" || ctrl.emitCalls[0].event != "tauri://webview-created" ||
+		ctrl.emitCalls[1].label != "" || ctrl.emitCalls[1].event != "tauri://window-created" ||
+		ctrl.emitCalls[2].label != "settings" || ctrl.emitCalls[2].event != "sync-theme" {
 		t.Fatalf("emit_to = %+v calls=%+v", emitResp, ctrl.emitCalls)
 	}
 

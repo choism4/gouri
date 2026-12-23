@@ -130,17 +130,17 @@ export class Window {
     if (typeof document !== 'undefined') {
       document.title = this._title;
     }
-    await invoke('plugin:window|set_title', { label: this.label, title: this._title });
+    return invoke('plugin:window|set_title', { label: this.label, title: this._title });
   }
 
   async show() {
     this._visible = true;
-    await invoke('plugin:window|show', { label: this.label });
+    return invoke('plugin:window|show', { label: this.label });
   }
 
   async hide() {
     this._visible = false;
-    await invoke('plugin:window|hide', { label: this.label });
+    return invoke('plugin:window|hide', { label: this.label });
   }
 
   async close() {
@@ -151,19 +151,18 @@ export class Window {
         payload: null,
       });
       if (prevented) {
-        return;
+        return null;
       }
-      await this.destroy();
-      return;
+      return this.destroy();
     }
     this._visible = false;
-    await invoke('plugin:window|close', { label: this.label });
+    return invoke('plugin:window|close', { label: this.label });
   }
 
   async destroy() {
     this._visible = false;
     windowRegistry.delete(this.label);
-    await invoke('plugin:window|destroy', { label: this.label });
+    return invoke('plugin:window|destroy', { label: this.label });
   }
 
   async _runCloseRequestedHandlers(ev) {
@@ -189,27 +188,27 @@ export class Window {
 
   async minimize() {
     this._minimized = true;
-    await invoke('plugin:window|minimize', { label: this.label });
+    return invoke('plugin:window|minimize', { label: this.label });
   }
 
   async unminimize() {
     this._minimized = false;
-    await invoke('plugin:window|unminimize', { label: this.label });
+    return invoke('plugin:window|unminimize', { label: this.label });
   }
 
   async maximize() {
     this._maximized = true;
-    await invoke('plugin:window|maximize', { label: this.label });
+    return invoke('plugin:window|maximize', { label: this.label });
   }
 
   async unmaximize() {
     this._maximized = false;
-    await invoke('plugin:window|unmaximize', { label: this.label });
+    return invoke('plugin:window|unmaximize', { label: this.label });
   }
 
   async toggleMaximize() {
     this._maximized = !this._maximized;
-    await invoke('plugin:window|toggle_maximize', { label: this.label });
+    return invoke('plugin:window|toggle_maximize', { label: this.label });
   }
 
   async isVisible() {
@@ -236,39 +235,39 @@ export class Window {
 
   async setFullscreen(fullscreen) {
     this._fullscreen = Boolean(fullscreen);
-    await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
+    return invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
   async setFocus() {
     this._focused = true;
-    await invoke('plugin:window|set_focus', { label: this.label });
+    return invoke('plugin:window|set_focus', { label: this.label });
   }
 
   // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
   // ({ Logical: {...} } or { Physical: {...} }) and errors reject.
   async setSize(size) {
-    await invoke('plugin:window|set_size', {
+    return invoke('plugin:window|set_size', {
       label: this.label,
       value: size instanceof Size ? size : new Size(size),
     });
   }
 
   async setMinSize(size) {
-    await invoke('plugin:window|set_min_size', {
+    return invoke('plugin:window|set_min_size', {
       label: this.label,
       value: size instanceof Size ? size : size ? new Size(size) : null,
     });
   }
 
   async setPosition(position) {
-    await invoke('plugin:window|set_position', {
+    return invoke('plugin:window|set_position', {
       label: this.label,
       value: position instanceof Position ? position : new Position(position),
     });
   }
 
   async center() {
-    await invoke('plugin:window|center', { label: this.label });
+    return invoke('plugin:window|center', { label: this.label });
   }
 
   async outerPosition() {
@@ -302,20 +301,24 @@ export class Window {
     );
   }
 
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
+  }
+
   async setTheme(theme) {
-    await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
+    return invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
   async setResizable(resizable) {
-    await invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+    return invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
   }
 
   async setAlwaysOnTop(alwaysOnTop) {
-    await invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+    return invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
   }
 
   async setDecorations(decorations) {
-    await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+    return invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
   async isResizable() {
@@ -343,15 +346,15 @@ export class Window {
   }
 
   async setMaximizable(maximizable) {
-    await invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
+    return invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
   }
 
   async setMinimizable(minimizable) {
-    await invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
+    return invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
   }
 
   async setClosable(closable) {
-    await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
+    return invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
   }
 
   async isEnabled() {
@@ -359,35 +362,35 @@ export class Window {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
+    return invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
   }
 
   async setFocusable(focusable) {
-    await invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
+    return invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
   }
 
   async setAlwaysOnBottom(alwaysOnBottom) {
-    await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
+    return invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
   }
 
   async setIgnoreCursorEvents(ignore) {
-    await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
+    return invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
   }
 
   async setContentProtected(protected_) {
-    await invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
+    return invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
   }
 
   async setSkipTaskbar(skip) {
-    await invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
+    return invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
   }
 
   async setVisibleOnAllWorkspaces(visible) {
-    await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+    return invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
   async startDragging() {
-    await invoke('plugin:window|start_dragging', { label: this.label });
+    return invoke('plugin:window|start_dragging', { label: this.label });
   }
 
   async onMoved(handler) {

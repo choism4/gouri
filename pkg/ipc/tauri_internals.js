@@ -100,10 +100,15 @@
     listenerSeq += 1;
     var eventId = listenerSeq;
     var domListener = function (domEvent) {
+      var payload = domEvent ? domEvent.detail : undefined;
+      // Upstream tauri src/manager/window.rs emits &() (JSON null) for focus, blur, and destroyed.
+      if (event === "tauri://focus" || event === "tauri://blur" || event === "tauri://destroyed") {
+        payload = null;
+      }
       runCallback(handler, {
         event: event,
         id: eventId,
-        payload: domEvent ? domEvent.detail : undefined,
+        payload: payload,
       });
     };
     listeners.set(eventId, { event: event, handler: handler, domListener: domListener });

@@ -81,7 +81,7 @@ export class Webview {
   }
 
   async setZoom(scaleFactor) {
-    await invoke('plugin:webview|set_webview_zoom', {
+    return invoke('plugin:webview|set_webview_zoom', {
       label: this.label,
       value: Number(scaleFactor),
       scaleFactor: Number(scaleFactor),

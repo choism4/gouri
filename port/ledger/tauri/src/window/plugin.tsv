@@ -14,7 +14,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 78	macos,windows,linux,ios,android	fn	commands::is_visible	352773685465	unreviewed				
 79	macos,windows,linux,ios,android	fn	commands::is_enabled	6ae143114f46	unreviewed				
 80	macos,windows,linux,ios,android	fn	commands::title	4c8959e6eb75	unreviewed				
-81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	unreviewed				
+81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	covered	unit		pkg/plugin/window.go#WindowPlugin.handleTheme	Backed by temporary theme_get*.go getters replaced by the window lanes (M1, W1, Linux).
 83	android	fn	commands::activity_name	6aa90c52f8f8	unreviewed				
 85	ios	fn	commands::scene_identifier	44a4a6e34d96	unreviewed				
 87	macos,windows,linux,ios,android	fn	commands::set_resizable	c814a9ff8e43	unreviewed				

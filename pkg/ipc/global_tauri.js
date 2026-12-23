@@ -256,7 +256,7 @@ function isTauri() {
   __m["app.js"] = (function () {
 const { getWindow, invoke } = __m["core.js"];
 
-const GOURI_COMPAT_TAURI_VERSION = '2.0.0-gouri';
+const GOURI_COMPAT_TAURI_VERSION = '2.12.7';
 
 /**
  * Gets the application version via `plugin:app|version`.
@@ -507,6 +507,18 @@ function createCustomEvent(name, payload) {
  * @param {Record<string, unknown>} [_options]
  * @returns {Promise<() => void>}
  */
+function normalizeEventPayload(event, payload) {
+  // Upstream tauri src/manager/window.rs emits &() (JSON null) for focus, blur, and destroyed.
+  if (
+    event === TauriEvent.WINDOW_FOCUS ||
+    event === TauriEvent.WINDOW_BLUR ||
+    event === TauriEvent.WINDOW_DESTROYED
+  ) {
+    return null;
+  }
+  return payload;
+}
+
 async function listen(event, handler, _options) {
   if (typeof handler !== 'function') {
     throw new TypeError('listen: handler must be a function');
@@ -521,7 +533,7 @@ async function listen(event, handler, _options) {
     handler({
       event,
       id,
-      payload: domEvent?.detail,
+      payload: normalizeEventPayload(event, domEvent?.detail),
     });
   };
 
@@ -575,21 +587,20 @@ async function emit(event, payload) {
   const internals = win?.__GOURI_INTERNALS__;
 
   if (typeof internals?.emit === 'function') {
-    await internals.emit(event, payload);
-    return;
+    const res = await internals.emit(event, payload);
+    return res === undefined ? null : res;
   }
 
   if (typeof internals?.invoke === 'function') {
-    await internals.invoke('plugin:event|emit', {
+    return internals.invoke('plugin:event|emit', {
       event,
       payload: payload === undefined ? null : payload,
     });
-    return;
   }
 
   if (typeof win?.dispatchEvent === 'function') {
     win.dispatchEvent(createCustomEvent(channel, payload));
-    return;
+    return null;
   }
 
   throw new Error(
@@ -623,23 +634,22 @@ async function emitTo(target, event, payload) {
   const internals = win?.__GOURI_INTERNALS__;
 
   if (typeof internals?.emitTo === 'function') {
-    await internals.emitTo(target, event, payload);
-    return;
+    const res = await internals.emitTo(target, event, payload);
+    return res === undefined ? null : res;
   }
 
   const targetLabel = extractTargetLabel(target);
   if (typeof internals?.invoke === 'function') {
     const resolvedLabel = targetLabel ?? (typeof target === 'string' ? target : '');
-    await internals.invoke('plugin:event|emit_to', {
+    return internals.invoke('plugin:event|emit_to', {
       label: resolvedLabel,
       target: resolvedLabel,
       event,
       payload: payload === undefined ? null : payload,
     });
-    return;
   }
 
-  await emit(event, payload);
+  return emit(event, payload);
 }
     return __ns({
       "TauriEvent": function () { return TauriEvent; },
@@ -692,11 +702,64 @@ function wrapReturnedItem(entry) {
       return new Submenu(rid, id);
     case 'Check':
       return new CheckMenuItem(rid, id);
+    case 'Icon':
+      return new IconMenuItem(rid, id);
     case 'Predefined':
       return new PredefinedMenuItem(rid, id);
     default:
       return new MenuItem(rid, id);
   }
+}
+
+function isMenuItemInstance(item) {
+  return Boolean(
+    item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.rid === 'number' &&
+      typeof item.kind === 'string'
+  );
+}
+
+// Materializes inline option objects into native menu items (recursively for
+// submenus) so inline `action` callbacks register listeners just like calling
+// MenuItem.new / CheckMenuItem.new / IconMenuItem.new / Submenu.new directly.
+// Matches upstream tauri src/menu/plugin.rs MenuItemPayloadKind order.
+async function materializeMenuItem(item) {
+  if (!item) {
+    return item;
+  }
+  if (Array.isArray(item)) {
+    return item;
+  }
+  if (isMenuItemInstance(item)) {
+    return [item.rid, item.kind];
+  }
+  if (typeof item !== 'object') {
+    return item;
+  }
+  let created;
+  if ('item' in item && item.item !== undefined) {
+    created = await PredefinedMenuItem.new(item);
+  } else if ('checked' in item && item.checked !== undefined || item.kind === 'Check') {
+    created = await CheckMenuItem.new(item);
+  } else if ('icon' in item && item.icon !== undefined && !Array.isArray(item.items) && item.kind !== 'Submenu' || item.kind === 'Icon') {
+    created = await IconMenuItem.new(item);
+  } else if (Array.isArray(item.items) || item.kind === 'Submenu') {
+    created = await Submenu.new(item);
+  } else {
+    created = await MenuItem.new(item);
+  }
+  return [created.rid, created.kind];
+}
+
+async function materializeItemsArg(items) {
+  const list = Array.isArray(items) ? items : [items];
+  const out = [];
+  for (const item of list) {
+    out.push(await materializeMenuItem(item));
+  }
+  return out;
 }
 
 async function attachActionListener(id, action) {
@@ -726,7 +789,7 @@ class BaseMenuItem {
   }
 
   async setText(text) {
-    await invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
+    return invoke('plugin:menu|set_text', { rid: this.rid, kind: this.kind, text });
   }
 
   async isEnabled() {
@@ -734,7 +797,7 @@ class BaseMenuItem {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
+    return invoke('plugin:menu|set_enabled', { rid: this.rid, kind: this.kind, enabled: Boolean(enabled) });
   }
 }
 
@@ -770,7 +833,21 @@ class CheckMenuItem extends BaseMenuItem {
   }
 
   async setChecked(checked) {
-    await invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+    return invoke('plugin:menu|set_checked', { rid: this.rid, kind: this.kind, checked: Boolean(checked) });
+  }
+}
+
+class IconMenuItem extends BaseMenuItem {
+  constructor(rid, id) {
+    super(rid, id, 'Icon');
+  }
+
+  static async new(options) {
+    const { action, ...rest } = options ?? {};
+    const res = await invoke('plugin:menu|new', { kind: 'Icon', options: rest });
+    const { rid, id } = extractTuple(res, rest.id ?? '');
+    await attachActionListener(id, action);
+    return new IconMenuItem(rid, id);
   }
 }
 
@@ -780,8 +857,10 @@ class PredefinedMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: options ?? {} });
-    const { rid, id } = extractTuple(res, options?.id ?? '');
+    const { action, ...rest } = options ?? {};
+    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: rest });
+    const { rid, id } = extractTuple(res, rest.id ?? '');
+    await attachActionListener(id, action);
     return new PredefinedMenuItem(rid, id);
   }
 }
@@ -792,38 +871,41 @@ class Submenu extends BaseMenuItem {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
+    const { action, ...rest } = options ?? {};
+    const opts = { ...rest };
     if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
+      opts.items = await materializeItemsArg(opts.items);
     }
     const res = await invoke('plugin:menu|new', { kind: 'Submenu', options: opts });
     const { rid, id } = extractTuple(res, opts.id ?? '');
+    await attachActionListener(id, action);
     return new Submenu(rid, id);
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: await materializeItemsArg(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -837,7 +919,7 @@ class Submenu extends BaseMenuItem {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -847,12 +929,12 @@ class Submenu extends BaseMenuItem {
 
   /** macOS only: makes this submenu NSApp's Window menu. No-op elsewhere. */
   async setAsWindowsMenuForNSApp() {
-    await invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_windows_menu_for_nsapp', { rid: this.rid });
   }
 
   /** macOS only: makes this submenu NSApp's Help menu. No-op elsewhere. */
   async setAsHelpMenuForNSApp() {
-    await invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
+    return invoke('plugin:menu|set_as_help_menu_for_nsapp', { rid: this.rid });
   }
 }
 
@@ -866,7 +948,7 @@ class Menu {
   static async new(options) {
     const opts = { ...(options ?? {}) };
     if (Array.isArray(opts.items)) {
-      opts.items = opts.items.map(normalizeItemRef);
+      opts.items = await materializeItemsArg(opts.items);
     }
     const res = await invoke('plugin:menu|new', { kind: 'Menu', options: opts });
     const { rid, id } = extractTuple(res, opts.id ?? '');
@@ -878,28 +960,29 @@ class Menu {
   }
 
   async append(items) {
-    await invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
   }
 
   async prepend(items) {
-    await invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: normalizeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
   }
 
   async insert(items, position) {
-    await invoke('plugin:menu|insert', {
+    return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: normalizeItemsArg(items),
+      items: await materializeItemsArg(items),
       position,
     });
   }
 
   async remove(item) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
+    return invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, item: normalizeItemRef(item) });
   }
 
   async removeAt(position) {
-    await invoke('plugin:menu|remove', { rid: this.rid, kind: this.kind, position });
+    const removed = await invoke('plugin:menu|remove_at', { rid: this.rid, kind: this.kind, position });
+    return wrapReturnedItem(removed);
   }
 
   async items() {
@@ -913,7 +996,7 @@ class Menu {
   }
 
   async popup(at, window) {
-    await invoke('plugin:menu|popup', {
+    return invoke('plugin:menu|popup', {
       rid: this.rid,
       kind: this.kind,
       ...(at ? { at } : {}),
@@ -922,11 +1005,11 @@ class Menu {
   }
 
   async setAsAppMenu() {
-    await invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
+    return invoke('plugin:menu|set_as_app_menu', { rid: this.rid, kind: this.kind });
   }
 
   async setAsWindowMenu(window) {
-    await invoke('plugin:menu|set_as_window_menu', {
+    return invoke('plugin:menu|set_as_window_menu', {
       rid: this.rid,
       kind: this.kind,
       ...(window ? { window: typeof window === 'string' ? window : window.label } : {}),
@@ -935,6 +1018,7 @@ class Menu {
 }
     return __ns({
       "CheckMenuItem": function () { return CheckMenuItem; },
+      "IconMenuItem": function () { return IconMenuItem; },
       "Menu": function () { return Menu; },
       "MenuItem": function () { return MenuItem; },
       "PredefinedMenuItem": function () { return PredefinedMenuItem; },
@@ -1333,11 +1417,11 @@ class TrayIcon {
   }
 
   static async removeById(id) {
-    await invoke('plugin:tray|remove_by_id', { id });
+    return invoke('plugin:tray|remove_by_id', { id });
   }
 
   async setIcon(icon) {
-    await invoke('plugin:tray|set_icon', {
+    return invoke('plugin:tray|set_icon', {
       rid: this.rid,
       id: this.id,
       icon: normalizeIconPayload(icon),
@@ -1345,7 +1429,7 @@ class TrayIcon {
   }
 
   async setTooltip(tooltip) {
-    await invoke('plugin:tray|set_tooltip', {
+    return invoke('plugin:tray|set_tooltip', {
       rid: this.rid,
       id: this.id,
       tooltip: tooltip ?? '',
@@ -1353,7 +1437,7 @@ class TrayIcon {
   }
 
   async setTitle(title) {
-    await invoke('plugin:tray|set_title', {
+    return invoke('plugin:tray|set_title', {
       rid: this.rid,
       id: this.id,
       title: title ?? '',
@@ -1361,7 +1445,7 @@ class TrayIcon {
   }
 
   async setMenu(menu) {
-    await invoke('plugin:tray|set_menu', {
+    return invoke('plugin:tray|set_menu', {
       rid: this.rid,
       id: this.id,
       menu: normalizeMenuPayload(menu),
@@ -1369,7 +1453,7 @@ class TrayIcon {
   }
 
   async setVisible(visible) {
-    await invoke('plugin:tray|set_visible', {
+    return invoke('plugin:tray|set_visible', {
       rid: this.rid,
       id: this.id,
       visible: Boolean(visible),
@@ -1377,7 +1461,7 @@ class TrayIcon {
   }
 
   async setIconAsTemplate(asTemplate) {
-    await invoke('plugin:tray|set_icon_as_template', {
+    return invoke('plugin:tray|set_icon_as_template', {
       rid: this.rid,
       id: this.id,
       asTemplate: Boolean(asTemplate),
@@ -1385,7 +1469,7 @@ class TrayIcon {
   }
 
   async setShowMenuOnLeftClick(onLeft) {
-    await invoke('plugin:tray|set_show_menu_on_left_click', {
+    return invoke('plugin:tray|set_show_menu_on_left_click', {
       rid: this.rid,
       id: this.id,
       onLeft: Boolean(onLeft),
@@ -1393,7 +1477,7 @@ class TrayIcon {
   }
 
   async setMenuOnLeftClick(onLeft) {
-    await this.setShowMenuOnLeftClick(onLeft);
+    return this.setShowMenuOnLeftClick(onLeft);
   }
 
   async close() {
@@ -1401,7 +1485,7 @@ class TrayIcon {
       this._unlisten();
       this._unlisten = null;
     }
-    await TrayIcon.removeById(this.id);
+    return TrayIcon.removeById(this.id);
   }
 }
     return __ns({
@@ -1540,17 +1624,17 @@ class Window {
     if (typeof document !== 'undefined') {
       document.title = this._title;
     }
-    await invoke('plugin:window|set_title', { label: this.label, title: this._title });
+    return invoke('plugin:window|set_title', { label: this.label, title: this._title });
   }
 
   async show() {
     this._visible = true;
-    await invoke('plugin:window|show', { label: this.label });
+    return invoke('plugin:window|show', { label: this.label });
   }
 
   async hide() {
     this._visible = false;
-    await invoke('plugin:window|hide', { label: this.label });
+    return invoke('plugin:window|hide', { label: this.label });
   }
 
   async close() {
@@ -1561,19 +1645,18 @@ class Window {
         payload: null,
       });
       if (prevented) {
-        return;
+        return null;
       }
-      await this.destroy();
-      return;
+      return this.destroy();
     }
     this._visible = false;
-    await invoke('plugin:window|close', { label: this.label });
+    return invoke('plugin:window|close', { label: this.label });
   }
 
   async destroy() {
     this._visible = false;
     windowRegistry.delete(this.label);
-    await invoke('plugin:window|destroy', { label: this.label });
+    return invoke('plugin:window|destroy', { label: this.label });
   }
 
   async _runCloseRequestedHandlers(ev) {
@@ -1599,27 +1682,27 @@ class Window {
 
   async minimize() {
     this._minimized = true;
-    await invoke('plugin:window|minimize', { label: this.label });
+    return invoke('plugin:window|minimize', { label: this.label });
   }
 
   async unminimize() {
     this._minimized = false;
-    await invoke('plugin:window|unminimize', { label: this.label });
+    return invoke('plugin:window|unminimize', { label: this.label });
   }
 
   async maximize() {
     this._maximized = true;
-    await invoke('plugin:window|maximize', { label: this.label });
+    return invoke('plugin:window|maximize', { label: this.label });
   }
 
   async unmaximize() {
     this._maximized = false;
-    await invoke('plugin:window|unmaximize', { label: this.label });
+    return invoke('plugin:window|unmaximize', { label: this.label });
   }
 
   async toggleMaximize() {
     this._maximized = !this._maximized;
-    await invoke('plugin:window|toggle_maximize', { label: this.label });
+    return invoke('plugin:window|toggle_maximize', { label: this.label });
   }
 
   async isVisible() {
@@ -1646,39 +1729,39 @@ class Window {
 
   async setFullscreen(fullscreen) {
     this._fullscreen = Boolean(fullscreen);
-    await invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
+    return invoke('plugin:window|set_fullscreen', { label: this.label, fullscreen: this._fullscreen });
   }
 
   async setFocus() {
     this._focused = true;
-    await invoke('plugin:window|set_focus', { label: this.label });
+    return invoke('plugin:window|set_focus', { label: this.label });
   }
 
   // Like @tauri-apps/api: the value is the tauri::Size / tauri::Position enum
   // ({ Logical: {...} } or { Physical: {...} }) and errors reject.
   async setSize(size) {
-    await invoke('plugin:window|set_size', {
+    return invoke('plugin:window|set_size', {
       label: this.label,
       value: size instanceof Size ? size : new Size(size),
     });
   }
 
   async setMinSize(size) {
-    await invoke('plugin:window|set_min_size', {
+    return invoke('plugin:window|set_min_size', {
       label: this.label,
       value: size instanceof Size ? size : size ? new Size(size) : null,
     });
   }
 
   async setPosition(position) {
-    await invoke('plugin:window|set_position', {
+    return invoke('plugin:window|set_position', {
       label: this.label,
       value: position instanceof Position ? position : new Position(position),
     });
   }
 
   async center() {
-    await invoke('plugin:window|center', { label: this.label });
+    return invoke('plugin:window|center', { label: this.label });
   }
 
   async outerPosition() {
@@ -1712,20 +1795,24 @@ class Window {
     );
   }
 
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
+  }
+
   async setTheme(theme) {
-    await invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
+    return invoke('plugin:window|set_theme', { label: this.label, theme: theme ?? null });
   }
 
   async setResizable(resizable) {
-    await invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
+    return invoke('plugin:window|set_resizable', { label: this.label, resizable: Boolean(resizable) });
   }
 
   async setAlwaysOnTop(alwaysOnTop) {
-    await invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
+    return invoke('plugin:window|set_always_on_top', { label: this.label, alwaysOnTop: Boolean(alwaysOnTop) });
   }
 
   async setDecorations(decorations) {
-    await invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
+    return invoke('plugin:window|set_decorations', { label: this.label, decorations: Boolean(decorations) });
   }
 
   async isResizable() {
@@ -1753,15 +1840,15 @@ class Window {
   }
 
   async setMaximizable(maximizable) {
-    await invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
+    return invoke('plugin:window|set_maximizable', { label: this.label, value: Boolean(maximizable) });
   }
 
   async setMinimizable(minimizable) {
-    await invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
+    return invoke('plugin:window|set_minimizable', { label: this.label, value: Boolean(minimizable) });
   }
 
   async setClosable(closable) {
-    await invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
+    return invoke('plugin:window|set_closable', { label: this.label, value: Boolean(closable) });
   }
 
   async isEnabled() {
@@ -1769,35 +1856,35 @@ class Window {
   }
 
   async setEnabled(enabled) {
-    await invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
+    return invoke('plugin:window|set_enabled', { label: this.label, value: Boolean(enabled) });
   }
 
   async setFocusable(focusable) {
-    await invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
+    return invoke('plugin:window|set_focusable', { label: this.label, value: Boolean(focusable) });
   }
 
   async setAlwaysOnBottom(alwaysOnBottom) {
-    await invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
+    return invoke('plugin:window|set_always_on_bottom', { label: this.label, value: Boolean(alwaysOnBottom) });
   }
 
   async setIgnoreCursorEvents(ignore) {
-    await invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
+    return invoke('plugin:window|set_ignore_cursor_events', { label: this.label, value: Boolean(ignore) });
   }
 
   async setContentProtected(protected_) {
-    await invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
+    return invoke('plugin:window|set_content_protected', { label: this.label, value: Boolean(protected_) });
   }
 
   async setSkipTaskbar(skip) {
-    await invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
+    return invoke('plugin:window|set_skip_taskbar', { label: this.label, value: Boolean(skip) });
   }
 
   async setVisibleOnAllWorkspaces(visible) {
-    await invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
+    return invoke('plugin:window|set_visible_on_all_workspaces', { label: this.label, value: Boolean(visible) });
   }
 
   async startDragging() {
-    await invoke('plugin:window|start_dragging', { label: this.label });
+    return invoke('plugin:window|start_dragging', { label: this.label });
   }
 
   async onMoved(handler) {
@@ -2098,7 +2185,7 @@ class Webview {
   }
 
   async setZoom(scaleFactor) {
-    await invoke('plugin:webview|set_webview_zoom', {
+    return invoke('plugin:webview|set_webview_zoom', {
       label: this.label,
       value: Number(scaleFactor),
       scaleFactor: Number(scaleFactor),

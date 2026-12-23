@@ -30,6 +30,7 @@ const (
 	CmdPrepend         = "plugin:menu|prepend"
 	CmdInsert          = "plugin:menu|insert"
 	CmdRemove          = "plugin:menu|remove"
+	CmdRemoveAt        = "plugin:menu|remove_at"
 	CmdItems           = "plugin:menu|items"
 	CmdGet             = "plugin:menu|get"
 	CmdPopup           = "plugin:menu|popup"
@@ -55,6 +56,7 @@ const (
 	KindSubmenu    ItemKind = "Submenu"
 	KindMenuItem   ItemKind = "MenuItem"
 	KindCheck      ItemKind = "Check"
+	KindIcon       ItemKind = "Icon"
 	KindPredefined ItemKind = "Predefined"
 )
 
@@ -192,11 +194,13 @@ type MenuItemOptions struct {
 	Accelerator string `json:"accelerator,omitempty"`
 }
 
-// MenuItem represents a standard clickable menu item.
+// MenuItem represents a standard clickable menu item (or an Icon menu item when
+// kind is KindIcon, keeping native backends working until icon rendering lands).
 type MenuItem struct {
 	mu          sync.RWMutex
 	rid         uint64
 	id          string
+	kind        ItemKind
 	text        string
 	enabled     bool
 	accelerator string
@@ -217,15 +221,21 @@ func NewMenuItem(opts MenuItemOptions) *MenuItem {
 	return &MenuItem{
 		rid:         rid,
 		id:          id,
+		kind:        KindMenuItem,
 		text:        opts.Text,
 		enabled:     enabled,
 		accelerator: strings.TrimSpace(opts.Accelerator),
 	}
 }
 
-func (i *MenuItem) ID() string     { return i.id }
-func (i *MenuItem) RID() uint64    { return i.rid }
-func (i *MenuItem) Kind() ItemKind { return KindMenuItem }
+func (i *MenuItem) ID() string  { return i.id }
+func (i *MenuItem) RID() uint64 { return i.rid }
+func (i *MenuItem) Kind() ItemKind {
+	if i.kind != "" {
+		return i.kind
+	}
+	return KindMenuItem
+}
 
 func (i *MenuItem) Text() string {
 	i.mu.RLock()
@@ -706,6 +716,26 @@ func (s *Submenu) RemoveByRIDOrID(rid uint64, id string) error {
 	return nil
 }
 
+// RemoveAt removes the direct child item at position and returns it (or nil if out of range).
+func (s *Submenu) RemoveAt(position int) (Item, error) {
+	s.mu.Lock()
+	if position < 0 || position >= len(s.items) {
+		s.mu.Unlock()
+		return nil, nil
+	}
+	owner := s.owner
+	removed := s.items[position]
+	s.items = append(s.items[:position], s.items[position+1:]...)
+	s.mu.Unlock()
+	removed.setOwner(nil)
+	if owner != nil {
+		if err := owner.syncNative(); err != nil {
+			return removed, err
+		}
+	}
+	return removed, nil
+}
+
 // Items returns a snapshot copy of direct child items.
 func (s *Submenu) Items() []Item {
 	s.mu.RLock()
@@ -879,6 +909,23 @@ func (m *Menu) RemoveByRIDOrID(rid uint64, id string) error {
 	m.mu.Unlock()
 	removed.setOwner(nil)
 	return m.syncNativeIfBuilt()
+}
+
+// RemoveAt removes the top-level item at position and returns it (or nil if out of range).
+func (m *Menu) RemoveAt(position int) (Item, error) {
+	m.mu.Lock()
+	if position < 0 || position >= len(m.items) {
+		m.mu.Unlock()
+		return nil, nil
+	}
+	removed := m.items[position]
+	m.items = append(m.items[:position], m.items[position+1:]...)
+	m.mu.Unlock()
+	removed.setOwner(nil)
+	if err := m.syncNativeIfBuilt(); err != nil {
+		return removed, err
+	}
+	return removed, nil
 }
 
 // Items returns a snapshot of the menu's top-level items.
@@ -1237,6 +1284,7 @@ func (p *Plugin) registerOn(b plugin.CommandBinder) error {
 	b.Bind(CmdPrepend, p.handlePrepend)
 	b.Bind(CmdInsert, p.handleInsert)
 	b.Bind(CmdRemove, p.handleRemove)
+	b.Bind(CmdRemoveAt, p.handleRemoveAt)
 	b.Bind(CmdItems, p.handleItems)
 	b.Bind(CmdGet, p.handleGet)
 	b.Bind(CmdPopup, p.handlePopup)
@@ -1278,6 +1326,7 @@ type ipcItemSpec struct {
 	Enabled     *bool             `json:"enabled,omitempty"`
 	Checked     *bool             `json:"checked,omitempty"`
 	Accelerator string            `json:"accelerator,omitempty"`
+	Icon        json.RawMessage   `json:"icon,omitempty"`
 	Item        json.RawMessage   `json:"item,omitempty"`
 	Items       []json.RawMessage `json:"items,omitempty"`
 }
@@ -1347,6 +1396,17 @@ func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, err
 			Enabled:     spec.Enabled,
 			Accelerator: spec.Accelerator,
 		})
+		p.trackItem(item)
+		return []any{item.RID(), item.ID()}, nil
+
+	case KindIcon:
+		item := NewMenuItem(MenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Accelerator: spec.Accelerator,
+		})
+		item.kind = KindIcon
 		p.trackItem(item)
 		return []any{item.RID(), item.ID()}, nil
 
@@ -1480,6 +1540,16 @@ func (p *Plugin) resolveRawItem(raw json.RawMessage) (Item, error) {
 		})
 		p.trackItem(chk)
 		return chk, nil
+	case len(bytes.TrimSpace(spec.Icon)) > 0 || normalizeItemKind(spec.Kind) == KindIcon:
+		it := NewMenuItem(MenuItemOptions{
+			ID:          spec.ID,
+			Text:        spec.Text,
+			Enabled:     spec.Enabled,
+			Accelerator: spec.Accelerator,
+		})
+		it.kind = KindIcon
+		p.trackItem(it)
+		return it, nil
 	default:
 		it := NewMenuItem(MenuItemOptions{
 			ID:          spec.ID,
@@ -1651,6 +1721,33 @@ func (p *Plugin) handleRemove(_ context.Context, payload json.RawMessage) (any, 
 		return nil, m.RemoveByRIDOrID(targetRID, targetID)
 	}
 	return nil, sub.RemoveByRIDOrID(targetRID, targetID)
+}
+
+func (p *Plugin) handleRemoveAt(_ context.Context, payload json.RawMessage) (any, error) {
+	var args ipcContainerArgs
+	if err := unmarshalOptional(payload, &args); err != nil {
+		return nil, fmt.Errorf("%s: menu remove_at args: %v", plugin.ErrCodeInvalidArgs, err)
+	}
+	if args.Position == nil {
+		return nil, fmt.Errorf("%s: menu remove_at requires \"position\"", plugin.ErrCodeInvalidArgs)
+	}
+	m, sub, err := p.lookupContainer(args.RID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	var removed Item
+	if m != nil {
+		removed, err = m.RemoveAt(*args.Position)
+	} else {
+		removed, err = sub.RemoveAt(*args.Position)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if removed == nil {
+		return nil, nil
+	}
+	return []any{removed.RID(), removed.ID(), string(removed.Kind())}, nil
 }
 
 func (p *Plugin) handleItems(_ context.Context, payload json.RawMessage) (any, error) {
@@ -1944,6 +2041,8 @@ func normalizeItemKind(raw string) ItemKind {
 		return KindMenuItem
 	case "check", "checkmenuitem", "check_menu_item":
 		return KindCheck
+	case "icon", "iconmenuitem", "icon_menu_item":
+		return KindIcon
 	case "predefined", "predefinedmenuitem", "predefined_menu_item":
 		return KindPredefined
 	default:

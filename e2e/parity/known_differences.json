@@ -1,61 +1,15 @@
 [
-  {"id": "M01", "os": "darwin", "title": "window.theme() is missing from Gouri's window API; Tauri returns \"light\"", "match": [
-    {"scenario": "*", "key": "page.*.api.window.theme", "tauri": "light", "gouri": "unsupported"}
-  ]},
-  {"id": "M02", "os": "darwin", "title": "Commands without a result resolve to undefined; Tauri resolves them to null", "match": [
-    {"scenario": "*", "key": "events.reply:*:value", "tauri": "null", "gouri": "(absent)"}
-  ]},
-  {"id": "M03", "os": "darwin", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null", "gouri": "true"},
-    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null", "gouri": "false"}
-  ]},
-  {"id": "M04", "os": "darwin", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
-    {"scenario": "*", "key": "events.runtime:main.tauri://window-created", "tauri": "fired", "gouri": "(absent)"},
-    {"scenario": "*", "key": "events.runtime:main.tauri://webview-created", "tauri": "fired", "gouri": "(absent)"}
-  ]},
-  {"id": "M05", "os": "darwin", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"scenario": "second-window", "step": "close-button", "key": "events.runtime:main.tauri://destroyed:payload*"}
-  ]},
   {"id": "M06", "os": "darwin", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
     {"scenario": "close-veto", "step": "vetoed-api", "key": "events.host.close-requested", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "M07", "os": "darwin", "title": "Closing the last window exits without an exit-requested callback; Tauri asks first", "match": [
     {"scenario": "*", "key": "events.host.exit-requested", "tauri": "fired", "gouri": "(absent)"}
   ]},
-  {"id": "M08", "os": "darwin", "title": "A page opened with url \"index.html\" sees location.pathname \"/index.html\"; Tauri serves it as \"/\"", "match": [
-    {"scenario": "*", "key": "page.second.dom.path", "tauri": "/", "gouri": "/index.html"}
-  ]},
-  {"id": "M09", "os": "darwin", "title": "The action callback of a menu item given inline to Menu.new() is never called", "match": [
-    {"scenario": "tray", "step": "choose-first", "key": "events.runtime:main.menu", "tauri": "fired", "gouri": "(absent)"}
-  ]},
-  {"id": "W01", "os": "windows", "title": "window.theme() is missing from Gouri's window API; Tauri returns \"light\"", "match": [
-    {"scenario": "*", "key": "page.*.api.window.theme", "tauri": "light", "gouri": "unsupported"}
-  ]},
-  {"id": "W02", "os": "windows", "title": "Commands without a result resolve to undefined; Tauri resolves them to null", "match": [
-    {"scenario": "*", "key": "events.reply:*:value", "tauri": "null", "gouri": "(absent)"}
-  ]},
-  {"id": "W03", "os": "windows", "title": "tauri://focus and tauri://blur carry true or false; Tauri sends null", "match": [
-    {"scenario": "*", "key": "events.runtime:*.tauri://focus*:payload", "tauri": "null", "gouri": "true"},
-    {"scenario": "*", "key": "events.runtime:*.tauri://blur*:payload", "tauri": "null", "gouri": "false"}
-  ]},
-  {"id": "W04", "os": "windows", "title": "tauri://window-created and tauri://webview-created never fire", "match": [
-    {"scenario": "*", "key": "events.runtime:main.tauri://window-created", "tauri": "fired", "gouri": "(absent)"},
-    {"scenario": "*", "key": "events.runtime:main.tauri://webview-created", "tauri": "fired", "gouri": "(absent)"}
-  ]},
-  {"id": "W05", "os": "windows", "title": "tauri://destroyed carries {\"label\": ...}; Tauri sends null", "match": [
-    {"scenario": "second-window", "step": "close-button", "key": "events.runtime:main.tauri://destroyed:payload*"}
-  ]},
   {"id": "W06", "os": "windows", "title": "window.close() vetoed by the page never reaches the host close-requested callback", "match": [
     {"scenario": "close-veto", "step": "vetoed-api", "key": "events.host.close-requested", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "W07", "os": "windows", "title": "Closing the last window exits without an exit-requested callback; Tauri asks first", "match": [
     {"scenario": "*", "key": "events.host.exit-requested", "tauri": "fired", "gouri": "(absent)"}
-  ]},
-  {"id": "W08", "os": "windows", "title": "A page opened with url \"index.html\" sees location.pathname \"/index.html\"; Tauri serves it as \"/\"", "match": [
-    {"scenario": "*", "key": "page.second.dom.path", "tauri": "/", "gouri": "/index.html"}
-  ]},
-  {"id": "W09", "os": "windows", "title": "The action callback of a menu item given inline to Menu.new() is never called", "match": [
-    {"scenario": "tray", "step": "choose-first", "key": "events.runtime:main.menu", "tauri": "fired", "gouri": "(absent)"}
   ]},
   {"id": "M10", "os": "darwin", "title": "JavaScript element fullscreen is off (WKPreferences elementFullscreenEnabled): requestFullscreen() does not exist, so HTML5 fullscreen does nothing", "match": [
     {"scenario": "*", "key": "native.*.webviews.0.elementFullscreenEnabled", "tauri": "true", "gouri": "false"},
@@ -116,16 +70,6 @@
   ]},
   {"id": "M18", "os": "darwin", "title": "The web view registers one more dragged type, public.file-url", "match": [
     {"scenario": "*", "key": "native.*.webviews.0.draggedTypes", "gouri": "*public.file-url*"}
-  ]},
-  {"id": "M19", "os": "darwin", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
-    {"scenario": "focus", "key": "native.second.content.0"},
-    {"scenario": "focus", "key": "native.second.content.1"},
-    {"scenario": "focus", "key": "native.second.frame.0"},
-    {"scenario": "focus", "key": "native.second.frame.1"},
-    {"scenario": "focus", "key": "page.second.api.window.*Position.*"},
-    {"scenario": "focus", "key": "page.*.api.cursor.*"},
-    {"scenario": "focus", "key": "screen.main.*"},
-    {"scenario": "focus", "key": "native.cursor*"}
   ]},
   {"id": "M20", "os": "darwin", "title": "Leaving fullscreen keeps the page focused; on Tauri the web view loses first responder and the page blurs", "match": [
     {"scenario": "*fullscreen", "key": "native.main.firstResponder"},
@@ -234,14 +178,6 @@
   {"id": "W17", "os": "windows", "title": "tauri://move carries the client position; Tauri sends the outer position", "match": [
     {"scenario": "*", "key": "events.runtime:*.tauri://move:payload.x", "delta": 8},
     {"scenario": "*", "key": "events.runtime:*.tauri://move:payload.y", "delta": 31}
-  ]},
-  {"id": "W18", "os": "windows", "title": "x and y of new WebviewWindow() are ignored: the window opens centred", "match": [
-    {"scenario": "focus", "key": "native.second.client.*"},
-    {"scenario": "focus", "key": "native.second.frame.*"},
-    {"scenario": "focus", "key": "native.second.outer.*"},
-    {"scenario": "focus", "key": "page.second.api.window.*Position.*"},
-    {"scenario": "focus", "key": "page.*.api.cursor.*"},
-    {"scenario": "focus", "key": "screen.main.*"}
   ]},
   {"id": "W19", "os": "windows", "title": "A centred window is placed 20 pixels lower than on Tauri", "match": [
     {"scenario": "*", "step": "launch", "key": "native.main.client.1"},

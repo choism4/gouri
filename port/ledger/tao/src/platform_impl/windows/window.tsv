@@ -85,7 +85,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 900	windows	method	Window::set_ime_position	0dd8b2656f2a	missing	read			No counterpart in the Windows runtime.
 906	windows	method	Window::request_user_attention	e12f0eeb506a	missing	read			No counterpart in the Windows runtime.
 921	windows	handler	Window::request_user_attention::execute_in_thread	5f64da7b8516	missing	read			No counterpart in the Windows runtime.
-941	windows	method	Window::theme	f838a54d7e9d	divergent	read		pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	The theme is tracked internally and there is no native getter.
+941	windows	method	Window::theme	f838a54d7e9d	covered	read		pkg/runtime/windows/theme_get_windows.go#Window.Theme,pkg/runtime/windows/window_windows.go#Window.refreshAutoThemeOnMain	Temporary getter added for JS API parity; replaced by slice W1.
 945	windows	method	Window::set_theme	402e9595809f	divergent	read		pkg/runtime/windows/window_windows.go#Window.SetTheme	Gouri does not enable dark mode for the app or window through uxtheme and does not report a theme change for an explicit theme.
 957	windows	method	Window::reset_dead_keys	9f1c48c352b0	missing	read			No counterpart in the Windows runtime.
 976	windows	method	Window::begin_resize_drag	f84f50a0601e	missing	read			No resize drag from the page on Windows.

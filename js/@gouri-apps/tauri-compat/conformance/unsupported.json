@@ -35,7 +35,8 @@
   },
   "@tauri-apps/api/menu": {
    "CheckMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
-   "IconMenuItem": "no Gouri backend command yet",
+   "IconMenuItem.prototype.setAccelerator": "no Gouri backend command yet",
+   "IconMenuItem.prototype.setIcon": "no Gouri backend command yet",
    "MenuItem.prototype.setAccelerator": "no Gouri backend command yet",
    "NativeIcon": "no Gouri backend command yet",
    "Submenu.prototype.setIcon": "no Gouri backend command yet",
@@ -90,8 +91,7 @@
    "Window.prototype.setSimpleFullscreen": "no Gouri backend command yet",
    "Window.prototype.setSizeConstraints": "no Gouri backend command yet",
    "Window.prototype.setTitleBarStyle": "no Gouri backend command yet",
-   "Window.prototype.startResizeDragging": "no Gouri backend command yet",
-   "Window.prototype.theme": "no Gouri backend command yet"
+   "Window.prototype.startResizeDragging": "no Gouri backend command yet"
   },
   "@tauri-apps/plugin-clipboard-manager": {
    "readImage": "no Gouri backend command yet",

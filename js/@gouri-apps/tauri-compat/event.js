@@ -58,6 +58,18 @@ function createCustomEvent(name, payload) {
  * @param {Record<string, unknown>} [_options]
  * @returns {Promise<() => void>}
  */
+function normalizeEventPayload(event, payload) {
+  // Upstream tauri src/manager/window.rs emits &() (JSON null) for focus, blur, and destroyed.
+  if (
+    event === TauriEvent.WINDOW_FOCUS ||
+    event === TauriEvent.WINDOW_BLUR ||
+    event === TauriEvent.WINDOW_DESTROYED
+  ) {
+    return null;
+  }
+  return payload;
+}
+
 export async function listen(event, handler, _options) {
   if (typeof handler !== 'function') {
     throw new TypeError('listen: handler must be a function');
@@ -72,7 +84,7 @@ export async function listen(event, handler, _options) {
     handler({
       event,
       id,
-      payload: domEvent?.detail,
+      payload: normalizeEventPayload(event, domEvent?.detail),
     });
   };
 
@@ -126,21 +138,20 @@ export async function emit(event, payload) {
   const internals = win?.__GOURI_INTERNALS__;
 
   if (typeof internals?.emit === 'function') {
-    await internals.emit(event, payload);
-    return;
+    const res = await internals.emit(event, payload);
+    return res === undefined ? null : res;
   }
 
   if (typeof internals?.invoke === 'function') {
-    await internals.invoke('plugin:event|emit', {
+    return internals.invoke('plugin:event|emit', {
       event,
       payload: payload === undefined ? null : payload,
     });
-    return;
   }
 
   if (typeof win?.dispatchEvent === 'function') {
     win.dispatchEvent(createCustomEvent(channel, payload));
-    return;
+    return null;
   }
 
   throw new Error(
@@ -174,21 +185,20 @@ export async function emitTo(target, event, payload) {
   const internals = win?.__GOURI_INTERNALS__;
 
   if (typeof internals?.emitTo === 'function') {
-    await internals.emitTo(target, event, payload);
-    return;
+    const res = await internals.emitTo(target, event, payload);
+    return res === undefined ? null : res;
   }
 
   const targetLabel = extractTargetLabel(target);
   if (typeof internals?.invoke === 'function') {
     const resolvedLabel = targetLabel ?? (typeof target === 'string' ? target : '');
-    await internals.invoke('plugin:event|emit_to', {
+    return internals.invoke('plugin:event|emit_to', {
       label: resolvedLabel,
       target: resolvedLabel,
       event,
       payload: payload === undefined ? null : payload,
     });
-    return;
   }
 
-  await emit(event, payload);
+  return emit(event, payload);
 }

@@ -427,9 +427,14 @@
       var channel = "gouri://" + event;
       var active = true;
       var domListener = function (domEvent) {
+        var payload = domEvent ? domEvent.detail : undefined;
+        // Upstream tauri src/manager/window.rs emits &() (JSON null) for focus, blur, and destroyed.
+        if (event === "tauri://focus" || event === "tauri://blur" || event === "tauri://destroyed") {
+          payload = null;
+        }
         handler({
           event: event,
-          payload: domEvent ? domEvent.detail : undefined,
+          payload: payload,
         });
       };
 

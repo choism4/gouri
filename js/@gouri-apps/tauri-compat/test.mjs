@@ -501,7 +501,8 @@ test('TauriEvent exposes all standard Tauri v2 window and drag-drop event consta
   const unlisten = await listen(TauriEvent.WINDOW_FOCUS, (ev) => seen.push(ev.payload));
   await emit(TauriEvent.WINDOW_FOCUS, true);
   unlisten();
-  assert.deepEqual(seen, [true]);
+  // Tauri 2.12.7 emits null (unit `()`) for tauri://focus.
+  assert.deepEqual(seen, [null]);
 });
 
 test('plugin-dialog ask(), message(), and confirm() invoke plugin:dialog|* and support browser fallbacks', async () => {
