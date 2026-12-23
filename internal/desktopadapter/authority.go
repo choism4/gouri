@@ -130,9 +130,15 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	if err := d.Policy.AuthorizeOrigin(window, origin, document, command); err != nil {
 		return deny(err)
 	}
-	scope, err := d.Policy.AuthorizeScoped(window, origin, document, command)
-	if err != nil {
-		return deny(err)
+	// Tauri uses this internal command to collect a channel delivery.
+	// Only the command allowlist is inapplicable to that transport operation.
+	var scope *ipc.CommandScope
+	if command != port.FetchChannelCommand {
+		var err error
+		scope, err = d.Policy.AuthorizeScoped(window, origin, document, command)
+		if err != nil {
+			return deny(err)
+		}
 	}
 	if !d.Policy.ShouldInjectBridge(window) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
@@ -147,7 +153,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	ctx = ipc.WithNativeWindowLabel(ctx, window)
 	ctx = ipc.WithPageURL(ctx, document)
 	ctx = ipc.WithOrigin(ctx, origin)
-	if d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
+	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)
 	}
