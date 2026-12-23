@@ -8,6 +8,7 @@ package tauri
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -141,7 +142,32 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	return u, nil
 }
 
+// A pending callback knows its generation before a dispatcher exists.
+// Keep only this token, not the native view, in long-lived handlers.
+type viewIdentity struct{ marker byte }
+
+func (m *AppManager) viewLookup(label string, id *viewIdentity) func() *Webview {
+	return func() *Webview {
+		v := m.GetWebview(label)
+		if id == nil || v == nil || v.identity != id {
+			return nil
+		}
+		return v
+	}
+}
+
+func (m *AppManager) cancelView(label string, id *viewIdentity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.preparing[label] == id {
+		delete(m.preparing, label)
+	}
+}
+
 func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowLabel string) error {
+	return m.prepareWebview(owner, p, windowLabel, new(viewIdentity))
+}
+func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowLabel string, id *viewIdentity) error {
 	if m.GetWebview(p.Label) != nil {
 		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
 	}
@@ -157,10 +183,10 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	if e = m.initializationScripts(p, windowLabel); e != nil {
 		return e
 	}
-	if e = m.prepareProtocols(p, u); e != nil {
+	if e = m.prepareProtocols(p, u, id); e != nil {
 		return e
 	}
-	m.prepareHooks(p)
+	m.prepareBoundHooks(p, id)
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
@@ -183,11 +209,27 @@ func (m *AppManager) PrepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		}
 		a.InitializationScripts = append(a.InitializationScripts, mainScript(script("zoom-hotkey", "__TEMPLATE_os_name__", templateValue(osName))))
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.preparing == nil {
+		m.preparing = make(map[string]*viewIdentity)
+	}
+	if m.preparing[p.Label] != nil || m.webviews[p.Label] != nil {
+		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
+	}
+	m.preparing[p.Label] = id
 	return nil
 }
 
 func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
-	label := p.Label
+	var id *viewIdentity
+	if v := m.GetWebview(p.Label); v != nil {
+		id = v.identity
+	}
+	m.prepareBoundHooks(p, id)
+}
+func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
+	lookup := m.viewLookup(p.Label, id)
 	nav, page, perm := p.NavigationHandler, p.OnPageLoadHandler, p.PermissionRequestHandler
 	p.NavigationHandler = func(u *url.URL) bool {
 		if pat := m.context.Pattern; pat.Kind == PatternIsolation && u.Scheme() == pat.Schema && u.HostStr() == IsolationIframeSrcDomain {
@@ -196,7 +238,7 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 		if nav != nil && !nav(u) {
 			return false
 		}
-		if w := m.GetWebview(label); w != nil {
+		if w := lookup(); w != nil {
 			for _, plugin := range m.plugins.snapshot() {
 				if plugin.OnNavigation != nil && !plugin.OnNavigation(w, u) {
 					return false
@@ -206,7 +248,7 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 		return true
 	}
 	p.OnPageLoadHandler = func(u *url.URL, e rt.PageLoadEvent) {
-		if w := m.GetWebview(label); w != nil {
+		if w := lookup(); w != nil {
 			payload := PageLoadPayload{u, e}
 			if f := m.hooks.page; f != nil {
 				f(w, payload)
@@ -228,7 +270,7 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 					return v
 				}
 			}
-			if w := m.GetWebview(label); w != nil && m.hooks.permission != nil {
+			if w := lookup(); w != nil && m.hooks.permission != nil {
 				return m.hooks.permission(w, kind)
 			}
 			return rt.PermissionResponseDefault
@@ -236,7 +278,7 @@ func (m *AppManager) prepareHooks(p *rt.PendingWebview) {
 	}
 	if (runtime.GOOS == "darwin" || runtime.GOOS == "ios") && p.OnWebContentProcessTerminateHandler == nil && m.hooks.terminated != nil {
 		p.OnWebContentProcessTerminateHandler = func() {
-			if w := m.GetWebview(label); w != nil {
+			if w := lookup(); w != nil {
 				m.hooks.terminated(w)
 			}
 		}
@@ -265,7 +307,9 @@ func runtimeResponse(v protocol.Response) http.Response[[]byte] {
 	return r
 }
 
-func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
+func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL, id *viewIdentity) error {
+	labelForView := p.Label
+	lookup := m.viewLookup(labelForView, id)
 	m.mu.RLock()
 	custom := maps.Clone(m.protocols)
 	m.mu.RUnlock()
@@ -275,8 +319,8 @@ func (m *AppManager) prepareProtocols(p *rt.PendingWebview, u *url.URL) error {
 	https := p.WebviewAttributes.UseHTTPSScheme
 	origin := windowOrigin(u, https)
 	transport := ipc.Protocol{Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
-		w := m.GetWebview(label)
-		if w == nil {
+		w := lookup()
+		if label != labelForView || w == nil {
 			return nil
 		}
 		v, ok := any(w).(ipc.ProtocolView)
@@ -334,12 +378,22 @@ func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) 
 	if e != nil {
 		return nil, e
 	}
-	m.publishWebview(v)
+	if err := m.publishWebview(v); err != nil {
+		v.table.CloseAll()
+		return nil, err
+	}
 	return v, nil
 }
 
-func (m *AppManager) publishWebview(w *Webview) {
+func (m *AppManager) publishWebview(w *Webview) error {
+	owner := w.Window()
+	if owner.isClosed() || m.GetWindow(owner.Label()) != owner {
+		return errors.New("window closed before webview attachment")
+	}
 	w.Dispatcher().OnWebviewEvent(func(e WebviewEvent) {
+		if !w.IsRegistered() {
+			return
+		}
 		if v, ok := e.(rt.WebviewEventDragDrop); ok {
 			name, data := m.dragPayload(v.Event)
 			_ = w.EmitFilter("tauri://"+name, data, func(t event.EventTarget) bool {
@@ -351,16 +405,32 @@ func (m *AppManager) publishWebview(w *Webview) {
 		}
 	})
 	m.mu.Lock()
+	if m.windows[owner.Label()] != owner || m.webviews[w.Label()] != nil {
+		m.mu.Unlock()
+		return errors.New("window or webview changed during attachment")
+	}
+	if id := m.preparing[w.Label()]; id != nil {
+		w.identity = id
+		delete(m.preparing, w.Label())
+	}
 	m.webviews[w.Label()] = w
 	m.mu.Unlock()
 	_ = w.Dispatcher().RunOnMainThread(func() {
 		for _, p := range m.plugins.snapshot() {
+			if !w.IsRegistered() || owner.isClosed() {
+				return
+			}
 			if p.WebviewCreated != nil {
 				p.WebviewCreated(w)
 			}
 		}
 	})
+	if owner.isClosed() || m.GetWindow(owner.Label()) != owner || !w.IsRegistered() {
+		m.closeWebview(w)
+		return errors.New("window or webview closed in ready hook")
+	}
 	_ = w.Emit("tauri://webview-created", map[string]string{"label": w.Label()})
+	return nil
 }
 
 const marker = `

@@ -67,6 +67,7 @@ func testView(t *testing.T) (*Webview, *viewDispatch) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	m.windows = map[string]*Window{win.Label(): win}
 	m.webviews[v.Label()] = v
 	return v, d
 }
@@ -223,11 +224,13 @@ func TestWebviewInvokeLifetime(t *testing.T) {
 		t.Fatal("wrong key")
 	}
 	req.InvokeKey = "test"
+	req.Sender = ipc.CommittedSender{Label: v.Label(), URL: req.URL.String(), MainFrame: true}
 	v.OnMessage(req, reply)
 	if calls != 0 || replies != 1 {
 		t.Fatal("remote")
 	}
 	req.URL, _ = v.manager().AppURL(false)
+	req.Sender.URL = req.URL.String()
 	v.OnMessage(req, reply)
 	if calls != 1 || replies != 1 {
 		t.Fatal(calls, replies)
@@ -255,7 +258,7 @@ func TestWebviewWindowDelegation(t *testing.T) {
 	if v.Reparent(other) == nil || v.Window() != other || d.parent != 7 || w.Window == other || w.Label() != "main" || w.ResourcesTable() != v.ResourcesTable() {
 		t.Fatal("reparent")
 	}
-	if v.Close() == nil || !v.IsRegistered() {
+	if v.Close() == nil || v.IsRegistered() {
 		t.Fatal("failed close")
 	}
 	d.fail = nil
@@ -375,7 +378,7 @@ func (h *recordingHandle) CreateWindow(p *rt.PendingWindow, after func(rt.RawWin
 	if h.fail != nil {
 		return rt.DetachedWindow{}, h.fail
 	}
-	return rt.DetachedWindow{Label: p.Label, ID: 1, Dispatcher: &appWindowDispatch{}, Webview: &rt.DetachedWindowWebview{Webview: rt.DetachedWebview{Label: p.Webview.Label, Dispatcher: appViewDispatch{}}, UseHTTPSScheme: h.attrs.UseHTTPSScheme}}, nil
+	return rt.DetachedWindow{Label: p.Label, ID: 1, Dispatcher: &recordingWindow{}, Webview: &rt.DetachedWindowWebview{Webview: rt.DetachedWebview{Label: p.Webview.Label, Dispatcher: appViewDispatch{}}, UseHTTPSScheme: h.attrs.UseHTTPSScheme}}, nil
 }
 func recordingApp(t *testing.T) (*AppHandle, *recordingBuilder, *recordingHandle) {
 	v, _ := testView(t)
@@ -413,7 +416,7 @@ func TestWebviewConfiguredWindow(t *testing.T) {
 	cfg.DataStoreIdentifier = &[16]byte{1, 2, 3}
 	cfg.Focus = false
 	cfg.Label = "configured"
-	w, e := buildConfiguredWindow(&App{managerRef: h.managerRef}, &cfg)
+	w, e := buildConfiguredWindow(&App{managerRef: h.managerRef, appLoop: &appLoop{}}, &cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -507,7 +510,9 @@ func TestWebviewPluginDispatch(t *testing.T) {
 	}})
 	req := ipc.InvokeRequest{Command: "plugin:sample|run|ignored", Body: ipc.ProtocolBody{Raw: true, Data: []byte{1, 2}}}
 	var reply ipc.ProtocolReply
-	v.Dispatch(req, []acl.ResolvedCommand{{}}, func(p ipc.ProtocolReply) { reply = p })
+	v.invoke(req, []acl.ResolvedCommand{{}}, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+		reply = ipc.ProtocolReply{IsErr: r.IsErr, Body: ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}}
+	})
 	if reply.IsErr || string(reply.Body.Data) != "\"reply\"" {
 		t.Fatal(reply)
 	}
@@ -560,4 +565,289 @@ func TestWebviewChild(t *testing.T) {
 	if _, e = b.Build(win, pos, size); e == nil {
 		t.Fatal("builder reused")
 	}
+}
+
+func TestWebviewHandlerPanic(t *testing.T) {
+	for _, answered := range []bool{false, true} {
+		v, _ := testView(t)
+		u, err := v.manager().AppURL(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.manager().invoke = func(i ipc.Invoke) bool {
+			if answered {
+				_ = i.Resolver.ResolveAny("first")
+			}
+			panic("handler internals")
+		}
+		calls := 0
+		req := ipc.InvokeRequest{Command: "go", InvokeKey: "test", URL: u, Sender: ipc.CommittedSender{Label: v.Label(), URL: u.String(), MainFrame: true}}
+		v.OnMessage(req, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+			calls++
+			if answered {
+				if r.IsErr || r.Ok.JSON != `"first"` {
+					t.Error(r)
+				}
+			} else if !r.IsErr || string(r.Err.Value) != `"Command handler panicked"` {
+				t.Error(r)
+			}
+		})
+		if calls != 1 {
+			t.Fatal(calls)
+		}
+	}
+}
+func TestWebviewCommittedDelivery(t *testing.T) {
+	v, _ := testView(t)
+	u, err := v.manager().AppURL(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := v.manager()
+	m.context.Dev = true
+	calls := 0
+	m.invoke = func(i ipc.Invoke) bool { calls++; _ = i.Resolver.ResolveAny(true); return true }
+	req := ipc.InvokeRequest{Command: "go", InvokeKey: "test", URL: u}
+	var result ipc.InvokeResponse
+	reply := func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { result = r }
+	for _, sender := range []ipc.CommittedSender{{}, {Label: v.Label(), URL: u.String()}, {Label: v.Label(), URL: "https://example.org", MainFrame: true}} {
+		req.Sender = sender
+		v.OnMessage(req, reply)
+		if calls != 0 || !result.IsErr {
+			t.Fatal(calls, result)
+		}
+	}
+	req.Sender = ipc.CommittedSender{Label: v.Label(), URL: u.String(), MainFrame: true}
+	v.OnMessage(req, reply)
+	if calls != 1 || result.IsErr {
+		t.Fatal(calls, result)
+	}
+	req.Command = "plugin:example|unknown"
+	v.OnMessage(req, reply)
+	msg := m.context.Authority.ResolveAccessMessage("example", "unknown", v.WindowLabel(), v.Label(), ipc.LocalOrigin())
+	var denial string
+	if !result.IsErr || json.Unmarshal(result.Err.Value, &denial) != nil || denial != msg {
+		t.Fatal(result, denial, msg)
+	}
+	v.Dispatch(ipc.AuthorizedInvoke{}, func(ipc.ProtocolReply) { t.Error("zero authorization dispatched") })
+}
+
+type argumentView struct {
+	*viewDispatch
+	removed rt.Cookie
+	zoom    float64
+	resize  bool
+}
+
+func (d *argumentView) DeleteCookie(c rt.Cookie) error { d.removed = c; return d.fail }
+func (d *argumentView) SetCookie(rt.Cookie) error      { panic("unexpected SetCookie") }
+func (d *argumentView) SetZoom(f float64) error        { d.zoom = f; return d.fail }
+func (d *argumentView) SetAutoResize(v bool) error     { d.resize = v; return d.fail }
+func TestWebviewDispatcherArguments(t *testing.T) {
+	v, d := testView(t)
+	a := &argumentView{viewDispatch: d}
+	v.detached.Dispatcher = a
+	pair := pairWindowView(v.Window(), v)
+	for _, fail := range []bool{false, true} {
+		if fail {
+			d.fail = errors.New("dispatcher")
+		}
+		cookie := rt.Cookie{Name: "name", Value: "value"}
+		a.removed = rt.Cookie{}
+		if err := pair.DeleteCookie(cookie); (err != nil) != fail || !reflect.DeepEqual(cookie, a.removed) {
+			t.Fatal(a.removed, err)
+		}
+		for _, f := range []float64{0.75, 1.25} {
+			if err := pair.SetZoom(f); (err != nil) != fail || a.zoom != f {
+				t.Fatal(a.zoom, err)
+			}
+		}
+		for _, resize := range []bool{true, false} {
+			if err := v.SetAutoResize(resize); (err != nil) != fail || a.resize != resize {
+				t.Fatal(a.resize, err)
+			}
+		}
+	}
+}
+
+type openerRef struct{ retains, releases int }
+
+func (o *openerRef) Retain()  { o.retains++ }
+func (o *openerRef) Release() { o.releases++ }
+func TestWebviewOpenerRelease(t *testing.T) {
+	o := new(openerRef)
+	owner := make(chan func(), 1)
+	ref := retainOpener(o, func(f func()) error { owner <- f; return nil })
+	done := make(chan struct{})
+	go func() { defer close(done); ref.Release(); ref.Release() }()
+	<-done
+	if o.retains != 1 || o.releases != 0 || len(owner) != 1 {
+		t.Fatal(o)
+	}
+	(<-owner)()
+	if o.releases != 1 {
+		t.Fatal(o)
+	}
+}
+
+func TestWebviewSimpleFullscreen(t *testing.T) {
+	saveWindowGOOS(t, "darwin")
+	_, win, d, _, _ := newTestWindowEnv(t, "main")
+	v, err := newWebview(win, rt.DetachedWebview{Label: "main", Dispatcher: &viewDispatch{}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := pairWindowView(win, v)
+	if err := pair.SetSimpleFullscreen(true); err != nil || d.calls[len(d.calls)-1] != "SetSimpleFullscreen(true)" {
+		t.Fatal(err, d.calls)
+	}
+}
+
+type recordingWindow struct{ appWindowDispatch }
+
+func (*recordingWindow) Destroy() error { return nil }
+
+func TestWebviewReadyHookRetiresOwner(t *testing.T) {
+	for _, stage := range []string{"window", "webview"} {
+		t.Run(stage, func(t *testing.T) {
+			h, _, _ := recordingApp(t)
+			m := h.core
+			views := 0
+			m.plugins.replace("close", &Plugin{Name: "close", WindowCreated: func(w *Window) {
+				if stage == "window" {
+					m.OnWindowClose(w.Label())
+				}
+			}, WebviewCreated: func(v *Webview) {
+				views++
+				if stage == "webview" {
+					m.OnWindowClose(v.WindowLabel())
+				}
+			}})
+			result, err := NewWebviewWindowBuilder(h, "main", tauriutils.DefaultWebviewUrl()).DataDirectory(t.TempDir()).Build()
+			if err == nil || result != nil || len(h.Windows()) != 0 || len(h.Webviews()) != 0 || len(m.preparing) != 0 {
+				t.Fatal(result, err, h.Windows(), h.Webviews())
+			}
+			if (views == 1) != (stage == "webview") {
+				t.Fatal(views)
+			}
+		})
+	}
+}
+
+type viewResource struct{ closed int }
+
+func (*viewResource) ResourceName() string { return "test" }
+func (r *viewResource) Close()             { r.closed++ }
+func TestWebviewTerminalMove(t *testing.T) {
+	v, d := testView(t)
+	r := new(viewResource)
+	v.ResourcesTable().Add(r)
+	q := v.ChannelQueue()
+	q.Insert(v.Label(), ipc.NewInvokeResponseBodyJSON("null"))
+	name, _ := event.NewEventName("message")
+	target := event.TargetOfWebview(v.Label())
+	if _, err := v.ListenJS(name, target, 5); err != nil {
+		t.Fatal(err)
+	}
+	old := pairWindowView(v.Window(), v)
+	d.fail = errors.New("destination closed")
+	if err := v.Reparent(&Window{detached: rt.DetachedWindow{Label: "gone", ID: 9}}); err == nil {
+		t.Fatal("move succeeded")
+	}
+	if v.IsRegistered() || old.Window == v.Window() || r.closed != 1 || q.Len(v.Label()) != 0 || v.manager().listeners.HasJSListener(name, func(t event.EventTarget) bool { return t == target }) {
+		t.Fatal("terminal move left registered state")
+	}
+}
+
+func TestWebviewLateGeneration(t *testing.T) {
+	v, _ := testView(t)
+	m := v.manager()
+	var callbacks int
+	late := func(w *Webview) { callbacks++; _ = w.Close() }
+	p, err := NewWebviewBuilder(v.Label(), tauriutils.DefaultWebviewUrl()).OnDocumentTitleChanged(func(w *Webview, _ string) { late(w) }).OnPageLoad(func(w *Webview, _ PageLoadPayload) { late(w) }).OnDownload(func(w *Webview, _ rt.DownloadEvent) bool { late(w); return true }).OnPermissionRequest(func(w *Webview, _ rt.PermissionKind) rt.PermissionResponse {
+		late(w)
+		return rt.PermissionResponseDefault
+	}).pending(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	m.hooks.page = func(w *Webview, _ PageLoadPayload) { late(w) }
+	m.prepareHooks(p)
+	if err = v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := newWebview(v.Window(), rt.DetachedWebview{Label: v.Label(), Dispatcher: &viewDispatch{}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.webviews[v.Label()] = replacement
+	r := new(viewResource)
+	replacement.ResourcesTable().Add(r)
+	p.DocumentTitleChangedHandler("stale")
+	p.OnPageLoadHandler(viewURL(t, "https://example.org"), rt.PageLoadEventFinished)
+	p.DownloadHandler(rt.DownloadEventFinished{})
+	p.PermissionRequestHandler(rt.PermissionKindCamera)
+	if err = v.Close(); err != nil || callbacks != 0 || r.closed != 0 || !replacement.IsRegistered() {
+		t.Fatal(err, callbacks, r.closed)
+	}
+}
+
+func TestInstalledWebviewSender(t *testing.T) {
+	v, _ := testView(t)
+	m := v.manager()
+	local, err := m.AppURL(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := viewURL(t, "https://example.org/committed")
+	allowNavigation := false
+	p, err := NewWebviewBuilder(v.Label(), tauriutils.DefaultWebviewUrl()).OnNavigation(func(*url.URL) bool { return allowNavigation }).pending(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if err := m.prepareProtocols(p, local, v.identity); err != nil {
+		t.Fatal(err)
+	}
+	m.prepareHooks(p)
+	calls := 0
+	m.invoke = func(i ipc.Invoke) bool { calls++; _ = i.Resolver.ResolveAny(true); return true }
+	send := func(committed *url.URL, main bool, wantCalls int) {
+		builder := http.NewRequestBuilder().URI("ipc://localhost/read").Method("POST").Header("Origin", local.String()).Header("Tauri-Invoke-Key", m.InvokeKey()).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
+		if committed != nil {
+			builder.Extension(ipc.CommittedSender{Label: v.Label(), URL: committed.String(), MainFrame: main})
+		}
+		r, e := http.BuildRequest(builder, []byte{})
+		if e != nil {
+			t.Fatal(e)
+		}
+		replies := 0
+		p.UriSchemeProtocols["ipc"](v.Label(), r, func(http.Response[[]byte]) { replies++ })
+		if replies != 1 || calls != wantCalls {
+			t.Fatal(replies, calls, wantCalls)
+		}
+	}
+	send(nil, true, 0)
+	if p.NavigationHandler(local) {
+		t.Fatal("navigation should be cancelled")
+	}
+	send(remote, true, 0)
+	allowNavigation = true
+	if !p.NavigationHandler(local) {
+		t.Fatal("navigation should start")
+	}
+	p.OnPageLoadHandler(local, rt.PageLoadEventStarted)
+	send(remote, true, 0)
+	send(local, false, 0)
+	send(local, true, 1)
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := newWebview(v.Window(), v.detached, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.webviews[v.Label()] = replacement
+	send(local, true, 1)
 }

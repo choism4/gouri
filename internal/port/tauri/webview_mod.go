@@ -7,7 +7,6 @@
 package tauri
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -238,6 +237,9 @@ func (b *WebviewBuilder) OnPermissionRequest(f func(*Webview, rt.PermissionKind)
 // Runtime callbacks run inline on the thread chosen by the dispatcher.
 // Only handlers receiving a Webview need a fresh registry lookup.
 func (b *WebviewBuilder) pending(m Manager) (*rt.PendingWebview, error) {
+	return b.pendingFor(m, nil)
+}
+func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.PendingWebview, error) {
 	o := b.take()
 	if o == nil {
 		return nil, errors.New("webview builder already consumed")
@@ -247,7 +249,12 @@ func (b *WebviewBuilder) pending(m Manager) (*rt.PendingWebview, error) {
 		return nil, e
 	}
 	label, core := o.label, m.manager()
-	lookup := func() *Webview { return core.GetWebview(label) }
+	if identity == nil {
+		if v := core.GetWebview(label); v != nil {
+			identity = v.identity
+		}
+	}
+	lookup := core.viewLookup(label, identity)
 	p.NavigationHandler = o.navigation
 	p.WebResourceRequestHandler = o.resource
 	if f := o.newWindow; f != nil {
@@ -292,26 +299,36 @@ func (b *WebviewBuilder) pending(m Manager) (*rt.PendingWebview, error) {
 	}
 	return p, nil
 }
-func (b *WebviewBuilder) intoPendingWebview(m Manager, label string) (*rt.PendingWebview, error) {
-	p, e := b.pending(m)
+
+type preparedView struct {
+	*rt.PendingWebview
+	identity *viewIdentity
+	cancel   func()
+}
+
+func (b *WebviewBuilder) intoPendingWebview(m Manager, label string) (*preparedView, error) {
+	identity := new(viewIdentity)
+	p, e := b.pendingFor(m, identity)
 	if e != nil {
 		return nil, e
 	}
-	if e = m.manager().PrepareWebview(m, p, label); e != nil {
+	if e = m.manager().prepareWebview(m, p, label, identity); e != nil {
 		p.Close()
 		return nil, e
 	}
-	return p, nil
+	core, name := m.manager(), p.Label
+	return &preparedView{p, identity, func() { core.cancelView(name, identity) }}, nil
 }
 func (b *WebviewBuilder) Build(w *Window, position dpi.Position, size dpi.Size) (*Webview, error) {
 	p, e := b.intoPendingWebview(w, w.Label())
 	if e != nil {
 		return nil, e
 	}
+	defer p.cancel()
 	defer p.Close()
 	p.WebviewAttributes.Bounds = &rt.Rect{Position: position, Size: size}
 	https := p.WebviewAttributes.UseHTTPSScheme
-	d, e := w.Dispatcher().CreateWebview(p)
+	d, e := w.Dispatcher().CreateWebview(p.PendingWebview)
 	if e != nil {
 		return nil, e
 	}
@@ -323,6 +340,7 @@ func (b *WebviewBuilder) Build(w *Window, position dpi.Position, size dpi.Size) 
 }
 
 type Webview struct {
+	identity *viewIdentity
 	managerRef
 	detached rt.DetachedWebview
 	mu       sync.RWMutex
@@ -334,7 +352,7 @@ func newWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
 	if w == nil || w.AppHandle() == nil || d.Dispatcher == nil {
 		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "missing webview dispatcher or owner"})
 	}
-	return &Webview{managerRef: managerRef{app: w.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(d.Label)}, detached: d, window: w, https: https}, nil
+	return &Webview{identity: new(viewIdentity), managerRef: managerRef{app: w.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(d.Label)}, detached: d, window: w, https: https}, nil
 }
 func (w *Webview) Label() string                  { return w.detached.Label }
 func (w *Webview) Dispatcher() rt.WebviewDispatch { return w.detached.Dispatcher }
@@ -355,7 +373,7 @@ func (w *Webview) Close() error {
 	if e := w.Dispatcher().Close(); e != nil {
 		return wrapRuntimeErr(e)
 	}
-	w.manager().OnWebviewClose(w.Label())
+	w.manager().closeWebview(w)
 	return nil
 }
 
@@ -364,7 +382,12 @@ func (w *Webview) Reparent(win *Window) error {
 	w.mu.Lock()
 	w.window = win
 	w.mu.Unlock()
-	return wrapRuntimeErr(w.Dispatcher().Reparent(win.detached.ID))
+	err := w.Dispatcher().Reparent(win.detached.ID)
+	// The runtime closes the detached view when the move fails.
+	if err != nil {
+		w.manager().closeWebview(w)
+	}
+	return wrapRuntimeErr(err)
 }
 func (w *Webview) URL() (*url.URL, error) {
 	s, e := w.Dispatcher().URL()
@@ -479,27 +502,24 @@ func ResolveWebviewCommandScope[T any](w *Webview, plugin, command string, decod
 
 func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponder) {
 	m := w.manager()
-	// As in ipc.Protocol, reject a missing key and never log its value.
-	if m.InvokeKey() == "" || subtle.ConstantTimeCompare([]byte(req.InvokeKey), []byte(m.InvokeKey())) != 1 {
-		return
-	}
-	a := m.context.Authority
-	origin := w.origin(req.URL)
-	var entries []acl.ResolvedCommand
-	if a != nil && origin != (ipc.Origin{}) {
-		entries = a.ResolveAccess(req.Command, w.WindowLabel(), w.Label(), origin)
-	}
-	if a == nil || origin == (ipc.Origin{}) || ((strings.HasPrefix(req.Command, "plugin:") || a.HasAppManifest() || origin != ipc.LocalOrigin()) && req.Command != ipc.FetchChannelDataCommand && entries == nil) {
+	protocol := ipc.Protocol{Authority: m.context.Authority, InvokeKey: m.InvokeKey(), Debug: m.context.Dev}
+	checked, denial := protocol.Authorize(w, req)
+	if denial != "" {
 		r := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
-		_ = r.Reject("Command " + req.Command + " not allowed by ACL")
+		_ = r.Reject(denial)
 		return
 	}
-	w.invoke(req, entries, reply)
+	if request, entries, ok := checked.For(w); ok {
+		w.invoke(request, entries, reply)
+	}
 }
 
-// Dispatch receives a request already authorized by ipc.Protocol. The
-// transport decides whether a late reply can still reach the original view.
-func (w *Webview) Dispatch(req ipc.InvokeRequest, entries []acl.ResolvedCommand, respond func(ipc.ProtocolReply)) {
+// Dispatch accepts only a request authorized for this live view.
+func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) {
+	req, entries, ok := checked.For(w)
+	if !ok {
+		return
+	}
 	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
 		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
 		if r.IsErr {
@@ -512,6 +532,13 @@ func (w *Webview) Dispatch(req ipc.InvokeRequest, entries []acl.ResolvedCommand,
 }
 func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
 	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
+	// A synchronous Go panic must not unwind through the native callback.
+	// The resolver consumes its first response, even if the handler then panics.
+	defer func() {
+		if recover() != nil {
+			_ = resolver.Reject("Command handler panicked")
+		}
+	}()
 	body := ipc.InvokeBody{JSON: req.Body.Data}
 	if req.Body.Raw {
 		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
