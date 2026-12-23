@@ -674,6 +674,135 @@ func TestSimpleFullscreenClosedInside(t *testing.T) {
 	equal(t, "options", f.options, NSApplicationPresentationHideDock)
 }
 
+// TestPresentationOfTwoWindows: the options belong to the application. A window that is closed
+// on its way into simple fullscreen does not take them from another one that has entered
+// meanwhile, and that one gives back those from before both.
+func TestPresentationOfTwoWindows(t *testing.T) {
+	const before = NSApplicationPresentationHideDock
+	const hidden = NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar
+	for _, call := range []string{"event Resized", "AppSetPresentationOptions", "WindowSetFrameDisplay", "WindowSetMovable"} {
+		for name, c := range map[string]struct {
+			inside func(a, b *Window)
+			after  NSApplicationPresentationOptions // when the first call has returned
+			b      bool                             // is in simple fullscreen then
+		}{
+			"A closes, B enters":            {func(a, b *Window) { a.Close(); b.SetSimpleFullscreen(true) }, hidden, true},
+			"B enters, A closes":            {func(a, b *Window) { b.SetSimpleFullscreen(true); a.Close() }, hidden, true},
+			"A closes, B enters and leaves": {func(a, b *Window) { a.Close(); b.SetSimpleFullscreen(true); b.SetSimpleFullscreen(false) }, before, false},
+			"B enters and leaves, A closes": {func(a, b *Window) { b.SetSimpleFullscreen(true); b.SetSimpleFullscreen(false); a.Close() }, before, false},
+			"A leaves, B enters, A closes":  {func(a, b *Window) { a.SetSimpleFullscreen(false); b.SetSimpleFullscreen(true); a.Close() }, hidden, true},
+			"B enters, A closes, B leaves":  {func(a, b *Window) { b.SetSimpleFullscreen(true); a.Close(); b.SetSimpleFullscreen(false) }, before, false},
+			"A closes, B goes in and in": {func(a, b *Window) {
+				a.Close()
+				b.SetSimpleFullscreen(true)
+				b.SetSimpleFullscreen(false)
+				b.SetSimpleFullscreen(true)
+			}, hidden, true},
+		} {
+			t.Run(call+"/"+name, func(t *testing.T) {
+				f := newFake(t)
+				f.options = before
+				a, b := f.window(), f.window()
+				defer b.Close()
+				f.inside(call, func() { f.onCall = nil; c.inside(a, b) })
+				a.SetSimpleFullscreen(true)
+				equal(t, "options", f.options, c.after)
+				equal(t, "B in simple fullscreen", b.SimpleFullscreen(), c.b)
+				b.SetSimpleFullscreen(false)
+				equal(t, "options at the end", f.options, before)
+			})
+		}
+	}
+	t.Run("B leaves inside, A closes", func(t *testing.T) {
+		f := newFake(t)
+		f.options = before
+		a, b := f.window(), f.window()
+		defer b.Close()
+		b.SetSimpleFullscreen(true)
+		f.inside("event Resized", func() { b.SetSimpleFullscreen(false); a.Close() })
+		a.SetSimpleFullscreen(true)
+		equal(t, "options", f.options, before)
+	})
+	t.Run("three windows", func(t *testing.T) {
+		f := newFake(t)
+		f.options = before
+		a, b, c := f.window(), f.window(), f.window()
+		defer c.Close()
+		f.inside("event Resized", func() {
+			f.inside("event Resized", func() { f.onCall = nil; c.SetSimpleFullscreen(true); b.Close(); a.Close() })
+			b.SetSimpleFullscreen(true)
+		})
+		a.SetSimpleFullscreen(true)
+		equal(t, "options", f.options, hidden)
+		c.SetSimpleFullscreen(false)
+		equal(t, "options at the end", f.options, before)
+	})
+	t.Run("three windows, one closed", func(t *testing.T) {
+		f := newFake(t)
+		f.options = before
+		a, b, c := f.window(), f.window(), f.window()
+		defer c.Close()
+		b.SetMaximized(true) // keeps its delegate
+		f.inside("event Resized", func() {
+			f.onCall = nil
+			b.SetSimpleFullscreen(true)
+			b.Close()
+			c.SetSimpleFullscreen(true)
+			a.Close()
+		})
+		a.SetSimpleFullscreen(true)
+		equal(t, "options", f.options, hidden)
+		c.SetSimpleFullscreen(false)
+		equal(t, "options at the end", f.options, before)
+	})
+	t.Run("exclusive", func(t *testing.T) {
+		f := newFake(t)
+		a, b := f.window(), f.window()
+		defer b.Close()
+		states["borderless"](f, a)
+		options := f.options
+		f.inside("AppSetPresentationOptions", func() { f.onCall = nil; a.Close(); b.SetSimpleFullscreen(true) })
+		f.enterExclusive(a)
+		equal(t, "options", f.options, hidden)
+		b.SetSimpleFullscreen(false)
+		equal(t, "options at the end", f.options, options)
+	})
+	t.Run("refused release", func(t *testing.T) {
+		f := newFake(t)
+		a, b := f.window(), f.window()
+		defer b.Close()
+		states["exclusive"](f, a)
+		options := f.options
+		f.fail["DisplayRelease"] = true
+		f.inside("DisplayRestorePermanentConfiguration", func() { f.onCall = nil; b.SetSimpleFullscreen(true) })
+		if a.SetFullscreen(borderless(nil)) == nil {
+			t.Error("no error")
+		}
+		equal(t, "options", f.options, hidden)
+		b.SetSimpleFullscreen(false)
+		equal(t, "options at the end", f.options, options)
+		f.fail["DisplayRelease"] = false
+		_ = a.SetFullscreen(nil)
+		a.Close()
+	})
+}
+
+// TestClosedInsideStyleChange: a window that is closed by its new style gets no responder.
+func TestClosedInsideStyleChange(t *testing.T) {
+	for name, op := range map[string]func(*Window){
+		"style": func(w *Window) { w.SetResizable(false) }, "simple": func(w *Window) { w.SetSimpleFullscreen(true) },
+	} {
+		f := newFake(t)
+		w := f.window()
+		f.since()
+		f.inside("WindowSetStyleMask", w.Close)
+		op(w)
+		if contains(f.since(), "WindowClose", "WindowMakeFirstResponder") {
+			t.Error(name, "gives a closed window a responder")
+		}
+	}
+}
+
 // TestRefusedFullscreen: every step that can be refused leaves all as it was, and works when
 // it is tried again.
 func TestRefusedFullscreen(t *testing.T) {

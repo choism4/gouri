@@ -63,6 +63,10 @@ once, so each operation has to stand three things:
   done, and so do the size limits with a later limit. A size that is asked for inside a limit or simple
   fullscreen stays; both limits are set all the same. Simple fullscreen stops, and leaves the later call its
   result. In all cases the outcome is that of upstream, where the later call runs after the first.
+- **Another window does the same.** The presentation options belong to the application. `presentation.go` keeps
+  the changes that are in force, in order. If one is cut short and another window has changed the options since,
+  that window takes over what was saved, and restores it when it leaves; else they come back at once. Two windows
+  that both entered completely each restore what they found, as upstream does.
 - **It panics.** The panic is logged and does not pass through AppKit.
 
 `Destroyed` is the last event of a window, also when it is closed inside the callback that made another.
