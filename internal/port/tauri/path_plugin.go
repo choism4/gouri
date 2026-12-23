@@ -6,4 +6,242 @@
 
 package tauri
 
-func pathPlugin() (*Plugin, error) { return nil, MissingSliceError{"path/plugin.rs"} }
+import (
+	"encoding/json"
+	"fmt"
+	"runtime"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/path"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+)
+
+// wireBaseDirectory decodes tauri::path::BaseDirectory using serde_repr (u16, 1..23).
+type wireBaseDirectory path.BaseDirectory
+
+func (b *wireBaseDirectory) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	var n uint64
+	switch x := v.(type) {
+	case uint64:
+		n = x
+	case int64:
+		if x < 0 {
+			return fmt.Errorf("invalid value: integer `%d`, expected u16", x)
+		}
+		n = uint64(x)
+	default:
+		return fmt.Errorf("invalid type: %s, expected u16", describeWireValue(v))
+	}
+	if n > 65535 {
+		return fmt.Errorf("invalid value: integer `%d`, expected u16", n)
+	}
+	if n < 1 || n > 23 {
+		return fmt.Errorf("invalid value: %d, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23", n)
+	}
+	*b = wireBaseDirectory(n)
+	return nil
+}
+
+func describeWireValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		if x {
+			return "boolean `true`"
+		}
+		return "boolean `false`"
+	case int64:
+		return fmt.Sprintf("integer `%d`", x)
+	case uint64:
+		return fmt.Sprintf("integer `%d`", x)
+	case float64:
+		return fmt.Sprintf("floating point `%s`", serdejson.Float64(x))
+	case string:
+		b, _ := json.Marshal(x)
+		return "string " + string(b)
+	case []any:
+		return "sequence"
+	case *serdejson.Object:
+		return "map"
+	default:
+		return "unexpected value"
+	}
+}
+
+func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
+	wv := invoke.Message.Webview()
+	if owner, ok := wv.(interface{ AppHandle() *AppHandle }); ok && owner != nil {
+		return owner.AppHandle()
+	}
+	return nil
+}
+
+func managedPathResolver(app *AppHandle, required bool, commandName string) (*path.PathResolver, error) {
+	if app != nil && app.manager() != nil {
+		if st, ok := TryState[*path.PathResolver](app); ok && st.Get() != nil && *st.Get() != nil {
+			return *st.Get(), nil
+		}
+	}
+	if required {
+		return nil, StateFromCommandError("resolver", commandName)
+	}
+	if app != nil && app.manager() != nil && app.manager().context != nil {
+		ctx := app.manager().context
+		return path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name), nil
+	}
+	return path.NewPathResolver("", ""), nil
+}
+
+// pathPlugin mirrors tauri::path::plugin::init.
+func pathPlugin() (*Plugin, error) {
+	return pathPluginForOS(runtime.GOOS)
+}
+
+func pathInitScript(goos string) string {
+	s := path.InitScript(goos)
+	if len(s) == 0 || s[len(s)-1] != '\n' {
+		s += "\n"
+	}
+	return s
+}
+
+func pathPluginForOS(goos string) (*Plugin, error) {
+	return &Plugin{
+		Name: "path",
+		InitializationScript: &rt.InitializationScript{
+			Script:           pathInitScript(goos),
+			ForMainFrameOnly: true,
+		},
+		Initialize: func(app *AppHandle, _ json.RawMessage) error {
+			if app == nil || app.manager() == nil {
+				return nil
+			}
+			if _, ok := TryState[*path.PathResolver](app); ok {
+				return nil
+			}
+			ctx := app.manager().context
+			if ctx == nil {
+				return nil
+			}
+			r := path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name)
+			r.Env.GOOS = goos
+			Manage(app, r)
+			return nil
+		},
+		ExtendAPI: func(invoke ipc.Invoke) bool {
+			const plugin = "path"
+			switch invoke.Message.Command() {
+			case "resolve_directory":
+				dir, ok := decodeCommandArg[wireBaseDirectory](invoke, plugin, "directory")
+				if !ok {
+					return true
+				}
+				relRaw, ok := decodeCommandArg[*wirePathBuf](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				var rel *string
+				if relRaw != nil {
+					s := string(*relRaw)
+					rel = &s
+				}
+				resolver, err := managedPathResolver(appHandleFromInvoke(invoke), true, "resolve_directory")
+				if err != nil {
+					_ = invoke.Resolver.Reject(err)
+					return true
+				}
+				out, err := path.ResolveDirectory(resolver, path.BaseDirectory(dir), rel)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "resolve":
+				paths, ok := decodeCommandArg[[]string](invoke, plugin, "paths")
+				if !ok {
+					return true
+				}
+				out, err := path.Resolve(paths)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "normalize":
+				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				_ = invoke.Resolver.ResolveAny(path.NormalizeForOS(p, goos))
+				return true
+
+			case "join":
+				paths, ok := decodeCommandArg[[]string](invoke, plugin, "paths")
+				if !ok {
+					return true
+				}
+				_ = invoke.Resolver.ResolveAny(path.JoinForOS(paths, goos))
+				return true
+
+			case "dirname":
+				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				out, err := path.DirnameForOS(p, goos)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "extname":
+				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				resolver, err := managedPathResolver(appHandleFromInvoke(invoke), false, "extname")
+				if err != nil {
+					_ = invoke.Resolver.Reject(err)
+					return true
+				}
+				out, err := path.Extname(resolver, p)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "basename":
+				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				extRaw, ok := decodeCommandArg[*wireBorrowedStr](invoke, plugin, "ext")
+				if !ok {
+					return true
+				}
+				var ext *string
+				if extRaw != nil {
+					s := string(*extRaw)
+					ext = &s
+				}
+				resolver, err := managedPathResolver(appHandleFromInvoke(invoke), false, "basename")
+				if err != nil {
+					_ = invoke.Resolver.Reject(err)
+					return true
+				}
+				out, err := path.Basename(resolver, p, ext)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "is_absolute":
+				p, ok := decodeCommandArg[string](invoke, plugin, "path")
+				if !ok {
+					return true
+				}
+				_ = invoke.Resolver.ResolveAny(path.IsAbsoluteForOS(p, goos))
+				return true
+
+			default:
+				return false
+			}
+		},
+	}, nil
+}
