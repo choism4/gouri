@@ -1,39 +1,39 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-34	macos	impl	<VideoMode as PartialEq>	adcd376c4c61	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	The runtime does not use it yet.
-35	macos	method	<VideoMode as PartialEq>::eq	d51a75d5230c	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	The runtime does not use it yet.
-43	macos	impl	<VideoMode as Eq>	aaa66c976652	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	The runtime does not use it yet.
+34	macos	impl	<VideoMode as PartialEq>	adcd376c4c61	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	Used by the runtime, not checked by anyone else yet.
+35	macos	method	<VideoMode as PartialEq>::eq	d51a75d5230c	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	Used by the runtime, not checked by anyone else yet.
+43	macos	impl	<VideoMode as Eq>	aaa66c976652	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Equal	Used by the runtime, not checked by anyone else yet.
 45	macos	impl	<VideoMode as std::hash::Hash>	c6b4e2bace85	not-applicable	read			Nothing hashes a video mode; Equal is there.
 46	macos	method	<VideoMode as std::hash::Hash>::hash	b497ad29017b	not-applicable	read			Nothing hashes a video mode; Equal is there.
 54	macos	impl	<VideoMode as std::fmt::Debug>	32c8933a56f6	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.String	The runtime does not use it yet.
 55	macos	method	<VideoMode as std::fmt::Debug>::fmt	25e3403d1584	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.String	The runtime does not use it yet.
 67	macos	impl	<NativeDisplayMode as Send>	4a51d5738930	not-applicable	read			Rust marker trait. The mode may be closed on every thread.
-69	macos	impl	<NativeDisplayMode as Drop>	c733996954e4	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Close	The runtime does not use it yet.
-70	macos	method	<NativeDisplayMode as Drop>::drop	ba72b8e3c511	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Close	The runtime does not use it yet.
+69	macos	impl	<NativeDisplayMode as Drop>	c733996954e4	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Close	Used by the runtime, not checked by anyone else yet.
+70	macos	method	<NativeDisplayMode as Drop>::drop	ba72b8e3c511	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Close	Used by the runtime, not checked by anyone else yet.
 77	macos	impl	<NativeDisplayMode as Clone>	012cc3c1549d	not-applicable	read			tao.VideoMode counts the clones and closes the native mode after the last one.
 78	macos	method	<NativeDisplayMode as Clone>::clone	2f5033751972	not-applicable	read			tao.VideoMode counts the clones and closes the native mode after the last one.
-87	macos	method	VideoMode::size	40ddf1194386	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Size	The runtime does not use it yet.
+87	macos	method	VideoMode::size	40ddf1194386	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Size	Used by the runtime, not checked by anyone else yet.
 91	macos	method	VideoMode::bit_depth	d84a869ee5d3	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.BitDepth	The runtime does not use it yet.
 95	macos	method	VideoMode::refresh_rate	f41709fa9fbc	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.RefreshRate	The runtime does not use it yet.
-99	macos	method	VideoMode::monitor	f19260c77efe	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Monitor	The runtime does not use it yet.
-112	macos	impl	<MonitorHandle as PartialEq>	a6bc7261e1f0	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	The runtime does not use it yet.
-113	macos	method	<MonitorHandle as PartialEq>::eq	13861ae8ba8a	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	The runtime does not use it yet.
-121	macos	impl	<MonitorHandle as Eq>	4e6ba6a8055f	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	The runtime does not use it yet.
-123	macos	impl	<MonitorHandle as PartialOrd>	a3982d634b3d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	The runtime does not use it yet.
-124	macos	method	<MonitorHandle as PartialOrd>::partial_cmp	02574bd67e4b	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	The runtime does not use it yet.
-129	macos	impl	<MonitorHandle as Ord>	7de74b47d0d6	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	The runtime does not use it yet.
-130	macos	method	<MonitorHandle as Ord>::cmp	a975cf7c11a8	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	The runtime does not use it yet. Compares the UUID bytes, not the addresses of the UUID objects, which upstream leaks; the order differs and means nothing.
+99	macos	method	VideoMode::monitor	f19260c77efe	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#VideoMode.Monitor	Used by the runtime, not checked by anyone else yet.
+112	macos	impl	<MonitorHandle as PartialEq>	a6bc7261e1f0	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	Used by the runtime, not checked by anyone else yet.
+113	macos	method	<MonitorHandle as PartialEq>::eq	13861ae8ba8a	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	Used by the runtime, not checked by anyone else yet.
+121	macos	impl	<MonitorHandle as Eq>	4e6ba6a8055f	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Equal	Used by the runtime, not checked by anyone else yet.
+123	macos	impl	<MonitorHandle as PartialOrd>	a3982d634b3d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	Used by the runtime, not checked by anyone else yet.
+124	macos	method	<MonitorHandle as PartialOrd>::partial_cmp	02574bd67e4b	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	Used by the runtime, not checked by anyone else yet.
+129	macos	impl	<MonitorHandle as Ord>	7de74b47d0d6	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	Used by the runtime, not checked by anyone else yet.
+130	macos	method	<MonitorHandle as Ord>::cmp	a975cf7c11a8	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Compare	Used by the runtime, not checked by anyone else yet.
 138	macos	impl	<MonitorHandle as std::hash::Hash>	5a4d8b234aa2	not-applicable	read			Rust comparison and formatting traits.
 139	macos	method	<MonitorHandle as std::hash::Hash>::hash	89e375781bf2	not-applicable	read			Rust comparison and formatting traits.
-146	macos	fn	available_monitors	a2140adc7f10	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#availableMonitors	The runtime does not use it yet.
-158	macos	fn	primary_monitor	66e53c0f720f	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#primaryMonitor	The runtime does not use it yet.
-163	macos	fn	from_point	f441e97b12f2	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#monitorFromPoint	The runtime does not use it yet. The code in use: tao compares the given point with the logical display bounds; Gouri compares it with the physical bounds, so results differ on scaled displays.
+146	macos	fn	available_monitors	a2140adc7f10	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#availableMonitors	Used by the runtime, not checked by anyone else yet.
+158	macos	fn	primary_monitor	66e53c0f720f	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#primaryMonitor	Used by the runtime, not checked by anyone else yet.
+163	macos	fn	from_point	f441e97b12f2	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#monitorFromPoint	Used by the runtime, not checked by anyone else yet.
 175	macos	impl	<MonitorHandle as fmt::Debug>	ce9e22426727	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.String	The runtime does not use it yet.
 176	macos	method	<MonitorHandle as fmt::Debug>::fmt	f12a4db3853d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.String	The runtime does not use it yet.
-201	macos	method	MonitorHandle::new	47c64b6a0044	translated	read		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle	The runtime does not use it yet. The code in use: Gouri starts from NSScreen and keeps no display id.
-205	macos	method	MonitorHandle::name	e76abd6635cf	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Name	The runtime does not use it yet. The code in use: tao reports "Monitor #<model>"; Gouri reports the localized display name.
-212	macos	method	MonitorHandle::native_identifier	b6cefc847dea	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.NativeIdentifier	The runtime does not use it yet. The code in use: Gouri starts from NSScreen and keeps no display id.
-216	macos	method	MonitorHandle::size	ab6914eb2c52	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Size	The runtime does not use it yet.
-225	macos	method	MonitorHandle::position	99989e95b192	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Position	The runtime does not use it yet.
-233	macos	method	MonitorHandle::scale_factor	46931df6518d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.ScaleFactor	The runtime does not use it yet.
+201	macos	method	MonitorHandle::new	47c64b6a0044	translated	read		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle	Used by the runtime, not checked by anyone else yet.
+205	macos	method	MonitorHandle::name	e76abd6635cf	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Name	Used by the runtime, not checked by anyone else yet.
+212	macos	method	MonitorHandle::native_identifier	b6cefc847dea	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.NativeIdentifier	Used by the runtime, not checked by anyone else yet.
+216	macos	method	MonitorHandle::size	ab6914eb2c52	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Size	Used by the runtime, not checked by anyone else yet.
+225	macos	method	MonitorHandle::position	99989e95b192	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.Position	Used by the runtime, not checked by anyone else yet.
+233	macos	method	MonitorHandle::scale_factor	46931df6518d	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.ScaleFactor	Used by the runtime, not checked by anyone else yet.
 241	macos	method	MonitorHandle::video_modes	23ba2b788412	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.VideoModes	The runtime does not use it yet.
-314	macos	method	MonitorHandle::ns_screen	32bda4946dfa	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.nsScreen	The runtime does not use it yet. The code in use: Gouri starts from NSScreen and keeps no display id.
+314	macos	method	MonitorHandle::ns_screen	32bda4946dfa	translated	unit		internal/port/tao/platform_impl/macos/monitor.go#MonitorHandle.nsScreen	Used by the runtime, not checked by anyone else yet.

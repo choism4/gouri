@@ -20,7 +20,9 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/internal/port/tao"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
@@ -137,87 +139,67 @@ func TestConfigureAndSmokeOptionsFromEnv(t *testing.T) {
 	}
 }
 
-func TestComputeWindowStyleMask(t *testing.T) {
-	base := nsWindowStyleMaskTitled | nsWindowStyleMaskClosable | nsWindowStyleMaskMiniaturizable
+// The options must reach tao as tauri-runtime-wry 2.12.5 passes them on.
+func TestWindowAttributes(t *testing.T) {
+	no := false
+	attrs, platform := windowAttributes(core.WindowOptions{Title: "t", Width: 640, Height: 480, Resizable: true})
+	if attrs.Title != "t" || attrs.InnerSize != (dpi.LogicalSize{Width: 640, Height: 480}) {
+		t.Errorf("title %q, size %v", attrs.Title, attrs.InnerSize)
+	}
+	if !attrs.Visible || !attrs.Resizable || !attrs.Decorations || !attrs.Maximizable || !attrs.Minimizable || !attrs.Closable || !attrs.Focused {
+		t.Errorf("defaults are off: %+v", attrs)
+	}
+	if attrs.Position != nil || attrs.Fullscreen != nil || attrs.PreferredTheme != nil || attrs.BackgroundColor != nil || attrs.InnerSizeConstraints.HasMin() {
+		t.Errorf("something is set that nobody asked for: %+v", attrs)
+	}
+	if platform.AutomaticTabbing || !platform.HasShadow || platform.TrafficLightInset != nil {
+		t.Errorf("platform defaults: %+v", platform)
+	}
 
-	if got := computeWindowStyleMask(core.WindowOptions{Resizable: false}); got != base {
-		t.Fatalf("non-resizable styleMask = %#x, want %#x", got, base)
+	attrs, platform = windowAttributes(core.WindowOptions{
+		Width: 640, Height: 480, MinWidth: 200, Visible: &no, Decorations: &no, Maximizable: &no, Minimizable: &no,
+		Shadow: &no, AlwaysOnTop: true, Fullscreen: true, Transparent: true, HiddenTitle: true, Theme: " Dark ",
+		BackgroundColor: "#11223344", TrafficLightPosition: &core.Position{X: 12, Y: 24},
+	})
+	if attrs.Visible || attrs.Resizable || attrs.Decorations || attrs.Maximizable || attrs.Minimizable || platform.HasShadow {
+		t.Errorf("something is still on: %+v %+v", attrs, platform)
 	}
-	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true}); got != base|nsWindowStyleMaskResizable {
-		t.Fatalf("resizable styleMask = %#x, want %#x", got, base|nsWindowStyleMaskResizable)
+	if !attrs.AlwaysOnTop || !attrs.Fullscreen.IsBorderless() || !attrs.Transparent || !platform.TitleHidden {
+		t.Errorf("something is not on: %+v %+v", attrs, platform)
 	}
-	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true, TitleBarStyle: "Overlay"}); got != base|nsWindowStyleMaskResizable|nsWindowStyleMaskFullSizeContentView {
-		t.Fatalf("overlay styleMask = %#x, want FullSizeContentView (%#x)", got, nsWindowStyleMaskFullSizeContentView)
+	if attrs.PreferredTheme == nil || *attrs.PreferredTheme != tao.ThemeDark {
+		t.Errorf("theme %v", attrs.PreferredTheme)
 	}
-	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true, TitleBarStyle: "Transparent"}); got != base|nsWindowStyleMaskResizable {
-		t.Fatalf("transparent titleBarStyle should not add FullSizeContentView, got %#x", got)
+	if attrs.BackgroundColor == nil || *attrs.BackgroundColor != (tao.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0x44}) {
+		t.Errorf("background %v", attrs.BackgroundColor)
 	}
-	noDeco := false
-	if got := computeWindowStyleMask(core.WindowOptions{Resizable: true, Decorations: &noDeco}); got != nsWindowStyleMaskMiniaturizable|nsWindowStyleMaskResizable {
-		t.Fatalf("undecorated styleMask = %#x, want Miniaturizable|Resizable (%#x)", got, nsWindowStyleMaskMiniaturizable|nsWindowStyleMaskResizable)
+	if c := attrs.InnerSizeConstraints; c.MinWidth != logicalUnit(200) || c.MinHeight != nil {
+		t.Errorf("minimum %v x %v", c.MinWidth, c.MinHeight)
 	}
-	noMin := false
-	if got := computeWindowStyleMask(core.WindowOptions{Decorations: &noDeco, Minimizable: &noMin}); got != 0 {
-		t.Fatalf("undecorated non-minimizable styleMask = %#x, want borderless (0)", got)
+	if platform.TrafficLightInset != (dpi.LogicalPosition{X: 12, Y: 24}) {
+		t.Errorf("traffic lights at %v", platform.TrafficLightInset)
 	}
 }
 
-func TestComputeTrafficLightLayout(t *testing.T) {
-	winFrame := objc.NSMakeRect(100, 100, 1280, 800)
-	tbFrame := objc.NSMakeRect(0, 772, 1280, 28)
-	closeFrame := objc.NSMakeRect(7, 8, 12, 14)
-
-	cases := []struct {
-		name        string
-		pos         objc.NSPoint
-		spacing     float64
-		wantHeight  float64
-		wantOriginY float64
-		wantButtonX [3]float64
-	}{
-		{
-			name:        "tall_titlebar_19_32",
-			pos:         objc.NSMakePoint(19, 32),
-			spacing:     20,
-			wantHeight:  46,  // 14 + 32
-			wantOriginY: 754, // 800 - 46
-			wantButtonX: [3]float64{19, 39, 59},
-		},
-		{
-			name:        "compact_titlebar_19_18",
-			pos:         objc.NSMakePoint(19, 18),
-			spacing:     20,
-			wantHeight:  32,  // 14 + 18
-			wantOriginY: 768, // 800 - 32
-			wantButtonX: [3]float64{19, 39, 59},
-		},
-		{
-			name:        "fallback_spacing_when_nonpositive",
-			pos:         objc.NSMakePoint(12, 24),
-			spacing:     0,
-			wantHeight:  38,  // 14 + 24
-			wantOriginY: 762, // 800 - 38
-			wantButtonX: [3]float64{12, 32, 52},
-		},
+func TestTitleBarStyle(t *testing.T) {
+	for style, want := range map[string][3]bool{
+		"": {false, true, true}, "Visible": {false, true, true}, "transparent": {true, false, true},
+		" Overlay ": {true, true, true}, "none": {false, true, false},
+	} {
+		transparent, fullsize, ok := titleBarStyle(style)
+		if got := [3]bool{transparent, fullsize, ok}; got != want {
+			t.Errorf("titleBarStyle(%q) = %v, want %v", style, got, want)
+		}
 	}
+}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := computeTrafficLightLayout(winFrame, tbFrame, closeFrame, tc.spacing, tc.pos)
-			if got.TitleBarFrame.Size.Height != tc.wantHeight {
-				t.Fatalf("TitleBarFrame.Size.Height = %v, want %v", got.TitleBarFrame.Size.Height, tc.wantHeight)
-			}
-			if got.TitleBarFrame.Origin.Y != tc.wantOriginY {
-				t.Fatalf("TitleBarFrame.Origin.Y = %v, want %v", got.TitleBarFrame.Origin.Y, tc.wantOriginY)
-			}
-			if got.TitleBarFrame.Origin.X != tbFrame.Origin.X || got.TitleBarFrame.Size.Width != tbFrame.Size.Width {
-				t.Fatalf("TitleBarFrame horizontal bounds mutated: got (x=%v, w=%v), want (x=%v, w=%v)",
-					got.TitleBarFrame.Origin.X, got.TitleBarFrame.Size.Width, tbFrame.Origin.X, tbFrame.Size.Width)
-			}
-			if got.ButtonX != tc.wantButtonX {
-				t.Fatalf("ButtonX = %v, want %v", got.ButtonX, tc.wantButtonX)
-			}
-		})
+func TestCenterPosition(t *testing.T) {
+	monitor := core.MonitorInfo{ScaleFactor: 2, WorkArea: core.MonitorWorkArea{
+		Position: core.MonitorPosition{X: 100, Y: 50}, Size: core.MonitorSize{Width: 2000, Height: 1000},
+	}}
+	got := centerPosition(dpi.LogicalSize{Width: 400, Height: 300}, monitor)
+	if want := (dpi.LogicalPosition{X: 350, Y: 125}); got != want {
+		t.Errorf("centerPosition = %v, want %v", got, want)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -294,6 +295,7 @@ func scenarioHookCloses(app *App, _ *slog.Logger) error {
 		}
 		w := wc.(*Window)
 		nsWin, _ := nativeHandles(w)
+		objc.DispatchMainSync(func() { objc.Retain(nsWin) }) // to look at it when it is closed
 		if tc.name == "show" {
 			if err := w.Hide(); err != nil {
 				return err
@@ -312,29 +314,28 @@ func scenarioHookCloses(app *App, _ *slog.Logger) error {
 		} else {
 			app.SetOnWindowResized(func(id string, _, _ int) { closeIt(id) })
 		}
-		var inside, visible bool
-		objc.DispatchMainSync(func() {
-			_ = tc.op(w)
-			inside = closed
-			if closed {
-				visible = objc.SendBool(nsWin, objc.Sel("isVisible"))
-			}
-		})
+		if err := tc.op(w); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		// Maximize and fullscreen follow from the main loop.
+		waitFor(3*time.Second, w.isClosed)
 		app.SetOnWindowFocusChanged(nil)
 		app.SetOnWindowResized(nil)
-		if !inside {
-			// Which calls report at once is up to AppKit and to who is in front.
-			slog.Info("hook_did_not_run_inside", "case", tc.name)
+		if !w.isClosed() {
+			// Whether focus is reported depends on who is in front.
+			slog.Info("hook_did_not_run", "case", tc.name)
 			_ = w.Close()
 			continue
 		}
-		slog.Info("hook_closed_inside", "case", tc.name)
-		if visible {
+		slog.Info("hook_closed", "case", tc.name)
+		time.Sleep(time.Second) // an animation that should not go on
+		if onMain(func() bool { return objc.SendBool(nsWin, objc.Sel("isVisible")) }) {
 			return scenarioErrorf("%s: the closed window is still on screen", tc.name)
 		}
 		if app.WindowExists(label) {
 			return scenarioErrorf("%s: the closed window is still registered", tc.name)
 		}
+		objc.DispatchMainSync(func() { objc.Release(nsWin) })
 	}
 	time.Sleep(300 * time.Millisecond)
 	objc.DispatchMainSync(func() {})
@@ -390,54 +391,43 @@ func scenarioShowFocusSplit(app *App, _ *slog.Logger) error {
 	return errors.Join(anchor.Hide(), w.Close())
 }
 
-// scenarioHookClosesNewWindow closes a window from the first hook it causes, while
-// CreateWindow still works on it.
+// scenarioHookClosesNewWindow closes a window from the first hook it causes. Those of the
+// creation wait until the window is registered.
 func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
 	for _, fullscreen := range []bool{false, true} {
 		label := "newborn"
 		if fullscreen {
 			label = "newborn-fullscreen"
 		}
-		closed := false // main thread only
+		var closed atomic.Bool
 		closeIt := func(id string) {
-			if id != label || closed {
+			if id != label {
 				return
 			}
-			var self *Window // not registered with the app yet
-			winDelegateMu.RLock()
-			for _, w := range delegateWindows {
-				if w.id == label {
-					self = w
-				}
+			w, ok := app.WindowByLabel(label)
+			if !ok {
+				slog.Error("hook_before_registration", "case", label)
+				return
 			}
-			winDelegateMu.RUnlock()
-			if self != nil {
-				closed = true
-				_ = self.Close()
-			}
+			closed.Store(true)
+			_ = w.Close()
 		}
 		app.SetOnWindowFocusChanged(func(id string, _ bool) { closeIt(id) })
 		app.SetOnWindowResized(func(id string, _, _ int) { closeIt(id) })
 		w, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 300, Height: 200, Fullscreen: fullscreen, Decorations: boolPtr(!fullscreen), AlwaysOnTop: true, MinWidth: 400, MinHeight: 300})
+		if err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		waitFor(3*time.Second, closed.Load)
 		app.SetOnWindowFocusChanged(nil)
 		app.SetOnWindowResized(nil)
-		var inside bool
-		objc.DispatchMainSync(func() { inside = closed })
-		slog.Info("hook_closed_new", "case", label, "inside", inside)
-		if inside && (w != nil || !errors.Is(err, ErrWindowClosed)) {
-			return scenarioErrorf("%s: got %v, %v; want ErrWindowClosed", label, w, err)
+		slog.Info("hook_closed_new", "case", label, "closed", closed.Load())
+		if !closed.Load() {
+			// The minimum size makes the window larger while it is created.
+			return scenarioErrorf("%s: no hook ran; the case proves nothing", label)
 		}
-		if inside && app.WindowExists(label) {
-			return scenarioErrorf("%s: the closed window is registered", label)
-		}
-		if !inside && fullscreen {
-			return scenarioErrorf("%s: no hook ran during creation; the case proves nothing", label)
-		}
-		if !inside {
-			if err != nil {
-				return err
-			}
-			_ = w.Close()
+		if w != nil && !w.(*Window).isClosed() || app.WindowExists(label) {
+			return scenarioErrorf("%s: the closed window is still there", label)
 		}
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -445,41 +435,39 @@ func scenarioHookClosesNewWindow(app *App, _ *slog.Logger) error {
 	return nil
 }
 
-// scenarioHookClosesInQueuedFullscreen asks for fullscreen while the window is leaving
-// it. The request then runs from the main queue, and changes the style mask first,
-// which calls the resize hook that closes the window.
+// scenarioHookClosesInQueuedFullscreen asks an undecorated window for fullscreen. The request
+// runs from the main loop, and changes the style mask first, which calls the resize hook that
+// closes the window.
 func scenarioHookClosesInQueuedFullscreen(app *App, _ *slog.Logger) error {
 	activateForFullscreen(app)
 	w, nsWin, err := openFullscreenWindow(app, core.WindowOptions{Label: "queued", Width: 500, Height: 400, Resizable: true, Decorations: boolPtr(false), AlwaysOnTop: true})
 	if err != nil {
 		return err
 	}
-	if err := fullscreenStep(w, "queued", true); err != nil {
+	watch, err := watchFullscreen(nsWin)
+	if err != nil {
 		return err
 	}
-	closed := false // main thread only
+	objc.DispatchMainSync(func() { objc.Retain(nsWin) })
 	app.SetOnWindowResized(func(id string, _, _ int) {
-		// The window has left fullscreen, which took its title bar away again. That it
-		// has one now is the work of the queued request.
-		if id == "queued" && !closed && w.fsSettled.Load() >= 2 &&
-			objc.SendUintptr(nsWin, objc.Sel("styleMask"))&nsWindowStyleMaskTitled != 0 {
-			closed = true
+		// That the window has a title bar is the work of the queued request.
+		if id == "queued" && objc.SendUintptr(nsWin, objc.Sel("styleMask"))&nsWindowStyleMaskTitled != 0 {
 			_ = w.Close()
 		}
 	})
-	objc.DispatchMainSync(func() {
-		w.setFullscreenOnMain(nsWin, false)
-		w.setFullscreenOnMain(nsWin, true)
-	})
+	if err := w.SetFullscreen(true); err != nil {
+		return err
+	}
 	if !waitFor(30*time.Second, w.isClosed) {
 		return scenarioErrorf("the hook never closed the window")
 	}
 	app.SetOnWindowResized(nil)
-	time.Sleep(time.Second) // an animation that should not have started
-	objc.DispatchMainSync(func() {})
-	if w.fsSettled.Load() != 2 || app.WindowExists("queued") {
-		return scenarioErrorf("the closed window went on: %d transitions", w.fsSettled.Load())
+	time.Sleep(2 * time.Second) // an animation that should not have started
+	visible := onMain(func() bool { return objc.SendBool(nsWin, objc.Sel("isVisible")) })
+	if watch.started.Load() != 0 || visible || app.WindowExists("queued") {
+		return scenarioErrorf("the closed window went on: %d transitions, visible %v", watch.started.Load(), visible)
 	}
+	objc.DispatchMainSync(func() { objc.Release(nsWin) })
 	return nil
 }
 
@@ -492,13 +480,13 @@ func TestDarwinHookClosesWindowInQueuedFullscreen(t *testing.T) {
 }
 
 func TestDarwinHookClosesWindow(t *testing.T) {
-	// Decorations and size changes report at once; focus depends on who is in front.
+	// Focus depends on who is in front.
 	out := runNativeScenario(t, "hook_closes", "NSZombieEnabled=YES")
 	for _, name := range []string{"size", "maximize", "decorations", "fullscreen", "show", "hide"} {
-		inside := strings.Contains(out, `hook_closed_inside case=`+name+"\n")
-		t.Logf("%s: hook ran inside the call: %v", name, inside)
+		inside := strings.Contains(out, `hook_closed case=`+name+"\n")
+		t.Logf("%s: the hook closed the window: %v", name, inside)
 		if !inside && name != "show" && name != "hide" {
-			t.Errorf("%s: the hook did not run inside the call; the case proves nothing", name)
+			t.Errorf("%s: the hook did not run; the case proves nothing", name)
 		}
 	}
 }

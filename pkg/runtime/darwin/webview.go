@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 
@@ -32,7 +33,6 @@ var (
 	msgHandlerMu      sync.RWMutex
 	msgHandlerWindows = make(map[pureobjc.ID]*Window)
 )
-
 
 func disableWebKitBackgroundThrottlingOnMain(webView pureobjc.ID) {
 	prefs := webView.Send(objc.Sel("configuration")).Send(objc.Sel("preferences"))
@@ -94,7 +94,6 @@ func enableWebInspectorOnMain(webView pureobjc.ID) {
 		prefs.Send(objc.Sel("setValue:forKey:"), yes, objc.NSString("developerExtrasEnabled"))
 	}
 }
-
 
 func ensureMsgHandlerClass() (pureobjc.Class, error) {
 	msgHandlerOnce.Do(func() {
@@ -744,4 +743,293 @@ func (w *Window) LoadHTML(html, baseURL string) error {
 		}
 		wv.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), baseNS)
 	})
+}
+
+// setWebObject stores an object of the web view side, which closeWebViewOnMain releases.
+func (w *Window) setWebObject(field *pureobjc.ID, id pureobjc.ID) {
+	w.mu.Lock()
+	*field = id
+	w.mu.Unlock()
+}
+
+// createWebViewOnMain puts a web view into the finished native window. Whatever it has made
+// when it fails is released by closeWebViewOnMain. AppKit can call the application from in
+// here, so the window may be closed when it returns.
+func (w *Window) createWebViewOnMain(opts core.WindowOptions) error {
+	a := w.app
+	nsWin := pureobjc.ID(w.NSWindow())
+	navDelCls, err := ensureNavDelegateClass()
+	if err != nil {
+		return err
+	}
+	uiDelCls, err := ensureUIDelegateClass()
+	if err != nil {
+		return err
+	}
+	wvCls, err := ensureDragWebViewClass()
+	if err != nil {
+		return err
+	}
+
+	policy := a.getIPCPolicy()
+	ipcDisabled := w.disableIPC
+
+	var mhCls pureobjc.Class
+	if !ipcDisabled {
+		mhCls, err = ensureMsgHandlerClass()
+		if err != nil {
+			return err
+		}
+	}
+
+	cfg := pureobjc.ID(objc.Class("WKWebViewConfiguration")).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	if cfg == 0 {
+		return errors.New("create WKWebViewConfiguration failed")
+	}
+	defer objc.Release(cfg)
+	setMediaSel := objc.Sel("setMediaTypesRequiringUserActionForPlayback:")
+	if objc.RespondsToSelector(cfg, setMediaSel) {
+		// WKAudiovisualMediaTypeNone (0) allows <video>/<audio> playback without user gesture restrictions.
+		cfg.Send(setMediaSel, uintptr(0))
+	}
+
+	// Attach registered WKURLSchemeHandlers BEFORE WKWebView instantiation.
+	a.mu.Lock()
+	goSchemes := make(map[string]SchemeHandler, len(a.schemeHandlers))
+	for k, v := range a.schemeHandlers {
+		goSchemes[k] = v
+	}
+	objcSchemes := make(map[string]pureobjc.ID, len(a.objcSchemeHandlers))
+	for k, v := range a.objcSchemeHandlers {
+		objcSchemes[k] = v
+	}
+	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
+	defaultUA := a.userAgent
+	macPrivateAPI := a.cfg.App.MacOSPrivateApi
+	highRefreshRate := a.highRefreshRate
+	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
+	a.mu.Unlock()
+
+	hasIPCResponseScheme := false
+	if _, overridden := objcSchemes["gouri"]; !overridden && a.ipcResponses != nil {
+		goSchemes["gouri"] = &ipcResponseSchemeHandler{
+			app:   a,
+			store: a.ipcResponses,
+			next:  goSchemes["gouri"],
+		}
+		hasIPCResponseScheme = true
+	}
+
+	setSchemeSel := objc.Sel("setURLSchemeHandler:forURLScheme:")
+	for scheme, handler := range goSchemes {
+		if _, overridden := objcSchemes[scheme]; overridden {
+			continue
+		}
+		hID, err := newObjCSchemeHandler(handler)
+		if err != nil {
+			return fmt.Errorf("scheme handler %q: %w", scheme, err)
+		}
+		a.mu.Lock()
+		a.ownedSchemeIDs = append(a.ownedSchemeIDs, hID)
+		a.mu.Unlock()
+		cfg.Send(setSchemeSel, hID, objc.NSString(scheme))
+	}
+	for scheme, hID := range objcSchemes {
+		cfg.Send(setSchemeSel, hID, objc.NSString(scheme))
+	}
+
+	ucc := cfg.Send(objc.Sel("userContentController"))
+	if ucc == 0 {
+		return errors.New("WKWebViewConfiguration userContentController is nil")
+	}
+
+	var mh pureobjc.ID
+	if !ipcDisabled {
+		mh = pureobjc.ID(mhCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+		if mh == 0 {
+			return errors.New("alloc GouriScriptMessageHandler failed")
+		}
+		w.setWebObject(&w.msgHandler, mh)
+		ucc.Send(objc.Sel("addScriptMessageHandler:name:"), mh, objc.NSString(gouriMessageHandlerName))
+	}
+
+	// User init scripts are installed even without IPC; only the bridge depends on it.
+	docStart := ipc.DocumentStartScripts(policy, opts.Label, ipcDisabled, buildWindowInitScripts(opts.Label, initScripts), initScripts)
+	for _, source := range docStart {
+		script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
+			objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),
+			objc.NSString(source),
+			wkUserScriptInjectionTimeAtDocumentStart,
+			true,
+		)
+		if script != 0 {
+			ucc.Send(objc.Sel("addUserScript:"), script)
+			objc.Release(script)
+		}
+	}
+
+	w.hasIPCResponseScheme = hasIPCResponseScheme
+
+	rect := objc.NSMakeRect(0, 0, float64(opts.Width), float64(opts.Height))
+	containerView := pureobjc.ID(objc.Class("NSView")).Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithFrame:"),
+		rect,
+	)
+	if containerView == 0 {
+		return errors.New("create container NSView failed")
+	}
+	w.setWebObject(&w.contentView, containerView)
+	containerView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
+
+	webView := pureobjc.ID(wvCls).Send(objc.Sel("alloc")).Send(
+		objc.Sel("initWithFrame:configuration:"),
+		rect,
+		cfg,
+	)
+	if webView == 0 {
+		return errors.New("create WKWebView failed")
+	}
+	w.setWebObject(&w.webView, webView)
+	webView.Send(objc.Sel("setAutoresizingMask:"), nsViewWidthSizable|nsViewHeightSizable)
+
+	ua := strings.TrimSpace(opts.UserAgent)
+	if ua == "" {
+		ua = strings.TrimSpace(defaultUA)
+	}
+	if ua != "" {
+		uaSel := objc.Sel("setCustomUserAgent:")
+		if objc.RespondsToSelector(webView, uaSel) {
+			webView.Send(uaSel, objc.NSString(ua))
+		}
+	}
+
+	if devtools {
+		enableWebInspectorOnMain(webView)
+	}
+	bgPolicy := strings.ToLower(strings.TrimSpace(opts.BackgroundThrottling))
+	if bgPolicy == "disabled" && macPrivateAPI {
+		disableWebKitBackgroundThrottlingOnMain(webView)
+	}
+	if highRefreshRate {
+		disableWebKit60FPSCapOnMain(webView)
+	}
+	if bgPolicy == "disabled" {
+		w.setWebObject(&w.bgActivityToken, beginNonThrottledActivityOnMain("Window backgroundThrottling=disabled"))
+	}
+
+	// Retain the actual WKUserContentController owned by the instantiated WKWebView.
+	w.setWebObject(&w.ucc, objc.Retain(webView.Send(objc.Sel("configuration")).Send(objc.Sel("userContentController"))))
+
+	navDel := pureobjc.ID(navDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	w.setWebObject(&w.navDelegate, navDel)
+	uiDel := pureobjc.ID(uiDelCls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
+	w.setWebObject(&w.uiDelegate, uiDel)
+
+	if mh != 0 {
+		msgHandlerMu.Lock()
+		msgHandlerWindows[mh] = w
+		msgHandlerMu.Unlock()
+	}
+
+	registerDragView(webView, w)
+
+	if navDel != 0 {
+		navDelegateMu.Lock()
+		navDelegateWindows[navDel] = w
+		navDelegateMu.Unlock()
+		webView.Send(objc.Sel("setNavigationDelegate:"), navDel)
+	}
+	if uiDel != 0 {
+		uiDelegateMu.Lock()
+		uiDelegateWindows[uiDel] = w
+		uiDelegateMu.Unlock()
+		webView.Send(objc.Sel("setUIDelegate:"), uiDel)
+	}
+
+	if opts.Transparent {
+		if nsNumberCls := objc.Class("NSNumber"); nsNumberCls != 0 {
+			noNum := pureobjc.ID(nsNumberCls).Send(objc.Sel("numberWithBool:"), false)
+			if noNum != 0 {
+				webView.Send(objc.Sel("setValue:forKey:"), noNum, objc.NSString("drawsBackground"))
+			}
+		}
+	}
+
+	containerView.Send(objc.Sel("addSubview:"), webView)
+	nsWin.Send(objc.Sel("setContentView:"), containerView)
+	if opts.IsVisible() && !w.isClosed() {
+		// The page gets the keyboard without a click first (wry, tauri-apps/wry#739).
+		nsWin.Send(objc.Sel("makeFirstResponder:"), webView)
+	}
+	return nil
+}
+
+// closeWebViewOnMain ends what createWebViewOnMain has made, also if it was not finished.
+func (w *Window) closeWebViewOnMain() {
+	w.mu.Lock()
+	cv, wv, ucc, mh := w.contentView, w.webView, w.ucc, w.msgHandler
+	navDel, uiDel, bgAct := w.navDelegate, w.uiDelegate, w.bgActivityToken
+	w.contentView, w.webView, w.ucc, w.msgHandler = 0, 0, 0, 0
+	w.navDelegate, w.uiDelegate, w.bgActivityToken = 0, 0, 0
+	w.mu.Unlock()
+
+	if bgAct != 0 {
+		if procInfoCls := objc.Class("NSProcessInfo"); procInfoCls != 0 {
+			procInfo := pureobjc.ID(procInfoCls).Send(objc.Sel("processInfo"))
+			if procInfo != 0 && objc.RespondsToSelector(procInfo, objc.Sel("endActivity:")) {
+				procInfo.Send(objc.Sel("endActivity:"), bgAct)
+			}
+		}
+		objc.Release(bgAct)
+	}
+	if ucc != 0 {
+		ucc.Send(objc.Sel("removeScriptMessageHandlerForName:"), objc.NSString(gouriMessageHandlerName))
+	}
+	if mh != 0 {
+		msgHandlerMu.Lock()
+		delete(msgHandlerWindows, mh)
+		msgHandlerMu.Unlock()
+	}
+	if navDel != 0 {
+		navDelegateMu.Lock()
+		delete(navDelegateWindows, navDel)
+		navDelegateMu.Unlock()
+	}
+	if uiDel != 0 {
+		uiDelegateMu.Lock()
+		delete(uiDelegateWindows, uiDel)
+		uiDelegateMu.Unlock()
+	}
+	if wv != 0 {
+		wv.Send(objc.Sel("setNavigationDelegate:"), pureobjc.ID(0))
+		wv.Send(objc.Sel("setUIDelegate:"), pureobjc.ID(0))
+		unregisterDragView(wv)
+		wv.Send(objc.Sel("removeFromSuperview"))
+	}
+	// A hook can close the window from inside a native call that a caller further up
+	// this stack is making with these objects, so release them when it has returned.
+	objc.DispatchMainAsync(func() {
+		for _, id := range []pureobjc.ID{ucc, mh, navDel, uiDel, wv, cv} {
+			objc.Release(id)
+		}
+	})
+}
+
+const nsActivityUserInitiatedAllowingIdleSystemSleep = uintptr(0x00FFFFFF)
+
+func beginNonThrottledActivityOnMain(reason string) pureobjc.ID {
+	procInfoCls := objc.Class("NSProcessInfo")
+	if procInfoCls == 0 {
+		return 0
+	}
+	procInfo := pureobjc.ID(procInfoCls).Send(objc.Sel("processInfo"))
+	sel := objc.Sel("beginActivityWithOptions:reason:")
+	if procInfo == 0 || !objc.RespondsToSelector(procInfo, sel) {
+		return 0
+	}
+	token := procInfo.Send(sel, nsActivityUserInitiatedAllowingIdleSystemSleep, objc.NSString(reason))
+	if token == 0 {
+		return 0
+	}
+	return objc.Retain(token)
 }

@@ -96,6 +96,19 @@ func availableMonitors() []MonitorHandle {
 	return monitors
 }
 
+// AvailableMonitors is monitor::available_monitors, for the event loop and the runtime.
+func AvailableMonitors() []MonitorHandle { return availableMonitors() }
+
+// PrimaryMonitor is monitor::primary_monitor.
+func PrimaryMonitor() MonitorHandle { return primaryMonitor() }
+
+// MonitorFromPoint is monitor::from_point. x and y are in points.
+func MonitorFromPoint(x, y float64) (MonitorHandle, bool) { return monitorFromPoint(x, y) }
+
+// NSScreen is MonitorHandleExtMacOS::ns_screen. The caller releases the screen; it is 0 if
+// the monitor is gone.
+func (m MonitorHandle) NSScreen() ID { return m.nsScreen() }
+
 func primaryMonitor() MonitorHandle { return MonitorHandle{sys.DisplayMain()} }
 
 // monitorFromPoint gets a monitor handle which contains the given point, in Core Graphics

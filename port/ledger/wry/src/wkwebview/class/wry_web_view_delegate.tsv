@@ -2,4 +2,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 29	macos,ios	impl	<WryWebViewDelegate as NSObjectProtocol>	7d89dc05dd6b	not-applicable	read			Impl header.
 31	macos,ios	impl	<WryWebViewDelegate as WKScriptMessageHandler>	9f237be0a6ff	not-applicable	read			Impl header.
 34	macos,ios	selector	<WryWebViewDelegate as WKScriptMessageHandler>::[userContentController:didReceiveScriptMessage:]	8f1f4472870e	divergent	read		pkg/runtime/darwin/webview.go#ensureMsgHandlerClass,pkg/runtime/darwin/webview.go#extractScriptMessageBody	Gouri also checks the caller's permission here, accepts JSON objects as well as strings, and runs commands on other goroutines.
-77	macos,ios	method	WryWebViewDelegate::new	b2799a79009f	covered	read		pkg/runtime/darwin/webview.go#ensureMsgHandlerClass,pkg/runtime/darwin/window_native.go#App.createWindowOnMain@addScriptMessageHandler:name:	
+77	macos,ios	method	WryWebViewDelegate::new	b2799a79009f	covered	read		pkg/runtime/darwin/webview.go#ensureMsgHandlerClass,pkg/runtime/darwin/webview.go#Window.createWebViewOnMain@addScriptMessageHandler:name:	

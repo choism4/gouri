@@ -3,8 +3,6 @@
 package darwin
 
 import (
-	"sync"
-
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
@@ -20,23 +18,6 @@ const (
 	windowFlagSkipTaskbar            = "skipTaskbar"
 	windowFlagVisibleOnAllWorkspaces = "visibleOnAllWorkspaces"
 )
-
-const (
-	nsBelowNormalWindowLevel           = ^uintptr(0) // kCGNormalWindowLevel - 1
-	nsWindowSharingNone                = uintptr(0)
-	nsWindowSharingReadOnly            = uintptr(1)
-	nsWindowCollectionBehaviorAllSpace = uintptr(1 << 0) // NSWindowCollectionBehaviorCanJoinAllSpaces
-)
-
-// nonFocusableWindows holds the NSWindows made unfocusable with
-// setFocusable(false); GouriWindow's canBecomeKeyWindow and
-// canBecomeMainWindow consult it. Entries are removed when the window closes.
-var nonFocusableWindows sync.Map // pureobjc.ID -> struct{}
-
-func windowFocusable(nsWin pureobjc.ID) bool {
-	_, off := nonFocusableWindows.Load(nsWin)
-	return !off
-}
 
 // setBehaviourFlagOnMain applies a behaviour flag the way tao and Tauri do on
 // macOS. Main thread.
@@ -67,46 +48,22 @@ func (w *Window) setBehaviourFlagOnMain(nsWin pureobjc.ID, flag string, value bo
 			sheet.Send(objc.Sel("close"))
 		}
 	case windowFlagFocusable:
-		if value {
-			nonFocusableWindows.Delete(nsWin)
-		} else {
-			nonFocusableWindows.Store(nsWin, struct{}{})
-		}
+		w.tao.SetFocusable(value)
 	case windowFlagAlwaysOnBottom:
-		level := nsNormalWindowLevel
-		if value {
-			level = nsBelowNormalWindowLevel
-		}
-		mask := objc.SendUintptr(nsWin, objc.Sel("styleMask"))
-		w.mu.Lock()
-		if w.fullscreenDeferLocked(mask) {
-			w.fsSavedLevel, w.fsLevelSaved = level, true
-			w.mu.Unlock()
-			return
-		}
-		w.mu.Unlock()
-		nsWin.Send(objc.Sel("setLevel:"), level)
+		w.tao.SetAlwaysOnBottom(value)
 	case windowFlagIgnoreCursorEvents:
-		nsWin.Send(objc.Sel("setIgnoresMouseEvents:"), value)
-	case windowFlagContentProtected:
-		sharing := nsWindowSharingReadOnly
-		if value {
-			sharing = nsWindowSharingNone
+		if err := w.tao.SetIgnoreCursorEvents(value); err != nil {
+			w.app.Logger().Warn("window_ignore_cursor_events_failed", "window", w.id, "error", err.Error())
 		}
-		nsWin.Send(objc.Sel("setSharingType:"), sharing)
+	case windowFlagContentProtected:
+		w.tao.SetContentProtection(value)
 	case windowFlagSkipTaskbar:
 		// macOS has no per-window taskbar entry; the closest per-window list is
 		// the Window menu and the Dock's window list, which this removes the
 		// window from.
 		nsWin.Send(objc.Sel("setExcludedFromWindowsMenu:"), value)
 	case windowFlagVisibleOnAllWorkspaces:
-		behaviour := objc.SendUintptr(nsWin, objc.Sel("collectionBehavior"))
-		if value {
-			behaviour |= nsWindowCollectionBehaviorAllSpace
-		} else {
-			behaviour &^= nsWindowCollectionBehaviorAllSpace
-		}
-		nsWin.Send(objc.Sel("setCollectionBehavior:"), behaviour)
+		w.tao.SetVisibleOnAllWorkspaces(value)
 	}
 }
 

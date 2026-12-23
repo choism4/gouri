@@ -34,11 +34,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 164	macos	method	<Window as WindowExtMacOS>::set_badge_label	d2a44583a784	not-applicable	read			Declaration of or forwarder to platform_impl; reviewed in window_delegate.
 194	macos	trait-fn	trait WindowBuilderExtMacOS::with_parent_window	07569dafbce2	missing	read			No option for this in core.WindowOptions.
 196	macos	trait-fn	trait WindowBuilderExtMacOS::with_movable_by_window_background	b97d9705ff88	missing	read			No option for this in core.WindowOptions.
-198	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_transparent	0dba4c51acd6	divergent	read		pkg/runtime/darwin/window_native.go#computeWindowStyleMask,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
+198	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_transparent	0dba4c51acd6	divergent	read		pkg/runtime/darwin/window_native.go#windowAttributes,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
 200	macos	trait-fn	trait WindowBuilderExtMacOS::with_title_hidden	ab4b70fa2ebd	covered	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	
 202	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_hidden	2adf9e626cb0	missing	read			No option for this in core.WindowOptions.
 204	macos	trait-fn	trait WindowBuilderExtMacOS::with_titlebar_buttons_hidden	c9483efd3c48	missing	read			No option for this in core.WindowOptions.
-206	macos	trait-fn	trait WindowBuilderExtMacOS::with_fullsize_content_view	7b0585ff1641	divergent	read		pkg/runtime/darwin/window_native.go#computeWindowStyleMask,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
+206	macos	trait-fn	trait WindowBuilderExtMacOS::with_fullsize_content_view	7b0585ff1641	divergent	read		pkg/runtime/darwin/window_native.go#windowAttributes,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
 208	macos	trait-fn	trait WindowBuilderExtMacOS::with_resize_increments	70185c0ff202	missing	read			No option for this in core.WindowOptions.
 209	macos	trait-fn	trait WindowBuilderExtMacOS::with_disallow_hidpi	54f9be5233e9	missing	read			No option for this in core.WindowOptions.
 211	macos	trait-fn	trait WindowBuilderExtMacOS::with_has_shadow	65ad69124f1d	covered	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	
@@ -48,11 +48,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 222	macos	impl	<WindowBuilder as WindowBuilderExtMacOS>	5a820ee03cbb	not-applicable	read			Impl header.
 224	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_parent_window	1352d4909a97	missing	read			No option for this in core.WindowOptions.
 230	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_movable_by_window_background	f906362a5b2a	missing	read			No option for this in core.WindowOptions.
-239	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_transparent	04505a1222af	divergent	read		pkg/runtime/darwin/window_native.go#computeWindowStyleMask,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
+239	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_transparent	04505a1222af	divergent	read		pkg/runtime/darwin/window_native.go#windowAttributes,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
 245	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_hidden	6e4df89f1d4f	missing	read			No option for this in core.WindowOptions.
 251	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_titlebar_buttons_hidden	e4fa366e7a0a	missing	read			No option for this in core.WindowOptions.
 257	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_title_hidden	38dbda2d2160	covered	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	
-263	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_fullsize_content_view	502f9013e5cb	divergent	read		pkg/runtime/darwin/window_native.go#computeWindowStyleMask,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
+263	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_fullsize_content_view	502f9013e5cb	divergent	read		pkg/runtime/darwin/window_native.go#windowAttributes,pkg/runtime/darwin/window_native.go#App.createWindowOnMain	Reached only through the combined title bar style.
 269	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_resize_increments	67c27ff992fe	missing	read			No option for this in core.WindowOptions.
 275	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_disallow_hidpi	d624096b0c37	missing	read			No option for this in core.WindowOptions.
 281	macos	method	<WindowBuilder as WindowBuilderExtMacOS>::with_has_shadow	53c2fa355faf	covered	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	
