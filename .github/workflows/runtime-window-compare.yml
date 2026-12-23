@@ -2,6 +2,8 @@ name: Runtime window comparison (tauri-runtime-wry on real Windows)
 # The port of tauri-runtime-wry and the original take real windows through the same steps.
 # port/reference/runtime-window/README.md says what is compared.
 on:
+  push:
+    branches: [choism4/scratch-window-states]
   pull_request:
     paths:
       - 'port/reference/runtime-window/**'
