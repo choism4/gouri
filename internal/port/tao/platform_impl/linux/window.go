@@ -148,6 +148,53 @@ func (w *Window) DefaultVBox() uintptr {
 	return 0
 }
 
+// TransientParent holds a reference to a caller-owned GtkWindow. Builder
+// copies share the reference. A build consumes it, even on failure. The loop
+// releases abandoned references on Close. All access stays on the GTK thread.
+type TransientParent struct {
+	target          *EventLoopWindowTarget
+	window, handler uintptr
+	destroyed       bool
+}
+
+// RetainTransientParent borrows a live GtkWindow, including a plain window
+// without a GtkApplication id. It never adopts or destroys that window.
+func (t *EventLoopWindowTarget) RetainTransientParent(window uintptr) (*TransientParent, error) {
+	if window == 0 || !t.onThread() || t.app == 0 || t.closed {
+		return nil, errors.New("expected a live GtkWindow on the GTK thread")
+	}
+	p := &TransientParent{target: t, window: t.g.GObjectRef(window)}
+	p.handler = t.g.connect(window, "destroy", func(signalPtr) bool { p.destroyed = true; return false })
+	if p.handler == 0 {
+		t.g.GObjectUnref(window)
+		return nil, errors.New("cannot watch GTK parent destruction")
+	}
+	if t.parents == nil {
+		t.parents = make(map[*TransientParent]struct{})
+	}
+	t.parents[p] = struct{}{}
+	return p, nil
+}
+
+func (p *TransientParent) Close() {
+	if p == nil || p.window == 0 || !p.target.onThread() {
+		return
+	}
+	if _, held := p.target.parents[p]; !held {
+		return
+	}
+	delete(p.target.parents, p)
+	p.release()
+}
+func (p *TransientParent) release() {
+	obj := p.window
+	p.window = 0
+	if !p.destroyed {
+		p.target.g.GSignalHandlerDisconnect(obj, p.handler)
+	}
+	p.target.g.GObjectUnref(obj)
+}
+
 func (Backend) NewWindow(target tao.PlatformEventLoopWindowTarget, a tao.WindowAttributes, s tao.PlatformSpecificWindowBuilderAttributes) (tao.PlatformWindow, error) {
 	t, ok := target.(*EventLoopWindowTarget)
 	if !ok || !t.onThread() || t.app == 0 {
@@ -156,6 +203,16 @@ func (Backend) NewWindow(target tao.PlatformEventLoopWindowTarget, a tao.WindowA
 	attrs := DefaultWindowBuilderAttributes()
 	if s != nil {
 		attrs = s.(PlatformSpecificWindowBuilderAttributes)
+	}
+	if p := attrs.RawParent; p != nil {
+		if _, ok := t.parents[p]; !ok || p.target != t {
+			return nil, errors.New("invalid or consumed GTK parent")
+		}
+		delete(t.parents, p)
+		defer p.release()
+		if p.destroyed || attrs.Parent != nil {
+			return nil, errors.New("invalid GTK transient parent")
+		}
 	}
 	if attrs.Parent != nil && (attrs.Parent.EventLoopWindowTarget != t || attrs.Parent.dead.Load()) {
 		return nil, errors.New("invalid GTK transient parent")
@@ -236,7 +293,15 @@ func (w *Window) create(a tao.WindowAttributes, p PlatformSpecificWindowBuilderA
 	w.preferred = copyValue(a.PreferredTheme)
 	w.fullscreen = cloneMode(a.Fullscreen)
 	g.GtkWindowSetAcceptFocus(w.handle(), flag(a.Focusable && a.Focused))
-	if p.Parent != nil {
+	if p.RawParent != nil {
+		if p.RawParent.destroyed {
+			return errDestroyed
+		}
+		g.GtkWindowSetTransientFor(w.handle(), p.RawParent.window)
+	} else if p.Parent != nil {
+		if p.Parent.dead.Load() {
+			return errDestroyed
+		}
 		g.GtkWindowSetTransientFor(w.handle(), p.Parent.handle())
 	}
 	scale := float64(g.GtkWidgetGetScaleFactor(w.handle()))

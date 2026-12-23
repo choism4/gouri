@@ -1,6 +1,7 @@
 # GTK window lifetime
 
-The goroutine creating the event loop locks its OS thread. RunReturn
+The goroutine creating the event loop locks its OS thread and owns the
+default context until Close, even before and between runs. RunReturn
 pushes the default GLib context for its duration. Close on that goroutine
 pops any remaining run scope before releasing the application and unlocking.
 A callback can request close. The run then ends through LoopDestroyed.
@@ -23,7 +24,15 @@ window immediately, including for queued requests, but only starts sending
 Destroyed at the normal wiring point. Final unrefs wait for the outermost
 operation. Deferred maximize steps have their own reference, released on
 completion or cancellation. Adopting a GTK application window transfers
-responsibility for destroying it to the wrapper.
+responsibility for destroying it to the wrapper. WithTransientForRaw takes
+one reference to a borrowed GtkWindow without adopting it. Builder copies
+share this reference. One build consumes it and releases it after setup or
+failure. Loop teardown releases abandoned references.
+
+Queries that call GTK directly require the owner thread. Calling them from
+other threads can yield zero values, including false visibility and
+resizability, no fullscreen mode and no primary monitor. The port cannot
+safely query GTK on a worker or synchronously wait for an idle loop.
 
 Native closures hold integer keys. GLib destroy notifiers remove the Go
 captures. Signal arguments and Cairo contexts are borrowed only during the

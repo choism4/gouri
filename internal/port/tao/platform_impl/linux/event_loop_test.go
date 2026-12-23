@@ -31,6 +31,7 @@ type gtkFake struct {
 	data     signalEvent
 	refs     map[uintptr]int
 	owner    int
+	holds    int
 }
 
 func (f *gtkFake) emit(obj uintptr, name string) bool {
@@ -79,7 +80,11 @@ func fixture(t *testing.T) (*gtkFake, *EventLoop) {
 	}
 	g.thread = func() int { return f.owner }
 	g.monitors = &fakeDispSys{display: 1, primary: 10, mons: []fakeMon{{ptr: 10, scale: 2}}}
-	g.GMainContextAcquire = func(uintptr) int32 { return 1 }
+	g.GMainContextDefault = func() uintptr { return 90 }
+	g.GMainContextAcquire = func(uintptr) int32 { f.holds++; return 1 }
+	g.GMainContextRelease = func(uintptr) { f.holds-- }
+	g.GMainContextPushThreadDefault = func(uintptr) { f.holds++ }
+	g.GMainContextPopThreadDefault = func(uintptr) { f.holds-- }
 	g.GtkInitCheck = func(uintptr, uintptr) int32 { return 1 }
 	g.GtkApplicationNew = func(*byte, uint32) uintptr { f.refs[2]++; return 2 }
 	g.GApplicationRegister = func(uintptr, uintptr, *uintptr) int32 { return 1 }
@@ -122,6 +127,9 @@ func fixture(t *testing.T) (*gtkFake, *EventLoop) {
 	}
 	t.Cleanup(func() {
 		l.Close()
+		if f.holds != 0 {
+			t.Errorf("context holds after close: %d", f.holds)
+		}
 		for obj, n := range f.refs {
 			if n != 0 {
 				t.Errorf("object %d refs=%d", obj, n)

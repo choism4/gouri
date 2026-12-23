@@ -31,3 +31,12 @@ func TestUnixOptions(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestTransientForRawRefusesNull(t *testing.T) {
+	target := tao.NewEventLoopWindowTarget(&linux.EventLoopWindowTarget{})
+	b := WithSkipTaskbar(tao.NewWindowBuilder(), true)
+	got, err := WithTransientForRaw(b, &target, 0)
+	if err == nil || unixAttrs(got) != unixAttrs(b) {
+		t.Fatal("invalid transient parent changed the builder")
+	}
+}

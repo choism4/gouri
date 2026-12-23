@@ -95,6 +95,7 @@ func WithSkipTaskbar(b tao.WindowBuilder, v bool) tao.WindowBuilder {
 func WithTransientFor(b tao.WindowBuilder, v *linux.Window) tao.WindowBuilder {
 	a := unixAttrs(b)
 	a.Parent = v
+	a.RawParent = nil
 	b.PlatformSpecific = a
 	return b
 }
@@ -139,4 +140,19 @@ func WithDefaultVBox(b tao.WindowBuilder, v bool) tao.WindowBuilder {
 	a.DefaultVBox = v
 	b.PlatformSpecific = a
 	return b
+}
+
+// WithTransientForRaw accepts any live GtkWindow on the target's GTK thread.
+// The next build consumes the shared parent reference. The target closes
+// unused references on shutdown. The caller keeps ownership of the window.
+func WithTransientForRaw(b tao.WindowBuilder, target *tao.EventLoopWindowTarget, parent uintptr) (tao.WindowBuilder, error) {
+	p, err := unixTarget(target).RetainTransientParent(parent)
+	if err != nil {
+		return b, err
+	}
+	a := unixAttrs(b)
+	a.Parent = nil
+	a.RawParent = p
+	b.PlatformSpecific = a
+	return b, nil
 }

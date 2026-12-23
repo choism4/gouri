@@ -32,6 +32,7 @@ type EventLoop struct {
 	target                            EventLoopWindowTarget
 	wayland, x11                      bool
 	windows                           map[WindowId]*Window
+	parents                           map[*TransientParent]struct{}
 	taskbar                           *TaskbarIndicator
 	now                               func() tao.Instant
 	running, closePending             bool
@@ -92,9 +93,18 @@ func newLoop(g *gtkAPI, a PlatformSpecificEventLoopAttributes) (*EventLoop, erro
 	}
 	l := &EventLoop{g: g, context: g.GMainContextDefault(), owner: g.thread(), windows: make(map[WindowId]*Window), now: tao.InstantNow}
 	l.target.EventLoop = l
-	if !l.enter() {
+	// gtk::init retains the default context, including between runs. A
+	// thread-default push takes its own recursive hold. Keep the first
+	// acquisition until owner teardown, even after the push is popped.
+	if g.GMainContextAcquire(l.context) == 0 {
 		return nil, errors.New("GTK default context already owned")
 	}
+	defer func() {
+		if !success {
+			g.GMainContextRelease(l.context)
+		}
+	}()
+	g.GMainContextPushThreadDefault(l.context)
 	defer l.leave()
 	if err := l.newGTK(a.AppID); err != nil {
 		if l.app != 0 {
@@ -192,6 +202,19 @@ func (l *EventLoop) post(fn func()) bool {
 }
 
 func (l *EventLoop) dispatch() bool {
+	// GLib drops a panicking idle source at the callback boundary. Re-arm
+	// pending work before letting the boundary report the panic.
+	defer func() {
+		if failure := recover(); failure != nil {
+			l.mu.Lock()
+			l.source = 0
+			if !l.closed && len(l.requests) > 0 {
+				l.source = l.g.idle(0, l.dispatch)
+			}
+			l.mu.Unlock()
+			panic(failure)
+		}
+	}()
 	for {
 		l.mu.Lock()
 		if len(l.requests) == 0 {
@@ -337,6 +360,9 @@ func (l *EventLoop) Close() {
 	if source != 0 {
 		l.g.GSourceRemove(source)
 	}
+	for p := range l.parents {
+		p.Close()
+	}
 	for _, w := range l.windows {
 		w.Close()
 	}
@@ -347,6 +373,7 @@ func (l *EventLoop) Close() {
 	l.g.GSignalHandlerDisconnect(l.app, l.activation)
 	l.g.GObjectUnref(l.app)
 	l.app = 0
+	l.g.GMainContextRelease(l.context)
 	runtime.UnlockOSThread()
 }
 

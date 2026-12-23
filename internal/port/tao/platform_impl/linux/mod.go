@@ -14,6 +14,7 @@ import (
 
 type PlatformSpecificWindowBuilderAttributes struct {
 	Parent                                                                                           *Window
+	RawParent                                                                                        *TransientParent
 	SkipTaskbar, AutoTransparent, DoubleBuffered, AppPaintable, RGBAVisual, CursorMoved, DefaultVBox bool
 }
 
