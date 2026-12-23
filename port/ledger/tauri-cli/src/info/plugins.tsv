@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+34	macos,windows,linux	method	InstalledPackages::mismatched	064d24c2763d	divergent	unit		internal/port/tauricli/info/plugins.go#InstalledPackage.IsIncompatible	Departure (port/ARCHITECTURE.md): incompatible only when major differs or npm minor is newer than Gouri; older minors are silent
+45	macos,windows,linux	fn	installed_tauri_packages	959b8088ce53	divergent	unit		internal/port/tauricli/info/plugins.go#ReadInstalledNPMVersions	Compares resolved npm packages (@tauri-apps/api and known plugins) against DefaultCounterparts (tauri 2.12.7 from port/upstream.json); yarn classic/berry not implemented yet
+107	macos,windows,linux	fn	items	7b5de6c26d2b	missing	read			Info command display items outside mobile setup slice
+145	macos,windows,linux	fn	check_mismatched_packages	9b752ce9be4f	divergent	unit		internal/port/tauricli/info/plugins.go#CheckMismatchedPackages	Departure (port/ARCHITECTURE.md): warns only on different major or newer npm minor, never stops a build, silenced by --ignore-version-mismatches; wired into Android build/dev/run and iOS build

@@ -61,7 +61,34 @@ func TestDefaultHookProcessWithProctreeHost(t *testing.T) {
 }
 
 func TestDefaultHookProcessWaitInheritsStdin(t *testing.T) {
-	t.Skip("waiting for foreground-group stdin mode in internal/proctree (0896eebf) so wait=true hooks can receive os.Stdin without SIGTTIN")
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test script uses /bin/sh")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	origStdin := os.Stdin
+	os.Stdin = r
+	defer func() {
+		os.Stdin = origStdin
+		_ = r.Close()
+	}()
+	if _, err := w.WriteString("from-parent-stdin\n"); err != nil {
+		_ = w.Close()
+		t.Fatal(err)
+	}
+	_ = w.Close()
+
+	var out, errBuf bytes.Buffer
+	cmd := helpers.HookCommand("linux", "cat", t.TempDir(), "aarch64-linux-android", "1.0", true)
+	stop, err := defaultHookProcess(context.Background(), util.Host{}, cmd, true, &out, &errBuf)
+	if err != nil || stop != nil {
+		t.Fatalf("proctree RunForeground wait=true: stopNil=%v err=%v", stop == nil, err)
+	}
+	if strings.TrimSpace(out.String()) != "from-parent-stdin" {
+		t.Fatalf("wait=true hook stdout = %q, want %q", out.String(), "from-parent-stdin")
+	}
 }
 
 func TestAcquireAndroidLockReleasesOnClose(t *testing.T) {

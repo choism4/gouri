@@ -22,6 +22,7 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
+	"github.com/choism4/gouri/internal/port/tauricli/info"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/ios"
@@ -199,9 +200,15 @@ func (p *project) iosBuildDeps(out, diagnostics io.Writer, env *cm.Env, hooks io
 				HostGOOS:        hooks.goos,
 				PlatformVersion: platformVersion,
 				TargetTriple:    triple,
-				Info:            func(msg string) { fmt.Fprintln(out, msg) },
-				Warn:            func(msg string) { fmt.Fprintln(diagnostics, msg) },
-				Error:           func(msg string) { fmt.Fprintln(diagnostics, msg) },
+				CheckMismatchedPackages: func(frontendDir, _ string) error {
+					return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
+						IgnoreVersionMismatches: setupOpts.IgnoreVersionMismatches,
+						Warn:                    func(msg string) { fmt.Fprintln(diagnostics, msg) },
+					})
+				},
+				Info:  func(msg string) { fmt.Fprintln(out, msg) },
+				Warn:  func(msg string) { fmt.Fprintln(diagnostics, msg) },
+				Error: func(msg string) { fmt.Fprintln(diagnostics, msg) },
 			}); err != nil {
 				return err
 			}

@@ -19,9 +19,11 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
+	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/tauricli"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
+	"github.com/choism4/gouri/internal/port/tauricli/info"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 )
@@ -212,6 +214,12 @@ func runAndroidBuild(ctx context.Context, args []string, root string, noise cm.N
 		Environ:           hooks.environ,
 		Resources:         tauriResourceResolver{},
 		AcquireLock:       acquireAndroidLock(diagnostics),
+		CheckMismatchedPackages: func(frontendDir, _ string) error {
+			return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
+				IgnoreVersionMismatches: opts.IgnoreVersionMismatches,
+				Warn:                    func(msg string) { fmt.Fprintln(diagnostics, msg) },
+			})
+		},
 		OpenAndroidStudio: hooks.openStudio,
 		GoBin:             "go",
 		GoSrcDir:          p.root,
@@ -346,6 +354,11 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 				Env:             envAdd,
 				HostGOOS:        runtime.GOOS,
 				PlatformVersion: helpers.HostVersion(),
+				CheckMismatchedPackages: func(frontendDir, _ string) error {
+					return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
+						Warn: func(msg string) { fmt.Fprintln(diagnostics, msg) },
+					})
+				},
 				StartHook: func(hctx context.Context, cmd util.Command, wait bool) (func(), error) {
 					return hooks.hookProcess(hctx, hooks.runner, cmd, wait, out, diagnostics)
 				},
@@ -438,6 +451,12 @@ func runAndroidRun(ctx context.Context, args []string, root string, noise cm.Noi
 				Environ:           hooks.environ,
 				Resources:         tauriResourceResolver{},
 				AcquireLock:       acquireAndroidLock(diagnostics),
+				CheckMismatchedPackages: func(frontendDir, _ string) error {
+					return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
+						IgnoreVersionMismatches: buildOpts.IgnoreVersionMismatches,
+						Warn:                    func(msg string) { fmt.Fprintln(diagnostics, msg) },
+					})
+				},
 				OpenAndroidStudio: hooks.openStudio,
 				GoBin:             "go",
 				GoSrcDir:          bp.root,
@@ -540,6 +559,9 @@ func runAndroidStudioScript(ctx context.Context, args []string, root string, out
 			}
 			p = reloaded
 			return nil
+		},
+		EnsureInit: func(_ string, _ *app.App, _ string) error {
+			return p.initAndroid(out, diagnostics)
 		},
 		BuildTarget: func(target cmandroid.Target, profile cm.Profile, cliOpts mobile.CliOptions) error {
 			if aenv == nil || aenv.NDK == nil {

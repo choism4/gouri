@@ -155,6 +155,9 @@ func TestAndroidCommandDispatch(t *testing.T) {
 		runScript: func(opts android.AndroidStudioScriptOptions, deps android.AndroidStudioScriptDeps) error {
 			scriptCalled = true
 			gotScriptRoot = deps.TauriDir
+			if deps.EnsureInit == nil {
+				t.Fatal("android-studio-script must wire EnsureInit")
+			}
 			return nil
 		},
 		openStudio: func(cfg *cmandroid.Config, _ *cmandroid.Env) error {

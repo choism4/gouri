@@ -35,9 +35,8 @@ const hookWaitDelay = 3 * time.Second
 //     until stop() runs, so watchers such as tailwindcss/esbuild --watch do
 //     not exit on immediate EOF.
 //   - wait=true (src/helpers/mod.rs:96,107, src/dev.rs:187): upstream piped()
-//     passes dup_stdin (os.Stdin). That requires a foreground-group mode in
-//     internal/proctree (pending from 0896eebf); leave execCmd.Stdin nil here
-//     until that mode exists so backgrounded Unix children never receive SIGTTIN.
+//     passes dup_stdin (os.Stdin), so it runs via proctree.RunForeground with
+//     execCmd.Stdin = os.Stdin in the terminal's foreground process group.
 var defaultHookProcess hookProcessFn = func(ctx context.Context, runner util.Runner, cmd util.Command, wait bool, stdout, stderr io.Writer) (func(), error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -57,9 +56,8 @@ var defaultHookProcess hookProcessFn = func(ctx context.Context, runner util.Run
 		execCmd.WaitDelay = hookWaitDelay
 
 		if wait {
-			// Single place to attach os.Stdin once internal/proctree supports
-			// foreground-group execution for waited hooks.
-			if err := proctree.Run(ctx, execCmd); err != nil {
+			execCmd.Stdin = os.Stdin
+			if err := proctree.RunForeground(ctx, execCmd); err != nil {
 				return nil, wrapHookExitError(err)
 			}
 			return nil, nil

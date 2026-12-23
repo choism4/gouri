@@ -101,7 +101,8 @@ type DevSetupDeps struct {
 // DevSession owns the background beforeDevCommand handle and optional built-in
 // static dev server started by SetupDev.
 type DevSession struct {
-	DevURL *url.URL
+	DevURL       *url.URL
+	NotifyReload func()
 
 	mu          sync.Mutex
 	stopHook    func()
@@ -226,6 +227,7 @@ func SetupDev(ctx context.Context, opts *DevSetupOptions, cfg DevSetupConfig, de
 				if err == nil {
 					addr = srv.Addr
 					closeFn = srv.Close
+					session.NotifyReload = srv.NotifyReload
 				}
 			}
 			if err != nil {
