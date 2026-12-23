@@ -194,6 +194,11 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	}
 
 	if !ok || handler == nil {
+		if builtin := BuiltinEventHandler(req.Cmd); builtin != nil {
+			handler, ok = builtin, true
+		}
+	}
+	if !ok || handler == nil {
 		if fallback == nil {
 			return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
 		}

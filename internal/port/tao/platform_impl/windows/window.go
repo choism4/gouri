@@ -356,3 +356,43 @@ func positionOnMonitor(position tao.Position, dpi uint32, origin tao.PhysicalPos
 	}
 	return tao.PhysicalPosition{}, 0, false, nil
 }
+
+// MonitorArea is what the placement of a new window needs to know of a monitor.
+type MonitorArea struct {
+	DPI      uint32
+	Position tao.PhysicalPosition
+	Size     tao.PhysicalSize
+}
+
+// InitialPosition is the part of init that places a window with a position. It
+// returns the physical position for CreateWindowExW and the DPI of its monitor, or
+// false if no monitor contains the position; Windows then chooses (CW_USEDEFAULT).
+//
+// A logical position carries no monitor, so several monitors with different scale
+// factors can contain it. Pick the one the position is closest to its origin on,
+// which does not depend on the (unspecified) enumeration order.
+func InitialPosition(position tao.Position, flags WindowFlags, monitors []MonitorArea, frameThickness func(dpi uint32) int32) (tao.PhysicalPosition, uint32, bool) {
+	var (
+		best     tao.PhysicalPosition
+		bestDPI  uint32
+		distance float64
+		found    bool
+	)
+	for _, m := range monitors {
+		thickness := int32(0)
+		if flags.ContainsShadow() {
+			thickness = frameThickness(m.DPI)
+		}
+		p, d, inside, err := positionOnMonitor(position, m.DPI, m.Position, m.Size, thickness)
+		if err != nil || !inside || (found && d >= distance) {
+			continue
+		}
+		best, bestDPI, distance, found = p, m.DPI, d, true
+	}
+	return best, bestDPI, found
+}
+
+// RemoveDontFocus is the end of init: only the first show leaves the focus alone.
+func (w *Window) RemoveDontFocus() {
+	w.state.SetWindowFlagsInPlace(func(f *WindowFlags) { f.Set(MarkerDontFocus, false) })
+}

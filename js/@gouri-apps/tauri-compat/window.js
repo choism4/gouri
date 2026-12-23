@@ -61,8 +61,12 @@ function normalizeDragDropEvent(eventType, ev) {
   return { ...ev, payload: normalized };
 }
 
+// Events that upstream delivers inside the object that created the window.
+const localTauriEvents = ['tauri://created', 'tauri://error'];
+
 export class Window {
   constructor(label, options = {}) {
+    this.listeners = Object.create(null);
     this.label = label || 'main';
     const doc = typeof document !== 'undefined' ? document : undefined;
     this._title = options?.title ? String(options.title) : (doc?.title || 'Gouri');
@@ -105,19 +109,57 @@ export class Window {
     });
   }
 
+  /** Kind of the event target this object listens for. */
+  get _eventTarget() {
+    return { kind: 'Window', label: this.label };
+  }
+
+  // Like upstream: these two concern the creation by this object, so they stay
+  // in it and need no command.
+  _handleTauriEvent(event, handler) {
+    if (!localTauriEvents.includes(event)) {
+      return false;
+    }
+    (this.listeners[event] ??= []).push(handler);
+    return true;
+  }
+
+  _unlistenLocal(event, handler) {
+    return () => {
+      const listeners = this.listeners[event];
+      const at = listeners.indexOf(handler);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
+
   async listen(event, handler) {
-    return listen(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return listen(event, handler, { target: this._eventTarget });
   }
 
   async once(event, handler) {
-    return once(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return once(event, handler, { target: this._eventTarget });
   }
 
   async emit(event, payload) {
+    if (localTauriEvents.includes(event)) {
+      for (const handler of this.listeners[event] ?? []) {
+        handler({ event, id: -1, payload });
+      }
+      return;
+    }
     return emit(event, payload);
   }
 
   async emitTo(target, event, payload) {
+    if (localTauriEvents.includes(event)) {
+      return this.emit(event, payload);
+    }
     return emitTo(target, event, payload);
   }
 
@@ -458,7 +500,7 @@ export class Window {
       this.listen(TauriEvent.WINDOW_FOCUS, (ev) => {
         handler({
           ...ev,
-          payload: typeof ev.payload === 'boolean' ? ev.payload : true,
+          payload: true,
         });
       }),
       this.listen(TauriEvent.WINDOW_BLUR, (ev) => {

@@ -71,51 +71,41 @@ test('M02/W02: void commands resolve to null, matching maximize.tauri.1.json', a
   assert.strictEqual(await wv.setZoom(1.25), null);
   assert.strictEqual(await m.setAsAppMenu(), null);
   assert.strictEqual(await t.setTooltip('hi'), null);
-  assert.strictEqual(await emit('custom', { a: 1 }), null);
-  assert.strictEqual(await emitTo('main', 'custom', { a: 1 }), null);
+  // emit and emitTo of @tauri-apps/api drop the answer.
+  assert.strictEqual(await emit('custom', { a: 1 }), undefined);
+  assert.strictEqual(await emitTo('main', 'custom', { a: 1 }), undefined);
 });
 
-test('M03/W03 & M05/W05: focus, blur, and destroyed deliver null payload', async () => {
+// What the system sends is null where it is made; a payload that is not null is one an
+// application sent and must arrive as it is.
+test('listen hands out payloads as they are', async () => {
   const { win } = installMockWindow();
-  const seen = {};
-  for (const name of ['tauri://focus', 'tauri://blur', 'tauri://destroyed']) {
-    await listen(name, (ev) => {
-      seen[name] = ev.payload;
-    });
-  }
-  win.dispatchEvent(new CustomEvent('gouri://tauri://focus', { detail: true }));
-  win.dispatchEvent(new CustomEvent('gouri://tauri://blur', { detail: false }));
-  win.dispatchEvent(new CustomEvent('gouri://tauri://destroyed', { detail: { label: 'second' } }));
-
-  assert.strictEqual(seen['tauri://focus'], null);
-  assert.strictEqual(seen['tauri://blur'], null);
-  assert.strictEqual(seen['tauri://destroyed'], null);
+  const seen = [];
+  await listen('tauri://focus', (ev) => seen.push(ev.payload));
+  win.dispatchEvent(new CustomEvent('gouri://tauri://focus', { detail: null }));
+  win.dispatchEvent(new CustomEvent('gouri://tauri://focus', { detail: { value: 7 } }));
+  assert.deepEqual(seen, [null, { value: 7 }]);
 });
 
-test('M09/W09: Menu.new() wires inline action callbacks recursively across item kinds', async () => {
-  const { win, calls } = installMockWindow();
-  const clicked = [];
+test('M09/W09: Menu.new() sends inline items in one command, with a channel per action', async () => {
+  const { calls } = installMockWindow();
+  const action = () => {};
   const menu = await Menu.new({
     items: [
-      { id: 'first', text: 'First item', action: (id) => clicked.push(id) },
-      { id: 'chk', text: 'Check', checked: true, action: (id) => clicked.push(id) },
-      { id: 'ico', text: 'Icon', icon: 'Add', action: (id) => clicked.push(id) },
-      {
-        id: 'sub',
-        text: 'Sub',
-        items: [
-          { id: 'nested', text: 'Nested', action: (id) => clicked.push(id) },
-          { item: 'Separator' },
-        ],
-      },
-      { item: 'About', id: 'about', action: (id) => clicked.push(id) },
+      { id: 'first', text: 'First item', action },
+      { id: 'chk', text: 'Check', checked: true, action },
+      { id: 'sub', text: 'Sub', items: [{ id: 'nested', text: 'Nested', action }, { item: 'Separator' }] },
     ],
   });
   assert.ok(menu instanceof Menu);
-  for (const id of ['first', 'chk', 'ico', 'nested', 'about']) {
-    win.dispatchEvent(new CustomEvent('gouri://tauri://menu-event', { detail: { id } }));
-  }
-  assert.deepEqual(clicked, ['first', 'chk', 'ico', 'nested', 'about']);
+  assert.deepEqual(calls.map((c) => c.cmd), ['plugin:menu|new']);
+  const { options, handler } = JSON.parse(JSON.stringify(calls[0].args));
+  const [first, chk, sub] = options.items;
+  const channels = [handler, first.handler, chk.handler, sub.items[0].handler];
+  for (const c of channels) assert.match(c, /^__CHANNEL__:\d+$/);
+  assert.equal(new Set(channels).size, 4);
+  assert.equal(sub.handler, undefined);
+  assert.equal(first.action, undefined);
 
   const removed = await menu.removeAt(0);
   assert.equal(removed.id, 'first');

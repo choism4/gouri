@@ -564,13 +564,18 @@ func topLeftYOnMain(r objc.NSRect) float64 {
 func (w *Window) SetPosition(x, y int) error {
 	return w.onMainSync(func(nsWin, _ pureobjc.ID) {
 		scale := windowScaleOnMain(nsWin)
-		lx, ly := float64(x)/scale, float64(y)/scale
-		topY := ly
-		if h, ok := primaryScreenHeightOnMain(); ok {
-			topY = h - ly
-		}
-		nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(lx, topY))
+		setLogicalPositionOnMain(nsWin, float64(x)/scale, float64(y)/scale)
 	})
+}
+
+// setLogicalPositionOnMain puts the outer top-left corner at a logical position
+// with the origin at the top left of the primary screen. Main thread.
+func setLogicalPositionOnMain(nsWin pureobjc.ID, x, y float64) {
+	topY := y
+	if h, ok := primaryScreenHeightOnMain(); ok {
+		topY = h - y
+	}
+	nsWin.Send(objc.Sel("setFrameTopLeftPoint:"), objc.NSMakePoint(x, topY))
 }
 
 // StartDragging initiates a native macOS window drag using the current AppKit NSEvent.
@@ -1172,15 +1177,39 @@ func windowContentSizeOnMain(nsWin pureobjc.ID) (int, int) {
 	return toPhysical(content.Size.Width, scale), toPhysical(content.Size.Height, scale)
 }
 
+// callerWebview is the window as pkg/ipc needs it.
+func (w *Window) callerWebview() ipc.CallerWebview {
+	c := ipc.CallerWebview{Label: w.id, Eval: func(js string) error {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		return nil
+	}}
+	if w.app != nil {
+		c.Events = &w.app.events
+	}
+	return c
+}
+
+// emitEvent sends an event about this window: to the listeners for it, in any
+// window, and as a DOM event to its own page.
 func (w *Window) emitEvent(event string, payload any) {
+	w.emitNativeEvent(event, payload, payload)
+}
+
+// emitNativeEvent is emitEvent for events whose Tauri payload is not what Gouri
+// has always put into the DOM event.
+func (w *Window) emitNativeEvent(event string, payload, domPayload any) {
 	if w == nil {
 		return
 	}
-	js, err := buildEmitJS(event, payload)
-	if err != nil {
+	if w.app == nil {
+		if js, err := buildEmitJS(event, domPayload); err == nil {
+			_ = w.Eval(js)
+		}
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.app.emit(event, payload, domPayload, []*Window{w}, ipc.EventFilterForNative(event, w.id))
 }
 
 func (w *Window) reapplyTrafficLightPositionOnMain() {
@@ -1251,7 +1280,10 @@ func (w *Window) emitDestroyed() {
 				cb(w.id)
 			})
 		}
-		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+		// The DOM event goes to every page with the label; listeners get null and
+		// tell windows apart by the target they registered with.
+		_ = w.app.emit("tauri://destroyed", nil, map[string]any{"label": w.id}, w.app.windowList(), ipc.EventFilterForNative("tauri://destroyed", w.id))
+		w.app.events.RemoveWebview(w.id)
 	}
 }
 
@@ -1512,6 +1544,7 @@ func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 }
 
 func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	ctx = ipc.WithCallerWebview(ctx, w.callerWebview())
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
@@ -1748,6 +1781,13 @@ func (a *App) handleDirectIPCEntry(ctx context.Context, winLabel, method, rawURL
 }
 
 func (a *App) dispatchDirectIPCEntry(ctx context.Context, w *Window, parsed ipc.DirectIPCRequest) ipc.ResponseEntry {
+	caller := w
+	if caller == nil {
+		caller, _ = a.WindowByLabel(ipc.NativeWindowLabelFromContext(ctx))
+	}
+	if caller != nil {
+		ctx = ipc.WithCallerWebview(ctx, caller.callerWebview())
+	}
 	req := core.InvokeRequest{
 		ID:   parsed.ID,
 		Cmd:  parsed.Cmd,
@@ -2173,6 +2213,9 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	if opts.AlwaysOnTop {
 		nsWin.Send(objc.Sel("setLevel:"), nsFloatingWindowLevel)
 	}
+	for _, flag := range createBehaviourFlags(opts) {
+		w.setBehaviourFlagOnMain(nsWin, flag.name, flag.value)
+	}
 	if !opts.IsMaximizable() {
 		w.notMaximizable = true
 		if zoomBtn := nsWin.Send(objc.Sel("standardWindowButton:"), uintptr(2)); zoomBtn != 0 {
@@ -2200,7 +2243,11 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		}
 	}
 
-	nsWin.Send(objc.Sel("center"))
+	if pos, ok := opts.Position(); ok {
+		setLogicalPositionOnMain(nsWin, pos.X, pos.Y)
+	} else {
+		nsWin.Send(objc.Sel("center"))
+	}
 
 	if w.isClosed() { // showing it would bring it back
 		return nil, ErrWindowClosed
@@ -2210,13 +2257,18 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 			// In smoke-test mode, avoid stealing focus while keeping the window in the window list
 			// so WebKit executes JavaScript immediately.
 			nsWin.Send(objc.Sel("orderBack:"), pureobjc.ID(0))
-		} else {
+		} else if opts.IsFocused() {
 			nsWin.Send(objc.Sel("makeKeyAndOrderFront:"), pureobjc.ID(0))
+		} else {
+			nsWin.Send(objc.Sel("orderFront:"), pureobjc.ID(0))
 		}
 		w.reapplyTrafficLightPositionOnMain()
 		if opts.Fullscreen && !w.isClosed() {
 			w.setFullscreenOnMain(nsWin, true)
 		}
+	}
+	if opts.Maximized && !opts.Fullscreen && !w.isClosed() && !objc.SendBool(nsWin, objc.Sel("isZoomed")) {
+		nsWin.Send(objc.Sel("zoom:"), pureobjc.ID(0))
 	}
 	if w.isClosed() {
 		return nil, ErrWindowClosed
@@ -2335,6 +2387,9 @@ func computeWindowStyleMask(opts core.WindowOptions) uintptr {
 	}
 	if strings.EqualFold(strings.TrimSpace(opts.TitleBarStyle), "overlay") {
 		styleMask |= nsWindowStyleMaskFullSizeContentView
+	}
+	if !opts.IsClosable() {
+		styleMask &^= nsWindowStyleMaskClosable
 	}
 	return styleMask
 }
@@ -2537,7 +2592,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							winDelegateMu.RUnlock()
 							if win != nil {
 								win.reapplyTrafficLightPositionOnMain()
-								win.emitEvent("tauri://focus", true)
+								win.emitNativeEvent("tauri://focus", nil, true)
 								if win.app != nil {
 									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
 										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {
@@ -2557,7 +2612,7 @@ func ensureWindowDelegateClass() (pureobjc.Class, error) {
 							win := delegateWindows[self]
 							winDelegateMu.RUnlock()
 							if win != nil {
-								win.emitEvent("tauri://blur", false)
+								win.emitNativeEvent("tauri://blur", nil, false)
 								if win.app != nil {
 									if cb := win.app.getOnWindowFocusChanged(); cb != nil {
 										callVoidCallbackSafe(win.app.Logger(), "on_window_focus_changed_panic", func() {

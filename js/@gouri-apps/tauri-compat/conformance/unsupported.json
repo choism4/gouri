@@ -9,16 +9,13 @@
    "exit": "no Gouri backend command yet",
    "fetchDataStoreIdentifiers": "no Gouri backend command yet",
    "fetchProfileIdentifiers": "no Gouri backend command yet",
-   "getBundleType": "no Gouri backend command yet",
-   "getIdentifier": "no Gouri backend command yet",
    "hide": "no Gouri backend command yet",
    "onBackButtonPress": "Android-only",
    "removeDataStore": "no Gouri backend command yet",
    "removeProfile": "no Gouri backend command yet",
    "setDockVisibility": "no Gouri backend command yet",
    "setTheme": "no Gouri backend command yet",
-   "show": "no Gouri backend command yet",
-   "supportsMultipleWindows": "no Gouri backend command yet"
+   "show": "no Gouri backend command yet"
   },
   "@tauri-apps/api/core": {
    "PluginListener": "mobile plugin bridge (registerListener / permission state); no desktop backend",
@@ -29,7 +26,6 @@
    "requestPermissions": "mobile plugin bridge (registerListener / permission state); no desktop backend"
   },
   "@tauri-apps/api/event": {
-   "TauriEvent.WINDOW_CREATED": "Gouri does not emit this event",
    "TauriEvent.WINDOW_RESUMED": "Gouri does not emit this event",
    "TauriEvent.WINDOW_SUSPENDED": "Gouri does not emit this event"
   },
@@ -68,7 +64,6 @@
   "@tauri-apps/api/window": {
    "CloseRequestedEvent": "no Gouri backend command yet",
    "Window.getFocusedWindow": "no Gouri backend command yet",
-   "Window.prototype._handleTauriEvent": "no Gouri backend command yet",
    "Window.prototype.activityName": "mobile-only (Android activity / iOS scene)",
    "Window.prototype.clearEffects": "no Gouri backend command yet",
    "Window.prototype.onThemeChanged": "no Gouri backend command yet",

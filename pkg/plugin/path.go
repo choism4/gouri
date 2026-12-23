@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -174,13 +175,13 @@ func (p *PathPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdPathRuntimeDir, p.handleRuntimeDir)
 	b.Bind(CmdPathResolveResource, p.handleResolveResource)
 	b.Bind(CmdPathResolveDirectory, p.handleResolveDirectory)
-	b.Bind(CmdPathResolve, handlePathResolve)
-	b.Bind(CmdPathNormalize, handlePathNormalize)
-	b.Bind(CmdPathJoin, handlePathJoin)
-	b.Bind(CmdPathDirname, handlePathDirname)
-	b.Bind(CmdPathExtname, handlePathExtname)
-	b.Bind(CmdPathBasename, handlePathBasename)
-	b.Bind(CmdPathIsAbsolute, handlePathIsAbsolute)
+	b.Bind(CmdPathResolve, p.handlePathResolve)
+	b.Bind(CmdPathNormalize, p.handlePathNormalize)
+	b.Bind(CmdPathJoin, p.handlePathJoin)
+	b.Bind(CmdPathDirname, p.handlePathDirname)
+	b.Bind(CmdPathExtname, p.handlePathExtname)
+	b.Bind(CmdPathBasename, p.handlePathBasename)
+	b.Bind(CmdPathIsAbsolute, p.handlePathIsAbsolute)
 	return nil
 }
 
@@ -211,11 +212,12 @@ func (p *PathPlugin) handleResolveDirectory(_ context.Context, payload json.RawM
 	if strings.ContainsRune(*args.Path, '\x00') {
 		return nil, codedErr(ErrCodeInvalidArgs, "resolve_directory path contains NUL byte")
 	}
-	// Rust's PathBuf::join replaces the base when the joined path is absolute.
-	if filepath.IsAbs(*args.Path) {
-		return filepath.Clean(*args.Path), nil
+	style := p.pathStyle()
+	path := *args.Path
+	if args.Directory == BaseDirResource {
+		path = resourceRelativePath(style, path)
 	}
-	return filepath.Join(base, *args.Path), nil
+	return rustpath.Simplified(style, rustpath.Push(style, base, path)), nil
 }
 
 func (p *PathPlugin) resolveBaseDirectory(dir BaseDirectory) (string, error) {
@@ -237,10 +239,78 @@ type pathResolveArgs struct {
 	Paths []string `json:"paths"`
 }
 
+// pathStyle is the syntax std::path has on this system.
+func (p *PathPlugin) pathStyle() rustpath.Style { return p.goos == "windows" }
+
+// resourceRelativePath is the part of upstream resolve_path that finds a resource
+// where the bundler puts it: a leading root becomes "_root_" and ".." "_up_".
+func resourceRelativePath(style rustpath.Style, path string) string {
+	out := ""
+	comps := rustpath.NewComponents(style, path)
+	for {
+		c, ok := comps.Next()
+		if !ok {
+			return out
+		}
+		switch c.Kind {
+		case rustpath.RootDir:
+			out = rustpath.Push(style, out, "_root_")
+		case rustpath.ParentDir:
+			out = rustpath.Push(style, out, "_up_")
+		case rustpath.Normal:
+			out = rustpath.Push(style, out, c.Text)
+		}
+	}
+}
+
+// normalizePath is upstream normalize_path. A ".." that has nothing to remove is
+// dropped, also from a relative path.
+func normalizePath(style rustpath.Style, path string) string {
+	return normalizeComponents(style, path, func(buf, name string) string {
+		return rustpath.Push(style, buf, name)
+	})
+}
+
+// normalizePathNoAbsolute is upstream normalize_path_no_absolute.
+func normalizePathNoAbsolute(style rustpath.Style, path string) string {
+	return normalizeComponents(style, path, func(buf, name string) string {
+		// Only add a separator if it doesn't have one already or if current normalized
+		// path is empty, this ensures it won't have an unwanted leading separator
+		if buf != "" && !endsWithSlash(buf) {
+			buf += style.Separator()
+		}
+		return buf + name
+	})
+}
+
+func normalizeComponents(style rustpath.Style, path string, push func(buf, name string) string) string {
+	out := ""
+	comps := rustpath.NewComponents(style, path)
+	for {
+		c, ok := comps.Next()
+		if !ok {
+			return out
+		}
+		switch c.Kind {
+		case rustpath.Prefix:
+			out = c.Text
+		case rustpath.RootDir:
+			out = rustpath.Push(style, out, c.Text)
+		case rustpath.ParentDir:
+			out = rustpath.Pop(style, out)
+		case rustpath.Normal:
+			out = push(out, c.Text)
+		}
+	}
+}
+
+// endsWithSlash looks for either slash on every system, as upstream does.
+func endsWithSlash(p string) bool { return strings.HasSuffix(p, "/") || strings.HasSuffix(p, `\`) }
+
 // handlePathResolve implements upstream plugin:path|resolve: starting at the
 // current directory each path is pushed in turn (an absolute path replaces
 // the result so far) and the result is normalized.
-func handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathResolveArgs
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "resolve payload: %v", err)
@@ -249,26 +319,11 @@ func handlePathResolve(_ context.Context, payload json.RawMessage) (any, error) 
 	if err != nil {
 		return nil, codedErrf(ErrCodeInternal, "resolve: current directory: %v", err)
 	}
+	style := p.pathStyle()
 	for _, seg := range args.Paths {
-		if filepath.IsAbs(seg) {
-			cur = seg
-		} else {
-			cur = filepath.Join(cur, seg)
-		}
+		cur = rustpath.Push(style, cur, seg)
 	}
-	return filepath.Clean(cur), nil
-}
-
-type pathIsAbsoluteArgs struct {
-	Path string `json:"path"`
-}
-
-func handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
-	var args pathIsAbsoluteArgs
-	if err := json.Unmarshal(payload, &args); err != nil {
-		return nil, codedErrf(ErrCodeInvalidArgs, "is_absolute payload: %v", err)
-	}
-	return filepath.IsAbs(args.Path), nil
+	return rustpath.Simplified(style, normalizePath(style, cur)), nil
 }
 
 type pathSingleArg struct {
@@ -280,139 +335,92 @@ type pathBasenameArgs struct {
 	Ext  *string `json:"ext"`
 }
 
-// normalizePathNoAbs translates upstream tauri src/path/plugin.rs normalize_path_no_absolute.
-func normalizePathNoAbs(raw string) string {
-	isAbs := filepath.IsAbs(raw)
-	vol := filepath.VolumeName(raw)
-	rest := raw[len(vol):]
-	rest = strings.ReplaceAll(rest, "\\", "/")
-	parts := strings.Split(rest, "/")
-	var stack []string
-	for _, part := range parts {
-		switch part {
-		case "", ".":
-		case "..":
-			if len(stack) > 0 && stack[len(stack)-1] != ".." {
-				stack = stack[:len(stack)-1]
-			} else if !isAbs {
-				stack = append(stack, "..")
-			}
-		default:
-			stack = append(stack, part)
-		}
+func (p *PathPlugin) handlePathIsAbsolute(_ context.Context, payload json.RawMessage) (any, error) {
+	var args pathSingleArg
+	if err := json.Unmarshal(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "is_absolute payload: %v", err)
 	}
-	sep := string(filepath.Separator)
-	out := strings.Join(stack, sep)
-	if isAbs {
-		if vol != "" {
-			return vol + sep + out
-		}
-		return sep + out
-	}
-	if vol != "" {
-		return vol + out
-	}
-	return out
+	return rustpath.IsAbsolute(p.pathStyle(), args.Path), nil
 }
 
-func handlePathNormalize(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathNormalize(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathSingleArg
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "normalize payload: %v", err)
 	}
-	p := normalizePathNoAbs(args.Path)
+	style := p.pathStyle()
+	out := rustpath.Simplified(style, normalizePathNoAbsolute(style, args.Path))
 	switch {
-	case p == "" && args.Path == "..":
+	// Node.js behavior is to return `".."` for `normalize("..")`
+	// and `"."` for `normalize("")` or `normalize(".")`
+	case out == "" && args.Path == "..":
 		return "..", nil
-	case p == "" && (args.Path == "" || args.Path == "."):
+	case out == "" && (args.Path == "" || args.Path == "."):
 		return ".", nil
-	default:
-		sep := string(filepath.Separator)
-		if (strings.HasSuffix(args.Path, "/") || strings.HasSuffix(args.Path, "\\")) &&
-			!strings.HasSuffix(p, "/") && !strings.HasSuffix(p, "\\") {
-			p += sep
-		}
-		return p, nil
 	}
+	// Upstream asks whether the result does not end in "/" or does not end in "\\",
+	// which is always so: normalize("/") is "//".
+	if endsWithSlash(args.Path) {
+		out += style.Separator()
+	}
+	return out, nil
 }
 
-func handlePathJoin(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathJoin(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathResolveArgs
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "join payload: %v", err)
 	}
-	sep := string(filepath.Separator)
+	style := p.pathStyle()
 	var b strings.Builder
 	for _, seg := range args.Paths {
-		if seg == "" {
-			continue
-		}
 		b.WriteString(seg)
-		if !strings.HasSuffix(seg, "/") && !strings.HasSuffix(seg, "\\") {
-			b.WriteString(sep)
+		if seg != "" && !endsWithSlash(seg) {
+			b.WriteString(style.Separator())
 		}
 	}
-	p := normalizePathNoAbs(b.String())
-	if p == "" {
+	out := rustpath.Simplified(style, normalizePathNoAbsolute(style, b.String()))
+	if out == "" {
 		return ".", nil
 	}
-	return p, nil
+	return out, nil
 }
 
-func handlePathDirname(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathDirname(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathSingleArg
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "dirname payload: %v", err)
 	}
-	trimmed := strings.TrimRight(args.Path, "/\\")
-	if args.Path == "" || trimmed == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "no parent directory")
+	style := p.pathStyle()
+	parent, ok := rustpath.Parent(style, args.Path)
+	if !ok {
+		return nil, codedErr(ErrCodeInvalidArgs, "path does not have a parent")
 	}
-	dir := filepath.Dir(trimmed)
-	if dir == trimmed {
-		return nil, codedErr(ErrCodeInvalidArgs, "no parent directory")
-	}
-	return dir, nil
+	return rustpath.Simplified(style, parent), nil
 }
 
-func pathFileName(raw string) (string, bool) {
-	trimmed := strings.TrimRight(raw, "/\\")
-	if trimmed == "" || trimmed == "." || trimmed == ".." {
-		return "", false
-	}
-	base := filepath.Base(trimmed)
-	if base == "" || base == "." || base == ".." || base == "/" || base == "\\" {
-		return "", false
-	}
-	return base, true
-}
-
-func handlePathExtname(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathExtname(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathSingleArg
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "extname payload: %v", err)
 	}
-	name, ok := pathFileName(args.Path)
+	ext, ok := rustpath.Extension(p.pathStyle(), args.Path)
 	if !ok {
-		return nil, codedErr(ErrCodeInvalidArgs, "no extension")
+		return nil, codedErr(ErrCodeInvalidArgs, "path does not have an extension")
 	}
-	ext := filepath.Ext(name)
-	if ext == "" || ext == name {
-		return nil, codedErr(ErrCodeInvalidArgs, "no extension")
-	}
-	return strings.TrimPrefix(ext, "."), nil
+	return ext, nil
 }
 
-func handlePathBasename(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *PathPlugin) handlePathBasename(_ context.Context, payload json.RawMessage) (any, error) {
 	var args pathBasenameArgs
 	if err := json.Unmarshal(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "basename payload: %v", err)
 	}
-	name, ok := pathFileName(args.Path)
+	name, ok := rustpath.FileName(p.pathStyle(), args.Path)
 	if !ok {
-		return nil, codedErr(ErrCodeInvalidArgs, "no basename")
+		return nil, codedErr(ErrCodeInvalidArgs, "path does not have a basename")
 	}
-	if args.Ext != nil && *args.Ext != "" {
+	if args.Ext != nil {
 		name = strings.TrimSuffix(name, *args.Ext)
 	}
 	return name, nil

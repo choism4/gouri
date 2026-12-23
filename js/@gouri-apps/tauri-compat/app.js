@@ -1,7 +1,5 @@
 import { getWindow, invoke } from './core.js';
 
-const GOURI_COMPAT_TAURI_VERSION = '2.12.7';
-
 /**
  * Gets the application version via `plugin:app|version`.
  *
@@ -40,10 +38,38 @@ export async function getName() {
 }
 
 /**
- * Returns the compatible Tauri API version provided by `@gouri-apps/tauri-compat`.
+ * Gets the Tauri version this runtime is compatible with.
  *
  * @returns {Promise<string>}
  */
 export async function getTauriVersion() {
-  return GOURI_COMPAT_TAURI_VERSION;
+  return invoke('plugin:app|tauri_version');
+}
+
+/**
+ * Gets the application identifier of the configuration.
+ *
+ * @returns {Promise<string>}
+ */
+export async function getIdentifier() {
+  return invoke('plugin:app|identifier');
+}
+
+/**
+ * Gets the type of the bundle the application is packaged in, `null` when it is
+ * not known.
+ *
+ * @returns {Promise<string | null>}
+ */
+export async function getBundleType() {
+  return invoke('plugin:app|bundle_type');
+}
+
+/**
+ * Whether the application can have several windows.
+ *
+ * @returns {Promise<boolean>}
+ */
+export async function supportsMultipleWindows() {
+  return invoke('plugin:app|supports_multiple_windows');
 }

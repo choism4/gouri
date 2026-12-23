@@ -1,5 +1,5 @@
 import { invoke } from './core.js';
-import { listen } from './event.js';
+import { _listenDom } from './event.js';
 
 /**
  * Checks whether notification permission is granted.
@@ -49,7 +49,7 @@ export async function sendNotification(options) {
  * @returns {Promise<{ unregister: () => Promise<void> }>}
  */
 export async function onAction(cb) {
-  const unlisten = await listen('plugin:notification|action', (ev) => {
+  const unlisten = await _listenDom('plugin:notification|action', (ev) => {
     if (typeof cb === 'function' && ev?.payload) {
       cb(ev.payload);
     }

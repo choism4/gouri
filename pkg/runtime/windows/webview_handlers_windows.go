@@ -327,6 +327,7 @@ func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
 }
 
 func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
+	ctx = ipc.WithCallerWebview(ctx, w.callerWebview())
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
@@ -506,6 +507,13 @@ func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string
 }
 
 func (a *App) dispatchDirectIPCEntry(ctx context.Context, w *Window, parsed ipc.DirectIPCRequest) ipc.ResponseEntry {
+	caller := w
+	if caller == nil {
+		caller, _ = a.WindowByLabel(ipc.NativeWindowLabelFromContext(ctx))
+	}
+	if caller != nil {
+		ctx = ipc.WithCallerWebview(ctx, caller.callerWebview())
+	}
 	req := core.InvokeRequest{
 		ID:   parsed.ID,
 		Cmd:  parsed.Cmd,

@@ -1,5 +1,5 @@
 import { invoke } from './core.js';
-import { listen } from './event.js';
+import { _listenDom } from './event.js';
 
 function normalizeIconPayload(icon) {
   if (icon == null) {
@@ -47,7 +47,7 @@ export class TrayIcon {
     const instance = new TrayIcon(rid, id);
     if (typeof action === 'function') {
       try {
-        instance._unlisten = await listen('tauri://tray-event', (ev) => {
+        instance._unlisten = await _listenDom('tauri://tray-event', (ev) => {
           if (ev?.payload?.id === id) {
             action(ev.payload);
           }

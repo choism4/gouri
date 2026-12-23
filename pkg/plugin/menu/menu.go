@@ -1155,6 +1155,9 @@ type Plugin struct {
 	menus    map[uint64]*Menu
 	items    map[uint64]Item
 	byID     map[string]uint64
+	// channels are upstream's MenuChannels: who to tell that the item with this
+	// id was chosen. A later item with the same id takes the entry over.
+	channels map[string]*ipc.ChannelEmitter
 }
 
 // NewPlugin creates a new menu Plugin configured with opts.
@@ -1164,6 +1167,8 @@ func NewPlugin(opts ...Option) *Plugin {
 		menus:   make(map[uint64]*Menu),
 		items:   make(map[uint64]Item),
 		byID:    make(map[string]uint64),
+
+		channels: make(map[string]*ipc.ChannelEmitter),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -1268,10 +1273,14 @@ func (p *Plugin) emitMenuEvent(ev Event) {
 	p.mu.RLock()
 	app := p.app
 	handlers := append([]EventHandler(nil), p.handlers...)
+	channel := p.channels[ev.ID]
 	p.mu.RUnlock()
 
 	for _, h := range handlers {
 		invokeEventHandlerSafe(h, ev)
+	}
+	if channel != nil {
+		_ = channel.Send(ev.ID)
 	}
 	if app != nil {
 		_ = app.Emit(EventMenuEvent, ev)
@@ -1316,6 +1325,7 @@ type ipcNewArgs struct {
 	Accelerator string            `json:"accelerator,omitempty"`
 	Item        json.RawMessage   `json:"item,omitempty"`
 	Items       []json.RawMessage `json:"items,omitempty"`
+	Handler     string            `json:"handler,omitempty"`
 }
 
 type ipcItemSpec struct {
@@ -1329,9 +1339,10 @@ type ipcItemSpec struct {
 	Icon        json.RawMessage   `json:"icon,omitempty"`
 	Item        json.RawMessage   `json:"item,omitempty"`
 	Items       []json.RawMessage `json:"items,omitempty"`
+	Handler     string            `json:"handler,omitempty"`
 }
 
-func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleNew(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcNewArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu new args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1361,104 +1372,175 @@ func (p *Plugin) handleNew(_ context.Context, payload json.RawMessage) (any, err
 		kind = KindMenu
 	}
 
-	switch kind {
-	case KindMenu:
-		children, err := p.resolveRawItems(spec.Items)
-		if err != nil {
-			return nil, err
-		}
-		m := New(MenuOptions{
-			ID:      spec.ID,
-			Items:   children,
-			Backend: p.backend,
-		})
-		p.RegisterMenu(m)
-		return []any{m.RID(), m.ID()}, nil
+	// The handler of new is an argument of the command, not one of the options: it is
+	// a channel from the start and ends with a command that fails.
+	made := &creation{p: p, ctx: ctx}
+	handler, err := made.emitter(args.Handler)
+	if err != nil {
+		return nil, err
+	}
+	spec.Handler = ""
 
+	var result interface {
+		RID() uint64
+		ID() string
+	}
+	var m *Menu
+	if kind != KindMenu {
+		result, err = made.create(kind, spec)
+	} else {
+		var children []Item
+		if children, err = made.resolveAll(spec.Items); err == nil {
+			m = New(MenuOptions{ID: spec.ID, Items: children, Backend: p.backend})
+			result = m
+		}
+	}
+	if err != nil {
+		if handler != nil {
+			_ = handler.Close()
+		}
+		made.rollback()
+		return nil, err
+	}
+	if handler != nil {
+		made.channels = append(made.channels, createdChannel{result.ID(), handler})
+	}
+	made.commit()
+	if m != nil {
+		p.RegisterMenu(m)
+	}
+	return []any{result.RID(), result.ID()}, nil
+}
+
+// creation collects the items and channels one command makes, so that a command
+// that fails leaves none behind and a page needs no permission but that of the
+// command it called.
+type creation struct {
+	p        *Plugin
+	ctx      context.Context
+	items    []Item
+	channels []createdChannel
+}
+
+type createdChannel struct {
+	id      string
+	emitter *ipc.ChannelEmitter
+}
+
+// emitter opens the channel to a callback of the page. Without a token, or without a
+// calling web view (a router used on its own), there is nobody to call back.
+func (c *creation) emitter(token string) (*ipc.ChannelEmitter, error) {
+	if token == "" {
+		return nil, nil
+	}
+	num, err := ipc.ParseChannelID(token)
+	if err != nil {
+		return nil, err
+	}
+	w, ok := ipc.CallerWebviewFromContext(c.ctx)
+	if !ok {
+		return nil, nil
+	}
+	return ipc.NewChannelEmitter(ipc.ChannelSenderFunc(w.Eval), num), nil
+}
+
+func (c *creation) rollback() {
+	for _, ch := range c.channels {
+		_ = ch.emitter.Close()
+	}
+	c.items, c.channels = nil, nil
+}
+
+func (c *creation) commit() {
+	var replaced []*ipc.ChannelEmitter
+	c.p.mu.Lock()
+	for _, it := range c.items {
+		c.p.items[it.RID()] = it
+		c.p.byID[it.ID()] = it.RID()
+	}
+	for _, ch := range c.channels {
+		if old := c.p.channels[ch.id]; old != nil {
+			replaced = append(replaced, old)
+		}
+		c.p.channels[ch.id] = ch.emitter
+	}
+	c.p.mu.Unlock()
+	c.items, c.channels = nil, nil
+	// Dropping a channel tells the page to forget its callback.
+	for _, ch := range replaced {
+		_ = ch.Close()
+	}
+}
+
+func (c *creation) create(kind ItemKind, spec ipcItemSpec) (Item, error) {
+	var item Item
+	switch kind {
 	case KindSubmenu:
-		children, err := p.resolveRawItems(spec.Items)
+		children, err := c.resolveAll(spec.Items)
 		if err != nil {
 			return nil, err
 		}
-		sub := NewSubmenu(SubmenuOptions{
+		item = NewSubmenu(SubmenuOptions{
 			ID:      spec.ID,
 			Text:    spec.Text,
 			Enabled: spec.Enabled,
 			Items:   children,
 		})
-		p.trackItem(sub)
-		return []any{sub.RID(), sub.ID()}, nil
 
-	case KindMenuItem:
-		item := NewMenuItem(MenuItemOptions{
+	case KindMenuItem, KindIcon:
+		it := NewMenuItem(MenuItemOptions{
 			ID:          spec.ID,
 			Text:        spec.Text,
 			Enabled:     spec.Enabled,
 			Accelerator: spec.Accelerator,
 		})
-		p.trackItem(item)
-		return []any{item.RID(), item.ID()}, nil
-
-	case KindIcon:
-		item := NewMenuItem(MenuItemOptions{
-			ID:          spec.ID,
-			Text:        spec.Text,
-			Enabled:     spec.Enabled,
-			Accelerator: spec.Accelerator,
-		})
-		item.kind = KindIcon
-		p.trackItem(item)
-		return []any{item.RID(), item.ID()}, nil
+		if kind == KindIcon {
+			it.kind = KindIcon
+		}
+		item = it
 
 	case KindCheck:
-		checked := false
-		if spec.Checked != nil {
-			checked = *spec.Checked
-		}
-		item := NewCheckMenuItem(CheckMenuItemOptions{
+		item = NewCheckMenuItem(CheckMenuItemOptions{
 			ID:          spec.ID,
 			Text:        spec.Text,
 			Enabled:     spec.Enabled,
-			Checked:     checked,
+			Checked:     spec.Checked != nil && *spec.Checked,
 			Accelerator: spec.Accelerator,
 		})
-		p.trackItem(item)
-		return []any{item.RID(), item.ID()}, nil
 
 	case KindPredefined:
 		preKind, preText := decodePredefinedItemSpec(spec.Item, spec.Text)
-		item := NewPredefinedMenuItem(preKind, preText)
+		it := NewPredefinedMenuItem(preKind, preText)
 		if spec.ID != "" {
-			item.id = spec.ID
+			it.id = spec.ID
 		}
 		if spec.Enabled != nil {
-			item.enabled = *spec.Enabled
+			it.enabled = *spec.Enabled
 		}
-		p.trackItem(item)
-		return []any{item.RID(), item.ID()}, nil
+		item = it
 
 	default:
-		return nil, fmt.Errorf("%s: unsupported menu kind %q", plugin.ErrCodeInvalidArgs, args.Kind)
+		return nil, fmt.Errorf("%s: unsupported menu kind %q", plugin.ErrCodeInvalidArgs, kind)
 	}
+	c.items = append(c.items, item)
+	// The payloads of submenus and predefined items have no handler.
+	if kind == KindSubmenu || kind == KindPredefined {
+		return item, nil
+	}
+	handler, err := c.emitter(spec.Handler)
+	if err != nil {
+		return nil, err
+	}
+	if handler != nil {
+		c.channels = append(c.channels, createdChannel{item.ID(), handler})
+	}
+	return item, nil
 }
 
-func (p *Plugin) trackItem(it Item) {
-	if it == nil {
-		return
-	}
-	p.mu.Lock()
-	p.items[it.RID()] = it
-	p.byID[it.ID()] = it.RID()
-	p.mu.Unlock()
-}
-
-func (p *Plugin) resolveRawItems(raws []json.RawMessage) ([]Item, error) {
-	if len(raws) == 0 {
-		return nil, nil
-	}
+func (c *creation) resolveAll(raws []json.RawMessage) ([]Item, error) {
 	out := make([]Item, 0, len(raws))
 	for _, raw := range raws {
-		it, err := p.resolveRawItem(raw)
+		it, err := c.resolve(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -1469,7 +1551,8 @@ func (p *Plugin) resolveRawItems(raws []json.RawMessage) ([]Item, error) {
 	return out, nil
 }
 
-func (p *Plugin) resolveRawItem(raw json.RawMessage) (Item, error) {
+// resolve returns the item a page refers to, or makes the one it describes.
+func (c *creation) resolve(raw json.RawMessage) (Item, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, nil
@@ -1484,13 +1567,7 @@ func (p *Plugin) resolveRawItem(raw json.RawMessage) (Item, error) {
 		if err := json.Unmarshal(tup[0], &rid); err != nil {
 			return nil, fmt.Errorf("%s: invalid item rid in tuple: %v", plugin.ErrCodeInvalidArgs, err)
 		}
-		p.mu.RLock()
-		it, ok := p.items[rid]
-		p.mu.RUnlock()
-		if !ok {
-			return nil, fmt.Errorf("%s: menu item rid %d not found", plugin.ErrCodeNotFound, rid)
-		}
-		return it, nil
+		return c.p.lookupItem(rid, "")
 	}
 
 	var spec ipcItemSpec
@@ -1498,68 +1575,62 @@ func (p *Plugin) resolveRawItem(raw json.RawMessage) (Item, error) {
 		return nil, fmt.Errorf("%s: invalid item spec: %v", plugin.ErrCodeInvalidArgs, err)
 	}
 	if spec.RID != 0 {
-		p.mu.RLock()
-		it, ok := p.items[spec.RID]
-		p.mu.RUnlock()
-		if ok {
+		if it, err := c.p.lookupItem(spec.RID, ""); err == nil {
 			return it, nil
 		}
 	}
+	return c.create(inlineKind(spec), spec)
+}
 
-	// Inline item creation (Tauri v2 allows passing MenuItemOptions/SubmenuOptions/CheckMenuItemOptions/PredefinedMenuItemOptions directly).
+// inlineKind tells options without a kind apart by their fields, in the order of
+// upstream's MenuItemPayloadKind. So a submenu given inline with an icon becomes
+// an icon item, as it does there; Submenu.new() makes a submenu of the same options.
+func inlineKind(spec ipcItemSpec) ItemKind {
 	switch {
 	case len(bytes.TrimSpace(spec.Item)) > 0:
-		preKind, preText := decodePredefinedItemSpec(spec.Item, spec.Text)
-		it := NewPredefinedMenuItem(preKind, preText)
-		if spec.ID != "" {
-			it.id = spec.ID
-		}
-		p.trackItem(it)
-		return it, nil
-	case len(spec.Items) > 0 || normalizeItemKind(spec.Kind) == KindSubmenu:
-		children, err := p.resolveRawItems(spec.Items)
-		if err != nil {
-			return nil, err
-		}
-		sub := NewSubmenu(SubmenuOptions{
-			ID:      spec.ID,
-			Text:    spec.Text,
-			Enabled: spec.Enabled,
-			Items:   children,
-		})
-		p.trackItem(sub)
-		return sub, nil
-	case spec.Checked != nil || normalizeItemKind(spec.Kind) == KindCheck:
-		checked := spec.Checked != nil && *spec.Checked
-		chk := NewCheckMenuItem(CheckMenuItemOptions{
-			ID:          spec.ID,
-			Text:        spec.Text,
-			Enabled:     spec.Enabled,
-			Checked:     checked,
-			Accelerator: spec.Accelerator,
-		})
-		p.trackItem(chk)
-		return chk, nil
-	case len(bytes.TrimSpace(spec.Icon)) > 0 || normalizeItemKind(spec.Kind) == KindIcon:
-		it := NewMenuItem(MenuItemOptions{
-			ID:          spec.ID,
-			Text:        spec.Text,
-			Enabled:     spec.Enabled,
-			Accelerator: spec.Accelerator,
-		})
-		it.kind = KindIcon
-		p.trackItem(it)
-		return it, nil
-	default:
-		it := NewMenuItem(MenuItemOptions{
-			ID:          spec.ID,
-			Text:        spec.Text,
-			Enabled:     spec.Enabled,
-			Accelerator: spec.Accelerator,
-		})
-		p.trackItem(it)
-		return it, nil
+		return KindPredefined
+	case spec.Checked != nil:
+		return KindCheck
+	case len(bytes.TrimSpace(spec.Icon)) > 0 && !bytes.Equal(bytes.TrimSpace(spec.Icon), []byte("null")):
+		return KindIcon
+	case spec.Items != nil:
+		return KindSubmenu
 	}
+	if kind := normalizeItemKind(spec.Kind); kind != "" && kind != KindMenu {
+		return kind
+	}
+	return KindMenuItem
+}
+
+func removeFrom(m *Menu, sub *Submenu) func(Item) error {
+	if m != nil {
+		return m.Remove
+	}
+	return sub.Remove
+}
+
+// addItems runs add for one item after the other, as append, prepend and insert
+// do upstream: items before one that fails stay in the menu.
+func (p *Plugin) addItems(ctx context.Context, args ipcContainerArgs, add, remove func(Item) error) error {
+	rawList := args.Items
+	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
+		rawList = []json.RawMessage{args.Item}
+	}
+	for _, raw := range rawList {
+		made := &creation{p: p, ctx: ctx}
+		it, err := made.resolve(raw)
+		if err == nil && it != nil {
+			if err = add(it); err != nil {
+				_ = remove(it)
+			}
+		}
+		if err != nil {
+			made.rollback()
+			return err
+		}
+		made.commit()
+	}
+	return nil
 }
 
 type ipcContainerArgs struct {
@@ -1601,7 +1672,7 @@ func (p *Plugin) lookupItem(rid uint64, id string) (Item, error) {
 	return nil, fmt.Errorf("%s: menu item rid %d not found", plugin.ErrCodeNotFound, rid)
 }
 
-func (p *Plugin) handleAppend(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleAppend(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu append args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1610,21 +1681,15 @@ func (p *Plugin) handleAppend(_ context.Context, payload json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	rawList := args.Items
-	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
-		rawList = []json.RawMessage{args.Item}
-	}
-	items, err := p.resolveRawItems(rawList)
-	if err != nil {
-		return nil, err
-	}
-	if m != nil {
-		return nil, m.Append(items...)
-	}
-	return nil, sub.Append(items...)
+	return nil, p.addItems(ctx, args, func(it Item) error {
+		if m != nil {
+			return m.Append(it)
+		}
+		return sub.Append(it)
+	}, removeFrom(m, sub))
 }
 
-func (p *Plugin) handlePrepend(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handlePrepend(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu prepend args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1633,21 +1698,16 @@ func (p *Plugin) handlePrepend(_ context.Context, payload json.RawMessage) (any,
 	if err != nil {
 		return nil, err
 	}
-	rawList := args.Items
-	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
-		rawList = []json.RawMessage{args.Item}
-	}
-	items, err := p.resolveRawItems(rawList)
-	if err != nil {
-		return nil, err
-	}
-	if m != nil {
-		return nil, m.Prepend(items...)
-	}
-	return nil, sub.Prepend(items...)
+	// One at a time, so several items end up in reverse order, as on Tauri.
+	return nil, p.addItems(ctx, args, func(it Item) error {
+		if m != nil {
+			return m.Prepend(it)
+		}
+		return sub.Prepend(it)
+	}, removeFrom(m, sub))
 }
 
-func (p *Plugin) handleInsert(_ context.Context, payload json.RawMessage) (any, error) {
+func (p *Plugin) handleInsert(ctx context.Context, payload json.RawMessage) (any, error) {
 	var args ipcContainerArgs
 	if err := unmarshalOptional(payload, &args); err != nil {
 		return nil, fmt.Errorf("%s: menu insert args: %v", plugin.ErrCodeInvalidArgs, err)
@@ -1656,22 +1716,18 @@ func (p *Plugin) handleInsert(_ context.Context, payload json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	rawList := args.Items
-	if len(rawList) == 0 && len(bytes.TrimSpace(args.Item)) > 0 {
-		rawList = []json.RawMessage{args.Item}
-	}
-	items, err := p.resolveRawItems(rawList)
-	if err != nil {
-		return nil, err
-	}
 	pos := 0
 	if args.Position != nil {
 		pos = *args.Position
 	}
-	if m != nil {
-		return nil, m.Insert(pos, items...)
-	}
-	return nil, sub.Insert(pos, items...)
+	return nil, p.addItems(ctx, args, func(it Item) error {
+		at := pos
+		pos++
+		if m != nil {
+			return m.Insert(at, it)
+		}
+		return sub.Insert(at, it)
+	}, removeFrom(m, sub))
 }
 
 func (p *Plugin) handleRemove(_ context.Context, payload json.RawMessage) (any, error) {

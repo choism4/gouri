@@ -7,6 +7,7 @@ import (
 
 	pureobjc "github.com/ebitengine/purego/objc"
 
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
 )
 
@@ -123,4 +124,28 @@ func isBehaviourFlag(flag string) bool {
 		return true
 	}
 	return false
+}
+
+type behaviourFlag struct {
+	name  string
+	value bool
+}
+
+// createBehaviourFlags lists the behaviour flags that differ from what a new
+// window has, in the order tao applies them. None of them can fail on macOS.
+func createBehaviourFlags(opts core.WindowOptions) []behaviourFlag {
+	var flags []behaviourFlag
+	if !opts.IsFocusable() {
+		flags = append(flags, behaviourFlag{windowFlagFocusable, false})
+	}
+	if opts.AlwaysOnBottom {
+		flags = append(flags, behaviourFlag{windowFlagAlwaysOnBottom, true})
+	}
+	if opts.ContentProtected {
+		flags = append(flags, behaviourFlag{windowFlagContentProtected, true})
+	}
+	if opts.VisibleOnAllWorkspaces {
+		flags = append(flags, behaviourFlag{windowFlagVisibleOnAllWorkspaces, true})
+	}
+	return flags
 }

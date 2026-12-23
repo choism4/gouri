@@ -11,6 +11,7 @@ import (
 
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -808,15 +809,39 @@ func (w *Window) closeRequested() {
 	_ = w.Close()
 }
 
+// callerWebview is the window as pkg/ipc needs it.
+func (w *Window) callerWebview() ipc.CallerWebview {
+	c := ipc.CallerWebview{Label: w.id, Eval: func(js string) error {
+		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) {
+			return err
+		}
+		return nil
+	}}
+	if w.app != nil {
+		c.Events = &w.app.events
+	}
+	return c
+}
+
+// emitEvent sends an event about this window: to the listeners for it, in any
+// window, and as a DOM event to its own page.
 func (w *Window) emitEvent(event string, payload any) {
+	w.emitNativeEvent(event, payload, payload)
+}
+
+// emitNativeEvent is emitEvent for events whose Tauri payload is not what Gouri
+// has always put into the DOM event.
+func (w *Window) emitNativeEvent(event string, payload, domPayload any) {
 	if w == nil {
 		return
 	}
-	js, err := BuildEmitJS(event, payload)
-	if err != nil {
+	if w.app == nil {
+		if js, err := BuildEmitJS(event, domPayload); err == nil {
+			_ = w.Eval(js)
+		}
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.app.emit(event, payload, domPayload, []*Window{w}, ipc.EventFilterForNative(event, w.id))
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -834,9 +859,9 @@ func (w *Window) handleFocusChanged(focused bool) {
 	w.mu.Unlock()
 
 	if focused {
-		w.emitEvent("tauri://focus", true)
+		w.emitNativeEvent("tauri://focus", nil, true)
 	} else {
-		w.emitEvent("tauri://blur", false)
+		w.emitNativeEvent("tauri://blur", nil, false)
 	}
 	if w.app != nil {
 		if cb := w.app.getOnWindowFocusChanged(); cb != nil {
@@ -857,7 +882,10 @@ func (w *Window) emitDestroyed() {
 				cb(w.id)
 			})
 		}
-		_ = w.app.Emit("tauri://destroyed", map[string]any{"label": w.id})
+		// The DOM event goes to every page with the label; listeners get null and
+		// tell windows apart by the target they registered with.
+		_ = w.app.emit("tauri://destroyed", nil, map[string]any{"label": w.id}, w.app.windowList(), ipc.EventFilterForNative("tauri://destroyed", w.id))
+		w.app.events.RemoveWebview(w.id)
 	}
 }
 

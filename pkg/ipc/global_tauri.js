@@ -256,8 +256,6 @@ function isTauri() {
   __m["app.js"] = (function () {
 const { getWindow, invoke } = __m["core.js"];
 
-const GOURI_COMPAT_TAURI_VERSION = '2.12.7';
-
 /**
  * Gets the application version via `plugin:app|version`.
  *
@@ -296,17 +294,48 @@ async function getName() {
 }
 
 /**
- * Returns the compatible Tauri API version provided by `@gouri-apps/tauri-compat`.
+ * Gets the Tauri version this runtime is compatible with.
  *
  * @returns {Promise<string>}
  */
 async function getTauriVersion() {
-  return GOURI_COMPAT_TAURI_VERSION;
+  return invoke('plugin:app|tauri_version');
+}
+
+/**
+ * Gets the application identifier of the configuration.
+ *
+ * @returns {Promise<string>}
+ */
+async function getIdentifier() {
+  return invoke('plugin:app|identifier');
+}
+
+/**
+ * Gets the type of the bundle the application is packaged in, `null` when it is
+ * not known.
+ *
+ * @returns {Promise<string | null>}
+ */
+async function getBundleType() {
+  return invoke('plugin:app|bundle_type');
+}
+
+/**
+ * Whether the application can have several windows.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function supportsMultipleWindows() {
+  return invoke('plugin:app|supports_multiple_windows');
 }
     return __ns({
+      "getBundleType": function () { return getBundleType; },
+      "getIdentifier": function () { return getIdentifier; },
       "getName": function () { return getName; },
       "getTauriVersion": function () { return getTauriVersion; },
       "getVersion": function () { return getVersion; },
+      "supportsMultipleWindows": function () { return supportsMultipleWindows; },
     });
   })();
   __m["dpi.js"] = (function () {
@@ -447,7 +476,7 @@ class Position {
     });
   })();
   __m["event.js"] = (function () {
-const { getWindow } = __m["core.js"];
+const { getWindow, invoke, transformCallback } = __m["core.js"];
 
 const TauriEvent = Object.freeze({
   WINDOW_RESIZED: 'tauri://resize',
@@ -458,6 +487,7 @@ const TauriEvent = Object.freeze({
   WINDOW_BLUR: 'tauri://blur',
   WINDOW_SCALE_FACTOR_CHANGED: 'tauri://scale-change',
   WINDOW_THEME_CHANGED: 'tauri://theme-changed',
+  WINDOW_CREATED: 'tauri://window-created',
   WEBVIEW_CREATED: 'tauri://webview-created',
   DRAG_ENTER: 'tauri://drag-enter',
   DRAG_OVER: 'tauri://drag-over',
@@ -498,31 +528,14 @@ function createCustomEvent(name, payload) {
 }
 
 /**
- * Listens to a Gouri event (`CustomEvent("gouri://" + event)` on `window`) and
- * invokes `handler` with a Tauri-compatible `{ event, id, payload }` object.
+ * Listens to the DOM event the runtime dispatches in the page
+ * (`CustomEvent("gouri://" + event)`). Compat modules use it for messages that
+ * upstream sends on a channel, so that they need no event permission; `listen`
+ * uses it where there is no runtime (plain browsers and tests).
  *
- * @template T
- * @param {string} event
- * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [_options]
- * @returns {Promise<() => void>}
+ * @internal
  */
-function normalizeEventPayload(event, payload) {
-  // Upstream tauri src/manager/window.rs emits &() (JSON null) for focus, blur, and destroyed.
-  if (
-    event === TauriEvent.WINDOW_FOCUS ||
-    event === TauriEvent.WINDOW_BLUR ||
-    event === TauriEvent.WINDOW_DESTROYED
-  ) {
-    return null;
-  }
-  return payload;
-}
-
-async function listen(event, handler, _options) {
-  if (typeof handler !== 'function') {
-    throw new TypeError('listen: handler must be a function');
-  }
+async function _listenDom(event, handler) {
   const target = getEventTarget();
   const channel = toChannelName(event);
   const id = nextListenerId++;
@@ -530,11 +543,7 @@ async function listen(event, handler, _options) {
   let active = true;
   const listener = (domEvent) => {
     if (!active) return;
-    handler({
-      event,
-      id,
-      payload: normalizeEventPayload(event, domEvent?.detail),
-    });
+    handler({ event, id, payload: domEvent?.detail });
   };
 
   target.addEventListener(channel, listener);
@@ -546,36 +555,80 @@ async function listen(event, handler, _options) {
   };
 }
 
+function normalizeTarget(target) {
+  return typeof target === 'string' ? { kind: 'AnyLabel', label: target } : target;
+}
+
+function hasEventCommands(win) {
+  return typeof win?.__TAURI_INTERNALS__?.invoke === 'function';
+}
+
+async function unlistenEvent(event, eventId) {
+  const win = getWindow();
+  win.__TAURI_EVENT_PLUGIN_INTERNALS__?.unregisterListener(event, eventId);
+  await win.__TAURI_INTERNALS__.invoke('plugin:event|unlisten', { event, eventId });
+}
+
 /**
- * Listens to a single occurrence of a Gouri event, then automatically unlistens.
+ * Listens to an event, like `@tauri-apps/api/event` `listen`: the backend
+ * registers the callback (`plugin:event|listen`, so the page needs the
+ * permission) for the events of `options.target`, or for all events without it.
  *
  * @template T
  * @param {string} event
  * @param {(event: { event: string, id: number, payload: T }) => void} handler
- * @param {Record<string, unknown>} [options]
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
+ * @returns {Promise<() => void>}
+ */
+async function listen(event, handler, options) {
+  if (typeof handler !== 'function') {
+    throw new TypeError('listen: handler must be a function');
+  }
+  const win = getWindow();
+  if (!hasEventCommands(win)) {
+    return _listenDom(event, handler);
+  }
+  const eventId = await win.__TAURI_INTERNALS__.invoke('plugin:event|listen', {
+    event,
+    target: normalizeTarget(options?.target) ?? { kind: 'Any' },
+    handler: transformCallback(handler),
+  });
+  return async () => unlistenEvent(event, eventId);
+}
+
+/**
+ * Listens to a single occurrence of an event, then stops listening.
+ *
+ * @template T
+ * @param {string} event
+ * @param {(event: { event: string, id: number, payload: T }) => void} handler
+ * @param {{ target?: string | { kind: string, label?: string } }} [options]
  * @returns {Promise<() => void>}
  */
 async function once(event, handler, options) {
   if (typeof handler !== 'function') {
     throw new TypeError('once: handler must be a function');
   }
-  let unlisten = () => {};
-  unlisten = await listen(
-    event,
-    (payload) => {
+  if (!hasEventCommands(getWindow())) {
+    const unlisten = await _listenDom(event, (ev) => {
       unlisten();
-      handler(payload);
+      handler(ev);
+    });
+    return unlisten;
+  }
+  return listen(
+    event,
+    (ev) => {
+      unlistenEvent(event, ev.id);
+      handler(ev);
     },
     options
   );
-  return unlisten;
 }
 
 /**
- * Broadcasts an event to all windows via Go IPC (`plugin:event|emit`), or
- * `window.__GOURI_INTERNALS__.emit` when present. Falls back to local
- * `CustomEvent("gouri://" + event, { detail: payload })` dispatch only when
- * running outside a WebView/test harness without `__GOURI_INTERNALS__`.
+ * Emits an event to all listeners (`plugin:event|emit`), or dispatches it in
+ * the page where there is no runtime.
  *
  * @param {string} event
  * @param {unknown} [payload]
@@ -586,21 +639,22 @@ async function emit(event, payload) {
   const win = getWindow();
   const internals = win?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emit === 'function') {
-    const res = await internals.emit(event, payload);
-    return res === undefined ? null : res;
-  }
-
   if (typeof internals?.invoke === 'function') {
-    return internals.invoke('plugin:event|emit', {
+    await invoke('plugin:event|emit', {
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
+  }
+
+  if (typeof internals?.emit === 'function') {
+    await internals.emit(event, payload);
+    return;
   }
 
   if (typeof win?.dispatchEvent === 'function') {
     win.dispatchEvent(createCustomEvent(channel, payload));
-    return null;
+    return;
   }
 
   throw new Error(
@@ -608,51 +662,38 @@ async function emit(event, payload) {
   );
 }
 
-function extractTargetLabel(target) {
-  if (typeof target === 'string') {
-    return target;
-  }
-  if (target && typeof target === 'object' && typeof target.label === 'string') {
-    return target.label;
-  }
-  return undefined;
-}
-
 /**
- * Emits an event to a specific target window/label via Go IPC (`plugin:event|emit_to`),
- * delegating to `window.__GOURI_INTERNALS__.emitTo` or `window.__GOURI_INTERNALS__.invoke`.
- * Falls back to local `CustomEvent` dispatch only when `__GOURI_INTERNALS__` is absent.
+ * Emits an event to the listeners of a target (`plugin:event|emit_to`). A label
+ * alone is `{ kind: 'AnyLabel', label }`.
  *
- * @param {string | Record<string, unknown>} target
+ * @param {string | { kind: string, label?: string }} target
  * @param {string} event
  * @param {unknown} [payload]
  * @returns {Promise<void>}
  */
 async function emitTo(target, event, payload) {
   toChannelName(event);
-  const win = getWindow();
-  const internals = win?.__GOURI_INTERNALS__;
+  const internals = getWindow()?.__GOURI_INTERNALS__;
 
-  if (typeof internals?.emitTo === 'function') {
-    const res = await internals.emitTo(target, event, payload);
-    return res === undefined ? null : res;
-  }
-
-  const targetLabel = extractTargetLabel(target);
   if (typeof internals?.invoke === 'function') {
-    const resolvedLabel = targetLabel ?? (typeof target === 'string' ? target : '');
-    return internals.invoke('plugin:event|emit_to', {
-      label: resolvedLabel,
-      target: resolvedLabel,
+    await invoke('plugin:event|emit_to', {
+      target: normalizeTarget(target),
       event,
       payload: payload === undefined ? null : payload,
     });
+    return;
   }
 
-  return emit(event, payload);
+  if (typeof internals?.emitTo === 'function') {
+    await internals.emitTo(target, event, payload);
+    return;
+  }
+
+  await emit(event, payload);
 }
     return __ns({
       "TauriEvent": function () { return TauriEvent; },
+      "_listenDom": function () { return _listenDom; },
       "emit": function () { return emit; },
       "emitTo": function () { return emitTo; },
       "listen": function () { return listen; },
@@ -660,8 +701,7 @@ async function emitTo(target, event, payload) {
     });
   })();
   __m["menu.js"] = (function () {
-const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { Channel, invoke } = __m["core.js"];
 
 function normalizeItemRef(item) {
   if (!item) {
@@ -671,13 +711,6 @@ function normalizeItemRef(item) {
     return [item.rid, item.kind];
   }
   return item;
-}
-
-function normalizeItemsArg(items) {
-  if (Array.isArray(items)) {
-    return items.map(normalizeItemRef);
-  }
-  return [normalizeItemRef(items)];
 }
 
 function extractTuple(res, fallbackId = '') {
@@ -721,60 +754,36 @@ function isMenuItemInstance(item) {
   );
 }
 
-// Materializes inline option objects into native menu items (recursively for
-// submenus) so inline `action` callbacks register listeners just like calling
-// MenuItem.new / CheckMenuItem.new / IconMenuItem.new / Submenu.new directly.
-// Matches upstream tauri src/menu/plugin.rs MenuItemPayloadKind order.
-async function materializeMenuItem(item) {
-  if (!item) {
-    return item;
-  }
-  if (Array.isArray(item)) {
+// Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
+// to the backend inside the command that takes it, with a channel for its action.
+function prepareItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return item;
   }
   if (isMenuItemInstance(item)) {
     return [item.rid, item.kind];
   }
-  if (typeof item !== 'object') {
-    return item;
+  const { action, ...options } = item;
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  } else if (action) {
+    options.handler = new Channel(action);
   }
-  let created;
-  if ('item' in item && item.item !== undefined) {
-    created = await PredefinedMenuItem.new(item);
-  } else if ('checked' in item && item.checked !== undefined || item.kind === 'Check') {
-    created = await CheckMenuItem.new(item);
-  } else if ('icon' in item && item.icon !== undefined && !Array.isArray(item.items) && item.kind !== 'Submenu' || item.kind === 'Icon') {
-    created = await IconMenuItem.new(item);
-  } else if (Array.isArray(item.items) || item.kind === 'Submenu') {
-    created = await Submenu.new(item);
-  } else {
-    created = await MenuItem.new(item);
-  }
-  return [created.rid, created.kind];
+  return options;
 }
 
-async function materializeItemsArg(items) {
-  const list = Array.isArray(items) ? items : [items];
-  const out = [];
-  for (const item of list) {
-    out.push(await materializeMenuItem(item));
-  }
-  return out;
+function prepareItems(items) {
+  return (Array.isArray(items) ? items : [items]).map(prepareItem);
 }
 
-async function attachActionListener(id, action) {
-  if (typeof action !== 'function') {
-    return;
+// Like newMenu of @tauri-apps/api/menu.
+async function newMenu(kind, opts) {
+  const { action, ...options } = opts ?? {};
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
   }
-  try {
-    await listen('tauri://menu-event', (ev) => {
-      if (ev?.payload?.id === id) {
-        action(id, ev.payload);
-      }
-    });
-  } catch {
-    // Event bridge may not be installed in minimal non-DOM environments.
-  }
+  const res = await invoke('plugin:menu|new', { kind, options, handler: new Channel(action) });
+  return extractTuple(res, options.id ?? '');
 }
 
 class BaseMenuItem {
@@ -807,10 +816,7 @@ class MenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'MenuItem', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('MenuItem', options);
     return new MenuItem(rid, id);
   }
 }
@@ -821,10 +827,7 @@ class CheckMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Check', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Check', options);
     return new CheckMenuItem(rid, id);
   }
 
@@ -843,10 +846,7 @@ class IconMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Icon', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Icon', options);
     return new IconMenuItem(rid, id);
   }
 }
@@ -857,10 +857,7 @@ class PredefinedMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Predefined', options);
     return new PredefinedMenuItem(rid, id);
   }
 }
@@ -871,30 +868,23 @@ class Submenu extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const opts = { ...rest };
-    if (Array.isArray(opts.items)) {
-      opts.items = await materializeItemsArg(opts.items);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Submenu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Submenu', options);
     return new Submenu(rid, id);
   }
 
   async append(items) {
-    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
     return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: await materializeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
@@ -946,12 +936,7 @@ class Menu {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = await materializeItemsArg(opts.items);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Menu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Menu', options);
     return new Menu(rid, id);
   }
 
@@ -960,18 +945,18 @@ class Menu {
   }
 
   async append(items) {
-    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
     return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: await materializeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
@@ -1211,103 +1196,58 @@ async function isAbsolute(path) {
   return invoke('plugin:path|is_absolute', { path });
 }
 
-function normalizePosix(rawPath) {
-  const input = String(rawPath ?? '').replace(/\\/g, '/');
-  if (input.length === 0) return '.';
-
-  const isAbsolute = input.startsWith('/');
-  const trailingSlash = input.length > 1 && input.endsWith('/');
-  const parts = input.split('/');
-  const resolved = [];
-
-  for (const part of parts) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (resolved.length > 0 && resolved[resolved.length - 1] !== '..') {
-        resolved.pop();
-      } else if (!isAbsolute) {
-        resolved.push('..');
-      }
-    } else {
-      resolved.push(part);
-    }
-  }
-
-  let out = (isAbsolute ? '/' : '') + resolved.join('/');
-  if (out.length === 0) out = isAbsolute ? '/' : '.';
-  if (trailingSlash && !out.endsWith('/')) out += '/';
-  return out;
+/**
+ * Normalizes the given path, resolving `..` and `.` segments.
+ *
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+async function normalize(path) {
+  return invoke('plugin:path|normalize', { path });
 }
 
 /**
- * Joins path segments together and normalizes the result.
+ * Joins all given path segments together, then normalizes the resulting path.
  *
  * @param {...string} paths
  * @returns {Promise<string>}
  */
 async function join(...paths) {
-  const nonEmpty = paths.filter((p) => typeof p === 'string' && p.length > 0);
-  if (nonEmpty.length === 0) return '.';
-  return normalizePosix(nonEmpty.join('/'));
+  return invoke('plugin:path|join', { paths });
 }
 
 /**
- * Normalizes the given path, resolving `..` and `.` segments.
+ * Returns the parent directory of a path: the empty string for a single
+ * relative name. Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-async function normalize(targetPath) {
-  return normalizePosix(targetPath);
+async function dirname(path) {
+  return invoke('plugin:path|dirname', { path });
 }
 
 /**
- * Returns the parent directory of a path.
+ * Returns the extension of the path, without the leading `.`. Rejects when
+ * there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-async function dirname(targetPath) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '.';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  const idx = trimmed.lastIndexOf('/');
-  if (idx === -1) return '.';
-  if (idx === 0) return '/';
-  return trimmed.slice(0, idx);
+async function extname(path) {
+  return invoke('plugin:path|extname', { path });
 }
 
 /**
- * Returns the last portion of a path, optionally stripping a trailing extension.
+ * Returns the last portion of a path, without `ext` when it ends in it.
+ * Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @param {string} [ext]
  * @returns {Promise<string>}
  */
-async function basename(targetPath, ext) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  if (trimmed === '/') return '';
-  const idx = trimmed.lastIndexOf('/');
-  const base = idx === -1 ? trimmed : trimmed.slice(idx + 1);
-  if (ext && base.endsWith(ext)) {
-    return base.slice(0, base.length - ext.length);
-  }
-  return base;
-}
-
-/**
- * Returns the extension of a path, including the leading `.`.
- *
- * @param {string} targetPath
- * @returns {Promise<string>}
- */
-async function extname(targetPath) {
-  const base = await basename(targetPath);
-  const dot = base.lastIndexOf('.');
-  if (dot <= 0) return '';
-  return base.slice(dot);
+async function basename(path, ext) {
+  return invoke('plugin:path|basename', { path, ext });
 }
     return __ns({
       "BaseDirectory": function () { return BaseDirectory; },
@@ -1348,7 +1288,7 @@ async function extname(targetPath) {
   })();
   __m["tray.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 function normalizeIconPayload(icon) {
   if (icon == null) {
@@ -1396,7 +1336,7 @@ class TrayIcon {
     const instance = new TrayIcon(rid, id);
     if (typeof action === 'function') {
       try {
-        instance._unlisten = await listen('tauri://tray-event', (ev) => {
+        instance._unlisten = await _listenDom('tauri://tray-event', (ev) => {
           if (ev?.payload?.id === id) {
             action(ev.payload);
           }
@@ -1555,8 +1495,12 @@ function normalizeDragDropEvent(eventType, ev) {
   return { ...ev, payload: normalized };
 }
 
+// Events that upstream delivers inside the object that created the window.
+const localTauriEvents = ['tauri://created', 'tauri://error'];
+
 class Window {
   constructor(label, options = {}) {
+    this.listeners = Object.create(null);
     this.label = label || 'main';
     const doc = typeof document !== 'undefined' ? document : undefined;
     this._title = options?.title ? String(options.title) : (doc?.title || 'Gouri');
@@ -1599,19 +1543,57 @@ class Window {
     });
   }
 
+  /** Kind of the event target this object listens for. */
+  get _eventTarget() {
+    return { kind: 'Window', label: this.label };
+  }
+
+  // Like upstream: these two concern the creation by this object, so they stay
+  // in it and need no command.
+  _handleTauriEvent(event, handler) {
+    if (!localTauriEvents.includes(event)) {
+      return false;
+    }
+    (this.listeners[event] ??= []).push(handler);
+    return true;
+  }
+
+  _unlistenLocal(event, handler) {
+    return () => {
+      const listeners = this.listeners[event];
+      const at = listeners.indexOf(handler);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
+
   async listen(event, handler) {
-    return listen(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return listen(event, handler, { target: this._eventTarget });
   }
 
   async once(event, handler) {
-    return once(event, handler, { target: { kind: 'Window', label: this.label } });
+    if (this._handleTauriEvent(event, handler)) {
+      return this._unlistenLocal(event, handler);
+    }
+    return once(event, handler, { target: this._eventTarget });
   }
 
   async emit(event, payload) {
+    if (localTauriEvents.includes(event)) {
+      for (const handler of this.listeners[event] ?? []) {
+        handler({ event, id: -1, payload });
+      }
+      return;
+    }
     return emit(event, payload);
   }
 
   async emitTo(target, event, payload) {
+    if (localTauriEvents.includes(event)) {
+      return this.emit(event, payload);
+    }
     return emitTo(target, event, payload);
   }
 
@@ -1952,7 +1934,7 @@ class Window {
       this.listen(TauriEvent.WINDOW_FOCUS, (ev) => {
         handler({
           ...ev,
-          payload: typeof ev.payload === 'boolean' ? ev.payload : true,
+          payload: true,
         });
       }),
       this.listen(TauriEvent.WINDOW_BLUR, (ev) => {
@@ -2104,6 +2086,7 @@ const EffectState = Object.freeze({
   })();
   __m["webview.js"] = (function () {
 const { invoke } = __m["core.js"];
+const { listen, once } = __m["event.js"];
 const { PhysicalPosition, PhysicalSize, Window, getAllWindows, getCurrentWindow } = __m["window.js"];
 
 
@@ -2136,11 +2119,11 @@ class Webview {
   }
 
   async listen(event, handler) {
-    return this.window.listen(event, handler);
+    return listen(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async once(event, handler) {
-    return this.window.once(event, handler);
+    return once(event, handler, { target: { kind: 'Webview', label: this.label } });
   }
 
   async emit(event, payload) {
@@ -2209,7 +2192,6 @@ async function getAllWebviews() {
   })();
   __m["webviewWindow.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { emit } = __m["event.js"];
 const { Window, getAllWindows, getCurrentWindow } = __m["window.js"];
 
 const webviewWindowRegistry = new Map();
@@ -2241,16 +2223,21 @@ class WebviewWindow extends Window {
     super(label, options);
     webviewWindowRegistry.set(this.label, this);
     if (!skipCreateInvoke) {
-      const createArgs = { ...(options ?? {}), label: this.label };
-      invoke('plugin:window|create', createArgs)
-        .then(() => {
-          emit('tauri://created', { label: this.label }).catch(() => {});
-        })
-        .catch((err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          emit('tauri://error', msg).catch(() => {});
-        });
+      const { parent, ...rest } = options ?? {};
+      invoke('plugin:webview|create_webview_window', {
+        options: {
+          ...rest,
+          ...(parent ? { parent: typeof parent === 'string' ? parent : parent.label } : {}),
+          label: this.label,
+        },
+      })
+        .then(() => this.emit('tauri://created'))
+        .catch((err) => this.emit('tauri://error', err));
     }
+  }
+
+  get _eventTarget() {
+    return { kind: 'WebviewWindow', label: this.label };
   }
 
   static getCurrent() {
@@ -2535,7 +2522,7 @@ async function confirm(messageText, options) {
   })();
   __m["plugin-fs.js"] = (function () {
 const { Channel, invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 const { BaseDirectory } = __m["path.js"];
 
@@ -2783,7 +2770,7 @@ async function startWatch(cmd, paths, cb, options = {}) {
     }
   });
 
-  const unlisten = await listen('fs://watch-event', (ev) => {
+  const unlisten = await _listenDom('fs://watch-event', (ev) => {
     if (unwatchCalled || typeof cb !== 'function') return;
     const payload = ev?.payload;
     if (payload && (watchId === 0 || payload.id === watchId)) {
@@ -2858,7 +2845,7 @@ async function watchImmediate(paths, cb, options) {
   })();
   __m["plugin-global-shortcut.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 const handlersByShortcut = new Map();
 let globalUnlisten = null;
@@ -2868,7 +2855,7 @@ async function ensureShortcutListener() {
     return;
   }
   try {
-    globalUnlisten = await listen('tauri://global-shortcut', (ev) => {
+    globalUnlisten = await _listenDom('tauri://global-shortcut', (ev) => {
       const payload = ev?.payload;
       if (!payload || typeof payload.shortcut !== 'string') {
         return;
@@ -3064,7 +3051,7 @@ async function attachConsole() {
   })();
   __m["plugin-notification.js"] = (function () {
 const { invoke } = __m["core.js"];
-const { listen } = __m["event.js"];
+const { _listenDom } = __m["event.js"];
 
 /**
  * Checks whether notification permission is granted.
@@ -3114,7 +3101,7 @@ async function sendNotification(options) {
  * @returns {Promise<{ unregister: () => Promise<void> }>}
  */
 async function onAction(cb) {
-  const unlisten = await listen('plugin:notification|action', (ev) => {
+  const unlisten = await _listenDom('plugin:notification|action', (ev) => {
     if (typeof cb === 'function' && ev?.payload) {
       cb(ev.payload);
     }

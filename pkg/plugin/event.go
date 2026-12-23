@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -20,6 +21,11 @@ const (
 type EventEmitter interface {
 	Emit(event string, payload any) error
 	EmitTo(label string, event string, payload any) error
+}
+
+// eventTargetEmitter delivers to one kind of target, as the runtimes do.
+type eventTargetEmitter interface {
+	EmitToTarget(target ipc.EventTarget, event string, payload any) error
 }
 
 // EventOption configures an EventPlugin.
@@ -43,7 +49,7 @@ func withEventController(ctrl any) EventOption {
 	}
 }
 
-// EventPlugin implements plugin:event|emit and plugin:event|emit_to so JS event.emit()
+// EventPlugin implements plugin:event|listen, unlisten, emit and emit_to so JS event.emit()
 // and event.emitTo() broadcast across all application windows via the Go runtime.
 type EventPlugin struct {
 	emitter EventEmitter
@@ -90,6 +96,8 @@ func (p *EventPlugin) RegisterOnRouter(r *ipc.Router) error {
 func (p *EventPlugin) bind(b CommandBinder) {
 	b.Bind(CmdEventEmit, p.handleEmit)
 	b.Bind(CmdEventEmitTo, p.handleEmitTo)
+	b.Bind(ipc.CmdEventListen, ipc.HandleEventListen)
+	b.Bind(ipc.CmdEventUnlisten, ipc.HandleEventUnlisten)
 }
 
 type eventEmitArgs struct {
@@ -98,10 +106,10 @@ type eventEmitArgs struct {
 }
 
 type eventEmitToArgs struct {
-	Target  any    `json:"target"`
-	Label   string `json:"label"`
-	Event   string `json:"event"`
-	Payload any    `json:"payload"`
+	Target  json.RawMessage `json:"target"`
+	Label   string          `json:"label"`
+	Event   string          `json:"event"`
+	Payload any             `json:"payload"`
 }
 
 func (p *EventPlugin) handleEmit(_ context.Context, payload json.RawMessage) (any, error) {
@@ -109,9 +117,9 @@ func (p *EventPlugin) handleEmit(_ context.Context, payload json.RawMessage) (an
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "event emit options: %v", err)
 	}
-	event := strings.TrimSpace(args.Event)
-	if event == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "event emit requires non-empty \"event\"")
+	event, err := eventName(args.Event)
+	if err != nil {
+		return nil, err
 	}
 	if err := p.emit(event, args.Payload); err != nil {
 		return nil, mapEventError("emit", "", err)
@@ -124,15 +132,30 @@ func (p *EventPlugin) handleEmitTo(_ context.Context, payload json.RawMessage) (
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "event emit_to options: %v", err)
 	}
-	event := strings.TrimSpace(args.Event)
-	if event == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "event emit_to requires non-empty \"event\"")
+	event, err := eventName(args.Event)
+	if err != nil {
+		return nil, err
 	}
-	target := resolveEventTarget(args.Target, args.Label)
+	target, err := resolveEventTarget(args.Target, args.Label)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.emitTo(target, event, args.Payload); err != nil {
-		return nil, mapEventError("emit_to", target, err)
+		return nil, mapEventError("emit_to", target.Label, err)
 	}
 	return nil, nil
+}
+
+// eventName refuses the names upstream refuses.
+func eventName(raw string) (string, error) {
+	event := strings.TrimSpace(raw)
+	if event == "" {
+		return "", codedErr(ErrCodeInvalidArgs, "event requires non-empty \"event\"")
+	}
+	if !ipc.IsEventNameValid(event) {
+		return "", codedErr(ErrCodeInvalidArgs, "Event name must include only alphanumeric characters, `-`, `/`, `:` and `_`.")
+	}
+	return event, nil
 }
 
 func (p *EventPlugin) emit(event string, payload any) error {
@@ -151,17 +174,20 @@ func (p *EventPlugin) emit(event string, payload any) error {
 	return codedErr(ErrCodeUnsupported, "event emitter is not configured")
 }
 
-func (p *EventPlugin) emitTo(target, event string, payload any) error {
+func (p *EventPlugin) emitTo(target ipc.EventTarget, event string, payload any) error {
 	if p.emitter != nil {
-		return p.emitter.EmitTo(target, event, payload)
+		if e, ok := p.emitter.(eventTargetEmitter); ok {
+			return e.EmitToTarget(target, event, payload)
+		}
+		return p.emitter.EmitTo(target.Label, event, payload)
 	}
-	if e, ok := p.ctrl.(EventEmitter); ok {
-		return e.EmitTo(target, event, payload)
+	if e, ok := p.ctrl.(eventTargetEmitter); ok {
+		return e.EmitToTarget(target, event, payload)
 	}
 	if e, ok := p.ctrl.(WindowEventController); ok {
-		return e.EmitTo(target, event, payload)
+		return e.EmitTo(target.Label, event, payload)
 	}
-	if (target == "" || target == "*") && p.ctrl != nil {
+	if target.Label == "" && p.ctrl != nil {
 		if e, ok := p.ctrl.(interface{ Emit(string, any) error }); ok {
 			return e.Emit(event, payload)
 		}
@@ -169,20 +195,38 @@ func (p *EventPlugin) emitTo(target, event string, payload any) error {
 	return codedErr(ErrCodeUnsupported, "event emitter does not support emit_to")
 }
 
-func resolveEventTarget(rawTarget any, fallbackLabel string) string {
-	switch v := rawTarget.(type) {
-	case string:
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			return trimmed
+// resolveEventTarget reads the EventTarget upstream sends, {kind, label}, and
+// the plain labels of earlier compat versions, where "" and "*" mean everyone.
+func resolveEventTarget(raw json.RawMessage, fallbackLabel string) (ipc.EventTarget, error) {
+	trimmed := bytes.TrimSpace(raw)
+	label := fallbackLabel
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		var ref struct {
+			Kind  *string `json:"kind"`
+			Label string  `json:"label"`
 		}
-	case map[string]any:
-		if lbl, ok := v["label"].(string); ok {
-			if trimmed := strings.TrimSpace(lbl); trimmed != "" {
-				return trimmed
+		if err := json.Unmarshal(trimmed, &ref); err != nil {
+			return ipc.EventTarget{}, codedErrf(ErrCodeInvalidArgs, "event emit_to target: %v", err)
+		}
+		if ref.Kind != nil {
+			var t ipc.EventTarget
+			if err := json.Unmarshal(trimmed, &t); err != nil {
+				return t, codedErrf(ErrCodeInvalidArgs, "event emit_to target: %v", err)
 			}
+			return t, nil
+		}
+		label = ref.Label
+	} else if len(trimmed) > 0 && trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err == nil && strings.TrimSpace(s) != "" {
+			label = s
 		}
 	}
-	return strings.TrimSpace(fallbackLabel)
+	label = strings.TrimSpace(label)
+	if label == "" || label == "*" {
+		return ipc.EventTarget{Kind: ipc.EventTargetAny}, nil
+	}
+	return ipc.EventTarget{Kind: ipc.EventTargetAnyLabel, Label: label}, nil
 }
 
 func mapEventError(op, target string, err error) error {

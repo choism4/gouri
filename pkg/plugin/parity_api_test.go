@@ -176,71 +176,46 @@ func TestWindowCreateParityMatchesRecordedTauri(t *testing.T) {
 	if _, err := dispatchParity(r, CmdWindowCreate, payload); err != nil {
 		t.Fatalf("create failed: %v", err)
 	}
-	if ctrl.createdOpts.URL != "" {
-		t.Fatalf("url for index.html = %q, want %q (serves \"/\")", ctrl.createdOpts.URL, "")
+	opts := ctrl.createdOpts
+	if opts.URL != "index.html" {
+		t.Fatalf("url = %q; the runtime decides what index.html is", opts.URL)
 	}
-	if !ctrl.createdOpts.Fullscreen || !ctrl.createdOpts.AcceptFirstMouse || ctrl.createdOpts.BackgroundThrottling != "disabled" {
-		t.Fatalf("window options not forwarded: %+v", ctrl.createdOpts)
+	if !opts.Fullscreen || !opts.AcceptFirstMouse || opts.BackgroundThrottling != "disabled" || opts.BackgroundColor != "#112233ff" {
+		t.Fatalf("window options not forwarded: %+v", opts)
 	}
-	if ctrl.createdOpts.BackgroundColor != "#112233ff" {
-		t.Fatalf("backgroundColor = %q, want %q", ctrl.createdOpts.BackgroundColor, "#112233ff")
+	if x, ok := opts.Position(); !ok || x != (core.Position{X: 30, Y: 60}) {
+		t.Fatalf("position = %v, %v", x, ok)
 	}
-	if len(ctrl.posCalls) != 1 || ctrl.posCalls[0] != ([3]any{"second", 30, 60}) {
-		t.Fatalf("posCalls = %v, want [{second 30 60}]", ctrl.posCalls)
+	if !opts.AlwaysOnBottom || !opts.VisibleOnAllWorkspaces || !opts.ContentProtected || !opts.Maximized ||
+		opts.IsClosable() || opts.IsFocusable() || !opts.IsFocused() {
+		t.Fatalf("window options not forwarded: %+v", opts)
 	}
-	for _, flag := range []string{WindowFlagAlwaysOnBottom, WindowFlagVisibleOnAllWorkspaces, WindowFlagContentProtected} {
-		if !ctrl.flagCalls[flag] {
-			t.Fatalf("expected flag %s = true, got %v", flag, ctrl.flagCalls)
-		}
-	}
-	if ctrl.flagCalls[WindowFlagClosable] || ctrl.flagCalls[WindowFlagFocusable] {
-		t.Fatalf("expected closable=false and focusable=false, got %v", ctrl.flagCalls)
-	}
-	if len(ctrl.maximized) != 1 || ctrl.maximized[0] != "second" {
-		t.Fatalf("maximized = %v, want [second]", ctrl.maximized)
-	}
-	if len(ctrl.focused) != 1 || ctrl.focused[0] != "second" {
-		t.Fatalf("focused = %v, want [second]", ctrl.focused)
-	}
-	if len(ctrl.events) != 2 {
-		t.Fatalf("events = %v, want 2 created events", ctrl.events)
-	}
-	if ctrl.events[0].Target != "" || ctrl.events[0].Event != "tauri://webview-created" {
-		t.Fatalf("event[0] = %+v, want broadcast tauri://webview-created", ctrl.events[0])
-	}
-	if ctrl.events[1].Target != "" || ctrl.events[1].Event != "tauri://window-created" {
-		t.Fatalf("event[1] = %+v, want broadcast tauri://window-created", ctrl.events[1])
-	}
-	p0, _ := ctrl.events[0].Payload.(map[string]string)
-	p1, _ := ctrl.events[1].Payload.(map[string]string)
-	if p0["label"] != "second" || p1["label"] != "second" {
-		t.Fatalf("created event payloads = %v, %v; want label=second", p0, p1)
+	// Nothing is left to do once the window exists: it could already be on screen.
+	if len(ctrl.posCalls)+len(ctrl.flagCalls)+len(ctrl.maximized)+len(ctrl.focused)+len(ctrl.events) != 0 {
+		t.Fatalf("changed the window after its creation: %+v", ctrl)
 	}
 }
 
-func TestWindowCreatePositionScalesAndRespectsCenter(t *testing.T) {
-	ctrl := &parityMockController{scale: 2, exists: map[string]bool{}}
-	r := ipc.NewRouter()
-	if err := NewWindowPlugin(WithWindowPluginController(ctrl)).RegisterOnRouter(r); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dispatchParity(r, CmdWindowCreate, `{"label":"hidpi","x":30,"y":60,"width":200,"height":200}`); err != nil {
-		t.Fatal(err)
-	}
-	if len(ctrl.posCalls) != 1 || ctrl.posCalls[0] != ([3]any{"hidpi", 60, 120}) {
-		t.Fatalf("hidpi posCalls = %v, want [{hidpi 60 120}]", ctrl.posCalls)
-	}
-	if _, err := dispatchParity(r, CmdWindowCreate, `{"label":"centered","x":30,"y":60,"center":true,"url":"page.html","backgroundColor":{"red":1,"green":2,"blue":3}}`); err != nil {
-		t.Fatal(err)
-	}
-	if len(ctrl.posCalls) != 1 {
-		t.Fatalf("center=true must not call SetWindowPosition, got %v", ctrl.posCalls)
-	}
-	if ctrl.createdOpts.URL != "page.html" {
-		t.Fatalf("non-index url mutated to %q", ctrl.createdOpts.URL)
-	}
-	if ctrl.createdOpts.BackgroundColor != "#010203ff" {
-		t.Fatalf("backgroundColor obj = %q, want #010203ff", ctrl.createdOpts.BackgroundColor)
+func TestWindowCreatePosition(t *testing.T) {
+	for payload, want := range map[string]bool{
+		`{"label":"a","x":30,"y":60}`:               true,
+		`{"label":"a","x":0,"y":0}`:                 true,
+		`{"label":"a","x":30}`:                      false,
+		`{"label":"a","y":60}`:                      false,
+		`{"label":"a","x":30,"y":60,"center":true}`: false,
+		`{"label":"a"}`:                             false,
+	} {
+		ctrl := &parityMockController{exists: map[string]bool{}}
+		r := ipc.NewRouter()
+		if err := NewWindowPlugin(WithWindowPluginController(ctrl)).RegisterOnRouter(r); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dispatchParity(r, CmdWindowCreate, payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := ctrl.createdOpts.Position(); ok != want {
+			t.Errorf("%s: position %v, want %v", payload, ok, want)
+		}
 	}
 }
 
@@ -250,7 +225,7 @@ func TestAppAndPathNonNativeCommands(t *testing.T) {
 	if err := NewAppPlugin(WithAppPluginConfig(cfg)).RegisterOnRouter(r); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewPathPlugin().RegisterOnRouter(r); err != nil {
+	if err := NewPathPlugin(WithPathGOOS("linux")).RegisterOnRouter(r); err != nil {
 		t.Fatal(err)
 	}
 
@@ -262,7 +237,6 @@ func TestAppAndPathNonNativeCommands(t *testing.T) {
 		{CmdAppTauriVersion, `{}`, compatTauriVersion},
 		{CmdAppIdentifier, `{}`, "org.example.app"},
 		{CmdAppSupportsMultipleWindows, `{}`, true},
-		{CmdAppBundleType, `{}`, nil},
 		{CmdPathNormalize, `{"path":""}`, "."},
 		{CmdPathNormalize, `{"path":"."}`, "."},
 		{CmdPathNormalize, `{"path":".."}`, ".."},
@@ -284,12 +258,73 @@ func TestAppAndPathNonNativeCommands(t *testing.T) {
 	}
 
 	for _, errCase := range []struct{ cmd, payload, wantSub string }{
-		{CmdPathDirname, `{"path":"/"}`, "no parent directory"},
-		{CmdPathExtname, `{"path":"/a/b/noext"}`, "no extension"},
-		{CmdPathBasename, `{"path":"/"}`, "no basename"},
+		{CmdPathDirname, `{"path":"/"}`, "path does not have a parent"},
+		{CmdPathExtname, `{"path":"/a/b/noext"}`, "path does not have an extension"},
+		{CmdPathBasename, `{"path":"/"}`, "path does not have a basename"},
 	} {
 		if _, err := dispatchParity(r, errCase.cmd, errCase.payload); err == nil || !strings.Contains(err.Error(), errCase.wantSub) {
 			t.Errorf("%s(%s) err = %v, want substring %q", errCase.cmd, errCase.payload, err, errCase.wantSub)
+		}
+	}
+}
+
+// The marker the bundler writes decides, except on macOS, where there is only one kind.
+func TestBundleType(t *testing.T) {
+	for _, c := range []struct {
+		marker, goos string
+		want         any
+	}{
+		{"__TAURI_BUNDLE_TYPE_VAR_UNK", "windows", nil},
+		{"__TAURI_BUNDLE_TYPE_VAR_UNK", "linux", nil},
+		{"__TAURI_BUNDLE_TYPE_VAR_UNK", "darwin", "app"},
+		{"__TAURI_BUNDLE_TYPE_VAR_NSS", "windows", "nsis"},
+		{"__TAURI_BUNDLE_TYPE_VAR_MSI", "windows", "msi"},
+		{"__TAURI_BUNDLE_TYPE_VAR_DEB", "linux", "deb"},
+		{"__TAURI_BUNDLE_TYPE_VAR_RPM", "linux", "rpm"},
+		{"__TAURI_BUNDLE_TYPE_VAR_APP", "linux", "appimage"},
+	} {
+		if got := bundleType(c.marker, c.goos); got != c.want {
+			t.Errorf("bundleType(%s, %s) = %v, want %v", c.marker, c.goos, got, c.want)
+		}
+	}
+}
+
+// Cases from the tests of tauri/src/path/plugin.rs and from what std::path does with
+// separators, empty parents and "..".
+func TestPathCommandsPerSystem(t *testing.T) {
+	const bad = "<error>"
+	for _, c := range []struct{ goos, cmd, payload, want string }{
+		{"linux", CmdPathBasename, `{"path":"/path/to/some-json-file.json"}`, "some-json-file.json"},
+		{"linux", CmdPathBasename, `{"path":"/path/to/some-json-file.json","ext":".json"}`, "some-json-file"},
+		{"linux", CmdPathBasename, `{"path":"/path/to/some-json-file.json.json","ext":".json"}`, "some-json-file.json"},
+		{"linux", CmdPathBasename, `{"path":"/path/.."}`, bad},
+		{"linux", CmdPathBasename, `{"path":"a\\b"}`, `a\b`},
+		{"windows", CmdPathBasename, `{"path":"a\\b"}`, "b"},
+		{"linux", CmdPathJoin, `{"paths":[]}`, "."},
+		{"linux", CmdPathJoin, `{"paths":[""]}`, "."},
+		{"linux", CmdPathJoin, `{"paths":["..","a"]}`, "a"},
+		{"linux", CmdPathJoin, `{"paths":["a","..","b"]}`, "b"},
+		{"linux", CmdPathJoin, `{"paths":["a\\b","c"]}`, `a\b/c`},
+		{"windows", CmdPathJoin, `{"paths":["a\\b","c"]}`, `a\b\c`},
+		{"linux", CmdPathNormalize, `{"path":"a/./b/../c"}`, "a/c"},
+		{"windows", CmdPathNormalize, `{"path":"a/./b/../c"}`, `a\c`},
+		{"linux", CmdPathDirname, `{"path":"file"}`, ""},
+		{"linux", CmdPathDirname, `{"path":""}`, bad},
+		{"windows", CmdPathDirname, `{"path":"C:\\a\\b"}`, `C:\a`},
+		{"windows", CmdPathDirname, `{"path":"C:\\"}`, bad},
+		{"linux", CmdPathExtname, `{"path":".bashrc"}`, bad},
+		{"linux", CmdPathExtname, `{"path":"a.tar.gz"}`, "gz"},
+	} {
+		r := ipc.NewRouter()
+		if err := NewPathPlugin(WithPathGOOS(c.goos)).RegisterOnRouter(r); err != nil {
+			t.Fatal(err)
+		}
+		got, err := dispatchParity(r, c.cmd, c.payload)
+		if err != nil {
+			got = bad
+		}
+		if got != c.want {
+			t.Errorf("%s %s(%s) = %q (%v), want %q", c.goos, c.cmd, c.payload, got, err, c.want)
 		}
 	}
 }

@@ -183,101 +183,56 @@ export async function isAbsolute(path) {
   return invoke('plugin:path|is_absolute', { path });
 }
 
-function normalizePosix(rawPath) {
-  const input = String(rawPath ?? '').replace(/\\/g, '/');
-  if (input.length === 0) return '.';
-
-  const isAbsolute = input.startsWith('/');
-  const trailingSlash = input.length > 1 && input.endsWith('/');
-  const parts = input.split('/');
-  const resolved = [];
-
-  for (const part of parts) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (resolved.length > 0 && resolved[resolved.length - 1] !== '..') {
-        resolved.pop();
-      } else if (!isAbsolute) {
-        resolved.push('..');
-      }
-    } else {
-      resolved.push(part);
-    }
-  }
-
-  let out = (isAbsolute ? '/' : '') + resolved.join('/');
-  if (out.length === 0) out = isAbsolute ? '/' : '.';
-  if (trailingSlash && !out.endsWith('/')) out += '/';
-  return out;
+/**
+ * Normalizes the given path, resolving `..` and `.` segments.
+ *
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+export async function normalize(path) {
+  return invoke('plugin:path|normalize', { path });
 }
 
 /**
- * Joins path segments together and normalizes the result.
+ * Joins all given path segments together, then normalizes the resulting path.
  *
  * @param {...string} paths
  * @returns {Promise<string>}
  */
 export async function join(...paths) {
-  const nonEmpty = paths.filter((p) => typeof p === 'string' && p.length > 0);
-  if (nonEmpty.length === 0) return '.';
-  return normalizePosix(nonEmpty.join('/'));
+  return invoke('plugin:path|join', { paths });
 }
 
 /**
- * Normalizes the given path, resolving `..` and `.` segments.
+ * Returns the parent directory of a path: the empty string for a single
+ * relative name. Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-export async function normalize(targetPath) {
-  return normalizePosix(targetPath);
+export async function dirname(path) {
+  return invoke('plugin:path|dirname', { path });
 }
 
 /**
- * Returns the parent directory of a path.
+ * Returns the extension of the path, without the leading `.`. Rejects when
+ * there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @returns {Promise<string>}
  */
-export async function dirname(targetPath) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '.';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  const idx = trimmed.lastIndexOf('/');
-  if (idx === -1) return '.';
-  if (idx === 0) return '/';
-  return trimmed.slice(0, idx);
+export async function extname(path) {
+  return invoke('plugin:path|extname', { path });
 }
 
 /**
- * Returns the last portion of a path, optionally stripping a trailing extension.
+ * Returns the last portion of a path, without `ext` when it ends in it.
+ * Rejects when there is none.
  *
- * @param {string} targetPath
+ * @param {string} path
  * @param {string} [ext]
  * @returns {Promise<string>}
  */
-export async function basename(targetPath, ext) {
-  const raw = String(targetPath ?? '').replace(/\\/g, '/');
-  if (raw.length === 0) return '';
-  const trimmed = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
-  if (trimmed === '/') return '';
-  const idx = trimmed.lastIndexOf('/');
-  const base = idx === -1 ? trimmed : trimmed.slice(idx + 1);
-  if (ext && base.endsWith(ext)) {
-    return base.slice(0, base.length - ext.length);
-  }
-  return base;
-}
-
-/**
- * Returns the extension of a path, including the leading `.`.
- *
- * @param {string} targetPath
- * @returns {Promise<string>}
- */
-export async function extname(targetPath) {
-  const base = await basename(targetPath);
-  const dot = base.lastIndexOf('.');
-  if (dot <= 0) return '';
-  return base.slice(dot);
+export async function basename(path, ext) {
+  return invoke('plugin:path|basename', { path, ext });
 }

@@ -354,6 +354,11 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 	matches := func(list []string) bool {
 		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
 	}
+	allows := matches
+	if needs, ok := combinedCommands[cmd]; ok {
+		gate, hasGate = needs, true
+		allows = func(list []string) bool { return commandListMatches(list, needs) }
+	}
 
 	matchedWindow := false
 	matchedOrigin := false
@@ -374,7 +379,7 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 		if matches(r.DeniedCommands) {
 			denied = true
 		}
-		if matches(r.AllowedCommands) {
+		if allows(r.AllowedCommands) {
 			allowed = true
 			for _, sc := range r.Scopes {
 				if matches(sc.Commands) {
@@ -448,6 +453,15 @@ var compatCommandGates = map[string]string{
 	"plugin:path|download_dir":       "plugin:path|resolve_directory",
 	"plugin:path|runtime_dir":        "plugin:path|resolve_directory",
 	"plugin:path|resolve_resource":   "plugin:path|resolve_directory",
+}
+
+// combinedCommands maps commands that do more in Gouri than the Tauri command of the
+// same name to the Tauri command that covers all of it. Only a grant of the latter
+// allows them; a denial of either denies them.
+var combinedCommands = map[string]string{
+	// Upstream's creates a window without a web view. Gouri has no such window: its
+	// command, kept for earlier compat versions, also loads a page into it.
+	"plugin:window|create": "plugin:webview|create_webview_window",
 }
 
 func normalizeWindowLabel(label string) string {

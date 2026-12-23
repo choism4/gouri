@@ -466,7 +466,8 @@ func ExtractIPCWindowLabel(raw []byte, fallbackLabel string) string {
 func ResolveInitialURL(opts core.WindowOptions, cfg core.Config, hasCfg, smokeTest, devMode, hasGouriScheme bool, envDevURL, envDev string) string {
 	baseURL, hasBase := resolveBaseURL(cfg, hasCfg, smokeTest, devMode, hasGouriScheme, envDevURL, envDev)
 
-	if explicit := strings.TrimSpace(opts.URL); explicit != "" {
+	// Tauri's prepare_webview ignores "index.html" to simplify the URL.
+	if explicit := strings.TrimSpace(opts.URL); explicit != "" && !(explicit == "index.html" && baseURL != "") {
 		lower := strings.ToLower(explicit)
 		if strings.Contains(explicit, "://") || strings.HasPrefix(lower, "about:") {
 			return explicit

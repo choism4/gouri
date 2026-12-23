@@ -12,8 +12,8 @@ be replaced; nobody claims that it behaves the same.
 | crate | os | entries | ported | translated | covered | divergent | missing | not-applicable | unreviewed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | tao | macos | 649 | 0 | 0 | 73 | 94 | 227 | 255 | 0 |
-| tao | windows | 562 | 30 | 35 | 69 | 107 | 146 | 116 | 59 |
-| tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
+| tao | windows | 562 | 30 | 35 | 70 | 106 | 146 | 116 | 59 |
+| tao | linux | 279 | 0 | 0 | 0 | 1 | 0 | 0 | 278 |
 | tao | shared | 225 | 0 | 194 | 0 | 0 | 0 | 24 | 7 |
 | wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
 | wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
@@ -34,8 +34,8 @@ be replaced; nobody claims that it behaves the same.
 | tauri | macos | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 51 |
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **365** | **262** | **433** | **603** | **670** | **3536** |
+| tauri | shared | 1780 | 0 | 0 | 10 | 6 | 0 | 0 | 1764 |
+| **total** | | **5899** | **30** | **365** | **273** | **439** | **603** | **670** | **3519** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 

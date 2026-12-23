@@ -40,6 +40,7 @@ type App struct {
 	handlers                map[string]core.InvokeHandler
 	schemeHandlers          map[string]SchemeHandler
 	windows                 []*Window
+	events ipc.EventListeners
 	smokeTest               bool
 	smokeTimeout            time.Duration
 	devMode                 bool
@@ -209,40 +210,84 @@ func (a *App) RegisterSchemeHandler(scheme string, handler SchemeHandler) {
 	a.schemeHandlers[lower] = handler
 }
 
-// Emit broadcasts an event to all open windows by dispatching a DOM CustomEvent
-// named "gouri://<event>" with detail set to the JSON-marshaled payload.
+// Emit broadcasts an event to all windows; see EmitTo.
 func (a *App) Emit(event string, payload any) error {
 	return a.EmitTo("", event, payload)
 }
 
-// EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
-// If label is empty or "*", the event is broadcast to all open windows.
+// EmitTo sends an event to the window label, or to all windows if label is empty
+// or "*". Pages get it in two ways: listeners registered with
+// plugin:event|listen are chosen as Tauri's emit_to does, by the target they
+// registered with, in whichever window they are; and the page of the addressed
+// window gets a DOM CustomEvent named "gouri://<event>".
 func (a *App) EmitTo(label string, event string, payload any) error {
-	js, err := BuildEmitJS(event, payload)
-	if err != nil {
-		return err
-	}
-
 	target := strings.TrimSpace(label)
-	if target != "" && target != "*" {
-		w, ok := a.WindowByLabel(target)
-		if !ok {
-			return fmt.Errorf("window %q not found", target)
-		}
-		return w.Eval(js)
+	if target == "" || target == "*" {
+		return a.EmitToTarget(ipc.EventTarget{Kind: ipc.EventTargetAny}, event, payload)
 	}
+	w, ok := a.WindowByLabel(target)
+	if !ok {
+		return fmt.Errorf("window %q not found", target)
+	}
+	return a.emit(event, payload, payload, []*Window{w}, ipc.EventFilterForTarget(ipc.EventTarget{Kind: ipc.EventTargetAnyLabel, Label: target}))
+}
 
-	a.mu.RLock()
-	wins := append([]*Window(nil), a.windows...)
-	a.mu.RUnlock()
-
-	var firstErr error
-	for _, w := range wins {
-		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
-			firstErr = err
+// EmitToTarget is EmitTo for any kind of target. As in Tauri it is no error if
+// nothing has the label.
+func (a *App) EmitToTarget(target ipc.EventTarget, event string, payload any) error {
+	dom := a.windowList()
+	if target.Kind != ipc.EventTargetAny && target.Kind != ipc.EventTargetApp {
+		dom = nil
+		if w, ok := a.WindowByLabel(target.Label); ok {
+			dom = []*Window{w}
 		}
+	}
+	return a.emit(event, payload, payload, dom, ipc.EventFilterForTarget(target))
+}
+
+// emit sends payload to the listeners filter selects and domPayload as a DOM
+// event to the windows in dom.
+func (a *App) emit(event string, payload, domPayload any, dom []*Window, filter ipc.EventFilter) error {
+	var firstErr error
+	if len(dom) > 0 {
+		js, err := BuildEmitJS(event, domPayload)
+		if err != nil {
+			return err
+		}
+		for _, w := range dom {
+			if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	if err := a.emitToListeners(event, payload, filter); err != nil && firstErr == nil {
+		firstErr = err
 	}
 	return firstErr
+}
+
+// emitToListeners reaches only pages that registered a listener with
+// plugin:event|listen, so only pages that are allowed to listen.
+func (a *App) emitToListeners(event string, payload any, filter ipc.EventFilter) error {
+	wins := a.windowList()
+	webviews := make([]ipc.CallerWebview, len(wins))
+	for i, w := range wins {
+		webviews[i] = w.callerWebview()
+	}
+	return ipc.EmitToListeners(&a.events, webviews, event, payload, filter)
+}
+
+// emitCreated announces a new window as attach_webview and WindowBuilder::build do.
+func (a *App) emitCreated(label string) {
+	payload := map[string]any{"label": label}
+	_ = a.emitToListeners("tauri://webview-created", payload, nil)
+	_ = a.emitToListeners("tauri://window-created", payload, nil)
+}
+
+func (a *App) windowList() []*Window {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return append([]*Window(nil), a.windows...)
 }
 
 // SetMenu stores declarative menu items for API parity with darwin.
@@ -304,6 +349,7 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 		}
 	}
 
+	a.emitCreated(win.id)
 	return win, nil
 }
 
@@ -347,6 +393,9 @@ func (a *App) lookupHandler(cmd string) core.InvokeHandler {
 	a.mu.RLock()
 	h := a.handlers[cmd]
 	a.mu.RUnlock()
+	if h == nil {
+		h = ipc.BuiltinEventHandler(cmd)
+	}
 	return h
 }
 

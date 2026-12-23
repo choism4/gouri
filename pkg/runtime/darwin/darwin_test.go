@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -159,6 +160,33 @@ func TestComputeWindowStyleMask(t *testing.T) {
 	noMin := false
 	if got := computeWindowStyleMask(core.WindowOptions{Decorations: &noDeco, Minimizable: &noMin}); got != 0 {
 		t.Fatalf("undecorated non-minimizable styleMask = %#x, want borderless (0)", got)
+	}
+	noClose := false
+	if got := computeWindowStyleMask(core.WindowOptions{Closable: &noClose}); got != base&^nsWindowStyleMaskClosable {
+		t.Fatalf("closable=false styleMask = %#x, want %#x", got, base&^nsWindowStyleMaskClosable)
+	}
+}
+
+func TestCreateBehaviourFlags(t *testing.T) {
+	if got := createBehaviourFlags(core.WindowOptions{}); len(got) != 0 {
+		t.Fatalf("a plain window needs %v", got)
+	}
+	no := false
+	got := createBehaviourFlags(core.WindowOptions{Focusable: &no, AlwaysOnBottom: true, ContentProtected: true, VisibleOnAllWorkspaces: true})
+	want := []behaviourFlag{{windowFlagFocusable, false}, {windowFlagAlwaysOnBottom, true}, {windowFlagContentProtected, true}, {windowFlagVisibleOnAllWorkspaces, true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("flags = %v, want %v", got, want)
+	}
+}
+
+func TestIndexHTMLIsTheBaseURL(t *testing.T) {
+	t.Setenv("GOURI_DEV", "")
+	for dev, want := range map[string]string{"": defaultGouriEntryURL, "http://127.0.0.1:9999": "http://127.0.0.1:9999"} {
+		t.Setenv("GOURI_DEV_URL", dev)
+		a := &App{schemeHandlers: map[string]SchemeHandler{"gouri": nil}}
+		if got := a.resolveInitialURL(core.WindowOptions{URL: "index.html"}); got != want {
+			t.Errorf("index.html with dev URL %q = %q, want %q", dev, got, want)
+		}
 	}
 }
 

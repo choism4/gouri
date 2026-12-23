@@ -1,5 +1,4 @@
-import { invoke } from './core.js';
-import { listen } from './event.js';
+import { Channel, invoke } from './core.js';
 
 function normalizeItemRef(item) {
   if (!item) {
@@ -9,13 +8,6 @@ function normalizeItemRef(item) {
     return [item.rid, item.kind];
   }
   return item;
-}
-
-function normalizeItemsArg(items) {
-  if (Array.isArray(items)) {
-    return items.map(normalizeItemRef);
-  }
-  return [normalizeItemRef(items)];
 }
 
 function extractTuple(res, fallbackId = '') {
@@ -59,60 +51,36 @@ function isMenuItemInstance(item) {
   );
 }
 
-// Materializes inline option objects into native menu items (recursively for
-// submenus) so inline `action` callbacks register listeners just like calling
-// MenuItem.new / CheckMenuItem.new / IconMenuItem.new / Submenu.new directly.
-// Matches upstream tauri src/menu/plugin.rs MenuItemPayloadKind order.
-async function materializeMenuItem(item) {
-  if (!item) {
-    return item;
-  }
-  if (Array.isArray(item)) {
+// Like prepareItem and injectChannel of @tauri-apps/api/menu: an inline item goes
+// to the backend inside the command that takes it, with a channel for its action.
+function prepareItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return item;
   }
   if (isMenuItemInstance(item)) {
     return [item.rid, item.kind];
   }
-  if (typeof item !== 'object') {
-    return item;
+  const { action, ...options } = item;
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
+  } else if (action) {
+    options.handler = new Channel(action);
   }
-  let created;
-  if ('item' in item && item.item !== undefined) {
-    created = await PredefinedMenuItem.new(item);
-  } else if ('checked' in item && item.checked !== undefined || item.kind === 'Check') {
-    created = await CheckMenuItem.new(item);
-  } else if ('icon' in item && item.icon !== undefined && !Array.isArray(item.items) && item.kind !== 'Submenu' || item.kind === 'Icon') {
-    created = await IconMenuItem.new(item);
-  } else if (Array.isArray(item.items) || item.kind === 'Submenu') {
-    created = await Submenu.new(item);
-  } else {
-    created = await MenuItem.new(item);
-  }
-  return [created.rid, created.kind];
+  return options;
 }
 
-async function materializeItemsArg(items) {
-  const list = Array.isArray(items) ? items : [items];
-  const out = [];
-  for (const item of list) {
-    out.push(await materializeMenuItem(item));
-  }
-  return out;
+function prepareItems(items) {
+  return (Array.isArray(items) ? items : [items]).map(prepareItem);
 }
 
-async function attachActionListener(id, action) {
-  if (typeof action !== 'function') {
-    return;
+// Like newMenu of @tauri-apps/api/menu.
+async function newMenu(kind, opts) {
+  const { action, ...options } = opts ?? {};
+  if (Array.isArray(options.items)) {
+    options.items = options.items.map(prepareItem);
   }
-  try {
-    await listen('tauri://menu-event', (ev) => {
-      if (ev?.payload?.id === id) {
-        action(id, ev.payload);
-      }
-    });
-  } catch {
-    // Event bridge may not be installed in minimal non-DOM environments.
-  }
+  const res = await invoke('plugin:menu|new', { kind, options, handler: new Channel(action) });
+  return extractTuple(res, options.id ?? '');
 }
 
 class BaseMenuItem {
@@ -145,10 +113,7 @@ export class MenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'MenuItem', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('MenuItem', options);
     return new MenuItem(rid, id);
   }
 }
@@ -159,10 +124,7 @@ export class CheckMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Check', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Check', options);
     return new CheckMenuItem(rid, id);
   }
 
@@ -181,10 +143,7 @@ export class IconMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Icon', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Icon', options);
     return new IconMenuItem(rid, id);
   }
 }
@@ -195,10 +154,7 @@ export class PredefinedMenuItem extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const res = await invoke('plugin:menu|new', { kind: 'Predefined', options: rest });
-    const { rid, id } = extractTuple(res, rest.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Predefined', options);
     return new PredefinedMenuItem(rid, id);
   }
 }
@@ -209,30 +165,23 @@ export class Submenu extends BaseMenuItem {
   }
 
   static async new(options) {
-    const { action, ...rest } = options ?? {};
-    const opts = { ...rest };
-    if (Array.isArray(opts.items)) {
-      opts.items = await materializeItemsArg(opts.items);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Submenu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
-    await attachActionListener(id, action);
+    const { rid, id } = await newMenu('Submenu', options);
     return new Submenu(rid, id);
   }
 
   async append(items) {
-    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
     return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: await materializeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }
@@ -284,12 +233,7 @@ export class Menu {
   }
 
   static async new(options) {
-    const opts = { ...(options ?? {}) };
-    if (Array.isArray(opts.items)) {
-      opts.items = await materializeItemsArg(opts.items);
-    }
-    const res = await invoke('plugin:menu|new', { kind: 'Menu', options: opts });
-    const { rid, id } = extractTuple(res, opts.id ?? '');
+    const { rid, id } = await newMenu('Menu', options);
     return new Menu(rid, id);
   }
 
@@ -298,18 +242,18 @@ export class Menu {
   }
 
   async append(items) {
-    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|append', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async prepend(items) {
-    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: await materializeItemsArg(items) });
+    return invoke('plugin:menu|prepend', { rid: this.rid, kind: this.kind, items: prepareItems(items) });
   }
 
   async insert(items, position) {
     return invoke('plugin:menu|insert', {
       rid: this.rid,
       kind: this.kind,
-      items: await materializeItemsArg(items),
+      items: prepareItems(items),
       position,
     });
   }

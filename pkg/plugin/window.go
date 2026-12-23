@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -22,7 +21,13 @@ const (
 	CmdWindowList = "plugin:window|list"
 	// CmdWindowGetAllWindows is a Tauri-compat alias for CmdWindowList.
 	CmdWindowGetAllWindows = "plugin:window|get_all_windows"
-	// CmdWindowCreate dynamically creates a new window.
+	// CmdWebviewCreateWebviewWindow is Tauri's create_webview_window: it takes
+	// {"options": WindowConfig} and answers null.
+	CmdWebviewCreateWebviewWindow = "plugin:webview|create_webview_window"
+	// CmdWindowCreate is the route earlier compat versions used for the same: it
+	// takes the options themselves and answers {"label"}. Tauri's command of this
+	// name creates a window without a web view, which Gouri does not have, so the
+	// IPC policy asks for the grant of CmdWebviewCreateWebviewWindow.
 	CmdWindowCreate = "plugin:window|create"
 	// CmdWindowSetTitle sets the title of the window matching label.
 	CmdWindowSetTitle = "plugin:window|set_title"
@@ -341,6 +346,7 @@ func (p *WindowPlugin) registerOn(b CommandBinder) error {
 	b.Bind(CmdWindowExists, p.handleExists)
 	b.Bind(CmdWindowList, p.handleList)
 	b.Bind(CmdWindowGetAllWindows, p.handleList)
+	b.Bind(CmdWebviewCreateWebviewWindow, p.handleCreateWebviewWindow)
 	b.Bind(CmdWindowCreate, p.handleCreate)
 	b.Bind(CmdWindowSetTitle, p.handleSetTitle)
 	b.Bind(CmdWindowTitle, p.handleTitle)
@@ -504,27 +510,54 @@ func (p *WindowPlugin) handleList(ctx context.Context, _ json.RawMessage) (any, 
 	return labels, nil
 }
 
-func (p *WindowPlugin) handleCreate(ctx context.Context, payload json.RawMessage) (any, error) {
+func (p *WindowPlugin) handleCreateWebviewWindow(_ context.Context, payload json.RawMessage) (any, error) {
+	var args struct {
+		Options *windowCreateArgs `json:"options"`
+	}
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return nil, codedErrf(ErrCodeInvalidArgs, "invalid args `options` for command `create_webview_window`: %v", err)
+	}
+	if args.Options == nil {
+		return nil, codedErr(ErrCodeInvalidArgs, "invalid args `options` for command `create_webview_window`: command create_webview_window missing required key options")
+	}
+	if args.Options.Label == "" { // WindowConfig's default
+		args.Options.Label = core.DefaultWindowLabel
+	}
+	_, err := p.create(*args.Options)
+	return nil, err
+}
+
+func (p *WindowPlugin) handleCreate(_ context.Context, payload json.RawMessage) (any, error) {
 	var args windowCreateArgs
 	if err := unmarshalOptionalJSON(payload, &args); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "window create options: %v", err)
 	}
+	label, err := p.create(args)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"label": label}, nil
+}
+
+// create makes a window with a web view and returns its label. Every option is
+// handed to the runtime, which applies it before the window is shown or fails.
+func (p *WindowPlugin) create(args windowCreateArgs) (string, error) {
 	label := strings.TrimSpace(args.Label)
 	if label == "" {
-		return nil, codedErr(ErrCodeInvalidArgs, "window create requires non-empty \"label\"")
+		return "", codedErr(ErrCodeInvalidArgs, "window create requires non-empty \"label\"")
 	}
 	if args.Width < 0 || args.Height < 0 || args.MinWidth < 0 || args.MinHeight < 0 {
-		return nil, codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
+		return "", codedErr(ErrCodeInvalidArgs, "window dimensions must be non-negative")
 	}
 	if p.controller == nil {
-		return nil, codedErr(ErrCodeUnsupported, "window controller is not configured")
+		return "", codedErr(ErrCodeUnsupported, "window controller is not configured")
 	}
 	if p.controller.WindowExists(label) {
-		return nil, codedErrf(ErrCodeInvalidArgs, "window %q already exists", label)
+		return "", codedErrf(ErrCodeInvalidArgs, "window %q already exists", label)
 	}
 	createCtrl, ok := p.controller.(WindowCreateController)
 	if !ok {
-		return nil, codedErr(ErrCodeUnsupported, "window controller does not support create")
+		return "", codedErr(ErrCodeUnsupported, "window controller does not support create")
 	}
 
 	resizable := true
@@ -532,16 +565,10 @@ func (p *WindowPlugin) handleCreate(ctx context.Context, payload json.RawMessage
 		resizable = *args.Resizable
 	}
 
-	// Match upstream tauri src/manager/webview.rs: ignore "index.html" so the root URL serves "/".
-	url := args.URL
-	if url == "index.html" {
-		url = ""
-	}
-
 	opts := core.WindowOptions{
 		Label:                label,
 		Title:                args.Title,
-		URL:                  url,
+		URL:                  args.URL,
 		UserAgent:            args.UserAgent,
 		DisableIPC:           args.DisableIPC,
 		Width:                int(math.Round(args.Width)),
@@ -568,94 +595,26 @@ func (p *WindowPlugin) handleCreate(ctx context.Context, payload json.RawMessage
 		TrafficLightPosition: args.TrafficLightPosition,
 		Vibrancy:             args.Vibrancy,
 		DragDropEnabled:      args.DragDropEnabled,
+
+		X:                      args.X,
+		Y:                      args.Y,
+		Maximized:              args.Maximized,
+		AlwaysOnBottom:         args.AlwaysOnBottom,
+		VisibleOnAllWorkspaces: args.VisibleOnAllWorkspaces,
+		ContentProtected:       args.ContentProtected,
+		Closable:               args.Closable,
+		Focusable:              args.Focusable,
+		Focus:                  args.Focus,
 	}
 
 	win, err := createCtrl.CreateWindow(opts)
 	if err != nil {
-		return nil, codedErrf(ErrCodeInternal, "window create %q: %v", label, err)
+		return "", codedErrf(ErrCodeInternal, "window create %q: %v", label, err)
 	}
-	createdLabel := label
 	if win != nil && strings.TrimSpace(win.ID()) != "" {
-		createdLabel = win.ID()
+		label = win.ID()
 	}
-	p.applyPostCreateOptions(createdLabel, args)
-	// Match upstream tauri creation events: webview-created, then window-created.
-	if evCtrl, ok := p.controller.(WindowEventController); ok {
-		evPayload := map[string]string{"label": createdLabel}
-		_ = evCtrl.EmitTo("", "tauri://webview-created", evPayload)
-		_ = evCtrl.EmitTo("", "tauri://window-created", evPayload)
-	}
-	return map[string]string{"label": createdLabel}, nil
-}
-
-// applyPostCreateOptions forwards WindowConfig fields that are not on core.WindowOptions
-// through the existing optional controller interfaces.
-func (p *WindowPlugin) applyPostCreateOptions(label string, args windowCreateArgs) {
-	if !args.Center && (args.X != nil || args.Y != nil) {
-		if geomCtrl, ok := p.controller.(WindowGeometryController); ok {
-			x := 0.0
-			y := 0.0
-			if args.X != nil {
-				x = *args.X
-			}
-			if args.Y != nil {
-				y = *args.Y
-			}
-			px, py := int(math.Round(x)), int(math.Round(y))
-			if metrics, ok := p.controller.(WindowMetricsController); ok {
-				if scale, err := metrics.WindowScaleFactor(label); err == nil && scale > 0 && !math.IsNaN(scale) && !math.IsInf(scale, 0) {
-					px = int(math.Round(x * scale))
-					py = int(math.Round(y * scale))
-				}
-			}
-			if args.X == nil || args.Y == nil {
-				if posCtrl, ok := p.controller.(WindowOuterPositionController); ok {
-					if cx, cy, err := posCtrl.WindowOuterPosition(label); err == nil {
-						if args.X == nil {
-							px = cx
-						}
-						if args.Y == nil {
-							py = cy
-						}
-					}
-				}
-			}
-			_ = geomCtrl.SetWindowPosition(label, px, py)
-		}
-	}
-	if flagsCtrl, ok := p.controller.(WindowFlagsController); ok {
-		applyFlag := func(flag string, val bool) {
-			if err := flagsCtrl.SetWindowFlag(label, flag, val); err != nil && !errors.Is(err, errors.ErrUnsupported) {
-				// Best-effort post-create application; window was already created.
-			}
-		}
-		if args.Closable != nil && !*args.Closable {
-			applyFlag(WindowFlagClosable, false)
-		}
-		if args.Focusable != nil && !*args.Focusable {
-			applyFlag(WindowFlagFocusable, false)
-		}
-		if args.AlwaysOnBottom {
-			applyFlag(WindowFlagAlwaysOnBottom, true)
-		}
-		if args.VisibleOnAllWorkspaces {
-			applyFlag(WindowFlagVisibleOnAllWorkspaces, true)
-		}
-		if args.ContentProtected {
-			applyFlag(WindowFlagContentProtected, true)
-		}
-	}
-	if args.Maximized {
-		if stateCtrl, ok := p.controller.(WindowStateController); ok {
-			_ = stateCtrl.MaximizeWindow(label)
-		}
-	}
-	visible := args.Visible == nil || *args.Visible
-	if visible && args.Focus != nil && *args.Focus {
-		if focusCtrl, ok := p.controller.(WindowFocusController); ok {
-			_ = focusCtrl.FocusWindow(label)
-		}
-	}
+	return label, nil
 }
 
 // normalizeBackgroundColor converts Tauri's Color JSON forms ("#rrggbb", "#rrggbbaa",

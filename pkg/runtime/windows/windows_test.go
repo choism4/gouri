@@ -596,6 +596,13 @@ func TestResolveInitialURLAndLoaderDiscovery(t *testing.T) {
 	if got := ResolveInitialURL(core.WindowOptions{URL: "?win=2"}, cfg, true, false, false, true, "", ""); got != "gouri://localhost/?win=2" {
 		t.Fatalf("relative prod query URL = %q", got)
 	}
+	// index.html is the base URL itself.
+	if got := ResolveInitialURL(core.WindowOptions{URL: "index.html"}, cfg, true, false, false, true, "", ""); got != defaultGouriEntryURL {
+		t.Fatalf("index.html = %q", got)
+	}
+	if got := ResolveInitialURL(core.WindowOptions{URL: "index.html"}, cfg, true, false, true, true, "", ""); got != "http://localhost:5173" {
+		t.Fatalf("index.html in dev = %q", got)
+	}
 
 	// Verify WebView2Loader.dll search priority order.
 	envMap := map[string]string{

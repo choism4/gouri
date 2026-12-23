@@ -1,15 +1,15 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 48	macos,windows,linux	method	AboutMetadata::into_metadata	8918b0d6df1a	unreviewed				
-106	macos,windows,linux	method	SubmenuPayload::create_item	9710307736b1	unreviewed				
-146	macos,windows,linux	method	CheckMenuItemPayload::create_item	bfa47be50c96	unreviewed				
-194	macos,windows,linux	method	IconMenuItemPayload::create_item	6f0f61b70345	unreviewed				
-241	macos,windows,linux	method	MenuItemPayload::create_item	d44c0164e627	unreviewed				
+106	macos,windows,linux	method	SubmenuPayload::create_item	9710307736b1	divergent	read		pkg/plugin/menu/menu.go#creation.create	The icon of a submenu is ignored.
+146	macos,windows,linux	method	CheckMenuItemPayload::create_item	bfa47be50c96	covered	read		pkg/plugin/menu/menu.go#creation.create	
+194	macos,windows,linux	method	IconMenuItemPayload::create_item	6f0f61b70345	divergent	read		pkg/plugin/menu/menu.go#creation.create	The item is made, but the icon is not shown.
+241	macos,windows,linux	method	MenuItemPayload::create_item	d44c0164e627	covered	read		pkg/plugin/menu/menu.go#creation.create	
 277	macos,windows,linux	method	PredefinedMenuItemPayload::create_item	7d875f52cbc2	unreviewed				
-326	macos,windows,linux	method	MenuItemPayloadKind::with_item	c064399996e5	unreviewed				
-360	macos,windows,linux	fn	new	be98b19fcf43	unreviewed				
-470	macos,windows,linux	fn	append	78e503bf4cd4	unreviewed				
-497	macos,windows,linux	fn	prepend	d6bae406377a	unreviewed				
-524	macos,windows,linux	fn	insert	ea6b9fec71f8	unreviewed				
+326	macos,windows,linux	method	MenuItemPayloadKind::with_item	c064399996e5	covered	read		pkg/plugin/menu/menu.go#creation.resolve,pkg/plugin/menu/menu.go#inlineKind	
+360	macos,windows,linux	fn	new	be98b19fcf43	covered	read		pkg/plugin/menu/menu.go#Plugin.handleNew	A failed command also forgets the channels of the items it made before the failure.
+470	macos,windows,linux	fn	append	78e503bf4cd4	covered	read		pkg/plugin/menu/menu.go#Plugin.handleAppend,pkg/plugin/menu/menu.go#Plugin.addItems	
+497	macos,windows,linux	fn	prepend	d6bae406377a	covered	read		pkg/plugin/menu/menu.go#Plugin.handlePrepend,pkg/plugin/menu/menu.go#Plugin.addItems	
+524	macos,windows,linux	fn	insert	ea6b9fec71f8	covered	read		pkg/plugin/menu/menu.go#Plugin.handleInsert,pkg/plugin/menu/menu.go#Plugin.addItems	
 554	macos,windows,linux	fn	remove	75d54ed46869	unreviewed				
 578	macos,windows,linux	macro	make_item_resource!	3e93f31825bc	unreviewed				
 593	macos,windows,linux	fn	remove_at	628808b89978	unreviewed				

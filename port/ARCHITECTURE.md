@@ -272,6 +272,16 @@ it. "Source" means it was read in the pinned source only.
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
 
+### Departures
+
+Where Gouri does not do what upstream does, although it could. Only for a crash, memory unsafety or
+security; errors in place of panics follow the rule under Panics and are not listed.
+
+| Departure | Reason |
+|---|---|
+| Windows and Linux: a window with `contentProtected` that the system refuses to keep out of screen captures is not created, and the command or `CreateWindow` returns the error. Upstream ignores the failure on Windows and the option on Linux, and opens the window unprotected | security: the application believes its content cannot be captured |
+| `plugin:window\|create` needs the permission of `plugin:webview\|create_webview_window`. Upstream's command makes a window without a web view, which Gouri does not have; Gouri's also loads a page | security: `core:window:allow-create` does not allow a page to be loaded upstream |
+
 ## What stays and what goes
 
 | Gouri today | Decision |

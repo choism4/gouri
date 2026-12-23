@@ -251,6 +251,15 @@ func TestShowWithoutFocus(t *testing.T) {
 	if c := f.take(); c[len(c)-1] != "ShowNoActivate" {
 		t.Errorf("last call = %s, want ShowNoActivate", c[len(c)-1])
 	}
+
+	// The end of init: only the first show leaves the focus alone.
+	w.RemoveDontFocus()
+	w.SetVisible(false)
+	f.take()
+	w.SetVisible(true)
+	if c := f.take(); c[len(c)-1] != "Show" {
+		t.Errorf("last call of the second show = %s, want Show", c[len(c)-1])
+	}
 }
 
 func TestFullscreenOnMaximizedWindowRestoresPlacement(t *testing.T) {

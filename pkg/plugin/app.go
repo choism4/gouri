@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -22,7 +23,8 @@ const (
 	CmdAppIdentifier = "plugin:app|identifier"
 	// CmdAppSupportsMultipleWindows reports whether multiple windows are supported.
 	CmdAppSupportsMultipleWindows = "plugin:app|supports_multiple_windows"
-	// CmdAppBundleType returns the installer bundle type (nil when unknown/unpackaged).
+	// CmdAppBundleType returns the type of the bundle the application is packaged in,
+	// null when it is not known.
 	CmdAppBundleType = "plugin:app|bundle_type"
 
 	defaultAppName      = "Gouri"
@@ -95,11 +97,39 @@ func (p *AppPlugin) handleIdentifier(_ context.Context, _ json.RawMessage) (any,
 }
 
 func (p *AppPlugin) handleSupportsMultipleWindows(_ context.Context, _ json.RawMessage) (any, error) {
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		// Upstream asks the device there; Gouri has no runtime for either.
+		return nil, codedErr(ErrCodeUnsupported, "supports_multiple_windows is not available on "+runtime.GOOS)
+	}
 	return true, nil
 }
 
+// tauriBundleType is the variable __TAURI_BUNDLE_TYPE of tauri-utils: a bundler
+// replaces the last three letters in the finished binary.
+var tauriBundleType = "__TAURI_BUNDLE_TYPE_VAR_UNK"
+
+// bundleType is tauri_utils::platform::bundle_type.
+func bundleType(marker, goos string) any {
+	switch marker {
+	case "__TAURI_BUNDLE_TYPE_VAR_DEB":
+		return "deb"
+	case "__TAURI_BUNDLE_TYPE_VAR_RPM":
+		return "rpm"
+	case "__TAURI_BUNDLE_TYPE_VAR_APP":
+		return "appimage"
+	case "__TAURI_BUNDLE_TYPE_VAR_MSI":
+		return "msi"
+	case "__TAURI_BUNDLE_TYPE_VAR_NSS":
+		return "nsis"
+	}
+	if goos == "darwin" {
+		return "app"
+	}
+	return nil
+}
+
 func (p *AppPlugin) handleBundleType(_ context.Context, _ json.RawMessage) (any, error) {
-	return nil, nil
+	return bundleType(tauriBundleType, runtime.GOOS), nil
 }
 
 func (p *AppPlugin) handleVersion(_ context.Context, _ json.RawMessage) (any, error) {

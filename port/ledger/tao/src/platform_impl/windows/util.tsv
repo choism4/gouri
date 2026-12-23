@@ -42,7 +42,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 390	windows	fn	PRIMARYLANGID	7a28ad35f881	not-applicable	read			Bit or string helper; Go uses operators, utf16Ptr and utf16PtrToString.
 397	windows	fn	RGB	93e86e37ef13	covered	read		pkg/runtime/windows/window_helpers.go#ColorRefFromRGB	
 401	windows	fn	get_instance_handle	637ac5efcb0f	divergent	read		internal/port/sys/win32/win32_windows.go#GetModuleHandle	tao uses the module that contains the code (a DLL works); Gouri uses the executable.
-419	windows	fn	get_frame_thickness	b2ffd9f6ac7d	divergent	read		internal/port/sys/win32/win32_windows.go#GetSystemMetricsForDPI	Gouri adds the padded border at the call site.
+419	windows	fn	get_frame_thickness	b2ffd9f6ac7d	covered	read		pkg/runtime/windows/window_create_windows.go#frameThickness	Frame code elsewhere still adds the padded border itself.
 425	windows	fn	calculate_insets_for_dpi	cfe2fc274612	missing	read			Undecorated shadow insets are missing.
 454	windows	fn	calculate_window_insets	8608e8ed3fb2	missing	read			Undecorated shadow insets are missing.
 463	windows	fn	window_size_offsets	fa61ec405740	missing	read			Undecorated shadow insets are missing.

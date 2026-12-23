@@ -24,7 +24,7 @@ export interface MenuItemOptions {
   text: string;
   enabled?: boolean;
   accelerator?: string;
-  action?: (id: string, payload?: unknown) => void;
+  action?: (id: string) => void;
 }
 
 export interface CheckMenuItemOptions extends MenuItemOptions {
@@ -39,7 +39,7 @@ export interface PredefinedMenuItemOptions {
   id?: string;
   text?: string;
   item: PredefinedMenuItemKind;
-  action?: (id: string, payload?: unknown) => void;
+  action?: (id: string) => void;
 }
 
 export type AnyMenuItem =
