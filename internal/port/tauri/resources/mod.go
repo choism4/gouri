@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"reflect"
+	"sort"
 	"sync"
 )
 
@@ -194,7 +195,8 @@ func (t *ResourceTable) TakeAny(rid ResourceId) (Resource, error) {
 	return res, nil
 }
 
-// Names returns a snapshot of (id, name) pairs for all resources currently stored.
+// Names returns a snapshot of (id, name) pairs sorted by ID ascending, matching
+// Rust ResourceTable::names order.
 func (t *ResourceTable) Names() []ResourceEntry {
 	t.mu.RLock()
 	entries := make([]ResourceEntry, 0, len(t.index))
@@ -202,6 +204,9 @@ func (t *ResourceTable) Names() []ResourceEntry {
 		entries = append(entries, ResourceEntry{ID: id, Name: resourceDisplayName(res)})
 	}
 	t.mu.RUnlock()
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].ID < entries[j].ID
+	})
 	return entries
 }
 
@@ -223,7 +228,8 @@ func (t *ResourceTable) Close(rid ResourceId) error {
 }
 
 // CloseAll removes every resource from the table and calls Close() on each
-// outside the table lock.
+// outside the table lock. If a resource's Close() panics, remaining resources
+// are still closed before re-panicking the first panic.
 func (t *ResourceTable) CloseAll() {
 	t.mu.Lock()
 	items := make([]Resource, 0, len(t.index))
@@ -232,10 +238,26 @@ func (t *ResourceTable) CloseAll() {
 		delete(t.index, id)
 	}
 	t.mu.Unlock()
+	var (
+		hasPanic   bool
+		firstPanic any
+	)
 	for _, res := range items {
-		if res != nil {
-			res.Close()
+		if res == nil {
+			continue
 		}
+		func() {
+			defer func() {
+				if r := recover(); r != nil && !hasPanic {
+					hasPanic = true
+					firstPanic = r
+				}
+			}()
+			res.Close()
+		}()
+	}
+	if hasPanic {
+		panic(firstPanic)
 	}
 }
 

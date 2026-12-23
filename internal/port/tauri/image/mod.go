@@ -8,16 +8,16 @@
 // (image 0.25.10 with default-features = false): PNG and ICO only.
 // JPEG, GIF, BMP, WebP, etc. are rejected.
 //
-// Pixel decoding differences vs Go stdlib / Rust `image 0.25.10`:
-//   - Verified byte-for-byte against real `image 0.25.10` in image_test.go (17/17).
-//   - Go stdlib `image/png` produces 16-bit samples (NRGBA64/Gray16); naive `>> 8`
-//     truncation differs from `image 0.25.10` (e.g. 0x01ff -> 0x01 vs 0x02). We use
-//     `(v + 128) / 257` (exact match to `image 0.25.10` `FromColor` on png_rgba16
-//     and png_gray16).
-//   - For 32bpp ICO DIBs whose alpha bytes are all 0, `image 0.25.10` preserves
-//     alpha = 0 instead of recovering alpha from the AND mask (unlike Windows
-//     `LoadImageW` in src/image/mod.rs:321-335). decodeICODIB applies the AND
-//     mask only when bpp < 32 to match `image 0.25.10`.
+// Pixel decoding notes vs Go stdlib / Rust `image 0.25.10`:
+//   - 16-bit PNG samples (NRGBA64, RGBA64, Gray16) are rounded via
+//     `(v + 128) / 257` (matching `image 0.25.10` `FromColor`).
+//   - Bad CRCs on ancillary (non-critical, lowercase first letter) PNG chunks
+//     are ignored (matching Rust's `png` crate); critical chunk CRCs stay strict.
+//   - ICO decoding follows `image 0.25.10` `src/codecs/ico/decoder.rs`:
+//     selects highest `(bits_per_pixel, width * height)`, supports 1/2/4/8/16/24/32bpp
+//     DIBs, applies the AND mask at every depth (including 32bpp), checks entry
+//     dimensions against enclosed PNG/BMP headers, requires embedded PNGs to be
+//     8-bit RGBA, and validates exact XOR+mask data sizes.
 //   - Windows `FromIconResource` / `FromAppIconResource` (LoadImageW / GDI) are
 //     not implemented in this headless slice and are marked `missing` in the ledger.
 
@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	stdimage "image"
 	"image/color"
 	"image/png"
@@ -127,11 +128,51 @@ func FromPath(p string) (Image, error) {
 }
 
 func decodePNG(data []byte) (Image, error) {
-	img, err := png.Decode(bytes.NewReader(data))
+	cleaned := fixAncillaryPNGCRCs(data)
+	img, err := png.Decode(bytes.NewReader(cleaned))
 	if err != nil {
 		return Image{}, fmt.Errorf("failed to process image: %w", err)
 	}
 	return imageToNRGBA8(img)
+}
+
+// fixAncillaryPNGCRCs recomputes mismatched CRCs on ancillary (non-critical,
+// lowercase first byte) PNG chunks while leaving critical chunk CRCs untouched,
+// matching the Rust `png` crate behavior accepted by `image 0.25.10`.
+func fixAncillaryPNGCRCs(data []byte) []byte {
+	if !bytes.HasPrefix(data, pngMagic) {
+		return data
+	}
+	var out []byte
+	pos := len(pngMagic)
+	for pos+8 <= len(data) {
+		length := int(binary.BigEndian.Uint32(data[pos : pos+4]))
+		if length < 0 || uint64(pos)+8+uint64(length)+4 > uint64(len(data)) {
+			break
+		}
+		chunkType := data[pos+4 : pos+8]
+		crcOff := pos + 8 + length
+		// Bit 5 of first byte == 1 (lowercase ASCII) => ancillary chunk.
+		if chunkType[0]&0x20 != 0 {
+			want := crc32.ChecksumIEEE(data[pos+4 : crcOff])
+			got := binary.BigEndian.Uint32(data[crcOff : crcOff+4])
+			if got != want {
+				if out == nil {
+					out = make([]byte, len(data))
+					copy(out, data)
+				}
+				binary.BigEndian.PutUint32(out[crcOff:crcOff+4], want)
+			}
+		}
+		pos = crcOff + 4
+		if string(chunkType) == "IEND" {
+			break
+		}
+	}
+	if out != nil {
+		return out
+	}
+	return data
 }
 
 func scale16To8(hi, lo byte) byte {
@@ -170,6 +211,30 @@ func imageToNRGBA8(img stdimage.Image) (Image, error) {
 				out[do+1] = scale16To8(src.Pix[so+2], src.Pix[so+3])
 				out[do+2] = scale16To8(src.Pix[so+4], src.Pix[so+5])
 				out[do+3] = scale16To8(src.Pix[so+6], src.Pix[so+7])
+			}
+		}
+	case *stdimage.RGBA64:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				so := y*src.Stride + x*8
+				do := (y*w + x) * 4
+				a := uint32(src.Pix[so+6])<<8 | uint32(src.Pix[so+7])
+				if a == 0xffff {
+					out[do] = scale16To8(src.Pix[so], src.Pix[so+1])
+					out[do+1] = scale16To8(src.Pix[so+2], src.Pix[so+3])
+					out[do+2] = scale16To8(src.Pix[so+4], src.Pix[so+5])
+					out[do+3] = 0xff
+				} else if a == 0 {
+					out[do], out[do+1], out[do+2], out[do+3] = 0, 0, 0, 0
+				} else {
+					r := (uint32(src.Pix[so])<<8 | uint32(src.Pix[so+1])) * 0xffff / a
+					g := (uint32(src.Pix[so+2])<<8 | uint32(src.Pix[so+3])) * 0xffff / a
+					bl := (uint32(src.Pix[so+4])<<8 | uint32(src.Pix[so+5])) * 0xffff / a
+					out[do] = byte((r + 128) / 257)
+					out[do+1] = byte((g + 128) / 257)
+					out[do+2] = byte((bl + 128) / 257)
+					out[do+3] = byte((a + 128) / 257)
+				}
 			}
 		}
 	case *stdimage.Gray:
@@ -226,25 +291,47 @@ type icoEntry struct {
 	offset     uint32
 }
 
+// lookup5BitTo8Bit matches image 0.25.10 src/codecs/bmp/decoder.rs.
+var lookup5BitTo8Bit = [32]byte{
+	0, 8, 16, 25, 33, 41, 49, 58, 66, 74, 82, 90, 99, 107, 115, 123,
+	132, 140, 148, 156, 165, 173, 181, 189, 197, 206, 214, 222, 230, 239, 247, 255,
+}
+
+func icoMatchesDims(entry icoEntry, w, h uint32) bool {
+	if w > 256 {
+		w = 256
+	}
+	if h > 256 {
+		h = 256
+	}
+	return entry.width == w && entry.height == h
+}
+
 // decodeICO decodes an ICO container selecting the best entry per `image 0.25.10`
-// (`ico::IconDir` / `codecs::ico::IcoDecoder`: largest width, then height, then bpp).
+// (`src/codecs/ico/decoder.rs`: highest bit depth, then largest area).
 func decodeICO(data []byte) (Image, error) {
 	if len(data) < 6 {
 		return Image{}, errors.New("failed to process image: truncated ICO header")
 	}
 	count := int(binary.LittleEndian.Uint16(data[4:6]))
 	if count == 0 {
-		return Image{}, errors.New("failed to process image: ICO contains no entries")
+		return Image{}, errors.New("failed to process image: ICO directory contains no image")
 	}
 	dirEnd := uint64(6) + uint64(count)*16
 	if dirEnd > uint64(len(data)) {
 		return Image{}, errors.New("failed to process image: truncated ICO directory")
 	}
-	bestIdx := -1
-	var best icoEntry
 	entries := make([]icoEntry, count)
 	for i := 0; i < count; i++ {
 		off := 6 + i*16
+		planes := binary.LittleEndian.Uint16(data[off+4 : off+6])
+		if planes > 256 {
+			return Image{}, errors.New("failed to process image: ICO image entry has too many color planes or too large hotspot value")
+		}
+		bpp := binary.LittleEndian.Uint16(data[off+6 : off+8])
+		if bpp > 256 {
+			return Image{}, errors.New("failed to process image: ICO image entry has too many bits per pixel or too large hotspot value")
+		}
 		w := uint32(data[off])
 		if w == 0 {
 			w = 256
@@ -253,22 +340,24 @@ func decodeICO(data []byte) (Image, error) {
 		if h == 0 {
 			h = 256
 		}
-		e := icoEntry{
+		entries[i] = icoEntry{
 			width:      w,
 			height:     h,
 			colorCount: data[off+2],
-			bitCount:   binary.LittleEndian.Uint16(data[off+6 : off+8]),
+			bitCount:   bpp,
 			bytesInRes: binary.LittleEndian.Uint32(data[off+8 : off+12]),
 			offset:     binary.LittleEndian.Uint32(data[off+12 : off+16]),
 		}
-		entries[i] = e
-		// Match image 0.25.10 IcoDecoder best_entry: maximize (width, bit_count, height).
-		if bestIdx < 0 ||
-			e.width > best.width ||
-			(e.width == best.width && e.bitCount > best.bitCount) ||
-			(e.width == best.width && e.bitCount == best.bitCount && e.height > best.height) {
-			bestIdx = i
+	}
+	// Match image 0.25.10 best_entry: start from the last entry and maximize
+	// (bits_per_pixel, real_width * real_height).
+	best := entries[len(entries)-1]
+	bestArea := best.width * best.height
+	for _, e := range entries[:len(entries)-1] {
+		area := e.width * e.height
+		if e.bitCount > best.bitCount || (e.bitCount == best.bitCount && area > bestArea) {
 			best = e
+			bestArea = area
 		}
 	}
 	start := uint64(best.offset)
@@ -278,9 +367,37 @@ func decodeICO(data []byte) (Image, error) {
 	}
 	payload := data[start:end]
 	if bytes.HasPrefix(payload, pngMagic) {
-		return decodePNG(payload)
+		return decodeICOPNG(payload, best)
 	}
 	return decodeICODIB(payload, best)
+}
+
+func decodeICOPNG(payload []byte, entry icoEntry) (Image, error) {
+	if len(payload) < len(pngMagic) {
+		return Image{}, errors.New("failed to process image: Entry specified a length that is shorter than PNG header!")
+	}
+	// Parse IHDR to verify exact 8-bit RGBA and matching dimensions.
+	if len(payload) < len(pngMagic)+8+13+4 {
+		return Image{}, errors.New("failed to process image: truncated PNG IHDR inside ICO")
+	}
+	ihdrType := string(payload[len(pngMagic)+4 : len(pngMagic)+8])
+	ihdrLen := binary.BigEndian.Uint32(payload[len(pngMagic) : len(pngMagic)+4])
+	if ihdrType != "IHDR" || ihdrLen != 13 {
+		return Image{}, errors.New("failed to process image: invalid PNG IHDR inside ICO")
+	}
+	ihdr := payload[len(pngMagic)+8 : len(pngMagic)+8+13]
+	w := binary.BigEndian.Uint32(ihdr[0:4])
+	h := binary.BigEndian.Uint32(ihdr[4:8])
+	bitDepth := ihdr[8]
+	colorType := ihdr[9]
+	if !icoMatchesDims(entry, w, h) {
+		return Image{}, fmt.Errorf("failed to process image: Entry(%d, %d) and PNG(%d, %d) dimensions do not match!",
+			entry.width, entry.height, w, h)
+	}
+	if colorType != 6 || bitDepth != 8 {
+		return Image{}, errors.New("failed to process image: The PNG is not in RGBA format!")
+	}
+	return decodePNG(payload)
 }
 
 func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
@@ -309,6 +426,10 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 	}
 	if h%2 == 0 && uint32(h/2) == entry.height {
 		h /= 2
+	}
+	if !icoMatchesDims(entry, uint32(w), uint32(h)) {
+		return Image{}, fmt.Errorf("failed to process image: Entry(%d, %d) and BMP(%d, %d) dimensions do not match!",
+			entry.width, entry.height, w, h)
 	}
 	if uint64(w)*uint64(h)*4 > 1<<30 {
 		return Image{}, fmt.Errorf("failed to process image: ICO DIB too large (%dx%d)", w, h)
@@ -346,13 +467,15 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 
 	andRowStride := ((w + 31) / 32) * 4
 	andSize := uint64(andRowStride) * uint64(h)
+	remaining := uint64(len(payload)) - uint64(pos)
 	var andData []byte
-	if uint64(pos)+andSize <= uint64(len(payload)) {
+	if remaining >= andSize {
 		andData = payload[pos : pos+int(andSize)]
+	} else if remaining != 0 {
+		return Image{}, errors.New("failed to process image: ICO image data size did not match expected size")
 	}
 
 	out := make([]byte, w*h*4)
-	allAlphaZero := true
 	topDown := hSigned < 0
 	for y := 0; y < h; y++ {
 		srcY := y
@@ -368,13 +491,16 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 				out[do+1] = row[x*4+1]
 				out[do+2] = row[x*4]
 				out[do+3] = row[x*4+3]
-				if out[do+3] != 0 {
-					allAlphaZero = false
-				}
 			case 24:
 				out[do] = row[x*3+2]
 				out[do+1] = row[x*3+1]
 				out[do+2] = row[x*3]
+				out[do+3] = 0xff
+			case 16:
+				px := binary.LittleEndian.Uint16(row[x*2 : x*2+2])
+				out[do] = lookup5BitTo8Bit[(px>>10)&0x1f]
+				out[do+1] = lookup5BitTo8Bit[(px>>5)&0x1f]
+				out[do+2] = lookup5BitTo8Bit[px&0x1f]
 				out[do+3] = 0xff
 			case 8:
 				idx := int(row[x])
@@ -394,6 +520,14 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 					c := palette[idx]
 					out[do], out[do+1], out[do+2], out[do+3] = c.R, c.G, c.B, 0xff
 				}
+			case 2:
+				b := row[x/4]
+				shift := uint(6 - 2*(x%4))
+				idx := int((b >> shift) & 0x03)
+				if idx < len(palette) {
+					c := palette[idx]
+					out[do], out[do+1], out[do+2], out[do+3] = c.R, c.G, c.B, 0xff
+				}
 			case 1:
 				idx := int((row[x/8] >> uint(7-(x%8))) & 1)
 				if idx < len(palette) {
@@ -406,9 +540,9 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		}
 	}
 
-	// Apply AND mask only when bpp < 32 (matching image 0.25.10 ICO decoder;
-	// 32bpp DIBs preserve their literal alpha bytes even when all are 0).
-	if andData != nil && bpp < 32 {
+	// Apply AND mask at every depth including 32bpp (matching image 0.25.10
+	// src/codecs/ico/decoder.rs:344-362).
+	if andData != nil {
 		for y := 0; y < h; y++ {
 			srcY := y
 			if !topDown {
@@ -422,7 +556,6 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 			}
 		}
 	}
-	_ = allAlphaZero
 	return Image{rgba: out, borrowed: false, width: uint32(w), height: uint32(h)}, nil
 }
 
@@ -463,41 +596,61 @@ func (j *JsImage) UnmarshalJSON(data []byte) error {
 		*j = JsImage{Kind: JsImagePath, Path: p}
 		return nil
 	case '[':
-		var nums []int
+		var nums []*int
 		if err := json.Unmarshal(trimmed, &nums); err != nil {
 			return err
 		}
 		bs := make([]byte, len(nums))
 		for i, n := range nums {
-			if n < 0 || n > 255 {
-				return fmt.Errorf("byte value %d out of range 0..255", n)
+			if n == nil {
+				return fmt.Errorf("byte element %d must be an integer, not null", i)
 			}
-			bs[i] = byte(n)
+			if *n < 0 || *n > 255 {
+				return fmt.Errorf("byte value %d out of range 0..255", *n)
+			}
+			bs[i] = byte(*n)
 		}
 		*j = JsImage{Kind: JsImageBytes, Bytes: bs}
 		return nil
 	case '{':
-		var raw struct {
-			RGBA   []int   `json:"rgba"`
-			Width  *uint32 `json:"width"`
-			Height *uint32 `json:"height"`
-		}
-		if err := json.Unmarshal(trimmed, &raw); err != nil {
+		// Reject case-insensitive field matches (e.g. "Width") by checking exact keys.
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(trimmed, &m); err != nil {
 			return err
 		}
-		if raw.RGBA == nil || raw.Width == nil || raw.Height == nil {
-			return errors.New("JsImage object requires rgba, width, and height")
+		rawRGBA, hasRGBA := m["rgba"]
+		rawW, hasW := m["width"]
+		rawH, hasH := m["height"]
+		if !hasRGBA || !hasW || !hasH {
+			return errors.New("JsImage object requires exact lowercase keys rgba, width, and height")
 		}
-		bs := make([]byte, len(raw.RGBA))
-		for i, n := range raw.RGBA {
-			if n < 0 || n > 255 {
-				return fmt.Errorf("byte value %d out of range 0..255", n)
+		var nums []*int
+		if err := json.Unmarshal(rawRGBA, &nums); err != nil || nums == nil {
+			return errors.New("JsImage rgba must be a non-null array of bytes")
+		}
+		bs := make([]byte, len(nums))
+		for i, n := range nums {
+			if n == nil {
+				return fmt.Errorf("byte element %d must be an integer, not null", i)
 			}
-			bs[i] = byte(n)
+			if *n < 0 || *n > 255 {
+				return fmt.Errorf("byte value %d out of range 0..255", *n)
+			}
+			bs[i] = byte(*n)
 		}
-		*j = JsImage{Kind: JsImageRGBA, RGBA: bs, Width: *raw.Width, Height: *raw.Height}
+		var width, height *uint32
+		if err := json.Unmarshal(rawW, &width); err != nil || width == nil {
+			return errors.New("JsImage width must be a non-null u32")
+		}
+		if err := json.Unmarshal(rawH, &height); err != nil || height == nil {
+			return errors.New("JsImage height must be a non-null u32")
+		}
+		*j = JsImage{Kind: JsImageRGBA, RGBA: bs, Width: *width, Height: *height}
 		return nil
 	default:
+		if trimmed[0] < '0' || trimmed[0] > '9' {
+			return fmt.Errorf("invalid JsImage JSON: %s", string(trimmed))
+		}
 		var rid resources.ResourceId
 		if err := json.Unmarshal(trimmed, &rid); err != nil {
 			return err

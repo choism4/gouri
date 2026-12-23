@@ -12,7 +12,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 187	macos,windows,linux,ios,android	impl	<Image as Resource>	febea2451a12	not-applicable	read			Rust trait impl header; Image implements resources.Resource
 193	macos,windows,linux,ios,android	method	Image::new_owned	3a08e5f46f88	translated	unit		internal/port/tauri/image/mod.go#NewOwned	not yet wired into runtime or independently checked
 204	macos,windows,linux,ios,android	method	Image::new	59b2764d8038	translated	unit		internal/port/tauri/image/mod.go#New	not yet wired into runtime or independently checked
-217	macos,windows,linux,ios,android	method	Image::from_bytes	c88b9e66796b	translated	unit		internal/port/tauri/image/mod.go#FromBytes	PNG and ICO only; pixel-matched 17/17 against image 0.25.10
+217	macos,windows,linux,ios,android	method	Image::from_bytes	c88b9e66796b	translated	unit		internal/port/tauri/image/mod.go#FromBytes	PNG and ICO only; ignores bad CRCs on ancillary PNG chunks; ICO matches image 0.25.10 decoder (all-depth AND mask, (bpp, area) pick, 1/2/4/8/16/24/32bpp, PNG RGBA8/dim/size checks)
 232	macos,windows,linux,ios,android	method	Image::from_path	3dea86004b91	translated	unit		internal/port/tauri/image/mod.go#FromPath	not yet wired into runtime or independently checked
 244	windows	method	Image::from_app_icon_resource	e4c460b9d97a	missing	read			Windows LoadImageW icon resource lookup awaits non-headless slice
 273	windows	method	Image::from_icon_resource	d045ac0dc0c5	missing	read			Windows LoadImageW icon resource lookup awaits non-headless slice

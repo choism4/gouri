@@ -356,3 +356,227 @@ func TestPathPluginMatchesRustOracle(t *testing.T) {
 		}
 	}
 }
+
+func TestPR205ReviewFixesAndCoverage(t *testing.T) {
+	// 1. SafePathBuf.String, MarshalJSON, FileName, ResolveDirectory, Resolve, IsAbsolute.
+	sp, err := NewSafePathBuf("sub/file.txt")
+	if err != nil || sp.String() != "sub/file.txt" {
+		t.Fatalf("SafePathBuf.String = (%q, %v)", sp.String(), err)
+	}
+	if b, err := json.Marshal(sp); err != nil || string(b) != `"sub/file.txt"` {
+		t.Fatalf("SafePathBuf.MarshalJSON = (%s, %v)", b, err)
+	}
+	if _, err := Resolve([]string{"."}); err != nil {
+		t.Fatalf("Resolve(.) = %v", err)
+	}
+	if got := IsAbsoluteForOS("/abs", "linux"); !got {
+		t.Fatal("IsAbsoluteForOS(/abs, linux) = false")
+	}
+	if got := IsAbsoluteForOS("rel", "linux"); got {
+		t.Fatal("IsAbsoluteForOS(rel, linux) = true")
+	}
+	// Preserve raw separators in dirname (review smaller point).
+	if got, err := DirnameForOS("C:/a//a/é", "linux"); err != nil || got != "C:/a//a" {
+		t.Fatalf("DirnameForOS(C:/a//a/é, linux) = (%q, %v), want C:/a//a", got, err)
+	}
+
+	// 2. HOME missing falls back via LookupUserHome / os/user.LookupId.
+	t.Setenv("HOME", "")
+	rNoHome := &PathResolver{
+		Identifier: "com.example.nohome",
+		Env: OSEnv{
+			GOOS:   runtime.GOOS,
+			Getenv: os.LookupEnv,
+		},
+	}
+	if runtime.GOOS != "windows" {
+		h, err := rNoHome.HomeDir()
+		if err != nil || h == "" {
+			t.Fatalf("expected non-empty HOME fallback via os/user.LookupId, got (%q, %v)", h, err)
+		}
+	}
+	rStubHome := &PathResolver{
+		Identifier: "com.example.stub",
+		Env: OSEnv{
+			GOOS:           "linux",
+			Getenv:         func(string) (string, bool) { return "", false },
+			LookupUserHome: func() (string, bool) { return "/home/lookup", true },
+		},
+	}
+	if h, err := rStubHome.HomeDir(); err != nil || h != "/home/lookup" {
+		t.Fatalf("LookupUserHome = (%q, %v)", h, err)
+	}
+
+	// 3. macOS TempDir without TMPDIR returns user temp dir (/var/folders/...), not /tmp.
+	if runtime.GOOS == "darwin" {
+		t.Setenv("TMPDIR", "")
+		macTmp := NewPathResolver("com.example.tmp", "Tmp")
+		td, err := macTmp.TempDir()
+		if err != nil || td == "" || td == "/tmp" || !strings.HasPrefix(td, "/var/folders/") {
+			t.Fatalf("macOS TempDir without TMPDIR = (%q, %v), want /var/folders/...", td, err)
+		}
+	}
+
+	// 4. AppImage relative override uses $APPIMAGE parent dir (not /tmp/.mount_...).
+	relData := "data"
+	appImg := &PathResolver{
+		Identifier:  "com.example.ai",
+		ProductName: "AI",
+		Override:    &AppDirectoriesOverride{Directories: &AppDirectoryOverrides{Data: &relData}},
+		Env: OSEnv{
+			GOOS: "linux",
+			Getenv: func(k string) (string, bool) {
+				switch k {
+				case "APPIMAGE":
+					return "/home/u/App.AppImage", true
+				case "APPDIR":
+					return "/tmp/.mount_Appx", true
+				}
+				return "", false
+			},
+			CurrentBinary: func() (string, error) { return "/tmp/.mount_Appx/usr/bin/app", nil },
+			TempDir:       func() string { return "/tmp" },
+		},
+	}
+	if got, err := appImg.AppBinaryDir(); err != nil || got != "/home/u" {
+		t.Fatalf("AppImage AppBinaryDir = (%q, %v), want /home/u", got, err)
+	}
+	if got, err := appImg.AppDataDir(); err != nil || got != "/home/u/data" {
+		t.Fatalf("AppImage relative AppDataDir = (%q, %v), want /home/u/data", got, err)
+	}
+
+	// 5. Cover remaining ledger unit rows + kill all surviving mutations:
+	//    - $APPLOG rejected as override
+	//    - relative override rejected on iOS
+	//    - root override log subdirectory is "logs" (not "log")
+	//    - single directory overrides (AppConfigDir, AppLogDir)
+	//    - .cargo-lock required for Cargo output dir detection
+	//    - RuntimeDir does NOT fall back to HOME
+	//    - XDG_PUBLICSHARE, macOS Movies, MacOSBundleParent non-.app
+	//    - Resolve("", dir) adds trailing separator
+	//    - ResolveDirectory, FileName, LocalDataDir, PictureDir, TemplateDir, TempDir
+	badLog := "$APPLOG/x"
+	lin := &PathResolver{
+		Identifier: "com.example.lin",
+		Override:   &AppDirectoriesOverride{Root: &badLog},
+		Env: OSEnv{
+			GOOS: "linux",
+			Getenv: func(k string) (string, bool) {
+				if k == "HOME" {
+					return "/home/u", true
+				}
+				return "", false
+			},
+			ReadFile: func(p string) ([]byte, error) {
+				if p == "/home/u/.config/user-dirs.dirs" {
+					return []byte("XDG_PUBLICSHARE_DIR=\"$HOME/Shared\"\nXDG_PICTURES_DIR=\"$HOME/Pics\"\nXDG_TEMPLATES_DIR=\"$HOME/Tmpl\"\nXDG_VIDEOS_DIR=\"$HOME/Vids\"\nXDG_DESKTOP_DIR=\"$HOME/Desk\"\n"), nil
+				}
+				return nil, os.ErrNotExist
+			},
+			CurrentBinary: func() (string, error) { return "/opt/bin/app", nil },
+			TempDir:       func() string { return "/tmp" },
+		},
+	}
+	if _, err := lin.AppLogDir(); err == nil || !strings.Contains(err.Error(), "refers to an app directory") {
+		t.Fatalf("expected $APPLOG override rejection, got %v", err)
+	}
+	if _, err := lin.RuntimeDir(); err != ErrUnknownPath {
+		t.Fatalf("RuntimeDir without XDG_RUNTIME_DIR must return ErrUnknownPath (not HOME), got %v", err)
+	}
+	if g, err := lin.PublicDir(); err != nil || g != "/home/u/Shared" {
+		t.Fatalf("linux PublicDir (XDG_PUBLICSHARE) = (%q, %v)", g, err)
+	}
+	if g, err := lin.PictureDir(); err != nil || g != "/home/u/Pics" {
+		t.Fatalf("linux PictureDir = (%q, %v)", g, err)
+	}
+	if g, err := lin.TemplateDir(); err != nil || g != "/home/u/Tmpl" {
+		t.Fatalf("linux TemplateDir = (%q, %v)", g, err)
+	}
+	if g, err := lin.LocalDataDir(); err != nil || g != "/home/u/.local/share" {
+		t.Fatalf("linux LocalDataDir = (%q, %v)", g, err)
+	}
+	if g, err := lin.DesktopDir(); err != nil || g != "/home/u/Desk" {
+		t.Fatalf("linux DesktopDir = (%q, %v)", g, err)
+	}
+	if g, err := lin.TempDir(); err != nil || g != "/tmp" {
+		t.Fatalf("linux TempDir = (%q, %v)", g, err)
+	}
+	if fn, ok := lin.FileName("/a/b/c.txt"); !ok || fn != "c.txt" {
+		t.Fatalf("FileName = (%q, %v)", fn, ok)
+	}
+	// Root override log subdir is "logs".
+	rootDir := "/custom"
+	lin.Override = &AppDirectoriesOverride{Root: &rootDir}
+	if g, err := lin.AppLogDir(); err != nil || g != "/custom/logs" {
+		t.Fatalf("AppLogDir root override = (%q, %v), want /custom/logs", g, err)
+	}
+	if g, err := lin.AppConfigDir(); err != nil || g != "/custom" {
+		t.Fatalf("AppConfigDir root override = (%q, %v), want /custom", g, err)
+	}
+	// Single directory override for logs.
+	lin.Override = &AppDirectoriesOverride{Directories: &AppDirectoryOverrides{Log: &relData}}
+	if g, err := lin.AppLogDir(); err != nil || g != "/opt/bin/data" {
+		t.Fatalf("AppLogDir dir override = (%q, %v), want /opt/bin/data", g, err)
+	}
+	lin.Override = nil
+	// Default AppLogDir ends in /logs.
+	if g, err := lin.AppLogDir(); err != nil || g != "/home/u/.local/share/com.example.lin/logs" {
+		t.Fatalf("default linux AppLogDir = (%q, %v)", g, err)
+	}
+	if g, err := lin.AppLocalDataDir(); err != nil || g != "/home/u/.local/share/com.example.lin" {
+		t.Fatalf("linux AppLocalDataDir = (%q, %v)", g, err)
+	}
+	// Resolve("", dir) adds trailing separator.
+	if g, err := lin.Resolve("", BaseDirectoryData); err != nil || g != "/home/u/.local/share/" {
+		t.Fatalf("Resolve(\"\", Data) = (%q, %v), want trailing slash", g, err)
+	}
+	relSub := "sub/file.txt"
+	if g, err := ResolveDirectory(lin, BaseDirectoryData, &relSub); err != nil || g != "/home/u/.local/share/sub/file.txt" {
+		t.Fatalf("ResolveDirectory = (%q, %v)", g, err)
+	}
+	if g, err := ResolveDirectory(lin, BaseDirectoryData, nil); err != nil || g != "/home/u/.local/share" {
+		t.Fatalf("ResolveDirectory(nil) = (%q, %v)", g, err)
+	}
+	// Relative override rejected on iOS.
+	relOvr := "data"
+	ios := &PathResolver{
+		Identifier: "com.example.ios",
+		Override:   &AppDirectoriesOverride{Root: &relOvr},
+		Env:        OSEnv{GOOS: "ios"},
+	}
+	if _, err := ios.AppDataDir(); err == nil || !strings.Contains(err.Error(), "not supported on Android and iOS") {
+		t.Fatalf("expected iOS relative override rejection, got %v", err)
+	}
+	// macOS VideoDir resolves to Movies.
+	mac := &PathResolver{
+		Identifier: "com.example.mac",
+		Env: OSEnv{
+			GOOS:   "darwin",
+			Getenv: func(k string) (string, bool) { return "/Users/demo", k == "HOME" },
+		},
+	}
+	if g, err := mac.VideoDir(); err != nil || g != "/Users/demo/Movies" {
+		t.Fatalf("mac VideoDir = (%q, %v), want /Users/demo/Movies", g, err)
+	}
+	// .cargo-lock is required when isCargoOutDir is nil.
+	tmpTarget := filepath.Join(t.TempDir(), "target", "debug")
+	if err := os.MkdirAll(tmpTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	noLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", "linux", nil, func(string) (string, error) { return "", os.ErrNotExist })
+	if err != nil || noLockRes != "/usr/lib/MyApp" {
+		t.Fatalf("without .cargo-lock must NOT treat as cargo out dir, got (%q, %v)", noLockRes, err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpTarget, ".cargo-lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withLockRes, err := ResourceDirFrom(filepath.Join(tmpTarget, "app"), "MyApp", "", "linux", nil, nil)
+	if err != nil || withLockRes != tmpTarget {
+		t.Fatalf("with .cargo-lock expected %q, got (%q, %v)", tmpTarget, withLockRes, err)
+	}
+	// Check FolderIDLocalAppData GUID matches F1B32785-6FBA-4FCF-9D55-7B8E7F157091.
+	wantLocal := [16]byte{0x85, 0x27, 0xb3, 0xf1, 0xba, 0x6f, 0xcf, 0x4f, 0x9d, 0x55, 0x7b, 0x8e, 0x7f, 0x15, 0x70, 0x91}
+	if FolderIDLocalAppData != wantLocal {
+		t.Fatalf("FolderIDLocalAppData mismatch: got %x want %x", FolderIDLocalAppData, wantLocal)
+	}
+}

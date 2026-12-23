@@ -159,3 +159,66 @@ func TestResourceTableConcurrentUse(t *testing.T) {
 		t.Fatalf("expected empty table, got %d", len(tbl.Names()))
 	}
 }
+
+type closeFuncRes struct {
+	name string
+	fn   func()
+}
+
+func (r *closeFuncRes) ResourceName() string { return r.name }
+func (r *closeFuncRes) Close()               { r.fn() }
+
+func TestResourceTableNamesSortedCloseOutsideLockAndCloseAllPanic(t *testing.T) {
+	tbl := NewTable()
+	for i := 0; i < 20; i++ {
+		tbl.Add(&resA{name: fmt.Sprintf("r%d", i)})
+	}
+	names := tbl.Names()
+	for i := 1; i < len(names); i++ {
+		if names[i].ID <= names[i-1].ID {
+			t.Fatalf("Names not sorted ascending by ID at %d: %d <= %d", i, names[i].ID, names[i-1].ID)
+		}
+	}
+	// GetAny & TakeAny
+	firstID := names[0].ID
+	if _, err := tbl.GetAny(firstID); err != nil {
+		t.Fatalf("GetAny: %v", err)
+	}
+	if _, err := tbl.TakeAny(firstID); err != nil {
+		t.Fatalf("TakeAny: %v", err)
+	}
+	if tbl.Has(firstID) {
+		t.Fatal("TakeAny must remove resource")
+	}
+
+	// Close() must be invoked outside the table lock so it can re-enter tbl without deadlocking.
+	var reentered atomic.Bool
+	var ridReenter ResourceId
+	ridReenter = tbl.Add(&closeFuncRes{name: "reenter", fn: func() {
+		if !tbl.Has(ridReenter) {
+			reentered.Store(true)
+		}
+	}})
+	if err := tbl.Close(ridReenter); err != nil || !reentered.Load() {
+		t.Fatalf("Close reentrancy failed: err=%v reentered=%v", err, reentered.Load())
+	}
+
+	// CloseAll() must close all remaining resources even when one panics, then re-panic.
+	var closedCount atomic.Int32
+	tbl2 := NewTable()
+	tbl2.Add(&closeFuncRes{name: "ok1", fn: func() { closedCount.Add(1) }})
+	tbl2.Add(&closeFuncRes{name: "boom", fn: func() { closedCount.Add(1); panic("boom") }})
+	tbl2.Add(&closeFuncRes{name: "ok2", fn: func() { closedCount.Add(1) }})
+	var panicked bool
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				panicked = true
+			}
+		}()
+		tbl2.CloseAll()
+	}()
+	if !panicked || closedCount.Load() != 3 {
+		t.Fatalf("CloseAll panic recovery: panicked=%v closedCount=%d, want true & 3", panicked, closedCount.Load())
+	}
+}

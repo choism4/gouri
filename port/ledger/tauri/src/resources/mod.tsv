@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-31	macos,windows,linux,ios,android	trait-fn	trait Resource::name	988c90629321	translated	unit		internal/port/tauri/resources/mod.go#Resource	interface method; not yet wired into runtime or independently checked
-38	macos,windows,linux,ios,android	trait-fn	trait Resource::close	045972f992c8	translated	unit		internal/port/tauri/resources/mod.go#Resource	interface method; not yet wired into runtime or independently checked
+31	macos,windows,linux,ios,android	trait-fn	trait Resource::name	988c90629321	translated	read		internal/port/tauri/resources/mod.go#Resource	Go interface method; exercised via concrete resources in resources_test.go; not yet wired into runtime
+38	macos,windows,linux,ios,android	trait-fn	trait Resource::close	045972f992c8	translated	read		internal/port/tauri/resources/mod.go#Resource	Go interface method; exercised via concrete resources in resources_test.go; not yet wired into runtime
 43	macos,windows,linux,ios,android	fn	dyn Resource::is	12a16b757521	not-applicable	read			Go type assertion replaces Rust TypeId check inside Get/Take
 48	macos,windows,linux,ios,android	fn	dyn Resource::downcast_arc	0a67c7892c59	not-applicable	read			Go generic type assertion replaces Rust unsafe downcast_arc
 81	macos,windows,linux,ios,android	method	ResourceTable::new_random_rid	42bf5eda9e8a	translated	unit		internal/port/tauri/resources/mod.go#newRandomRID	uses crypto/rand; not yet wired into runtime or independently checked

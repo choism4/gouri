@@ -68,4 +68,13 @@ func TestPatternAndScripts(t *testing.T) {
 	if got := FormatRealSchemaForOS("isolation", true, "android"); got != "https://isolation.localhost/" {
 		t.Fatalf("android https schema = %q", got)
 	}
+	// Assert exact pattern.js contract text (kills pattern.js text mutation).
+	for _, needle := range []string{
+		"Object.defineProperty(window.__TAURI_INTERNALS__, '__TAURI_PATTERN__'",
+		"__tauriDeepFreeze(",
+	} {
+		if !strings.Contains(bfJS, needle) {
+			t.Fatalf("pattern.js missing %q:\n%s", needle, bfJS)
+		}
+	}
 }

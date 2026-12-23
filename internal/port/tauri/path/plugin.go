@@ -361,8 +361,36 @@ func Dirname(p string) (string, error) {
 	return DirnameForOS(p, runtime.GOOS)
 }
 
-// DirnameForOS mirrors `plugin:path|dirname` for the specified OS.
+// DirnameForOS mirrors `plugin:path|dirname` for the specified OS, preserving
+// internal separators and raw input prefix (matching Rust Path::parent).
 func DirnameForOS(p, goos string) (string, error) {
+	if p == "" {
+		return "", ErrNoParent
+	}
+	if goos == "linux" || goos == "darwin" || goos == "ios" || goos == "android" {
+		// Strip trailing slashes unless the entire string is slashes.
+		end := len(p)
+		for end > 0 && p[end-1] == '/' {
+			end--
+		}
+		if end == 0 {
+			return "", ErrNoParent
+		}
+		trimmed := p[:end]
+		slash := strings.LastIndexByte(trimmed, '/')
+		if slash < 0 {
+			return "", nil
+		}
+		// Keep leading slashes if the parent is only root slashes (e.g. "/a" -> "/").
+		parentEnd := slash
+		for parentEnd > 0 && trimmed[parentEnd-1] == '/' {
+			parentEnd--
+		}
+		if parentEnd == 0 {
+			return "/", nil
+		}
+		return trimmed[:parentEnd], nil
+	}
 	parent, ok := rustParent(p, goos)
 	if !ok {
 		return "", ErrNoParent

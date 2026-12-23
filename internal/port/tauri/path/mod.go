@@ -357,6 +357,13 @@ func (r *PathResolver) resolvePath(dir BaseDirectory, rel string, hasPath bool) 
 		return base, nil
 	}
 	goos := r.effectiveGOOS()
+	if rel == "" {
+		// Match Rust PathBuf::push(""): appends MAIN_SEPARATOR if base does not end in one.
+		if base != "" && !isSep(base[len(base)-1], goos) {
+			return base + string(mainSep(goos)), nil
+		}
+		return base, nil
+	}
 	if dir == BaseDirectoryResource {
 		// Mirror bundler resource injection mapping in path/mod.rs:348-360.
 		resPath := ""

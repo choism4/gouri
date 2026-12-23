@@ -8,9 +8,12 @@
 package path
 
 import (
+	"log/slog"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -32,14 +35,15 @@ var (
 // OSEnv abstracts environment variables, XDG user-dirs.dirs reading, Windows
 // Known Folders, executable lookup, and temp dir for deterministic testing.
 type OSEnv struct {
-	GOOS          string
-	Getenv        func(key string) (string, bool)
-	ReadFile      func(path string) ([]byte, error)
-	KnownFolder   func(folderID [16]byte) (string, bool)
-	TempDir       func() string
-	CurrentBinary func() (string, error)
-	IsCargoOutDir func(exeDir string) bool
-	Canonicalize  func(path string) (string, error)
+	GOOS           string
+	Getenv         func(key string) (string, bool)
+	ReadFile       func(path string) ([]byte, error)
+	KnownFolder    func(folderID [16]byte) (string, bool)
+	TempDir        func() string
+	CurrentBinary  func() (string, error)
+	IsCargoOutDir  func(exeDir string) bool
+	Canonicalize   func(path string) (string, error)
+	LookupUserHome func() (string, bool)
 }
 
 // PathResolver mirrors tauri::path::PathResolver (desktop.rs).
@@ -60,7 +64,7 @@ func NewPathResolver(identifier, productName string) *PathResolver {
 			Getenv:        os.LookupEnv,
 			ReadFile:      os.ReadFile,
 			KnownFolder:   platformKnownFolder,
-			TempDir:       os.TempDir,
+			TempDir:       platformTempDir,
 			CurrentBinary: os.Executable,
 		},
 	}
@@ -101,8 +105,16 @@ func (r *PathResolver) homeDirRaw() (string, bool) {
 	if h, ok := r.getenv("HOME"); ok && h != "" {
 		return h, true
 	}
-	// Note: POSIX getpwuid_r fallback in dirs-sys 0.5.0 is not implemented in
-	// CGO_ENABLED=0 pure Go (listed as missing/departure in the port ledger).
+	if r.Env.LookupUserHome != nil {
+		return r.Env.LookupUserHome()
+	}
+	// Fallback matching dirs-sys 0.5.0 without cgo: os/user.LookupId reads
+	// /etc/passwd on Linux and local user DB on macOS.
+	// Remaining gap: accounts that exist only in an external directory service
+	// (e.g. LDAP) require getpwuid_r via purego.
+	if u, err := user.LookupId(strconv.Itoa(os.Getuid())); err == nil && u.HomeDir != "" {
+		return u.HomeDir, true
+	}
 	return "", false
 }
 
@@ -145,6 +157,8 @@ func (r *PathResolver) xdgUserDir(name string) (string, bool) {
 }
 
 // ParseXDGUserDirs mirrors dirs-sys 0.5.0 xdg_user_dirs::parse_user_dirs verbatim.
+// Departure: malformed lines (such as a value consisting of a single quote) are
+// skipped instead of panicking.
 // If onlyKey is non-empty, stops after the first matching XDG_<onlyKey>_DIR entry.
 func ParseXDGUserDirs(homeDir, onlyKey string, data []byte) map[string]string {
 	out := make(map[string]string)
@@ -481,7 +495,14 @@ func (r *PathResolver) ResourceDir() (string, error) {
 	if err != nil {
 		return "", ErrUnknownPath
 	}
-	appDir, _ := r.getenv("APPDIR")
+	appDir, hasAppDir := r.getenv("APPDIR")
+	appImage, hasAppImage := r.getenv("APPIMAGE")
+	if r.effectiveGOOS() == "linux" && ((hasAppDir && appDir != "") || (hasAppImage && appImage != "")) {
+		tmpDir := r.tempDirValue()
+		if !strings.HasPrefix(exe, tmpDir+"/.mount_") {
+			slog.Warn("`APPDIR` or `APPIMAGE` environment variable found but this application was not detected as an AppImage; this might be a security issue.")
+		}
+	}
 	res, err := ResourceDirFrom(exe, r.ProductName, appDir, r.effectiveGOOS(), r.Env.IsCargoOutDir, r.Env.Canonicalize)
 	if err != nil {
 		return "", ErrUnknownPath
@@ -546,14 +567,30 @@ func (r *PathResolver) AppLogDir() (string, error) {
 	})
 }
 
-func (r *PathResolver) TempDir() (string, error) {
+func (r *PathResolver) tempDirValue() string {
 	if r.Env.TempDir != nil {
-		return r.Env.TempDir(), nil
+		return r.Env.TempDir()
 	}
-	return os.TempDir(), nil
+	return platformTempDir()
+}
+
+func (r *PathResolver) TempDir() (string, error) {
+	return r.tempDirValue(), nil
 }
 
 func (r *PathResolver) AppBinaryDir() (string, error) {
+	// Match tauri 2.12.7 src/process.rs::current_binary: on Linux inside an
+	// AppImage, use $APPIMAGE so relative overrides resolve beside the AppImage
+	// file rather than inside the read-only mount.
+	if r.effectiveGOOS() == "linux" {
+		if appImage, ok := r.getenv("APPIMAGE"); ok && appImage != "" {
+			dir, ok := rustParent(appImage, "linux")
+			if !ok {
+				return "", ErrNoParent
+			}
+			return dir, nil
+		}
+	}
 	bin := r.Env.CurrentBinary
 	if bin == nil {
 		bin = os.Executable

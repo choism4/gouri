@@ -571,6 +571,87 @@ fn main() {
     let jpeg_header = vec![0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00, 0x01];
     let gif_header = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;".to_vec();
 
+    // New PR 205 review cases:
+    // 1. 32bpp DIB with alpha=255 AND mask bit=1 (must become transparent in image 0.25.10!)
+    let ico_32_opaque_mask = build_ico(vec![(
+        1, 1, 32,
+        build_dib_32(1, 1, &[0x10, 0x20, 0x30, 0xff], &[0x80, 0, 0, 0]),
+    )]);
+    // 2. Entry choice: 8x8@32bpp vs 16x16@24bpp (image 0.25.10 chooses higher bit depth: 8x8@32!)
+    let ico_depth_over_size = build_ico(vec![
+        (16, 16, 24, build_dib_32(16, 16, &vec![0u8; 16 * 16 * 4], &vec![0u8; 16 * 4])),
+        (8, 8, 32, build_dib_32(8, 8, &[255u8, 0, 0, 255].repeat(64), &vec![0u8; 8 * 4])),
+    ]);
+    // 3. 2bpp palette DIB (4 pixels per byte, MSB-first)
+    let mut dib2 = Vec::new();
+    dib2.extend_from_slice(&40u32.to_le_bytes());
+    dib2.extend_from_slice(&4i32.to_le_bytes());
+    dib2.extend_from_slice(&2i32.to_le_bytes()); // 2*h
+    dib2.extend_from_slice(&1u16.to_le_bytes());
+    dib2.extend_from_slice(&2u16.to_le_bytes());
+    dib2.extend_from_slice(&0u32.to_le_bytes());
+    dib2.extend_from_slice(&8u32.to_le_bytes());
+    dib2.extend_from_slice(&[0u8; 8]);
+    dib2.extend_from_slice(&4u32.to_le_bytes());
+    dib2.extend_from_slice(&0u32.to_le_bytes());
+    // 4-color palette BGRA: red, green, blue, white
+    dib2.extend_from_slice(&[0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]);
+    // 1 row: indices 0,1,2,3 -> 0b00_01_10_11 = 0x1b, padded to 4 bytes
+    dib2.extend_from_slice(&[0x1b, 0, 0, 0]);
+    // AND mask: pixel 3 transparent (0x10)
+    dib2.extend_from_slice(&[0x10, 0, 0, 0]);
+    let ico_2bpp = build_ico(vec![(4, 1, 2, dib2)]);
+    // 4. 16bpp RGB555 DIB
+    let mut dib16 = Vec::new();
+    dib16.extend_from_slice(&40u32.to_le_bytes());
+    dib16.extend_from_slice(&2i32.to_le_bytes());
+    dib16.extend_from_slice(&2i32.to_le_bytes());
+    dib16.extend_from_slice(&1u16.to_le_bytes());
+    dib16.extend_from_slice(&16u16.to_le_bytes());
+    dib16.extend_from_slice(&0u32.to_le_bytes());
+    dib16.extend_from_slice(&8u32.to_le_bytes());
+    dib16.extend_from_slice(&[0u8; 16]);
+    // Pixel 0: pure red (31<<10 = 0x7c00), Pixel 1: mid green (16<<5 = 0x0200)
+    dib16.extend_from_slice(&0x7c00u16.to_le_bytes());
+    dib16.extend_from_slice(&0x0200u16.to_le_bytes());
+    dib16.extend_from_slice(&[0x00, 0, 0, 0]); // AND mask
+    let ico_16bpp = build_ico(vec![(2, 1, 16, dib16)]);
+    // 5. ICO top-down (negative biHeight)
+    let mut dib_td = build_dib_32(1, 2, &[0, 0, 255, 255, 255, 0, 0, 255], &[0, 0, 0, 0, 0, 0, 0, 0]);
+    dib_td[8..12].copy_from_slice(&(-4i32).to_le_bytes());
+    let ico_top_down = build_ico(vec![(1, 2, 32, dib_td)]);
+    // 6. ICO width=0 (means 256)
+    let ico_width_zero = build_ico(vec![(
+        0, 1, 32,
+        build_dib_32(256, 1, &[1, 2, 3, 255].repeat(256), &vec![0u8; 32]),
+    )]);
+    // 7. ICO embedded RGB8 PNG (must be rejected)
+    let ico_reject_rgb_png = build_ico(vec![(2, 1, 24, make_png(2, 1, png::ColorType::Rgb, png::BitDepth::Eight, false, None, None, &[1, 2, 3, 4, 5, 6]))]);
+    // 8. ICO dimension mismatch (entry 2x2, PNG 1x1)
+    let ico_reject_dim_mismatch = build_ico(vec![(2, 2, 32, make_png(1, 1, png::ColorType::Rgba, png::BitDepth::Eight, false, None, None, &[1, 2, 3, 255]))]);
+    // 9. ICO short pixel data
+    let ico_reject_short_data = build_ico(vec![(2, 2, 32, build_dib_32(2, 2, &[1, 2, 3, 4], &[]))]);
+    // 10. 16-bit RGB PNG (non-0x0101 values exposing rounding)
+    let rgb16_px: Vec<u8> = [0x01ffu16, 0x7f80, 0x80ff, 0x0080, 0xfe80, 0xab55]
+        .iter().flat_map(|v| v.to_be_bytes()).collect();
+    let png_rgb16 = make_png(2, 1, png::ColorType::Rgb, png::BitDepth::Sixteen, false, None, None, &rgb16_px);
+    // 11. PNG with bad CRC in ancillary tEXt chunk (accepted by Rust png crate)
+    let mut png_bad_anc_crc = {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, 1, 1);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.add_text_chunk("k".into(), "v".into()).unwrap();
+        let mut w = enc.write_header().unwrap();
+        w.write_image_data(&[10, 20, 30, 255]).unwrap();
+        drop(w);
+        out
+    };
+    if let Some(pos) = png_bad_anc_crc.windows(4).position(|w| w == b"tEXt") {
+        let len = u32::from_be_bytes(png_bad_anc_crc[pos-4..pos].try_into().unwrap()) as usize;
+        png_bad_anc_crc[pos + 4 + len] ^= 0xff;
+    }
+
     let images = vec![
         record_image("png_rgba8", rgba8),
         record_image("png_rgb8", rgb8),
@@ -579,14 +660,25 @@ fn main() {
         record_image("png_palette_opaque", pal_opaque),
         record_image("png_palette_trns", pal_trns),
         record_image("png_rgba16", rgba16),
+        record_image("png_rgb16", png_rgb16),
         record_image("png_gray16", gray16),
         record_image("png_interlaced_rgba8", interlaced),
+        record_image("png_bad_ancillary_crc", png_bad_anc_crc),
         record_image("ico_png_2x2", ico_png),
         record_image("ico_dib32_alpha", ico_32_alpha),
         record_image("ico_dib32_zero_alpha_mask", ico_32_mask),
+        record_image("ico_dib32_opaque_mask", ico_32_opaque_mask),
+        record_image("ico_depth_over_size", ico_depth_over_size),
         record_image("ico_dib24_mask", ico_24),
+        record_image("ico_dib16_rgb555", ico_16bpp),
         record_image("ico_dib8_palette_mask", ico_8),
+        record_image("ico_dib2_palette_mask", ico_2bpp),
+        record_image("ico_top_down", ico_top_down),
+        record_image("ico_width_zero_256", ico_width_zero),
         record_image("ico_multi_select_largest", ico_multi),
+        record_image("ico_reject_rgb_png", ico_reject_rgb_png),
+        record_image("ico_reject_dim_mismatch", ico_reject_dim_mismatch),
+        record_image("ico_reject_short_data", ico_reject_short_data),
         record_image("reject_jpeg", jpeg_header),
         record_image("reject_gif", gif_header),
     ];
