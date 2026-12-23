@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-46	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	85e77e326f8b	unreviewed				
-47	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	c27b4cd1c50c	unreviewed				
-77	macos,windows,linux,ios,android	impl	<BadIcon as Error>	5cedc5792e9b	unreviewed				
-78	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	45be266a4a69	unreviewed				
-103	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	23c4f2b5c7de	unreviewed				
-139	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	unreviewed				
-153	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	unreviewed				
-154	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	unreviewed				
-164	macos,windows,linux,ios,android	method	Icon::from_rgba	604810404269	unreviewed				
+46	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	85e77e326f8b	translated	read		internal/port/tao/icon.go#BadIconOsError.Error	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+47	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	c27b4cd1c50c	translated	unit		internal/port/tao/icon.go#BadIconByteCountNotDivisibleBy4.Error,internal/port/tao/icon.go#BadIconDimensionsVsPixelCount.Error,internal/port/tao/icon.go#BadIconDimensionsZero.Error,internal/port/tao/icon.go#BadIconDimensionsMultiplyOverflow.Error,internal/port/tao/icon.go#BadIconOsError.Error	OS error text differs (declared). Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+77	macos,windows,linux,ios,android	impl	<BadIcon as Error>	5cedc5792e9b	translated	read		internal/port/tao/icon.go#BadIconOsError.Unwrap	Not in checker list; runtime does not use it yet.
+78	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	45be266a4a69	translated	read		internal/port/tao/icon.go#BadIconOsError.Unwrap	Not in checker list; runtime does not use it yet.
+103	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	23c4f2b5c7de	translated	unit		internal/port/tao/icon.go#NewRgbaIconFromRGBA	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+139	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	translated	unit		internal/port/tao/icon.go#NewNoIconFromRGBA	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+153	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	translated	read		internal/port/tao/icon.go#Icon.String	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+154	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	translated	unit		internal/port/tao/icon.go#Icon.String	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.
+164	macos,windows,linux,ios,android	method	Icon::from_rgba	604810404269	translated	unit		internal/port/tao/icon.go#IconFromRGBA	Shared Icon Clone/Close ownership also checked; native HICON half stays with W1. Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.

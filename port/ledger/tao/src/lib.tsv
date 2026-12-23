@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-185	macos,windows,linux,ios,android	fn	extract_width_height	1066487de943	unreviewed				
+185	macos,windows,linux,ios,android	fn	extract_width_height	1066487de943	translated	unit		internal/port/tao/lib.go#ExtractWidthHeight	Checked by Claude (Orca 7bffa575-0229-45af-892b-5b72987a3c76); runtime does not use it yet.

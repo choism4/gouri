@@ -14,11 +14,11 @@ be replaced; nobody claims that it behaves the same.
 | tao | macos | 649 | 0 | 0 | 73 | 94 | 227 | 255 | 0 |
 | tao | windows | 562 | 30 | 35 | 69 | 107 | 146 | 116 | 59 |
 | tao | linux | 279 | 0 | 0 | 0 | 0 | 0 | 0 | 279 |
-| tao | shared | 225 | 0 | 0 | 9 | 8 | 21 | 132 | 55 |
-| wry | macos | 189 | 0 | 0 | 37 | 40 | 60 | 52 | 0 |
-| wry | windows | 169 | 0 | 0 | 15 | 64 | 55 | 35 | 0 |
-| wry | linux | 142 | 0 | 0 | 0 | 0 | 0 | 0 | 142 |
-| wry | shared | 89 | 0 | 0 | 10 | 18 | 17 | 44 | 0 |
+| tao | shared | 225 | 0 | 200 | 0 | 0 | 0 | 22 | 3 |
+| wry | macos | 189 | 0 | 17 | 35 | 39 | 58 | 40 | 0 |
+| wry | windows | 169 | 0 | 26 | 14 | 61 | 43 | 25 | 0 |
+| wry | linux | 142 | 0 | 8 | 0 | 0 | 1 | 0 | 133 |
+| wry | shared | 89 | 0 | 85 | 1 | 1 | 1 | 1 | 0 |
 | tauri-runtime-wry | macos | 37 | 0 | 0 | 10 | 4 | 13 | 10 | 0 |
 | tauri-runtime-wry | windows | 56 | 0 | 0 | 11 | 6 | 33 | 6 | 0 |
 | tauri-runtime-wry | linux | 23 | 0 | 0 | 0 | 0 | 0 | 0 | 23 |
@@ -35,7 +35,7 @@ be replaced; nobody claims that it behaves the same.
 | tauri | windows | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 26 |
 | tauri | linux | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | tauri | shared | 1780 | 0 | 0 | 0 | 0 | 0 | 0 | 1780 |
-| **total** | | **5899** | **30** | **35** | **283** | **462** | **654** | **843** | **3592** |
+| **total** | | **5899** | **30** | **371** | **262** | **433** | **604** | **668** | **3531** |
 
 `shared` entries are compiled on more than one desktop system and counted once.
 
@@ -45,13 +45,13 @@ be replaced; nobody claims that it behaves the same.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | tao | ios | 406 | 0 | 0 | 0 | 0 | 0 | 0 | 406 |
 | tao | android | 164 | 0 | 0 | 0 | 0 | 0 | 0 | 164 |
-| tao | ios+android | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
-| wry | ios | 97 | 0 | 0 | 0 | 0 | 0 | 1 | 96 |
-| wry | android | 139 | 0 | 0 | 0 | 0 | 0 | 0 | 139 |
+| tao | ios+android | 2 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
+| wry | ios | 97 | 0 | 2 | 0 | 0 | 0 | 1 | 94 |
+| wry | android | 139 | 0 | 4 | 0 | 0 | 0 | 0 | 135 |
 | tauri-runtime-wry | ios | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
 | tauri-runtime-wry | android | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
 | tauri-runtime-wry | ios+android | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
 | tauri | ios | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | android | 33 | 0 | 0 | 0 | 0 | 0 | 0 | 33 |
 | tauri | ios+android | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
-| **total** | | **906** | **0** | **0** | **0** | **0** | **0** | **1** | **905** |
+| **total** | | **906** | **0** | **8** | **0** | **0** | **0** | **1** | **897** |
