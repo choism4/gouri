@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	windows	method	ImeContext::current	666302be0c56	unreviewed				
-67	windows	method	ImeContext::get_composed_text	2ca1ff72e329	unreviewed				
-76	windows	method	ImeContext::get_composition_string	9c10066bb5b9	unreviewed				
-86	windows	method	ImeContext::get_composition_data	e3c48dbf916c	unreviewed				
-159	windows	impl	<ImeContext as Drop>	6b9940ad5549	unreviewed				
-160	windows	method	<ImeContext as Drop>::drop	b8991e88d406	unreviewed				
+20	windows	method	ImeContext::current	666302be0c56	translated	unit		internal/port/tao/platform_impl/windows/ime.go#CurrentImeContext	Translated and unit tested with fake imm32; runtime does not call it yet.
+67	windows	method	ImeContext::get_composed_text	2ca1ff72e329	translated	unit		internal/port/tao/platform_impl/windows/ime.go#ImeContext.GetComposedText	Translated and unit tested with fake imm32; runtime does not call it yet.
+76	windows	method	ImeContext::get_composition_string	9c10066bb5b9	translated	unit		internal/port/tao/platform_impl/windows/ime.go#ImeContext.getCompositionString	Translated and unit tested with fake imm32; runtime does not call it yet.
+86	windows	method	ImeContext::get_composition_data	e3c48dbf916c	translated	unit		internal/port/tao/platform_impl/windows/ime.go#ImeContext.getCompositionData	Translated and unit tested with fake imm32; runtime does not call it yet.
+159	windows	impl	<ImeContext as Drop>	6b9940ad5549	translated	unit		internal/port/tao/platform_impl/windows/ime.go#ImeContext.Close	Translated as idempotent Close sharing a heap released flag; runtime does not call it yet.
+160	windows	method	<ImeContext as Drop>::drop	b8991e88d406	translated	unit		internal/port/tao/platform_impl/windows/ime.go#ImeContext.Close	Translated as idempotent Close sharing a heap released flag; runtime does not call it yet.

@@ -2,10 +2,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 35	macos	method	Id::dummy	b1939fc07eca	not-applicable	read			Placeholder id for upstream unit tests of the public API.
 42	macos	fn	get_window_id	794d29cb5263	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
 62	macos	selector	TaoWindow::[setStyleMask:]	4fe4b1692d76	missing	read			tao re-applies the disabled zoom button after every mask change; in Gouri a non-maximizable window can get its zoom button back.
-72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeMainWindow	
-77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	covered	read		pkg/runtime/darwin/window.go#ensureNSWindowClass@canBecomeKeyWindow	
+72	macos	selector	TaoWindow::[canBecomeMainWindow]	446f5fe4ccb6	covered	read		pkg/runtime/darwin/window_native.go#ensureNSWindowClass@canBecomeMainWindow	
+77	macos	selector	TaoWindow::[canBecomeKeyWindow]	2ba5ad4a2bc5	covered	read		pkg/runtime/darwin/window_native.go#ensureNSWindowClass@canBecomeKeyWindow	
 82	macos	selector	TaoWindow::[sendEvent:]	c5a5f6ea0a25	missing	read			Dragging a window that is movable by its background; Gouri always sets setMovableByWindowBackground: to false.
-102	macos	method	Window::new	dfa159b40493	divergent	read		pkg/runtime/darwin/window.go#App.createWindowOnMain	See window_delegate create_window.
+102	macos	method	Window::new	dfa159b40493	divergent	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	See window_delegate create_window.
 115	macos	method	Window::id	850d1dd80d32	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
 116	macos	handler	Window::id::get_on_main	848c36383736	divergent	read		pkg/runtime/darwin/window.go#Window.ID	tao identifies a window by its NSWindow pointer; Gouri by its label.
 119	macos	method	Window::set_title	9167ce657a3e	not-applicable	read			Forwards to the WindowDelegate method of the same name on the main thread; reviewed there.
