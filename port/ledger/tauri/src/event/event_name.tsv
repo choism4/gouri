@@ -1,0 +1,12 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+8	macos,windows,linux,ios,android	fn	is_event_name_valid	ecd93d7861b6	translated	unit		internal/port/tauri/event/event_name.go#IsEventNameValid	compared across all 1112064 Unicode scalar values
+17	macos,windows,linux,ios,android	impl	<EventName as Copy>	6c90c991eef1	not-applicable	read			Go string values are immutable and copied by value
+20	macos,windows,linux,ios,android	method	EventName::new	6d4a05db703a	translated	unit		internal/port/tauri/event/event_name.go#NewEventName	covered by TestEventNameAndAllUnicodeMatchesFixture
+27	macos,windows,linux,ios,android	method	EventName::as_str_event	7c099dfb854f	not-applicable	read			Go uses single EventName string type
+31	macos,windows,linux,ios,android	method	EventName::as_str	bf27996dadba	translated	unit		internal/port/tauri/event/event_name.go#EventName.AsStr	covered by TestIllegalEventNameUpstream
+36	macos,windows,linux,ios,android	impl	<EventName as std::fmt::Display>	d729c48a8c01	translated	unit		internal/port/tauri/event/event_name.go#EventName.String	covered by Stringer impl
+37	macos,windows,linux,ios,android	method	<EventName as std::fmt::Display>::fmt	25812230194e	translated	unit		internal/port/tauri/event/event_name.go#EventName.String	returns underlying string
+45	macos,windows,linux,ios,android	method	EventName::from_str	c4522c36328f	translated	unit		internal/port/tauri/event/event_name.go#EventNameFromStatic	unchecked helper
+51	macos,windows,linux,ios,android	method	EventName::into_owned	693493716c81	not-applicable	read			Go strings are immutable and owned
+56	macos,windows,linux,ios,android	impl	<EventName as Deserialize>	834d2e823e68	translated	unit		internal/port/tauri/event/event_name.go#EventName.UnmarshalJSON	covered by TestEventNameAndAllUnicodeMatchesFixture
+57	macos,windows,linux,ios,android	method	<EventName as Deserialize>::deserialize	ae7694cfc551	translated	unit		internal/port/tauri/event/event_name.go#EventName.UnmarshalJSON	exact serde custom error text preserved

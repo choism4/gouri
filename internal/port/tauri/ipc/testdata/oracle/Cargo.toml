@@ -1,0 +1,15 @@
+[package]
+name = "authority-recording"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "record"
+path = "record.rs"
+
+[dependencies]
+tauri = { version = "=2.12.7", default-features = false, features = ["dynamic-acl"] }
+tauri-utils = "=2.10.4"
+serde_json = "=1.0.154"
+url = "=2.5.9"

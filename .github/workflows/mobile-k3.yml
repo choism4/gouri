@@ -1,6 +1,7 @@
 name: Mobile K3 (tauri iOS Swift package and linking)
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'internal/port/tauri/mobile/ios-api/**'
       - 'internal/port/tauri/ios_build*.go'
@@ -19,6 +20,7 @@ concurrency:
 
 jobs:
   k3-verify:
+    if: github.event.action != 'closed'
     runs-on: macos-15
     timeout-minutes: 45
     steps:

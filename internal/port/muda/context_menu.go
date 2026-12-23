@@ -24,7 +24,8 @@ type ContextMenu interface {
 	SnapshotHandle() MenuSnapshotHandle
 	// Items returns the items, each to be closed.
 	Items() []MenuItemKind
-	// WithPlatform calls fn with the native menu, which stays alive until fn returns.
+	// WithPlatform calls fn with the native menu, which stays alive until fn returns and cannot be changed
+	// until then. See Menu.WithPlatform.
 	WithPlatform(fn func(PlatformContainer)) error
 	// CloneContextMenu returns another owner, or nil if this one is closed.
 	CloneContextMenu() ContextMenu

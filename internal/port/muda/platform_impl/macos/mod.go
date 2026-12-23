@@ -110,14 +110,14 @@ type PlatformMenu struct {
 	nsMenu nsMenuRef
 }
 
-// NewMenu is PlatformMenu::new. It panics off the main thread.
-func (b *Backend) NewMenu() muda.PlatformMenu {
+// NewMenu is PlatformMenu::new. Off the main thread it returns an error, where upstream panics.
+func (b *Backend) NewMenu() (muda.PlatformMenu, error) {
 	if !b.kit.isMainThread() {
-		panic("`muda::Menu` can only be created on the main thread")
+		return nil, errNotOnMainThread
 	}
 	m := &PlatformMenu{b: b}
 	b.kit.pool(func() { m.nsMenu = b.newRootNSMenu() })
-	return m
+	return m, nil
 }
 
 func (b *Backend) newRootNSMenu() nsMenuRef {
@@ -190,31 +190,6 @@ type PlatformMenuItem struct {
 	nsMenuItems map[uint32][]id
 	nsMenus     map[uint32][]nsMenuRef
 	nsMenu      *nsMenuRef
-	// busy is the part of borrow_mut that matters: an instance is being created, or the children change.
-	busy bool
-	// missed are the removals of children while an instance is being created, in order.
-	missed []missedRemoval
-}
-
-type missedRemoval struct {
-	position int
-	item     muda.MenuItemKind
-}
-
-// nextMissed takes the first of the missed removals. The caller closes its item.
-func (p *PlatformMenuItem) nextMissed() (first missedRemoval, ok bool) {
-	if len(p.missed) == 0 {
-		return first, false
-	}
-	first, p.missed = p.missed[0], p.missed[1:]
-	return first, true
-}
-
-// borrow marks p as busy until the returned function is called.
-func (p *PlatformMenuItem) borrow() (end func()) {
-	was := p.busy
-	p.busy = true
-	return func() { p.busy = was }
 }
 
 // NewMenuItem is PlatformMenuItem::new.
@@ -222,17 +197,18 @@ func (b *Backend) NewMenuItem(click muda.MenuItemAction) muda.PlatformMenuItem {
 	return &PlatformMenuItem{b: b, click: click, nsMenuItems: map[uint32][]id{}}
 }
 
-// NewSubmenu is PlatformMenuItem::new_submenu. It panics off the main thread.
-func (b *Backend) NewSubmenu(click muda.MenuItemAction) muda.PlatformMenuItem {
+// NewSubmenu is PlatformMenuItem::new_submenu. Off the main thread it returns an error, where upstream
+// panics.
+func (b *Backend) NewSubmenu(click muda.MenuItemAction) (muda.PlatformMenuItem, error) {
 	if !b.kit.isMainThread() {
-		panic("`muda::PlatformMenuItem` can only be created on the main thread")
+		return nil, errNotOnMainThread
 	}
 	p := &PlatformMenuItem{b: b, click: click, nsMenuItems: map[uint32][]id{}, nsMenus: map[uint32][]nsMenuRef{}}
 	b.kit.pool(func() {
 		nsMenu := b.newRootNSMenu()
 		p.nsMenu = &nsMenu
 	})
-	return p
+	return p, nil
 }
 
 func (p *PlatformMenuItem) isSubmenu() bool { return p.nsMenu != nil }
@@ -290,15 +266,24 @@ func (p *PlatformMenuItem) first(fn func(id)) (ok bool) {
 	return false
 }
 
-// each calls fn with every instance. It holds them, because fn may run code that removes some.
+// each calls fn with every instance. It holds them, because fn may run code that closes a menu they are in,
+// and gives all of them back if fn panics.
 func (p *PlatformMenuItem) each(fn func(id)) {
 	p.b.kit.pool(func() {
 		items := byParent(p.nsMenuItems)
 		for _, item := range items {
 			p.b.kit.retain(item)
 		}
-		for _, item := range items {
-			fn(item)
+		held := items
+		defer func() {
+			for _, item := range held {
+				p.b.kit.release(item)
+			}
+		}()
+		for len(held) > 0 {
+			fn(held[0])
+			item := held[0]
+			held = held[1:]
 			p.b.kit.release(item)
 		}
 	})
@@ -331,11 +316,11 @@ func (p *PlatformMenuItem) SetStyledText(text string, parts []muda.StyledTextPar
 	title := stripMnemonic(text)
 	p.b.kit.pool(func() {
 		attributed := p.b.buildAttributedTitle(parts)
+		defer p.b.kit.release(attributed)
 		p.each(func(item id) {
 			p.b.kit.send(item, "setAttributedTitle:", attributed)
 			p.setTitle(item, title)
 		})
-		p.b.kit.release(attributed)
 	})
 }
 
@@ -387,14 +372,21 @@ func (p *PlatformMenuItem) SetChecked(checked bool) {
 	p.each(func(item id) { p.b.kit.send(item, "setState:", state) })
 }
 
-// SetIcon sets or removes the icon. Where upstream panics, for an icon that cannot be an image, it logs
-// and changes nothing.
-func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) {
-	p.each(func(item id) {
-		if err := p.b.menuItemSetIconType(item, icon); err != nil {
-			slog.Error("muda: cannot set the icon of a menu item", "error", err)
+// SetIcon sets or removes the icon. The error is where upstream panics, for an icon that cannot be an
+// image. The image is made first, once for all native items, so that all of them change or none.
+func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) (err error) {
+	if len(p.nsMenuItems) == 0 {
+		return nil
+	}
+	p.b.kit.pool(func() {
+		var nsImage id
+		if nsImage, err = p.b.iconImage(icon); err != nil {
+			return
 		}
+		defer p.b.kit.release(nsImage)
+		p.each(func(item id) { p.b.kit.send(item, "setImage:", nsImage) })
 	})
+	return err
 }
 
 // withItem calls fn with the native side and the children of kind, and keeps both until fn returns.
@@ -432,17 +424,14 @@ func (b *Backend) removeServicesMenuForNSApp(nsItem id) {
 // Attach adds an instance of item to every NSMenu of this submenu, or to none if it returns an error.
 // Upstream leaves the item in the menus before the one that failed.
 func (p *PlatformMenuItem) Attach(item muda.MenuItemKind, op muda.AddOp) (err error) {
-	if p.busy {
-		return muda.ErrBusy
-	}
-	defer p.borrow()()
 	p.b.kit.pool(func() {
 		type instance struct {
 			menu   nsMenuRef
 			nsItem id
 		}
 		var made []instance
-		// No instance is added to nsMenus meanwhile, because p is busy. But some can go.
+		// No instance is added to nsMenus meanwhile, because p is borrowed. But some can go, with a menu that
+		// is closed.
 		for _, menu := range append(byParent(p.nsMenus), *p.nsMenu) {
 			var nsMenuItem id
 			if nsMenuItem, err = p.b.createNS(item, menu.id); err != nil {
@@ -500,17 +489,12 @@ func (p *PlatformMenuItem) hasMenu(menuID uint32) bool {
 
 // RemoveAt removes the instances of item at position.
 func (p *PlatformMenuItem) RemoveAt(position int, item muda.MenuItemKind) {
-	if p.busy {
-		p.missed = append(p.missed, missedRemoval{position, item.Clone()})
-	}
-	defer p.borrow()()
 	p.b.kit.pool(func() {
 		parentMenus := append(byParent(p.nsMenus), *p.nsMenu)
 		for i := range parentMenus {
 			parentMenus[i] = parentMenus[i].clone()
 		}
 		for _, parentMenu := range parentMenus {
-			// Its children are read each time, because they can change in between.
 			withItem(item, func(child *PlatformMenuItem, children []muda.MenuItemKind) {
 				child.removeInstanceForParentAtPosition(parentMenu, position, children)
 			})

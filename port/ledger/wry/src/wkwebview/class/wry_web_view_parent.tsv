@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-30	macos	selector	WryWebViewParent::[keyDown:]	d595d37ed3cd	missing	read			wry forwards unhandled keys to the main menu; Gouri's container is a plain NSView.
-40	macos	selector	WryWebViewParent::[drawRect:]	030ec5140bbd	divergent	read		pkg/runtime/darwin/window_native.go#Window.reapplyTrafficLightPositionOnMain	wry repositions the traffic lights on every draw; Gouri after resize, focus and fullscreen notifications.
-50	macos,ios	method	WryWebViewParent::new	792ab8bf2150	divergent	read		pkg/runtime/darwin/window_native.go#App.createWindowOnMain	A plain NSView instead of a subclass.
-59	macos	method	WryWebViewParent::set_traffic_light_inset	04ce599a6ca0	covered	read		pkg/runtime/darwin/window.go#Window.SetTrafficLightPosition	
-74	macos	fn	inset_traffic_lights	47bf5a1515da	divergent	read		pkg/runtime/darwin/window_native.go#applyTrafficLightPositionOnMain,pkg/runtime/darwin/window_native.go#computeTrafficLightLayout	Without a minimize button upstream does nothing; Gouri moves the other buttons with a fixed spacing.
+30	macos	selector	WryWebViewParent::[keyDown:]	d595d37ed3cd	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentKeyDown	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+40	macos	selector	WryWebViewParent::[drawRect:]	030ec5140bbd	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentDrawRect	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+50	macos,ios	method	WryWebViewParent::new	792ab8bf2150	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#newWryWebViewParent	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+59	macos	method	WryWebViewParent::set_traffic_light_inset	04ce599a6ca0	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentSetTrafficLightInset	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+74	macos	fn	inset_traffic_lights	47bf5a1515da	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#insetTrafficLights	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
