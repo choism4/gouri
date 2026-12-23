@@ -139,13 +139,14 @@ func TestFSPluginEnforcesCapabilityScope(t *testing.T) {
 	}
 }
 
-// Without a capability policy the fs plugin keeps its configured behaviour.
+// Without capability scopes the fs plugin keeps its configured behaviour.
 func TestFSPluginWithoutACLUsesConfiguredDirs(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.RegisterOnRouter(r, plugin.NewFSPlugin(plugin.WithFSAllowedDirs(dir))); err != nil {
 		t.Fatal(err)
 	}
