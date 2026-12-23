@@ -5,7 +5,7 @@ use tauri_runtime::webview::{PendingWebview, WebviewAttributes};
 fn main() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let (a, b, c, d) = (order.clone(), order.clone(), order.clone(), order.clone());
-    let plugin = tauri::plugin::Builder::new("trace")
+    let plugin = tauri::plugin::Builder::<MockRuntime, ()>::new("trace")
         .on_window_ready(move |_| a.lock().unwrap().push("window"))
         .on_webview_ready(move |_| b.lock().unwrap().push("webview"))
         .build();

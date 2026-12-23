@@ -8,7 +8,8 @@ export CARGO_TARGET_DIR="$PWD/target"
 export TMPDIR="$PWD/target/tmp"
 mkdir -p "$TMPDIR"
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
-cargo run --locked --offline -j 2 > record.json
+cargo run --locked --offline -j 2 > target/observed.json
+cmp record.json target/observed.json
 ```
 
 The program links the published tauri 2.12.7 with its test runtime and
