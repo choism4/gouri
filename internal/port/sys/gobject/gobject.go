@@ -7,6 +7,7 @@ package gobject
 
 import (
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"unsafe"
 )
@@ -48,8 +49,8 @@ func (t *table) drop(k uintptr)    { t.Lock(); delete(t.entries, k); t.Unlock() 
 var slots table
 
 func guard() {
-	if recover() != nil {
-		slog.Error("GTK callback panicked")
+	if v := recover(); v != nil {
+		slog.Error("GTK callback panicked", "panic", v, "stack", string(debug.Stack()))
 	}
 }
 func simple(obj, key uintptr) {
