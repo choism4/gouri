@@ -234,7 +234,7 @@ func parentDir(p string) (string, bool) {
 	cur := strings.TrimRight(p, "/")
 	for cur == "." || strings.HasSuffix(cur, "/.") {
 		if cur == "." {
-			return "", false
+			return "", true
 		}
 		cur = strings.TrimRight(cur[:len(cur)-2], "/")
 	}
@@ -263,8 +263,15 @@ func (g *Gitignore) strip(path string) string {
 	}
 	// Strip root prefix when root != "." and path is not a bare file name.
 	if g.root != "." && !isFileName(p) {
-		if rest, ok := stripComponentPrefix(g.root, p); ok {
-			p = strings.TrimPrefix(rest, "/")
+		if g.windowsSeparators {
+			if rest, ok := stripComponentPrefix(g.root, p); ok {
+				p = strings.TrimPrefix(rest, "/")
+			}
+		} else if strings.HasPrefix(p, g.root) {
+			// Match ignore 0.4.33 pathutil::strip_prefix on Unix
+			// (src/pathutil.rs:99-111): raw byte prefix without trimming
+			// a trailing slash from root.
+			p = strings.TrimPrefix(p[len(g.root):], "/")
 		}
 	}
 	return p
