@@ -105,6 +105,7 @@ func (d ADBForwardDeps) withDefaults() ADBForwardDeps {
 
 // AndroidStudioScriptDeps injects dependencies for RunAndroidStudioScript.
 type AndroidStudioScriptDeps struct {
+	Environ       []string
 	TauriDir      string
 	CI            bool
 	Identifier    string
@@ -129,7 +130,24 @@ type AndroidStudioScriptDeps struct {
 }
 
 // RunAndroidStudioScript mirrors command in src/mobile/android/android_studio_script.rs.
-func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioScriptDeps) error {
+func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioScriptDeps) (resultErr error) {
+	policy := newSigningPolicy(BuildDeps{Environ: deps.Environ})
+	defer func() { resultErr = policy.clean(resultErr) }()
+	deps.Info = policy.logger(deps.Info)
+	deps.Warn = policy.logger(deps.Warn)
+	deps.Debug = policy.logger(deps.Debug)
+	if deps.ForwardDeps.Info != nil {
+		deps.ForwardDeps.Info = policy.logger(deps.ForwardDeps.Info)
+	}
+	if deps.ForwardDeps.Warn != nil {
+		deps.ForwardDeps.Warn = policy.logger(deps.ForwardDeps.Warn)
+	}
+	if deps.ForwardDeps.Debug != nil {
+		deps.ForwardDeps.Debug = policy.logger(deps.ForwardDeps.Debug)
+	}
+	if err := policy.checkInputs(opts, deps.Identifier, deps.TauriDir); err != nil {
+		return err
+	}
 	profile := cm.ProfileDebug
 	if opts.Release {
 		profile = cm.ProfileRelease
@@ -157,6 +175,14 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 		maps.Copy(cliOpts.Vars, vars)
 	}
 
+	for k := range cliOpts.Vars {
+		if IsSigningSecretKey(k) {
+			return errors.New("refusing signing variable in Studio options")
+		}
+	}
+	if err := policy.checkInputs(cliOpts, cliOpts.Vars); err != nil {
+		return err
+	}
 	overlays := make([]string, len(cliOpts.Config))
 	for i, c := range cliOpts.Config {
 		overlays[i] = string(c)
@@ -250,6 +276,9 @@ func RunAndroidStudioScript(opts AndroidStudioScriptOptions, deps AndroidStudioS
 
 	validatedLib := false
 	for _, target := range targets {
+		if err := policy.checkInputs(cliOpts, cliOpts.Vars); err != nil {
+			return err
+		}
 		if deps.BuildTarget != nil {
 			if err := deps.BuildTarget(target, profile, cliOpts); err != nil {
 				return fmt.Errorf("failed to build Android app: %w", err)

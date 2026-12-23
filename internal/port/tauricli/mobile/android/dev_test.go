@@ -405,10 +405,15 @@ func TestDevRebuildRulesAndRealChildInterruption(t *testing.T) {
 			dc := taurimobile.NewDevChild(&trackingHandle{inner: h, onDone: func() { running.Add(-1) }})
 			return dc, nil
 		},
-		Watch: func(wctx context.Context, _ []string, onEvent func(string, *TauriConfig, []byte) error) error {
-			// Verify options server is live during dev session.
-			if _, err := taurimobile.FetchOptions(taurimobile.TargetAndroid, root); err != nil {
-				return err
+		Watch: func(wctx context.Context, req DevWatchRequest, send func(DevWatchBatch) error) error {
+			if _, err := os.Stat(taurimobile.OptionsServerFile(taurimobile.TargetAndroid, root)); !os.IsNotExist(err) {
+				t.Fatal("device launch retained its options server")
+			}
+			if req.Debounce != time.Second || req.Root != root {
+				t.Fatal(req)
+			}
+			onEvent := func(path string, cfg *TauriConfig, raw []byte) error {
+				return send(DevWatchBatch{Events: []DevWatchEvent{{Path: path}}, Config: cfg, Raw: raw})
 			}
 			// 1. Manifest change -> ignored.
 			if err := onEvent("gen/android/app/src/main/AndroidManifest.xml", nil, nil); err != nil {
@@ -623,7 +628,11 @@ func TestConcurrentChanges(t *testing.T) {
 					}
 					return taurimobile.NewDevChild(&trackingHandle{inner: h, onDone: func() { active.Add(-1); waits.Add(1) }}), nil
 				},
-				Watch: func(_ context.Context, folders []string, cb func(string, *TauriConfig, []byte) error) error {
+				Watch: func(_ context.Context, req DevWatchRequest, send func(DevWatchBatch) error) error {
+					folders := req.Additional
+					cb := func(path string, _ *TauriConfig, _ []byte) error {
+						return send(DevWatchBatch{Events: []DevWatchEvent{{Path: path}}})
+					}
 					if len(folders) != 1 || folders[0] != "more" {
 						t.Error("lost folders")
 					}
@@ -754,5 +763,148 @@ func TestEmulatorQuestion(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDevStudioOwnsOptionsUntilCanceled(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		root := t.TempDir()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		opened := make(chan struct{})
+		done := make(chan error, 1)
+		const marker = "syntheticMarker448"
+		var diagnostic string
+		deps := DevDeps{
+			TauriDir: root, Environ: []string{"TAURI_SIGNING_PRIVATE_KEY_PASSWORD=" + marker},
+			DeviceDeps: DevicePromptDeps{
+				DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return nil, nil },
+				AVDList: func(*cmandroid.Env) ([]cmandroid.Emulator, error) {
+					return []cmandroid.Emulator{cmandroid.NewEmulator("Example")}, nil
+				},
+				StartDetached: func(*cmandroid.Env, cmandroid.Emulator) error { return errors.New("launch " + marker) },
+			},
+			Error:             func(s string) { diagnostic = s },
+			ManifestFeatures:  map[string][]string{"default": {"a", "tauri/custom-protocol", "b"}, "b": {"tauri/custom-protocol"}},
+			OpenAndroidStudio: func(*cmandroid.Config, *cmandroid.Env) error { close(opened); return nil },
+			Watch: func(context.Context, DevWatchRequest, func(DevWatchBatch) error) error {
+				return errors.New("Studio must not start a watcher")
+			},
+		}
+		go func() {
+			_, err := RunDevCommand(ctx, DevOptions{Open: open, NoWatch: open, Args: []string{"--example", "--", "runArg"}, Features: []string{"user"}}, cm.NoiseLevelPolite, deps)
+			done <- err
+		}()
+		select {
+		case <-opened:
+		case err := <-done:
+			cancel()
+			t.Fatalf("early return %v", err)
+		case <-ctx.Done():
+			cancel()
+			t.Fatal("no opener")
+		}
+		got, err := taurimobile.FetchOptions(taurimobile.TargetAndroid, root)
+		cancel()
+		if e := <-done; !errors.Is(e, context.Canceled) {
+			t.Fatal(e)
+		}
+		if err != nil || strings.Join(got.Args, " ") != "--example --lib --no-default-features" || strings.Join(got.Features, " ") != "user a" {
+			t.Fatalf("wire options %v %v: %v", got.Args, got.Features, err)
+		}
+		if !open && (!strings.Contains(diagnostic, "launch <redacted>") || strings.Contains(diagnostic, marker)) {
+			t.Fatal("prompt error not redacted")
+		}
+		if _, err := os.Stat(taurimobile.OptionsServerFile(taurimobile.TargetAndroid, root)); !os.IsNotExist(err) {
+			t.Fatal("Studio options survived cancellation")
+		}
+	}
+	args, features := mobileDevOptions(DevOptions{Args: []string{"--lib", "--no-default-features"}}, map[string][]string{"default": {"a"}})
+	if len(args) != 2 || len(features) != 0 {
+		t.Fatal(args, features)
+	}
+}
+
+func TestDevWatchBatch(t *testing.T) {
+	root := t.TempDir()
+	for file, body := range map[string]string{".taurignore": "ignored/\n", "custom.ignore": "custom.go\n"} {
+		if err := os.WriteFile(filepath.Join(root, file), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dev := testConnectedDevice(t, "emulator-5554", "Pixel", "arm64-v8a")
+	reloads := 0
+	state, err := RunDevCommand(context.Background(), DevOptions{}, cm.NoiseLevelPolite, DevDeps{
+		TauriDir: root, Config: testAndroidConfig(t, root), Env: testScriptEnv(t), Environ: []string{"TAURI_CLI_WATCHER_IGNORE_FILENAME=custom.ignore"},
+		DeviceDeps:   DevicePromptDeps{DeviceList: func(*cmandroid.Env) ([]cmandroid.Device, error) { return []cmandroid.Device{dev}, nil }},
+		ReloadConfig: func([]string) (*TauriConfig, []byte, error) { reloads++; return nil, nil, nil },
+		BuildTarget:  func(cmandroid.Target, cm.Profile, map[string]string) error { return nil },
+		StartApp: func(cmandroid.Device, *cmandroid.Config, *cmandroid.Env, cm.NoiseLevel, cm.Profile, cm.FilterLevel, bool, string, *string) (taurimobile.DevProcess, error) {
+			return &fakeDevProcess{}, nil
+		},
+		Watch: func(_ context.Context, req DevWatchRequest, send func(DevWatchBatch) error) error {
+			if req.Debounce != time.Second || req.IgnoreFilename != "custom.ignore" {
+				t.Fatal(req)
+			}
+			for _, name := range []string{"tauri.conf.json5", "tauri.android.conf.json5", "Tauri.toml", "Tauri.android.toml"} {
+				if ClassifyWatchPath(name) != WatchEventConfig {
+					t.Fatal(name)
+				}
+			}
+			if err := send(DevWatchBatch{Events: []DevWatchEvent{{Path: "main.go", Access: true}, {Path: "gen/android/main.go"}, {Path: "ignored/test.go"}, {Path: "custom.go"}}}); err != nil {
+				return err
+			}
+			return send(DevWatchBatch{Events: []DevWatchEvent{{Path: "main.go"}, {Path: "main.go"}, {Path: "Tauri.android.toml"}}})
+		},
+	})
+	if err != nil || state.Rebuilds != 2 || state.Restarts != 2 || reloads != 1 {
+		t.Fatalf("%+v reload=%d: %v", state, reloads, err)
+	}
+}
+
+func TestDevSigningAndSetupBoundaries(t *testing.T) {
+	const marker = "artificialSigningValue004"
+	env := []string{"TAURI_SIGNING_PRIVATE_KEY_PASSWORD=" + marker}
+	version := "1.0.0-" + marker
+	root := t.TempDir()
+	cfg := testAndroidConfig(t, root)
+	for _, field := range []string{"args", "features", "version", "overlay", "vars"} {
+		opts := DevOptions{Open: true}
+		deps := DevDeps{Environ: env, TauriDir: root, Config: cfg, SetupDev: func(*RootDevOptions, *TauriConfig, map[string]string) error {
+			if field != "vars" {
+				t.Fatal("unsafe setup", field)
+			}
+			return nil
+		}, BuildTarget: func(cmandroid.Target, cm.Profile, map[string]string) error { t.Fatal("unsafe build"); return nil }}
+		switch field {
+		case "args":
+			opts.Args = []string{marker}
+		case "features":
+			opts.Features = []string{marker}
+		case "version":
+			deps.TauriConfig = &TauriConfig{Version: &version}
+		case "overlay":
+			opts.Config = []string{`{"name":"\u0061rtificialSigningValue004"}`}
+		case "vars":
+			deps.Environ = append(env, "WRY_PUBLIC="+marker)
+		}
+		_, err := RunDevCommand(context.Background(), opts, cm.NoiseLevelPolite, deps)
+		if err == nil || strings.Contains(err.Error(), marker) {
+			t.Fatalf("unprotected %s", field)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(cfg.ProjectDir(), "app", "tauri.properties")); !os.IsNotExist(err) {
+		t.Fatal("unexpected properties")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err := RunDevCommand(ctx, DevOptions{Open: true}, cm.NoiseLevelPolite, DevDeps{SetupDev: func(*RootDevOptions, *TauriConfig, map[string]string) error { cancel(); return nil }, AcquireLock: func(string) (func(), error) { t.Fatal("lock after cancellation"); return nil, nil }})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	err = RunAndroidStudioScript(AndroidStudioScriptOptions{Targets: []string{"aarch64"}}, AndroidStudioScriptDeps{Environ: env, CLIOptions: &taurimobile.CliOptions{}, BuildTarget: func(cmandroid.Target, cm.Profile, taurimobile.CliOptions) error {
+		return errors.Join(context.Canceled, errors.New(marker))
+	}})
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), marker) {
+		t.Fatal("lost cancellation or exposed diagnostic")
 	}
 }

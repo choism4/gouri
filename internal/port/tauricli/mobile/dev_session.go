@@ -22,22 +22,27 @@ type DevSession struct {
 
 func (s *DevSession) stop() error {
 	var err error
-	if s.child != nil {
-		if err = s.child.Kill(); err == nil {
-			_, err = s.child.Wait()
-			s.child = nil
-		}
-		// A failed kill keeps ownership for a retry. Never wait on a live child.
-	}
 	if s.options != nil {
 		err = errors.Join(err, s.options.Close())
 		s.options = nil
+	}
+	if s.child != nil {
+		if killErr := s.child.Kill(); killErr == nil {
+			_, waitErr := s.child.Wait()
+			err = errors.Join(err, waitErr)
+			s.child = nil
+		} else {
+			err = errors.Join(err, killErr)
+		}
+		// A failed kill keeps ownership for a retry. Never wait on a live child.
 	}
 	return err
 }
 
 // Replace finishes the previous generation before starting the next. Resources
 // returned alongside an error or after cancellation are still owned here.
+// Launch must cooperate with cancellation and Wait must return after Kill.
+// Revoke options before either potentially blocking operation on the child.
 func (s *DevSession) Replace(ctx context.Context, launch func() (DevProcess, io.Closer, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

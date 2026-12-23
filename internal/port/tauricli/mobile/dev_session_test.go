@@ -65,3 +65,27 @@ func TestDevSessionOwnership(t *testing.T) {
 		})
 	}
 }
+
+type delayedWait struct {
+	*sessionProbe
+	waiting, release chan struct{}
+}
+
+func (p *delayedWait) Wait() (int, error) { close(p.waiting); <-p.release; return 0, nil }
+func TestOptionsClosedBeforeWait(t *testing.T) {
+	var s DevSession
+	p := &delayedWait{&sessionProbe{}, make(chan struct{}), make(chan struct{})}
+	if err := s.Replace(context.Background(), func() (DevProcess, io.Closer, error) { return p, p, nil }); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Close() }()
+	<-p.waiting
+	if p.closes != 1 {
+		t.Error("options still available during child wait")
+	}
+	close(p.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

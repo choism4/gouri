@@ -24,11 +24,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
+	"github.com/choism4/gouri/internal/port/gitignore"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -241,23 +244,157 @@ const (
 	WatchEventManifest
 )
 
-// ClassifyWatchPath mirrors upstream tauri-cli watcher rules for Android dev:
-//   - `.go`, `go.mod`, `go.sum` -> WatchEventGoSource (triggers rebuild + restart)
-//   - `tauri.conf.json`, `tauri.android.conf.json` -> WatchEventConfig (re-inject + restart, no Go rebuild)
-//   - `AndroidManifest.xml` (under gen/android) -> WatchEventManifest (ignored; no rebuild/restart)
+// ClassifyWatchPath includes all Android configuration formats recognized by
+// tauri-utils config/parse.rs. Generated Android files cannot trigger a loop.
 func ClassifyWatchPath(p string) WatchEventKind {
-	norm := strings.ToLower(filepath.ToSlash(p))
-	base := filepath.Base(norm)
-	if base == "androidmanifest.xml" || strings.Contains(norm, "/gen/android/") {
+	norm := filepath.ToSlash(filepath.Clean(p))
+	if strings.Contains("/"+norm+"/", "/gen/android/") {
 		return WatchEventManifest
 	}
-	if base == "tauri.conf.json" || base == "tauri.android.conf.json" {
+	base := filepath.Base(norm)
+	switch base {
+	case "tauri.conf.json", "tauri.android.conf.json", "tauri.conf.json5", "tauri.android.conf.json5", "Tauri.toml", "Tauri.android.toml":
 		return WatchEventConfig
+	case "go.mod", "go.sum":
+		return WatchEventGoSource
 	}
-	if strings.HasSuffix(base, ".go") || base == "go.mod" || base == "go.sum" {
+	if strings.HasSuffix(base, ".go") {
 		return WatchEventGoSource
 	}
 	return WatchEventManifest
+}
+
+// DevWatchRequest describes the native adapter contract from interface/rust.rs
+// 534–602. Watch Root and Additional using upstream watch_targets. Coalesce
+// changes for Debounce before calling the handler once per batch. The adapter
+// supplies the common workspace ancestor as IgnoreRoot for external folders.
+// Return only after all handlers finish, including on cancellation.
+type DevWatchRequest struct {
+	Root           string
+	Additional     []string
+	Debounce       time.Duration
+	IgnoreFilename string
+}
+
+// DevWatchEvent is one path in a native watcher notification.
+type DevWatchEvent struct {
+	Path   string
+	Access bool
+	IsDir  bool
+}
+
+// DevWatchBatch may carry an already reloaded configuration for this batch.
+type DevWatchBatch struct {
+	Events     []DevWatchEvent
+	IgnoreRoot string
+	Config     *TauriConfig
+	Raw        []byte
+}
+
+// Match against each ancestor's ignore files independently, as in
+// interface/rust.rs::IgnoreMatcher. Cache only for the duration of this batch.
+func (r DevWatchRequest) classify(batch DevWatchBatch) (source, config bool, err error) {
+	root, err := filepath.Abs(r.Root)
+	if err != nil {
+		return false, false, err
+	}
+	ancestor := root
+	if batch.IgnoreRoot != "" {
+		ancestor, err = filepath.Abs(batch.IgnoreRoot)
+		if err != nil {
+			return false, false, err
+		}
+	}
+	cache := map[string][]*gitignore.Gitignore{}
+	for _, event := range batch.Events {
+		if event.Access {
+			continue
+		}
+		path := event.Path
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		path = filepath.Clean(path)
+		if rel, e := filepath.Rel(ancestor, path); e != nil || !filepath.IsLocal(rel) {
+			return false, false, fmt.Errorf("watch path outside common ancestor: %s", path)
+		}
+		if path == ancestor {
+			continue
+		}
+		ignored := false
+		for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+			rules, ok := cache[dir]
+			if !ok {
+				for _, name := range []string{".taurignore", r.IgnoreFilename} {
+					if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
+						continue
+					}
+					file := filepath.Join(dir, name)
+					if info, e := os.Stat(file); e != nil || !info.Mode().IsRegular() {
+						continue
+					}
+					builder := gitignore.NewBuilder(dir).WindowsSeparators(filepath.Separator == '\\')
+					builder.AddFile(file)
+					for _, pattern := range []string{"node_modules/", "target/", "gen/", "Cargo.lock", ".DS_Store"} {
+						_ = builder.AddLine("", pattern)
+					}
+					matcher, e := builder.Build()
+					if e != nil {
+						return false, false, e
+					}
+					rules = append(rules, matcher)
+				}
+				cache[dir] = rules
+			}
+			for _, matcher := range rules {
+				match, e := matcher.MatchedPathOrAnyParentsChecked(path, event.IsDir)
+				if e != nil {
+					return false, false, e
+				}
+				if match.IsIgnore() {
+					ignored = true
+					break
+				}
+			}
+			if ignored || dir == ancestor || filepath.Dir(dir) == dir {
+				break
+			}
+		}
+		if ignored {
+			continue
+		}
+		switch ClassifyWatchPath(path) {
+		case WatchEventConfig:
+			config = true
+		case WatchEventGoSource:
+			source = true
+		}
+	}
+	return source, config, nil
+}
+
+// mobileDevOptions adapts interface/rust.rs::dev_options for the wire only.
+// Arguments after the delimiter are for the app, never the build.
+func mobileDevOptions(opts DevOptions, manifest map[string][]string) ([]string, []string) {
+	args := slices.Clone(opts.Args)
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	features := slices.Clone(opts.Features)
+	if !slices.Contains(args, "--lib") {
+		args = append(args, "--lib")
+	}
+	if !slices.Contains(args, "--no-default-features") {
+		args = append(args, "--no-default-features")
+		for _, feature := range manifest["default"] {
+			links, ok := manifest[feature]
+			if (ok && slices.Contains(links, "tauri/custom-protocol")) || (!ok && feature == "tauri/custom-protocol") {
+				continue
+			}
+			features = append(features, feature)
+		}
+	}
+	return args, features
 }
 
 // DevRunState reports the outcomes and scoped environment produced by RunDevCommand.
@@ -294,9 +431,22 @@ type DevDeps struct {
 	BuildTarget          func(target cmandroid.Target, profile cm.Profile, scopedEnv map[string]string) error
 	OpenAndroidStudio    func(cfg *cmandroid.Config, env *cmandroid.Env) error
 	StartApp             func(dev cmandroid.Device, cfg *cmandroid.Config, env *cmandroid.Env, noise cm.NoiseLevel, profile cm.Profile, filter cm.FilterLevel, buildAppBundle bool, activity string, suffix *string) (taurimobile.DevProcess, error)
-	Watch                func(ctx context.Context, folders []string, onEvent func(path string, updatedCfg *TauriConfig, updatedRaw []byte) error) error
+	Watch                func(context.Context, DevWatchRequest, func(DevWatchBatch) error) error
+	ManifestFeatures     map[string][]string
 	Info                 func(string)
 	Error                func(string)
+}
+
+// Use the same environment snapshot for preflight and publication. Vars are
+// encoded as native integer arrays on the wire, so inspect the original text.
+func devOptionVars(env []string) map[string]string {
+	vars := taurimobile.EnvVars(env)
+	for key := range vars {
+		if IsSigningSecretKey(key) {
+			delete(vars, key)
+		}
+	}
+	return vars
 }
 
 // RunDevCommand mirrors command + run_command + run_dev in src/mobile/android/dev.rs.
@@ -308,6 +458,13 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 		ctx = context.Background()
 	}
 
+	policy := newSigningPolicy(BuildDeps{Environ: deps.Environ})
+	defer func() { err = policy.clean(err) }()
+	deps.Error = policy.logger(deps.Error)
+	deps.Info = policy.logger(deps.Info)
+	deps.DeviceDeps.Info = policy.logger(deps.DeviceDeps.Info)
+	deps.DeviceDeps.Error = policy.logger(deps.DeviceDeps.Error)
+	deps.LocalIPDeps.Log = policy.logger(deps.LocalIPDeps.Log)
 	state.ScopedEnv = make(map[string]string)
 
 	cleanupBeforeDev := func() {
@@ -320,6 +477,18 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	if err := ctx.Err(); err != nil {
 		return state, err
 	}
+	wireArgs, wireFeatures := mobileDevOptions(opts, deps.ManifestFeatures)
+	if err := policy.checkInputs(opts, wireFeatures, deps.TauriDir, deps.OutDir, deps.TauriConfig); err != nil {
+		return state, err
+	}
+	if err := policy.checkJSON(deps.RawConfigJSON); err != nil {
+		return state, err
+	}
+	if deps.DevURL != nil {
+		if err := policy.checkArgs(deps.DevURL.String()); err != nil {
+			return state, err
+		}
+	}
 	readFile := deps.ReadFile
 	if readFile == nil {
 		readFile = os.ReadFile
@@ -327,10 +496,16 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 
 	// delete_codegen_vars (scoped instead of mutating process env).
 	filteredEnv := DeleteCodegenVars(deps.Environ)
+	if err := policy.checkInputs(devOptionVars(filteredEnv)); err != nil {
+		return state, err
+	}
 	if opts.RootCertificatePath != nil {
 		certBytes, err := readFile(*opts.RootCertificatePath)
 		if err != nil {
 			return state, fmt.Errorf("failed to read certificate file %s: %w", *opts.RootCertificatePath, err)
+		}
+		if err := policy.checkFile(*opts.RootCertificatePath, certBytes); err != nil {
+			return state, err
 		}
 		state.ScopedEnv["TAURI_DEV_ROOT_CERTIFICATE"] = string(certBytes)
 	}
@@ -355,6 +530,11 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	devOpts.Config, err = taurimobile.ResolveDevConfig(devOpts.Config, readFile)
 	if err != nil {
 		return state, err
+	}
+	for _, overlay := range devOpts.Config {
+		if err := policy.checkJSON([]byte(overlay)); err != nil {
+			return state, err
+		}
 	}
 	var target cmandroid.Target
 	if dev != nil {
@@ -417,19 +597,36 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	if err := ctx.Err(); err != nil {
 		return state, err
 	}
+	if err := policy.checkInputs(devOpts, deps.TauriConfig, state.ScopedEnv); err != nil {
+		return state, err
+	}
+	if err := policy.checkJSON(deps.RawConfigJSON); err != nil {
+		return state, err
+	}
 	if deps.SetupDev != nil {
 		if err := deps.SetupDev(&devOpts, deps.TauriConfig, state.ScopedEnv); err != nil {
 			return state, err
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
+	if err := policy.checkInputs(devOpts, deps.TauriConfig, state.ScopedEnv); err != nil {
+		return state, err
+	}
 	overlays := make([]json.RawMessage, 0, len(devOpts.Config))
 	for _, raw := range devOpts.Config {
+		if err := policy.checkJSON([]byte(raw)); err != nil {
+			return state, err
+		}
 		if !json.Valid([]byte(raw)) {
 			return state, fmt.Errorf("invalid configuration overlay")
 		}
 		overlays = append(overlays, json.RawMessage(raw))
 	}
+	// Production adapters must share the build command lock. Headless callers
+	// with an isolated project can omit the lock.
 	if deps.AcquireLock != nil {
 		dir := deps.OutDir
 		if dir == "" {
@@ -443,16 +640,35 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			defer release()
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return state, err
+	}
+	var targetDev *taurimobile.TargetDevice
+	if dev != nil {
+		targetDev = &taurimobile.TargetDevice{ID: dev.SerialNo(), Name: dev.Name()}
+	}
+	cliOpts := taurimobile.CliOptions{Dev: true, Config: overlays, Features: wireFeatures, Args: wireArgs, NoiseLevel: noiseLevel, TargetDevice: targetDev}
+	scoped := make([]string, 0, len(state.ScopedEnv))
+	for key, value := range state.ScopedEnv {
+		if IsSigningSecretKey(key) {
+			return state, errors.New("refusing signing variable in development environment")
+		}
+		scoped = append(scoped, key+"="+value)
+	}
+	cliOpts.Vars = devOptionVars(append(filteredEnv, scoped...))
+	if err := policy.checkInputs(cliOpts, cliOpts.Vars); err != nil {
+		return state, err
+	}
 	profile := cm.ProfileDebug
 	if opts.ReleaseMode {
 		profile = cm.ProfileRelease
 	}
 
 	if deps.Config != nil && deps.TauriConfig != nil {
-		if err := GenerateTauriProperties(deps.Config, deps.TauriConfig, true); err != nil {
+		if err := generateTauriProperties(deps.Config, deps.TauriConfig, true, policy); err != nil {
 			return state, err
 		}
-		if err := SyncDebugApplicationIDSuffix(deps.Config, deps.TauriConfig); err != nil {
+		if err := syncDebugSuffix(deps.Config, deps.TauriConfig, policy); err != nil {
 			return state, err
 		}
 	}
@@ -471,17 +687,29 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 	var session taurimobile.DevSession
 	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
 	defer func() { err = errors.Join(err, session.Close()) }()
-	mergedEnviron := append([]string(nil), filteredEnv...)
-	for k, v := range state.ScopedEnv {
-		mergedEnviron = append(mergedEnviron, k+"="+v)
-	}
-
 	const initialLaunch WatchEventKind = -1
 	currentCfg, currentRaw := deps.TauriConfig, deps.RawConfigJSON
-	replace := func(kind WatchEventKind, updatedCfg *TauriConfig, updatedRaw []byte) error {
+	replace := func(kind WatchEventKind, reload bool, updatedCfg *TauriConfig, updatedRaw []byte) error {
 		return session.Replace(ctx, func() (taurimobile.DevProcess, io.Closer, error) {
+			if reload && updatedCfg == nil && updatedRaw == nil && deps.ReloadConfig != nil {
+				var err error
+				updatedCfg, updatedRaw, err = deps.ReloadConfig(devOpts.Config)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
+			if err := policy.checkInputs(updatedCfg, state.ScopedEnv); err != nil {
+				return nil, nil, err
+			}
+			if err := policy.checkJSON(updatedRaw); err != nil {
+				return nil, nil, err
+			}
 			if updatedCfg != nil {
 				currentCfg = updatedCfg
+				currentRaw = updatedRaw
 			}
 			if updatedRaw != nil {
 				currentRaw = updatedRaw
@@ -490,11 +718,11 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			if kind == WatchEventGoSource || kind == WatchEventConfig {
 				if deps.Config != nil && tauriCfg != nil {
 					if kind == WatchEventGoSource {
-						if err := GenerateTauriProperties(deps.Config, tauriCfg, true); err != nil {
+						if err := generateTauriProperties(deps.Config, tauriCfg, true, policy); err != nil {
 							return nil, nil, err
 						}
 					}
-					if err := SyncDebugApplicationIDSuffix(deps.Config, tauriCfg); err != nil {
+					if err := syncDebugSuffix(deps.Config, tauriCfg, policy); err != nil {
 						return nil, nil, err
 					}
 				}
@@ -508,25 +736,15 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
-			var targetDev *taurimobile.TargetDevice
-			if dev != nil {
-				targetDev = &taurimobile.TargetDevice{ID: dev.SerialNo(), Name: dev.Name()}
-			}
-			cliOpts := taurimobile.CliOptions{
-				Dev:          true,
-				Config:       overlays,
-				Features:     opts.Features,
-				Args:         opts.Args,
-				NoiseLevel:   noiseLevel,
-				Vars:         map[string]string{},
-				TargetDevice: targetDev,
-			}
-			oh, err := taurimobile.WriteOptions(taurimobile.TargetAndroid, deps.TauriDir, cliOpts, mergedEnviron)
+			oh, err := taurimobile.WriteOptions(taurimobile.TargetAndroid, deps.TauriDir, cliOpts, nil)
 			if err != nil {
 				return nil, nil, err
 			}
+			// A blocked launcher must not keep serving after cancellation.
+			stopClose := context.AfterFunc(ctx, func() { _ = oh.Close() })
+			defer stopClose()
 			if deps.Config != nil && tauriCfg != nil {
-				if err := InjectResources(deps.Config, tauriCfg, rawJSON, deps.ResourceResolver); err != nil {
+				if err := injectResources(deps.Config, tauriCfg, rawJSON, deps.ResourceResolver, policy); err != nil {
 					return nil, oh, err
 				}
 			}
@@ -537,10 +755,14 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 				if deps.OpenAndroidStudio != nil {
 					return nil, oh, deps.OpenAndroidStudio(deps.Config, deps.Env)
 				}
-				return nil, oh, nil
+				return nil, oh, errors.New("Android Studio opener is required")
 			}
+			// A device needs the endpoint only during synchronous launch (dev.rs 338).
 			if deps.StartApp == nil {
-				return nil, oh, nil
+				return nil, nil, oh.Close()
+			}
+			if deps.Config == nil || deps.Config.App() == nil {
+				return nil, oh, errors.New("device launch requires an Android application configuration")
 			}
 			var suffix *string
 			if !opts.ReleaseMode && tauriCfg != nil {
@@ -549,24 +771,44 @@ func RunDevCommand(ctx context.Context, opts DevOptions, noiseLevel cm.NoiseLeve
 			activity := fmt.Sprintf("%s.MainActivity", deps.Config.App().Identifier())
 			child, err := deps.StartApp(*dev, deps.Config, deps.Env, noiseLevel, profile, noiseFilterLevel(noiseLevel), deps.Metadata.GetAssetPacks() != nil, activity, suffix)
 			if err != nil {
-				return child, oh, fmt.Errorf("failed to run Android app: %w", err)
+				return child, nil, errors.Join(fmt.Errorf("failed to run Android app: %w", err), oh.Close())
 			}
 			state.Restarts++
-			return child, oh, nil
+			return child, nil, oh.Close()
 		})
 	}
-	if err := replace(initialLaunch, nil, nil); err != nil {
+	if err := replace(initialLaunch, false, nil, nil); err != nil {
 		return state, err
+	}
+	// open_and_wait owns one server until shutdown, including prompt fallback.
+	if opts.Open || dev == nil {
+		<-ctx.Done()
+		return state, ctx.Err()
 	}
 	if opts.NoWatch || deps.Watch == nil {
 		return state, ctx.Err()
 	}
-	err = deps.Watch(ctx, opts.AdditionalWatchFolders, func(path string, cfg *TauriConfig, raw []byte) error {
-		kind := ClassifyWatchPath(path)
-		if kind == WatchEventManifest {
+	req := DevWatchRequest{Root: deps.TauriDir, Additional: opts.AdditionalWatchFolders, Debounce: time.Second, IgnoreFilename: policy.host["TAURI_CLI_WATCHER_IGNORE_FILENAME"]}
+	err = deps.Watch(ctx, req, func(batch DevWatchBatch) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		source, config, err := req.classify(batch)
+		if err != nil {
+			return policy.clean(err)
+		}
+		if !source && !config {
 			return ctx.Err()
 		}
-		return replace(kind, cfg, raw)
+		if !config {
+			batch.Config = nil
+			batch.Raw = nil
+		}
+		kind := WatchEventConfig
+		if source {
+			kind = WatchEventGoSource
+		}
+		return policy.clean(replace(kind, config, batch.Config, batch.Raw))
 	})
 	if err == nil {
 		err = ctx.Err()

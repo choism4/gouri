@@ -98,6 +98,7 @@ func ParseRunArgs(args []string) (RunCommandOptions, error) {
 
 // RunCommandDeps injects dependencies for RunCommand.
 type RunCommandDeps struct {
+	Environ    []string
 	Env        *cmandroid.Env
 	DeviceDeps DevicePromptDeps
 	Build      func(buildOpts BuildOptions, noise cm.NoiseLevel) (*BuiltApplication, *TauriConfig, error)
@@ -126,6 +127,14 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 		ctx = context.Background()
 	}
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	policy := newSigningPolicy(BuildDeps{Environ: deps.Environ})
+	defer func() { err = policy.clean(err) }()
+	deps.Error = policy.logger(deps.Error)
+	deps.DeviceDeps.Info = policy.logger(deps.DeviceDeps.Info)
+	deps.DeviceDeps.Error = policy.logger(deps.DeviceDeps.Error)
+	if err := policy.checkInputs(opts); err != nil {
 		return err
 	}
 	deps.DeviceDeps.Context = ctx
@@ -179,6 +188,9 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 	if deps.Build == nil {
 		return fmt.Errorf("RunCommand requires a Build callback")
 	}
+	if err := policy.checkInputs(buildOpts); err != nil {
+		return err
+	}
 	built, tauriCfg, err := deps.Build(buildOpts, noiseLevel)
 	if err != nil {
 		return err
@@ -189,7 +201,7 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 
 	syncFn := deps.SyncSuffix
 	if syncFn == nil {
-		syncFn = SyncDebugApplicationIDSuffix
+		syncFn = func(c *cmandroid.Config, t *TauriConfig) error { return syncDebugSuffix(c, t, policy) }
 	}
 
 	profile := cm.ProfileDebug
@@ -202,6 +214,9 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 	defer func() { err = errors.Join(err, session.Close()) }()
 	startOnce := func(cfgMeta *TauriConfig) error {
 		return session.Replace(ctx, func() (taurimobile.DevProcess, io.Closer, error) {
+			if err := policy.checkInputs(cfgMeta); err != nil {
+				return nil, nil, err
+			}
 			if err := syncFn(built.Config, cfgMeta); err != nil {
 				return nil, nil, err
 			}
@@ -233,7 +248,7 @@ func RunCommand(ctx context.Context, opts RunCommandOptions, noiseLevel cm.Noise
 		if updated == nil {
 			updated = tauriCfg
 		}
-		return startOnce(updated)
+		return policy.clean(startOnce(updated))
 	})
 	if err == nil {
 		return ctx.Err()

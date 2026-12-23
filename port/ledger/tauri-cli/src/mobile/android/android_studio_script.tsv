@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-40	macos,windows,linux	fn	command	f5e1be789346	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#RunAndroidStudioScript	Not wired to cmd/gouri yet
+40	macos,windows,linux	fn	command	f5e1be789346	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#RunAndroidStudioScript	Uses the shared signing policy for received build inputs and diagnostics. Build target remains injected.
 163	macos,windows,linux	fn	validate_lib	13531b9bb330	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ValidateLib	Not wired to cmd/gouri yet
 189	macos,windows,linux	fn	adb_forward_port	d1b5c2c8f6eb	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#ADBForwardPort	Not wired to cmd/gouri yet
 332	macos,windows,linux	fn	run_adb_reverse	8f5ea0392931	translated	unit		internal/port/tauricli/mobile/android/android_studio_script.go#RunADBReverse	Not wired to cmd/gouri yet
