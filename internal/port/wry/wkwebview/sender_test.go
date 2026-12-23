@@ -80,6 +80,12 @@ func TestSenderAfterOpener(t *testing.T) {
 		if !slices.Contains(f.freed, old) {
 			t.Fatal("the opener is not deallocated")
 		}
+		f.changeFrame = func(o *object) { o.from = 0 }
+		f.post(popup.webview, "no web view", "tauri://localhost/none", true)
+		f.changeFrame = nil
+		if want := (wry.RequestSender{URL: "tauri://localhost/none"}); got != want {
+			t.Errorf("iOS %v, frame without a web view: %+v", f.phone, got)
+		}
 		w := f.window()
 		f.freed = []ID{old} // The next web view gets the address, after the controller is read.
 		f.onCall = func(_ int, name string) { f.recycle = strings.Contains(name, "ConfigurationUserContentController") }

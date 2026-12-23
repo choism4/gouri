@@ -326,6 +326,55 @@ Use pointer identity when checking if a webview is still registered after label 
 
 Judge a request by the committed address of the sending webview. A started navigation
 does not change that address. Refuse a direct request missing Origin or the invoke key.
+The runtime supplies CommittedSender in the native extensions of every script message.
+A known subframe cannot invoke commands. WebKitGTK can report an unknown frame only when
+the invoke-key script was installed for the top frame alone.
+
+No system names, with public functions, the frame that asks for something over a custom
+scheme. One rule holds for all systems (internal/port/tauri/ipc/document.go):
+
+- The key script draws 128 bits with crypto.getRandomValues in each document and keeps
+  the value in its closure. Its first message announces the document: a private prefix of
+  this web view, 32 lowercase hexadecimal digits, a colon and location.href. The manager
+  puts the prefix in place of `__GOURI_DOCUMENT_PREFIX__` before a runtime sees the script.
+- An announcement counts only with what the system says about the message: the main frame
+  of this web view, at the origin of the address. On WebKitGTK it is the last committed
+  address, which must be equal, and only the first value of a commit counts.
+- A request over the scheme carries the value in the header `Gouri-Document`. The manager
+  builds the CommittedSender, with the committed address, if the value belongs to the live
+  document of exactly that web view. The Origin must agree. A missing, old or foreign value
+  gives no sender, and an extension on the request does not count. The channel fetch is
+  exempt from the permission list as in Tauri, but not from this.
+- Some systems tell about a commit after the first message of its document. A commit and an
+  announcement belong together if they name the same address, in either order, and each is
+  used once. Every other commit ends the live document, whatever was expected.
+- The value ends with the next commit, the next announcement and the web view, whichever
+  comes first. A value never counts twice. Channel data that was not fetched goes with it.
+- A request can overtake the announcement. One with the invoke key and an unknown value
+  waits, up to 10 seconds. A request that is refused, or whose document ends, gets an
+  answer all the same, with the headers for other origins: the script takes only a failed
+  fetch for a broken scheme and then uses the message route until the next document.
+- A request whose document is not known gets the status 412, and nothing has run for it.
+  The script then draws a new value, announces it and sends the request once more. So a
+  document that was ended by mistake, because an older commit was told so late, goes on.
+  Nobody else may answer a request that carries a value with 412.
+- A page that comes back from the page cache draws a new value on a trusted pageshow.
+- The script takes the native post function, fetch and what else handles the prefix or the
+  value once at document start, so a page cannot put its own in place. It adds the header
+  only to addresses of the scheme. The header is removed before a command sees the request,
+  and no value is written to a log or an error.
+- On the message route the value ties a message to its document. On WebKitGTK the message
+  counts only with the value of the live document (`__TAURI_DOCUMENT__`). Elsewhere the
+  system names the frame, and the value only adds the end of the document.
+
+Windows and Android put the key script into subframes too. A document there makes a value of
+its own, but the system names the subframe, or does not deliver its announcement at all, so
+the value never counts. A custom invoke script must announce its documents and send the
+header in the same way.
+
+WebKitGTK still cannot distinguish an earlier document's previously unseen announcement
+first delivered after a new commit to exactly the same address. Native adapters must also
+check the generation when running work queued for the UI thread.
 
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
@@ -610,10 +659,12 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |
 | macOS: after a panic the loop can run again | The lock of the handler is poisoned, so tao cannot. Read in the source | `TestLoopPanicAndRestart` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
+| macOS: `Window.NSWindow` is `ErrKindInvalidWindowHandle` for a view that is in no window | It panics (`expect("view to be installed in window")`). Read in the source | `TestWindowParentGatingAndMenuRollbackAndHandles` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
+| iOS (`tauricli/mobile/ios`): in Go build mode (`BuildPhaseGoCArchive`), `project.yml` omits `fileGroups: [../../src]` when `<root>/src` does not exist; when `<root>/src` exists (and always in `BuildPhaseUpstreamRust`), `fileGroups` is emitted verbatim | `tauri-cli` unconditionally emits `fileGroups: [{{join file-groups}}]` pointing at `<root>/src`. Go projects without a `src/` directory fail XcodeGen 2.49.1 validation (`Spec validation error: Invalid file group "../../src"`), seen in PR #229 run `51344772032`. XcodeGen `fileGroups` is a flat list of paths with no `excludes` filter, so emitting `../..` would expose build output, `gen/`, `node_modules/`, and secrets; `go-sources.xcfilelist` lists the Go build inputs instead | `TestDepartureMissingSrcFileGroups` |
 | A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |

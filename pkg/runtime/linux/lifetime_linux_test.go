@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/ebitengine/purego"
@@ -322,6 +323,10 @@ func RunGeometryChild() int {
 		return 2
 	}
 	w := cw.(*Window)
+	if err := desktopcontract.CheckWindowDefaults(app); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 
 	// Capture the tauri://move and tauri://resize events the window emits.
 	var emitted atomic.Value
@@ -330,7 +335,7 @@ func RunGeometryChild() int {
 	inst := *real
 	inst.webkitWebViewEvaluateJavaScript = nil
 	inst.webkitWebViewRunJavaScript = func(wv uintptr, script string, cancellable, cb, userData uintptr) {
-		if strings.Contains(script, "tauri://move") || strings.Contains(script, "tauri://resize") {
+		if strings.Contains(script, "gouri://x") || strings.Contains(script, "tauri://move") || strings.Contains(script, "tauri://resize") {
 			emitted.Store(emitted.Load().(string) + script + "\n")
 		}
 		if real.webkitWebViewEvaluateJavaScript != nil {
@@ -366,6 +371,13 @@ func RunGeometryChild() int {
 
 	go func() {
 		defer app.Quit()
+		if err := app.Emit("x", "value"); err != nil {
+			fail("Emit: %v", err)
+			return
+		}
+		if !waitFor("app event", sawEvent("x", `"value"`)) {
+			return
+		}
 		if sf := w.ScaleFactor(); sf != 2 {
 			fail("ScaleFactor = %v, want 2 (run with GDK_SCALE=2)", sf)
 			return

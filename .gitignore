@@ -43,6 +43,7 @@ node_modules/
 # Rust reference checker build output
 tools/updater-reference/target/
 port/reference/*/probe/target/
+port/reference/*/probe-document/target/
 
 # Generated port ledger summary (run: go run ./tools/portledger summary)
 port/SUMMARY.md

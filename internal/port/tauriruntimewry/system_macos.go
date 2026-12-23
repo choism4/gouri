@@ -28,6 +28,12 @@ func NativeSystem() System { return systemMacOS{} }
 
 type systemMacOS struct{ systemDarwin }
 
+// The tests need these types without the package of the real windows.
+type (
+	screenID         = macos.ID // an NSScreen, retained for the caller
+	windowAttributes = macos.PlatformSpecificWindowBuilderAttributes
+)
+
 func (systemMacOS) OS() OS { return OSMacOS }
 
 func (systemMacOS) NewEventLoop(EventLoopOptions) (tao.EventLoop, error) {
@@ -67,7 +73,7 @@ func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) 
 }
 
 func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
-	inner, ok := m.Inner().(interface{ NSScreen() (macos.ID, bool) })
+	inner, ok := m.Inner().(interface{ NSScreen() (screenID, bool) })
 	if !ok {
 		return MonitorWorkAreaMacOS(nil, m)
 	}
@@ -75,6 +81,8 @@ func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
 	if !ok {
 		return MonitorWorkAreaMacOS(nil, m)
 	}
+	// tao gives a reference away (into_raw), and upstream never releases it.
+	defer objc.Release(o.ID(screen))
 	return MonitorWorkAreaMacOS(&NSScreenInfo{
 		Frame:        rectF64(objc.SendRect(o.ID(screen), objc.Sel("frame"))),
 		VisibleFrame: rectF64(objc.SendRect(o.ID(screen), objc.Sel("visibleFrame"))),
