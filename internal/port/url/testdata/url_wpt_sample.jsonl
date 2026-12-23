@@ -1,0 +1,40 @@
+{"base":"http://example.org/foo/bar","hash":"","host":"example.org","href":"http://example.org/","input":"http://example\t.\norg","ok":true,"origin":"http://example.org","password":"","path":"/","port":null,"query":"","quirks_port":"","scheme":"http","username":""}
+{"base":"http://example.org/foo/bar","hash":"","host":"example.org","href":"http://example.org/foo/:foo.com/","input":":foo.com/","ok":true,"origin":"http://example.org","password":"","path":"/foo/:foo.com/","port":null,"query":"","quirks_port":"","scheme":"http","username":""}
+{"base":"http://example.org/foo/bar","hash":"","host":"d","href":"http://:%3A%40c@d:2/","input":"http://::@c@d:2","ok":true,"origin":"http://d:2","password":"%3A%40c","path":"/","port":2,"query":"","quirks_port":"2","scheme":"http","username":""}
+{"base":"http://example.org/foo/bar","error":"invalid IPv6 address","input":"http://[::127.0.0.1.]","ok":false}
+{"base":"http://example.org/foo/bar","hash":"","host":"","href":"gopher:example.com/","input":"gopher:example.com/","ok":true,"origin":"null","password":"","path":"example.com/","port":null,"query":"","quirks_port":"","scheme":"gopher","username":""}
+{"base":"file:///tmp/mock/path","hash":"","host":"","href":"file:///","input":"///","ok":true,"origin":"null","password":"","path":"/","port":null,"query":"","quirks_port":"","scheme":"file","username":""}
+{"base":null,"hash":"","host":"example.com","href":"http://example.com/foo/%2e%2","input":"http://example.com/foo/%2e%2","ok":true,"origin":"http://example.com","password":"","path":"/foo/%2e%2","port":null,"query":"","quirks_port":"","scheme":"http","username":""}
+{"base":null,"hash":"%20%C2%BB","host":"www.google.com","href":"http://www.google.com/foo?bar=baz#%20%C2%BB","input":"http://www.google.com/foo?bar=baz# »","ok":true,"origin":"http://www.google.com","password":"","path":"/foo","port":null,"query":"bar=baz","quirks_port":"","scheme":"http","username":""}
+{"base":null,"hash":"","host":"foo","href":"wss://foo/","input":"wss://foo:443/","ok":true,"origin":"wss://foo","password":"","path":"/","port":null,"query":"","quirks_port":"","scheme":"wss","username":""}
+{"base":null,"hash":"","host":"example.com","href":"https://example.com/aaa/?query","input":"https://example.com/aaa/bbb/%2e%2e?query","ok":true,"origin":"https://example.com","password":"","path":"/aaa/","port":null,"query":"query","quirks_port":"","scheme":"https","username":""}
+{"base":null,"error":"empty host","input":"http:@:www.example.com","ok":false}
+{"base":null,"hash":"","host":"","href":"javascript:alert(\" %01 %CE%B2 \")","input":"javascript:alert(\" \u0001 β \")","ok":true,"origin":"null","password":"","path":"alert(\" %01 %CE%B2 \")","port":null,"query":"","quirks_port":"","scheme":"javascript","username":""}
+{"base":null,"error":"invalid international domain name","input":"https://%EF%BF%BD","ok":false}
+{"base":null,"hash":"","host":"google.com","href":"http://google.com/foo/","input":"http://\\google.com/foo/","ok":true,"origin":"http://google.com","password":"","path":"/foo/","port":null,"query":"","quirks_port":"","scheme":"http","username":""}
+{"base":"http://other.com/","error":"invalid IPv6 address","input":"http://[::1.2.]","ok":false}
+{"base":null,"hash":"","host":"host","href":"notspecial://host/?'","input":"notspecial://host/?'","ok":true,"origin":"null","password":"","path":"/","port":null,"query":"'","quirks_port":"","scheme":"notspecial","username":""}
+{"base":"sc:sd/sd","hash":"i","host":"","href":"sc:sd/sd#i","input":"#i","ok":true,"origin":"null","password":"","path":"sd/sd","port":null,"query":"","quirks_port":"","scheme":"sc","username":""}
+{"base":null,"error":"invalid domain character","input":"sc://a\\b/","ok":false}
+{"base":null,"error":"invalid international domain name","input":"http://a\u0015b/","ok":false}
+{"base":null,"error":"invalid international domain name","input":"http://ho%02st/","ok":false}
+{"base":null,"error":"invalid international domain name","input":"http://ho%1Bst/","ok":false}
+{"base":null,"hash":"","host":"xn--n3h","href":"ftp://xn--n3h/","input":"ftp://%e2%98%83","ok":true,"origin":"ftp://xn--n3h","password":"","path":"/","port":null,"query":"","quirks_port":"","scheme":"ftp","username":""}
+{"base":null,"hash":"","host":"","href":"mailto:addr1?to=jon","input":"mailto:addr1?to=jon","ok":true,"origin":"null","password":"","path":"addr1","port":null,"query":"to=jon","quirks_port":"","scheme":"mailto","username":""}
+{"base":null,"error":"invalid IPv4 address","input":"https://0x100000000/test","ok":false}
+{"base":null,"error":"invalid international domain name","input":"file://%43%7C/","ok":false}
+{"base":null,"hash":"","host":"","href":"file:///","input":"file:\\\\localhost//","ok":true,"origin":"null","password":"","path":"/","port":null,"query":"","quirks_port":"","scheme":"file","username":""}
+{"base":"abc://x/y/z/C:/","hash":"","host":"x","href":"abc://x/y/z/C:/","input":"..","ok":true,"origin":"null","password":"","path":"/y/z/C:/","port":null,"query":"","quirks_port":"","scheme":"abc","username":""}
+{"base":null,"hash":"","host":"","href":"file:///y","input":"file:///./y","ok":true,"origin":"null","password":"","path":"/y","port":null,"query":"","quirks_port":"","scheme":"file","username":""}
+{"base":null,"error":"invalid IPv6 address","input":"http://[","ok":false}
+{"base":"http://example.org/","error":"invalid port number","input":"http://f:340282366920938463463374607431768211537/c","ok":false}
+{"base":null,"hash":"","host":"myserver.com","href":"irc://myserver.com:6999/channel?passwd","input":"irc://myserver.com:6999/channel?passwd","ok":true,"origin":"null","password":"","path":"/channel","port":6999,"query":"passwd","quirks_port":"6999","scheme":"irc","username":""}
+{"base":null,"hash":"","host":"","href":"blob:https://example.com:443/","input":"blob:https://example.com:443/","ok":true,"origin":"https://example.com","password":"","path":"https://example.com:443/","port":null,"query":"","quirks_port":"","scheme":"blob","username":""}
+{"base":null,"hash":"%GH","host":"example.org","href":"http://example.org/test?a#%GH","input":"http://example.org/test?a#%GH","ok":true,"origin":"http://example.org","password":"","path":"/test","port":null,"query":"a","quirks_port":"","scheme":"http","username":""}
+{"base":null,"hash":"fragment%3C%7Ffragment","host":"www.example.com","href":"https://www.example.com/path%7B%7Fpath.html?query%27%7F=query#fragment%3C%7Ffragment","input":"https://www.example.com/path{path.html?query'=query#fragment<fragment","ok":true,"origin":"https://www.example.com","password":"","path":"/path%7B%7Fpath.html","port":null,"query":"query%27%7F=query","quirks_port":"","scheme":"https","username":""}
+{"base":"http://other.com/","error":"invalid IPv4 address","input":"http://256.256.256.256.256.","ok":false}
+{"base":null,"error":"invalid international domain name","input":"https://\u0000y","ok":false}
+{"base":null,"hash":"hash","host":"example.com","href":"data://example.com:8080/pathname?search#hash","input":"data://example.com:8080/pathname?search#hash","ok":true,"origin":"null","password":"","path":"/pathname","port":8080,"query":"search","quirks_port":"8080","scheme":"data","username":""}
+{"base":null,"hash":"","host":"","href":"urn:///test","input":"urn:///test","ok":true,"origin":"null","password":"","path":"/test","port":null,"query":"","quirks_port":"","scheme":"urn","username":""}
+{"base":null,"hash":"","host":"x","href":"chrome-distiller://x:0","input":"chrome-distiller://x:0","ok":true,"origin":"null","password":"","path":"","port":0,"query":"","quirks_port":"0","scheme":"chrome-distiller","username":""}
+{"base":"foo://foo/a","hash":"","host":"foo","href":"foo://foo/a","input":"\\a","ok":true,"origin":"null","password":"","path":"/a","port":null,"query":"","quirks_port":"","scheme":"foo","username":""}

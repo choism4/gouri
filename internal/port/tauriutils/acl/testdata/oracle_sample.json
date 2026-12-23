@@ -1,0 +1,1269 @@
+{
+ "identifiers": [
+  {
+   "error": "identifiers cannot be empty",
+   "input": "",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": ":",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "::",
+   "ok": false
+  },
+  {
+   "base": "a",
+   "get": "a",
+   "input": "a",
+   "ok": true,
+   "prefix": null
+  },
+  {
+   "base": "Z",
+   "get": "Z",
+   "input": "Z",
+   "ok": true,
+   "prefix": null
+  },
+  {
+   "base": "0",
+   "get": "0",
+   "input": "0",
+   "ok": true,
+   "prefix": null
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "-",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "_",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot have a trailing hyphen",
+   "input": "a-",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "-a",
+   "ok": false
+  },
+  {
+   "base": "b",
+   "get": "a:b",
+   "input": "a:b",
+   "ok": true,
+   "prefix": "a"
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "a:-b",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "a-:b",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot have a trailing hyphen",
+   "input": "a:b-",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include a single separator '58'",
+   "input": "a::b",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": ":b",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot have a prefix without a base",
+   "input": "a:",
+   "ok": false
+  },
+  {
+   "base": "c--d",
+   "get": "a--b:c--d",
+   "input": "a--b:c--d",
+   "ok": true,
+   "prefix": "a--b"
+  },
+  {
+   "base": "base",
+   "get": "preFix:base",
+   "input": "preFix:base",
+   "ok": true,
+   "prefix": "preFix"
+  },
+  {
+   "base": "base",
+   "get": "prefix3:base",
+   "input": "prefix3:base",
+   "ok": true,
+   "prefix": "prefix3"
+  },
+  {
+   "base": "default",
+   "get": "core:default",
+   "input": "core:default",
+   "ok": true,
+   "prefix": "core"
+  },
+  {
+   "base": "allow-set-title",
+   "get": "core:window:allow-set-title",
+   "input": "core:window:allow-set-title",
+   "ok": true,
+   "prefix": "core:window"
+  },
+  {
+   "base": "d",
+   "get": "core:a:b:c:d",
+   "input": "core:a:b:c:d",
+   "ok": true,
+   "prefix": "core:a:b:c"
+  },
+  {
+   "error": "identifiers cannot have a prefix without a base",
+   "input": "core:",
+   "ok": false
+  },
+  {
+   "base": "a",
+   "get": "core::a",
+   "input": "core::a",
+   "ok": true,
+   "prefix": "core:"
+  },
+  {
+   "error": "identifiers cannot have a trailing hyphen",
+   "input": "core:a-",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "core:a:-b",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot have a trailing hyphen",
+   "input": "core:a:b-",
+   "ok": false
+  },
+  {
+   "base": "c-d",
+   "get": "core:a:b:c-d",
+   "input": "core:a:b:c-d",
+   "ok": true,
+   "prefix": "core:a:b"
+  },
+  {
+   "error": "identifiers cannot start with tauri-plugin-",
+   "input": "tauri-plugin-foo:bar",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot start with tauri-plugin-",
+   "input": "tauri-plugin-",
+   "ok": false
+  },
+  {
+   "error": "identifiers cannot start with tauri-plugin-",
+   "input": "tauri-plugin-a",
+   "ok": false
+  },
+  {
+   "base": "allow-read",
+   "get": "fs:allow-read",
+   "input": "fs:allow-read",
+   "ok": true,
+   "prefix": "fs"
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "fs_read",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "fs:allow_read",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "a b",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include lowercase ASCII, hyphens which are not leading or trailing, and a single colon if using a prefix",
+   "input": "\ud83d\udca9",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include a single separator '58'",
+   "input": "a:b:c",
+   "ok": false
+  },
+  {
+   "error": "identifiers can only include a single separator '58'",
+   "input": "a:b:c:d",
+   "ok": false
+  },
+  {
+   "base": "2",
+   "get": "1:2",
+   "input": "1:2",
+   "ok": true,
+   "prefix": "1"
+  },
+  {
+   "base": "B",
+   "get": "A:B",
+   "input": "A:B",
+   "ok": true,
+   "prefix": "A"
+  },
+  {
+   "base": "b1",
+   "get": "a0:b1",
+   "input": "a0:b1",
+   "ok": true,
+   "prefix": "a0"
+  },
+  {
+   "base": "z-w",
+   "get": "x-y:z-w",
+   "input": "x-y:z-w",
+   "ok": true,
+   "prefix": "x-y"
+  },
+  {
+   "base": "z",
+   "get": "core:x:y:z",
+   "input": "core:x:y:z",
+   "ok": true,
+   "prefix": "core:x:y"
+  },
+  {
+   "base": "a",
+   "get": "a",
+   "input": "a",
+   "ok": true,
+   "prefix": null
+  }
+ ],
+ "values": [
+  {
+   "input": "null",
+   "output": "null"
+  },
+  {
+   "input": "true",
+   "output": "true"
+  },
+  {
+   "input": "false",
+   "output": "false"
+  },
+  {
+   "input": "0",
+   "output": "0"
+  },
+  {
+   "input": "1",
+   "output": "1"
+  },
+  {
+   "input": "-1",
+   "output": "-1"
+  },
+  {
+   "input": "9223372036854775807",
+   "output": "9223372036854775807"
+  },
+  {
+   "input": "-9223372036854775808",
+   "output": "-9223372036854775808"
+  },
+  {
+   "input": "0.0",
+   "output": "0.0"
+  },
+  {
+   "input": "-0.0",
+   "output": "-0.0"
+  },
+  {
+   "input": "1.0",
+   "output": "1.0"
+  },
+  {
+   "input": "1.5",
+   "output": "1.5"
+  },
+  {
+   "input": "3.141592653589793",
+   "output": "3.141592653589793"
+  },
+  {
+   "input": "1e-10",
+   "output": "1e-10"
+  },
+  {
+   "input": "1.2345678901234567",
+   "output": "1.2345678901234567"
+  },
+  {
+   "input": "\"\"",
+   "output": "\"\""
+  },
+  {
+   "input": "\"hello\\nworld\"",
+   "output": "\"hello\\nworld\""
+  },
+  {
+   "input": "\"\\u0000\\u00e9\"",
+   "output": "\"\\u0000\u00e9\""
+  },
+  {
+   "input": "[]",
+   "output": "[]"
+  },
+  {
+   "input": "[1, 2.0, \"three\", true, null]",
+   "output": "[1,2.0,\"three\",true,null]"
+  },
+  {
+   "input": "{}",
+   "output": "{}"
+  },
+  {
+   "input": "{\"z\": 1, \"a\": 2.0, \"m\": {\"b\": true, \"a\": [null, -42]}}",
+   "output": "{\"a\":2.0,\"m\":{\"a\":[null,-42],\"b\":true},\"z\":1}"
+  }
+ ],
+ "capability_files": [
+  {
+   "input": "{\"identifier\":\"single\",\"permissions\":[\"core:default\"]}",
+   "kind": "single",
+   "ok": true
+  },
+  {
+   "input": "[{\"identifier\":\"l1\",\"local\":false,\"permissions\":[]}]",
+   "kind": "list",
+   "ok": true
+  },
+  {
+   "input": "{\"capabilities\":[{\"identifier\":\"n1\",\"platforms\":[\"macOS\"],\"permissions\":[{\"identifier\":\"fs:allow-read\",\"allow\":[{\"path\":\"$HOME/*\"}]}]}]}",
+   "kind": "named_list",
+   "ok": true
+  },
+  {
+   "error": "missing field `permissions` at line 1 column 30",
+   "input": "{\"identifier\":\"missing-perms\"}",
+   "ok": false
+  },
+  {
+   "error": "missing field `identifier` at line 1 column 18",
+   "input": "{\"permissions\":[]}",
+   "ok": false
+  },
+  {
+   "error": "missing field `urls` at line 1 column 56",
+   "input": "{\"identifier\":\"bad-remote\",\"remote\":{},\"permissions\":[]}",
+   "ok": false
+  },
+  {
+   "error": "invalid plugin or permission identifier 'tauri-plugin-foo:bar': identifiers cannot start with tauri-plugin- at line 1 column 62",
+   "input": "{\"identifier\":\"bad-id\",\"permissions\":[\"tauri-plugin-foo:bar\"]}",
+   "ok": false
+  }
+ ],
+ "manifests": {
+  "__app-acl__": {
+   "default_permission": {
+    "description": "App default",
+    "identifier": "default",
+    "permissions": [
+     "allow-app-cmd",
+     "core:window:allow-title"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {
+    "combo": {
+     "description": "combo set",
+     "identifier": "combo",
+     "permissions": [
+      "allow-app-cmd",
+      "global-only",
+      "core:path:default"
+     ]
+    },
+    "missing-ref": {
+     "description": "bad set",
+     "identifier": "missing-ref",
+     "permissions": [
+      "nope"
+     ]
+    }
+   },
+   "permissions": {
+    "allow-app-cmd": {
+     "commands": {
+      "allow": [
+       "app_cmd"
+      ],
+      "deny": []
+     },
+     "identifier": "allow-app-cmd",
+     "scope": {
+      "allow": [
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ]
+     }
+    },
+    "deny-app-cmd": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "app_cmd"
+      ]
+     },
+     "identifier": "deny-app-cmd"
+    },
+    "empty-plat": {
+     "commands": {
+      "allow": [
+       "never_cmd"
+      ],
+      "deny": []
+     },
+     "identifier": "empty-plat",
+     "platforms": []
+    },
+    "global-only": {
+     "commands": {
+      "allow": [],
+      "deny": []
+     },
+     "identifier": "global-only",
+     "scope": {
+      "allow": [
+       {
+        "global": true
+       }
+      ],
+      "deny": [
+       {
+        "blocked": "secret"
+       }
+      ]
+     }
+    },
+    "mac-only": {
+     "commands": {
+      "allow": [
+       "mac_cmd"
+      ],
+      "deny": []
+     },
+     "identifier": "mac-only",
+     "platforms": [
+      "macOS"
+     ]
+    }
+   }
+  },
+  "core:window": {
+   "default_permission": {
+    "description": "Core window default",
+    "identifier": "default",
+    "permissions": [
+     "allow-title"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {},
+   "permissions": {
+    "allow-title": {
+     "commands": {
+      "allow": [
+       "title"
+      ],
+      "deny": []
+     },
+     "identifier": "allow-title"
+    },
+    "deny-title": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "title"
+      ]
+     },
+     "identifier": "deny-title"
+    }
+   }
+  },
+  "core:path": {
+   "default_permission": {
+    "description": "Core path default",
+    "identifier": "default",
+    "permissions": [
+     "allow-resolve"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {},
+   "permissions": {
+    "allow-resolve": {
+     "commands": {
+      "allow": [
+       "resolve"
+      ],
+      "deny": []
+     },
+     "identifier": "allow-resolve"
+    }
+   }
+  },
+  "dialog": {
+   "default_permission": {
+    "description": "This permission set configures the types of dialogs\navailable from the dialog plugin.\n\n#### Granted Permissions\n\nAll dialog types are enabled.\n\n\n",
+    "identifier": "default",
+    "permissions": [
+     "allow-message",
+     "allow-save",
+     "allow-open"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {},
+   "permissions": {
+    "allow-ask": {
+     "commands": {
+      "allow": [
+       "message"
+      ],
+      "deny": []
+     },
+     "description": "Enables the ask command without any pre-configured scope. (**DEPRECATED**: This is now an alias to `allow-message` and will be removed in v3)",
+     "identifier": "allow-ask"
+    },
+    "allow-confirm": {
+     "commands": {
+      "allow": [
+       "message"
+      ],
+      "deny": []
+     },
+     "description": "Enables the confirm command without any pre-configured scope. (**DEPRECATED**: This is now an alias to `allow-message` and will be removed in v3)",
+     "identifier": "allow-confirm"
+    },
+    "allow-message": {
+     "commands": {
+      "allow": [
+       "message"
+      ],
+      "deny": []
+     },
+     "description": "Enables the message command without any pre-configured scope.",
+     "identifier": "allow-message"
+    },
+    "allow-open": {
+     "commands": {
+      "allow": [
+       "open"
+      ],
+      "deny": []
+     },
+     "description": "Enables the open command without any pre-configured scope.",
+     "identifier": "allow-open"
+    },
+    "allow-save": {
+     "commands": {
+      "allow": [
+       "save"
+      ],
+      "deny": []
+     },
+     "description": "Enables the save command without any pre-configured scope.",
+     "identifier": "allow-save"
+    },
+    "deny-ask": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "message"
+      ]
+     },
+     "description": "Denies the ask command without any pre-configured scope. (**DEPRECATED**: This is now an alias to `deny-message` and will be removed in v3)",
+     "identifier": "deny-ask"
+    },
+    "deny-confirm": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "message"
+      ]
+     },
+     "description": "Denies the confirm command without any pre-configured scope. (**DEPRECATED**: This is now an alias to `deny-message` and will be removed in v3)",
+     "identifier": "deny-confirm"
+    },
+    "deny-message": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "message"
+      ]
+     },
+     "description": "Denies the message command without any pre-configured scope.",
+     "identifier": "deny-message"
+    },
+    "deny-open": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "open"
+      ]
+     },
+     "description": "Denies the open command without any pre-configured scope.",
+     "identifier": "deny-open"
+    },
+    "deny-save": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "save"
+      ]
+     },
+     "description": "Denies the save command without any pre-configured scope.",
+     "identifier": "deny-save"
+    }
+   }
+  },
+  "process": {
+   "default_permission": {
+    "description": "This permission set configures which\nprocess features are by default exposed.\n\n#### Granted Permissions\n\nThis enables to quit via `allow-exit` and restart via `allow-restart`\nthe application.\n",
+    "identifier": "default",
+    "permissions": [
+     "allow-exit",
+     "allow-restart"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {},
+   "permissions": {
+    "allow-exit": {
+     "commands": {
+      "allow": [
+       "exit"
+      ],
+      "deny": []
+     },
+     "description": "Enables the exit command without any pre-configured scope.",
+     "identifier": "allow-exit"
+    },
+    "allow-restart": {
+     "commands": {
+      "allow": [
+       "restart"
+      ],
+      "deny": []
+     },
+     "description": "Enables the restart command without any pre-configured scope.",
+     "identifier": "allow-restart"
+    },
+    "deny-exit": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "exit"
+      ]
+     },
+     "description": "Denies the exit command without any pre-configured scope.",
+     "identifier": "deny-exit"
+    },
+    "deny-restart": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "restart"
+      ]
+     },
+     "description": "Denies the restart command without any pre-configured scope.",
+     "identifier": "deny-restart"
+    }
+   }
+  },
+  "log": {
+   "default_permission": {
+    "description": "Allows the log command",
+    "identifier": "default",
+    "permissions": [
+     "allow-log"
+    ]
+   },
+   "global_scope_schema": null,
+   "permission_sets": {},
+   "permissions": {
+    "allow-log": {
+     "commands": {
+      "allow": [
+       "log"
+      ],
+      "deny": []
+     },
+     "description": "Enables the log command without any pre-configured scope.",
+     "identifier": "allow-log"
+    },
+    "deny-log": {
+     "commands": {
+      "allow": [],
+      "deny": [
+       "log"
+      ]
+     },
+     "description": "Denies the log command without any pre-configured scope.",
+     "identifier": "deny-log"
+    }
+   }
+  }
+ },
+ "resolve_cases": [
+  {
+   "base_scope_id": 10,
+   "capabilities": {
+    "a-cap": {
+     "identifier": "a-cap",
+     "permissions": [
+      "default",
+      "mac-only",
+      "empty-plat",
+      {
+       "allow": [
+        {
+         "cap": "a"
+        }
+       ],
+       "identifier": "global-only"
+      }
+     ],
+     "webviews": [
+      "sub-*"
+     ],
+     "windows": [
+      "second"
+     ]
+    },
+    "b-cap": {
+     "identifier": "b-cap",
+     "permissions": [
+      {
+       "allow": [
+        {
+         "kind": "cap-b"
+        }
+       ],
+       "deny": [
+        {
+         "d": 1
+        }
+       ],
+       "identifier": "allow-app-cmd"
+      },
+      "global-only",
+      "combo"
+     ],
+     "windows": [
+      "main"
+     ]
+    }
+   },
+   "name": "scope_merge_order_and_base",
+   "ok": true,
+   "resolved": {
+    "allowed_commands": {
+     "app_cmd": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "a-cap",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 11,
+       "webviews": [
+        "sub-*"
+       ],
+       "windows": [
+        "second"
+       ]
+      },
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "b-cap",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 12,
+       "webviews": [],
+       "windows": [
+        "main"
+       ]
+      },
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "b-cap",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 13,
+       "webviews": [],
+       "windows": [
+        "main"
+       ]
+      }
+     ],
+     "mac_cmd": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "a-cap",
+        "permission": "mac-only"
+       },
+       "scope_id": null,
+       "webviews": [
+        "sub-*"
+       ],
+       "windows": [
+        "second"
+       ]
+      }
+     ],
+     "plugin:path|resolve": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "b-cap",
+        "permission": "allow-resolve"
+       },
+       "scope_id": null,
+       "webviews": [],
+       "windows": [
+        "main"
+       ]
+      }
+     ],
+     "plugin:window|title": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "a-cap",
+        "permission": "allow-title"
+       },
+       "scope_id": null,
+       "webviews": [
+        "sub-*"
+       ],
+       "windows": [
+        "second"
+       ]
+      }
+     ]
+    },
+    "command_scope": {
+     "11": {
+      "allow": [
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": []
+     },
+     "12": {
+      "allow": [
+       {
+        "kind": "cap-b"
+       },
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": [
+       {
+        "d": 1
+       }
+      ]
+     },
+     "13": {
+      "allow": [
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": []
+     }
+    },
+    "denied_commands": {},
+    "global_scope": {
+     "__app-acl__": {
+      "allow": [
+       {
+        "cap": "a"
+       },
+       {
+        "global": true
+       },
+       {
+        "global": true
+       },
+       {
+        "global": true
+       }
+      ],
+      "deny": [
+       {
+        "blocked": "secret"
+       },
+       {
+        "blocked": "secret"
+       },
+       {
+        "blocked": "secret"
+       }
+      ]
+     }
+    },
+    "has_app_acl": true
+   },
+   "target": "macOS"
+  },
+  {
+   "base_scope_id": 0,
+   "capabilities": {
+    "local-allow": {
+     "identifier": "local-allow",
+     "local": true,
+     "permissions": [
+      "allow-app-cmd",
+      "core:window:allow-title"
+     ],
+     "webviews": [
+      "wv-*"
+     ],
+     "windows": [
+      "main",
+      "aux-*"
+     ]
+    },
+    "local-deny": {
+     "identifier": "local-deny",
+     "local": true,
+     "permissions": [
+      "deny-app-cmd"
+     ],
+     "windows": [
+      "unrelated"
+     ]
+    },
+    "remote-allow": {
+     "identifier": "remote-allow",
+     "local": false,
+     "permissions": [
+      "allow-app-cmd",
+      "core:window:allow-title"
+     ],
+     "remote": {
+      "urls": [
+       "https://*.example.com",
+       "http://localhost/*"
+      ]
+     },
+     "windows": [
+      "remote-*"
+     ]
+    }
+   },
+   "name": "remote_and_local_deny",
+   "ok": true,
+   "resolved": {
+    "allowed_commands": {
+     "app_cmd": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "local-allow",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 1,
+       "webviews": [
+        "wv-*"
+       ],
+       "windows": [
+        "aux-*",
+        "main"
+       ]
+      },
+      {
+       "context": {
+        "remote": {
+         "url": "https://*.example.com"
+        }
+       },
+       "referenced_by": {
+        "capability": "remote-allow",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 2,
+       "webviews": [],
+       "windows": [
+        "remote-*"
+       ]
+      },
+      {
+       "context": {
+        "remote": {
+         "url": "http://localhost/*"
+        }
+       },
+       "referenced_by": {
+        "capability": "remote-allow",
+        "permission": "allow-app-cmd"
+       },
+       "scope_id": 2,
+       "webviews": [],
+       "windows": [
+        "remote-*"
+       ]
+      }
+     ],
+     "plugin:window|title": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "local-allow",
+        "permission": "allow-title"
+       },
+       "scope_id": null,
+       "webviews": [
+        "wv-*"
+       ],
+       "windows": [
+        "aux-*",
+        "main"
+       ]
+      },
+      {
+       "context": {
+        "remote": {
+         "url": "https://*.example.com"
+        }
+       },
+       "referenced_by": {
+        "capability": "remote-allow",
+        "permission": "allow-title"
+       },
+       "scope_id": null,
+       "webviews": [],
+       "windows": [
+        "remote-*"
+       ]
+      },
+      {
+       "context": {
+        "remote": {
+         "url": "http://localhost/*"
+        }
+       },
+       "referenced_by": {
+        "capability": "remote-allow",
+        "permission": "allow-title"
+       },
+       "scope_id": null,
+       "webviews": [],
+       "windows": [
+        "remote-*"
+       ]
+      }
+     ]
+    },
+    "command_scope": {
+     "1": {
+      "allow": [
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": []
+     },
+     "2": {
+      "allow": [
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": []
+     }
+    },
+    "denied_commands": {
+     "app_cmd": [
+      {
+       "context": "local",
+       "referenced_by": {
+        "capability": "local-deny",
+        "permission": "deny-app-cmd"
+       },
+       "scope_id": null,
+       "webviews": [],
+       "windows": [
+        "unrelated"
+       ]
+      }
+     ]
+    },
+    "global_scope": {},
+    "has_app_acl": true
+   },
+   "target": "macOS"
+  },
+  {
+   "base_scope_id": 0,
+   "capabilities": {
+    "nowhere": {
+     "identifier": "nowhere",
+     "local": false,
+     "permissions": [
+      {
+       "allow": [
+        {
+         "x": 1
+        }
+       ],
+       "identifier": "allow-app-cmd"
+      }
+     ],
+     "windows": [
+      "main"
+     ]
+    }
+   },
+   "name": "no_context_scope_alloc",
+   "ok": true,
+   "resolved": {
+    "allowed_commands": {},
+    "command_scope": {
+     "1": {
+      "allow": [
+       {
+        "x": 1
+       },
+       {
+        "kind": "perm",
+        "n": 1
+       }
+      ],
+      "deny": []
+     }
+    },
+    "denied_commands": {},
+    "global_scope": {},
+    "has_app_acl": true
+   },
+   "target": "macOS"
+  },
+  {
+   "base_scope_id": 0,
+   "capabilities": {
+    "empty-platforms": {
+     "identifier": "empty-platforms",
+     "permissions": [
+      "core:window:allow-title"
+     ],
+     "platforms": [],
+     "windows": [
+      "main"
+     ]
+    },
+    "win-only": {
+     "identifier": "win-only",
+     "permissions": [
+      "allow-app-cmd"
+     ],
+     "platforms": [
+      "windows"
+     ],
+     "windows": [
+      "main"
+     ]
+    }
+   },
+   "name": "platform_filtered_cap",
+   "ok": true,
+   "resolved": {
+    "allowed_commands": {},
+    "command_scope": {},
+    "denied_commands": {},
+    "global_scope": {},
+    "has_app_acl": true
+   },
+   "target": "macOS"
+  },
+  {
+   "base_scope_id": 0,
+   "capabilities": {
+    "bad": {
+     "identifier": "bad",
+     "permissions": [
+      "missing-perm"
+     ],
+     "windows": [
+      "main"
+     ]
+    }
+   },
+   "error": "unknown permission missing-perm for app manifest",
+   "name": "err_unknown_app_perm",
+   "ok": false,
+   "target": "macOS"
+  },
+  {
+   "base_scope_id": 0,
+   "capabilities": {
+    "bad": {
+     "identifier": "bad",
+     "permissions": [
+      "missing-ref"
+     ],
+     "windows": [
+      "main"
+     ]
+    }
+   },
+   "error": "permission nope not found from set missing-ref",
+   "name": "err_set_perm_not_found",
+   "ok": false,
+   "target": "macOS"
+  }
+ ]
+}
