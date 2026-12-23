@@ -282,7 +282,8 @@ call that can send a message, call a delegate or run a nested loop:
 Behaviour that looks like a mistake and is matched on purpose. Add a row when a slice finds one.
 "Tauri" means it was seen in a real Tauri app at the pinned versions, recorded in
 [reference/windows-window](reference/windows-window/README.md), and `TestE2EMatchesTauri` holds Gouri to
-it. "Muda" means a program with the published crate did the same, recorded in or run from
+it. "muda" means a program with the published crate did the same: on Windows in every run of
+`muda-windows-compare.yml`, on macOS recorded in or run from
 [platform_impl/macos/testdata](../internal/port/muda/platform_impl/macos/testdata), which the scripts of
 that package are compared with. "Tray-icon" means the same for the
 [scripts of the tray](../internal/port/trayicon/platform_impl/macos/testdata). "Source" means it was read in
@@ -342,6 +343,14 @@ the pinned source only.
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
+| Windows: for an item that is in a menu and in a submenu of it, changes reach the row in the submenu only, and removing it from the menu can leave its row there | muda | `TestQuirkItemInMenuAndSubmenu`, `TestLeftoverRowOfASubmenu`, scenario "one item in several places" |
+| Windows: two root menus on one window share its subclass. The items of the first do nothing any more, a theme goes to the second, and removing either ends the messages of both | muda | `TestQuirkTwoMenusOnOneWindow`, scenario "two menus on one window" |
+| Windows: when the window does not take the subclass with the menu, the menu is shown without an error and its items do nothing | source | `TestQuirkRefusedSubclass` |
+| Windows: a click brings back 16 bits of the command ID, so after 65536 items the wrong item or none is found | source | `TestQuirkCommandIDsHave16Bits` |
+| Windows: an item disabled before it is added is grayed, one disabled later has `MF_DISABLED` without `MF_GRAYED` | muda | `TestTextAndState`, scenario "enabled and checked" |
+| Windows: when a window is destroyed, its menu bar is too. The menu can be put on another window without an error, but nothing is shown there, and its submenus open nothing in the context menu | muda | `TestWindowDestroyedFirst`, scenarios "the only window is destroyed first", "one menu on two windows" and "the last window lets the bar go" |
+| Windows: muda asks for high contrast with `cbSize` 0 | source | `TestDarkMenuBar` |
+| Windows 8 and older: `hwnd_dpi` keeps the device context it takes | source | `TestHwndDPI` |
 | macOS: removing the accelerator of a menu item leaves the shortcut of the native items that exist, and a later one has none | muda | `TestQuirkRemovedAcceleratorStays`, scripts |
 | macOS: `remove_for_nsapp` removes the menu bar also when it is that of another menu | muda, not run yet | `TestMenusOfTheApplication` |
 | macOS: a native icon changes the size of the image that everything in the process shares under that name | source | `TestIconCalls` |
@@ -364,6 +373,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
+| Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |

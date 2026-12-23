@@ -1,0 +1,845 @@
+# Run by upstream/src/main.rs on the published muda crate and by compare_windows_test.go on the Go
+# translation. Lines after "scenario" start without windows, menus and events.
+
+scenario build a menu before and after it is on a window
+menu m
+submenu file "&File" enabled
+item open "&Open" enabled
+predefined sep separator -
+item gone "Gone" disabled
+check bold "Bold" enabled checked
+check off "Off" disabled unchecked
+icon pic "Picture" enabled
+setaccelerator open Ctrl+O
+seticon pic rgba:16x16:3
+append file open
+append file sep
+append file gone
+append m file
+append m bold
+dump popup:m
+window w
+init m w light
+dump bar:m
+append m off
+insert m pic 0
+insert file off 1
+dump bar:m
+dump popup:m
+dump popup:file
+accelerators m
+get file
+get open
+get gone
+get bold
+get off
+get pic
+get sep
+init m w dark
+visible m w
+hide m w
+visible m w
+dump window:w
+hide m w
+show m w
+visible m w
+deinit m w
+visible m w
+deinit m w
+hide m w
+show m w
+theme m w dark
+
+scenario texts
+menu m
+window w
+init m w light
+item a "a" enabled
+item b "x\ty" enabled
+item c "" enabled
+item d "a && b \"q\" é 😀 한글" enabled
+item e "Accelerator" enabled
+setaccelerator e Ctrl+Shift+Alt+F5
+append m a
+append m b
+append m c
+append m d
+append m e
+dump bar:m
+get a
+get b
+get c
+get d
+get e
+settext a "new\tTab"
+settext e "Other"
+settext b "&Mnemonic"
+dump popup:m
+get a
+get b
+get e
+setaccelerator e Cmd+K
+get e
+dump bar:m
+accelerators m
+setaccelerator e -
+dump bar:m
+accelerators m
+setaccelerator e key:Ctrl++
+dump bar:m
+accelerators m
+
+scenario enabled and checked
+menu m
+submenu s "Sub" disabled
+item i "Item" disabled
+check c "Check" enabled unchecked
+append s c
+append m s
+append m i
+append m c
+window w
+init m w light
+dump bar:m
+get s
+get i
+setenabled s enabled
+setenabled i enabled
+dump bar:m
+setenabled s disabled
+setenabled i disabled
+setenabled c disabled
+setchecked c checked
+dump bar:m
+dump popup:m
+dump popup:s
+get s
+get i
+get c
+setenabled c enabled
+setchecked c unchecked
+dump bar:m
+
+scenario predefined items
+menu m
+predefined a copy -
+predefined b cut -
+predefined c paste -
+predefined d selectall -
+predefined e undo -
+predefined f redo -
+predefined g minimize -
+predefined h maximize -
+predefined i hide -
+predefined j closewindow -
+predefined k quit -
+predefined l about -
+predefined n fullscreen -
+predefined o services -
+predefined p separator -
+predefined q copy "Mine"
+append m a
+append m b
+append m c
+append m d
+append m e
+append m f
+append m g
+append m h
+append m i
+append m j
+append m k
+append m l
+append m n
+append m o
+append m p
+append m q
+window w
+init m w light
+dump bar:m
+accelerators m
+settext q "Yours"
+settext p "Separator"
+dump bar:m
+get p
+
+scenario what predefined items do
+menu m
+submenu s "S" enabled
+append m s
+predefined copy copy -
+predefined cut cut -
+predefined paste paste -
+predefined all selectall -
+predefined undo undo -
+predefined redo redo -
+predefined min minimize -
+predefined max maximize -
+predefined hide hide -
+predefined quit quit -
+predefined full fullscreen -
+predefined about about -
+predefined none aboutnothing -
+predefined close closewindow -
+append s copy
+append s cut
+append s paste
+append s all
+append s undo
+append s redo
+append s min
+append s max
+append s hide
+append s quit
+append s full
+append s about
+append s none
+append s close
+window w
+init m w light
+hookkeys
+click w bar:m 0/0
+click w bar:m 0/1
+click w bar:m 0/2
+click w bar:m 0/3
+click w bar:m 0/4
+click w bar:m 0/5
+hookedkeys
+click w bar:m 0/7
+windowstate w
+click w bar:m 0/6
+windowstate w
+click w bar:m 0/8
+windowstate w
+click w bar:m 0/9
+pump
+click w bar:m 0/10
+click w bar:m 0/12
+click w bar:m 0/11
+dialog "About Reference é" w
+windowstate w
+click w bar:m 0/13
+windowstate w
+events
+
+scenario clicks
+menu m
+submenu s "S" enabled
+submenu deep "Deep" enabled
+item i "I" enabled
+item d "D" enabled
+check c "C" enabled unchecked
+icon p "P" enabled
+append deep d
+append s deep
+append s c
+append m s
+append m i
+append m p
+window w
+init m w light
+click w bar:m 0/0/0
+click w bar:m 0/1
+click w bar:m 1
+click w popup:m 2
+command w 7
+command w 65535
+events
+dump bar:m
+click w bar:m 0/1
+events
+get c
+dump popup:s
+hide m w
+click w bar:m 1
+events
+deinit m w
+click w bar:m 1
+events
+
+scenario accelerators and the events they send
+menu m
+submenu s "S" enabled
+item a "A" enabled
+check b "B" enabled unchecked
+item off "Off" disabled
+setaccelerator a Ctrl+Shift+A
+setaccelerator b key:Ctrl+?
+setaccelerator off Ctrl+D
+append s a
+append s b
+append m s
+append m off
+window w
+init m w light
+accelerators m
+key m w 41 ctrl shift
+key m w 41 ctrl
+key m w BF ctrl shift
+key m w 44 ctrl
+pump
+events
+get b
+hide m w
+key m w 41 ctrl shift
+pump
+events
+
+scenario accelerators follow items through submenus
+menu m
+menu other
+submenu outer "Outer" enabled
+submenu inner "Inner" enabled
+item i "I" enabled
+item j "J" enabled
+setaccelerator i Ctrl+I
+setaccelerator j F2
+append inner i
+append inner j
+accelerators m
+append outer inner
+append outer i
+append m outer
+accelerators m
+append other inner
+accelerators other
+append m i
+removeat outer 1
+accelerators m
+remove inner j
+accelerators m
+accelerators other
+append inner j
+setaccelerator j Alt+F3
+accelerators m
+accelerators other
+remove m outer
+accelerators m
+remove m i
+accelerators m
+drop j
+drop i
+accelerators other
+drop inner
+accelerators other
+drop other
+dump popup:outer
+
+scenario one item in several places
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item i "I" enabled
+append t i
+append s i
+append m i
+append m s
+append m i
+append m t
+append s t
+append m t
+window w
+init m w light
+dump bar:m
+settext i "Changed"
+dump bar:m
+dump popup:s
+removeat m 0
+dump bar:m
+removeat m 1
+dump bar:m
+removeat m 1
+dump bar:m
+dump popup:m
+dump popup:s
+get i
+get t
+remove s t
+dump bar:m
+dump popup:s
+remove m t
+dump bar:m
+drop m
+dump popup:t
+dump popup:s
+
+scenario cycles and wrong positions
+submenu a "A" enabled
+submenu b "B" enabled
+append a b
+append b a
+append a a
+removeat a 5
+item i "I" enabled
+remove a i
+dump popup:a
+
+scenario icons
+menu m
+icon a "A" enabled
+icon b "B" enabled
+submenu s "S" enabled
+seticon s rgba:32x32:9
+append m a
+append m b
+append m s
+window w
+init m w light
+dump bar:m
+seticon a rgba:16x16:1
+seticon b rgba:20x7:100
+seticon s rgba:1x1:77
+dump bar:m
+dump popup:m
+seticon a path:icon.ico
+seticon b path32:icon.ico
+dump bar:m
+seticon a path:missing.ico
+seticon a resource:12345
+seticon a rgba:0x0:1
+dump bar:m
+seticon a native:Folder
+seticon b native:Add
+seticon s native:TrashFull
+dump bar:m
+seticon a native:3
+seticon b native:-1
+seticon s native:9999
+dump bar:m
+seticon a -
+dump bar:m
+removeat m 0
+seticon a native:Info
+append m a
+dump bar:m
+
+scenario all native icons
+menu m
+icon i "I" enabled
+append m i
+seticon i native:Advanced
+dump popup:m
+seticon i native:PreferencesGeneral
+dump popup:m
+seticon i native:Caution
+dump popup:m
+seticon i native:Computer
+dump popup:m
+seticon i native:Everyone
+dump popup:m
+seticon i native:User
+dump popup:m
+seticon i native:UserAccounts
+dump popup:m
+seticon i native:UserGroup
+dump popup:m
+seticon i native:UserGuest
+dump popup:m
+seticon i native:FolderBurnable
+dump popup:m
+seticon i native:FolderSmart
+dump popup:m
+seticon i native:FollowLinkFreestanding
+dump popup:m
+seticon i native:Home
+dump popup:m
+seticon i native:InvalidDataFreestanding
+dump popup:m
+seticon i native:LockLocked
+dump popup:m
+seticon i native:LockUnlocked
+dump popup:m
+seticon i native:MobileMe
+dump popup:m
+seticon i native:MultipleDocuments
+dump popup:m
+seticon i native:Network
+dump popup:m
+seticon i native:QuickLook
+dump popup:m
+seticon i native:Remove
+dump popup:m
+seticon i native:RevealFreestanding
+dump popup:m
+seticon i native:Share
+dump popup:m
+seticon i native:TrashEmpty
+dump popup:m
+seticon i native:SmartBadge
+dump popup:m
+seticon i native:0
+dump popup:m
+seticon i native:180
+dump popup:m
+seticon i native:181
+dump popup:m
+
+scenario all accelerators
+acceleratorfile accelerators.txt
+
+scenario context menus
+menu m
+submenu s "S" enabled
+item a "A" enabled
+check c "C" enabled unchecked
+item d "D" disabled
+item n "N" enabled
+append s n
+append m a
+append m c
+append m d
+append m s
+window w
+popup m w P:20:30 rect down enter
+events
+popup m w L:20:30 rect down down enter
+events
+get c
+popup m w cursor rect esc
+events
+popup m w cursor cancel
+popup m w P:0:0 down down down down right enter
+events
+popup s w P:5:5 rect down enter
+events
+popup m w P:0:0 destroy
+windowstate w
+
+scenario events of a window without a menu bar
+menu m
+submenu s "S" enabled
+item a "A" enabled
+item b "B" enabled
+append m a
+append s b
+window w
+attach m w
+click w popup:m 0
+click w popup:s 0
+attach s w
+click w popup:s 0
+events
+detach m w
+click w popup:m 0
+click w popup:s 0
+detach s w
+click w popup:s 0
+events
+
+scenario two menus on one window
+menu m
+menu n
+item a "A" enabled
+item b "B" enabled
+append m a
+append n b
+window w
+init m w light
+init n w light
+dump window:w
+click w bar:m 0
+click w bar:n 0
+events
+visible m w
+theme m w dark
+drawitem w 0 0
+visible n w
+deinit m w
+dump window:w
+visible n w
+click w bar:n 0
+events
+show n w
+click w bar:n 0
+events
+deinit n w
+
+scenario one menu on two windows
+menu m
+submenu s "S" enabled
+item a "A" enabled
+append s a
+append m s
+window w1
+window w2
+init m w1 light
+init m w2 light
+settext a "Both"
+dump window:w1
+dump window:w2
+destroywindow w1
+alive bar:m
+alive popup:m
+alive popup:s
+dump window:w2
+visible m w2
+visible m w1
+settext s "After"
+dump window:w2
+get s
+get a
+click w2 popup:s 0
+events
+item late "Late" enabled
+append m late
+append s late
+dump window:w2
+dump popup:m
+dump popup:s
+window w3
+init m w3 light
+dump window:w3
+visible m w3
+drop m
+dump window:w2
+dump popup:s
+
+scenario the only window is destroyed first
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item a "A" enabled
+append t a
+append s t
+append m s
+append m a
+window w
+init m w light
+destroywindow w
+alive bar:m
+alive popup:m
+alive popup:s
+get s
+get a
+get t
+settext a "New"
+setenabled a disabled
+get a
+dump popup:m
+dump popup:s
+window w2
+init m w2 light
+dump window:w2
+visible m w2
+click w2 popup:m 1
+events
+deinit m w2
+removeat m 0
+append m s
+dump popup:m
+menu fresh
+append fresh s
+window w3
+init fresh w3 light
+dump window:w3
+
+scenario the last window lets the bar go: removed
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item a "A" enabled
+append t a
+append s t
+append m s
+window w1
+window w2
+init m w1 light
+init m w2 light
+destroywindow w1
+settext a "One"
+dump popup:m
+dump popup:s
+deinit m w2
+settext a "Two"
+dump popup:m
+dump popup:s
+removeat m 0
+settext a "Three"
+dump popup:s
+append m s
+dump popup:m
+drop m
+dump popup:s
+dump popup:t
+
+scenario the last window lets the bar go: hidden
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item a "A" enabled
+append t a
+append s t
+append m s
+window w1
+window w2
+init m w1 light
+init m w2 light
+destroywindow w1
+settext a "One"
+dump popup:m
+dump popup:s
+hide m w2
+settext a "Two"
+dump popup:m
+dump popup:s
+removeat m 0
+settext a "Three"
+dump popup:s
+append m s
+dump popup:m
+drop m
+dump popup:s
+dump popup:t
+
+scenario the last window lets the bar go: destroyed
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item a "A" enabled
+append t a
+append s t
+append m s
+window w1
+window w2
+init m w1 light
+init m w2 light
+destroywindow w1
+settext a "One"
+dump popup:m
+dump popup:s
+destroywindow w2
+settext a "Two"
+dump popup:m
+dump popup:s
+removeat m 0
+settext a "Three"
+dump popup:s
+append m s
+dump popup:m
+drop m
+dump popup:s
+dump popup:t
+
+scenario the last window lets the bar go: another menu
+menu m
+submenu s "S" enabled
+submenu t "T" enabled
+item a "A" enabled
+append t a
+append s t
+append m s
+window w1
+window w2
+init m w1 light
+init m w2 light
+destroywindow w1
+settext a "One"
+dump popup:m
+dump popup:s
+menu n
+init n w2 light
+settext a "Two"
+dump popup:m
+dump popup:s
+removeat m 0
+settext a "Three"
+dump popup:s
+append m s
+dump popup:m
+drop m
+dump popup:s
+dump popup:t
+
+scenario a window destroyed while the menu is hidden
+menu m
+item a "A" enabled
+append m a
+window w
+init m w light
+hide m w
+destroywindow w
+alive bar:m
+window w2
+init m w2 light
+dump window:w2
+
+scenario dropping things in any order
+menu m
+submenu s "S" enabled
+item a "A" enabled
+append s a
+append m s
+window w
+init m w light
+drop m
+dump window:w
+alive bar:m
+dump popup:s
+drop s
+get a
+settext a "Free"
+get a
+menu n
+append n a
+drop a
+dump popup:n
+removeat n 0
+dump popup:n
+
+scenario dark menu bar
+menu m
+submenu s "&File" enabled
+item a "Item && more" enabled
+item off "Off" disabled
+append m s
+append m a
+append m off
+window w
+init m w dark
+pump
+drawbar w
+drawitem w 0 0
+drawitem w 0 80
+drawitem w 0 40
+drawitem w 1 1
+drawitem w 1 100
+drawitem w 2 6
+drawitem w 1 20
+drawitem w 0 141
+drawitem w 9 0
+line w
+theme m w light
+pump
+theme m w dark
+pump
+line w
+hide m w
+line w
+
+scenario automatic theme
+menu m
+item a "Item" enabled
+append m a
+window w
+init m w default
+pump
+line w
+theme m w auto
+pump
+line w
+
+scenario closing a window from its own menu
+menu m
+submenu s "S" enabled
+predefined close closewindow -
+item a "A" enabled
+append s close
+append s a
+append m s
+window w
+init m w light
+click w bar:m 0/0
+windowstate w
+alive bar:m
+alive popup:s
+get a
