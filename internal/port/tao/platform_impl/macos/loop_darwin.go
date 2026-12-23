@@ -76,7 +76,7 @@ var loadLoop = sync.OnceValues(func() (*runLoopAPI, error) {
 	})
 	a.timer = purego.NewCallback(func(uintptr, uintptr) {})
 	a.source = purego.NewCallback(func(uintptr) {})
-	if err := a.registerClasses(); err != nil {
+	if err := a.registerClasses("", o.GetProtocol); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -155,17 +155,14 @@ func (n *cocoaLoop) transform(show bool) {
 
 func methodDef(name string, fn any) o.MethodDef { return o.MethodDef{Cmd: objc.Sel(name), Fn: fn} }
 
-func (a *runLoopAPI) registerClasses() error {
+// registerClasses makes the classes. The tests give their names a suffix, since a process can have each name once.
+func (a *runLoopAPI) registerClasses(suffix string, lookup func(string) *o.Protocol) error {
 	var err error
-	a.appClass, err = o.RegisterClass("TaoApp", objc.Class("NSApplication"), nil, nil, []o.MethodDef{methodDef("sendEvent:", sendApplicationEvent)})
+	a.appClass, err = o.RegisterClass("TaoApp"+suffix, objc.Class("NSApplication"), nil, nil, []o.MethodDef{methodDef("sendEvent:", sendApplicationEvent)})
 	if err != nil {
 		return err
 	}
-	proto := o.GetProtocol("NSApplicationDelegate")
-	if proto == nil {
-		return errors.New("NSApplicationDelegate unavailable")
-	}
-	a.delegateClass, err = o.RegisterClass("TaoAppDelegateParent", objc.Class("NSResponder"), []*o.Protocol{proto}, nil, []o.MethodDef{
+	a.delegateClass, err = o.RegisterClass("TaoAppDelegateParent"+suffix, objc.Class("NSResponder"), adopted(lookup, "NSApplicationDelegate"), nil, []o.MethodDef{
 		methodDef("applicationDidFinishLaunching:", func(o.ID, o.SEL, o.ID) {
 			if s := currentLoop; s != nil {
 				defer s.stopAppOnPanic()
@@ -219,7 +216,7 @@ func (a *runLoopAPI) registerClasses() error {
 	if err != nil {
 		return err
 	}
-	return a.registerProgress()
+	return a.registerProgress(suffix)
 }
 
 func inPool(f func() bool) (answer bool) { objc.AutoreleasePool(func() { answer = f() }); return }
@@ -258,9 +255,9 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 // State is owned by each indicator until its Objective-C dealloc.
 var progressStates = map[ID]tao.ProgressState{}
 
-func (a *runLoopAPI) registerProgress() error {
+func (a *runLoopAPI) registerProgress(suffix string) error {
 	var err error
-	a.progressClass, err = o.RegisterClass("TaoProgressIndicator", objc.Class("NSProgressIndicator"), nil, nil, []o.MethodDef{
+	a.progressClass, err = o.RegisterClass("TaoProgressIndicator"+suffix, objc.Class("NSProgressIndicator"), nil, nil, []o.MethodDef{
 		methodDef("drawRect:", drawProgress),
 		methodDef("dealloc", func(self o.ID, cmd o.SEL) {
 			defer recoverCallback("progress dealloc")

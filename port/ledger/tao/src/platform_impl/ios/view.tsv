@@ -1,63 +1,63 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-38	ios	macro	add_property!	8e9f42efc16e	unreviewed				
-100	ios	fn	get_view_class	f65e518005a9	unreviewed				
-115	ios	fn	get_view_class::draw_rect	b3481a4c32d8	unreviewed				
-132	ios	fn	get_view_class::layout_subviews	bd0a6ef686e1	unreviewed				
-170	ios	fn	get_view_class::set_content_scale_factor	06cbbd4ac745	unreviewed				
-226	ios	fn	get_view_class::handle_touches	f29b7a71f6e1	unreviewed				
-305	ios	selector	get_view_class::[drawRect:]	23c59a677f4c	unreviewed				
-306	ios	selector	get_view_class::[layoutSubviews]	f742e86d97e9	unreviewed				
-310	ios	selector	get_view_class::[setContentScaleFactor:]	8741a939630a	unreviewed				
-315	ios	selector	get_view_class::[touchesBegan:withEvent:]	4c321dce0cfd	unreviewed				
-319	ios	selector	get_view_class::[touchesMoved:withEvent:]	1c1fb81191b2	unreviewed				
-323	ios	selector	get_view_class::[touchesEnded:withEvent:]	183fdd59b266	unreviewed				
-327	ios	selector	get_view_class::[touchesCancelled:withEvent:]	9cb431663b96	unreviewed				
-337	ios	fn	get_view_controller_class	6cb7b5f5705f	unreviewed				
-344	ios	fn	get_view_controller_class::should_autorotate	c0bcc6b5b5d9	unreviewed				
-353	ios	selector	get_view_controller_class::[shouldAutorotate]	38a757590ad3	unreviewed				
-357	ios	fn	get_view_controller_class::setPrefersStatusBarHidden	90d537f241eb	unreviewed				
-357	ios	fn	get_view_controller_class::setPrefersStatusBarHidden#2	78e980cfaab1	unreviewed				
-357	ios	fn	get_view_controller_class::prefersStatusBarHidden	ee66cd4f9f86	unreviewed				
-357	ios	selector	get_view_controller_class::[setPrefersStatusBarHidden:]	fc725a7045a1	unreviewed				
-357	ios	selector	get_view_controller_class::[prefersStatusBarHidden]	892a57d751e9	unreviewed				
-367	ios	fn	get_view_controller_class::setPrefersHomeIndicatorAutoHidden	3779b666f87b	unreviewed				
-367	ios	fn	get_view_controller_class::setPrefersHomeIndicatorAutoHidden#2	49b9e292e2b5	unreviewed				
-367	ios	fn	get_view_controller_class::prefersHomeIndicatorAutoHidden	1f7ca26b6468	unreviewed				
-367	ios	selector	get_view_controller_class::[setPrefersHomeIndicatorAutoHidden:]	b7effc75d898	unreviewed				
-367	ios	selector	get_view_controller_class::[prefersHomeIndicatorAutoHidden]	7277cb11525c	unreviewed				
-380	ios	fn	get_view_controller_class::setSupportedInterfaceOrientations	e5e56879de01	unreviewed				
-380	ios	fn	get_view_controller_class::setSupportedInterfaceOrientations#2	cd89fba12c01	unreviewed				
-380	ios	fn	get_view_controller_class::supportedInterfaceOrientations	6e15b74dc1e9	unreviewed				
-380	ios	selector	get_view_controller_class::[setSupportedInterfaceOrientations:]	317d3d4cc6ee	unreviewed				
-380	ios	selector	get_view_controller_class::[supportedInterfaceOrientations]	02982b65d328	unreviewed				
-390	ios	fn	get_view_controller_class::setPreferredScreenEdgesDeferringSystemGestures	784da5f9e00b	unreviewed				
-390	ios	fn	get_view_controller_class::setPreferredScreenEdgesDeferringSystemGestures#2	9bd3b1c5ce98	unreviewed				
-390	ios	fn	get_view_controller_class::preferredScreenEdgesDeferringSystemGestures	e8aa14e54d74	unreviewed				
-390	ios	selector	get_view_controller_class::[setPreferredScreenEdgesDeferringSystemGestures:]	e807c0e5654c	unreviewed				
-390	ios	selector	get_view_controller_class::[preferredScreenEdgesDeferringSystemGestures]	55d3da0e7659	unreviewed				
-409	ios	fn	get_window_class	262341807666	unreviewed				
-414	ios	fn	get_window_class::become_key_window	f45f15f64f46	unreviewed				
-424	ios	fn	get_window_class::resign_key_window	f5817a348b4b	unreviewed				
-439	ios	selector	get_window_class::[becomeKeyWindow]	55193e1c6c9a	unreviewed				
-443	ios	selector	get_window_class::[resignKeyWindow]	60fc8511d0d8	unreviewed				
-454	ios	fn	create_view	d06f4e8acd66	unreviewed				
-474	ios	fn	create_view_controller	1843828536f8	unreviewed				
-530	ios	fn	create_window	3ce1293c34b3	unreviewed				
-568	ios	block	create_window::RcBlock	b0e7c5f2e64f	unreviewed				
-621	ios	fn	create_delegate_class	653b4683d05a	unreviewed				
-622	ios	fn	create_delegate_class::did_finish_launching	c00f8202f2e4	unreviewed				
-629	ios	fn	create_delegate_class::configuration_for_connecting_scene_session	9c86635fcc51	unreviewed				
-652	ios	fn	create_delegate_class::handle_deep_link	7d57c75715c7	unreviewed				
-670	ios	fn	create_delegate_class::handle_tao_window_events	b7ae4165643b	unreviewed				
-693	ios	fn	create_delegate_class::application_open_url	6aed95e016ba	unreviewed				
-707	ios	fn	create_delegate_class::application_continue	f999561d32d4	unreviewed				
-726	ios	fn	create_delegate_class::will_resign_active	2301aef896c5	unreviewed				
-736	ios	fn	create_delegate_class::will_enter_foreground	c8b1368a3047	unreviewed				
-746	ios	fn	create_delegate_class::will_terminate	bdf557bf789e	unreviewed				
-765	ios	selector	create_delegate_class::[application:didFinishLaunchingWithOptions:]	43fcdffeb7c0	unreviewed				
-774	ios	selector	create_delegate_class::[application:configurationForConnectingSceneSession:options:]	a8e9478a23ac	unreviewed				
-779	ios	selector	create_delegate_class::[application:openURL:options:]	79d4a4734ec0	unreviewed				
-784	ios	selector	create_delegate_class::[application:continueUserActivity:restorationHandler:]	5954ed4ad36b	unreviewed				
-789	ios	selector	create_delegate_class::[applicationWillResignActive:]	24304440bdcc	unreviewed				
-793	ios	selector	create_delegate_class::[applicationWillEnterForeground:]	e1aec591596b	unreviewed				
-798	ios	selector	create_delegate_class::[applicationWillTerminate:]	3a307068997e	unreviewed				
+38	ios	macro	add_property!	8e9f42efc16e	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+100	ios	fn	get_view_class	f65e518005a9	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+115	ios	fn	get_view_class::draw_rect	b3481a4c32d8	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Draw	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+132	ios	fn	get_view_class::layout_subviews	bd0a6ef686e1	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Layout	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+170	ios	fn	get_view_class::set_content_scale_factor	06cbbd4ac745	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.ScaleChanged	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+226	ios	fn	get_view_class::handle_touches	f29b7a71f6e1	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Touches	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion. Invalid phase drops the whole batch to avoid unwinding across UIKit.
+305	ios	selector	get_view_class::[drawRect:]	23c59a677f4c	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Draw	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+306	ios	selector	get_view_class::[layoutSubviews]	f742e86d97e9	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Layout	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+310	ios	selector	get_view_class::[setContentScaleFactor:]	8741a939630a	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.ScaleChanged	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+315	ios	selector	get_view_class::[touchesBegan:withEvent:]	4c321dce0cfd	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Touches	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion. Invalid phase drops the whole batch to avoid unwinding across UIKit.
+319	ios	selector	get_view_class::[touchesMoved:withEvent:]	1c1fb81191b2	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Touches	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion. Invalid phase drops the whole batch to avoid unwinding across UIKit.
+323	ios	selector	get_view_class::[touchesEnded:withEvent:]	183fdd59b266	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Touches	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion. Invalid phase drops the whole batch to avoid unwinding across UIKit.
+327	ios	selector	get_view_class::[touchesCancelled:withEvent:]	9cb431663b96	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Touches	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion. Invalid phase drops the whole batch to avoid unwinding across UIKit.
+337	ios	fn	get_view_controller_class	6cb7b5f5705f	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+344	ios	fn	get_view_controller_class::should_autorotate	c0bcc6b5b5d9	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+353	ios	selector	get_view_controller_class::[shouldAutorotate]	38a757590ad3	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+357	ios	fn	get_view_controller_class::setPrefersStatusBarHidden	90d537f241eb	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+357	ios	fn	get_view_controller_class::setPrefersStatusBarHidden#2	78e980cfaab1	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+357	ios	fn	get_view_controller_class::prefersStatusBarHidden	ee66cd4f9f86	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+357	ios	selector	get_view_controller_class::[setPrefersStatusBarHidden:]	fc725a7045a1	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+357	ios	selector	get_view_controller_class::[prefersStatusBarHidden]	892a57d751e9	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+367	ios	fn	get_view_controller_class::setPrefersHomeIndicatorAutoHidden	3779b666f87b	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+367	ios	fn	get_view_controller_class::setPrefersHomeIndicatorAutoHidden#2	49b9e292e2b5	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+367	ios	fn	get_view_controller_class::prefersHomeIndicatorAutoHidden	1f7ca26b6468	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+367	ios	selector	get_view_controller_class::[setPrefersHomeIndicatorAutoHidden:]	b7effc75d898	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+367	ios	selector	get_view_controller_class::[prefersHomeIndicatorAutoHidden]	7277cb11525c	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+380	ios	fn	get_view_controller_class::setSupportedInterfaceOrientations	e5e56879de01	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+380	ios	fn	get_view_controller_class::setSupportedInterfaceOrientations#2	cd89fba12c01	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+380	ios	fn	get_view_controller_class::supportedInterfaceOrientations	6e15b74dc1e9	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+380	ios	selector	get_view_controller_class::[setSupportedInterfaceOrientations:]	317d3d4cc6ee	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+380	ios	selector	get_view_controller_class::[supportedInterfaceOrientations]	02982b65d328	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+390	ios	fn	get_view_controller_class::setPreferredScreenEdgesDeferringSystemGestures	784da5f9e00b	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+390	ios	fn	get_view_controller_class::setPreferredScreenEdgesDeferringSystemGestures#2	9bd3b1c5ce98	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+390	ios	fn	get_view_controller_class::preferredScreenEdgesDeferringSystemGestures	e8aa14e54d74	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+390	ios	selector	get_view_controller_class::[setPreferredScreenEdgesDeferringSystemGestures:]	e807c0e5654c	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+390	ios	selector	get_view_controller_class::[preferredScreenEdgesDeferringSystemGestures]	55d3da0e7659	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+409	ios	fn	get_window_class	262341807666	translated	read		internal/port/tao/platform_impl/ios/window.go#EventLoop.NewWindow	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+414	ios	fn	get_window_class::become_key_window	f45f15f64f46	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Key	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+424	ios	fn	get_window_class::resign_key_window	f5817a348b4b	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Key	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+439	ios	selector	get_window_class::[becomeKeyWindow]	55193e1c6c9a	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Key	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+443	ios	selector	get_window_class::[resignKeyWindow]	60fc8511d0d8	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.Key	Independent recheck pending. Typed native selectors in mobile/loop_ios.m replace dynamic registration. Parent calls use the registered class to avoid recursion.
+454	ios	fn	create_view	d06f4e8acd66	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending.
+474	ios	fn	create_view_controller	1843828536f8	translated	read		internal/port/tao/platform_impl/ios/view.go#EventLoop.createView	Independent recheck pending.
+530	ios	fn	create_window	3ce1293c34b3	translated	read		internal/port/tao/platform_impl/ios/window.go#EventLoop.NewWindow	Independent recheck pending.
+568	ios	block	create_window::RcBlock	b0e7c5f2e64f	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.attach	Independent recheck pending. Activation errors go to slog.
+621	ios	fn	create_delegate_class	653b4683d05a	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Prepare	Independent recheck pending. AppDelegate in mobile/loop_ios.m supplies scene configuration. A separate synchronous keyboard observer extends the host.
+622	ios	fn	create_delegate_class::did_finish_launching	c00f8202f2e4	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.DidFinishLaunching	Independent recheck pending.
+629	ios	fn	create_delegate_class::configuration_for_connecting_scene_session	9c86635fcc51	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Prepare	Independent recheck pending. AppDelegate in mobile/loop_ios.m supplies scene configuration. A separate synchronous keyboard observer extends the host.
+652	ios	fn	create_delegate_class::handle_deep_link	7d57c75715c7	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. EventOpened carries internal/port/url values directly. Refusals log the UIKit selector through slog. A malformed delegate link is skipped instead of panicking across the native callback.
+670	ios	fn	create_delegate_class::handle_tao_window_events	b7ae4165643b	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.legacy	Independent recheck pending.
+693	ios	fn	create_delegate_class::application_open_url	6aed95e016ba	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. EventOpened carries internal/port/url values directly. Refusals log the UIKit selector through slog. A malformed delegate link is skipped instead of panicking across the native callback.
+707	ios	fn	create_delegate_class::application_continue	f999561d32d4	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. EventOpened carries internal/port/url values directly. Refusals log the UIKit selector through slog. A malformed delegate link is skipped instead of panicking across the native callback.
+726	ios	fn	create_delegate_class::will_resign_active	2301aef896c5	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Resign	Independent recheck pending.
+736	ios	fn	create_delegate_class::will_enter_foreground	c8b1368a3047	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Foreground	Independent recheck pending.
+746	ios	fn	create_delegate_class::will_terminate	bdf557bf789e	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.Terminate	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.
+765	ios	selector	create_delegate_class::[application:didFinishLaunchingWithOptions:]	43fcdffeb7c0	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.DidFinishLaunching	Independent recheck pending.
+774	ios	selector	create_delegate_class::[application:configurationForConnectingSceneSession:options:]	a8e9478a23ac	translated	read		internal/port/tao/platform_impl/ios/event_loop.go#EventLoop.Prepare	Independent recheck pending. AppDelegate in mobile/loop_ios.m supplies scene configuration. A separate synchronous keyboard observer extends the host.
+779	ios	selector	create_delegate_class::[application:openURL:options:]	79d4a4734ec0	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. EventOpened carries internal/port/url values directly. Refusals log the UIKit selector through slog. A malformed delegate link is skipped instead of panicking across the native callback.
+784	ios	selector	create_delegate_class::[application:continueUserActivity:restorationHandler:]	5954ed4ad36b	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.OpenURLs	Independent recheck pending. EventOpened carries internal/port/url values directly. Refusals log the UIKit selector through slog. A malformed delegate link is skipped instead of panicking across the native callback.
+789	ios	selector	create_delegate_class::[applicationWillResignActive:]	24304440bdcc	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Resign	Independent recheck pending.
+793	ios	selector	create_delegate_class::[applicationWillEnterForeground:]	e1aec591596b	translated	read		internal/port/tao/platform_impl/ios/scene.go#EventLoop.Foreground	Independent recheck pending.
+798	ios	selector	create_delegate_class::[applicationWillTerminate:]	3a307068997e	translated	read		internal/port/tao/platform_impl/ios/app_state.go#EventLoop.Terminate	Independent recheck pending. The native boundary logs panics. An out-of-turn event or the rest of a panicking batch is lost. See mobile/I2.md.

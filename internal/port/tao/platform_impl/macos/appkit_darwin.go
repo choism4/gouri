@@ -69,6 +69,18 @@ func (cocoa) ExecAsync(fn func()) error {
 }
 
 // classes are registered once, with the first object.
+// adopted are those of the protocols that the runtime knows. A protocol is there only if a loaded image carries
+// it, and AppKit does not carry all of its own on every version of macOS. objc2 leaves such a one out too. AppKit
+// asks a delegate for its methods, not for the protocol.
+func adopted(lookup func(string) *pureobjc.Protocol, names ...string) (protocols []*pureobjc.Protocol) {
+	for _, name := range names {
+		if protocol := lookup(name); protocol != nil {
+			protocols = append(protocols, protocol)
+		}
+	}
+	return protocols
+}
+
 var classes = sync.OnceValue(func() (c struct {
 	window, view, delegate pureobjc.Class
 	err                    error
@@ -84,13 +96,7 @@ var classes = sync.OnceValue(func() (c struct {
 			dealloc(ID(self))
 			objc.SendSuperVoid(self, superclass, cmd)
 		}})
-		var adopted []*pureobjc.Protocol
-		for _, p := range protocols {
-			if protocol := pureobjc.GetProtocol(p); protocol != nil {
-				adopted = append(adopted, protocol)
-			}
-		}
-		cls, err := pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
+		cls, err := pureobjc.RegisterClass(name, superclass, adopted(pureobjc.GetProtocol, protocols...), nil, methods)
 		c.err = errors.Join(c.err, err)
 		return cls
 	}
@@ -109,28 +115,7 @@ var classes = sync.OnceValue(func() (c struct {
 		method("close", func(self id, _ sel) { windowClose(ID(self)) }),
 		method("sendEvent:", func(self id, _ sel, event id) { windowSendEvent(ID(self), ID(event)) }),
 	)
-	// These come from a key, from the emoji palette or from dictation. Slice M5 handles them.
-	ignored := method
-	c.view = register("TaoView", "NSView", deallocView, []string{"NSTextInputClient"},
-		method("viewDidMoveToWindow", func(self id, _ sel) { viewDidMoveToWindow(ID(self)) }),
-		notified("frameDidChange:", viewFrameDidChange),
-		method("drawRect:", func(self id, _ sel, _ objc.NSRect) { viewDrawRect(ID(self)) }),
-		method("acceptsFirstResponder", func(self id, _ sel) bool { return viewAcceptsFirstResponder(ID(self)) }),
-		method("resetCursorRects", func(self id, _ sel) { viewResetCursorRects(ID(self)) }),
-		method("selectedRange", func(self id, _ sel) NSRange { return viewSelectedRange(ID(self)) }),
-		method("validAttributesForMarkedText", func(id, sel) id { return send(class("NSArray"), "array") }),
-		method("attributedSubstringForProposedRange:actualRange:", func(_ id, _ sel, _ NSRange, _ uintptr) id { return 0 }),
-		method("characterIndexForPoint:", func(self id, _ sel, p NSPoint) uint { return viewCharacterIndexForPoint(ID(self), p) }),
-		method("firstRectForCharacterRange:actualRange:", func(self id, _ sel, _ NSRange, _ uintptr) NSRect {
-			return viewFirstRectForCharacterRange(ID(self))
-		}),
-		ignored("hasMarkedText", func(id, sel) bool { return false }),
-		ignored("markedRange", func(id, sel) NSRange { return emptyRange }),
-		ignored("setMarkedText:selectedRange:replacementRange:", func(id, sel, id, NSRange, NSRange) {}),
-		ignored("unmarkText", func(id, sel) {}),
-		ignored("insertText:replacementRange:", func(id, sel, id, NSRange) {}),
-		ignored("doCommandBySelector:", func(id, sel, sel) {}),
-	)
+	c.view = register("TaoView", "NSView", deallocView, []string{"NSTextInputClient"}, viewMethods(method, notified)...)
 	c.delegate = register("TaoWindowDelegate", "NSObject", deallocDelegate, []string{"NSWindowDelegate", "NSDraggingDestination"},
 		method("windowShouldClose:", func(self id, _ sel, _ id) bool { return delegateWindowShouldClose(ID(self)) }),
 		notified("windowWillClose:", delegateWindowWillClose),
