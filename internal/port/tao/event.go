@@ -213,6 +213,9 @@ func (EventLoopDestroyed) Equal(other Event) bool {
 }
 
 // EventOpened is Event::Opened { urls }.
+// On Android only URL.String() reliably represents each delivered URL.
+// The serialized suffix is opaque, so Host, Path, Fragment and Query()
+// do not expose its components. Equality compares the exact strings.
 type EventOpened struct {
 	URLs []*url.URL
 }

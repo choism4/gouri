@@ -7,6 +7,7 @@ package app_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,5 +239,66 @@ func TestUtilAndReservedNames(t *testing.T) {
 	wantRel := strings.Join([]string{"..", "..", ".."}, string(filepath.Separator)) + string(filepath.Separator)
 	if got := util.RelativizePath(root, filepath.Join(root, "gen", "android", "my_app")); got != wantRel {
 		t.Errorf("RelativizePath = %q, want %q", got, wantRel)
+	}
+}
+
+type fakeQuestionPrompter struct {
+	answers []string
+	idx     int
+}
+
+func (f *fakeQuestionPrompter) PromptDefault(_ string, def *string) (string, error) {
+	if f.idx >= len(f.answers) {
+		if def != nil {
+			return *def, nil
+		}
+		return "", errors.New("unexpected prompt")
+	}
+	a := f.answers[f.idx]
+	f.idx++
+	return a, nil
+}
+
+func TestAppTemplatePackDetectAndPrompt(t *testing.T) {
+	root := t.TempDir()
+	a, err := app.FromRawWithPackLookup(root, app.Raw{Name: "my-app", Identifier: "com.acme.app", TemplatePack: strPtr("bevy")}, func(name string) error {
+		if name != "bevy" {
+			return errors.New("missing pack")
+		}
+		return nil
+	})
+	if err != nil || a.TemplatePack() != "bevy" {
+		t.Fatalf("TemplatePack = %q err %v", a.TemplatePack(), err)
+	}
+	if _, err := app.FromRawWithPackLookup(root, app.Raw{Name: "my-app", Identifier: "com.acme.app", TemplatePack: strPtr("nope")}, func(string) error {
+		return errors.New("missing pack")
+	}); err == nil {
+		t.Fatal("expected ErrTemplatePackNotFound")
+	}
+
+	raw, err := app.Detect(app.DetectOptions{
+		Cwd: "/work/My Cool App",
+		GitEmail: func() (string, error) {
+			return "dev@example.org\n", nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.Name != "my-cool-app" || raw.Identifier != "org.example.my_cool_app" || raw.StylizedName == nil || *raw.StylizedName != "My Cool App" {
+		t.Fatalf("Detect = %+v", raw)
+	}
+
+	fp := &fakeQuestionPrompter{answers: []string{"demo", "Demo", "bad ident", "com.acme.demo", "9", "0"}}
+	pr, err := app.Prompt(app.DetectOptions{
+		Cwd:       "/work/demo",
+		ListPacks: func() ([]string, error) { return []string{"bevy"}, nil },
+		Out:       &strings.Builder{},
+	}, fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.Name != "demo" || pr.Identifier != "com.acme.demo" || pr.TemplatePack == nil || *pr.TemplatePack != "bevy" {
+		t.Fatalf("Prompt = %+v", pr)
 	}
 }
