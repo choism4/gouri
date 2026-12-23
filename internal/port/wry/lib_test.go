@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
@@ -248,14 +249,14 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 	}
 
 	// Invalid names rejected per http 1.5.0 HEADER_CHARS.
-	for _, bad := range []string{"", "bad name", "bad:name", "\u212a-key", "café", strings.Repeat("a", maxHeaderNameLen+1)} {
+	for _, bad := range []string{"", "bad name", "bad:name", "\u212a-key", "café", strings.Repeat("a", 65536)} {
 		if _, err := ParseHeaderName(bad); !errors.Is(err, ErrInvalidHeaderName) {
 			t.Fatalf("ParseHeaderName(%q) err = %v, want ErrInvalidHeaderName", bad, err)
 		}
 	}
 	// Valid max length and ASCII lowercasing.
-	maxName, err := ParseHeaderName(strings.Repeat("A", maxHeaderNameLen))
-	if err != nil || len(maxName.String()) != maxHeaderNameLen || maxName.String()[0] != 'a' {
+	maxName, err := ParseHeaderName(strings.Repeat("A", 65535))
+	if err != nil || len(maxName.String()) != 65535 || maxName.String()[0] != 'a' {
 		t.Fatalf("max-length ParseHeaderName failed: err=%v len=%d", err, len(maxName.String()))
 	}
 
@@ -391,22 +392,22 @@ func TestHeaderNameValueAndMapValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HeaderMapFromHTTP unexpected error: %v", err)
 	}
-	toHTTP, err := fromHTTP.ToHTTPHeader()
+	toHTTP, err := HeaderMapToHTTP(fromHTTP)
 	if err != nil || !reflect.DeepEqual(toHTTP["X-Foo"], []string{"1", "2"}) {
-		t.Fatalf("ToHTTPHeader = %v, %v", toHTTP, err)
+		t.Fatalf("HeaderMapToHTTP = %v, %v", toHTTP, err)
 	}
 	obsMap := NewHeaderMap()
 	obsMap.Insert(MustParseHeaderName("X-Obs"), obsVal)
-	if _, err := obsMap.ToHTTPHeader(); !errors.Is(err, ErrHeaderValueToStr) {
-		t.Fatalf("ToHTTPHeader obs-text err = %v, want ErrHeaderValueToStr", err)
+	if _, err := HeaderMapToHTTP(obsMap); !errors.Is(err, ErrHeaderValueToStr) {
+		t.Fatalf("HeaderMapToHTTP obs-text err = %v, want ErrHeaderValueToStr", err)
 	}
 
 	var nilMap *HeaderMap
 	if nilMap.Clone() != nil {
 		t.Fatal("expected nil Clone")
 	}
-	if h, err := nilMap.ToHTTPHeader(); h != nil || err != nil {
-		t.Fatalf("expected nil, nil from nil ToHTTPHeader, got %v, %v", h, err)
+	if h, err := HeaderMapToHTTP(nilMap); h != nil || err != nil {
+		t.Fatalf("expected nil, nil from nil HeaderMapToHTTP, got %v, %v", h, err)
 	}
 	if h, err := HeaderMapFromHTTP(nil); h != nil || err != nil {
 		t.Fatalf("expected nil, nil from HeaderMapFromHTTP(nil), got %v, %v", h, err)
@@ -439,14 +440,14 @@ func TestVersionAndExtensionsPreservedByResponder(t *testing.T) {
 		got = resp
 	})
 	r.Respond(Response[[]byte]{
-		Status:     http.StatusCreated,
+		Status:     porthttp.StatusCreated,
 		Version:    HTTPVersion2,
 		Headers:    headers,
 		Extensions: ext,
 		Body:       []byte("hello"),
 	})
 
-	if got.Status != http.StatusCreated || got.Version != HTTPVersion2 || string(got.Body) != "hello" {
+	if got.Status != porthttp.StatusCreated || got.Version != HTTPVersion2 || string(got.Body) != "hello" {
 		t.Fatalf("response parts mismatch: %+v", got)
 	}
 	if v, ok := got.Headers.GetStr("content-type"); !ok || !v.Equal(MustHeaderValue("text/plain")) {
@@ -874,7 +875,7 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 		WithRelatedView("rel").
 		// Register custom protocol first to verify WithAssetLoader overwrites it without error.
 		WithCustomProtocol("app", func(WebViewID, Request[[]byte]) Response[[]byte] {
-			return Response[[]byte]{Status: http.StatusNotFound, Body: []byte("old")}
+			return Response[[]byte]{Status: porthttp.StatusNotFound, Body: []byte("old")}
 		}).
 		WithAssetLoader("app")
 
@@ -910,7 +911,7 @@ func TestBuilderAssetLoaderAndExtensions(t *testing.T) {
 	if invoked != 1 {
 		t.Fatalf("asset loader responder invoked %d times, want 1", invoked)
 	}
-	if got.Status != http.StatusOK || got.Version != HTTPVersion11 || !got.Headers.IsEmpty() || len(got.Body) != 0 {
+	if got.Status != porthttp.StatusOK || got.Version != HTTPVersion11 || !got.Headers.IsEmpty() || len(got.Body) != 0 {
 		t.Fatalf("asset loader response = %+v, want 200 OK HTTP/1.1 empty headers/body", got)
 	}
 }
