@@ -28,7 +28,11 @@ func item(b muda.PlatformBackend, name string) *muda.MenuItem {
 
 func normal(i *muda.MenuItem) muda.MenuItemKind { return muda.MenuItemKindNormal{Item: i} }
 
-func native(m muda.ContextMenu) id { return id(NSMenu(m)) }
+// native returns 0 if m is closed or busy.
+func native(m muda.ContextMenu) id {
+	nsMenu, _ := NSMenu(m)
+	return id(nsMenu)
+}
 
 func TestMenuCalls(t *testing.T) {
 	f := newFake(t)

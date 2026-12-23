@@ -62,17 +62,14 @@
 //
 // addItem:, removeItemAtIndex:, setTitle: and the like post notifications before they return, a context
 // menu runs a nested event loop, and a click calls the event handler of the application. Upstream panics
-// if such code changes the item that is being worked on, because it is borrowed. Here
+// if such code changes the item that is being worked on. Here package muda refuses that with muda.ErrBusy;
+// see Borrows there. Closing is the one thing that is never refused, and it takes the instances in a closed
+// menu away. So
 //
-//   - attaching an item that is just being attached, or whose children are just changing, fails with
-//     muda.ErrBusy;
-//   - a child that is removed from a submenu while an instance of that submenu is being created is
-//     removed from the new instance as well, before that is among the instances of the submenu;
-//   - an instance that was removed meanwhile gets no new children;
-//   - if one of the instances of a new child cannot be created, because such code changed the child, the
-//     others are taken back, so that the child is in none of the menus as it is not in the list;
-//   - setters hold every instance until they are done. An instance that is just being created keeps the
-//     text, icon and so on that it was started with.
+//   - an NSMenu that went meanwhile gets no new children, and an instance that was made for it is taken back;
+//   - if one of the instances of a new child cannot be created, the others are taken back, so that the child
+//     is in none of the menus as it is not in the list;
+//   - setters hold every instance until they are done.
 package macos
 
 // id is an Objective-C object or class, 0 for nil.

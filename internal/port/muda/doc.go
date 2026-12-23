@@ -26,6 +26,20 @@
 //     native side. Only the identifier stays readable: ID still returns it.
 //   - A handle closed by a call from its own backend stays alive until that call returns.
 //
+// # Borrows
+//
+// Native calls can run code of the application, which then finds a menu or an item half changed. Upstream
+// has the native side in a RefCell and panics when that code changes it too. Here every setter, and adding
+// and removing a child, returns ErrBusy instead and has changed nothing:
+//
+//   - A setter borrows its item for its whole run.
+//   - Adding or removing a child borrows the menu, the child and everything in the child, before it starts.
+//   - While a menu is shown, it is borrowed, its items are not. See Menu.WithPlatform.
+//
+// So a native copy of an item is made and filed between two setters, never during one, and all copies have
+// the same text, state and icon. Getters have no error and work in between; they tell what is there at that
+// moment. A check item that is clicked while it is borrowed stays as it is, and that is logged.
+//
 // # Threads
 //
 // Menus, items and icons belong to the thread that made them, as their Rust types are not Send. Snapshots

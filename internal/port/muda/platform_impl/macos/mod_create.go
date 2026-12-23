@@ -14,7 +14,8 @@ import (
 )
 
 // createNS is MenuItemKind::create_ns: a new instance of kind for the NSMenu with the number menuID. The
-// result is to be released.
+// result is to be released. package muda has borrowed kind and what is in it, so nothing changes it until
+// the instance is among those that the setters reach.
 func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, err error) {
 	args := kind.PlatformAttachArgs()
 	defer args.Close()
@@ -24,16 +25,6 @@ func (b *Backend) createNS(kind muda.MenuItemKind, menuID uint32) (nsItem id, er
 	if !ok {
 		return 0, muda.ErrClosed
 	}
-	if item.busy {
-		return 0, muda.ErrBusy
-	}
-	defer item.borrow()()
-	defer func() {
-		// Those of an instance that was not made, or that came when it was in nsMenus already.
-		for missed, ok := item.nextMissed(); ok; missed, ok = item.nextMissed() {
-			missed.item.Close()
-		}
-	}()
 	if !b.kit.isMainThread() {
 		return 0, errNotOnMainThread
 	}
@@ -108,17 +99,7 @@ func (p *PlatformMenuItem) createNSSubmenu(args muda.PlatformAttachArgs, childre
 		kit.release(nsItem)
 	}
 
-	menu := p.b.newNSMenuRef(number, nsSubmenu)
-	// Children that were removed since the caller listed them, and those that are removed while this goes
-	// on. Upstream would have panicked. RemoveAt must not find the new menu before, because its positions
-	// are those of the menus that are up to date.
-	for missed, ok := p.nextMissed(); ok; missed, ok = p.nextMissed() {
-		withItem(missed.item, func(child *PlatformMenuItem, descendants []muda.MenuItemKind) {
-			child.removeInstanceForParentAtPosition(menu, missed.position, descendants)
-		})
-		missed.item.Close()
-	}
-	p.nsMenus[menuID] = append(p.nsMenus[menuID], menu)
+	p.nsMenus[menuID] = append(p.nsMenus[menuID], p.b.newNSMenuRef(number, nsSubmenu))
 	p.file(menuID, nsMenuItem)
 	return nsMenuItem, nil
 }

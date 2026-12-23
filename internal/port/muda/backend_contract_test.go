@@ -318,9 +318,10 @@ func TestBackendsCanUseTheSharedCode(t *testing.T) {
 
 			// The menu lives in the tray after the application let go of it.
 			menu.Close()
-			removed, ok := func() (muda.MenuItemKind, bool) { m, _ := tray.AsMenu(); return m.RemoveAt(1) }()
-			if !ok {
-				t.Fatal("nothing removed")
+			m, _ := tray.AsMenu()
+			removed, err := m.RemoveAt(1)
+			if removed == nil || err != nil {
+				t.Fatal("nothing removed", err)
 			}
 			check(t, "native menu", native.show(), strings.Replace(test.want, "Bold checked\n", "", 1))
 			tray.Close()
