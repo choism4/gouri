@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -2041,9 +2042,7 @@ func (w *Window) Close() error {
 		cleanupGTKWindow(w.libs, gtkWin, webView, ucc, msgSig, destroySig, winSigs, wvSigs, true)
 		cleanupWindowRegistry(regID, webView, menuIDs)
 	})
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 	return nil
 }
 
@@ -2104,9 +2103,7 @@ func (w *Window) cleanupFromDestroySignal() {
 	cleanupWindowRegistry(regID, webView, menuIDs)
 	remaining := w.app.removeWindow(w)
 	cleanupGTKWindow(w.libs, 0, 0, ucc, msgSig, 0, nil, nil, false)
-	if remaining == 0 && w.app.running.Load() {
-		w.app.Quit()
-	}
+	w.app.lastWindowClosed(remaining)
 }
 
 func cleanupWindowRegistry(regID, webView uintptr, menuIDs []uintptr) {
@@ -2592,7 +2589,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	for k, v := range a.schemeHandlers {
 		schemes[k] = v
 	}
-	initScripts := ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, a.initScripts)
+	initScripts := append(ipc.PrependGlobalTauri(a.cfg.App.WithGlobalTauri, slices.Clone(a.initScripts)), opts.InitScripts...)
 	menuItems := cloneMenuItems(a.menuItems)
 	smokeTest := a.smokeTest
 	devMode := a.devMode

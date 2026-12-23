@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Core permissions for both windows",
+  "windows": ["main", "second"],
+  "permissions": ["core:default"]
+}

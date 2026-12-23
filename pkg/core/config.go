@@ -705,6 +705,9 @@ type WindowOptions struct {
 	// handles OS file drops and emits tauri://drag-* events. On Windows this
 	// disables HTML5 drag and drop inside the page; set it to false to use that.
 	DragDropEnabled *bool `json:"dragDropEnabled,omitempty"`
+	// InitScripts run at document start in this window only, after the scripts
+	// configured on the App (Tauri WebviewWindowBuilder::initialization_script).
+	InitScripts []string `json:"-"`
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.

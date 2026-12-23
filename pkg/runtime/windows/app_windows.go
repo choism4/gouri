@@ -90,6 +90,7 @@ type App struct {
 	directInflight               *ipc.DirectInflightTracker
 
 	running      atomic.Bool
+	stayRunning  atomic.Bool // see SetQuitOnLastWindowClosed
 	quitOnce     sync.Once
 	quitCh       chan struct{}
 	mainThreadID atomic.Uint32
@@ -102,6 +103,7 @@ type App struct {
 	comInited    bool
 	dispatchHWND uintptr
 	dispatcher   *winMainDispatcher
+	messageHook  func(msg uintptr) bool // UI thread only
 
 	envMu       sync.Mutex
 	env         *ICoreWebView2Environment
@@ -433,7 +435,7 @@ func (a *App) Run() error {
 			a.setRunErr(errors.New("windows: GetMessageW returned -1"))
 			goto done
 		default:
-			if translateAccelerator(&msg) {
+			if a.runMessageHook(&msg) || translateAccelerator(&msg) {
 				continue
 			}
 			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))

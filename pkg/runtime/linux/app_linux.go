@@ -51,6 +51,7 @@ type App struct {
 	devMode      bool
 
 	running       atomic.Bool
+	stayRunning   atomic.Bool // see SetQuitOnLastWindowClosed
 	quitRequested atomic.Bool
 	quitOnce      sync.Once
 	quitCh        chan struct{}

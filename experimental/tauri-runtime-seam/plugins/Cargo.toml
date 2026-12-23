@@ -1,0 +1,24 @@
+# Compile check: public Tauri plugins, unmodified, against the Go-hosted runtime.
+[package]
+name = "seam-plugins"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = "=2.12.7"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-process = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
+
+# Declared the way apps often do: with fewer features than the code below needs.
+# With stock Tauri the rest is switched on by tao.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent", "NSGraphics", "NSResponder"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation"] }
