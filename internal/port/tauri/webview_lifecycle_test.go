@@ -129,7 +129,6 @@ func (d *lifecycleWindowDispatch) Close() error {
 
 func newLifecycleTestEnv(t *testing.T) (*AppHandle, *Window, *lifecycleWindowDispatch, *Plugin) {
 	t.Helper()
-	guitest.Headless(t, "uses in-memory fake window and webview dispatchers")
 	auth, err := ipc.NewRuntimeAuthority(nil, &acl.Resolved{}, acl.TargetLinux)
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +183,7 @@ func attachTestChild(t *testing.T, win *Window, label string, disp *lifecycleVie
 }
 
 func TestWebviewCloseOneOfTwoAndReuseLabel(t *testing.T) {
+	guitest.Headless(t, "uses in-memory fake window and webview dispatchers")
 	h, win, winDisp, wp := newLifecycleTestEnv(t)
 	m := h.manager()
 
@@ -257,6 +257,7 @@ func TestWebviewCloseOneOfTwoAndReuseLabel(t *testing.T) {
 }
 
 func TestWebviewCloseFromInsideOwnCommand(t *testing.T) {
+	guitest.Headless(t, "uses in-memory fake window and webview dispatchers")
 	h, win, _, wp := newLifecycleTestEnv(t)
 	m := h.manager()
 
@@ -296,6 +297,7 @@ func TestWebviewCloseFromInsideOwnCommand(t *testing.T) {
 }
 
 func TestWindowAddChildClosingWindowAndLabelFree(t *testing.T) {
+	guitest.Headless(t, "uses in-memory fake window and webview dispatchers")
 	t.Run("runtime rejects because window is gone", func(t *testing.T) {
 		h, win, winDisp, _ := newLifecycleTestEnv(t)
 		m := h.manager()
