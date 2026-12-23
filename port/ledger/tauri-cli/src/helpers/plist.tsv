@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	macos	impl	<PlistKind as From<PathBuf>>	ce22d4e16737	translated	unit		internal/port/tauricli/helpers/plist.go#PlistPath	Constructor helper replacing From<PathBuf>
+15	macos	method	<PlistKind as From<PathBuf>>::from	757b848f0503	translated	unit		internal/port/tauricli/helpers/plist.go#PlistPath	Constructor helper replacing From<PathBuf>::from
+19	macos	impl	<PlistKind as From<plist::Value>>	8d1720601bdd	translated	unit		internal/port/tauricli/helpers/plist.go#PlistDict	Constructor helper replacing From<plist::Value>
+20	macos	method	<PlistKind as From<plist::Value>>::from	3a037254f9aa	translated	unit		internal/port/tauricli/helpers/plist.go#PlistDict	Constructor helper replacing From<plist::Value>::from
+25	macos	fn	merge_plist	fb14a85ea48f	translated	unit		internal/port/tauricli/helpers/plist.go#MergePlist	Pure Go XML plist parser, writer, and shallow top-level merge matching src/helpers/plist.rs

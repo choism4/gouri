@@ -5,11 +5,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 344	macos	fn	simulator_prompt	64824ce8df49	missing	read			Hook field DeviceHooks.SimulatorPrompt left for C5
 403	macos	fn	device_prompt	945fd77227c1	missing	read			Hook field DeviceHooks.DevicePrompt left for C7
 416	macos	fn	ensure_ios_runtime_installed	9bb66c12546d	translated	unit		internal/port/tauricli/mobile/ios/mod.go#EnsureIOSRuntimeInstalled	C3 translation; not wired into cmd/gouri yet
-452	macos	fn	detect_target_ok	27ee3ab30c50	missing	read			Left for C5
-456	macos	fn	open_and_wait	af985fe8caad	missing	read			Left for C5
-466	macos	fn	inject_resources	7d3b2c012a81	missing	read			Omitted in C3; depends on tauri-utils ResourcePaths (PR 183)
-486	macos	fn	signing_from_env	944e2a61f110	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#SigningFromEnv	Env var validation and warnings only; Keychain and provisioning profile decoding left for C7
-531	macos	fn	project_config	971beeb83e2f	missing	read			ProjectConfig struct exists; certificate and provisioning profile decoding left for C7
+452	macos	fn	detect_target_ok	27ee3ab30c50	translated	unit		internal/port/tauricli/mobile/ios/mod.go#DetectTargetOK	Wraps DeviceHooks.DevicePrompt; prompt implementation belongs to ios-dev
+456	macos	fn	open_and_wait	af985fe8caad	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#OpenAndWait	Calls injectable opener and returns instead of infinite 24h sleep
+466	macos	fn	inject_resources	7d3b2c012a81	translated	unit		internal/port/tauricli/mobile/ios/mod.go#InjectResources	Copies resolved ResourceEntry list into <projectDir>/assets
+486	macos	fn	signing_from_env	944e2a61f110	divergent	unit		internal/port/tauricli/mobile/ios/mod.go#SigningFromEnvWithDeps	Full keychain/mobileprovision handling with 0600 file modes, RedactSecurityArgs log redaction, and ProvisioningProfile.Close cleanup (upstream leaks mobileprovision)
+531	macos	fn	project_config	971beeb83e2f	translated	unit		internal/port/tauricli/mobile/ios/mod.go#ProjectConfigFromSigning	Extracts CodeSignIdentity, TeamID, and ProvisioningProfileUUID
 542	macos	fn	load_pbxproj	643e949c59d3	translated	read		internal/port/tauricli/mobile/ios/mod.go#LoadPbxproj	C3 translation; ParsePbxprojBytes covered by unit tests, not wired into cmd/gouri yet
 551	macos	fn	synchronize_project_config	8d7cb1a87949	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SynchronizeProjectConfig	C3 translation; not wired into cmd/gouri yet
 668	macos	fn	synchronize_export_options	4dda62d35269	translated	unit		internal/port/tauricli/mobile/ios/mod.go#SynchronizeExportOptions	C3 translation; not wired into cmd/gouri yet

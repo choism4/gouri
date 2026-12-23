@@ -1,0 +1,13 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+117	macos	method	ExportMethod::pre_xcode_15_4_name	3b763c174947	translated	unit		internal/port/tauricli/mobile/ios/build.go#ExportMethod.PreXcode154Name	app-store, ad-hoc, development
+126	macos	impl	<ExportMethod as std::fmt::Display>	7afc8272cbde	translated	unit		internal/port/tauricli/mobile/ios/build.go#ExportMethod.String	app-store-connect, release-testing, debugging
+127	macos	method	<ExportMethod as std::fmt::Display>::fmt	f338f13fcc48	translated	unit		internal/port/tauricli/mobile/ios/build.go#ExportMethod.String	app-store-connect, release-testing, debugging
+136	macos	impl	<ExportMethod as std::str::FromStr>	903de670d5d0	translated	unit		internal/port/tauricli/mobile/ios/build.go#ParseExportMethod	Matches exact error "unknown ios target"
+139	macos	method	<ExportMethod as std::str::FromStr>::from_str	9028e9349ff7	translated	unit		internal/port/tauricli/mobile/ios/build.go#ParseExportMethod	Matches exact error "unknown ios target"
+149	macos	impl	<BuildOptions as From<Options>>	29aadb7811cd	translated	unit		internal/port/tauricli/mobile/ios/build.go#BuildOptions.ToRootBuildOptions	Converts iOS BuildOptions to RootBuildOptions
+150	macos	method	<BuildOptions as From<Options>>::from	7817c814b36a	translated	unit		internal/port/tauricli/mobile/ios/build.go#BuildOptions.ToRootBuildOptions	Converts iOS BuildOptions to RootBuildOptions
+179	macos	fn	command	6a1c7bf1a4d2	missing	read			Public CLI wiring in cmd/gouri intentionally deferred until integration slice
+184	macos	fn	run	3064cd5de2e5	divergent	unit		internal/port/tauricli/mobile/ios/build.go#RunBuild	Returns error on invalid target instead of unwrap panic; cleans up temp keychain, mobileprovision, ExportOptions.plist, and options server on error/cancel
+381	macos	fn	run_build	bb9543608ba9	divergent	unit		internal/port/tauricli/mobile/ios/build.go#RunBuild	Rust compile/build replaced with Go/xcodebuild target hooks; dummy self-signed cert generation injected via GenerateSelfSignedP12 callback
+604	macos	fn	create_ipa	8442c152d7d9	translated	unit		internal/port/tauricli/mobile/ios/build.go#CreateIPA	Pure Go archive/zip creating Payload/*.app with forward slashes and 0755 mode
+660	macos	fn	auth_credentials_from_env	d45768d3fa43	translated	unit		internal/port/tauricli/mobile/ios/build.go#AuthCredentialsFromEnv	Exact APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH check and error message

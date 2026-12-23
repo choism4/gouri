@@ -33,24 +33,32 @@ package ios
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
+	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/device"
 	"github.com/choism4/gouri/internal/port/cargomobile2/apple/teams"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	cmutil "github.com/choism4/gouri/internal/port/cargomobile2/util"
 	"github.com/choism4/gouri/internal/port/handlebars"
+	"github.com/choism4/gouri/internal/port/tauricli/helpers"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
 
@@ -1135,4 +1143,640 @@ type DeviceHooks struct {
 	ConnectedDevicePrompt func(env *cm.Env, target *string) (device.Device, error)
 	SimulatorPrompt       func(env *cm.Env, target *string) (device.Simulator, error)
 	DevicePrompt          func(env *cm.Env, target *string) (device.Device, error)
+}
+
+// DetectTargetOK mirrors detect_target_ok in src/mobile/ios/mod.rs.
+// Device prompt implementation itself lives in the ios-dev slice.
+func DetectTargetOK(env *cm.Env, hooks DeviceHooks) (cmapple.Target, bool) {
+	if hooks.DevicePrompt == nil {
+		return cmapple.Target{}, false
+	}
+	dev, err := hooks.DevicePrompt(env, nil)
+	if err != nil {
+		return cmapple.Target{}, false
+	}
+	return cmapple.TargetFromInfo(dev.Target()), true
+}
+
+// OpenAndWait mirrors open_and_wait in src/mobile/ios/mod.rs.
+// Departure: invokes the injectable opener and returns instead of sleeping forever (24h loop).
+func OpenAndWait(cfg *cmapplecfg.Config, env *cm.Env, openFn func(projectDir string, env *cm.Env) error) error {
+	slog.Info("Opening Xcode")
+	if openFn == nil || cfg == nil {
+		return nil
+	}
+	if err := openFn(cfg.ProjectDir(), env); err != nil {
+		slog.Error(err.Error())
+		return err
+	}
+	return nil
+}
+
+// ResourceEntry describes a single resolved bundle resource to copy.
+type ResourceEntry struct {
+	SourcePath string
+	TargetRel  string
+}
+
+// InjectResources mirrors inject_resources in src/mobile/ios/mod.rs.
+// Copies resolved bundle resources into <projectDir>/assets (DEFAULT_ASSET_DIR).
+func InjectResources(cfg *cmapplecfg.Config, resources []ResourceEntry) error {
+	assetDir := filepath.Join(cfg.ProjectDir(), app.DefaultAssetDir)
+	if err := os.MkdirAll(assetDir, 0o755); err != nil {
+		return fmt.Errorf("failed to create asset directory %s: %w", assetDir, err)
+	}
+	for _, res := range resources {
+		dest := filepath.Join(assetDir, res.TargetRel)
+		if err := helpers.CopyFile(res.SourcePath, dest); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SigningDeps injects OS and subprocess hooks for Keychain, ProvisioningProfile,
+// and SigningFromEnvWithDeps so tests never touch the login keychain or real filesystem.
+type SigningDeps struct {
+	Runner    cmutil.Runner
+	EnvLookup func(string) (string, bool)
+	HomeDir   func() (string, error)
+	RandomID  func(int) (string, error)
+	MkdirTemp func(dir, pattern string) (string, error)
+	LogDebug  func(string)
+	LogInfo   func(string)
+	LogWarn   func(string)
+	LogError  func(string)
+}
+
+func (d SigningDeps) withDefaults() SigningDeps {
+	if d.EnvLookup == nil {
+		d.EnvLookup = func(string) (string, bool) { return "", false }
+	}
+	if d.HomeDir == nil {
+		d.HomeDir = os.UserHomeDir
+	}
+	if d.RandomID == nil {
+		d.RandomID = randomAlnum16
+	}
+	if d.MkdirTemp == nil {
+		d.MkdirTemp = os.MkdirTemp
+	}
+	if d.LogDebug == nil {
+		d.LogDebug = func(msg string) { slog.Debug(msg) }
+	}
+	if d.LogInfo == nil {
+		d.LogInfo = func(msg string) { slog.Info(msg) }
+	}
+	if d.LogWarn == nil {
+		d.LogWarn = func(msg string) { slog.Warn(msg) }
+	}
+	if d.LogError == nil {
+		d.LogError = func(msg string) { slog.Error(msg) }
+	}
+	return d
+}
+
+const alnumChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+func randomAlnum16(n int) (string, error) {
+	if n <= 0 {
+		n = 16
+	}
+	b := make([]byte, n)
+	max := big.NewInt(int64(len(alnumChars)))
+	for i := range b {
+		v, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		b[i] = alnumChars[v.Int64()]
+	}
+	return string(b), nil
+}
+
+// RedactSecurityArgs returns a copy of args with values following -p, -P, or -k
+// replaced by "<redacted>" so passwords never appear in logs or error messages.
+// Departure from tauri-macos-sign 2.4.3 lib.rs:90, which logs raw arguments at debug level.
+func RedactSecurityArgs(args []string) []string {
+	out := make([]string, len(args))
+	redactNext := false
+	for i, a := range args {
+		if redactNext {
+			out[i] = "<redacted>"
+			redactNext = false
+			continue
+		}
+		out[i] = a
+		if a == "-p" || a == "-P" || a == "-k" {
+			// Distinguish `security import ... -k <keychain>` (path) from
+			// `security set-key-partition-list ... -k <password>` (secret):
+			// redact both conservatively since paths are non-essential in logs.
+			redactNext = true
+		}
+	}
+	return out
+}
+
+// CertificateFormat mirrors CertificateFormat in tauri-macos-sign 2.4.3 src/keychain.rs.
+type CertificateFormat int
+
+const (
+	CertificateFormatPKCS12 CertificateFormat = iota
+	CertificateFormatPEMSequence
+)
+
+// DetectCertificateFormat mirrors CertificateFormat::detect.
+func DetectCertificateFormat(contents []byte) CertificateFormat {
+	trimmed := bytes.TrimLeft(contents, " \t\n\r\v\f")
+	if bytes.HasPrefix(trimmed, []byte("-----BEGIN ")) {
+		return CertificateFormatPEMSequence
+	}
+	return CertificateFormatPKCS12
+}
+
+// SecurityFormat mirrors CertificateFormat::security_format.
+func (f CertificateFormat) SecurityFormat() string {
+	if f == CertificateFormatPEMSequence {
+		return "pemseq"
+	}
+	return "pkcs12"
+}
+
+// Description mirrors CertificateFormat::description.
+func (f CertificateFormat) Description() string {
+	if f == CertificateFormatPEMSequence {
+		return "a PEM bundle"
+	}
+	return "a PKCS#12 (.p12) file"
+}
+
+// SigningTeam mirrors tauri_macos_sign::Team.
+type SigningTeam struct {
+	Name            string
+	CertificateName string
+	ID              string
+	CertPrefix      string
+}
+
+var appleDevNameRegex = regexp.MustCompile(`(?:Apple|iPhone) Develop\w+: (.*) \(.+\)`)
+
+var signingCertPrefixes = []string{
+	"iOS Distribution:",
+	"iPhone Distribution:",
+	"Apple Distribution:",
+	"Developer ID Application:",
+	"Mac App Distribution:",
+	"Apple Development:",
+	"iOS App Development:",
+	"iPhone Developer:",
+	"Mac Development:",
+}
+
+func teamFromX509(certPrefix string, cert *x509.Certificate) (SigningTeam, error) {
+	cn := cert.Subject.CommonName
+	if cn == "" {
+		return SigningTeam{}, errors.New("certificate missing common name")
+	}
+	var name string
+	if len(cert.Subject.Organization) > 0 && cert.Subject.Organization[0] != "" {
+		name = cert.Subject.Organization[0]
+	} else if m := appleDevNameRegex.FindStringSubmatch(cn); len(m) >= 2 {
+		name = m[1]
+	} else {
+		name = cn
+	}
+	if len(cert.Subject.OrganizationalUnit) == 0 || cert.Subject.OrganizationalUnit[0] == "" {
+		return SigningTeam{}, fmt.Errorf("certificate missing organization unit for common name %s", cn)
+	}
+	return SigningTeam{
+		Name:            name,
+		CertificateName: cn,
+		ID:              cert.Subject.OrganizationalUnit[0],
+		CertPrefix:      certPrefix,
+	}, nil
+}
+
+func parsePEMTeams(certPrefix string, pemData []byte) ([]SigningTeam, error) {
+	var teamsOut []SigningTeam
+	rest := pemData
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse X509 certificate: %w", err)
+		}
+		t, err := teamFromX509(certPrefix, cert)
+		if err != nil {
+			slog.Error(err.Error())
+			continue
+		}
+		teamsOut = append(teamsOut, t)
+	}
+	return teamsOut, nil
+}
+
+func listSigningIdentities(keychainPath string, deps SigningDeps) ([]SigningTeam, error) {
+	seen := make(map[SigningTeam]struct{})
+	var all []SigningTeam
+	for _, prefix := range signingCertPrefixes {
+		out, err := runSecurityCommand(deps, []string{"find-certificate", "-p", "-a", "-c", prefix, keychainPath}, "security find-certificate")
+		if err != nil {
+			return nil, err
+		}
+		found, err := parsePEMTeams(prefix, out.Stdout)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range found {
+			if _, ok := seen[t]; !ok {
+				seen[t] = struct{}{}
+				all = append(all, t)
+			}
+		}
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].Name != all[j].Name {
+			return all[i].Name < all[j].Name
+		}
+		if all[i].CertificateName != all[j].CertificateName {
+			return all[i].CertificateName < all[j].CertificateName
+		}
+		if all[i].ID != all[j].ID {
+			return all[i].ID < all[j].ID
+		}
+		return all[i].CertPrefix < all[j].CertPrefix
+	})
+	return all, nil
+}
+
+func runSecurityCommand(deps SigningDeps, args []string, label string) (cmutil.CommandOutput, error) {
+	deps.LogDebug(fmt.Sprintf("Running Command `security %s`", strings.Join(RedactSecurityArgs(args), " ")))
+	if deps.Runner == nil {
+		return cmutil.CommandOutput{}, fmt.Errorf("failed to run command %s: no command runner configured", label)
+	}
+	out, err := cmutil.RunCommand(deps.Runner, cmutil.Command{
+		Program:      "security",
+		Args:         args,
+		InheritStdio: true,
+	})
+	if err != nil {
+		return out, fmt.Errorf("failed to run command %s: %w", label, err)
+	}
+	return out, nil
+}
+
+// decodeBase64ToFile mirrors tauri_macos_sign::decode_base64.
+// Departure: writes files with mode 0600 (upstream uses std::fs::write default umask)
+// and returns an error instead of panicking on invalid input.
+func decodeBase64ToFile(encoded, outPath string) error {
+	cleaned := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, encoded)
+	decoded, err := base64.StdEncoding.DecodeString(cleaned)
+	if err != nil {
+		return fmt.Errorf("failed to decode base64 certificate: %w", err)
+	}
+	if err := os.WriteFile(outPath, decoded, 0o600); err != nil {
+		return fmt.Errorf("failed to write decoded certificate %s: %w", outPath, err)
+	}
+	return nil
+}
+
+// Keychain mirrors tauri_macos_sign::Keychain (2.4.3).
+// Always call Close() to delete any temporary keychain created on disk.
+type Keychain struct {
+	path            string
+	hasPath         bool
+	team            *SigningTeam
+	signingIdentity string
+	deps            SigningDeps
+	closed          bool
+}
+
+// Path returns the temporary keychain path, if any.
+func (k *Keychain) Path() (string, bool) {
+	if k == nil || !k.hasPath {
+		return "", false
+	}
+	return k.path, true
+}
+
+// SigningIdentity mirrors Keychain::signing_identity.
+func (k *Keychain) SigningIdentity() string {
+	if k == nil {
+		return ""
+	}
+	if k.team != nil {
+		return k.team.CertificateName
+	}
+	return k.signingIdentity
+}
+
+// TeamID mirrors Keychain::team_id.
+func (k *Keychain) TeamID() *string {
+	if k == nil || k.team == nil {
+		return nil
+	}
+	id := k.team.ID
+	return &id
+}
+
+// Close mirrors Drop for tauri_macos_sign::Keychain.
+func (k *Keychain) Close() error {
+	if k == nil || k.closed || !k.hasPath {
+		return nil
+	}
+	k.closed = true
+	_, err := runSecurityCommand(k.deps, []string{"delete-keychain", k.path}, "security delete-keychain")
+	return err
+}
+
+// Sign mirrors Keychain::sign.
+func (k *Keychain) Sign(path string, entitlementsPath string, hardenedRuntime bool) error {
+	identity := k.SigningIdentity()
+	k.deps.LogInfo(fmt.Sprintf("Signing with identity %q", identity))
+	k.deps.LogInfo(fmt.Sprintf("Signing %s", path))
+	args := []string{"--force", "-s", identity}
+	if hardenedRuntime {
+		args = append(args, "--options", "runtime")
+	}
+	if k.hasPath {
+		args = append(args, "--keychain", k.path)
+	}
+	if entitlementsPath != "" {
+		args = append(args, "--entitlements", entitlementsPath)
+	}
+	args = append(args, path)
+	if k.deps.Runner == nil {
+		return errors.New("failed to run command codesign: no command runner configured")
+	}
+	if _, err := cmutil.RunCommand(k.deps.Runner, cmutil.Command{
+		Program:      "codesign",
+		Args:         args,
+		InheritStdio: true,
+	}); err != nil {
+		return fmt.Errorf("failed to run command codesign: failed to sign app: %w", err)
+	}
+	return nil
+}
+
+// NewKeychainWithCertificate mirrors Keychain::with_certificate.
+// Writes the decoded PKCS#12/PEM certificate into a temporary directory with mode 0600,
+// imports it into a temporary keychain, and removes the temporary cert directory immediately.
+func NewKeychainWithCertificate(certBase64, certPassword string, deps SigningDeps) (*Keychain, error) {
+	d := deps.withDefaults()
+	tmpDir, err := d.MkdirTemp("", "tauri-ios-cert-*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	certPath := filepath.Join(tmpDir, "cert.p12")
+	if err := decodeBase64ToFile(certBase64, certPath); err != nil {
+		return nil, err
+	}
+	return NewKeychainWithCertificateFile(certPath, certPassword, d)
+}
+
+// NewKeychainWithCertificateFile mirrors Keychain::with_certificate_file.
+// Creates <HOME>/Library/Keychains/<16-alnum>.keychain-db and deletes it via Close()
+// if any setup step fails.
+//
+// Upstream command-line password disclosure (tauri-macos-sign 2.4.3 keychain.rs):
+// `security create-keychain -p <keychain_password>`, `security unlock-keychain -p <keychain_password>`,
+// `security set-key-partition-list ... -k <keychain_password>`, and
+// `security import ... -P <certificate_password>` pass passwords as argv because
+// macOS `security(1)` requires them there; RedactSecurityArgs masks them in logs.
+func NewKeychainWithCertificateFile(certPath, certPassword string, deps SigningDeps) (*Keychain, error) {
+	d := deps.withDefaults()
+	homeDir, err := d.HomeDir()
+	if err != nil || homeDir == "" {
+		return nil, errors.New("failed to resolve home dir")
+	}
+	randName, err := d.RandomID(16)
+	if err != nil {
+		return nil, err
+	}
+	keychainPassword, err := d.RandomID(16)
+	if err != nil {
+		return nil, err
+	}
+	keychainPath := filepath.Join(homeDir, "Library", "Keychains", randName+".keychain-db")
+
+	listOut, err := runSecurityCommand(d, []string{"list-keychain", "-d", "user"}, "security list-keychain -d user")
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := runSecurityCommand(d, []string{"create-keychain", "-p", keychainPassword, keychainPath}, "security create-Keychain"); err != nil {
+		return nil, fmt.Errorf("failed to create keychain: %w", err)
+	}
+	kc := &Keychain{path: keychainPath, hasPath: true, deps: d}
+	cleanupOnErr := true
+	defer func() {
+		if cleanupOnErr {
+			_ = kc.Close()
+		}
+	}()
+
+	if _, err := runSecurityCommand(d, []string{"unlock-keychain", "-p", keychainPassword, keychainPath}, "security unlock-keychain"); err != nil {
+		return nil, fmt.Errorf("failed to set unlock keychain: %w", err)
+	}
+
+	contents, err := os.ReadFile(certPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read certificate file %s: %w", certPath, err)
+	}
+	format := DetectCertificateFormat(contents)
+	importArgs := []string{
+		"import", certPath,
+		"-f", format.SecurityFormat(),
+		"-t", "agg",
+		"-P", certPassword,
+		"-T", "/usr/bin/codesign",
+		"-T", "/usr/bin/pkgbuild",
+		"-T", "/usr/bin/productbuild",
+		"-k", keychainPath,
+	}
+	if _, err := runSecurityCommand(d, importArgs, "security import -f "+format.SecurityFormat()); err != nil {
+		return nil, fmt.Errorf(
+			"failed to import the signing certificate as %s; the certificate must be a PKCS#12 (.p12) file or a PEM bundle containing both the certificate and its private key, and the password must match the one used to export it: %w",
+			format.Description(),
+			err,
+		)
+	}
+
+	if _, err := runSecurityCommand(d, []string{"set-keychain-settings", "-t", "3600", "-u", keychainPath}, "security set-keychain-settings"); err != nil {
+		return nil, fmt.Errorf("failed to set keychain settings: %w", err)
+	}
+
+	if _, err := runSecurityCommand(d, []string{
+		"set-key-partition-list",
+		"-S", "apple-tool:,apple:,codesign:",
+		"-s",
+		"-k", keychainPassword,
+		keychainPath,
+	}, "security set-key-partition-list"); err != nil {
+		return nil, fmt.Errorf("failed to set keychain settings: %w", err)
+	}
+
+	listArgs := []string{"list-keychain", "-d", "user", "-s"}
+	for _, line := range strings.Split(string(listOut.Stdout), "\n") {
+		trimmed := strings.TrimFunc(line, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == '\r' || r == '"'
+		})
+		if trimmed != "" {
+			listArgs = append(listArgs, trimmed)
+		}
+	}
+	listArgs = append(listArgs, keychainPath)
+	if _, err := runSecurityCommand(d, listArgs, "security list-keychain"); err != nil {
+		return nil, fmt.Errorf("failed to list keychain: %w", err)
+	}
+
+	teamsList, err := listSigningIdentities(keychainPath, d)
+	if err != nil {
+		return nil, err
+	}
+	if len(teamsList) == 0 {
+		return nil, errors.New("failed to resolve signing identity")
+	}
+	t := teamsList[0]
+	kc.team = &t
+	cleanupOnErr = false
+	return kc, nil
+}
+
+// ProvisioningProfile mirrors tauri_macos_sign::ProvisioningProfile (2.4.3).
+type ProvisioningProfile struct {
+	path   string
+	deps   SigningDeps
+	closed bool
+}
+
+// Path returns the decoded .mobileprovision file path.
+func (p *ProvisioningProfile) Path() string {
+	if p == nil {
+		return ""
+	}
+	return p.path
+}
+
+// Close removes the temporary .mobileprovision file written by NewProvisioningProfileFromBase64.
+// Departure/safety fix: upstream tauri-macos-sign 2.4.3 has no Drop impl for ProvisioningProfile.
+func (p *ProvisioningProfile) Close() error {
+	if p == nil || p.closed || p.path == "" {
+		return nil
+	}
+	p.closed = true
+	if err := os.Remove(p.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// NewProvisioningProfileFromBase64 mirrors ProvisioningProfile::from_base64.
+// Writes <HOME>/Library/MobileDevice/Provisioning Profiles/<16-alnum>.mobileprovision with mode 0600.
+func NewProvisioningProfileFromBase64(encoded string, deps SigningDeps) (*ProvisioningProfile, error) {
+	d := deps.withDefaults()
+	homeDir, err := d.HomeDir()
+	if err != nil || homeDir == "" {
+		return nil, errors.New("failed to resolve home dir")
+	}
+	folder := filepath.Join(homeDir, "Library", "MobileDevice", "Provisioning Profiles")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return nil, fmt.Errorf("failed to create provisioning profiles folder %s: %w", folder, err)
+	}
+	randName, err := d.RandomID(16)
+	if err != nil {
+		return nil, err
+	}
+	outPath := filepath.Join(folder, randName+".mobileprovision")
+	if err := decodeBase64ToFile(encoded, outPath); err != nil {
+		return nil, err
+	}
+	return &ProvisioningProfile{path: outPath, deps: d}, nil
+}
+
+// UUID mirrors ProvisioningProfile::uuid.
+func (p *ProvisioningProfile) UUID() (string, error) {
+	if p == nil {
+		return "", errors.New("could not find provisioning profile UUID")
+	}
+	out, err := runSecurityCommand(p.deps, []string{"cms", "-D", "-i", p.path}, "security cms -D -i")
+	if err != nil {
+		return "", errors.New("failed to decode provisioning profile")
+	}
+	dict, err := helpers.ParsePlistXML(out.Stdout)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse provisioning profile as plist %s: %w", p.path, err)
+	}
+	uuid, ok := dict["UUID"].(string)
+	if !ok || uuid == "" {
+		return "", errors.New("could not find provisioning profile UUID")
+	}
+	return uuid, nil
+}
+
+// SigningFromEnvWithDeps mirrors signing_from_env in src/mobile/ios/mod.rs.
+// Returns temporary Keychain and ProvisioningProfile handles whose Close() methods
+// must be called (typically via BuiltApplication.Close() or defer) to delete them.
+func SigningFromEnvWithDeps(deps SigningDeps) (*Keychain, *ProvisioningProfile, error) {
+	d := deps.withDefaults()
+	cert, hasCert := d.EnvLookup("IOS_CERTIFICATE")
+	pass, hasPass := d.EnvLookup("IOS_CERTIFICATE_PASSWORD")
+	prov, hasProv := d.EnvLookup("IOS_MOBILE_PROVISION")
+
+	var kc *Keychain
+	var err error
+	switch {
+	case hasCert && hasPass:
+		// Upstream literally logs "Reading iOS certificates from " (missing trailing word).
+		d.LogInfo("Reading iOS certificates from ")
+		kc, err = NewKeychainWithCertificate(cert, pass, d)
+		if err != nil {
+			return nil, nil, err
+		}
+	case hasCert && !hasPass:
+		d.LogWarn("The IOS_CERTIFICATE environment variable is set but not IOS_CERTIFICATE_PASSWORD. Ignoring the certificate...")
+	}
+
+	var pp *ProvisioningProfile
+	if hasProv {
+		pp, err = NewProvisioningProfileFromBase64(prov, d)
+		if err != nil {
+			if kc != nil {
+				_ = kc.Close()
+			}
+			return nil, nil, err
+		}
+	} else if kc != nil {
+		d.LogWarn("You have provided an iOS certificate via environment variables but the IOS_MOBILE_PROVISION environment variable is not set. This will fail when signing unless the profile is set in your Xcode project.")
+	}
+	return kc, pp, nil
+}
+
+// ProjectConfigFromSigning mirrors project_config in src/mobile/ios/mod.rs.
+func ProjectConfigFromSigning(kc *Keychain, pp *ProvisioningProfile) ProjectConfig {
+	var pc ProjectConfig
+	if kc != nil {
+		id := kc.SigningIdentity()
+		pc.CodeSignIdentity = &id
+		pc.TeamID = kc.TeamID()
+	}
+	if pp != nil {
+		if uuid, err := pp.UUID(); err == nil {
+			pc.ProvisioningProfileUUID = &uuid
+		}
+	}
+	return pc
 }
