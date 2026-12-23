@@ -220,8 +220,15 @@ func TestPR183ReviewRegressions(t *testing.T) {
 		t.Fatalf("via/../select map mismatch: res=%+v errs=%v, want path=%q target=%q", viaMap, viaErrs, wantViaPath, wantViaTarget)
 	}
 	data, err := os.ReadFile(viaMap[0].Path)
-	if err != nil || string(data) != "OUTSIDE" {
-		t.Fatalf("via/../select read %q (err=%v), want OUTSIDE", string(data), err)
+	// Unmodified tauri-utils 2.10.4 on Windows (run 51317174747, job 158530881987):
+	// Win32 collapses ".." before following the symlink, so path is "via\\..\\select\\keep"
+	// and reading it returns "LOCAL". On Unix the symlink is followed first ("OUTSIDE").
+	wantViaData := "OUTSIDE"
+	if runtime.GOOS == "windows" {
+		wantViaData = "LOCAL"
+	}
+	if err != nil || string(data) != wantViaData {
+		t.Fatalf("via/../select read %q (err=%v), want %s", string(data), err, wantViaData)
 	}
 	// List form keeps "_up_" for ".." components.
 	upList, upErrs := NewResourcePaths([]string{"res/sub/../a.txt"}, false).Collect()
