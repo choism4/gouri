@@ -503,13 +503,21 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	if err != nil {
 		return
 	}
-	callback, failure, cmd := req.Callback, req.Error, req.Command
 	req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
 	if p.Documents != nil {
 		if d := p.Documents(view); d != nil {
-			req.Sender = d.Message(req.Sender, req.document)
+			d.Message(req.Sender, req.document, func(sender CommittedSender) {
+				req.Sender = sender
+				p.runMessage(view, req, blocked)
+			})
+			return
 		}
 	}
+	p.runMessage(view, req, blocked)
+}
+
+func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool) {
+	callback, failure, cmd := req.Callback, req.Error, req.Command
 	p.onMessage(view, req, func(reply ProtocolReply) {
 		// A delayed response must not reach a replacement with the same label.
 		if !view.IsRegistered() || !req.DocumentCurrent() {

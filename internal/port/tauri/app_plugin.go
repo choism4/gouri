@@ -84,6 +84,10 @@ func isAppleOS(goos string) bool {
 	return goos == "darwin" || goos == "ios"
 }
 
+func isDesktopOS(goos string) bool {
+	return goos != "ios" && goos != "android"
+}
+
 func appHandleOrErr(invoke ipc.Invoke) (*AppHandle, error) {
 	app := appHandleFromInvoke(invoke)
 	if app == nil {
