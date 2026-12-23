@@ -7,21 +7,15 @@ package tauri
 import (
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/muda"
-	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 // The real menus of Windows, without a window: they are made, changed and released through this layer.
 func TestNativeMenusOfWindows(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	main := newMainThread(t)
-	b := fakeBuilder(nil)
-	o := b.owner.Load()
-	o.factory = menuFactory{loop: &menuLoop{handle: main}}
-	o.core = []func() (*Plugin, error){menuPlugin}
-	app, err := b.Build(&Context{PackageInfo: tauriutils.PackageInfo{Name: "test", Version: "0.1.0"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := buildOn(t, main, "", menuPlugin)
 	menu := need[*Menu](t)(DefaultMenu(app.AppHandle()))
 	system := need[menuSystem](t)(menuSystemOf(app.AppHandle()))
 	if system.targetOS() != muda.TargetOSWindows {

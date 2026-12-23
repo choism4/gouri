@@ -79,7 +79,7 @@ type ownedContextMenu struct {
 	app *AppHandle
 }
 
-func (m ownedContextMenu) Close() { _ = m.app.RunOnMainThread(m.ContextMenu.Close) }
+func (m ownedContextMenu) Close() { releaseOnMain(m.app, m.ContextMenu.Close) }
 
 // add calls native with the item and keeps it at position, the end for -1.
 func (m *menuList[N]) add(item IsMenuItem, position int, native func(N, muda.IsMenuItem) error) error {

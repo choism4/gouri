@@ -19,12 +19,14 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
@@ -36,17 +38,23 @@ func goroutineID() string {
 }
 
 // mainThread is a main thread that keeps the contract of the runtime: at once for a caller that is there,
-// else queued; an error after the end, and what is queued at the end never runs.
+// else queued; an error after the end, and of what is queued at the end only the releases run. The rest of
+// the handle is that of the shared fake.
 type mainThread struct {
 	rt.RuntimeHandle
 	id string
 
 	mu    sync.Mutex
 	wake  *sync.Cond
-	queue []func()
+	queue []queued
 	held  bool
 	ended bool
 	gone  chan struct{}
+}
+
+type queued struct {
+	f       func()
+	release bool // runs at the end too
 }
 
 func newMainThread(t testing.TB) *mainThread {
@@ -63,14 +71,15 @@ func newMainThread(t testing.TB) *mainThread {
 			for !m.ended && (m.held || len(m.queue) == 0) {
 				m.wake.Wait()
 			}
-			if m.ended {
-				m.queue = nil
+			if len(m.queue) == 0 {
 				return
 			}
-			f := m.queue[0]
+			next, ended := m.queue[0], m.ended
 			m.queue = m.queue[1:]
 			m.mu.Unlock()
-			f()
+			if next.release || !ended {
+				next.f()
+			}
 			m.mu.Lock()
 		}
 	}()
@@ -92,12 +101,24 @@ func (m *mainThread) RunOnMainThread(f func()) error {
 		f()
 		return nil
 	}
+	return m.post(queued{f: f})
+}
+
+func (m *mainThread) ReleaseOnMainThread(release func()) error {
+	if m.here() {
+		release()
+		return nil
+	}
+	return m.post(queued{release, true})
+}
+
+func (m *mainThread) post(q queued) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.ended {
 		return rt.FailedToSendMessageError{}
 	}
-	m.queue = append(m.queue, f)
+	m.queue = append(m.queue, q)
 	m.wake.Broadcast()
 	return nil
 }
@@ -117,6 +138,15 @@ func (m *mainThread) CursorPosition() (p dpi.PhysicalPositionF64, err error) {
 		return p, nil
 	default:
 		return p, rt.FailedToReceiveMessageError{}
+	}
+}
+
+// settle waits until what is queued has run, also at the end.
+func (m *mainThread) settle() {
+	if m.RunOnMainThread(func() {}) == nil {
+		m.do(func() {})
+	} else {
+		<-m.gone
 	}
 }
 
@@ -151,23 +181,50 @@ func (m *mainThread) end() {
 	}
 }
 
+// menuLoop is the shared fake with main as its main thread. Its own loop does not run.
 type menuLoop struct {
-	mockLoop
-	handle rt.RuntimeHandle
+	rt.Runtime
+	main *mainThread
 }
 
-func (l *menuLoop) Handle() rt.RuntimeHandle { return l.handle }
+func (l menuLoop) Handle() rt.RuntimeHandle { return l.main }
 
 type menuFactory struct {
-	rt.RuntimeType
-	loop rt.Runtime
+	runtimetest.Fake
+	main *mainThread
 }
 
-func (f menuFactory) New(rt.RuntimeInitArgs) (rt.Runtime, error) { return f.loop, nil }
+func (f *menuFactory) New(args rt.RuntimeInitArgs) (rt.Runtime, error) {
+	loop, err := f.Fake.New(args)
+	if err == nil {
+		f.main.RuntimeHandle = loop.Handle()
+	}
+	return menuLoop{loop, f.main}, err
+}
+
+// buildOn builds an application with these plugins on main.
+func buildOn(t testing.TB, main *mainThread, window string, plugins ...func() (*Plugin, error)) *App {
+	t.Helper()
+	b := fakeBuilder()
+	o := b.owner.Load()
+	o.factory, o.core = &menuFactory{main: main}, plugins
+	var app *App
+	var err error
+	main.do(func() {
+		app, err = b.Build(&Context{PackageInfo: tauriutils.PackageInfo{Name: "test", Version: "0.1.0"}})
+		if err == nil && window != "" {
+			_, err = configuredMock(app, &tauriutils.WindowConfig{Label: window})
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
 
 // evals records the scripts of a webview.
 type evals struct {
-	appViewDispatch
+	rt.WebviewDispatch
 	mu      sync.Mutex
 	scripts []string
 }
@@ -202,24 +259,9 @@ type menuApp struct {
 func newMenuApp(t testing.TB, os muda.TargetOS) *menuApp {
 	t.Helper()
 	s := &menuApp{t: t, main: newMainThread(t), evals: &evals{}}
-	b := fakeBuilder(nil)
-	o := b.owner.Load()
-	o.factory = menuFactory{loop: &menuLoop{handle: s.main}}
-	o.core = []func() (*Plugin, error){menuPlugin, trayPlugin}
-	ctx := &Context{PackageInfo: tauriutils.PackageInfo{Name: "test", Version: "0.1.0"}}
-	app, err := b.Build(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.app = app
-	window, err := configuredMock(app, &tauriutils.WindowConfig{Label: "main"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.view = app.GetWebview("main")
-	if s.view == nil || window == nil {
-		t.Fatal("no webview")
-	}
+	app := buildOn(t, s.main, "main", menuPlugin, trayPlugin)
+	s.app, s.view = app, app.GetWebview("main")
+	s.evals.WebviewDispatch = s.view.detached.Dispatcher
 	s.view.detached.Dispatcher = s.evals
 	s.menus = &headless{t: t, os: os, onMain: s.main.here}
 	var system menuSystem = s.menus
@@ -235,7 +277,7 @@ func newMenuApp(t testing.TB, os muda.TargetOS) *menuApp {
 func (s *menuApp) end() {
 	s.t.Helper()
 	s.app.CleanupBeforeExit()
-	s.main.do(func() {})
+	s.main.settle()
 	s.menus.mu.Lock()
 	defer s.menus.mu.Unlock()
 	if len(s.menus.open) != 0 {
@@ -747,6 +789,7 @@ func setsAppMenu(text string) bool {
 // TestMenuTrayRecording compares every command and the functions without a command with the recording of
 // the published crate; see testdata/menutray/README.md.
 func TestMenuTrayRecording(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	recording, err := os.ReadFile("testdata/menutray/recording.txt")
 	if err != nil {
 		t.Fatal(err)

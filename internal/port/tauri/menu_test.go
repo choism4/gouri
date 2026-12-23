@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -100,6 +101,7 @@ func (a allItems) calls(s *menuApp) map[string]error {
 }
 
 func TestMenuAfterTheLoop(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	a := newAllItems(t, s.app)
 	for name, err := range a.calls(s) {
@@ -116,15 +118,48 @@ func TestMenuAfterTheLoop(t *testing.T) {
 	if _, err := NewMenu(s.app); err == nil {
 		t.Error("made a menu")
 	}
-	// The native objects may only be released on the main thread, so they are left.
+	// From here they cannot reach the main thread any more, so the native objects are left.
 	a.close()
 	if out := s.menus.take(); out != "" || len(s.menus.open) != held {
 		t.Errorf("%s%v are open, want %d", out, s.menus.open, held)
 	}
 }
 
+// On the main thread the native objects are released after the end of the loop too, and so is what is queued
+// for it when the loop ends.
+func TestReleaseAtTheEnd(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
+	for _, where := range []string{"on the main thread", "queued"} {
+		t.Run(where, func(t *testing.T) {
+			s := newMenuApp(t, muda.TargetOSMacOS)
+			a := newAllItems(t, s.app)
+			tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
+			context := need[muda.ContextMenu](t)(a.menu.innerContextOwned())
+			release := func() {
+				a.close()
+				context.Close()
+				s.app.RemoveTrayByID("t").Close()
+				tray.Close()
+			}
+			if where == "queued" {
+				s.main.hold(true)
+				release()
+				if len(s.menus.open) == 0 {
+					t.Error("released on another thread")
+				}
+				s.main.end()
+			} else {
+				s.main.do(func() { s.main.end(); release() })
+				<-s.main.gone
+			}
+			s.end()
+		})
+	}
+}
+
 // What is queued when the loop ends never runs, and whoever waits for it gets an error.
 func TestMenuCallQueuedAtTheEnd(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	item := need[*MenuItem](t)(NewMenuItem(s.app, "A", true, nil))
 	s.menus.take()
@@ -149,6 +184,7 @@ func TestMenuCallQueuedAtTheEnd(t *testing.T) {
 
 // A function that panics on the main thread leaves nobody waiting.
 func TestMainThreadPanic(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	caught := make(chan any, 1)
 	h := &AppHandle{handle: panicHandle{s.main, caught}}
@@ -179,6 +215,7 @@ func (h panicHandle) RunOnMainThread(f func()) error {
 }
 
 func TestMenuBusyAndClosed(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	a := newAllItems(t, s.app)
 	if err := a.menu.Append(a.item); err != nil {
@@ -239,6 +276,7 @@ func TestMenuBusyAndClosed(t *testing.T) {
 }
 
 func TestMenuPositions(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	menu, item := need[*Menu](t)(NewMenu(s.app)), need[*MenuItem](t)(NewMenuItemWithID(s.app, "a", "A", true, nil))
 	wantKind(t, "past the end", menu.Insert(item, 1), ErrKindMenu, muda.ErrInvalidPosition)
@@ -266,6 +304,7 @@ func TestMenuPositions(t *testing.T) {
 }
 
 func TestMenuItemKind(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	a := newAllItems(t, s.app)
 	first := func(ok bool, err error, not string) string {
@@ -305,6 +344,7 @@ func TestMenuItemKind(t *testing.T) {
 }
 
 func TestMenuBuilders(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	b := NewMenuBuilderWithID(s.app, "m").Text("a", "A")
 	menu := need[*Menu](t)(b.Build())
@@ -362,6 +402,7 @@ func textOfNative(item IsMenuItem) string {
 
 // The menus of Menu::default for each system, from src/menu/menu.rs. That of macOS is in the recording.
 func TestDefaultMenu(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	for _, x := range []struct {
 		os   muda.TargetOS
 		want string
@@ -435,6 +476,7 @@ func (s *headlessWindows) haccel(*muda.Menu) uintptr           { return 8 }
 func (s *headlessWindows) hpopupmenu(muda.ContextMenu) uintptr { return 9 }
 
 func TestWindowMenus(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSWindows)
 	windows := &headlessWindows{headless: s.menus}
 	Manage(s.app, menuSystemState{windows}) // the first one stays
@@ -511,6 +553,7 @@ func themeName(theme muda.MenuTheme) string { return strconv.Itoa(int(theme)) }
 
 // The menu of the application on macOS, with the submenus that AppKit fills.
 func TestApplicationMenu(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	window := need[*Submenu](t)(NewSubmenuWithID(s.app, WindowSubmenuID, "W", true))
 	other := need[*MenuItem](t)(NewMenuItemWithID(s.app, HelpSubmenuID, "not a submenu", true, nil))
@@ -534,6 +577,7 @@ var channelIndex = regexp.MustCompile(`message: (.*?), index: (\d+)`)
 
 // A menu event goes to the channel of its item until that is replaced or the item is released.
 func TestMenuChannels(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	menu := func(id string) {
 		s.main.do(func() { s.app.dispatch(rt.RunEventUserEvent{Event: MenuEvent{ID: id}}, nil) })
@@ -621,6 +665,7 @@ func TestMenuChannels(t *testing.T) {
 
 // A handler may release the item of its event.
 func TestMenuReleasedInsideItsEvent(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	item := need[*MenuItem](t)(NewMenuItemWithID(s.app, "a", "A", true, nil))
 	menuChannelsOf(s.app).insert("a", ipc.NewChannel(func(ipc.InvokeResponseBody) error { item.Close(); return nil }))
@@ -647,6 +692,7 @@ func permitted(t *testing.T, plugin string) []string {
 }
 
 func TestMenuTrayPermissions(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	for _, x := range []struct {
 		make     func() (*Plugin, error)
 		name     string
@@ -670,6 +716,7 @@ func TestMenuTrayPermissions(t *testing.T) {
 
 // Every goroutine may use and give up its own owner while the main thread works.
 func TestMenuOwnersFromManyGoroutines(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	menu := need[*Menu](t)(NewMenu(s.app))
 	item := need[*MenuItem](t)(NewMenuItem(s.app, "A", true, nil))
@@ -702,6 +749,7 @@ func TestMenuOwnersFromManyGoroutines(t *testing.T) {
 
 // Translated from src/menu/plugin.rs, tests::new_rejects_invalid_input_without_panicking.
 func TestNewRejectsInvalidInputWithoutPanicking(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	newItem := func(kind ItemKind, text string) error {
 		var options NewOptions
@@ -725,6 +773,7 @@ func TestNewRejectsInvalidInputWithoutPanicking(t *testing.T) {
 }
 
 func TestMenuResourceNames(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	a := newAllItems(t, s.app)
 	tray := need[*TrayIcon](t)(NewTrayIconBuilder().Build(s.app))
@@ -748,6 +797,7 @@ func TestMenuResourceNames(t *testing.T) {
 
 // The system can fail to make a menu, and what was made before is released.
 func TestMenuThatCannotBeMade(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	for failAt := 1; failAt <= 28; failAt++ {
 		s := newMenuApp(t, muda.TargetOSMacOS)
 		s.menus.failAt = failAt
@@ -771,6 +821,7 @@ func TestMenuThatCannotBeMade(t *testing.T) {
 
 // Another owner is not affected by a second Close, and what never was a menu has no native object.
 func TestMenuHandles(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	a := newAllItems(t, s.app)
 	b := allItems{a.menu.Clone(), a.sub.Clone(), a.item.Clone(), a.check.Clone(), a.icon.Clone(), a.sep.Clone()}
@@ -832,6 +883,7 @@ func TestMainThreadWaits(t *testing.T) {
 }
 
 func TestMenuFailures(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	s.menus.fail = errHeadless
 	_, err := NewSubmenuWithIDAndIcon(s.app, "s", "S", true, ref(seed(1)))

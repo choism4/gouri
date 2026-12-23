@@ -382,9 +382,8 @@ func (t *TrayIcon) Close() {
 		m.mu.Unlock()
 	}
 	if i.refs.Add(-1) == 0 {
-		// Upstream drops it on the thread it is on. A tray icon that the loop cannot remove any more goes with
-		// the process.
-		_ = i.app.RunOnMainThread(i.native.Close)
+		// Upstream drops it on the thread it is on.
+		releaseOnMain(i.app, i.native.Close)
 	}
 }
 

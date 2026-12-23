@@ -25,9 +25,9 @@ import (
 // handle, Close gives one up, and the methods can be called from any goroutine. A function borrows the
 // handles it is given and clones what it keeps; a handle it returns belongs to the caller.
 //
-// The last Close releases the native object on the main thread. Upstream leaks nothing there but, once
-// the event loop has ended, drops it on the thread it is on, which the native types do not allow: here it
-// is then left to the end of the process.
+// The last Close releases the native object on the main thread, there also when the event loop has ended.
+// From another thread upstream then drops it where it is, which the native types do not allow: here it is
+// left to the end of the process.
 //
 // An error of muda reaches the caller as ErrKindMenu, muda.ErrBusy too, where upstream panics on the main
 // thread and the caller gets FailedToReceiveMessage.
@@ -75,6 +75,9 @@ func runMainThread[T any](h *AppHandle, f func() T) (T, error) {
 	}
 	return out, nil
 }
+
+// releaseOnMain gives up a native object, which only the main thread may do.
+func releaseOnMain(h *AppHandle, release func()) { _ = h.RuntimeHandle().ReleaseOnMainThread(release) }
 
 func isLoopEnded(err error) bool {
 	var send rt.FailedToSendMessageError
@@ -206,7 +209,7 @@ func (h *menuHandle[N]) Close() {
 	}
 	inner := h.inner
 	removeMenuChannel(inner.app, inner.id)
-	_ = inner.app.RunOnMainThread(inner.native.Close)
+	releaseOnMain(inner.app, inner.native.Close)
 	inner.mu.Lock()
 	items := inner.items
 	inner.items = nil

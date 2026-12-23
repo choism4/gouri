@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -47,6 +48,7 @@ func TestTrayEventJSONSerialization(t *testing.T) {
 
 // What the setters do on each system, by the cfg attributes in src/tray/mod.rs.
 func TestTraySettersOfEachSystem(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	const icon = "set_icon 1x1:[1, 0, 0, 255]"
 	for _, x := range []struct {
 		os   muda.TargetOS
@@ -87,6 +89,7 @@ func TestTraySettersOfEachSystem(t *testing.T) {
 }
 
 func TestTrayHandles(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	var none *TrayIcon
 	none.Close()
 	for _, tray := range []*TrayIcon{none, new(TrayIcon)} {
@@ -133,6 +136,7 @@ func trayCalls(tray *TrayIcon) map[string]error {
 }
 
 func TestTrayAfterTheLoop(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
 	for name, err := range trayCalls(tray) {
@@ -174,6 +178,7 @@ func openObjects(s *headless) (names []string) {
 
 // The table of the application keeps a tray icon until it is removed, and every other owner can.
 func TestTrayOwners(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	menu := need[*Menu](t)(NewMenu(s.app))
 	b := NewTrayIconBuilderWithID("t").Menu(menu)
@@ -228,6 +233,7 @@ func TestTrayOwners(t *testing.T) {
 }
 
 func TestTrayEvents(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	var got []string
 	event := func(id string) {
@@ -270,6 +276,7 @@ func TestTrayEvents(t *testing.T) {
 
 // The channel of the command new gets the events until another listener takes the id.
 func TestTrayChannels(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	create := func(channel string) {
 		t.Helper()
