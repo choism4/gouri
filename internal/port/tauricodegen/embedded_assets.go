@@ -29,6 +29,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -36,7 +37,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 )
 
 // TargetPath is the subdirectory inside outDir where generated assets are placed.
@@ -200,7 +203,7 @@ func (c *CspHashes) AddIfApplicable(path string, disabled DisabledCSPModificatio
 	if err != nil {
 		return &EmbeddedAssetsError{Kind: ErrAssetRead, Path: path, Err: err}
 	}
-	normalized := normalizeScriptForCSP(raw)
+	normalized := html2.NormalizeScriptForCSP(raw)
 	sum := sha256.Sum256(normalized)
 	c.Scripts = append(c.Scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
 	return nil
@@ -313,8 +316,9 @@ func collectRawEmbeddedAssets(input EmbeddedAssetsInput, options *AssetOptions) 
 		if info.IsDir() {
 			prefix = root
 		} else {
-			prefix = filepath.Dir(root)
-			if prefix == "" {
+			var ok bool
+			prefix, ok = hostRustSystem().Parent(root)
+			if !ok || prefix == "" {
 				return rawEmbeddedAssets{}, &EmbeddedAssetsError{
 					Kind:    ErrPrefixInvalid,
 					Prefix:  prefix,
@@ -374,8 +378,9 @@ func walkFollowLinksContentsFirst(root string) ([]string, error) {
 		sort.Slice(dirEntries, func(i, j int) bool {
 			return dirEntries[i].Name() < dirEntries[j].Name()
 		})
+		sys := hostRustSystem()
 		for _, de := range dirEntries {
-			child := filepath.Join(p, de.Name())
+			child := sys.Join(p, de.Name())
 			if err := visit(child); err != nil {
 				return err
 			}
@@ -449,13 +454,17 @@ func compressFile(
 		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrAssetRead, Path: path, Err: err}
 	}
 
-	rel, err := filepath.Rel(prefix, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	sys := hostRustSystem()
+	rel, ok := sys.StripPrefix(path, prefix)
+	if !ok {
 		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrPrefixInvalid, Prefix: prefix, Path: path}
+	}
+	if sys == rustpath.Windows {
+		rel = strings.ReplaceAll(rel, `\`, "/")
 	}
 	// Convert to forward slashes before creating AssetKey so macOS, Windows,
 	// and Linux produce identical keys for the same input tree.
-	key := tauriutils.NewAssetKey(filepath.ToSlash(rel))
+	key := tauriutils.NewAssetKey(rel)
 
 	if mapFn != nil {
 		if err := mapFn(key, path, &input, cspHashes); err != nil {
@@ -467,17 +476,17 @@ func compressFile(
 	if err != nil {
 		return EmbeddedAssetEntry{}, err
 	}
-	outDir := filepath.Join(baseOutDir, TargetPath)
+	outDir := sys.Join(baseOutDir, TargetPath)
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrOutDir, Err: err}
 	}
 
+	// Use a fixed safe alphabet (64 lowercase hex BLAKE3 chars) for cache
+	// filenames so spaces, Unicode, or `%` in original filenames can never
+	// split or break //go:embed directives. Original keys stay quoted data.
 	sum := Checksum(input)
 	fileName := sum
-	if ext, ok := rustExtension(path); ok {
-		fileName = sum + "." + ext
-	}
-	outPath := filepath.Join(outDir, fileName)
+	outPath := sys.Join(outDir, fileName)
 	relPath := TargetPath + "/" + fileName
 
 	var finalBytes []byte
@@ -538,23 +547,9 @@ func ensureOutDir(outDir string) (string, error) {
 	return real, nil
 }
 
-// rustExtension matches Rust std::path::Path::extension semantics:
-// - inspects only the final path component
-// - leading dot alone (".gitignore") has no extension
-// - trailing dot ("foo.") returns ("", true)
+// rustExtension delegates to rustpath.System.Extension.
 func rustExtension(path string) (string, bool) {
-	base := filepath.Base(path)
-	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
-		base = base[i+1:]
-	}
-	if base == "" || base == "." || base == ".." {
-		return "", false
-	}
-	dot := strings.LastIndexByte(base, '.')
-	if dot <= 0 {
-		return "", false
-	}
-	return base[dot+1:], true
+	return hostRustSystem().Extension(path)
 }
 
 // newUUIDv4 generates an RFC 4122 version 4 UUID string using crypto/rand.
@@ -570,7 +565,29 @@ func newUUIDv4() string {
 
 // EmitGo returns deterministic Go code constructing a *tauriutils.EmbeddedAssets
 // backed by //go:embed relative forward-slash paths (no absolute paths, no dates).
+// Assets stay uncompressed in generated output (compression decision deferred);
+// calling EmitGo on Compressed assets returns an error unless EmitGoWithDecompressor
+// is used.
 func (a *EmbeddedAssets) EmitGo(pkgName, varName string) []byte {
+	src, err := a.EmitGoChecked(pkgName, varName, "")
+	if err != nil {
+		panic(err)
+	}
+	return src
+}
+
+// EmitGoChecked validates pkgName and varName as Go identifiers and refuses to
+// emit a nil decompressor for compressed assets.
+func (a *EmbeddedAssets) EmitGoChecked(pkgName, varName, decompressorExpr string) ([]byte, error) {
+	if !token.IsIdentifier(pkgName) {
+		return nil, fmt.Errorf("invalid Go package identifier %q", pkgName)
+	}
+	if !token.IsIdentifier(varName) {
+		return nil, fmt.Errorf("invalid Go variable identifier %q", varName)
+	}
+	if a.Compressed && decompressorExpr == "" {
+		return nil, fmt.Errorf("compressed EmbeddedAssets requires a decompressor expression (assets stay uncompressed for now)")
+	}
 	var b strings.Builder
 	b.WriteString("// Code generated by tauricodegen; DO NOT EDIT.\n\n")
 	b.WriteString("package ")
@@ -634,10 +651,10 @@ func (a *EmbeddedAssets) EmitGo(pkgName, varName string) []byte {
 	b.WriteString("\t}\n")
 
 	if a.Compressed {
-		b.WriteString("\treturn tauriutils.NewCompressedEmbeddedAssets(assets, globalHashes, htmlHashes, nil)\n")
+		fmt.Fprintf(&b, "\treturn tauriutils.NewCompressedEmbeddedAssets(assets, globalHashes, htmlHashes, %s)\n", decompressorExpr)
 	} else {
 		b.WriteString("\treturn tauriutils.NewEmbeddedAssets(assets, globalHashes, htmlHashes)\n")
 	}
 	b.WriteString("}\n")
-	return []byte(b.String())
+	return []byte(b.String()), nil
 }

@@ -15,6 +15,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 )
 
 type oracleRecordings struct {
@@ -119,23 +121,23 @@ func TestOracleBLAKE3AndIsolationTemplate(t *testing.T) {
 		}
 	}
 
-	if isolationIframeStyle != rec.IsolationIframeStyle {
-		t.Errorf("isolationIframeStyle mismatch:\ngot:  %q\nwant: %q", isolationIframeStyle, rec.IsolationIframeStyle)
+	if html2.IsolationIframeStyle != rec.IsolationIframeStyle {
+		t.Errorf("IsolationIframeStyle mismatch:\ngot:  %q\nwant: %q", html2.IsolationIframeStyle, rec.IsolationIframeStyle)
 	}
-	sum := sha256.Sum256([]byte(isolationIframeStyle))
+	sum := sha256.Sum256([]byte(html2.IsolationIframeStyle))
 	gotStyleHash := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	if gotStyleHash != rec.IsolationIframeStyleHash {
 		t.Errorf("isolation iframe style hash = %s, want %s", gotStyleHash, rec.IsolationIframeStyleHash)
 	}
-	if isolationJSCodegenTemplate != rec.IsolationJSCodegen {
-		t.Errorf("isolationJSCodegenTemplate mismatch:\ngot len=%d want len=%d", len(isolationJSCodegenTemplate), len(rec.IsolationJSCodegen))
-		minLen := len(isolationJSCodegenTemplate)
+	if html2.IsolationJSCodegenTemplate != rec.IsolationJSCodegen {
+		t.Errorf("IsolationJSCodegenTemplate mismatch:\ngot len=%d want len=%d", len(html2.IsolationJSCodegenTemplate), len(rec.IsolationJSCodegen))
+		minLen := len(html2.IsolationJSCodegenTemplate)
 		if len(rec.IsolationJSCodegen) < minLen {
 			minLen = len(rec.IsolationJSCodegen)
 		}
 		for i := 0; i < minLen; i++ {
-			if isolationJSCodegenTemplate[i] != rec.IsolationJSCodegen[i] {
-				t.Errorf("first diff at byte %d: got %q want %q", i, isolationJSCodegenTemplate[i:], rec.IsolationJSCodegen[i:])
+			if html2.IsolationJSCodegenTemplate[i] != rec.IsolationJSCodegen[i] {
+				t.Errorf("first diff at byte %d: got %q want %q", i, html2.IsolationJSCodegenTemplate[i:], rec.IsolationJSCodegen[i:])
 				break
 			}
 		}
@@ -524,6 +526,14 @@ func TestICOEdgeCasesAndErrors(t *testing.T) {
 	if tie1.bitsPerPixel != 32 || tie2.bitsPerPixel != 32 {
 		t.Errorf("expected deepest entry (32bpp) on ties, got %d and %d", tie1.bitsPerPixel, tie2.bitsPerPixel)
 	}
+	// Exact tie (equal size AND equal depth): last entry wins matching Rust Iterator::max_by_key.
+	exactTie, _ := largestICOEntry([]icoEntry{
+		{width: 4, height: 4, bitsPerPixel: 32, data: []byte{14}},
+		{width: 4, height: 4, bitsPerPixel: 32, data: []byte{55}},
+	})
+	if len(exactTie.data) != 1 || exactTie.data[0] != 55 {
+		t.Errorf("expected last entry (55) on exact tie, got %v", exactTie.data)
+	}
 
 	// 32bpp DIB with non-zero alpha AND mask bit=1 must NOT zero alpha (bpp < 32 guard).
 	var dib []byte
@@ -869,5 +879,190 @@ func TestGetConfigMergePatch(t *testing.T) {
 	t.Setenv("TAURI_CONFIG", `{bad-json`)
 	if _, _, err := GetConfig(cfgPath, loader); err == nil || !strings.Contains(err.Error(), "TAURI_CONFIG") {
 		t.Errorf("expected TAURI_CONFIG parse error, got %v", err)
+	}
+}
+
+func TestPR216ReviewFixesCompileAndPaths(t *testing.T) {
+	// 1. Absolute frontendDist replaces ConfigParent (PathBuf::join semantics).
+	root := t.TempDir()
+	cfgDir := filepath.Join(root, "project")
+	absDist := filepath.Join(root, "project", "dist")
+	outDir := filepath.Join(root, "out")
+	for _, d := range []string{filepath.Join(cfgDir, "icons"), absDist, outDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "icons", "icon.png"), makeRGBA8PNG(2, 2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, "plain.a b"), []byte("space-ext"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, "한글.txt"), []byte("korean"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, "a%20b.txt"), []byte("percent"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, ".hidden"), []byte("dotfile"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, "empty.bin"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(absDist, "index.html"), []byte("<!DOCTYPE html><html><head></head><body>ok</body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outsideFile := filepath.Join(cfgDir, "outside")
+	if err := os.WriteFile(outsideFile, []byte("escaped-content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hasEscapeSymlink := false
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink("../outside", filepath.Join(absDist, "alias")); err != nil {
+			t.Fatal(err)
+		}
+		hasEscapeSymlink = true
+	}
+
+	cfg := &testConfig{
+		productName: "CompileTest",
+		hasProduct:  true,
+		version:     "1.0.0",
+		hasVersion:  true,
+		dist:        &FrontendDist{Kind: FrontendDistDirectory, Directory: absDist},
+		csp:         "default-src 'self'",
+		hasCSP:      true,
+		trayIcon:    "icons/icon.png",
+		hasTray:     true,
+		icons:       []string{"icons/icon.png"},
+	}
+	ctx, err := GenerateContext(ContextData{
+		Dev:          false,
+		Config:       cfg,
+		ConfigParent: cfgDir,
+		OutDir:       outDir,
+		Target:       acl.TargetMacOS,
+		Test:         true,
+	})
+	if err != nil {
+		t.Fatalf("GenerateContext with absolute frontendDist failed: %v", err)
+	}
+	if hasEscapeSymlink {
+		foundAlias := false
+		for _, entry := range ctx.Assets.Assets {
+			if entry.Key.String() == "/alias" {
+				foundAlias = true
+				if string(entry.Data) != "escaped-content" {
+					t.Errorf("symlink /alias data = %q, want %q", string(entry.Data), "escaped-content")
+				}
+			}
+		}
+		if !foundAlias {
+			t.Errorf("expected symlink /alias in generated assets")
+		}
+	}
+	// Verify every cache filename uses fixed safe hex alphabet (no spaces, %, Unicode).
+	for _, entry := range ctx.Assets.Assets {
+		base := strings.TrimPrefix(entry.RelPath, TargetPath+"/")
+		if len(base) != 64 {
+			t.Errorf("expected 64-char hex cache name, got %q", entry.RelPath)
+		}
+		for _, ch := range base {
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+				t.Errorf("non-hex char %q in cache filename %q", ch, entry.RelPath)
+			}
+		}
+	}
+
+	// EmitGoChecked rejects invalid Go identifiers and nil decompressor on compressed assets.
+	if _, err := ctx.Assets.EmitGoChecked("bad-pkg", "Site", ""); err == nil {
+		t.Error("expected error for invalid package identifier")
+	}
+	if _, err := ctx.Assets.EmitGoChecked("main", "123bad", ""); err == nil {
+		t.Error("expected error for invalid var identifier")
+	}
+	compAssets := &EmbeddedAssets{Compressed: true}
+	if _, err := compAssets.EmitGoChecked("main", "Site", ""); err == nil {
+		t.Error("expected error for compressed assets without decompressor")
+	}
+
+	// 2. Really compile and run generated context package inside the module with a main() stub.
+	// Only run go build/run when host has repo root go.mod (not standalone windows test.exe).
+	modRoot, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Clean(filepath.Join(modRoot, "..", "..", ".."))
+	if _, err := os.Stat(filepath.Join(repoRoot, "go.mod")); err == nil {
+		buildDir, err := os.MkdirTemp(filepath.Join(repoRoot, "internal", "port", "tauricodegen"), ".tmp-genpkg-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(buildDir)
+		if err := os.WriteFile(filepath.Join(buildDir, "context_gen.go"), ctx.GoSource, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		assetSub := filepath.Join(buildDir, TargetPath)
+		if err := os.MkdirAll(assetSub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range ctx.Assets.Assets {
+			data, err := os.ReadFile(entry.OutPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(buildDir, filepath.FromSlash(entry.RelPath)), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, ic := range []*CachedIcon{ctx.DefaultWindowIcon, ctx.TrayIcon} {
+			if ic != nil {
+				data, err := os.ReadFile(filepath.Join(outDir, ic.Cache.RelPath))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(buildDir, ic.Cache.RelPath), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		mainStub := `package main
+
+import (
+	"fmt"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+)
+
+func main() {
+	ea := loadGeneratedAssets()
+	checks := map[string]string{
+		"/plain.a b": "space-ext",
+		"/한글.txt":    "korean",
+		"/a%20b.txt": "percent",
+		"/.hidden":   "dotfile",
+		"/empty.bin": "",
+	}
+	for k, want := range checks {
+		got, err := ea.GetWithError(tauriutils.NewAssetKey(k))
+		if err != nil || string(got) != want {
+			panic(fmt.Sprintf("%s: got (%q, %v), want %q", k, string(got), err, want))
+		}
+	}
+	if generatedDefaultWindowIcon.Width != 2 || generatedTrayIcon.Height != 2 {
+		panic("unexpected icon dims")
+	}
+}
+`
+		if err := os.WriteFile(filepath.Join(buildDir, "main.go"), []byte(mainStub), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("go", "run", ".")
+		cmd.Dir = buildDir
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("generated package failed to build/run: %v\n%s", err, out)
+		}
 	}
 }

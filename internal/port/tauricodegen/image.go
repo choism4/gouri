@@ -14,6 +14,11 @@
 //   - png 0.18 returns raw native RGBA bytes (4*w*h for 8-bit, 8*w*h big-endian
 //     for 16-bit) without downscaling. Go's image/png downscales 16-bit to 8-bit,
 //     so 16-bit PNGs are decoded directly from the IDAT zlib stream here.
+// Note on ICO decoder separation:
+//   - Upstream uses two different ICO crates: tauri 2.12.7 decodes icons with
+//     image 0.25.10 (internal/port/tauri/image), whereas tauri-codegen 2.7.6
+//     uses ico 0.6.0 (picking by (width*height, bits_per_pixel) with last win
+//     on exact ties via Iterator::max_by_key). Both decoders stay separate.
 
 package tauricodegen
 
@@ -182,7 +187,7 @@ func (i CachedIcon) EmitGo(fsVar string) string {
 	if i.Format == IconFormatRaw {
 		return readExpr
 	}
-	return fmt.Sprintf("EmbeddedIcon{RGBA: %s, Width: %d, Height: %d}", readExpr, i.Width, i.Height)
+	return fmt.Sprintf("tauricodegen.EmbeddedIcon{RGBA: %s, Width: %d, Height: %d}", readExpr, i.Width, i.Height)
 }
 
 // EmbeddedIcon is the Go representation of an embedded RGBA icon.
@@ -240,7 +245,8 @@ func parseICOEntries(buf []byte) ([]icoEntry, error) {
 }
 
 // largestICOEntry picks the largest entry by (width*height, bitsPerPixel),
-// matching tauri-codegen 2.7.6 src/image.rs::largest_ico_entry.
+// taking the LAST entry on exact ties to match Rust's Iterator::max_by_key
+// in tauri-codegen 2.7.6 src/image.rs::largest_ico_entry.
 func largestICOEntry(entries []icoEntry) (icoEntry, bool) {
 	if len(entries) == 0 {
 		return icoEntry{}, false
@@ -249,7 +255,7 @@ func largestICOEntry(entries []icoEntry) (icoEntry, bool) {
 	for _, e := range entries[1:] {
 		bestArea := uint64(best.width) * uint64(best.height)
 		area := uint64(e.width) * uint64(e.height)
-		if area > bestArea || (area == bestArea && e.bitsPerPixel > best.bitsPerPixel) {
+		if area > bestArea || (area == bestArea && e.bitsPerPixel >= best.bitsPerPixel) {
 			best = e
 		}
 	}
@@ -490,6 +496,10 @@ func decodeNativeRGBAPNG(buf []byte, iconPath string) ([]byte, uint32, uint32, e
 		}
 	}
 
+	if interlace != 0 {
+		return decodeInterlacedRGBAPNGPassOrder(idat.Bytes(), width, height, bitDepth, iconPath)
+	}
+
 	if bitDepth == 8 {
 		img, err := png.Decode(bytes.NewReader(buf))
 		if err != nil {
@@ -523,14 +533,7 @@ func decodeNativeRGBAPNG(buf []byte, iconPath string) ([]byte, uint32, uint32, e
 		return rgba, width, height, nil
 	}
 
-	// 16-bit RGBA: decode raw scanlines directly so we preserve all 8 bytes/pixel (BE).
-	if interlace != 0 {
-		return nil, 0, 0, &EmbeddedAssetsError{
-			Kind:    ErrIconDecode,
-			Path:    iconPath,
-			Message: fmt.Sprintf("failed to read icon %s: interlaced 16-bit RGBA PNG is not supported", iconPath),
-		}
-	}
+	// 16-bit RGBA non-interlaced: decode raw scanlines directly so we preserve all 8 bytes/pixel (BE).
 	zr, err := zlib.NewReader(&idat)
 	if err != nil {
 		return nil, 0, 0, &EmbeddedAssetsError{
@@ -559,6 +562,69 @@ func decodeNativeRGBAPNG(buf []byte, iconPath string) ([]byte, uint32, uint32, e
 		unfilterPNGRow(filter[0], cur, prev, bpp)
 		copy(out[y*rowLen:(y+1)*rowLen], cur)
 		copy(prev, cur)
+	}
+	return out, width, height, nil
+}
+
+// adam7Pass defines the starting (x, y) offset and (dx, dy) step of each Adam7 pass.
+var adam7Passes = [7]struct{ x0, y0, dx, dy int }{
+	{0, 0, 8, 8},
+	{4, 0, 8, 8},
+	{0, 4, 4, 8},
+	{2, 0, 4, 4},
+	{0, 2, 2, 4},
+	{1, 0, 2, 2},
+	{0, 1, 1, 2},
+}
+
+// decodeInterlacedRGBAPNGPassOrder matches tauri-codegen 2.7.6 src/image.rs:76-99,
+// which calls png 0.18 reader.next_row() and appends every unfiltered Adam7 pass
+// row in pass order (NOT deinterlaced into raster order).
+func decodeInterlacedRGBAPNGPassOrder(idatBytes []byte, width, height uint32, bitDepth byte, iconPath string) ([]byte, uint32, uint32, error) {
+	zr, err := zlib.NewReader(bytes.NewReader(idatBytes))
+	if err != nil {
+		return nil, 0, 0, &EmbeddedAssetsError{
+			Kind:    ErrIconDecode,
+			Path:    iconPath,
+			Message: fmt.Sprintf("failed to read icon %s", iconPath),
+			Err:     err,
+		}
+	}
+	defer zr.Close()
+
+	bpp := 4
+	if bitDepth == 16 {
+		bpp = 8
+	}
+	var out []byte
+	filter := make([]byte, 1)
+	w, h := int(width), int(height)
+	for _, pass := range adam7Passes {
+		pw := 0
+		if w > pass.x0 {
+			pw = (w - pass.x0 + pass.dx - 1) / pass.dx
+		}
+		ph := 0
+		if h > pass.y0 {
+			ph = (h - pass.y0 + pass.dy - 1) / pass.dy
+		}
+		if pw == 0 || ph == 0 {
+			continue
+		}
+		rowLen := pw * bpp
+		prev := make([]byte, rowLen)
+		cur := make([]byte, rowLen)
+		for y := 0; y < ph; y++ {
+			if _, err := io.ReadFull(zr, filter); err != nil {
+				return nil, 0, 0, &EmbeddedAssetsError{Kind: ErrIconDecode, Path: iconPath, Err: err}
+			}
+			if _, err := io.ReadFull(zr, cur); err != nil {
+				return nil, 0, 0, &EmbeddedAssetsError{Kind: ErrIconDecode, Path: iconPath, Err: err}
+			}
+			unfilterPNGRow(filter[0], cur, prev, bpp)
+			out = append(out, cur...)
+			copy(prev, cur)
+		}
 	}
 	return out, width, height, nil
 }

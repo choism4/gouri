@@ -566,6 +566,189 @@ fn main() {
     sites.push(s);
     compression_sizes.push(c);
 
+    // Additional 9 sites from PR 216 review report:
+    let extra_sites: Vec<(&str, &str, bool, &str, DisabledCspModificationKind, BTreeMap<&str, &str>)> = vec![
+        (
+            "textarea_script",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<textarea><script>not a script</script></textarea><script>actual()</script>",
+            )]),
+        ),
+        (
+            "template_script",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<template><script>f()</script></template><script>g()</script>",
+            )]),
+        ),
+        (
+            "implied_p_tbody",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<p>one<p>two<table><tr><td>three</table><script>v()</script>",
+            )]),
+        ),
+        (
+            "entities_nbsp_title",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<title>A&nbsp;B</title><p>x&nbsp;y&amp;z</p>",
+            )]),
+        ),
+        (
+            "svg_viewbox",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<html><body><svg viewBox=\"0 0 10 10\"><path d=\"M0 0\"/></svg></body></html>",
+            )]),
+        ),
+        (
+            "isolation_doctype_title_style",
+            "isolation",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([
+                (
+                    "index.html",
+                    "<!DOCTYPE html><title>Iso</title><script src=\"/hook.js\"></script><style>p{color:red}</style><p>ok",
+                ),
+                (
+                    "hook.js",
+                    "window.__TAURI_ISOLATION_HOOK__ = (p) => p;",
+                ),
+            ]),
+        ),
+        (
+            "explicit_head_style_nonce",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([(
+                "index.html",
+                "<!DOCTYPE html><html><head><style>body{}</style><style nonce=\"keep\">p{}</style></head><body>ok</body></html>",
+            )]),
+        ),
+        (
+            "names_site",
+            "core",
+            true,
+            "false",
+            DisabledCspModificationKind::Flag(false),
+            BTreeMap::from([
+                ("index.html", "<!DOCTYPE html><html><head></head><body><script>1</script></body></html>"),
+                ("plain.a b", "space ext"),
+                ("name with space.txt", "space name"),
+                ("한글.txt", "korean"),
+                ("a%20b.txt", "percent"),
+                ("UPPER.TXT", "upper"),
+                (".hidden", "dotfile"),
+                ("empty.bin", ""),
+            ]),
+        ),
+    ];
+    for (name, mode, csp, label, dis, files) in extra_sites {
+        let (s, c) = run_site(&work_root, name, mode, csp, label, dis, files);
+        sites.push(s);
+        compression_sizes.push(c);
+    }
+
+    // Build exact tie ICO (two 4x4 RGBA PNGs with alpha=130, red=14 then red=55)
+    let ico_exact_tie = {
+        let mut dir = IconDir::new(ResourceType::Icon);
+        for red in [14u8, 55u8] {
+            let img = IconImage::from_rgba_data(4, 4, [red, 0, 0, 130].repeat(16));
+            dir.add_entry(IconDirEntry::encode_as_png(&img).unwrap());
+        }
+        let mut out = Vec::new();
+        dir.write(&mut out).unwrap();
+        out
+    };
+
+    // Build Adam7 interlaced 8x8 RGBA8 and RGBA16 PNGs with pixel (x, y, 5, 255)
+    fn build_adam7_8x8(bit_depth: u8) -> Vec<u8> {
+        fn chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut buf = Vec::with_capacity(12 + data.len());
+            buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            buf.extend_from_slice(tag);
+            buf.extend_from_slice(data);
+            let mut c: u32 = 0xffff_ffff;
+            for &b in &buf[4..] {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+                }
+            }
+            buf.extend_from_slice(&(!c).to_be_bytes());
+            buf
+        }
+        fn zlib_store(raw: &[u8]) -> Vec<u8> {
+            let mut z = vec![0x78, 0x01, 0x01];
+            let len = raw.len() as u16;
+            z.extend_from_slice(&len.to_le_bytes());
+            z.extend_from_slice(&(!len).to_le_bytes());
+            z.extend_from_slice(raw);
+            let (mut a, mut b) = (1u32, 0u32);
+            for &x in raw {
+                a = (a + x as u32) % 65521;
+                b = (b + a) % 65521;
+            }
+            z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+            z
+        }
+        let passes = [(0,0,8,8),(4,0,8,8),(0,4,4,8),(2,0,4,4),(0,2,2,4),(1,0,2,2),(0,1,1,2)];
+        let mut raw = Vec::new();
+        for (x0, y0, dx, dy) in passes {
+            let mut y = y0;
+            while y < 8 {
+                raw.push(0); // filter None
+                let mut x = x0;
+                while x < 8 {
+                    if bit_depth == 8 {
+                        raw.extend_from_slice(&[x as u8, y as u8, 5, 255]);
+                    } else {
+                        for v in [x as u16 * 0x0101, y as u16 * 0x0101, 0x0505, 0xffff] {
+                            raw.extend_from_slice(&v.to_be_bytes());
+                        }
+                    }
+                    x += dx;
+                }
+                y += dy;
+            }
+        }
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&8u32.to_be_bytes());
+        ihdr.extend_from_slice(&8u32.to_be_bytes());
+        ihdr.extend_from_slice(&[bit_depth, 6, 0, 0, 1]);
+        out.extend_from_slice(&chunk(b"IHDR", &ihdr));
+        out.extend_from_slice(&chunk(b"IDAT", &zlib_store(&raw)));
+        out.extend_from_slice(&chunk(b"IEND", &[]));
+        out
+    }
+
     // 4. Icons
     let icons = vec![
         record_icon(
@@ -603,6 +786,9 @@ fn main() {
         ),
         record_icon(&work_root, "ico_multi_largest", "ico", build_ico_multi()),
         record_icon(&work_root, "ico_tie_deepest", "ico", build_ico_tie_deepest()),
+        record_icon(&work_root, "ico_exact_tie_last_wins", "ico", ico_exact_tie),
+        record_icon(&work_root, "png_adam7_rgba8_8x8", "png", build_adam7_8x8(8)),
+        record_icon(&work_root, "png_adam7_rgba16_8x8", "png", build_adam7_8x8(16)),
         record_icon(
             &work_root,
             "ico_dib32_zero_alpha",

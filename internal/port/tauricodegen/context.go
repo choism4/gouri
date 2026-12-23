@@ -41,6 +41,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -48,8 +49,11 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/net/html"
+
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 )
 
 // Config is the minimal subset of tauri_utils::config::Config read by
@@ -233,23 +237,16 @@ type GeneratedContext struct {
 	GoSource []byte
 }
 
-func injectScriptHashes(doc *htmlNode, key tauriutils.AssetKey, cspHashes *CspHashes) {
+func injectScriptHashes(doc *html.Node, key tauriutils.AssetKey, cspHashes *CspHashes) {
 	if cspHashes.InlineScripts == nil {
 		cspHashes.InlineScripts = make(map[string][]string)
 	}
 	var scripts []string
-	doc.walkElements(func(e *htmlNode) {
-		if e.tag != "script" {
-			return
-		}
-		// Match CSS selector `script:not(:empty)`: at least one child node.
-		if len(e.children) == 0 {
-			return
-		}
-		normalized := normalizeScriptForCSP([]byte(e.innerText()))
+	for _, txt := range html2.SelectScriptTextsNotEmpty(doc) {
+		normalized := html2.NormalizeScriptForCSP([]byte(txt))
 		sum := sha256.Sum256(normalized)
 		scripts = append(scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
-	})
+	}
 	if len(scripts) > 0 {
 		cspHashes.InlineScripts[key.String()] = append(cspHashes.InlineScripts[key.String()], scripts...)
 	}
@@ -261,33 +258,39 @@ func mapCoreAssets(options *AssetOptions) AssetMapFunc {
 	return func(key tauriutils.AssetKey, path string, input *[]byte, cspHashes *CspHashes) error {
 		ext, ok := rustExtension(path)
 		if ok && ext == "html" && csp {
-			doc := parseDoc(string(*input))
-			injectNonceToken(doc, disabled)
+			doc, err := html2.ParseDoc(string(*input))
+			if err != nil {
+				return &EmbeddedAssetsError{Kind: ErrAssetRead, Path: path, Err: err}
+			}
+			html2.InjectNonceToken(doc, disabled.CanModify("script-src"), disabled.CanModify("style-src"))
 			if disabled.CanModify("script-src") {
 				injectScriptHashes(doc, key, cspHashes)
 			}
-			*input = serializeDoc(doc)
+			*input = html2.SerializeDoc(doc)
 		}
 		return nil
 	}
 }
 
 func mapIsolation(dir string) AssetMapFunc {
-	sum := sha256.Sum256([]byte(isolationIframeStyle))
+	sum := sha256.Sum256([]byte(html2.IsolationIframeStyle))
 	iframeStyleHash := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 
 	return func(key tauriutils.AssetKey, path string, input *[]byte, cspHashes *CspHashes) error {
 		ext, ok := rustExtension(path)
 		if ok && ext == "html" {
-			doc := parseDoc(string(*input))
-			injectCodegenIsolationScript(doc)
-			if err := inlineIsolation(doc, dir); err != nil {
-				return err
+			doc, err := html2.ParseDoc(string(*input))
+			if err != nil {
+				return &EmbeddedAssetsError{Kind: ErrIsolation, Path: path, Err: err}
 			}
-			injectNonceToken(doc, DisabledCSPModificationFlag(false))
+			html2.InjectCodegenIsolationScript(doc)
+			if err := html2.InlineIsolation(doc, dir, hostRustSystem()); err != nil {
+				return &EmbeddedAssetsError{Kind: ErrIsolation, Path: path, Err: err}
+			}
+			html2.InjectNonceToken(doc, true, true)
 			injectScriptHashes(doc, key, cspHashes)
 			cspHashes.Styles = append(cspHashes.Styles, iframeStyleHash)
-			*input = serializeDoc(doc)
+			*input = html2.SerializeDoc(doc)
 		}
 		return nil
 	}
@@ -310,6 +313,10 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	if pkgName == "" {
 		pkgName = "main"
 	}
+	if !token.IsIdentifier(pkgName) {
+		return nil, &EmbeddedAssetsError{Kind: ErrAssetWrite, Message: fmt.Sprintf("invalid Go package identifier %q", pkgName)}
+	}
+	sys := hostRustSystem()
 
 	options := NewAssetOptions(data.Config.AppSecurityPattern()).
 		WithFreezePrototype(data.Config.AppFreezePrototype()).
@@ -336,6 +343,12 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		options = options.WithCSP()
 	}
 
+	if data.Compress {
+		return nil, &EmbeddedAssetsError{
+			Kind:    ErrCompression,
+			Message: "compressed asset codegen is disabled for now (assets stay uncompressed; no pure-Go brotli encoder in go.mod)",
+		}
+	}
 	var embedded *EmbeddedAssets
 	_, hasDevURL := data.Config.BuildDevURL()
 	if data.SkipAssets || (data.Dev && hasDevURL) {
@@ -345,7 +358,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		case FrontendDistURL:
 			embedded = &EmbeddedAssets{CSPHashes: CspHashes{InlineScripts: make(map[string][]string)}}
 		case FrontendDistDirectory:
-			assetsPath := filepath.Join(data.ConfigParent, dist.Directory)
+			assetsPath := sys.Join(data.ConfigParent, dist.Directory)
 			if _, err := os.Stat(assetsPath); err != nil {
 				return nil, &EmbeddedAssetsError{
 					Kind:    ErrMissingFrontendDist,
@@ -362,7 +375,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		case FrontendDistFiles:
 			files := make(EmbeddedAssetsInput, len(dist.Files))
 			for i, f := range dist.Files {
-				files[i] = filepath.Join(data.ConfigParent, f)
+				files[i] = sys.Join(data.ConfigParent, f)
 			}
 			var err error
 			embedded, err = NewEmbeddedAssets(files, &options, mapCoreAssets(&options))
@@ -429,7 +442,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 
 	if target.IsDesktop() {
 		if trayPath, ok := data.Config.AppTrayIconPath(); ok {
-			icon, err := NewCachedIcon(outDir, filepath.Join(data.ConfigParent, trayPath))
+			icon, err := NewCachedIcon(outDir, sys.Join(data.ConfigParent, trayPath))
 			if err != nil {
 				return nil, err
 			}
@@ -453,7 +466,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	if pattern.Use == PatternIsolation && !data.EnableIsolation {
 		out.Pattern = PatternBrownfield
 	} else if pattern.Use == PatternIsolation {
-		dir := filepath.Join(data.ConfigParent, pattern.Dir)
+		dir := sys.Join(data.ConfigParent, pattern.Dir)
 		if _, err := os.Stat(dir); err != nil {
 			return nil, &EmbeddedAssetsError{
 				Kind:    ErrIsolation,
@@ -497,7 +510,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	}
 
 	aclManifests := make(map[string]acl.Manifest)
-	aclFilePath := filepath.Join(outDir, acl.ACLManifestsFileName)
+	aclFilePath := sys.Join(outDir, acl.ACLManifestsFileName)
 	if rawACL, err := os.ReadFile(aclFilePath); err == nil {
 		if err := json.Unmarshal(rawACL, &aclManifests); err != nil {
 			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: aclFilePath, Message: "failed to parse plugin manifest map", Err: err}
@@ -507,7 +520,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	}
 
 	capsFromFiles := make(map[string]acl.Capability)
-	capsFilePath := filepath.Join(outDir, acl.CapabilitiesFileName)
+	capsFilePath := sys.Join(outDir, acl.CapabilitiesFileName)
 	if rawCaps, err := os.ReadFile(capsFilePath); err == nil {
 		if err := json.Unmarshal(rawCaps, &capsFromFiles); err != nil {
 			return nil, &EmbeddedAssetsError{Kind: ErrACL, Path: capsFilePath, Message: "failed to parse capabilities", Err: err}
@@ -563,7 +576,7 @@ func findIcon(cfg Config, configParent string, predicate func(string) bool, defa
 			break
 		}
 	}
-	return filepath.Join(configParent, chosen)
+	return hostRustSystem().Join(configParent, chosen)
 }
 
 func currentTarget() acl.Target {
@@ -585,7 +598,7 @@ func currentTarget() acl.Target {
 const globalAPIScriptFileListPath = "__global-api-script.js"
 
 func readGlobalAPIScripts(outDir string) ([]string, bool, error) {
-	p := filepath.Join(outDir, globalAPIScriptFileListPath)
+	p := hostRustSystem().Join(outDir, globalAPIScriptFileListPath)
 	raw, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
@@ -701,7 +714,7 @@ func validateBuildMeta(s string) error {
 // buildDevInfoPlist merges Info.plist (if present) with bundle name and version
 // fields and emits deterministic sorted-key Apple XML plist bytes.
 func buildDevInfoPlist(cfg Config, configParent string) ([]byte, error) {
-	infoPath := filepath.Join(configParent, "Info.plist")
+	infoPath := hostRustSystem().Join(configParent, "Info.plist")
 	dict := make(map[string]plistValue)
 	if raw, err := os.ReadFile(infoPath); err == nil {
 		parsed, err := parseXMLPlistDict(raw)
@@ -979,11 +992,7 @@ func writeEmbeddedAssetsFunc(b *strings.Builder, funcName string, a *EmbeddedAss
 		}
 	}
 	b.WriteString("\t}\n")
-	if a != nil && a.Compressed {
-		b.WriteString("\treturn tauriutils.NewCompressedEmbeddedAssets(assets, globalHashes, htmlHashes, nil)\n")
-	} else {
-		b.WriteString("\treturn tauriutils.NewEmbeddedAssets(assets, globalHashes, htmlHashes)\n")
-	}
+	b.WriteString("\treturn tauriutils.NewEmbeddedAssets(assets, globalHashes, htmlHashes)\n")
 	b.WriteString("}\n")
 }
 

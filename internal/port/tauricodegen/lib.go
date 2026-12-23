@@ -28,11 +28,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauricodegen/vendor"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
+
+func hostRustSystem() rustpath.System {
+	if runtime.GOOS == "windows" {
+		return rustpath.Windows
+	}
+	return rustpath.Unix
+}
 
 // backdateTime is 2000-01-01 00:00:00 UTC (Unix epoch + 946_684_800 seconds).
 // Matches upstream src/lib.rs:backdate.
@@ -94,16 +103,17 @@ func GetConfig(path string, loader ConfigLoader) (Config, string, error) {
 	if loader == nil {
 		return nil, "", &CodegenConfigError{Kind: ErrConfigParse, Err: errors.New("config loader is not configured")}
 	}
+	sys := hostRustSystem()
 	absPath := path
-	if !filepath.IsAbs(absPath) {
+	if !sys.IsAbsolute(absPath) {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return nil, "", &CodegenConfigError{Kind: ErrConfigCurrentDir, Err: err}
 		}
-		absPath = filepath.Join(cwd, path)
+		absPath = sys.Join(cwd, path)
 	}
-	parent := filepath.Dir(absPath)
-	if parent == "" || (parent == absPath && !isRootPath(parent)) {
+	parent, ok := sys.Parent(absPath)
+	if !ok || parent == "" {
 		return nil, "", &CodegenConfigError{Kind: ErrConfigParent, Target: absPath}
 	}
 
@@ -219,7 +229,7 @@ func NewCached(outDir string, content []byte) (Cached, error) {
 	if err != nil {
 		return Cached{}, err
 	}
-	path := filepath.Join(dir, sum)
+	path := hostRustSystem().Join(dir, sum)
 	if err := writeIfChanged(path, content); err != nil {
 		return Cached{}, &EmbeddedAssetsError{
 			Kind: ErrAssetWrite,

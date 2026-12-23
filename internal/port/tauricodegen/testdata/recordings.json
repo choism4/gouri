@@ -153,6 +153,199 @@
           "'sha256-yWMltwj8Uw62B9PdoW7Kj7c1vzJjNXoDmqxrorNFZyU='"
         ]
       }
+    },
+    {
+      "name": "textarea_script",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<textarea><script>not a script</script></textarea><script>actual()</script>"
+      },
+      "output_assets": {
+        "/index.html": "<html><head></head><body><textarea>&lt;script&gt;not a script&lt;/script&gt;</textarea><script>actual()</script></body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "a40c23289c05b1a48a72b76663cf7a8a25176c78f5ff22d62d0486c61500abe1"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {
+        "/index.html": [
+          "'sha256-siS0OYDIHjvYkx1Tu2hg3sSEr4bcpzqNd9OH+8kpPL4='"
+        ]
+      }
+    },
+    {
+      "name": "template_script",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<template><script>f()</script></template><script>g()</script>"
+      },
+      "output_assets": {
+        "/index.html": "<html><head><template><script>f()</script></template><script>g()</script></head><body></body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "e978b8ed6f62f3ae75b51215dee11ce464cafa841efcf188996715fb4ea551fb"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {
+        "/index.html": [
+          "'sha256-0MnLMx7X/7BMD5xktSLMF+06cYrjoQUKaUL576/RYPk='"
+        ]
+      }
+    },
+    {
+      "name": "implied_p_tbody",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<p>one<p>two<table><tr><td>three</table><script>v()</script>"
+      },
+      "output_assets": {
+        "/index.html": "<html><head></head><body><p>one</p><p>two<table><tbody><tr><td>three</td></tr></tbody></table><script>v()</script></p></body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "8ab2b3ddd96b542d54ef4b8598745539a61803b8f2fdfe4ce9fb4d484776e582"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {
+        "/index.html": [
+          "'sha256-XBSXGr2WkAV0l3hAsNmchCdtPE4AhdikBSDJhGVCba8='"
+        ]
+      }
+    },
+    {
+      "name": "entities_nbsp_title",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<title>A&nbsp;B</title><p>x&nbsp;y&amp;z</p>"
+      },
+      "output_assets": {
+        "/index.html": "<html><head><title>A&nbsp;B</title></head><body><p>x&nbsp;y&amp;z</p></body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "c758dc7cf0f67b0b768d34a5f33d60c3b595f856107dee19d8addecec2f0c467"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {}
+    },
+    {
+      "name": "svg_viewbox",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<html><body><svg viewBox=\"0 0 10 10\"><path d=\"M0 0\"/></svg></body></html>"
+      },
+      "output_assets": {
+        "/index.html": "<html><head></head><body><svg viewBox=\"0 0 10 10\"><path d=\"M0 0\"></path></svg></body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "c280454b1047a8412c1727b16e9c3b456fc34065c84a4742c50c733f376b8471"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {}
+    },
+    {
+      "name": "isolation_doctype_title_style",
+      "mode": "isolation",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "hook.js": "window.__TAURI_ISOLATION_HOOK__ = (p) => p;",
+        "index.html": "<!DOCTYPE html><title>Iso</title><script src=\"/hook.js\"></script><style>p{color:red}</style><p>ok"
+      },
+      "output_assets": {
+        "/hook.js": "window.__TAURI_ISOLATION_HOOK__ = (p) => p;",
+        "/index.html": "<!DOCTYPE html><html><head><script nonce=\"__TAURI_SCRIPT_NONCE__\">// Copyright 2019-2024 Tauri Programme within The Commons Conservancy\n// SPDX-License-Identifier: Apache-2.0\n// SPDX-License-Identifier: MIT\n\n/**\n * IMPORTANT: See ipc.js for the main frame implementation.\n * main frame -> isolation frame = isolation payload\n * isolation frame -> main frame = isolation message\n */\n\n;(async function () {\n  /**\n   * Sends the message to the isolation frame.\n   * @param {any} message\n   */\n  function sendMessage(message) {\n    window.parent.postMessage(message, '*')\n  }\n\n  /**\n   * @type {string} - The main frame origin.\n   */\n  const origin = __TEMPLATE_origin__\n\n  /**\n   * @type {Uint8Array} - Injected by Tauri during runtime\n   */\n  const aesGcmKeyRaw = new Uint8Array(__TEMPLATE_runtime_aes_gcm_key__)\n\n  /**\n   * @type {CryptoKey}\n   */\n  const aesGcmKey = await window.crypto.subtle.importKey(\n    'raw',\n    aesGcmKeyRaw,\n    'AES-GCM',\n    false,\n    ['encrypt']\n  )\n\n  /**\n   * @param {object} data\n   * @return {Promise<{nonce: number[], payload: number[]}>}\n   */\n  async function encrypt(payload) {\n    const algorithm = Object.create(null)\n    algorithm.name = 'AES-GCM'\n    algorithm.iv = window.crypto.getRandomValues(new Uint8Array(12))\n\n    const { contentType, data } = __RAW_process_ipc_message_fn__(payload)\n\n    const message =\n      typeof data === 'string'\n        ? new TextEncoder().encode(data)\n        : ArrayBuffer.isView(data) || data instanceof ArrayBuffer\n          ? data\n          : new Uint8Array(data)\n\n    return window.crypto.subtle\n      .encrypt(algorithm, aesGcmKey, message)\n      .then((payload) => {\n        const result = Object.create(null)\n        result.nonce = Array.from(new Uint8Array(algorithm.iv))\n        result.payload = Array.from(new Uint8Array(payload))\n        result.contentType = contentType\n        return result\n      })\n  }\n\n  /**\n   * Detects if a message event is a valid isolation message.\n   *\n   * @param {MessageEvent<object>} event - a message event that is expected to be an isolation message\n   * @return {boolean} - if the event was a valid isolation message\n   */\n  function isIsolationMessage(data) {\n    if (typeof data === 'object' && typeof data.payload === 'object') {\n      const keys = data.payload ? Object.keys(data.payload) : []\n      return (\n        keys.length > 0\n        && keys.every(\n          (key) => key === 'nonce' || key === 'payload' || key === 'contentType'\n        )\n      )\n    }\n    return false\n  }\n\n  /**\n   * Detect if a message event is a valid isolation payload.\n   *\n   * @param {MessageEvent<object>} event - a message event that is expected to be an isolation payload\n   * @return boolean\n   */\n  function isIsolationPayload(data) {\n    return (\n      typeof data === 'object'\n      && 'callback' in data\n      && 'error' in data\n      && !isIsolationMessage(data)\n    )\n  }\n\n  /**\n   * Handle incoming payload events.\n   * @param {MessageEvent<any>} event\n   */\n  async function payloadHandler(event) {\n    if (event.origin !== origin || !isIsolationPayload(event.data)) {\n      return\n    }\n\n    let data = event.data\n\n    if (typeof window.__TAURI_ISOLATION_HOOK__ === 'function') {\n      // await even if it's not async so that we can support async ones\n      data = await window.__TAURI_ISOLATION_HOOK__(data)\n    }\n\n    const message = Object.create(null)\n    message.cmd = data.cmd\n    message.callback = data.callback\n    message.error = data.error\n    message.options = data.options\n    message.payload = await encrypt(data.payload)\n    sendMessage(message)\n  }\n\n  window.addEventListener('message', payloadHandler, false)\n\n  /**\n   * @type {number} - How many milliseconds to wait between ready checks\n   */\n  const readyIntervalMs = 50\n\n  /**\n   * Wait until this Isolation context is ready to receive messages, and let the main frame know.\n   */\n  function waitUntilReady() {\n    // consider either a function or an explicitly set null value as the ready signal\n    if (\n      typeof window.__TAURI_ISOLATION_HOOK__ === 'function'\n      || window.__TAURI_ISOLATION_HOOK__ === null\n    ) {\n      sendMessage('__TAURI_ISOLATION_READY__')\n    } else {\n      setTimeout(waitUntilReady, readyIntervalMs)\n    }\n  }\n\n  setTimeout(waitUntilReady, readyIntervalMs)\n})()\n\ndocument.currentScript?.remove()\n</script><title>Iso</title><script>window.__TAURI_ISOLATION_HOOK__ = (p) => p;</script><style nonce=\"__TAURI_STYLE_NONCE__\">p{color:red}</style></head><body><p>ok</p></body></html>"
+      },
+      "output_asset_hashes": {
+        "/hook.js": "c6dbb37ac7f6823c6d4041ef2de4a9adffd24ada365335bdc76d1055dc7e3be7",
+        "/index.html": "5bdd8e2aa6174402dbcf287e026ab7c6cbc1009db58c25ecced53bf4be4309b5"
+      },
+      "script_hashes": [
+        "'sha256-R8/2jr1FmeHfPKSI68nZWZFxtu5Q+KPOrdHUAQ3g4/I='"
+      ],
+      "style_hashes": [
+        "'sha256-YEercZJImS+vUX2bz7vkQ0aA4rtBIPLuCEWz+yraQ/g='"
+      ],
+      "inline_script_hashes": {
+        "/index.html": [
+          "'sha256-3g8CfFrjFLGpwD2o+hwMt+lh/hsHbQ3XY+EPJ35fFKk='",
+          "'sha256-R8/2jr1FmeHfPKSI68nZWZFxtu5Q+KPOrdHUAQ3g4/I='"
+        ]
+      }
+    },
+    {
+      "name": "explicit_head_style_nonce",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        "index.html": "<!DOCTYPE html><html><head><style>body{}</style><style nonce=\"keep\">p{}</style></head><body>ok</body></html>"
+      },
+      "output_assets": {
+        "/index.html": "<!DOCTYPE html><html><head><style nonce=\"__TAURI_STYLE_NONCE__\">body{}</style><style nonce=\"keep\">p{}</style></head><body>ok</body></html>"
+      },
+      "output_asset_hashes": {
+        "/index.html": "5fbdbcbb30b6eb463ebe4e1c37ffd6e192225b745c41f956d8b61981b5527833"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {}
+    },
+    {
+      "name": "names_site",
+      "mode": "core",
+      "csp": true,
+      "disabled_csp": "false",
+      "files": {
+        ".hidden": "dotfile",
+        "UPPER.TXT": "upper",
+        "a%20b.txt": "percent",
+        "empty.bin": "",
+        "index.html": "<!DOCTYPE html><html><head></head><body><script>1</script></body></html>",
+        "name with space.txt": "space name",
+        "plain.a b": "space ext",
+        "한글.txt": "korean"
+      },
+      "output_assets": {
+        "/.hidden": "dotfile",
+        "/UPPER.TXT": "upper",
+        "/a%20b.txt": "percent",
+        "/empty.bin": "",
+        "/index.html": "<!DOCTYPE html><html><head></head><body><script>1</script></body></html>",
+        "/name with space.txt": "space name",
+        "/plain.a b": "space ext",
+        "/한글.txt": "korean"
+      },
+      "output_asset_hashes": {
+        "/.hidden": "f90be7c6803475b69e0a986805892d023ce690244b89be7b3b52e7de5244aad7",
+        "/UPPER.TXT": "dfd4d3865db7e5cf93cdc41cacd7f92981dc385b3970f7afaf6d9ab9b9398ede",
+        "/a%20b.txt": "7ee73ccca5fc7361f63f09b1bf12190b98603991d3ae263733faf18656d42e51",
+        "/empty.bin": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+        "/index.html": "90047808209410c30a0cb8fec2fd29117e9b09a9c3e47352c19019cc7fe6b9fd",
+        "/name with space.txt": "2d80e7d421c103366ed8f94264f3144998f2ebd6ab5c19f90f8241852ef2411f",
+        "/plain.a b": "9dadeafeec8971eabfb6f644cd4647bcc332b55658de71a337783b8da90006ee",
+        "/한글.txt": "17af28e8d54d37e4282b0dde1d273a15755f475c78e3b7dda1a41770f045a4e4"
+      },
+      "script_hashes": [],
+      "style_hashes": [],
+      "inline_script_hashes": {
+        "/index.html": [
+          "'sha256-a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s='"
+        ]
+      }
     }
   ],
   "icons": [
@@ -212,6 +405,39 @@
       "error_hint": ""
     },
     {
+      "name": "ico_exact_tie_last_wins",
+      "kind": "ico",
+      "input_b64": "AAABAAIABAQAAAAAIABYAAAAJgAAAAQEAAAAACAAWQAAAH4AAACJUE5HDQoaCgAAAA1JSERSAAAABAAAAAQIBgAAAKnxnn4AAAAfSURBVHichcihDQAACAPBD0EzNJPXNjU9eXvwmCH0ECZKAJsb4P/tAAAAAElFTkSuQmCCiVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIElEQVR4nIXIsQ0AAAgCwY9xJ/dzclpCw5W3B48ZQg8BMQUAxCwWTw0AAAAASUVORK5CYII=",
+      "ok": true,
+      "width": 4,
+      "height": 4,
+      "output_b64": "NwAAgjcAAII3AACCNwAAgjcAAII3AACCNwAAgjcAAII3AACCNwAAgjcAAII3AACCNwAAgjcAAII3AACCNwAAgg==",
+      "checksum": "a262b0596544e7a6e6d0f38ded147842a1d8ae67e77a65bbe23cb190bff790e2",
+      "error_hint": ""
+    },
+    {
+      "name": "png_adam7_rgba8_8x8",
+      "kind": "png",
+      "input_b64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAAGzCI4dAAABGklEQVR4AQEPAfD+AAAABf8ABAAF/wAABAX/BAQF/wACAAX/BgAF/wACBAX/BgQF/wAAAgX/AgIF/wQCBf8GAgX/AAAGBf8CBgX/BAYF/wYGBf8AAQAF/wMABf8FAAX/BwAF/wABAgX/AwIF/wUCBf8HAgX/AAEEBf8DBAX/BQQF/wcEBf8AAQYF/wMGBf8FBgX/BwYF/wAAAQX/AQEF/wIBBf8DAQX/BAEF/wUBBf8GAQX/BwEF/wAAAwX/AQMF/wIDBf8DAwX/BAMF/wUDBf8GAwX/BwMF/wAABQX/AQUF/wIFBf8DBQX/BAUF/wUFBf8GBQX/BwUF/wAABwX/AQcF/wIHBf8DBwX/BAcF/wUHBf8GBwX/BwcF/z5JQsGj52l7AAAAAElFTkSuQmCC",
+      "ok": true,
+      "width": 8,
+      "height": 8,
+      "output_b64": "AAAF/wQABf8ABAX/BAQF/wIABf8GAAX/AgQF/wYEBf8AAgX/AgIF/wQCBf8GAgX/AAYF/wIGBf8EBgX/BgYF/wEABf8DAAX/BQAF/wcABf8BAgX/AwIF/wUCBf8HAgX/AQQF/wMEBf8FBAX/BwQF/wEGBf8DBgX/BQYF/wcGBf8AAQX/AQEF/wIBBf8DAQX/BAEF/wUBBf8GAQX/BwEF/wADBf8BAwX/AgMF/wMDBf8EAwX/BQMF/wYDBf8HAwX/AAUF/wEFBf8CBQX/AwUF/wQFBf8FBQX/BgUF/wcFBf8ABwX/AQcF/wIHBf8DBwX/BAcF/wUHBf8GBwX/BwcF/w==",
+      "checksum": "f98b43e02dc0f37d0f7772e89d5e8088b11c02e5a4fc76ca8109eb532e2b605a",
+      "error_hint": ""
+    },
+    {
+      "name": "png_adam7_rgba16_8x8",
+      "kind": "png",
+      "input_b64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIEAYAAAHjmFJeAAACGklEQVR4AQEPAvD9AAAAAAAFBf//AAQEAAAFBf//AAAABAQFBf//BAQEBAUF//8AAgIAAAUF//8GBgAABQX//wACAgQEBQX//wYGBAQFBf//AAAAAgIFBf//AgICAgUF//8EBAICBQX//wYGAgIFBf//AAAABgYFBf//AgIGBgUF//8EBAYGBQX//wYGBgYFBf//AAEBAAAFBf//AwMAAAUF//8FBQAABQX//wcHAAAFBf//AAEBAgIFBf//AwMCAgUF//8FBQICBQX//wcHAgIFBf//AAEBBAQFBf//AwMEBAUF//8FBQQEBQX//wcHBAQFBf//AAEBBgYFBf//AwMGBgUF//8FBQYGBQX//wcHBgYFBf//AAAAAQEFBf//AQEBAQUF//8CAgEBBQX//wMDAQEFBf//BAQBAQUF//8FBQEBBQX//wYGAQEFBf//BwcBAQUF//8AAAADAwUF//8BAQMDBQX//wICAwMFBf//AwMDAwUF//8EBAMDBQX//wUFAwMFBf//BgYDAwUF//8HBwMDBQX//wAAAAUFBQX//wEBBQUFBf//AgIFBQUF//8DAwUFBQX//wQEBQUFBf//BQUFBQUF//8GBgUFBQX//wcHBQUFBf//AAAABwcFBf//AQEHBwUF//8CAgcHBQX//wMDBwcFBf//BAQHBwUF//8FBQcHBQX//wYGBwcFBf//BwcHBwUF//9LAYWBBNNZdgAAAABJRU5ErkJggg==",
+      "ok": true,
+      "width": 8,
+      "height": 8,
+      "output_b64": "AAAAAAUF//8EBAAABQX//wAABAQFBf//BAQEBAUF//8CAgAABQX//wYGAAAFBf//AgIEBAUF//8GBgQEBQX//wAAAgIFBf//AgICAgUF//8EBAICBQX//wYGAgIFBf//AAAGBgUF//8CAgYGBQX//wQEBgYFBf//BgYGBgUF//8BAQAABQX//wMDAAAFBf//BQUAAAUF//8HBwAABQX//wEBAgIFBf//AwMCAgUF//8FBQICBQX//wcHAgIFBf//AQEEBAUF//8DAwQEBQX//wUFBAQFBf//BwcEBAUF//8BAQYGBQX//wMDBgYFBf//BQUGBgUF//8HBwYGBQX//wAAAQEFBf//AQEBAQUF//8CAgEBBQX//wMDAQEFBf//BAQBAQUF//8FBQEBBQX//wYGAQEFBf//BwcBAQUF//8AAAMDBQX//wEBAwMFBf//AgIDAwUF//8DAwMDBQX//wQEAwMFBf//BQUDAwUF//8GBgMDBQX//wcHAwMFBf//AAAFBQUF//8BAQUFBQX//wICBQUFBf//AwMFBQUF//8EBAUFBQX//wUFBQUFBf//BgYFBQUF//8HBwUFBQX//wAABwcFBf//AQEHBwUF//8CAgcHBQX//wMDBwcFBf//BAQHBwUF//8FBQcHBQX//wYGBwcFBf//BwcHBwUF//8=",
+      "checksum": "df4a3a0e69285cfbb6a212be20d31dac7be6806e4c7cf2ceb6157ce72902d24d",
+      "error_hint": ""
+    },
+    {
       "name": "ico_dib32_zero_alpha",
       "kind": "ico",
       "input_b64": "AAABAAEAAgIAAAEAIABAAAAAFgAAACgAAAACAAAABAAAAAEAIAAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAP8AAAAA/wD///8AAAAAAIAAAAA=",
@@ -264,6 +490,54 @@
       "uncompressed_bytes": 4488,
       "brotli_q2_bytes": 1830,
       "brotli_q9_bytes": 1549
+    },
+    {
+      "site": "textarea_script",
+      "uncompressed_bytes": 126,
+      "brotli_q2_bytes": 100,
+      "brotli_q9_bytes": 78
+    },
+    {
+      "site": "template_script",
+      "uncompressed_bytes": 100,
+      "brotli_q2_bytes": 79,
+      "brotli_q9_bytes": 54
+    },
+    {
+      "site": "implied_p_tbody",
+      "uncompressed_bytes": 132,
+      "brotli_q2_bytes": 102,
+      "brotli_q9_bytes": 83
+    },
+    {
+      "site": "entities_nbsp_title",
+      "uncompressed_bytes": 83,
+      "brotli_q2_bytes": 85,
+      "brotli_q9_bytes": 54
+    },
+    {
+      "site": "svg_viewbox",
+      "uncompressed_bytes": 92,
+      "brotli_q2_bytes": 94,
+      "brotli_q9_bytes": 71
+    },
+    {
+      "site": "isolation_doctype_title_style",
+      "uncompressed_bytes": 4544,
+      "brotli_q2_bytes": 1856,
+      "brotli_q9_bytes": 1578
+    },
+    {
+      "site": "explicit_head_style_nonce",
+      "uncompressed_bytes": 138,
+      "brotli_q2_bytes": 129,
+      "brotli_q9_bytes": 92
+    },
+    {
+      "site": "names_site",
+      "uncompressed_bytes": 116,
+      "brotli_q2_bytes": 145,
+      "brotli_q9_bytes": 111
     }
   ]
 }
