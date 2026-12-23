@@ -1,0 +1,28 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+58	macos,windows,linux,ios,android	method	Scope::next_event_id	7c846ff263c0	unreviewed				
+63	macos,windows,linux,ios,android	impl	<Scope as fmt::Debug>	bdcb6d5cd01c	unreviewed				
+64	macos,windows,linux,ios,android	method	<Scope as fmt::Debug>::fmt	ab24b2211642	unreviewed				
+92	macos,windows,linux,ios,android	fn	push_pattern	81f032dc2cfe	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
+162	macos,windows,linux,ios,android	fn	canonicalize_parent	f5acf8dc2ca9	unreviewed				
+195	macos,windows,linux,ios,android	method	Scope::new	75ab4785b34a	unreviewed				
+247	macos,windows,linux,ios,android	method	Scope::allowed_patterns	aae8ed69c387	unreviewed				
+252	macos,windows,linux,ios,android	method	Scope::forbidden_patterns	3742a60deea8	unreviewed				
+257	macos,windows,linux,ios,android	method	Scope::listen	d7e1a32edadc	unreviewed				
+263	macos,windows,linux,ios,android	method	Scope::listen_with_id	4889e2b2a614	unreviewed				
+282	macos,windows,linux,ios,android	method	Scope::once	56b182111a62	unreviewed				
+286	macos,windows,linux,ios,android	handler	Scope::once::listen_with_id	d0ef50be584c	unreviewed				
+300	macos,windows,linux,ios,android	method	Scope::unlisten	129ee51321b0	unreviewed				
+313	macos,windows,linux,ios,android	method	Scope::emit	253fc2c07ed0	unreviewed				
+351	macos,windows,linux,ios,android	method	Scope::allow_directory	6470b0066f2e	unreviewed				
+370	macos,windows,linux,ios,android	method	Scope::allow_file	d8d425927f42	unreviewed				
+384	macos,windows,linux,ios,android	method	Scope::forbid_directory	46aa66a710b8	unreviewed				
+403	macos,windows,linux,ios,android	method	Scope::forbid_file	92ef39c67f88	unreviewed				
+419	macos,windows,linux,ios,android	method	Scope::is_allowed	a930bd9b2892	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
+451	macos,windows,linux,ios,android	method	Scope::is_forbidden	1c5f1cb1ef07	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
+469	macos,windows,linux,ios,android	fn	try_resolve_symlink_and_canonicalize	14899c5b82fb	unreviewed				
+483	macos,windows,linux,ios,android	fn	escaped_pattern	b91bd66c5cfe	unreviewed				
+487	macos,windows,linux,ios,android	fn	escaped_pattern_with	3d4ffa624d79	unreviewed				
+534	macos,windows,linux,ios,android	test	tests::path_is_escaped	28e328cb5bcb	unreviewed				
+632	windows	test	tests::windows_root_paths	31210214421e	unreviewed				
+697	macos,windows,linux,ios,android	test	tests::push_pattern_generated_paths	1a7ffd3a5b99	unreviewed				
+730	macos,windows,linux,ios,android	test	tests::event_no_deadlocks	842643fe918f	unreviewed				
