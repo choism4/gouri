@@ -34,5 +34,25 @@ for name in probe baseline; do
   adb exec-out screencap -p > results/$name-returned.png
   adb logcat -d > results/$name-system.log
   adb logcat -d -v raw Probe:I '*:S' > results/$name.log
+  if [[ $name == probe ]]; then
+    adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
+    test "$(grep -cx signal-ok results/entry.log)" = 1
+  fi
   adb shell am force-stop org.example.$name
 done
+
+# Separate process lifetime from the page comparison.
+adb logcat -c
+adb shell am start -W org.example.probe/.ExerciseActivity
+for attempt in {1..90}; do
+  adb logcat -d -v raw A1:I Probe:I '*:S' > results/recreation.log
+  if grep -qx released-ok results/recreation.log; then break; fi
+  sleep 1
+done
+adb logcat -d > results/recreation-system.log
+cat results/recreation.log
+grep -qx released-ok results/recreation.log
+test "$(grep -cx thread-ok results/recreation.log)" = 6
+test "$(grep -cx panic-ok results/recreation.log)" = 6
+test "$(grep -cx resume results/recreation.log)" = 6
+test "$(grep -cx concurrent-destroy-ok results/recreation.log)" = 1

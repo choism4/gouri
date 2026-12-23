@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos	selector	NsMenuItem::[customAction:]	622e5999c5e5	unreviewed				
+36	macos	selector	NsMenuItem::[customShowAboutPanel:]	b577f265d036	unreviewed				
+43	macos	method	NsMenuItem::new	9c2059dfabb0	unreviewed				
+55	macos	method	NsMenuItem::create	54c3186dd740	unreviewed				

@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	windows	static	LAYOUT_CACHE	04d4ddcd4a1b	unreviewed				
+23	windows	fn	get_agnostic_mods	309b4becaa5a	unreviewed				
+27	windows	fn	key_pressed	45c2cec47781	unreviewed				
+50	windows	static	NUMPAD_KEYCODES	ae0d5a24f9b8	unreviewed				
+83	windows	method	WindowsModifiers::active_modifiers	4a67cf0894da	unreviewed				
+115	windows	method	WindowsModifiers::apply_to_kbd_state	95725fc4c459	unreviewed				
+147	windows	method	WindowsModifiers::remove_only_ctrl	06750600337f	unreviewed				
+186	windows	method	Layout::get_key	40bd9d85852a	unreviewed				
+241	windows	method	LayoutCache::get_current_layout	5231dffa6da0	unreviewed				
+252	windows	method	LayoutCache::get_agnostic_mods	4ac984be315f	unreviewed				
+272	windows	method	LayoutCache::prepare_layout	8da8c1258881	unreviewed				
+429	windows	method	LayoutCache::to_unicode_string	4728b75d53b0	unreviewed				
+476	windows	fn	get_or_insert_str	ca8c2b4dcd62	unreviewed				
+499	windows	fn	is_numpad_specific	dfa584592615	unreviewed				
+520	windows	fn	keycode_to_vkey	ef12ad6290c4	unreviewed				
+734	windows	fn	vkey_to_non_char_key	852346705e3f	unreviewed				

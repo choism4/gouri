@@ -12,6 +12,7 @@ collect() {
   for name in probe baseline; do
     cp "$(xcrun simctl get_app_container "$device" org.example.$name data)/Documents/probe.log" "$out/$name.log" || true
   done
+  cp "$(xcrun simctl get_app_container "$device" org.example.probe data)/Documents/entry.log" "$out/entry.log" || true
   xcrun xcresulttool export attachments --path "$out/test.xcresult" --output-path "$out/screens" || true
 }
 trap collect EXIT
@@ -19,3 +20,6 @@ cd ios/tests
 xcodegen generate
 xcodebuild test -scheme Rotation -destination "platform=iOS Simulator,id=$device" \
   -parallel-testing-enabled NO -resultBundlePath "$out/test.xcresult"
+trap - EXIT
+collect
+printf 'main-thread\nsignal-ok\n' | diff -u - "$out/entry.log"
