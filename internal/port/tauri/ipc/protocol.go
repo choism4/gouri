@@ -37,7 +37,7 @@ const (
 	responseOK          = "ok"
 	jsonType            = "application/json"
 	rawType             = "application/octet-stream"
-	fetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
+	FetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
 )
 
 // ProtocolBody is either JSON text or uninterpreted bytes, including empty raw data.
@@ -297,7 +297,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	}
 	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
 	plugin := strings.HasPrefix(req.Command, "plugin:")
-	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != fetchChannelCommand && entries == nil {
+	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"
 		if p.Debug {
 			key, name := acl.AppACLKey, req.Command
@@ -538,7 +538,7 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 			return
 		}
 		compound := len(data) > 0 && (data[0] == '{' || data[0] == '[')
-		if !p.Apple && cmd != fetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
+		if !p.Apple && cmd != FetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
 			_ = view.SendChannel(callback, reply.Body)
 			return
 		}

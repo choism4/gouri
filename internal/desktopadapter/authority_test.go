@@ -370,7 +370,7 @@ func TestAdapterBootstrap(t *testing.T) {
 	generated := []rt.InitializationScript{{Script: "marker"}, {Script: "transport", InvokeKeyScript: true}, {Script: "plugin"}}
 	user := []rt.InitializationScript{{Script: "second"}, {Script: "bogus", InvokeKeyScript: true}}
 	out := d.Scripts(v.window, v.label, generated, user)
-	if len(out) != 8 || !strings.Contains(out[4].Script, "window.__TAURI_INTERNALS__.invoke") || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !out[2].InvokeKeyScript || out[6].Script != "first" || out[7].Script != "second" || out[7].ForMainFrameOnly {
+	if len(out) != 8 || !strings.Contains(out[4].Script, "window.__TAURI_INTERNALS__.invoke") || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !out[2].InvokeKeyScript || !out[6].ForMainFrameOnly || out[6].Script != "first" || out[7].Script != "second" || out[7].ForMainFrameOnly {
 		t.Fatal("bootstrap order")
 	}
 	for i, s := range out {
@@ -531,5 +531,95 @@ func TestAdapterPublicRules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Document and transport origin differ in one part only. Everything else would allow the call.
+func TestSenderOriginParts(t *testing.T) {
+	const doc = "https://example.org:8443/page"
+	for origin, want := range map[string]bool{
+		"https://example.org:8443": true,
+		"http://example.org:8443":  false,
+		"https://other.org:8443":   false,
+		"https://example.org:9443": false,
+		"https://example.org":      false,
+	} {
+		p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read")})
+		p.Policy.(*policySlot).current.Load().Policy.Rules[0].AllowedOrigins = []string{"*"}
+		pat, err := acl.ParseRemoteURLPattern("https://example.org:8443/*", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Authority.AllowCommand("read", acl.RemoteContext(pat))
+		v.remote = true
+		r.Sender.URL = doc
+		r.URL, _ = url.Parse(origin)
+		a, msg := p.Authorize(v, r)
+		if _, _, ok := a.For(v); ok != want {
+			t.Errorf("%s: %v %s", origin, ok, msg)
+		}
+	}
+}
+
+func TestSetPolicyCopies(t *testing.T) {
+	p, v, r := policyFixture(t, IPCOptions{}, "read", "write")
+	next := allowPolicy("read")
+	if err := SetIPCPolicy(&tauri.Context{DocumentPolicy: p.Policy}, next); err != nil {
+		t.Fatal(err)
+	}
+	next.Rules[0].AllowedCommands[0] = "write"
+	r.Command = "write"
+	a, _ := p.Authorize(v, r)
+	if _, _, ok := a.For(v); ok {
+		t.Error("the caller can still change the policy")
+	}
+}
+
+func TestChannelTransport(t *testing.T) {
+	strict := allowPolicy("read")
+	strict.DefaultDeny, strict.ScopedACL = true, true
+	for _, pol := range []*ipc.IPCPolicy{allowPolicy("read"), strict, {DefaultDeny: true}} {
+		for _, change := range []string{"current", "suffix", "wrong key", "child", "stale", "origin", "disabled", "cancelled"} {
+			ctx, cancel := context.WithCancel(context.Background())
+			p, v, r := policyFixture(t, IPCOptions{Policy: pol, DocumentContext: func(string, string) context.Context { return ctx }, Disabled: func(label string) bool { return change == "disabled" && label == "view" }}, "plugin:__TAURI_CHANNEL__|fetchExtra")
+			r.Command = "plugin:__TAURI_CHANNEL__|fetch"
+			switch change {
+			case "suffix":
+				r.Command += "Extra"
+			case "wrong key":
+				r.InvokeKey = ""
+			case "child":
+				r.Sender.MainFrame = false
+			case "stale":
+				r.Sender.IsCurrent = func() bool { return false }
+			case "origin":
+				r.Sender.URL = "notes://localhost/page"
+				r.URL, _ = url.Parse("notes://localhost")
+			case "cancelled":
+				cancel()
+			}
+			a, msg := p.Authorize(v, r)
+			_, _, ok := a.For(v)
+			cancel()
+			if ok != (change == "current" && len(pol.Rules) > 0) {
+				t.Errorf("%s grant %t: %s", change, ok, msg)
+			}
+		}
+	}
+}
+
+func TestRegisteredSchemePublicPolicy(t *testing.T) {
+	for _, listed := range []bool{false, true} {
+		pol := allowPolicy("read")
+		if listed {
+			pol.LocalOrigins = []string{"notes://localhost"}
+		}
+		p, v, r := policyFixture(t, IPCOptions{Policy: pol}, "read")
+		r.Sender.URL = "notes://localhost/page"
+		r.URL, _ = url.Parse("notes://localhost")
+		a, msg := p.Authorize(v, r)
+		if _, _, ok := a.For(v); ok != listed {
+			t.Errorf("listed %t grant %t: %s", listed, ok, msg)
+		}
 	}
 }

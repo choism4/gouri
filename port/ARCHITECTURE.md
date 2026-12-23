@@ -577,6 +577,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| Remote capability matching requires a tuple origin. A registered application scheme still uses Tauri's local branch. | Tauri can match a hosted custom scheme through a wildcard protocol (`*://example.org` with `custom://example.org/a`) or a literal scheme (`tauri://localhost`). Neither remote address has a stable origin tuple. Treating the URL text as a remote principal would equate distinct opaque origins. Ordinary hosted HTTP and HTTPS addresses follow Tauri. | `TestAuthorityOrigins`, `TestRegisteredSchemePublicPolicy`, `TestWebviewOrigins` |
 | The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
 | The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
 | The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
