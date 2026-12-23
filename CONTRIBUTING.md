@@ -28,7 +28,8 @@ labelled `good first issue` and is scoped for first-time contributors.
 Every pull request must preserve Gouri's four core architectural boundaries:
 
 1. **Zero Cgo (`CGO_ENABLED=0`)**
-   - Never add `import "C"`, `#cgo` directives, `.c`/`.m`/`.mm`/`.h` files, or Go dependencies that require a C/C++ toolchain.
+   - The [mobile experiment](mobile/README.md) permits cgo and native sources only in its mobile ABI boundary.
+   - On desktop, never add `import "C"`, `#cgo` directives, `.c`/`.m`/`.mm`/`.h` files, or Go dependencies that require a C/C++ toolchain.
    - macOS and Linux native bindings use `github.com/ebitengine/purego`; Windows uses pure-Go `syscall` COM vtables.
 2. **Locked Core Contracts (`pkg/core/interfaces.go`)**
    - `pkg/core/interfaces.go` is checksum-locked by `pkg/core/interfaces.sha256` and verified in CI and `scripts/gate1.sh`.
@@ -78,7 +79,7 @@ bash scripts/lint_skill_pr.sh
 
 ## Pull Request Checklist
 
-- [ ] `CGO_ENABLED=0` builds cleanly with zero `import "C"` or native C/C++ linker dependencies
+- [ ] Desktop `CGO_ENABLED=0` builds cleanly with zero `import "C"` or native C/C++ linker dependencies
 - [ ] `pkg/core/interfaces.go` matches `pkg/core/interfaces.sha256`
 - [ ] `bash scripts/gate1.sh` passes
 - [ ] Gate 2 passes in CI (it skips locally unless `GOURI_GUI_TESTS=1`)
