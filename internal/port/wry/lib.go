@@ -309,6 +309,7 @@ type WebViewAttributes struct {
 	JavaScriptDisabled           bool
 	PermissionHandler            func(PermissionKind) PermissionResponse
 	GeneralAutofillEnabled       bool
+	Extension                    Extension // not part of wry
 }
 
 // NewWebViewAttributes returns WebViewAttributes::default() using
