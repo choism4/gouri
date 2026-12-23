@@ -184,30 +184,40 @@ type IconBackend interface {
 
 // Icon is a reference-counted handle to a platform icon used for the window
 // titlebar, taskbar, etc. (matching upstream Arc<Owned<HICON>>).
-// Call Clone() when sharing ownership across multiple lifetimes; each handle
-// must be released once with Close(). The platform Close is called only when
-// the last reference is released.
+//
+// Call Clone() when sharing ownership across multiple lifetimes; each cloned
+// handle owns one reference and must be closed once with Close(). A plain Go
+// value copy is the same handle, NOT a second owner: closing any plain copy
+// closes that handle, and using another copy after it is closed is invalid.
+// Wrapping the same PlatformIcon with NewIcon twice creates two independent
+// reference counts. The platform Close runs only when the final reference is
+// released.
 type Icon struct {
-	inner    PlatformIcon
-	ref      *sharedRef
-	released bool
+	inner  PlatformIcon
+	ref    *sharedRef
+	handle *handleState
 }
 
 // NewIcon wraps a platform icon with reference count 1.
+// Wrapping the same PlatformIcon twice creates two independent counts.
 func NewIcon(inner PlatformIcon) Icon {
 	if inner == nil {
 		return Icon{}
 	}
-	return Icon{inner: inner, ref: newSharedRef()}
+	return Icon{inner: inner, ref: newSharedRef(), handle: &handleState{}}
 }
 
 // Clone returns a new Icon handle sharing the same underlying PlatformIcon.
+// Calling Clone on a zero or already-closed handle returns a zero Icon{} and
+// never raises the reference count from zero.
 func (i Icon) Clone() Icon {
-	if i.inner == nil {
+	if i.inner == nil || i.handle == nil || i.handle.released.Load() {
 		return Icon{}
 	}
-	i.ref.retain()
-	return Icon{inner: i.inner, ref: i.ref}
+	if !i.ref.retain() {
+		return Icon{}
+	}
+	return Icon{inner: i.inner, ref: i.ref, handle: &handleState{}}
 }
 
 // Inner returns the underlying platform icon.
@@ -217,12 +227,11 @@ func (i Icon) Inner() PlatformIcon {
 
 // Close releases this handle's reference. The underlying platform icon is
 // closed once the final reference is released. Repeated calls on the same
-// Icon value are no-ops.
+// handle (including plain Go copies) are atomic no-ops.
 func (i *Icon) Close() {
-	if i == nil || i.inner == nil || i.released {
+	if i == nil || i.inner == nil || i.handle == nil || i.handle.released.Swap(true) {
 		return
 	}
-	i.released = true
 	i.ref.release(i.inner.Close)
 }
 

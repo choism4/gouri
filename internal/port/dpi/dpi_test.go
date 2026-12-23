@@ -241,6 +241,9 @@ func TestPhysicalSize(t *testing.T) {
 	if got := (PhysicalSizeI32{Width: -5, Height: 120}).CastU32(); got != (PhysicalSize{0, 120}) {
 		t.Errorf("PhysicalSizeI32.CastU32(-5, 120) = %+v, want (0, 120)", got)
 	}
+	if got := (PhysicalSizeI32{Width: 120, Height: -5}).CastU32(); got != (PhysicalSize{120, 0}) {
+		t.Errorf("PhysicalSizeI32.CastU32(120, -5) = %+v, want (120, 0)", got)
+	}
 	if got, err := (PhysicalSize{3, 5}).ToLogicalF32(2.0); err != nil || got != (LogicalSizeF32{1.5, 2.5}) {
 		t.Errorf("PhysicalSize.ToLogicalF32(2.0) = (%+v, %v)", got, err)
 	}

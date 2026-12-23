@@ -33,30 +33,39 @@ type PlatformVideoMode interface {
 
 // VideoMode is a reference-counted handle to a fullscreen video mode of a
 // monitor (matching upstream Retained CGDisplayMode on macOS).
-// Call Clone() when sharing ownership across multiple lifetimes; each handle
-// must be released once with Close().
+//
+// Call Clone() when sharing ownership across multiple lifetimes; each cloned
+// handle owns one reference and must be closed once with Close(). A plain Go
+// value copy is the same handle, NOT a second owner: closing any plain copy
+// closes that handle, and using another copy after it is closed is invalid.
+// Wrapping the same PlatformVideoMode with NewVideoMode twice creates two
+// independent reference counts.
 type VideoMode struct {
 	videoMode PlatformVideoMode
 	ref       *sharedRef
-	released  bool
+	handle    *handleState
 }
 
 // NewVideoMode wraps a platform video mode with reference count 1.
+// Wrapping the same PlatformVideoMode twice creates two independent counts.
 func NewVideoMode(videoMode PlatformVideoMode) VideoMode {
 	if videoMode == nil {
 		return VideoMode{}
 	}
-	return VideoMode{videoMode: videoMode, ref: newSharedRef()}
+	return VideoMode{videoMode: videoMode, ref: newSharedRef(), handle: &handleState{}}
 }
 
 // Clone returns a new VideoMode handle sharing the same underlying
-// PlatformVideoMode.
+// PlatformVideoMode. Calling Clone on a zero or already-closed handle returns
+// a zero VideoMode{} and never raises the reference count from zero.
 func (m VideoMode) Clone() VideoMode {
-	if m.videoMode == nil {
+	if m.videoMode == nil || m.handle == nil || m.handle.released.Load() {
 		return VideoMode{}
 	}
-	m.ref.retain()
-	return VideoMode{videoMode: m.videoMode, ref: m.ref}
+	if !m.ref.retain() {
+		return VideoMode{}
+	}
+	return VideoMode{videoMode: m.videoMode, ref: m.ref, handle: &handleState{}}
 }
 
 // Inner returns the underlying platform video mode.
@@ -66,12 +75,11 @@ func (m VideoMode) Inner() PlatformVideoMode {
 
 // Close releases this handle's reference. The underlying platform video mode
 // is closed once the final reference is released. Repeated calls on the same
-// VideoMode value are no-ops.
+// handle (including plain Go copies) are atomic no-ops.
 func (m *VideoMode) Close() {
-	if m == nil || m.videoMode == nil || m.released {
+	if m == nil || m.videoMode == nil || m.handle == nil || m.handle.released.Swap(true) {
 		return
 	}
-	m.released = true
 	m.ref.release(m.videoMode.Close)
 }
 
@@ -151,6 +159,8 @@ type PlatformMonitorHandle interface {
 	Size() dpi.PhysicalSize
 	Position() dpi.PhysicalPosition
 	ScaleFactor() float64
+	// VideoModes returns retained VideoMode handles; the caller must call
+	// Close() on each returned mode when done.
 	VideoModes() []VideoMode
 	Equal(other PlatformMonitorHandle) bool
 	Compare(other PlatformMonitorHandle) int
@@ -225,6 +235,7 @@ func (m MonitorHandle) ScaleFactor() float64 {
 }
 
 // VideoModes returns all fullscreen video modes supported by this monitor.
+// Each returned VideoMode is retained; the caller must call Close() on each.
 func (m MonitorHandle) VideoModes() []VideoMode {
 	return m.inner.VideoModes()
 }
