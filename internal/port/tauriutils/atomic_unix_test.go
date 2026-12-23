@@ -17,10 +17,21 @@ import (
 func TestWriteFileAtomicRLimitLeavesOriginalIntact(t *testing.T) {
 	if os.Getenv("GOURI_RLIMIT_CHILD") == "1" {
 		dir := os.Getenv("GOURI_RLIMIT_DIR")
-		lim := syscall.Rlimit{Cur: 24, Max: 24}
+		var orig syscall.Rlimit
+		if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &orig); err != nil {
+			t.Fatalf("getrlimit: %v", err)
+		}
+		// Keep Max unchanged so the unprivileged child can restore Cur before
+		// returning (otherwise `go test -cover` fails writing coverage metadata).
+		lim := syscall.Rlimit{Cur: 24, Max: orig.Max}
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &lim); err != nil {
 			t.Fatalf("setrlimit: %v", err)
 		}
+		defer func() {
+			if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &orig); err != nil {
+				t.Fatalf("restore rlimit: %v", err)
+			}
+		}()
 		err := UpdateAndroidManifest(func(k string) (string, bool) {
 			if k == "TAURI_ANDROID_PROJECT_PATH" {
 				return dir, true
