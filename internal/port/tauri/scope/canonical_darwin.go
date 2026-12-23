@@ -9,6 +9,7 @@ package scope
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -59,6 +60,9 @@ func canonicalizeUnixPath(path string) (string, error) {
 		return "", realpathErr
 	}
 	buf := make([]byte, darwinPathMax)
+	// Pin the goroutine to one OS thread so __error reads the errno set by realpath.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	ret := realpathFn(path, &buf[0])
 	if ret == 0 {
 		if errnoFn != nil {
