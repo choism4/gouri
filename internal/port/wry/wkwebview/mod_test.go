@@ -790,8 +790,9 @@ func TestForeignMessageHandler(t *testing.T) {
 	config := f.NewConfiguration()
 	controller := f.ConfigurationUserContentController(config)
 	defer f.drop(controller)
-	foreign := f.object("foreign handler")
-	f.o(controller).messages["ipc"] = foreign
+	var got []string
+	foreign := newWryWebViewDelegate(controller, func(r wry.Request[string]) { got = append(got, r.Body) })
+	defer f.drop(foreign)
 	v, _, _ := f.webview(func(o *options) {
 		o.WebViewConfiguration = NewOwned(config)
 		o.IPCHandler = func(wry.Request[string]) { t.Error("a message") }
@@ -801,6 +802,15 @@ func TestForeignMessageHandler(t *testing.T) {
 	}
 	if position(f.log, "log: wry: the content controller has a message handler") < 0 {
 		t.Error("nothing is logged")
+	}
+	f.post(v.webview, "1", "a:b", true)
+	if !slices.Equal(got, []string{"1"}) {
+		t.Errorf("the old handler got %q", got)
+	}
+	// Closing removes the handler by its name, also when it is not the one of the web view.
+	v.Close()
+	if handler := f.o(controller).messages["ipc"]; handler != 0 {
+		t.Errorf("the handler %#x is left", handler)
 	}
 }
 
@@ -902,13 +912,20 @@ func TestSharedController(t *testing.T) {
 // catches the exception of WebKit, and the old handler goes on.
 func TestSecondMessageHandler(t *testing.T) {
 	f := newFake(t)
-	v, _, _ := f.webview(everything)
-	d := newWryWebViewDelegate(v.manager, func(wry.Request[string]) { t.Error("the second handler gets a message") })
+	var got []string
+	v, _, _ := f.webview(func(o *options) {
+		o.IPCHandler = func(r wry.Request[string]) { got = append(got, "first "+r.Body) }
+	})
+	d := newWryWebViewDelegate(v.manager, func(r wry.Request[string]) { got = append(got, "second "+r.Body) })
 	if d == 0 {
 		t.Fatal("no delegate")
 	}
 	f.post(v.webview, "1", "a:b", true)
 	f.drop(d)
+	f.post(v.webview, "2", "a:b", true)
+	if want := []string{"first 1", "first 2"}; !slices.Equal(got, want) {
+		t.Errorf("%q, not %q", got, want)
+	}
 }
 
 func TestMessages(t *testing.T) {

@@ -79,7 +79,7 @@ func TestSchemeRequestBody(t *testing.T) {
 		want  int
 	}{
 		"parts": {[]int{100, 64 << 10, 1}, 100 + 64<<10 + 1}, "empty": {nil, 0},
-		"end": {[]int{5, 0, 7}, 5},
+		"an empty read is not the end": {[]int{5, 0, 7}, 12},
 	} {
 		got = nil
 		stream := f.object("stream")

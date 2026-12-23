@@ -22,18 +22,28 @@ import (
 // The test in this file shows windows, so it runs on CI only, in a child process whose main thread
 // runs the loop of AppKit.
 
-func init() { children["webview"] = func() error { return runApplication(webviewChild) } }
+func init() {
+	children["webview"] = func() error { return runApplication(webviewChild) }
+	children["container"] = func() error { return runApplication(containerChild) }
+}
 
 // TestE2ENativeWebView takes real web views through their life and checks that every object is
 // deallocated at the end.
-func TestE2ENativeWebView(t *testing.T) {
+func TestE2ENativeWebView(t *testing.T) { runChild(t, "webview") }
+
+// TestE2EContainerIsReleased closes a web view in a window that stays open. The window then has the only
+// reference to the container, so the container goes away at the moment the window gets another content.
+func TestE2EContainerIsReleased(t *testing.T) { runChild(t, "container") }
+
+func runChild(t *testing.T, name string) {
+	t.Helper()
 	guitest.Require(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^$")
-	cmd.Env = append(os.Environ(), childVariable+"=webview")
+	cmd.Env = append(os.Environ(), childVariable+"="+name)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Errorf("%v", err)
@@ -110,10 +120,19 @@ func newNativeWindow() nativeWindow {
 	return nativeWindow{id, view}
 }
 
+// close replaces the content first. AppKit can keep a closed window for a while, and that would keep the
+// container of its web view too. TestE2EContainerIsReleased is about the container alone.
 func (w nativeWindow) close() {
+	w.replaceContent()
 	send(w.id, "close")
 	sys.Release(w.id)
 	sys.Release(w.view)
+}
+
+func (w nativeWindow) replaceContent() {
+	view := ID(send(ID(send(class("NSView"), "alloc")), "init"))
+	send(w.id, "setContentView:", obj(view))
+	sys.Release(view)
 }
 
 // plainDelegates stands in for slice M4: objects that answer nothing.
@@ -213,6 +232,33 @@ func (s *session) serve(id string, r wry.Request[[]byte], responder *wry.Request
 	default:
 		s.requests = append(s.requests, request{id, r, responder})
 	}
+}
+
+func containerChild(s *session) error {
+	var w nativeWindow
+	var v *InnerWebView
+	var err error
+	o := attributes(func(o *options) { o.HTML, o.Incognito = ptr("<p>"), true })
+	onMain(func() {
+		w = newNativeWindow()
+		v, err = New(plainDelegates{}, w, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+	})
+	if err != nil {
+		return err
+	}
+	onMain(func() { err = v.Close() })
+	s.check(err == nil && until(func() bool { return len(webviews) == 0 }), "the web view is deallocated, %v", err)
+	onMain(func() {
+		content := mac.WindowContentView(w.id)
+		_, container := parents[content]
+		s.check(container && len(parents) == 1, "the open window still has the container")
+		sys.Release(content)
+	})
+	onMain(w.replaceContent)
+	s.check(until(func() bool { return len(parents) == 0 }), "without it, the container is deallocated")
+	onMain(func() { s.check(get[bool](w.id, "isVisible"), "while the window is open") })
+	onMain(w.close)
+	return errors.Join(s.errs...)
 }
 
 func webviewChild(s *session) error {
@@ -381,27 +427,6 @@ func webviewChild(s *session) error {
 		left = fmt.Sprintf("web views %d, containers %d, message delegates %d, observers %d, scheme handlers %d, tasks %d, controllers %d, ids %d",
 			len(webviews), len(parents), len(messageDelegates), len(titleObservers), len(schemeHandlers), len(schemeTasks), len(controllerRefCount), len(webviewStates))
 		return !strings.ContainsAny(left, "123456789")
-	})
-	// The window has its container, and AppKit can keep a closed window for a while. That is not a leak of ours,
-	// so a container that is left has to be the content of such a window, with no other reference.
-	onMain(func() {
-		var held int
-		for parent := range parents {
-			window := sys.ViewWindow(parent)
-			if window != 0 {
-				content := send(window, "contentView")
-				fmt.Printf("a container is left in a window: visible %v, content %v, references of the container %d and the window %d\n",
-					get[bool](window, "isVisible"), content == obj(parent), get[uint](parent, "retainCount"), get[uint](window, "retainCount"))
-				if content == obj(parent) && !get[bool](window, "isVisible") && len(parents) == 1 {
-					held++
-				}
-				sys.Release(window)
-			} else {
-				fmt.Printf("a container is left without a window, with %d references\n", get[uint](parent, "retainCount"))
-			}
-		}
-		without := len(webviews) + len(messageDelegates) + len(titleObservers) + len(schemeHandlers) + len(schemeTasks) + len(controllerRefCount) + len(webviewStates)
-		gone = gone || without == 0 && held == len(parents)
 	})
 	s.check(gone, "left over: %s", left)
 	version, err := Backend{}.WebViewVersion()
