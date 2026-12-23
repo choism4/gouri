@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -71,6 +72,104 @@ func TestPrefixPath(t *testing.T) {
 	}
 	if got := PrefixPathForOS(`C:\work\app`, "", "windows"); got != `C:\work\app\` {
 		t.Errorf("windows empty path: got %q, want %q", got, `C:\work\app\`)
+	}
+}
+
+func TestPrefixPathVerbatimWindows(t *testing.T) {
+	cases := []struct {
+		root string
+		tail string
+		want string
+	}{
+		{`\\?\C:\work`, "", `\\?\C:\work`},
+		{`\\?\C:\work\`, "", `\\?\C:\work`},
+		{`\\?\C:\work`, `../..`, `\\?\C:`},
+		{`\\?\C:\work`, `../../..`, ""},
+		{`\\?\C:\work`, `../../../a`, "a"},
+		{`\\?\C:\work`, `../../../\a`, "a"},
+		{`\\?\C:\work`, `../../../a`, "a"},
+		{`\\?\C:\work`, `.`, `\\?\C:\work`},
+		{`\\?\C:\work`, `..\sub\.\file`, `\\?\C:\sub\file`},
+		{`\\?\C:\work`, `..\..\sub`, `\\?\C:\sub`},
+		{`\\?\C:\work`, `\rooted\x`, `\\?\C:\rooted\x`},
+		{`\\?\C:\work`, `/rooted/x`, `\\?\C:\rooted\x`},
+		{`\\?\C:\work`, `D:foo`, `D:foo`},
+		{`\\?\C:\work`, `D:\other`, `\\?\C:\other`},
+		{`\\?\C:\work\a/b`, "", `\\?\C:\work\a/b`},
+		{`\\?\C:\work\a/b`, "c", `\\?\C:\work\a/b\c`},
+		{`\\?\C:\work\a/b`, "..", `\\?\C:\work`},
+		{`\\?\UNC\srv\shr\dir`, "", `\\?\UNC\srv\shr\dir`},
+		{`\\?\UNC\srv\shr\dir`, `..`, `\\?\UNC\srv\shr\`},
+		{`\\?\UNC\srv\shr\dir`, `../..`, `\\?\UNC\srv\shr`},
+		{`\\?\UNC\srv\shr\dir`, `../../..`, ""},
+		{`\\?\Volume{1}\dir`, "", `\\?\Volume{1}\dir`},
+		{`\\?\Volume{1}\dir`, `../..`, `\\?\Volume{1}`},
+		{`\\?\Volume{1}\dir`, `../../..`, ""},
+	}
+	for _, tc := range cases {
+		if got := PrefixPathForOS(tc.root, tc.tail, "windows"); got != tc.want {
+			t.Errorf("PrefixPathForOS(%q, %q, windows) = %q, want %q", tc.root, tc.tail, got, tc.want)
+		}
+	}
+
+	// Generated matrix across verbatim roots and tails verifying empty tail,
+	// parent overflow, rooted tails, relative segments, and literal slashes.
+	roots := []string{
+		`\\?\C:\`,
+		`\\?\C:\a`,
+		`\\?\C:\a\b`,
+		`\\?\C:\a\b\`,
+		`\\?\C:\a\x/y`,
+		`\\?\UNC\srv\shr`,
+		`\\?\UNC\srv\shr\a\b`,
+		`\\?\Volume{1}\a`,
+	}
+	tails := []string{
+		"",
+		".",
+		"..",
+		"../..",
+		"../../..",
+		"../../../..",
+		"c",
+		`c\d`,
+		`c/d`,
+		`.\c\.\d`,
+		`..\c`,
+		`\r`,
+		`/r/s`,
+		`\\?\D:\x`,
+	}
+	for _, root := range roots {
+		base := PrefixPathForOS(root, "", "windows")
+		if strings.HasSuffix(base, `\`) && base != `\\?\C:\` && base != `\\?\UNC\srv\shr\` {
+			t.Errorf("verbatim empty tail left trailing separator: root=%q got=%q", root, base)
+		}
+		for _, tail := range tails {
+			got := PrefixPathForOS(root, tail, "windows")
+			if tail == "" && got != base {
+				t.Errorf("empty tail mismatch: root=%q got=%q base=%q", root, got, base)
+			}
+			if tail == "." && got != base {
+				t.Errorf("dot tail changed verbatim root: root=%q got=%q base=%q", root, got, base)
+			}
+			if tail == "../../../.." && strings.HasPrefix(root, `\\?\C:\`) && got != "" {
+				t.Errorf("excess parent pops should yield empty: root=%q got=%q", root, got)
+			}
+			if strings.Contains(root, "x/y") && (tail == "" || tail == "." || tail == "c") && !strings.Contains(got, "x/y") {
+				t.Errorf("verbatim literal slash corrupted: root=%q tail=%q got=%q", root, tail, got)
+			}
+		}
+	}
+	// Check rooted tail after popping every component from a short root.
+	if got := PrefixPathForOS(`\\?\Volume{1}`, `..`, "windows"); got != "" {
+		t.Errorf("single-prefix pop = %q, want empty", got)
+	}
+	if got := PrefixPathForOS(`\\?\C:\work`, `D:\other`, "windows"); got != `\\?\C:\other` {
+		t.Errorf("verbatim root + drive-abs tail = %q, want %q", got, `\\?\C:\other`)
+	}
+	if got := PrefixPathForOS(`\\?\C:\work`, `\\?\D:\other`, "windows"); got != `\\?\C:\other` {
+		t.Errorf("verbatim root + verbatim drive-abs tail = %q, want %q", got, `\\?\C:\other`)
 	}
 }
 

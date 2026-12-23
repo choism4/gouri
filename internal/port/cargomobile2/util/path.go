@@ -165,10 +165,57 @@ func PrefixPath(root, path string) string {
 	return PrefixPathForOS(root, path, runtime.GOOS)
 }
 
+func collectComponents(sys rustpath.System, p string) []rustpath.Component {
+	var out []rustpath.Component
+	it := sys.Components(p)
+	for {
+		c, ok := it.Next()
+		if !ok {
+			return out
+		}
+		out = append(out, c)
+	}
+}
+
 // PrefixPathForOS mirrors cargo_mobile2::util::prefix_path for a given GOOS,
 // allowing Windows path rules to be tested on macOS and Linux.
 func PrefixPathForOS(root, path, goos string) string {
-	return rustSys(goos).Join(root, path)
+	sys := rustSys(goos)
+	buf := collectComponents(sys, root)
+	if len(buf) == 0 || buf[0].Kind != rustpath.PrefixComponent || !buf[0].Prefix.IsVerbatim() {
+		return sys.Join(root, path)
+	}
+	// cargo-mobile2 0.22.5 src/util/path.rs:86-112 keeps its own verbatim
+	// root branch instead of delegating to Path::join.
+	for _, c := range collectComponents(sys, path) {
+		switch c.Kind {
+		case rustpath.RootDir:
+			if len(buf) > 1 {
+				buf = buf[:1]
+			}
+			buf = append(buf, c)
+		case rustpath.CurDir:
+		case rustpath.ParentDir:
+			if len(buf) > 0 {
+				buf = buf[:len(buf)-1]
+			}
+		default:
+			buf = append(buf, c)
+		}
+	}
+	var b strings.Builder
+	need := false
+	for _, c := range buf {
+		if c.Kind == rustpath.PrefixComponent {
+			b.Reset()
+			need = false
+		} else if need && c.Kind != rustpath.RootDir {
+			b.WriteString(sys.Separator())
+		}
+		b.WriteString(c.Text)
+		need = c.Kind != rustpath.RootDir && (c.Kind != rustpath.PrefixComponent || c.Prefix.Kind != rustpath.Disk)
+	}
+	return b.String()
 }
 
 // UnprefixPath mirrors cargo_mobile2::util::unprefix_path.
