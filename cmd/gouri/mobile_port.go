@@ -19,4 +19,11 @@ func init() {
 			return mobilecli.Run(target, args, root, out, diagnostics)
 		}
 	}
+	subcommands["icon"] = func(args []string, out, _ io.Writer) error {
+		root, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		return mobilecli.RunIcon(args, root, out)
+	}
 }

@@ -1,0 +1,98 @@
+name: Icon comparison
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'internal/port/tauricli/icon/**'
+      - 'internal/mobilecli/icon.go'
+      - '.github/workflows/icon-compare.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    name: Compare gouri icon with tauri-cli 2.12.6 (Linux)
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Install cached tauri-cli 2.12.6
+        uses: actions/cache@v4
+        id: cargo-cache
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-2.12.6-${{ runner.os }}-${{ runner.arch }}
+      - name: Build tauri-cli 2.12.6 if not cached
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version 2.12.6 --locked
+      - name: Build gouri (gouri_port)
+        run: go build -tags gouri_port -o "$RUNNER_TEMP/gouri" ./cmd/gouri
+      - name: Generate fixtures and compare outputs
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/icon-cmp"
+          mkdir -p "$WORK/fixtures"
+          python3 - "$WORK/fixtures" <<'PY'
+          import pathlib, struct, sys, zlib
+          def write_png(path, w, h, fn):
+              rows = []
+              for y in range(h):
+                  row = bytearray([0])
+                  for x in range(w):
+                      row.extend(fn(x, y))
+                  rows.append(bytes(row))
+              raw = b"".join(rows)
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+              pathlib.Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+          out = pathlib.Path(sys.argv[1])
+          write_png(out / "square.png", 128, 128, lambda x, y: (
+              (x * 2) % 256,
+              (y * 2) % 256,
+              180 if (x - 64)**2 + (y - 64)**2 < 45**2 else 40,
+              255 if (x - 64)**2 + (y - 64)**2 < 45**2 else (120 if 20 < x < 108 and 20 < y < 108 else 0),
+          ))
+          write_png(out / "rect.png", 160, 80, lambda x, y: (220, 80, 40, 255 if 10 < x < 150 and 10 < y < 70 else 0))
+          write_png(out / "fg.png", 128, 128, lambda x, y: (255, 255, 255, 255 if 32 <= x < 96 and 32 <= y < 96 else 0))
+          write_png(out / "bg.png", 128, 128, lambda x, y: (20, 60, 120, 255))
+          write_png(out / "mc.png", 128, 128, lambda x, y: (0, 0, 0, 255 if 40 <= x < 88 and 40 <= y < 88 else 0))
+          (out / "manifest.json").write_text('{"default":"square.png","bg_color":"#11223380","android_bg":"bg.png","android_fg":"fg.png","android_monochrome":"mc.png","android_fg_scale":75}\n')
+          (out / "bad.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>\n')
+          PY
+
+          run_case() {
+            local name="$1"; shift
+            echo "=== CASE: $name ==="
+            mkdir -p "$WORK/ref-$name" "$WORK/got-$name"
+            cargo tauri icon -o "$WORK/ref-$name" "$@"
+            "$RUNNER_TEMP/gouri" icon -o "$WORK/got-$name" "$@"
+            TAURI_ICON_COMPARE_REF="$WORK/ref-$name" TAURI_ICON_COMPARE_GOT="$WORK/got-$name" \
+              go test -v -run '^TestCompareWithTauriCLI$' ./internal/port/tauricli/icon
+          }
+          run_case square --ios-color rebeccapurple "$WORK/fixtures/square.png"
+          run_case cover --fit cover "$WORK/fixtures/rect.png"
+          run_case contain --fit contain "$WORK/fixtures/rect.png"
+          run_case manifest "$WORK/fixtures/manifest.json"
+          run_case custom --png 16,64 "$WORK/fixtures/square.png"
+
+          echo "=== CASE: svg error ==="
+          if "$RUNNER_TEMP/gouri" icon -o "$WORK/got-svg" "$WORK/fixtures/bad.svg"; then
+            echo "ERROR: expected .svg input to fail" >&2
+            exit 1
+          fi
