@@ -103,6 +103,11 @@ func TestMobileJNI(t *testing.T) {
 	if err := androidWebviewCreated(rt.CreationContext{Env: e, Activity: pluginRef(1), Webview: pluginRef(2)}); err != nil || strings.Join(e.trace, ",") != "getPluginManager,onWebViewCreated" {
 		t.Fatal(e.trace, err)
 	}
+	for _, view := range []any{nil, pluginRef(0)} {
+		if err := androidWebviewCreated(rt.CreationContext{Env: e, Activity: pluginRef(1), Webview: view}); err == nil {
+			t.Fatal("creation accepted a missing webview")
+		}
+	}
 	for _, sdk := range []int{31, 32, 33} {
 		e.sdk = sdk
 		if p.App().androidMultipleWindows() != (sdk >= 32) {

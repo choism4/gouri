@@ -88,7 +88,9 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	out := []rt.InitializationScript{mainScript(marker), mainScript(m.hooks.script), mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
+	keyScript := mainScript(m.hooks.script)
+	keyScript.InvokeKeyScript = true
+	out := []rt.InitializationScript{mainScript(marker), keyScript, mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
 		out = append(out, mainScript(script("isolation", "__TEMPLATE_isolation_src__", templateValue(origin), "__TEMPLATE_style__", templateValue("#__tauri_isolation__ { display: none !important }"))))
@@ -342,7 +344,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	}
 	https := p.WebviewAttributes.UseHTTPSScheme
 	origin := windowOrigin(u, https)
-	transport := ipc.Protocol{Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil
@@ -401,7 +403,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
-	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil && w.AppHandle().iosBridge() == nil {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil && m.context.IOS == nil && nativeIOS == nil {
 		return nil, MissingSliceError{"iOS on_webview_created"}
 	}
 	v, e := newWebview(w, d, https)
@@ -518,6 +520,9 @@ func androidWebviewCreated(ctx rt.CreationContext) error {
 	c, err := borrowAndroid(ctx.Env, ctx.Activity, ctx.Webview)
 	if err != nil {
 		return err
+	}
+	if c.view == 0 {
+		return MissingSliceError{"Android webview at creation"}
 	}
 	return c.managerCall("onWebViewCreated", "(Landroid/webkit/WebView;)V", pluginArg{Object: c.view})
 }

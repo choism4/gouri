@@ -318,6 +318,11 @@ func TestWebviewRecording(t *testing.T) {
 	if len(a.InitializationScripts) != 7 || b.focus != recorded.Focus || r.permission != recorded.Permission {
 		t.Fatal(len(a.InitializationScripts), b.focus, r.permission)
 	}
+	for i, script := range a.InitializationScripts {
+		if script.InvokeKeyScript != (i == 1) || script.InvokeKeyScript && !script.ForMainFrameOnly {
+			t.Fatal("wrong key script marker", i)
+		}
+	}
 	a.InitializationScripts = a.InitializationScripts[4:]
 	var scripts [][]any
 	for _, s := range a.InitializationScripts {
