@@ -362,13 +362,11 @@ func (b *Backend) popUp(nsStatusItem, button, menu id) {
 	held := []id{nsStatusItem, button, menu}
 	for _, o := range held {
 		b.kit.retain(o)
+		defer b.kit.release(o)
 	}
 	b.kit.send(nsStatusItem, "setMenu:", menu)
 	b.kit.send(button, "performClick:", id(0))
 	b.kit.send(nsStatusItem, "setMenu:", id(0))
-	for _, o := range held {
-		b.kit.release(o)
-	}
 }
 
 // Rect is the place of the tray icon on the screen, unless it is hidden or in no window.

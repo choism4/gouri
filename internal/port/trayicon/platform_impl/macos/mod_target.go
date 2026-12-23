@@ -70,8 +70,8 @@ func (b *Backend) callback(self id, name sel, fn func(v *trayTarget)) {
 // middleButton is the buttonNumber of the middle button. Others send no events.
 const middleButton = 2
 
-// nativeMouseEvent is the nine methods for the mouse. It runs on the main thread, inside a pool.
-func (b *Backend) nativeMouseEvent(self id, name sel, event id) {
+// nativeMouse is the nine methods for the mouse. It runs on the main thread, inside a pool.
+func (b *Backend) nativeMouse(self id, name sel, event id) {
 	b.callback(self, name, func(v *trayTarget) {
 		click := func(button trayicon.MouseButton, state trayicon.MouseButtonState) {
 			b.sendMouseEvent(v, event, trayicon.TrayIconEvent{Kind: trayicon.TrayIconEventClick, Button: button, ButtonState: state})

@@ -1,21 +1,21 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	96c03c9f4384	unreviewed				
-40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	d9c8fcb1d09b	unreviewed				
-60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	5cedc5792e9b	unreviewed				
-61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	45be266a4a69	unreviewed				
-82	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	76a10ce3e179	unreviewed				
-107	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	unreviewed				
-123	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	unreviewed				
-124	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	unreviewed				
-134	macos,windows,linux,ios,android	method	Icon::from_rgba	9fe7f5c42036	unreviewed				
+39	macos,windows,linux,ios,android	impl	<BadIcon as fmt::Display>	96c03c9f4384	not-applicable	read			Impl header or Rust marker trait.
+40	macos,windows,linux,ios,android	method	<BadIcon as fmt::Display>::fmt	d9c8fcb1d09b	translated	unit		internal/port/muda/icon.go#BadIconByteCountNotDivisibleBy4.Error,internal/port/muda/icon.go#BadIconDimensionsVsPixelCount.Error,internal/port/muda/icon.go#BadIconOsError.Error	One type for each variant. Runtime does not use it yet.
+60	macos,windows,linux,ios,android	impl	<BadIcon as Error>	5cedc5792e9b	not-applicable	read			Impl header or Rust marker trait.
+61	macos,windows,linux,ios,android	method	<BadIcon as Error>::source	45be266a4a69	translated	unit		internal/port/muda/icon.go#BadIconOsError.Unwrap	Upstream returns the error itself for every variant, which never ends for a caller that walks the chain; Unwrap gives the system error of BadIconOsError and the others have none. Runtime does not use it yet.
+82	macos,windows,linux,ios,android	method	constructors::RgbaIcon::from_rgba	76a10ce3e179	translated	unit		internal/port/muda/icon.go#NewRgbaIconFromRGBA	Width times height does not wrap at 32 bits. Runtime does not use it yet.
+107	macos,windows,linux,ios,android	method	constructors::NoIcon::from_rgba	00b278f0face	translated	unit		internal/port/muda/icon.go#NewNoIconFromRGBA	Width times height does not wrap at 32 bits. Runtime does not use it yet.
+123	macos,windows,linux,ios,android	impl	<Icon as fmt::Debug>	f19b7e3008ca	not-applicable	read			Impl header or Rust marker trait.
+124	macos,windows,linux,ios,android	method	<Icon as fmt::Debug>::fmt	e83c8e81d52b	translated	unit		internal/port/muda/icon.go#Icon.String	Runtime does not use it yet.
+134	macos,windows,linux,ios,android	method	Icon::from_rgba	9fe7f5c42036	translated	unit		internal/port/muda/icon.go#IconFromRGBA	Always keeps the pixels, as upstream with the feature snapshot. Width times height does not wrap at 32 bits. Runtime does not use it yet.
 160	windows	method	Icon::from_path	59c74a98b365	translated	unit		internal/port/muda/platform_impl/windows/items.go#Backend.IconFromPath	The runtime does not call it yet.
 180	windows	method	Icon::from_resource	04c285891289	translated	unit		internal/port/muda/platform_impl/windows/items.go#Backend.IconFromResource	The runtime does not call it yet.
-326	windows	method	NativeIcon::from_id	093fda9a65d1	unreviewed				
-332	macos,linux,ios,android	method	NativeIcon::from_name	9273e4f4deaa	unreviewed				
-338	windows	impl	<NativeIcon as From<i32>>	c887c0f22038	unreviewed				
-339	windows	method	<NativeIcon as From<i32>>::from	4e763f4f3a59	unreviewed				
-345	macos,linux,ios,android	impl	<NativeIcon as From<String>>	1d8f19723e6e	unreviewed				
-346	macos,linux,ios,android	method	<NativeIcon as From<String>>::from	1fcb94815a52	unreviewed				
-352	macos,linux,ios,android	impl	<NativeIcon as From<&str>>	a70c5b12fa52	unreviewed				
-353	macos,linux,ios,android	method	<NativeIcon as From<&str>>::from	a892bbf2e7a3	unreviewed				
-360	macos,windows,linux,ios,android	fn	crate::NativeIcon::freedesktop_name	4479f8aa45d1	unreviewed				
+326	windows	method	NativeIcon::from_id	093fda9a65d1	translated	unit		internal/port/muda/icon.go#NativeIconFromID	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
+332	macos,linux,ios,android	method	NativeIcon::from_name	9273e4f4deaa	translated	unit		internal/port/muda/icon.go#NativeIconFromName	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
+338	windows	impl	<NativeIcon as From<i32>>	c887c0f22038	not-applicable	read			Impl header or Rust marker trait.
+339	windows	method	<NativeIcon as From<i32>>::from	4e763f4f3a59	translated	unit		internal/port/muda/icon.go#NativeIconFromID	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
+345	macos,linux,ios,android	impl	<NativeIcon as From<String>>	1d8f19723e6e	not-applicable	read			Impl header or Rust marker trait.
+346	macos,linux,ios,android	method	<NativeIcon as From<String>>::from	1fcb94815a52	translated	unit		internal/port/muda/icon.go#NativeIconFromName	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
+352	macos,linux,ios,android	impl	<NativeIcon as From<&str>>	a70c5b12fa52	not-applicable	read			Impl header or Rust marker trait.
+353	macos,linux,ios,android	method	<NativeIcon as From<&str>>::from	a892bbf2e7a3	translated	unit		internal/port/muda/icon.go#NativeIconFromName	The caller picks the function; upstream has only the one of the system. Runtime does not use it yet.
+360	macos,windows,linux,ios,android	fn	crate::NativeIcon::freedesktop_name	4479f8aa45d1	translated	unit		internal/port/muda/icon.go#NativeIconValue.FreedesktopName	Whether it is Windows is an argument. Runtime does not use it yet.
