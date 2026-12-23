@@ -1,0 +1,467 @@
+{
+  "base64_cases": [
+    {
+      "input": "SGVsbG8=",
+      "ok": true,
+      "len": 5
+    },
+    {
+      "input": " SGVs\nbG8=\r\n\t ",
+      "ok": true,
+      "len": 5
+    },
+    {
+      "input": "YWJj\nZGVm",
+      "ok": true,
+      "len": 6
+    },
+    {
+      "input": "not!valid!base64",
+      "ok": false,
+      "len": 0
+    },
+    {
+      "input": "",
+      "ok": true,
+      "len": 0
+    }
+  ],
+  "cert_format_cases": [
+    {
+      "name": "der_pkcs12",
+      "bytes": [
+        48,
+        130,
+        1,
+        0
+      ],
+      "security_format": "pkcs12"
+    },
+    {
+      "name": "pem_direct",
+      "bytes": [
+        45,
+        45,
+        45,
+        45,
+        45,
+        66,
+        69,
+        71,
+        73,
+        78,
+        32,
+        67,
+        69,
+        82,
+        84,
+        73,
+        70,
+        73,
+        67,
+        65,
+        84,
+        69,
+        45,
+        45,
+        45,
+        45,
+        45,
+        10
+      ],
+      "security_format": "pemseq"
+    },
+    {
+      "name": "pem_leading_ws",
+      "bytes": [
+        10,
+        32,
+        9,
+        13,
+        12,
+        45,
+        45,
+        45,
+        45,
+        45,
+        66,
+        69,
+        71,
+        73,
+        78,
+        32,
+        80,
+        82,
+        73,
+        86,
+        65,
+        84,
+        69,
+        32,
+        75,
+        69,
+        89,
+        45,
+        45,
+        45,
+        45,
+        45,
+        10
+      ],
+      "security_format": "pemseq"
+    },
+    {
+      "name": "empty",
+      "bytes": [],
+      "security_format": "pkcs12"
+    },
+    {
+      "name": "near_miss",
+      "bytes": [
+        45,
+        45,
+        45,
+        45,
+        66,
+        69,
+        71,
+        73,
+        78,
+        32,
+        67,
+        69,
+        82,
+        84,
+        73,
+        70,
+        73,
+        67,
+        65,
+        84,
+        69,
+        45,
+        45,
+        45,
+        45,
+        45
+      ],
+      "security_format": "pkcs12"
+    }
+  ],
+  "apple_dev_cn_cases": [
+    {
+      "cn": "Apple Development: Jane Doe (ABCD123456)",
+      "captured": "Jane Doe"
+    },
+    {
+      "cn": "iPhone Developer: John Smith (TEAMID0001)",
+      "captured": "John Smith"
+    },
+    {
+      "cn": "Apple Distribution: Acme Corp (TEAM999999)",
+      "captured": null
+    },
+    {
+      "cn": "Developer ID Application: Acme (XYZ)",
+      "captured": null
+    },
+    {
+      "cn": "iPhone Distribution: Example Inc (1234567890)",
+      "captured": null
+    }
+  ],
+  "plist_merge_cases": [
+    {
+      "name": "shallow_override_and_types",
+      "base_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleShortVersionString</key>\n  <string>1.0.0</string>\n  <key>Nested</key>\n  <dict>\n    <key>Keep</key>\n    <string>old</string>\n    <key>OnlyBase</key>\n    <true/>\n  </dict>\n  <key>Escaped</key>\n  <string>A &amp; B &lt;C&gt;</string>\n  <key>Count</key>\n  <integer>42</integer>\n</dict>\n</plist>",
+      "override_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleShortVersionString</key>\n  <string>2.3.4</string>\n  <key>Nested</key>\n  <dict>\n    <key>Keep</key>\n    <string>new</string>\n  </dict>\n  <key>Items</key>\n  <array>\n    <string>one</string>\n    <string>two</string>\n  </array>\n  <key>Blob</key>\n  <data>\n    SGVs\n    bG8=\n  </data>\n</dict>\n</plist>",
+      "merged_keys": [
+        "Blob",
+        "CFBundleShortVersionString",
+        "Count",
+        "Escaped",
+        "Items",
+        "Nested"
+      ],
+      "merged_json": {
+        "Blob": "SGVsbG8=",
+        "CFBundleShortVersionString": "2.3.4",
+        "Count": 42,
+        "Escaped": "A & B <C>",
+        "Items": [
+          "one",
+          "two"
+        ],
+        "Nested": {
+          "Keep": "new"
+        }
+      }
+    }
+  ],
+  "export_method_cases": [
+    {
+      "method": "app-store-connect",
+      "xcode_version": "14.3",
+      "ok": true,
+      "output": "app-store"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.0",
+      "ok": true,
+      "output": "app-store"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.3",
+      "ok": true,
+      "output": "app-store"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.3.9",
+      "ok": true,
+      "output": "app-store"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.4",
+      "ok": true,
+      "output": "app-store-connect"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.4.0",
+      "ok": true,
+      "output": "app-store-connect"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "16.2",
+      "ok": true,
+      "output": "app-store-connect"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15",
+      "ok": false,
+      "output": "failed to parse Xcode version `15` as semver"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "abc.1",
+      "ok": false,
+      "output": "failed to parse Xcode version `abc.1` as semver: major is not a number"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "15.xyz",
+      "ok": false,
+      "output": "failed to parse Xcode version `15.xyz` as semver: minor is not a number"
+    },
+    {
+      "method": "app-store-connect",
+      "xcode_version": "",
+      "ok": false,
+      "output": "failed to parse Xcode version `` as semver"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "14.3",
+      "ok": true,
+      "output": "ad-hoc"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.0",
+      "ok": true,
+      "output": "ad-hoc"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.3",
+      "ok": true,
+      "output": "ad-hoc"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.3.9",
+      "ok": true,
+      "output": "ad-hoc"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.4",
+      "ok": true,
+      "output": "release-testing"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.4.0",
+      "ok": true,
+      "output": "release-testing"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "16.2",
+      "ok": true,
+      "output": "release-testing"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15",
+      "ok": false,
+      "output": "failed to parse Xcode version `15` as semver"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "abc.1",
+      "ok": false,
+      "output": "failed to parse Xcode version `abc.1` as semver: major is not a number"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "15.xyz",
+      "ok": false,
+      "output": "failed to parse Xcode version `15.xyz` as semver: minor is not a number"
+    },
+    {
+      "method": "release-testing",
+      "xcode_version": "",
+      "ok": false,
+      "output": "failed to parse Xcode version `` as semver"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "14.3",
+      "ok": true,
+      "output": "development"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.0",
+      "ok": true,
+      "output": "development"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.3",
+      "ok": true,
+      "output": "development"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.3.9",
+      "ok": true,
+      "output": "development"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.4",
+      "ok": true,
+      "output": "debugging"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.4.0",
+      "ok": true,
+      "output": "debugging"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "16.2",
+      "ok": true,
+      "output": "debugging"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15",
+      "ok": false,
+      "output": "failed to parse Xcode version `15` as semver"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "abc.1",
+      "ok": false,
+      "output": "failed to parse Xcode version `abc.1` as semver: major is not a number"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "15.xyz",
+      "ok": false,
+      "output": "failed to parse Xcode version `15.xyz` as semver: minor is not a number"
+    },
+    {
+      "method": "debugging",
+      "xcode_version": "",
+      "ok": false,
+      "output": "failed to parse Xcode version `` as semver"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "14.3",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.0",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.3",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.3.9",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.4",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.4.0",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "16.2",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "abc.1",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "15.xyz",
+      "ok": false,
+      "output": "unknown ios target"
+    },
+    {
+      "method": "enterprise",
+      "xcode_version": "",
+      "ok": false,
+      "output": "unknown ios target"
+    }
+  ]
+}

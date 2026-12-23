@@ -52,7 +52,7 @@ type DBusSessionConn interface {
 }
 
 // DBusSessionOpener opens a new owned session D-Bus connection.
-// This package has no D-Bus transport yet. Callers must supply the opener.
+// The native GTK backend supplies the opener in sources_linux.go.
 type DBusSessionOpener func() (DBusSessionConn, error)
 
 // ErrNoDBusTransport means no opener was supplied. No connection was attempted.
