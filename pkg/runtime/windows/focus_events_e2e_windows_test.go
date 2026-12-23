@@ -20,6 +20,7 @@ var e2eGetForegroundWindow = e2eUser32.NewProc("GetForegroundWindow")
 // One activation must report exactly one focus change and no blur.
 func TestE2EActivationReportsOneFocusAndNoBlur(t *testing.T) {
 	guitest.Require(t)
+	guitest.LockDesktop(t) // a dialog or menu of another test would take the focus
 	var mu sync.Mutex
 	var events []string
 	h := startE2EApp(t, WithOnWindowFocusChanged(func(label string, focused bool) {

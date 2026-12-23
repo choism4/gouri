@@ -167,6 +167,19 @@ func (l *WebView2Loader) TargetCompatibleVersion() string {
 	return ExtractWebView2RuntimeVersion(l.DLLPath)
 }
 
+// FindProc returns another function of the DLL, which stays loaded.
+func (l *WebView2Loader) FindProc(name string) (uintptr, error) {
+	return syswin32.Win32GetProcAddress(l.handle, name)
+}
+
+// HRESULTError is a native call that failed, for callers that need the code.
+type HRESULTError struct {
+	Op   string
+	Code uint32
+}
+
+func (e *HRESULTError) Error() string { return fmt.Sprintf("%s failed: HRESULT 0x%08x", e.Op, e.Code) }
+
 func (l *WebView2Loader) CreateEnvironmentWithOptions(
 	browserExecutableFolder string,
 	userDataFolder string,
@@ -189,7 +202,7 @@ func (l *WebView2Loader) CreateEnvironmentWithOptions(
 		)
 		runtime.KeepAlive(userDataPtr)
 		if !syswin32.SucceededHRESULT(r1) {
-			return fmt.Errorf("CreateWebViewEnvironmentWithOptionsInternal failed: HRESULT 0x%08x", uint32(r1))
+			return &HRESULTError{Op: "CreateWebViewEnvironmentWithOptionsInternal", Code: uint32(r1)}
 		}
 		return nil
 	}
@@ -206,7 +219,7 @@ func (l *WebView2Loader) CreateEnvironmentWithOptions(
 	runtime.KeepAlive(browserPtr)
 	runtime.KeepAlive(userDataPtr)
 	if !syswin32.SucceededHRESULT(r1) {
-		return fmt.Errorf("CreateCoreWebView2EnvironmentWithOptions failed: HRESULT 0x%08x", uint32(r1))
+		return &HRESULTError{Op: "CreateCoreWebView2EnvironmentWithOptions", Code: uint32(r1)}
 	}
 	return nil
 }
