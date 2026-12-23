@@ -9,10 +9,11 @@
 package ipc
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // MaxJSONStrLen mirrors MAX_JSON_STR_LEN (2^30 - 2).
@@ -80,11 +81,6 @@ func SerializeJSWith(jsonString string, opts SerializeOptions, cb func(string) s
 // Format translates format_callback::format using compact JSON without HTML escaping
 // and with literal UTF-8 U+2028/U+2029.
 //
-// Known differences from Rust's serde_json::to_string:
-//   - NaN / Inf: Rust emits null; Go encoding/json returns an error.
-//   - []byte: Rust emits a JSON array of numbers ([1,2,3]); Go emits base64 ("AQID").
-//   - nil slice: Rust Vec::new() emits []; Go emits null.
-//   - Whole-number floats (e.g. float64(1.0)): Rust emits 1.0; Go emits 1.
 //   - Deeply nested raw JSON (>10,000 levels) in FormatRaw: Rust accepts it; Go's
 //     encoding/json.Valid rejects it.
 func Format(fn CallbackFn, arg any) (string, error) {
@@ -124,49 +120,4 @@ func FormatResultRaw(ok bool, resJSON string, errJSON string, successCallback, e
 	return FormatRaw(errorCallback, errJSON)
 }
 
-// marshalSerdeCompatible matches serde_json::to_string (no HTML escaping of <, >, &,
-// no trailing newline, and literal UTF-8 for U+2028/U+2029).
-func marshalSerdeCompatible(arg any) (string, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(arg); err != nil {
-		return "", err
-	}
-	b := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
-	// Go's encoding/json escapes U+2028 and U+2029 unconditionally; serde_json emits them literally.
-	b = unescapeLineSeparators(b)
-	return string(b), nil
-}
-
-func unescapeLineSeparators(in []byte) []byte {
-	if !bytes.Contains(in, []byte(`\u202`)) {
-		return in
-	}
-	var out bytes.Buffer
-	out.Grow(len(in))
-	for i := 0; i < len(in); i++ {
-		if in[i] == '\\' && i+1 < len(in) {
-			if in[i+1] == '\\' {
-				out.WriteByte('\\')
-				out.WriteByte('\\')
-				i++
-				continue
-			}
-			if i+5 < len(in) && in[i+1] == 'u' && in[i+2] == '2' && in[i+3] == '0' && in[i+4] == '2' {
-				switch in[i+5] {
-				case '8':
-					out.WriteString("\u2028")
-					i += 5
-					continue
-				case '9':
-					out.WriteString("\u2029")
-					i += 5
-					continue
-				}
-			}
-		}
-		out.WriteByte(in[i])
-	}
-	return out.Bytes()
-}
+func marshalSerdeCompatible(arg any) (string, error) { return serdejson.Marshal(arg) }

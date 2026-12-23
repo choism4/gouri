@@ -14,4 +14,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 144	macos,windows,linux,ios,android	method	CapabilityBuilder::platform	d45c465be2ac	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Platform	appends target platform
 156	macos,windows,linux,ios,android	method	CapabilityBuilder::platforms	ae34b7e01f47	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Platforms	appends target platforms
 166	macos,windows,linux,ios,android	impl	<CapabilityBuilder as RuntimeCapability>	be40ad3e7e99	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	wraps Capability in CapabilityFileSingle
-167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	1e53b51d03c4	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	wraps Capability in CapabilityFileSingle
+167	macos,windows,linux,ios,android	method	<CapabilityBuilder as RuntimeCapability>::build	1e53b51d03c4	translated	unit		internal/port/tauri/ipc/capability_builder.go#CapabilityBuilder.Build	Snapshots all nested slices and scopes because Go permits builder reuse.

@@ -16,11 +16,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 337	macos,windows,linux,ios,android	impl	<JavaScriptChannelId as Deserialize>	f4b472c87e82	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.UnmarshalJSON	exact error text verified against fixture
 338	macos,windows,linux,ios,android	method	<JavaScriptChannelId as Deserialize>::deserialize	894ff10023a5	translated	unit		internal/port/tauri/ipc/channel.go#JavaScriptChannelID.UnmarshalJSON	exact error text verified against fixture
 378	macos,windows,linux,ios,android	method	Channel::new	74837b5c6888	translated	unit		internal/port/tauri/ipc/channel.go#NewChannel	allocates id from atomic counter
-388	macos,windows,linux,ios,android	method	Channel::new_with_id	c3c87850ca1a	translated	unit		internal/port/tauri/ipc/channel.go#newChannelWithID	refCount=1, heap closed flag
+388	macos,windows,linux,ios,android	method	Channel::new_with_id	c3c87850ca1a	translated	unit		internal/port/tauri/ipc/channel.go#newChannelWithID	Retains a mobile registry clone on iOS and Android until ID replacement
 409	macos,windows,linux,ios,android	method	Channel::from_callback_fn	53f2be65a936	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCallbackFn	no wrapper object, no interceptor, no end message
 413	macos,windows,linux,ios,android	handler	Channel::from_callback_fn::Box::new	052e5559978b	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCallbackFn	inlined message closure
 453	macos,windows,linux,ios,android	method	Channel::id	e7571f9479b5	translated	unit		internal/port/tauri/ipc/channel.go#Channel.ID	returns channel id
-458	macos,windows,linux,ios,android	method	Channel::send	bf0e21dbe7dc	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Send	returns ErrChannelClosed on closed/zero handle
+458	macos,windows,linux,ios,android	method	Channel::send	bf0e21dbe7dc	translated	unit		internal/port/tauri/ipc/channel.go#Channel.Send	Pins a reference through delivery. Closed handles and missing queues return errors.
 466	macos,windows,linux,ios,android	impl	<Channel as CommandArg<,R>>	bab61ff7f426	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCommand	deserializes string then calls ChannelOn
 468	macos,windows,linux,ios,android	method	<Channel as CommandArg<,R>>::from_command	7e64891f7133	translated	unit		internal/port/tauri/ipc/channel.go#ChannelFromCommand	deserializes string then calls ChannelOn
 485	macos,windows,linux,ios,android	fn	fetch	4977ef656cce	translated	unit		internal/port/tauri/ipc/channel.go#Fetch	HeaderValue::to_str + Rust u32 parse

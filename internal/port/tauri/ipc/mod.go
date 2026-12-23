@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 
@@ -169,7 +170,7 @@ func NewInvokeResponseBodyRaw(value []byte) InvokeResponseBody {
 
 // Body implements IpcResponse for InvokeResponseBody.
 func (b InvokeResponseBody) Body() (InvokeResponseBody, error) {
-	return b, nil
+	return b.normalized(), nil
 }
 
 // DeserializeInto mirrors InvokeResponseBody::deserialize.
@@ -182,7 +183,7 @@ func (b InvokeResponseBody) Body() (InvokeResponseBody, error) {
 // succeeds and *string fails with a type error.
 func (b InvokeResponseBody) DeserializeInto(dst any) error {
 	if b.Kind == InvokeResponseBodyJSON {
-		return json.Unmarshal([]byte(b.JSON), dst)
+		return json.Unmarshal([]byte(b.normalized().JSON), dst)
 	}
 	if out, ok := dst.(*[]byte); ok {
 		*out = append([]byte(nil), b.Raw...)
@@ -244,7 +245,7 @@ func NewResponse(body InvokeResponseBody) Response {
 
 // Body implements IpcResponse for Response.
 func (r Response) Body() (InvokeResponseBody, error) {
-	return r.body, nil
+	return r.body.normalized(), nil
 }
 
 // Invoke mirrors crate::ipc::Invoke<R>.
@@ -297,12 +298,39 @@ func InvokeErrorFromString(s string) InvokeError {
 // InvokeErrorFromValue mirrors impl<T: Serialize> From<T> for InvokeError.
 // If serialization fails, falls back to InvokeErrorFromError(err).
 func InvokeErrorFromValue(v any) InvokeError {
+	switch e := v.(type) {
+	case InvokeError:
+		return e.normalized()
+	case *InvokeError:
+		if e == nil {
+			return InvokeError{}.normalized()
+		}
+		return e.normalized()
+	case error:
+		return InvokeErrorFromError(e)
+	}
 	raw, err := marshalSerdeCompatible(v)
 	if err != nil {
 		return InvokeErrorFromError(err)
 	}
 	return InvokeError{Value: json.RawMessage(raw)}
 }
+
+func (b InvokeResponseBody) normalized() InvokeResponseBody {
+	if b.Kind == InvokeResponseBodyJSON && b.JSON == "" {
+		b.JSON = "null"
+	}
+	return b
+}
+
+func (e InvokeError) normalized() InvokeError {
+	if len(e.Value) == 0 {
+		e.Value = json.RawMessage("null")
+	}
+	return e
+}
+
+func (e InvokeError) MarshalJSON() ([]byte, error) { return e.normalized().Value, nil }
 
 // InvokeResponse mirrors crate::ipc::InvokeResponse.
 type InvokeResponse struct {
@@ -315,7 +343,7 @@ type InvokeResponse struct {
 // when T implements IpcResponse.
 func InvokeResponseFromResult(okVal IpcResponse, errVal *InvokeError) InvokeResponse {
 	if errVal != nil {
-		return InvokeResponse{IsErr: true, Err: *errVal}
+		return InvokeResponse{IsErr: true, Err: errVal.normalized()}
 	}
 	if okVal == nil {
 		return InvokeResponse{Ok: NewInvokeResponseBodyJSON("null")}
@@ -324,14 +352,14 @@ func InvokeResponseFromResult(okVal IpcResponse, errVal *InvokeError) InvokeResp
 	if err != nil {
 		return InvokeResponse{IsErr: true, Err: InvokeErrorFromError(err)}
 	}
-	return InvokeResponse{Ok: body}
+	return InvokeResponse{Ok: body.normalized()}
 }
 
 // InvokeResponseFromAnyResult mirrors From<Result<T, E>> for InvokeResponse
 // when T is a plain serializable value.
 func InvokeResponseFromAnyResult(okVal any, errVal *InvokeError) InvokeResponse {
 	if errVal != nil {
-		return InvokeResponse{IsErr: true, Err: *errVal}
+		return InvokeResponse{IsErr: true, Err: errVal.normalized()}
 	}
 	if resp, ok := okVal.(IpcResponse); ok {
 		return InvokeResponseFromResult(resp, nil)
@@ -340,12 +368,12 @@ func InvokeResponseFromAnyResult(okVal any, errVal *InvokeError) InvokeResponse 
 	if err != nil {
 		return InvokeResponse{IsErr: true, Err: InvokeErrorFromError(err)}
 	}
-	return InvokeResponse{Ok: body}
+	return InvokeResponse{Ok: body.normalized()}
 }
 
 // InvokeResponseFromError mirrors From<InvokeError> for InvokeResponse.
 func InvokeResponseFromError(err InvokeError) InvokeResponse {
-	return InvokeResponse{IsErr: true, Err: err}
+	return InvokeResponse{IsErr: true, Err: err.normalized()}
 }
 
 type responderSlot struct {
@@ -398,27 +426,29 @@ func (r InvokeResolver) Clone() InvokeResolver {
 	}
 }
 
-// RespondAsync mirrors InvokeResolver::respond_async.
-// The task runs in a new goroutine; if the resolver was already consumed, the
-// error is discarded (call ReturnTask directly to observe ErrResolverConsumed).
-func (r InvokeResolver) RespondAsync(task func() (IpcResponse, *InvokeError)) {
-	go func() {
-		_ = ReturnTask(r.webview, r.responder, task, r.cmd, r.Callback, r.Error)
+// A panicking task leaves its promise pending. Do not log payloads or panic values.
+func runAsync(task func() error) {
+	defer func() {
+		if recover() != nil {
+			slog.Error("tauri::ipc: async command panicked")
+		}
 	}()
+	if err := task(); err != nil {
+		slog.Error("tauri::ipc: async response failed", "error", err)
+	}
+}
+
+// RespondAsync mirrors InvokeResolver::respond_async.
+func (r InvokeResolver) RespondAsync(task func() (IpcResponse, *InvokeError)) {
+	go runAsync(func() error { return ReturnTask(r.webview, r.responder, task, r.cmd, r.Callback, r.Error) })
 }
 
 // RespondAsyncSerialized mirrors InvokeResolver::respond_async_serialized.
 func (r InvokeResolver) RespondAsyncSerialized(task func() (InvokeResponseBody, *InvokeError)) {
-	go func() {
-		body, errVal := task()
-		var resp InvokeResponse
-		if errVal != nil {
-			resp = InvokeResponse{IsErr: true, Err: *errVal}
-		} else {
-			resp = InvokeResponse{Ok: body}
-		}
-		_ = ReturnResult(r.webview, r.responder, resp, r.cmd, r.Callback, r.Error)
-	}()
+	go runAsync(func() error {
+		body, err := task()
+		return ReturnResult(r.webview, r.responder, InvokeResponseFromResult(body, err), r.cmd, r.Callback, r.Error)
+	})
 }
 
 // Respond mirrors InvokeResolver::respond.

@@ -788,7 +788,7 @@ func TestCapabilityBuilderErrorsAndRaw(t *testing.T) {
 	if _, err := b.PermissionScoped("bad identifier", []any{1}, nil); err == nil {
 		t.Fatal("expected invalid scoped permission error")
 	}
-	if _, err := b.PermissionScoped("core:default", []any{math.NaN()}, nil); err == nil {
+	if _, err := b.PermissionScoped("core:default", []any{make(chan int)}, nil); err == nil {
 		t.Fatal("expected scope serialization error")
 	}
 	cf, err := b.Build()

@@ -16,6 +16,8 @@ package ipc
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -183,10 +185,47 @@ func (b *CapabilityBuilder) Platforms(platforms []acl.Target) *CapabilityBuilder
 	return b
 }
 
-// Build implements RuntimeCapability for CapabilityBuilder.
+// Build returns a snapshot. Rust consumes the builder, while Go permits
+// later changes to both the builder and previously returned files.
 func (b *CapabilityBuilder) Build() (acl.CapabilityFile, error) {
-	return acl.CapabilityFile{
-		Kind:       acl.CapabilityFileSingle,
-		Capability: b.cap,
-	}, nil
+	c := b.cap
+	c.Windows = slices.Clone(c.Windows)
+	c.Webviews = slices.Clone(c.Webviews)
+	if c.Remote != nil {
+		c.Remote = &acl.CapabilityRemote{URLs: slices.Clone(c.Remote.URLs)}
+	}
+	if c.Platforms != nil {
+		platforms := slices.Clone(*c.Platforms)
+		c.Platforms = &platforms
+	}
+	c.Permissions = slices.Clone(c.Permissions)
+	for i := range c.Permissions {
+		scope := &c.Permissions[i].Scope
+		scope.Allow = cloneScope(scope.Allow)
+		scope.Deny = cloneScope(scope.Deny)
+	}
+	return acl.CapabilityFile{Kind: acl.CapabilityFileSingle, Capability: c}, nil
+}
+
+func cloneScope(in *[]acl.Value) *[]acl.Value {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(*in)
+	for i, v := range out {
+		out[i] = cloneScopeValue(v)
+	}
+	return &out
+}
+
+func cloneScopeValue(v acl.Value) acl.Value {
+	v.List = slices.Clone(v.List)
+	for i, item := range v.List {
+		v.List[i] = cloneScopeValue(item)
+	}
+	v.Map = maps.Clone(v.Map)
+	for k, item := range v.Map {
+		v.Map[k] = cloneScopeValue(item)
+	}
+	return v
 }

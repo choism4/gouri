@@ -14,17 +14,10 @@
 //       "command {name} missing required key {key}"
 //     * outer CommandArg wrapper (error.rs:59):
 //       "invalid args `{key}` for command `{name}`: {err}"
-//     * primitive type mismatches produced by the typed Deserialize* helpers:
-//       "invalid type: {got}, expected {expected}"
-//     * integer out-of-range produced by the typed Deserialize* helpers:
-//       "invalid value: integer `{n}`, expected {expected}"
-//   - Cannot match verbatim in generic Go decoding:
-//     * Arbitrary struct/enum/tuple/map decoding through encoding/json.Unmarshal
-//       produces Go's error wording (e.g. "json: cannot unmarshal ...") rather
-//       than serde_json's derived visitor messages (missing field, unknown
-//       variant, trailing characters, or line/column suffixes).
-//     * serde_json accepts arbitrary-precision i128/u128; Go helpers stop at
-//       int64/uint64.
+//   - Primitive visitors use serde_json type descriptions. Struct and custom
+//     enum errors may differ in wording, including Rust debug escaping of
+//     characters with different Unicode versions.
+//   - Go integers stop at 64 bits.
 //     * The Rust-only autoref specialization module `private` (command.rs:195-332)
 //       is a compile-time macro dispatch aid with no runtime representation in Go.
 //       It is represented here as comment-documented ledger entries.
@@ -36,9 +29,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"strconv"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
@@ -89,7 +86,10 @@ func (c CommandItem) DeserializeJSON() (json.RawMessage, error) {
 		if len(bytes.TrimSpace(raw)) == 0 {
 			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
 		}
-		val, ok := lookupJSONObjectKey(raw, c.Key)
+		val, ok, err := lookupJSONObjectKey(raw, c.Key)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
 		}
@@ -119,7 +119,10 @@ func (c CommandItem) DeserializeOption() (json.RawMessage, bool, error) {
 		if len(bytes.TrimSpace(raw)) == 0 {
 			return nil, false, nil
 		}
-		val, ok := lookupJSONObjectKey(raw, c.Key)
+		val, ok, err := lookupJSONObjectKey(raw, c.Key)
+		if err != nil {
+			return nil, false, err
+		}
 		if !ok {
 			return nil, false, nil
 		}
@@ -132,37 +135,203 @@ func (c CommandItem) DeserializeOption() (json.RawMessage, bool, error) {
 	}
 }
 
-// lookupJSONObjectKey extracts key from raw if raw is a valid JSON object
-// containing key. Returns (nil, false) for non-objects or missing keys,
-// matching serde_json::Value::get.
-func lookupJSONObjectKey(raw json.RawMessage, key string) (json.RawMessage, bool) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return nil, false
+// lookupJSONObjectKey goes through serde_json::Value before the command
+// visitor runs. Duplicate members therefore use the last value, recursively.
+func lookupJSONObjectKey(raw json.RawMessage, key string) (json.RawMessage, bool, error) {
+	tree, err := serdejson.Parse(raw)
+	if err != nil {
+		return nil, false, err
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
-		return nil, false
+	obj, _ := serdejson.Generic(tree).(map[string]any)
+	v, found := obj[key]
+	if !found {
+		return nil, false, nil
 	}
-	val, ok := obj[key]
-	if !ok {
-		return nil, false
-	}
-	return val, true
+	text, err := serdejson.Marshal(v)
+	return json.RawMessage(text), true, err
 }
 
-// CommandArgFromJSON mirrors impl<D: Deserialize> CommandArg for D (command.rs:74-81).
-// For arbitrary structs/maps/enums, Go's encoding/json error text replaces
-// serde_json's derived error text (see file header).
+// CommandArgFromJSON mirrors impl<D: Deserialize> CommandArg for D.
+// Pointer destinations represent Option. Decode into fresh storage so a bad
+// nested field cannot partially overwrite the caller's previous argument.
 func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
-	raw, err := c.DeserializeJSON()
-	if err != nil {
-		ie := invalidArgsError(c.Name, c.Key, err)
-		return &ie
+	out := reflect.ValueOf(dst)
+	if out.Kind() != reflect.Pointer || out.IsNil() {
+		e := invalidArgsError(c.Name, c.Key, fmt.Errorf("expected a destination pointer"))
+		return &e
 	}
-	if err := json.Unmarshal(raw, dst); err != nil {
-		ie := invalidArgsError(c.Name, c.Key, err)
-		return &ie
+	next := reflect.New(out.Elem().Type()).Elem()
+	var raw json.RawMessage
+	var err error
+	if next.Kind() == reflect.Pointer {
+		raw, _, err = c.DeserializeOption()
+	} else {
+		raw, err = c.DeserializeJSON()
+	}
+	if err == nil && raw != nil {
+		var v any
+		v, err = serdejson.Parse(raw)
+		if err == nil {
+			err = decodeArg(v, next)
+		}
+	}
+	if err != nil {
+		e := invalidArgsError(c.Name, c.Key, err)
+		return &e
+	}
+	out.Elem().Set(next)
+	return nil
+}
+
+// decodeArg maps the buffered Value into Go types. Custom enum visitors
+// implement json.Unmarshaler. Sequence elements use the same rules as fields.
+func decodeArg(v any, out reflect.Value) error {
+	typ := out.Type()
+	if out.Kind() == reflect.Pointer {
+		if v == nil {
+			return nil
+		}
+		out.Set(reflect.New(typ.Elem()))
+		return decodeArg(v, out.Elem())
+	}
+	if out.Kind() == reflect.Interface && typ.NumMethod() == 0 {
+		if v != nil {
+			out.Set(reflect.ValueOf(serdejson.Generic(v)))
+		}
+		return nil
+	}
+	if u, ok := out.Addr().Interface().(json.Unmarshaler); ok {
+		text, err := serdejson.Marshal(v)
+		if err != nil {
+			return err
+		}
+		return u.UnmarshalJSON([]byte(text))
+	}
+	mismatch := func(expected string) error {
+		text, _ := serdejson.Marshal(v)
+		return invalidTypeErr([]byte(text), expected)
+	}
+	switch out.Kind() {
+	case reflect.Struct:
+		var fields []serdejson.Field
+		var indices []int
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if !f.IsExported() || name == "-" {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			fields = append(fields, serdejson.Field{Name: name, Optional: f.Type.Kind() == reflect.Pointer})
+			indices = append(indices, i)
+		}
+		// Option fields may be absent from a map. In a positional struct
+		// the slot itself is required and null represents None.
+		switch x := v.(type) {
+		case []any:
+			if len(x) != len(fields) {
+				return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), typ.Name(), len(fields))
+			}
+		case *serdejson.Object:
+		default:
+			return mismatch("struct " + typ.Name())
+		}
+		values, err := serdejson.Struct(v, fields...)
+		if err != nil {
+			return err
+		}
+		for j, f := range fields {
+			if x, ok := values[f.Name]; ok {
+				if err := decodeArg(x, out.Field(indices[j])); err != nil {
+					return err
+				}
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		seq, ok := v.([]any)
+		if !ok {
+			return mismatch("a sequence")
+		}
+		if out.Kind() == reflect.Slice {
+			out.Set(reflect.MakeSlice(typ, len(seq), len(seq)))
+		} else if len(seq) != out.Len() {
+			return fmt.Errorf("invalid length %d, expected %d", len(seq), out.Len())
+		}
+		for i, x := range seq {
+			if err := decodeArg(x, out.Index(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		obj, ok := v.(*serdejson.Object)
+		if !ok {
+			return mismatch("a map")
+		}
+		out.Set(reflect.MakeMapWithSize(typ, len(obj.Pairs)))
+		for _, p := range obj.Pairs {
+			key := reflect.New(typ.Key()).Elem()
+			if key.Kind() == reflect.String {
+				key.SetString(p.Key)
+			} else {
+				switch key.Kind() {
+				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+				default:
+					return fmt.Errorf("unsupported map key %v", key.Type())
+				}
+				if p.Key == "null" || strings.TrimSpace(p.Key) != p.Key {
+					return fmt.Errorf("invalid map key")
+				}
+				if err := json.Unmarshal([]byte(p.Key), key.Addr().Interface()); err != nil {
+					return err
+				}
+			}
+			item := reflect.New(typ.Elem()).Elem()
+			if err := decodeArg(p.Val, item); err != nil {
+				return err
+			}
+			out.SetMapIndex(key, item)
+		}
+	case reflect.String:
+		x, ok := v.(string)
+		if !ok {
+			return mismatch("a string")
+		}
+		out.SetString(x)
+	case reflect.Bool:
+		x, ok := v.(bool)
+		if !ok {
+			return mismatch("a boolean")
+		}
+		out.SetBool(x)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		text, _ := serdejson.Marshal(v)
+		n, err := parseSignedInt([]byte(text), typ.Bits(), fmt.Sprintf("i%d", typ.Bits()))
+		if err != nil {
+			return err
+		}
+		out.SetInt(n)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		text, _ := serdejson.Marshal(v)
+		n, err := parseUnsignedInt([]byte(text), typ.Bits(), fmt.Sprintf("u%d", typ.Bits()))
+		if err != nil {
+			return err
+		}
+		out.SetUint(n)
+	case reflect.Float32, reflect.Float64:
+		switch n := v.(type) {
+		case int64:
+			out.SetFloat(float64(n))
+		case uint64:
+			out.SetFloat(float64(n))
+		case float64:
+			out.SetFloat(n)
+		default:
+			return mismatch(fmt.Sprintf("f%d", typ.Bits()))
+		}
+	default:
+		return fmt.Errorf("unsupported argument type %s", typ)
 	}
 	return nil
 }
@@ -183,7 +352,7 @@ func describeJSONType(raw json.RawMessage) string {
 	case '"':
 		var s string
 		if err := json.Unmarshal(t, &s); err == nil {
-			return fmt.Sprintf("string %q", s)
+			return "string " + debugString(s)
 		}
 		return "string"
 	case '[':
@@ -202,7 +371,7 @@ func describeJSONType(raw json.RawMessage) string {
 }
 
 func formatSerdeFloatUnexpected(f float64) string {
-	return strconv.FormatFloat(f, 'g', -1, 64)
+	return serdejson.Float64(f)
 }
 
 func invalidTypeErr(raw json.RawMessage, expected string) error {
@@ -591,4 +760,33 @@ func (c CommandItem) DeserializeMap() (map[string]json.RawMessage, *InvokeError)
 		return nil, &ie
 	}
 	return out, nil
+}
+
+// Serde's Unexpected::Str uses Rust Debug, including \0 and \u{...}.
+func debugString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case 0:
+			b.WriteString(`\0`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\\', '"':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		default:
+			if unicode.IsPrint(r) && !unicode.In(r, unicode.Mn, unicode.Me) {
+				b.WriteRune(r)
+			} else {
+				fmt.Fprintf(&b, `\u{%x}`, r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

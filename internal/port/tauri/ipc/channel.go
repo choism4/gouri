@@ -16,10 +16,11 @@
 //     handle whose Close() decrements refCount to 0 runs onDrop exactly once
 //     (sending `{ end: true, index: <currentIndex> }` for channels created with
 //     JavaScriptChannelID.ChannelOn, ignoring any eval error).
-//   - Send() on a zero or closed handle returns ErrChannelClosed. Callers must
-//     ensure a handle is not concurrently sent on after its own Close() begins
-//     if strict end-after-last-send ordering is required (Rust enforces this at
-//     compile time via Drop::drop(&mut self)).
+//   - Send() on a zero or closed handle returns ErrChannelClosed.
+//     A send holds a temporary reference through serialization and delivery.
+//     The last release runs onDrop even when Close races with Send.
+//
+// Mobile plugins retain a clone by ID until replacement, as in plugin/mobile.rs.
 //
 // Unfetched channel data retention (matches upstream):
 //   - ChannelDataIpcQueue has NO TTL, NO eviction policy, and NO size limit.
@@ -31,7 +32,7 @@
 //     lock, store nothing, and return nil from Send (no eval, no error).
 //
 // Departures per port/ARCHITECTURE.md (Panics rule):
-//   - None beyond returning ErrChannelClosed on Send after Close / zero Channel.
+//   - Closed handles return ErrChannelClosed. Missing large-message queues return an error.
 //   - plugin() helper and #[cfg(feature = "specta")] are omitted because the
 //     plugin builder is not translated in this slice (Fetch itself is exported).
 
@@ -41,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +69,8 @@ const (
 
 // ErrChannelClosed is returned when Send is called on a zero or closed Channel handle.
 var ErrChannelClosed = errors.New("channel closed")
+
+var ErrMissingChannelQueue = errors.New("missing channel data queue")
 
 var channelCounter atomic.Uint32
 
@@ -216,10 +220,14 @@ func newChannelWithID(id uint32, onMessage func(InvokeResponseBody) error, onDro
 		onDrop:    onDrop,
 	}
 	inner.refCount.Store(1)
-	return Channel{
+	c := Channel{
 		inner:  inner,
 		closed: new(atomic.Bool),
 	}
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		mobileChannels.register(c)
+	}
+	return c
 }
 
 // Clone mirrors Clone for Channel.
@@ -227,7 +235,7 @@ func newChannelWithID(id uint32, onMessage func(InvokeResponseBody) error, onDro
 // Never resurrects a channel whose refCount already reached 0; returns Channel{}
 // in that case.
 func (c Channel) Clone() Channel {
-	if c.inner == nil {
+	if c.IsZero() || c.closed.Load() {
 		return Channel{}
 	}
 	for {
@@ -269,29 +277,33 @@ func (c Channel) ID() uint32 {
 
 // Send mirrors Channel::send for an already-converted InvokeResponseBody.
 func (c Channel) Send(body InvokeResponseBody) error {
-	if c.inner == nil || c.closed == nil || c.closed.Load() {
+	hold := c.Clone()
+	if hold.IsZero() {
 		return ErrChannelClosed
 	}
-	return c.inner.onMessage(body)
+	defer hold.Close()
+	return hold.inner.onMessage(body.normalized())
 }
 
 // SendValue mirrors Channel::send for any IpcResponse or JSON-serializable value.
 func (c Channel) SendValue(data any) error {
-	if c.inner == nil || c.closed == nil || c.closed.Load() {
+	hold := c.Clone()
+	if hold.IsZero() {
 		return ErrChannelClosed
 	}
+	defer hold.Close()
 	if resp, ok := data.(IpcResponse); ok {
 		body, err := resp.Body()
 		if err != nil {
 			return err
 		}
-		return c.inner.onMessage(body)
+		return hold.inner.onMessage(body.normalized())
 	}
 	body, err := MarshalIpcResponse(data)
 	if err != nil {
 		return err
 	}
-	return c.inner.onMessage(body)
+	return hold.inner.onMessage(body.normalized())
 }
 
 // MarshalJSON mirrors Serialize for Channel ("__CHANNEL__:<id>").
@@ -403,7 +415,7 @@ func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
 			default:
 				queue := webview.ChannelQueue()
 				if queue == nil {
-					return nil
+					return ErrMissingChannelQueue
 				}
 				dataID, ok := queue.InsertIf(webview.Label(), body, webview.IsRegistered)
 				if !ok {
@@ -449,7 +461,7 @@ func ChannelFromCallbackFn(webview Webview, callback CallbackFn) Channel {
 			default:
 				queue := webview.ChannelQueue()
 				if queue == nil {
-					return nil
+					return ErrMissingChannelQueue
 				}
 				dataID, ok := queue.InsertIf(webview.Label(), body, webview.IsRegistered)
 				if !ok {
@@ -499,19 +511,22 @@ func isHeaderValueToStr(s string) bool {
 	return true
 }
 
+// Check HeaderValue::to_str before numeric parsing, including invalid UTF-8.
+func channelHeader(headers http.Header) (string, bool) {
+	raw := headers.Get(ChannelIDHeaderName)
+	return raw, raw != "" && isHeaderValueToStr(raw)
+}
+
 // Fetch mirrors the `fetch` command in src/ipc/channel.rs:485-504.
 func Fetch(webview Webview, headers http.Header, cache *ChannelDataIpcQueue) (Response, error) {
-	if headers != nil {
-		raw := headers.Get(ChannelIDHeaderName)
-		if raw != "" && isHeaderValueToStr(raw) {
-			if id, err := parseRustU32(raw); err == nil {
-				if cache != nil {
-					if data, ok := cache.Remove(webview.Label(), id); ok {
-						return NewResponse(data), nil
-					}
+	if raw, ok := channelHeader(headers); ok {
+		if id, err := parseRustU32(raw); err == nil {
+			if cache != nil {
+				if data, ok := cache.Remove(webview.Label(), id); ok {
+					return NewResponse(data), nil
 				}
-				return Response{}, errors.New("data not found")
 			}
+			return Response{}, errors.New("data not found")
 		}
 	}
 	return Response{}, errors.New("missing channel id header")
