@@ -532,10 +532,10 @@ func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponde
 }
 
 // Dispatch accepts only a request authorized for this live view.
-func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) {
+func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) bool {
 	req, entries, ok := checked.For(w)
 	if !ok {
-		return
+		return false
 	}
 	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
 		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
@@ -546,6 +546,7 @@ func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.Protoc
 		}
 		respond(ipc.ProtocolReply{IsErr: r.IsErr, Body: b})
 	})
+	return true
 }
 func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
 	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))

@@ -24,6 +24,7 @@ const testDocument = "0123456789abcdef0123456789abcdef"
 // at makes a document of the page at address, which the system names in this way.
 func (p *Protocol) at(sender CommittedSender) *Documents {
 	d := NewDocuments("main")
+	d.WebKitGTK = p.WebKitGTK
 	d.Announce(sender, d.Prefix()+testDocument+":"+sender.URL)
 	p.Documents = func(ProtocolView) *Documents { return d }
 	return d
@@ -129,11 +130,12 @@ func (v *protocolTestView) WindowLabel() string { return "main" }
 func (v *protocolTestView) IsLocalURL(u *url.URL) bool {
 	return u.Scheme() == "tauri" && u.HostStr() == "localhost"
 }
-func (v *protocolTestView) Dispatch(a AuthorizedInvoke, done func(ProtocolReply)) {
+func (v *protocolTestView) Dispatch(a AuthorizedInvoke, done func(ProtocolReply)) bool {
 	v.calls++
 	v.last = a.req
 	done(v.reply)
 	done(v.reply)
+	return true
 }
 func (v *protocolTestView) SendChannel(id uint32, b ProtocolBody) error { v.channel = id; return nil }
 func (v *protocolTestView) FormatRaw(id uint32, b string) (string, error) {
@@ -370,8 +372,9 @@ type pendingView struct {
 }
 
 func (v *pendingView) IsRegistered() bool { return v.live }
-func (v *pendingView) Dispatch(_ AuthorizedInvoke, done func(ProtocolReply)) {
+func (v *pendingView) Dispatch(_ AuthorizedInvoke, done func(ProtocolReply)) bool {
 	v.complete = done
+	return true
 }
 func TestDelayedMessage(t *testing.T) {
 	p, _ := protocolFixture(t)
@@ -552,7 +555,6 @@ func TestProtocolUnknownFrame(t *testing.T) {
 					sender.IsCurrent = nil
 				case "other engine":
 					p.WebKitGTK = false
-					want = route == "post" // it carries the value
 				case "conflicting frame":
 					sender.MainFrame = true
 				case "no document":

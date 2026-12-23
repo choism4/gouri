@@ -92,9 +92,7 @@ func TestDocumentsLife(t *testing.T) {
 	d.announce(a, 3)
 	want("early", 3, a)
 	want("replaced", 2, "")
-	d.commit(t, "about:blank")
-	want("a commit of something older", 3, a)
-	d.commit(t, "tauri://localhost/other")
+	d.commit(t, a+"#place")
 	want("its own commit", 3, a)
 	d.commit(t, a)
 	want("the next one", 3, "")
@@ -111,6 +109,104 @@ func TestDocumentsLife(t *testing.T) {
 	want("closed", 7, "")
 	if !slices.Equal(got, []string{""}) || ended != before+1 {
 		t.Error("what waited", got, ended-before)
+	}
+}
+
+// What a system tells, in every order that was found to go wrong. "c" is a commit, "a" an announcement.
+func TestDocumentsOrder(t *testing.T) {
+	patience(t, time.Hour)
+	const a, b, c, other = "https://example.org/a", "https://example.org/b", "https://example.org/c", "https://other.example/"
+	type step struct{ kind, page string }
+	C, A := func(p string) step { return step{"c", p} }, func(p string) step { return step{"a", p} }
+	for name, tc := range map[string]struct {
+		steps []step
+		want  int // the number of the announcement that is live at the end, or 0
+	}{
+		"the first document, late":     {[]step{A(a), C(a)}, 1},
+		"in order":                     {[]step{C(a), A(a), C(b), A(b)}, 2},
+		"the same page again":          {[]step{C(a), A(a), C(a), A(a)}, 2},
+		"the same page again, late":    {[]step{A(a), C(a), A(a), C(a)}, 2},
+		"the same page is left":        {[]step{C(a), A(a), C(a)}, 0},
+		"two quick documents":          {[]step{C(a), A(a), A(b), A(c), C(b), C(c)}, 3},
+		"one without the script":       {[]step{C(a), A(a), C(b), A(c), C(c)}, 2},
+		"another origin":               {[]step{C(a), A(a), A(b), C(other)}, 0},
+		"a commit that never came":     {[]step{C(a), A(a), A(b), C(c)}, 0},
+		"it does not come later":       {[]step{C(a), A(a), A(b), C(c), C(b)}, 0},
+		"nor after the next one":       {[]step{C(a), A(a), A(b), C(c), A(c), C(b)}, 0},
+		"one of two never came":        {[]step{A(a), A(b), C(b), C(a)}, 0},
+		"a commit is used once":        {[]step{C(a), A(a), A(a), C(a)}, 2},
+		"the next one is not expected": {[]step{A(a), C(a), C(a)}, 0},
+	} {
+		d := NewDocuments("main")
+		n := 0
+		for _, s := range tc.steps {
+			if s.kind == "c" {
+				d.commit(t, s.page)
+			} else {
+				n++
+				d.announce(s.page, n)
+			}
+		}
+		for i := 1; i <= n; i++ {
+			if got := d.ask(i) != ""; got != (i == tc.want) {
+				t.Errorf("%s: document %d live: %t", name, i, got)
+			}
+		}
+		// Whatever happened, a document that is refused draws a new value and goes on.
+		d.announce(c, 99)
+		if d.ask(99) != c {
+			t.Error(name, "for good")
+		}
+	}
+	d := NewDocuments("main")
+	for n := range 100 {
+		d.announce(a, n)
+	}
+	if len(d.owed) != documentsOwed {
+		t.Error(len(d.owed), "commits are expected")
+	}
+}
+
+// Commits and announcements that come while the functions of OnEnd run.
+func TestDocumentsMeanwhile(t *testing.T) {
+	patience(t, time.Hour)
+	const a, b = "https://example.org/a", "https://example.org/b"
+	var d *Documents
+	var during func()
+	fresh := func(f func()) {
+		d, during = NewDocuments("main"), f
+		d.OnEnd(func() {
+			if f := during; f != nil {
+				during = nil
+				f()
+			}
+		})
+	}
+	var got []string
+	ask := func(n int) { d.Sender(value(n), func(s CommittedSender) { got = append(got, fmt.Sprint(n, s.URL)) }) }
+	for name, tc := range map[string]struct {
+		during func()
+		want   []string
+	}{
+		"its request waits":  {func() { ask(1); got = append(got, "end") }, []string{"end", "1" + a, "1" + a}},
+		"its own commit":     {func() { d.commit(t, a) }, []string{"1" + a}},
+		"another commit":     {func() { ask(1); d.commit(t, b); got = append(got, "end") }, []string{"end", "1", "1"}},
+		"the next document":  {func() { ask(1); d.announce(b, 2); ask(1); got = append(got, "end") }, []string{"1", "end", "1", "1", "2" + b}},
+		"the webview closes": {func() { ask(1); d.Close(); got = append(got, "end") }, []string{"1", "end", "1"}},
+	} {
+		got = nil
+		fresh(tc.during)
+		d.announce(a, 1)
+		ask(1)
+		if tc.want[len(tc.want)-1] == "2"+b {
+			ask(2)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+		if len(d.waiting) != 0 || d.count != 0 {
+			t.Error(name, "leaves", d.waiting, d.count)
+		}
 	}
 }
 
@@ -143,9 +239,11 @@ func TestDocumentsAnnounce(t *testing.T) {
 		"gtk, old":              {gtk(false), value(1) + ":" + page, false},
 		"gtk, script in frames": {change(gtk(true), func(s *CommittedSender) { s.TopFrameOnly = false }), value(1) + ":" + page, false},
 		"gtk, no generation":    {change(gtk(true), func(s *CommittedSender) { s.IsCurrent = nil }), value(1) + ":" + page, false},
+		"unknown, not on gtk":   {gtk(true), value(1) + ":" + page, false},
 		"gtk, both":             {change(gtk(true), func(s *CommittedSender) { s.MainFrame = true }), value(1) + ":" + page, false},
 	} {
 		d := NewDocuments("main")
+		d.WebKitGTK = strings.HasPrefix(name, "gtk")
 		if !d.Announce(tc.sender, d.Prefix()+tc.body) {
 			t.Error(name, "is not taken for an announcement")
 		}
@@ -161,6 +259,7 @@ func TestDocumentsAnnounce(t *testing.T) {
 		t.Error("the message of somebody else is swallowed")
 	}
 
+	d.WebKitGTK = true
 	// WebKitGTK: the first value of a commit is the only one, until the next commit.
 	generation := 1
 	sender := func(g int) CommittedSender {
@@ -266,6 +365,7 @@ func TestDocumentsMessages(t *testing.T) {
 	// On WebKitGTK the value is all there is.
 	unknown := CommittedSender{Label: "main", URL: page, FrameUnknown: true, TopFrameOnly: true, IsCurrent: func() bool { return true }}
 	d = NewDocuments("main")
+	d.WebKitGTK = true
 	d.Announce(unknown, d.Prefix()+value(4)+":"+page)
 	if s := d.Message(unknown, value(4)); !s.FrameUnknown || s.URL != page {
 		t.Error(s)
@@ -305,13 +405,10 @@ func TestDocumentsRace(t *testing.T) {
 	}
 }
 
-// leavingView is there only for the first look.
-type leavingView struct {
-	*pendingView
-	seen bool
-}
+// leavingView goes after it was asked for the last time and before the command runs.
+type leavingView struct{ *pendingView }
 
-func (v *leavingView) IsRegistered() bool { old := v.seen; v.seen = true; return !old }
+func (v *leavingView) Dispatch(AuthorizedInvoke, func(ProtocolReply)) bool { return false }
 
 // Over the custom scheme: who is refused, that everybody gets an answer, and that nobody else sees the
 // value.
@@ -349,6 +446,7 @@ func TestSchemeDocument(t *testing.T) {
 	if early.Headers != nil || v.calls != 0 {
 		t.Fatal("not held back")
 	}
+	d.commit(t, page)
 	d.announce(page, 1)
 	if string(early.Body) != "true" || v.calls != 1 {
 		t.Fatal("the early call is lost")
@@ -356,13 +454,18 @@ func TestSchemeDocument(t *testing.T) {
 	if _, ok := v.last.Headers.GetStr(DocumentHeader); ok || v.last.Headers.Len() == 0 {
 		t.Error("the command sees the value")
 	}
-	for name, tc := range map[string][2]string{
-		"no value": {"", "tauri://localhost"}, "strange value": {"x", "tauri://localhost"},
-		"another origin": {value(1), "https://example.org"}, "opaque origin": {value(1), "data:text/plain,x"},
+	// The script sends a request again only if its document is not known.
+	for name, tc := range map[string]struct {
+		value, origin string
+		status        uint16
+	}{
+		"no value": {"", "tauri://localhost", 412}, "strange value": {"x", "tauri://localhost", 412},
+		"another origin": {value(1), "https://example.org", 200}, "opaque origin": {value(1), "data:text/plain,x", 200},
 	} {
 		for _, cmd := range []string{"read", fetchChannelCommand} {
-			if res := send(cmd, tc[0], tc[1]); v.calls != 1 || !strings.Contains(string(res.Body), "not allowed by ACL") {
-				t.Errorf("%s, %s: %q", name, cmd, res.Body)
+			res := send(cmd, tc.value, tc.origin)
+			if v.calls != 1 || res.Status.Uint16() != tc.status || strings.Contains(string(res.Body), "not allowed by ACL") != (tc.status == 200) {
+				t.Errorf("%s, %s: %v %q", name, cmd, res.Status, res.Body)
 			}
 		}
 	}
@@ -385,13 +488,12 @@ func TestSchemeDocument(t *testing.T) {
 		t.Errorf("%v %q", res.Status, res.Body)
 	}
 	// The view goes in the moment in which its document is found.
-	slow.live = false
 	d.announce(page, 5)
-	p.Lookup = func(string) ProtocolView { return &leavingView{pendingView: slow} }
+	p.Lookup = func(string) ProtocolView { return &leavingView{slow} }
 	if res = send("read", value(5), "tauri://localhost"); res.Status.Uint16() != 403 {
 		t.Errorf("%v %q", res.Status, res.Body)
 	}
-	p.Lookup, slow.live = func(string) ProtocolView { return slow }, true
+	p.Lookup = func(string) ProtocolView { return slow }
 	d.commit(t, page)
 	// It ends while the call waits for its document.
 	res = send("read", value(3), "tauri://localhost")
