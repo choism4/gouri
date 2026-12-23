@@ -480,7 +480,7 @@ func TestDuplicateIDAndShutdown(t *testing.T) {
 	}
 	f.ui = false
 	done := make(chan error, 1)
-	go func() { done <- v.Reload() }()
+	go func() { done <- p.Dispatch(func(Context) { t.Error("ran after shutdown") }) }()
 	p.Shutdown(f)
 	if !errors.Is(<-done, ErrGone) || len(p.queue) != 0 {
 		t.Fatal("shutdown retained pending work")
