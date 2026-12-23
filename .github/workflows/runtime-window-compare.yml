@@ -1,0 +1,64 @@
+name: Runtime window comparison (tauri-runtime-wry on real Windows)
+# The port of tauri-runtime-wry and the original take real windows through the same steps.
+# port/reference/runtime-window/README.md says what is compared.
+on:
+  pull_request:
+    paths:
+      - 'port/reference/runtime-window/**'
+      - 'internal/port/tauriruntime/**'
+      - 'internal/port/tauriruntimewry/**'
+      - 'internal/port/tao/**'
+      - 'internal/port/wry/**'
+      - 'internal/port/sys/**'
+      - '.github/workflows/runtime-window-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      GOTRACEBACK: all
+    defaults:
+      run:
+        shell: bash
+        working-directory: port/reference/runtime-window
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.26.2'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build both
+        run: |
+          go build -o runtime-window.exe .
+          cargo build --locked --manifest-path probe/Cargo.toml
+          mkdir tauri gouri
+      - name: Record both three times, in turns
+        env:
+          GOURI_GUI_TESTS: "1"
+        run: |
+          failed=0
+          for run in 1 2 3; do
+            probe/target/debug/runtime-window-probe.exe tauri/$run.json $run || { echo "Tauri, run $run: exit $?"; failed=1; }
+            ./runtime-window.exe gouri/$run.json $run || { echo "Gouri, run $run: exit $?"; failed=1; }
+          done
+          exit $failed
+      - name: Compare
+        if: always()
+        run: ./runtime-window.exe compare tauri gouri
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: runtime-window-windows
+          path: |
+            port/reference/runtime-window/tauri
+            port/reference/runtime-window/gouri
