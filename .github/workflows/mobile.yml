@@ -1,6 +1,7 @@
 name: Mobile comparison
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['scripts/gate1.sh', 'scripts/check-native.go', 'mobile/**', '!mobile/*.md', '.github/workflows/mobile.yml']
   workflow_dispatch:
 permissions:
@@ -10,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   sample:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:

@@ -261,7 +261,7 @@ var (
 )
 
 // LookupInitData retrieves an active *InitData by the opaque ID passed as
-// CREATESTRUCTW.lpCreateParams. Used by W2's window procedure on WM_NCCREATE
+// CREATESTRUCTW.lpCreateParams. Used by the window procedure on WM_NCCREATE
 // and WM_CREATE.
 func LookupInitData(id uintptr) (*InitData, bool) {
 	initDataMu.Lock()
