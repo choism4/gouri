@@ -106,7 +106,7 @@ func TestE2EWindowStateFollowsNative(t *testing.T) {
 	h := startE2EApp(t)
 	w := h.openWindow(t, "state", "<p>state</p>", core.WindowOptions{Resizable: true})
 
-	// Maximize through the system menu command, as the title bar button does.
+	// Maximize behind the back of the runtime, which only sees the messages.
 	h.onMain(func() { _, _, _ = procShowWindow.Call(w.HWND(), SW_SHOWMAXIMIZED) })
 	if !w.IsMaximized() {
 		t.Error("IsMaximized = false after the system maximized the window")

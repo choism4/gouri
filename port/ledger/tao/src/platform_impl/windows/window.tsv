@@ -5,7 +5,7 @@ line	os	kind	id	status	evidence	go	note
 102	windows	method	Window::new	divergent	read	pkg/runtime/windows/window_windows.go#App.createWindowOnMain	tao builds the window from WindowAttributes on the loop thread; Gouri also starts the asynchronous WebView2 controller here and ignores the requested monitor.
 114	windows	method	Window::set_title	ported	read	pkg/runtime/windows/window_windows.go#Window.SetTitle	
 121	windows	method	Window::title	ported	read	pkg/runtime/windows/title_cursor_windows.go#Window.Title	
-128	windows	method	Window::set_visible	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetVisible,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	
+128	windows	method	Window::set_visible	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetVisible,pkg/runtime/windows/window_windows.go#Window.Show,pkg/runtime/windows/window_windows.go#Window.Hide	
 139	windows	method	Window::set_focus	divergent	read	pkg/runtime/windows/window_windows.go#Window.Focus,pkg/runtime/windows/focus_windows.go#forceWindowActive	tao does nothing for a hidden or minimized window; Gouri shows it first.
 153	windows	method	Window::set_focusable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetFocusable,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagFocusable	
 164	windows	method	Window::is_focused	divergent	read	pkg/runtime/windows/window_windows.go#Window.IsFocused	tao reports its own active-focus state (WM_NCACTIVATE and WM_SETFOCUS); Gouri compares GetForegroundWindow, which is true before the keyboard focus arrives.
@@ -19,9 +19,9 @@ line	os	kind	id	status	evidence	go	note
 273	windows	method	Window::set_min_inner_size	divergent	read	pkg/runtime/windows/window_windows.go#Window.SetMinSize	tao re-applies the current size so a window that is now too small grows; Gouri only stores the limit.
 288	windows	method	Window::set_max_inner_size	missing	read		No maximum size or combined constraints on Windows.
 303	windows	method	Window::set_inner_size_constraints	missing	read		No maximum size or combined constraints on Windows.
-311	windows	method	Window::set_resizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetResizable,pkg/runtime/windows/window_windows.go#Window.SetResizable	
+311	windows	method	Window::set_resizable	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetResizable,pkg/runtime/windows/window_windows.go#Window.SetResizable	
 323	windows	method	Window::set_minimizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMinimizable	
-335	windows	method	Window::set_maximizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMaximizable	
+335	windows	method	Window::set_maximizable	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagMaximizable	
 347	windows	method	Window::set_closable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetClosable,pkg/runtime/windows/window_flags_windows.go#Window.SetFlag@windowFlagClosable	
 359	windows	method	Window::hwnd	ported	read	pkg/runtime/windows/window_windows.go#Window.HWND	
 364	windows	method	Window::hinstance	ported	read	pkg/runtime/windows/win32_windows.go#getModuleHandle	
@@ -41,19 +41,19 @@ line	os	kind	id	status	evidence	go	note
 531	windows	method	Window::drag_resize_window	missing	read		No resize drag from the page on Windows.
 536	windows	method	Window::set_ignore_cursor_events	divergent	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetIgnoreCursorEvents,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagIgnoreCursorEvents	Gouri also calls SetLayeredWindowAttributes with full opacity; tao only sets the two extended styles.
 549	windows	method	Window::id	ported	read	pkg/runtime/windows/window_windows.go#Window.HWND	
-554	windows	method	Window::set_minimized	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetMinimized,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	
-571	windows	method	Window::set_maximized	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximized,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	
-583	windows	method	Window::is_maximized	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMaximized,pkg/runtime/windows/window_windows.go#Window.IsMaximized	
+554	windows	method	Window::set_minimized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMinimized,pkg/runtime/windows/window_windows.go#Window.Minimize,pkg/runtime/windows/window_windows.go#Window.Unminimize	
+571	windows	method	Window::set_maximized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.SetMaximized,pkg/runtime/windows/window_windows.go#Window.Maximize,pkg/runtime/windows/window_windows.go#Window.Unmaximize	
+583	windows	method	Window::is_maximized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.IsMaximized,pkg/runtime/windows/window_windows.go#Window.IsMaximized	
 589	windows	method	Window::is_always_on_top	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsAlwaysOnTop,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagAlwaysOnTop	
-597	windows	method	Window::is_minimized	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMinimized,pkg/runtime/windows/window_windows.go#Window.IsMinimized	
+597	windows	method	Window::is_minimized	ported	live	internal/port/tao/platform_impl/windows/window.go#Window.IsMinimized,pkg/runtime/windows/window_windows.go#Window.IsMinimized	
 602	windows	method	Window::is_resizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsResizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagResizable	
 608	windows	method	Window::is_minimizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMinimizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMinimizable	
 614	windows	method	Window::is_maximizable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsMaximizable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagMaximizable	
 620	windows	method	Window::is_closable	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsClosable,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagClosable	
 626	windows	method	Window::is_decorated	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.IsDecorated,pkg/runtime/windows/window_flags_windows.go#Window.Flag@windowFlagDecorated	
 634	windows	method	Window::is_visible	ported	read	pkg/runtime/windows/window_windows.go#Window.IsVisible	
-639	windows	method	Window::fullscreen	divergent	unit	internal/port/tao/platform_impl/windows/window.go#Window.Fullscreen,pkg/runtime/windows/window_windows.go#Window.IsFullscreen	Translated with mode and monitor; the public API still returns only a boolean.
-645	windows	method	Window::set_fullscreen	divergent	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetFullscreen,pkg/runtime/windows/window_windows.go#Window.SetFullscreen	Translated in full, but the public API only asks for borderless on the current monitor. A refused display mode is an error instead of a panic.
+639	windows	method	Window::fullscreen	divergent	live	internal/port/tao/platform_impl/windows/window.go#Window.Fullscreen,pkg/runtime/windows/window_windows.go#Window.IsFullscreen	Translated with mode and monitor; the public API still returns only a boolean.
+645	windows	method	Window::set_fullscreen	divergent	live	internal/port/tao/platform_impl/windows/window.go#Window.SetFullscreen,pkg/runtime/windows/window_windows.go#Window.SetFullscreen	Translated in full, but the public API only asks for borderless on the current monitor. A refused display mode is an error instead of a panic.
 798	windows	method	Window::set_decorations	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetDecorations,pkg/runtime/windows/window_windows.go#Window.SetDecorations	
 810	windows	method	Window::set_always_on_bottom	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnBottom,pkg/runtime/windows/window_behaviour_windows.go#Window.setBehaviourFlag@windowFlagAlwaysOnBottom	
 822	windows	method	Window::set_always_on_top	ported	unit	internal/port/tao/platform_impl/windows/window.go#Window.SetAlwaysOnTop,pkg/runtime/windows/window_windows.go#Window.SetAlwaysOnTop	
