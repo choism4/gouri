@@ -69,6 +69,18 @@ func (cocoa) ExecAsync(fn func()) error {
 }
 
 // classes are registered once, with the first object.
+// adopted are those of the protocols that the runtime knows. A protocol is there only if a loaded image carries
+// it, and AppKit does not carry all of its own on every version of macOS. objc2 leaves such a one out too. AppKit
+// asks a delegate for its methods, not for the protocol.
+func adopted(lookup func(string) *pureobjc.Protocol, names ...string) (protocols []*pureobjc.Protocol) {
+	for _, name := range names {
+		if protocol := lookup(name); protocol != nil {
+			protocols = append(protocols, protocol)
+		}
+	}
+	return protocols
+}
+
 var classes = sync.OnceValue(func() (c struct {
 	window, view, delegate pureobjc.Class
 	err                    error
@@ -84,13 +96,7 @@ var classes = sync.OnceValue(func() (c struct {
 			dealloc(ID(self))
 			objc.SendSuperVoid(self, superclass, cmd)
 		}})
-		var adopted []*pureobjc.Protocol
-		for _, p := range protocols {
-			if protocol := pureobjc.GetProtocol(p); protocol != nil {
-				adopted = append(adopted, protocol)
-			}
-		}
-		cls, err := pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
+		cls, err := pureobjc.RegisterClass(name, superclass, adopted(pureobjc.GetProtocol, protocols...), nil, methods)
 		c.err = errors.Join(c.err, err)
 		return cls
 	}

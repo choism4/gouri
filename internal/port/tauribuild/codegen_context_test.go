@@ -641,7 +641,9 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 	if absCfg.Version == nil || *absCfg.Version != "5.6.7" {
 		t.Fatalf("absolute version file = %v, want 5.6.7", absCfg.Version)
 	}
-	// Symlink + ".." in version file resolves symlink before ".." (no lexical cleaning).
+	// Symlink + ".." in version file: on Unix the OS follows link before ".." (4.5.6);
+	// on Windows non-verbatim Win32 paths collapse link\.. lexically before opening (1.1.1),
+	// matching Rust std::fs::read_to_string(PathBuf::from("link/../real.json")).
 	linkProj := t.TempDir()
 	subDeep := filepath.Join(linkProj, "sub", "deep")
 	if err := os.MkdirAll(subDeep, 0o755); err != nil {
@@ -655,8 +657,16 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetConfig symlink+.. version file failed: %v", err)
 		}
-		if linkCfg.Version == nil || *linkCfg.Version != "4.5.6" {
-			t.Fatalf("symlink+.. version = %v, want 4.5.6", linkCfg.Version)
+		wantVer := "4.5.6"
+		if runtime.GOOS == "windows" {
+			wantVer = "1.1.1"
+		}
+		if linkCfg.Version == nil || *linkCfg.Version != wantVer {
+			got := "<nil>"
+			if linkCfg.Version != nil {
+				got = *linkCfg.Version
+			}
+			t.Fatalf("symlink+.. version = %q, want %q", got, wantVer)
 		}
 	}
 	// Non-object config root fails cleanly.

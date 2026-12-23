@@ -9,13 +9,13 @@
 
 package tauriruntimewry
 
-import "github.com/choism4/gouri/internal/port/dpi"
+import (
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+)
 
 // PhysicalRect mirrors tauri_runtime::dpi::PhysicalRect<i32, u32>.
-type PhysicalRect struct {
-	Position dpi.PhysicalPosition
-	Size     dpi.PhysicalSize
-}
+type PhysicalRect = tauriruntime.PhysicalRect
 
 // MonitorHandle is the minimal subset of tao::monitor::MonitorHandle used by
 // src/monitor/*.rs and src/window/*.rs.

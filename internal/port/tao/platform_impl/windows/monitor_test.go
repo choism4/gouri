@@ -239,6 +239,9 @@ func TestMonitorVideoModesDedupOrderAndErrors(t *testing.T) {
 	// Adapters implement tao.PlatformMonitorHandle and tao.PlatformVideoMode.
 	f.modes = []DEVMODEW{{DmFields: req, DmPelsWidth: 1280, DmPelsHeight: 720, DmBitsPerPel: 32, DmDisplayFrequency: 60}}
 	tm := leftMonitor.ToTaoMonitorHandle()
+	if native, ok := tm.Inner().(interface{ Hmonitor() uintptr }); !ok || native.Hmonitor() != uintptr(leftMonitor) {
+		t.Errorf("Hmonitor of %v", tm.Inner())
+	}
 	if !tm.Equal(leftMonitor.ToTaoMonitorHandle()) || tm.Compare(sideMonitor.ToTaoMonitorHandle()) >= 0 {
 		t.Fatal("tao.MonitorHandle adapter Equal/Compare mismatch")
 	}

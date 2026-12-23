@@ -5,6 +5,7 @@ package webview2
 import (
 	"errors"
 	"fmt"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,7 +15,6 @@ import (
 	"sync/atomic"
 	"syscall"
 	"unsafe"
-	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // webView2Loader wraps either WebView2Loader.dll or Evergreen Runtime's EmbeddedBrowserWebView.dll.
@@ -224,7 +224,6 @@ func (l *WebView2Loader) CreateEnvironmentWithOptions(
 	return nil
 }
 
-
 func (e *ICoreWebView2Environment) AddRef() uint32  { return syswin32.ComAddRef(unsafe.Pointer(e)) }
 func (e *ICoreWebView2Environment) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(e)) }
 
@@ -348,8 +347,12 @@ func (c2 *ICoreWebView2Controller2) PutDefaultBackgroundColor(color COREWEBVIEW2
 	return nil
 }
 
-func (cc *ICoreWebView2CompositionController) AddRef() uint32  { return syswin32.ComAddRef(unsafe.Pointer(cc)) }
-func (cc *ICoreWebView2CompositionController) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(cc)) }
+func (cc *ICoreWebView2CompositionController) AddRef() uint32 {
+	return syswin32.ComAddRef(unsafe.Pointer(cc))
+}
+func (cc *ICoreWebView2CompositionController) Release() uint32 {
+	return syswin32.ComRelease(unsafe.Pointer(cc))
+}
 
 func (cc *ICoreWebView2CompositionController) QueryController() (*ICoreWebView2Controller, error) {
 	if cc == nil {
@@ -644,7 +647,6 @@ func (c *ICoreWebView2Controller) PutBounds(rect syswin32.RECT) error {
 	return nil
 }
 
-
 // MoveFocus moves keyboard focus into the WebView2 content.
 func (c *ICoreWebView2Controller) MoveFocus(reason uint32) error {
 	r1, _, _ := syswin32.ComSyscall(c.Vtbl.MoveFocus, uintptr(unsafe.Pointer(c)), uintptr(reason))
@@ -928,7 +930,6 @@ func NewContainsFullScreenElementChangedHandler(fn func(sender *ICoreWebView2)) 
 	})
 }
 
-
 func (w *ICoreWebView2) AddScriptToExecuteOnDocumentCreated(js string) error {
 	jsPtr := syswin32.UTF16Ptr(js)
 	r1, _, _ := syswin32.ComSyscall(
@@ -1191,7 +1192,9 @@ func (a *ICoreWebView2WebResourceRequestedEventArgs) GetDeferral() (*ICoreWebVie
 	return def, nil
 }
 
-func (r *ICoreWebView2WebResourceRequest) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(r)) }
+func (r *ICoreWebView2WebResourceRequest) Release() uint32 {
+	return syswin32.ComRelease(unsafe.Pointer(r))
+}
 
 func (r *ICoreWebView2WebResourceRequest) GetUri() string {
 	var raw *uint16
@@ -1229,9 +1232,13 @@ func (r *ICoreWebView2WebResourceRequest) GetHeaders() *ICoreWebView2HttpRequest
 	return h
 }
 
-func (r *ICoreWebView2WebResourceResponse) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(r)) }
+func (r *ICoreWebView2WebResourceResponse) Release() uint32 {
+	return syswin32.ComRelease(unsafe.Pointer(r))
+}
 
-func (h *ICoreWebView2HttpRequestHeaders) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(h)) }
+func (h *ICoreWebView2HttpRequestHeaders) Release() uint32 {
+	return syswin32.ComRelease(unsafe.Pointer(h))
+}
 
 func (h *ICoreWebView2HttpRequestHeaders) ToMap() map[string]string {
 	var iter *ICoreWebView2HttpHeadersCollectionIterator
@@ -1425,8 +1432,12 @@ func (a *ICoreWebView2DownloadStartingEventArgs) PutHandled(handled bool) {
 	_, _, _ = syswin32.ComSyscall(a.Vtbl.PutHandled, uintptr(unsafe.Pointer(a)), v)
 }
 
-func (d *ICoreWebView2DownloadOperation) AddRef() uint32  { return syswin32.ComAddRef(unsafe.Pointer(d)) }
-func (d *ICoreWebView2DownloadOperation) Release() uint32 { return syswin32.ComRelease(unsafe.Pointer(d)) }
+func (d *ICoreWebView2DownloadOperation) AddRef() uint32 {
+	return syswin32.ComAddRef(unsafe.Pointer(d))
+}
+func (d *ICoreWebView2DownloadOperation) Release() uint32 {
+	return syswin32.ComRelease(unsafe.Pointer(d))
+}
 
 func (d *ICoreWebView2DownloadOperation) AddStateChanged(handler uintptr) (EventRegistrationToken, error) {
 	var token EventRegistrationToken
