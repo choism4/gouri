@@ -1,84 +1,84 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-13	macos,windows,linux,ios,android	fn	get_window	ee7fd108c048	unreviewed				
-22	macos,windows,linux,ios,android	macro	getter!	11dfb72fa331	unreviewed				
-31	macos,windows,linux,ios,android	macro	setter!	14afacd5fbcb	unreviewed				
-61	macos,windows,linux,ios,android	fn	commands::get_all_windows	77d5f8c83f62	unreviewed				
-66	macos,windows,linux,ios,android	fn	commands::create	2fe2d9966913	unreviewed				
-71	macos,windows,linux,ios,android	fn	commands::scale_factor	c75450b367f3	unreviewed				
-72	macos,windows,linux,ios,android	fn	commands::inner_position	46baf6c38c0c	unreviewed				
-73	macos,windows,linux,ios,android	fn	commands::outer_position	eae18ca10636	unreviewed				
-74	macos,windows,linux,ios,android	fn	commands::inner_size	a6033810e189	unreviewed				
-75	macos,windows,linux,ios,android	fn	commands::outer_size	5bae8736b767	unreviewed				
-76	macos,windows,linux,ios,android	fn	commands::is_focused	1793c76d7db7	unreviewed				
-77	macos,windows,linux,ios,android	fn	commands::is_resizable	dcf4e2650497	unreviewed				
-78	macos,windows,linux,ios,android	fn	commands::is_visible	352773685465	unreviewed				
-79	macos,windows,linux,ios,android	fn	commands::is_enabled	6ae143114f46	unreviewed				
-80	macos,windows,linux,ios,android	fn	commands::title	4c8959e6eb75	unreviewed				
-81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	unreviewed				
-83	android	fn	commands::activity_name	6aa90c52f8f8	unreviewed				
-85	ios	fn	commands::scene_identifier	44a4a6e34d96	unreviewed				
-87	macos,windows,linux,ios,android	fn	commands::set_resizable	c814a9ff8e43	unreviewed				
-88	macos,windows,linux,ios,android	fn	commands::set_title	042938e7745b	unreviewed				
-89	macos,windows,linux,ios,android	fn	commands::show	709fbfb581c7	unreviewed				
-90	macos,windows,linux,ios,android	fn	commands::hide	b8f29dedd27c	unreviewed				
-91	macos,windows,linux,ios,android	fn	commands::close	8bb07ee6b2e5	unreviewed				
-92	macos,windows,linux,ios,android	fn	commands::destroy	8acef2690076	unreviewed				
-93	macos,windows,linux,ios,android	fn	commands::set_content_protected	6fccd8c55385	unreviewed				
-94	macos,windows,linux,ios,android	fn	commands::set_size	7157ee4f0938	unreviewed				
-95	macos,windows,linux,ios,android	fn	commands::set_min_size	8e1686696147	unreviewed				
-96	macos,windows,linux,ios,android	fn	commands::set_max_size	265905b75211	unreviewed				
-97	macos,windows,linux,ios,android	fn	commands::set_position	d9538c63291a	unreviewed				
-98	macos,windows,linux,ios,android	fn	commands::set_focus	5f3800eaf12a	unreviewed				
-99	macos,windows,linux,ios,android	fn	commands::set_focusable	a414f9358f48	unreviewed				
-100	macos,windows,linux,ios,android	fn	commands::set_background_color	4efb01180673	unreviewed				
-101	macos,windows,linux,ios,android	fn	commands::set_size_constraints	eaaa09296c40	unreviewed				
-102	macos,windows,linux,ios,android	fn	commands::set_theme	a5be188ecb2b	unreviewed				
-103	macos,windows,linux,ios,android	fn	commands::set_enabled	48e82773a01a	unreviewed				
-105	macos,windows,linux,ios,android	fn	commands::current_monitor	cfd7d27af728	unreviewed				
-106	macos,windows,linux,ios,android	fn	commands::primary_monitor	8d11a5e0212a	unreviewed				
-107	macos,windows,linux,ios,android	fn	commands::available_monitors	cd756cefbab1	unreviewed				
-110	macos,windows,linux,ios,android	fn	commands::monitor_from_point	d0bab9a6eeff	unreviewed				
-132	macos,windows,linux	fn	desktop_commands::is_fullscreen	37b3dacf39ef	unreviewed				
-133	macos,windows,linux	fn	desktop_commands::is_minimized	ef5c18765e38	unreviewed				
-134	macos,windows,linux	fn	desktop_commands::is_maximized	e9c33f26e51b	unreviewed				
-135	macos,windows,linux	fn	desktop_commands::is_decorated	e899baa099f5	unreviewed				
-136	macos,windows,linux	fn	desktop_commands::is_maximizable	bb918923a575	unreviewed				
-137	macos,windows,linux	fn	desktop_commands::is_minimizable	c39d76f6df69	unreviewed				
-138	macos,windows,linux	fn	desktop_commands::is_closable	e0372737090f	unreviewed				
-139	macos,windows,linux	fn	desktop_commands::cursor_position	2432e113bced	unreviewed				
-140	macos,windows,linux	fn	desktop_commands::is_always_on_top	8d3f9601c9a3	unreviewed				
-142	macos,windows,linux	fn	desktop_commands::center	1c0be6839b92	unreviewed				
-143	macos,windows,linux	fn	desktop_commands::request_user_attention	5964b863c58b	unreviewed				
-144	macos,windows,linux	fn	desktop_commands::set_maximizable	7ce897744228	unreviewed				
-145	macos,windows,linux	fn	desktop_commands::set_minimizable	82530798358b	unreviewed				
-146	macos,windows,linux	fn	desktop_commands::set_closable	fa9e52be13b0	unreviewed				
-147	macos,windows,linux	fn	desktop_commands::maximize	c2d330870609	unreviewed				
-148	macos,windows,linux	fn	desktop_commands::unmaximize	1d58fa22bbf7	unreviewed				
-149	macos,windows,linux	fn	desktop_commands::minimize	fb122e2bbc93	unreviewed				
-150	macos,windows,linux	fn	desktop_commands::unminimize	d5e65253a633	unreviewed				
-151	macos,windows,linux	fn	desktop_commands::set_decorations	dbd47e78d417	unreviewed				
-152	macos,windows,linux	fn	desktop_commands::set_shadow	21e45f709e87	unreviewed				
-153	macos,windows,linux	fn	desktop_commands::set_effects	ba5e940ccad0	unreviewed				
-154	macos,windows,linux	fn	desktop_commands::set_always_on_top	db3f97358fe9	unreviewed				
-155	macos,windows,linux	fn	desktop_commands::set_always_on_bottom	2d4b5ae457fc	unreviewed				
-156	macos,windows,linux	fn	desktop_commands::set_fullscreen	df8d2ca89b47	unreviewed				
-157	macos,windows,linux	fn	desktop_commands::set_fullscreen_on_monitor	db825989f58f	unreviewed				
-158	macos,windows,linux	fn	desktop_commands::set_simple_fullscreen	ce35401f8a7a	unreviewed				
-159	macos,windows,linux	fn	desktop_commands::set_skip_taskbar	d49120d5fb20	unreviewed				
-160	macos,windows,linux	fn	desktop_commands::set_cursor_grab	2d5efb7e8798	unreviewed				
-161	macos,windows,linux	fn	desktop_commands::set_cursor_visible	4ee65fffbc38	unreviewed				
-162	macos,windows,linux	fn	desktop_commands::set_cursor_icon	e735c2e32184	unreviewed				
-163	macos,windows,linux	fn	desktop_commands::set_cursor_position	881268b2f9f2	unreviewed				
-164	macos,windows,linux	fn	desktop_commands::set_ignore_cursor_events	f7a3a310a8c9	unreviewed				
-165	macos,windows,linux	fn	desktop_commands::start_dragging	1b650fd3201d	unreviewed				
-166	macos,windows,linux	fn	desktop_commands::start_resize_dragging	ade4b534c43a	unreviewed				
-167	macos,windows,linux	fn	desktop_commands::set_progress_bar	81135a7fbe68	unreviewed				
-168	macos,windows,linux	fn	desktop_commands::set_badge_count	9f6ec81d0215	unreviewed				
-170	macos	fn	desktop_commands::set_badge_label	760497b56039	unreviewed				
-171	macos,windows,linux	fn	desktop_commands::set_visible_on_all_workspaces	10acdeedc57c	unreviewed				
-172	macos,windows,linux	fn	desktop_commands::set_title_bar_style	d41673aef809	unreviewed				
-176	windows	fn	desktop_commands::set_overlay_icon	9673c29bbf97	unreviewed				
-194	macos,windows,linux	fn	desktop_commands::set_icon	ca169e34bc4f	unreviewed				
-206	macos,windows,linux	fn	desktop_commands::toggle_maximize	6b5e308a14b0	unreviewed				
-220	macos,windows,linux	fn	desktop_commands::internal_toggle_maximize	80e48f3ba02c	unreviewed				
-237	macos,windows,linux,ios,android	fn	init	7ad2495db9f6	unreviewed				
+13	macos,windows,linux,ios,android	fn	get_window	ee7fd108c048	translated	unit		internal/port/tauri/window_plugin.go#runWindowCommand	command handler tested; not yet independently reviewed
+22	macos,windows,linux,ios,android	macro	getter!	11dfb72fa331	not-applicable	read			Rust macro expanding commands in handleWindowPluginInvoke
+31	macos,windows,linux,ios,android	macro	setter!	14afacd5fbcb	not-applicable	read			Rust macro expanding commands in handleWindowPluginInvoke
+61	macos,windows,linux,ios,android	fn	commands::get_all_windows	77d5f8c83f62	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+66	macos,windows,linux,ios,android	fn	commands::create	2fe2d9966913	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+71	macos,windows,linux,ios,android	fn	commands::scale_factor	c75450b367f3	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+72	macos,windows,linux,ios,android	fn	commands::inner_position	46baf6c38c0c	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+73	macos,windows,linux,ios,android	fn	commands::outer_position	eae18ca10636	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+74	macos,windows,linux,ios,android	fn	commands::inner_size	a6033810e189	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+75	macos,windows,linux,ios,android	fn	commands::outer_size	5bae8736b767	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+76	macos,windows,linux,ios,android	fn	commands::is_focused	1793c76d7db7	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+77	macos,windows,linux,ios,android	fn	commands::is_resizable	dcf4e2650497	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+78	macos,windows,linux,ios,android	fn	commands::is_visible	352773685465	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+79	macos,windows,linux,ios,android	fn	commands::is_enabled	6ae143114f46	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+80	macos,windows,linux,ios,android	fn	commands::title	4c8959e6eb75	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+81	macos,windows,linux,ios,android	fn	commands::theme	13cc65a275a6	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+83	android	fn	commands::activity_name	6aa90c52f8f8	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+85	ios	fn	commands::scene_identifier	44a4a6e34d96	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+87	macos,windows,linux,ios,android	fn	commands::set_resizable	c814a9ff8e43	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+88	macos,windows,linux,ios,android	fn	commands::set_title	042938e7745b	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+89	macos,windows,linux,ios,android	fn	commands::show	709fbfb581c7	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+90	macos,windows,linux,ios,android	fn	commands::hide	b8f29dedd27c	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+91	macos,windows,linux,ios,android	fn	commands::close	8bb07ee6b2e5	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+92	macos,windows,linux,ios,android	fn	commands::destroy	8acef2690076	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+93	macos,windows,linux,ios,android	fn	commands::set_content_protected	6fccd8c55385	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+94	macos,windows,linux,ios,android	fn	commands::set_size	7157ee4f0938	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+95	macos,windows,linux,ios,android	fn	commands::set_min_size	8e1686696147	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+96	macos,windows,linux,ios,android	fn	commands::set_max_size	265905b75211	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+97	macos,windows,linux,ios,android	fn	commands::set_position	d9538c63291a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+98	macos,windows,linux,ios,android	fn	commands::set_focus	5f3800eaf12a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+99	macos,windows,linux,ios,android	fn	commands::set_focusable	a414f9358f48	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+100	macos,windows,linux,ios,android	fn	commands::set_background_color	4efb01180673	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+101	macos,windows,linux,ios,android	fn	commands::set_size_constraints	eaaa09296c40	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+102	macos,windows,linux,ios,android	fn	commands::set_theme	a5be188ecb2b	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+103	macos,windows,linux,ios,android	fn	commands::set_enabled	48e82773a01a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+105	macos,windows,linux,ios,android	fn	commands::current_monitor	cfd7d27af728	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+106	macos,windows,linux,ios,android	fn	commands::primary_monitor	8d11a5e0212a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+107	macos,windows,linux,ios,android	fn	commands::available_monitors	cd756cefbab1	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+110	macos,windows,linux,ios,android	fn	commands::monitor_from_point	d0bab9a6eeff	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+132	macos,windows,linux	fn	desktop_commands::is_fullscreen	37b3dacf39ef	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+133	macos,windows,linux	fn	desktop_commands::is_minimized	ef5c18765e38	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+134	macos,windows,linux	fn	desktop_commands::is_maximized	e9c33f26e51b	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+135	macos,windows,linux	fn	desktop_commands::is_decorated	e899baa099f5	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+136	macos,windows,linux	fn	desktop_commands::is_maximizable	bb918923a575	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+137	macos,windows,linux	fn	desktop_commands::is_minimizable	c39d76f6df69	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+138	macos,windows,linux	fn	desktop_commands::is_closable	e0372737090f	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+139	macos,windows,linux	fn	desktop_commands::cursor_position	2432e113bced	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+140	macos,windows,linux	fn	desktop_commands::is_always_on_top	8d3f9601c9a3	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+142	macos,windows,linux	fn	desktop_commands::center	1c0be6839b92	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+143	macos,windows,linux	fn	desktop_commands::request_user_attention	5964b863c58b	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+144	macos,windows,linux	fn	desktop_commands::set_maximizable	7ce897744228	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+145	macos,windows,linux	fn	desktop_commands::set_minimizable	82530798358b	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+146	macos,windows,linux	fn	desktop_commands::set_closable	fa9e52be13b0	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+147	macos,windows,linux	fn	desktop_commands::maximize	c2d330870609	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+148	macos,windows,linux	fn	desktop_commands::unmaximize	1d58fa22bbf7	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+149	macos,windows,linux	fn	desktop_commands::minimize	fb122e2bbc93	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+150	macos,windows,linux	fn	desktop_commands::unminimize	d5e65253a633	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+151	macos,windows,linux	fn	desktop_commands::set_decorations	dbd47e78d417	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+152	macos,windows,linux	fn	desktop_commands::set_shadow	21e45f709e87	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+153	macos,windows,linux	fn	desktop_commands::set_effects	ba5e940ccad0	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+154	macos,windows,linux	fn	desktop_commands::set_always_on_top	db3f97358fe9	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+155	macos,windows,linux	fn	desktop_commands::set_always_on_bottom	2d4b5ae457fc	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+156	macos,windows,linux	fn	desktop_commands::set_fullscreen	df8d2ca89b47	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+157	macos,windows,linux	fn	desktop_commands::set_fullscreen_on_monitor	db825989f58f	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+158	macos,windows,linux	fn	desktop_commands::set_simple_fullscreen	ce35401f8a7a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+159	macos,windows,linux	fn	desktop_commands::set_skip_taskbar	d49120d5fb20	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+160	macos,windows,linux	fn	desktop_commands::set_cursor_grab	2d5efb7e8798	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+161	macos,windows,linux	fn	desktop_commands::set_cursor_visible	4ee65fffbc38	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+162	macos,windows,linux	fn	desktop_commands::set_cursor_icon	e735c2e32184	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+163	macos,windows,linux	fn	desktop_commands::set_cursor_position	881268b2f9f2	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+164	macos,windows,linux	fn	desktop_commands::set_ignore_cursor_events	f7a3a310a8c9	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+165	macos,windows,linux	fn	desktop_commands::start_dragging	1b650fd3201d	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+166	macos,windows,linux	fn	desktop_commands::start_resize_dragging	ade4b534c43a	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+167	macos,windows,linux	fn	desktop_commands::set_progress_bar	81135a7fbe68	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+168	macos,windows,linux	fn	desktop_commands::set_badge_count	9f6ec81d0215	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+170	macos	fn	desktop_commands::set_badge_label	760497b56039	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+171	macos,windows,linux	fn	desktop_commands::set_visible_on_all_workspaces	10acdeedc57c	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+172	macos,windows,linux	fn	desktop_commands::set_title_bar_style	d41673aef809	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+176	windows	fn	desktop_commands::set_overlay_icon	9673c29bbf97	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+194	macos,windows,linux	fn	desktop_commands::set_icon	ca169e34bc4f	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+206	macos,windows,linux	fn	desktop_commands::toggle_maximize	6b5e308a14b0	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+220	macos,windows,linux	fn	desktop_commands::internal_toggle_maximize	80e48f3ba02c	translated	unit		internal/port/tauri/window_plugin.go#handleWindowPluginInvoke	command handler tested; not yet independently reviewed
+237	macos,windows,linux,ios,android	fn	init	7ad2495db9f6	translated	unit		internal/port/tauri/window_plugin.go#windowPlugin	drag.js verbatim + 79 command permission table verified vs reference.md

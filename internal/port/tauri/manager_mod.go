@@ -41,8 +41,10 @@ type AppManager struct {
 	listeners   *event.Listeners
 	windows     map[string]*Window
 	webviews    map[string]*Webview
+	preparing   map[string]*viewIdentity
 	channels    *ipc.ChannelDataIpcQueue
 	interceptor ipc.ChannelInterceptorFn
+	jobs        mainThreadJobs
 }
 
 // newAppManager is AppManager::with_handlers. Each instance has its own
@@ -143,29 +145,52 @@ func (m *AppManager) emit(args event.EmitArgs, filter func(event.EventTarget) bo
 }
 
 func (m *AppManager) OnWebviewClose(label string) {
-	m.mu.Lock()
-	v := m.webviews[label]
-	delete(m.webviews, label)
-	m.mu.Unlock()
-	m.listeners.RemoveWebviewListeners(label)
-	m.channels.RemoveWebviewEntries(label)
-	if v != nil {
-		v.table.CloseAll()
+	if v := m.GetWebview(label); v != nil {
+		m.closeWebview(v)
 	}
 }
 
-func (m *AppManager) OnWindowClose(label string) {
+// closeWebview forgets v, unless that happened already. Another webview that has the label by now
+// stays as it is.
+func (m *AppManager) closeWebview(v *Webview) {
+	label := v.Label()
 	m.mu.Lock()
-	w := m.windows[label]
-	delete(m.windows, label)
+	registered := m.webviews[label] == v
+	if registered {
+		delete(m.webviews, label)
+	}
 	m.mu.Unlock()
-	if w == nil {
+	if !registered {
+		return
+	}
+	m.listeners.RemoveWebviewListeners(label)
+	m.channels.RemoveWebviewEntries(label)
+	v.table.CloseAll()
+}
+
+func (m *AppManager) OnWindowClose(label string) {
+	if w := m.GetWindow(label); w != nil {
+		m.closeWindow(w)
+	}
+}
+
+// closeWindow forgets w with its menu and its webviews, unless that happened already.
+// Another window that has the label by now stays as it is.
+func (m *AppManager) closeWindow(w *Window) {
+	w.releaseMenu() // before another window can have the label
+	m.mu.Lock()
+	registered := m.windows[w.Label()] == w
+	if registered {
+		delete(m.windows, w.Label())
+	}
+	m.mu.Unlock()
+	if !registered {
 		return
 	}
 	// The window listener retains its table through the final Destroyed event.
-	for k, v := range m.Webviews() {
+	for _, v := range m.Webviews() {
 		if v.Window() == w {
-			m.OnWebviewClose(k)
+			m.closeWebview(v)
 		}
 	}
 }
