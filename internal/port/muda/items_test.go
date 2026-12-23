@@ -720,6 +720,28 @@ func TestRustDebugString(t *testing.T) {
 	}
 }
 
+// test_equality and test_key_accelerator_equality.
+func TestAcceleratorEquality(t *testing.T) {
+	physical := func(s string) Accelerator {
+		a, err := ParseAcceleratorFor(s, TargetOSMacOS)
+		equal(t, s, err, nil)
+		return a
+	}
+	logical := func(s string) KeyAccelerator {
+		a, err := ParseKeyAcceleratorFor(s, TargetOSMacOS)
+		equal(t, s, err, nil)
+		return a
+	}
+	equal(t, "equal", physical("Shift+KeyR"), NewAccelerator(kt.ModifiersShift, kt.CodeKeyR))
+	if physical("Shift+KeyR") == physical("Alt+KeyR") || physical("Alt+KeyR") == physical("KeyR") {
+		t.Error("different accelerators are equal")
+	}
+	r := NewKeyAccelerator(kt.ModifiersShift, kt.KeyCharacter{Value: "r"})
+	equal(t, "Shift+R", logical("Shift+R").Equal(r) && logical("Shift+R").ID() == r.ID(), true)
+	equal(t, "Shift+KeyR", logical("Shift+KeyR").Equal(r) && logical("Shift+KeyR").ID() == r.ID(), true)
+	equal(t, "Alt+r", logical("Alt+r").Equal(r) || logical("Alt+r").ID() == r.ID(), false)
+}
+
 func TestAcceleratorMatches(t *testing.T) {
 	a := NewAccelerator(kt.ModifiersControl|kt.ModifiersShift, kt.CodeKeyA)
 	equal(t, "matches", a.Matches(kt.ModifiersControl|kt.ModifiersShift, kt.CodeKeyA), true)
