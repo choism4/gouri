@@ -6,6 +6,7 @@ package macos
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -18,7 +19,7 @@ import (
 // The native calls of each operation, in order. "dealloc" is where the last reference went.
 
 func submenu(b muda.PlatformBackend, name string) *muda.Submenu {
-	return muda.NewSubmenuWithID(b, muda.NewMenuId(name), name, true)
+	return made(muda.NewSubmenuWithID(b, muda.NewMenuId(name), name, true))
 }
 
 func item(b muda.PlatformBackend, name string) *muda.MenuItem {
@@ -27,11 +28,15 @@ func item(b muda.PlatformBackend, name string) *muda.MenuItem {
 
 func normal(i *muda.MenuItem) muda.MenuItemKind { return muda.MenuItemKindNormal{Item: i} }
 
-func native(m muda.ContextMenu) id { return id(NSMenu(m)) }
+// native returns 0 if m is closed or busy.
+func native(m muda.ContextMenu) id {
+	nsMenu, _ := NSMenu(m)
+	return id(nsMenu)
+}
 
 func TestMenuCalls(t *testing.T) {
 	f := newFake(t)
-	m := muda.NewMenu(f)
+	m := newMenu(f)
 	f.expect("menu1 init", "menu1 setAutoenablesItems: false", "delegate1 init", "menu1 setDelegate: delegate1")
 	a, c := item(f, "&A"), item(f, "C")
 	f.expect()
@@ -59,7 +64,7 @@ func TestMenuCalls(t *testing.T) {
 
 func TestSubmenuCalls(t *testing.T) {
 	f := newFake(t)
-	m, s, a := muda.NewMenu(f), submenu(f, "S"), item(f, "A")
+	m, s, a := newMenu(f), submenu(f, "S"), item(f, "A")
 	must(t, s.Append(a))
 	f.take()
 	must(t, m.Append(s))
@@ -165,17 +170,17 @@ func TestIconCalls(t *testing.T) {
 	i := muda.NewIconMenuItemWithID(f, muda.NewMenuId("i"), "I", true, icon, nil)
 	must(t, s.Append(i))
 	calls := f.take()
-	i.SetIcon(icon)
+	must(t, i.SetIcon(icon))
 	// 18 points high, the width in proportion.
 	f.expect("image2 initWithData: 4x2 png", "image2 setSize: {36 18}", "item1 setImage: image2", "image1 dealloc")
 	if joined := strings.Join(calls, "\n"); !strings.HasSuffix(joined, "image1 setSize: {36 18}\nitem1 setImage: image1\nmenu1 addItem: item1") {
 		t.Errorf("creation:\n%s", joined)
 	}
-	i.SetIcon(nil)
+	must(t, i.SetIcon(nil))
 	f.expect("item1 setImage: nil", "image2 dealloc")
-	i.SetNativeIcon(nativeIcon("Folder"))
+	must(t, i.SetNativeIcon(nativeIcon("Folder")))
 	f.expect("NSImage imageNamed: NSImageNameFolder", "NSFolder image setSize: {18 18}", "item1 setImage: NSFolder image")
-	i.SetNativeIcon(nativeIcon("no such icon"))
+	must(t, i.SetNativeIcon(nativeIcon("no such icon")))
 	f.expect(`NSImage imageNamed: "no such icon"`, "item1 setImage: nil")
 	equal(t, "the shared image", f.shared("NSFolder image").size, nsSize{18, 18}) // quirk
 	icon.Close()
@@ -196,23 +201,53 @@ func TestIconWithoutImage(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 	equal(t, "items", len(s.Items()), 0)
-	i.SetIcon(nil)
+	must(t, i.SetIcon(nil))
 	must(t, s.Append(i))
 	f.take()
-	logged(t, `level=ERROR msg="muda: cannot set the icon of a menu item" error="an icon of 0 by 0 pixels cannot be an image"`, func() { i.SetIcon(&empty) })
+	if err := i.SetIcon(&empty); err == nil || err.Error() != "an icon of 0 by 0 pixels cannot be an image" {
+		t.Errorf("error = %v", err)
+	}
 	f.expect()
 	u := submenu(f, "U")
-	u.SetIcon(&empty)
-	m := muda.NewMenu(f)
+	must(t, u.SetIcon(&empty)) // it has no native item yet
+	m := newMenu(f)
 	if m.Append(u) == nil {
 		t.Error("a submenu with an empty icon was added")
 	}
 	good := newWorld(t, f.b, nil).icon([]any{2.0, 2.0})
 	f.badImages = true
-	logged(t, `level=ERROR msg="muda: cannot set the icon of a menu item" error="AppKit does not accept the image of the icon"`, func() { i.SetIcon(good) })
-	if err := u.Append(i); err == nil || err.Error() != "AppKit does not accept the image of the icon" {
+	if err := i.SetIcon(good); err == nil || err.Error() != "AppKit does not accept the image of the icon" {
 		t.Errorf("error = %v", err)
 	}
+	must(t, u.Append(i)) // without the icon that was refused
+
+	// An item in several menus: a refused icon changes none of its native items, and the item keeps the old
+	// one. A good one changes all of them, with one image.
+	f.badImages = false
+	must(t, i.SetIcon(good))
+	old := f.objects[f.b.itemsOf(t, i)[0]].image
+	f.take()
+	f.badImages = true
+	if i.SetIcon(good) == nil || i.SetIcon(&empty) == nil {
+		t.Error("no error")
+	}
+	if calls := strings.Join(f.take(), "\n"); strings.Contains(calls, "setImage:") {
+		t.Errorf("calls %s", calls)
+	}
+	f.badImages = false
+	third := submenu(f, "third")
+	must(t, third.Append(i))
+	copies := f.b.itemsOf(t, i)
+	equal(t, "native items", len(copies), 3)
+	equal(t, "images that stayed", f.objects[copies[0]].image == old && f.objects[copies[1]].image == old, true)
+	equal(t, "image of a new native item", f.objects[copies[2]].image != 0, true)
+	f.take()
+	must(t, i.SetIcon(good))
+	equal(t, "images made", strings.Count(strings.Join(f.take(), "\n"), "initWithData:"), 1)
+	for _, c := range copies {
+		equal(t, "image", f.objects[c].image, f.objects[copies[0]].image)
+	}
+	third.Close()
 	for _, c := range []interface{ Close() }{good, &empty, i, s, u, m} {
 		c.Close()
 	}
@@ -263,7 +298,7 @@ func TestPredefinedItemCalls(t *testing.T) {
 // application. Removal of an older one leaves that slot alone.
 func TestServicesMenus(t *testing.T) {
 	f := newFake(t)
-	m, s := muda.NewMenu(f), submenu(f, "S")
+	m, s := newMenu(f), submenu(f, "S")
 	p := muda.NewServices(f, testOS, 0, nil)
 	must(t, s.Append(p))
 	must(t, m.Append(s))
@@ -286,7 +321,7 @@ func TestServicesMenus(t *testing.T) {
 
 func TestMenusOfTheApplication(t *testing.T) {
 	f := newFake(t)
-	bar, other, s := muda.NewMenu(f), muda.NewMenu(f), submenu(f, "S")
+	bar, other, s := newMenu(f), newMenu(f), submenu(f, "S")
 	f.take()
 	must(t, SetAsWindowsMenuForNSApp(s))
 	f.expect("app mainMenu")
@@ -334,7 +369,7 @@ func TestMenusOfTheApplication(t *testing.T) {
 // TestSubmenuLeavesTheApplication: closing a submenu that is the Windows and Help menu clears the slots.
 func TestSubmenuLeavesTheApplication(t *testing.T) {
 	f := newFake(t)
-	bar := muda.NewMenu(f)
+	bar := newMenu(f)
 	s := submenu(f, "S")
 	must(t, bar.Append(s))
 	must(t, InitForNSApp(bar))
@@ -359,7 +394,7 @@ func TestPlatformItemOnItsOwn(t *testing.T) {
 		defer ref.Close()
 		return ref.Item().(*PlatformMenuItem)
 	}
-	m, s, a := muda.NewMenu(f), submenu(f, "S"), item(f, "a")
+	m, s, a := newMenu(f), submenu(f, "S"), item(f, "a")
 	c := muda.NewCheckMenuItemWithID(f, muda.NewMenuId("c"), "c", true, true, nil)
 	pa, pc := platform(normal(a)), platform(muda.MenuItemKindCheck{Item: c})
 	report := func(p *PlatformMenuItem) string {
@@ -405,7 +440,7 @@ func TestServicesItemWithoutMenu(t *testing.T) {
 // Upstream leaves the instances of the items before it behind. AppKit does not see them.
 func TestQuirkFailedChildLeaks(t *testing.T) {
 	f := newFake(t)
-	m, s, a, b := muda.NewMenu(f), submenu(f, "S"), item(f, "A"), item(f, "B")
+	m, s, a, b := newMenu(f), submenu(f, "S"), item(f, "A"), item(f, "B")
 	must(t, s.Append(a))
 	must(t, s.Append(b))
 	bad, _ := accelerator([]any{0.0, "code", "AltLeft"})
@@ -457,8 +492,14 @@ func TestThreads(t *testing.T) {
 	if err := s.Append(a); err == nil || err.Error() != "can only create menu item on the main thread" {
 		t.Errorf("error %v", err)
 	}
-	panics(t, "`muda::Menu` can only be created on the main thread", func() { muda.NewMenu(f) })
-	panics(t, "`muda::PlatformMenuItem` can only be created on the main thread", func() { submenu(f, "x") })
+	m, err := muda.NewMenu(f)
+	if m != nil || !errors.Is(err, errNotOnMainThread) {
+		t.Errorf("menu %v, error %v", m, err)
+	}
+	x, err := muda.NewSubmenu(f, "x", true)
+	if x != nil || !errors.Is(err, errNotOnMainThread) {
+		t.Errorf("submenu %v, error %v", x, err)
+	}
 	ran := 0
 	f.b.DispatchOnMainThread(func() { ran++ })
 	equal(t, "ran at once", ran, 0)
@@ -486,7 +527,7 @@ func TestStripsMnemonics(t *testing.T) {
 // frees also what was left behind.
 func TestFailedChildKeepsNothingElse(t *testing.T) {
 	f := newFake(t)
-	m, s, inner, bad := muda.NewMenu(f), submenu(f, "S"), submenu(f, "Inner"), item(f, "bad")
+	m, s, inner, bad := newMenu(f), submenu(f, "S"), submenu(f, "Inner"), item(f, "bad")
 	separator := muda.NewSeparator(f, testOS, 0)
 	must(t, s.Append(separator))
 	must(t, s.Append(inner))

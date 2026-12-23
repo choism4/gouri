@@ -15,7 +15,9 @@ The rules here were tried on one slice first: tao's Windows window state, in
   request says so as a breaking change.
 - An application behaves as it does on Tauri, also where we would have designed it differently. A
   defect of upstream is matched, listed under [Upstream quirks](#upstream-quirks) and has a test. The
-  only reasons to depart are a crash, memory unsafety or a security problem.
+  only reasons to depart are a crash, memory unsafety or a security problem, and one more case: work
+  queued for a window that is closed by the time it runs is dropped if it would bring back a window that
+  neither the application nor the user can close. See [Departures](#departures-from-upstream).
 
 ## Package layout
 
@@ -79,6 +81,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | trait used for dispatch | interface declared where it is consumed |
 | trait used as an extension (`WindowExtWindows`) | plain methods |
 | generic event type `T` | dropped; the user event is always the runtime's message type |
+| `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
 | `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
@@ -249,6 +252,25 @@ call that can send a message, call a delegate or run a nested loop:
   `GetWindowRect` fails in `WM_WINDOWPOSCHANGING`, the move is not adjusted, but a window that belongs at
   the bottom still goes there. This is one rule for the whole port, so it alone does not make a ledger
   row `divergent`; the function says what it does.
+- **Where upstream panics because a `RefCell` is borrowed already, Go returns `ErrBusy`** and has changed
+  nothing. There is no exception and no change that is kept for later. In the menu types every setter of an
+  item, a submenu and a menu returns an error and holds the exclusive borrow of the item for its whole run,
+  and so do adding and removing for the container. A call from inside of such a run, or from another
+  goroutine, is `ErrBusy`. In the menu and tray types `WithPlatform` stands for `borrow` and `WithPlatformMut` for `borrow_mut`, and a
+  platform package uses the one that upstream uses there. A call that upstream refuses before it borrows
+  returns that error, such as removing an item that is in another menu. Only the drop of the last owner is
+  never refused, as in Rust.
+- **Attaching and removing borrow the item and everything in it before anything changes.** Upstream borrows
+  each item when it comes to it and panics halfway. So a native copy is made, filled and filed without a
+  change in between, and all copies of an item always show the same.
+- **When the platform refuses an icon, the item keeps the one it has**, in the state and in every native
+  item. Upstream panics after it has changed the state. A platform package prepares what can fail before it
+  changes the first native item. An accelerator that is refused stays in the state, because upstream
+  returns that error itself; see the quirks below.
+- **An icon whose width times height does not fit into 32 bits is refused** with the error for a wrong
+  number of pixels. In a release build muda and tray-icon wrap there and accept 65536 by 65536 without a
+  pixel, and Windows then reads past the buffer. Tests: `TestIconSizeDoesNotWrap` of muda,
+  `TestIconDimensionsOverflowRefused` of trayicon.
 
 ### Logging
 
@@ -276,6 +298,13 @@ that package are compared with. "Source" means it was read in the pinned source 
 | Windows: the page of a hidden window is not told that it is hidden | Tauri | `page-*` scenarios |
 | Windows: a borderless fullscreen request for a monitor that is gone makes the window fullscreen on the primary monitor instead of failing | source | `TestQuirkFullscreenOnMissingMonitor` |
 | Windows: switching from one fullscreen monitor or mode to another replaces the saved placement, so leaving returns to the first fullscreen rectangle | source | `TestQuirkSwitchingMonitorReplacesTheSavedPlacement` |
+| macOS: window levels are the keys of the levels, so a window on top is on level 5, where AppKit's floating windows are on 3 | source | `TestQuirkWindowLevels` |
+| macOS: going from exclusive fullscreen on one display to exclusive fullscreen on another leaves the first captured | source | `TestQuirkFirstDisplayStaysCaptured` |
+| macOS: closing a window that is in exclusive fullscreen leaves the display captured (one that is closed on the way in gives it back), and in simple fullscreen the Dock and the menu bar hidden | source | `TestQuirkClosingDoesNotRestoreTheScreen` |
+| macOS: of two windows in simple fullscreen, the first to enter shows the Dock and the menu bar again when it leaves, though the other still covers the screen; that one then leaves them hidden | source | `TestQuirkTwoWindowsInSimpleFullscreen` |
+| macOS: entering and leaving fullscreen in one turn of the loop queues two toggles, and the second comes in the middle of the first transition | source | `TestQuirkFullscreenOnAndOffAtOnce` |
+| macOS: leaving simple fullscreen makes the window lower by its title bar, since the rectangle of the content is saved as that of the window | source | `TestSimpleFullscreen` |
+| macOS: a new position of the traffic lights shows only after the view is drawn again | source | `TestQuirkTrafficLightInsetWaitsForDrawing` |
 | Windows: web views that fill the same window share one subclass slot. The last one made follows the size of the window, the others do not, and closing any of them stops the last one too | source | `TestQuirkTwoWebViewsFillOneParent`, `TestNativeQuirkTwoWebViewsFillOneParent` |
 | Windows: when creating a web view fails, its container stays in the window, and once the subclass is attached the web view stays with it | source | `TestFailureOfEachCall`, `TestReplacedBoxOfAFailedWebView`, `TestNativeFailureInAHandler` |
 | Windows: a `WM_QUIT` that arrives while a web view is made ends the creation with an error, and is not posted again | source | `TestLateAnswer`, `TestNativeQuit` |
@@ -294,6 +323,9 @@ that package are compared with. "Source" means it was read in the pinned source 
 | Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
 | Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
 | Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
+| Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
+| Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
+| The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |
 | `ContextMenu::as_submenu_unchecked` of muda looks for a menu, not a submenu | source | `TestMenuIdentifiersAndCasts` |
 | `remove_at` of a menu sends a change event also when the position holds no item | source | `TestInsertionOrder` |
 | An accelerator the platform refuses stays set on the item, and a menu item builder drops the error | source | `TestSetters`, `TestBuilders` |
@@ -308,6 +340,14 @@ that package are compared with. "Source" means it was read in the pinned source 
 
 Not a quirk, though it looks like one: tao calls `GetWindowPlacement` with `length` 0. Windows fills the
 structure in all the same and sets `length`, so the later `SetWindowPlacement` works. The probe checked it.
+
+## Departures from upstream
+
+Behaviour that differs from Tauri on purpose. Everything else that differs is a bug.
+
+| Departure | What Tauri does, and how it was seen | Test |
+|---|---|---|
+| macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on a hosted runner with macOS 26.7.3, one machine, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
 
 ## What stays and what goes
 
@@ -352,8 +392,8 @@ Copy it into the pull request and answer every line.
       loop, what is held across it and what is checked after it; the test that closes the window there.
 - [ ] **Retained pointers**: everything native keeps after a call, as an ID or a pinned address, and who
       releases it. New callbacks, one per behaviour.
-- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures, only for a crash,
-      memory unsafety or security.
+- [ ] **Quirks matched**: rows added to Upstream quirks, each with a test. Departures listed
+      with their reason and a test.
 - [ ] **Evidence**: what was run against real Tauri and where, what was only unit tested or read, and
       what stays unproven.
 - [ ] **Ledger**: no row `ported` by its own translator; notes name every known difference; removed
@@ -418,10 +458,10 @@ macOS shared files and owning lanes after slice 2:
 
 | File / symbol | Owner | Why it is shared |
 |---|---|---|
-| `window.go` (`type Window`, `ID`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `emitEvent`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers serve both lanes; `emitEvent` calls `Window.Eval` (`webview.go`); `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go`) |
-| `window_native.go` (`App.createWindowOnMain`) | Lane C (window) | Creates both `NSWindow` and `WKWebView`, calling `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView` |
+| `window.go` (`type Window`, `ID`, `ErrWindowClosed`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `noteEffectiveAppearanceOnMain`, `emitEvent`, `SetBackgroundColor`, `SetTrafficLightPosition`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers and `ErrWindowClosed` serve both lanes; `noteEffectiveAppearanceOnMain` is called by `GouriWKWebView` (`dragdrop.go`); `emitEvent` calls `Window.Eval` (`webview.go`); `SetBackgroundColor` and `SetTrafficLightPosition` appear in both wry and tao ledger rows; `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go` and emptying `msgHandlerWindows`, `navDelegateWindows`, `uiDelegateWindows`, and `delegateWindows`) |
+| `window_native.go` (`App.createWindowOnMain`, `applyTrafficLightPositionOnMain`, `computeTrafficLightLayout`, `reapplyTrafficLightPositionOnMain`) | Lane C (window) | `createWindowOnMain` creates both `NSWindow` and `WKWebView`, builds `ipcResponseSchemeHandler`, fills `msgHandlerWindows`/`navDelegateWindows`/`uiDelegateWindows`, and calls `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView`; the three traffic-light helpers appear in both wry and tao ledger rows |
 | `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
-| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:` |
+| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`; `extractPasteboardFilePaths`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:`; `extractPasteboardFilePaths` appears in both wry and tao ledger rows |
 | `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
 | `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
 | `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
@@ -484,3 +524,4 @@ Outside a function-by-function translation:
 | raw-window-handle traits | an interface between Rust crates | `NativeHandle` |
 | Linked frameworks | no linker without cgo | `purego.Dlopen` at start, with an error when a symbol is missing |
 | `regex-automata` 10 MiB NFA size and `regex-syntax` nesting limits in `globset` | Go does not link `regex-automata` | `internal/port/gitignore` enforces nesting depth `<= 248` and a conservative estimated NFA budget `<= 10 MiB` (280 bytes/class, 32 bytes/other instruction), failing closed at `Builder.Build()` with an empty matcher; Go may refuse earlier than Rust, never later |
+| `Path::components().collect::<PathBuf>()` / `PathBuf::push` on Windows verbatim paths (`\\?\...`) | `tauri/src/scope/fs.rs` is not in `port/upstream.json` yet; behavior depends on Rust's standard library | `internal/port/tauri/scope` (`collectPathComponents`) reproduces `rust-lang/rust` 1.100.1 (`20ddd0171`, `library/std/src/path.rs:1370-1408,710-775`, `library/std/src/sys/path/windows_prefix.rs:62-120`; identical `_push` logic in 1.98.1): verbatim prefixes (`Verbatim`, `VerbatimDisk`, `VerbatimUNC`) remove `.` and pop the preceding `Normal` component on `..` (dropping `..` at root), and because `_push` re-parses each chunk without a verbatim prefix, `/` inside a chunk also splits and triggers `.`/`..`/root; non-verbatim paths keep `..`. Re-verify when upgrading the compared Rust version. |
