@@ -27,6 +27,7 @@ const (
 	waitThreadIDMsg uint32 = 0xC104
 	waitUntilMsg    uint32 = 0xC105
 	cancelWaitMsg   uint32 = 0xC106
+	taskbarMsg      uint32 = 0xC107
 )
 
 func goroutineID() string {

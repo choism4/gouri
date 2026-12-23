@@ -515,7 +515,7 @@ func TestRunnerScaleFactorDuringTheRedraw(t *testing.T) {
 		r.ownedWindows(func(h HWND) { r.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(h)}) })
 		if reused {
 			f.destroy(w)
-			r.removeWindow(w.hwnd)
+			r.removeWindow(w.hwnd, w)
 			if next := f.open(); next.hwnd != w.hwnd {
 				t.Fatal("want the same handle")
 			} else {
@@ -535,7 +535,11 @@ func TestRunnerScaleFactorDuringTheRedraw(t *testing.T) {
 	}
 	r := newEventLoopRunner(0, 0)
 	r.registerWindow(1, nil)
-	r.removeWindow(1)
+	r.removeWindow(1, &Window{})
+	if len(r.windows) != 1 || len(r.ownedWindowsSet) != 1 {
+		t.Error("removed by another owner")
+	}
+	r.removeWindow(1, nil)
 	if len(r.windows) != 0 {
 		t.Error("a removed window stays")
 	}
@@ -562,7 +566,7 @@ func TestRunnerOwnedWindows(t *testing.T) {
 		t.Errorf("visited %#x", got)
 	}
 	// What is removed during a visit stays, as upstream; what is added is kept.
-	visit(func(h HWND) { r.removeWindow(h); r.registerWindow(0x600, nil) })
+	visit(func(h HWND) { r.removeWindow(h, r.windows[h]); r.registerWindow(0x600, nil) })
 	if got := visit(nil); !reflect.DeepEqual(got, []HWND{0x100, 0x101, 0x500, 0x600}) {
 		t.Errorf("visited %#x", got)
 	}
@@ -583,7 +587,7 @@ func TestRunnerOwnedWindows(t *testing.T) {
 	if got := visit(nil); !reflect.DeepEqual(got, []HWND{0x500, 0x600}) {
 		t.Errorf("visited %#x", got)
 	}
-	r.removeWindow(0x600)
+	r.removeWindow(0x600, nil)
 	if got := visit(nil); !reflect.DeepEqual(got, []HWND{0x500}) {
 		t.Errorf("visited %#x", got)
 	}
