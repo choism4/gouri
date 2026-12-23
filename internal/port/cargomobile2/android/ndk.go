@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
@@ -390,7 +391,10 @@ func (e *NDKEnv) RequiredLibs(runner util.Runner, elf, triple string) ([]string,
 		return nil, &RequiredLibsError{Kind: RequiredLibsErrMissingTool, Err: err}
 	}
 	elfPath := stripVerbatimDisk(elf)
-	cmd := util.Command{Program: readelf, Args: []string{"-d", elfPath}}
+	cmd := util.Cmd(util.AddEnv(nil), readelf, "-d", elfPath)
+	cmd.Stdin = util.Discard
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &RequiredLibsError{
@@ -404,6 +408,13 @@ func (e *NDKEnv) RequiredLibs(runner util.Runner, elf, triple string) ([]string,
 			Kind:    RequiredLibsErrCommandFailed,
 			Command: fmt.Sprintf("%s %v", cmd.Program, cmd.Args),
 			Err:     fmt.Errorf("exit status %d: %s", out.ExitCode, string(out.Stderr)),
+		}
+	}
+	if !utf8.Valid(out.Stdout) {
+		return nil, &RequiredLibsError{
+			Kind:    RequiredLibsErrCommandFailed,
+			Command: fmt.Sprintf("%s %v", cmd.Program, cmd.Args),
+			Err:     fmt.Errorf("invalid utf-8 sequence"),
 		}
 	}
 	seen := make(map[string]struct{})

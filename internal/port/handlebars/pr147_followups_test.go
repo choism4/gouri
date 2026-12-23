@@ -28,9 +28,18 @@ func TestPR147FollowUps(t *testing.T) {
 	if _, err := parseSerdeJSON(obj128); err == nil {
 		t.Fatal("128 nested objects must fail with recursion limit exceeded")
 	}
+	// Side-by-side arrays/objects must restore remainingDepth after closing.
+	sideArr := "[" + strings.Repeat("[],", 299) + "[]]"
+	if _, err := parseSerdeJSON(sideArr); err != nil {
+		t.Fatalf("300 side-by-side arrays must succeed (depth restored), got %v", err)
+	}
+	sideObj := "[" + strings.Repeat("{},", 299) + "{}]"
+	if _, err := parseSerdeJSON(sideObj); err != nil {
+		t.Fatalf("300 side-by-side objects must succeed (depth restored), got %v", err)
+	}
 
-	// Lone low surrogate rejected directly by parseSerdeJSON.
-	for _, bad := range []string{`"\uDC00"`, `"\uDFFF"`} {
+	// Lone low surrogate rejected directly by parseSerdeJSON (including two in a row).
+	for _, bad := range []string{`"\uDC00"`, `"\uDFFF"`, `"\uDC00\uDC00"`} {
 		if _, err := parseSerdeJSON(bad); err == nil {
 			t.Fatalf("expected lone low surrogate error for %s", bad)
 		}
@@ -42,7 +51,7 @@ func TestPR147FollowUps(t *testing.T) {
 		}
 	}
 	// Non-string object keys rejected directly by parseSerdeJSON.
-	for _, bad := range []string{`{a:1}`, `{1:2}`, `{true:1}`} {
+	for _, bad := range []string{`{a:1}`, `{1:2}`, `{true:1}`, `{xa":1}`} {
 		if _, err := parseSerdeJSON(bad); err == nil {
 			t.Fatalf("expected non-string object key error for %s", bad)
 		}

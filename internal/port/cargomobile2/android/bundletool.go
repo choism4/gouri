@@ -42,19 +42,16 @@ func (b BundletoolJarInfo) DownloadURL() string {
 	return fmt.Sprintf("https://github.com/google/bundletool/releases/download/%s/%s", b.Version, b.FileName())
 }
 
-// RunCommandForOS mirrors BundletoolJarInfo::run_command.
+// RunCommandForOS mirrors BundletoolJarInfo::run_command (inherited env, duplicated streams).
 func (b BundletoolJarInfo) RunCommandForOS(toolsDir, goos string) util.Command {
-	return util.Command{
-		Program: "java",
-		Args:    []string{"-jar", b.InstallationPathForOS(toolsDir, goos)},
-	}
+	return util.Cmd(util.AddEnv(nil), "java", "-jar", b.InstallationPathForOS(toolsDir, goos)).DupStdio()
 }
 
 // BundletoolCommandForOS mirrors cargo_mobile2::android::bundletool::command.
 // On macOS it invokes `bundletool` directly; on other OSes it invokes `java -jar <jar>`.
 func BundletoolCommandForOS(toolsDir, goos string) util.Command {
 	if goos == "darwin" {
-		return util.Command{Program: "bundletool"}
+		return util.Cmd(util.AddEnv(nil), "bundletool").DupStdio()
 	}
 	return DefaultBundletoolJarInfo.RunCommandForOS(toolsDir, goos)
 }

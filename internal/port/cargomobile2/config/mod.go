@@ -8,6 +8,7 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/android"
@@ -42,21 +43,28 @@ type Config struct {
 
 // FromRaw mirrors Config::from_raw.
 func FromRaw(rootDir string, raw Raw) (*Config, error) {
+	return FromRawForOS(rootDir, raw, runtime.GOOS)
+}
+
+// FromRawForOS mirrors Config::from_raw for an explicit GOOS: on macOS,
+// apple::config::Config::from_raw runs even when raw.Apple is nil (requiring
+// `apple.development-team`).
+func FromRawForOS(rootDir string, raw Raw, goos string) (*Config, error) {
 	a, err := app.FromRaw(rootDir, raw.App)
 	if err != nil {
-		return nil, fmt.Errorf("app config invalid: %w", err)
+		return nil, err
 	}
 	var ap *applecfg.Config
-	if raw.Apple != nil {
+	if goos == "darwin" {
 		c, err := applecfg.FromRaw(a, raw.Apple)
 		if err != nil {
-			return nil, fmt.Errorf("apple config invalid: %w", err)
+			return nil, err
 		}
 		ap = c
 	}
 	ad, err := android.FromRaw(a, raw.Android)
 	if err != nil {
-		return nil, fmt.Errorf("android config invalid: %w", err)
+		return nil, err
 	}
 	return &Config{App: a, Apple: ap, Android: ad}, nil
 }
@@ -64,12 +72,17 @@ func FromRaw(rootDir string, raw Raw) (*Config, error) {
 // LoadOrGen mirrors Config::load_or_gen using an explicit generator function
 // (so callers inject non-interactive detection or Prompter without touching stdin).
 func LoadOrGen(cwd string, generate func() (Raw, error)) (*Config, Origin, error) {
-	root, raw, found, err := LoadRaw(cwd)
+	return LoadOrGenForOS(cwd, generate, runtime.GOOS)
+}
+
+// LoadOrGenForOS mirrors Config::load_or_gen for an explicit GOOS.
+func LoadOrGenForOS(cwd string, generate func() (Raw, error), goos string) (*Config, Origin, error) {
+	root, raw, found, err := LoadRawForOS(cwd, goos)
 	if err != nil {
-		return nil, OriginLoaded, err
+		return nil, OriginLoaded, fmt.Errorf("Failed to load config: %w", err)
 	}
 	if found {
-		cfg, err := FromRaw(root, raw)
+		cfg, err := FromRawForOS(root, raw, goos)
 		if err != nil {
 			return nil, OriginLoaded, fmt.Errorf("Config file at %s invalid: %w", root, err)
 		}
@@ -86,7 +99,7 @@ func LoadOrGen(cwd string, generate func() (Raw, error)) (*Config, Origin, error
 	if canon, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = canon
 	}
-	cfg, err := FromRaw(abs, genRaw)
+	cfg, err := FromRawForOS(abs, genRaw, goos)
 	if err != nil {
 		return nil, OriginFreshlyMinted, err
 	}

@@ -280,6 +280,24 @@ func rustComponents(p, goos string) []pathComp {
 	return out
 }
 
+// RustPathToForwardSlashesForOS mirrors
+// `dunce::simplified(path).components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>().join("/")`
+// (used by bicycle::TransformPathForOS before Handlebars rendering).
+func RustPathToForwardSlashesForOS(p, goos string) string {
+	if p == "" {
+		return ""
+	}
+	if goos == "windows" {
+		p = dunceSimplified(p)
+	}
+	comps := rustComponents(p, goos)
+	parts := make([]string, len(comps))
+	for i, c := range comps {
+		parts[i] = c.text
+	}
+	return strings.Join(parts, "/")
+}
+
 func compsEqual(a, b pathComp, goos string) bool {
 	if a.kind != b.kind {
 		return false
