@@ -7,7 +7,7 @@
 // Ownership:
 // - GdkDisplay*, GdkSeat*, GdkDevice*, GdkWindow* returned by default_* and
 //   seat.pointer() are borrowed from GDK/GTK; never unreffed.
-// - GtkWindow passed to SetSizeConstraints and WindowMaximizeProcess is borrowed.
+// - GtkWindow passed to SetSizeConstraints is borrowed. Delayed maximize owns one reference until Close.
 
 package linux
 
@@ -64,6 +64,8 @@ type GdkUtilSys interface {
 
 // GtkWindowUtil abstracts the GtkWindowExt + WidgetExt methods used by util.rs.
 type GtkWindowUtil interface {
+	Ref()
+	Unref()
 	ScaleFactor() float64
 	SetGeometryHints(geom GDKGeometry, mask GDKWindowHints)
 	SetResizable(resizable bool)
@@ -142,24 +144,39 @@ func SetSizeConstraints(window GtkWindowUtil, constraints tao.WindowSizeConstrai
 }
 
 // WindowMaximizeProcess mirrors util::WindowMaximizeProcess.
-type WindowMaximizeProcess struct {
-	window    GtkWindowUtil // borrowed GtkWindow
+type WindowMaximizeProcess struct{ *maximizeOwner }
+
+// Close on the GTK thread after Break or cancellation.
+func (p *WindowMaximizeProcess) Close() {
+	if p == nil || p.maximizeOwner == nil || p.window == nil {
+		return
+	}
+	w := p.window
+	p.window = nil
+	w.Unref()
+}
+
+type maximizeOwner struct {
+	window    GtkWindowUtil // retained GtkWindow
 	resizable bool
 	step      uint8
 }
 
 // NewWindowMaximizeProcess mirrors WindowMaximizeProcess::new.
 func NewWindowMaximizeProcess(window GtkWindowUtil, resizable bool) *WindowMaximizeProcess {
-	return &WindowMaximizeProcess{
+	if window != nil {
+		window.Ref()
+	}
+	return &WindowMaximizeProcess{&maximizeOwner{
 		window:    window,
 		resizable: resizable,
 		step:      0,
-	}
+	}}
 }
 
 // NextStep mirrors WindowMaximizeProcess::next_step.
 func (p *WindowMaximizeProcess) NextStep() ControlFlow {
-	if p == nil || p.window == nil {
+	if p == nil || p.maximizeOwner == nil || p.window == nil {
 		return ControlFlowBreak
 	}
 	switch p.step {

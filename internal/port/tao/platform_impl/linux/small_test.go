@@ -149,10 +149,11 @@ type fakeMon struct {
 }
 
 type fakeDispSys struct {
-	display uintptr
-	primary uintptr
-	mons    []fakeMon
-	atPoint func(x, y int32) uintptr
+	refs     int
+	display  uintptr
+	primary  uintptr
+	mons     []fakeMon
+	retained map[uintptr]fakeMon
 }
 
 func (d *fakeDispSys) GdkDisplayGetDefault() uintptr { return d.display }
@@ -175,12 +176,26 @@ func (d *fakeDispSys) GdkDisplayGetPrimaryMonitor(disp uintptr) uintptr {
 	return d.primary
 }
 func (d *fakeDispSys) GdkDisplayGetMonitorAtPoint(disp uintptr, x, y int32) uintptr {
-	if disp == 0 || d.atPoint == nil {
+	if disp == 0 {
 		return 0
 	}
-	return d.atPoint(x, y)
+	var best uintptr
+	var distance int64
+	for _, m := range d.mons {
+		g := m.geom
+		dx := max(int64(g.X)-int64(x), int64(x)-int64(g.X+g.Width)+1, 0)
+		dy := max(int64(g.Y)-int64(y), int64(y)-int64(g.Y+g.Height)+1, 0)
+		if best == 0 || dx+dy < distance {
+			best = m.ptr
+			distance = dx + dy
+		}
+	}
+	return best
 }
 func (d *fakeDispSys) GdkMonitorGetModel(ptr uintptr) (string, bool) {
+	if m, ok := d.retained[ptr]; ok {
+		return m.model, m.has
+	}
 	for _, m := range d.mons {
 		if m.ptr == ptr {
 			return m.model, m.has
@@ -213,15 +228,6 @@ func TestMonitorsMultiFractionalAndOutsidePoint(t *testing.T) {
 			{ptr: 0x100, model: "PrimaryLess-1", has: true, geom: GdkRectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, scale: 1.5},
 			{ptr: 0x200, model: "", has: false, geom: GdkRectangle{X: 1920, Y: -200, Width: 2560, Height: 1440}, scale: 1.25},
 		},
-		atPoint: func(x, y int32) uintptr {
-			if x >= 0 && x < 1920 && y >= 0 && y < 1080 {
-				return 0x100
-			}
-			if x >= 1920 && x < 4480 && y >= -200 && y < 1240 {
-				return 0x200
-			}
-			return 0
-		},
 	}
 
 	if _, err := NewMonitorHandle(ds, 0, 0); !errors.Is(err, ErrNoDisplay) {
@@ -238,6 +244,9 @@ func TestMonitorsMultiFractionalAndOutsidePoint(t *testing.T) {
 	}
 
 	all := AvailableMonitors(ds, 0xD1)
+	for _, m := range all {
+		defer m.Close()
+	}
 	if len(all) != 2 {
 		t.Fatalf("len(AvailableMonitors) = %d want 2", len(all))
 	}
@@ -268,11 +277,15 @@ func TestMonitorsMultiFractionalAndOutsidePoint(t *testing.T) {
 		t.Fatal("VideoModes must be empty on Linux")
 	}
 
-	// FromPoint hits monitor 1 and returns nil outside all monitors.
-	if h := FromPoint(ds, 0xD1, 2000, 100); h == nil || h.Ptr() != 0x200 {
+	// FromPoint hits monitor 1 and selects the nearest outside all monitors.
+	h := FromPoint(ds, 0xD1, 2000, 100)
+	defer h.Close()
+	if h == nil || h.Ptr() != 0x200 {
 		t.Fatalf("FromPoint inside mon1 = %v", h)
 	}
-	if h := FromPoint(ds, 0xD1, -500, -500); h != nil {
+	h = FromPoint(ds, 0xD1, -500, -500)
+	defer h.Close()
+	if h == nil || h.Ptr() != 0x100 {
 		t.Fatalf("FromPoint outside all monitors = %v", h)
 	}
 
@@ -312,6 +325,7 @@ func (u *fakeUtilSys) GdkDisplayDefaultGroupScaleFactor(uintptr) (float64, bool)
 }
 
 type fakeWinUtil struct {
+	refs  int
 	scale float64
 	geom  GDKGeometry
 	mask  GDKWindowHints
@@ -377,6 +391,7 @@ func TestUtilCursorConstraintsAndMaximize(t *testing.T) {
 	// WindowMaximizeProcess 3-step sequence (upstream does not increment step in arm 2).
 	fw2 := &fakeWinUtil{}
 	proc := NewWindowMaximizeProcess(fw2, false)
+	defer proc.Close()
 	if proc.NextStep() != ControlFlowContinue || proc.NextStep() != ControlFlowContinue || proc.NextStep() != ControlFlowBreak {
 		t.Fatal("WindowMaximizeProcess step return sequence mismatch")
 	}
@@ -392,6 +407,7 @@ func TestUtilCursorConstraintsAndMaximize(t *testing.T) {
 // --- taskbar.go tests ---
 
 type fakeUnity struct {
+	refs        int
 	inspector   uintptr
 	running     bool
 	entry       uintptr
@@ -405,13 +421,16 @@ type fakeUnity struct {
 func (u *fakeUnity) InspectorGetDefault() uintptr          { return u.inspector }
 func (u *fakeUnity) InspectorGetUnityRunning(uintptr) bool { return u.running }
 func (u *fakeUnity) LauncherEntryGetForDesktopID(id string) uintptr {
+	if u.entry != 0 {
+		u.refs++
+	}
 	u.lastID = id
 	return u.entry
 }
-func (u *fakeUnity) SetProgress(_ uintptr, v float64) int32      { u.progress = v; return 1 }
-func (u *fakeUnity) SetProgressVisible(_ uintptr, v int32) int32 { u.progVisible = v; return 1 }
-func (u *fakeUnity) SetCount(_ uintptr, v int64) int32           { u.count = v; return 1 }
-func (u *fakeUnity) SetCountVisible(_ uintptr, v bool) bool      { u.countVis = v; return true }
+func (u *fakeUnity) SetProgress(_ uintptr, v float64)      { u.progress = v }
+func (u *fakeUnity) SetProgressVisible(_ uintptr, v int32) { u.progVisible = v }
+func (u *fakeUnity) SetCount(_ uintptr, v int64)           { u.count = v }
+func (u *fakeUnity) SetCountVisible(_ uintptr, v int32)    { u.countVis = v != 0 }
 
 func TestTaskbarMissingLibAndUpdates(t *testing.T) {
 	// Missing libunity is recorded cleanly, never panics, attempted only once.
@@ -430,6 +449,7 @@ func TestTaskbarMissingLibAndUpdates(t *testing.T) {
 	// Unity running: clamps progress > 100 to 1.0, toggles visibility, updates/clears count.
 	fu := &fakeUnity{inspector: 0x1, running: true, entry: 0x2}
 	ti := NewTaskbarIndicator(func() (UnityLib, error) { return fu, nil })
+	defer ti.Close()
 	desktop := "app.desktop"
 	over := uint64(150)
 	st := tao.ProgressStateNormal
@@ -530,8 +550,9 @@ func TestPortalDBusNamesSignalsAndClose(t *testing.T) {
 			{Namespace: "org.freedesktop.appearance", Key: "color-scheme", Value: 2},
 		},
 	}
+	var queue []func()
 	var got []tao.Theme
-	done, err := ReceiveThemeChanged(func() (DBusSessionConn, error) { return bus2, nil }, func(th tao.Theme) bool {
+	done, err := ReceiveThemeChanged(func() (DBusSessionConn, error) { return bus2, nil }, func(fn func()) { queue = append(queue, fn) }, func(th tao.Theme) bool {
 		got = append(got, th)
 		return true
 	})
@@ -539,6 +560,12 @@ func TestPortalDBusNamesSignalsAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
+	if len(got) != 0 {
+		t.Fatal("delivery on bus thread")
+	}
+	for _, fn := range queue {
+		fn()
+	}
 	if bus2.matchIface != "org.freedesktop.portal.Settings" || bus2.matchSig != "SettingChanged" {
 		t.Fatalf("bad match rule: %s.%s", bus2.matchIface, bus2.matchSig)
 	}
@@ -551,7 +578,7 @@ func TestPortalDBusNamesSignalsAndClose(t *testing.T) {
 
 	// AddSignalMatch error must close connection before returning.
 	bus3 := &fakeDBus{matchErr: errors.New("match denied")}
-	if _, err := ReceiveThemeChanged(func() (DBusSessionConn, error) { return bus3, nil }, func(tao.Theme) bool { return true }); err == nil {
+	if _, err := ReceiveThemeChanged(func() (DBusSessionConn, error) { return bus3, nil }, func(func()) {}, func(tao.Theme) bool { return true }); err == nil {
 		t.Fatal("expected match error")
 	}
 	if bus3.closed != 1 {
@@ -632,5 +659,103 @@ func TestLinuxSmallUpstreamFixture(t *testing.T) {
 	}
 	if rows != 19 {
 		t.Fatalf("checked %d rows, want 19", rows)
+	}
+}
+
+func (d *fakeDispSys) Ref(ptr uintptr) {
+	if d.retained == nil {
+		d.retained = map[uintptr]fakeMon{}
+	}
+	for _, m := range d.mons {
+		if m.ptr == ptr {
+			d.retained[ptr] = m
+		}
+	}
+	if _, ok := d.retained[ptr]; !ok {
+		panic("unknown monitor")
+	}
+	d.refs++
+}
+func (d *fakeDispSys) Unref(ptr uintptr) {
+	if _, ok := d.retained[ptr]; !ok {
+		panic("wrong monitor")
+	}
+	d.refs--
+	if d.refs == 0 {
+		d.retained = nil
+	}
+}
+func (u *fakeUnity) Unref(p uintptr) {
+	if p != u.entry {
+		panic("wrong entry")
+	}
+	u.refs--
+}
+func (w *fakeWinUtil) Ref()   { w.refs++ }
+func (w *fakeWinUtil) Unref() { w.refs-- }
+
+func TestOwnedGTKHandles(t *testing.T) {
+	ds := &fakeDispSys{primary: 11, mons: []fakeMon{{ptr: 11, model: "external", has: true}}}
+	h := PrimaryMonitor(ds, 1)
+	alias := *h
+	clone := alias.Clone()
+	if ds.refs != 2 {
+		t.Fatal(ds.refs)
+	}
+	ds.mons = nil
+	if n, ok := clone.Name(); !ok || n != "external" {
+		t.Fatal("monitor lost after unplug")
+	}
+	alias.Close()
+	h.Close()
+	if ds.refs != 1 || h.Ptr() != 0 || clone.Ptr() != 11 || h.Clone() != nil {
+		t.Fatal("shared vs independent lifetime")
+	}
+	clone.Close()
+	w := &fakeWinUtil{}
+	proc := NewWindowMaximizeProcess(w, false)
+	copied := *proc
+	if w.refs != 1 || proc.NextStep() != ControlFlowContinue {
+		t.Fatal("missing retention")
+	}
+	copied.Close()
+	proc.Close()
+	if proc.NextStep() != ControlFlowBreak || len(w.log) != 1 {
+		t.Fatal("used cancelled window")
+	}
+	u := &fakeUnity{inspector: 1, running: true, entry: 2}
+	id := "prefix\x00rest"
+	ti := NewTaskbarIndicator(func() (UnityLib, error) { return u, nil })
+	aliasTI := *ti
+	ti.UpdateCount(nil, &id)
+	if u.lastID != "" || u.refs != 1 {
+		t.Fatal("wrong entry")
+	}
+	aliasTI.Close()
+	ti.UpdateCount(nil, &id)
+	ti.Close()
+	if ds.refs != 0 || w.refs != 0 || u.refs != 0 {
+		t.Fatal(ds.refs, w.refs, u.refs)
+	}
+}
+
+func TestPortalBreak(t *testing.T) {
+	sig := DBusSettingChanged{Namespace: PortalAppearanceNamespace, Key: PortalColorSchemeKey, Value: 1}
+	bus := &fakeDBus{signals: []DBusSettingChanged{sig, sig}}
+	var queue []func()
+	calls := 0
+	done, err := ReceiveThemeChanged(func() (DBusSessionConn, error) { return bus, nil }, func(fn func()) { queue = append(queue, fn) }, func(tao.Theme) bool { calls++; return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if calls != 0 || bus.closed != 1 || len(queue) != 2 {
+		t.Fatal(calls, bus.closed, len(queue))
+	}
+	for _, fn := range queue {
+		fn()
+	}
+	if calls != 1 {
+		t.Fatal(calls)
 	}
 }

@@ -21,6 +21,21 @@ func TestLinuxRealSmallUnderXvfb(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
+	// Initialize Xlib before GDK. Only RandR 1.5 is optional.
+	conn, err := x11.NewXConnection(x11.DefaultLoader(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if conn.Display == 0 || conn.X11FD < 0 {
+		t.Fatal("invalid X11 connection")
+	}
+	// More registrations than the process-wide purego callback limit.
+	// Restore the default before GDK installs its own Xlib handler.
+	for i := 0; i < 5000; i++ {
+		conn.Xlib.XSetErrorHandler(func(x11.Display, *x11.XErrorEvent) int32 { return 0 })
+	}
+	conn.Xlib.XSetErrorHandler(nil)
 	gdkLib, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 	if err != nil {
 		t.Fatalf("dlopen libgdk-3.so.0: %v", err)
@@ -49,24 +64,19 @@ func TestLinuxRealSmallUnderXvfb(t *testing.T) {
 	if sz.Width == 0 || sz.Height == 0 {
 		t.Fatalf("unexpected monitor size: %+v", sz)
 	}
-	// Point (0, 0) should map to a monitor; far negative coordinate should return nil.
-	if h := FromPoint(ds, disp, 0, 0); h == nil {
-		t.Fatal("FromPoint(0, 0) returned nil")
+	// GTK selects the nearest monitor even outside all rectangles.
+	for _, m := range mons {
+		defer m.Close()
 	}
-	if h := FromPoint(ds, disp, -100000, -100000); h != nil {
-		t.Fatalf("FromPoint(-100000, -100000) = %v, want nil", h)
-	}
-
-	// Real X11 connection open & close (cleanly handles missing optional libs).
-	conn, err := x11.NewXConnection(x11.DefaultLoader(), nil)
-	if err != nil {
-		t.Logf("x11.NewXConnection unavailable on this runner: %v", err)
-	} else {
-		defer conn.Close()
-		if conn.Display == 0 || conn.X11FD < 0 {
-			t.Fatalf("unexpected XConnection: display=%#x fd=%d", conn.Display, conn.X11FD)
+	for _, x := range []float64{0, -100000} {
+		h := FromPoint(ds, disp, x, x)
+		if h == nil {
+			t.Fatal("missing nearest monitor")
 		}
-		conn.Close()
+		defer h.Close()
+		if len(mons) == 1 && h.Ptr() != m0.Ptr() {
+			t.Fatal("wrong nearest monitor")
+		}
 	}
 
 	// Missing libunity must return a descriptive error naming libunity, never panic.
