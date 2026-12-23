@@ -995,3 +995,18 @@ func TestEventCommandArgumentOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayHandle(t *testing.T) {
+	guitest.Headless(t, "the shared fake returns a display token without connecting to a display")
+	a, err := fakeBuilder().Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if got, err := a.DisplayHandle(); err != nil || got != "display" {
+		t.Fatalf("App.DisplayHandle() = %v, %v", got, err)
+	}
+	if got, err := a.Handle().DisplayHandle(); err != nil || got != "display" {
+		t.Fatalf("AppHandle.DisplayHandle() = %v, %v", got, err)
+	}
+}
