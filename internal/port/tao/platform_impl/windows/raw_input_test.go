@@ -68,6 +68,9 @@ func TestRawMouse(t *testing.T) {
 		{RAWMOUSE{UsFlags: 1, LLastX: 5}, []string{"Motion({0 5})", "MouseMotion({[5 0]})"}},
 		{RAWMOUSE{}, []string{}},
 		{RAWMOUSE{UsButtonFlags: RI_MOUSE_WHEEL, UsButtonData: 0xFF88}, []string{"MouseWheel({{0 -1}})"}},
+		{RAWMOUSE{UsButtonFlags: RI_MOUSE_WHEEL | RI_MOUSE_LEFT_BUTTON_DOWN, UsButtonData: 120}, []string{"MouseWheel({{0 1}})", "Button({1 Pressed})"}},
+		// Pressed wins over released.
+		{RAWMOUSE{UsButtonFlags: RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_LEFT_BUTTON_UP}, []string{"Button({1 Pressed})"}},
 		{RAWMOUSE{UsButtonFlags: RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_DOWN},
 			[]string{"Button({1 Pressed})", "Button({2 Released})", "Button({3 Pressed})"}},
 		{RAWMOUSE{UsButtonFlags: RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_UP},
@@ -103,6 +106,9 @@ func TestRawKeyboard(t *testing.T) {
 		{"another message", RAWKEYBOARD{MakeCode: 0x1E, Message: WM_CHAR}, nil, 0},
 		{"right Ctrl, E0", RAWKEYBOARD{MakeCode: 0x1D, Flags: RI_KEY_E0, VKey: 0x11, Message: WM_KEYDOWN}, kind(tao.KeyCodeKindControlRight), 0},
 		{"media key without a scancode", RAWKEYBOARD{VKey: 0xB3, Message: WM_KEYDOWN}, kind(tao.KeyCodeKindMediaPlayPause), 0},
+		// The lookup gives the extension itself.
+		{"media key without a scancode, E1", RAWKEYBOARD{VKey: 0xB3, Flags: RI_KEY_E1, Message: WM_KEYDOWN}, kind(tao.KeyCodeKindMediaPlayPause), 0},
+		{"fake Shift of numpad 9", RAWKEYBOARD{MakeCode: 0x49, VKey: VK_SHIFT, Message: WM_KEYUP}, nil, 0},
 		{"first half of Pause", RAWKEYBOARD{MakeCode: 0x1D, Flags: RI_KEY_E1, Message: WM_KEYDOWN}, nil, 0},
 		{"first half of PrtSc", RAWKEYBOARD{MakeCode: 0x2A, Flags: RI_KEY_E0, Message: WM_KEYDOWN}, nil, 0},
 		{"NumLock", RAWKEYBOARD{MakeCode: 0x45, VKey: VK_NUMLOCK, Message: WM_KEYDOWN}, kind(tao.KeyCodeKindNumLock), 0},
@@ -175,6 +181,7 @@ type deviceFake struct {
 	name     string
 	sizeCall uint32
 	noInfo   bool
+	shorter  int // the second name has so many characters less
 }
 
 func (f *deviceFake) failing() bool { f.calls++; return f.calls == f.fail }
@@ -209,7 +216,8 @@ func (f *deviceFake) GetRawInputDeviceName(_ uintptr, name []uint16, size *uint3
 		*size = uint32(len(f.name))
 		return f.sizeCall
 	}
-	return uint32(copy(name, encodeWide(f.name)[:len(f.name)]))
+	*size = uint32(copy(name, encodeWide(f.name)[:len(f.name)-f.shorter]))
+	return *size
 }
 
 func TestRawInputDevices(t *testing.T) {
@@ -253,6 +261,10 @@ func TestRawInputDevices(t *testing.T) {
 
 	use(&deviceFake{name: `\\?\HID`})
 	if got, ok := DeviceID(1).PersistentIdentifier(); !ok || got != `\\?\HID` {
+		t.Errorf("name %q %v", got, ok)
+	}
+	use(&deviceFake{name: "device", shorter: 2})
+	if got, ok := DeviceID(1).PersistentIdentifier(); !ok || got != "devi" {
 		t.Errorf("name %q %v", got, ok)
 	}
 	for _, f := range []*deviceFake{{name: "x", fail: 1}, {name: "x", fail: 2}, {name: "x", sizeCall: 1}, {name: ""}} {

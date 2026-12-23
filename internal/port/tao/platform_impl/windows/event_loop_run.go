@@ -21,6 +21,10 @@
 //   handle, which can belong to another window.
 // - A wake-up message without an event is ignored. Upstream waits for one for ever.
 // - An unknown WM_INPUT_DEVICE_CHANGE is ignored. Upstream panics.
+// - A function that arrives while a panic is waiting to be raised again does not run, as
+//   upstream. Whoever waits for it is told.
+// - The wait thread reads the performance counter itself instead of through an instant
+//   (eventLoopRunner.resumeTime).
 // - Close during a run takes effect when the run ends. In Rust it does not compile, nor
 //   does a second run inside the first one or a use on another thread; those panic.
 // - The process is ended by a function of the owner, as port/ARCHITECTURE.md asks.
@@ -35,6 +39,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -46,9 +51,13 @@ var (
 		"cross-platform compatibility hazard. If you absolutely need to create an " +
 		"EventLoop on a different thread, you can use the " +
 		"`EventLoopBuilderExtWindows::any_thread` function.")
-	// ErrFunctionPanicked is the result of ExecuteInThreadAndWait when the function
-	// panicked. The event loop raises the panic again.
-	ErrFunctionPanicked = errors.New("the function panicked on the thread of the event loop")
+	// ErrFunctionPanicked is the result of ExecuteInThreadAndWait when the function did
+	// not run to its end because of a panic: its own, or an earlier one that the event
+	// loop had not raised again yet. In that case the function has not run at all.
+	ErrFunctionPanicked = errors.New("a panic on the thread of the event loop kept the function from running to its end")
+	// ErrMessageQueueFull is the result of ExecuteInThread when Windows does not take
+	// the message. A queue has room for 10,000 by default.
+	ErrMessageQueueFull = errors.New("PostMessage failed, is the message queue full?")
 )
 
 // PlatformSpecificEventLoopAttributes is PlatformSpecificEventLoopAttributes.
@@ -171,7 +180,9 @@ func (l *EventLoop) Run(eventHandler tao.EventHandler) {
 }
 
 // RunReturn is EventLoop::run_return. It raises a panic of the handler, or of anything
-// else that ran in a window procedure, again.
+// else that ran in a window procedure, again after the message in which it was caught. A
+// panic during LoopDestroyed comes after the last message: it is only logged, and
+// RunReturn returns the exit code, as upstream.
 func (l *EventLoop) RunReturn(eventHandler tao.EventHandler) int32 {
 	if !l.target.thread.inEventLoopThread() {
 		panic("tao: the event loop runs on another thread than the one that created it")
@@ -248,8 +259,10 @@ func (l *EventLoop) Close() {
 	}
 	l.closed = true
 	sys.DestroyWindow(l.target.thread.hwnd)
-	// WM_NCDESTROY has done this, unless the window could not be destroyed.
+	// WM_NCDESTROY has done this, unless the window could not be destroyed or a panic was
+	// waiting to be raised again.
 	l.target.thread.close()
+	removeEventTargetWindowData(l.target.thread)
 }
 
 // Executor is create_thread_executor. It is safe to use from any thread.
@@ -325,7 +338,7 @@ func waitThread(parentThreadID uint32, msgWindowID HWND) {
 	curThreadID := sys.GetCurrentThreadId()
 	sys.PostThreadMessage(parentThreadID, sendWaitThreadIDMsgID(), 0, uintptr(curThreadID))
 
-	var waitUntil *time.Time
+	var waitUntil *time.Duration
 	for {
 		// Zeroing out the message ensures that an instant is not looked up twice if
 		// MsgWaitForMultipleObjectsEx returns early and there aren't additional
@@ -354,7 +367,7 @@ func waitThread(parentThreadID uint32, msgWindowID HWND) {
 		}
 
 		if waitUntil != nil {
-			if remaining := time.Until(*waitUntil); remaining > 0 {
+			if remaining := *waitUntil - sys.PerformanceCounter(); remaining > 0 {
 				// MsgWaitForMultipleObjects tends to overshoot just a little bit. We
 				// subtract 1 millisecond from the requested time and spinlock for the
 				// remainder to compensate for that.
@@ -386,6 +399,13 @@ func dur2timeout(dur time.Duration) uint32 {
 	return uint32(ms)
 }
 
+// countsToDuration converts a reading of the performance counter. The seconds go first, as
+// in Rust: counts times a second does not fit in 64 bits for long.
+func countsToDuration(counts, frequency int64) time.Duration {
+	return time.Duration(counts/frequency)*time.Second +
+		time.Duration(counts%frequency)*time.Second/time.Duration(frequency)
+}
+
 // valueTable holds what messages stand for. It replaces Box::into_raw and from_raw.
 type valueTable[T any] struct {
 	mu     sync.Mutex
@@ -413,8 +433,9 @@ func (t *valueTable[T]) take(id uintptr) (T, bool) {
 	return v, ok
 }
 
-// waitUntilInstants are the instants on their way to wait threads.
-var waitUntilInstants valueTable[time.Time]
+// waitUntilInstants are the instants on their way to wait threads, on the performance
+// counter.
+var waitUntilInstants valueTable[time.Duration]
 
 // threadTarget is the window that receives the messages of the event loop's thread, with
 // the functions and user events on their way there. Every executor and proxy shares it.
@@ -464,7 +485,7 @@ func (t *threadTarget) postFunction(q *queuedFunction) error {
 	}
 	t.nextID++
 	if !sys.PostMessage(t.hwnd, execMsgID(), t.nextID, 0) {
-		return fmt.Errorf("PostMessage failed, is the message queue full? %w", ErrThreadGone)
+		return ErrMessageQueueFull
 	}
 	t.functions[t.nextID] = q
 	return nil
@@ -501,7 +522,9 @@ func (e EventLoopThreadExecutor) InEventLoopThread() bool { return e.thread.inEv
 // the function has run.
 //
 // It returns ErrThreadGone if the function will not run because the event loop is
-// closed. A function that is still waiting then does not run either.
+// closed, and ErrMessageQueueFull if there was no room for it. A function that is still
+// waiting when the loop is closed, or that arrives while a panic is waiting to be raised
+// again, does not run either.
 func (e EventLoopThreadExecutor) ExecuteInThread(function func()) error {
 	if e.InEventLoopThread() {
 		function()
@@ -520,7 +543,9 @@ func (e EventLoopThreadExecutor) ExecuteInThread(function func()) error {
 // nil only if the function has run to its end.
 //
 // The thread of the event loop must not wait for a thread that is in here, or both wait
-// for ever. If no run follows for the event loop, its Close ends the wait.
+// for ever. The wait ends when the function has run, when it is skipped because a panic
+// is waiting to be raised again (ErrFunctionPanicked), or with the Close of the event
+// loop. Without a run nothing else ends it.
 func (e EventLoopThreadExecutor) ExecuteInThreadAndWait(function func()) error {
 	if e.InEventLoopThread() {
 		function()
@@ -579,6 +604,7 @@ func registeredMessage(name string) func() uint32 {
 func createEventTargetWindow() (HWND, error) {
 	className := encodeWide("Tao Thread Event Target")
 	class := WNDCLASSEXW{
+		CbSize:      uint32(unsafe.Sizeof(WNDCLASSEXW{})),
 		LpfnWndProc: sys.ThreadEventTargetProc(),
 		HInstance:   getInstanceHandle(),
 		HCursor:     0, // must be null in order for cursor state to work properly
@@ -625,8 +651,8 @@ type threadMsgTargetData struct {
 	exitProcess func(code int)
 }
 
-// threadMsgTargets has the data of each message window until its WM_NCDESTROY. Upstream
-// keeps it in GWL_USERDATA.
+// threadMsgTargets has the data of each message window until its WM_NCDESTROY or the
+// Close of its event loop. Upstream keeps it in GWL_USERDATA.
 var (
 	threadMsgTargetsMu sync.Mutex
 	threadMsgTargets   = map[HWND]*threadMsgTargetData{}
@@ -638,6 +664,16 @@ func insertEventTargetWindowData(threadMsgTarget HWND, threadID uint32, runner *
 	defer threadMsgTargetsMu.Unlock()
 	threadMsgTargets[threadMsgTarget] = &threadMsgTargetData{runner: runner, thread: thread, exitProcess: exitProcess}
 	return thread
+}
+
+// removeEventTargetWindowData removes the data of a message window, unless its handle
+// belongs to another event loop already.
+func removeEventTargetWindowData(thread *threadTarget) {
+	threadMsgTargetsMu.Lock()
+	defer threadMsgTargetsMu.Unlock()
+	if d := threadMsgTargets[thread.hwnd]; d != nil && d.thread == thread {
+		delete(threadMsgTargets, thread.hwnd)
+	}
 }
 
 // flushPaintMessages flushes redraw events for Tao's windows.
@@ -677,7 +713,7 @@ func processControlFlow(runner *eventLoopRunner) {
 	case tao.ControlFlowPoll:
 		sys.PostMessage(runner.threadMsgTarget, processNewEventsMsgID(), 0, 0)
 	case tao.ControlFlowWaitUntil:
-		id := waitUntilInstants.put(c.Instant)
+		id := waitUntilInstants.put(runner.resumeTime(c.Instant))
 		if !sys.PostThreadMessage(runner.waitThreadID, waitUntilMsgID(), 0, id) {
 			waitUntilInstants.take(id)
 		}
@@ -698,6 +734,12 @@ func ThreadEventTargetCallback(window HWND, msg uint32, wparam, lparam uintptr) 
 
 	var result uintptr
 	if !userdata.runner.catchUnwind(func() { result = userdata.onMessage(window, msg, wparam, lparam) }) {
+		if msg == execMsgID() {
+			// It is still there only if onMessage did not run.
+			if function := userdata.thread.takeFunction(wparam); function != nil {
+				function.finish(ErrFunctionPanicked)
+			}
+		}
 		return ^uintptr(0) // LRESULT(-1)
 	}
 	return result
@@ -707,9 +749,7 @@ func (d *threadMsgTargetData) onMessage(window HWND, msg uint32, wparam, lparam 
 	runner := d.runner
 	switch msg {
 	case WM_NCDESTROY:
-		threadMsgTargetsMu.Lock()
-		delete(threadMsgTargets, window)
-		threadMsgTargetsMu.Unlock()
+		removeEventTargetWindowData(d.thread)
 		d.thread.close()
 		sys.RedrawWindow(window, RDW_INTERNALPAINT)
 		return 0
@@ -807,7 +847,7 @@ func (d *threadMsgTargetData) onMessage(window HWND, msg uint32, wparam, lparam 
 		// passed before emitting NewEvents
 		if c, ok := runner.controlFlow.(tao.ControlFlowWaitUntil); ok {
 			var next MSG
-			for time.Now().Before(c.Instant) {
+			for resume := runner.resumeTime(c.Instant); sys.PerformanceCounter() < resume; {
 				if sys.PeekMessage(&next, 0, 0, 0, PM_NOREMOVE) {
 					// This works around a "feature" in PeekMessageW. If the message
 					// PeekMessageW gets is a WM_PAINT message that had RDW_INTERNALPAINT

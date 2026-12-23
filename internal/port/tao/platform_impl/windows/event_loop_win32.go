@@ -4,7 +4,10 @@
 
 package windows
 
-import "unsafe"
+import (
+	"time"
+	"unsafe"
+)
 
 // RAWINPUTDEVICE is the Win32 RAWINPUTDEVICE.
 type RAWINPUTDEVICE struct {
@@ -165,6 +168,8 @@ type eventLoopWin32 interface {
 	// GetUpdateRect reports whether there is an update region.
 	GetUpdateRect(hwnd HWND) bool
 	GetCursorPos() (POINT, error)
+	// PerformanceCounter is QueryPerformanceCounter as the time since some fixed moment.
+	PerformanceCounter() time.Duration
 
 	// Raw input. The device functions return Windows' status, ^0 for an error.
 	RegisterRawInputDevices(devices []RAWINPUTDEVICE) bool

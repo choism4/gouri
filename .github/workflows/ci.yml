@@ -239,6 +239,13 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false -count=1 ./internal/port/... ./pkg/runtime/windows/... ./pkg/plugin/...
 
+      # Real messages with only the hidden message window. The log shows how late and how
+      # busy the event loop is at a WaitUntil.
+      - name: Windows event loop with native messages
+        if: runner.os == 'Windows'
+        shell: bash
+        run: CGO_ENABLED=0 go test -race=false -count=1 -v -run '^TestNative' ./internal/port/tao/platform_impl/windows/
+
       # Same steps, same window states as a real Tauri app: see
       # port/reference/windows-window/README.md.
       - name: Windows window states compared with Tauri

@@ -5,6 +5,8 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -125,6 +127,35 @@ func TestRunnerTransitions(t *testing.T) {
 	}
 }
 
+// The messages of upstream's log crate have its name in front, as port/ARCHITECTURE.md
+// asks.
+func TestRunnerLog(t *testing.T) {
+	installLoopFake(t)
+	var out strings.Builder
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	r, _ := newTestRunner(nil)
+	r.poll()
+	r.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(1)})
+	r.poll()
+	r.redrawEventsCleared()
+	want := []string{
+		`msg="tao: RedrawRequested dispatched without explicit MainEventsCleared"`,
+		`msg="tao: NewEvents emitted without explicit RedrawEventsCleared"`,
+		`msg="tao: RedrawEventsCleared emitted without explicit MainEventsCleared"`,
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("log %q", lines)
+	}
+	for i, w := range want {
+		if !strings.Contains(lines[i], "level=DEBUG "+w) {
+			t.Errorf("line %q, want %s", lines[i], w)
+		}
+	}
+}
+
 func TestRunnerBuffersWhileTheHandlerRuns(t *testing.T) {
 	installLoopFake(t)
 	var r *eventLoopRunner
@@ -165,6 +196,12 @@ func TestRunnerBuffersWithoutAHandler(t *testing.T) {
 	if r.runnerState != stateUninitialized || !r.shouldBuffer() || !r.controlFlow.Equal(tao.ControlFlowPoll{}) {
 		t.Errorf("after reset: %+v", r)
 	}
+	// The reset leaves what is buffered to the next run.
+	r.sendEvent(user("between"))
+	r.resetRunner()
+	r.setEventHandler(func(e tao.Event, _ *tao.ControlFlow) { got = append(got, eventName(e)) })
+	r.poll()
+	wantEvents(t, "next run", &got, "New(Init)", "User(between)")
 }
 
 func TestRunnerRedrawRequested(t *testing.T) {
@@ -254,8 +291,8 @@ func TestRunnerControlFlow(t *testing.T) {
 	}
 	r.controlFlow, set = tao.ControlFlowWait{}, nil
 	r.sendEvent(user(2))
-	if r.controlFlow == nil {
-		t.Error("nil control flow")
+	if r.controlFlow == nil || !r.controlFlow.Equal(tao.DefaultControlFlow()) {
+		t.Errorf("control flow %v of a handler that sets nil", r.controlFlow)
 	}
 }
 
@@ -282,6 +319,79 @@ func TestRunnerStartCause(t *testing.T) {
 			t.Errorf("%v: %#v, want %#v", tc.flow, got, tc.want)
 		}
 	}
+}
+
+// The time of WaitUntil is measured on the performance counter from the moment the
+// handler has returned.
+func TestRunnerResumeTime(t *testing.T) {
+	f := &counterFake{loopFake: installLoopFake(t), now: time.Hour}
+	l := newLoop(t, f.loopFake)
+	sys = f
+	set := tao.ControlFlow(tao.ControlFlowWait{})
+	r, got := newTestRunner(func(_ tao.Event, cf *tao.ControlFlow) { *cf = set })
+	r.poll()
+
+	until := time.Now().Add(time.Minute)
+	set = tao.ControlFlowWaitUntil{Instant: until}
+	r.redrawEventsCleared()
+	// time.Until comes after until was made, so it can only be less.
+	resume := r.resume
+	if late := time.Hour + time.Minute - resume; late < 0 || late > 30*time.Second {
+		t.Fatalf("resumes at %v", resume)
+	}
+	if !r.resumeInstant.Equal(until) {
+		t.Error("not converted when the handler returned")
+	}
+	for _, tc := range []struct {
+		now  time.Duration
+		want string
+	}{{resume - 1, "New(WaitCancelled)"}, {resume, "New(ResumeTimeReached)"}} {
+		*got, f.now = nil, tc.now
+		r.poll()
+		r.redrawEventsCleared()
+		if (*got)[0] != tc.want {
+			t.Errorf("at %v: %v, want %v", tc.now-resume, (*got)[0], tc.want)
+		}
+		if r.resume != resume {
+			t.Error("the same instant was converted again")
+		}
+	}
+	// The event loop waits for the last bit itself, and not longer.
+	l.target.runner.setEventHandler(func(tao.Event, *tao.ControlFlow) {})
+	l.target.runner.controlFlow = set
+	l.target.runner.resumeInstant, l.target.runner.resume = until, resume
+	f.now, f.step = resume-5, 1
+	l.target.runner.runnerState = stateHandlingMainEvents // no NewEvents that read the counter
+	ThreadEventTargetCallback(loopWindow, newEventsMsg, 0, 0)
+	if f.now != resume+1 {
+		t.Errorf("waited until %v after the moment", f.now-1-resume)
+	}
+	l.target.runner.resetRunner()
+	f.step = 0
+
+	// The limits of a Duration.
+	if got := r.resumeTime(time.Now().AddDate(400, 0, 0)); got != math.MaxInt64 {
+		t.Errorf("far future: %v", got)
+	}
+	if got := r.resumeTime(time.Now().AddDate(-400, 0, 0)); got > 0 {
+		t.Errorf("far past: %v", got)
+	}
+	if got := r.resumeTime(time.Time{}); got > 0 {
+		t.Errorf("zero time: %v", got)
+	}
+}
+
+// counterFake has a performance counter that tests set.
+type counterFake struct {
+	*loopFake
+	now  time.Duration
+	step time.Duration // added by each reading
+}
+
+func (f *counterFake) PerformanceCounter() time.Duration {
+	now := f.now
+	f.now += f.step
+	return now
 }
 
 func scaleFactorChanged(w HWND, size *dpi.PhysicalSize) tao.Event {
@@ -312,6 +422,7 @@ func TestRunnerBufferedScaleFactor(t *testing.T) {
 			f := installW1Fake(t)
 			w := f.open()
 			var r *eventLoopRunner
+			f.style = WS_CAPTION
 			size := dpi.PhysicalSize{Width: 10, Height: 20}
 			seen := false
 			r = newEventLoopRunner(loopWindow, 0)
@@ -342,10 +453,74 @@ func TestRunnerBufferedScaleFactor(t *testing.T) {
 			if !seen || size.Width != 99 {
 				t.Errorf("seen %v, the sender's size %v", seen, size)
 			}
-			if got := slices.ContainsFunc(f.take(), func(c string) bool { return strings.HasPrefix(c, "SetWindowPos") }); got != tc.want {
-				t.Errorf("resized %v, want %v", got, tc.want)
+			// The size is that of the inside: the frame comes on top.
+			var want []string
+			if tc.want {
+				want = []string{"AdjustWindowRect with a caption", fmt.Sprintf("SetWindowPos(0,0,%dx%d,0x4216)", int32(tc.size.Width)+f.adjDelta.Right-f.adjDelta.Left, int32(tc.size.Height)+f.adjDelta.Bottom-f.adjDelta.Top)}
+			}
+			var got []string
+			for _, c := range f.take() {
+				if strings.HasPrefix(c, "SetWindowPos") {
+					got = append(got, c)
+				} else if strings.HasPrefix(c, "AdjustWindowRect") {
+					var style uint32
+					_, _ = fmt.Sscanf(c[strings.Index(c, "style="):], "style=%v", &style)
+					if style&WS_CAPTION != 0 {
+						c = "AdjustWindowRect with a caption"
+					}
+					got = append(got, c)
+				}
+			}
+			wantCalls(t, "resized", got, want...)
+		})
+	}
+}
+
+// The window of a scale factor event is also known while the windows are painted, when
+// ownedWindowsSet is empty.
+func TestRunnerScaleFactorDuringTheRedraw(t *testing.T) {
+	for _, reused := range []bool{false, true} {
+		f := installW1Fake(t)
+		w := f.open()
+		f.windows[loopWindow] = &fakeHWND{}
+		r := newEventLoopRunner(loopWindow, 0)
+		r.registerWindow(w.hwnd, w)
+		size := dpi.PhysicalSize{Width: 10, Height: 20}
+		r.setEventHandler(func(e tao.Event, _ *tao.ControlFlow) {
+			switch e := e.(type) {
+			case tao.EventRedrawRequested:
+				r.sendEvent(scaleFactorChanged(w.hwnd, &size))
+			case tao.EventWindow:
+				e.Event.(tao.WindowEventScaleFactorChanged).NewInnerSize.Width = 300
 			}
 		})
+		r.runnerState = stateHandlingRedrawEvents
+		r.ownedWindows(func(h HWND) { r.sendEvent(tao.EventRedrawRequested{WindowId: rootWindowID(h)}) })
+		if reused {
+			f.destroy(w)
+			r.removeWindow(w.hwnd)
+			if next := f.open(); next.hwnd != w.hwnd {
+				t.Fatal("want the same handle")
+			} else {
+				r.registerWindow(next.hwnd, next)
+			}
+		}
+		f.take()
+		r.redrawEventsCleared()
+		r.poll()
+		resized := slices.ContainsFunc(f.take(), func(c string) bool { return strings.HasPrefix(c, "SetWindowPos") })
+		if resized == reused {
+			t.Errorf("handle reused %v: resized %v", reused, resized)
+		}
+		if p := r.takePanicError(); p != nil {
+			t.Errorf("panic %v", p.value)
+		}
+	}
+	r := newEventLoopRunner(0, 0)
+	r.registerWindow(1, nil)
+	r.removeWindow(1)
+	if len(r.windows) != 0 {
+		t.Error("a removed window stays")
 	}
 }
 
@@ -384,6 +559,9 @@ func TestRunnerOwnedWindows(t *testing.T) {
 	})
 	if len(got) > 3 {
 		t.Errorf("visited %#x after both were destroyed", got)
+	}
+	if len(r.ownedWindowsSet) != 2 {
+		t.Errorf("windows %v: those that are gone stay", r.ownedWindowsSet)
 	}
 	if got := visit(nil); !reflect.DeepEqual(got, []HWND{0x500, 0x600}) {
 		t.Errorf("visited %#x", got)

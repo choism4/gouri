@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -24,6 +25,8 @@ var (
 	procValidateRect                = user32DLL.NewProc("ValidateRect")
 	procGetUpdateRect               = user32DLL.NewProc("GetUpdateRect")
 	procGetCursorPos                = user32DLL.NewProc("GetCursorPos")
+	procQueryPerformanceCounter     = kernel32DLL.NewProc("QueryPerformanceCounter")
+	procQueryPerformanceFrequency   = kernel32DLL.NewProc("QueryPerformanceFrequency")
 	procRegisterRawInputDevices     = user32DLL.NewProc("RegisterRawInputDevices")
 	procGetRawInputData             = user32DLL.NewProc("GetRawInputData")
 	procGetRawInputDeviceList       = user32DLL.NewProc("GetRawInputDeviceList")
@@ -101,6 +104,20 @@ func (user32) GetCursorPos() (POINT, error) {
 		return POINT{}, err
 	}
 	return pt, nil
+}
+
+// performanceFrequency is the number of counts in a second. It never changes and is not
+// 0 on any supported Windows.
+var performanceFrequency = sync.OnceValue(func() int64 {
+	var f int64
+	_, _, _ = procQueryPerformanceFrequency.Call(uintptr(unsafe.Pointer(&f)))
+	return f
+})
+
+func (user32) PerformanceCounter() time.Duration {
+	var c int64
+	_, _, _ = procQueryPerformanceCounter.Call(uintptr(unsafe.Pointer(&c)))
+	return countsToDuration(c, performanceFrequency())
 }
 
 func (user32) RegisterRawInputDevices(devices []RAWINPUTDEVICE) bool {
