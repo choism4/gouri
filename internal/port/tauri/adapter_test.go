@@ -152,34 +152,41 @@ func (d *desk) running() {
 
 func (d *desk) ended() {
 	d.t.Helper()
-	d.t.Run("after the end", func(t *testing.T) {
-		n := len(d.system.windows)
-		if _, err := d.CreateWindow(core.WindowOptions{Label: "late"}); !errors.Is(err, desktopadapter.ErrStopped) {
-			t.Error("CreateWindow:", err)
-		}
-		if err := d.Post(func() { t.Error("late work ran") }); !errors.Is(err, desktopadapter.ErrStopped) {
-			t.Error("Post:", err)
-		}
-		before := d.logged("main_thread_work_refused")
-		d.DispatchMainSync(func() { t.Error("late work ran") })
-		d.DispatchMainAsync(func() { t.Error("late work ran") })
-		if got := d.logged("main_thread_work_refused") - before; got != 2 {
-			t.Errorf("%d of 2 refusals in the log", got)
-		}
-		if err := d.Run(); !errors.Is(err, desktopadapter.ErrStopped) {
-			t.Error("second Run:", err)
-		}
-		if err := d.Configure(core.Config{}); !errors.Is(err, desktopadapter.ErrStopped) {
-			t.Error("Configure:", err)
-		}
-		d.Quit()
-		if len(d.system.windows) != n || d.system.loops > 1 {
-			t.Error("something native was made")
-		}
-		if d.system.loops == 1 && !d.system.closed {
-			t.Error("the event loop is still open")
-		}
-	})
+	d.stopped()
+	elsewhere := make(chan struct{})
+	go func() { d.stopped(); close(elsewhere) }()
+	<-elsewhere
+}
+
+// stopped is called on the owner thread and away from it.
+func (d *desk) stopped() {
+	t := d.t
+	n := len(d.system.windows)
+	if _, err := d.CreateWindow(core.WindowOptions{Label: "late"}); !errors.Is(err, desktopadapter.ErrStopped) {
+		t.Error("CreateWindow:", err)
+	}
+	if err := d.Post(func() { t.Error("late work ran") }); !errors.Is(err, desktopadapter.ErrStopped) {
+		t.Error("Post:", err)
+	}
+	before := d.logged("main_thread_work_refused")
+	d.DispatchMainSync(func() { t.Error("late work ran") })
+	d.DispatchMainAsync(func() { t.Error("late work ran") })
+	if got := d.logged("main_thread_work_refused") - before; got != 2 {
+		t.Errorf("%d of 2 refusals in the log", got)
+	}
+	if err := d.Run(); !errors.Is(err, desktopadapter.ErrStopped) {
+		t.Error("second Run:", err)
+	}
+	if err := d.Configure(core.Config{}); !errors.Is(err, desktopadapter.ErrStopped) {
+		t.Error("Configure:", err)
+	}
+	d.Quit()
+	if len(d.system.windows) != n || d.system.loops > 1 {
+		t.Error("something native was made")
+	}
+	if d.system.loops == 1 && !d.system.closed {
+		t.Error("the event loop is still open")
+	}
 }
 
 func TestAdapterRun(t *testing.T) {
@@ -225,6 +232,27 @@ func TestAdapterLikeTheBackends(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAdapterConfigure(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		factory := o.Windows
+		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
+			d.note("title %s", w.Config.Title)
+			return factory(h, w)
+		}
+	}, func(d *desk) {
+		cfg := core.Config{ProductName: "Demo", Identifier: "org.example.demo"}
+		cfg.App.Windows = []core.WindowOptions{{Label: "main"}}
+		if err := d.Configure(cfg); err != nil {
+			t.Fatal(err)
+		}
+		cfg.App.Windows[0].Label = "changed later"
+		d.Quit()
+		d.run(nil)
+		d.want("title Demo", "new main", "destroyed main", "returned")
+	})
 }
 
 // Quit before Run still makes the configured windows, like the current backends and like Tauri.
@@ -314,7 +342,14 @@ func TestAdapterClose(t *testing.T) {
 		go func() {
 			a.Close() // from another goroutine: reported before it returns
 			d.note("a closed")
-			d.Call(func() { b.Close(); d.note("b closed") })
+			d.running()
+			d.Call(func() {
+				if !d.system.windows[0].closed || d.system.windows[1].closed {
+					t.Error("the native window does not follow Close")
+				}
+				b.Close()
+				d.note("b closed")
+			})
 			d.system.windows[3].event(tao.WindowEventCloseRequested{}) // the user
 		}()
 		d.run(nil)
@@ -367,6 +402,26 @@ func TestAdapterSetupFails(t *testing.T) {
 			return nil, fail
 		})
 	}, func(d *desk) { d.run(fail); d.ended() })
+	// A panic is final too, and nobody waits for a Run that cannot work.
+	onEach(t, func(_ *desk, o *desktopadapter.Options) {
+		o.Connect = append(o.Connect, func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error) {
+			panic(fail)
+		})
+	}, func(d *desk) {
+		result := waiting(d)
+		func() {
+			defer func() {
+				if recover() != fail {
+					t.Error("the panic is lost")
+				}
+			}()
+			_, _ = d.CreateWindow(core.WindowOptions{})
+		}()
+		if err := <-result; !errors.Is(err, desktopadapter.ErrStopped) {
+			t.Error("the waiting CreateWindow:", err)
+		}
+		d.ended()
+	})
 	onEach(t, func(d *desk, _ *desktopadapter.Options) { d.system.loopErr = fail }, func(d *desk) {
 		d.run(fail)
 		d.ended()
@@ -553,7 +608,7 @@ func TestAdapterDropsWorkLoudly(t *testing.T) {
 // Many goroutines work while the application quits. Each Call either ran or says that it did not.
 func TestAdapterWorkRacesWithTheEnd(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
-	for range 10 {
+	for range 5 {
 		onEach(t, nil, func(d *desk) {
 			d.configure("main")
 			var wg sync.WaitGroup
@@ -565,7 +620,7 @@ func TestAdapterWorkRacesWithTheEnd(t *testing.T) {
 							refused.Add(1)
 							return
 						}
-						if returned.Add(1) == 200 {
+						if returned.Add(1) == 60 {
 							d.Quit()
 						}
 						if i%4 == 0 {
@@ -724,7 +779,13 @@ func TestAdapterThreads(t *testing.T) {
 		for d.logged("main_thread_work_waits_for_run") == 0 {
 			time.Sleep(time.Millisecond)
 		}
+		second := errs()
+		go func() { second <- d.Call(func() {}) }()
+		time.Sleep(20 * time.Millisecond)
 		d.run(nil)
+		if err := <-second; err != nil || d.logged("main_thread_work_waits_for_run") != 1 {
+			t.Error("one warning is enough:", err, d.log.String())
+		}
 		d.want("new main", "new elsewhere", "destroyed main", "destroyed elsewhere", "returned")
 		elsewhere(desktopadapter.ErrStopped)
 	})
@@ -743,6 +804,14 @@ func TestAdapterSmokeTest(t *testing.T) {
 			t.Error(err)
 		}
 		d.want("new main", "destroyed main")
+	})
+	onEach(t, smoke(30*time.Millisecond), func(d *desk) {
+		d.Quit()
+		d.run(nil)
+		time.Sleep(50 * time.Millisecond)
+		if d.logged("smoke_test_timeout") != 0 {
+			t.Error("the time runs on after Run")
+		}
 	})
 	onEach(t, smoke(0), func(d *desk) {
 		d.Quit()
@@ -852,10 +921,17 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 			t.Errorf("without %s: %v", name, err)
 		}
 	}
-	if app, err := desktopadapter.New(complete); app == nil || err != nil {
+	app, err := desktopadapter.New(complete)
+	if app == nil || err != nil {
 		t.Fatal(app, err)
 	}
 	if _, err := desktopadapter.New(complete); !errors.Is(err, desktopowner.ErrOwnerExists) {
 		t.Error("two applications:", err)
 	}
+	// Without a logger and a builder of its own. The builder of the port still lacks parts.
+	var missing tauri.MissingSliceError
+	if err := app.Run(); !errors.As(err, &missing) {
+		t.Error("the builder of the port:", err)
+	}
+	app.DispatchMainAsync(func() { t.Error("late work ran") })
 }

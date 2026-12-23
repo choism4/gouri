@@ -139,7 +139,7 @@ func (a *App) Configure(cfg core.Config) error {
 	switch {
 	case a.phase >= stopping:
 		return a.stopped()
-	case a.phase != collecting || a.entered:
+	case a.phase != collecting:
 		return ErrLateConfigure
 	}
 	cfg.App.Windows = slices.Clone(cfg.App.Windows)
@@ -155,10 +155,10 @@ func (a *App) stopped() error {
 	return ErrStopped
 }
 
-// build makes the event loop and tauri.App on the thread of the caller, once. A failure is final:
+// build makes the event loop and tauri.App once, on the thread of the caller, which is the main one. A failure is final:
 // a process has one event loop, and starting another backend is never an answer.
 func (a *App) build() error {
-	id, main := a.opts.Thread()
+	id, _ := a.opts.Thread()
 	a.mu.Lock()
 	switch {
 	case a.phase == building:
@@ -170,9 +170,6 @@ func (a *App) build() error {
 	case a.phase != collecting:
 		a.mu.Unlock()
 		return nil
-	case !main:
-		a.mu.Unlock()
-		return ErrWrongThread
 	}
 	a.phase, a.owner = building, id
 	converted, configured := a.converted, a.configured
@@ -324,11 +321,10 @@ func (a *App) watch() *time.Timer {
 // it makes Run return as soon as its loop turns. After Run it does nothing.
 func (a *App) Quit() {
 	a.mu.Lock()
-	first := !a.quitting
 	a.quitting = true
 	handle := a.handle
 	a.mu.Unlock()
-	if first && handle != nil {
+	if handle != nil {
 		// Fails only if the loop is already over. AppHandle.Exit would then end the process.
 		_ = handle.RequestExit(0)
 	}
@@ -426,7 +422,6 @@ func (a *App) end(cause error) {
 		return
 	}
 	a.cause = cause
-	ran := a.phase >= running
 	a.mu.Unlock()
 	a.stop()
 	a.forgetAll()
@@ -434,7 +429,7 @@ func (a *App) end(cause error) {
 	a.mu.Lock()
 	native := a.native
 	a.mu.Unlock()
-	if native != nil && !ran {
+	if native != nil {
 		native.Close()
 	}
 	a.mu.Lock()

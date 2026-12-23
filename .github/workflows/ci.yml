@@ -230,7 +230,7 @@ jobs:
       - name: Windows desktop constructor
         if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
         shell: bash
-        run: CGO_ENABLED=0 go test -run '^Test(DesktopValue|Lifecycle)$' ./internal/desktopcontract
+        run: CGO_ENABLED=0 go test -v -run '^Test(DesktopValue|Lifecycle)$' ./internal/desktopcontract
 
       - name: Linux desktop wire without a display
         if: runner.os == 'Linux'
