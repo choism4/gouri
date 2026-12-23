@@ -237,6 +237,7 @@ func TestWin32StructSizesAndGUIDs(t *testing.T) {
 		{IIDCoreWebView2, "{76ECEACB-0462-4D94-AC83-423A6793775E}"},
 		{IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, "{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}"},
 		{IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler, "{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}"},
+		{IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, "{B99369F3-9B11-47B5-BC6F-8E7895FCEA17}"},
 		{IIDCoreWebView2WebMessageReceivedEventHandler, "{57213F19-00E6-49FA-8E07-898EA01ECBD2}"},
 		{IIDCoreWebView2WebResourceRequestedEventHandler, "{AB00B74C-15F1-4646-80E8-E76341D25D71}"},
 		{IIDCoreWebView2NavigationCompletedEventHandler, "{D33A35BF-1C49-4F98-93AB-006E0533FE1C}"},

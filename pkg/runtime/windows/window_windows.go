@@ -2213,7 +2213,6 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		ctrl.Release()
 		return
 	}
-	wantVis := w.wantVis
 	w.mu.Unlock()
 
 	wv, err := ctrl.GetCoreWebView2()
@@ -2454,63 +2453,83 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	// and any caller-configured init scripts (such as ipc.BridgeScript()) at document creation.
 	// User init scripts are installed even without IPC; only the bridge depends on it.
 	initScripts := ipc.DocumentStartScripts(w.app.ipcGuard().BootstrapPolicy(), w.id, ipcDisabled, BuildInitScripts(w.id, extraScripts), extraScripts)
-	for _, script := range initScripts {
-		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
-			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+	res := windowCOMResources{
+		ctrl:          ctrl,
+		wv:            wv,
+		msgTok:        msgTok,
+		resTok:        resTok,
+		navTok:        navTok,
+		navStartTok:   navStartTok,
+		contentTok:    contentTok,
+		newWinTok:     newWinTok,
+		dlStartTok:    dlStartTok,
+		procFailedTok: procFailedTok,
+		closeReqTok:   closeReqTok,
+		fullScreenTok: fullScreenTok,
+		msgH:          msgHandlerPtr,
+		resH:          resHandlerPtr,
+		navH:          navHandlerPtr,
+		navStartH:     navStartHandlerPtr,
+		contentH:      contentHandlerPtr,
+		newWinH:       newWinHandlerPtr,
+		dlStartH:      dlStartHandlerPtr,
+		procFailedH:   procFailedHandlerPtr,
+		closeReqH:     closeReqHandlerPtr,
+		fullScreenH:   fullScreenHandlerPtr,
+	}
+	// The window shows its first page when all scripts are registered: a page that
+	// starts to load earlier may run without them, and so without the bridge.
+	// Until then the calls of the application wait in the pending fields.
+	left := len(initScripts)
+	if left == 0 {
+		w.showFirstPageOnMain(res, schemes, 0)
+		return
+	}
+	registered := func() {
+		if left--; left == 0 {
+			w.showFirstPageOnMain(res, schemes, len(initScripts))
 		}
 	}
+	for _, script := range initScripts {
+		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script, registered); sErr != nil {
+			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
+			registered()
+		}
+	}
+}
 
+// showFirstPageOnMain gives the finished webview to the window and loads what the
+// application asked for in the meantime.
+func (w *Window) showFirstPageOnMain(res windowCOMResources, schemes []string, scripts int) {
+	ctrl, wv := res.ctrl, res.wv
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
-		cleanupWin32AndCOM(windowCOMResources{
-			ctrl:        ctrl,
-			wv:          wv,
-			msgTok:      msgTok,
-			resTok:      resTok,
-			navTok:      navTok,
-			navStartTok: navStartTok,
-			contentTok:  contentTok,
-			newWinTok:   newWinTok,
-			dlStartTok:    dlStartTok,
-			procFailedTok: procFailedTok,
-			closeReqTok:   closeReqTok,
-			fullScreenTok: fullScreenTok,
-			msgH:          msgHandlerPtr,
-			resH:          resHandlerPtr,
-			navH:          navHandlerPtr,
-			navStartH:     navStartHandlerPtr,
-			contentH:      contentHandlerPtr,
-			newWinH:       newWinHandlerPtr,
-			dlStartH:      dlStartHandlerPtr,
-			procFailedH:   procFailedHandlerPtr,
-			closeReqH:     closeReqHandlerPtr,
-			fullScreenH:   fullScreenHandlerPtr,
-		}, false)
+		cleanupWin32AndCOM(res, false)
 		return
 	}
 	w.controller = ctrl
 	w.webView = wv
-	w.msgToken = msgTok
-	w.resToken = resTok
-	w.navToken = navTok
-	w.navStartToken = navStartTok
-	w.contentToken = contentTok
-	w.newWinToken = newWinTok
-	w.dlStartToken = dlStartTok
-	w.procFailedToken = procFailedTok
-	w.closeReqToken = closeReqTok
-	w.fullScreenToken = fullScreenTok
-	w.msgHandlerPtr = msgHandlerPtr
-	w.resHandlerPtr = resHandlerPtr
-	w.navHandlerPtr = navHandlerPtr
-	w.navStartHandlerPtr = navStartHandlerPtr
-	w.contentHandlerPtr = contentHandlerPtr
-	w.newWinHandlerPtr = newWinHandlerPtr
-	w.dlStartHandlerPtr = dlStartHandlerPtr
-	w.procFailedHandlerPtr = procFailedHandlerPtr
-	w.closeReqHandlerPtr = closeReqHandlerPtr
-	w.fullScreenHandlerPtr = fullScreenHandlerPtr
+	w.msgToken = res.msgTok
+	w.resToken = res.resTok
+	w.navToken = res.navTok
+	w.navStartToken = res.navStartTok
+	w.contentToken = res.contentTok
+	w.newWinToken = res.newWinTok
+	w.dlStartToken = res.dlStartTok
+	w.procFailedToken = res.procFailedTok
+	w.closeReqToken = res.closeReqTok
+	w.fullScreenToken = res.fullScreenTok
+	w.msgHandlerPtr = res.msgH
+	w.resHandlerPtr = res.resH
+	w.navHandlerPtr = res.navH
+	w.navStartHandlerPtr = res.navStartH
+	w.contentHandlerPtr = res.contentH
+	w.newWinHandlerPtr = res.newWinH
+	w.dlStartHandlerPtr = res.dlStartH
+	w.procFailedHandlerPtr = res.procFailedH
+	w.closeReqHandlerPtr = res.closeReqH
+	w.fullScreenHandlerPtr = res.fullScreenH
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML
@@ -2519,6 +2538,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
 	w.pendingEvals = nil
+	wantVis := w.wantVis
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
@@ -2554,7 +2574,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			"window", w.id,
 			"pendingURL", pendingURL,
 			"hasPendingHTML", hasPendingHTML,
-			"initScripts", len(initScripts),
+			"initScripts", scripts,
 			"schemes", schemes,
 		)
 	}
