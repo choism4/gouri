@@ -126,19 +126,20 @@ func TestLookupListAndFancyPack(t *testing.T) {
 	if sp.Submodule == nil || sp.Submodule.Remote != "https://example.com/demo.git" || !sp.Submodule.LFS {
 		t.Fatalf("unexpected submodule: %+v", sp.Submodule)
 	}
-	if sp.Path != dir+"/exists/" {
-		t.Fatalf("FancyPack should preserve trailing slash like Path::join: got %q want %q", sp.Path, dir+"/exists/")
+	sep := string(filepath.Separator)
+	if sp.Path != dir+sep+"exists/" {
+		t.Fatalf("FancyPack should preserve trailing slash like Path::join: got %q want %q", sp.Path, dir+sep+"exists/")
 	}
 	// Empty lookup name preserves trailing separator like Path::join("").
 	emptyPack, err := Lookup(dir, "")
-	if err != nil || emptyPack.Path != dir+"/" {
-		t.Fatalf("Lookup(dir, \"\") = %+v err=%v, want path %q", emptyPack, err, dir+"/")
+	if err != nil || emptyPack.Path != dir+sep {
+		t.Fatalf("Lookup(dir, \"\") = %+v err=%v, want path %q", emptyPack, err, dir+sep)
 	}
 	// Missing lookup preserves "./" in TriedTOML like Path::join.
 	if _, err := Lookup(dir, "./nope"); err == nil {
 		t.Fatal("expected missing pack error for ./nope")
-	} else if le, ok := err.(*LookupError); !ok || le.TriedTOML != dir+"/./nope.toml" {
-		t.Fatalf("TriedTOML = %v, want %q", err, dir+"/./nope.toml")
+	} else if le, ok := err.(*LookupError); !ok || le.TriedTOML != dir+sep+"./nope.toml" {
+		t.Fatalf("TriedTOML = %v, want %q", err, dir+sep+"./nope.toml")
 	}
 	rFail := &fakeRunner{fn: func(util.Command) (util.CommandOutput, error) {
 		return util.CommandOutput{ExitCode: 128}, nil

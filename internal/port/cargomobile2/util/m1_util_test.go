@@ -319,9 +319,9 @@ func TestRunnerExitCodeContract(t *testing.T) {
 	if _, err := rf.Run(cmd); !errors.As(err, &exitErr) || exitErr.ExitCode != 2 {
 		t.Fatalf("NewRunnerFunc err = %v", err)
 	}
-	// ForceSymlink fails when runner returns exit 128 with nil err.
-	if err := ForceSymlink(rawNonZeroRunner{code: 128}, filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b"), TargetFile); err == nil {
-		t.Fatal("ForceSymlink must fail on exit 128")
+	// ForceSymlink uses `ln` via Runner on Unix; Windows uses native os.Symlink without an external program.
+	if err := ForceSymlinkForOS(rawNonZeroRunner{code: 128}, filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b"), TargetFile, "linux"); err == nil {
+		t.Fatal("ForceSymlinkForOS(linux) must fail on exit 128")
 	}
 	// GradlewCommand uses DupStdio() (duplicated parent streams) with additive env.
 	gw := GradlewCommand(&fakeRunner{}, "/work/gen/android", nil, func(string) bool { return true }, "linux")
@@ -371,20 +371,29 @@ func TestRustFileNameAndForceSymlinkRelativeRealDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &fakeRunner{}
-	if err := ForceSymlinkRelativeForOS(r, srcDir, genDir, TargetDirectory, "linux"); err != nil {
+	sep := string(filepath.Separator)
+	err := ForceSymlinkRelativeForOS(r, srcDir, genDir, TargetDirectory, runtime.GOOS)
+	if err != nil && !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
 		t.Fatal(err)
 	}
-	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "precious" {
-		t.Fatalf("sentinel file in P/src/gen was destroyed! err=%v data=%q", err, string(data))
+	if data, rerr := os.ReadFile(sentinel); rerr != nil || string(data) != "precious" {
+		t.Fatalf("sentinel file in P/src/gen was destroyed! err=%v data=%q", rerr, string(data))
 	}
 	wantLink := filepath.Join(genDir, "src")
-	wantArgs := []string{"-n", "-s", "-f", "../", wantLink}
-	if len(r.calls) != 1 || !reflect.DeepEqual(r.calls[0].Args, wantArgs) {
-		t.Fatalf("ln calls = %+v, want args %v", r.calls, wantArgs)
+	if runtime.GOOS != "windows" {
+		wantArgs := []string{"-n", "-s", "-f", "../", wantLink}
+		if len(r.calls) != 1 || !reflect.DeepEqual(r.calls[0].Args, wantArgs) {
+			t.Fatalf("ln calls = %+v, want args %v", r.calls, wantArgs)
+		}
+	} else if err == nil {
+		target, lerr := os.Readlink(wantLink)
+		if lerr != nil || target != `..\` {
+			t.Fatalf("windows symlink target = %q err=%v, want %q", target, lerr, `..\`)
+		}
 	}
 
 	// ForceSymlink with source ending in ".." must return MissingFileName error and NOT delete target.
-	if err := ForceSymlinkForOS(r, srcDir+"/..", genDir, TargetDirectory, "linux"); err == nil || !strings.Contains(err.Error(), "Neither the source nor target") {
+	if err := ForceSymlinkForOS(r, srcDir+sep+"..", genDir, TargetDirectory, runtime.GOOS); err == nil || !strings.Contains(err.Error(), "Neither the source nor target") {
 		t.Fatalf("expected MissingFileName for '..', got %v", err)
 	}
 	if _, err := os.Stat(sentinel); err != nil {
@@ -392,20 +401,26 @@ func TestRustFileNameAndForceSymlinkRelativeRealDirs(t *testing.T) {
 	}
 
 	// Source ending in "/." inside a real dir (P/src/.) is accepted upstream; bare "/." is refused.
-	if err := ForceSymlinkForOS(r, srcDir+"/.", genDir, TargetDirectory, "linux"); err != nil {
-		t.Fatalf("P/src/. should be accepted, got %v", err)
+	if err := ForceSymlinkForOS(r, srcDir+sep+".", genDir, TargetDirectory, runtime.GOOS); err != nil {
+		if !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
+			t.Fatalf("P/src/. should be accepted, got %v", err)
+		}
 	}
 	if err := ForceSymlinkForOS(r, "/.", genDir, TargetDirectory, "linux"); err == nil {
 		t.Fatal("bare '/.' must be refused")
 	}
+	if err := ForceSymlinkForOS(r, `\.`, genDir, TargetDirectory, "windows"); err == nil {
+		t.Fatal(`bare '\.' must be refused on windows`)
+	}
 
 	// Native os.Symlink path (used on Windows, pure Go, zero cgo).
 	nativeDst := filepath.Join(root, "native_link")
-	if err := forceSymlinkNative(sentinel, nativeDst, TargetFile, "linux"); err != nil {
-		t.Fatal(err)
-	}
-	if target, err := os.Readlink(nativeDst); err != nil || target != sentinel {
-		t.Fatalf("native symlink target = %q err %v", target, err)
+	if err := forceSymlinkNative(sentinel, nativeDst, TargetFile, runtime.GOOS); err != nil {
+		if !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
+			t.Fatal(err)
+		}
+	} else if target, rerr := os.Readlink(nativeDst); rerr != nil || target != sentinel {
+		t.Fatalf("native symlink target = %q err %v", target, rerr)
 	}
 	// OpenInEditor delegates to provided opener.
 	var opened string
@@ -429,14 +444,29 @@ func TestRustFileNameAndForceSymlinkRelativeRealDirs(t *testing.T) {
 		t.Fatalf("ClobberFileOnly args = %v", rClob.calls[0].Args)
 	}
 	existingChild := filepath.Join(genDir, "src")
+	_ = os.Remove(existingChild)
 	if err := os.MkdirAll(existingChild, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := ForceSymlinkForOS(rClob, srcDir, genDir, TargetDirectory, "linux"); err != nil {
+	dirMarker := filepath.Join(existingChild, "old_dir_marker")
+	if err := os.WriteFile(dirMarker, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(existingChild); !os.IsNotExist(err) {
-		t.Fatalf("expected existing dir at TargetOverride to be removed")
+	if err := ForceSymlinkForOS(rClob, srcDir, genDir, TargetDirectory, runtime.GOOS); err != nil {
+		if !(runtime.GOOS == "windows" && strings.Contains(strings.ToLower(err.Error()), "privilege")) {
+			t.Fatal(err)
+		}
+	} else if runtime.GOOS == "windows" {
+		if fi, lerr := os.Lstat(existingChild); lerr != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("expected existing dir at TargetOverride to be replaced by symlink, stat=%v err=%v", fi, lerr)
+		}
+	} else {
+		if _, err := os.Stat(existingChild); !os.IsNotExist(err) {
+			t.Fatalf("expected existing dir at TargetOverride to be removed")
+		}
+	}
+	if _, err := os.Stat(dirMarker); !os.IsNotExist(err) {
+		t.Fatalf("expected old_dir_marker inside replaced TargetOverride to be removed")
 	}
 	if _, err := os.Stat(sentinel); err != nil {
 		t.Fatalf("parent sentinel must remain untouched: %v", err)
