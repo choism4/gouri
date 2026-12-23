@@ -9,7 +9,7 @@ set -euo pipefail
 #   - the event is not pull_request (pushes to main, schedule, workflow_dispatch)
 #   - the pull request targets main
 #   - any changed file (including deleted files and both sides of a rename)
-#     is outside port/**, documentation (*.md, docs/**, LICENSE*),
+#     is outside port/** (except port/reference/**), documentation (*.md, docs/**, LICENSE*),
 #     .github/workflows/mobile*.yml, mobile/** (when not imported), and
 #     internal/port/** packages not imported by ./pkg/... or ./cmd/...
 #   - determining the changed files or imported packages fails
@@ -199,6 +199,10 @@ while IFS= read -r -d '' path; do
   COUNT=$((COUNT + 1))
 
   case "$path" in
+    port/reference/*)
+      TRIGGER="${path} (test fixture read by pkg/runtime/windows)"
+      break
+      ;;
     port/*|.github/workflows/mobile*.yml)
       continue
       ;;
@@ -242,5 +246,5 @@ fi
 if [ -n "$TRIGGER" ]; then
   emit "true" "Full CI required because change touches ${TRIGGER}." "$COUNT"
 else
-  emit "false" "Only unimported internal/port/**, port/**, mobile/**, mobile workflows, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
+  emit "false" "Only unimported internal/port/**, port/** (except port/reference/**), mobile/**, mobile workflows, or documentation changed (${COUNT} path(s)); skipping installers, updater comparison, and Gate 4." "$COUNT"
 fi
