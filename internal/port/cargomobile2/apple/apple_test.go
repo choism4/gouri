@@ -233,8 +233,82 @@ func TestTargetOpsAdapterBindsSelectedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := r.calls[len(r.calls)-1]
-	if last.Program != "xcodebuild" || !last.InheritStdio || !strings.Contains(strings.Join(last.Args, " "), "-sdk iphonesimulator") {
+	if last.Program != "xcodebuild" || last.Stdout != util.Duplicate || last.Stderr != util.Duplicate || !last.ReplaceEnv || !strings.Contains(strings.Join(last.Args, " "), "-sdk iphonesimulator") {
 		t.Fatalf("unexpected simulator archive call: %+v", last)
+	}
+}
+
+func TestCommandSemanticsWithRecorder(t *testing.T) {
+	cfg := testConfig(t)
+	env := testEnv(t)
+	simTarget, _ := ForName("aarch64")
+
+	// Build: FullEnv (ReplaceEnv=true), NO FORCE_COLOR (overwritten by inner full_env in duct 1.1.2), DupStdio.
+	rec := &util.Recorder{}
+	if err := simTarget.Build(rec, nil, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, NewBuildConfig(), "arm64"); err != nil {
+		t.Fatal(err)
+	}
+	calls := rec.Calls()
+	if len(calls) != 1 || calls[0].Operation != "start" {
+		t.Fatalf("expected Build to use Start+Wait, got %d calls", len(calls))
+	}
+	bc := calls[0].Command
+	if !bc.ReplaceEnv || bc.Stdin != util.Duplicate || bc.Stdout != util.Duplicate || bc.Stderr != util.Duplicate {
+		t.Fatalf("expected FullEnv+DupStdio on Build (replace=%v in=%v out=%v err=%v)", bc.ReplaceEnv, bc.Stdin, bc.Stdout, bc.Stderr)
+	}
+	if _, hasFC := bc.Env["FORCE_COLOR"]; hasFC {
+		t.Fatalf("FORCE_COLOR must NOT be set on Build (overwritten by inner full_env in duct 1.1.2)")
+	}
+	if events := rec.Events(); len(events) != 1 || events[0].Operation != "wait" {
+		t.Fatalf("expected wait event on Build handle, got %+v", events)
+	}
+
+	// Build spawn failure vs nonzero exit wait failure have distinct error contexts.
+	recSpawn := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{StartErr: errors.New("no such file")}
+	}}
+	if err := simTarget.Build(recSpawn, nil, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, NewBuildConfig(), "arm64"); err == nil || !strings.Contains(err.Error(), "failed to execute xcodebuild") {
+		t.Fatalf("expected spawn error context, got %v", err)
+	}
+	recWait := &util.Recorder{Respond: func(util.Invocation) util.Response {
+		return util.Response{Output: util.CommandOutput{ExitCode: 65}}
+	}}
+	if err := simTarget.Build(recWait, nil, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, NewBuildConfig(), "arm64"); err == nil || !strings.Contains(err.Error(), "failed to build with xcodebuild") {
+		t.Fatalf("expected wait error context, got %v", err)
+	}
+
+	// Archive and Export: FullEnv (ReplaceEnv=true) + DupStdio via Start+Wait.
+	recAE := &util.Recorder{}
+	if err := simTarget.Archive(recAE, cfg, env, cm.NoiseLevelPolite, cm.ProfileDebug, nil, NewArchiveConfig(), "arm64"); err != nil {
+		t.Fatal(err)
+	}
+	if err := simTarget.Export(recAE, cfg, env, cm.NoiseLevelPolite, NewExportConfig()); err != nil {
+		t.Fatal(err)
+	}
+	for _, inv := range recAE.Calls() {
+		if inv.Operation != "start" || !inv.Command.ReplaceEnv || inv.Command.Stdout != util.Duplicate || inv.Command.Stderr != util.Duplicate {
+			t.Fatalf("expected start+FullEnv+DupStdio on Archive/Export, op=%s replace=%v out=%v err=%v", inv.Operation, inv.Command.ReplaceEnv, inv.Command.Stdout, inv.Command.Stderr)
+		}
+	}
+
+	// ListDestinations captures stdout only (stderr remains Inherit).
+	recDest := &util.Recorder{}
+	if _, err := ListDestinations(recDest, "ws", "scheme"); err != nil {
+		t.Fatal(err)
+	}
+	dc := recDest.Calls()[0].Command
+	if dc.ReplaceEnv || dc.Stdout != util.Capture || dc.Stderr != util.Inherit {
+		t.Fatalf("expected AddEnv + stdout-only capture on ListDestinations (replace=%v out=%v err=%v)", dc.ReplaceEnv, dc.Stdout, dc.Stderr)
+	}
+
+	// RunPod inherits stdio (AddEnv, not captured).
+	recPod := &util.Recorder{}
+	if err := RunPod(recPod, cfg, []string{"install"}); err != nil {
+		t.Fatal(err)
+	}
+	pc := recPod.Calls()[0].Command
+	if pc.ReplaceEnv || pc.Stdin != util.Inherit || pc.Stdout != util.Inherit || pc.Stderr != util.Inherit {
+		t.Fatalf("expected AddEnv + Inherit stdio on RunPod (replace=%v in=%v out=%v err=%v)", pc.ReplaceEnv, pc.Stdin, pc.Stdout, pc.Stderr)
 	}
 }
 
@@ -405,8 +479,11 @@ func TestXcodebuildArgsBuildArchiveExport(t *testing.T) {
 	}
 	last := r.calls[len(r.calls)-1]
 	lastJoined := strings.Join(last.Args, " ")
-	if !strings.Contains(lastJoined, "platform=iOS Simulator,name=iPhone 15") || !strings.Contains(lastJoined, "ARCHS=x86_64") || last.Env["FORCE_COLOR"] != "--force-color" || !last.InheritStdio {
+	if !strings.Contains(lastJoined, "platform=iOS Simulator,name=iPhone 15") || !strings.Contains(lastJoined, "ARCHS=x86_64") || !last.ReplaceEnv || last.Stdout != util.Duplicate || last.Stderr != util.Duplicate {
 		t.Fatalf("unexpected intel sim build call: %+v", last)
+	}
+	if _, hasFC := last.Env["FORCE_COLOR"]; hasFC {
+		t.Fatalf("FORCE_COLOR must not be set on Build (overwritten by inner full_env in duct 1.1.2)")
 	}
 }
 
@@ -472,8 +549,8 @@ func TestGenProjectAndDestinationsAndCLIHelpers(t *testing.T) {
 	for _, c := range r.calls {
 		if c.Program == "xcodegen" {
 			sawXcodegen = true
-			if !c.InheritStdio {
-				t.Fatalf("expected xcodegen InheritStdio: true, got %+v", c)
+			if c.Stdout != util.Inherit || c.Stderr != util.Inherit {
+				t.Fatalf("expected xcodegen Inherit stdio, got %+v", c)
 			}
 			hasNoEnv := false
 			for _, a := range c.Args {

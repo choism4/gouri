@@ -288,11 +288,9 @@ func ParseDeviceList(stdout []byte) ([]Device, error) {
 
 // DeviceList mirrors simctl::device_list using runner.
 func DeviceList(runner util.Runner, env *cm.Env) ([]Device, error) {
-	cmd := util.Command{
-		Program: "xcrun",
-		Args:    []string{"simctl", "list", "--json", "devices", "available"},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "xcrun", "simctl", "list", "--json", "devices", "available")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &DeviceListError{

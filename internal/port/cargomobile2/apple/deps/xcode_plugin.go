@@ -103,7 +103,10 @@ func XcodeUserDir() (string, error) {
 
 // XcodeDeveloperDir mirrors xcode_developer_dir using runner.
 func XcodeDeveloperDir(runner util.Runner) (string, error) {
-	out, err := util.RunCommand(runner, util.Command{Program: "xcode-select", Args: []string{"-p"}})
+	cmd := util.Cmd(util.AddEnv(nil), "xcode-select", "-p")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return "", &XcodePluginError{Kind: XcodePluginErrXcodeSelectFailed, Cause: err}
 	}
@@ -243,10 +246,9 @@ func (c *XcodePluginContext) CheckInstallation() (InstallationStatus, error) {
 // CheckUUID mirrors Context::check_uuid using runner.
 func (c *XcodePluginContext) CheckUUID() (UUIDStatus, error) {
 	infoPath := filepath.Join(c.XcodeAppDir, "Info")
-	cmd := util.Command{
-		Program: "defaults",
-		Args:    []string{"read", infoPath, "DVTPlugInCompatibilityUUID"},
-	}
+	cmd := util.Cmd(util.AddEnv(nil), "defaults", "read", infoPath, "DVTPlugInCompatibilityUUID")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(c.Runner, cmd)
 	if err != nil {

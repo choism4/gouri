@@ -54,60 +54,66 @@ func SimulatorArchForHost(goarch string) string {
 }
 
 // simulatorAppAvailable checks whether Simulator.app exists (Xcode 27 removed it
-// in favor of Device Hub).
-// Runner contract: non-zero exit status is always returned as a non-nil error.
+// in favor of Device Hub). Discards both stdout and stderr and leaves exit status
+// unchecked (matching simctl/mod.rs:72-80).
 func simulatorAppAvailable(runner util.Runner, env *cm.Env) bool {
-	_, err := util.RunCommand(runner, util.Command{
-		Program: "open",
-		Args:    []string{"-Ra", "Simulator"},
-		Env:     env.ExplicitEnv(),
-	})
-	return err == nil
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "open", "-Ra", "Simulator")
+	cmd.Stdout = util.Discard
+	cmd.Stderr = util.Discard
+	cmd.Unchecked = true
+	out, err := util.RunCommand(runner, cmd)
+	return err == nil && out.ExitCode == 0
 }
 
 // boot waits for the simulator to boot via simctl (needed for Device Hub).
 func (d Device) boot(runner util.Runner, env *cm.Env) error {
-	_, err := util.RunCommand(runner, util.Command{
-		Program:      "xcrun",
-		Args:         []string{"simctl", "bootstatus", d.UDID, "-b"},
-		Env:          env.ExplicitEnv(),
-		InheritStdio: true,
-	})
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "xcrun", "simctl", "bootstatus", d.UDID, "-b").DupStdio()
+	_, err := util.RunCommand(runner, cmd)
 	return err
 }
 
 func (d Device) openSimulatorCommand(env *cm.Env, detach bool) util.Command {
-	return util.Command{
-		Program:      "open",
-		Args:         []string{"-a", "Simulator", "--args", "-CurrentDeviceUDID", d.UDID},
-		Env:          env.ExplicitEnv(),
-		Detach:       detach,
-		InheritStdio: !detach,
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", d.UDID).DupStdio()
+	cmd.Detach = detach
+	return cmd
 }
 
 func (d Device) openDeviceHubCommand(env *cm.Env, detach bool) util.Command {
 	// Deep link handled by DeviceKit's DeviceURLActionProvider, focusing this
 	// device in Device Hub (launching the app first if needed).
-	return util.Command{
-		Program:      "open",
-		Args:         []string{fmt.Sprintf("devices://device/open?id=%s", d.UDID)},
-		Env:          env.ExplicitEnv(),
-		Detach:       detach,
-		InheritStdio: !detach,
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "open", fmt.Sprintf("devices://device/open?id=%s", d.UDID)).DupStdio()
+	cmd.Detach = detach
+	return cmd
 }
 
-// Start mirrors simctl::Device::start using runner.
-func (d Device) Start(runner util.Runner, env *cm.Env) error {
+// StartHandle mirrors simctl::Device::start returning a live *util.Handle.
+// Returns (nil, nil) only if runner does not implement util.Executor.
+func (d Device) StartHandle(runner util.Runner, env *cm.Env) (*util.Handle, error) {
+	var cmd util.Command
 	if simulatorAppAvailable(runner, env) {
-		_, err := util.RunCommand(runner, d.openSimulatorCommand(env, false))
+		cmd = d.openSimulatorCommand(env, false)
+	} else {
+		if err := d.boot(runner, env); err != nil {
+			return nil, err
+		}
+		cmd = d.openDeviceHubCommand(env, false)
+	}
+	if exec, ok := runner.(util.Executor); ok {
+		return exec.Start(cmd)
+	}
+	_, err := util.RunCommand(runner, cmd)
+	return nil, err
+}
+
+// Start mirrors simctl::Device::start and waits for completion.
+func (d Device) Start(runner util.Runner, env *cm.Env) error {
+	h, err := d.StartHandle(runner, env)
+	if err != nil {
 		return err
 	}
-	if err := d.boot(runner, env); err != nil {
-		return err
+	if h != nil {
+		_, err = h.Wait()
 	}
-	_, err := util.RunCommand(runner, d.openDeviceHubCommand(env, false))
 	return err
 }
 

@@ -1478,10 +1478,10 @@ func (t Target) ValidateSDKWithReader(runner util.Runner, readFile func(string) 
 		return err
 	}
 
-	out, err := util.RunCommand(runner, util.Command{
-		Program: "xcrun",
-		Args:    []string{"simctl", "list", "runtimes", "--json"},
-	})
+	rtCmd := util.Cmd(util.AddEnv(nil), "xcrun", "simctl", "list", "runtimes", "--json")
+	rtCmd.Stdout = util.Capture
+	rtCmd.Stderr = util.Capture
+	out, err := util.RunCommand(runner, rtCmd)
 	if err != nil {
 		return &SdkError{
 			Kind:    SdkErrIO,
@@ -1594,16 +1594,21 @@ func (t Target) BuildWithReader(runner util.Runner, readFile func(string) ([]byt
 		simDest = dest
 	}
 	args := t.BuildArgs(targetDevice, cfg, profile, buildCfg, goarch, simDest)
-	cmdEnv := env.ExplicitEnv()
-	cmdEnv["FORCE_COLOR"] = "--force-color"
-	_, err := util.RunCommand(runner, util.Command{
-		Program:      "xcodebuild",
-		Args:         args,
-		Env:          cmdEnv,
-		InheritStdio: true,
-	})
-	if err != nil {
-		return &BuildError{Context: "failed to execute xcodebuild", Cause: err}
+	// Match duct::cmd(...).full_env(env.explicit_env()).env("FORCE_COLOR", "--force-color").dup_stdio():
+	// in duct 1.1.2, inner full_env overwrites the outer FORCE_COLOR setting, so FORCE_COLOR is NOT set.
+	cmd := util.Cmd(util.FullEnv(env.ExplicitEnv()), "xcodebuild", args...).DupStdio()
+	if exec, ok := runner.(util.Executor); ok {
+		h, err := exec.Start(cmd)
+		if err != nil {
+			return &BuildError{Context: "failed to execute xcodebuild", Cause: err}
+		}
+		if _, err := h.Wait(); err != nil {
+			return &BuildError{Context: "failed to build with xcodebuild", Cause: err}
+		}
+		return nil
+	}
+	if _, err := util.RunCommand(runner, cmd); err != nil {
+		return &BuildError{Context: "failed to build with xcodebuild", Cause: err}
 	}
 	return nil
 }
@@ -1644,12 +1649,9 @@ func (t Target) ArchiveWithReader(runner util.Runner, readFile func(string) ([]b
 		return &ArchiveError{Kind: ArchiveErrSdk, SdkErr: err.(*SdkError)}
 	}
 	if newVersion != nil {
-		_, err := util.RunCommand(runner, util.Command{
-			Program:      "xcrun",
-			Args:         []string{"agvtool", "new-version", "-all", *newVersion},
-			Dir:          cfg.ProjectDir(),
-			InheritStdio: true,
-		})
+		agvCmd := util.Cmd(util.AddEnv(nil), "xcrun", "agvtool", "new-version", "-all", *newVersion).DupStdio()
+		agvCmd.Dir = cfg.ProjectDir()
+		_, err := util.RunCommand(runner, agvCmd)
 		if err != nil {
 			return &ArchiveError{Kind: ArchiveErrSetVersionFailed, Cause: err}
 		}
@@ -1663,13 +1665,18 @@ func (t Target) ArchiveWithReader(runner util.Runner, readFile func(string) ([]b
 		simDest = dest
 	}
 	args := t.ArchiveArgs(cfg, noiseLevel, profile, archiveCfg, goarch, simDest)
-	_, err := util.RunCommand(runner, util.Command{
-		Program:      "xcodebuild",
-		Args:         args,
-		Env:          env.ExplicitEnv(),
-		InheritStdio: true,
-	})
-	if err != nil {
+	archCmd := util.Cmd(util.FullEnv(env.ExplicitEnv()), "xcodebuild", args...).DupStdio()
+	if exec, ok := runner.(util.Executor); ok {
+		h, err := exec.Start(archCmd)
+		if err != nil {
+			return &ArchiveError{Kind: ArchiveErrArchiveFailed, Cause: err}
+		}
+		if _, err := h.Wait(); err != nil {
+			return &ArchiveError{Kind: ArchiveErrArchiveFailed, Cause: err}
+		}
+		return nil
+	}
+	if _, err := util.RunCommand(runner, archCmd); err != nil {
 		return &ArchiveError{Kind: ArchiveErrArchiveFailed, Cause: err}
 	}
 	return nil
@@ -1695,13 +1702,18 @@ func (t Target) ExportArgs(cfg *config.Config, noiseLevel cm.NoiseLevel, exportC
 // Export mirrors Target::export using runner.
 func (t Target) Export(runner util.Runner, cfg *config.Config, env *cm.Env, noiseLevel cm.NoiseLevel, exportCfg ExportConfig) error {
 	args := t.ExportArgs(cfg, noiseLevel, exportCfg)
-	_, err := util.RunCommand(runner, util.Command{
-		Program:      "xcodebuild",
-		Args:         args,
-		Env:          env.ExplicitEnv(),
-		InheritStdio: true,
-	})
-	if err != nil {
+	expCmd := util.Cmd(util.FullEnv(env.ExplicitEnv()), "xcodebuild", args...).DupStdio()
+	if exec, ok := runner.(util.Executor); ok {
+		h, err := exec.Start(expCmd)
+		if err != nil {
+			return &ExportError{Cause: err}
+		}
+		if _, err := h.Wait(); err != nil {
+			return &ExportError{Cause: err}
+		}
+		return nil
+	}
+	if _, err := util.RunCommand(runner, expCmd); err != nil {
 		return &ExportError{Cause: err}
 	}
 	return nil

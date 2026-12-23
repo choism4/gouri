@@ -88,10 +88,9 @@ func ParseDeveloperTools(commandString, output string) (DeveloperTools, error) {
 
 // NewDeveloperTools mirrors DeveloperTools::new using runner.
 func NewDeveloperTools(runner util.Runner) (DeveloperTools, error) {
-	cmd := util.Command{
-		Program: "system_profiler",
-		Args:    []string{"SPDeveloperToolsDataType"},
-	}
+	cmd := util.Cmd(util.AddEnv(nil), "system_profiler", "SPDeveloperToolsDataType")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {

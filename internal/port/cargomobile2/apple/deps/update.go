@@ -145,7 +145,9 @@ func outdatedGemDeps(outdatedStrings string, gemCache *GemCache) ([]Formula, err
 }
 
 func outdatedBrewDeps(runner util.Runner) ([]Formula, error) {
-	cmd := util.Command{Program: "brew", Args: []string{"outdated", "--json=v2"}}
+	cmd := util.Cmd(util.AddEnv(nil), "brew", "outdated", "--json=v2")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
@@ -348,7 +350,9 @@ func decodeStrictFormula(dec *json.Decoder) (Formula, error) {
 
 // LoadOutdated mirrors Outdated::load using runner.
 func LoadOutdated(runner util.Runner, gemCache *GemCache) (*Outdated, error) {
-	cmd := util.Command{Program: "gem", Args: []string{"outdated"}}
+	cmd := util.Cmd(util.AddEnv(nil), "gem", "outdated")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	cmdStr := fmt.Sprintf("%s %v", cmd.Program, cmd.Args)
 	gemOut, err := util.RunCommand(runner, cmd)
 	if err != nil {

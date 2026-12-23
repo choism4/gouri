@@ -150,17 +150,17 @@ func TestCommandMetadataAndInheritStdio(t *testing.T) {
 	if len(r.calls) != 2 {
 		t.Fatalf("expected 2 calls (agvtool + xcodebuild), got %d", len(r.calls))
 	}
-	if r.calls[0].Program != "xcrun" || r.calls[0].Dir != cfg.ProjectDir() || !r.calls[0].InheritStdio {
-		t.Fatalf("unexpected agvtool call: %+v", r.calls[0])
+	if r.calls[0].Program != "xcrun" || r.calls[0].Dir != cfg.ProjectDir() || r.calls[0].ReplaceEnv || r.calls[0].Stdout != util.Duplicate || r.calls[0].Stderr != util.Duplicate {
+		t.Fatalf("unexpected agvtool call: %s dir=%q replace=%v out=%v err=%v", r.calls[0].Program, r.calls[0].Dir, r.calls[0].ReplaceEnv, r.calls[0].Stdout, r.calls[0].Stderr)
 	}
-	if r.calls[1].Program != "xcodebuild" || !r.calls[1].InheritStdio || !strings.Contains(strings.Join(r.calls[1].Args, " "), "-quiet") {
-		t.Fatalf("unexpected xcodebuild archive call: %+v", r.calls[1])
+	if r.calls[1].Program != "xcodebuild" || !r.calls[1].ReplaceEnv || r.calls[1].Stdout != util.Duplicate || r.calls[1].Stderr != util.Duplicate || !strings.Contains(strings.Join(r.calls[1].Args, " "), "-quiet") {
+		t.Fatalf("unexpected xcodebuild archive call: %s replace=%v out=%v err=%v", r.calls[1].Program, r.calls[1].ReplaceEnv, r.calls[1].Stdout, r.calls[1].Stderr)
 	}
 	if err := target.Export(r, cfg, env, cm.NoiseLevelPolite, NewExportConfig()); err != nil {
 		t.Fatal(err)
 	}
 	exp := r.calls[len(r.calls)-1]
-	if exp.Program != "xcodebuild" || !exp.InheritStdio {
-		t.Fatalf("unexpected xcodebuild export call: %+v", exp)
+	if exp.Program != "xcodebuild" || !exp.ReplaceEnv || exp.Stdout != util.Duplicate || exp.Stderr != util.Duplicate {
+		t.Fatalf("unexpected xcodebuild export call: %s replace=%v out=%v err=%v", exp.Program, exp.ReplaceEnv, exp.Stdout, exp.Stderr)
 	}
 }

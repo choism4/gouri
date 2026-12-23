@@ -170,11 +170,11 @@ func TestDeviceListAndRunWithTempDir(t *testing.T) {
 	if got, err := os.ReadFile(sharedInstall); err != nil || string(got) != "KEEP" {
 		t.Fatalf("shared deviceinstall.json touched: (%q, %v)", string(got), err)
 	}
-	if len(rRun.calls) < 5 || rRun.calls[0].Args[1] != "manage" || rRun.calls[0].Args[2] != "pair" || !rRun.calls[0].InheritStdio {
-		t.Fatalf("expected pair with InheritStdio:true, got %+v", rRun.calls)
+	if len(rRun.calls) < 5 || rRun.calls[0].Args[1] != "manage" || rRun.calls[0].Args[2] != "pair" || rRun.calls[0].Stdout != util.Duplicate || rRun.calls[0].ReplaceEnv {
+		t.Fatalf("expected pair with AddEnv+DupStdio, got %+v", rRun.calls)
 	}
-	if !rRun.calls[1].InheritStdio || !rRun.calls[2].InheritStdio || rRun.calls[2].Args[3] != "launch" {
-		t.Fatalf("expected install/launch with InheritStdio:true and launch arg, got %+v", rRun.calls)
+	if rRun.calls[1].Stdout != util.Duplicate || rRun.calls[2].Stdout != util.Duplicate || rRun.calls[2].Args[3] != "launch" {
+		t.Fatalf("expected install/launch with DupStdio and launch arg, got %+v", rRun.calls)
 	}
 	last := rRun.calls[len(rRun.calls)-1]
 	if last.Program != "idevicesyslog" || strings.Join(last.Args, " ") != "--process Demo App --match Demo App[" {

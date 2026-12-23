@@ -576,11 +576,9 @@ func DeviceListWithTempDir(runner util.Runner, env *cm.Env, tempDir string) ([]F
 	if err := os.WriteFile(jsonOutputPath, nil, 0o600); err != nil {
 		return nil, &DeviceListError{Kind: ErrWriteFile, Path: jsonOutputPath, Cause: err}
 	}
-	cmd := util.Command{
-		Program: "xcrun",
-		Args:    []string{"devicectl", "list", "devices", "--json-output", jsonOutputPath},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "xcrun", "devicectl", "list", "devices", "--json-output", jsonOutputPath)
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	if _, err := util.RunCommand(runner, cmd); err != nil {
 		return nil, &DeviceListError{
 			Kind:    ErrDetectionFailed,

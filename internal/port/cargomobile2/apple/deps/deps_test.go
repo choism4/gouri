@@ -107,6 +107,11 @@ func TestGemCacheReinstallQuirkAndInstallAll(t *testing.T) {
 	var out bytes.Buffer
 	r := &fakeRunner{fn: func(cmd util.Command) (util.CommandOutput, error) {
 		switch cmd.Program {
+		case "command":
+			if len(cmd.Args) == 2 && cmd.Args[1] == "xcodegen" {
+				return util.CommandOutput{ExitCode: 0}, nil
+			}
+			return util.CommandOutput{ExitCode: 1}, errors.New("exit status 1")
 		case "which":
 			if cmd.Args[0] == "xcodegen" {
 				return util.CommandOutput{ExitCode: 0}, nil

@@ -23,10 +23,10 @@ var appleDevelopRe = regexp.MustCompile(`Apple Develop\w+: (.*) \(.+\)`)
 
 // GetPEMListCommand mirrors cargo_mobile2::apple::teams::get_pem_list.
 func GetPEMListCommand(nameSubstr string) util.Command {
-	return util.Command{
-		Program: "security",
-		Args:    []string{"find-certificate", "-p", "-a", "-c", nameSubstr},
-	}
+	cmd := util.Cmd(util.AddEnv(nil), "security", "find-certificate", "-p", "-a", "-c", nameSubstr)
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
+	return cmd
 }
 
 // GetPEMListOldNameSchemeCommand mirrors get_pem_list_old_name_scheme.

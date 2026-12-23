@@ -101,11 +101,9 @@ func ParseDeviceList(stdout []byte, validateArch func(arch string) bool) ([]Foun
 
 // DeviceList mirrors ios_deploy::device_list using runner.
 func DeviceList(runner util.Runner, env *cm.Env, validateArch func(arch string) bool) ([]FoundDevice, error) {
-	cmd := util.Command{
-		Program: "ios-deploy",
-		Args:    []string{"--detect", "--timeout", "1", "--json", "--no-wifi"},
-		Env:     env.ExplicitEnv(),
-	}
+	cmd := util.Cmd(util.AddEnv(env.ExplicitEnv()), "ios-deploy", "--detect", "--timeout", "1", "--json", "--no-wifi")
+	cmd.Stdout = util.Capture
+	cmd.Stderr = util.Capture
 	out, err := util.RunCommand(runner, cmd)
 	if err != nil {
 		return nil, &DeviceListError{
