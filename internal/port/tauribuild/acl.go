@@ -106,10 +106,13 @@ func saveCapabilities(capabilities map[string]acl.Capability, writeRoot string, 
 	if err != nil {
 		return "", err
 	}
+	path, err := ensureWithinRoot(writeRoot, filepath.Join(dir, acl.CapabilitiesFileName))
+	if err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, acl.CapabilitiesFileName)
 	data, err := codec.Marshal(capabilities)
 	if err != nil {
 		return "", err
@@ -126,10 +129,13 @@ func saveACLManifests(manifests map[string]acl.Manifest, writeRoot string, codec
 	if err != nil {
 		return "", err
 	}
+	path, err := ensureWithinRoot(writeRoot, filepath.Join(dir, acl.ACLManifestsFileName))
+	if err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, acl.ACLManifestsFileName)
 	data, err := codec.Marshal(manifests)
 	if err != nil {
 		return "", err
@@ -212,11 +218,12 @@ func readPermissionsFromEnv(env Env, parser acl.TOMLParser) (map[string][]acl.Pe
 		if err != nil {
 			return nil, &acl.Error{Kind: acl.ErrReadFile, Path: v, Err: err}
 		}
-		var paths []string
-		if _, err := serdejson.Parse(data); err != nil {
+		val, err := serdejson.Parse(data)
+		if err != nil {
 			return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
 		}
-		if err := json.Unmarshal(data, &paths); err != nil {
+		paths, err := decodeStrictStringSlice(val)
+		if err != nil {
 			return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
 		}
 		dir := filepath.Dir(v)
@@ -241,7 +248,11 @@ func readPermissionsFromEnv(env Env, parser acl.TOMLParser) (map[string][]acl.Pe
 					return nil, &acl.Error{Kind: acl.ErrToml, Err: err}
 				}
 			case "json":
-				if _, err := serdejson.Parse(raw); err != nil {
+				val, err := serdejson.Parse(raw)
+				if err != nil {
+					return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
+				}
+				if err := validatePermissionFileJSON(val); err != nil {
 					return nil, &acl.Error{Kind: acl.ErrJson, Err: err}
 				}
 				if err := json.Unmarshal(raw, &pf); err != nil {
@@ -887,6 +898,13 @@ func convertCapabilityEntries(entries []tauriutils.CapabilityEntry, codec JSONCo
 						if err != nil {
 							return nil, err
 						}
+						parsed, err := serdejson.Parse([]byte(raw))
+						if err != nil {
+							return nil, err
+						}
+						if _, ok := parsed.([]any); !ok {
+							return nil, fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(parsed))
+						}
 						var vals []acl.Value
 						if err := json.Unmarshal([]byte(raw), &vals); err != nil {
 							return nil, err
@@ -897,6 +915,13 @@ func convertCapabilityEntries(entries []tauriutils.CapabilityEntry, codec JSONCo
 						raw, err := codec.Marshal(*p.Scope.Deny)
 						if err != nil {
 							return nil, err
+						}
+						parsed, err := serdejson.Parse([]byte(raw))
+						if err != nil {
+							return nil, err
+						}
+						if _, ok := parsed.([]any); !ok {
+							return nil, fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(parsed))
 						}
 						var vals []acl.Value
 						if err := json.Unmarshal([]byte(raw), &vals); err != nil {
@@ -1211,4 +1236,153 @@ func osaDistance(a, b string) int {
 		prev2, prev, cur = prev, cur, prev2
 	}
 	return prev[lb]
+}
+
+func serdeJSONTypeName(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case int64, uint64:
+		return "integer"
+	case float64:
+		return "floating point"
+	case string:
+		return "string"
+	case []any:
+		return "sequence"
+	case *serdejson.Object, map[string]any:
+		return "map"
+	default:
+		return fmt.Sprintf("%T", v)
+	}
+}
+
+func decodeStrictStringSlice(v any) ([]string, error) {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(v))
+	}
+	out := make([]string, len(arr))
+	for i, item := range arr {
+		s, ok := item.(string)
+		if !ok {
+			return nil, fmt.Errorf("invalid type: %s, expected a string", serdeJSONTypeName(item))
+		}
+		out[i] = s
+	}
+	return out, nil
+}
+
+func validatePermissionFileJSON(v any) error {
+	fields, err := serdejson.Struct(v,
+		serdejson.Field{Name: "default", Optional: true},
+		serdejson.Field{Name: "set", Optional: true},
+		serdejson.Field{Name: "permission", Optional: true},
+	)
+	if err != nil {
+		return err
+	}
+	if def, ok := fields["default"]; ok && def != nil {
+		df, err := serdejson.Struct(def,
+			serdejson.Field{Name: "version", Optional: true},
+			serdejson.Field{Name: "description", Optional: true},
+			serdejson.Field{Name: "permissions"},
+		)
+		if err != nil {
+			return err
+		}
+		if _, err := decodeStrictStringSlice(df["permissions"]); err != nil {
+			return err
+		}
+	}
+	if setVal, ok := fields["set"]; ok {
+		arr, ok := setVal.([]any)
+		if !ok {
+			return fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(setVal))
+		}
+		for _, item := range arr {
+			sf, err := serdejson.Struct(item,
+				serdejson.Field{Name: "identifier"},
+				serdejson.Field{Name: "description"},
+				serdejson.Field{Name: "permissions"},
+			)
+			if err != nil {
+				return err
+			}
+			if _, err := serdejson.String(sf["identifier"]); err != nil {
+				return err
+			}
+			if _, err := serdejson.String(sf["description"]); err != nil {
+				return err
+			}
+			if _, err := decodeStrictStringSlice(sf["permissions"]); err != nil {
+				return err
+			}
+		}
+	}
+	if permVal, ok := fields["permission"]; ok {
+		arr, ok := permVal.([]any)
+		if !ok {
+			return fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(permVal))
+		}
+		for _, item := range arr {
+			pf, err := serdejson.Struct(item,
+				serdejson.Field{Name: "version", Optional: true},
+				serdejson.Field{Name: "identifier"},
+				serdejson.Field{Name: "description", Optional: true},
+				serdejson.Field{Name: "commands", Optional: true},
+				serdejson.Field{Name: "scope", Optional: true},
+				serdejson.Field{Name: "platforms", Optional: true},
+			)
+			if err != nil {
+				return err
+			}
+			if _, err := serdejson.String(pf["identifier"]); err != nil {
+				return err
+			}
+			if cmds, ok := pf["commands"]; ok {
+				cf, err := serdejson.Struct(cmds,
+					serdejson.Field{Name: "allow", Optional: true},
+					serdejson.Field{Name: "deny", Optional: true},
+				)
+				if err != nil {
+					return err
+				}
+				if av, ok := cf["allow"]; ok {
+					if _, err := decodeStrictStringSlice(av); err != nil {
+						return err
+					}
+				}
+				if dv, ok := cf["deny"]; ok {
+					if _, err := decodeStrictStringSlice(dv); err != nil {
+						return err
+					}
+				}
+			}
+			if sc, ok := pf["scope"]; ok {
+				scf, err := serdejson.Struct(sc,
+					serdejson.Field{Name: "allow", Optional: true},
+					serdejson.Field{Name: "deny", Optional: true},
+				)
+				if err != nil {
+					return err
+				}
+				for _, k := range []string{"allow", "deny"} {
+					if sv, ok := scf[k]; ok && sv != nil {
+						if _, ok := sv.([]any); !ok {
+							return fmt.Errorf("invalid type: %s, expected a sequence", serdeJSONTypeName(sv))
+						}
+					}
+				}
+			}
+			if pl, ok := pf["platforms"]; ok && pl != nil {
+				if _, err := decodeStrictStringSlice(pl); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }

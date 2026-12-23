@@ -375,7 +375,7 @@ func TestReplayRustOracleRecordings(t *testing.T) {
 						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
 					}
 				case "resource_glob_no_match", "gen_res_22", "gen_res_23":
-					if !strings.Contains(gotErr, "glob path not found") {
+					if !strings.Contains(gotErr, "path not found or didn't match any files.") {
 						t.Fatalf("error mismatch:\ngot:  %q\nwant: %q", gotErr, wantErr)
 					}
 				case "cargo_malformed_features_string":

@@ -690,13 +690,24 @@ func TestAuthorizedRootsAndOutsideSentinels(t *testing.T) {
 }
 
 func TestAbsoluteInputPathsNoDoubling(t *testing.T) {
-	absIcon := "/abs/icons/icon.ico"
-	if got := rustJoin("/proj", absIcon); got != absIcon {
-		t.Fatalf("rustJoin(%q, %q) = %q, want %q", "/proj", absIcon, got, absIcon)
-	}
-	absWin := `C:\abs\icons\icon.ico`
-	if got := rustJoin(`C:\proj`, absWin); got != absWin {
-		t.Fatalf("rustJoin(%q, %q) = %q, want %q", `C:\proj`, absWin, got, absWin)
+	if runtime.GOOS == "windows" {
+		absWin := `C:\abs\icons\icon.ico`
+		if got := rustJoin(`C:\proj`, absWin); got != absWin {
+			t.Fatalf("rustJoin(%q, %q) = %q, want %q", `C:\proj`, absWin, got, absWin)
+		}
+		// Forward-slash Windows paths still follow Windows host rules.
+		if got := rustJoin(`C:/proj`, "a.txt"); got != `C:/proj\a.txt` {
+			t.Fatalf("rustJoin(C:/proj, a.txt) = %q, want %q", got, `C:/proj\a.txt`)
+		}
+	} else {
+		absIcon := "/abs/icons/icon.ico"
+		if got := rustJoin("/proj", absIcon); got != absIcon {
+			t.Fatalf("rustJoin(%q, %q) = %q, want %q", "/proj", absIcon, got, absIcon)
+		}
+		// Backslashes are ordinary filename bytes on Unix (never guessed as Windows).
+		if got := rustJoin("res", `a\b`); got != `res/a\b` {
+			t.Fatalf("rustJoin(res, a\\b) = %q, want %q", got, `res/a\b`)
+		}
 	}
 
 	tmp := t.TempDir()

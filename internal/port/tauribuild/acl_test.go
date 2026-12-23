@@ -296,6 +296,30 @@ func TestACLPerFileSymlinkEscapeProtection(t *testing.T) {
 			target: sentinel,
 			attrs:  NewAttributes(),
 		},
+		{
+			name:   "acl_manifests_json_symlink",
+			rel:    filepath.Join("gen", "schemas", "acl-manifests.json"),
+			target: sentinel,
+			attrs:  NewAttributes(),
+		},
+		{
+			name:   "acl_manifests_json_dangling_symlink",
+			rel:    filepath.Join("gen", "schemas", "acl-manifests.json"),
+			target: danglingTarget,
+			attrs:  NewAttributes(),
+		},
+		{
+			name:   "capabilities_json_symlink",
+			rel:    filepath.Join("gen", "schemas", "capabilities.json"),
+			target: sentinel,
+			attrs:  NewAttributes(),
+		},
+		{
+			name:   "capabilities_json_dangling_symlink",
+			rel:    filepath.Join("gen", "schemas", "capabilities.json"),
+			target: danglingTarget,
+			attrs:  NewAttributes(),
+		},
 	}
 
 	for _, tc := range cases {
@@ -320,6 +344,49 @@ func TestACLPerFileSymlinkEscapeProtection(t *testing.T) {
 			}
 			if pathExists(danglingTarget) {
 				t.Fatalf("dangling outside target was created: %s", danglingTarget)
+			}
+		})
+	}
+}
+
+func TestReadPermissionsStrictJSON(t *testing.T) {
+	tmp := t.TempDir()
+	cases := []struct {
+		name    string
+		list    string
+		perm    string
+		wantSub string
+	}{
+		{name: "list_null", list: "null", wantSub: "invalid type: null, expected a sequence"},
+		{name: "list_object", list: "{}", wantSub: "invalid type: map, expected a sequence"},
+		{name: "list_non_string_item", list: "[123]", wantSub: "invalid type: integer, expected a string"},
+		{name: "perm_null", list: `["p.json"]`, perm: "null", wantSub: "expected a struct"},
+		{name: "perm_duplicate_field", list: `["p.json"]`, perm: `{"permission":[],"permission":[]}`, wantSub: "duplicate field"},
+		{name: "perm_field_null", list: `["p.json"]`, perm: `{"permission":null}`, wantSub: "invalid type: null, expected a sequence"},
+		{name: "set_field_null", list: `["p.json"]`, perm: `{"set":null}`, wantSub: "invalid type: null, expected a sequence"},
+		{name: "perm_wrong_type", list: `["p.json"]`, perm: `{"permission":"bad"}`, wantSub: "invalid type: string, expected a sequence"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(tmp, tc.name)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			listPath := filepath.Join(dir, "list.json")
+			if err := os.WriteFile(listPath, []byte(tc.list), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.perm != "" {
+				if err := os.WriteFile(filepath.Join(dir, "p.json"), []byte(tc.perm), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			env := newFakeEnv(tmp, map[string]string{
+				"DEP_DEMO_PERMISSION_FILES_PATH": listPath,
+			})
+			_, err := readPermissionsFromEnv(env, defaultTOMLParser{})
+			if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantSub, err)
 			}
 		})
 	}
