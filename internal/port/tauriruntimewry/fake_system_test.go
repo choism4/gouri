@@ -428,6 +428,7 @@ type loopWindow struct {
 	size       dpi.PhysicalSize
 	scale      float64
 	disabled   bool
+	redraws    int
 	focused    bool
 	minimized  bool
 	fullscreen *tao.Fullscreen
@@ -450,7 +451,7 @@ func (w *loopWindow) Close() {
 
 func (w *loopWindow) Id() tao.PlatformWindowId { return fakeID(w.id) }
 func (w *loopWindow) ScaleFactor() float64     { return w.scale }
-func (w *loopWindow) RequestRedraw()           {}
+func (w *loopWindow) RequestRedraw()           { w.redraws++ }
 func (w *loopWindow) InnerPosition() (dpi.PhysicalPosition, error) {
 	return dpi.PhysicalPosition{X: 1, Y: 2}, nil
 }
