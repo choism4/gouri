@@ -179,7 +179,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2571	ios	impl	<WebView as WebViewExtIOS>	9e1613ef2921	unreviewed				
 2572	ios	method	<WebView as WebViewExtIOS>::webview	3bf4b41614c9	unreviewed				
 2576	ios	method	<WebView as WebViewExtIOS>::manager	f344e79bd443	unreviewed				
-2584	android	trait-fn	trait WebViewExtAndroid::handle	28b06a96dd6e	unreviewed				
+2584	android	trait-fn	trait WebViewExtAndroid::handle	28b06a96dd6e	translated	read		internal/port/wry/lib.go#WebViewExtAndroid	Declaration only on WebViewExtAndroid interface.
 2588	android	impl	<WebView as WebViewExtAndroid>	cc94f6bec6bd	translated	unit		internal/port/wry/lib.go#WebView.Handle	Android backend supplies the activity handle bound to the original view to prevent delivery to recycled IDs. Awaiting independent review.
 2589	android	method	<WebView as WebViewExtAndroid>::handle	b207e25923c8	translated	unit		internal/port/wry/lib.go#WebView.Handle	Android backend supplies the activity handle bound to the original view to prevent delivery to recycled IDs. Awaiting independent review.
 2656	macos,windows,linux,ios,android	test	tests::should_get_webview_version	fbffc78aeb65	missing	read			Upstream test, not carried over.
