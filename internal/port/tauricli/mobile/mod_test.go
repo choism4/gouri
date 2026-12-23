@@ -17,7 +17,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -25,6 +24,7 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
+	"github.com/choism4/gouri/internal/port/tauricli/mobile/internal/testchild"
 )
 
 func TestDetectsLocalhostDevURLs(t *testing.T) {
@@ -427,94 +427,229 @@ func TestEnsureInitAndGradlew(t *testing.T) {
 	}
 }
 
-func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
-	tauriDir := t.TempDir()
-	h, err := WriteOptions(TargetIos, tauriDir, CliOptions{
-		Features: []string{"f1"},
-		Vars: map[string]string{
-			"MY_API_TOKEN":         "strip-me",
-			"CARGO_REGISTRY_TOKEN": "keep-me",
-		},
-	}, []string{"TAURI_SIGNING_PRIVATE_KEY=strip-too", "TAURI_DEV_HOST=127.0.0.1"})
+func TestDevChildKillAndRealProcessCleanup(t *testing.T) {
+	prog, args := testchild.Sleep()
+	h, err := StartOSProcess(prog, args, t.TempDir(), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer h.Close()
+	dc := NewDevChild(h)
+	if dc.ManuallyKilledProcess() {
+		t.Fatal("ManuallyKilledProcess must start false")
+	}
+	if err := dc.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if !dc.ManuallyKilledProcess() {
+		t.Fatal("ManuallyKilledProcess must be true after Kill")
+	}
+	if _, err := dc.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && ProcessAlive(h.PID()) {
+		t.Fatalf("child pid %d still alive after Kill+Wait", h.PID())
+	}
+}
 
-	host, _, err := net.SplitHostPort(h.Addr())
-	if err != nil || host != "127.0.0.1" {
-		t.Fatalf("options server bound to %q, want 127.0.0.1", h.Addr())
+func TestLocalIPAddressAndDevURLReplacement(t *testing.T) {
+	// 0 external IPs -> error (no panic).
+	_, err := LocalIPAddress(true, LocalIPDeps{
+		ListNetIfas: func() ([]net.IP, error) {
+			return []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("fe80::1")}, nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "No external IP detected.") {
+		t.Fatalf("0 external IPs err = %v", err)
 	}
-	serverFile := h.ServerFile()
+
+	// 1 external IP (including IPv6 ::2).
+	ip, err := LocalIPAddress(false, LocalIPDeps{
+		DetectLocalIP: func() (net.IP, error) { return nil, errors.New("no route") },
+		ListNetIfas: func() ([]net.IP, error) {
+			return []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("fe80::2")}, nil
+		},
+	})
+	if err != nil || ip.String() != "fe80::2" {
+		t.Fatalf("single ipv6 ::2 = (%v, %v)", ip, err)
+	}
+
+	// >1 external IPs prompts with exact upstream text.
+	var gotPrompt string
+	ip, err = LocalIPAddress(true, LocalIPDeps{
+		ListNetIfas: func() ([]net.IP, error) {
+			return []net.IP{net.ParseIP("10.0.0.5"), net.ParseIP("192.168.1.9")}, nil
+		},
+		SelectIP: func(prompt string, addrs []net.IP) (int, error) {
+			gotPrompt = prompt
+			if len(addrs) != 2 {
+				t.Fatalf("expected 2 addresses, got %v", addrs)
+			}
+			return 1, nil
+		},
+	})
+	if err != nil || ip.String() != "192.168.1.9" || gotPrompt != "Failed to detect external IP, What IP should we use to access your development server?" {
+		t.Fatalf("multi IP = (%v, %v) prompt=%q", ip, err, gotPrompt)
+	}
+
+	// UseNetworkAddressForDevURL preserves port, path, query, fragment and sets env.
+	u, _ := url.Parse("http://[::1]:5173/app/index.html?foo=bar#/route")
+	host := net.ParseIP("192.168.0.10")
+	reloaded := false
+	cfg, envAdd, err := UseNetworkAddressForDevURL(u, &host, false, false, LocalIPDeps{}, func(nu *url.URL) error {
+		reloaded = true
+		if nu.String() != "http://192.168.0.10:5173/app/index.html?foo=bar#/route" {
+			t.Fatalf("reload saw %s", nu)
+		}
+		return nil
+	})
+	if err != nil || !reloaded || cfg.NoDevServerWait || envAdd["TAURI_DEV_HOST"] != "192.168.0.10" || envAdd["TRUNK_SERVE_ADDRESS"] != "192.168.0.10" {
+		t.Fatalf("replace v4: u=%s cfg=%+v env=%+v err=%v", u, cfg, envAdd, err)
+	}
+
+	// IPv6 sets NoDevServerWait=true.
+	u6, _ := url.Parse("http://localhost:1420")
+	host6 := net.ParseIP("fe80::2")
+	cfg6, _, err := UseNetworkAddressForDevURL(u6, &host6, false, false, LocalIPDeps{}, nil)
+	if err != nil || !cfg6.NoDevServerWait || u6.String() != "http://[fe80::2]:1420" {
+		t.Fatalf("replace v6: u=%s cfg=%+v err=%v", u6, cfg6, err)
+	}
+
+	// Non-localhost URL left untouched.
+	uExt, _ := url.Parse("http://example.com:8080")
+	_, envExt, err := UseNetworkAddressForDevURL(uExt, nil, false, false, LocalIPDeps{}, nil)
+	if err != nil || len(envExt) != 0 || uExt.String() != "http://example.com:8080" {
+		t.Fatalf("external URL changed: u=%s env=%+v err=%v", uExt, envExt, err)
+	}
+}
+
+// Carried over from src/mobile/mod.rs::tests::options_server_requires_token_and_rejects_origin
+// and options_server_file_does_not_follow_symlinks.
+func TestOptionsServerSecurityAndLifecycle(t *testing.T) {
+	tauriDir := t.TempDir()
+	target := TargetAndroid
+	serverFile := OptionsServerFile(target, tauriDir)
+
+	h, err := WriteOptions(target, tauriDir, CliOptions{
+		Args: []string{"--test-arg"},
+		Vars: map[string]string{
+			"CARGO_REGISTRY_TOKEN":  "registry-token",
+			"AWS_SECRET_ACCESS_KEY": "secret",
+			"TAURI_TEST_VAR":        "value",
+		},
+	}, []string{"TAURI_FROM_ENV=yes", "TAURI_SIGNING_PRIVATE_KEY=drop-me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(h.Addr(), "127.0.0.1:") {
+		t.Fatalf("options server must bind loopback only, got %q", h.Addr())
+	}
 	if runtime.GOOS != "windows" {
-		info, err := os.Stat(serverFile)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Mode().Perm() != 0o600 {
-			t.Fatalf("server file mode = %o, want 0600", info.Mode().Perm())
+		fi, err := os.Stat(serverFile)
+		if err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("server file perm = %v err=%v, want 0600", fi.Mode().Perm(), err)
 		}
 	}
+
+	opts, vars, err := ReadOptions(target, tauriDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opts.Args) != 1 || opts.Args[0] != "--test-arg" {
+		t.Fatalf("opts.Args = %v", opts.Args)
+	}
+	if vars["TAURI_TEST_VAR"] != "value" || vars["CARGO_REGISTRY_TOKEN"] != "registry-token" || vars["TAURI_FROM_ENV"] != "yes" {
+		t.Fatalf("missing expected vars: %+v", vars)
+	}
+	if _, ok := vars["AWS_SECRET_ACCESS_KEY"]; ok {
+		t.Fatal("AWS_SECRET_ACCESS_KEY leaked through options server")
+	}
+	if _, ok := vars["TAURI_SIGNING_PRIVATE_KEY"]; ok {
+		t.Fatal("TAURI_SIGNING_PRIVATE_KEY leaked through options server")
+	}
+
+	// Wrong token and empty params rejected.
 	raw, err := os.ReadFile(serverFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var srvInfo OptionsServerInfo
-	if err := json.Unmarshal(raw, &srvInfo); err != nil {
+	var info OptionsServerInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
 		t.Fatal(err)
 	}
-	if len(srvInfo.Token) != 32 {
-		t.Fatalf("token length = %d, want 32", len(srvInfo.Token))
+	if len(info.Token) != 32 {
+		t.Fatalf("token length = %d, want 32", len(info.Token))
 	}
-
-	opts, vars, err := ReadOptions(TargetIos, tauriDir)
-	if err != nil {
-		t.Fatal(err)
+	wrongToken := strings.Repeat("x", len(info.Token))
+	if _, err := requestOptionsWS(info.Addr, wrongToken, nil, nil); err == nil || !strings.Contains(err.Error(), "-32001") {
+		t.Fatalf("expected invalid token -32001, got %v", err)
 	}
-	if !reflect.DeepEqual(opts.Features, []string{"f1"}) {
-		t.Fatalf("features = %v", opts.Features)
+	if _, err := requestOptionsWSParams(info.Addr, []string{}, nil, nil); err == nil {
+		t.Fatal("expected error for empty params")
 	}
-	if _, ok := vars["MY_API_TOKEN"]; ok {
-		t.Fatal("MY_API_TOKEN must be stripped")
-	}
-	if _, ok := vars["TAURI_SIGNING_PRIVATE_KEY"]; ok {
-		t.Fatal("TAURI_SIGNING_PRIVATE_KEY must be stripped")
-	}
-	if vars["CARGO_REGISTRY_TOKEN"] != "keep-me" {
-		t.Fatalf("CARGO_REGISTRY_TOKEN = %q, want keep-me", vars["CARGO_REGISTRY_TOKEN"])
-	}
-
-	if _, err := requestOptionsWS(srvInfo.Addr, strings.Repeat("A", 32), nil, nil); err == nil || !strings.Contains(err.Error(), "-32001") {
-		t.Fatalf("expected -32001 for wrong token, got %v", err)
-	}
-	if _, err := requestOptionsWS(srvInfo.Addr, srvInfo.Token, map[string]string{"Origin": "https://example.com"}, nil); err == nil || !strings.Contains(err.Error(), "403") {
+	// Origin header rejected (403 Forbidden), including an empty Origin header.
+	if _, err := requestOptionsWS(info.Addr, info.Token, map[string]string{"Origin": "https://example.com"}, nil); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("expected 403 for Origin header, got %v", err)
 	}
+	if _, err := requestOptionsWS(info.Addr, info.Token, map[string]string{"Origin": ""}, nil); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("expected 403 for empty Origin header, got %v", err)
+	}
 
+	// Closing removes server file and stops listener.
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(serverFile); !os.IsNotExist(err) {
 		t.Fatalf("expected server file removed after Close, err=%v", err)
 	}
-	if _, err := FetchOptions(TargetIos, tauriDir); err == nil {
+	if _, err := FetchOptions(target, tauriDir); err == nil {
 		t.Fatal("FetchOptions must fail after Close")
 	}
 
-	h2, err := WriteOptions(TargetIos, tauriDir, CliOptions{}, nil)
+	// Close must leave server file alone if another session replaced it.
+	h2, err := WriteOptions(target, tauriDir, CliOptions{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sentinel := `{"addr":"127.0.0.1:1","token":"other"}`
-	if err := os.WriteFile(h2.ServerFile(), []byte(sentinel), 0o600); err != nil {
+	if err := os.WriteFile(serverFile, []byte(`{"addr":"127.0.0.1:1","token":"other"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := h2.Close(); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(h2.ServerFile())
-	if err != nil || string(got) != sentinel {
-		t.Fatalf("Close overwrote/removed replaced server file: got=%q err=%v", got, err)
+	if got, err := os.ReadFile(serverFile); err != nil || !strings.Contains(string(got), "other") {
+		t.Fatalf("Close removed replaced server file: got=%q err=%v", got, err)
+	}
+}
+
+func TestNativeOptionsWire(t *testing.T) {
+	data, err := json.Marshal(CliOptions{Vars: map[string]string{"K": "Aé"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := `"K":{"Unix":[65,195,169]}`
+	if runtime.GOOS == "windows" {
+		native = `"K":{"Windows":[65,233]}`
+	}
+	for _, part := range []string{native, `"config":[]`, `"args":[]`, `"features":[]`} {
+		if !strings.Contains(string(data), part) {
+			t.Errorf("missing %s in %s", part, data)
+		}
+	}
+	var opt CliOptions
+	if err := json.Unmarshal(data, &opt); err != nil || opt.Vars["K"] != "Aé" {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
+func TestDevOverlays(t *testing.T) {
+	got, err := ResolveDevConfig([]string{"one.toml", "two.json", "three.json5", `{"a":null}`}, func(name string) ([]byte, error) {
+		if name == "one.toml" {
+			return []byte("a = 1"), nil
+		}
+		return []byte("{a:2,}"), nil
+	})
+	if err != nil || strings.Join(got, ";") != `{"a":1};{"a":2};{"a":2};{"a":null}` {
+		t.Fatalf("overlays %v %v", got, err)
 	}
 }
 
@@ -554,4 +689,9 @@ func TestOptionsConnections(t *testing.T) {
 		other.Close()
 		t.Fatal("accepted unserializable options")
 	}
+}
+
+func TestLogFinished(t *testing.T) {
+	LogFinished(nil, "APK")
+	LogFinished([]string{"a.apk", "b.apk"}, "APK")
 }
