@@ -236,6 +236,20 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 
 ## Compatibility decisions and open questions
 
+For implicit `Config.Assets`, keep the macOS extensionless route fallback on
+all three desktops. Windows and Linux previously returned a missing-file
+response on these routes. A directory with its own index uses that index,
+as in Tauri. The public router still rejects invalid path components before
+lookup. Explicit handlers override implicit assets. Keep desktop binary MIME
+defaults for unknown dot files and extensionless files, and desktop headers
+on full and partial responses. Explicit providers retain their own metadata.
+
+Outside development mode the owner thread serializes public handlers. A
+stopped page load has no corresponding cancellation event in this runtime.
+Window shutdown still cancels the owner's request context. Step 8 connects
+`gouri://localhost/__ipc__/` and `/__ipc_res__/` before asset lookup.
+
+
 The [published desktop feature list](../README.md) promises zero-cgo builds, per-window
 and per-origin capabilities, automatic CSP, webview hooks on all three systems, cross-window
 events and desktop plugins. Treat those as release gates. The default dimensions and
@@ -250,9 +264,9 @@ surface. Record an explicit decision and a regression test before changing any o
 | Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
 | Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Tauri normally serves `tauri://localhost/` or HTTP(S) on `tauri.localhost`. Changing origin affects storage, cookies, CSP, relative links and permissions. An application moving from Tauri loses access to its stored page data when the address changes, whichever backend it runs. Profile migration remains an open choice for the application owner and does not gate opt-in. Test development URLs and custom schemes separately. |
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
-| Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
+| Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. A plugin of the port decides as in Tauri: at the end of the last window it gets one request without a code, after the window is destroyed, and if it prevents that the application stays. `TestAdapterLastWindow`. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
 | Late `Configure` | Works after the first `CreateWindow` or during `Run`, as today, for the windows that are made later. A setting that the port has used by then gives an error with its name if it changes: `identifier`, `version`, `mainBinaryName`, `app.security`, `plugins`, `build.devUrl` in development, and the first `assets`. The log names a change without effect. `TestAdapterConfigureLate`, `TestLateChanges`. |
-| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. `TestAdapterRestart`, `TestRestartStartsTheProgram`. |
+| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. As in Tauri it uses the arguments and the AppImage of the time when the application was built. Meanwhile an exit gives an error and does not end the process. `TestAdapterRestart`, `TestAdapterRestartEnvironment`, `TestRestartStartsTheProgram`. |
 | Smoke test and a plugin that prevents the exit | Open until the native loops are connected. A plugin of the port can prevent `Quit`, as in Tauri. The limit of a smoke test must end the loop in any case and report that a plugin prevented the exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |

@@ -30,7 +30,7 @@ func (w *NativeWindow) ID() string { return w.label }
 
 // Close destroys the window without asking, from any goroutine and any number of times.
 // OnWindowDestroyed has the window before Close returns. The last window ends a running
-// application. There is no error: a window whose event loop is over is closed too.
+// application, unless a plugin of the port prevents that. There is no error: a window whose event loop is over is closed too.
 func (w *NativeWindow) Close() error {
 	if w.app.forget(w) {
 		_ = w.native.Window.Dispatcher().Destroy()
@@ -150,11 +150,8 @@ func (a *App) forget(w *NativeWindow) bool {
 
 	a.mu.Lock()
 	a.remove(w)
-	last := a.phase == running && !slices.ContainsFunc(a.windows, func(o *NativeWindow) bool { return o.native != nil })
+	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
-	if last {
-		a.Quit()
-	}
 	return true
 }
 

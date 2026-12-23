@@ -202,6 +202,10 @@ jobs:
             CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -tags gouri_port ./pkg/runtime ./pkg/runtime/linux
           fi
 
+      - name: Compare the desktop scheme handlers without opening a window
+        shell: bash
+        run: go test -p 2 -count=1 -run '^(TestAdapter|TestScheme)' ./internal/desktopadapter/... ./internal/port/tauri
+
       - name: Go vet (macOS — full repo)
         if: runner.os == 'macOS'
         shell: bash
