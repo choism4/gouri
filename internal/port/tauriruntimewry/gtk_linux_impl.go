@@ -126,8 +126,24 @@ func (s *systemLinux) IconFromRGBA(b []byte, w, h uint32) (tao.PlatformIcon, tao
 func (s *systemLinux) Windows() tao.PlatformWindowBackend { return linux.Backend{} }
 
 type unavailableGTK struct {
-	wry.WebViewBackend
 	err error
+}
+
+var (
+	_ wry.WebViewBackend    = unavailableGTK{}
+	_ wry.WebViewGTKBackend = unavailableGTK{}
+)
+
+func (u unavailableGTK) New(wry.HasWindowHandle, *wry.WebViewAttributes, *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+	return nil, u.err
+}
+
+func (u unavailableGTK) NewAsChild(wry.HasWindowHandle, *wry.WebViewAttributes, *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+	return nil, u.err
+}
+
+func (u unavailableGTK) NewGTK(any, *wry.WebViewAttributes, *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+	return nil, u.err
 }
 
 func (u unavailableGTK) WebViewVersion() (string, error) { return "", u.err }
@@ -136,7 +152,7 @@ func (s *systemLinux) Webviews() wry.WebViewBackend {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.webKitErr != nil {
-		return unavailableGTK{s.backend, s.webKitErr}
+		return unavailableGTK{err: s.webKitErr}
 	}
 	return s.backend
 }
