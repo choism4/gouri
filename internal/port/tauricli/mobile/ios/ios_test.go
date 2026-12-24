@@ -554,9 +554,14 @@ func TestFreshGoProjectInputsAndActiveOutputs(t *testing.T) {
 		if !strings.Contains(string(mainMM), `#include "libapp.h"`) || strings.Contains(string(mainMM), "bindings.h") {
 			t.Fatalf("goarch=%s unexpected main.mm:\n%s", goarch, mainMM)
 		}
-		// 2. Both xcfilelist files exist and EVERY entry resolves to a real file; go.sum is absent.
+		// 2. Both xcfilelist files exist with mode 0644 and EVERY entry resolves to a real file; go.sum is absent.
 		for _, sdk := range []string{"iphoneos", "iphonesimulator"} {
 			listPath := filepath.Join(genDir, "Externals", sdk, "go-sources.xcfilelist")
+			if fi, err := os.Stat(listPath); err != nil {
+				t.Fatalf("stat %s: %v", listPath, err)
+			} else if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o644 {
+				t.Fatalf("%s mode = %o, want 0644", listPath, fi.Mode().Perm())
+			}
 			raw, err := os.ReadFile(listPath)
 			if err != nil {
 				t.Fatalf("goarch=%s missing %s: %v", goarch, listPath, err)

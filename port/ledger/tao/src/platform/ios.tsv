@@ -1,51 +1,51 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	ios	trait-fn	trait EventLoopExtIOS::idiom	80895e8bd69b	unreviewed				
-22	ios	impl	<EventLoop as EventLoopExtIOS>	8a97b0b0aaf3	unreviewed				
-23	ios	method	<EventLoop as EventLoopExtIOS>::idiom	d11a2e904d0d	unreviewed				
-35	ios	trait-fn	trait WindowExtIOS::ui_window	336d7067801b	unreviewed				
-42	ios	trait-fn	trait WindowExtIOS::ui_view_controller	d01359986571	unreviewed				
-49	ios	trait-fn	trait WindowExtIOS::ui_view	5c73da8058e8	unreviewed				
-58	ios	trait-fn	trait WindowExtIOS::set_scale_factor	551d719d5f8d	unreviewed				
-68	ios	trait-fn	trait WindowExtIOS::set_valid_orientations	9a0e93178a79	unreviewed				
-80	ios	trait-fn	trait WindowExtIOS::set_prefers_home_indicator_hidden	81422331d72f	unreviewed				
-91	ios	trait-fn	trait WindowExtIOS::set_preferred_screen_edges_deferring_system_gestures	e3293eceac3e	unreviewed				
-101	ios	trait-fn	trait WindowExtIOS::set_prefers_status_bar_hidden	909d64fa39c3	unreviewed				
-104	ios	trait-fn	trait WindowExtIOS::set_badge_count	b3bb6cb471f6	unreviewed				
-107	ios	trait-fn	trait WindowExtIOS::scene_identifier	69bfbb407cb5	unreviewed				
-110	ios	impl	<Window as WindowExtIOS>	7881cf5197ef	unreviewed				
-112	ios	method	<Window as WindowExtIOS>::ui_window	bc0d46782577	unreviewed				
-117	ios	method	<Window as WindowExtIOS>::ui_view_controller	9e61ee05bf93	unreviewed				
-122	ios	method	<Window as WindowExtIOS>::ui_view	e824f5bf4f2d	unreviewed				
-127	ios	method	<Window as WindowExtIOS>::set_scale_factor	6cf5a37e46b4	unreviewed				
-132	ios	method	<Window as WindowExtIOS>::set_valid_orientations	a6fa03103387	unreviewed				
-137	ios	method	<Window as WindowExtIOS>::set_prefers_home_indicator_hidden	e47f8affacdf	unreviewed				
-142	ios	method	<Window as WindowExtIOS>::set_preferred_screen_edges_deferring_system_gestures	b9cba2cb997b	unreviewed				
-149	ios	method	<Window as WindowExtIOS>::set_prefers_status_bar_hidden	54355f6ff18f	unreviewed				
-154	ios	method	<Window as WindowExtIOS>::set_badge_count	ca3e66bd7255	unreviewed				
-159	ios	method	<Window as WindowExtIOS>::scene_identifier	54c267aecb43	unreviewed				
-166	ios	trait-fn	trait EventLoopWindowTargetExtIOS::set_badge_count	b3bb6cb471f6	unreviewed				
-169	ios	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>	8df032542e77	unreviewed				
-170	ios	method	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>::set_badge_count	9c004b6d1244	unreviewed				
-182	ios	trait-fn	trait WindowBuilderExtIOS::with_root_view_class	b2ae33b7347e	unreviewed				
-191	ios	trait-fn	trait WindowBuilderExtIOS::with_scale_factor	45b46254f536	unreviewed				
-199	ios	trait-fn	trait WindowBuilderExtIOS::with_valid_orientations	2b035393cd26	unreviewed				
-209	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_home_indicator_hidden	e57405cc8a70	unreviewed				
-218	ios	trait-fn	trait WindowBuilderExtIOS::with_preferred_screen_edges_deferring_system_gestures	981e4ffddd16	unreviewed				
-229	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_status_bar_hidden	f6a2d3f2001d	unreviewed				
-235	ios	trait-fn	trait WindowBuilderExtIOS::with_requesting_scene_identifier	f2a3fc92816e	unreviewed				
-238	ios	impl	<WindowBuilder as WindowBuilderExtIOS>	ea964f835379	unreviewed				
-240	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_root_view_class	e1d5b491ad1f	unreviewed				
-246	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_scale_factor	08d7cb5bc053	unreviewed				
-252	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_valid_orientations	66a88f1cb802	unreviewed				
-258	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_home_indicator_hidden	4d82e4346c58	unreviewed				
-264	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_preferred_screen_edges_deferring_system_gestures	e65a6325ff58	unreviewed				
-275	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_status_bar_hidden	a4425f16c62f	unreviewed				
-281	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_requesting_scene_identifier	229e0538d15e	unreviewed				
-295	ios	trait-fn	trait MonitorHandleExtIOS::ui_screen	aeaf5dd9c02d	unreviewed				
-300	ios	trait-fn	trait MonitorHandleExtIOS::preferred_video_mode	79f93edbb934	unreviewed				
-303	ios	impl	<MonitorHandle as MonitorHandleExtIOS>	e3f53a7f377f	unreviewed				
-305	ios	method	<MonitorHandle as MonitorHandleExtIOS>::ui_screen	36fc58ae219a	unreviewed				
-310	ios	method	<MonitorHandle as MonitorHandleExtIOS>::preferred_video_mode	e7c6a8f970d4	unreviewed				
-328	ios	impl	<ValidOrientations as Default>	9fcb2e28aabb	unreviewed				
-330	ios	method	<ValidOrientations as Default>::default	847ef48d989c	unreviewed				
-370	ios	fn	operating_system_version	cb804e9f4279	unreviewed				
+19	ios	trait-fn	trait EventLoopExtIOS::idiom	80895e8bd69b	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+22	ios	impl	<EventLoop as EventLoopExtIOS>	8a97b0b0aaf3	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+23	ios	method	<EventLoop as EventLoopExtIOS>::idiom	d11a2e904d0d	translated	unit		internal/port/tao/platform/ios.go#EventLoopIOS.Idiom	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+35	ios	trait-fn	trait WindowExtIOS::ui_window	336d7067801b	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+42	ios	trait-fn	trait WindowExtIOS::ui_view_controller	d01359986571	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+49	ios	trait-fn	trait WindowExtIOS::ui_view	5c73da8058e8	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+58	ios	trait-fn	trait WindowExtIOS::set_scale_factor	551d719d5f8d	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+68	ios	trait-fn	trait WindowExtIOS::set_valid_orientations	9a0e93178a79	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+80	ios	trait-fn	trait WindowExtIOS::set_prefers_home_indicator_hidden	81422331d72f	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+91	ios	trait-fn	trait WindowExtIOS::set_preferred_screen_edges_deferring_system_gestures	e3293eceac3e	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+101	ios	trait-fn	trait WindowExtIOS::set_prefers_status_bar_hidden	909d64fa39c3	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+104	ios	trait-fn	trait WindowExtIOS::set_badge_count	b3bb6cb471f6	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+107	ios	trait-fn	trait WindowExtIOS::scene_identifier	69bfbb407cb5	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+110	ios	impl	<Window as WindowExtIOS>	7881cf5197ef	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+112	ios	method	<Window as WindowExtIOS>::ui_window	bc0d46782577	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.UIWindow	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+117	ios	method	<Window as WindowExtIOS>::ui_view_controller	9e61ee05bf93	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.UIViewController	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+122	ios	method	<Window as WindowExtIOS>::ui_view	e824f5bf4f2d	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.UIView	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+127	ios	method	<Window as WindowExtIOS>::set_scale_factor	6cf5a37e46b4	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetScaleFactor	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+132	ios	method	<Window as WindowExtIOS>::set_valid_orientations	a6fa03103387	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetValidOrientations	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+137	ios	method	<Window as WindowExtIOS>::set_prefers_home_indicator_hidden	e47f8affacdf	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetPrefersHomeIndicatorHidden	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+142	ios	method	<Window as WindowExtIOS>::set_preferred_screen_edges_deferring_system_gestures	b9cba2cb997b	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetPreferredScreenEdgesDeferringSystemGestures	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+149	ios	method	<Window as WindowExtIOS>::set_prefers_status_bar_hidden	54355f6ff18f	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetPrefersStatusBarHidden	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+154	ios	method	<Window as WindowExtIOS>::set_badge_count	ca3e66bd7255	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SetBadgeCount	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+159	ios	method	<Window as WindowExtIOS>::scene_identifier	54c267aecb43	translated	unit		internal/port/tao/platform/ios.go#WindowIOS.SceneIdentifier	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+166	ios	trait-fn	trait EventLoopWindowTargetExtIOS::set_badge_count	b3bb6cb471f6	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+169	ios	impl	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>	8df032542e77	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+170	ios	method	<EventLoopWindowTarget as EventLoopWindowTargetExtIOS>::set_badge_count	9c004b6d1244	translated	unit		internal/port/tao/platform/ios.go#EventLoopWindowTargetIOS.SetBadgeCount	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+182	ios	trait-fn	trait WindowBuilderExtIOS::with_root_view_class	b2ae33b7347e	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+191	ios	trait-fn	trait WindowBuilderExtIOS::with_scale_factor	45b46254f536	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+199	ios	trait-fn	trait WindowBuilderExtIOS::with_valid_orientations	2b035393cd26	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+209	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_home_indicator_hidden	e57405cc8a70	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+218	ios	trait-fn	trait WindowBuilderExtIOS::with_preferred_screen_edges_deferring_system_gestures	981e4ffddd16	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+229	ios	trait-fn	trait WindowBuilderExtIOS::with_prefers_status_bar_hidden	f6a2d3f2001d	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+235	ios	trait-fn	trait WindowBuilderExtIOS::with_requesting_scene_identifier	f2a3fc92816e	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+238	ios	impl	<WindowBuilder as WindowBuilderExtIOS>	ea964f835379	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+240	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_root_view_class	e1d5b491ad1f	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithRootViewClass	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+246	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_scale_factor	08d7cb5bc053	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithScaleFactor	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+252	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_valid_orientations	66a88f1cb802	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithValidOrientations	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+258	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_home_indicator_hidden	4d82e4346c58	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithPrefersHomeIndicatorHidden	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+264	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_preferred_screen_edges_deferring_system_gestures	e65a6325ff58	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithPreferredScreenEdgesDeferringSystemGestures	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+275	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_prefers_status_bar_hidden	a4425f16c62f	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithPrefersStatusBarHidden	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+281	ios	method	<WindowBuilder as WindowBuilderExtIOS>::with_requesting_scene_identifier	229e0538d15e	translated	unit		internal/port/tao/platform/ios.go#WindowBuilderIOS.WithRequestingSceneIdentifier	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+295	ios	trait-fn	trait MonitorHandleExtIOS::ui_screen	aeaf5dd9c02d	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+300	ios	trait-fn	trait MonitorHandleExtIOS::preferred_video_mode	79f93edbb934	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+303	ios	impl	<MonitorHandle as MonitorHandleExtIOS>	e3f53a7f377f	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+305	ios	method	<MonitorHandle as MonitorHandleExtIOS>::ui_screen	36fc58ae219a	translated	unit		internal/port/tao/platform/ios.go#MonitorHandleIOS.UIScreen	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+310	ios	method	<MonitorHandle as MonitorHandleExtIOS>::preferred_video_mode	e7c6a8f970d4	translated	unit		internal/port/tao/platform/ios.go#MonitorHandleIOS.PreferredVideoMode	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions
+328	ios	impl	<ValidOrientations as Default>	9fcb2e28aabb	not-applicable	read			Rust trait/impl header; Go uses wrapper structs and methods in internal/port/tao/platform/ios.go
+330	ios	method	<ValidOrientations as Default>::default	847ef48d989c	translated	unit		internal/port/tao/platform/ios_test.go#TestExtensions	Go zero value LandscapeAndPortrait == 0; verified against tao 0.37.3 src/platform/ios.rs by TestExtensions
+370	ios	fn	operating_system_version	cb804e9f4279	translated	unit		internal/port/tao/platform/ios.go#OperatingSystemVersion	Verified against tao 0.37.3 src/platform/ios.rs; exercised by TestExtensions

@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-109	macos,windows,linux	fn	command	b5e3837ea85c	not-applicable	read			CLI dispatch omitted until cmd/gouri integration slice
+109	macos,windows,linux	fn	command	b5e3837ea85c	missing	read			CLI dispatch wired outside internal/port in internal/mobilecli/android.go#runAndroid (gouri_port build tag); standalone open subcommand is a departure documented in port/ARCHITECTURE.md.
 128	macos,windows,linux	fn	get_config	e90cfa9b6af7	translated	unit		internal/port/tauricli/mobile/android/mod.go#GetConfig	Slice C2; returns env map instead of set_var/exit(1)
 200	macos,windows,linux	fn	sync_debug_application_id_suffix	ecd312b26321	translated	unit		internal/port/tauricli/mobile/android/mod.go#SyncDebugApplicationIDSuffix	Slice C2
 233	macos,windows,linux	fn	set_debug_application_id_suffix	e88441cee9b1	translated	unit		internal/port/tauricli/mobile/android/mod.go#SetDebugApplicationIDSuffix	Slice C2

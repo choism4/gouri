@@ -291,6 +291,7 @@ type win32 interface {
 	ClientToScreen(hwnd HWND, p POINT) (POINT, bool)
 	ClipCursor(rect *RECT) bool
 	EnableMenuItem(menu uintptr, item, flags uint32)
+	EnableWindow(hwnd HWND, enabled bool) bool
 	GetActiveWindow() HWND
 	GetForegroundWindow() HWND
 	GetClientRect(hwnd HWND) (RECT, bool)
