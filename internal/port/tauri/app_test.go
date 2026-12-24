@@ -26,40 +26,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-// Start with real dispatchers from the shared fake. Only the construction
-// of the two tauri wrappers is local until window and webview are joined.
-func fakePair(a *App, label, viewLabel string) (*Window, *Webview, error) {
-	p, e := rt.NewPendingWindow(a.app.RuntimeType().NewWindowBuilder(), label)
-	if e != nil {
-		return nil, nil, e
-	}
-	defer p.Close()
-	v, e := rt.NewPendingWebview(rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl()), viewLabel)
-	if e != nil {
-		return nil, nil, e
-	}
-	p.SetWebview(v)
-	d, e := a.app.RuntimeHandle().CreateWindow(p, nil)
-	if e != nil {
-		return nil, nil, e
-	}
-	w := &Window{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWindow(label)}, detached: d}
-	a.manager().publishWindow(w)
-	view := &Webview{managerRef: managerRef{a.app, resources.NewTable(), event.TargetOfWebview(viewLabel)}, window: w, detached: d.Webview.Webview}
-	return w, view, a.manager().publishWebview(view)
-}
-func configuredMock(a *App, c *tauriutils.WindowConfig) (*WebviewWindow, error) {
-	_, _, e := fakePair(a, c.Label, c.Label)
-	return a.GetWebviewWindow(c.Label), e
-}
-func fakeBuilder() *Builder {
-	b := NewBuilder(&runtimetest.Fake{})
-	o := b.owner.Load()
-	o.configured = configuredMock
-	o.defaultMenu = false
-	o.core = []func() (*Plugin, error){}
-	return b
-}
+func fakeBuilder() *Builder { return AdapterBuilderForTest(&runtimetest.Fake{}) }
 
 func runKind(e RunEvent) string {
 	switch e.Runtime.(type) {

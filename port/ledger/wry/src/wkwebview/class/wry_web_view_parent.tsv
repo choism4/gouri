@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 30	macos	selector	WryWebViewParent::[keyDown:]	d595d37ed3cd	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentKeyDown	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
 40	macos	selector	WryWebViewParent::[drawRect:]	030ec5140bbd	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentDrawRect	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
-50	macos,ios	method	WryWebViewParent::new	792ab8bf2150	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#newWryWebViewParent	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+50	macos,ios	method	WryWebViewParent::new	792ab8bf2150	translated	unit		internal/port/wry/wkwebview/wry_web_view_parent.go#newWryWebViewParent	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
 59	macos	method	WryWebViewParent::set_traffic_light_inset	04ce599a6ca0	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#parentSetTrafficLightInset	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
 74	macos	fn	inset_traffic_lights	47bf5a1515da	translated	unit:macos		internal/port/wry/wkwebview/wry_web_view_parent.go#insetTrafficLights	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.

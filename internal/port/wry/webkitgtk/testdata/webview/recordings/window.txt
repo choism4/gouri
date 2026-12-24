@@ -1,0 +1,33 @@
+# page
+load: main started app://localhost/one
+load: main finished app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# deny
+open: deny "null"
+window: app://localhost/deny size=None position=None
+windows: "":1
+# create
+eval: closed false
+load: popup started app://localhost/create
+load: popup finished app://localhost/create
+open: create "object"
+scheme: id=popup GET app://localhost/create origin=- x-test=- type=- body=""
+window: app://localhost/create size=None position=None
+# closed by the page
+eval: closed true
+popup: Ok("app://localhost/create")
+# allow
+open: allow1 "object"
+scheme: id=address GET app://localhost/allow1 origin=- x-test=- type=- body=""
+window: app://localhost/allow1 size=None position=None
+windows: "":1 "app://localhost/allow1":1
+# a second one
+open: allow2 "object"
+scheme: id=address GET app://localhost/allow2 origin=- x-test=- type=- body=""
+window: app://localhost/allow2 size=None position=None
+windows: "":1 "app://localhost/allow1":0 "app://localhost/allow2":1
+# the first is closed
+windows: "":1 "app://localhost/allow2":0
+# the opener
+eval: "one"

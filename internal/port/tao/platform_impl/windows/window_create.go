@@ -74,6 +74,66 @@ func DefaultPlatformSpecificWindowBuilderAttributes() PlatformSpecificWindowBuil
 	}
 }
 
+// WithParentWindow is WindowBuilderExtWindows::with_parent_window.
+func (a PlatformSpecificWindowBuilderAttributes) WithParentWindow(parent HWND) PlatformSpecificWindowBuilderAttributes {
+	a.Parent = Parent{Kind: ParentChildOf, HWND: parent}
+	return a
+}
+
+// WithOwnerWindow is WindowBuilderExtWindows::with_owner_window.
+func (a PlatformSpecificWindowBuilderAttributes) WithOwnerWindow(parent HWND) PlatformSpecificWindowBuilderAttributes {
+	a.Parent = Parent{Kind: ParentOwnedBy, HWND: parent}
+	return a
+}
+
+// WithMenu is WindowBuilderExtWindows::with_menu.
+func (a PlatformSpecificWindowBuilderAttributes) WithMenu(menu HMENU) PlatformSpecificWindowBuilderAttributes {
+	a.Menu = menu
+	return a
+}
+
+// WithTaskbarIcon is WindowBuilderExtWindows::with_taskbar_icon.
+func (a PlatformSpecificWindowBuilderAttributes) WithTaskbarIcon(icon *tao.Icon) PlatformSpecificWindowBuilderAttributes {
+	a.TaskbarIcon = icon
+	return a
+}
+
+// WithNoRedirectionBitmap is WindowBuilderExtWindows::with_no_redirection_bitmap.
+func (a PlatformSpecificWindowBuilderAttributes) WithNoRedirectionBitmap(flag bool) PlatformSpecificWindowBuilderAttributes {
+	a.NoRedirectionBitmap = flag
+	return a
+}
+
+// WithDragAndDrop is WindowBuilderExtWindows::with_drag_and_drop.
+func (a PlatformSpecificWindowBuilderAttributes) WithDragAndDrop(flag bool) PlatformSpecificWindowBuilderAttributes {
+	a.DragAndDrop = flag
+	return a
+}
+
+// WithSkipTaskbar is WindowBuilderExtWindows::with_skip_taskbar.
+func (a PlatformSpecificWindowBuilderAttributes) WithSkipTaskbar(skip bool) PlatformSpecificWindowBuilderAttributes {
+	a.SkipTaskbar = skip
+	return a
+}
+
+// WithWindowClassname is WindowBuilderExtWindows::with_window_classname.
+func (a PlatformSpecificWindowBuilderAttributes) WithWindowClassname(classname string) PlatformSpecificWindowBuilderAttributes {
+	a.WindowClassname = classname
+	return a
+}
+
+// WithUndecoratedShadow is WindowBuilderExtWindows::with_undecorated_shadow.
+func (a PlatformSpecificWindowBuilderAttributes) WithUndecoratedShadow(shadow bool) PlatformSpecificWindowBuilderAttributes {
+	a.DecorationShadow = shadow
+	return a
+}
+
+// WithRTL is WindowBuilderExtWindows::with_rtl.
+func (a PlatformSpecificWindowBuilderAttributes) WithRTL(rtl bool) PlatformSpecificWindowBuilderAttributes {
+	a.RTL = rtl
+	return a
+}
+
 // InitOptions is what InitWindow needs from the owner of the window. CreateWindow fills
 // it in from the event loop.
 type InitOptions struct {

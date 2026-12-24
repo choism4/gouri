@@ -140,7 +140,7 @@ func (w *NativeWindow) LoadURL(rawURL string) error {
 
 // Close destroys the window without asking, from any goroutine and any number of times.
 // OnWindowDestroyed has the window before Close returns. The last window ends a running
-// application. There is no error: a window whose event loop is over is closed too.
+// application, unless a plugin of the port prevents that. There is no error: a window whose event loop is over is closed too.
 func (w *NativeWindow) Close() error {
 	if w.app.forget(w) {
 		w.app.mu.Lock()
@@ -284,7 +284,6 @@ func (a *App) finish(w *NativeWindow, made *tauri.WebviewWindow) {
 	if made != nil {
 		w.window = made.Window
 		if !w.closed {
-			a.emptied = false
 			a.mu.Unlock()
 			return
 		}
@@ -298,14 +297,15 @@ func (a *App) finish(w *NativeWindow, made *tauri.WebviewWindow) {
 		a.free(w)
 	}
 	window := w.window
-	last := a.emptied && len(a.windows) == 0 && a.phase == running
+	if window != nil {
+		// A window that reached the port will trigger RunEventExitRequested(nil) if it was the
+		// last one, so note it the same way forget does.
+		a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
+	}
 	a.mu.Unlock()
 	w.cancel()
 	if window != nil {
 		w.destroy(window) // does nothing if the factory or the user did it
-	}
-	if last {
-		a.Quit()
 	}
 }
 
@@ -426,13 +426,8 @@ func (a *App) forget(w *NativeWindow) bool {
 	} else if !w.released { // else its last event came while it was reported
 		a.leaving = append(a.leaving, w)
 	}
-	last := len(a.windows) == 0 && a.phase == running
-	// Windows that are being made decide about the end when they are done.
-	a.emptied = !slices.ContainsFunc(a.windows, func(o *NativeWindow) bool { return !o.making })
+	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
-	if last {
-		a.Quit()
-	}
 	return true
 }
 

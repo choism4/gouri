@@ -221,13 +221,12 @@ type CodegenRunner interface {
 // Working defaults backed by repo packages are provided for Env, JSON
 // (internal/port/serdejson), TOML (internal/port/toml), GlobFinder
 // (internal/port/glob), ManifestParser (internal/port/toml), ResourceResolver
-// (external_binaries + ResourcePaths), and GlobalAPIScriptsSaver
-// (__global-api-script.js).
+// (external_binaries + ResourcePaths), GlobalAPIScriptsSaver
+// (__global-api-script.js), and CodegenRunner (internal/port/tauricodegen).
 //
 // External collaborators without in-package defaults return an explicit error naming
 // the missing interface when required:
 //   - WindowsResourceCompiler (required for Windows targets)
-//   - CodegenRunner (required when Attributes.Codegen is set)
 type Deps struct {
 	Env                   Env
 	JSON                  JSONCodec

@@ -8,6 +8,7 @@ package windows
 import (
 	"fmt"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -79,7 +80,7 @@ func (b IconBackend) IconFromRGBA(data []byte, w, h uint32) (tao.PlatformIcon, t
 // and new owners until the outermost synchronous WM_SETICON has returned.
 func (b IconBackend) fromHandle(h HICON, err error) (tao.PlatformIcon, tao.BadIcon) {
 	if h == 0 {
-		if err == nil {
+		if err == nil || err == syscall.Errno(0) {
 			err = ErrInvalidIcon
 		}
 		return nil, tao.BadIconOsError{Err: err}

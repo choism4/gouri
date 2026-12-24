@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -87,8 +88,15 @@ type menuNode struct {
 	children []*menuNode
 }
 
+func (a *App) effectiveGOOS() string {
+	if a != nil && a.opts.Settings.GOOS != "" {
+		return a.opts.Settings.GOOS
+	}
+	return runtime.GOOS
+}
+
 func (m *Menus) init(a *App) {
-	m.app, m.barPerWindow = a, a.opts.Settings.GOOS != "darwin"
+	m.app, m.barPerWindow = a, a.effectiveGOOS() != "darwin"
 	m.shared, m.bars = map[*menu.Menu]*nativeMenu{}, map[*tauri.Window]*nativeMenu{}
 	m.kept, m.trays = map[*nativeMenu]bool{}, a.opts.Trays
 	m.nodes, m.clicks = map[uint64][]*menuNode{}, map[string]click{}
@@ -459,7 +467,7 @@ func (m *Menus) key(item menu.Item) (*string, error) {
 		return nil, nil // the port knows the keys of the predefined ones
 	}
 	os := map[string]muda.TargetOS{"darwin": muda.TargetOSMacOS, "windows": muda.TargetOSWindows}
-	target, ok := os[m.app.opts.Settings.GOOS]
+	target, ok := os[m.app.effectiveGOOS()]
 	if !ok {
 		target = muda.TargetOSLinux
 	}

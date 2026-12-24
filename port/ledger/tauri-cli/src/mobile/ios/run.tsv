@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-63	macos	fn	command	0f7ed354bddc	divergent	unit		internal/port/tauricli/mobile/ios/run.go#RunCommand	Uses the translated build.rs and keeps its result open while the app is built for the device. Ends with its context, also in the open case. With --no-watch the log reader ends with the command
+63	macos	fn	command	0f7ed354bddc	divergent	unit		internal/port/tauricli/mobile/ios/run.go#RunCommand	Wired in internal/mobilecli/ios.go#runIOSRun (gouri_port) with LookupTarget and TargetOps. SetupBuild (crate::build::setup) and Watch (AppInterface::watch) are not connected yet. Uses the translated build.rs and keeps its result open while the app is built for the device. Ends with its context, also in the open case. With --no-watch the log reader ends with the command
 79	macos	handler	command::run	cef0d46ff587	translated	unit		internal/port/tauricli/mobile/ios/run.go#RunCommand	Handler run; device::RunHandle through startApp

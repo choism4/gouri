@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-46	windows	impl	<PlatformSpecificWindowBuilderAttributes as Default>	705512bb7816	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
-47	windows	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	6d971637917d	divergent	read		pkg/runtime/windows/window_create_windows.go#App.createWindowOnMain	Gouri has only the skip-taskbar and drag-and-drop options.
+46	windows	impl	<PlatformSpecificWindowBuilderAttributes as Default>	705512bb7816	translated	read		internal/port/tao/platform_impl/windows/window_create.go#DefaultPlatformSpecificWindowBuilderAttributes	Translated in internal/port/tao/platform_impl/windows; not wired into the runtime or independently checked yet.
+47	windows	method	<PlatformSpecificWindowBuilderAttributes as Default>::default	6d971637917d	translated	read		internal/port/tao/platform_impl/windows/window_create.go#DefaultPlatformSpecificWindowBuilderAttributes	Translated in internal/port/tao/platform_impl/windows; not wired into the runtime or independently checked yet.
 62	windows	impl	<PlatformSpecificWindowBuilderAttributes as Send>	07f5c5720326	not-applicable	read			Rust marker trait.
 63	windows	impl	<PlatformSpecificWindowBuilderAttributes as Sync>	2adb17d65619	not-applicable	read			Rust marker trait.
-69	windows	method	DeviceId::dummy	0254028bb2f7	missing	read			Device events are missing.
+69	windows	method	DeviceId::dummy	0254028bb2f7	translated	read		internal/port/tao/platform_impl/windows/mod.go#deviceID	Translated in internal/port/tao/platform_impl/windows; not wired into the runtime or independently checked yet.
 75	windows	method	DeviceId::persistent_identifier	f8aa09036cd5	translated	unit		internal/port/tao/platform_impl/windows/mod.go#DeviceID.PersistentIdentifier	Translated and unit tested; runtime does not call it yet.
 91	windows	impl	<OsError as std::error::Error>	2a5fa6b38d65	not-applicable	read			Rust error conversions; Go wraps syscall errors.
 93	windows	impl	<OsError as std::fmt::Display>	d0a65e8a2d56	not-applicable	read			Rust error conversions; Go wraps syscall errors.

@@ -110,7 +110,7 @@ The Go host also probes a same-origin child and a sandboxed child. See
 [A4](A4.md) for the sender checks and WebView requirements. WebKit handles tauri://localhost/ directly. The page invokes echo,
 receives a separate pulse event and reports the observed pair with viewport orientation.
 Tauri uses its global API, event listener and Rust Emitter. Go uses the fixture's sequential
-JSON frames. This does not exercise the production Tauri IPC wire format, ACLs, plugins,
+JSON frames. On iOS its commands are POST requests to ipc://localhost, so WebKit has to deliver the Origin header, the body and the sending frame. This does not exercise the production Tauri IPC wire format, ACLs, plugins,
 arbitrary origins or concurrent requests. Never load untrusted pages into this host.
 
 compare.py checks both traces for tall and wide hello/42 reports, pause, resume and a new

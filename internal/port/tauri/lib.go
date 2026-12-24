@@ -29,9 +29,11 @@ func (e MissingSliceError) Error() string {
 }
 
 type Context struct {
-	AppIcon       []byte
-	SetAppIcon    func([]byte) error
-	AssetProtocol *protocol.AssetOptions
+	// DocumentPolicy is supplied by desktop adoption before building the app.
+	DocumentPolicy ipc.DocumentPolicy
+	AppIcon        []byte
+	SetAppIcon     func([]byte) error
+	AssetProtocol  *protocol.AssetOptions
 
 	AndroidSDK             func() int
 	SupportsMultipleScenes func() bool
@@ -56,10 +58,10 @@ type Context struct {
 	DefaultIcon            *rt.Icon
 	GlobalScripts          []string
 	SetupAssets            func(*App) error
-	// RestartReturns is for an application that leaves its event loop to restart and does not replace
-	// the process. Restart is then RequestRestart on every thread and returns, and after the end of
-	// the loop both give an error.
-	RestartReturns bool
+	// ExitReturns is for an application whose process goes on after its event loop, and that also
+	// restarts only then. Restart is then RequestRestart on every thread and returns, and after the end
+	// of the loop both and Exit give an error and leave the process alone.
+	ExitReturns bool
 }
 
 type Manager interface {
