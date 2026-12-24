@@ -226,8 +226,13 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 }
 
 func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver) bool {
-	if strings.HasPrefix(r.Command, "plugin:") && !b.commands.Has(r.Command) {
-		return false
+	pluginName, isPlugin := "", false
+	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
+		isPlugin = true
+		pluginName, _, _ = strings.Cut(raw, "|")
+		if b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command) {
+			return false
+		}
 	}
 	if r.Context == nil {
 		_ = resolver.Reject("the request has no document")
@@ -265,6 +270,12 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
 	}
 	sendReply := func(entry ipc.ResponseEntry) {
+		// If a plugin: command was unknown to the manager and the app's router also
+		// does not know it, return upstream's exact "plugin <name> not found" reply.
+		if isPlugin && !entry.OK && strings.HasPrefix(string(entry.Data), ipc.ErrCodeUnknownCommand+":") {
+			_ = resolver.Reject("plugin " + pluginName + " not found")
+			return
+		}
 		if !envelope {
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
