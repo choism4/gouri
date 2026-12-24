@@ -9,7 +9,10 @@ import (
 	"testing/fstest"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/port/tauri"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -138,5 +141,89 @@ func TestAdapterProductionMarkIgnoresDevSignals(t *testing.T) {
 	}
 	if win.Config.URL.Kind != tauriutils.WebviewUrlCustomProtocol || win.Config.URL.Value != appBaseURL {
 		t.Fatalf("production build opened %+v, want %s", win.Config.URL, appBaseURL)
+	}
+}
+
+// Mirrors pkg/runtime/darwin/policy_routes_test.go:
+// TestDevelopmentServerIsOwnOnlyDuringDevelopment.
+func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
+	const devPage = "http://192.168.0.10:1420/"
+	const removeCmd = "plugin:fs|remove"
+	files := fstest.MapFS{"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)}}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := port.NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, acl.TargetLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorize := func(t *testing.T, cfg core.Config, s Settings, localOrigins []string, page string) error {
+		t.Helper()
+		app, err := ConvertConfig(cfg, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := &tauri.Context{Authority: auth}
+		_, err = ConnectIPC(IPCOptions{Policy: pol, LocalOrigins: localOrigins})(nil, ctx, app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = ctx.DocumentPolicy.Authorize("main", "main", page, removeCmd)
+		return err
+	}
+	cfg := core.Config{Build: core.BuildConfig{DevURL: "http://192.168.0.10:1420"}}
+
+	if err := authorize(t, cfg, Settings{GOOS: "darwin"}, nil, devPage); err == nil {
+		t.Error("no signal: devUrl was trusted")
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin", DevMode: true}, nil, devPage); err != nil {
+		t.Errorf("WithDevMode: devUrl refused: %v", err)
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin", DevMode: true}, nil, "http://192.168.0.10:1421/"); err == nil {
+		t.Error("WithDevMode, other port: trusted")
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin", EnvDev: "1"}, nil, devPage); err != nil {
+		t.Errorf("EnvDev: devUrl refused: %v", err)
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin", EnvDevURL: "http://localhost:5173"}, nil, "http://localhost:5173/x"); err != nil {
+		t.Errorf("EnvDevURL: refused: %v", err)
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin", EnvDevURL: "http://localhost:5173"}, nil, devPage); err == nil {
+		t.Error("EnvDevURL did not replace devUrl")
+	}
+	for _, bad := range []string{"http://localhost:3000/", "http://localhost:1@evil.example/", "https://evil.example/", "about:blank"} {
+		if err := authorize(t, cfg, Settings{GOOS: "darwin", DevMode: true}, nil, bad); err == nil {
+			t.Errorf("untrusted page %q was allowed", bad)
+		}
+	}
+
+	// WithLocalOrigins accepts exact origin only and rejects wildcards.
+	if err := authorize(t, cfg, Settings{GOOS: "darwin"}, []string{"http://127.0.0.1:8080"}, "http://127.0.0.1:8080/ui"); err != nil {
+		t.Errorf("WithLocalOrigins refused: %v", err)
+	}
+	if err := authorize(t, cfg, Settings{GOOS: "darwin"}, []string{"http://127.0.0.1:8080"}, "http://127.0.0.1:8081/ui"); err == nil {
+		t.Error("WithLocalOrigins other port was trusted")
+	}
+	app, _ := ConvertConfig(cfg, Settings{GOOS: "darwin"})
+	ctx := &tauri.Context{Authority: auth}
+	if _, err := ConnectIPC(IPCOptions{Policy: pol, LocalOrigins: []string{"http://localhost:*"}})(nil, ctx, app); err == nil {
+		t.Error("wildcard LocalOrigins was accepted")
+	}
+
+	// Production mark ignores all dev signals, while WithLocalOrigins still works.
+	defer buildmode.SetProductionForTest(true)()
+	prodSettings := Settings{GOOS: "darwin", DevMode: true, EnvDev: "1", EnvDevURL: "http://localhost:5173"}
+	if err := authorize(t, cfg, prodSettings, nil, devPage); err == nil {
+		t.Error("production: devUrl trusted")
+	}
+	if err := authorize(t, cfg, prodSettings, nil, "http://localhost:5173/x"); err == nil {
+		t.Error("production: EnvDevURL trusted")
+	}
+	if err := authorize(t, cfg, prodSettings, nil, "gouri://localhost/"); err != nil {
+		t.Errorf("production: own origin refused: %v", err)
+	}
+	if err := authorize(t, cfg, prodSettings, []string{"http://127.0.0.1:8080"}, "http://127.0.0.1:8080/ui"); err != nil {
+		t.Errorf("production: WithLocalOrigins refused: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -21,6 +22,7 @@ import (
 // Neither lookup may wait on the event loop.
 type IPCOptions struct {
 	Policy          *ipc.IPCPolicy
+	LocalOrigins    []string
 	InitScripts     []string
 	WindowHTTPS     func(label string) bool
 	Disabled        func(label string) bool
@@ -32,6 +34,7 @@ type IPCOptions struct {
 func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error) {
 	o.Policy = copyPolicy(o.Policy)
 	o.InitScripts = slices.Clone(o.InitScripts)
+	o.LocalOrigins = slices.Clone(o.LocalOrigins)
 	return func(b *tauri.Builder, c *tauri.Context, app Application) (*tauri.Builder, error) {
 		if c == nil || c.Authority == nil {
 			return nil, errors.New("desktop IPC requires a Tauri runtime authority")
@@ -39,6 +42,15 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 		if c.DocumentPolicy != nil {
 			return nil, errors.New("desktop IPC policy already installed")
 		}
+		validated := make([]string, 0, len(o.LocalOrigins))
+		for _, raw := range o.LocalOrigins {
+			origin, err := ipc.ExactOrigin(raw)
+			if err != nil {
+				return nil, err
+			}
+			validated = append(validated, origin)
+		}
+		o.LocalOrigins = validated
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{
 			IPCOptions:     o,
@@ -71,28 +83,46 @@ func (d *documentPolicy) usesHTTPS(window string) bool {
 	return d.windowHTTPS[window]
 }
 
-func (d *documentPolicy) tauriLocalOrigins(window string) []string {
-	origins := []string{TauriOrigin(d.goos, d.usesHTTPS(window))}
-	if d.devURL != "" {
+func (d *documentPolicy) extraOrigins() []string {
+	var out []string
+	if d.devURL != "" && !buildmode.Production() {
 		if devOrigin := ipc.OriginFromURL(d.devURL); devOrigin != "" {
-			origins = append(origins, devOrigin)
+			out = append(out, devOrigin)
 		}
 	}
-	return origins
+	out = append(out, d.LocalOrigins...)
+	return out
+}
+
+func (d *documentPolicy) tauriLocalOrigins(window string) []string {
+	return append([]string{TauriOrigin(d.goos, d.usesHTTPS(window))}, d.extraOrigins()...)
 }
 
 func (d *documentPolicy) effectivePolicy(window string) *ipc.IPCPolicy {
-	if !d.useTauriOrigin {
+	extra := d.extraOrigins()
+	if !d.useTauriOrigin && len(extra) == 0 {
+		return d.Policy
+	}
+	if d.Policy != nil && len(d.Policy.LocalOrigins) > 0 {
 		return d.Policy
 	}
 	var eff ipc.IPCPolicy
 	if d.Policy != nil {
 		eff = *copyPolicy(d.Policy)
 	}
-	if len(eff.LocalOrigins) == 0 {
+	if d.useTauriOrigin {
 		eff.LocalOrigins = d.tauriLocalOrigins(window)
+	} else {
+		eff.LocalOrigins = append(slices.Clone(ipc.DefaultLocalOrigins), extra...)
 	}
 	return &eff
+}
+
+func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
+	return ipc.RuntimeGuard{
+		Policy:  d.effectivePolicy(window),
+		Origins: d.extraOrigins(),
+	}
 }
 
 func rawOriginOfURL(raw string) string {
@@ -214,7 +244,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 			return deny(errors.New("ipc permission denied: inactive document"))
 		}
 	}
-	ctx = (ipc.RuntimeGuard{Policy: d.Policy}).Context(ctx, ipc.PageCall{Window: window, Origin: origin, PageURL: document})
+	ctx = d.guard(window).Context(ctx, ipc.PageCall{Window: window, Origin: origin, PageURL: document})
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)
@@ -227,11 +257,15 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 // check remains authoritative, including when a script does not run.
 func (d *documentPolicy) Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript {
 	enabled := !d.blocked(window) && !d.blocked(view) && d.Policy.ShouldInjectBridge(window)
+	bootstrapPol := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins()}.BootstrapPolicy()
+	if d.useTauriOrigin {
+		bootstrapPol = d.effectivePolicy(window)
+	}
 	var out []rt.InitializationScript
 	bridge, internals, global := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
-		s.Script = ipc.DocumentStartScripts(d.Policy, window, false, []string{s.Script}, nil)[0]
+		s.Script = ipc.DocumentStartScripts(bootstrapPol, window, false, []string{s.Script}, nil)[0]
 		out = append(out, s)
 	}
 	if enabled {

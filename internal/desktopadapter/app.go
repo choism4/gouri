@@ -66,6 +66,9 @@ type Options struct {
 	// Connect is how the later steps bring in their parts. The functions run in order on the owner
 	// thread, once, before tauri.Builder.Build. An error ends the setup.
 	Connect []func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error)
+	// LocalOrigins lists additional exact origins treated as the application's
+	// own content (mirrors runtime.WithLocalOrigins).
+	LocalOrigins []string
 	// Policy is WithIPCPolicy, for every window of the application. It needs IPC.
 	Policy *ipc.IPCPolicy
 	// IPC connects what enforces Policy and WindowOptions.DisableIPC, after Connect.
@@ -148,6 +151,17 @@ func New(collect func() (Options, error)) (*App, error) {
 		}
 		if o.Policy != nil && o.IPC == nil {
 			return nil, errNoIPCGate
+		}
+		if len(o.LocalOrigins) > 0 {
+			validated := make([]string, 0, len(o.LocalOrigins))
+			for _, raw := range o.LocalOrigins {
+				origin, err := ipc.ExactOrigin(raw)
+				if err != nil {
+					return nil, err
+				}
+				validated = append(validated, origin)
+			}
+			o.LocalOrigins = validated
 		}
 		o.Policy = o.Policy.Clone()
 		if o.Logger == nil {
