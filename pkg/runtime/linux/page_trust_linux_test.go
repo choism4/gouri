@@ -31,8 +31,11 @@ func RunPageTrustChild() int {
 		return 2
 	}
 	result := make(chan error, 1)
+	loopRuns := make(chan struct{})
+	DispatchMainAsync(func() { close(loopRuns) })
 	go func() {
 		defer app.Quit()
+		<-loopRuns // until then a call from here would not go to the main thread
 		result <- pages.Check(w.(*Window))
 	}()
 	if err := app.Run(); err != nil {

@@ -364,8 +364,11 @@ func RunGeometryChild() int {
 		return func() bool { gw, gh := w.InnerSize(); return gw == wantW && gh == wantH }
 	}
 
+	loopRuns := make(chan struct{})
+	DispatchMainAsync(func() { close(loopRuns) })
 	go func() {
 		defer app.Quit()
+		<-loopRuns // until then a call from here would not go to the main thread
 		// Events go to the application's own pages only, so the window needs one.
 		if err := w.LoadHTML("<!doctype html><p>geometry</p>", ""); err != nil {
 			fail("LoadHTML: %v", err)
