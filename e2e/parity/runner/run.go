@@ -17,6 +17,12 @@ import (
 
 // run records one scenario against one app.
 type run struct {
+	opts         options
+	readerBin    string
+	sentinel     string
+	storageToken string
+	extraFacts   map[string]any
+
 	app     *app
 	in      *hands
 	trace   *oracle.Trace
@@ -114,6 +120,10 @@ func (r *run) record(name string, silent bool, do func() error) {
 		problems = append(problems, problem)
 	}
 	s.Problem = strings.Join(problems, "; ")
+	for k, v := range r.extraFacts {
+		s.Facts[k] = v
+	}
+	r.extraFacts = nil
 	s.Inputs = r.in.log
 	s.Millis = time.Since(start).Milliseconds()
 	r.trace.Steps = append(r.trace.Steps, s)
