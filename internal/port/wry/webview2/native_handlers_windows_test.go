@@ -313,7 +313,17 @@ func TestNativeNewWindow(t *testing.T) {
 	}
 	w := s.mustOpen(true)
 	equal(t, "window.open", s.message(0), "true")
-	equal(t, "message", s.message(1), "from the popup: http://app.localhost/popup")
+	for end := time.Now().Add(30 * time.Second); len(s.messages) <= 1; s.pump(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			paths := make([]string, 0, len(s.requests))
+			for p := range s.requests {
+				paths = append(paths, p)
+			}
+			slices.Sort(paths)
+			t.Fatalf("waited too long for message 1 (requests: %v, address: %q, popup: %v)", paths, address, popup.HWND() != 0)
+		}
+	}
+	equal(t, "message", s.messages[1].Body, "from the popup: http://app.localhost/popup")
 	equal(t, "address", address, "http://app.localhost/popup")
 	if features.Size == nil || features.Position == nil {
 		t.Errorf("features %+v", features)
