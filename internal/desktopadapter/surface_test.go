@@ -21,8 +21,6 @@ var absent = map[string]string{
 	"App.Bind":                      "step 8",
 	"App.BindStruct":                "step 8",
 
-	"App.Emit":                            "step 9",
-	"App.EmitTo":                          "step 9",
 	"App.SetCloseRequestedListener":       "step 9",
 	"App.SetWindowLifecycleHooks":         "step 9",
 	"App.SetOnDownload":                   "step 9",
@@ -75,7 +73,7 @@ var absent = map[string]string{
 }
 
 // ownTypes have a named type of their package, which the facade converts.
-var ownTypes = []string{"App.CreateWindow", "App.ActivationPolicy", "App.SetActivationPolicy"}
+var ownTypes = []string{"App.CreateWindow", "App.ActivationPolicy", "App.SetActivationPolicy", "App.Emit", "App.EmitTo"}
 
 // Every public method of the current backends is connected or has its reason above, and what one
 // system does not have today does not appear there with the port.

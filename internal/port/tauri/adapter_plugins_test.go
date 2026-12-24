@@ -298,7 +298,7 @@ func TestAdapterEmitTarget(t *testing.T) {
 	guitest.Headless(t, "targeted events on memory windows")
 	var late error
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(label string) {
+		d.hooks.OnDestroyed = func(label string) {
 			if label == "other" {
 				late = d.EmitTo("other", "tick", 3)
 			}

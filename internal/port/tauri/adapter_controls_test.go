@@ -369,6 +369,8 @@ type controlsApp struct {
 	portApp
 }
 
+func (a controlsApp) Emit(name string, payload any) error { return a.portApp.Emit(name, payload) }
+
 // portApp puts the methods of the port one level below those of contractApp.
 type portApp struct{ *desktopadapter.App }
 type childApp struct {
@@ -552,11 +554,15 @@ func TestAdapterListWithoutClosed(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	var app *desktopadapter.App
 	controls(t, func(o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(label string) {
-			if all := app.ListWindows(); label == "a" && !slices.Equal(all, []string{"b"}) || app.WindowExists(label) {
-				t.Errorf("at the end of %s: %q", label, all)
-			}
-		}
+		o.Hooks = desktopadapter.NewHooks(desktopadapter.Callbacks{
+			WindowLifecycleHooks: core.WindowLifecycleHooks{
+				OnDestroyed: func(label string) {
+					if all := app.ListWindows(); label == "a" && !slices.Equal(all, []string{"b"}) || app.WindowExists(label) {
+						t.Errorf("at the end of %s: %q", label, all)
+					}
+				},
+			},
+		})
 	}, func(d *desk, _ *glass, _ string) {
 		app = d.App
 		a := d.create("a")

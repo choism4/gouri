@@ -40,6 +40,7 @@ var lateSettings = []struct {
 	{"identifier", lateRefused, func(a Application) any { return a.Config.Identifier }},
 	{"build", lateUnread, nil}, // see devURL
 	{"app.windows", lateTaken, nil},
+	{"app.useTauriOrigin", lateRefused, func(a Application) any { return a.UseTauriOrigin }},
 	{"app.withGlobalTauri", lateTaken, nil},
 	{"app.macOSPrivateApi", lateTaken, nil},
 	{"app.security", lateRefused, func(a Application) any { return a.Config.App.Security }},
