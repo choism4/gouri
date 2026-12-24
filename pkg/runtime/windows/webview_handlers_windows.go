@@ -70,19 +70,27 @@ func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEvent
 	// Before the hook: a load it refuses has started too, and never commits.
 	w.htmlDoc.Started(args.GetNavigationId(), isHTMLStringURL(navURL))
 	if onNav := w.app.getOnNavigation(); onNav != nil {
-		req := core.NavigationRequest{
-			WindowLabel:    w.id,
-			URL:            navURL,
-			IsMainFrame:    true,
-			IsNewWindow:    false,
-			NavigationType: core.NavigationOther,
+		w.mu.Lock()
+		preApproved := !args.GetIsRedirected() && w.preApprovedNavURL != "" && w.preApprovedNavURL == navURL
+		if preApproved {
+			w.preApprovedNavURL = ""
 		}
-		allow := callBoolCallbackSafe(w.app.Logger(), "on_navigation_panic", true, func() bool {
-			return onNav(req)
-		})
-		if !allow {
-			args.PutCancel(true)
-			return
+		w.mu.Unlock()
+		if !preApproved {
+			req := core.NavigationRequest{
+				WindowLabel:    w.id,
+				URL:            navURL,
+				IsMainFrame:    true,
+				IsNewWindow:    false,
+				NavigationType: core.NavigationOther,
+			}
+			allow := callBoolCallbackSafe(w.app.Logger(), "on_navigation_panic", true, func() bool {
+				return onNav(req)
+			})
+			if !allow {
+				args.PutCancel(true)
+				return
+			}
 		}
 	}
 	w.mu.Lock()
