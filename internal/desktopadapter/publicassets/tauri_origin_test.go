@@ -1,6 +1,7 @@
 package publicassets
 
 import (
+	"context"
 	"testing"
 	"testing/fstest"
 
@@ -11,7 +12,11 @@ func TestUseTauriOriginSkipsGouriHandlerAndKeepsStaticAssets(t *testing.T) {
 	assets := fstest.MapFS{
 		"index.html": {Data: []byte("<html>tauri</html>")},
 	}
-	o := Options{}
+	o := Options{
+		Handler: func(_ context.Context, _, _ string, _ map[string]string, _ []byte) (int, map[string]string, []byte) {
+			return 200, nil, []byte("legacy")
+		},
+	}
 	s, err := o.schemes(desktopadapter.Application{
 		Assets:         assets,
 		UseTauriOrigin: true,

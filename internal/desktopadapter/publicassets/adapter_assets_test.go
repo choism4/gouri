@@ -155,7 +155,10 @@ func TestAdapterAssets(t *testing.T) {
 
 func TestAdapterScopedAssets(t *testing.T) {
 
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"movie.txt", "private.txt", ".hidden"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("abcdefgh"), 0600); err != nil {
 			t.Fatal(err)
