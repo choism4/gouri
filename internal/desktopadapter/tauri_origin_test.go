@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func TestConvertConfigTauriOriginURLs(t *testing.T) {
@@ -485,6 +486,215 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 	}
 	_ = context.Background()
 	_ = rt.CommittedSender{}
+}
+
+// Verifies Bindings.Scheme rejects non-strict HTTP Origin headers in useTauriOrigin mode
+// even though internal/port/tauri/ipc/protocol.go uses url.Parse when the switch is off.
+func TestTauriOriginSchemeRejectsNonStrictOriginHeader(t *testing.T) {
+	a, err := port.NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, acl.TargetLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.AllowCommand("echo", acl.LocalContext())
+	c := &tauri.Context{Authority: a}
+	app := Application{UseTauriOrigin: true, GOOS: "darwin"}
+	if _, err := ConnectIPC(IPCOptions{Policy: allowPolicy("echo")})(nil, c, app); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBindings(BindingOptions{})
+	if _, err := b.Connect(nil, c, app); err != nil {
+		t.Fatal(err)
+	}
+	const key = "strict-key"
+	docs := port.NewDocuments("main")
+	sender := rt.CommittedSender{URL: "tauri://localhost/index.html", Label: "main", MainFrame: true, IsCurrent: func() bool { return true }}
+	docVal := announceForTest(t, docs, sender)
+	v := &boundView{policyView: &policyView{label: "main", window: "main"}}
+	p := port.Protocol{
+		Policy:    c.DocumentPolicy,
+		Authority: a,
+		InvokeKey: key,
+		Documents: func(port.ProtocolView) *port.Documents { return docs },
+		Lookup:    func(string) port.ProtocolView { return v },
+	}
+	handler := b.Scheme(p, func(_ string, _ http.Request[[]byte], reply func(http.Response[[]byte])) { reply(failure(404)) })
+
+	for _, origin := range []string{
+		"",
+		"TAURI://localhost",
+		"tauri://Localhost",
+		"tauri://localhost.",
+		"tauri://user@localhost",
+		"tauri://localhost/page",
+		"http://tauri.localhost:80",
+		"https://tauri.localhost:443",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			req, err := http.BuildRequest(
+				http.NewRequestBuilder().Method("POST").URI("tauri://localhost/__ipc__/echo?id=1").
+					Header("Origin", origin).
+					Header("Tauri-Invoke-Key", key).
+					Header(port.DocumentHeader, docVal),
+				[]byte(`{}`),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var status uint16
+			handler("main", req, func(res http.Response[[]byte]) { status = res.Status.Uint16() })
+			if status != 403 {
+				t.Errorf("Origin %q: status=%d, want 403", origin, status)
+			}
+			if v.calls != 0 {
+				t.Errorf("Origin %q: command ran unexpectedly (calls=%d)", origin, v.calls)
+			}
+		})
+	}
+}
+
+// Covers every route by which a request can reach a command under useTauriOrigin:true
+// and confirms a foreign origin is refused on each.
+func TestTauriOriginAllEntryPointsRefuseForeignOrigin(t *testing.T) {
+	a, err := port.NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, acl.TargetLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.AllowCommand("echo", acl.LocalContext())
+	c := &tauri.Context{Authority: a}
+	app := Application{UseTauriOrigin: true, GOOS: "darwin"}
+	if _, err := ConnectIPC(IPCOptions{Policy: allowPolicy("echo")})(nil, c, app); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBindings(BindingOptions{})
+	if _, err := b.Connect(nil, c, app); err != nil {
+		t.Fatal(err)
+	}
+	const key = "entry-key"
+	const foreign = "https://evil.example"
+	docs := port.NewDocuments("main")
+	localSender := rt.CommittedSender{URL: "tauri://localhost/index.html", Label: "main", MainFrame: true, IsCurrent: func() bool { return true }}
+	foreignSender := rt.CommittedSender{URL: foreign + "/index.html", Label: "main", MainFrame: true, IsCurrent: func() bool { return true }}
+	docVal := announceForTest(t, docs, localSender)
+	v := &boundView{policyView: &policyView{label: "main", window: "main"}}
+	p := port.Protocol{
+		Policy:    c.DocumentPolicy,
+		Authority: a,
+		InvokeKey: key,
+		Documents: func(port.ProtocolView) *port.Documents { return docs },
+		Lookup:    func(string) port.ProtocolView { return v },
+	}
+	handler := b.Scheme(p, func(_ string, _ http.Request[[]byte], reply func(http.Response[[]byte])) { reply(failure(404)) })
+
+	t.Run("message", func(t *testing.T) {
+		msg, err := http.BuildRequest(http.NewRequestBuilder().URI(foreign).Extension(foreignSender), `["echo",1,2,{},null,"`+key+`"]`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.MessageHandler()("main", msg)
+		if v.calls != 0 {
+			t.Fatalf("message route accepted foreign origin (calls=%d)", v.calls)
+		}
+	})
+
+	t.Run("fetch_by_scheme", func(t *testing.T) {
+		req, err := http.BuildRequest(
+			http.NewRequestBuilder().Method("POST").URI("tauri://localhost/__ipc__/echo?id=1").
+				Header("Origin", foreign).
+				Header("Tauri-Invoke-Key", key).
+				Header(port.DocumentHeader, docVal),
+			[]byte(`{}`),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var status uint16
+		var ipcStatus string
+		handler("main", req, func(res http.Response[[]byte]) {
+			status = res.Status.Uint16()
+			if val, ok := res.Headers.GetStr("X-Gouri-IPC-Status"); ok {
+				ipcStatus = string(val.Bytes())
+			}
+		})
+		if (status != 403 && ipcStatus != "err") || v.calls != 0 {
+			t.Fatalf("scheme fetch status=%d ipcStatus=%q calls=%d, want refusal and 0 calls", status, ipcStatus, v.calls)
+		}
+	})
+
+	t.Run("response_store", func(t *testing.T) {
+		d := document{view: v, window: "main", origin: "tauri://localhost", command: "echo", current: func() bool { return true }, ctx: context.Background()}
+		tok, ok := b.responses.put(d, ipc.ResponseEntry{OK: true, Data: make([]byte, ipc.LargePayloadThreshold+1)})
+		if !ok {
+			t.Fatal("failed to store test response")
+		}
+		req, err := http.BuildRequest(
+			http.NewRequestBuilder().Method("GET").URI("tauri://localhost/__ipc_res__/"+tok).
+				Header("Origin", foreign).
+				Header("Tauri-Invoke-Key", key).
+				Header(port.DocumentHeader, docVal),
+			[]byte(nil),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var status uint16
+		handler("main", req, func(res http.Response[[]byte]) { status = res.Status.Uint16() })
+		if status != 403 {
+			t.Fatalf("response store status=%d, want 403", status)
+		}
+		if b.responses.lookup(tok) == nil {
+			t.Fatal("foreign request consumed stored response")
+		}
+	})
+
+	t.Run("preflight", func(t *testing.T) {
+		req, err := http.BuildRequest(
+			http.NewRequestBuilder().Method("OPTIONS").URI("tauri://localhost/__ipc__/echo").
+				Header("Origin", foreign),
+			[]byte(nil),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var acao string
+		handler("main", req, func(res http.Response[[]byte]) {
+			if val, ok := res.Headers.GetStr("Access-Control-Allow-Origin"); ok {
+				acao = string(val.Bytes())
+			}
+		})
+		if acao != "tauri://localhost" {
+			t.Fatalf("preflight ACAO=%q, want single window origin %q", acao, "tauri://localhost")
+		}
+	})
+
+	t.Run("channel", func(t *testing.T) {
+		if _, _, err := c.DocumentPolicy.Authorize("main", "main", foreign+"/index.html", port.FetchChannelCommand); err == nil {
+			t.Fatal("channel fetch unexpectedly allowed foreign origin")
+		}
+	})
+
+	t.Run("custom_scheme", func(t *testing.T) {
+		if _, _, err := c.DocumentPolicy.Authorize("main", "main", "custom://localhost/index.html", "echo"); err == nil {
+			t.Fatal("custom scheme unexpectedly gained tauri command access")
+		}
+		req, err := http.BuildRequest(http.NewRequestBuilder().Method("OPTIONS").URI("custom://localhost/__ipc__/echo").Header("Origin", "custom://localhost"), []byte(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var passed bool
+		handler("main", req, func(res http.Response[[]byte]) { passed = res.Status.Uint16() == 404 })
+		if !passed {
+			t.Fatal("custom scheme IPC path was unexpectedly intercepted by Bindings.Scheme")
+		}
+	})
+}
+
+func announceForTest(t *testing.T, docs *port.Documents, sender rt.CommittedSender) string {
+	t.Helper()
+	const val = "0123456789abcdef0123456789abcdef"
+	if !docs.Announce(sender, docs.Prefix()+val+":"+sender.URL) {
+		t.Fatal("announce failed")
+	}
+	return val
 }
 
 type httpsPolicyView struct {

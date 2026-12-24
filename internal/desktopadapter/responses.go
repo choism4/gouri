@@ -388,6 +388,12 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				}
 				cmd = parsed.Cmd
 			}
+			if b.useTauriOrigin {
+				if _, err := parseStrictOrigin(headers["Origin"]); err != nil {
+					reply(fail(403))
+					return
+				}
+			}
 			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
 			req, _, ok := authorized.For(v)
 			if !ok {
