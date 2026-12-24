@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unsafe"
@@ -27,6 +28,13 @@ var (
 	getWindowRect   = user32.NewProc("GetWindowRect")
 	isWindowVisible = user32.NewProc("IsWindowVisible")
 	findWindowEx    = user32.NewProc("FindWindowExW")
+	windowFromPoint = user32.NewProc("WindowFromPoint")
+	getClassName    = user32.NewProc("GetClassNameW")
+	getWindowText   = user32.NewProc("InternalGetWindowText") // asks the window itself nothing, so it cannot hang
+	getWindowThread = user32.NewProc("GetWindowThreadProcessId")
+	getGUIThread    = user32.NewProc("GetGUIThreadInfo")
+	getAncestor     = user32.NewProc("GetAncestor")
+	queryImageName  = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
 	notifyIconRect  = syscall.NewLazyDLL("shell32.dll").NewProc("Shell_NotifyIconGetRect")
 )
 
@@ -68,16 +76,84 @@ func (native) checked(title string, position int) bool {
 	return state&8 != 0
 }
 
+// describe names a window, its owner and what its thread is doing.
+func describe(hwnd uintptr) string {
+	if hwnd == 0 {
+		return "no window"
+	}
+	var class, text, image [260]uint16
+	getClassName.Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+	getWindowText.Call(hwnd, uintptr(unsafe.Pointer(&text[0])), uintptr(len(text)))
+	var process uint32
+	thread, _, _ := getWindowThread.Call(hwnd, uintptr(unsafe.Pointer(&process)))
+	name := "?"
+	const queryLimitedInformation = 0x1000
+	if h, err := syscall.OpenProcess(queryLimitedInformation, false, process); err == nil {
+		size := uint32(len(image))
+		if ok, _, _ := queryImageName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&image[0])), uintptr(unsafe.Pointer(&size))); ok != 0 {
+			name = filepath.Base(syscall.UTF16ToString(image[:]))
+		}
+		_ = syscall.CloseHandle(h)
+	}
+	info := struct {
+		size, flags                                        uint32
+		active, focus, capture, menuOwner, moveSize, caret uintptr
+		rect                                               [4]int32
+	}{}
+	info.size = uint32(unsafe.Sizeof(info))
+	getGUIThread.Call(thread, uintptr(unsafe.Pointer(&info)))
+	var r [4]int32
+	getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	return fmt.Sprintf("%#x class %q title %q of %s (%d) at %v, thread flags %#x, capture %#x, menu of %#x",
+		hwnd, syscall.UTF16ToString(class[:]), syscall.UTF16ToString(text[:]), name, process, r, info.flags, info.capture, info.menuOwner)
+}
+
+// front describes the window in front, and an open menu of any program.
+func front() string {
+	hwnd, _, _ := getForeground.Call()
+	s := describe(hwnd)
+	if popup := window("#32768", ""); popup != 0 {
+		if visible, _, _ := isWindowVisible.Call(popup); visible != 0 {
+			s += "; an open menu " + describe(popup)
+		}
+	}
+	return s
+}
+
+// toFront brings the window in front for the first time. Windows can refuse that to a program that a script has
+// started, and a menu or a flyout of the taskbar takes the first click away. It clicks again so that the later
+// steps say something, but the first refusal stays an error: nobody has proven yet whose fault it is.
+func (n native) toFront(title string, in osinput.Injector) error {
+	var refused error
+	for range 3 {
+		before := front()
+		err := n.focusPage(title, in)
+		if err == nil {
+			break
+		}
+		err = fmt.Errorf("before the click %s; after it %w", before, err)
+		if refused == nil {
+			refused = err
+		} else {
+			fmt.Println("to the front again:", err)
+		}
+	}
+	return refused
+}
+
 // focusPage clicks into the page, as a person does.
 func (native) focusPage(title string, in osinput.Injector) error {
 	hwnd := window("", title)
 	setForeground.Call(hwnd)
 	var r [4]int32
 	getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
-	err := in.Click(osinput.Left, float64(r[0]+r[2])/2, float64(r[1]+3*r[3])/4, 1)
+	x, y := (r[0]+r[2])/2, (r[1]+3*r[3])/4
+	under, _, _ := windowFromPoint.Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32)
+	err := in.Click(osinput.Left, float64(x), float64(y), 1)
 	time.Sleep(400 * time.Millisecond)
-	if front, _, _ := getForeground.Call(); err == nil && front != hwnd {
-		err = fmt.Errorf("the window in front is %#x, not %#x", front, hwnd)
+	if now, _, _ := getForeground.Call(); err == nil && now != hwnd {
+		root, _, _ := getAncestor.Call(under, 2)
+		err = fmt.Errorf("the window in front is %s, not %#x; the click went to %s", front(), hwnd, describe(root))
 	}
 	return err
 }
@@ -92,6 +168,11 @@ func (n native) focusFrame(title string) bool {
 func (native) popupOpen() bool {
 	visible, _, _ := isWindowVisible.Call(window("#32768", ""))
 	return visible != 0
+}
+
+func (n native) trayState() string {
+	x, y, ok := n.trayPlace()
+	return fmt.Sprintf("the shell has it at %g,%g, %t", x, y, ok)
 }
 
 // trayPlace is the middle of the tray icon. Its window is hidden and belongs to the backend.
