@@ -25,6 +25,10 @@ pub struct Trace {
   events: Vec<Value>,
   last: Instant,
   facts: BTreeMap<String, Value>,
+  // When, in milliseconds after the step began. Not compared; see trace.go.
+  began: Instant,
+  at: Vec<u64>,
+  waited: BTreeMap<String, u64>,
   pub complete: bool,
 }
 
@@ -40,6 +44,9 @@ impl Recorder {
       events: Vec::new(),
       last: Instant::now(),
       facts: BTreeMap::new(),
+      began: Instant::now(),
+      at: Vec::new(),
+      waited: BTreeMap::new(),
       complete: false,
     })))
   }
@@ -53,6 +60,8 @@ impl Recorder {
       event.insert("data".into(), data);
     }
     t.events.push(event.into());
+    let at = (t.last - t.began).as_millis() as u64;
+    t.at.push(at);
   }
 
   pub fn fact<T: Into<Value>>(&self, name: &str, value: Result<T>) {
@@ -65,9 +74,30 @@ impl Recorder {
     let mut t = self.0.lock().unwrap();
     let (events, facts) = (std::mem::take(&mut t.events), std::mem::take(&mut t.facts));
     let name = std::mem::replace(&mut t.name, next.into());
-    let step = json!({"name": name, "streams": {"host": events}, "facts": facts, "millis": 0});
+    let (at, waited) = (std::mem::take(&mut t.at), std::mem::take(&mut t.waited));
+    let step = json!({
+      "name": name, "streams": {"host": events}, "facts": facts,
+      "millis": t.began.elapsed().as_millis() as u64, "at": at, "waited": waited,
+    });
     t.steps.push(step);
     t.last = Instant::now();
+    t.began = t.last;
+  }
+
+  /// Asks until the answer is yes, and writes down when that was. See until in trace.go.
+  #[allow(dead_code)] // only the scenario "macos" has an animation to wait for
+  pub fn until(&self, name: &str, asked: impl Fn() -> Result<bool>) {
+    let begin = Instant::now();
+    while begin.elapsed() < PATIENCE {
+      if matches!(asked(), Ok(true)) {
+        let mut t = self.0.lock().unwrap();
+        let at = t.began.elapsed().as_millis() as u64;
+        t.waited.insert(name.into(), at);
+        return;
+      }
+      sleep(Duration::from_millis(20));
+    }
+    self.event("the probe gave up waiting", Value::Null);
   }
 
   /// Waits for the event, and then until nothing more happens.

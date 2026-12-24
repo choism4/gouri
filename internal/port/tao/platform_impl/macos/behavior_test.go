@@ -954,7 +954,7 @@ func TestQueuedEventKeepsTheWindow(t *testing.T) {
 	for _, e := range queued {
 		if p, ok := e.(*DpiChangedProxy); ok {
 			equal(t, "scale", p.ScaleFactor, 3)
-			equal(t, "references", f.objects[p.NsWindow()].refs, 1)
+			equal(t, "references", f.objects[p.NsWindow()].refs, 2) // of this event and of Destroyed
 		}
 		e.Close()
 		e.Close()

@@ -36,6 +36,12 @@ var withTray = flag.Bool("tray", true, "also use a tray icon, which the mouse ha
 
 var menuKeys = flag.Bool("menu-keys", true, "report the item whose key is pressed in the page (only with the port)")
 
+// These two find out who keeps the foreground after a program has ended.
+var (
+	onlyFront   = flag.Bool("front", false, "only say which window is in front")
+	alwaysPress = flag.Bool("escape", false, "press Escape at the end also if the context menu has closed by itself")
+)
+
 func init() { runtime.LockOSThread() }
 
 const page = `<!doctype html><title>p</title><body tabindex=0>menu<script>
@@ -104,6 +110,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, guitest.SkipReason("this program"))
 		os.Exit(2)
 	}
+	if *onlyFront {
+		fmt.Println("in front:", front())
+		return
+	}
 	time.AfterFunc(2*time.Minute, func() { fmt.Println("the run took too long"); os.Exit(3) })
 
 	l := &log{}
@@ -158,6 +168,20 @@ func main() {
 	}
 }
 
+// keyInPage is what the key of an item does while the page has the focus. WebKit gives it to the page first and
+// to the bar when the page has left it alone; e2e/parity records the same of a real Tauri application
+// (menu-fullscreen, menu-minimize). On Windows the page or the bar gets it.
+func keyInPage() []string {
+	switch {
+	case !perWindow:
+		return []string{"the page got K", "first open"}
+	case portWithoutKeys():
+		return []string{"the page got K"}
+	default:
+		return []string{"first open"}
+	}
+}
+
 func script(l *log, app application, first *menu.Menu, check *menu.CheckMenuItem,
 	bar func(string, ...menu.Item) *menu.Menu, item func(string, string) *menu.MenuItem, closeOther func() error) {
 	in, err := osinput.New()
@@ -171,6 +195,8 @@ func script(l *log, app application, first *menu.Menu, check *menu.CheckMenuItem
 	press := func() { l.check("keys", in.Chord('k', osinput.Primary()|osinput.Shift)) }
 	const mainTitle, otherTitle = "gouri menu main", "gouri menu other"
 
+	l.check("to the front", n.toFront(mainTitle, in))
+
 	click(mainTitle, 0)
 	l.expect("click", "first open")
 	click(mainTitle, 1)
@@ -181,14 +207,17 @@ func script(l *log, app application, first *menu.Menu, check *menu.CheckMenuItem
 
 	l.check("focus", n.focusPage(mainTitle, in))
 	press()
-	if portWithoutKeys() {
-		l.expect("key in the page", "the page got K")
-	} else {
-		l.expect("key in the page", "first open")
-	}
+	inPage := keyInPage()
+	l.expect("key in the page", inPage...)
 	if n.focusFrame(mainTitle) {
 		press()
-		l.expect("key outside the page", "first open")
+		// wry gives the focus of the frame to the web view (parent_subclass_proc and the WM_SETFOCUS of its
+		// container, src/webview2/mod.rs), so for Tauri this is the page again.
+		if portWithoutKeys() {
+			l.expect("key after the frame got the focus", inPage...)
+		} else {
+			l.expect("key after the frame got the focus", "first open")
+		}
 	}
 
 	if perWindow {
@@ -251,6 +280,9 @@ func script(l *log, app application, first *menu.Menu, check *menu.CheckMenuItem
 	select {
 	case err := <-done:
 		fmt.Println("the context menu open at the end returned:", err)
+		if *alwaysPress {
+			_ = in.Press(osinput.KeyEscape, 0)
+		}
 	case <-time.After(5 * time.Second):
 		fmt.Println("the end waits for the open context menu")
 		_ = in.Press(osinput.KeyEscape, 0)

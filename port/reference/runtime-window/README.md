@@ -93,6 +93,13 @@ also needs all that AppKit was asked for, and the badge and the activation polic
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.
 
+Minimizing is an animation without a fixed length. Of 45 recordings of Tauri on hosted macOS runners 39 had asked
+before it was over, so the two runs of a day did not agree with each other. Both programs now ask until the
+window says that it is minimized, or no longer, and write down when that was. Each step also has the time of its
+events. `compare` prints these times for the steps that waited and compares none of them. In the old recordings
+Gouri lost the focus within the first two seconds more often than Tauri (28 of 33 against 8 of 45); the printed
+times show whether that is so.
+
 Some neighbouring events have no order, and `compare` puts them into one: `Focused` against what a page
 does (its requests, load events, title and messages), and the result of a script against a message of a page.
 They come from different processes of WebView2. Of 96 recordings of Tauri on Windows Server 2022 and 2025, 47 had
