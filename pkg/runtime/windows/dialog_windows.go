@@ -15,10 +15,45 @@ import (
 
 const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-select paths
 
+// onDialogThread runs show on a thread that ends with it. A dialog ties the input of its thread to that of the
+// owner window, and leaves a message queue and the windows of the input method behind. On a thread that went back
+// to Go nobody empties that queue, and a window that sends to it waits: the next dialog then hangs the owner.
+func onDialogThread(show func()) {
+	done := make(chan struct{})
+	go func() {
+		runtime.LockOSThread() // and never unlocked, so the thread ends with the goroutine
+		show()
+		close(done)
+	}()
+	<-done
+}
+
+// messageBox is MessageBoxW on a thread of its own.
+func messageBox(ownerHWND uintptr, message, title string, flags uint32) (button uintptr, err error) {
+	onDialogThread(func() {
+		var callErr error
+		button, _, callErr = syswin32.ProcMessageBoxW.Call(
+			ownerHWND,
+			uintptr(unsafe.Pointer(syswin32.UTF16Ptr(message))),
+			uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
+			uintptr(flags),
+		)
+		if button == 0 {
+			err = fmt.Errorf("MessageBoxW: %w", callErr)
+		}
+	})
+	return button, err
+}
+
 // OpenFileDialog presents a native Win32 Open File dialog via comdlg32.dll (GetOpenFileNameW).
 // Directory selection is delegated to the Common Item Dialog (OpenFolderDialog); a
 // failed dialog (CommDlgExtendedError != 0) is returned as an error, not a cancel.
-func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, error) {
+func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) (paths []string, ok bool, err error) {
+	onDialogThread(func() { paths, ok, err = openFileDialog(ownerHWND, opts) })
+	return paths, ok, err
+}
+
+func openFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, error) {
 	if opts.Directory {
 		return OpenFolderDialog(ownerHWND, opts)
 	}
@@ -75,7 +110,12 @@ func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, 
 }
 
 // SaveFileDialog presents a native Win32 Save File dialog via comdlg32.dll (GetSaveFileNameW).
-func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, error) {
+func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (path string, ok bool, err error) {
+	onDialogThread(func() { path, ok, err = saveFileDialog(ownerHWND, opts) })
+	return path, ok, err
+}
+
+func saveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, error) {
 	fileBuf := make([]uint16, dialogFileBufferLen)
 	var initialDir string
 	var defExt string
@@ -152,16 +192,8 @@ func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
 	if title == "" {
 		title = "Confirm"
 	}
-	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
-		ownerHWND,
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
-		uintptr(flags),
-	)
-	if r1 == 0 {
-		return false, fmt.Errorf("MessageBoxW: %w", callErr)
-	}
-	return r1 == IDOK, nil
+	button, err := messageBox(ownerHWND, opts.Message, title, flags)
+	return button == IDOK, err
 }
 
 // MessageDialog presents a native Win32 modal alert dialog via user32.dll (MessageBoxW).
@@ -171,14 +203,6 @@ func MessageDialog(ownerHWND uintptr, opts MessageDialogOptions) error {
 	if title == "" {
 		title = "Notice"
 	}
-	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
-		ownerHWND,
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
-		uintptr(flags),
-	)
-	if r1 == 0 {
-		return fmt.Errorf("MessageBoxW: %w", callErr)
-	}
-	return nil
+	_, err := messageBox(ownerHWND, opts.Message, title, flags)
+	return err
 }

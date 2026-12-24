@@ -5,27 +5,24 @@ package plugin
 import (
 	"context"
 
-	"github.com/choism4/gouri/internal/desktopowner"
-	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/internal/port/rfd"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
 type windowsDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &windowsDialogBackend{}
+	return &desktopDialogBackend{native: &windowsDialogBackend{}}
 }
 
-func windowsDialogOwner(ctx context.Context) uintptr {
-	if svc := desktopowner.DialogService(); svc != nil {
-		if parent := svc.Parent(ipc.WindowLabelFromContext(ctx)); parent != 0 {
-			return parent
-		}
+func rfdParent(window uintptr) *rfd.RawWindowHandle {
+	if window == 0 {
+		window = winrt.DialogOwnerWindow()
 	}
-	return winrt.DialogOwnerWindow()
+	return &rfd.RawWindowHandle{HWND: window}
 }
 
-func (b *windowsDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
+func (b *windowsDialogBackend) Open(_ context.Context, opts OpenDialogOptions) ([]string, bool, error) {
 	filters := make([]winrt.DialogFilter, 0, len(opts.Filters))
 	for _, f := range opts.Filters {
 		filters = append(filters, winrt.DialogFilter{
@@ -33,7 +30,7 @@ func (b *windowsDialogBackend) Open(ctx context.Context, opts OpenDialogOptions)
 			Extensions: f.Extensions,
 		})
 	}
-	return winrt.OpenFileDialog(windowsDialogOwner(ctx), winrt.OpenDialogOptions{
+	return winrt.OpenFileDialog(winrt.DialogOwnerWindow(), winrt.OpenDialogOptions{
 		Title:       opts.Title,
 		DefaultPath: opts.DefaultPath,
 		Directory:   opts.Directory,
@@ -42,7 +39,7 @@ func (b *windowsDialogBackend) Open(ctx context.Context, opts OpenDialogOptions)
 	})
 }
 
-func (b *windowsDialogBackend) Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
+func (b *windowsDialogBackend) Save(_ context.Context, opts SaveDialogOptions) (string, bool, error) {
 	filters := make([]winrt.DialogFilter, 0, len(opts.Filters))
 	for _, f := range opts.Filters {
 		filters = append(filters, winrt.DialogFilter{
@@ -50,25 +47,28 @@ func (b *windowsDialogBackend) Save(ctx context.Context, opts SaveDialogOptions)
 			Extensions: f.Extensions,
 		})
 	}
-	return winrt.SaveFileDialog(windowsDialogOwner(ctx), winrt.SaveDialogOptions{
+	return winrt.SaveFileDialog(winrt.DialogOwnerWindow(), winrt.SaveDialogOptions{
 		Title:       opts.Title,
 		DefaultPath: opts.DefaultPath,
 		Filters:     filters,
 	})
 }
 
-func (b *windowsDialogBackend) Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
-	return winrt.AskDialog(windowsDialogOwner(ctx), winrt.AskDialogOptions{
-		Title:   opts.Title,
-		Message: opts.Message,
-		Kind:    opts.Kind,
-	})
+// The default runtime shows messages with rfd too: a message box has no button with a label of its own.
+
+func (b *windowsDialogBackend) Ask(_ context.Context, opts AskDialogOptions) (bool, error) {
+	dialog, labels := rfdAskDialog(opts)
+	answer := withParent(dialog, rfdParent(0)).Show()()
+	return dialogLabel(answer, dialogButtons(labels)) == labels[0], nil
 }
 
 func (b *windowsDialogBackend) Message(ctx context.Context, opts MessageDialogOptions) error {
-	return winrt.MessageDialog(windowsDialogOwner(ctx), winrt.MessageDialogOptions{
-		Title:   opts.Title,
-		Message: opts.Message,
-		Kind:    opts.Kind,
-	})
+	_, err := b.MessageWithButtons(ctx, opts)
+	return err
+}
+
+func (b *windowsDialogBackend) MessageWithButtons(_ context.Context, opts MessageDialogOptions) (string, error) {
+	buttons := dialogButtons(opts.ResolveButtons())
+	answer := withParent(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons), rfdParent(0)).Show()()
+	return dialogLabel(answer, buttons), nil
 }

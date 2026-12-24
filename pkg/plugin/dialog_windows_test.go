@@ -4,6 +4,7 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -146,5 +147,47 @@ func TestWindowsDialogOpenFileReturnsPreselectedFile(t *testing.T) {
 	out := pressDialogButton(t, hwnd, dlgTestIDOK, done)
 	if out.err != nil || !out.ok || len(out.paths) != 1 || !samePath(t, out.paths[0], file) {
 		t.Fatalf("Open(file) = (%v, %v, %v); want [%s]", out.paths, out.ok, out.err, file)
+	}
+}
+
+// Every button of a message answers with its own label: a person can say no. One dialog after another does, too.
+func TestWindowsDialogMessageAnswersWithTheButton(t *testing.T) {
+	guitest.Require(t)
+	const idYes, idNo = 6, 7
+	for _, tc := range []struct {
+		buttons string
+		press   uintptr
+		want    string
+	}{
+		{`"OkCancel"`, dlgTestIDCancel, "Cancel"},
+		{`"OkCancel"`, dlgTestIDOK, "Ok"},
+		{`"YesNo"`, idNo, "No"},
+		{`"YesNoCancel"`, idYes, "Yes"},
+		{`{"OkCancelCustom":["Save","Discard"]}`, dlgTestIDCancel, "Discard"},
+	} {
+		title := uniqueDialogTitle(t)
+		done := make(chan dialogOutcome, 1)
+		go func() {
+			label, err := newDefaultDialogBackend().(ButtonsDialogBackend).MessageWithButtons(context.Background(),
+				MessageDialogOptions{Title: title, Message: "text", Buttons: json.RawMessage(tc.buttons)})
+			done <- dialogOutcome{paths: []string{label}, err: err}
+		}()
+		out := pressDialogButton(t, findDialogWindow(t, title), tc.press, done)
+		if out.err != nil || out.paths[0] != tc.want {
+			t.Errorf("%s: button %d answers %q, %v; want %q", tc.buttons, tc.press, out.paths[0], out.err, tc.want)
+		}
+	}
+}
+
+func TestWindowsDialogAskCancel(t *testing.T) {
+	guitest.Require(t)
+	title := uniqueDialogTitle(t)
+	done := make(chan dialogOutcome, 1)
+	go func() {
+		yes, err := newDefaultDialogBackend().(AlertDialogBackend).Ask(context.Background(), AskDialogOptions{Title: title, Message: "text"})
+		done <- dialogOutcome{ok: yes, err: err}
+	}()
+	if out := pressDialogButton(t, findDialogWindow(t, title), dlgTestIDCancel, done); out.ok || out.err != nil {
+		t.Errorf("cancelled ask = %v, %v; want false", out.ok, out.err)
 	}
 }
