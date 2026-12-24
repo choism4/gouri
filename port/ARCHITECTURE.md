@@ -85,7 +85,7 @@ tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as ups
 | `std::time::Instant` | `tao.Instant` with `tao.InstantNow`, never `time.Time`: on Windows `time.Now` stands still for up to 15.6 ms, so a short wait that starts again can get the end of the one before. `time.Duration` stays |
 | `as` cast from float to integer | truncate toward zero, saturate at the limits of the target type, NaN becomes 0 (`1.9 as i32` is 1). Go leaves out-of-range conversions undefined, so write the saturation out. Do not round: where a value is rounded, upstream does that in a step of its own, as `dpi` does with `f64::round` (half away from zero, `math.Round`) before its cast |
 | `unwrap`, `expect`, `assert!` on system results | error returned or logged; see Panics |
-| `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable |
+| `#[cfg(feature)]` | the features tauri enables by default are translated; others are not-applicable. One exception: `mac-proxy` of wry is the build tag `macos_proxy` |
 
 ### Ownership and Drop
 
@@ -326,6 +326,34 @@ Use pointer identity when checking if a webview is still registered after label 
 
 Judge a request by the committed address of the sending webview. A started navigation
 does not change that address. Refuse a direct request missing Origin or the invoke key.
+The runtime supplies CommittedSender in the native request extensions. A known subframe
+cannot invoke commands. WebKitGTK can report an unknown frame only when the invoke-key
+script was installed for the top frame alone. Its scheme handler uses the browser Origin
+for policy. Its message handler requires the transport origin to match the document
+committed at delivery. IsCurrent checks the captured generation at dispatch and reply.
+It returns false from commit until the new top-frame injection is ready.
+
+The Linux runtime replaces the literal `__GOURI_GTK_READY_PREFIX__` in the marked
+script with a private hexadecimal prefix for this view. The script draws 128 bits
+with crypto.getRandomValues in each document and keeps the value in its closure.
+Its ready message contains the prefix, 32 lowercase hexadecimal digits, a colon
+and location.href. The adapter accepts readiness only for the committed address
+and clears it at the next commit. It rejects a value already accepted for a prior
+commit in the same view, including a reload of the same address. On a trusted,
+persisted pageshow the script generates a fresh value and announces readiness again.
+The script takes the post function of the native handler, and what else handles the
+prefix or the value, once at document start, so a page cannot put its own in place.
+A web view without that handler has only the scheme route. On the message route the
+top-level JSON string `__TAURI_DOCUMENT__` must match that ready value before
+forwarding a command.
+The scheme route continues to use Origin. A custom invoke script on Linux must
+implement the same handshake.
+
+Without a document value, a message first delivered after a new commit could
+be attributed to the new address even across origins. WebKitGTK still cannot
+distinguish an earlier document's previously unseen ready signal first delivered after a
+new commit to exactly the same address. Native adapters must also check the
+generation when running work queued for the UI thread.
 
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
@@ -540,6 +568,22 @@ the pinned source only.
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Linux: the callback of a script that waits for the first page is never called | wry | `TestEvalWaitsForThePage`, scenario `eval` |
+| Linux: the download handlers of a web view belong to its web context. They get the downloads of every web view of it, also after their own was closed; the first one decides where a file goes, and all are told that it is done | wry | `TestDownloads`, `TestRecordedDownloads`, scenario `download` |
+| Linux: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` | wry | `TestDownloadDestination`, scenario `download` |
+| Linux: a scheme belongs to the web context. Its handler serves every web view of it, with the id of the one that asked, and goes on after the web view that brought it was closed | wry | `TestSharedContext`, `TestRecordedIDs`, scenario `shared` |
+| Linux: of several request headers with one name only the last reaches the scheme handler | source | `TestSchemeRequest` |
+| Linux: a second window that a page opens with `Allow` takes the place of the first: the first loses its web view and stays open empty, and closing it drops the web view of the second | wry | `TestNewWindow`, `TestRecordedWindows`, scenario `window` |
+| Linux: a web view with a related one shares its settings, so the settings of a popup change those of the opener | source | `TestNewWindow` |
+| Linux: closing a web view that fills an X11 window destroys the window of the application | source | `TestX11` |
+| Linux: in an X11 window the bounds are physical pixels that are called logical. In a container the position is always 0, 0 | wry | `TestX11`, `TestBounds`, scenarios `x11` and `bounds` |
+| Linux: in a `GtkFixed`, `set_bounds` lasts until GTK lays the window out again. After hiding and showing, the web view has the place and size it was made with | wry | scenario `bounds` |
+| Linux: a child web view in an X11 window is 200 by 200 at first, whatever bounds it was made with, because GTK resizes the window. `set_bounds` works | wry | scenario `x11` |
+| Linux: `set_bounds` does nothing for a web view that did not begin in a `GtkFixed`, and goes on working for one that has left it | source | `TestReparent`, `TestBounds` |
+| Linux: `clear_all_browsing_data` clears the data of the whole web context | source | `TestCloseInsideOfEveryOperation` |
+| Linux: when a page asks for microphone and camera, the answer for the camera decides. A microphone that is left to WebKit is allowed together with the camera | source | `TestPermissions` |
+| Linux: what a drag handler returns counts for a drop only, so it cannot refuse a drag. The host of a `file:` address stays in front of the path | source | `TestDragAndDrop` |
+| Linux: a drag that has just left is reported also when the web view was closed in between | source | `TestDragLeaveAfterClose` |
 | Windows: a `window.ipc` message of a frame does not reach the application | source | `TestNativeMessageSources` |
 | Windows: a page load counts as finished also when the navigation failed or was refused, with the address of the page that stays | source | `TestSimpleEvents`, `TestNativePageEvents` |
 | Windows: a custom protocol is asked for an address that the navigation handler refuses | source | `TestNativePageEvents` |
@@ -595,6 +639,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| Remote capability matching requires a tuple origin. A registered application scheme still uses Tauri's local branch. | Tauri can match a hosted custom scheme through a wildcard protocol (`*://example.org` with `custom://example.org/a`) or a literal scheme (`tauri://localhost`). Neither remote address has a stable origin tuple. Treating the URL text as a remote principal would equate distinct opaque origins. Ordinary hosted HTTP and HTTPS addresses follow Tauri. | `TestAuthorityOrigins`, `TestRegisteredSchemePublicPolicy`, `TestWebviewOrigins` |
 | Windows icons pad short AND masks to the minimum Win32 row storage | tao hands CreateIcon one byte per pixel, which can be shorter than a WORD-aligned row at width one | `TestWinIconRecording` |
 | Windows taskbar activation errors are reported and a destroyed HWND gets no further calls | tao unwraps COM activation and sends the value after the state even if the state call destroys the window | `TestShellLifetime` |
 | Windows software paint rejects overflowing sizes and failed allocations, restores the selected bitmap, and defers disposal through a paint | softbuffer assumes a valid allocation and a Rust borrow lasting through presentation. A Go callback can reenter and close or resize while GDI still uses the pixels | `TestPaintLifetime`, `TestNoDC` |
@@ -607,15 +652,30 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |
 | macOS: after a panic the loop can run again | The lock of the handler is poisoned, so tao cannot. Read in the source | `TestLoopPanicAndRestart` |
 | A webview that is moved to a window that is gone gets `FailedToReceiveMessageError` from `Reparent` | tauri-runtime-wry drops the sender of the answer, and the caller panics (`rx.recv().unwrap()`). Read in the source | `runtimetest`, rules `WebviewIdentity` and `ClosedWindow` |
+| macOS: `Window.NSWindow` is `ErrKindInvalidWindowHandle` for a view that is in no window | It panics (`expect("view to be installed in window")`). Read in the source | `TestWindowParentGatingAndMenuRollbackAndHandles` |
 | Windows: a click on a check item that is being changed at that moment, because a window handles a message inside of the change, does nothing and is logged: no toggle, no event. A click on another item sends its event as always | It panics in the window procedure and the process ends. For another item that happens too, if the busy item comes before it in the menu, as the search for the clicked item borrows each one. Read in the source (`find_by_id` in muda) | `TestClickOnABusyCheckItem` |
 | Windows: a press on the edge of a window without a frame posts its coordinates to the window | tauri-runtime-wry posts the address of a `POINTS` on its stack, which is gone when the message arrives. Read in the source | `TestResizingMatchesUpstream`, `TestResizingLive` |
 | Windows: when the drag window ended during `attach_resize_handler` or a change of size, its number is not used any more | The calls go on with the number, which Windows can have given to another window. Without that the calls are the same | `TestResizingInterruptedAnywhere` |
+| macOS: clearing liquid glass away from the main thread is an error | The effect is removed on the wrong thread; its caller has to be on the main one. Read in the source of window-vibrancy | `TestLiquidGlassAwayFromTheMainThread` |
+| macOS and iOS, with the build tag `macos_proxy`: a web view whose proxy cannot be used is not made, and the error says why. That is a system before macOS 14 or iOS 17, one without the functions of Network or the property of the data store, or an address that gives no endpoint. The port does not call Network on iOS yet, so there it is always an error | wry has no check of the system and panics without an endpoint. Read in the source | `TestProxyErrors`, `TestProxyWithoutNetwork` |
+| The endpoint and the configuration of a proxy are released after use | Both are leaked. Read in the source | `TestProxy` |
+| macOS: a build on the wrong thread is refused before the builder gives up its web view configuration. The builder can be used or closed on the main thread after that | The builder is dropped with the error, on the thread that called it. Read in the source | `TestBuilderAwayFromTheMainThread` |
 | Windows: the data for the subclass of the parent is released when a second attach replaces it or the system refuses the subclass | It is leaked. Read in the source | `TestResizingInterruptedAnywhere`, `TestNativeResizing` |
 | iOS (`tauricli/mobile/ios`): in Go build mode (`BuildPhaseGoCArchive`), `project.yml` omits `fileGroups: [../../src]` when `<root>/src` does not exist; when `<root>/src` exists (and always in `BuildPhaseUpstreamRust`), `fileGroups` is emitted verbatim | `tauri-cli` unconditionally emits `fileGroups: [{{join file-groups}}]` pointing at `<root>/src`. Go projects without a `src/` directory fail XcodeGen 2.49.1 validation (`Spec validation error: Invalid file group "../../src"`), seen in PR #229 run `51344772032`. XcodeGen `fileGroups` is a flat list of paths with no `excludes` filter, so emitting `../..` would expose build output, `gen/`, `node_modules/`, and secrets; `go-sources.xcfilelist` lists the Go build inputs instead | `TestDepartureMissingSrcFileGroups` |
 | A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
 | A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
+| CLI (`internal/mobilecli`): `gouri android open` and `gouri ios open` exist as standalone subcommands with their own option parser (`openArgs`: `--help`, `--ci`, `-c`/`--config`) | Upstream `tauri-cli 2.12.6` has no `open` subcommand (`src/mobile/android/mod.rs:100-107`, `src/mobile/ios/mod.rs:94-101`); opening the IDE is only available via `--open`/`-o` on `dev`, `build`, and `run` | `TestOpenArgsAndSubcommandHelp` |
+| Linux: the web view that WebKit gets for an automation session has a reference of its own | The webkit2gtk crate hands out an address without one, and WebKit gives back a reference that nobody added. Read in the source | `TestAutomation` |
+| Linux: a child web view in an X11 window is at least 1 by 1 | A width or height of 0 is refused by the X server, and GDK ends the process for that. Read in the source | `TestX11` |
+| Linux: an X11 window that does not exist is `ErrNoWindow` | The attributes of the window are read though they were never filled, or a null pointer is used. Read in the source | `TestX11Errors` |
+| Linux: `Allow` for a new window opens nothing and is logged, if the web view is not in a `GtkApplicationWindow` of an application, for instance because the handler has closed it | It panics in the callback and the process ends. Read in the source | `TestNewWindow`, `TestCloseInHandlers` |
+| Linux: if the application destroys the window that `Allow` has made before its web view is ready, the web view is closed and WebKit gets none | Upstream keeps the web view of a window that is gone, and hands it to WebKit. Read in the source | `TestNewWindowDestroyedMeanwhile` |
+| Linux: the page load handler gets an empty address if WebKit has none | It panics in the callback and the process ends. Read in the source | `TestHandlerAnswers` |
+| Linux: a scheme request that nobody has answered is given back when its web view is closed, and an answer after that does nothing. If the web view was only destroyed with its parent, an answer still goes to WebKit, as upstream | The responder owns the request and gives it back when it is dropped, which Go does not see. An answer goes to a request that nobody waits for. Read in the source | `TestSchemeAnswers`, `TestAnswerAfterTheWidgetHasGone`, scenario `scheme` |
+| Linux: a cookie that expires outside of the years 1 to 9999 is `ErrCookieDateNotValid`, and a web view without a cookie manager `ErrNoCookieManager` | It panics for the first and waits for ever for the second. Read in the source | `TestCookies` |
+| Linux: a handler of a web view that panics is logged and answered with a refusal: no navigation, no permission, no new window, no download, an error for a scheme request | The panic ends the process at the C boundary | `TestPanicIsARefusal`, `TestCloseInHandlers`, `TestSchemeHandlerPanics`, `TestDownloads` |
 
 ## What stays and what goes
 

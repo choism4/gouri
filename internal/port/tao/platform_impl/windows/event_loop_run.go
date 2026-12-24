@@ -81,6 +81,30 @@ func DefaultPlatformSpecificEventLoopAttributes() PlatformSpecificEventLoopAttri
 	return PlatformSpecificEventLoopAttributes{DpiAware: true}
 }
 
+// WithAnyThread is EventLoopBuilderExtWindows::with_any_thread.
+func (a *PlatformSpecificEventLoopAttributes) WithAnyThread(anyThread bool) *PlatformSpecificEventLoopAttributes {
+	a.AnyThread = anyThread
+	return a
+}
+
+// WithDpiAware is EventLoopBuilderExtWindows::with_dpi_aware.
+func (a *PlatformSpecificEventLoopAttributes) WithDpiAware(dpiAware bool) *PlatformSpecificEventLoopAttributes {
+	a.DpiAware = dpiAware
+	return a
+}
+
+// WithMsgHook is EventLoopBuilderExtWindows::with_msg_hook.
+func (a *PlatformSpecificEventLoopAttributes) WithMsgHook(callback func(msg *MSG) bool) *PlatformSpecificEventLoopAttributes {
+	a.MsgHook = callback
+	return a
+}
+
+// WithTheme is EventLoopBuilderExtWindows::with_theme.
+func (a *PlatformSpecificEventLoopAttributes) WithTheme(theme *tao.Theme) *PlatformSpecificEventLoopAttributes {
+	a.PreferredTheme = theme
+	return a
+}
+
 // EventLoop is EventLoop. It implements tao.PlatformEventLoop. Every method belongs to
 // the thread that created it, which must be locked with runtime.LockOSThread.
 type EventLoop struct {

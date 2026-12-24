@@ -29,9 +29,11 @@ func (e MissingSliceError) Error() string {
 }
 
 type Context struct {
-	AppIcon       []byte
-	SetAppIcon    func([]byte) error
-	AssetProtocol *protocol.AssetOptions
+	// DocumentPolicy is supplied by desktop adoption before building the app.
+	DocumentPolicy ipc.DocumentPolicy
+	AppIcon        []byte
+	SetAppIcon     func([]byte) error
+	AssetProtocol  *protocol.AssetOptions
 
 	AndroidSDK             func() int
 	SupportsMultipleScenes func() bool

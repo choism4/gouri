@@ -42,7 +42,7 @@ func TestNativeClasses(t *testing.T) {
 		c.ui: {"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
 			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
 			"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"},
-		c.window: {"windowWillClose:"},
+		windowDelegateClass(): {"windowWillClose:"},
 	} {
 		for _, method := range methods {
 			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {
@@ -52,7 +52,7 @@ func TestNativeClasses(t *testing.T) {
 	}
 	for class, name := range map[pureobjc.Class]string{
 		c.scheme: "WKURLSchemeHandler", c.navigation: "WKNavigationDelegate", c.download: "WKDownloadDelegate",
-		c.ui: "WKUIDelegate", c.window: "NSWindowDelegate",
+		c.ui: "WKUIDelegate", windowDelegateClass(): "NSWindowDelegate",
 	} {
 		// A protocol that the runtime does not know is not adopted; WebKit asks for the methods.
 		if p := pureobjc.GetProtocol(name); p != nil && !get[bool](ID(class), "conformsToProtocol:", p) {
@@ -105,7 +105,7 @@ func exceptionsChild() error {
 			fail("the first message handler is refused")
 		}
 		sys.AutoreleasePool(func() {
-			delegate := newWryWebViewDelegate(controller, func(wry.Request[string]) {})
+			delegate := newWryWebViewDelegate(controller, 0, func(wry.Request[string]) {})
 			if delegate == 0 {
 				fail("no delegate")
 			}
@@ -122,6 +122,22 @@ func exceptionsChild() error {
 		}
 	})
 	return errors.Join(errs...)
+}
+
+// TestNativeSender asks for the selectors that say who sent a request; the objects exist only in a page.
+func TestNativeSender(t *testing.T) {
+	if err := objc.LoadFrameworks(); err != nil {
+		t.Fatal(err)
+	}
+	for name, methods := range map[string][]string{
+		"WKFrameInfo": {"isMainFrame", "request", "webView"}, "WKScriptMessage": {"frameInfo"},
+	} {
+		for _, method := range methods {
+			if !get[bool](class(name), "instancesRespondToSelector:", objc.Sel(method)) {
+				t.Errorf("%s has no %s", name, method)
+			}
+		}
+	}
 }
 
 func TestNativeVersion(t *testing.T) {

@@ -1,3 +1,3 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 27	macos,ios	impl	<nw_endpoint_t as TryFrom<ProxyEndpoint>>	96e62bac6629	not-applicable	read			Impl header.
-29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	754b7763c41f	missing	read			No proxy configuration.
+29	macos,ios	method	<nw_endpoint_t as TryFrom<ProxyEndpoint>>::try_from	754b7763c41f	translated	unit:macos		internal/port/wry/wkwebview/proxy.go#newEndpoint	Not wired into the runtime or checked by another reviewer yet. Only with the build tag macos_proxy, as the feature mac-proxy is not on by default. The caller releases the endpoint, which upstream leaks. Network is called on macOS only; on iOS a proxy is ErrProxyUnsupported.

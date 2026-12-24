@@ -84,7 +84,7 @@ jobs:
           wc -l "$out"/upstream-*.txt
           diff "$out/upstream-1.txt" "$out/upstream-2.txt"
           export TRAY_REFERENCE="$RUNNER_TEMP\\out\\upstream-1.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\go.txt" TRAY_SCENARIOS=scenarios.txt GOURI_GUI_TESTS=1
-          "$out/tray.test.exe" -test.v -test.run 'TestMatchesUpstream|TestNative'
+          "$out/tray.test.exe" -test.v -test.timeout 4m -test.run 'TestMatchesUpstream|TestNative'
 
       - name: The recording is what the crate does
         run: |
@@ -100,7 +100,7 @@ jobs:
           timeout 180 "$(cygpath -u "$RUNNER_TEMP")/reference.exe" testdata/explorer.txt explorer > "$out/explorer-upstream.txt"
           cat "$out/explorer-upstream.txt"
           export TRAY_REFERENCE="$RUNNER_TEMP\\out\\explorer-upstream.txt" TRAY_GO_OUTPUT="$RUNNER_TEMP\\out\\explorer-go.txt" TRAY_SCENARIOS=explorer.txt,explorer GOURI_GUI_TESTS=1
-          "$out/tray.test.exe" -test.v -test.run TestMatchesUpstream
+          "$out/tray.test.exe" -test.v -test.timeout 4m -test.run TestMatchesUpstream
 
       - name: The other tests, without a desktop
         run: go test "./$PACKAGE" -count=1

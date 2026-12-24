@@ -44,7 +44,6 @@ import (
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
-	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 	taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
 )
@@ -690,10 +689,7 @@ func RunBuild(
 	}
 
 	// 3. Build app + config + metadata (dev=false).
-	a, err := app.FromRaw(dirs.Tauri, app.Raw{
-		Name:       meta.ProductName,
-		Identifier: meta.Identifier,
-	})
+	a, err := taurimobile.AppFromProductName(dirs.Tauri, meta.ProductName, meta.Identifier)
 	if err != nil {
 		return nil, err
 	}

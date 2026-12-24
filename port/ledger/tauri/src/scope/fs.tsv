@@ -1,28 +1,28 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-58	macos,windows,linux,ios,android	method	Scope::next_event_id	7c846ff263c0	unreviewed				
-63	macos,windows,linux,ios,android	impl	<Scope as fmt::Debug>	bdcb6d5cd01c	unreviewed				
-64	macos,windows,linux,ios,android	method	<Scope as fmt::Debug>::fmt	ab24b2211642	unreviewed				
-92	macos,windows,linux,ios,android	fn	push_pattern	81f032dc2cfe	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
-162	macos,windows,linux,ios,android	fn	canonicalize_parent	f5acf8dc2ca9	unreviewed				
-195	macos,windows,linux,ios,android	method	Scope::new	75ab4785b34a	unreviewed				
-247	macos,windows,linux,ios,android	method	Scope::allowed_patterns	aae8ed69c387	unreviewed				
-252	macos,windows,linux,ios,android	method	Scope::forbidden_patterns	3742a60deea8	unreviewed				
-257	macos,windows,linux,ios,android	method	Scope::listen	d7e1a32edadc	unreviewed				
-263	macos,windows,linux,ios,android	method	Scope::listen_with_id	4889e2b2a614	unreviewed				
-282	macos,windows,linux,ios,android	method	Scope::once	56b182111a62	unreviewed				
-286	macos,windows,linux,ios,android	handler	Scope::once::listen_with_id	d0ef50be584c	unreviewed				
-300	macos,windows,linux,ios,android	method	Scope::unlisten	129ee51321b0	unreviewed				
-313	macos,windows,linux,ios,android	method	Scope::emit	253fc2c07ed0	unreviewed				
-351	macos,windows,linux,ios,android	method	Scope::allow_directory	6470b0066f2e	unreviewed				
-370	macos,windows,linux,ios,android	method	Scope::allow_file	d8d425927f42	unreviewed				
-384	macos,windows,linux,ios,android	method	Scope::forbid_directory	46aa66a710b8	unreviewed				
-403	macos,windows,linux,ios,android	method	Scope::forbid_file	92ef39c67f88	unreviewed				
-419	macos,windows,linux,ios,android	method	Scope::is_allowed	a930bd9b2892	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
-451	macos,windows,linux,ios,android	method	Scope::is_forbidden	1c5f1cb1ef07	unreviewed				PR 187 (a3fe721b); Windows verbatim PathBuf::_push rule depends on rustc 1.100.1 (identical _push in 1.98.1)
-469	macos,windows,linux,ios,android	fn	try_resolve_symlink_and_canonicalize	14899c5b82fb	unreviewed				
-483	macos,windows,linux,ios,android	fn	escaped_pattern	b91bd66c5cfe	unreviewed				
-487	macos,windows,linux,ios,android	fn	escaped_pattern_with	3d4ffa624d79	unreviewed				
-534	macos,windows,linux,ios,android	test	tests::path_is_escaped	28e328cb5bcb	unreviewed				
-632	windows	test	tests::windows_root_paths	31210214421e	unreviewed				
-697	macos,windows,linux,ios,android	test	tests::push_pattern_generated_paths	1a7ffd3a5b99	unreviewed				
-730	macos,windows,linux,ios,android	test	tests::event_no_deadlocks	842643fe918f	unreviewed				
+58	macos,windows,linux,ios,android	method	Scope::next_event_id	7c846ff263c0	translated	unit		internal/port/tauri/scope/fs.go#Scope.nextEventID	reviewed line by line against tauri 2.12.7 src/scope/fs.rs; awaiting independent review
+63	macos,windows,linux,ios,android	impl	<Scope as fmt::Debug>	bdcb6d5cd01c	translated	unit		internal/port/tauri/scope/fs.go#Scope.String	reviewed line by line; idiomatic Go fmt.Stringer with sorted patterns; awaiting independent review
+64	macos,windows,linux,ios,android	method	<Scope as fmt::Debug>::fmt	ab24b2211642	translated	unit		internal/port/tauri/scope/fs.go#Scope.String	reviewed line by line; idiomatic Go fmt.Stringer with sorted patterns; awaiting independent review
+92	macos,windows,linux,ios,android	fn	push_pattern	81f032dc2cfe	translated	unit		internal/port/tauri/scope/fs.go#pushPattern	reviewed against tauri 2.12.7 and rustc 1.100.1; fixed stripVerbatimDisk for Prefix::Verbatim \\?\C:foo; awaiting independent review
+162	macos,windows,linux,ios,android	fn	canonicalize_parent	f5acf8dc2ca9	translated	unit		internal/port/tauri/scope/fs.go#canonicalizeParent	reviewed line by line; awaiting independent review (OS path behavior live-tested on Darwin/Windows)
+195	macos,windows,linux,ios,android	method	Scope::new	75ab4785b34a	translated	unit		internal/port/tauri/scope/fs.go#New	reviewed line by line; CaseSensitive: false matches glob 0.3.4 MatchOptions::default(); awaiting independent review
+247	macos,windows,linux,ios,android	method	Scope::allowed_patterns	aae8ed69c387	translated	unit		internal/port/tauri/scope/fs.go#Scope.AllowedPatterns	reviewed line by line; returns independent pattern clones; awaiting independent review
+252	macos,windows,linux,ios,android	method	Scope::forbidden_patterns	3742a60deea8	translated	unit		internal/port/tauri/scope/fs.go#Scope.ForbiddenPatterns	reviewed line by line; returns independent pattern clones; awaiting independent review
+257	macos,windows,linux,ios,android	method	Scope::listen	d7e1a32edadc	translated	unit		internal/port/tauri/scope/fs.go#Scope.Listen	reviewed line by line; awaiting independent review
+263	macos,windows,linux,ios,android	method	Scope::listen_with_id	4889e2b2a614	translated	unit		internal/port/tauri/scope/fs.go#Scope.listenWithID	reviewed line by line; awaiting independent review
+282	macos,windows,linux,ios,android	method	Scope::once	56b182111a62	translated	unit		internal/port/tauri/scope/fs.go#Scope.Once	reviewed line by line; awaiting independent review
+286	macos,windows,linux,ios,android	handler	Scope::once::listen_with_id	d0ef50be584c	translated	unit		internal/port/tauri/scope/fs.go#Scope.Once	reviewed line by line; sync.Once guards single delivery and unlisten; awaiting independent review
+300	macos,windows,linux,ios,android	method	Scope::unlisten	129ee51321b0	translated	unit		internal/port/tauri/scope/fs.go#Scope.Unlisten	reviewed line by line; awaiting independent review
+313	macos,windows,linux,ios,android	method	Scope::emit	253fc2c07ed0	translated	unit		internal/port/tauri/scope/fs.go#Scope.emit	reviewed line by line; preserves FIFO drain order including across listener panics; awaiting independent review
+351	macos,windows,linux,ios,android	method	Scope::allow_directory	6470b0066f2e	translated	unit		internal/port/tauri/scope/fs.go#Scope.AllowDirectory	reviewed line by line; awaiting independent review
+370	macos,windows,linux,ios,android	method	Scope::allow_file	d8d425927f42	translated	unit		internal/port/tauri/scope/fs.go#Scope.AllowFile	reviewed line by line; awaiting independent review
+384	macos,windows,linux,ios,android	method	Scope::forbid_directory	46aa66a710b8	translated	unit		internal/port/tauri/scope/fs.go#Scope.ForbidDirectory	reviewed line by line; awaiting independent review
+403	macos,windows,linux,ios,android	method	Scope::forbid_file	92ef39c67f88	translated	unit		internal/port/tauri/scope/fs.go#Scope.ForbidFile	reviewed line by line; awaiting independent review
+419	macos,windows,linux,ios,android	method	Scope::is_allowed	a930bd9b2892	translated	unit		internal/port/tauri/scope/fs.go#Scope.IsAllowed	reviewed line by line against tauri 2.12.7 and rustc 1.100.1; forbidden checked first, fail-closed on resolve error; awaiting independent review
+451	macos,windows,linux,ios,android	method	Scope::is_forbidden	1c5f1cb1ef07	translated	unit		internal/port/tauri/scope/fs.go#Scope.IsForbidden	reviewed line by line against tauri 2.12.7 and rustc 1.100.1; fail-closed on resolve error; awaiting independent review
+469	macos,windows,linux,ios,android	fn	try_resolve_symlink_and_canonicalize	14899c5b82fb	translated	unit		internal/port/tauri/scope/fs.go#tryResolveSymlinkAndCanonicalize	reviewed line by line; single readlink then canonicalize-if-exists; awaiting independent review
+483	macos,windows,linux,ios,android	fn	escaped_pattern	b91bd66c5cfe	translated	unit		internal/port/tauri/scope/fs.go#escapedPattern	reviewed line by line; awaiting independent review
+487	macos,windows,linux,ios,android	fn	escaped_pattern_with	3d4ffa624d79	translated	unit		internal/port/tauri/scope/fs.go#escapedPatternWith	reviewed line by line; awaiting independent review
+534	macos,windows,linux,ios,android	test	tests::path_is_escaped	28e328cb5bcb	translated	unit		internal/port/tauri/scope/fs_test.go#TestPathIsEscapedUpstream	upstream test translated to Go; awaiting independent review
+632	windows	test	tests::windows_root_paths	31210214421e	translated	unit		internal/port/tauri/scope/fs_test.go#TestPushPatternGeneratedPathsAndWindowsVerbatim	Windows verbatim/UNC/device root assertions run when os.PathSeparator is backslash; awaiting independent review
+697	macos,windows,linux,ios,android	test	tests::push_pattern_generated_paths	1a7ffd3a5b99	translated	unit		internal/port/tauri/scope/fs_test.go#TestPushPatternGeneratedPathsAndWindowsVerbatim	upstream test translated to Go; awaiting independent review
+730	macos,windows,linux,ios,android	test	tests::event_no_deadlocks	842643fe918f	translated	unit		internal/port/tauri/scope/fs_test.go#TestEventNoDeadlocks	upstream test translated to Go; awaiting independent review

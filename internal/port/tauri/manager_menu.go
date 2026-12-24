@@ -165,18 +165,13 @@ func (h *AppHandle) nativeAppMenu(menu *Menu, install bool) error {
 		closeMenu(owned)
 		return MissingSliceError{"menu/mod.rs app menu"}
 	}
-	err := h.RunOnMainThread(func() {
-		defer closeMenu(owned)
+	return h.core.jobs.run(h.RunOnMainThread, func() {
 		if install {
 			_ = x.initForApp()
 		} else {
 			_ = x.removeForApp()
 		}
-	})
-	if err != nil {
-		closeMenu(owned)
-	}
-	return err
+	}, func() { closeMenu(owned) })
 }
 
 func (h *AppHandle) SetMenu(v *Menu) (*Menu, error) {

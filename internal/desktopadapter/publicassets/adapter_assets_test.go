@@ -442,3 +442,36 @@ func TestAdapterSchemePrecedence(t *testing.T) {
 		t.Fatalf("duplicate primary: %v", err)
 	}
 }
+
+func TestAdapterBinaryDirectory(t *testing.T) {
+	cfg := core.Config{Assets: fstest.MapFS{"binary/x": {Data: []byte("file")}, "binary/y": {Data: []byte("neighbor")}, "binary/z": {Data: []byte("hidden")}}}
+	for _, o := range []publicassets.Options{{}, {Scheme: "demo", Handler: func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
+		return 204, nil, nil
+	}}, {RouterOptions: []protocol.RouterOption{protocol.WithStaticBinary("x", []byte("resource"), ""), protocol.WithBinaryHandler("z", func(context.Context, map[string]string) ([]byte, string, error) { return nil, "", fs.ErrNotExist })}}} {
+		h, _, _ := connected(t, cfg, o)
+		check := func(method, u, span string, status uint16, body string) {
+			t.Helper()
+			fields := map[string]string{}
+			if span != "" {
+				fields["Range"] = span
+			}
+			r := request(t, h["gouri"], method, u, fields)
+			if r.Status.Uint16() != status || string(r.Body) != body {
+				t.Fatalf("%s %s: %d %q", method, u, r.Status.Uint16(), r.Body)
+			}
+		}
+		want := "file"
+		if len(o.RouterOptions) > 0 {
+			want = "resource"
+			if r := request(t, h["gouri"], "GET", "gouri://localhost/binary/z", nil); r.Status.Uint16() == 200 || string(r.Body) == "hidden" {
+				t.Fatal("registered error fell through")
+			}
+		}
+		check("GET", "gouri://localhost/binary/x?q=1", "", 200, want)
+		check("HEAD", "gouri://localhost/binary/y", "", 200, "")
+		check("GET", "gouri://localhost/binary/y", "bytes=1-3", 206, "eig")
+		if r := request(t, h["gouri"], "GET", "gouri://binary/y", nil); r.Status.Uint16() != 404 {
+			t.Fatal("reserved host fell through")
+		}
+	}
+}
