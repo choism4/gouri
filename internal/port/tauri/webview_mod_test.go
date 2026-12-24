@@ -357,11 +357,12 @@ type recordingFactory struct {
 }
 type recordingBuilder struct {
 	rt.WindowBuilder
-	focus  bool
-	closed int
-	parent uintptr
-	owner  uintptr
-	cfg    *tauriutils.WindowConfig
+	focus     bool
+	closed    int
+	parent    uintptr
+	owner     uintptr
+	transient any
+	cfg       *tauriutils.WindowConfig
 }
 
 func (f recordingFactory) NewWindowBuilder() rt.WindowBuilder { return f.b }
@@ -379,6 +380,10 @@ func (b *recordingBuilder) Parent(p uintptr) rt.WindowBuilder {
 }
 func (b *recordingBuilder) Owner(o uintptr) rt.WindowBuilder {
 	b.owner = o
+	return b
+}
+func (b *recordingBuilder) TransientFor(p any) rt.WindowBuilder {
+	b.transient = p
 	return b
 }
 func (b *recordingBuilder) Close() { b.closed++ }
@@ -1213,8 +1218,8 @@ func TestCreateWebviewWindowFromConfigAndPlugin(t *testing.T) {
 		if err := h.CreateWebviewWindowFromConfig(pcfg); err != nil {
 			t.Fatalf("existing parent err = %v", err)
 		}
-		if h.GetWindow("child-ok") == nil || h.GetWebview("child-ok") == nil || (b.parent == 0 && b.owner == 0) {
-			t.Fatalf("expected child-ok registered with parent, got win=%v wv=%v parent=%#x owner=%#x", h.GetWindow("child-ok"), h.GetWebview("child-ok"), b.parent, b.owner)
+		if h.GetWindow("child-ok") == nil || h.GetWebview("child-ok") == nil || (b.parent == 0 && b.owner == 0 && b.transient == nil) {
+			t.Fatalf("expected child-ok registered with parent, got win=%v wv=%v parent=%#x owner=%#x transient=%v", h.GetWindow("child-ok"), h.GetWebview("child-ok"), b.parent, b.owner, b.transient)
 		}
 	}
 
@@ -1273,4 +1278,8 @@ func (h parentRawHandle) NSWindow() uintptr { return uintptr(h) }
 
 func (d parentRawDispatch) WindowHandle() (any, error) {
 	return parentRawHandle(d.raw), nil
+}
+
+func (d parentRawDispatch) GTKWindow() (any, error) {
+	return d.raw, nil
 }
