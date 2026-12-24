@@ -249,6 +249,32 @@ func TestBuildRuntimeAuthorityRemoteOriginAndWindowScopedDeny(t *testing.T) {
 	}
 }
 
+// The commands of the compatibility shims go with the upstream command whose permission a capability names.
+func TestBuildRuntimeAuthorityOfTheCompatCommands(t *testing.T) {
+	const own, gate = "plugin:process|relaunch", "plugin:process|restart"
+	rule := ipc.CapabilityRule{ID: "main", Windows: []string{"*"}, Local: true, AllowedCommands: []string{gate}}
+	allowed := func(rules ...ipc.CapabilityRule) bool {
+		t.Helper()
+		auth, err := BuildRuntimeAuthority(&ipc.IPCPolicy{DefaultDeny: true, Rules: rules}, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return auth.ResolveAccess(own, "main", "main", port.LocalOrigin()) != nil
+	}
+	if !allowed(rule) {
+		t.Error("a permission for", gate, "does not allow", own)
+	}
+	denied := rule
+	denied.AllowedCommands, denied.DeniedCommands = nil, []string{gate}
+	if allowed(ipc.CapabilityRule{ID: "own", Windows: []string{"*"}, Local: true, AllowedCommands: []string{own}}, denied) {
+		t.Error("a denied", gate, "allows", own)
+	}
+	denied.DeniedCommands, denied.AllowedCommands = nil, []string{"plugin:process|exit"}
+	if allowed(denied) {
+		t.Error("another permission allows", own)
+	}
+}
+
 func TestAppBuildPopulatesAuthorityAndDefaultIcon(t *testing.T) {
 	prev := defaultWindowIconFromResource
 	t.Cleanup(func() { defaultWindowIconFromResource = prev })
