@@ -50,6 +50,15 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// trimNewline takes a newline off the end.
+func (b *syncBuffer) trimNewline() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if data := b.buf.Bytes(); len(data) > 0 && data[len(data)-1] == '\n' {
+		b.buf.Truncate(len(data) - 1)
+	}
+}
+
 // app is a running parity app, Tauri or Gouri: nothing below knows which.
 type app struct {
 	opts    options
@@ -77,6 +86,7 @@ type app struct {
 	cutMessages, cutNative int
 	closed                 bool // after the last cut; what follows is the runner's doing
 
+	// exited is closed when the process has ended and all it wrote is read.
 	exited     chan struct{}
 	stopNative func()
 }
@@ -86,50 +96,14 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := []string{opts.scratch, "<scratch>"}
-	if sentinel != "" {
-		names = append(names, sentinel, "<clipboard sentinel>")
-	}
-	if opts.storageToken != "" {
-		names = append(names, opts.storageToken, "<storage token>")
-	}
-	if long, err := filepath.EvalSymlinks(opts.scratch); err == nil && !strings.Contains(long, opts.scratch) {
-		names = append(names, long, "<resolved scratch>")
-	}
-	a := &app{opts: opts, scratch: scratch, aliases: strings.NewReplacer(names...), exited: make(chan struct{})}
+	a := &app{opts: opts, scratch: scratch, aliases: aliases(opts, scratch, sentinel), exited: make(chan struct{})}
 	a.state, a.capture = a.nativeState, captureScreen
 	a.cmd = exec.Command(bin)
 	env := append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
 	a.cmd.Env = append(env, opts.extraEnv...)
-	a.cmd.Stderr = &a.stderr
-	stdout, err := a.cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if a.stdin, err = a.cmd.StdinPipe(); err != nil {
-		return nil, err
-	}
-	if err := a.cmd.Start(); err != nil {
+	if err := a.launch(); err != nil {
 		return nil, fmt.Errorf("start %s: %w", bin, err)
 	}
-	read := make(chan struct{})
-	go func() {
-		defer close(read)
-		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-		for sc.Scan() {
-			a.receive(sc.Bytes())
-		}
-		if err := sc.Err(); err != nil {
-			a.damage("the output of the app could not be read to its end: " + err.Error())
-			_, _ = io.Copy(io.Discard, stdout) // or the app would block on it
-		}
-	}()
-	go func() {
-		<-read
-		_ = a.cmd.Wait()
-		close(a.exited)
-	}()
 	a.stopNative, err = a.watchNative(func(e nativeEvent) {
 		a.mu.Lock()
 		if !a.closed {
@@ -144,6 +118,118 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	return a, nil
 }
 
+// aliases names what is another string in every run. The folder of the app comes before
+// the folder it is in: the replacer takes the first name that fits.
+func aliases(opts options, scratch, sentinel string) *strings.Replacer {
+	names := []string{scratch, "<app scratch>", opts.scratch, "<scratch>"}
+	if sentinel != "" {
+		names = append(names, sentinel, "<clipboard sentinel>")
+	}
+	if opts.storageToken != "" {
+		names = append(names, opts.storageToken, "<storage token>")
+	}
+	if long, err := filepath.EvalSymlinks(opts.scratch); err == nil && !strings.Contains(long, opts.scratch) {
+		names = append(names, filepath.Join(long, filepath.Base(scratch)), "<resolved app scratch>", long, "<resolved scratch>")
+	}
+	return strings.NewReplacer(names...)
+}
+
+// endOfApp is the line that launch puts into the output of an app that has ended.
+const endOfApp = "(parity: the app has ended)"
+
+// launch starts a.cmd and reads what it writes.
+//
+// The end of the process and the end of its output are two things: on Windows a
+// relaunched app inherits both pipes and keeps them open. So exited does not wait for
+// the pipes to end. The runner keeps a write end of each and, when the process is gone,
+// puts a mark behind everything it wrote. exited is closed when both readers are there,
+// so nothing the app said is lost. What comes after the mark is not from this app.
+func (a *app) launch() error {
+	var read, write [2]*os.File
+	closeAll := func(files ...*os.File) {
+		for _, f := range files {
+			if f != nil {
+				_ = f.Close()
+			}
+		}
+	}
+	for i := range read {
+		var err error
+		if read[i], write[i], err = os.Pipe(); err != nil {
+			closeAll(read[0], write[0])
+			return err
+		}
+	}
+	var err error
+	if a.stdin, err = a.cmd.StdinPipe(); err != nil {
+		closeAll(read[0], write[0], read[1], write[1])
+		return err
+	}
+	// Files, so that Wait has nothing to copy and waits for the process alone.
+	a.cmd.Stdout, a.cmd.Stderr = write[0], write[1]
+	if err := a.cmd.Start(); err != nil {
+		_ = a.stdin.Close()
+		closeAll(read[0], write[0], read[1], write[1])
+		return err
+	}
+	var readers sync.WaitGroup
+	readers.Add(2)
+	go func() {
+		defer closeAll(read[0])
+		a.readOutput(read[0], readers.Done)
+	}()
+	go func() {
+		defer closeAll(read[1])
+		a.readErrors(read[1], readers.Done)
+	}()
+	go func() {
+		_ = a.cmd.Wait()
+		for _, w := range write {
+			// The app may have died in the middle of a line.
+			_, _ = w.WriteString("\n" + endOfApp + "\n")
+			_ = w.Close()
+		}
+		readers.Wait()
+		close(a.exited)
+	}()
+	return nil
+}
+
+// readOutput takes the messages of the app and calls ended after the last one.
+func (a *app) readOutput(r io.Reader, ended func()) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		if sc.Text() == endOfApp {
+			break
+		}
+		a.receive(sc.Bytes())
+	}
+	if err := sc.Err(); err != nil {
+		a.damage("the output of the app could not be read to its end: " + err.Error())
+	}
+	ended()
+	_, _ = io.Copy(io.Discard, r) // or whoever still has the pipe would block on it
+}
+
+// readErrors keeps what the app writes to stderr and calls ended after the last of it.
+func (a *app) readErrors(r io.Reader, ended func()) {
+	br := bufio.NewReader(r)
+	for {
+		line, err := br.ReadBytes('\n')
+		if string(line) == endOfApp+"\n" {
+			a.stderr.trimNewline() // it came with the mark
+			break
+		}
+		_, _ = a.stderr.Write(line)
+		if err != nil {
+			break
+		}
+	}
+	ended()
+	_, _ = io.Copy(io.Discard, br)
+}
+
 // receive takes one line of the app's output. Libraries may print lines of their
 // own; one that begins like a message and is none was cut off or mixed up.
 func (a *app) receive(line []byte) {
@@ -154,6 +240,9 @@ func (a *app) receive(line []byte) {
 		}
 		return
 	}
+	if m.Kind == "host" && m.Event == "started" && a.fromSuccessor(m) {
+		return
+	}
 	if m.Kind == "host" && m.Event == "single-instance" {
 		m.Data = normalizeSingleInstanceData(m.Data)
 	}
@@ -162,6 +251,15 @@ func (a *app) receive(line []byte) {
 	if !a.closed {
 		a.messages = append(a.messages, m)
 	}
+}
+
+// fromSuccessor says whether m is from an app that this one has started in its place,
+// with its own output, before it ended itself.
+func (a *app) fromSuccessor(m message) bool {
+	var p struct {
+		PID int `json:"pid"`
+	}
+	return a.cmd != nil && a.cmd.Process != nil && json.Unmarshal(m.Data, &p) == nil && p.PID != 0 && p.PID != a.pid()
 }
 
 func (a *app) damage(what string) {
