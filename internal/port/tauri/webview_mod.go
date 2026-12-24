@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"runtime"
@@ -72,24 +73,33 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 	}
 	// The pinned runtime conversion currently ignores DataDirectory. Keep
 	// the upstream path preparation separate from its attribute mapping.
+	// Unlike upstream's oversight (leaving an invalid path in place when
+	// resolve_data_dir_res is None), clear DataDirectory so an unsafe or
+	// absolute config value is ignored as logged.
 	c := *config
-	if dir := c.DataDirectory; dir != nil && !filepath.IsAbs(*dir) {
-		safe := true
-		for _, part := range strings.Split(filepath.ToSlash(*dir), "/") {
-			if part == ".." {
-				safe = false
-				break
-			}
+	if dir := c.DataDirectory; dir != nil {
+		sys := rustpath.Unix
+		if runtime.GOOS == "windows" {
+			sys = rustpath.Windows
 		}
-		if base, e := path.NewPathResolver("", "").LocalDataDir(); safe && e == nil {
-			resolved := filepath.Join(base, c.Label, *dir)
-			c.DataDirectory = &resolved
+		var resolved *string
+		if base, e := path.NewPathResolver("", "").LocalDataDir(); e != nil {
+			slog.Warn("failed to resolve data directory", "error", e)
+		} else if safe, e := path.NewSafePathBuf(*dir); e != nil {
+			slog.Warn("data_directory is not a safe path, ignoring config", "data_directory", *dir, "error", e)
+		} else if sys.IsAbsolute(*dir) || filepath.IsAbs(*dir) {
+			slog.Warn("data_directory is not a relative path, ignoring config", "data_directory", *dir)
+		} else {
+			p := filepath.Join(base, c.Label, safe.String())
+			resolved = &p
 		}
+		c.DataDirectory = resolved
 	}
 	a, e := rt.WebviewAttributesFromConfig(&c)
 	if e != nil {
 		return nil, e
 	}
+	a.DataDirectory = c.DataDirectory
 	return ownWebview(&webviewOptions{label: c.Label, attrs: a}), nil
 }
 func (b *WebviewBuilder) take() *webviewOptions {

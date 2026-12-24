@@ -129,8 +129,9 @@ type App struct {
 	gone       bool // a window went while the loop turned
 	restart    bool
 	env        tauriutils.Env // of the time when the application was built
-	watchdog   error          // the smoke test ran out of time
-	cause      error          // why the application ended before Run
+	watchdog      error // the smoke test ran out of time
+	configuredErr error // failure creating configured windows in setup
+	cause         error // why the application ended before Run
 	tasks      []*task
 	waiting    bool // the log says that work waits for Run
 	windows    []*NativeWindow
@@ -376,6 +377,32 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 	if err != nil {
 		return nil, err
 	}
+	// Create configured windows inside RunEventReady (tauri.App.setup), matching
+	// upstream tauri 2.12.7 timing, so startup events are dispatched live rather
+	// than buffered until after the first page loads and subscribes. Use
+	// SetupAssets so any Builder.Setup hook registered by Connect is preserved.
+	prevSetupAssets := context.SetupAssets
+	context.SetupAssets = func(app *tauri.App) error {
+		a.mu.Lock()
+		var configured []core.WindowOptions
+		if len(a.windows) == 0 {
+			configured = a.config.App.Windows
+		}
+		a.mu.Unlock()
+		for _, o := range configured {
+			if _, err := a.createWindow(o); err != nil {
+				err = fmt.Errorf("create configured window %q: %w", o.Label, err)
+				a.mu.Lock()
+				a.configuredErr = err
+				a.mu.Unlock()
+				return err
+			}
+		}
+		if prevSetupAssets != nil {
+			return prevSetupAssets(app)
+		}
+		return nil
+	}
 	return b.Build(context)
 }
 
@@ -429,17 +456,6 @@ func (a *App) run() (err error) {
 	if err := a.build(); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	var configured []core.WindowOptions
-	if len(a.windows) == 0 {
-		configured = a.config.App.Windows
-	}
-	a.mu.Unlock()
-	for _, o := range configured {
-		if _, err := a.createWindow(o); err != nil {
-			return fmt.Errorf("create configured window %q: %w", o.Label, err)
-		}
-	}
 
 	if a.opts.Settings.SmokeTest {
 		defer a.watch().Stop()
@@ -468,7 +484,11 @@ func (a *App) run() (err error) {
 func (a *App) setupFailed() error {
 	a.mu.Lock()
 	native := a.native
+	cfgErr := a.configuredErr
 	a.mu.Unlock()
+	if cfgErr != nil {
+		return cfgErr
+	}
 	if native == nil || native.SetupError() == nil {
 		return nil
 	}

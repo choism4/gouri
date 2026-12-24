@@ -202,7 +202,7 @@ func storageScenario(r *run) {
 	r.step("read", func() error {
 		writer := r.app
 		if writer.cmd != nil && writer.cmd.Process != nil {
-			logWebView2Info("writer", r.opts.tauri, writer.cmd.Process.Pid, r.storage)
+			logWebView2Info("writer", r.opts.tauri, writer.cmd.Process.Pid, r.storage, writer.cmd.Env, writer.stderr.String())
 		}
 		if probs := stopStorageWriter(writer, 10*time.Second); len(probs) > 0 {
 			r.stepProblems = append(r.stepProblems, probs...)
@@ -222,7 +222,7 @@ func storageScenario(r *run) {
 			return err
 		}
 		if reader.cmd != nil && reader.cmd.Process != nil {
-			logWebView2Info("reader", r.readerBin, reader.cmd.Process.Pid, r.storage)
+			logWebView2Info("reader", r.readerBin, reader.cmd.Process.Pid, r.storage, reader.cmd.Env, reader.stderr.String())
 		}
 		readerDirs := existingStorageDirs(r.readerBin, r.storage)
 		r.putFactMap("storage.read", reader.tidy(v))

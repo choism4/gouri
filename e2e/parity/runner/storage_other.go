@@ -2,4 +2,4 @@
 
 package main
 
-func logWebView2Info(string, string, int, *storageDirs) {}
+func logWebView2Info(string, string, int, *storageDirs, []string, string) {}

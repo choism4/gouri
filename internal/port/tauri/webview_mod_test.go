@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauri/path"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
@@ -478,6 +480,47 @@ func TestWebviewConfiguredWindow(t *testing.T) {
 	}
 	if w.Label() != cfg.Label || w.Webview.Window() != w.Window || b.focus || r.attrs.Focus || r.attrs.DataStoreIdentifier == nil || *r.attrs.DataStoreIdentifier != *cfg.DataStoreIdentifier {
 		t.Fatal(w.Label(), r.attrs)
+	}
+	// An absolute dataDirectory from config must be ignored (never passed through).
+	if wb, e := WebviewBuilderFromConfig(&cfg); e != nil {
+		t.Fatal(e)
+	} else {
+		defer wb.Close()
+		o := wb.state.Load()
+		if o.attrs.DataDirectory != nil {
+			t.Fatalf("absolute config dataDirectory = %q, want nil", *o.attrs.DataDirectory)
+		}
+	}
+	// A traversal path from config must also be ignored.
+	bad := "../escape"
+	cfg.DataDirectory = &bad
+	if wb, e := WebviewBuilderFromConfig(&cfg); e != nil {
+		t.Fatal(e)
+	} else {
+		defer wb.Close()
+		if got := wb.state.Load().attrs.DataDirectory; got != nil {
+			t.Fatalf("traversal config dataDirectory = %q, want nil", *got)
+		}
+	}
+	// A relative safe path resolves under LocalDataDir/<label>/<dir>.
+	rel := "profile"
+	cfg.DataDirectory = &rel
+	if base, e := path.NewPathResolver("", "").LocalDataDir(); e == nil {
+		if wb, e := WebviewBuilderFromConfig(&cfg); e != nil {
+			t.Fatal(e)
+		} else {
+			defer wb.Close()
+			want := filepath.Join(base, cfg.Label, rel)
+			if got := wb.state.Load().attrs.DataDirectory; got == nil || *got != want {
+				t.Fatalf("relative config dataDirectory = %v, want %q", got, want)
+			}
+		}
+	}
+	// A path set explicitly in code with the builder stays untouched.
+	wb := NewWebviewBuilder("code", tauriutils.DefaultWebviewUrl()).DataDirectory(dir)
+	defer wb.Close()
+	if got := wb.state.Load().attrs.DataDirectory; got == nil || *got != dir {
+		t.Fatalf("builder DataDirectory = %v, want %q", got, dir)
 	}
 }
 

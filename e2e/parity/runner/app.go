@@ -33,6 +33,23 @@ type message struct {
 	Data  json.RawMessage `json:"data"`
 }
 
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 // app is a running parity app, Tauri or Gouri: nothing below knows which.
 type app struct {
 	opts    options
@@ -42,7 +59,7 @@ type app struct {
 	aliases *strings.Replacer
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
-	stderr  bytes.Buffer
+	stderr  syncBuffer
 	probe   probe
 	// state and capture are nativeState and captureScreen outside tests.
 	state   func() (*nativeState, error)

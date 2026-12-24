@@ -11,28 +11,38 @@ import (
 	"strings"
 )
 
-// logWebView2Info prints the normalized msedgewebview2.exe command lines and
-// matching storage folders (both overridden and real OS LocalAppData) for
-// diagnostics during the Windows storage scenario.
-func logWebView2Info(tag, bin string, pid int, dirs *storageDirs) {
+// logWebView2Info prints the normalized msedgewebview2.exe process tree
+// (ProcessId, ParentProcessId, Name, CommandLine), relevant child environment
+// variables, child stderr (checking for data-directory fallback warnings), and
+// matching storage folders (both overridden and real OS LocalAppData).
+func logWebView2Info(tag, bin string, pid int, dirs *storageDirs, childEnv []string, stderrText string) {
 	if pid <= 0 {
 		return
 	}
+	fmt.Fprintf(os.Stderr, "storage[%s]: appPid=%d bin=%s\n", tag, pid, filepath.Base(bin))
+	for _, key := range []string{"LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME", "CFFIXED_USER_HOME", "WEBVIEW2_USER_DATA_FOLDER"} {
+		var vals []string
+		for _, kv := range childEnv {
+			k, v, ok := strings.Cut(kv, "=")
+			if ok && strings.EqualFold(k, key) {
+				vals = append(vals, redactStorageCmdline(v, dirs))
+			}
+		}
+		if len(vals) > 0 {
+			fmt.Fprintf(os.Stderr, "storage[%s]: env %s=%v\n", tag, key, vals)
+		}
+	}
+	if s := strings.TrimSpace(stderrText); s != "" {
+		hasResolveErr := strings.Contains(s, "failed to resolve the app local data directory")
+		fmt.Fprintf(os.Stderr, "storage[%s]: stderrHasResolveErr=%v stderr=%s\n", tag, hasResolveErr, redactStorageCmdline(s, dirs))
+	} else {
+		fmt.Fprintf(os.Stderr, "storage[%s]: stderrHasResolveErr=false stderr=<empty>\n", tag)
+	}
 	script := fmt.Sprintf(`
 $procs = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine
-$seen = @{}
-$queue = New-Object System.Collections.Queue
-$queue.Enqueue(%d)
-while ($queue.Count -gt 0) {
-  $cur = $queue.Dequeue()
-  foreach ($p in $procs) {
-    if ($p.ParentProcessId -eq $cur -and -not $seen.ContainsKey($p.ProcessId)) {
-      $seen[$p.ProcessId] = $true
-      $queue.Enqueue($p.ProcessId)
-      if ($p.Name -eq 'msedgewebview2.exe') {
-        Write-Output $p.CommandLine
-      }
-    }
+foreach ($p in $procs) {
+  if ($p.ProcessId -eq %d -or $p.Name -eq 'msedgewebview2.exe') {
+    Write-Output ("pid=" + $p.ProcessId + " ppid=" + $p.ParentProcessId + " name=" + $p.Name + " cmd=" + $p.CommandLine)
   }
 }
 `, pid)
@@ -47,17 +57,17 @@ while ($queue.Count -gt 0) {
 			if line == "" {
 				continue
 			}
-			// Focus on the main browser process command line (and any with user-data-dir).
-			if printed == 0 || strings.Contains(line, "--user-data-dir") || !strings.Contains(line, "--type=") {
-				fmt.Fprintf(os.Stderr, "storage[%s]: cmdline=%s\n", tag, redactStorageCmdline(line, dirs))
+			// Always show the app process itself and main/user-data-dir browser processes.
+			if strings.HasPrefix(line, fmt.Sprintf("pid=%d ", pid)) || !strings.Contains(line, "--type=") || strings.Contains(line, "--user-data-dir") {
+				fmt.Fprintf(os.Stderr, "storage[%s]: proc %s\n", tag, redactStorageCmdline(line, dirs))
 				printed++
-				if printed >= 3 {
+				if printed >= 8 {
 					break
 				}
 			}
 		}
 		if printed == 0 {
-			fmt.Fprintf(os.Stderr, "storage[%s]: no child msedgewebview2.exe found for pid %d\n", tag, pid)
+			fmt.Fprintf(os.Stderr, "storage[%s]: no msedgewebview2.exe found for pid %d\n", tag, pid)
 		}
 	}
 	// Also report real OS LocalAppData/AppData candidates (SHGetKnownFolderPath ignores LOCALAPPDATA overrides)
@@ -67,8 +77,8 @@ while ($queue.Count -gt 0) {
 	realHome, _ := os.UserHomeDir()
 	var found []string
 	for _, cand := range storageCandidates("windows", realHome, realLocal, realApp, parityIdentifier, "") {
-		if _, err := os.Stat(cand); err == nil {
-			n := normalizeStoragePath(cand, realHome, realLocal, realApp)
+		if info, err := os.Stat(cand); err == nil {
+			n := fmt.Sprintf("%s(mtime=%s)", normalizeStoragePath(cand, realHome, realLocal, realApp), info.ModTime().UTC().Format("15:04:05"))
 			if !slices.Contains(found, n) {
 				found = append(found, n)
 			}
