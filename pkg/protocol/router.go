@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/csp"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -94,9 +95,9 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 		assets = proxy
 	} else if cfg.Assets != nil {
 		var fsOpts []FSOption
-		if csp := strings.TrimSpace(cfg.App.Security.CSP); csp != "" {
+		if policy := strings.TrimSpace(cfg.App.Security.CSP); policy != "" {
 			fsOpts = append(fsOpts, WithHeaders(map[string]string{
-				"Content-Security-Policy": csp,
+				"Content-Security-Policy": csp.AllowCommands(policy),
 			}))
 		}
 		assets = NewFSAssetProvider(cfg.Assets, fsOpts...)
@@ -104,8 +105,8 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 
 	baseOpts := make([]RouterOption, 0, 3+len(opts))
 	baseOpts = append(baseOpts, WithBinaryRegistry(binaries))
-	if csp := strings.TrimSpace(cfg.App.Security.CSP); csp != "" {
-		baseOpts = append(baseOpts, WithCSP(csp))
+	if policy := strings.TrimSpace(cfg.App.Security.CSP); policy != "" {
+		baseOpts = append(baseOpts, WithCSP(policy))
 	}
 	if assets != nil {
 		baseOpts = append(baseOpts, WithAssetProvider(assets))
@@ -139,10 +140,11 @@ func WithAssetProvider(provider core.AssetProvider) RouterOption {
 }
 
 // WithCSP configures a fallback Content-Security-Policy header automatically attached to
-// HTML responses when the underlying asset provider did not already set one.
-func WithCSP(csp string) RouterOption {
+// HTML responses when the underlying asset provider did not already set one. A policy that lets the page connect to
+// gouri: gets the addresses of the commands, ipc: and http://ipc.localhost, too.
+func WithCSP(policy string) RouterOption {
 	return func(r *Router) {
-		r.csp = strings.TrimSpace(csp)
+		r.csp = csp.AllowCommands(strings.TrimSpace(policy))
 	}
 }
 

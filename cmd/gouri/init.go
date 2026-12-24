@@ -244,7 +244,7 @@ func renderInitConfig(appName, identifier string) (string, error) {
 				},
 			},
 			Security: core.SecurityConfig{
-				CSP: "default-src 'self' gouri: 'unsafe-inline'",
+				CSP: "default-src 'self' gouri: 'unsafe-inline'; connect-src 'self' gouri: ipc: http://ipc.localhost",
 			},
 		},
 	}

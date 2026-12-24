@@ -684,11 +684,11 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 
 	// 2. Single byte ranges (closed, open-ended, suffix, clamped, case-insensitive header).
 	rangeCases := []struct {
-		name        string
-		headerKey   string
-		headerVal   string
-		wantRange   string
-		wantSlice   []byte
+		name      string
+		headerKey string
+		headerVal string
+		wantRange string
+		wantSlice []byte
 	}{
 		{
 			name:      "closed 0-15",
@@ -886,11 +886,11 @@ func TestDetectMIMEStandardMediaImageFontTypes(t *testing.T) {
 
 func TestRouter_NewFromConfigAutoAttachesCSPWithCustomFSAssetProvider(t *testing.T) {
 	t.Parallel()
-	const wantCSP = "default-src 'self' gouri: 'unsafe-inline'"
+	const wantCSP = "default-src 'self' gouri: 'unsafe-inline'; connect-src 'self' gouri: 'unsafe-inline' ipc: http://ipc.localhost"
 	cfg := core.Config{
 		App: core.AppConfig{
 			Security: core.SecurityConfig{
-				CSP: wantCSP,
+				CSP: "default-src 'self' gouri: 'unsafe-inline'",
 			},
 		},
 	}
