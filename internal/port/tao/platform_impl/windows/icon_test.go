@@ -113,19 +113,11 @@ func TestWinIconLoad(t *testing.T) {
 }
 
 type fakeShell struct {
-	calls   []string
-	during  func()
-	initErr error
-	tabErr  error
+	calls  []string
+	during func()
+	tabErr error
 }
 
-func (s *fakeShell) hrInit() error {
-	s.calls = append(s.calls, "hrInit")
-	if s.during != nil {
-		s.during()
-	}
-	return s.initErr
-}
 func (s *fakeShell) addTab(h HWND) error {
 	s.calls = append(s.calls, fmt.Sprint("addTab=", h))
 	if s.during != nil {
@@ -212,21 +204,21 @@ func TestSkipTaskbarLifetime(t *testing.T) {
 		return s, nil
 	}}
 
-	// skip=true calls open -> hrInit -> deleteTab(hwnd) -> release.
+	// skip=true calls open -> deleteTab(hwnd) -> release.
 	if err := bar.SetSkipTaskbar(w, true); err != nil {
 		t.Fatalf("SetSkipTaskbar(true): %v", err)
 	}
-	wantTrue := []string{"open", "hrInit", fmt.Sprint("deleteTab=", w.hwnd), "release"}
+	wantTrue := []string{"open", fmt.Sprint("deleteTab=", w.hwnd), "release"}
 	if !slices.Equal(s.calls, wantTrue) {
 		t.Fatalf("skip=true calls = %v, want %v", s.calls, wantTrue)
 	}
 
-	// skip=false calls open -> hrInit -> addTab(hwnd) -> release.
+	// skip=false calls open -> addTab(hwnd) -> release.
 	s.calls = nil
 	if err := bar.SetSkipTaskbar(w, false); err != nil {
 		t.Fatalf("SetSkipTaskbar(false): %v", err)
 	}
-	wantFalse := []string{"open", "hrInit", fmt.Sprint("addTab=", w.hwnd), "release"}
+	wantFalse := []string{"open", fmt.Sprint("addTab=", w.hwnd), "release"}
 	if !slices.Equal(s.calls, wantFalse) {
 		t.Fatalf("skip=false calls = %v, want %v", s.calls, wantFalse)
 	}
@@ -241,17 +233,6 @@ func TestSkipTaskbarLifetime(t *testing.T) {
 		t.Fatalf("openErr calls = %v, want [open]", s.calls)
 	}
 	openErr = nil
-
-	// HrInit error releases COM, returns error, and preserves skipTaskbar=true.
-	s.calls = nil
-	s.initErr = errors.New("hrInit failed")
-	if err := bar.SetSkipTaskbar(w, true); err == nil || !w.state.skipTaskbar {
-		t.Fatalf("initErr: err=%v skipTaskbar=%v", err, w.state.skipTaskbar)
-	}
-	if !slices.Equal(s.calls, []string{"open", "hrInit", "release"}) {
-		t.Fatalf("initErr calls = %v, want [open hrInit release]", s.calls)
-	}
-	s.initErr = nil
 
 	// DeleteTab error releases COM and returns error.
 	s.calls = nil
@@ -270,14 +251,14 @@ func TestSkipTaskbarLifetime(t *testing.T) {
 		t.Fatalf("replay calls=%v err=%v", s.calls, err)
 	}
 
-	// Window closed during hrInit skips DeleteTab and still releases COM.
+	// Window closed during deleteTab returns ErrWindowClosed and still releases COM.
 	s.calls = nil
 	s.during = func() { w.OnNCDestroy() }
 	if err := bar.SetSkipTaskbar(w, true); !errors.Is(err, ErrWindowClosed) {
-		t.Fatalf("closed during hrInit err=%v, want ErrWindowClosed", err)
+		t.Fatalf("closed during deleteTab err=%v, want ErrWindowClosed", err)
 	}
-	if !slices.Equal(s.calls, []string{"open", "hrInit", "release"}) {
-		t.Fatalf("closed during hrInit calls=%v", s.calls)
+	if !slices.Equal(s.calls, wantTrue) {
+		t.Fatalf("closed during deleteTab calls=%v", s.calls)
 	}
 	if err := bar.SetSkipTaskbar(w, false); !errors.Is(err, ErrWindowClosed) || len(s.calls) != 3 {
 		t.Fatalf("closed window touched COM: calls=%v err=%v", s.calls, err)

@@ -28,13 +28,6 @@ func (s shellList) release() { syswin.ComRelease(s.ptr) }
 func (s shellList) method(slot uintptr) uintptr {
 	return *(*uintptr)(unsafe.Add(*(*unsafe.Pointer)(s.ptr), slot*unsafe.Sizeof(slot)))
 }
-func (s shellList) hrInit() error {
-	hr, _, _ := syswin.ComSyscall(s.method(3), uintptr(s.ptr))
-	if int32(hr) < 0 {
-		return syscall.Errno(uint32(hr))
-	}
-	return nil
-}
 func (s shellList) addTab(h HWND) error {
 	hr, _, _ := syswin.ComSyscall(s.method(4), uintptr(s.ptr), h)
 	if int32(hr) < 0 {
@@ -62,27 +55,19 @@ func (s shellList) value(h HWND, v, total uint64) {
 func (s shellList) overlay(h HWND, i HICON) { syswin.ComSyscall(s.method(18), uintptr(s.ptr), h, i, 0) }
 
 // nativeSetSkipTaskbar mirrors tao 0.37.3 src/platform_impl/windows/window.rs:1555-1564.
-// It locks the OS thread for the COM call, balances CoInitializeSTA/CoUninitialize
-// (defers unwind so Release always runs while COM is still initialized on the thread),
-// calls ITaskbarList::HrInit, then DeleteTab (skip=true) or AddTab (skip=false).
+// It locks the OS thread for the COM call, ensures STA COM is initialized on that
+// thread via CoInitializeSTA (without uninitializing after each call, matching
+// com_initialized() and window.tsv row 1486), creates ITaskbarList4 per call,
+// calls DeleteTab (skip=true) or AddTab (skip=false), and releases it before returning.
 func nativeSetSkipTaskbar(hwnd HWND, skip bool) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	initialized, err := syswin.CoInitializeSTA()
-	if err != nil {
-		return err
-	}
-	if initialized {
-		defer syswin.CoUninitialize()
-	}
+	_, _ = syswin.CoInitializeSTA()
 	list, err := NativeTaskbar().open()
 	if err != nil {
 		return err
 	}
 	defer list.release()
-	if err := list.hrInit(); err != nil {
-		return err
-	}
 	if skip {
 		return list.deleteTab(hwnd)
 	}

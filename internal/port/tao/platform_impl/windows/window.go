@@ -1004,7 +1004,7 @@ func (w *Window) SetEnable(enabled bool) {
 }
 
 // SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set,
-// otherwise calls native ITaskbarList (HrInit, DeleteTab/AddTab, Release).
+// otherwise calls native ITaskbarList (DeleteTab/AddTab, Release).
 // State is recorded before the COM call so a later TaskbarCreated message
 // replays skip_taskbar=true even if the taskbar did not exist yet.
 func (w *Window) SetSkipTaskbar(skip bool) error {
@@ -1361,7 +1361,6 @@ func (w *Window) ResetDeadKeys() {
 // button. Setter failures are ignored. Report activation errors instead of
 // unwinding through a window callback.
 type taskbarList interface {
-	hrInit() error
 	addTab(HWND) error
 	deleteTab(HWND) error
 	state(HWND, uint32)
@@ -1371,10 +1370,11 @@ type taskbarList interface {
 }
 type Taskbar struct{ open func() (taskbarList, error) }
 
-// SetSkipTaskbar stores skip_taskbar, calls ITaskbarList::HrInit followed by
-// DeleteTab (skip=true) or AddTab (skip=false), and releases the COM object
-// before returning. State is saved before the COM call so TaskbarCreated can
-// replay it if the shell taskbar does not exist yet.
+// SetSkipTaskbar stores skip_taskbar, calls ITaskbarList::DeleteTab (skip=true)
+// or AddTab (skip=false), and releases the COM object before returning,
+// matching tao 0.37.3 src/platform_impl/windows/window.rs:1555-1564.
+// State is saved before the COM call so TaskbarCreated can replay it if the
+// shell taskbar does not exist yet.
 func (t Taskbar) SetSkipTaskbar(w *Window, skip bool) error {
 	if !w.begin() {
 		return ErrWindowClosed
@@ -1392,12 +1392,6 @@ func (t Taskbar) applySkipTaskbar(w *Window, skip bool) error {
 		return err
 	}
 	defer list.release()
-	if w.isClosed() {
-		return ErrWindowClosed
-	}
-	if err := list.hrInit(); err != nil {
-		return err
-	}
 	if w.isClosed() {
 		return ErrWindowClosed
 	}
