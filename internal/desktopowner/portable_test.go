@@ -11,25 +11,21 @@ import (
 )
 
 func TestPortPortable(t *testing.T) {
-	guitest.Headless(t, "The tagged factory has no native implementation and fails before initialization")
-	check := func(want error) {
-		t.Helper()
-		app, err := runtime.NewApp()
-		if app != nil || !errors.Is(err, want) {
-			t.Fatalf("got %T, %v, want %v", app, err, want)
-		}
-	}
-	check(runtime.ErrPortUnavailable)
+	guitest.Headless(t, "The tagged factory owns the process while initializing and returns the port app")
 	calls := 0
-	_, err := runtime.NewApp(func(*runtime.AppOptions) {
+	app, err := runtime.NewApp(func(*runtime.AppOptions) {
 		calls++
-		check(runtime.ErrPortOwnerExists)
+		if inner, err := runtime.NewApp(); inner != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+			t.Fatalf("reentrant got %T, %v, want %v", inner, err, runtime.ErrPortOwnerExists)
+		}
 	})
 	if calls != 1 {
 		t.Fatal("option calls", calls)
 	}
-	if !errors.Is(err, runtime.ErrPortUnavailable) {
-		t.Fatal(err)
+	if err != nil || app == nil {
+		t.Fatalf("got %T, %v, want non-nil app", app, err)
 	}
-	check(runtime.ErrPortUnavailable)
+	if again, err := runtime.NewApp(); again != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+		t.Fatalf("second got %T, %v, want %v", again, err, runtime.ErrPortOwnerExists)
+	}
 }

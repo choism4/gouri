@@ -129,6 +129,14 @@ func (a *App) WindowExists(label string) bool {
 // DestroyWindow closes the window with this label without asking.
 func (a *App) DestroyWindow(label string) error { return a.on(label, (*NativeWindow).Close) }
 
+// SetCloseRequestedListener records whether a page of the window decides on closing it.
+func (a *App) SetCloseRequestedListener(label string, active bool) error {
+	return a.on(label, func(w *NativeWindow) error {
+		w.SetCloseListener(active)
+		return nil
+	})
+}
+
 // RequestClose asks first, like a click of the user on the close button. The event loop handles it.
 func (w *NativeWindow) RequestClose() error { return w.do((*tauri.Window).Close) }
 func (a *App) CloseWindow(label string) error {

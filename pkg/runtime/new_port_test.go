@@ -12,26 +12,29 @@ import (
 
 func TestPortConstructors(t *testing.T) {
 	guitest.Require(t)
-	check := func(want error) {
-		t.Helper()
-		if app, err := runtime.NewApp(); app != nil || !errors.Is(err, want) {
-			t.Fatalf("portable: %T %v", app, err)
-		}
-		if app, err := directConstructor(); app != nil || !errors.Is(err, want) {
-			t.Fatalf("direct: %T %v", app, err)
-		}
+	if app, err := directConstructor(); app != nil || !errors.Is(err, runtime.ErrPortUnavailable) {
+		t.Fatalf("direct before NewApp: %T %v, want %v", app, err, runtime.ErrPortUnavailable)
 	}
-	check(runtime.ErrPortUnavailable)
 	calls := 0
-	_, err := runtime.NewApp(func(*runtime.AppOptions) {
+	app, err := runtime.NewApp(func(*runtime.AppOptions) {
 		calls++
-		check(runtime.ErrPortOwnerExists)
+		if inner, err := runtime.NewApp(); inner != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+			t.Fatalf("reentrant portable: %T %v, want %v", inner, err, runtime.ErrPortOwnerExists)
+		}
+		if inner, err := directConstructor(); inner != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+			t.Fatalf("reentrant direct: %T %v, want %v", inner, err, runtime.ErrPortOwnerExists)
+		}
 	})
 	if calls != 1 {
 		t.Fatal("option calls", calls)
 	}
-	if !errors.Is(err, runtime.ErrPortUnavailable) {
-		t.Fatal(err)
+	if err != nil || app == nil {
+		t.Fatalf("portable NewApp: %T %v", app, err)
 	}
-	check(runtime.ErrPortUnavailable)
+	if again, err := runtime.NewApp(); again != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+		t.Fatalf("second portable: %T %v, want %v", again, err, runtime.ErrPortOwnerExists)
+	}
+	if again, err := directConstructor(); again != nil || !errors.Is(err, runtime.ErrPortOwnerExists) {
+		t.Fatalf("direct after NewApp: %T %v, want %v", again, err, runtime.ErrPortOwnerExists)
+	}
 }

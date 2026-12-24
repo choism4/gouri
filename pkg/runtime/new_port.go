@@ -1,4 +1,4 @@
-//go:build gouri_port && ((darwin && !ios) || windows || linux)
+//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
 
 package runtime
 
@@ -15,9 +15,11 @@ import (
 )
 
 type portApp struct {
-	*desktopadapter.App
+	platformApp
 	bindings *desktopadapter.Bindings
 }
+
+var _ core.App = (*portApp)(nil)
 
 func (p *portApp) Bind(command string, handler core.InvokeHandler) {
 	p.bindings.Bind(command, handler)
@@ -137,5 +139,5 @@ func NewApp(opts ...AppOption) (core.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &portApp{App: app, bindings: bindings}, nil
+	return &portApp{platformApp: wrapPlatformApp(app), bindings: bindings}, nil
 }

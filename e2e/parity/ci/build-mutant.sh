@@ -26,18 +26,34 @@ mutate() {
   case "$REPLACE" in *"/$1\""*) ;; *) REPLACE="$REPLACE${REPLACE:+,}\"$(native "$PWD/$1")\":\"$(native "$copy")\"" ;; esac
 }
 
-case "${PARITY_MUTANT_OS:-$(uname -s)}" in
-  Darwin)
-    mutate pkg/runtime/darwin/window_delegate.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
-    mutate pkg/runtime/darwin/window_native.go 's/styleMask |= nsWindowStyleMaskMiniaturizable$/styleMask \&^= nsWindowStyleMaskMiniaturizable/'
+case "${PARITY_GOFLAGS:-}" in
+  *gouri_port*)
+    case "${PARITY_MUTANT_OS:-$(uname -s)}" in
+      Darwin)
+        mutate internal/port/tauri/manager_window.go 's/name = "move"/name = "mutant"/'
+        mutate internal/port/tao/platform_impl/macos/window_create.go 's/^\t\t\tNSWindowStyleMaskMiniaturizable |$/\t\t\t0 |/'
+        ;;
+      *)
+        mutate internal/port/tauri/manager_window.go 's/name = "move"/name = "mutant"/'
+        mutate internal/port/tao/platform_impl/windows/window_state.go 's/style |= WS_MINIMIZEBOX$/style \&^= WS_MINIMIZEBOX/'
+        ;;
+    esac
     ;;
   *)
-    mutate pkg/runtime/windows/event_loop_windows.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
-    mutate internal/port/tao/platform_impl/windows/window_state.go 's/style |= WS_MINIMIZEBOX$/style \&^= WS_MINIMIZEBOX/'
+    case "${PARITY_MUTANT_OS:-$(uname -s)}" in
+      Darwin)
+        mutate pkg/runtime/darwin/window_delegate.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
+        mutate pkg/runtime/darwin/window_native.go 's/styleMask |= nsWindowStyleMaskMiniaturizable$/styleMask \&^= nsWindowStyleMaskMiniaturizable/'
+        ;;
+      *)
+        mutate pkg/runtime/windows/event_loop_windows.go 's/emitEvent("tauri:\/\/move"/emitEvent("tauri:\/\/mutant"/'
+        mutate internal/port/tao/platform_impl/windows/window_state.go 's/style |= WS_MINIMIZEBOX$/style \&^= WS_MINIMIZEBOX/'
+        ;;
+    esac
     ;;
 esac
 if [ "${2:-}" = --check ]; then echo "ok: ${REPLACE}"; rm -rf "$WORK"; exit; fi
 echo "{\"Replace\":{$REPLACE}}" > "$WORK/overlay.json"
-GOFLAGS="-overlay=$(native "$WORK/overlay.json")" bash scripts/parity.sh gouri "$WORK/out"
+GOFLAGS="${PARITY_GOFLAGS:-} -overlay=$(native "$WORK/overlay.json")" bash scripts/parity.sh gouri "$WORK/out"
 mv "$WORK/out/gouri" "$OUT/mutant"
 rm -rf "$WORK"

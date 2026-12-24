@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// Trial startup test of e2e/parity/app's real config, dist assets, capabilities,
-// protocol handler, router, and hooks on the in-memory desktopadapter runtime.
+// Parity sample app startup test using e2e/parity/app's real config, dist assets,
+// capabilities, protocol handler, router, and hooks on the in-memory desktopadapter runtime.
 
 package tauri_test
 
@@ -32,7 +32,7 @@ import (
 	"github.com/choism4/gouri/pkg/protocol"
 )
 
-func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
+func TestParityAppStartupAndACLHeadless(t *testing.T) {
 	guitest.Headless(t, "e2e/parity/app headless startup and ACL on desktopadapter memory runtime")
 	appDir := filepath.Join("..", "..", "..", "e2e", "parity", "app")
 	rawCfg, err := os.ReadFile(filepath.Join(appDir, "gouri.conf.json"))

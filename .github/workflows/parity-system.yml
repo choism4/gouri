@@ -55,6 +55,8 @@ jobs:
       - name: Build a deliberately broken Gouri
         if: inputs.only == ''
         shell: bash
+        env:
+          PARITY_GOFLAGS: ${{ inputs.gouri_goflags }}
         run: bash e2e/parity/ci/build-mutant.sh parity-out
       # The report trusts this file, not the recordings, about what was compared.
       - name: Name the builds

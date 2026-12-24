@@ -486,6 +486,18 @@ func (a *App) watch() *time.Timer {
 	})
 }
 
+// AppIdentifier returns the configured application identifier, or "".
+func (a *App) AppIdentifier() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.built.Config.Identifier
+}
+
+// SetWindowLifecycleHooks replaces the non-nil lifecycle callbacks and keeps the others.
+func (a *App) SetWindowLifecycleHooks(hooks core.WindowLifecycleHooks) {
+	a.opts.Hooks.SetWindowLifecycleHooks(hooks)
+}
+
 // Quit ends the application without asking, from any goroutine and any number of times. Before Run
 // it makes Run return as soon as its loop turns. After Run it does nothing. A plugin of the port
 // can prevent the exit, as in Tauri; the next Quit then is a new request.
