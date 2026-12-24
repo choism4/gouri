@@ -1,8 +1,18 @@
 {
   "$schema": "https://gouri.dev/schema/v1.json",
   "app": {
+    "macOSPrivateApi": true,
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+      "assetProtocol": {
+        "enable": true,
+        "scope": {
+          "allow": [
+            "$HOME/parity-assets/**",
+            "$TEMP/parity-assets/**"
+          ]
+        }
+      },
+      "csp": "default-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; style-src 'self' 'unsafe-inline'"
     },
     "useTauriOrigin": true,
     "windows": [
@@ -31,6 +41,14 @@
     ]
   },
   "identifier": "io.github.choism4.gouri.parity",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "http://127.0.0.1:1/update.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxMDIwMzA0MDUwNjA3MDgKUndRQkFnTUVCUVlIQ0w3REdySGRLNjJuVlo2azBtL1NSaGJPMzcyT3RFRWpZaHRqR3FjV1liRHkK"
+    }
+  },
   "productName": "Parity App",
   "version": "0.1.0"
 }

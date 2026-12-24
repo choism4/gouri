@@ -24,7 +24,11 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/plugin/menu"
+	"github.com/choism4/gouri/pkg/plugin/notification"
+	"github.com/choism4/gouri/pkg/plugin/single_instance"
 	"github.com/choism4/gouri/pkg/plugin/tray"
+	"github.com/choism4/gouri/pkg/plugin/updater"
+	"github.com/choism4/gouri/pkg/plugin/window_state"
 	"github.com/choism4/gouri/pkg/protocol"
 	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
@@ -143,8 +147,30 @@ func run(logger *slog.Logger) error {
 	if err := registerTray(router, app); err != nil {
 		return err
 	}
+	if err := registerExtraPlugins(router, app, cfg, windowController); err != nil {
+		return err
+	}
+	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
+		si := single_instance.NewPlugin(cfg.Identifier, single_instance.WithOnSecondInstance(func(args []string, cwd string) {
+			host("single-instance", map[string]any{"args": args, "cwd": cwd})
+		}))
+		primary, err := si.RegisterAndAcquire(app)
+		if err != nil {
+			return fmt.Errorf("single-instance: %w", err)
+		}
+		if !primary {
+			return nil
+		}
+		defer si.Close()
+	}
 
 	go forwardCommands(app, logger)
+	if marker := os.Getenv("PARITY_RELAUNCH_MARKER"); marker != "" {
+		if f, err := os.OpenFile(marker, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			_, _ = fmt.Fprintf(f, "%d\n", os.Getpid())
+			_ = f.Close()
+		}
+	}
 	host("started", map[string]any{"pid": os.Getpid()})
 	if err := app.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
@@ -244,6 +270,42 @@ func registerTray(router *ipc.Router, app core.App) error {
 	}
 	if err := trays.RegisterOnRouter(router); err != nil {
 		return fmt.Errorf("register tray plugin: %w", err)
+	}
+	return nil
+}
+
+// registerExtraPlugins wires the Stage 6 plugins matching src-tauri/src/main.rs.
+func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, windowController plugin.WindowController) error {
+	notif := notification.New(notification.WithIdentifier(cfg.Identifier))
+	if err := notif.RegisterOnRouter(router); err != nil {
+		return fmt.Errorf("register notification plugin: %w", err)
+	}
+	var updCfg updater.Config
+	if cfg.Plugins != nil && cfg.Plugins.Updater != nil {
+		updCfg.Endpoints = append([]string(nil), cfg.Plugins.Updater.Endpoints...)
+		updCfg.PublicKey = cfg.Plugins.Updater.PubKey
+	}
+	if updCfg.CurrentVersion == "" {
+		updCfg.CurrentVersion = cfg.Version
+	}
+	if endpoint := os.Getenv("PARITY_UPDATER_ENDPOINT"); endpoint != "" {
+		updCfg.Endpoints = []string{endpoint}
+	}
+	if pk := os.Getenv("PARITY_UPDATER_PUBKEY"); pk != "" {
+		updCfg.PublicKey = pk
+	}
+	upd := updater.New(updater.WithConfig(updCfg), updater.WithApp(app))
+	if err := upd.RegisterOnRouter(router); err != nil {
+		return fmt.Errorf("register updater plugin: %w", err)
+	}
+	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
+		ws := window_state.New(
+			window_state.WithAppIdentifier(cfg.Identifier),
+			window_state.WithWindowController(windowController),
+		)
+		if err := ws.RegisterOnRouter(router); err != nil {
+			return fmt.Errorf("register window-state plugin: %w", err)
+		}
 	}
 	return nil
 }

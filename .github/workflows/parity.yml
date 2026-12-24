@@ -89,8 +89,8 @@ jobs:
           go run ./e2e/parity/runner summary \
             -expect darwin,windows \
             -out parity-reports/summary.txt \
-            darwin=parity-reports/darwin/report.json \
-            windows=parity-reports/windows/report.json
+            darwin=parity-reports/darwin/traces/report.json \
+            windows=parity-reports/windows/traces/report.json
           status=$?
           if [ -f parity-reports/summary.txt ]; then
             cat parity-reports/summary.txt >> "$GITHUB_STEP_SUMMARY"

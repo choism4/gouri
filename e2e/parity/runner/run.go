@@ -17,13 +17,15 @@ import (
 
 // run records one scenario against one app.
 type run struct {
-	opts         options
-	readerBin    string
-	sentinel     string
-	storageToken string
-	storage      *storageDirs
-	extraFacts   map[string]any
-	stepProblems []string
+	opts           options
+	readerBin      string
+	sentinel       string
+	storageToken   string
+	storage        *storageDirs
+	updater        *updaterFixture
+	relaunchMarker string
+	extraFacts     map[string]any
+	stepProblems   []string
 
 	app     *app
 	in      *hands

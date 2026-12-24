@@ -45,7 +45,43 @@ fn main() {
         context.config_mut().app.windows =
             serde_json::from_str(&windows).expect("PARITY_WINDOWS is not a window config list");
     }
-    let app = tauri::Builder::default()
+    if let Ok(endpoint) = std::env::var("PARITY_UPDATER_ENDPOINT") {
+        let mut updater_cfg = context
+            .config()
+            .plugins
+            .0
+            .get("updater")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        if let Some(obj) = updater_cfg.as_object_mut() {
+            obj.insert("endpoints".to_string(), json!([endpoint]));
+            obj.insert("dangerousInsecureTransportProtocol".to_string(), json!(true));
+            if let Ok(pk) = std::env::var("PARITY_UPDATER_PUBKEY") {
+                obj.insert("pubkey".to_string(), json!(pk));
+            }
+        }
+        context
+            .config_mut()
+            .plugins
+            .0
+            .insert("updater".to_string(), updater_cfg);
+    }
+    let mut builder = tauri::Builder::default();
+    if std::env::var("PARITY_SINGLE_INSTANCE").as_deref() == Ok("1") {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, args, cwd| {
+            host("single-instance", json!({ "args": args, "cwd": cwd }));
+        }));
+    }
+    if std::env::var("PARITY_WINDOW_STATE").as_deref() == Ok("1") {
+        builder = builder.plugin(tauri_plugin_window_state::Builder::new().build());
+    }
+    let app = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![trace_obs, trace_reply])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -69,6 +105,15 @@ fn main() {
         })
         .build(context)
         .expect("build the parity app");
+    if let Ok(marker) = std::env::var("PARITY_RELAUNCH_MARKER") {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(marker)
+        {
+            let _ = writeln!(f, "{}", std::process::id());
+        }
+    }
     host("started", json!({ "pid": std::process::id() }));
     app.run(|_, event| match event {
         RunEvent::WindowEvent { label, event, .. } => match event {

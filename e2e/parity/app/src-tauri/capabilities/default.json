@@ -26,6 +26,29 @@
     "core:window:allow-start-dragging",
     "core:window:allow-toggle-maximize",
     "core:window:allow-unmaximize",
-    "core:window:allow-unminimize"
+    "core:window:allow-unminimize",
+    "window-state:default",
+    "dialog:default",
+    "process:default",
+    "updater:default",
+    "notification:default",
+    "opener:default",
+    "shell:allow-open",
+    "shell:allow-kill",
+    "shell:allow-stdin-write",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        { "name": "parity-sh", "cmd": "sh", "args": true },
+        { "name": "parity-cmd", "cmd": "cmd", "args": true }
+      ]
+    },
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        { "name": "parity-sh", "cmd": "sh", "args": true },
+        { "name": "parity-cmd", "cmd": "cmd", "args": true }
+      ]
+    }
   ]
 }

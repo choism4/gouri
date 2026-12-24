@@ -263,6 +263,132 @@
     },
     storageRead: function () {
       return readStorageState("parity_storage", "parity_cookie", "parity_db", "kv", "parity_key");
+    },
+    invokeRaw: function (a) {
+      return T.core.invoke(a.cmd, a.args || {}).then(
+        function (v) { return { ok: true, value: plain(v) }; },
+        function (e) { return { ok: false, error: message(e) }; }
+      );
+    },
+    dialogAsync: function (a) {
+      T.core.invoke(a.cmd, a.args || {}).then(
+        function (v) { obs("dialog:result", { tag: a.tag, ok: true, value: plain(v) }); },
+        function (e) { obs("dialog:result", { tag: a.tag, ok: false, error: message(e) }); }
+      );
+      return true;
+    },
+    assetFetch: function (a) {
+      var url = "";
+      try {
+        url = T.core.convertFileSrc(a.path);
+      } catch (e) {
+        return { convertError: message(e) };
+      }
+      var opts = {};
+      if (a.range) {
+        opts.headers = { Range: a.range };
+      }
+      var colon = url.indexOf("://");
+      var scheme = colon > 0 ? url.slice(0, colon) : "";
+      return fetch(url, opts).then(function (resp) {
+        return resp.arrayBuffer().then(function (buf) {
+          var bytes = new Uint8Array(buf);
+          var head = [];
+          for (var i = 0; i < Math.min(bytes.length, 16); i += 1) {
+            var h = bytes[i].toString(16);
+            head.push(h.length < 2 ? "0" + h : h);
+          }
+          return {
+            scheme: scheme,
+            hasConvertedURL: url.length > 0,
+            status: resp.status,
+            ok: resp.ok,
+            contentType: resp.headers.get("content-type"),
+            contentRange: resp.headers.get("content-range"),
+            acceptRanges: resp.headers.get("accept-ranges"),
+            contentLength: resp.headers.get("content-length"),
+            bodyLen: bytes.length,
+            headHex: head.join("")
+          };
+        });
+      }, function (e) {
+        return { scheme: scheme, hasConvertedURL: url.length > 0, error: message(e) };
+      });
+    },
+    shellSpawnKill: function (a) {
+      var events = [];
+      var ch;
+      try {
+        ch = new T.core.Channel();
+        ch.onmessage = function (ev) {
+          events.push(plain(ev));
+        };
+      } catch (e) {
+        return { spawnOk: false, spawnError: "Channel: " + message(e) };
+      }
+      return T.core.invoke("plugin:shell|spawn", {
+        program: a.program,
+        args: a.args || [],
+        onEvent: ch,
+        options: a.options || {}
+      }).then(function (pid) {
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            T.core.invoke("plugin:shell|kill", { pid: pid }).then(
+              function () { resolve({ spawnOk: true, gotPid: typeof pid === "number", events: events, killOk: true }); },
+              function (ke) { resolve({ spawnOk: true, gotPid: typeof pid === "number", events: events, killOk: false, killError: message(ke) }); }
+            );
+          }, 900);
+        });
+      }, function (se) {
+        return { spawnOk: false, spawnError: message(se), events: events };
+      });
+    },
+    updaterCheck: function (a) {
+      return T.core.invoke("plugin:updater|check", a.args || {}).then(function (v) {
+        if (v === null || v === undefined) {
+          return { ok: true, result: null };
+        }
+        var keys = Object.keys(v).sort();
+        var out = {
+          ok: true,
+          keys: keys,
+          hasRid: v.rid !== undefined && v.rid !== null,
+          currentVersion: v.currentVersion,
+          version: v.version,
+          date: v.date === undefined ? null : v.date,
+          body: v.body === undefined ? null : v.body,
+          available: v.available === undefined ? null : v.available
+        };
+        if (a.downloadOnSuccess && v.rid !== undefined && v.rid !== null) {
+          var ch;
+          try {
+            ch = new T.core.Channel();
+            ch.onmessage = function () {};
+          } catch (e) {
+            out.downloadOk = false;
+            out.downloadError = "Channel: " + message(e);
+            return out;
+          }
+          return T.core.invoke("plugin:updater|download", { rid: v.rid, onEvent: ch }).then(
+            function () { out.downloadOk = true; return out; },
+            function (de) { out.downloadOk = false; out.downloadError = message(de); return out; }
+          );
+        }
+        return out;
+      }, function (e) {
+        return { ok: false, error: message(e) };
+      });
+    },
+    trayFromFile: function (a) {
+      return T.tray.TrayIcon.new({
+        id: "parity-tray-file",
+        icon: a.path,
+        tooltip: a.tooltip || "Parity tray file"
+      }).then(
+        function (t) { return { ok: true, id: t.id }; },
+        function (e) { return { ok: false, error: message(e) }; }
+      );
     }
   };
 

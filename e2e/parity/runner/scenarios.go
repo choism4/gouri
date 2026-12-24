@@ -298,11 +298,11 @@ func scenarios() []scenario {
 			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl, false)},
 		)
 	}
-	return append(list,
+	return append(append(list,
 		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
 		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
 		scenario{name: "storage", title: "Storage handoff from Tauri to Gouri", do: storageScenario},
-	)
+	), stage6Scenarios()...)
 }
 
 // accelerator presses a shortcut twice; ends says that it ends the app.
