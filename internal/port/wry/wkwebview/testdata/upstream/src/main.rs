@@ -22,7 +22,7 @@ use objc2_app_kit::{NSApplication, NSBackingStoreType, NSBox, NSColor, NSView, N
 use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use window_vibrancy::{apply_liquid_glass, clear_liquid_glass, LiquidGlassOptions, NSGlassEffectViewStyle};
-use wry::{ProxyConfig, ProxyEndpoint, WebViewBuilder};
+use wry::{PageLoadEvent, ProxyConfig, ProxyEndpoint, WebViewBuilder};
 
 struct Handle(Retained<NSView>);
 
@@ -42,7 +42,8 @@ fn main() {
   match std::env::args().nth(1).as_deref() {
     Some("glass") => glass(mtm),
     Some("proxy") => proxy(mtm),
-    _ => panic!("glass or proxy"),
+    Some("attachment") => attachment(mtm),
+    _ => panic!("glass, proxy, or attachment"),
   }
 }
 
@@ -162,4 +163,101 @@ fn proxy(mtm: MainThreadMarker) {
     drop(webview);
     window.close();
   }
+}
+
+fn attachment(mtm: MainThreadMarker) {
+  let _app = NSApplication::sharedApplication(mtm);
+  let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+  let port = listener.local_addr().unwrap().port();
+  std::thread::spawn(move || {
+    for stream in listener.incoming().flatten() {
+      let mut s = stream;
+      let mut buf = [0u8; 4096];
+      let _ = s.read(&mut buf);
+      let body = b"<title>t</title>/attachment";
+      let resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Disposition: attachment; filename=file.tar.gz\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+      );
+      let _ = s.write_all(resp.as_bytes());
+      let _ = s.write_all(body);
+    }
+  });
+
+  let tmp_dir = std::env::temp_dir().join(format!("wry-att-{}", std::process::id()));
+  let _ = std::fs::create_dir_all(&tmp_dir);
+
+  let cases = [
+    ("custom", "tauri://localhost/attachment".to_string()),
+    ("http", format!("http://127.0.0.1:{port}/attachment")),
+  ];
+
+  for (name, url) in cases {
+    println!("=== case {name}: {url} ===");
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let ev_load = events.clone();
+    let ev_dl_start = events.clone();
+    let ev_dl_done = events.clone();
+    let dl_path = tmp_dir.join(format!("{name}.tar.gz"));
+    let dl_path_for_cb = dl_path.clone();
+
+    let window = unsafe {
+      NSWindow::initWithContentRect_styleMask_backing_defer(
+        NSWindow::alloc(mtm), frame(200., 100.), NSWindowStyleMask::Titled, NSBackingStoreType::Buffered, false)
+    };
+    unsafe { window.setReleasedWhenClosed(false) };
+
+    let webview = WebViewBuilder::new()
+      .with_incognito(true)
+      .with_custom_protocol("tauri".into(), move |_id, req| {
+        let path = req.uri().path().to_string();
+        let body = format!("<title>t</title>{path}").into_bytes();
+        let mut b = wry::http::Response::builder()
+          .status(200)
+          .header("content-type", "text/html");
+        if path.starts_with("/attachment") {
+          b = b.header("content-disposition", "attachment; filename=file.tar.gz");
+        }
+        b.body(std::borrow::Cow::Owned(body)).unwrap()
+      })
+      .with_on_page_load_handler(move |ev, u| {
+        let kind = matches!(ev, PageLoadEvent::Finished);
+        ev_load.borrow_mut().push(format!("load {kind} {u}"));
+      })
+      .with_download_started_handler(move |u, path| {
+        *path = dl_path_for_cb.clone();
+        ev_dl_start.borrow_mut().push(format!("download_started {u} {}", path.display()));
+        true
+      })
+      .with_download_completed_handler(move |u, path, ok| {
+        ev_dl_done.borrow_mut().push(format!("download_completed {u} {:?} {ok}", path.map(|p| p.display().to_string())));
+      })
+      .with_url(&url)
+      .build(&Handle(window.contentView().unwrap()))
+      .unwrap();
+
+    let end = Instant::now() + Duration::from_secs(15);
+    loop {
+      let snap = events.borrow();
+      let done = snap.iter().any(|e| e.starts_with("download_completed "))
+        || snap.iter().any(|e| e.starts_with("load true "));
+      drop(snap);
+      if done || Instant::now() >= end {
+        break;
+      }
+      NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.05));
+    }
+    // Wait briefly in case a second event follows.
+    let settle = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < settle {
+      NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.05));
+    }
+    for e in events.borrow().iter() {
+      println!("  {e}");
+    }
+    println!("  file_exists={}", dl_path.exists());
+    drop(webview);
+    window.close();
+  }
+  let _ = std::fs::remove_dir_all(&tmp_dir);
 }

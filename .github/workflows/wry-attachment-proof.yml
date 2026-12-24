@@ -1,0 +1,31 @@
+name: Wry 0.57.4 attachment proof
+
+on:
+  push:
+    branches: [choism4/proof-wry-attachment]
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: internal/port/wry/wkwebview/testdata/upstream
+
+jobs:
+  proof:
+    name: wry 0.57.4 custom scheme vs http attachment (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check pinned wry version
+        run: |
+          want=$(jq -r '.[] | select(.name == "wry") | .version + " " + .sha256' port/upstream.json)
+          got=$(awk -F'"' '/^name = /{name=$2} /^version = /{version=$2} /^checksum = /&&name=="wry"{print version " " $2}' "$UPSTREAM/Cargo.lock")
+          echo "wry $got"
+          test "$got" = "$want"
+      - name: Build unmodified wry 0.57.4 reference
+        run: cargo build --locked --manifest-path "$UPSTREAM/Cargo.toml" --target-dir "$RUNNER_TEMP/rust"
+      - name: Run attachment probe
+        run: |
+          sw_vers
+          "$RUNNER_TEMP/rust/debug/macos-native-reference" attachment
