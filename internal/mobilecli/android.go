@@ -510,6 +510,9 @@ func runAndroidStudioScript(ctx context.Context, args []string, root string, out
 			_, err = util.RunCommand(hooks.runner, cmd)
 			return err
 		},
+		TargetLibPath: func(target cmandroid.Target, _ cm.Profile) string {
+			return filepath.Join(res.Config.ProjectDir(), "app", "src", "main", "jniLibs", target.ABI, res.Config.SoName())
+		},
 		ValidateLib: android.ValidateLib,
 		Info:        func(msg string) { fmt.Fprintln(out, msg) },
 		Warn:        func(msg string) { fmt.Fprintln(diagnostics, msg) },

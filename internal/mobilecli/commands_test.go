@@ -155,6 +155,15 @@ func TestAndroidCommandDispatch(t *testing.T) {
 		runScript: func(opts android.AndroidStudioScriptOptions, deps android.AndroidStudioScriptDeps) error {
 			scriptCalled = true
 			gotScriptRoot = deps.TauriDir
+			if deps.TargetLibPath == nil {
+				t.Fatal("expected TargetLibPath to be set in runAndroidStudioScript")
+			}
+			target := cmandroid.Target{Key: "x86_64", ABI: "x86_64", Triple: "x86_64-linux-android"}
+			gotLib := filepath.ToSlash(deps.TargetLibPath(target, cm.ProfileDebug))
+			wantSuffix := "/gen/android/app/src/main/jniLibs/x86_64/" + deps.Config.SoName()
+			if !strings.HasSuffix(gotLib, wantSuffix) {
+				t.Fatalf("unexpected TargetLibPath = %q, want suffix %q", gotLib, wantSuffix)
+			}
 			return nil
 		},
 		openStudio: func(cfg *cmandroid.Config, _ *cmandroid.Env) error {
