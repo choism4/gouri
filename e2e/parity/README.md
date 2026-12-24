@@ -299,6 +299,13 @@ show all of it but an event that is missing in `scale-back` of `dpi`, where two 
 of the Tauri runs leave it out, or that always comes in one of the steps where most
 of them send it.
 
+These faults, planted into copies of recorded Gouri runs, were reported as often as
+that. Without a fault none of the recorded jobs was: neither Tauri in 35 jobs nor
+Gouri in 20, each compared with the record without that job. The table takes all runs
+for independent, but those of one job are somewhat alike. Three or five runs out of
+one of the jobs with ten did not fit the other jobs in 1.7 % and 2.6 % of all choices
+for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row.
+
 The Tauri runs of the job are compared with the recorded ones in the same way. If
 they do not fit, or have a sequence that the rule does not describe, the scenario is
 inconclusive and Gouri is not judged by the record. The table says as well how
