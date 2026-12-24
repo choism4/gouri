@@ -213,6 +213,11 @@ pub fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   for (name, millis, call) in steps {
     rec.cut(name);
     rec.fact("call", call().map(|()| "ok"));
+    match name {
+      "minimize" => rec.until("minimized", || d.is_minimized()),
+      "unminimize" => rec.until("not minimized", || d.is_minimized().map(|minimized| !minimized)),
+      _ => {}
+    }
     sleep(Duration::from_millis(millis));
     rec.settle(None);
     facts(&rec, &main);
@@ -243,6 +248,11 @@ pub fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
     rec.cut(&format!("window {label} ends"));
     rec.fact("call", w.dispatcher.destroy().map(|()| "ok"));
     rec.settle(Some(("listener", json!({"label": label, "event": "Destroyed"}))));
+    if label == "fullscreen" {
+      // Its space goes away with an animation, and only then the first window gets the focus.
+      sleep(Duration::from_millis(3000));
+      rec.settle(None);
+    }
   }
 
   // The red button.

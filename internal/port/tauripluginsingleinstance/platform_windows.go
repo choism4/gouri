@@ -6,9 +6,9 @@
 //
 // Translated from tauri-plugin-single-instance 2.5.5, src/platform_impl/windows.rs.
 //
-// Note: Go runs the hidden target window (<id>-sic / <id>-siw) on a dedicated
-// LockOSThread goroutine pumping its own Win32 message queue so SendMessageTimeoutW
-// receives WM_COPYDATA immediately both before and during app.Run().
+// The hidden target window (<id>-sic / <id>-siw) belongs to the thread that runs the
+// setup of the plugins, the main thread, whose event loop gives it its messages. The
+// callback therefore runs there too, and a second instance waits for the loop.
 // CreateMutexW reads the 3rd return value (callErr) directly rather than calling
 // GetLastError separately, because the Go runtime resets last-error between syscalls.
 
@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -40,7 +39,6 @@ const (
 	wmCreate   = 0x0001
 	wmDestroy  = 0x0002
 	wmCopyData = 0x004A
-	wmQuit     = 0x0012
 
 	gwlStyle     = ^uintptr(16 - 1) // -16
 	gwlpUserData = ^uintptr(21 - 1) // -21
@@ -58,33 +56,37 @@ const (
 )
 
 var (
-	kernel32                    = syscall.NewLazyDLL("kernel32.dll")
-	user32                      = syscall.NewLazyDLL("user32.dll")
-	procCreateMutexW            = kernel32.NewProc("CreateMutexW")
-	procReleaseMutex            = kernel32.NewProc("ReleaseMutex")
-	procCloseHandle             = kernel32.NewProc("CloseHandle")
-	procGetModuleHandleW        = kernel32.NewProc("GetModuleHandleW")
-	procRegisterClassExW        = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW         = user32.NewProc("CreateWindowExW")
-	procDestroyWindow           = user32.NewProc("DestroyWindow")
-	procPostMessageW            = user32.NewProc("PostMessageW")
-	procFindWindowW             = user32.NewProc("FindWindowW")
-	procGetWindowThreadProcID   = user32.NewProc("GetWindowThreadProcessId")
-	procAllowSetForegroundWin   = user32.NewProc("AllowSetForegroundWindow")
-	procSendMessageTimeoutW     = user32.NewProc("SendMessageTimeoutW")
-	procDefWindowProcW          = user32.NewProc("DefWindowProcW")
-	procSetWindowLongPtrW       = user32.NewProc("SetWindowLongPtrW")
-	procGetWindowLongPtrW       = user32.NewProc("GetWindowLongPtrW")
-	procGetMessageW             = user32.NewProc("GetMessageW")
-	procTranslateMessage        = user32.NewProc("TranslateMessage")
-	procDispatchMessageW        = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage         = user32.NewProc("PostQuitMessage")
+	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
+	user32                    = syscall.NewLazyDLL("user32.dll")
+	procCreateMutexW          = kernel32.NewProc("CreateMutexW")
+	procReleaseMutex          = kernel32.NewProc("ReleaseMutex")
+	procCloseHandle           = kernel32.NewProc("CloseHandle")
+	procGetModuleHandleW      = kernel32.NewProc("GetModuleHandleW")
+	procRegisterClassExW      = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW       = user32.NewProc("CreateWindowExW")
+	procDestroyWindow         = user32.NewProc("DestroyWindow")
+	procFindWindowW           = user32.NewProc("FindWindowW")
+	procGetWindowThreadProcID = user32.NewProc("GetWindowThreadProcessId")
+	procAllowSetForegroundWin = user32.NewProc("AllowSetForegroundWindow")
+	procSendMessageTimeoutW   = user32.NewProc("SendMessageTimeoutW")
+	procDefWindowProcW        = user32.NewProc("DefWindowProcW")
+	procSetWindowLongPtrW     = user32.NewProc(windowLong("SetWindowLong"))
+	procGetWindowLongPtrW     = user32.NewProc(windowLong("GetWindowLong"))
 )
+
+// windowLong is the function for a value as wide as a pointer: 32-bit Windows has
+// only SetWindowLongW and GetWindowLongW, which do the same there.
+func windowLong(name string) string {
+	if unsafe.Sizeof(uintptr(0)) == 4 {
+		return name + "W"
+	}
+	return name + "PtrW"
+}
 
 type copyDataStruct struct {
 	dwData uintptr
 	cbData uint32
-	lpData uintptr
+	lpData *byte
 }
 
 type wndClassExW struct {
@@ -102,16 +104,8 @@ type wndClassExW struct {
 	hIconSm       uintptr
 }
 
-type winMsg struct {
-	hwnd    uintptr
-	message uint32
-	wParam  uintptr
-	lParam  uintptr
-	time    uint32
-	ptX     int32
-	ptY     int32
-}
-
+// winUserData mirrors UserData. The window keeps a number for it, because Windows
+// must not hold a pointer of Go.
 type winUserData struct {
 	app      *tauri.AppHandle
 	callback Callback
@@ -120,9 +114,18 @@ type winUserData struct {
 var (
 	winProcOnce sync.Once
 	winProcPtr  uintptr
-	winDataMu   sync.RWMutex
+	winDataMu   sync.Mutex
+	winDataNext uintptr
 	winDataMap  = map[uintptr]*winUserData{}
 )
+
+// userDataFromHwnd mirrors UserData::from_hwnd.
+func userDataFromHwnd(hwnd uintptr) (id uintptr, data *winUserData) {
+	id, _, _ = procGetWindowLongPtrW.Call(hwnd, gwlpUserData)
+	winDataMu.Lock()
+	defer winDataMu.Unlock()
+	return id, winDataMap[id]
+}
 
 func getWinProc() uintptr {
 	winProcOnce.Do(func() {
@@ -138,15 +141,12 @@ type windowsInstanceLock struct {
 
 func (l *windowsInstanceLock) ResourceName() string { return "single-instance-lock" }
 
+// Close mirrors <InstanceLock as Drop>::drop. Only the thread that made the window
+// can destroy it; AppHandle.CleanupBeforeExit runs there.
 func (l *windowsInstanceLock) Close() {
-	if l.hwnd != 0 {
-		_, _, _ = procPostMessageW.Call(l.hwnd, wmDestroy, 0, 0)
-	}
-	if l.mutex != 0 {
-		_, _, _ = procReleaseMutex.Call(l.mutex)
-		_, _, _ = procCloseHandle.Call(l.mutex)
-		l.mutex = 0
-	}
+	_, _, _ = procReleaseMutex.Call(l.mutex)
+	_, _, _ = procCloseHandle.Call(l.mutex)
+	_, _, _ = procDestroyWindow.Call(l.hwnd)
 }
 
 func encodeWide(s string) []uint16 {
@@ -182,6 +182,9 @@ func atPtr[T any](p uintptr) *T { return (*T)(*(*unsafe.Pointer)(unsafe.Pointer(
 func singleInstanceWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	switch uint32(msg) {
 	case wmCreate:
+		// CREATESTRUCTW begins with lpCreateParams.
+		id := *atPtr[uintptr](lparam)
+		_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlpUserData, id)
 		return 0
 	case wmCopyData:
 		cds := atPtr[copyDataStruct](lparam)
@@ -189,28 +192,49 @@ func singleInstanceWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			return 1
 		}
 		var raw []byte
-		if cds.lpData != 0 && cds.cbData > 0 {
-			raw = unsafe.Slice(atPtr[byte](cds.lpData), int(cds.cbData))
+		if cds.lpData != nil {
+			raw = unsafe.Slice(cds.lpData, int(cds.cbData))
 		}
 		if args, cwd, ok := decodeCopyData(cds.dwData, raw); ok {
-			winDataMu.RLock()
-			ud := winDataMap[hwnd]
-			winDataMu.RUnlock()
-			if ud != nil && ud.callback != nil {
-				ud.callback(ud.app, args, cwd)
+			if _, data := userDataFromHwnd(hwnd); data != nil {
+				data.callback(data.app, args, cwd)
 			}
 		}
 		return 1
 	case wmDestroy:
+		// No PostQuitMessage: the event loop of the application runs on this thread.
+		id, _ := userDataFromHwnd(hwnd)
 		winDataMu.Lock()
-		delete(winDataMap, hwnd)
+		delete(winDataMap, id)
 		winDataMu.Unlock()
-		_, _, _ = procPostQuitMessage.Call(0)
 		return 0
 	default:
 		ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wparam, lparam)
 		return ret
 	}
+}
+
+// forwardArguments sends what this instance was started with to the event target
+// window of the running one, and waits until its callback has returned.
+func forwardArguments(hwnd uintptr, cwd string, args []string) (bool, error) {
+	// Neither the cwd nor an argument can contain a NUL on Windows, so it separates
+	// them unambiguously.
+	data := []byte(strings.Join(append([]string{cwd}, args...), "\x00"))
+	cds := copyDataStruct{
+		dwData: wmCopyDataSingleInstanceDataNUL,
+		cbData: uint32(len(data)),
+		lpData: unsafe.SliceData(data),
+	}
+	sent, _, err := procSendMessageTimeoutW.Call(
+		hwnd,
+		wmCopyData,
+		0,
+		uintptr(unsafe.Pointer(&cds)),
+		smtoNormal,
+		forwardTimeoutMs,
+		0,
+	)
+	return sent != 0, err
 }
 
 func platformInit(cb Callback, _ *string) *tauri.Plugin {
@@ -242,28 +266,8 @@ func platformInit(cb Callback, _ *string) *tauri.Plugin {
 						_, _, _ = procAllowSetForegroundWin.Call(uintptr(pid))
 					}
 					cwd, _ := os.Getwd()
-					var b strings.Builder
-					b.WriteString(cwd)
-					for _, a := range os.Args {
-						b.WriteByte(0)
-						b.WriteString(a)
-					}
-					data := []byte(b.String())
-					cds := copyDataStruct{
-						dwData: wmCopyDataSingleInstanceDataNUL,
-						cbData: uint32(len(data)),
-						lpData: uintptr(unsafe.Pointer(&data[0])),
-					}
-					sent, _, sendErr := procSendMessageTimeoutW.Call(
-						hwnd,
-						wmCopyData,
-						0,
-						uintptr(unsafe.Pointer(&cds)),
-						smtoNormal,
-						forwardTimeoutMs,
-						0,
-					)
-					if sent == 0 {
+					sent, sendErr := forwardArguments(hwnd, cwd, os.Args)
+					if !sent {
 						slog.Warn("single_instance failed to forward arguments to the running instance", "error", sendErr)
 					}
 				} else {
@@ -273,50 +277,41 @@ func platformInit(cb Callback, _ *string) *tauri.Plugin {
 				os.Exit(0)
 			}
 
-			ready := make(chan uintptr, 1)
-			go func() {
-				runtime.LockOSThread()
-				defer runtime.UnlockOSThread()
-				hinst, _, _ := procGetModuleHandleW.Call(0)
-				cls := wndClassExW{
-					cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
-					lpfnWndProc:   getWinProc(),
-					hInstance:     hinst,
-					lpszClassName: &className[0],
-				}
-				_, _, _ = procRegisterClassExW.Call(uintptr(unsafe.Pointer(&cls)))
-				exStyle := uintptr(wsExNoActivate | wsExTransparent | wsExLayered | wsExToolWindow)
-				hwnd, _, _ := procCreateWindowExW.Call(
-					exStyle,
-					uintptr(unsafe.Pointer(&className[0])),
-					uintptr(unsafe.Pointer(&windowName[0])),
-					wsOverlapped,
-					0, 0, 0, 0,
-					0, 0, hinst, 0,
-				)
-				if hwnd != 0 {
-					winDataMu.Lock()
-					winDataMap[hwnd] = &winUserData{app: app, callback: cb}
-					winDataMu.Unlock()
-					_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlStyle, wsVisible|wsPopup)
-				}
-				ready <- hwnd
-				if hwnd == 0 {
-					return
-				}
-				var m winMsg
-				for {
-					ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-					if int32(ret) <= 0 {
-						break
-					}
-					_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-					_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-				}
-			}()
-			hwnd := <-ready
+			hwnd := createEventTargetWindow(className, windowName, &winUserData{app: app, callback: cb})
 			manageInstanceLock(app, &windowsInstanceLock{mutex: hmutex, hwnd: hwnd})
 			return nil
 		},
 	}
+}
+
+// createEventTargetWindow mirrors create_event_target_window.
+func createEventTargetWindow(className, windowName []uint16, data *winUserData) uintptr {
+	winDataMu.Lock()
+	winDataNext++
+	id := winDataNext
+	winDataMap[id] = data
+	winDataMu.Unlock()
+
+	hinst, _, _ := procGetModuleHandleW.Call(0)
+	cls := wndClassExW{
+		cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
+		lpfnWndProc:   getWinProc(),
+		hInstance:     hinst,
+		lpszClassName: &className[0],
+	}
+	_, _, _ = procRegisterClassExW.Call(uintptr(unsafe.Pointer(&cls)))
+	// WS_EX_TOOLWINDOW prevents this window from ever showing up in the taskbar. Without
+	// it, it does not show up at first but can later, for example when Explorer restarts.
+	hwnd, _, _ := procCreateWindowExW.Call(
+		wsExNoActivate|wsExTransparent|wsExLayered|wsExToolWindow,
+		uintptr(unsafe.Pointer(&className[0])),
+		uintptr(unsafe.Pointer(&windowName[0])),
+		wsOverlapped,
+		0, 0, 0, 0,
+		0, 0, hinst, id,
+	)
+	// The window technically has to be visible to receive WM_PAINT messages, but it is
+	// not displayed to the user because of the LAYERED style.
+	_, _, _ = procSetWindowLongPtrW.Call(hwnd, gwlStyle, wsVisible|wsPopup)
+	return hwnd
 }

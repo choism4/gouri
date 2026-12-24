@@ -37,7 +37,7 @@ func (s *loopState) notify(event tao.Event) {
 	// A synchronous delegate call can arrive during a nested AppKit run loop.
 	// Do not recursively borrow the application callback.
 	if s.inCallback {
-		s.QueueEvent(StaticEvent{event})
+		s.QueueEvent(StaticEvent{Event: event})
 		s.delegateWaits = true
 		return
 	}

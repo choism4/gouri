@@ -9,7 +9,7 @@ import "github.com/choism4/gouri/internal/port/tao"
 
 func (s *loopState) deviceEvents(kind uint, x, y float64, button uint32) {
 	push := func(e tao.DeviceEvent) {
-		s.QueueEvent(StaticEvent{tao.EventDevice{DeviceId: tao.NewDeviceId(DeviceId{}), Event: e}})
+		s.QueueEvent(StaticEvent{Event: tao.EventDevice{DeviceId: tao.NewDeviceId(DeviceId{}), Event: e}})
 	}
 	switch kind {
 	case 5, 6, 7, 27:

@@ -20,6 +20,10 @@ type scenario struct {
 	title string
 	// windows replaces app.windows; nil keeps the centred default.
 	windows []map[string]any
+	// setup changes the machine before the app starts, for each run and for
+	// blocked. What it changes it leaves to undo. A constraint it returns blocks
+	// the scenario.
+	setup func(*hands, *undo) error
 	// blocked returns a constraint if this machine cannot perform the scenario.
 	// It is asked once, of a separate Tauri process: only Tauri decides what the
 	// machine can do, so a Gouri failure is always a finding.
@@ -302,7 +306,7 @@ func scenarios() []scenario {
 		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
 		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
 		scenario{name: "storage", title: "Storage handoff from Tauri to Gouri", do: storageScenario},
-	), stage6Scenarios()...)
+	), append(stage6Scenarios(), append(imeScenarios(), nativeViewScenarios()...)...)...)
 }
 
 // accelerator presses a shortcut twice; ends says that it ends the app.

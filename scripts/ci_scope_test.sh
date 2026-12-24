@@ -46,7 +46,7 @@ run_case() {
   echo "PASS [${label}]: run_full=${got_full} | ${got_reason}"
 }
 
-echo "==> [1/3] Synthetic rule cases..."
+echo "==> [1/4] Synthetic rule cases..."
 run_case "push_main"          "push"         "main"                $'port/README.md\n'                                  "true"  "Event is push"
 run_case "schedule"           "schedule"     ""                    $'README.md\n'                                       "true"  "Event is schedule"
 run_case "pr_to_main"         "pull_request" "main"                $'port/README.md\n'                                  "true"  "targets main"
@@ -79,7 +79,7 @@ run_case "script_change"      "pull_request" "choism4/port-ledger" $'scripts/ci_
 run_case "workflow_change"    "pull_request" "choism4/port-ledger" $'.github/workflows/ci.yml\n'                        "true"  ".github/workflows/ci.yml"
 run_case "empty_diff_safe"    "pull_request" "choism4/port-ledger" $''                                                  "true"  "No changed files"
 
-echo "==> [2/3] Real git repo cases (deleted file, renamed out of pkg/, renamed within unimported port/)..."
+echo "==> [2/4] Real git repo cases (deleted file, renamed out of pkg/, renamed within unimported port/)..."
 GREPO="${TMP_DIR}/repo"
 mkdir -p "$GREPO/pkg/foo" "$GREPO/internal/port/wry" "$GREPO/internal/port/sys/win32" "$GREPO/docs"
 git -C "$GREPO" init -q
@@ -240,15 +240,108 @@ out_tmob="$(cd "$TMEM" && EVENT_NAME=pull_request BASE_REF=choism4/port-ledger b
 printf '%s\n' "$out_tmob" | grep -q '^run_full=true$' || { echo "FAIL [live_mobile_imported_parent]: $out_tmob" >&2; exit 1; }
 echo "PASS [live_mobile_imported_parent]: $(printf '%s\n' "$out_tmob" | grep '^reason=')"
 
-echo "==> [3/3] Live go list check on this repository..."
-printf 'internal/port/wry/lib.go\n' > "${TMP_DIR}/live_wry.files"
-out_wry="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/live_wry.files")"
-printf '%s\n' "$out_wry" | grep -q '^run_full=false$' || { echo "FAIL [live_golist_wry]: $out_wry" >&2; exit 1; }
-echo "PASS [live_golist_wry]: $(printf '%s\n' "$out_wry" | grep '^reason=')"
+echo "==> [3/4] Live go list check on this repository..."
+# Of these only tao is in the default build. The opt-in build of pkg/runtime has them all.
+for pkg in wry tauri tauriruntimewry tao; do
+  printf 'internal/port/%s/lib.go\n' "$pkg" > "${TMP_DIR}/live_opt_in.files"
+  out="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/live_opt_in.files")"
+  printf '%s\n' "$out" | grep -q '^run_full=true$' || { echo "FAIL [live_golist_${pkg}]: $out" >&2; exit 1; }
+  echo "PASS [live_golist_${pkg}]: $(printf '%s\n' "$out" | grep '^reason=')"
+done
+
+# A package that nobody imports yet does not need the installers.
+printf 'internal/port/nobody/lib.go\n' > "${TMP_DIR}/live_nobody.files"
+out_nobody="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/live_nobody.files")"
+printf '%s\n' "$out_nobody" | grep -q '^run_full=false$' || { echo "FAIL [live_golist_nobody]: $out_nobody" >&2; exit 1; }
+echo "PASS [live_golist_nobody]: $(printf '%s\n' "$out_nobody" | grep '^reason=')"
 
 printf 'internal/port/sys/win32/layout.go\n' > "${TMP_DIR}/live_win32.files"
 out_win32="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/live_win32.files")"
 printf '%s\n' "$out_win32" | grep -q '^run_full=true$' || { echo "FAIL [live_golist_win32]: $out_win32" >&2; exit 1; }
 echo "PASS [live_golist_win32]: $(printf '%s\n' "$out_win32" | grep '^reason=')"
 
-echo "PASS: ci_scope_test.sh verified all rules, git edge cases, failure fallback, and live go list."
+echo "==> [4/4] What needs a macOS runner..."
+MREPO="${TMP_DIR}/macrepo"
+mkdir -p "$MREPO/pkg/tagged"
+git -C "$MREPO" init -q
+git -C "$MREPO" config user.email "test@example.com"
+git -C "$MREPO" config user.name "Test"
+printf '//go:build darwin && !ios\n\npackage tagged\n' > "$MREPO/pkg/tagged/a.go"
+printf '//go:build !darwin\n\npackage tagged\n' > "$MREPO/pkg/tagged/b.go"
+git -C "$MREPO" add .
+git -C "$MREPO" commit -q -m "base"
+MBASE="$(git -C "$MREPO" rev-parse HEAD)"
+
+# mac_case <want> <path...>: a request that changes these files.
+mac_case() {
+  local want="$1" out path code
+  shift
+  git -C "$MREPO" checkout -q --detach "$MBASE"
+  for path in "$@"; do
+    mkdir -p "$MREPO/$(dirname "$path")"
+    echo "// changed" >> "$MREPO/$path"
+  done
+  git -C "$MREPO" add .
+  git -C "$MREPO" commit -q -m "change"
+  code=0
+  out="$(cd "$MREPO" && GITHUB_OUTPUT= BASE_SHA="$MBASE" HEAD_SHA="$(git rev-parse HEAD)" bash "$SCRIPT" --macos)" || code=$?
+  if [ "$code" != 0 ] || [ "$(printf '%s\n' "$out" | sed -n 's/^mac=//p')" != "$want" ]; then
+    echo "FAIL [macos $*]: want ${want}, exit ${code}: ${out}" >&2
+    exit 1
+  fi
+  echo "PASS [macos $*]: $(printf '%s' "$out" | tr '\n' ' ')"
+}
+
+# Translated code runs on macOS also where no name or build tag says so.
+mac_case go internal/port/tauri/app.go
+mac_case go internal/port/tauri/adapter_window_test.go
+mac_case go internal/port/tauriruntimewry/lib_events.go
+mac_case go internal/port/tauripluginshell/commands.go
+mac_case go internal/port/tauripluginwindowstate/lib.go
+mac_case go internal/port/tauripluginnotyetthere/lib.go
+mac_case go internal/port/wry/lib.go
+mac_case go internal/port/wry/wkwebview/mod.go
+mac_case go internal/port/tao/window.go
+mac_case go internal/port/muda/platform_impl/macos/mod.go
+mac_case go internal/port/muda/testdata/expected.json
+mac_case go internal/desktopadapter/bindings.go
+mac_case go internal/desktopadapter/testdata/bindings/transport.mjs
+mac_case go internal/desktopowner/services.go
+mac_case go internal/desktopcontract/lifecycle_test.go
+mac_case go port/README.md internal/port/tauri/app.go
+# The other systems, and documents.
+mac_case none internal/port/tao/platform_impl/windows/event_loop.go
+mac_case none internal/port/tao/platform_impl/linux/x11/window.go
+mac_case none internal/port/trayicon/platform_impl/gtk/mod.go
+mac_case none internal/port/wry/webview2/mod.go internal/port/wry/webkitgtk/mod.go internal/port/wry/android/mod.go
+mac_case none internal/port/sys/win32/layout.go
+mac_case none internal/port/tauripluginshell/open_windows.go internal/port/tauripluginshell/open_linux_test.go
+mac_case none internal/port/tauri/README.md internal/desktopadapter/README.md
+mac_case none port/ledger/tao/src/window.tsv docs/guide.md
+mac_case none pkg/tagged/b.go
+# Everything else as before.
+mac_case go pkg/tagged/a.go
+mac_case go pkg/core/config.go
+mac_case go cmd/gouri/main.go
+mac_case full pkg/runtime/darwin/app.go
+mac_case full internal/port/sys/objc/objc.go internal/port/tauri/app.go
+mac_case full go.mod
+mac_case full .github/workflows/ci.yml
+mac_case full scripts/ci_scope.sh
+
+# A deleted file counts, and a failure is one, so that the job takes "full".
+git -C "$MREPO" checkout -q --detach "$MBASE"
+git -C "$MREPO" rm -q pkg/tagged/a.go
+git -C "$MREPO" commit -q -m "delete"
+out="$(cd "$MREPO" && GITHUB_OUTPUT= BASE_SHA="$MBASE" HEAD_SHA="$(git rev-parse HEAD)" bash "$SCRIPT" --macos)"
+printf '%s\n' "$out" | grep -q '^mac=go$' || { echo "FAIL [macos deleted]: $out" >&2; exit 1; }
+echo "PASS [macos deleted]: $(printf '%s' "$out" | tr '\n' ' ')"
+for head in "" 0000000000000000000000000000000000000001; do
+  if (cd "$MREPO" && GITHUB_OUTPUT= BASE_SHA="$MBASE" HEAD_SHA="$head" bash "$SCRIPT" --macos) >/dev/null 2>&1; then
+    echo "FAIL [macos head '${head}']: expected non-zero exit" >&2
+    exit 1
+  fi
+  echo "PASS [macos head '${head}']: exited non-zero for CI fallback to full"
+done
+
+echo "PASS: ci_scope_test.sh verified all rules, git edge cases, failure fallback, live go list and the macOS scope."

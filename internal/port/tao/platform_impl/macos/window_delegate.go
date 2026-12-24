@@ -1143,12 +1143,12 @@ func (d *WindowDelegate) contentViewFrame() NSRect {
 // the window in, is dropped.
 func (d *WindowDelegate) emitEvent(event tao.WindowEvent) {
 	if !d.closed() {
-		d.deliverEvent(event)
+		appState.QueueEvent(d.windowEvent(event))
 	}
 }
 
-func (d *WindowDelegate) deliverEvent(event tao.WindowEvent) {
-	appState.QueueEvent(StaticEvent{tao.EventWindow{WindowId: tao.NewWindowId(d.id()), Event: event}})
+func (d *WindowDelegate) windowEvent(event tao.WindowEvent) StaticEvent {
+	return StaticEvent{Event: tao.EventWindow{WindowId: tao.NewWindowId(d.id()), Event: event}}
 }
 
 func (d *WindowDelegate) emitStaticScaleFactorChangedEvent() {
@@ -1214,7 +1214,9 @@ func delegateWindowWillClose(self ID) {
 		// `setDelegate:` retains the previous value and then autoreleases it.
 		// Since El Capitan, prevent delegate callbacks after the window closes.
 		sys.AutoreleasePool(func() { sys.WindowSetDelegate(d.nsWindow, 0) })
-		d.deliverEvent(tao.WindowEventDestroyed{})
+		destroyed := d.windowEvent(tao.WindowEventDestroyed{})
+		destroyed.window = &ownedRef{sys.Retain(d.nsWindow)}
+		appState.QueueEvent(destroyed)
 	})
 }
 
