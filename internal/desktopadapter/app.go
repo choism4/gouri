@@ -14,6 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/htmldoc"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -142,6 +143,8 @@ type App struct {
 	htmlDocs      map[string]*htmldoc.Tracker
 	htmlSeq       uint64
 	icon          *image.Image // of every new window
+	ipc           *policySlot  // what decides about pages, nil until it is connected
+	authority     *port.RuntimeAuthority
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -315,7 +318,7 @@ func (a *App) build() error {
 		}
 	}()
 	if context.Authority == nil {
-		if context.Authority, err = BuildRuntimeAuthority(a.opts.Policy, a.effectiveGOOS()); err != nil {
+		if context.Authority, err = BuildRuntimeAuthority(a.policy(), a.effectiveGOOS()); err != nil {
 			err = fmt.Errorf("runtime: build runtime authority: %w", err)
 			return err
 		}
@@ -369,6 +372,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 	}
 	if slot, ok := context.DocumentPolicy.(*policySlot); ok {
 		slot.owner.Store(a)
+		a.mu.Lock()
+		a.ipc, a.authority = slot, context.Authority
+		a.mu.Unlock()
 	}
 	if err != nil {
 		return nil, err

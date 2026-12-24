@@ -160,8 +160,10 @@ func bundledACLManifests() (map[string]acl.Manifest, error) {
 // fail-closed Tauri RuntimeAuthority populated with the bundled upstream ACL
 // manifests (for accurate debug ResolveAccessMessage diagnostics).
 //
-// When policy is nil or policy.AllowAllCommands is true, this returns an empty
-// operational authority: no plugin or remote-origin command is granted.
+// The authority reads the entries as the policy does. A policy without rules is
+// nil, AllowAll or a plain DefaultDeny: then the public checks decide alone,
+// which refuse every command of a plugin unless the policy or the one on the
+// application's own router allows it.
 func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.RuntimeAuthority, error) {
 	manifests, err := bundledACLManifests()
 	if err != nil {
@@ -175,8 +177,8 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		CommandScope:    map[acl.ScopeKey]acl.ResolvedScope{},
 		GlobalScope:     map[string]acl.ResolvedScope{},
 	}
-	if policy == nil || policy.AllowAllCommands {
-		return tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	if policy == nil || policy.AllowAllCommands || len(policy.Rules) == 0 {
+		return hostAuthority(manifests, resolved, target, true)
 	}
 
 	resolved.HasAppACL = !policy.AllowLocalAppCommands
@@ -300,5 +302,13 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 	}
 
-	return tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	return hostAuthority(manifests, resolved, target, false)
+}
+
+func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
+	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	if err == nil {
+		a.ReadLikeHost(ipc.CommandCovers, decides)
+	}
+	return a, err
 }

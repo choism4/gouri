@@ -17,7 +17,6 @@ var absent = map[string]string{
 	"App.RegisterSchemeHandler":     "step 6",
 	"App.RegisterObjCSchemeHandler": "missing: a handler that is an Objective-C object",
 	"Window.LoadHTML":               "step 6",
-	"App.SetIPCPolicy":              "step 7",
 	"App.Bind":                      "step 8",
 	"App.BindStruct":                "step 8",
 

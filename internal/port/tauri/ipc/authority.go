@@ -58,6 +58,7 @@ type RuntimeAuthority struct {
 	rules     acl.Resolved
 	target    acl.Target
 	scopes    ScopeManager
+	host      hostRules
 }
 
 // NewRuntimeAuthority covers both runtime_authority! expansions. A nil manifest
@@ -243,7 +244,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 	if denied := a.deniedOn(cmd, o); len(denied) > 0 {
 		return fmt.Sprintf("%s explicitly denied on origin %s\n\nreferenced by: %s", pretty, o, printReferences(denied))
 	}
-	if entries, ok := a.rules.AllowedCommands[cmd]; ok {
+	if entries := a.entries(a.rules.AllowedCommands, cmd); len(entries) > 0 {
 		for _, c := range entries {
 			if o.matches(c.Context) && matchesLabels(c, window, webview) {
 				return "allowed"
@@ -292,7 +293,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 }
 func (a *RuntimeAuthority) deniedOn(cmd string, o Origin) []acl.ResolvedCommand {
 	var out []acl.ResolvedCommand
-	for _, c := range a.rules.DeniedCommands[cmd] {
+	for _, c := range a.entries(a.rules.DeniedCommands, cmd) {
 		if o.matches(c.Context) {
 			out = append(out, c)
 		}
@@ -320,7 +321,7 @@ func (a *RuntimeAuthority) ResolveAccess(cmd, window, webview string, o Origin) 
 		return nil
 	}
 	var out []acl.ResolvedCommand
-	for _, c := range a.rules.AllowedCommands[cmd] {
+	for _, c := range a.entries(a.rules.AllowedCommands, cmd) {
 		if o.matches(c.Context) && matchesLabels(c, window, webview) {
 			out = append(out, c)
 		}

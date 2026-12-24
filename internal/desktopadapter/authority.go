@@ -21,7 +21,11 @@ import (
 // supplies the live registry for programmatic windows and document lifetimes.
 // Neither lookup may wait on the event loop.
 type IPCOptions struct {
-	Policy          *ipc.IPCPolicy
+	Policy *ipc.IPCPolicy
+	// Direct and Router are WithDirectIPCHandler and WithRouter. Without rules in Policy, the policy of the router
+	// behind them decides, see ipc.RuntimeGuard.
+	Direct          ipc.DirectIPCHandler
+	Router          func(context.Context, []byte) (string, error)
 	LocalOrigins    []string
 	InitScripts     []string
 	WindowHTTPS     func(label string) bool
@@ -74,6 +78,11 @@ type documentPolicy struct {
 	goos           string
 	devURL         string
 	windowHTTPS    map[string]bool
+}
+
+// decides says whether Policy has an answer for every command of its own.
+func (d *documentPolicy) decides() bool {
+	return d.Policy != nil && (d.Policy.AllowAllCommands || d.Policy.DefaultDeny || len(d.Policy.Rules) > 0)
 }
 
 func (d *documentPolicy) usesHTTPS(window string) bool {
@@ -130,10 +139,7 @@ func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
 			origins = d.tauriLocalOrigins(window)
 		}
 	}
-	return ipc.RuntimeGuard{
-		Policy:  pol,
-		Origins: origins,
-	}
+	return ipc.RuntimeGuard{Policy: pol, Origins: origins, Direct: d.Direct, Raw: d.Router}
 }
 
 func rawOriginOfURL(raw string) string {
@@ -152,6 +158,8 @@ func rawOriginOfURL(raw string) string {
 type policySlot struct {
 	current atomic.Pointer[documentPolicy]
 	owner   atomic.Pointer[App]
+	// bindings has the same policy for the commands of Bind. It is set before the first window.
+	bindings *Bindings
 }
 
 var _ port.DocumentPolicy = (*policySlot)(nil)
@@ -177,10 +185,15 @@ func SetIPCPolicy(c *tauri.Context, p *ipc.IPCPolicy) error {
 	if !ok {
 		return errors.New("desktop IPC policy is not installed")
 	}
+	s.bindings, _ = c.DesktopIPC.(*Bindings)
+	return s.replace(p)
+}
+
+func (s *policySlot) replace(p *ipc.IPCPolicy) error {
 	next := *s.current.Load()
 	next.Policy = copyPolicy(p)
-	if b, ok := c.DesktopIPC.(*Bindings); ok {
-		b.commands.SetPolicy(copyPolicy(next.Policy))
+	if s.bindings != nil {
+		s.bindings.commands.SetPolicy(copyPolicy(next.Policy))
 	}
 	s.current.Store(&next)
 	return nil
@@ -245,7 +258,11 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	guard := d.guard(window)
 	call := ipc.PageCall{Window: window, Origin: origin, PageURL: document, AppDocument: ownBlank}
 	var scope *ipc.CommandScope
-	if ownBlank {
+	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
+		if err := guard.Authorize(call, command); err != nil {
+			return deny(err)
+		}
+	} else if ownBlank {
 		if d.useTauriOrigin && (d.Policy == nil || len(d.Policy.LocalOrigins) == 0) {
 			eff := *copyPolicy(guard.Policy)
 			eff.LocalOrigins = append(eff.LocalOrigins, "about:blank")

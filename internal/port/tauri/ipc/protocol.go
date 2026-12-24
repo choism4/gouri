@@ -362,6 +362,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		return AuthorizedInvoke{}, denied
 	}
 	window := view.WindowLabel()
+	access := p.Authority.ResolveAccess
 	if p.Policy != nil {
 		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
 		if err != nil {
@@ -370,12 +371,13 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		if ctx == nil || ctx.Err() != nil {
 			return AuthorizedInvoke{}, ""
 		}
-		if canonical != req.Command && p.Authority.ResolveAccess(canonical, window, label, o) == nil {
+		access = p.Authority.hostAccess
+		if canonical != req.Command && access(canonical, window, label, o) == nil {
 			return AuthorizedInvoke{}, denied
 		}
 		req.Context = ctx
 	}
-	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
+	entries := access(req.Command, window, label, o)
 	plugin := strings.HasPrefix(req.Command, "plugin:")
 	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"

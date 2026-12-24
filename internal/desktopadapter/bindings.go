@@ -69,7 +69,7 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Applica
 	b.responses.useTauriOrigin = app.UseTauriOrigin
 	b.responses.goos = b.goos
 	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
-	c.DesktopIPC = b
+	c.DesktopIPC, slot.bindings = b, b
 	return builder, nil
 }
 

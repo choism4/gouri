@@ -429,6 +429,13 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 	return scope, nil
 }
 
+// CommandCovers reports whether an entry of AllowedCommands, DeniedCommands or ScopedCommands.Commands applies to
+// cmd: by name or glob, in either spelling of a command, or as the upstream command that governs cmd.
+func CommandCovers(entry, cmd string) bool {
+	gate, hasGate := compatCommandGates[cmd]
+	return commandMatches(entry, cmd) || (hasGate && commandMatches(entry, gate))
+}
+
 // compatCommandGates maps commands the @gouri-apps/tauri-compat shims (and
 // earlier vendored copies of them) invoke under a Gouri name to the upstream
 // Tauri command whose permission governs the same operation. Capabilities
