@@ -57,6 +57,10 @@ const (
 	KindPair = "pair"
 	// KindValues allows any two of the observed tuples, all keys taken together.
 	KindValues = "values"
+	// KindCascade accepts a different Windows CW_USEDEFAULT outer origin (anchor
+	// keys[0], keys[1]) when every relative offset matches exactly and both x
+	// values are non-negative multiples of the 26px cascade step.
+	KindCascade = "cascade"
 	// KindSequences allows any two of the observed sequences of the named events.
 	KindSequences = "sequences"
 	// KindReordered compares the occurrences of one event regardless of their
@@ -184,6 +188,11 @@ func (r *Rule) check() error {
 			if len(v) != len(r.Keys) {
 				return fmt.Errorf("an observation needs one value per key")
 			}
+		}
+		return exact()
+	case KindCascade:
+		if len(r.Keys) < 4 || len(r.Keys)%2 != 0 {
+			return fmt.Errorf("cascade needs even number of keys (anchor x, y then pairs)")
 		}
 		return exact()
 	case KindSequences:
@@ -331,7 +340,57 @@ func (r *Rules) dropObserved(place string, a, b view, diffs []Diff) []Diff {
 		}
 		diffs = kept
 	}
+	for _, rule := range r.of(KindCascade, place) {
+		if !rule.matchesCascade(a, b) {
+			continue
+		}
+		kept := diffs[:0]
+		for _, d := range diffs {
+			if slices.Contains(rule.Keys, d.Key) {
+				rule.used = true
+				continue
+			}
+			kept = append(kept, d)
+		}
+		diffs = kept
+	}
 	return diffs
+}
+
+// matchesCascade accepts two views when every key is numeric, both anchor x
+// coordinates are non-negative multiples of the 26px Windows CW_USEDEFAULT
+// cascade step, both anchor y coordinates are non-negative (Windows clamps y
+// to the work area bottom), and every relative offset from the anchor matches
+// exactly on both sides.
+func (r *Rule) matchesCascade(a, b view) bool {
+	const cascadeStep = 26
+	num := func(v view, key string) (float64, bool) {
+		f, ok := v.value(key).(float64)
+		return f, ok && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	isCascadeX := func(x float64) bool {
+		return x >= 0 && math.Trunc(x) == x && int64(x)%cascadeStep == 0
+	}
+	ax, ok1 := num(a, r.Keys[0])
+	ay, ok2 := num(a, r.Keys[1])
+	bx, ok3 := num(b, r.Keys[0])
+	by, ok4 := num(b, r.Keys[1])
+	if !ok1 || !ok2 || !ok3 || !ok4 || !isCascadeX(ax) || !isCascadeX(bx) || ay < 0 || by < 0 {
+		return false
+	}
+	for i := 2; i < len(r.Keys); i += 2 {
+		ax1, ok1 := num(a, r.Keys[i])
+		ay1, ok2 := num(a, r.Keys[i+1])
+		bx1, ok3 := num(b, r.Keys[i])
+		by1, ok4 := num(b, r.Keys[i+1])
+		if !ok1 || !ok2 || !ok3 || !ok4 {
+			return false
+		}
+		if (ax1-ax) != (bx1-bx) || (ay1-ay) != (by1-by) {
+			return false
+		}
+	}
+	return true
 }
 
 // loosen brings both sides of a stream into the form the event rules compare.

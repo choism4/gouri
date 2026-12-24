@@ -1277,3 +1277,53 @@ func TestFlattenedMenuKeysMatchLists(t *testing.T) {
 		}
 	}
 }
+
+func TestCascadeRule(t *testing.T) {
+	rulesJSON := []byte(`[{
+		"id": "W01",
+		"os": "windows",
+		"at": ["launch/launch"],
+		"keys": [
+			"native.main.outer[0]", "native.main.outer[1]",
+			"native.main.client[0]", "native.main.client[1]",
+			"native.main.frame[0]", "native.main.frame[1]"
+		],
+		"kind": "cascade",
+		"reason": "Windows CW_USEDEFAULT cascade with exact relative offsets only when position is unset."
+	}]`)
+	rules, err := ParseRules(rulesJSON, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeStep := func(ox, oy, cx, cy, fx, fy float64) view {
+		return view{facts: facts{
+			"native.main.outer[0]": ox, "native.main.outer[1]": oy,
+			"native.main.client[0]": cx, "native.main.client[1]": cy,
+			"native.main.frame[0]": fx, "native.main.frame[1]": fy,
+		}}
+	}
+	allDiffs := func() []Diff {
+		return []Diff{
+			{Key: "native.main.outer[0]"}, {Key: "native.main.outer[1]"},
+			{Key: "native.main.client[0]"}, {Key: "native.main.client[1]"},
+			{Key: "native.main.frame[0]"}, {Key: "native.main.frame[1]"},
+		}
+	}
+
+	// Valid cascade step: 78,78 -> 104,89 with identical relative offsets (+8,+31 and +7,0).
+	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(104, 89, 112, 120, 111, 89), allDiffs()); len(got) != 0 {
+		t.Fatalf("expected cascade step to match, got %d remaining diffs: %+v", len(got), got)
+	}
+	// Centered position (54,24): 54 is not a multiple of 26 -> must NOT match.
+	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(54, 24, 62, 55, 61, 24), allDiffs()); len(got) != 6 {
+		t.Fatalf("expected non-cascade centered position to stay flagged, got %d diffs", len(got))
+	}
+	// Relative offset off by 1px -> must NOT match.
+	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(104, 89, 113, 120, 111, 89), allDiffs()); len(got) != 6 {
+		t.Fatalf("expected 1px client offset mismatch to stay flagged, got %d diffs", len(got))
+	}
+	// Scenario with app-set position (outside at) -> must NOT match.
+	if got := rules.dropObserved("positioned/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(104, 89, 112, 120, 111, 89), allDiffs()); len(got) != 6 {
+		t.Fatalf("expected app-set position scenario to stay exact, got %d diffs", len(got))
+	}
+}

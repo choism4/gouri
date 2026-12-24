@@ -34,6 +34,8 @@ func TestConfigIsTheTranslatedTauriConfig(t *testing.T) {
 	// TranslateConfigBytes leaves paths relative to src-tauri/; this app lives
 	// one directory up.
 	want["build"] = map[string]any{"frontendDist": "./dist"}
+	// Comparison app opts into tauri.localhost origin; migrate default stays false.
+	want["app"].(map[string]any)["useTauriOrigin"] = true
 	bundle := want["bundle"].(map[string]any)
 	icons := bundle["icon"].([]any)
 	for i, icon := range icons {
