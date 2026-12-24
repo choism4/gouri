@@ -1245,3 +1245,49 @@ func TestSurvivingMutations(t *testing.T) {
 		t.Errorf("ICO AND mask ignored: got %x, want 30201000", ic.Data)
 	}
 }
+
+func TestNewRawAndPNGCachedIconDirect(t *testing.T) {
+	dir := t.TempDir()
+	outDir := t.TempDir()
+
+	// NewRawCachedIcon stores the exact file bytes verbatim.
+	rawBytes := []byte("raw-icon-payload-bytes")
+	rawPath := filepath.Join(dir, "app.icns")
+	if err := os.WriteFile(rawPath, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rawIcon, err := NewRawCachedIcon(outDir, rawPath)
+	if err != nil {
+		t.Fatalf("NewRawCachedIcon failed: %v", err)
+	}
+	wantRawSum := Checksum(rawBytes)
+	if rawIcon.Format != IconFormatRaw || rawIcon.Cache.Checksum != wantRawSum || rawIcon.Cache.RelPath != wantRawSum || !bytes.Equal(rawIcon.Data, rawBytes) {
+		t.Fatalf("unexpected raw icon: %+v (want sum=%s)", rawIcon, wantRawSum)
+	}
+	diskRaw, err := os.ReadFile(filepath.Join(outDir, rawIcon.Cache.RelPath))
+	if err != nil || !bytes.Equal(diskRaw, rawBytes) {
+		t.Fatalf("raw icon disk mismatch: len=%d err=%v", len(diskRaw), err)
+	}
+
+	// NewPNGCachedIcon decodes native 1x1 RGBA PNG bytes and records dimensions.
+	pngBytes := makeRGBA8PNG(1, 1)
+	pngPath := filepath.Join(dir, "icon.png")
+	if err := os.WriteFile(pngPath, pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pngIcon, err := NewPNGCachedIcon(outDir, pngPath)
+	if err != nil {
+		t.Fatalf("NewPNGCachedIcon failed: %v", err)
+	}
+	if pngIcon.Format != IconFormatImage || pngIcon.Width != 1 || pngIcon.Height != 1 || len(pngIcon.Data) != 4 {
+		t.Fatalf("unexpected png icon: %+v", pngIcon)
+	}
+	wantPNGSum := Checksum(pngIcon.Data)
+	if pngIcon.Cache.Checksum != wantPNGSum || pngIcon.Cache.RelPath != wantPNGSum {
+		t.Fatalf("png icon checksum = %q, want %q", pngIcon.Cache.Checksum, wantPNGSum)
+	}
+	diskPNG, err := os.ReadFile(filepath.Join(outDir, pngIcon.Cache.RelPath))
+	if err != nil || !bytes.Equal(diskPNG, pngIcon.Data) {
+		t.Fatalf("png icon disk mismatch: got=%x want=%x err=%v", diskPNG, pngIcon.Data, err)
+	}
+}

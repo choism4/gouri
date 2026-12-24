@@ -9,8 +9,8 @@
 //     generating deterministic Go source with //go:embed paths (forward slashes,
 //     sorted keys and hashes, no dates, no absolute paths).
 //   - const _: &[u8] = include_bytes!(#input); dummy compiler dependency include.
-//   - OUT_DIR env var requirement: outDir may be passed directly (falls back to
-//     OUT_DIR when empty).
+//   - OUT_DIR env var requirement: outDir must be passed explicitly (no
+//     fallback to process OUT_DIR).
 //
 // Compression decision (deferred; no dependency added to go.mod):
 //   - Upstream uses brotli 9.0.0 with default BrotliEncoderParams
@@ -247,8 +247,11 @@ type AssetOptions struct {
 	IsolationSchema                      string
 
 	// OutDir is the directory where tauri-codegen-assets/ files are written.
-	// If empty, ensureOutDir falls back to the OUT_DIR environment variable.
+	// Callers must pass this explicitly; empty OutDir returns ErrOutDir.
 	OutDir string
+	// WriteRoot, when non-empty, confines every directory creation and file
+	// write under OutDir to stay within WriteRoot without following symlinks.
+	WriteRoot string
 	// Compress enables brotli compression via Compressor (upstream feature `compression`).
 	Compress bool
 	// DebugProfile selects quality=2 (true) or quality=9 (false) for brotli.
@@ -472,11 +475,14 @@ func compressFile(
 		}
 	}
 
-	baseOutDir, err := ensureOutDir(options.OutDir)
+	baseOutDir, err := ensureOutDirWithRoot(options.OutDir, options.WriteRoot)
 	if err != nil {
 		return EmbeddedAssetEntry{}, err
 	}
 	outDir := sys.Join(baseOutDir, TargetPath)
+	if err := ensureWithinRoot(options.WriteRoot, outDir); err != nil {
+		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: outDir, Err: err}
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrOutDir, Err: err}
 	}
@@ -488,6 +494,10 @@ func compressFile(
 	fileName := sum
 	outPath := sys.Join(outDir, fileName)
 	relPath := TargetPath + "/" + fileName
+
+	if err := ensureWritableFileUnderRoot(options.WriteRoot, outPath); err != nil {
+		return EmbeddedAssetEntry{}, &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: outPath, Err: err}
+	}
 
 	var finalBytes []byte
 	if _, statErr := os.Stat(outPath); errors.Is(statErr, fs.ErrNotExist) {
@@ -525,24 +535,26 @@ func compressFile(
 	}, nil
 }
 
-func ensureOutDir(outDir string) (string, error) {
-	p := outDir
-	if p == "" {
-		p = os.Getenv("OUT_DIR")
-	}
-	if p == "" {
+func ensureOutDirWithRoot(outDir, writeRoot string) (string, error) {
+	if outDir == "" {
 		return "", &EmbeddedAssetsError{Kind: ErrOutDir}
 	}
-	if err := os.MkdirAll(p, 0o755); err != nil {
+	if err := ensureWithinRoot(writeRoot, outDir); err != nil {
+		return "", &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: outDir, Err: err}
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", &EmbeddedAssetsError{Kind: ErrOutDir, Err: err}
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := filepath.Abs(outDir)
 	if err != nil {
 		return "", &EmbeddedAssetsError{Kind: ErrOutDir, Err: err}
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return "", &EmbeddedAssetsError{Kind: ErrOutDir, Err: err}
+	}
+	if err := ensureWithinRoot(writeRoot, real); err != nil {
+		return "", &EmbeddedAssetsError{Kind: ErrAssetWrite, Path: real, Err: err}
 	}
 	return real, nil
 }

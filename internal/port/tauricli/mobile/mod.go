@@ -548,6 +548,18 @@ type AppSettings interface {
 // ErrEmptyIdentifier is returned when identifier is empty (upstream calls exit(1)).
 var ErrEmptyIdentifier = errors.New("Bundle identifier set in `tauri.conf.json > identifier` cannot be empty")
 
+// AppFromProductName constructs an App consistently across mobile init and
+// build, deriving the kebab-case package name from productName while keeping
+// the original productName as StylizedName.
+func AppFromProductName(root, productName, identifier string) (*app.App, error) {
+	stylized := productName
+	return app.FromRaw(root, app.Raw{
+		Name:         heck.ToKebabCase(productName),
+		StylizedName: &stylized,
+		Identifier:   identifier,
+	})
+}
+
 // GetApp mirrors crate::mobile::get_app.
 // Diverges from upstream only per port rule: returns an error instead of calling
 // exit(1) on empty identifier or panicking on App::from_raw / out_dir failures.

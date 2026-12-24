@@ -3,9 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from wry 0.57.4, src/wkwebview/mod.rs, without what is in mod_create.go,
-// mod_appkit.go and mod_cookie.go. PrintMargin and PrintOptions are in package wry. The feature
-// mac-proxy, with proxy.rs, is not enabled by default and not translated: a proxy is ignored, as
-// upstream without it.
+// mod_appkit.go, mod_uikit.go and mod_cookie.go. PrintMargin and PrintOptions are in package wry.
 
 package wkwebview
 
@@ -340,6 +338,10 @@ func (w *InnerWebView) close() {
 	}
 	w.closed = true
 
+	// The handler can outlive its web view on a shared controller. A later web view may get the address.
+	if d := messageDelegates[w.ipcHandlerDelegate]; d != nil {
+		d.webview = 0
+	}
 	if w.state != nil {
 		delete(webviewStates, w.id)
 		forgetSchemeTasks(w.webview, w.id)
@@ -371,6 +373,14 @@ func take(field *ID) ID {
 
 // Backend is this package for wry.SetBackend.
 type Backend struct{}
+
+// CheckThread implements wry.ThreadChecker.
+func (Backend) CheckThread() error {
+	if !sys.IsMainThread() {
+		return wry.NotMainThreadError{}
+	}
+	return nil
+}
 
 // New implements wry.WebViewBackend.
 func (Backend) New(window wry.HasWindowHandle, attrs *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {

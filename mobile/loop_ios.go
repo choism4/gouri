@@ -36,6 +36,8 @@ func runSample(h appleHost, api ios.Frameworks) {
 			attachSample(&name)
 		case t.EventWindow:
 			switch e.Event.(type) {
+			case t.WindowEventDestroyed:
+				closeSample(e.WindowId)
 			case t.WindowEventSuspended:
 				C.gouri_sample(0, 1)
 			case t.WindowEventResumed:
@@ -50,7 +52,9 @@ func attachSample(requester *string) {
 	if err != nil {
 		panic(err)
 	}
-	C.gouri_sample(C.uintptr_t(w.(*ios.Window).UIView()), 0)
+	root := w.(*ios.Window).UIView()
+	C.gouri_sample(C.uintptr_t(root), 0)
+	exerciseWebKit(t.NewWindowId(w.Id()), root)
 }
 
 func (h appleHost) Version() ios.NSOperatingSystemVersion {

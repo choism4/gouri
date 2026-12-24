@@ -6,6 +6,7 @@ package tauri
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -366,7 +367,8 @@ func TestWindowMenuFailures(t *testing.T) {
 	next.Close()
 }
 
-// TestWindowCloseReleasesMenu: a closed window owns no menu and has no listener, and gets neither.
+// TestWindowCloseReleasesMenu: a closed window owns no menu and takes none. Its listener belongs to the
+// label and stays: a new window has it until it sets its own, and a closed one can still replace it.
 func TestWindowCloseReleasesMenu(t *testing.T) {
 	saveWindowGOOS(t, "linux")
 	app, win, disp, _, _ := newTestWindowEnv(t, "main")
@@ -375,26 +377,37 @@ func TestWindowCloseReleasesMenu(t *testing.T) {
 	if _, err := win.SetMenu(menu); err != nil {
 		t.Fatal(err)
 	}
-	win.OnMenuEvent(func(*Window, MenuEvent) { t.Error("the listener of a closed window ran") })
+	var ran []string
+	listener := func(name string, want **Window) func(*Window, MenuEvent) {
+		return func(w *Window, _ MenuEvent) {
+			if w != *want {
+				t.Errorf("the listener %s got another window", name)
+			}
+			ran = append(ran, name)
+		}
+	}
+	var reborn *Window
+	win.OnMenuEvent(listener("first", &reborn))
 	m.OnWindowClose("main")
 	m.OnWindowClose("main")
-	wantMenus(t, "m", 2) // the caller and the stash, which upstream keeps as well
+	wantMenus(t, "m", 2)                     // the caller and the stash, which upstream keeps as well
+	m.Menu.dispatch(app, MenuEvent{ID: "m"}) // no window has the label
 	reborn, err := m.AttachWindow(app, rt.DetachedWindow{ID: 9, Label: "main", Dispatcher: disp}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	win.OnMenuEvent(func(*Window, MenuEvent) { t.Error("the listener of a closed window ran for another one") })
 	m.Menu.dispatch(app, MenuEvent{ID: "m"})
-	ran := false
-	reborn.OnMenuEvent(func(w *Window, _ MenuEvent) { ran = w == reborn })
+	win.OnMenuEvent(listener("closed", &reborn))
+	m.Menu.dispatch(app, MenuEvent{ID: "m"})
+	reborn.OnMenuEvent(listener("own", &reborn))
 	m.closeWindow(win)
 	win.releaseMenu()
 	if m.GetWindow("main") != reborn {
 		t.Error("the second close of a window removed the new one with its label")
 	}
 	m.Menu.dispatch(app, MenuEvent{ID: "m"})
-	if !ran {
-		t.Error("the listener of the new window did not run")
+	if want := []string{"first", "closed", "own"}; !slices.Equal(ran, want) {
+		t.Errorf("listeners %v, want %v", ran, want)
 	}
 	if _, err := win.SetMenu(menu); err == nil {
 		t.Error("a closed window took a menu")
@@ -510,6 +523,135 @@ func TestMainThreadJobs(t *testing.T) {
 	}
 }
 
+type trackedReference struct{ released *int }
+
+func (r trackedReference) Release()     { *r.released++ }
+func (trackedReference) String() string { return "reference" }
+
+// TestWindowParentReference: the reference to the GTK window of the parent is given back after its use.
+func TestWindowParentReference(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	_, win, disp, factory, _ := newTestWindowEnv(t, "main")
+	released := 0
+	disp.gtkWin = trackedReference{&released}
+	b, err := NewWindowBuilder(win, "new").Parent(win)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if !slices.Contains(factory.lastBuilder.calls, "TransientFor(reference)") || released != 1 {
+		t.Errorf("calls %v, released %d times", factory.lastBuilder.calls, released)
+	}
+}
+
+// TestWindowMenuCalls: what the menu is asked for, and that only Windows gives it the theme.
+func TestWindowMenuCalls(t *testing.T) {
+	for _, system := range []string{"linux", "windows"} {
+		t.Run(system, func(t *testing.T) {
+			saveWindowGOOS(t, system)
+			_, win, disp, _, _ := newTestWindowEnv(t, "main")
+			menu := newTestMenu(t, "m")
+			defer menu.Close()
+			theme := tauriutils.ThemeDark
+			if _, err := win.SetMenu(menu); err != nil {
+				t.Fatal(err)
+			}
+			for _, call := range []func() error{win.HideMenu, win.ShowMenu, func() error { return win.SetTheme(&theme) }} {
+				if err := call(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := []string{"init main", "hide main", "show main"}
+			if system == "windows" {
+				want = append(want, "theme main")
+			}
+			if !slices.Equal(testMenus.calls, want) {
+				t.Errorf("calls %v, want %v", testMenus.calls, want)
+			}
+			if asked := slices.Contains(disp.calls, "Theme"); asked != (system == "windows") {
+				t.Errorf("asked for the theme: %t", asked)
+			}
+		})
+	}
+}
+
+// TestWindowBuilderSecondMenu: a second menu releases the first.
+func TestWindowBuilderSecondMenu(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	first, second := newTestMenu(t, "first"), newTestMenu(t, "second")
+	b := NewWindowBuilder(app, "new").Menu(first).Menu(second)
+	wantMenus(t, "first", 1)
+	wantMenus(t, "second", 2)
+	b.Close()
+	wantMenus(t, "second", 1)
+	first.Close()
+	second.Close()
+}
+
+// TestWindowBuildGivesTheWebviewAway: from the moment the pending window has the webview, Build does not
+// close it any more, also if somebody else has taken it from there.
+func TestWindowBuildGivesTheWebviewAway(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	saveBuildHooks(t)
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	released := 0
+	attributes := rt.NewWebviewAttributes(tauriutils.DefaultWebviewUrl())
+	attributes.Environment = rt.NewNativeRef("environment", nil, func() { released++ })
+	view, err := rt.NewPendingWebview(attributes, "view")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepareWindowFn = func(_ *AppManager, p *rt.PendingWindow) error {
+		if p.Webview != view {
+			t.Error("the pending window has another webview")
+		}
+		p.Webview = nil
+		return errTest
+	}
+	if _, _, err := NewWindowBuilder(app, "new").buildWithWebview(view); !errors.Is(err, errTest) {
+		t.Fatal(err)
+	}
+	if released != 0 {
+		t.Error("Build closed a webview that is not its own")
+	}
+	view.Close()
+	if released != 1 {
+		t.Errorf("released %d times", released)
+	}
+}
+
+// TestWindowBuildEffectsAndEvent: the effects of a configuration reach the system, and then the window
+// says that it is there.
+func TestWindowBuildEffectsAndEvent(t *testing.T) {
+	saveWindowGOOS(t, "linux")
+	app, _, _, _, _ := newTestWindowEnv(t, "main")
+	var log []string
+	before := windowEffectsHook
+	t.Cleanup(func() { windowEffectsHook = before })
+	windowEffectsHook = func(w *Window, effects *tauriutils.WindowEffectsConfig) error {
+		log = append(log, fmt.Sprint("effects ", w.Label(), " ", effects.Effects))
+		return nil
+	}
+	if _, err := app.ListenAny("tauri://window-created", func(e event.Event) { log = append(log, "created "+e.Payload()) }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "new"
+	cfg.WindowEffects = &tauriutils.WindowEffectsConfig{Effects: []tauriutils.WindowEffect{tauriutils.WindowEffectBlur}}
+	b, err := WindowBuilderFromConfig(app, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Build(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fmt.Sprint("effects new ", cfg.WindowEffects.Effects), `created {"label":"new"}`}
+	if !slices.Equal(log, want) {
+		t.Errorf("%q, want %q", log, want)
+	}
+}
+
 // takingRuntime does what a runtime has to do: it takes the pending window and its webview, and from
 // then on closes what it does not use.
 type takingRuntime struct {
@@ -533,7 +675,11 @@ func (r *takingRuntime) CreateWindow(p *rt.PendingWindow, _ func(rt.RawWindow)) 
 	if r.err != nil {
 		return rt.DetachedWindow{}, r.err
 	}
-	return rt.DetachedWindow{ID: 5, Label: own.Label, Dispatcher: r.window, Webview: &rt.DetachedWindowWebview{
+	var dispatcher rt.WindowDispatch
+	if r.window != nil {
+		dispatcher = r.window
+	}
+	return rt.DetachedWindow{ID: 5, Label: own.Label, Dispatcher: dispatcher, Webview: &rt.DetachedWindowWebview{
 		Webview: rt.DetachedWebview{Label: view.Label, Dispatcher: fakeWebviewDispatch{}},
 	}}, nil
 }
@@ -548,6 +694,12 @@ func (fakeWebviewDispatch) RunOnMainThread(f func()) error                      
 func TestWindowBuildWithTakingRuntime(t *testing.T) {
 	saveWindowGOOS(t, "linux")
 	dropped := 0 // resources of a window that is given up after a plugin saw it
+	attachFails := func(*testing.T, *takingRuntime, *AppManager) {
+		attachWebviewFn = func(_ *AppManager, w *Window, _ rt.DetachedWebview, _ bool) (*Webview, error) {
+			w.table.Add(trackedResource{func() { dropped++ }})
+			return nil, errTest
+		}
+	}
 	for _, tc := range []struct {
 		name     string
 		label    string
@@ -563,14 +715,11 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 		{name: "menu", label: "new", err: errTest, change: func(*testing.T, *takingRuntime, *AppManager) {
 			prepareWindowMenuHandlerFn = func(*MenuManager, *WindowMenu, *tauriutils.Theme) (func(rt.RawWindow), error) { return nil, errTest }
 		}},
-		{name: "attach window", label: "new", err: errTest, destroys: 1, change: func(*testing.T, *takingRuntime, *AppManager) {
-			attachWindowFn = func(*AppManager, *AppHandle, rt.DetachedWindow, *WindowMenu) (*Window, error) { return nil, errTest }
-		}},
-		{name: "attach webview", label: "new", err: errTest, destroys: 1, change: func(*testing.T, *takingRuntime, *AppManager) {
-			attachWebviewFn = func(_ *AppManager, w *Window, _ rt.DetachedWebview, _ bool) (*Webview, error) {
-				w.table.Add(trackedResource{func() { dropped++ }})
-				return nil, errTest
-			}
+		{name: "no dispatcher", label: "new", err: rt.InvalidArgumentError{What: "window dispatcher is nil"}, change: func(_ *testing.T, r *takingRuntime, _ *AppManager) { r.window = nil }},
+		{name: "attach webview", label: "new", err: errTest, destroys: 1, change: attachFails},
+		{name: "attach webview and destroy", label: "new", err: errTest, destroys: 1, change: func(t *testing.T, r *takingRuntime, m *AppManager) {
+			attachFails(t, r, m)
+			r.window.err = errTest
 		}},
 		{name: "destroyed in a callback", label: "new", closed: true, change: func(_ *testing.T, r *takingRuntime, m *AppManager) {
 			m.plugins.replace("destroyer", &Plugin{Name: "destroyer", WindowCreated: func(w *Window) { m.OnWindowClose(w.Label()) }})
@@ -581,6 +730,7 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 			app, _, _, factory, handle := newTestWindowEnv(t, "main")
 			m := app.manager()
 			runtime := &takingRuntime{fakeRuntimeHandle: handle, window: &fakeRTDispatcher{}}
+			window := runtime.window
 			app.handle = runtime
 			// The webview slice brings the real one.
 			attachWebviewFn = func(m *AppManager, w *Window, d rt.DetachedWebview, _ bool) (*Webview, error) {
@@ -605,14 +755,14 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 			if tc.err == nil && err != nil || tc.err != nil && (err == nil || !strings.Contains(err.Error(), tc.err.Error())) {
 				t.Fatalf("error %v, want %v", err, tc.err)
 			}
-			if released != 1 || factory.lastBuilder.closed != 1 || runtime.window.destroyCount != tc.destroys {
-				t.Errorf("environment released %d times, builder closed %d times, window destroyed %d times", released, factory.lastBuilder.closed, runtime.window.destroyCount)
+			if released != 1 || factory.lastBuilder.closed != 1 || window.destroyCount != tc.destroys {
+				t.Errorf("environment released %d times, builder closed %d times, window destroyed %d times", released, factory.lastBuilder.closed, window.destroyCount)
 			}
 			made := tc.err == nil && !tc.closed
 			if got := m.GetWebview("view") != nil; got != made {
 				t.Errorf("webview registered: %t", got)
 			}
-			if got := m.Menu.windows["new"] != nil; got != made {
+			if got := m.Menu.windows["new"] != nil; got != (tc.err == nil) { // also for a window that is gone by now
 				t.Errorf("listener registered: %t", got)
 			}
 			if made {
@@ -621,13 +771,32 @@ func TestWindowBuildWithTakingRuntime(t *testing.T) {
 			} else if tc.err != nil && win != nil {
 				t.Error("a window and an error")
 			}
+			// A window that is being destroyed keeps its label, its menu and its resources until it is gone.
+			dying := tc.err != nil && tc.destroys != 0 && window.err == nil
+			if left := m.GetWindow("new") != nil; tc.err != nil && left != dying {
+				t.Errorf("the label is taken: %t", left)
+			}
+			if dying {
+				if dropped != 0 {
+					t.Error("resources released before the Destroyed event")
+				}
+				m.OnWindowClose("new") // the run callback does it before the window hears of it
+				window.lastEvCb(rt.WindowEventDestroyed{})
+				if m.GetWindow("new") != nil {
+					t.Error("still there after the Destroyed event")
+				}
+			}
+			// A window that was there leaves its menu in the stash, as when it is closed.
+			if _, left := m.Menu.stash["m"]; tc.err != nil && left != (tc.destroys != 0) {
+				t.Errorf("menu in the stash: %t", left)
+			}
 			m.Menu.clear()
 			wantMenus(t, "m", 1)
 			menu.Close()
 		})
 	}
-	if dropped != 1 {
-		t.Errorf("the resource of the window without its webview was released %d times", dropped)
+	if dropped != 2 {
+		t.Errorf("the resources of the two windows without a webview were released %d times", dropped)
 	}
 }
 
