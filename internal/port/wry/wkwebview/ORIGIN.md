@@ -21,11 +21,23 @@ and passes the address of a request on as WebKit has it. `tauri://localhost/x` a
 rewriting for Windows and Android (`custom_protocol_workaround`) has no part on macOS and iOS. So the origin equals
 Tauri's as soon as the caller passes `tauri`.
 
+## Who sent a request
+
+The address, the `Origin` header and the text of a message come from the page. So each message also has a
+`wry.RequestSender` in its extensions, which upstream does not have. WebKit fills it from `WKScriptMessage.frameInfo`: the
+address of the document in the frame that sends, whether the frame is in the web view that the handler belongs to, and
+whether it is the main frame there. It is read when the message arrives, before any code of the application. A window that a page opened shares
+the handlers of its opener; its frames do not count as the opener's, also
+after the opener is closed.
+
+A request to a custom protocol has no `wry.RequestSender`. WebKit names its frame only in the private `_frame` of the
+task. wry does not read that, and neither does this package. A caller that needs the sender must refuse the request or
+have another proof.
+
 wry accepts what `-[WKWebViewConfiguration setURLSchemeHandler:forURLScheme:]` accepts. WebKit raises an exception for a
 scheme it handles itself (`http`, `https`, `file`, `about`, `data`, `blob`, `ws`, `ftp`, `javascript` and others), for one
 that does not match `[A-Za-z][A-Za-z0-9+.-]*`, and for one that has a handler; case does not count. wry catches it and
-returns `UrlSchemeRegisterError`. Here the same three conditions are checked before the call, because Go cannot
-catch the exception.
+returns `UrlSchemeRegisterError`, and so does this package, see OWNERSHIP.md.
 
 ## What an application with stored data notices if Gouri changes its origin
 

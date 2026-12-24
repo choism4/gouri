@@ -184,6 +184,21 @@ func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
 	return nil
 }
 
+// DecodeValue decodes a value that serdejson.Parse returned into dst, which is a pointer, with the
+// errors that serde_json has for a Value.
+func DecodeValue(v any, dst any) error {
+	return decodeArg(v, reflect.ValueOf(dst).Elem())
+}
+
+// InvalidType is the error of serde_json for a Value of the wrong type.
+func InvalidType(v any, expected string) error {
+	text, err := serdejson.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return invalidTypeErr([]byte(text), expected)
+}
+
 func structFields(typ reflect.Type) ([]serdejson.Field, []int) {
 	var fields []serdejson.Field
 	var indices []int

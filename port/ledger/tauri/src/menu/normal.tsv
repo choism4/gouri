@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	macos,windows,linux	method	MenuItem::new	6c874ff63189	unreviewed				
-48	macos,windows,linux	method	MenuItem::with_id	92fe16c5558a	unreviewed				
-77	macos,windows,linux	method	MenuItem::app_handle	c7d94369e282	unreviewed				
-82	macos,windows,linux	method	MenuItem::id	278e3a2a24a7	unreviewed				
-87	macos,windows,linux	method	MenuItem::text	d1640af42f30	unreviewed				
-94	macos,windows,linux	method	MenuItem::set_text	e583c9a97fb9	unreviewed				
-100	macos,windows,linux	method	MenuItem::is_enabled	a4343f6b4caf	unreviewed				
-105	macos,windows,linux	method	MenuItem::set_enabled	9fe156ebbd5a	unreviewed				
-110	macos,windows,linux	method	MenuItem::set_accelerator	83751306cbf8	unreviewed				
+19	macos,windows,linux	method	MenuItem::new	6c874ff63189	translated	unit		internal/port/tauri/menu_normal.go#NewMenuItem	Internal only. Pending independent review and runtime integration.
+48	macos,windows,linux	method	MenuItem::with_id	92fe16c5558a	translated	unit		internal/port/tauri/menu_normal.go#NewMenuItemWithID	Internal only. Pending independent review and runtime integration.
+77	macos,windows,linux	method	MenuItem::app_handle	c7d94369e282	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.AppHandle	Internal only. Pending independent review and runtime integration.
+82	macos,windows,linux	method	MenuItem::id	278e3a2a24a7	translated	unit		internal/port/tauri/menu_mod.go#menuHandle.ID	Internal only. Pending independent review and runtime integration.
+87	macos,windows,linux	method	MenuItem::text	d1640af42f30	translated	unit		internal/port/tauri/menu_normal.go#textItem.Text	Internal only. Pending independent review and runtime integration.
+94	macos,windows,linux	method	MenuItem::set_text	e583c9a97fb9	translated	unit		internal/port/tauri/menu_normal.go#textItem.SetText	Internal only. Pending independent review and runtime integration.
+100	macos,windows,linux	method	MenuItem::is_enabled	a4343f6b4caf	translated	unit		internal/port/tauri/menu_normal.go#textItem.IsEnabled	Internal only. Pending independent review and runtime integration.
+105	macos,windows,linux	method	MenuItem::set_enabled	9fe156ebbd5a	translated	unit		internal/port/tauri/menu_normal.go#textItem.SetEnabled	Internal only. Pending independent review and runtime integration.
+110	macos,windows,linux	method	MenuItem::set_accelerator	83751306cbf8	translated	unit		internal/port/tauri/menu_normal.go#textItem.SetAccelerator	Internal only. Pending independent review and runtime integration.

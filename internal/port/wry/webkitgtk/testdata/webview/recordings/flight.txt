@@ -1,0 +1,5 @@
+# localhost
+flight: from another page 0, taken for the committed one 0, refused of its own 0
+process swap: false
+# other
+flight: from another page 0, taken for the committed one 0, refused of its own 0

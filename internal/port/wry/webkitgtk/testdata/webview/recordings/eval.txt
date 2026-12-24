@@ -1,0 +1,43 @@
+# before the page
+ipc: app://localhost/one "early"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# values
+eval: "1" = "1"
+eval: "1.5" = "1.5"
+eval: "'a\"b'" = "\"a\\\"b\""
+eval: "true" = "true"
+eval: "null" = "null"
+eval: "undefined" = ""
+eval: "({a:[1,{b:2}]})" = "{\"a\":[1,{\"b\":2}]}"
+eval: "(function(){})" = ""
+eval: "NaN" = "null"
+eval: "new Date(0)" = "\"1970-01-01T00:00:00.000Z\""
+eval: "10n" = ""
+eval: "Symbol('x')" = ""
+eval: "let o={}; o.o=o; o" = ""
+eval: "throw new Error('x')" = ""
+eval: "}{" = ""
+eval: "Promise.resolve(1)" = ""
+eval: "'é😀'" = "\"é😀\""
+eval: "window.first" = "1"
+eval: "typeof window.ipc.postMessage" = "\"function\""
+eval: "Object.isFrozen(window.ipc)" = "true"
+eval: "'a\\u0000b'" = "\"a\\u0000b\""
+# messages
+ipc: app://localhost/one "plain"
+ipc: app://localhost/one "12"
+ipc: app://localhost/one "[object Object]"
+ipc: app://localhost/one "nul"
+ipc: app://localhost/one "é😀"
+# html
+id: main
+ipc: about:blank "raw"
+load: main started about:blank
+load: main finished about:blank
+title: main ""
+title: main "html"
+url: app://localhost/one
+url: about:blank

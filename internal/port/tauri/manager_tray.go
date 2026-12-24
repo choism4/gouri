@@ -9,6 +9,7 @@ package tauri
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
@@ -22,20 +23,45 @@ type TrayManager struct {
 	mu        sync.Mutex
 	icons     []trayEntry
 	listeners []func(*AppHandle, TrayIconEvent)
-	handlers  map[string]func(*TrayIcon, TrayIconEvent)
+	handlers  map[string]*trayListener // stay when the tray icon is removed, as upstream
 }
 
-func (m *TrayManager) Register(id string, rid resources.ResourceId, handler func(*TrayIcon, TrayIconEvent)) error {
+// trayListener is the owned closure of upstream: drop releases what f holds. It runs once, when another
+// listener has the place and no call of f is left.
+type trayListener struct {
+	f    func(*TrayIcon, TrayIconEvent)
+	drop func()
+	refs atomic.Int64 // the place in handlers and each call
+}
+
+func (l *trayListener) release() {
+	if l != nil && l.refs.Add(-1) == 0 && l.drop != nil {
+		l.drop()
+	}
+}
+
+// setListener puts f and drop in the place of the listener before, in one step.
+func (m *TrayManager) setListener(id string, f func(*TrayIcon, TrayIconEvent), drop func()) {
+	l := &trayListener{f: f, drop: drop}
+	l.refs.Store(1)
+	m.mu.Lock()
+	if m.handlers == nil {
+		m.handlers = map[string]*trayListener{}
+	}
+	old := m.handlers[id]
+	m.handlers[id] = l
+	m.mu.Unlock()
+	old.release()
+}
+
+// Register adds a tray icon. drop belongs to handler; without a handler the one before stays.
+func (m *TrayManager) Register(id string, rid resources.ResourceId, handler func(*TrayIcon, TrayIconEvent), drop func()) {
+	if handler != nil {
+		m.setListener(id, handler, drop)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.icons = append(m.icons, trayEntry{id, rid})
-	if handler != nil {
-		if m.handlers == nil {
-			m.handlers = map[string]func(*TrayIcon, TrayIconEvent){}
-		}
-		m.handlers[id] = handler
-	}
-	return nil
 }
 
 func (m *TrayManager) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) {
@@ -98,12 +124,16 @@ func (m *TrayManager) dispatch(h *AppHandle, e TrayIconEvent) {
 		f(h, e)
 	}
 	m.mu.Lock()
-	f := m.handlers[e.ID]
+	l := m.handlers[e.ID]
+	if l != nil {
+		l.refs.Add(1)
+	}
 	m.mu.Unlock()
-	if f != nil {
+	defer l.release()
+	if l != nil && l.f != nil {
 		if v := h.TrayByID(e.ID); v != nil {
 			defer v.Close()
-			f(v, e)
+			l.f(v, e)
 		}
 	}
 }

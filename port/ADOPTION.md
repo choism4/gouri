@@ -222,7 +222,9 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 * Apply AuthorizeOrigin even without an explicit policy. Preserve LocalOrigins overrides.
   DefaultLocalOrigins includes `gouri://localhost`, HTTP and HTTPS on `gouri.localhost`,
   localhost and 127.0.0.1 development ports, HTTP IPv6 loopback ports and the application
-  HTML case for `about:blank`. Adding another URL scheme requires a deliberate mapping.
+  HTML case for `about:blank`. Tauri treats a page of an application-registered scheme as local.
+  The public policy still requires the application to list its origin in
+  `LocalOrigins` for local access. Registering a handler alone gives no grant.
 * Preserve CapabilityRule.ID, Windows, AllowedOrigins, Local, AllowedCommands,
   DeniedCommands and their matching rules. Apply DefaultDeny and AllowLocalAppCommands
   to the same cases as today. With ScopedACL, carry Scopes and GlobalScopes to the handler.
@@ -235,11 +237,48 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 
 ## Compatibility decisions and open questions
 
+Step 7 installs `desktopadapter.ConnectIPC` before building the application.
+The owner supplies the resolved runtime authority, configured disabled labels,
+a live lookup for programmatic views and a cancellable document context.
+`SetIPCPolicy` replaces the policy atomically for subsequent calls and new
+script installations. Already evaluated JavaScript stays in the document.
+The marked transport script remains separate, in the top frame. The public
+SDK delegates to that transport. A disabled view receives only unrelated
+user scripts, in their original order and frame scope.
+
+* The native sender, Tauri authority and public policy must all agree. The
+  public local defaults still apply. They cannot grant a native call from
+  an opaque document such as `about:blank` when the port needs a host.
+  Missing or mismatched credentials follow Tauri's transport decision.
+  Public policy errors retain `ERR_PERMISSION_DENIED` and the policy text.
+* A known child frame is refused. An unknown frame is a separate state
+  reserved for WebKitGTK with a top-frame key and a live document. A scheme
+  POST requires Origin and checks it against any committed address supplied
+  by the engine. Script messages depend on the runtime's committed sender
+  and document identity. The adapter never infers identity from a navigation
+  target. Live engine coverage of Linux message delivery remains pending.
+* Only the exact channel transport command `plugin:__TAURI_CHANNEL__|fetch`
+  skips the command list. The sender, key, origin, window, view and document
+  checks still apply. Command dispatch must preserve exact handler names.
+* On a runtime without a document generation check (`IsCurrent`), the captured
+  page address identifies the caller but a context looked up later by label
+  can belong to a subsequent page. Mobile engines need that check before the
+  public response path can rely on document identity.
+* The public policy matches aliases with its normal rules. For a renamed
+  plugin call, both the transmitted name and the canonical command must
+  have Tauri access. Explicit denials remain binding. Scoped calls carry
+  independent copies of command and global scope data. An approved call
+  belongs to one view in one window. Cancellation, reparenting or loss of
+  registration invalidates its outstanding reply.
+* Step 7 installs the gates and registers no application commands. Step 8
+  must use the same gates before dispatching direct requests or returning
+  stored responses. A direct request requires both Origin and the invoke key.
+
 For implicit `Config.Assets`, keep the macOS extensionless route fallback on
 all three desktops. Windows and Linux previously returned a missing-file
 response on these routes. A directory with its own index uses that index,
 as in Tauri. The public router still rejects invalid path components before
-lookup. Explicit handlers override implicit assets. Keep desktop binary MIME
+lookup. Explicit handlers override implicit assets. For configured files, /binary/ falls back to the file when the name has no registered resource. A registered handler keeps its own error and the binary host stays reserved. Keep desktop binary MIME
 defaults for unknown dot files and extensionless files, and desktop headers
 on full and partial responses. Explicit providers retain their own metadata.
 
