@@ -444,10 +444,17 @@ func (h WryHandle) FindClass(env, activity any, name string) (any, error) {
 	return h.context.system.FindClass(env, activity, name)
 }
 
-func (h WryHandle) RunOnAndroidContext(f func(env, activity, webview any)) {
-	if f != nil && h.context.system.OS() == OSAndroid {
-		h.context.system.RunOnAndroidContext(f)
+func (h WryHandle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {
+	signal := &dropSignal{dropped: dropped}
+	if f == nil || h.context.system.OS() != OSAndroid {
+		signal.drop()
+		return
 	}
+	h.context.system.RunOnAndroidContext(func(env, activity, webview any) {
+		if signal.take() {
+			f(env, activity, webview)
+		}
+	}, signal.drop)
 }
 
 // hasDataStores says whether upstream has the methods for data stores.

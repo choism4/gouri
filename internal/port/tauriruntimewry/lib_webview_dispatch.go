@@ -48,11 +48,17 @@ func (d WryWebviewDispatcher) OnWebviewEvent(f func(tauriruntime.WebviewEvent)) 
 	return id
 }
 
-func (d WryWebviewDispatcher) WithWebview(f func(webview any)) error {
+func (d WryWebviewDispatcher) WithWebview(f func(webview any), dropped ...func()) error {
+	signal := &dropSignal{dropped: dropped}
 	if f == nil {
+		signal.drop()
 		return errNil("function")
 	}
-	return d.send(WebviewMessageWithWebview{F: f})
+	return d.send(WebviewMessageWithWebview{dropSignal: signal, F: func(webview any) {
+		if signal.take() {
+			f(webview)
+		}
+	}})
 }
 
 func (d WryWebviewDispatcher) OpenDevtools() {
