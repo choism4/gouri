@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/desktopowner"
 )
 
 var (
@@ -158,6 +160,9 @@ func installWindows(artifactPath string, info UpdateInfo, cfg WindowsConfig, res
 		if fn != nil {
 			fn()
 		}
+	}
+	if svc := desktopowner.ProcessService(); svc != nil {
+		svc.Cleanup()
 	}
 	exitProcess(0)
 	return nil
