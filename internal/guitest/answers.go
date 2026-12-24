@@ -1,3 +1,8 @@
+//go:build !gate4
+
+// The harness in e2e/gate4 is also built against the sources of an older release, which lack
+// what this file needs.
+
 package guitest
 
 import (

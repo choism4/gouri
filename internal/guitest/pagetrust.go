@@ -1,3 +1,5 @@
+//go:build !gate4
+
 package guitest
 
 import (
