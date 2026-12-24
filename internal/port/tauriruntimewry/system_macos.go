@@ -11,7 +11,6 @@ package tauriruntimewry
 
 import (
 	"log/slog"
-	"os"
 
 	o "github.com/ebitengine/purego/objc"
 
@@ -27,7 +26,7 @@ import (
 // NativeSystem is the System of macOS.
 func NativeSystem() System { return systemMacOS{} }
 
-type systemMacOS struct{ UnsupportedSystem }
+type systemMacOS struct{ systemDarwin }
 
 // The tests need these types without the package of the real windows.
 type (
@@ -37,14 +36,6 @@ type (
 
 func (systemMacOS) OS() OS { return OSMacOS }
 
-// CurrentThread tells the main thread from the others, which is all that the runtime asks.
-func (systemMacOS) CurrentThread() uint64 {
-	if objc.IsMainThread() {
-		return 1
-	}
-	return 0
-}
-
 func (systemMacOS) NewEventLoop(EventLoopOptions) (tao.EventLoop, error) {
 	return tao.NewEventLoop(macos.Backend{})
 }
@@ -53,13 +44,7 @@ func (systemMacOS) RunReturn(loop tao.EventLoop, handler tao.EventHandler) (int3
 	return loop.Platform().(*macos.EventLoop).RunReturn(handler), nil
 }
 
-func (systemMacOS) Exit(code int32) { os.Exit(int(code)) }
-
-func (systemMacOS) Icons() tao.IconBackend             { return noIcons{} }
 func (systemMacOS) Windows() tao.PlatformWindowBackend { return macos.Backend{} }
-func (systemMacOS) Webviews() wry.WebViewBackend       { return wkwebview.Backend{} }
-func (systemMacOS) WebContexts() wry.WebContextFactory { return nil }
-
 func (systemMacOS) BuilderAttributes(a PlatformAttributes) tao.PlatformSpecificWindowBuilderAttributes {
 	out := macos.DefaultPlatformSpecificWindowBuilderAttributes()
 	out.Parent = macos.ID(a.ParentWindow)
@@ -88,8 +73,6 @@ func appKitHandle(view uintptr) any { return wkwebview.AppKitWindowHandle{NSView
 func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) {
 	return macTarget(target).RawDisplayHandleRWH06()
 }
-
-func (systemMacOS) RawWindow(*tao.Window) tauriruntime.RawWindow { return tauriruntime.RawWindow{} }
 
 func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
 	inner, ok := m.Inner().(interface{ NSScreen() (screenID, bool) })
@@ -134,10 +117,6 @@ func (systemMacOS) Webview(_ *tao.Window, w *wry.WebView) (any, func()) {
 		manager.Release()
 		webview.Release()
 	}
-}
-
-func (systemMacOS) NewWindowWebview(w *wry.WebView) (any, error) {
-	return macWebview(w).RawWebView(), nil
 }
 
 func (systemMacOS) Reparent(w *wry.WebView, window *tao.Window) error {
@@ -213,22 +192,6 @@ func (systemMacOS) WebviewFrameSize(w *wry.WebView) dpi.LogicalSize {
 	frame := objc.SendRect(o.ID(webview.Get()), objc.Sel("frame"))
 	return dpi.LogicalSize{Width: frame.Size.Width, Height: frame.Size.Height}
 }
-
-// noIcons makes the icons of tao for systems that have none (platform_impl::NoIcon). tao checks the
-// dimensions there too.
-type noIcons struct{}
-
-func (noIcons) IconFromRGBA(rgba []byte, width, height uint32) (tao.PlatformIcon, tao.BadIcon) {
-	if _, err := tao.NewNoIconFromRGBA(rgba, width, height); err != nil {
-		return nil, err
-	}
-	return noIcon{}, nil
-}
-
-type noIcon struct{}
-
-func (noIcon) String() string { return "NoIcon" }
-func (noIcon) Close()         {}
 
 // cocoaWindow is WindowMacSys.
 type cocoaWindow struct{}

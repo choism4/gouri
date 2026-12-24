@@ -3,4 +3,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 98	macos,windows,linux,ios,android	handler	get::Box::new	c59f6b81f879	translated	unit		internal/port/tauri/protocol/tauri.go#GetTauriResponse	inlined into GetTauriResponse
 100	macos,windows,linux,ios,android	handler	get::spawn	83b0b85cd122	translated	unit		internal/port/tauri/protocol/tauri.go#GetTauriResponse	synchronous; async spawn is caller responsibility
 129	macos,windows,linux,ios,android	fn	get_response	e7cc67f9c738	translated	unit		internal/port/tauri/protocol/tauri.go#getTauriResponseErr	covered by TestProtocolTauriFixture and TestInvalidHeaderValuesRejected
-196	ios,android	fn	proxy_dev_request	7ee3cdbdc927	translated	unit		internal/port/tauri/protocol/proxy.go#ProxyDevRequest	shared mobile dev-server HTTP proxy with 304 cache and iOS error hints; awaiting callers in PR #262 and PR #268
+196	ios,android	fn	proxy_dev_request	7ee3cdbdc927	translated	unit		internal/port/tauri/protocol/proxy.go#ProxyDevRequest	shared mobile dev-server HTTP proxy with 304 cache and iOS error hints; called by devServer in internal/port/tauri/dev_server.go
