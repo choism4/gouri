@@ -605,9 +605,6 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			_ = resolver.Reject("Command handler panicked")
 		}
 	}()
-	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
-		return
-	}
 	body := ipc.InvokeBody{JSON: req.Body.Data}
 	if req.Body.Raw {
 		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
@@ -624,6 +621,13 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 		cmd, _, _ = strings.Cut(cmd, "|")
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
+	// A translated plugin registered in the manager always wins over a router command of the same name.
+	if isPlugin && w.manager().HasPlugin(plugin) && w.manager().ExtendAPI(plugin, call) {
+		return
+	}
+	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
+		return
+	}
 	if isPlugin {
 		if w.manager().ExtendAPI(plugin, call) {
 			return

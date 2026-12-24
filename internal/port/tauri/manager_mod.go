@@ -120,6 +120,17 @@ func (m *AppManager) HasProtocol(scheme string) bool {
 }
 
 func (m *AppManager) RunInvokeHandler(i ipc.Invoke) bool { return m.invoke != nil && m.invoke(i) }
+
+// HasPlugin reports whether a plugin with the given name is registered in the manager.
+func (m *AppManager) HasPlugin(name string) bool {
+	for _, p := range m.plugins.snapshot() {
+		if m.plugins.registered(p) && p.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *AppManager) ExtendAPI(name string, i ipc.Invoke) bool {
 	for _, p := range m.plugins.snapshot() {
 		if !m.plugins.registered(p) {
