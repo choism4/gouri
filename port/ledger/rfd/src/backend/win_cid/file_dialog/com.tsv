@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	windows	fn	wrap_err	39a84ba16335	unreviewed				
+25	windows	fn	read_to_string	61fbcd0bdc78	unreviewed				
+43	windows	method	Interface::vtbl	696f78e0dde2	unreviewed				
+58	windows	fn	drop_impl	73841816a82d	unreviewed				
+93	windows	method	IShellItem::get_path	c675fcfcc737	unreviewed				
+112	windows	impl	<IShellItem as Drop>	6bc7e0524155	unreviewed				
+113	windows	method	<IShellItem as Drop>::drop	bfcbafe10a95	unreviewed				
+146	windows	method	IShellItemArray::get_count	e24c94944005	unreviewed				
+155	windows	method	IShellItemArray::get_item_at	63f11a08ac36	unreviewed				
+168	windows	impl	<IShellItemArray as Drop>	51630a47ced2	unreviewed				
+169	windows	method	<IShellItemArray as Drop>::drop	bfcbafe10a95	unreviewed				
+230	windows	impl	<IFileDialog as Drop>	508966267d17	unreviewed				
+231	windows	method	<IFileDialog as Drop>::drop	bfcbafe10a95	unreviewed				
+252	windows	method	IFileOpenDialog::get_results	8cb5b74d03b1	unreviewed				
+264	windows	impl	<IFileOpenDialog as Drop>	f099470da4f7	unreviewed				
+265	windows	method	<IFileOpenDialog as Drop>::drop	bfcbafe10a95	unreviewed				
