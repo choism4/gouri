@@ -183,7 +183,8 @@ func recordScenario(o options, in *hands, s scenario) error {
 
 func newTrace(o options, s scenario, name string, n int) *oracle.Trace {
 	return &oracle.Trace{Format: oracle.FormatVersion, Runtime: name, OS: runtime.GOOS, Scenario: s.name, Run: n,
-		RunID: newID(), Recording: o.recording, Build: o.builds[name]}
+		RunID: newID(), Recording: o.recording, Build: o.builds[name],
+		Image: strings.TrimSpace(os.Getenv("ImageOS") + " " + os.Getenv("ImageVersion"))} // of a GitHub-hosted runner
 }
 
 func newID() string { return strings.ToLower(rand.Text()) }
