@@ -19,10 +19,10 @@ type state struct {
 	call func() error
 }
 
-// What only Windows has. native is what Win32 says about a window, and systemStates are the steps that the
+// What only Windows has. nativeState is what Win32 says about a window, and systemStates are the steps that the
 // system or a user begins.
 var (
-	native       func(hwnd uintptr) object
+	nativeState  func(hwnd uintptr) object
 	systemStates func(main, other uintptr) []state
 	closeAsUser  func(hwnd uintptr) error
 )
@@ -41,8 +41,8 @@ func scriptStates(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHa
 		focused, err := w.Dispatcher.IsFocused()
 		rec.fact(w.Label+".focused", focused, err)
 		webviewFacts(rec, w.Label+" page", w.Webview.Webview)
-		if native != nil {
-			rec.fact(w.Label+".native", native(hwnd), nil)
+		if nativeState != nil {
+			rec.fact(w.Label+".native", nativeState(hwnd), nil)
 		}
 	}
 	rec.settle(loaded("first", "main", "first.html"))

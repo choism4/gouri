@@ -31,7 +31,7 @@ func init() {
 		scMinimize, scMaximize, scRestore                    = 0xF020, 0xF030, 0xF120
 		gwlStyle, gwlExStyle                                 = ^uintptr(15), ^uintptr(19)
 	)
-	native = func(h uintptr) object {
+	nativeState = func(h uintptr) object {
 		p, r, limits := &placement{}, &rect{}, &[10]int32{}
 		p.length = uint32(unsafe.Sizeof(*p))
 		win32.User32DLL.NewProc("GetWindowPlacement").Call(h, uintptr(unsafe.Pointer(p)))
