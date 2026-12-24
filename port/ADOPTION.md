@@ -36,7 +36,8 @@ materialize the app once at first CreateWindow or Run, whichever comes first. A 
 window must already support setters and return creation errors. Preserve the existing
 rule that Run creates the configured windows in order only when none were created. Disable
 automatic duplication in the port setup list. Keep Bind live through the router. Specify
-late Configure behavior with a public test before freezing settings that cannot be changed.
+late Configure behavior with a public test before freezing settings that cannot be changed;
+the decision is in the table of differences.
 
 A public window points to one managed WebviewWindow and its generation. Take a snapshot
 before dispatch, drop locks before calling user code and check identity again on return.
@@ -55,7 +56,7 @@ A reused label must never redirect a stale handle or reply.
 | App.Emit(event, payload) | Deliver once per eligible view through the manager. Preserve the DOM CustomEvent named `gouri://<event>` with JSON detail, including nil as null and nil-slice normalization. Tauri listener IDs and event names are a separate subscription API. |
 | App.CreateWindow(opts) | WebviewWindowBuilder and Build, one label for both halves. Return the wrapper only after successful attachment. Clean up both halves on failure. |
 | App.Run() | Build and use the returning event loop (RunReturn), propagate setup and runtime errors, then clean up. Never exit the host process from the adapter. |
-| App.Quit() | Request app exit through AppHandle. Honor exit prevention, distinguish restart and drain teardown once. |
+| App.Quit() | Request app exit through AppHandle. Do not ask OnExitRequested, as today; only RequestExit asks. Distinguish restart and drain teardown once. |
 | Window.ID() | Label, stable even after close. Native identifiers are separate. |
 | Window.SetTitle(title) | Window.SetTitle. Preserve the void signature and report dispatch failures through the logger. |
 | Window.SetSize(width,height) | SetSize with physical inner pixels at current scale. Test nonpositive input and rounding. Creation dimensions are logical. |
@@ -310,6 +311,10 @@ surface. Record an explicit decision and a regression test before changing any o
 | Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
 | Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Applications may opt into Tauri's address via `app.useTauriOrigin` (design below). |
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
+| Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. A plugin of the port decides as in Tauri: at the end of the last window it gets one request without a code, after the window is destroyed, and if it prevents that the application stays. `TestAdapterLastWindow`. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
+| Late `Configure` | Works after the first `CreateWindow` or during `Run`, as today, for the windows that are made later. A setting that the port has used by then gives an error with its name if it changes: `identifier`, `version`, `mainBinaryName`, `app.security`, `plugins`, `build.devUrl` in development, and the first `assets`. The log names a change without effect. `TestAdapterConfigureLate`, `TestLateChanges`. |
+| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. As in Tauri it uses the arguments and the AppImage of the time when the application was built. Meanwhile an exit gives an error and does not end the process. `TestAdapterRestart`, `TestAdapterRestartEnvironment`, `TestRestartStartsTheProgram`. |
+| Smoke test and a plugin that prevents the exit | Open until the native loops are connected. A plugin of the port can prevent `Quit`, as in Tauri. The limit of a smoke test must end the loop in any case and report that a plugin prevented the exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
 | Command execution | Public Bind and BindStruct run synchronously on the owner thread unless registered as async by the host. An async handler runs on a goroutine. Request options cannot change this choice. A public router returns a captured reply or a recognized JSON envelope. The adapter never evaluates arbitrary router JavaScript. |

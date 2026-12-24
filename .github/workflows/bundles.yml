@@ -8,6 +8,7 @@ on:
     paths:
       - 'cmd/gouri/**'
       - 'pkg/**'
+      - 'internal/desktopowner/**'
       - 'internal/port/dpi/**'
       - 'internal/port/sys/objc/**'
       - 'internal/port/sys/webview2/**'
@@ -73,7 +74,7 @@ jobs:
       - name: Check public internal/port allowlist
         run: |
           set -euo pipefail
-          allowed=$'internal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree'
+          allowed=$'internal/desktopowner\ninternal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree'
           module="$(CGO_ENABLED=0 go list -m)"
           tmp="$(mktemp)"
           trap 'rm -f "$tmp"' EXIT

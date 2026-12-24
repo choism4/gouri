@@ -281,6 +281,14 @@ jobs:
             tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
           fi
 
+      - name: Opt-in runtime selection
+        shell: bash
+        run: |
+          CGO_ENABLED=0 go test -tags gouri_port -run '^Test(PortOwner|PortConstructors|PortPortable|DesktopValue)$' ./internal/desktop... ./pkg/runtime
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -tags gouri_port ./pkg/runtime ./pkg/runtime/linux
+          fi
+
       - name: Compare the desktop scheme handlers without opening a window
         shell: bash
         run: go test -p 2 -count=1 -run '^(TestAdapter|TestScheme)' ./internal/desktopadapter/... ./internal/port/tauri
@@ -308,7 +316,7 @@ jobs:
       - name: Go test (Linux / Windows — pure-Go core packages)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false ./internal/desktopadapter ./internal/guitest ./internal/proctree ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
+        run: CGO_ENABLED=0 go test -race=false ./internal/desktopadapter/... ./internal/desktopowner ./internal/guitest ./internal/proctree ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
 
       - name: Desktop contract fixtures
         if: runner.os != 'macOS'
@@ -318,7 +326,7 @@ jobs:
       - name: Windows desktop constructor
         if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
         shell: bash
-        run: CGO_ENABLED=0 go test -run '^TestDesktopValue$' ./internal/desktopcontract
+        run: CGO_ENABLED=0 go test -v -run '^Test(DesktopValue|Lifecycle)$' ./internal/desktopcontract
 
       - name: Linux desktop wire without a display
         if: runner.os == 'Linux'
