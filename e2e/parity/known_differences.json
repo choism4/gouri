@@ -9662,6 +9662,78 @@
       "adoption": "step 5 (paired windows)"
     },
     {
+      "id": "W10",
+      "os": "windows",
+      "title": "The page origin is gouri://localhost; Tauri uses http://tauri.localhost, which changes cookies, storage keys and CORS",
+      "match": [
+        {
+          "at": [
+            "@windows-6-hidden-window-activate"
+          ],
+          "key": "page.hidden.dom.origin",
+          "values": [
+            [
+              "\"http://tauri.localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        },
+        {
+          "at": [
+            "@windows-144-accel-edit-caret-right"
+          ],
+          "key": "page.main.dom.origin",
+          "values": [
+            [
+              "\"http://tauri.localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        },
+        {
+          "at": [
+            "@windows-6-focus-back-to-main"
+          ],
+          "key": "page.second.dom.origin",
+          "values": [
+            [
+              "\"http://tauri.localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        }
+      ],
+      "scenarios": [
+        "accel-edit",
+        "alt-f4",
+        "chrome",
+        "close-veto",
+        "ctrl-w",
+        "dpi",
+        "drag-region",
+        "file-drop",
+        "focus",
+        "hidden-window",
+        "html-fullscreen",
+        "key-find",
+        "key-reload",
+        "last-close",
+        "launch",
+        "maximize",
+        "min-size",
+        "minimize",
+        "os-fullscreen",
+        "resize-edge",
+        "second-window",
+        "system-menu",
+        "tray"
+      ],
+      "upstream": "tauri 2.12.7 src/webview/mod.rs custom protocol scheme (http://tauri.localhost)",
+      "ledger": "translated: tauri-runtime-wry/src/lib.tsv:5142 -> internal/port/tauriruntimewry/lib_create.go#createWebview",
+      "adoption": "none (intentional public Gouri origin contract; see ADOPTION.md)",
+      "decision": "decision: keep gouri://localhost origin for existing apps via desktopadapter origin/asset hook (ADOPTION.md 'Page URL and storage'); never counted as equal"
+    },
+    {
       "id": "W11",
       "os": "windows",
       "title": "No WRY_WEBVIEW container window between the app window and WebView2",
@@ -12178,6 +12250,80 @@
       "upstream": "tao 0.37.3 src/platform_impl/windows/window.rs Window::set_minimized (unminimize / SW_RESTORE)",
       "ledger": "translated: tao/src/platform_impl/windows/window.tsv:554,560 -> internal/port/tao/platform_impl/windows/window.go#Window.SetMinimized",
       "adoption": "step 5 (paired windows) + step 11 (window plugin)"
+    },
+    {
+      "id": "M28",
+      "os": "darwin",
+      "title": "The page has the origin gouri://localhost where Tauri gives tauri://localhost, so storage, cookies and origin checks of an app do not carry over",
+      "compatibility": true,
+      "match": [
+        {
+          "at": [
+            "@darwin-6-hidden-window-activate"
+          ],
+          "key": "page.hidden.dom.origin",
+          "values": [
+            [
+              "\"tauri://localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        },
+        {
+          "at": [
+            "@darwin-145-accel-edit-caret-right"
+          ],
+          "key": "page.main.dom.origin",
+          "values": [
+            [
+              "\"tauri://localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        },
+        {
+          "at": [
+            "@darwin-6-focus-back-to-main"
+          ],
+          "key": "page.second.dom.origin",
+          "values": [
+            [
+              "\"tauri://localhost\"",
+              "\"gouri://localhost\""
+            ]
+          ]
+        }
+      ],
+      "scenarios": [
+        "accel-edit",
+        "chrome",
+        "close-veto",
+        "drag-region",
+        "file-drop",
+        "focus",
+        "hidden-window",
+        "html-fullscreen",
+        "key-find",
+        "key-reload",
+        "last-close",
+        "launch",
+        "maximize",
+        "menu-close",
+        "menu-fullscreen",
+        "menu-hide",
+        "menu-minimize",
+        "menu-quit",
+        "min-size",
+        "minimize",
+        "os-fullscreen",
+        "resize-edge",
+        "second-window",
+        "tray"
+      ],
+      "upstream": "tauri 2.12.7 src/webview/mod.rs custom protocol scheme (tauri://localhost)",
+      "ledger": "translated: tauri-runtime-wry/src/lib.tsv:5142 -> internal/port/tauriruntimewry/lib_create.go#createWebview",
+      "adoption": "none (intentional public Gouri origin contract; see ADOPTION.md)",
+      "decision": "decision: keep gouri://localhost origin for existing apps via desktopadapter origin/asset hook (ADOPTION.md 'Page URL and storage'); never counted as equal"
     },
     {
       "id": "W33",
