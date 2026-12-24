@@ -141,6 +141,7 @@ func (w *NativeWindow) LoadURL(rawURL string) error {
 	if view == nil {
 		return ErrWindowClosed
 	}
+	w.app.cancelHTMLDocument(w.label)
 	return view.Navigate(address)
 }
 

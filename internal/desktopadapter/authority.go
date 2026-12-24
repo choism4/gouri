@@ -119,8 +119,12 @@ func (d *documentPolicy) effectivePolicy(window string) *ipc.IPCPolicy {
 }
 
 func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
+	pol := d.Policy
+	if d.useTauriOrigin {
+		pol = d.effectivePolicy(window)
+	}
 	return ipc.RuntimeGuard{
-		Policy:  d.effectivePolicy(window),
+		Policy:  pol,
 		Origins: d.extraOrigins(),
 	}
 }
@@ -149,7 +153,11 @@ func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScr
 	return s.current.Load().Scripts(w, v, generated, user)
 }
 func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
-	return s.current.Load().Authorize(w, v, doc, cmd)
+	appDoc := false
+	if owner := s.owner.Load(); owner != nil {
+		appDoc = owner.isAppHTMLDocument(v)
+	}
+	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, appDoc)
 }
 
 // SetIPCPolicy replaces the policy for new calls and future script installations.
@@ -203,6 +211,10 @@ func (d *documentPolicy) blocked(label string) bool {
 }
 
 func (d *documentPolicy) Authorize(window, view, document, command string) (context.Context, string, error) {
+	return d.authorizeWithDoc(window, view, document, command, false)
+}
+
+func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
@@ -210,7 +222,8 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	if origin == "" || window == "" || view == "" || command == "" {
 		return deny(errors.New("ipc permission denied: missing native request identity"))
 	}
-	if d.useTauriOrigin {
+	ownBlank := appDoc && strings.EqualFold(origin, "about:blank")
+	if d.useTauriOrigin && !ownBlank {
 		// Validate the raw scheme and authority of document before URL
 		// normalization so uppercase scheme/host, userinfo, trailing dots,
 		// default ports (:80/:443), and opaque origins are always refused.
@@ -222,17 +235,36 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
 	policy := d.effectivePolicy(window)
-	if err := policy.AuthorizeOrigin(window, origin, document, command); err != nil {
-		return deny(err)
-	}
-	// Tauri uses this internal command to collect a channel delivery.
-	// Only the command allowlist is inapplicable to that transport operation.
+	guard := d.guard(window)
+	call := ipc.PageCall{Window: window, Origin: origin, PageURL: document, AppDocument: ownBlank}
 	var scope *ipc.CommandScope
-	if command != port.FetchChannelCommand {
-		var err error
-		scope, err = policy.AuthorizeScoped(window, origin, document, command)
-		if err != nil {
+	if ownBlank {
+		if d.useTauriOrigin && (d.Policy == nil || len(d.Policy.LocalOrigins) == 0) {
+			eff := *copyPolicy(guard.Policy)
+			eff.LocalOrigins = append(eff.LocalOrigins, "about:blank")
+			guard.Policy = &eff
+		}
+		if command != port.FetchChannelCommand {
+			var err error
+			scope, err = guard.AuthorizeScoped(call, command)
+			if err != nil {
+				return deny(err)
+			}
+		} else if d.Policy != nil && len(d.Policy.LocalOrigins) > 0 && !ipc.MatchOriginList(d.Policy.LocalOrigins, "about:blank", "") {
+			return deny(fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q", command, origin, window))
+		}
+	} else {
+		if err := policy.AuthorizeOrigin(window, origin, document, command); err != nil {
 			return deny(err)
+		}
+		// Tauri uses this internal command to collect a channel delivery.
+		// Only the command allowlist is inapplicable to that transport operation.
+		if command != port.FetchChannelCommand {
+			var err error
+			scope, err = policy.AuthorizeScoped(window, origin, document, command)
+			if err != nil {
+				return deny(err)
+			}
 		}
 	}
 	if !policy.ShouldInjectBridge(window) {
@@ -245,7 +277,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 			return deny(errors.New("ipc permission denied: inactive document"))
 		}
 	}
-	ctx = d.guard(window).Context(ctx, ipc.PageCall{Window: window, Origin: origin, PageURL: document})
+	ctx = guard.Context(ctx, call)
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)

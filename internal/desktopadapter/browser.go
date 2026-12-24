@@ -41,8 +41,9 @@ type browser struct {
 	label  string        // of the webview
 	making *NativeWindow // nil if a page or a command makes the window
 
-	attached  bool            // view has given a webview
-	next      *wry.Navigation // what the engine says about the next question
+	attached        bool            // view has given a webview
+	pendingNavToken uint64          // htmldoc navigation token for the current load
+	next            *wry.Navigation // what the engine says about the next question
 	downloads []*download     // allowed downloads awaiting DownloadEventFinished
 }
 
@@ -109,10 +110,18 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 			load(u, e)
 		}
 		if label, ok := v.window(); ok && u != nil {
+			addr := u.String()
 			if e == tauriruntime.PageLoadEventFinished {
-				addr := u.String()
-				v.app.setShownPage(v.label, &ipc.PageCall{Window: label, Origin: ipc.OriginFromURL(addr), PageURL: addr})
+				v.app.noteNavigationCommitted(v.label, v.pendingNavToken)
+				v.app.setShownPage(v.label, &ipc.PageCall{
+					Window:      label,
+					Origin:      ipc.OriginFromURL(addr),
+					PageURL:     addr,
+					AppDocument: v.app.isAppHTMLDocument(v.label),
+				})
 			} else {
+				// Only about:blank can match an announced LoadHTML without base.
+				v.pendingNavToken = v.app.noteNavigationStarted(v.label, strings.EqualFold(addr, "about:blank"))
 				// A page that is still loading is not yet committed (fail-closed).
 				v.app.setShownPage(v.label, &ipc.PageCall{Window: label})
 			}

@@ -506,3 +506,106 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 		t.Error("different command claimed direct IPC answer")
 	}
 }
+
+// Mirrors pkg/runtime/darwin/policy_routes_test.go: TestOwnHTMLDocument.
+func TestAdapterOwnHTMLDocument(t *testing.T) {
+	const removeCmd = "plugin:fs|remove"
+	files := fstest.MapFS{"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)}}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, _ := newSecurityTestApp(t, pol, Settings{GOOS: "darwin"})
+	slot := new(policySlot)
+	slot.current.Store(&documentPolicy{IPCOptions: IPCOptions{Policy: pol}, goos: "darwin"})
+	slot.owner.Store(app)
+
+	// Plain about:blank (not loaded by the app) is refused for commands, resources, and events.
+	if _, _, err := slot.Authorize("main", "main", "about:blank", removeCmd); err == nil {
+		t.Error("untracked about:blank ran command")
+	}
+	// data: URL never counts as an announced app HTML document.
+	app.expectHTMLDocument("main")
+	dataTok := app.noteNavigationStarted("main", false)
+	app.noteNavigationCommitted("main", dataTok)
+	if app.isAppHTMLDocument("main") {
+		t.Error("data: URL counted as app HTML document")
+	}
+	// Cancelled LoadHTML before start cannot authorize about:blank.
+	app.cancelHTMLDocument("main")
+	cancelTok := app.noteNavigationStarted("main", true)
+	app.noteNavigationCommitted("main", cancelTok)
+	if app.isAppHTMLDocument("main") {
+		t.Error("cancelled LoadHTML counted as app HTML document")
+	}
+
+	// Announced LoadHTML without base that starts and commits as about:blank is allowed.
+	app.expectHTMLDocument("main")
+	tok := app.noteNavigationStarted("main", true)
+	app.noteNavigationCommitted("main", tok)
+	if !app.isAppHTMLDocument("main") {
+		t.Fatal("committed LoadHTML was not marked as app document")
+	}
+	if _, _, err := slot.Authorize("main", "main", "about:blank", removeCmd); err != nil {
+		t.Errorf("committed LoadHTML refused command: %v", err)
+	}
+	// LocalOrigins override without about:blank still refuses own HTML document,
+	// while extra origins (LocalOrigins option / devUrl) do not break it.
+	slotExtra := new(policySlot)
+	slotExtra.current.Store(&documentPolicy{IPCOptions: IPCOptions{Policy: pol, LocalOrigins: []string{"http://127.0.0.1:8080"}}, goos: "darwin"})
+	slotExtra.owner.Store(app)
+	if _, _, err := slotExtra.Authorize("main", "main", "about:blank", removeCmd); err != nil {
+		t.Errorf("committed LoadHTML refused when LocalOrigins option set: %v", err)
+	}
+	restrictedPol := pol.Clone()
+	restrictedPol.LocalOrigins = []string{"gouri://localhost"}
+	slotRestricted := new(policySlot)
+	slotRestricted.current.Store(&documentPolicy{IPCOptions: IPCOptions{Policy: restrictedPol}, goos: "darwin"})
+	slotRestricted.owner.Store(app)
+	if _, _, err := slotRestricted.Authorize("main", "main", "about:blank", removeCmd); err == nil {
+		t.Error("explicit LocalOrigins override without about:blank allowed LoadHTML document")
+	}
+	// Subframe about:blank does NOT inherit AppDocument.
+	subReq, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/data").Extension(rt.CommittedSender{
+		Label:     "main",
+		URL:       "about:blank",
+		MainFrame: false,
+	}), []byte(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subCtx, err := app.schemeRequestContext(nil, "main", subReq, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckAppResource(subCtx, nil) == nil {
+		t.Error("subframe about:blank inherited AppDocument for app resource")
+	}
+	// Main-frame about:blank with AppDocument is allowed for app resources and events.
+	mainReq, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/data").Extension(rt.CommittedSender{
+		Label:     "main",
+		URL:       "about:blank",
+		MainFrame: true,
+	}), []byte(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainCtx, err := app.schemeRequestContext(nil, "main", mainReq, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ipc.CheckAppResource(mainCtx, nil); err != nil {
+		t.Errorf("main-frame app HTML document refused app resource: %v", err)
+	}
+	page := app.schemePage("main", "main", mainReq)
+	if !app.ipcGuard("main").MayReceiveEvents(page) {
+		t.Error("main-frame app HTML document refused events")
+	}
+
+	// Navigating away clears AppDocument.
+	nextTok := app.noteNavigationStarted("main", false)
+	app.noteNavigationCommitted("main", nextTok)
+	if app.isAppHTMLDocument("main") {
+		t.Error("AppDocument survived navigation to another page")
+	}
+}

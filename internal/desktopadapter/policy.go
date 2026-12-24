@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/htmldoc"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -47,6 +48,65 @@ func (a *App) holder(webview string) *NativeWindow {
 		}
 	}
 	return nil
+}
+
+// htmlTrackerLocked returns the htmldoc.Tracker for viewLabel. Caller holds a.mu.
+func (a *App) htmlTrackerLocked(viewLabel string) *htmldoc.Tracker {
+	if a.htmlDocs == nil {
+		a.htmlDocs = map[string]*htmldoc.Tracker{}
+	}
+	t := a.htmlDocs[viewLabel]
+	if t == nil {
+		t = &htmldoc.Tracker{}
+		a.htmlDocs[viewLabel] = t
+	}
+	return t
+}
+
+func (a *App) expectHTMLDocument(viewLabel string) {
+	a.mu.Lock()
+	a.htmlTrackerLocked(viewLabel).Expect()
+	a.mu.Unlock()
+}
+
+func (a *App) failHTMLDocument(viewLabel string) {
+	a.mu.Lock()
+	a.htmlTrackerLocked(viewLabel).Failed()
+	a.mu.Unlock()
+}
+
+func (a *App) cancelHTMLDocument(viewLabel string) {
+	a.mu.Lock()
+	a.htmlTrackerLocked(viewLabel).Cancel()
+	a.mu.Unlock()
+}
+
+func (a *App) noteNavigationStarted(viewLabel string, blank bool) uint64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.htmlSeq++
+	tok := a.htmlSeq
+	a.htmlTrackerLocked(viewLabel).Started(tok, blank)
+	return tok
+}
+
+func (a *App) noteNavigationCommitted(viewLabel string, token uint64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.htmlTrackerLocked(viewLabel).Committed(token)
+}
+
+func (a *App) isAppHTMLDocument(viewLabel string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.htmlDocs == nil {
+		return false
+	}
+	t := a.htmlDocs[viewLabel]
+	return t != nil && t.Current()
 }
 
 // setShownPage records the committed page of a webview (nil clears it).
@@ -151,9 +211,10 @@ func (a *App) schemePage(winLabel, viewLabel string, r http.Request[[]byte]) *ip
 		}
 		if sender.URL != "" {
 			return &ipc.PageCall{
-				Window:  winLabel,
-				Origin:  ipc.OriginFromURL(sender.URL),
-				PageURL: sender.URL,
+				Window:      winLabel,
+				Origin:      ipc.OriginFromURL(sender.URL),
+				PageURL:     sender.URL,
+				AppDocument: sender.MainFrame && a.isAppHTMLDocument(viewLabel),
 			}
 		}
 	}

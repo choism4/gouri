@@ -125,6 +125,12 @@ func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 	return err
 }
 
+// AuthorizeScoped decides whether the page may call cmd using g.Policy and
+// returns the merged command scope when allowed.
+func (g RuntimeGuard) AuthorizeScoped(call PageCall, cmd string) (*CommandScope, error) {
+	return g.Policy.authorizeCall(g.caller(call), cmd)
+}
+
 // policyProbe travels to the router in place of a command. The router answers
 // it with its decision about cmd and runs nothing.
 type policyProbe struct {

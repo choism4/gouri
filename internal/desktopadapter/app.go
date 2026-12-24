@@ -11,6 +11,7 @@ import (
 
 	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/htmldoc"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
@@ -132,6 +133,8 @@ type App struct {
 	leaving    []*NativeWindow // closed, but the port still has them and their labels
 	shown      map[string]*ipc.PageCall
 	warnedPage map[string]*ipc.PageCall
+	htmlDocs   map[string]*htmldoc.Tracker
+	htmlSeq    uint64
 	icon       *image.Image // of every new window
 }
 
