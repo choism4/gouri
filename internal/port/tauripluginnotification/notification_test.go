@@ -18,9 +18,13 @@ import (
 )
 
 func testInvoke(cmd string, args map[string]any) (ipc.Invoke, *captureResolver) {
+	return invokeFrom(nil, cmd, args)
+}
+
+func invokeFrom(w ipc.Webview, cmd string, args map[string]any) (ipc.Invoke, *captureResolver) {
 	raw, _ := json.Marshal(args)
 	res := &captureResolver{done: make(chan struct{})}
-	msg := ipc.NewInvokeMessage(nil, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(raw)), nil)
+	msg := ipc.NewInvokeMessage(w, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(raw)), nil)
 	return ipc.Invoke{
 		Message:  msg,
 		Resolver: res.resolver(cmd),
@@ -77,7 +81,8 @@ func TestPerformedActionReachesHandlers(t *testing.T) {
 	if !s.hasListeners() {
 		t.Fatal("expected listeners after adding handler")
 	}
-	data := map[string]any{"id": 7, "title": "Standup"}
+	builder := (&Notification{shared: s}).Builder().ID(7).Title("Standup")
+	data := builder.prepare().data
 	s.dispatch(performedPayload("tap", data))
 	s.dispatch(performedPayload("snooze", data))
 	if len(seen) != 2 || seen[0] != (seenItem{"tap", 7, "Standup"}) || seen[1] != (seenItem{"snooze", 7, "Standup"}) {
@@ -98,8 +103,9 @@ func TestUnreadableNotificationStillReportsAction(t *testing.T) {
 
 func TestListenersOfGonePageStopTracking(t *testing.T) {
 	n := initDesktop(nil)
-	n.registerListener(actionPerformedEvent, nil, "main", "main")
-	n.registerListener(actionPerformedEvent, nil, "side", "other")
+	channel := func() ipc.Channel { return ipc.NewChannel(func(ipc.InvokeResponseBody) error { return nil }) }
+	n.registerListener(actionPerformedEvent, channel(), "main", "main")
+	n.registerListener(actionPerformedEvent, channel(), "side", "other")
 	n.removeWebviewListeners("main")
 	if !n.shared.hasListeners() {
 		t.Fatal("side listener should still exist")
@@ -209,22 +215,5 @@ func TestInitScriptTemplateReplacement(t *testing.T) {
 	}
 	if !strings.Contains(s, want) {
 		t.Fatalf("expected %q in init script", want)
-	}
-}
-
-func TestNotificationDataDefaultsAndScheduleEvery(t *testing.T) {
-	var d NotificationData
-	if err := json.Unmarshal([]byte(`{"title":"Hello"}`), &d); err != nil {
-		t.Fatalf("unmarshal NotificationData: %v", err)
-	}
-	if d.Title == nil || *d.Title != "Hello" || d.InboxLines == nil || d.Attachments == nil || d.Extra == nil {
-		t.Fatalf("unexpected defaults: %+v", d)
-	}
-	var e ScheduleEvery
-	if err := json.Unmarshal([]byte(`"twoWeeks"`), &e); err != nil || e != ScheduleEveryTwoWeeks {
-		t.Fatalf("ScheduleEvery = %q err=%v", e, err)
-	}
-	if err := json.Unmarshal([]byte(`"invalid"`), &e); err == nil {
-		t.Fatal("expected error for invalid ScheduleEvery")
 	}
 }

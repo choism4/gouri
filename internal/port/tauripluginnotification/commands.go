@@ -15,6 +15,8 @@ type activeID struct {
 	ID int32 `json:"id"`
 }
 
+func (a *activeID) UnmarshalJSON(data []byte) error { return decodeStruct(data, "ActiveId", a) }
+
 func (n *Notification) extendAPI() tauri.InvokeHandler {
 	return func(i ipc.Invoke) bool {
 		cmd := i.Message.Command()
@@ -148,7 +150,7 @@ func (n *Notification) handleSyncCommand(cmd string, i ipc.Invoke) {
 			wvLabel = w.Label()
 			winLabel = w.WindowLabel()
 		}
-		n.registerListener(event, &ch, wvLabel, winLabel)
+		n.registerListener(event, ch, wvLabel, winLabel)
 		body, merr := ipc.MarshalIpcResponse(nil)
 		if merr != nil {
 			i.Resolver.Reject(ipc.InvokeErrorFromString(merr.Error()))

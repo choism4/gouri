@@ -7,7 +7,8 @@
 package tauripluginnotification
 
 import (
-	"encoding/json"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/notifyrust"
@@ -22,7 +23,7 @@ type ActionHandler func(*ActionPerformed)
 
 type listener struct {
 	event   string
-	channel *ipc.Channel
+	channel ipc.Channel // owned by the listener
 	webview string
 	window  string
 }
@@ -55,41 +56,53 @@ func (s *shared) hasListeners() bool {
 	return false
 }
 
+// retainListeners closes the channels of the listeners that go, where Rust drops them. The page then
+// forgets its callback.
 func (s *shared) retainListeners(keep func(listener) bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := s.listeners[:0]
+	var kept, gone []listener
 	for _, l := range s.listeners {
 		if keep(l) {
-			out = append(out, l)
+			kept = append(kept, l)
+		} else {
+			gone = append(gone, l)
 		}
 	}
-	s.listeners = out
+	s.listeners = kept
+	s.mu.Unlock()
+	for _, l := range gone {
+		l.channel.Close()
+	}
 }
 
-func (s *shared) dispatch(payload map[string]any) {
-	raw, err := json.Marshal(payload)
-	if err == nil {
-		var performed ActionPerformed
-		if json.Unmarshal(raw, &performed) == nil {
-			s.mu.Lock()
-			handlers := append([]ActionHandler(nil), s.handlers...)
-			s.mu.Unlock()
-			for _, h := range handlers {
-				h(&performed)
-			}
+// dispatch hands an action to the Go handlers and the JavaScript listeners. All of them run without
+// the lock, so they may register handlers or remove listeners themselves. Upstream sends to the
+// listeners with the lock held; here clones keep the channels open meanwhile.
+func (s *shared) dispatch(payload any) {
+	body, err := ipc.MarshalIpcResponse(payload)
+	if err != nil {
+		return
+	}
+	var performed ActionPerformed
+	if performed.UnmarshalJSON([]byte(body.JSON)) == nil {
+		s.mu.Lock()
+		handlers := slices.Clone(s.handlers)
+		s.mu.Unlock()
+		for _, h := range handlers {
+			h(&performed)
 		}
 	}
 	s.mu.Lock()
-	listeners := append([]listener(nil), s.listeners...)
-	s.mu.Unlock()
-	for _, l := range listeners {
-		if l.event == actionPerformedEvent && l.channel != nil {
-			body, merr := ipc.MarshalIpcResponse(payload)
-			if merr == nil {
-				_ = l.channel.Send(body)
-			}
+	var channels []ipc.Channel
+	for _, l := range s.listeners {
+		if l.event == actionPerformedEvent {
+			channels = append(channels, l.channel.Clone())
 		}
+	}
+	s.mu.Unlock()
+	for _, c := range channels {
+		_ = c.Send(body)
+		c.Close()
 	}
 }
 
@@ -165,7 +178,7 @@ func (n *Notification) OnAction(handler ActionHandler) error {
 	return nil
 }
 
-func (n *Notification) registerListener(event string, ch *ipc.Channel, webviewLabel, windowLabel string) {
+func (n *Notification) registerListener(event string, ch ipc.Channel, webviewLabel, windowLabel string) {
 	n.shared.mu.Lock()
 	n.shared.listeners = append(n.shared.listeners, listener{
 		event:   event,
@@ -178,7 +191,7 @@ func (n *Notification) registerListener(event string, ch *ipc.Channel, webviewLa
 
 func (n *Notification) removeListener(event string, channelID uint32) {
 	n.shared.retainListeners(func(l listener) bool {
-		return !(l.event == event && l.channel != nil && l.channel.ID() == channelID)
+		return !(l.event == event && l.channel.ID() == channelID)
 	})
 }
 
@@ -210,84 +223,162 @@ type impNotification struct {
 	identifier string
 	isDev      bool
 	actions    [][2]string
+
+	id     int32
+	data   any  // what an action reports as its notification
+	report bool // somebody listens to actions
 }
 
+// ID sets the notification identifier.
+func (b *NotificationBuilder) ID(id int32) *NotificationBuilder { b.data.ID = id; return b }
+
+// ChannelID sets the notification channel that delivers this notification. Only used on Android.
+func (b *NotificationBuilder) ChannelID(id string) *NotificationBuilder {
+	b.data.ChannelID = &id
+	return b
+}
+
+// Title sets the notification title.
 func (b *NotificationBuilder) Title(title string) *NotificationBuilder {
 	b.data.Title = &title
 	return b
 }
 
-func (b *NotificationBuilder) Body(body string) *NotificationBuilder {
-	b.data.Body = &body
+// Body sets the notification body.
+func (b *NotificationBuilder) Body(body string) *NotificationBuilder { b.data.Body = &body; return b }
+
+// Schedule sets when the notification fires. Ignored on desktop.
+func (b *NotificationBuilder) Schedule(schedule Schedule) *NotificationBuilder {
+	b.data.Schedule = &schedule
 	return b
 }
 
-func (b *NotificationBuilder) Icon(icon string) *NotificationBuilder {
-	b.data.Icon = &icon
+// LargeBody sets multiline text. Ignored on desktop.
+func (b *NotificationBuilder) LargeBody(largeBody string) *NotificationBuilder {
+	b.data.LargeBody = &largeBody
 	return b
 }
 
-func (b *NotificationBuilder) Sound(sound string) *NotificationBuilder {
-	b.data.Sound = &sound
+// Summary sets the detail text for LargeBody, InboxLine or GroupSummary. Ignored on desktop.
+func (b *NotificationBuilder) Summary(summary string) *NotificationBuilder {
+	b.data.Summary = &summary
 	return b
 }
 
+// ActionTypeID chooses the action type of this notification.
 func (b *NotificationBuilder) ActionTypeID(id string) *NotificationBuilder {
 	b.data.ActionTypeID = &id
 	return b
 }
 
+// Group sets the identifier that groups notifications. Ignored on desktop.
+func (b *NotificationBuilder) Group(group string) *NotificationBuilder {
+	b.data.Group = &group
+	return b
+}
+
+// GroupSummary makes this notification the summary of its group on Android.
+func (b *NotificationBuilder) GroupSummary() *NotificationBuilder {
+	b.data.GroupSummary = true
+	return b
+}
+
+// Sound sets the sound resource name.
+func (b *NotificationBuilder) Sound(sound string) *NotificationBuilder {
+	b.data.Sound = &sound
+	return b
+}
+
+// InboxLine appends an inbox line. Ignored on desktop.
+func (b *NotificationBuilder) InboxLine(line string) *NotificationBuilder {
+	b.data.InboxLines = append(b.data.InboxLines, line)
+	return b
+}
+
+// Icon sets the notification icon.
+func (b *NotificationBuilder) Icon(icon string) *NotificationBuilder { b.data.Icon = &icon; return b }
+
+// LargeIcon sets the large icon on Android.
+func (b *NotificationBuilder) LargeIcon(largeIcon string) *NotificationBuilder {
+	b.data.LargeIcon = &largeIcon
+	return b
+}
+
+// IconColor sets the icon color on Android.
+func (b *NotificationBuilder) IconColor(iconColor string) *NotificationBuilder {
+	b.data.IconColor = &iconColor
+	return b
+}
+
+// Attachment appends an attachment. Ignored on desktop.
+func (b *NotificationBuilder) Attachment(attachment Attachment) *NotificationBuilder {
+	b.data.Attachments = append(b.data.Attachments, attachment)
+	return b
+}
+
+// Extra stores a payload in the notification. Like upstream it panics on a value without a JSON form.
+func (b *NotificationBuilder) Extra(key string, value any) *NotificationBuilder {
+	v, err := toValue(value)
+	if err != nil {
+		panic(err)
+	}
+	b.data.Extra[key] = v
+	return b
+}
+
+// Ongoing keeps the user from dismissing the notification on Android.
+func (b *NotificationBuilder) Ongoing() *NotificationBuilder { b.data.Ongoing = true; return b }
+
+// AutoCancel cancels the notification when the user clicks it. Ignored on desktop.
+func (b *NotificationBuilder) AutoCancel() *NotificationBuilder { b.data.AutoCancel = true; return b }
+
+// Silent presents the notification silently on iOS.
+func (b *NotificationBuilder) Silent() *NotificationBuilder { b.data.Silent = true; return b }
+
+// When sets the time of the event, in milliseconds since 1970. Only used on Android.
+func (b *NotificationBuilder) When(when int64) *NotificationBuilder { b.data.When = &when; return b }
+
+// UsesChronometer shows When as a stopwatch on Android.
+func (b *NotificationBuilder) UsesChronometer() *NotificationBuilder {
+	b.data.UsesChronometer = true
+	return b
+}
+
+// ChronometerCountDown makes the chronometer count down on Android.
+func (b *NotificationBuilder) ChronometerCountDown() *NotificationBuilder {
+	b.data.ChronometerCountDown = true
+	return b
+}
+
 // Show mirrors NotificationBuilder::show on desktop.
 func (b *NotificationBuilder) Show() error {
-	var identifier string
-	var productName string
-	var isDev bool
-	if b.app != nil {
-		isDev = b.app.IsDev()
-		if b.app.Config() != nil {
-			identifier = b.app.Config().Identifier
-			if b.app.Config().ProductName != nil {
-				productName = *b.app.Config().ProductName
-			}
-		}
-	}
-	imp := impNotification{identifier: identifier, isDev: isDev}
-	if b.data.Title != nil {
-		v := *b.data.Title
-		imp.title = &v
-	} else if productName != "" {
-		v := productName
-		imp.title = &v
-	}
-	if b.data.Body != nil {
-		v := *b.data.Body
-		imp.body = &v
-	}
-	if b.data.Icon != nil {
-		v := *b.data.Icon
-		imp.icon = &v
-	}
-	if b.data.Sound != nil {
-		v := *b.data.Sound
-		imp.sound = &v
-	}
-	report := b.shared.hasListeners()
-	if report && b.data.ActionTypeID != nil {
-		b.shared.mu.Lock()
-		at, ok := b.shared.actionTypes[*b.data.ActionTypeID]
-		b.shared.mu.Unlock()
-		if ok {
-			for _, a := range at.Actions {
-				imp.actions = append(imp.actions, [2]string{a.ID, a.Title})
-			}
-		}
-	}
+	return b.prepare().showOrTrack(b.shared, b.onClose)
+}
 
-	var dataMap any
-	if raw, err := json.Marshal(&b.data); err == nil {
-		_ = json.Unmarshal(raw, &dataMap)
+// prepare is Show up to the call that shows the notification.
+func (b *NotificationBuilder) prepare() impNotification {
+	imp := impNotification{id: b.data.ID, title: b.data.Title, body: b.data.Body, icon: b.data.Icon, sound: b.data.Sound}
+	if b.app != nil {
+		imp.isDev = b.app.IsDev()
+		if config := b.app.Config(); config != nil {
+			imp.identifier = config.Identifier
+			if imp.title == nil {
+				imp.title = config.ProductName
+			}
+		}
 	}
-	return imp.showOrTrack(b.shared, b.data.ID, dataMap, report, b.onClose)
+	imp.report = b.shared.hasListeners()
+	if imp.report && b.data.ActionTypeID != nil {
+		b.shared.mu.Lock()
+		at := b.shared.actionTypes[*b.data.ActionTypeID]
+		b.shared.mu.Unlock()
+		for _, a := range at.Actions {
+			imp.actions = append(imp.actions, [2]string{a.ID, a.Title})
+		}
+	}
+	// A notification without a JSON form, with a date before the year 0, is null.
+	imp.data, _ = toValue(&b.data)
+	return imp
 }
 
 func (imp impNotification) build() (*notifyrust.Notification, error) {
@@ -313,4 +404,10 @@ func (imp impNotification) build() (*notifyrust.Notification, error) {
 		return nil, err
 	}
 	return n, nil
+}
+
+// isInstalled tells, on Windows, whether the notification gets the AppUserModelID of the application.
+// Only the installer registers that, so an executable in the output directory of cargo has none.
+func isInstalled(exeDir string) bool {
+	return !strings.HasSuffix(exeDir, `\target\debug`) && !strings.HasSuffix(exeDir, `\target\release`)
 }

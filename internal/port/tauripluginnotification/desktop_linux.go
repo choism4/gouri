@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri-plugin-notification 2.8.1, src/desktop.rs (Linux/BSD).
-// Note: Go has no zbus/D-Bus dependency in go.mod; the signal tracker mirrors
-// upstream's state transitions and falls back gracefully when no session bus
-// client is available.
+//
+// Upstream talks to the notification server over D-Bus. The port has no D-Bus client, so nothing is
+// shown on Linux yet and no signal arrives: only what happens on a signal is translated.
 
 package tauripluginnotification
 
@@ -41,21 +41,15 @@ func configurePlatformNotification(*notifyrust.Notification, string, bool) error
 	return nil
 }
 
-func (imp impNotification) showOrTrack(s *shared, id int32, data any, report bool, onClose func()) error {
+func (imp impNotification) showOrTrack(_ *shared, _ func()) error {
 	n, err := imp.build()
 	if err != nil {
 		return err
 	}
-	if report {
+	if imp.report {
 		n.Action("default", "")
 	}
-	go func() {
-		_, _ = n.Show()
-		_ = id
-		_ = data
-		_ = onClose
-		_ = s
-	}()
+	go func() { _, _ = n.Show() }()
 	return nil
 }
 
@@ -87,7 +81,4 @@ func onSignal(s *shared, member string, serverID uint32, action string) {
 	}
 }
 
-func closeTracked(s *shared, ids []int32) {
-	_ = s
-	_ = ids
-}
+func closeTracked(*shared, []int32) {}
