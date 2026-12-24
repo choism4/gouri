@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+8	macos,windows,linux	fn	get_state_flags	280417a56735	translated	unit		internal/port/tauripluginwindowstate/cmd.go#getStateFlags	Validates bits and returns exact upstream error message.
+22	macos,windows,linux	fn	save_window_state	5cbba39722e0	translated	read		internal/port/tauripluginwindowstate/cmd.go#saveWindowStateCmd	Calls getStateFlags then saveWindowState.
+32	macos,windows,linux	fn	restore_state	e3b7d821e02d	translated	read		internal/port/tauripluginwindowstate/cmd.go#restoreStateCmd	Looks up window by label with exact upstream error message and calls restoreState.
+46	macos,windows,linux	fn	filename	992c955f5e9f	translated	unit		internal/port/tauripluginwindowstate/cmd.go#filenameCmd	Returns configured filename string.

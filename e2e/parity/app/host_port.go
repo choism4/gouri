@@ -3,7 +3,13 @@
 package main
 
 import (
+	"errors"
+	"os"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginprocess"
+	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -38,4 +44,28 @@ func attachHostObserver(app core.App) bool {
 		}
 	})
 	return true
+}
+
+func attachPortPlugins(app core.App) (bool, error) {
+	reg, ok := app.(interface{ RegisterPortPlugin(*tauri.Plugin) error })
+	if !ok {
+		return false, nil
+	}
+	if err := reg.RegisterPortPlugin(tauripluginprocess.Init()); err != nil {
+		return false, err
+	}
+	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
+		if err := reg.RegisterPortPlugin(tauripluginwindowstate.NewBuilder().Build()); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func exitCodeFromErr(err error) (int, bool) {
+	var exitErr desktopadapter.ExitError
+	if errors.As(err, &exitErr) {
+		return int(exitErr.Code), true
+	}
+	return 0, false
 }

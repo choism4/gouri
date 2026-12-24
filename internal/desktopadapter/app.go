@@ -567,6 +567,32 @@ func (a *App) SetRunEventObserver(fn func(tauri.RunEvent)) {
 	a.opts.OnRunEvent = fn
 }
 
+// RegisterPortPlugin registers a translated tauri.Plugin on the underlying
+// tauri application. Before Build runs it is appended to Options.Connect so
+// its Initialize, WindowCreated, and OnEvent hooks run in Tauri's order;
+// after Build runs it delegates directly to AppHandle.Plugin.
+func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
+	a.mu.Lock()
+	switch a.phase {
+	case collecting:
+		a.opts.Connect = append(a.opts.Connect, func(b *tauri.Builder, _ *tauri.Context, _ Application) (*tauri.Builder, error) {
+			return b.Plugin(p)
+		})
+		a.mu.Unlock()
+		return nil
+	case built, running:
+		native := a.native
+		a.mu.Unlock()
+		if native == nil {
+			return ErrStopped
+		}
+		return native.Handle().Plugin(p)
+	default:
+		a.mu.Unlock()
+		return ErrStopped
+	}
+}
+
 // event gets the events of the loop, after the plugins did.
 func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 	a.mu.Lock()
