@@ -830,6 +830,147 @@ func TestAdapterFailedWindow(t *testing.T) {
 	}
 }
 
+// A window that fails after reaching the port during Run notifies a.gone the same way forget does,
+// so RunEventExitRequested(nil) ends the application unless a plugin prevents it.
+func TestAdapterFailedWindowExitPolicy(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	fail := errors.New("attach failed")
+
+	// Only window fails during Run (from a goroutine): exits on its own without Quit.
+	t.Run("only window during Run from goroutine", func(t *testing.T) {
+		onGlass(t, func(d *desk, o *desktopadapter.Options) {
+			o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+				return b.Plugin(&tauri.Plugin{Name: "obs", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
+					if v, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && v.Code == nil {
+						d.note("exit nil")
+					}
+				}})
+			})
+		}, func(d *desk, g *glass) {
+			restore := tauri.FailAttachWebview(func(w *tauri.Window) error {
+				if w.Label() == "a" {
+					return fail
+				}
+				return nil
+			})
+			defer restore()
+			go func() {
+				d.running()
+				if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.Is(err, fail) {
+					t.Errorf("CreateWindow: %v %v", w, err)
+				}
+			}()
+			d.run(nil)
+			d.want("exit nil", "returned")
+			if len(g.panes) != 1 || !g.panes[0].closed || len(d.handle.Windows()) != 0 {
+				t.Errorf("panes=%d closed=%t windows=%d", len(g.panes), len(g.panes) == 1 && g.panes[0].closed, len(d.handle.Windows()))
+			}
+		})
+	})
+
+	// Failure before Run stays as it is today: the application does not exit when Run starts.
+	t.Run("before Run stays running", func(t *testing.T) {
+		onGlass(t, nil, func(d *desk, g *glass) {
+			restore := tauri.FailAttachWebview(func(w *tauri.Window) error {
+				if w.Label() == "a" {
+					return fail
+				}
+				return nil
+			})
+			defer restore()
+			if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.Is(err, fail) {
+				t.Fatalf("CreateWindow: %v %v", w, err)
+			}
+			go func() {
+				d.running()
+				d.running()
+				d.note("still running")
+				d.Quit()
+			}()
+			d.run(nil)
+			d.want("still running", "returned")
+			if len(g.panes) != 1 || !g.panes[0].closed {
+				t.Errorf("panes=%d closed=%t", len(g.panes), len(g.panes) == 1 && g.panes[0].closed)
+			}
+		})
+	})
+
+	// Failure during Run while another window lives: the application keeps running.
+	t.Run("while another window lives", func(t *testing.T) {
+		onGlass(t, nil, func(d *desk, g *glass) {
+			restore := tauri.FailAttachWebview(func(w *tauri.Window) error {
+				if w.Label() == "a" {
+					return fail
+				}
+				return nil
+			})
+			defer restore()
+			other := d.create("other")
+			go func() {
+				d.running()
+				if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.Is(err, fail) {
+					t.Errorf("CreateWindow: %v %v", w, err)
+				}
+				d.running()
+				d.note("still running")
+				other.Close()
+			}()
+			d.run(nil)
+			d.want("still running", "destroyed other", "returned")
+			if len(g.panes) != 2 || !g.panes[0].closed || !g.panes[1].closed {
+				t.Errorf("panes=%d", len(g.panes))
+			}
+		})
+	})
+
+	// Plugin prevents the first RunEventExitRequested(nil) once, then allows the second.
+	t.Run("plugin prevents once", func(t *testing.T) {
+		var prevented chan struct{}
+		onGlass(t, func(d *desk, o *desktopadapter.Options) {
+			prevent := true
+			ch := make(chan struct{})
+			prevented = ch
+			o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+				return b.Plugin(&tauri.Plugin{Name: "once", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
+					if v, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && v.Code == nil {
+						if prevent {
+							prevent = false
+							d.note("plugin: prevented")
+							_ = e.PreventExit()
+							close(ch)
+							return
+						}
+						d.note("plugin: allowed")
+					}
+				}})
+			})
+		}, func(d *desk, g *glass) {
+			restore := tauri.FailAttachWebview(func(w *tauri.Window) error {
+				if w.Label() == "a" {
+					return fail
+				}
+				return nil
+			})
+			defer restore()
+			go func() {
+				d.running()
+				if w, err := d.CreateWindow(core.WindowOptions{Label: "a"}); w != nil || !errors.Is(err, fail) {
+					t.Errorf("CreateWindow: %v %v", w, err)
+				}
+				<-prevented
+				d.running()
+				d.note("still running")
+				d.create("b").Close()
+			}()
+			d.run(nil)
+			d.want("plugin: prevented", "still running", "destroyed b", "plugin: allowed", "returned")
+			if len(g.panes) != 2 || !g.panes[0].closed || !g.panes[1].closed {
+				t.Errorf("panes=%d", len(g.panes))
+			}
+		})
+	})
+}
+
 // A window destroyed between manager registration and adopt must be forgotten immediately.
 func TestAdapterAdoptAlreadyGone(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
