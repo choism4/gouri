@@ -61,7 +61,7 @@ case "$CMD" in
     ;;
   gouri)
     rm -rf "$OUT/gouri"
-    go run ./cmd/gouri build --dir e2e/parity/app --out "$OUT/gouri" --no-bundle
+    GOFLAGS="${PARITY_GOFLAGS:-}" go run ./cmd/gouri build --dir e2e/parity/app --out "$OUT/gouri" --no-bundle
     go build -o "$OUT/dragsource$EXE" ./e2e/gate4/dragsource
     go build -o "$OUT/runner$EXE" ./e2e/parity/runner
     if [ "$OS" = darwin ]; then
