@@ -42,7 +42,10 @@ func TestApplyRangeWindowClampsChunks(t *testing.T) {
 func TestServeLocalFileRangeCapsAndFullBodyFallback(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	payload := bytes.Repeat([]byte("0123456789abcdef"), 64) // 1024 bytes
 	filePath := filepath.Join(dir, "sample.bin")
 	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
