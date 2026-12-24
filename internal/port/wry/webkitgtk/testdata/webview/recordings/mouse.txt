@@ -1,0 +1,33 @@
+# pages
+load: main started app://localhost/one
+load: main finished app://localhost/one
+load: main started app://localhost/two
+load: main finished app://localhost/two
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+scheme: id=main GET app://localhost/two origin=- x-test=- type=- body=""
+title: main "one"
+title: main ""
+title: main "two"
+# prevented
+ipc: app://localhost/two "mousedown 3 8 10 20 1 false false false false false"
+ipc: app://localhost/two "mousedown 4 31 10 20 1 true true true true false"
+ipc: app://localhost/two "mouseup 3 16 10 20 1 false false false false false"
+ipc: app://localhost/two "mouseup 4 0 10 20 1 false false false false false"
+ipc: app://localhost/two "mousedown 3 8 5 10 1 false false false false false"
+ipc: app://localhost/two "mouseup 3 0 0 10 1 false false false false false"
+# back
+ipc: app://localhost/two "mousedown 3 8 10 20 1 false false false false false"
+ipc: app://localhost/two "mouseup 3 0 10 20 1 false false false false false"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+title: main ""
+title: main "one"
+url: app://localhost/one
+# forward
+ipc: app://localhost/one "mousedown 4 16 10 20 1 false false false false false"
+ipc: app://localhost/one "mouseup 4 0 10 20 1 false false false false false"
+load: main started app://localhost/two
+load: main finished app://localhost/two
+title: main ""
+title: main "two"
+url: app://localhost/two

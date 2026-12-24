@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -363,7 +365,7 @@ func TestAdapterRestart(t *testing.T) {
 	fail := errors.New("fault")
 	for _, result := range []error{nil, fail} {
 		onEach(t, func(d *desk, o *desktopadapter.Options) {
-			o.Restart = func() error {
+			o.Restart = func(tauriutils.Env) error {
 				if !d.system.closed || !d.system.windows[0].closed || d.system.loops != 1 {
 					t.Error("something native is left")
 				}
@@ -391,11 +393,51 @@ func TestAdapterRestart(t *testing.T) {
 	}
 	// Nothing else starts it.
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
-		o.Restart = func() error { t.Error("restarted"); return nil }
+		o.Restart = func(tauriutils.Env) error { t.Error("restarted"); return nil }
 	}, func(d *desk) {
 		d.create("main")
 		_ = d.handle.Exit(3)
 		d.run(desktopadapter.ExitError{Code: 3})
+	})
+	// Meanwhile nobody can end the process, which then would not start again.
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		o.Restart = func(tauriutils.Env) error {
+			if d.handle.Exit(7) == nil || elsewhere(func() error { return d.handle.Exit(7) }) == nil {
+				t.Error("an exit after the end is not an error")
+			}
+			d.note("restart")
+			return nil
+		}
+	}, func(d *desk) {
+		d.create("main")
+		_ = d.handle.RequestRestart()
+		d.run(nil)
+		d.want("new main", "destroyed main", "restart", "returned")
+	})
+}
+
+// A restart uses the arguments and the AppImage that the application was built with. A program can
+// take its subcommand off the arguments, and keep APPIMAGE from its children.
+func TestAdapterRestartEnvironment(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	t.Setenv("APPIMAGE", "/home/demo.AppImage")
+	args := os.Args
+	defer func() { os.Args = args }()
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		os.Args = []string{"demo", "open", "file"}
+		os.Setenv("APPIMAGE", "/home/demo.AppImage")
+		o.Restart = func(env tauriutils.Env) error {
+			d.note("%q %s", env.ArgsOS, env.AppImage)
+			return nil
+		}
+	}, func(d *desk) {
+		d.create("main")
+		os.Args[1] = "changed"
+		os.Args = os.Args[:1]
+		os.Unsetenv("APPIMAGE")
+		_ = d.handle.RequestRestart()
+		d.run(nil)
+		d.want("new main", "destroyed main", `["demo" "open" "file"] /home/demo.AppImage`, "returned")
 	})
 }
 
@@ -668,25 +710,106 @@ func TestAdapterReportsBeforeTheLoopReturns(t *testing.T) {
 func TestAdapterCloseWhileAWindowIsMade(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	var first *desktopadapter.NativeWindow
-	onEach(t, func(_ *desk, o *desktopadapter.Options) {
-		factory := o.Windows
-		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
-			if w.Config.Label == "bad" {
+	for _, half := range []bool{false, true} { // half of the window is there and has to go again
+		onEach(t, func(_ *desk, o *desktopadapter.Options) {
+			factory := o.Windows
+			o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
+				if w.Config.Label != "bad" {
+					return factory(h, w)
+				}
 				first.Close()
+				if half {
+					made, err := tauri.HeadlessWindow(h, w.Config)
+					if err != nil {
+						t.Error(err)
+						return nil, err
+					}
+					_ = made.Window.Dispatcher().Destroy()
+				}
 				return nil, errors.New("fault")
 			}
-			return factory(h, w)
+		}, func(d *desk) {
+			first = d.create("first")
+			go func() {
+				if _, err := d.CreateWindow(core.WindowOptions{Label: "bad"}); err == nil {
+					t.Error("no error")
+				}
+			}()
+			d.run(nil)
+			d.want("new first", "destroyed first", "returned")
+		})
+	}
+}
+
+// What a plugin of the port sees when the last window goes is what the runtime of Tauri sends, once.
+// So a plugin that prevents the exit without a code, and no other, keeps an application in the tray.
+func TestAdapterLastWindow(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	for how, order := range map[string][]string{
+		"Close elsewhere": {"destroyed main", "plugin: destroyed"},
+		"Close":           {"destroyed main", "plugin: destroyed"},
+		"the user":        {"plugin: destroyed", "destroyed main"},
+	} {
+		for _, tray := range []bool{false, true} {
+			onEach(t, func(d *desk, o *desktopadapter.Options) {
+				o.OnExitRequested = func() bool { d.note("asked"); return false }
+				o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+					return b.Plugin(&tauri.Plugin{Name: "tray", OnEvent: func(h *tauri.AppHandle, e tauri.RunEvent) {
+						switch v := e.Runtime.(type) {
+						case tauriruntime.RunEventWindowEvent:
+							if _, ok := v.Event.(tauriruntime.WindowEventDestroyed); ok {
+								d.note("plugin: destroyed")
+							}
+						case tauriruntime.RunEventExitRequested:
+							if v.Code != nil {
+								d.note("plugin: exit with %d", *v.Code)
+								return
+							}
+							d.note("plugin: exit, %d windows", len(h.Windows()))
+							if tray {
+								_ = e.PreventExit()
+							}
+						case tauriruntime.RunEventExit:
+							d.note("plugin: the end")
+						}
+					}})
+				})
+			}, func(d *desk) {
+				w := d.create("main")
+				want := append(append([]string{"new main"}, order...), "plugin: exit, 0 windows")
+				if tray {
+					want = append(want, "in the tray", "new again", "destroyed again", "plugin: destroyed",
+						"plugin: exit, 0 windows", "in the tray", "plugin: exit with 0")
+				}
+				go func() {
+					d.running()
+					switch how {
+					case "Close elsewhere":
+						w.Close()
+					case "Close":
+						d.Call(func() { w.Close() })
+					default:
+						d.system.windows[0].event(tao.WindowEventCloseRequested{})
+					}
+					if !tray {
+						return
+					}
+					settle := func() {
+						for range 5 { // everything that follows from it is over
+							d.running()
+						}
+						d.note("in the tray")
+					}
+					settle()
+					d.create("again").Close()
+					settle()
+					d.Quit()
+				}()
+				d.run(nil)
+				d.want(append(want, "plugin: the end", "returned")...)
+			})
 		}
-	}, func(d *desk) {
-		first = d.create("first")
-		go func() {
-			if _, err := d.CreateWindow(core.WindowOptions{Label: "bad"}); err == nil {
-				t.Error("no error")
-			}
-		}()
-		d.run(nil)
-		d.want("new first", "destroyed first", "returned")
-	})
+	}
 }
 
 func errs() chan error { return make(chan error) }
@@ -1203,9 +1326,11 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 	if _, err := desktopadapter.New(complete); !errors.Is(err, desktopowner.ErrOwnerExists) {
 		t.Error("two applications:", err)
 	}
-	// Without a logger and a builder of its own. The builder of the port still lacks parts.
+	// Without a logger and a builder of its own. The builder of the port still lacks the default menu
+	// of macOS. Elsewhere it is complete, and the application ends as soon as its loop turns.
+	app.Quit()
 	var missing tauri.MissingSliceError
-	if err := app.Run(); !errors.As(err, &missing) {
+	if err := app.Run(); runtime.GOOS == "darwin" && !errors.As(err, &missing) || runtime.GOOS != "darwin" && err != nil {
 		t.Error("the builder of the port:", err)
 	}
 	app.DispatchMainAsync(func() { t.Error("late work ran") })

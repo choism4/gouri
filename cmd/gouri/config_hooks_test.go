@@ -428,3 +428,39 @@ func TestDevWatchesPlatformConfigOverlays(t *testing.T) {
 		t.Errorf("%s is written by gouri during builds and must not trigger a rebuild", core.CLIOverrideConfigFileName)
 	}
 }
+
+// A hook that gouri waits for reads the input of gouri. sort needs all of it.
+func TestRunBlockingHookHasTheInputOfGouri(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	stdin := os.Stdin
+	os.Stdin = read
+	defer func() { os.Stdin = stdin }()
+	_, _ = write.WriteString("an answer\n")
+	_ = write.Close()
+	var out bytes.Buffer
+	if err := runBlockingHook(context.Background(), "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: "sort"}, false, &out, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "an answer") {
+		t.Errorf("output %q", out.String())
+	}
+}
+
+// A watcher ends with its input, so that of a background hook stays open.
+func TestBackgroundHookHasAnOpenInput(t *testing.T) {
+	var out bytes.Buffer
+	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: "sort"}, &out, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hook.stop()
+	select {
+	case <-hook.process.Done():
+		t.Error("the hook has ended")
+	case <-time.After(time.Second):
+	}
+}

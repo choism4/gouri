@@ -503,7 +503,7 @@ func ResolveWebviewCommandScope[T any](w *Webview, plugin, command string, decod
 
 func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponder) {
 	m := w.manager()
-	protocol := ipc.Protocol{WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.InvokeKey(), Debug: m.context.Dev}
+	protocol := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.InvokeKey(), Debug: m.context.Dev}
 	if req.Sender.IsCurrent != nil {
 		deliver := reply
 		reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
@@ -519,6 +519,14 @@ func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponde
 		return
 	}
 	if request, entries, ok := checked.For(w); ok {
+		if protocol.Policy != nil {
+			deliver := reply
+			reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
+				if _, _, live := checked.For(w); live {
+					deliver(v, cmd, response, success, failure)
+				}
+			}
+		}
 		w.invoke(request, entries, reply)
 	}
 }
@@ -563,7 +571,7 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 		plugin, cmd, _ = strings.Cut(raw, "|")
 		cmd, _, _ = strings.Cut(cmd, "|")
 	}
-	call := ipc.Invoke{Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
+	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	if isPlugin {
 		if w.manager().ExtendAPI(plugin, call) {
 			return

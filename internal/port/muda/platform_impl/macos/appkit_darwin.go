@@ -33,7 +33,7 @@ func New() (*Backend, error) {
 			return
 		}
 		b := newBackend(realAppKit{})
-		if errBackend = registerClasses(b); errBackend == nil {
+		if errBackend = registerClasses(b, "", pureobjc.GetProtocol); errBackend == nil {
 			backend = b
 		}
 	})
@@ -42,14 +42,17 @@ func New() (*Backend, error) {
 
 // registerClasses defines the two classes. dealloc of the superclass has to run after the Go part, which
 // is where define_class! drops the instance variables.
-func registerClasses(b *Backend) error {
+//
+// A protocol that no loaded image carries is left out, as objc2 does. The tests give the names a suffix, since a
+// process can have each class once.
+func registerClasses(b *Backend, suffix string, lookup func(string) *pureobjc.Protocol) error {
 	menuItem, object := objc.Class("NSMenuItem"), objc.Class("NSObject")
 	action := func(fn func(id)) func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) {
 		return func(self pureobjc.ID, _ pureobjc.SEL, _ pureobjc.ID) {
 			objc.AutoreleasePool(func() { fn(id(self)) })
 		}
 	}
-	if _, err := pureobjc.RegisterClass(classMenuItem, menuItem, nil, nil, []pureobjc.MethodDef{
+	if _, err := pureobjc.RegisterClass(classMenuItem+suffix, menuItem, nil, nil, []pureobjc.MethodDef{
 		{Cmd: objc.Sel(string(selCustomAction)), Fn: action(b.nativeCustomAction)},
 		{Cmd: objc.Sel(string(selCustomShowAboutPanel)), Fn: action(b.nativeCustomShowAboutPanel)},
 		{Cmd: objc.Sel("dealloc"), Fn: func(self pureobjc.ID, dealloc pureobjc.SEL) {
@@ -60,10 +63,10 @@ func registerClasses(b *Backend) error {
 		return fmt.Errorf("register %s: %w", classMenuItem, err)
 	}
 	var protocols []*pureobjc.Protocol
-	if p := pureobjc.GetProtocol("NSMenuDelegate"); p != nil {
+	if p := lookup("NSMenuDelegate"); p != nil {
 		protocols = append(protocols, p)
 	}
-	if _, err := pureobjc.RegisterClass(classMenuDelegate, object, protocols, nil, []pureobjc.MethodDef{
+	if _, err := pureobjc.RegisterClass(classMenuDelegate+suffix, object, protocols, nil, []pureobjc.MethodDef{
 		{Cmd: objc.Sel("dealloc"), Fn: func(self pureobjc.ID, dealloc pureobjc.SEL) {
 			b.nativeMenuDelegateDealloc(id(self))
 			objc.SendSuperVoid(self, object, dealloc)

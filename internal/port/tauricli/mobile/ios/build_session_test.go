@@ -277,6 +277,22 @@ func TestSessionPreflight(t *testing.T) {
 	}
 }
 
+func TestBuildHookRelativeCwdJoinsFrontendDir(t *testing.T) {
+	var gotDir string
+	h := BuildHook{Script: "echo ok", Cwd: "web", FrontendDir: "/proj", PlatformVersion: "15.0"}
+	err := h.run(u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
+		gotDir = c.Dir
+		return u.CommandOutput{}, nil
+	}), "aarch64-apple-ios", true)
+	if err != nil {
+		t.Fatalf("BuildHook.run: %v", err)
+	}
+	want := filepath.Join("/proj", "web")
+	if gotDir != want {
+		t.Fatalf("BuildHook.run Dir = %q, want %q", gotDir, want)
+	}
+}
+
 func TestSessionHook(t *testing.T) {
 	dirs, d := testSession(t)
 	d.BeforeBuild = BuildHook{Script: "build && test", FrontendDir: "unused", Cwd: dirs.Tauri, PlatformVersion: "15.0"}

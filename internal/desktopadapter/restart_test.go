@@ -13,6 +13,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 const restartEnv = "GOURI_RESTART_TEST"
@@ -27,7 +28,7 @@ func TestRestartStartsTheProgram(t *testing.T) {
 		name := "second"
 		if first {
 			name = "error"
-			if err := Restart(); err == nil {
+			if err := Restart(tauriutils.Env{ArgsOS: os.Args}); err == nil {
 				name = "returned"
 			}
 		}
@@ -123,12 +124,12 @@ func TestRestartTellsTheResult(t *testing.T) {
 }
 
 func TestCommandOfARestart(t *testing.T) {
-	t.Setenv("APPIMAGE", "/home/demo.AppImage")
-	if env := environment(); env.AppImage == nil || *env.AppImage != "/home/demo.AppImage" || len(env.ArgsOS) != len(os.Args) {
+	// Not the ones of the process, which it can change.
+	t.Setenv("APPIMAGE", "/home/other.AppImage")
+	if env := processEnv(tauriutils.Env{ArgsOS: []string{"demo", "open"}, AppImage: "/home/demo.AppImage"}); env.AppImage == nil || *env.AppImage != "/home/demo.AppImage" || !reflect.DeepEqual(env.ArgsOS, []string{"demo", "open"}) {
 		t.Error(env)
 	}
-	t.Setenv("APPIMAGE", "")
-	if env := environment(); env.AppImage != nil {
+	if env := processEnv(tauriutils.Env{}); env.AppImage != nil {
 		t.Error("an empty APPIMAGE counts")
 	}
 	c := command(tauri.SpawnSpec{Path: "demo"})

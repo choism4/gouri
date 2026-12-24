@@ -1,0 +1,21 @@
+[package]
+name = "menu-tray-recorder"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+tray-icon = "=0.25.1"
+tauri = { version = "=2.12.7", default-features = false, features = ["test", "tray-icon", "image-png", "image-ico"] }
+
+# The published sources, with a platform that makes nothing native. README.md says how they get there.
+[patch.crates-io]
+muda = { path = "work/muda-0.20.0" }
+tray-icon = { path = "work/tray-icon-0.25.1" }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[workspace]

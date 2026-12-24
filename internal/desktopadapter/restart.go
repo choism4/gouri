@@ -11,19 +11,17 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-// Restart starts the program again with its arguments, as tauri::process::restart does, for
+// Restart starts the program again with the arguments in env, as tauri::process::restart does, for
 // Options.Restart. It does not end this process: Run returns after it, and main ends the process.
 // Tauri writes a failure to the log and exits all the same; here it is an error.
-func Restart() error {
-	return restart(hostProcess{}, environment())
-}
+func Restart(env tauriutils.Env) error { return restart(hostProcess{}, processEnv(env)) }
 
-func environment() tauri.Env {
-	env := tauri.Env{ArgsOS: os.Args}
-	if image := os.Getenv("APPIMAGE"); image != "" {
-		env.AppImage = &image
+func processEnv(env tauriutils.Env) tauri.Env {
+	out := tauri.Env{ArgsOS: env.ArgsOS}
+	if env.AppImage != "" {
+		out.AppImage = &env.AppImage
 	}
-	return env
+	return out
 }
 
 func restart(host tauri.ProcessSys, env tauri.Env) error {

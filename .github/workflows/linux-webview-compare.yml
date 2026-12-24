@@ -1,0 +1,49 @@
+name: Linux web view comparison
+on:
+  pull_request:
+    paths:
+      - 'internal/port/wry/webkitgtk/**'
+      - 'internal/port/sys/webkitgtk/**'
+      - 'internal/port/sys/gobject/**'
+      - '.github/workflows/linux-webview-compare.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xauth xdotool dbus-x11
+          dpkg-query -W libwebkit2gtk-4.1-0 libgtk-3-0t64
+      - env:
+          CGO_ENABLED: '0'
+          GOURI_NEED_WEBKITGTK: '1'
+        run: go test -count=1 -v -run 'Native|Table|Trampolines' ./internal/port/sys/webkitgtk
+      # As in the README, from an archive of the commit. Nothing outside of work/ may change.
+      - run: |
+          mkdir "$RUNNER_TEMP/tree"
+          git archive HEAD | tar x -m -C "$RUNNER_TEMP/tree"
+          touch "$RUNNER_TEMP/start"
+          sleep 1
+          cd "$RUNNER_TEMP/tree/internal/port/wry/webkitgtk/testdata/webview"
+          result=0
+          sh compare.sh || result=$?
+          find "$RUNNER_TEMP/tree" "$HOME/.cache" "$HOME/.config" "$HOME/.cargo" "$HOME/go" -newer "$RUNNER_TEMP/start" \
+            -type f -not -path '*/testdata/webview/work/*' > "$RUNNER_TEMP/written" 2>/dev/null || true
+          cat "$RUNNER_TEMP/written"
+          [ $result = 0 ] && [ ! -s "$RUNNER_TEMP/written" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-webview
+          path: |
+            ${{ runner.temp }}/tree/internal/port/wry/webkitgtk/testdata/webview/work/rust
+            ${{ runner.temp }}/tree/internal/port/wry/webkitgtk/testdata/webview/work/go
