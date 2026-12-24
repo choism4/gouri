@@ -77,7 +77,7 @@ func TestMacStartupLink(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "child"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newStartingBinary("darwin", lookup).cloned(); err == nil || err.Error() != "StartingBinary found current_exe() that contains a symlink on a non-allowed platform: "+link {
+	if _, err := newStartingBinary("darwin", lookup).cloned(); err == nil || !errors.Is(err, os.ErrInvalid) || err.Error() != "StartingBinary found current_exe() that contains a symlink on a non-allowed platform: "+link {
 		t.Fatal(err)
 	}
 	want, err := canonicalStartup(filepath.Join(dir, "child"))

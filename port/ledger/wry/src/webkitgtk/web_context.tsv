@@ -1,31 +1,31 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-32	linux	method	WebContextImpl::new	c6cfa2b0c8df	unreviewed				
-54	linux	method	WebContextImpl::new_ephemeral	3107b2e3ec5f	unreviewed				
-60	linux	method	WebContextImpl::create_context	bf720613d18e	unreviewed				
-86	linux	method	WebContextImpl::set_allows_automation	c41b5d8566d6	unreviewed				
-91	linux	method	WebContextImpl::set_web_extensions_directory	23f3b6360bf7	unreviewed				
-101	linux	trait-fn	trait WebContextExt::context	368df110032a	unreviewed				
-104	linux	trait-fn	trait WebContextExt::register_uri_scheme	c65bc51f87c1	unreviewed				
-109	linux	trait-fn	trait WebContextExt::load_uri	79cdc76eafe3	unreviewed				
-114	linux	trait-fn	trait WebContextExt::allows_automation	fc9d85b168c1	unreviewed				
-116	linux	trait-fn	trait WebContextExt::register_automation	99ae52fe7893	unreviewed				
-118	linux	trait-fn	trait WebContextExt::register_download_handler	414a2d967bcc	unreviewed				
-125	linux	impl	<super::WebContext as WebContextExt>	2cd88bc38582	unreviewed				
-126	linux	method	<super::WebContext as WebContextExt>::context	d59dd3cc9891	unreviewed				
-130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	935fe307ddc8	unreviewed				
-144	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::register_uri_scheme	776bfa03e5c5	unreviewed				
-218	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::Box::new	29eb4dbd0e46	unreviewed				
-219	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::invoke	91494c6e95c8	unreviewed				
-264	linux	method	<super::WebContext as WebContextExt>::load_uri	bcdb19898b90	unreviewed				
-283	linux	method	<super::WebContext as WebContextExt>::allows_automation	2fa8ee27d5cd	unreviewed				
-287	linux	method	<super::WebContext as WebContextExt>::register_automation	6bd81e1ed343	unreviewed				
-289	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_automation_started	7127d57aada0	unreviewed				
-300	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_create_web_view	f8b35c787cdf	unreviewed				
-305	linux	method	<super::WebContext as WebContextExt>::register_download_handler	3b6cf05c2513	unreviewed				
-314	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_download_started	e23a01693de1	unreviewed				
-318	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_decide_destination	98e610f59e6a	unreviewed				
-365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	47159231c579	unreviewed				
-373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	a83b99d43f4c	unreviewed				
-397	linux	method	MainThreadRequest::finish_with_response	590cfccef7bb	unreviewed				
-402	linux	impl	<MainThreadRequest as Send>	185cd256261e	unreviewed				
-403	linux	impl	<MainThreadRequest as Sync>	bf4c169d9119	unreviewed				
+32	linux	method	WebContextImpl::new	c6cfa2b0c8df	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#Factory.New	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A failure is kept in the context, and every web view that is to use it returns it.
+54	linux	method	WebContextImpl::new_ephemeral	3107b2e3ec5f	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#Factory.NewEphemeral	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+60	linux	method	WebContextImpl::create_context	bf720613d18e	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#createContext	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+86	linux	method	WebContextImpl::set_allows_automation	c41b5d8566d6	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.SetAllowsAutomation	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+91	linux	method	WebContextImpl::set_web_extensions_directory	23f3b6360bf7	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.setWebExtensionsDirectory	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+101	linux	trait-fn	trait WebContextExt::context	368df110032a	not-applicable	read			The trait has one implementation; see its rows.
+104	linux	trait-fn	trait WebContextExt::register_uri_scheme	c65bc51f87c1	not-applicable	read			The trait has one implementation; see its rows.
+109	linux	trait-fn	trait WebContextExt::load_uri	79cdc76eafe3	not-applicable	read			The trait has one implementation; see its rows.
+114	linux	trait-fn	trait WebContextExt::allows_automation	fc9d85b168c1	not-applicable	read			The trait has one implementation; see its rows.
+116	linux	trait-fn	trait WebContextExt::register_automation	99ae52fe7893	not-applicable	read			The trait has one implementation; see its rows.
+118	linux	trait-fn	trait WebContextExt::register_download_handler	414a2d967bcc	not-applicable	read			The trait has one implementation; see its rows.
+125	linux	impl	<super::WebContext as WebContextExt>	2cd88bc38582	not-applicable	read			The trait has one implementation; its methods have rows.
+126	linux	method	<super::WebContext as WebContextExt>::context	d59dd3cc9891	not-applicable	read			osOf gives the half of the context that belongs to this package.
+130	linux	method	<super::WebContext as WebContextExt>::register_uri_scheme	935fe307ddc8	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#registerURIScheme	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+144	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::register_uri_scheme	776bfa03e5c5	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#serve	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A handler that panics answers the page with an error. The request also has CommittedPage as an extension.
+218	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::Box::new	29eb4dbd0e46	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#schemeRequest.respond	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A request that is still open when the web view closes is given back, and a later answer does nothing: Go does not see that the responder was dropped.
+219	linux	handler	<super::WebContext as WebContextExt>::register_uri_scheme::invoke	91494c6e95c8	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#schemeRequest.respond	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+264	linux	method	<super::WebContext as WebContextExt>::load_uri	bcdb19898b90	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#loadURI	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+283	linux	method	<super::WebContext as WebContextExt>::allows_automation	2fa8ee27d5cd	not-applicable	read			The field automation is read directly.
+287	linux	method	<super::WebContext as WebContextExt>::register_automation	6bd81e1ed343	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerAutomation	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+289	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_automation_started	7127d57aada0	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerAutomation@OnAutomationStarted	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+300	linux	signal	<super::WebContext as WebContextExt>::register_automation::connect_create_web_view	f8b35c787cdf	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerAutomation@OnCreateWebView	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. WebKit takes over a reference of its own; the webkit2gtk crate gives it one that is not counted.
+305	linux	method	<super::WebContext as WebContextExt>::register_download_handler	3b6cf05c2513	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerDownloadHandler	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+314	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_download_started	e23a01693de1	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerDownloadHandler@OnDownloadStarted	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+318	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_decide_destination	98e610f59e6a	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerDownloadHandler@OnDecideDestination	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet. A handler that panics cancels the download.
+365	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_failed	47159231c579	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerDownloadHandler@OnDownloadFailed	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+373	linux	signal	<super::WebContext as WebContextExt>::register_download_handler::connect_finished	a83b99d43f4c	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#WebContextImpl.registerDownloadHandler@OnDownloadFinished	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+397	linux	method	MainThreadRequest::finish_with_response	590cfccef7bb	translated	unit:linux		internal/port/wry/webkitgtk/web_context.go#schemeRequest.finish	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+402	linux	impl	<MainThreadRequest as Send>	185cd256261e	not-applicable	read			Rust marker trait. schemeRequest.respond moves to the thread of GTK itself.
+403	linux	impl	<MainThreadRequest as Sync>	bf4c169d9119	not-applicable	read			Rust marker trait. schemeRequest.respond moves to the thread of GTK itself.

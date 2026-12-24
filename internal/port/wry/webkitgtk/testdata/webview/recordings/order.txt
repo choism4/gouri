@@ -1,0 +1,170 @@
+# first
+load: main finished app://localhost/0
+scheme: id=address GET app://localhost/0 origin=- x-test=- type=- body=""
+start: app://localhost/0 committed=own view=own
+# localhost
+leave: app://localhost/0 committed=own view=other
+leave: app://localhost/1 committed=own view=other
+leave: app://localhost/2 committed=own view=other
+leave: app://localhost/3 committed=own view=other
+leave: app://localhost/4 committed=own view=other
+leave: app://localhost/5 committed=own view=other
+leave: app://localhost/6 committed=own view=other
+leave: app://localhost/7 committed=own view=other
+leave: app://localhost/8 committed=own view=other
+leave: app://localhost/9 committed=own view=other
+leave: app://localhost/10 committed=own view=other
+leave: app://localhost/11 committed=own view=other
+leave: app://localhost/12 committed=own view=other
+leave: app://localhost/13 committed=own view=other
+leave: app://localhost/14 committed=own view=other
+leave: app://localhost/15 committed=own view=other
+leave: app://localhost/16 committed=own view=other
+leave: app://localhost/17 committed=own view=other
+leave: app://localhost/18 committed=own view=other
+leave: app://localhost/19 committed=own view=other
+load: main finished app://localhost/1
+load: main finished app://localhost/2
+load: main finished app://localhost/3
+load: main finished app://localhost/4
+load: main finished app://localhost/5
+load: main finished app://localhost/6
+load: main finished app://localhost/7
+load: main finished app://localhost/8
+load: main finished app://localhost/9
+load: main finished app://localhost/10
+load: main finished app://localhost/11
+load: main finished app://localhost/12
+load: main finished app://localhost/13
+load: main finished app://localhost/14
+load: main finished app://localhost/15
+load: main finished app://localhost/16
+load: main finished app://localhost/17
+load: main finished app://localhost/18
+load: main finished app://localhost/19
+load: main finished app://localhost/20
+scheme: id=address GET app://localhost/1 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/2 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/3 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/4 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/5 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/6 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/7 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/8 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/9 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/10 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/11 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/12 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/13 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/14 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/15 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/16 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/17 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/18 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/19 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/20 origin=- x-test=- type=- body=""
+start: app://localhost/1 committed=own view=own
+start: app://localhost/2 committed=own view=own
+start: app://localhost/3 committed=own view=own
+start: app://localhost/4 committed=own view=own
+start: app://localhost/5 committed=own view=own
+start: app://localhost/6 committed=own view=own
+start: app://localhost/7 committed=own view=own
+start: app://localhost/8 committed=own view=own
+start: app://localhost/9 committed=own view=own
+start: app://localhost/10 committed=own view=own
+start: app://localhost/11 committed=own view=own
+start: app://localhost/12 committed=own view=own
+start: app://localhost/13 committed=own view=own
+start: app://localhost/14 committed=own view=own
+start: app://localhost/15 committed=own view=own
+start: app://localhost/16 committed=own view=own
+start: app://localhost/17 committed=own view=own
+start: app://localhost/18 committed=own view=own
+start: app://localhost/19 committed=own view=own
+start: app://localhost/20 committed=own view=own
+# other
+leave: app://localhost/20 committed=own view=other
+leave: app://other/1 committed=own view=other
+leave: app://localhost/2 committed=own view=other
+leave: app://other/3 committed=own view=other
+leave: app://localhost/4 committed=own view=other
+leave: app://other/5 committed=own view=other
+leave: app://localhost/6 committed=own view=other
+leave: app://other/7 committed=own view=other
+leave: app://localhost/8 committed=own view=other
+leave: app://other/9 committed=own view=other
+leave: app://localhost/10 committed=own view=other
+leave: app://other/11 committed=own view=other
+leave: app://localhost/12 committed=own view=other
+leave: app://other/13 committed=own view=other
+leave: app://localhost/14 committed=own view=other
+leave: app://other/15 committed=own view=other
+leave: app://localhost/16 committed=own view=other
+leave: app://other/17 committed=own view=other
+leave: app://localhost/18 committed=own view=other
+leave: app://other/19 committed=own view=other
+load: main finished app://other/1
+load: main finished app://localhost/2
+load: main finished app://other/3
+load: main finished app://localhost/4
+load: main finished app://other/5
+load: main finished app://localhost/6
+load: main finished app://other/7
+load: main finished app://localhost/8
+load: main finished app://other/9
+load: main finished app://localhost/10
+load: main finished app://other/11
+load: main finished app://localhost/12
+load: main finished app://other/13
+load: main finished app://localhost/14
+load: main finished app://other/15
+load: main finished app://localhost/16
+load: main finished app://other/17
+load: main finished app://localhost/18
+load: main finished app://other/19
+load: main finished app://localhost/20
+scheme: id=address GET app://other/1 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/2 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/3 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/4 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/5 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/6 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/7 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/8 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/9 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/10 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/11 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/12 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/13 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/14 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/15 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/16 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/17 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/18 origin=- x-test=- type=- body=""
+scheme: id=address GET app://other/19 origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/20 origin=- x-test=- type=- body=""
+start: app://other/1 committed=own view=own
+start: app://localhost/2 committed=own view=own
+start: app://other/3 committed=own view=own
+start: app://localhost/4 committed=own view=own
+start: app://other/5 committed=own view=own
+start: app://localhost/6 committed=own view=own
+start: app://other/7 committed=own view=own
+start: app://localhost/8 committed=own view=own
+start: app://other/9 committed=own view=own
+start: app://localhost/10 committed=own view=own
+start: app://other/11 committed=own view=own
+start: app://localhost/12 committed=own view=own
+start: app://other/13 committed=own view=own
+start: app://localhost/14 committed=own view=own
+start: app://other/15 committed=own view=own
+start: app://localhost/16 committed=own view=own
+start: app://other/17 committed=own view=own
+start: app://localhost/18 committed=own view=own
+start: app://other/19 committed=own view=own
+start: app://localhost/20 committed=own view=own
+# frame
+frame,string,undefined,undefined: app://other/frame committed=other view=other
+scheme: id=address GET app://other/frame origin=- x-test=- type=- body=""
+scheme: id=address POST app://localhost/echo origin="app://other" x-test=- type="text/plain;charset=UTF-8" body="frame"

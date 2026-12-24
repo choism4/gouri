@@ -2,18 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Translated from wry 0.57.4, src/wkwebview/class/wry_web_view.rs. inputAccessoryView is iOS only
-// and left for slice I4. The map of the task UUIDs is in url_scheme_handler.go.
+// Translated from wry 0.57.4, src/wkwebview/class/wry_web_view.rs. The map of the task UUIDs is in url_scheme_handler.go.
 
 package wkwebview
 
-import "github.com/choism4/gouri/internal/port/wry"
+import (
+	"log/slog"
+
+	"github.com/choism4/gouri/internal/port/wry"
+)
 
 // wryWebViewIvars is the state of a web view.
 type wryWebViewIvars struct {
 	isChild          bool
 	dragDropHandler  func(wry.DragDropEvent) bool // never nil
 	acceptFirstMouse bool
+
+	inputAccessoryViewBuilder wry.InputAccessoryViewBuilder // iOS; nil without one
 }
 
 // webviewPerformKeyEquivalent is performKeyEquivalent:.
@@ -26,10 +31,30 @@ type wryWebViewIvars struct {
 func webviewPerformKeyEquivalent(self, event ID) (handled bool) {
 	enterObject(webviews, self, "performKeyEquivalent", func(w *wryWebViewIvars) {
 		if !w.isChild {
-			handled = mac.WebViewSuperPerformKeyEquivalent(self, event)
+			handled = sys.WebViewSuperPerformKeyEquivalent(self, event)
 		}
 	})
 	return handled
+}
+
+// webviewInputAccessoryView is inputAccessoryView. The result is autoreleased. The builder gets the ID of the web
+// view, borrowed, and returns an Owned, whose reference is used up, or nil to have no accessory view.
+func webviewInputAccessoryView(self ID) ID {
+	var view ID
+	enterObject(webviews, self, "inputAccessoryView", func(w *wryWebViewIvars) {
+		if w.inputAccessoryViewBuilder == nil {
+			view = ui.WebViewSuperInputAccessoryView(self)
+			return
+		}
+		switch built := w.inputAccessoryViewBuilder(self).(type) {
+		case nil:
+		case Owned:
+			view = built.take()
+		default:
+			slog.Error("wry: the input accessory view must be a UIView in an Owned", "got", built)
+		}
+	})
+	return sys.Autorelease(view)
 }
 
 // webviewAcceptsFirstMouse is acceptsFirstMouse:.
