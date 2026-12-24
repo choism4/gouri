@@ -203,29 +203,43 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	if _, ok := serverOpens(t); !ok {
 		t.Skip("this computer does not count the opened files")
 	}
-	opens := func() uint64 {
-		n, _ := serverOpens(t)
-		return n
+	// The count is for the whole computer, and Windows sometimes takes something off it. A count that
+	// went back says nothing about what happened meanwhile.
+	opensOf := func(do func()) uint64 {
+		t.Helper()
+		for range 5 {
+			before, _ := serverOpens(t)
+			do()
+			after, _ := serverOpens(t)
+			if after >= before {
+				return after - before
+			}
+			t.Logf("the count of the server went back from %d to %d", before, after)
+		}
+		t.Fatal("the count of the server went back each time")
+		return 0
 	}
 	for _, recursive := range []bool{true, false} {
-		before := opens()
-		snap := p.takeWatchSnapshot([]string{resolvedShare}, recursive, nil)
-		snap = p.takeWatchSnapshot([]string{resolvedShare}, recursive, snap)
-		opened := opens() - before
+		var snap map[string]fsSnapshotEntry
+		opened := opensOf(func() {
+			snap = p.takeWatchSnapshot([]string{resolvedShare}, recursive, nil)
+			snap = p.takeWatchSnapshot([]string{resolvedShare}, recursive, snap)
+		})
 		t.Logf("recursive=%v: two scans of %d files made the server open %d", recursive, files, opened)
 		if len(snap) != files || opened >= files/2 {
 			t.Errorf("recursive=%v: %d files, %d opened", recursive, len(snap), opened)
 		}
 	}
-	before := opens()
-	for i := range files {
-		f, err := os.Open(filepath.Join(share, fmt.Sprintf("file-%03d", i)))
-		if err != nil {
-			t.Fatal(err)
+	opened := opensOf(func() {
+		for i := range files {
+			f, err := os.Open(filepath.Join(share, fmt.Sprintf("file-%03d", i)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = f.Close()
 		}
-		_ = f.Close()
-	}
-	if opened := opens() - before; opened < files {
+	})
+	if opened < files {
 		t.Errorf("the server counted %d of %d opened files, so its count proves nothing", opened, files)
 	}
 
