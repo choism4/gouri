@@ -1,0 +1,82 @@
+name: Parity
+
+# The same app under the same real OS input, on Tauri and on Gouri. The job
+# summary has a table per scenario; see e2e/parity/README.md.
+on:
+  pull_request:
+    paths:
+      - pkg/**
+      - internal/**
+      - go.mod
+      - go.sum
+      - e2e/parity/**
+      - e2e/gate4/osinput/**
+      - e2e/gate4/dragsource/**
+      - e2e/gate4/ci/macos-grant-input.sh
+      - scripts/parity.sh
+      - .github/workflows/parity.yml
+      - .github/workflows/parity-system.yml
+  schedule:
+    - cron: '17 3 * * 1' # runner images change without a commit here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # One system does not wait for the runners of the other.
+  macos:
+    name: macOS
+    uses: ./.github/workflows/parity-system.yml
+    with: { os: macos-15-intel, goos: darwin }
+  windows:
+    name: Windows
+    uses: ./.github/workflows/parity-system.yml
+    with: { os: windows-latest, goos: windows }
+  summary:
+    name: Combined summary
+    needs: [macos, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: parity-report-darwin
+          path: parity-reports/darwin
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: parity-report-windows
+          path: parity-reports/windows
+      - name: Summarize both systems
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set +e
+          go run ./e2e/parity/runner summary \
+            -expect darwin,windows \
+            -out parity-reports/summary.txt \
+            darwin=parity-reports/darwin/report.json \
+            windows=parity-reports/windows/report.json
+          status=$?
+          if [ -f parity-reports/summary.txt ]; then
+            cat parity-reports/summary.txt >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          for os in darwin windows; do
+            if [ -f "parity-reports/$os/report.md" ]; then
+              cat "parity-reports/$os/report.md" >> "$GITHUB_STEP_SUMMARY"
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          exit $status

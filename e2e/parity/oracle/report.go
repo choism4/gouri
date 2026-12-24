@@ -1,0 +1,332 @@
+package oracle
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Status of a scenario. Only Same says that Gouri did what Tauri did.
+const (
+	Same      = "same"
+	Different = "different"
+	// Inconclusive: the evidence is missing, partial or contradictory.
+	Inconclusive = "inconclusive"
+	// Blocked: this machine cannot perform the scenario, as Tauri confirmed.
+	Blocked = "blocked"
+)
+
+// Result is the outcome of one scenario.
+type Result struct {
+	Name      string `json:"name"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	TauriRuns int    `json:"tauriRuns"`
+	GouriRuns int    `json:"gouriRuns"`
+	// Reasons says what blocked the scenario or left it without a verdict. A
+	// scenario with a proven difference stays different and still lists them.
+	Reasons  []string `json:"reasons,omitempty"`
+	Variance []Diff   `json:"variance,omitempty"`
+	Diffs    []Diff   `json:"diffs,omitempty"`
+	// Mixed values match only a combination of several Tauri runs.
+	Mixed []Diff `json:"mixed,omitempty"`
+	// Repeated counts Diffs an earlier scenario already showed with the same
+	// values (a wrong style flag shows in every scenario).
+	Repeated int `json:"repeated"`
+	New      int `json:"new"`
+	// DecisionOnly is true when Status is Different and every difference is
+	// explained solely by known_differences.json entries carrying a Decision.
+	// Such scenarios are never counted as equal.
+	DecisionOnly bool `json:"decisionOnly,omitempty"`
+}
+
+// Report is the whole comparison for one OS.
+type Report struct {
+	OS      string         `json:"os"`
+	Counts  map[string]int `json:"counts"`
+	Results []Result       `json:"results"`
+	Stale   []string       `json:"stale,omitempty"`
+	Unused  []string       `json:"unused,omitempty"`
+	known   knownList
+}
+
+// Build compares every scenario in order. traces is what LoadTraces returns.
+func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, rules *Rules, known knownList) (*Report, error) {
+	if err := ex.check(); err != nil {
+		return nil, err
+	}
+	if len(order) == 0 {
+		return nil, fmt.Errorf("no scenario was selected")
+	}
+	if len(traces) == 0 {
+		return nil, fmt.Errorf("there are no traces")
+	}
+	rep := &Report{OS: ex.OS, known: known, Counts: map[string]int{}}
+	shown := map[string]bool{}
+	compared := map[string]bool{}
+	var places []string
+	mixed := recordings(order, traces)
+	for _, info := range order {
+		tauri, gouri := traces[info.Name]["tauri"], traces[info.Name]["gouri"]
+		res := Result{Name: info.Name, Title: info.Title, TauriRuns: len(tauri), GouriRuns: len(gouri)}
+		blocked, problems := evidence(ex, info, tauri, gouri)
+		if p := mixed[info.Shard]; p != "" {
+			problems = append(problems, p)
+		}
+		res.Reasons = problems
+		switch {
+		case len(problems) > 0:
+			res.Status = Inconclusive
+		case blocked != "":
+			res.Status = Blocked
+			res.Reasons = []string{blocked}
+		default:
+			compared[info.Name] = true
+			for _, p := range info.Plan {
+				places = append(places, info.Name+"/"+p.Name)
+			}
+			res.compare(rules, known, tauri, gouri, shown)
+		}
+		rep.Counts[res.Status]++
+		rep.Results = append(rep.Results, res)
+	}
+	rep.Stale = known.stale(compared)
+	rep.Unused = rules.Unused(places)
+	return rep, nil
+}
+
+func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
+	res.Variance = Variance(rules, tauri)
+	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
+	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
+	for _, d := range res.Diffs {
+		if d.Known == "" {
+			res.New++
+		}
+		known.hit(d)
+		if shown[sig(d)] {
+			res.Repeated++
+		}
+	}
+	for _, d := range res.Diffs {
+		shown[sig(d)] = true
+	}
+	if n := len(Unstable(res.Variance)); n > 0 {
+		res.Reasons = append(res.Reasons, fmt.Sprintf("Tauri does not match itself (%d value(s))", n))
+	}
+	if n := len(res.Mixed); n > 0 {
+		res.Reasons = append(res.Reasons, fmt.Sprintf("%d value(s) match only a mix of Tauri runs, not one run", n))
+	}
+	switch {
+	case len(res.Diffs) > 0:
+		res.Status = Different
+		res.DecisionOnly = allByDecision(known, res.Diffs)
+	case len(res.Reasons) > 0:
+		res.Status = Inconclusive
+	default:
+		res.Status = Same
+	}
+}
+
+func allByDecision(known knownList, diffs []Diff) bool {
+	if len(diffs) == 0 {
+		return false
+	}
+	hasDecision := map[string]bool{}
+	for _, k := range known {
+		if k.Decision != "" {
+			hasDecision[k.ID] = true
+		}
+	}
+	for _, d := range diffs {
+		if d.Known == "" || !hasDecision[d.Known] {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Report) decisionCount() int {
+	n := 0
+	for _, res := range r.Results {
+		if res.Status == Different && res.DecisionOnly {
+			n++
+		}
+	}
+	return n
+}
+
+func summaryCounts(equal, measured, notMeasured, byDecision int) string {
+	return fmt.Sprintf("equal %d of %d measured, %d not measured, %d different by decision",
+		equal, measured, notMeasured, byDecision)
+}
+
+// Findings lists what the comparison found and the lists do not say: new
+// differences, and listed ones that are gone. Tracked differences are not among
+// them, but they still show as "different" in the table.
+func (r *Report) Findings() []string {
+	var out []string
+	for _, res := range r.Results {
+		if res.New > 0 {
+			out = append(out, fmt.Sprintf("%s: %d difference(s) not in known_differences.json", res.Name, res.New))
+		}
+	}
+	for _, s := range r.Stale {
+		out = append(out, fmt.Sprintf("%s no longer shows; remove it from known_differences.json", s))
+	}
+	return out
+}
+
+// Gaps lists what the comparison could not find out, whether that was to be
+// expected or not.
+func (r *Report) Gaps() []string {
+	var out []string
+	for _, res := range r.Results {
+		for _, reason := range res.Reasons {
+			out = append(out, fmt.Sprintf("%s: %s: %s", res.Name, res.Status, reason))
+		}
+	}
+	return out
+}
+
+func cell(s string) string {
+	s = strings.NewReplacer("|", "\\|", "\n", " ", "`", "'").Replace(s)
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:160]) + "…"
+	}
+	return s
+}
+
+// Markdown renders the per-scenario table and the details for the job summary.
+func (r *Report) Markdown() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Tauri versus Gouri on %s\n\n", r.OS)
+	equal := r.Counts[Same]
+	measured := r.Counts[Same] + r.Counts[Different]
+	notMeasured := r.Counts[Inconclusive] + r.Counts[Blocked]
+	fmt.Fprintf(&b, "%s\n\n", summaryCounts(equal, measured, notMeasured, r.decisionCount()))
+	fmt.Fprintf(&b, "%d same, %d different, %d inconclusive, %d blocked\n\n", r.Counts[Same], r.Counts[Different], r.Counts[Inconclusive], r.Counts[Blocked])
+	b.WriteString("| Scenario | Result | Differences | First seen here | Not yet tracked | Tauri vs Tauri |\n| --- | --- | ---: | ---: | ---: | --- |\n")
+	for _, res := range r.Results {
+		status := "**" + res.Status + "**"
+		if res.Status == Same {
+			status = Same
+		}
+		if res.Status == Blocked || (res.Status == Inconclusive && len(res.Mixed)+len(res.Variance) == 0) {
+			fmt.Fprintf(&b, "| %s | %s | | | | %s |\n", cell(res.Title), status, cell(strings.Join(res.Reasons, "; ")))
+			continue
+		}
+		self := fmt.Sprintf("stable over %d runs", res.TauriRuns)
+		if n := len(res.Variance); n > 0 {
+			self = fmt.Sprintf("%d value(s) differ in one of %d runs", n, res.TauriRuns)
+			if u := len(Unstable(res.Variance)); u > 0 {
+				self = fmt.Sprintf("**%d value(s) vary**", u)
+			}
+		}
+		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %s |\n", cell(res.Title), status, len(res.Diffs), len(res.Diffs)-res.Repeated, res.New, self)
+	}
+
+	groups := func(title string, compatibility bool) {
+		fmt.Fprintf(&b, "\n### %s\n\n", title)
+		any := false
+		for _, k := range r.known {
+			if k.Compatibility != compatibility {
+				continue
+			}
+			where := map[string]bool{}
+			example := ""
+			for _, res := range r.Results {
+				for _, d := range res.Diffs {
+					if d.Known == k.ID {
+						where[res.Name] = true
+						if example == "" {
+							example = fmt.Sprintf("`%s` tauri=`%s` gouri=`%s`", cell(d.Key), cell(d.Tauri), cell(d.Gouri))
+						}
+					}
+				}
+			}
+			if len(where) == 0 {
+				continue
+			}
+			any = true
+			fmt.Fprintf(&b, "- **%s** %s. Seen in: %s. Example: %s\n", k.ID, k.Title, strings.Join(keys(where, nil), ", "), example)
+		}
+		if !any {
+			b.WriteString("None observed.\n")
+		}
+	}
+	groups("Compatibility differences (by design, but an app can notice them)", true)
+	groups("Known differences", false)
+
+	section := func(title string, pick func(Result) []Diff) {
+		var lines []string
+		for _, res := range r.Results {
+			for _, d := range pick(res) {
+				lines = append(lines, fmt.Sprintf("| %s | %s | `%s` | `%s` | `%s` | %d/%d |", res.Name, cell(d.Step), cell(d.Key), cell(d.Tauri), cell(d.Gouri), d.Seen, d.Runs))
+			}
+		}
+		if len(lines) == 0 {
+			return
+		}
+		fmt.Fprintf(&b, "\n### %s\n\n| Scenario | Step | What | Tauri | Gouri | Runs |\n| --- | --- | --- | --- | --- | --- |\n", title)
+		const limit = 200 // the job summary is size-limited; report.json has everything
+		for i, l := range lines {
+			if i == limit {
+				fmt.Fprintf(&b, "\n%d more in report.json.\n", len(lines)-limit)
+				break
+			}
+			b.WriteString(l + "\n")
+		}
+	}
+	section("Differences not yet tracked", func(res Result) []Diff {
+		var out []Diff
+		for _, d := range res.Diffs {
+			if d.Known == "" {
+				out = append(out, d)
+			}
+		}
+		return out
+	})
+	section("Values that match only a mix of Tauri runs", func(res Result) []Diff { return res.Mixed })
+	section("Values that vary between Tauri runs", func(res Result) []Diff { return res.Variance })
+	if len(r.Stale) > 0 {
+		fmt.Fprintf(&b, "\n### Stale known differences\n\n- %s\n", strings.Join(r.Stale, "\n- "))
+	}
+	if len(r.Unused) > 0 {
+		sort.Strings(r.Unused)
+		fmt.Fprintf(&b, "\nAllowed-difference rules that matched nothing in this run: %s.\n", strings.Join(r.Unused, ", "))
+	}
+	return b.String()
+}
+
+// CombinedSummary renders one line summing the scenario counts across reports
+// (e.g. both darwin and windows together). Each entry in missing names an
+// expected report that was absent, unreadable, empty, or invalid and counts as
+// not measured.
+func CombinedSummary(reports []*Report, missing []string) string {
+	var equal, measured, notMeasured, byDecision int
+	var names []string
+	for _, r := range reports {
+		if r == nil {
+			continue
+		}
+		names = append(names, r.OS)
+		equal += r.Counts[Same]
+		measured += r.Counts[Same] + r.Counts[Different]
+		notMeasured += r.Counts[Inconclusive] + r.Counts[Blocked]
+		byDecision += r.decisionCount()
+	}
+	notMeasured += len(missing)
+	if len(names) == 0 && len(missing) == 0 {
+		return "Total: " + summaryCounts(0, 0, 0, 0) + " (no report available)"
+	}
+	line := "Total"
+	if len(names) > 0 {
+		line += " (" + strings.Join(names, " + ") + ")"
+	}
+	line += ": " + summaryCounts(equal, measured, notMeasured, byDecision)
+	if len(missing) > 0 {
+		line += " (missing: " + strings.Join(missing, "; ") + ")"
+	}
+	return line
+}
