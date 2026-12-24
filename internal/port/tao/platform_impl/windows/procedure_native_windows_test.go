@@ -283,3 +283,109 @@ func TestNativeDropTarget(t *testing.T) {
 		t.Error("the object is still there")
 	}
 }
+
+// TestNativeNCLButtonDownLParam proves the difference between sending packed cursor
+// coordinates and sending the address of a local POINTS value (tao 0.37.3
+// window.rs:503-517) in WM_NCLBUTTONDOWN(HTCAPTION, ...) with the button released.
+// The window is never shown and no OS input is sent.
+func TestNativeNCLButtonDownLParam(t *testing.T) {
+	user32 := syscall.NewLazyDLL("user32.dll")
+	procSetWinEventHook := user32.NewProc("SetWinEventHook")
+	procUnhookWinEvent := user32.NewProc("UnhookWinEvent")
+	procSetTimer := user32.NewProc("SetTimer")
+	procKillTimer := user32.NewProc("KillTimer")
+	procGetCurrentThreadID := testKernel32.NewProc("GetCurrentThreadId")
+	const (
+		evMoveSizeStart = 0x000A
+		evMoveSizeEnd   = 0x000B
+	)
+	var activeEvents []string
+	var activeHWND HWND
+	hookCB := syscall.NewCallback(func(_, event, hwnd, object, child, _, _ uintptr) uintptr {
+		if hwnd == activeHWND && int32(object) == 0 && int32(child) == 0 {
+			switch uint32(event) {
+			case evMoveSizeStart:
+				activeEvents = append(activeEvents, "movesize-start")
+			case evMoveSizeEnd:
+				activeEvents = append(activeEvents, "movesize-end")
+			}
+		}
+		return 0
+	})
+	runCase := func(name string, useAddr bool) ([]string, bool) {
+		var events []string
+		var draggingLeft bool
+		withNativeLoop(t, func(_ *nativeSys, l *EventLoop) {
+			var w *Window
+			var hook uintptr
+			posted := false
+			l.RunReturn(func(event tao.Event, _ *tao.EventLoopWindowTarget, cf *tao.ControlFlow) {
+				if e, ok := event.(tao.EventNewEvents); ok {
+					if _, init := e.Cause.(tao.StartCauseInit); !init || posted {
+						return
+					}
+					posted = true
+					attrs := tao.DefaultWindowAttributes()
+					attrs.Title = "ncl-lparam-probe"
+					attrs.Visible = false
+					attrs.InnerSize = dpi.PhysicalSize{Width: 320, Height: 200}
+					var err error
+					w, err = createWindow(l.target, attrs, DefaultPlatformSpecificWindowBuilderAttributes(), Hooks{})
+					if err != nil {
+						t.Errorf("%s: CreateWindow: %v", name, err)
+						*cf = tao.ControlFlowExit
+						return
+					}
+					activeHWND = w.hwnd
+					activeEvents = nil
+					tid, _, _ := procGetCurrentThreadID.Call()
+					hook, _, _ = procSetWinEventHook.Call(evMoveSizeStart, evMoveSizeEnd, 0, hookCB, 0, tid, 0)
+					pos, _ := sys.GetCursorPos()
+					points := struct{ X, Y int16 }{X: int16(pos.X), Y: int16(pos.Y)}
+					lparam := makeLParam(int16(pos.X), int16(pos.Y))
+					if useAddr {
+						lparam = uintptr(unsafe.Pointer(&points))
+					}
+					w.state.mu.Lock()
+					w.state.dragging = true
+					w.state.mu.Unlock()
+					sys.PostMessage(w.hwnd, WM_NCLBUTTONDOWN, uintptr(HTCAPTION), lparam)
+					runtime.KeepAlive(&points)
+					// Quit shortly after WM_NCLBUTTONDOWN settles (no hang even if a loop started).
+					procSetTimer.Call(w.hwnd, 1, 200, 0)
+					l.msgHook = func(msg *MSG) bool {
+						if msg.Message == 0x0113 /* WM_TIMER */ && msg.Hwnd == w.hwnd {
+							procKillTimer.Call(w.hwnd, 1)
+							events = slices.Clone(activeEvents)
+							w.state.mu.Lock()
+							draggingLeft = w.state.dragging
+							w.state.mu.Unlock()
+							if hook != 0 {
+								procUnhookWinEvent.Call(hook)
+								hook = 0
+							}
+							w.Close()
+							return true
+						}
+						return false
+					}
+				} else if we, ok := event.(tao.EventWindow); ok {
+					if _, gone := we.Event.(tao.WindowEventDestroyed); gone {
+						*cf = tao.ControlFlowExit
+					}
+				}
+			})
+			if hook != 0 {
+				procUnhookWinEvent.Call(hook)
+			}
+		})
+		return events, draggingLeft
+	}
+	coordsEvents, coordsDragging := runCase("makeLParam(pos)", false)
+	addrEvents, addrDragging := runCase("&points", true)
+	t.Logf("WM_NCLBUTTONDOWN(HTCAPTION) button released: makeLParam -> events=%v draggingLeft=%v; &points -> events=%v draggingLeft=%v",
+		coordsEvents, coordsDragging, addrEvents, addrDragging)
+	if len(coordsEvents) != 0 && len(addrEvents) == 0 {
+		t.Errorf("unexpected reversal: coords=%v addr=%v", coordsEvents, addrEvents)
+	}
+}

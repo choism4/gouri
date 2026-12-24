@@ -1376,8 +1376,23 @@ func TestDragging(t *testing.T) {
 	f := installProcFake(t)
 	w := f.create(nil)
 	f.pos = POINT{-3, 4}
+	packed := fmt.Sprintf("%#x", makeLParam(-3, 4))
+	checkDragPost := func(label string, calls []string, wantHit uint32) {
+		t.Helper()
+		if len(calls) != 2 || calls[0] != "ReleaseCapture" {
+			t.Fatalf("%s: calls = %q, want [ReleaseCapture PostMessage(...)]", label, calls)
+		}
+		prefix := fmt.Sprintf("PostMessage(0xa1,%#x,", wantHit)
+		if !strings.HasPrefix(calls[1], prefix) || !strings.HasSuffix(calls[1], ")") {
+			t.Fatalf("%s: call[1] = %q, want prefix %q", label, calls[1], prefix)
+		}
+		lparam := strings.TrimSuffix(strings.TrimPrefix(calls[1], prefix), ")")
+		if lparam == "0x0" || lparam == packed {
+			t.Fatalf("%s: lparam = %s, want non-zero &points address (not packed %s)", label, lparam, packed)
+		}
+	}
 	w.DragWindow()
-	wantCalls(t, "drag", f.take(), "ReleaseCapture", "PostMessage(0xa1,0x2,0x4fffd)")
+	checkDragPost("drag", f.take(), HTCAPTION)
 	w.DragWindow()
 	wantCalls(t, "second drag", f.take())
 	f.expect(WM_EXITSIZEMOVE, 0, 0x30004, 0, "PostMessage(0x202,0x0,0x30004)")
@@ -1389,7 +1404,7 @@ func TestDragging(t *testing.T) {
 		tao.ResizeDirectionSouthWest: HTBOTTOMLEFT, tao.ResizeDirectionWest: HTLEFT,
 	} {
 		w.DragResizeWindow(direction)
-		wantCalls(t, "resize", f.take(), "ReleaseCapture", fmt.Sprintf("PostMessage(0xa1,%#x,0x4fffd)", want))
+		checkDragPost("resize", f.take(), want)
 		f.send(WM_EXITSIZEMOVE, 0, 0)
 		f.take()
 	}

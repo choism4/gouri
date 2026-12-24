@@ -126,73 +126,83 @@ func (m *AppManager) eventPlugin() (*Plugin, error) {
 		default:
 			return false
 		}
-		item := ipc.CommandItem{Name: cmd, Message: &i.Message}
-		arg := func(key string, dst any) bool {
-			item.Key = key
-			if err := ipc.CommandArgFromJSON(item, dst); err != nil {
-				_ = i.Resolver.InvokeError(*err)
-				return false
+		// Upstream tauri 2.12.7 src/event/plugin.rs declares listen, unlisten,
+		// emit, and emit_to as async fn, which tauri-macros dispatches via
+		// respond_async_serialized instead of synchronously on WebMessageReceived.
+		i.Resolver.RespondAsyncSerialized(func() (ipc.InvokeResponseBody, *ipc.InvokeError) {
+			item := ipc.CommandItem{Name: cmd, Message: &i.Message}
+			arg := func(key string, dst any) *ipc.InvokeError {
+				item.Key = key
+				return ipc.CommandArgFromJSON(item, dst)
 			}
-			return true
-		}
-		var n event.EventName
-		var target event.EventTarget
-		// Command arguments are visited in Rust declaration order.
-		if cmd == "emit_to" && !arg("target", &target) {
-			return true
-		}
-		if !arg("event", &n) {
-			return true
-		}
-		if cmd == "listen" && !arg("target", &target) {
-			return true
-		}
-		var e error
-		var value any
-		if cmd == "listen" || cmd == "unlisten" {
-			w, ok := i.Message.Webview().(event.PluginWebview)
-			if !ok {
-				_ = i.Resolver.Reject(MissingSliceError{"webview event listeners"})
-				return true
+			var n event.EventName
+			var target event.EventTarget
+			// Command arguments are visited in Rust declaration order.
+			if cmd == "emit_to" {
+				if err := arg("target", &target); err != nil {
+					return ipc.InvokeResponseBody{}, err
+				}
 			}
-			var id uint32
+			if err := arg("event", &n); err != nil {
+				return ipc.InvokeResponseBody{}, err
+			}
 			if cmd == "listen" {
-				if !arg("handler", &id) {
-					return true
+				if err := arg("target", &target); err != nil {
+					return ipc.InvokeResponseBody{}, err
 				}
-				value, e = event.PluginListen(w, n, target, event.CallbackFn(id))
+			}
+			var e error
+			var value any
+			if cmd == "listen" || cmd == "unlisten" {
+				w, ok := i.Message.Webview().(event.PluginWebview)
+				if !ok {
+					failed := ipc.InvokeErrorFromError(MissingSliceError{"webview event listeners"})
+					return ipc.InvokeResponseBody{}, &failed
+				}
+				var id uint32
+				if cmd == "listen" {
+					if err := arg("handler", &id); err != nil {
+						return ipc.InvokeResponseBody{}, err
+					}
+					value, e = event.PluginListen(w, n, target, event.CallbackFn(id))
+				} else {
+					if err := arg("eventId", &id); err != nil {
+						return ipc.InvokeResponseBody{}, err
+					}
+					e = event.PluginUnlisten(w, n, id)
+				}
 			} else {
-				if !arg("eventId", &id) {
-					return true
+				item.Key = "payload"
+				payload, ok, err := item.DeserializeOption()
+				if !ok {
+					payload = json.RawMessage("null")
 				}
-				e = event.PluginUnlisten(w, n, id)
+				if err != nil {
+					failed := ipc.InvokeErrorFromError(err)
+					return ipc.InvokeResponseBody{}, &failed
+				}
+				w, ok := i.Message.Webview().(*Webview)
+				if !ok {
+					failed := ipc.InvokeErrorFromError(MissingSliceError{"webview/mod.rs"})
+					return ipc.InvokeResponseBody{}, &failed
+				}
+				if cmd == "emit" {
+					e = w.app.Emit(string(n), payload)
+				} else {
+					e = w.app.EmitTo(target, string(n), payload)
+				}
 			}
-		} else {
-			item.Key = "payload"
-			payload, ok, err := item.DeserializeOption()
-			if !ok {
-				payload = json.RawMessage("null")
+			if e != nil {
+				failed := ipc.InvokeErrorFromError(e)
+				return ipc.InvokeResponseBody{}, &failed
 			}
+			body, err := ipc.MarshalIpcResponse(value)
 			if err != nil {
-				_ = i.Resolver.Reject(err)
-				return true
+				failed := ipc.InvokeErrorFromError(err)
+				return ipc.InvokeResponseBody{}, &failed
 			}
-			w, ok := i.Message.Webview().(*Webview)
-			if !ok {
-				_ = i.Resolver.Reject(MissingSliceError{"webview/mod.rs"})
-				return true
-			}
-			if cmd == "emit" {
-				e = w.app.Emit(string(n), payload)
-			} else {
-				e = w.app.EmitTo(target, string(n), payload)
-			}
-		}
-		if e != nil {
-			_ = i.Resolver.Reject(e)
-		} else {
-			_ = i.Resolver.ResolveAny(value)
-		}
+			return body, nil
+		})
 		return true
 	}}, nil
 }

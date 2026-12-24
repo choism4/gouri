@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -1202,9 +1203,15 @@ func (w *Window) SetCursorPosition(position dpi.Position) error {
 // handleOSDragging is handle_os_dragging. The window procedure ends the drag at
 // WM_EXITSIZEMOVE.
 //
-// Upstream passes the address of the cursor position, where the message has the position
-// itself: what Windows and the window procedure read there is not defined. This passes
-// the position.
+// Upstream tao 0.37.3 (src/platform_impl/windows/window.rs:503-517) passes the address
+// of a local POINTS value in lParam instead of packing the X/Y coordinates into lParam.
+// That looks wrong because WM_NCLBUTTONDOWN expects screen coordinates in lParam, not
+// a pointer. Windows reads the low and high 16-bit words of that address as a point far
+// from the cursor, so DefWindowProcW enters the move loop (WM_ENTERSIZEMOVE /
+// WM_EXITSIZEMOVE) even on a click or double-click. Passing the real coordinates skipped
+// the move loop on double-click, left state.dragging stuck true, leaked mouseup(1) and
+// click(1) on the next double-click, and left the system menu stale. Match upstream here
+// for both drag_window and drag_resize_window; keep points live over PostMessage.
 func (w *Window) handleOSDragging(hitTest uint32) {
 	if !w.begin() {
 		return
@@ -1221,13 +1228,15 @@ func (w *Window) handleOSDragging(hitTest uint32) {
 		}
 
 		pos, _ := sys.GetCursorPos()
+		points := struct{ X, Y int16 }{X: int16(pos.X), Y: int16(pos.Y)}
 
 		// ReleaseCapture needs to execute on the main thread
 		sys.ReleaseCapture()
 		if w.isClosed() {
 			return
 		}
-		sys.PostMessage(w.hwnd, WM_NCLBUTTONDOWN, uintptr(hitTest), makeLParam(int16(pos.X), int16(pos.Y)))
+		sys.PostMessage(w.hwnd, WM_NCLBUTTONDOWN, uintptr(hitTest), uintptr(unsafe.Pointer(&points)))
+		runtime.KeepAlive(&points)
 	})
 }
 

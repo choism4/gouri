@@ -944,10 +944,14 @@ func TestEventCommandArgumentOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{"listen", "emit_to"} {
-		var answer ipc.InvokeResponse
+		done := make(chan ipc.InvokeResponse, 1)
 		body := ipc.NewInvokeBodyJSON(json.RawMessage(`{"event":"bad name","target":{}}`))
-		invoke := ipc.Invoke{Message: ipc.NewInvokeMessage(nil, cmd, body, nil), Resolver: ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { answer = r }, cmd, 1, 2)}
-		if !p.ExtendAPI(invoke) || !answer.IsErr {
+		invoke := ipc.Invoke{Message: ipc.NewInvokeMessage(nil, cmd, body, nil), Resolver: ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { done <- r }, cmd, 1, 2)}
+		if !p.ExtendAPI(invoke) {
+			t.Fatal(cmd)
+		}
+		answer := <-done
+		if !answer.IsErr {
 			t.Fatal(cmd)
 		}
 		var msg string
