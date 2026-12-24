@@ -146,6 +146,31 @@ static NSDictionary *webview(WKWebView *w) {
   return d;
 }
 
+// The views the parity app puts with the webview itself, by the start of their class name.
+static void findNativeViews(NSView *v, NSMutableArray *out) {
+  if ([className(v) hasPrefix:@"ParityNativeView"]) { [out addObject:v]; return; }
+  for (NSView *s in v.subviews) findNativeViews(s, out);
+}
+
+static NSDictionary *nativeView(NSView *v, WKWebView *web) {
+  NSWindow *w = v.window;
+  NSRect at = [v convertRect:v.bounds toView:nil];
+  NSView *top = w.contentView;
+  NSPoint middle = NSMakePoint(NSMidX(at), NSMidY(at));
+  // hitTest: wants the coordinates of the superview.
+  NSView *hit = [top hitTest:[top.superview convertPoint:middle fromView:nil]];
+  NSArray *siblings = v.superview.subviews;
+  BOOL together = web && web.superview == v.superview;
+  return @{
+    @"name": v.identifier ?: @"", @"class": className(v), @"screen": flip([w convertRectToScreen:at]),
+    @"frameInWindow": rect(at), @"autoresizing": @(v.autoresizingMask), @"hidden": @(v.isHiddenOrHasHiddenAncestor),
+    @"order": !together ? @"elsewhere" : [siblings indexOfObject:v] > [siblings indexOfObject:web] ? @"above" : @"below",
+    @"hit": hit == v ? @"view" : web && [hit isDescendantOf:web] ? @"webview" : @"other",
+    @"layer": className(v.layer), @"layerScale": @(v.layer.contentsScale),
+    @"firstResponder": @(w.firstResponder == v),
+  };
+}
+
 static NSDictionary *button(NSWindow *w, NSWindowButton which) {
   NSButton *b = [w standardWindowButton:which];
   if (!b) return @{ @"present": @NO };
@@ -210,6 +235,10 @@ static NSDictionary *window(NSWindow *w) {
   if (w.contentView) findWebViews(w.contentView, found);
   for (WKWebView *v in found) [views addObject:webview(v)];
   d[@"webviews"] = views;
+  NSMutableArray *own = [NSMutableArray array], *described = [NSMutableArray array];
+  if (w.contentView) findNativeViews(w.contentView, own);
+  for (NSView *v in own) [described addObject:nativeView(v, found.firstObject)];
+  if (own.count) d[@"nativeViews"] = described;
   return d;
 }
 

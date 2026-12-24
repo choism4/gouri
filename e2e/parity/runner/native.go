@@ -5,6 +5,8 @@ import "strings"
 type rect struct{ X, Y, W, H float64 }
 type point struct{ X, Y float64 }
 
+func (r rect) center() point { return point{r.X + r.W/2, r.Y + r.H/2} }
+
 // nativeWindow is what the driver needs to aim at a window. Coordinates are in
 // OS input units (Quartz points on macOS, physical pixels on Windows).
 type nativeWindow struct {
@@ -12,6 +14,8 @@ type nativeWindow struct {
 	Visible, Minimized    bool
 	Frame, Content        rect
 	Close, Minimize, Zoom point
+	// Views are the native views the app put with the webview, see nativeview.go.
+	Views map[string]rect
 }
 
 // nativeState is one reading of the ruler: Windows for aiming, Facts for the trace.

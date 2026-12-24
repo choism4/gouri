@@ -102,8 +102,6 @@ func toRect(v any) rect {
 	return rect{num(l[0]), num(l[1]), num(l[2]), num(l[3])}
 }
 
-func (r rect) center() point { return point{r.X + r.W/2, r.Y + r.H/2} }
-
 // menuFacts keys every item by its path of titles, so one missing item is one
 // difference and not a shift of everything below it.
 func menuFacts(prefix string, items any, out map[string]any) {
@@ -215,6 +213,9 @@ func (a *app) nativeState() (*nativeState, error) {
 			v := toRect(views[0].(map[string]any)["frameInWindow"])
 			nw.Content = rect{nw.Frame.X + v.X, nw.Frame.Y + nw.Frame.H - v.Y - v.H, v.W, v.H}
 		}
+		if views, _ := f["nativeViews"].([]any); len(views) > 0 {
+			nw.Views, f["nativeViews"] = nativeViews(views)
+		}
 		st.Facts[key] = f
 	}
 	sort.Strings(others)
@@ -232,6 +233,20 @@ func (a *app) nativeState() (*nativeState, error) {
 	}
 	st.Facts["order"] = strings.Join(order, " > ")
 	return st, nil
+}
+
+// nativeViews keys the native views by their names, and says where to click them.
+func nativeViews(list []any) (map[string]rect, map[string]any) {
+	places, facts := map[string]rect{}, map[string]any{}
+	for _, v := range list {
+		m, _ := v.(map[string]any)
+		name := fmt.Sprint(m["name"])
+		places[name] = toRect(m["screen"])
+		delete(m, "name")
+		delete(m, "screen") // the place in the window says the same
+		facts[name] = m
+	}
+	return places, facts
 }
 
 // watchNative tails the probe's notification log.

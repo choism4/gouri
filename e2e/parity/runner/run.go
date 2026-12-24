@@ -246,14 +246,9 @@ func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
 	}
 	const cols, rows = 6, 4
 	b := img.Bounds()
-	scale := 1.0
-	if runtime.GOOS == "darwin" { // pixels per point
-		if screens, ok := state.Facts["screens"].([]any); ok && len(screens) > 0 {
-			frame, _ := screens[0].(map[string]any)["frame"].([]any)
-			if len(frame) == 4 && num(frame[2]) > 0 {
-				scale = float64(b.Dx()) / num(frame[2])
-			}
-		}
+	scale := pixelScale(img, state)
+	for name, at := range w.Views {
+		s.Facts["screen.main.view."+name] = viewColor(img, at.center(), scale)
 	}
 	for row := 0; row < rows; row++ {
 		for col := 0; col < cols; col++ {
@@ -274,6 +269,19 @@ func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
 		}
 	}
 	return ""
+}
+
+// pixelScale is the number of screenshot pixels in a unit of OS input.
+func pixelScale(img image.Image, state *nativeState) float64 {
+	if runtime.GOOS == "darwin" { // pixels per point
+		if screens, ok := state.Facts["screens"].([]any); ok && len(screens) > 0 {
+			frame, _ := screens[0].(map[string]any)["frame"].([]any)
+			if len(frame) == 4 && num(frame[2]) > 0 {
+				return float64(img.Bounds().Dx()) / num(frame[2])
+			}
+		}
+	}
+	return 1
 }
 
 func num(v any) float64 { f, _ := v.(float64); return f }

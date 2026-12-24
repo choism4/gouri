@@ -2781,6 +2781,7 @@ name = "parity-app"
 version = "0.1.0"
 dependencies = [
  "muda",
+ "objc2",
  "serde",
  "serde_json",
  "tao",
