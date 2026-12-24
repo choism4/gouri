@@ -233,6 +233,7 @@ event or a value altogether:
 | `tolerance` | a number is off by at most this much |
 | `values` | both show one of the listed observations, all keys taken together |
 | `sequences` | both show one of the listed event sequences, payloads included |
+| `skipped` | one did not send the middle one of three listed events in a row |
 | `reordered` | the same occurrences of an event came in another order |
 | `unordered` | an event came at another place among the others |
 | `burst` | a gesture reported more or fewer values on the way from the first to the last one |
@@ -240,7 +241,12 @@ event or a value altogether:
 
 An event rule is only used where the streams are not equal as recorded. A burst
 keeps its first and its last payload (the first as fields that begin with
-`~first.`). A `*` in a key stands for one name and does not reach into the
+`~first.`). A `skipped` event is one that Tauri itself sends in some runs only. The
+report counts how often each app sent it, for each step and for all such steps of
+the scenario together. That becomes a difference when two equal apps would differ
+so much in less than 1 % of all cases (an exact permutation test over the runs).
+Three runs cannot show that Gouri never sends such an event; in `native-view-dpi`
+ten almost always do. A `*` in a key stands for one name and does not reach into the
 members of that name.
 
 `known_differences.json` is for real differences. CI fails on a difference that

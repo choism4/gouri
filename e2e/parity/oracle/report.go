@@ -33,6 +33,8 @@ type Result struct {
 	Reasons  []string `json:"reasons,omitempty"`
 	Variance []Diff   `json:"variance,omitempty"`
 	Diffs    []Diff   `json:"diffs,omitempty"`
+	// Rates are those of events that single runs may leave out.
+	Rates []Rate `json:"rates,omitempty"`
 	// Mixed values match only a combination of several Tauri runs.
 	Mixed []Diff `json:"mixed,omitempty"`
 	// Repeated counts Diffs an earlier scenario already showed with the same
@@ -104,6 +106,12 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	res.TauriVariants, res.TauriVaries = variants(rules, tauri)
 	res.Variance = Variance(rules, tauri)
 	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
+	res.Rates = rates(rules, tauri, gouri)
+	for _, r := range res.Rates {
+		if r.Chance < unlikely {
+			res.Diffs = append(res.Diffs, r.diff(res.Name, len(gouri)))
+		}
+	}
 	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
 	for _, d := range res.Diffs {
 		if d.Known == "" {
@@ -299,6 +307,16 @@ func (r *Report) Markdown() string {
 	})
 	section("Values that match only a mix of Tauri runs", subject, func(res Result) []Diff { return res.Mixed })
 	section("Values that vary between Tauri runs", "Other Tauri runs | Deviating Tauri run | Tauri runs that show it", func(res Result) []Diff { return res.Variance })
+	var rates []string
+	for _, res := range r.Results {
+		for _, e := range res.Rates {
+			rates = append(rates, fmt.Sprintf("| %s | %s | `%s` | %d of %d | %d of %d | %.3f |\n", res.Name, cell(e.Step), cell(e.Event), e.Tauri, e.TauriOf, e.Gouri, e.GouriOf, e.Chance))
+		}
+	}
+	if len(rates) > 0 {
+		fmt.Fprintf(&b, "\n### Events that a run may leave out\n\nA chance below %g that two equal apps differ this much counts as a difference.\n\n"+
+			"| Scenario | Step | Event | Tauri sent it | Gouri sent it | Chance |\n| --- | --- | --- | --- | --- | --- |\n%s", unlikely, strings.Join(rates, ""))
+	}
 	if len(r.Stale) > 0 {
 		fmt.Fprintf(&b, "\n### Stale known differences\n\n- %s\n", strings.Join(r.Stale, "\n- "))
 	}
