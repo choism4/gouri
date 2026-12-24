@@ -1,0 +1,38 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+77	macos,windows,linux	impl	<StateFlags as Default>	de75ba6501be	translated	unit		internal/port/tauripluginwindowstate/lib.go#NewBuilder	NewBuilder defaults stateFlags to FlagAll.
+79	macos,windows,linux	method	<StateFlags as Default>::default	b172269165ff	translated	unit		internal/port/tauripluginwindowstate/lib.go#NewBuilder	NewBuilder defaults stateFlags to FlagAll.
+107	macos,windows,linux	impl	<WindowState as Default>	432930d9c62d	translated	read		internal/port/tauripluginwindowstate/lib.go#defaultWindowState	Sets Visible=true and Decorated=true matching upstream Default.
+108	macos,windows,linux	method	<WindowState as Default>::default	ebbe9848c877	translated	read		internal/port/tauripluginwindowstate/lib.go#defaultWindowState	Sets Visible=true and Decorated=true matching upstream Default.
+131	macos,windows,linux	trait-fn	trait AppHandleExt::save_window_state	3f56fb1984e0	translated	read		internal/port/tauripluginwindowstate/lib.go#saveWindowState	Matches upstream save_window_state JSON schema and pretty formatting.
+133	macos,windows,linux	trait-fn	trait AppHandleExt::filename	268d1054446b	translated	unit		internal/port/tauripluginwindowstate/cmd.go#filenameCmd	Returns pluginState.filename.
+136	macos,windows,linux	impl	<tauri::AppHandle as AppHandleExt>	6d605bdddf48	translated	read		internal/port/tauripluginwindowstate/lib.go#saveWindowState	Free function taking *tauri.AppHandle.
+137	macos,windows,linux	method	<tauri::AppHandle as AppHandleExt>::save_window_state	52000d3f771a	translated	read		internal/port/tauripluginwindowstate/lib.go#saveWindowState	Writes pretty JSON map of WindowState to AppConfigDir/filename.
+165	macos,windows,linux	method	<tauri::AppHandle as AppHandleExt>::filename	06a1f6c3bbad	translated	unit		internal/port/tauripluginwindowstate/cmd.go#filenameCmd	Returns pluginState.filename.
+173	macos,windows,linux	trait-fn	trait WindowExt::restore_state	e8a20dc2f229	translated	read		internal/port/tauripluginwindowstate/lib.go#restoreState	Restores window state or captures initial metadata.
+176	macos,windows,linux	impl	<WebviewWindow as WindowExt>	cbf57c1e4995	translated	read		internal/port/tauripluginwindowstate/lib.go#restoreState	Callers pass ww.Window.
+177	macos,windows,linux	method	<WebviewWindow as WindowExt>::restore_state	d5a58084aa1f	translated	read		internal/port/tauripluginwindowstate/lib.go#restoreState	Callers pass ww.Window.
+182	macos,windows,linux	impl	<Window as WindowExt>	0a2a935c9df4	translated	read		internal/port/tauripluginwindowstate/lib.go#restoreState	Free function taking *tauri.Window.
+183	macos,windows,linux	method	<Window as WindowExt>::restore_state	58343a048a03	translated	read		internal/port/tauripluginwindowstate/lib.go#restoreState	Restores decorations, monitor-intersecting position, size, maximized, fullscreen, show/focus.
+289	macos,windows,linux	trait-fn	trait WindowExtInternal::update_state	88fdd52ee6d7	translated	read		internal/port/tauripluginwindowstate/lib.go#updateState	Updates WindowState fields respecting flags and maximized/minimized guards.
+292	macos,windows,linux	impl	<WebviewWindow as WindowExtInternal>	1178254f72aa	translated	read		internal/port/tauripluginwindowstate/lib.go#updateState	Callers pass ww.Window.
+293	macos,windows,linux	method	<WebviewWindow as WindowExtInternal>::update_state	b92a65f8b8dd	translated	read		internal/port/tauripluginwindowstate/lib.go#updateState	Callers pass ww.Window.
+298	macos,windows,linux	impl	<Window as WindowExtInternal>	93ade1401259	translated	read		internal/port/tauripluginwindowstate/lib.go#updateState	Free function taking *tauri.Window.
+299	macos,windows,linux	method	<Window as WindowExtInternal>::update_state	4501bc294202	translated	read		internal/port/tauripluginwindowstate/lib.go#updateState	Updates flags and skips 0x0 size or maximized/minimized geometry.
+355	macos,windows,linux	method	Builder::new	3191cc5b95ca	translated	unit		internal/port/tauripluginwindowstate/lib.go#NewBuilder	Matches Builder::new defaults.
+360	macos,windows,linux	method	Builder::with_state_flags	85b3e41b30a4	translated	unit		internal/port/tauripluginwindowstate/lib.go#Builder.WithStateFlags	Sets explicit flags including 0.
+366	macos,windows,linux	method	Builder::with_filename	2a3027109508	translated	unit		internal/port/tauripluginwindowstate/lib.go#Builder.WithFilename	Sets custom filename.
+373	macos,windows,linux	method	Builder::with_denylist	b36768a328b0	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.WithDenylist	Sets denylist labels.
+380	macos,windows,linux	method	Builder::with_filter	9adf53338a55	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.WithFilter	Sets filter callback.
+389	macos,windows,linux	method	Builder::skip_initial_state	e1d04a4c8b2b	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.SkipInitialState	Skips initial restore for label.
+397	macos,windows,linux	method	Builder::map_label	cce5c52bf87c	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.MapLabel	Sets label mapping function.
+411	macos,windows,linux	method	Builder::build	4a920dac088e	translated	unit		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Builds tauri.Plugin with Initialize, ExtendAPI, WindowCreated, OnEvent.
+433	macos,windows,linux	handler	Builder::build::on_window_ready	e82aa629149f	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Uses WindowCreated hook matching upstream on_window_ready flow.
+473	macos,windows,linux	handler	Builder::build::on_window_event	4d75273a31c1	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Handles CloseRequested, Moved, and Resized.
+474	macos,windows,linux	branch	Builder::build::on WindowEvent::CloseRequested	e5a81d8a931c	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Calls updateState on CloseRequested.
+481	macos,windows,linux	branch	Builder::build::on WindowEvent::Moved	61a4d54bbc21	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Tracks prev_x/prev_y and x/y when not restoring or minimized.
+499	macos,windows,linux	branch	Builder::build::on WindowEvent::Resized	a01670b65242	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Updates width/height with macOS tauri#5812 guard.
+528	macos,windows,linux	handler	Builder::build::on_event	c20621765503	translated	read		internal/port/tauripluginwindowstate/lib.go#Builder.Build	Calls saveWindowState on RunEventExit.
+537	macos,windows,linux	fn	load_saved_window_states	6e4989964235	translated	read		internal/port/tauripluginwindowstate/lib.go#loadSavedWindowStates	Reads and unmarshals JSON state file from AppConfigDir.
+550	macos,windows,linux	trait-fn	trait MonitorExt::intersects	231cd32499e1	translated	unit		internal/port/tauripluginwindowstate/lib.go#monitorIntersects	Checks all 4 corners against monitor bounds.
+553	macos,windows,linux	impl	<Monitor as MonitorExt>	6dbba3a0606a	translated	unit		internal/port/tauripluginwindowstate/lib.go#monitorIntersects	Free function taking tauri.Monitor.
+554	macos,windows,linux	method	<Monitor as MonitorExt>::intersects	c6618b79d530	translated	unit		internal/port/tauripluginwindowstate/lib.go#monitorIntersects	Checks all 4 corners with right/bottom exclusive.

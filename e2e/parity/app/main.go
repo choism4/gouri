@@ -63,6 +63,9 @@ func main() {
 	defer runtime.UnlockOSThread()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(logger); err != nil {
+		if code, ok := exitCodeFromErr(err); ok {
+			os.Exit(code)
+		}
 		logger.Error("parity_app_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -298,7 +301,11 @@ func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, win
 	if err := upd.RegisterOnRouter(router); err != nil {
 		return fmt.Errorf("register updater plugin: %w", err)
 	}
-	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
+	portPlugins, err := attachPortPlugins(app)
+	if err != nil {
+		return fmt.Errorf("register port plugins: %w", err)
+	}
+	if !portPlugins && os.Getenv("PARITY_WINDOW_STATE") == "1" {
 		ws := window_state.New(
 			window_state.WithAppIdentifier(cfg.Identifier),
 			window_state.WithWindowController(windowController),

@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos,windows,linux,ios,android	fn	init	6045ad1f31cc	translated	unit		internal/port/tauripluginprocess/lib.go#Init	Registers process plugin with exit and restart invoke handlers.

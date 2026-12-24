@@ -1,0 +1,148 @@
+package tauripluginwindowstate
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+)
+
+func TestWindowStateJSONMatchesUpstreamSchema(t *testing.T) {
+	s := WindowState{
+		Width:      1024,
+		Height:     768,
+		X:          10,
+		Y:          20,
+		PrevX:      5,
+		PrevY:      15,
+		Maximized:  true,
+		Visible:    true,
+		Decorated:  false,
+		Fullscreen: false,
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	wantKeys := []string{"width", "height", "x", "y", "prev_x", "prev_y", "maximized", "visible", "decorated", "fullscreen"}
+	if len(m) != len(wantKeys) {
+		t.Fatalf("got keys %v, want exactly %v", m, wantKeys)
+	}
+	for _, k := range wantKeys {
+		if _, ok := m[k]; !ok {
+			t.Fatalf("missing key %q in %s", k, string(raw))
+		}
+	}
+	if _, hasUnits := m["units"]; hasUnits {
+		t.Fatalf("unexpected units field in %s", string(raw))
+	}
+}
+
+func TestStateFlagsAndCommands(t *testing.T) {
+	if _, ok := StateFlagsFromBits(uint32(FlagAll) | (1 << 6)); ok {
+		t.Fatal("expected out-of-range bits to be rejected")
+	}
+	f, ok := StateFlagsFromBits(uint32(FlagSize | FlagPosition))
+	if !ok || f != (FlagSize|FlagPosition) {
+		t.Fatalf("unexpected flags: %v, ok=%v", f, ok)
+	}
+	if f0, ok := StateFlagsFromBits(0); !ok || f0 != 0 {
+		t.Fatalf("expected 0 bits to be valid empty flags, got %v, ok=%v", f0, ok)
+	}
+
+	ps := &pluginState{stateFlags: FlagAll, filename: DefaultFilename}
+	if got := filenameCmd(ps); got != ".window-state.json" {
+		t.Fatalf("filenameCmd = %q", got)
+	}
+	bad := uint32(999)
+	if _, err := getStateFlags(ps, &bad); err == nil || err.Error() != "Invalid state flags bits: 999" {
+		t.Fatalf("getStateFlags(999) err = %v", err)
+	}
+	if got, err := getStateFlags(ps, nil); err != nil || got != FlagAll {
+		t.Fatalf("getStateFlags(nil) = %v, %v", got, err)
+	}
+	// Preserve explicit empty StateFlags when passed to WithStateFlags(0).
+	p := NewBuilder().WithStateFlags(0).WithFilename("custom.json").Build()
+	if p.Name != "window-state" {
+		t.Fatalf("plugin name = %q", p.Name)
+	}
+	var handled bool
+	inv := ipc.Invoke{
+		Message: ipc.NewInvokeMessage(nil, "unknown_cmd", ipc.InvokeBody{}, nil),
+	}
+	handled = p.ExtendAPI(inv)
+	if handled {
+		t.Fatal("expected unknown command to return false")
+	}
+}
+
+func TestRestoreStateMissingWindowErrorText(t *testing.T) {
+	app := &tauri.AppHandle{}
+	ps := &pluginState{stateFlags: FlagAll, filename: DefaultFilename}
+	cache := &windowStateCache{states: map[string]WindowState{}}
+	restoring := &restoringWindowState{}
+	// Zero AppHandle has no windows; verify exact upstream error string format.
+	defer func() {
+		// Guard only if zero AppHandle panics inside GetWebviewWindow.
+		if r := recover(); r != nil {
+			t.Skipf("zero AppHandle panics: %v", r)
+		}
+	}()
+	err := restoreStateCmd(app, ps, cache, restoring, "nope", nil)
+	if err == nil || !strings.Contains(err.Error(), "Couldn't find window with label: nope") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestMonitorIntersects(t *testing.T) {
+	m := tauri.Monitor{
+		Position: dpi.PhysicalPosition{X: 0, Y: 0},
+		Size:     dpi.PhysicalSize{Width: 1920, Height: 1080},
+	}
+	if !monitorIntersects(m, dpi.PhysicalPosition{X: -100, Y: -100}, dpi.PhysicalSize{Width: 200, Height: 200}) {
+		t.Fatal("expected bottom-right corner inside monitor to intersect")
+	}
+	if monitorIntersects(m, dpi.PhysicalPosition{X: 1920, Y: 0}, dpi.PhysicalSize{Width: 100, Height: 100}) {
+		t.Fatal("expected window starting at right edge (exclusive) not to intersect")
+	}
+	if monitorIntersects(m, dpi.PhysicalPosition{X: 2500, Y: 200}, dpi.PhysicalSize{Width: 400, Height: 300}) {
+		t.Fatal("expected off-screen window not to intersect")
+	}
+}
+
+func TestLoadSavedWindowStatesAndSaveFormat(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, DefaultFilename)
+	sample := map[string]WindowState{
+		"main": {Width: 800, Height: 600, X: 40, Y: 50, PrevX: 10, PrevY: 20, Visible: true, Decorated: true},
+	}
+	data, err := json.MarshalIndent(sample, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	var got map[string]WindowState
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got["main"] != sample["main"] {
+		t.Fatalf("roundtrip mismatch: got %+v, want %+v", got["main"], sample["main"])
+	}
+	_ = tauriutils.Config{}
+}

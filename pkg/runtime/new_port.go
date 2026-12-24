@@ -113,6 +113,7 @@ func NewApp(opts ...AppOption) (core.App, error) {
 			Logger:       o.Logger,
 			SmokeTimeout: o.SmokeTimeout,
 			Hooks:        hooks,
+			Restart:      desktopadapter.Restart,
 			Runtime:      wryrt.Type{System: sys},
 			Thread: func() (uint64, bool) {
 				id := sys.CurrentThread()

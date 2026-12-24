@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+8	macos,windows,linux,ios,android	fn	exit	ddfbda3ee597	translated	read		internal/port/tauripluginprocess/commands.go#exit	Calls AppHandle.Exit(code). Live exit path verified in parity process-exit scenario.
+13	macos,windows,linux,ios,android	fn	restart	ce1c8b42697e	translated	read		internal/port/tauripluginprocess/commands.go#restart	Calls AppHandle.RequestRestart. Live restart path verified in parity process-relaunch scenario.
