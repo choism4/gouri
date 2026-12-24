@@ -82,7 +82,9 @@ func TestPolicyOfTheRouterDecidesAlone(t *testing.T) {
 	for _, name := range []string{"greet", "plugin:fs|read_file", "plugin:fs|remove"} {
 		r.Bind(name, func(context.Context, json.RawMessage) (any, error) { return nil, nil })
 	}
-	raw := func(ctx context.Context, raw []byte) (string, error) { return ipc.FormatResolveJS(r.HandleRaw(ctx, raw)) }
+	raw := func(ctx context.Context, raw []byte) (string, error) {
+		return ipc.FormatResolveJS(r.HandleRaw(ctx, raw))
+	}
 	for _, o := range []IPCOptions{{Direct: r.Handle}, {Router: raw}} {
 		for _, c := range []struct {
 			page, cmd string

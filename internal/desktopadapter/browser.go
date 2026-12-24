@@ -44,7 +44,7 @@ type browser struct {
 	attached        bool            // view has given a webview
 	pendingNavToken uint64          // htmldoc navigation token for the current load
 	next            *wry.Navigation // what the engine says about the next question
-	downloads []*download     // allowed downloads awaiting DownloadEventFinished
+	downloads       []*download     // allowed downloads awaiting DownloadEventFinished
 }
 
 type download struct {

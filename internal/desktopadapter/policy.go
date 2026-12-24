@@ -300,8 +300,14 @@ func (a *App) policy() *ipc.IPCPolicy {
 }
 
 // SetIPCPolicy replaces the policy for every call from now on, and for the scripts of new documents. A document that
-// is open keeps the bridge it has.
-func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) error {
+// is open keeps the bridge it has. A policy that cannot be used is in the log, and the old one stays.
+func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
+	if err := a.replacePolicy(policy); err != nil {
+		a.opts.Logger.Error("ipc_policy_refused", "error", err)
+	}
+}
+
+func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
 	if policy != nil && a.opts.IPC == nil {
 		return errNoIPCGate
 	}
