@@ -13,10 +13,12 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -511,6 +513,86 @@ func TestInvalidCertificates(t *testing.T) {
 		p := newPage(t, map[string]any{"pubkey": "", "endpoints": []any{s.URL}, option: true})
 		if got := p.invoke("check", `{}`); (got == "null") != want {
 			t.Errorf("%q: %s", option, got)
+		}
+	}
+}
+
+func TestRedirectsKeepSecretsAtTheirOrigin(t *testing.T) {
+	var asked []string
+	note := func(at string, r *http.Request) {
+		had := []string{at + r.URL.Path}
+		for _, name := range []string{"Authorization", "Cookie", "Cookie2", "Proxy-Authorization", "WWW-Authenticate", "X-Own"} {
+			if r.Header.Get(name) != "" {
+				had = append(had, name)
+			}
+		}
+		asked = append(asked, strings.Join(had, " "))
+	}
+	var home *httptest.Server
+	away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note("away", r)
+		if to := map[string]string{"/1": "/2", "/2": home.URL + "/end"}[r.URL.Path]; to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+		}
+	}))
+	t.Cleanup(away.Close)
+	home = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note("home", r)
+		if to := map[string]string{"/": "/again", "/again": away.URL + "/1"}[r.URL.Path]; to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	t.Cleanup(home.Close)
+	p := newPage(t, map[string]any{"pubkey": "", "endpoints": []any{home.URL + "/"}, "dangerousAcceptInvalidCerts": true})
+	p.invoke("check", `{"headers":[["Authorization","secret"],["Cookie","a=b"],["Cookie2","c"],["Proxy-Authorization","d"],["WWW-Authenticate","e"],["X-Own","own"]]}`)
+	const all = " Authorization Cookie Cookie2 Proxy-Authorization WWW-Authenticate X-Own"
+	want := []string{"home/" + all, "home/again" + all, "away/1 X-Own", "away/2 X-Own", "home/end X-Own"}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+}
+
+func TestLoginInTheAddress(t *testing.T) {
+	var logins []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, password, _ := r.BasicAuth()
+		logins = append(logins, r.URL.Path+" "+user+" "+password)
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "http://"+r.Host+"/again", http.StatusFound)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	address := strings.Replace(s.URL, "http://", "http://me:hush%21@", 1)
+	config := map[string]any{"pubkey": "", "endpoints": []any{address + "/"}, "dangerousInsecureTransportProtocol": true}
+	newPage(t, config).invoke("check", `{}`)
+	if want := []string{"/ me hush!", "/again me hush!"}; !slices.Equal(logins, want) {
+		t.Errorf("logins %q, want %q", logins, want)
+	}
+	s.Close()
+	if answer := newPage(t, config).invoke("check", `{}`); !strings.Contains(answer, "error sending request") || strings.Contains(answer, "hush") {
+		t.Errorf("the page reads %s", answer)
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"https://a.test/x", "https://A.test:443/y", true},
+		{"http://a.test", "http://a.test:80", true},
+		{"http://a.test", "https://a.test", false},
+		{"http://a.test:8443", "https://a.test:8443", false},
+		{"https://a.test", "https://a.test:8443", false},
+		{"https://a.test", "https://b.a.test", false},
+	} {
+		a, _ := neturl.Parse(c.a)
+		b, _ := neturl.Parse(c.b)
+		if (origin(a) == origin(b)) != c.same {
+			t.Errorf("%s and %s: same %v", c.a, c.b, !c.same)
 		}
 	}
 }
