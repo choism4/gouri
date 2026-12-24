@@ -68,6 +68,7 @@ jobs:
         run: |
           python3 ownership.py
           python3 -m unittest test_compare
+          python3 -m unittest test_compare_init
           bash test-gate.sh
       - run: mkdir results && rustup update stable && rustup default stable
       - uses: actions/setup-java@v4
@@ -117,4 +118,161 @@ jobs:
             mobile/results/*.png
             mobile/results/screens/*.png
             mobile/results/screens/manifest.json
+          if-no-files-found: error
+
+  # Separate job so it does not collide with PR 291's edits inside `sample`.
+  cli-commands:
+    needs: platforms
+    if: github.event.action != 'closed'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          mkdir -p mobile/results
+          rustup update stable && rustup default stable
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.platform == 'android'
+        with:
+          gradle-version: '8.11.1'
+      - if: matrix.platform == 'android'
+        run: |
+          echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35' 'platforms;android-37.0'
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - if: matrix.platform == 'ios'
+        run: which xcodegen || brew install xcodegen
+      - name: Build gouri (-tags gouri_port)
+        run: |
+          set -euo pipefail
+          go build -p 2 -tags gouri_port -o "$RUNNER_TEMP/gouri" ./cmd/gouri
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          test -x "$RUNNER_TEMP/gouri"
+      - name: Run init on both sides and compare file by file
+        env:
+          APPLE_DEVELOPMENT_TEAM: '0000000000'
+        run: |
+          set -euo pipefail
+          CMP="$RUNNER_TEMP/cli-cmp"
+          rm -rf "$CMP"
+          mkdir -p "$CMP/tauri-app/dist" "$CMP/gouri-app/dist"
+          cp -R mobile/reference/. "$CMP/tauri-app/"
+          cp mobile/index.html "$CMP/tauri-app/dist/"
+          # Install @tauri-apps/cli inside $CMP/tauri-app (matching mobile/reference/build.sh)
+          # so generated BuildTask.kt resolves the local CLI via node/npm.
+          (cd "$CMP/tauri-app" && npm install --no-package-lock && npm run tauri -- --version)
+          cp mobile/reference/tauri.conf.json "$CMP/gouri-app/tauri.conf.json"
+          cp mobile/index.html "$CMP/gouri-app/dist/"
+          printf 'module org.example/baseline\n\ngo 1.26\n' > "$CMP/gouri-app/go.mod"
+          printf 'package main\nfunc main() {}\n' > "$CMP/gouri-app/main.go"
+
+          if [ "${{ matrix.platform }}" = "android" ]; then
+            (cd "$CMP/tauri-app" && npm run tauri -- android init --ci --skip-targets-install)
+            (cd "$CMP/gouri-app" && gouri android init --ci --skip-targets-install)
+            python3 mobile/compare-init.py android \
+              "$CMP/tauri-app/gen/android" "$CMP/gouri-app/gen/android" \
+              --out mobile/results/init-diff-android.txt
+          else
+            (cd "$CMP/tauri-app" && npm run tauri -- ios init --ci --skip-targets-install)
+            (cd "$CMP/gouri-app" && gouri ios init --ci --skip-targets-install)
+            python3 mobile/compare-init.py ios \
+              "$CMP/tauri-app/gen/apple" "$CMP/gouri-app/gen/apple" \
+              --out mobile/results/init-diff-ios.txt
+          fi
+      - name: Build both samples through real commands
+        env:
+          APPLE_DEVELOPMENT_TEAM: '0000000000'
+        run: |
+          set -euo pipefail
+          CMP="$RUNNER_TEMP/cli-cmp"
+          if [ "${{ matrix.platform }}" = "android" ]; then
+            (cd "$CMP/tauri-app" && npm run tauri -- android build --debug --target x86_64 --apk) 2>&1 | tee mobile/results/cli-tauri-android-build.log
+            (cd "$CMP/gouri-app" && gouri android build --debug --target x86_64 --apk) 2>&1 | tee mobile/results/cli-gouri-android-build.log
+          else
+            target=aarch64-sim
+            if [ "$(uname -m)" = "x86_64" ]; then target=x86_64; fi
+            # Match mobile/reference/build.sh:14: Xcode can otherwise select a generic device destination during archive.
+            sed -i '' 's/SDKROOT = iphoneos;/SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator;/' "$CMP/tauri-app/gen/apple"/*.xcodeproj/project.pbxproj
+            (cd "$CMP/tauri-app" && npm run tauri -- ios build --debug --target "$target" --no-sign) 2>&1 | tee mobile/results/cli-tauri-ios-build.log
+            (cd "$CMP/gouri-app" && gouri ios build --debug --target "$target" --no-sign) 2>&1 | tee mobile/results/cli-gouri-ios-build.log
+          fi
+      - name: Install, launch, and compare Android logs
+        if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: |
+            set -euo pipefail
+            CMP="$RUNNER_TEMP/cli-cmp"
+            baseline_apk="$(find "$CMP/tauri-app/gen/android" -name '*debug*.apk' -print -quit)"
+            gouri_apk="$(find "$CMP/gouri-app/gen/android" -name '*debug*.apk' -print -quit)"
+            test -n "$baseline_apk"
+            test -n "$gouri_apk"
+            adb install "$baseline_apk"
+            adb logcat -c
+            adb shell am start -W org.example.baseline/.MainActivity
+            sleep 5
+            adb logcat -d -v raw Probe:I '*:S' > mobile/results/cli-baseline.log
+            adb shell am force-stop org.example.baseline
+            adb uninstall org.example.baseline
+            adb install "$gouri_apk"
+            adb logcat -c
+            adb shell am start -W org.example.baseline/.MainActivity
+            sleep 5
+            adb logcat -d -v raw Probe:I '*:S' > mobile/results/cli-gouri.log
+            test -s mobile/results/cli-baseline.log
+            test -s mobile/results/cli-gouri.log
+            diff -u mobile/results/cli-baseline.log mobile/results/cli-gouri.log
+      - name: Install, launch, and compare iOS logs
+        if: matrix.platform == 'ios'
+        run: |
+          set -euo pipefail
+          CMP="$RUNNER_TEMP/cli-cmp"
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$device" -b
+          baseline=$(find "$CMP/tauri-app/gen/apple" -name '*.app' -type d | head -1)
+          gouri_app=$(find "$CMP/gouri-app/gen/apple" -name '*.app' -type d | head -1)
+          test -n "$baseline"
+          test -n "$gouri_app"
+          codesign --force --sign - "$baseline"
+          codesign --force --sign - "$gouri_app"
+          xcrun simctl install "$device" "$baseline"
+          xcrun simctl launch "$device" org.example.baseline
+          sleep 5
+          cp "$(xcrun simctl get_app_container "$device" org.example.baseline data)/Documents/probe.log" mobile/results/cli-baseline.log
+          xcrun simctl terminate "$device" org.example.baseline
+          xcrun simctl uninstall "$device" org.example.baseline
+          xcrun simctl install "$device" "$gouri_app"
+          xcrun simctl launch "$device" org.example.baseline
+          sleep 5
+          cp "$(xcrun simctl get_app_container "$device" org.example.baseline data)/Documents/probe.log" mobile/results/cli-gouri.log
+          test -s mobile/results/cli-baseline.log
+          test -s mobile/results/cli-gouri.log
+          diff -u mobile/results/cli-baseline.log mobile/results/cli-gouri.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-cli-${{ matrix.platform }}
+          path: |
+            mobile/results/init-diff-*.txt
+            mobile/results/cli-*.log
           if-no-files-found: error
