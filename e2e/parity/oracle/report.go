@@ -23,6 +23,11 @@ type Result struct {
 	Status    string `json:"status"`
 	TauriRuns int    `json:"tauriRuns"`
 	GouriRuns int    `json:"gouriRuns"`
+	// TauriVariants counts the Tauri runs that differ from each other, and
+	// TauriVaries lists the steps in which they do. Variance has only the runs
+	// that no other one equals.
+	TauriVariants int      `json:"tauriVariants,omitempty"`
+	TauriVaries   []string `json:"tauriVaries,omitempty"`
 	// Reasons says what blocked the scenario or left it without a verdict. A
 	// scenario with a proven difference stays different and still lists them.
 	Reasons  []string `json:"reasons,omitempty"`
@@ -96,6 +101,7 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 }
 
 func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
+	res.TauriVariants, res.TauriVaries = variants(rules, tauri)
 	res.Variance = Variance(rules, tauri)
 	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
 	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
@@ -217,6 +223,9 @@ func (r *Report) Markdown() string {
 			continue
 		}
 		self := fmt.Sprintf("stable over %d runs", res.TauriRuns)
+		if res.TauriVariants > 1 {
+			self = fmt.Sprintf("%d variants in %d runs, at %s", res.TauriVariants, res.TauriRuns, strings.Join(res.TauriVaries, ", "))
+		}
 		if n := len(res.Variance); n > 0 {
 			self = fmt.Sprintf("%d value(s) differ in one of %d runs", n, res.TauriRuns)
 			if u := len(Unstable(res.Variance)); u > 0 {

@@ -818,6 +818,28 @@ func TestDifferencesCountTheRunsThatShowThem(t *testing.T) {
 	}
 }
 
+// TestVariantsThatRepeatAreNotStable: every run has an equal one, so none is an
+// outlier, but Tauri still does two things.
+func TestVariantsThatRepeatAreNotStable(t *testing.T) {
+	runs := func(runtime string, values ...float64) []*Trace {
+		var out []*Trace
+		for i, v := range values {
+			out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"value": v})))
+		}
+		return out
+	}
+	for want, values := range map[string][]float64{
+		"stable over 4 runs":                 {1, 1, 1, 1},
+		"2 variants in 4 runs, at launch":    {1, 2, 2, 1},
+		"1 value(s) differ in one of 4 runs": {1, 1, 2, 1},
+		"**4 value(s) vary**":                {1, 2, 3, 4},
+	} {
+		if md := report(t, `[]`, `[]`, runs("tauri", values...), runs("gouri", 1, 1, 1, 1)).Markdown(); !strings.Contains(md, "| "+want+" |") {
+			t.Errorf("%v: no %q in\n%s", values, want, md)
+		}
+	}
+}
+
 func TestTheReportNamesWhoseRunsItCounts(t *testing.T) {
 	runs := func(runtime string, values ...float64) []*Trace {
 		var out []*Trace

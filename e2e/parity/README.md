@@ -61,7 +61,8 @@ These make a scenario inconclusive:
 * Gouri matches Tauri only as a mix of several runs. Values that belong together
   must come from one run;
 * two or more Tauri runs deviate from the others in the same step. A single run
-  that deviates is listed, but does not fail the job.
+  that deviates is listed, but does not fail the job. A run that equals another
+  one does not deviate; the column "Tauri vs Tauri" then counts the variants.
 
 What a "same" proves: on that runner image, for that gesture, none of the
 recorded values differed in any of the runs. It does not cover other OS
