@@ -86,11 +86,11 @@ func TestE2EMigrationIPCTauriCompatRoundtrip(t *testing.T) {
 	if cfg.ProductName != "TauriLegacyFixture" || cfg.Identifier != "com.example.tauri.legacy" {
 		t.Fatalf("unexpected loaded config: %+v", cfg)
 	}
-	if !cfg.App.UseTauriOrigin {
-		t.Fatalf("expected app.useTauriOrigin=true, got false")
+	if cfg.App.UseTauriOrigin {
+		t.Fatalf("expected app.useTauriOrigin=false by default, got true")
 	}
-	if strings.Contains(cfg.App.Security.CSP, "gouri:") {
-		t.Fatalf("expected migrated CSP not to inject gouri:, got %q", cfg.App.Security.CSP)
+	if !strings.Contains(cfg.App.Security.CSP, "gouri:") {
+		t.Fatalf("expected migrated CSP to include gouri: for the default backend, got %q", cfg.App.Security.CSP)
 	}
 
 	// 2. Verify generated backend_migrated.go contains expected stubs + alias registration.

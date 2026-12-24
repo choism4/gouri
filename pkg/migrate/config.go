@@ -514,9 +514,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		capabilities = raw.App.Security.Capabilities
 	}
 
-	// Migrated Tauri apps opt into Tauri's origin so stored page data,
-	// CSP, CORS, and relative links keep their Tauri origin semantics.
-	useTauriOrigin := true
+	// Keep the default backend origin so migrated projects run without
+	// -tags gouri_port; users can opt into app.useTauriOrigin explicitly.
+	useTauriOrigin := false
 	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri

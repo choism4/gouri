@@ -59,11 +59,11 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 	if win.Label != "main" || win.Title != "Tauri Legacy Fixture" || win.Width != 960 || win.Height != 640 || !win.Resizable {
 		t.Errorf("unexpected window options: %+v", win)
 	}
-	if !cfg.App.UseTauriOrigin {
-		t.Errorf("expected app.useTauriOrigin=true, got false")
+	if cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=false by default, got true")
 	}
-	if strings.Contains(cfg.App.Security.CSP, "gouri:") {
-		t.Errorf("expected migrated CSP not to inject gouri:, got %q", cfg.App.Security.CSP)
+	if !strings.Contains(cfg.App.Security.CSP, "gouri:") {
+		t.Errorf("expected migrated CSP to include gouri: for the default backend, got %q", cfg.App.Security.CSP)
 	}
 
 	// Verify extracted struct ProjectSummary.
@@ -214,11 +214,11 @@ func TestTranslateConfigV1Fallback(t *testing.T) {
 	if len(cfg.App.Windows) != 1 || cfg.App.Windows[0].Resizable {
 		t.Errorf("unexpected v1 window config: %+v", cfg.App.Windows)
 	}
-	if !cfg.App.UseTauriOrigin {
-		t.Errorf("expected app.useTauriOrigin=true, got false")
+	if cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=false by default, got true")
 	}
-	if strings.Contains(cfg.App.Security.CSP, "gouri:") {
-		t.Errorf("expected migrated CSP not to inject gouri:, got %q", cfg.App.Security.CSP)
+	if !strings.Contains(cfg.App.Security.CSP, "gouri:") {
+		t.Errorf("expected migrated CSP to include gouri: for the default backend, got %q", cfg.App.Security.CSP)
 	}
 }
 
@@ -836,8 +836,8 @@ func TestTranslateConfigPreservesFullWindowOptionsAndRewritesCSP(t *testing.T) {
 		t.Errorf("win min size = (%d, %d), want (1024, 720)", win.MinWidth, win.MinHeight)
 	}
 
-	if !cfg.App.UseTauriOrigin {
-		t.Errorf("expected app.useTauriOrigin=true, got false")
+	if cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=false by default, got true")
 	}
 	csp := cfg.App.Security.CSP
 	for _, wantToken := range []string{
@@ -851,8 +851,8 @@ func TestTranslateConfigPreservesFullWindowOptionsAndRewritesCSP(t *testing.T) {
 			t.Errorf("migrated CSP missing %q: %q", wantToken, csp)
 		}
 	}
-	if strings.Contains(csp, "gouri:") {
-		t.Errorf("expected migrated CSP not to inject gouri:, got %q", csp)
+	if !strings.Contains(csp, "gouri:") {
+		t.Errorf("expected migrated CSP to include gouri: for the default backend, got %q", csp)
 	}
 
 	// Verify serialized gouri.conf.json round-trips cleanly through core.ParseConfig.

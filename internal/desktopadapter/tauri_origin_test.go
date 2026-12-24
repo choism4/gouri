@@ -363,22 +363,27 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 		t.Fatal("expected tauri://localhost and gouri://localhost refused on windows")
 	}
 
-	// Windows and Android must never intercept tauri://localhost or the other HTTP/HTTPS scheme.
+	// Windows and Android accept tauri://localhost (after wry.RevertURIWorkAround)
+	// and their configured HTTP/HTTPS scheme, and never intercept the other
+	// HTTP/HTTPS scheme or any other host/scheme.
 	for _, tc := range []struct {
-		name     string
-		goos     string
-		https    bool
-		accept   string
-		reject   []string
+		name   string
+		goos   string
+		https  bool
+		accept []string
+		reject []string
 	}{
 		{
 			name:   "windows_http",
 			goos:   "windows",
 			https:  false,
-			accept: "http://tauri.localhost/__ipc__/echo",
+			accept: []string{"http://tauri.localhost/__ipc__/echo", "tauri://localhost/__ipc__/echo", "tauri://localhost/__ipc_res__/tok"},
 			reject: []string{
-				"tauri://localhost/__ipc__/echo",
-				"tauri://localhost/__ipc_res__/tok",
+				"tauri://other/__ipc__/echo",
+				"http://tauri.localhost.example/__ipc__/echo",
+				"tauri://localhost:1234/__ipc__/echo",
+				"tauri://user@localhost/__ipc__/echo",
+				"other://localhost/__ipc__/echo",
 				"https://tauri.localhost/__ipc__/echo",
 				"https://tauri.localhost/__ipc_res__/tok",
 				"gouri://localhost/__ipc__/echo",
@@ -389,10 +394,10 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 			name:   "windows_https",
 			goos:   "windows",
 			https:  true,
-			accept: "https://tauri.localhost/__ipc__/echo",
+			accept: []string{"https://tauri.localhost/__ipc__/echo", "tauri://localhost/__ipc__/echo", "tauri://localhost/__ipc_res__/tok"},
 			reject: []string{
-				"tauri://localhost/__ipc__/echo",
-				"tauri://localhost/__ipc_res__/tok",
+				"tauri://other/__ipc__/echo",
+				"https://tauri.localhost.example/__ipc__/echo",
 				"http://tauri.localhost/__ipc__/echo",
 				"http://tauri.localhost/__ipc_res__/tok",
 			},
@@ -401,9 +406,9 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 			name:   "android_https",
 			goos:   "android",
 			https:  true,
-			accept: "https://tauri.localhost/__ipc__/echo",
+			accept: []string{"https://tauri.localhost/__ipc__/echo", "tauri://localhost/__ipc__/echo"},
 			reject: []string{
-				"tauri://localhost/__ipc__/echo",
+				"tauri://other/__ipc__/echo",
 				"http://tauri.localhost/__ipc__/echo",
 			},
 		},
@@ -431,21 +436,23 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 					t.Errorf("%s: %q was intercepted instead of passing through (next=%d status=%d)", tc.name, uri, wnext-before, st)
 				}
 			}
-			wreq, err := http.BuildRequest(http.NewRequestBuilder().Method("OPTIONS").URI(tc.accept), []byte(nil))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var st uint16
-			var acao string
-			wh("main", wreq, func(res http.Response[[]byte]) {
-				st = res.Status.Uint16()
-				if val, ok := res.Headers.GetStr("Access-Control-Allow-Origin"); ok {
-					acao = string(val.Bytes())
+			for _, accept := range tc.accept {
+				wreq, err := http.BuildRequest(http.NewRequestBuilder().Method("OPTIONS").URI(accept), []byte(nil))
+				if err != nil {
+					t.Fatal(err)
 				}
-			})
-			wantOrigin := TauriOrigin(tc.goos, tc.https)
-			if st != 204 && st != 200 || acao != wantOrigin {
-				t.Errorf("%s: OPTIONS %q -> status=%d ACAO=%q, want 200/204 and %q", tc.name, tc.accept, st, acao, wantOrigin)
+				var st uint16
+				var acao string
+				wh("main", wreq, func(res http.Response[[]byte]) {
+					st = res.Status.Uint16()
+					if val, ok := res.Headers.GetStr("Access-Control-Allow-Origin"); ok {
+						acao = string(val.Bytes())
+					}
+				})
+				wantOrigin := TauriOrigin(tc.goos, tc.https)
+				if st != 204 && st != 200 || acao != wantOrigin {
+					t.Errorf("%s: OPTIONS %q -> status=%d ACAO=%q, want 200/204 and %q", tc.name, accept, st, acao, wantOrigin)
+				}
 			}
 		})
 	}
