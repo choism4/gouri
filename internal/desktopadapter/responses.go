@@ -287,7 +287,6 @@ func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bo
 
 // Scheme reserves both IPC paths before the public router sees the URL.
 // OPTIONS describes the transport only and never executes or consumes.
-const directIPCAllowHeaders = "Content-Type, Tauri-Invoke-Key, X-Gouri-Req-Id, X-Gouri-Response-Method, X-Gouri-Document"
 
 // checkDirectOrigin mirrors pkg/ipc.CheckDirectIPCCaller's Origin and body
 // checks for both default (gouri://) and app.useTauriOrigin modes.
@@ -359,7 +358,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
 			h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
-			h["Access-Control-Allow-Headers"] = directIPCAllowHeaders
+			h["Access-Control-Allow-Headers"] = "Tauri-Invoke-Key, X-Gouri-Response-Method, X-Gouri-Args, X-Gouri-Document, " + h["Access-Control-Allow-Headers"]
 			reply(schemeResponse(status, h, data))
 			return
 		}

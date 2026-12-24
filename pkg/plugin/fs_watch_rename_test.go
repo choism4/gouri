@@ -70,6 +70,9 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 				put(t, a, "")
 				before := p.takeWatchSnapshot([]string{dir}, recursive, nil)
 				if !before[a].id.known() && len(c.want) == 2 && c.name != "replaced by another file" {
+					if before[a].id.file == 0 && supportsFileIdentity() {
+						t.Fatalf("directory watch did not read file identity for %s", a)
+					}
 					t.Skip("this file system does not identify files")
 				}
 				c.step(t, a, b)
@@ -283,6 +286,9 @@ func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 		}
 		snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
 		if !snap[a].id.known() {
+			if snap[a].id.file == 0 && supportsFileIdentity() {
+				t.Fatalf("directory watch did not read file identity for %s", a)
+			}
 			t.Skip("this file system does not identify files")
 		}
 		for _, step := range []struct {
@@ -306,6 +312,10 @@ func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 
 // NTFS gives a file that takes a name freed in the last 15 seconds the creation time of the file
 // that had it before. It is still the file it was.
+func supportsFileIdentity() bool {
+	return runtime.GOOS == "darwin" || runtime.GOOS == "windows" || (runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64"))
+}
+
 func TestFSWatchSeesRenameToAFreedName(t *testing.T) {
 	for _, recursive := range []bool{true, false} {
 		dir := t.TempDir()

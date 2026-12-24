@@ -427,8 +427,8 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[strin
 	snap = make(map[string]fsSnapshotEntry)
 	complete = true
 	var ids fileIdentifier
-	put := func(path string, fi os.FileInfo) {
-		e := fsSnapshotEntry{isDir: fi.IsDir(), size: fi.Size(), modTime: fi.ModTime().UnixNano()}
+	put := func(path string, fi os.FileInfo, isDir bool) {
+		e := fsSnapshotEntry{isDir: isDir, size: fi.Size(), modTime: fi.ModTime().UnixNano()}
 		if !e.isDir {
 			if p.beforeWatchIdentify != nil {
 				p.beforeWatchIdentify(path)
@@ -448,18 +448,18 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[strin
 			continue
 		}
 		if !info.IsDir() {
-			put(root, info)
+			put(root, info, false)
 			continue
 		}
 
-		if !p.snapshotDirectory(root, recursive, snap) {
+		if !p.snapshotDirectory(root, recursive, put) {
 			complete = false
 		}
 	}
 	return snap, complete
 }
 
-func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, snap map[string]fsSnapshotEntry) bool {
+func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, put func(path string, fi os.FileInfo, isDir bool)) bool {
 	complete := true
 	entries, err := scopedfile.ReadDir(dir)
 	if err != nil {
@@ -490,9 +490,9 @@ func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, snap map[string
 			}
 			continue
 		}
-		snap[child] = fsSnapshotEntry{isDir: mode.IsDir(), size: info.Size(), modTime: info.ModTime().UnixNano()}
+		put(child, info, mode.IsDir())
 		if recursive && mode.IsDir() {
-			if !p.snapshotDirectory(child, true, snap) {
+			if !p.snapshotDirectory(child, true, put) {
 				complete = false
 			}
 		}
