@@ -395,8 +395,14 @@ const (
 
 const (
 	wmWindowPosChanging = 0x0046
+	wmStyleChanging     = 0x007C
 	wmSysCommand        = 0x0112
 )
+
+type styleStruct struct {
+	StyleOld uint32
+	StyleNew uint32
+}
 
 func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	hwndRegistryMu.RLock()
@@ -503,6 +509,16 @@ func gouriWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				}
 			}
 			win.handleFocusChanged(false)
+		case wmStyleChanging:
+			// The web view is a direct child of this window, whose background must not
+			// be painted over it. Upstream puts the web view in a container window with
+			// WS_CLIPCHILDREN; keep that bit on every GWL_STYLE (-16) write here rather
+			// than diverging inside internal/port/tao.
+			if int32(wParam) == -16 && lParam != 0 {
+				ss := (*styleStruct)(syswin32.PtrFromUintptr(lParam))
+				ss.StyleNew |= WS_CLIPCHILDREN
+				return 0
+			}
 		case wmWindowPosChanging:
 			if lParam != 0 {
 				win.native.OnWindowPosChanging((*taowin.WINDOWPOS)(syswin32.PtrFromUintptr(lParam)))

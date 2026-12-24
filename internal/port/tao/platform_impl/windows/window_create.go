@@ -144,8 +144,6 @@ type InitOptions struct {
 	//   - from Attach on, run the handling of every message in Window.Dispatch, with
 	//     OnDestroyMsg for DestroyMsgID and OnNCDestroy for WM_NCDESTROY.
 	WndProc uintptr
-	// ExtraStyle holds owner-required style bits kept across ApplyDiff.
-	ExtraStyle uint32
 	// Attach connects the *Window to the owner's message router before the first
 	// native call that sends it messages. The router keeps it until WM_NCDESTROY, also
 	// when InitWindow returns an error: the window may exist until then.
@@ -257,7 +255,6 @@ func (d *InitData) createWindow(hwnd HWND) (*Window, error) {
 	w.state.currentTheme = currentTheme
 	w.state.preferredTheme = preferredTheme
 	w.state.backgroundColor = d.Attributes.BackgroundColor
-	w.state.extraStyle = d.Options.ExtraStyle
 	if d.Options.Attach != nil {
 		d.Options.Attach(w)
 	}
