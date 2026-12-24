@@ -131,3 +131,85 @@ func TestNoDC(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestWindowFetchPixelsAndAge(t *testing.T) {
+	var seq uintptr = 20
+	var selected = map[uintptr]uintptr{}
+	var pixels []uint32
+	a := &api{
+		get:          func(uintptr) uintptr { return 7 },
+		compatible:   func(uintptr) uintptr { seq++; selected[seq] = 9; return seq },
+		release:      func(uintptr, uintptr) {},
+		deleteDC:     func(dc uintptr) { delete(selected, dc) },
+		deleteBitmap: func(uintptr) {},
+		dib: func(dc uintptr, i *bitmapInfo) (uintptr, *uint32) {
+			pixels = make([]uint32, -i.Height*i.Width)
+			return dc + 100, &pixels[0]
+		},
+		selectObject: func(dc, b uintptr) uintptr { old := selected[dc]; selected[dc] = b; return old },
+		flush:        func() bool { return true },
+		validate:     func(uintptr) {},
+		blit:         func(uintptr, uintptr, int32, int32) {},
+	}
+	var nilSurf *Surface
+	if got := nilSurf.Window(); got != 0 {
+		t.Fatalf("nil surface Window() = %d, want 0", got)
+	}
+	s, err := newSurface(a, 99)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Window(); got != 99 {
+		t.Fatalf("Window() = %d, want 99", got)
+	}
+	if _, err := s.Fetch(); !errors.Is(err, ErrUnimplemented) {
+		t.Fatalf("Fetch() err = %v, want ErrUnimplemented", err)
+	}
+	var nilBuf *buffer
+	if got := nilBuf.pixelsSlice(); got != nil {
+		t.Fatalf("nil buffer pixelsSlice() = %v, want nil", got)
+	}
+	if err := s.Paint(func() bool { return true }, func(f *Frame) error {
+		if _, err := f.Pixels(); err == nil {
+			t.Fatal("Pixels() before Resize must error")
+		}
+		if age := f.Age(); age != 0 {
+			t.Fatalf("Age() before Resize = %d, want 0", age)
+		}
+		if err := f.Resize(2, 2); err != nil {
+			return err
+		}
+		if age := f.Age(); age != 0 {
+			t.Fatalf("Age() before Present = %d, want 0", age)
+		}
+		mut, err := f.BufferMut()
+		if err != nil {
+			return err
+		}
+		mut[0] = 0xabcdef
+		ro, err := f.Pixels()
+		if err != nil || len(ro) != 4 || ro[0] != 0xabcdef {
+			t.Fatalf("Pixels() = (%v, %v)", ro, err)
+		}
+		if err := f.Present(); err != nil {
+			return err
+		}
+		if age := f.Age(); age != 1 {
+			t.Fatalf("Age() after Present = %d, want 1", age)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if got := s.Window(); got != 0 {
+		t.Fatalf("closed surface Window() = %d, want 0", got)
+	}
+	var closedFrame Frame
+	if _, err := closedFrame.Pixels(); !errors.Is(err, ErrClosed) {
+		t.Fatalf("closed Frame.Pixels() err = %v, want ErrClosed", err)
+	}
+	if age := closedFrame.Age(); age != 0 {
+		t.Fatalf("closed Frame.Age() = %d, want 0", age)
+	}
+}

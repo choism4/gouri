@@ -16,6 +16,7 @@ was written. Everything here belongs to the main thread, except where the last c
 | | the configuration, and every web view made from it | WebKit | main |
 | | the message delegate (`controller`) | the delegate, when it is deallocated | main |
 | **Data store** | `InnerWebView.data_store`, the configuration, WebKit | `Drop` | main |
+| **Proxy endpoint, proxy configuration** | the function that made them; the data store has its own reference to the configuration | that function, on return. Upstream gives neither back | main |
 | **Preferences, web page preferences** | the function that asked for them | the same function, on return | main |
 | **Message delegate** (`WryWebViewDelegate`) | `InnerWebView.ipc_handler_delegate`, only of the web view that added it | `Drop` | main |
 | | the controller, under the name `ipc`. With the line above for the controller this is a cycle | `removeScriptMessageHandlerForName`, by the last web view on the controller, if that is the one that added it | main |
@@ -42,6 +43,9 @@ was written. Everything here belongs to the main thread, except where the last c
 | **Window** | nobody here: it is asked of the view each time, and can be missing | | main |
 | **Pending scripts** | `InnerWebView` and the navigation delegate, in an `Arc` | the delegate empties it on the first commit | main |
 | **Blocks** (script result, cookies, stores) | WebKit, which copies them, and the function that made them | the function on return; WebKit after the call | main |
+| **Input accessory view** (iOS) | the application, if it keeps one. The builder returns an `Owned`, whose reference is used up | the autorelease pool of UIKit's call | main |
+| **Sender of a request** (`WKFrameInfo`) | WebKit; read once and copied. Its web view is weak | WebKit | main |
+| **Proxy endpoint and configuration** | the constructor; the data store copies the list | the constructor, on return. Upstream leaks both | main |
 | **Requests, URLs, strings, colours, cookies** | the function that made them or asked for them | the same function, on return | main |
 
 `Drop` runs in this order: forget the protocol functions of the id; count the controller down; if this was the
@@ -125,6 +129,14 @@ it, its references are given back, and WebKit gets no web view. This is a depart
 An application can answer with a web view of its own. In Rust its type is `Retained<WKWebView>`. Here every native object
 travels in an `Owned`, so the class of the object is asked, and anything else is refused. The reference is used up in both
 cases.
+
+## iOS
+
+One implementation serves both systems, also for the real calls in `webkit_darwin.go`. What differs is behind the interface in
+`half.go`, and `uikit_ios.go` has the calls to UIKit. On iOS there is no container: the web view is a subview of the view of
+the application, which only lends it. When the scene goes, tao destroys the window; the application closes the web view, before or
+after that, and makes a new one for the next window. The colour of the background is set on a view that a call before it
+may have made the application close, so the function has a reference to it of its own; the first test run found this missing.
 
 ## Every question gets an answer
 

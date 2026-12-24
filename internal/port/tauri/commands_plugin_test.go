@@ -396,7 +396,7 @@ func TestCommandsRecordings(t *testing.T) {
 				t.Skip("recorded on " + rec.OS + "; path|resolve uses host os.Getwd and runtime.GOOS")
 			}
 			// Documented deferred items that intentionally reject instead of silently succeeding.
-			if tc.Name == "app_default_window_icon_none" || tc.Name == "webview_close_ok" {
+			if tc.Name == "app_default_window_icon_none" {
 				rest, _ := strings.CutPrefix(tc.Cmd, "plugin:")
 				pluginName, _, _ := strings.Cut(rest, "|")
 				handled, resp, got := dispatchPlugin(t, plugins[pluginName], h.webview, tc.Cmd, tc.Body)
@@ -405,6 +405,12 @@ func TestCommandsRecordings(t *testing.T) {
 						tc.Name, handled, got, resp.IsErr, resp.Err.Error())
 				}
 				return
+			}
+			// webview_close_ok closes the caller webview; run on a fresh harness
+			// so subsequent cases in the shared loop keep their webview.
+			targetWV := h.webview
+			if tc.Name == "webview_close_ok" {
+				targetWV = newTestHarness(recGOOS).webview
 			}
 			rest, ok := strings.CutPrefix(tc.Cmd, "plugin:")
 			if !ok {
@@ -415,7 +421,7 @@ func TestCommandsRecordings(t *testing.T) {
 			if p == nil {
 				t.Fatalf("missing plugin %q", pluginName)
 			}
-			handled, resp, gotResp := dispatchPlugin(t, p, h.webview, tc.Cmd, tc.Body)
+			handled, resp, gotResp := dispatchPlugin(t, p, targetWV, tc.Cmd, tc.Body)
 			if !handled || !gotResp {
 				t.Fatalf("cmd %s: handled=%v gotResp=%v", tc.Cmd, handled, gotResp)
 			}
@@ -608,20 +614,24 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 		t.Fatalf("clear_all_browsing_data calls=%v err=%s", secDisp.calls, resp.Err.Error())
 	}
 
-	// webview_close rejects with MissingSliceError until webview cleanup slice lands.
-	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_close", []byte(`{"label":"secondary"}`))
-	if !resp.IsErr || !strings.Contains(resp.Err.Error(), "webview/mod.rs close is not implemented") {
-		t.Fatalf("webview_close = (isErr=%v err=%q)", resp.IsErr, resp.Err.Error())
-	}
-	if h.app.GetWebview("secondary") == nil {
-		t.Fatal("secondary should remain registered on MissingSliceError")
-	}
-
 	// internal_toggle_devtools treats IsDevtoolsOpen error as closed and opens devtools.
 	secDisp.devtoolsErr = errors.New("probe failed")
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|internal_toggle_devtools", []byte(`{"label":"secondary"}`))
 	if resp.IsErr || secDisp.calls[len(secDisp.calls)-1] != "open_devtools" {
 		t.Fatalf("devtools on error calls=%v err=%s", secDisp.calls, resp.Err.Error())
+	}
+
+	// webview_close calls Webview.Close, closing the runtime dispatcher first
+	// and then unregistering the webview from AppManager.
+	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_close", []byte(`{"label":"secondary"}`))
+	if resp.IsErr {
+		t.Fatalf("webview_close err=%s", resp.Err.Error())
+	}
+	if len(secDisp.calls) == 0 || secDisp.calls[len(secDisp.calls)-1] != "close" {
+		t.Fatalf("webview_close calls=%v, want trailing close", secDisp.calls)
+	}
+	if h.app.GetWebview("secondary") != nil {
+		t.Fatal("secondary should be unregistered after webview_close")
 	}
 
 	// create_webview_window decodes full WindowConfig BEFORE label collision checks.
