@@ -337,6 +337,13 @@ surface. Record an explicit decision and a regression test before changing any o
 | New windows of a page | `OnNavigation` is asked. If it agrees, macOS and Linux open nothing and Windows opens the window of WebView2, all as today. Tauri refuses on every system without a handler. |
 | Download and process handlers | They are connected only if the callback is set when the webview is made, because with a handler WebKit also saves files that it shows today. A callback set later through the lifecycle setter does not concern these two. |
 | Downloads in a shared context | Open. In WebKitGTK the first webview of a data directory decides about the downloads of all, also after it has closed. The current backend for Linux finds the webview of each download. The port needs `webkit_download_get_web_view` in step 10, or it loses that. |
+| Controls and queries of a window | `internal/desktopadapter/controller.go`. A method with a label finds the window that has it now, and an operation belongs to that window. It is done when the call returns, from any goroutine. Unknown labels, sizes, themes and flags have the error texts of the current backends. `CheckWindowControls` in `internal/desktopcontract` runs on both backends. |
+| Queries before the first window | Monitors, the cursor and the activation policy need the event loop. The first such call on the main thread builds the application, so what `Configure` can still change after it is as after a first window. |
+| `CloseWindow` | It asks as a click does, and the event loop handles it. The current backends ask at once on the main thread. A window is still there when the call returns. |
+| Errors of a window that is closed | The methods with a label return `window "x" not found`. The methods of a window that is closed return `runtime: window is closed`. The current getters of a window have no error and return zero, and the facade keeps that. |
+| Icons | PNG and ICO, as in Tauri. The current backends read what the library of their system reads. |
+| `SetMinSize` | tao enlarges a window that is smaller than its new minimum. The current backends leave that to the next resize. |
+| DirectComposition | The port does not host WebView2 in it. `WindowComposition…` returns 0 and `CommitComposition` the error that a window without it has today. Step 13 needs a decision about `WithDirectComposition`, which must be refused until then. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
 
 At step 3, validate each normalized label in `internal/desktopadapter/config.go` for both
@@ -345,6 +352,45 @@ label and the allowed characters (alphanumerics plus `-`, `/`, `:` and `_`). Kee
 port's Unicode rules. `TestWindowLabel` in `internal/desktopadapter/config_test.go` must
 cover generated labels, Unicode, allowed punctuation and a rejected embedded space or dot.
 Check the error before allocating a native object. Leave legacy validation unchanged.
+
+## Optional interfaces and native accessors at step 10
+
+"Connected" means that `internal/desktopadapter` has it on the systems where the current
+backend has it. An application finds that out by a type assertion, so `DarwinApp`,
+`WindowsApp` and `LinuxApp` each have exactly the methods of their backend. `TestSurface`
+reads the sources of the three packages. It fails for a public method of `App` or `Window`
+that is neither connected nor listed there with its step or its reason.
+
+| Interface or accessor | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| core.NativeWindowProvider, NativeWindowController | connected | connected | connected, the XID on X11 |
+| core.WindowReloader, MonitorProvider | connected | connected | connected |
+| core.MainThreadDispatcher | connected in step 4 | connected in step 4 | connected in step 4 |
+| core.NativeChildHost | connected | connected | not available, as today |
+| core.WindowLifecycleHookSetter | step 9 | step 9 | step 9 |
+| core.AssetProvider, FSAssetProvider | step 6 | step 6 | step 6 |
+| plugin.WindowController and the controllers for drag, list, focus, visibility, geometry, title, cursor, state, metrics, outer position, theme, chrome and flags | connected | connected | connected |
+| plugin.WindowEventController | EmitTo in step 9 | EmitTo in step 9 | EmitTo in step 9 |
+| plugin.WebviewZoomController | connected | not available, as today | not available, as today |
+| Flag `visibleOnAllWorkspaces` | connected | `errors.ErrUnsupported`, as today | connected |
+| Flag `contentProtected` | connected | connected | `errors.ErrUnsupported`, as today |
+| Flags `maximizable`, `minimizable` | connected | connected | connected on X11, `errors.ErrUnsupported` on Wayland, as today |
+| NSView, NSWindow, WKWebView, HWND, WebView HWND, XID, webview offset | connected | connected | connected |
+| Background color | connected | connected | no public name, as today |
+| Title bar style, traffic lights, activation policy | connected | | |
+| Icon of the application, icon of a window | application | connected | connected |
+| DirectComposition | | missing | |
+| WithObjCSchemeHandler, WithHighRefreshRate | missing | | |
+| WebKitABI | | | missing |
+| Vibrancy | translated, the half below it that calls AppKit is missing, the log says so | not available, as today | not available, as today |
+| Taskbar progress, badge, overlay icon | translated, no public name | translated, no public name | translated, no public name |
+| Liquid glass, proxy of a webview, handed-over configuration | translated in [PR 260](https://github.com/choism4/gouri/pull/260), no public name | proxy translated, no public name | proxy translated, no public name |
+| SetMenu, dialogs, IPC policy, bindings, schemes, `LoadHTML` | steps 6, 7, 8, 11 and 12 | same | same |
+
+`TestAdapter…` in `internal/port/tauri` tries the connected ones for three systems in
+memory. `TestPortRealWindows` in `internal/desktopadapter` opens real windows on the macOS
+and Windows machines of the desktop jobs. Linux follows when `tauriruntimewry` has its
+webview.
 
 ### Page URL and storage
 

@@ -240,7 +240,7 @@ func TestAdapterOpenAndReopen(t *testing.T) {
 			d.running()
 			d.running()
 			d.on(func() {
-				if !g.panes[1].visible || g.panes[2].visible || g.panes[1].log != "unminimized focused" {
+				if !g.panes[1].visible || g.panes[2].visible || !slices.Equal(g.panes[1].log, []string{"minimized false", "focus"}) {
 					t.Error(g.panes[1].visible, g.panes[2].visible, g.panes[1].log)
 				}
 			})

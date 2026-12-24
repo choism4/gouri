@@ -8,8 +8,20 @@
 
 package tauriruntimewry
 
+// WindowHandleMacOS is the raw handle of a window of macOS with borrowed pointers. The port of tauri
+// and that of wry know it by its methods.
+type WindowHandleMacOS struct{ View, Window uintptr }
+
+func (h WindowHandleMacOS) NSView() uintptr   { return h.View }
+func (h WindowHandleMacOS) NSWindow() uintptr { return h.Window }
+
 // WebviewMacOS holds borrowed pointers to a WKWebView, its WKUserContentController and its NSWindow.
 type WebviewMacOS struct{ Webview, Manager, NSWindow uintptr }
+
+// MacOSWebviewHandles returns the three pointers, for packages that do not import this one.
+func (w WebviewMacOS) MacOSWebviewHandles() (webview, manager, window uintptr) {
+	return w.Webview, w.Manager, w.NSWindow
+}
 
 // WebviewIOS holds borrowed pointers to a WKWebView, its WKUserContentController and its UIViewController.
 type WebviewIOS struct{ Webview, Manager, ViewController uintptr }

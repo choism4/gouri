@@ -645,12 +645,17 @@ func (w *Window) HWND() (uintptr, error) {
 // NSWindow is ns_window. The window is borrowed. A view that is in no window is ErrKindInvalidWindowHandle, where
 // upstream panics.
 func (w *Window) NSWindow() (uintptr, error) {
-	view, err := w.NSView()
+	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
-		return 0, err
+		return 0, wrapRuntimeErr(err)
 	}
-	if window := windowOfNSView(view); window != 0 {
-		return window, nil
+	if wh, ok := h.(interface{ NSWindow() uintptr }); ok && wh.NSWindow() != 0 {
+		return wh.NSWindow(), nil
+	}
+	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
+		if window := windowOfNSView(uintptr(h.NSView)); window != 0 {
+			return window, nil
+		}
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
@@ -660,6 +665,9 @@ func (w *Window) NSView() (uintptr, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
 		return 0, wrapRuntimeErr(err)
+	}
+	if wh, ok := h.(interface{ NSView() uintptr }); ok && wh.NSView() != 0 {
+		return wh.NSView(), nil
 	}
 	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
 		return uintptr(h.NSView), nil
