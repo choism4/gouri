@@ -93,6 +93,9 @@ func runApplication(fn func() error) {
 // objectLabels records which test step created each native object. Main thread only.
 var objectLabels = map[ID]string{}
 
+// lastNativeWindow is the NSWindow that newLabeledNativeWindow made last. Main thread only.
+var lastNativeWindow ID
+
 var loadCFGetRetainCount = sync.OnceValue(func() func(ID) int64 {
 	lib, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_LAZY)
 	if err != nil {
@@ -259,9 +262,44 @@ func matchesTaoMacOS26Limit(major int, live []*trackedObject) bool {
 		}
 	}
 	return win != nil && view != nil &&
+		win.id == lastNativeWindow &&
 		win.lastInApp &&
 		view.lastViewWin == win.id &&
 		view.windowID == win.id
+}
+
+// The limit is no excuse for another window, another version or another number of objects.
+func TestMatchesTaoMacOS26Limit(t *testing.T) {
+	defer func(old ID) { lastNativeWindow = old }(lastNativeWindow)
+	lastNativeWindow = 7
+	pair := func(id ID) []*trackedObject {
+		return []*trackedObject{
+			{kind: "view", id: 100, windowID: id, lastViewWin: id, lastInApp: true},
+			{kind: "window", id: id, windowID: id, lastInApp: true},
+		}
+	}
+	outOfApp, elsewhere := pair(7), pair(7)
+	outOfApp[1].lastInApp = false
+	elsewhere[0].lastViewWin = 8
+	for _, tc := range []struct {
+		name  string
+		major int
+		live  []*trackedObject
+		want  bool
+	}{
+		{"the last window and its view", 26, pair(7), true},
+		{"a window before the last one", 26, pair(6), false},
+		{"macOS 15", 15, pair(7), false},
+		{"the window alone", 26, pair(7)[1:], false},
+		{"two windows with their views", 26, append(pair(6), pair(7)...), false},
+		{"a delegate", 26, []*trackedObject{pair(7)[1], {kind: "delegate", id: 9, windowID: 7}}, false},
+		{"a window that the application has let go", 26, outOfApp, false},
+		{"a view in another window", 26, elsewhere, false},
+	} {
+		if got := matchesTaoMacOS26Limit(tc.major, tc.live); got != tc.want {
+			t.Errorf("%s: %t", tc.name, got)
+		}
+	}
 }
 
 func printTrackedObject(prefix string, o *trackedObject) {
@@ -445,6 +483,9 @@ func newLabeledNativeWindow(label string, change ...func(*tao.WindowAttributes, 
 	onMainThread(func() {
 		appState.(*eventLog).events = nil
 		w, err = NewWindow(a, p)
+		if err == nil {
+			lastNativeWindow = ID(w.id)
+		}
 		if err == nil && label != "" {
 			if self := w.delegate.get(); self != 0 {
 				objectLabels[self] = label
