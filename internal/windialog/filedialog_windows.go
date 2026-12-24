@@ -1,15 +1,15 @@
 //go:build windows
 
-package windows
+package windialog
 
 import (
 	"fmt"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"os"
 	"path/filepath"
 	"runtime"
 	"syscall"
 	"unsafe"
-	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 // Common Item Dialog (IFileOpenDialog) bindings, used for folder selection: the legacy
@@ -21,9 +21,9 @@ var (
 	procSHCreateItemFromParsingName = syswin32.Shell32DLL.NewProc("SHCreateItemFromParsingName")
 	procCommDlgExtendedError        = syswin32.Comdlg32DLL.NewProc("CommDlgExtendedError")
 
-	clsidFileOpenDialog = MustParseGUID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}")
-	iidIFileOpenDialog  = MustParseGUID("{D57C7288-D4AD-4768-BE02-9D969532D960}")
-	iidIShellItem       = MustParseGUID("{43826D1E-E718-42EE-BC55-A1E261C37BFE}")
+	clsidFileOpenDialog = syswin32.MustParseGUID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}")
+	iidIFileOpenDialog  = syswin32.MustParseGUID("{D57C7288-D4AD-4768-BE02-9D969532D960}")
+	iidIShellItem       = syswin32.MustParseGUID("{43826D1E-E718-42EE-BC55-A1E261C37BFE}")
 )
 
 const (
@@ -88,7 +88,7 @@ func withDialogApartment(fn func() error) (err error) {
 
 func shellItemPath(item uintptr) (string, error) {
 	var raw *uint16
-	if hr := comCall(item, slotShellItemGetDisplayName, sigdnFileSysPath, uintptr(unsafe.Pointer(&raw))); !SucceededHRESULT(hr) {
+	if hr := comCall(item, slotShellItemGetDisplayName, sigdnFileSysPath, uintptr(unsafe.Pointer(&raw))); !syswin32.SucceededHRESULT(hr) {
 		return "", fmt.Errorf("IShellItem::GetDisplayName: HRESULT 0x%08x", uint32(hr))
 	}
 	defer procCoTaskMemFreeDialog.Call(uintptr(unsafe.Pointer(raw)))
@@ -107,20 +107,20 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 			uintptr(unsafe.Pointer(&iidIFileOpenDialog)),
 			uintptr(unsafe.Pointer(&dlg)),
 		)
-		if !SucceededHRESULT(hr) || dlg == 0 {
+		if !syswin32.SucceededHRESULT(hr) || dlg == 0 {
 			return fmt.Errorf("CoCreateInstance(FileOpenDialog): HRESULT 0x%08x", uint32(hr))
 		}
 		defer comReleaseRaw(dlg)
 
 		var fos uint32
-		if hr := comCall(dlg, slotFileDialogGetOptions, uintptr(unsafe.Pointer(&fos))); !SucceededHRESULT(hr) {
+		if hr := comCall(dlg, slotFileDialogGetOptions, uintptr(unsafe.Pointer(&fos))); !syswin32.SucceededHRESULT(hr) {
 			return fmt.Errorf("IFileDialog::GetOptions: HRESULT 0x%08x", uint32(hr))
 		}
 		fos |= fosPickFolders | fosForceFileSystem | fosPathMustExist | fosNoChangeDir
 		if opts.Multiple {
 			fos |= fosAllowMultiSelect
 		}
-		if hr := comCall(dlg, slotFileDialogSetOptions, uintptr(fos)); !SucceededHRESULT(hr) {
+		if hr := comCall(dlg, slotFileDialogSetOptions, uintptr(fos)); !syswin32.SucceededHRESULT(hr) {
 			return fmt.Errorf("IFileDialog::SetOptions: HRESULT 0x%08x", uint32(hr))
 		}
 		if opts.Title != "" {
@@ -133,7 +133,7 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 			var item uintptr
 			hr, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(startPtr)), 0, uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&item)))
 			runtime.KeepAlive(startPtr)
-			if SucceededHRESULT(hr) && item != 0 {
+			if syswin32.SucceededHRESULT(hr) && item != 0 {
 				comCall(dlg, slotFileDialogSetFolder, item)
 				comReleaseRaw(item)
 			}
@@ -143,13 +143,13 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 		if uint32(hr) == hresultErrorCancelled {
 			return nil
 		}
-		if !SucceededHRESULT(hr) {
+		if !syswin32.SucceededHRESULT(hr) {
 			return fmt.Errorf("IFileDialog::Show: HRESULT 0x%08x", uint32(hr))
 		}
 
 		if !opts.Multiple {
 			var item uintptr
-			if hr := comCall(dlg, slotFileDialogGetResult, uintptr(unsafe.Pointer(&item))); !SucceededHRESULT(hr) || item == 0 {
+			if hr := comCall(dlg, slotFileDialogGetResult, uintptr(unsafe.Pointer(&item))); !syswin32.SucceededHRESULT(hr) || item == 0 {
 				return fmt.Errorf("IFileDialog::GetResult: HRESULT 0x%08x", uint32(hr))
 			}
 			defer comReleaseRaw(item)
@@ -161,17 +161,17 @@ func OpenFolderDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool
 			return nil
 		}
 		var arr uintptr
-		if hr := comCall(dlg, slotFileOpenGetResults, uintptr(unsafe.Pointer(&arr))); !SucceededHRESULT(hr) || arr == 0 {
+		if hr := comCall(dlg, slotFileOpenGetResults, uintptr(unsafe.Pointer(&arr))); !syswin32.SucceededHRESULT(hr) || arr == 0 {
 			return fmt.Errorf("IFileOpenDialog::GetResults: HRESULT 0x%08x", uint32(hr))
 		}
 		defer comReleaseRaw(arr)
 		var count uint32
-		if hr := comCall(arr, slotShellItemArrayGetCount, uintptr(unsafe.Pointer(&count))); !SucceededHRESULT(hr) {
+		if hr := comCall(arr, slotShellItemArrayGetCount, uintptr(unsafe.Pointer(&count))); !syswin32.SucceededHRESULT(hr) {
 			return fmt.Errorf("IShellItemArray::GetCount: HRESULT 0x%08x", uint32(hr))
 		}
 		for i := uint32(0); i < count; i++ {
 			var item uintptr
-			if hr := comCall(arr, slotShellItemArrayGetItemAt, uintptr(i), uintptr(unsafe.Pointer(&item))); !SucceededHRESULT(hr) || item == 0 {
+			if hr := comCall(arr, slotShellItemArrayGetItemAt, uintptr(i), uintptr(unsafe.Pointer(&item))); !syswin32.SucceededHRESULT(hr) || item == 0 {
 				return fmt.Errorf("IShellItemArray::GetItemAt(%d): HRESULT 0x%08x", i, uint32(hr))
 			}
 			p, err := shellItemPath(item)

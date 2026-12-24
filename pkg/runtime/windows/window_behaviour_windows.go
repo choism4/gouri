@@ -5,9 +5,10 @@ package windows
 import (
 	"errors"
 	"fmt"
-	"sync"
-	"unsafe"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	"sync"
+	"syscall"
+	"unsafe"
 )
 
 // Window flag names of plugin.WindowFlagsController handled here.
@@ -158,4 +159,17 @@ func (w *Window) enabled(hwnd uintptr) (bool, error) {
 		on = r != 0
 	})
 	return on, err
+}
+
+func comCall(obj uintptr, slot int, args ...uintptr) uintptr {
+	vtbl := *(*uintptr)(syswin32.PtrFromUintptr(obj))
+	fn := *(*uintptr)(syswin32.PtrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
+	r1, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
+	return r1
+}
+
+func comReleaseRaw(obj uintptr) {
+	if obj != 0 {
+		comCall(obj, 2)
+	}
 }

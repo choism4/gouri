@@ -1,9 +1,10 @@
-//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
+//go:build (darwin && !ios) || windows || (linux && !android)
 
-package plugin
+package desktopdialog
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,21 +16,19 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
-// desktopDialogBackend shows dialogs with the port of rfd when the port owns the application, as children of the
-// window that asked, and with those of the default runtime otherwise.
-type desktopDialogBackend struct{ native desktopDialogs }
+// ErrNoApplication is the answer to a dialog before there is an application.
+var ErrNoApplication = errors.New("dialog: there is no application yet")
 
-// desktopDialogs is what every desktop has.
-type desktopDialogs interface {
-	DialogBackend
-	AlertDialogBackend
-	ButtonsDialogBackend
-}
-
-func portDialogs(native desktopDialogs) DialogBackend { return &desktopDialogBackend{native} }
+// Available says whether an application has registered itself.
+func Available() bool { return desktopowner.DialogService() != nil }
 
 // showDialog runs show on the owner thread with the window that asked, and waits for the answer outside of it.
-func showDialog[T any](ctx context.Context, svc desktopowner.Dialog, show func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[T]) (T, error) {
+func showDialog[T any](ctx context.Context, show func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[T]) (T, error) {
+	svc := desktopowner.DialogService()
+	if svc == nil {
+		var none T
+		return none, ErrNoApplication
+	}
 	var answer rfd.DialogFutureType[T]
 	if err := svc.Call(func() {
 		answer = show(rfdParent(svc.Parent(ipc.WindowLabelFromContext(ctx))))
@@ -40,11 +39,8 @@ func showDialog[T any](ctx context.Context, svc desktopowner.Dialog, show func(p
 	return answer(), nil
 }
 
-func (b *desktopDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
-	svc := desktopowner.DialogService()
-	if svc == nil {
-		return b.native.Open(ctx, opts)
-	}
+// Open asks for files or a directory. It is false if the user cancels.
+func Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
 	pick := rfd.AsyncFileDialog.PickFiles
 	switch {
 	case opts.Directory && opts.Multiple:
@@ -54,18 +50,15 @@ func (b *desktopDialogBackend) Open(ctx context.Context, opts OpenDialogOptions)
 	case !opts.Multiple:
 		pick = onePath(rfd.AsyncFileDialog.PickFile)
 	}
-	paths, err := showDialog(ctx, svc, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[[]string] {
+	paths, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[[]string] {
 		return pick(rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters))
 	})
 	return paths, len(paths) > 0, err
 }
 
-func (b *desktopDialogBackend) Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
-	svc := desktopowner.DialogService()
-	if svc == nil {
-		return b.native.Save(ctx, opts)
-	}
-	path, err := showDialog(ctx, svc, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[*string] {
+// Save asks where to save a file. It is false if the user cancels.
+func Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
+	path, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[*string] {
 		return rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters).SaveFile()
 	})
 	if err != nil || path == nil {
@@ -74,33 +67,25 @@ func (b *desktopDialogBackend) Save(ctx context.Context, opts SaveDialogOptions)
 	return *path, true, nil
 }
 
-func (b *desktopDialogBackend) Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
-	svc := desktopowner.DialogService()
-	if svc == nil {
-		return b.native.Ask(ctx, opts)
-	}
+// Ask is true if the user takes the first button.
+func Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
 	dialog, labels := rfdAskDialog(opts)
-	answer, err := showDialog(ctx, svc, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
+	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
 		return withParent(dialog, parent).Show()
 	})
 	return err == nil && dialogLabel(answer, dialogButtons(labels)) == labels[0], err
 }
 
-func (b *desktopDialogBackend) Message(ctx context.Context, opts MessageDialogOptions) error {
-	if desktopowner.DialogService() == nil {
-		return b.native.Message(ctx, opts)
-	}
-	_, err := b.MessageWithButtons(ctx, opts)
+// Message returns when the message is closed.
+func Message(ctx context.Context, opts MessageDialogOptions) error {
+	_, err := MessageWithButtons(ctx, opts)
 	return err
 }
 
-func (b *desktopDialogBackend) MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
-	svc := desktopowner.DialogService()
-	if svc == nil {
-		return b.native.MessageWithButtons(ctx, opts)
-	}
+// MessageWithButtons returns the label of the button.
+func MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
 	buttons := dialogButtons(opts.ResolveButtons())
-	answer, err := showDialog(ctx, svc, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
+	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
 		return withParent(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons), parent).Show()
 	})
 	if err != nil {

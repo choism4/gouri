@@ -1,6 +1,6 @@
-//go:build gouri_port && !android
+//go:build !android
 
-package plugin
+package desktopdialog
 
 import "github.com/choism4/gouri/internal/port/rfd"
 

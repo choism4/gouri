@@ -1,6 +1,6 @@
 //go:build windows
 
-package windows
+package windialog
 
 import (
 	"fmt"

@@ -1,6 +1,6 @@
-//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
+//go:build (darwin && !ios) || windows || (linux && !android)
 
-package plugin
+package desktopdialog
 
 import (
 	"encoding/json"
@@ -65,8 +65,12 @@ func (f *fakeOwner) Parent(label string) uintptr { f.parent = label; return 0 }
 
 // A dialog belongs to the window that asked, and an application that ended shows none.
 func TestDialogOfTheOwner(t *testing.T) {
-	owner := &fakeOwner{}
-	got, err := showDialog(t.Context(), owner, func(*rfd.RawWindowHandle) rfd.DialogFutureType[string] {
+	if _, err := showDialog(t.Context(), func(*rfd.RawWindowHandle) rfd.DialogFutureType[string] { panic("shown") }); !errors.Is(err, ErrNoApplication) {
+		t.Errorf("without an application: %v", err)
+	}
+	defer desktopowner.SetDialog(nil)
+	desktopowner.SetDialog(&fakeOwner{})
+	got, err := showDialog(t.Context(), func(*rfd.RawWindowHandle) rfd.DialogFutureType[string] {
 		return func() string { return "answer" }
 	})
 	if got != "answer" || err != nil {
@@ -75,18 +79,16 @@ func TestDialogOfTheOwner(t *testing.T) {
 
 	gone := errors.New("the application ended")
 	desktopowner.SetDialog(&fakeOwner{err: gone})
-	defer desktopowner.SetDialog(nil)
-	b := newDefaultDialogBackend().(desktopDialogs)
-	if _, err := b.MessageWithButtons(t.Context(), MessageDialogOptions{}); !errors.Is(err, gone) {
+	if _, err := MessageWithButtons(t.Context(), MessageDialogOptions{}); !errors.Is(err, gone) {
 		t.Errorf("message: %v", err)
 	}
-	if yes, err := b.Ask(t.Context(), AskDialogOptions{}); yes || !errors.Is(err, gone) {
+	if yes, err := Ask(t.Context(), AskDialogOptions{}); yes || !errors.Is(err, gone) {
 		t.Errorf("ask: %v, %v", yes, err)
 	}
-	if _, ok, err := b.Open(t.Context(), OpenDialogOptions{}); ok || !errors.Is(err, gone) {
+	if _, ok, err := Open(t.Context(), OpenDialogOptions{}); ok || !errors.Is(err, gone) {
 		t.Errorf("open: %v, %v", ok, err)
 	}
-	if _, ok, err := b.Save(t.Context(), SaveDialogOptions{}); ok || !errors.Is(err, gone) {
+	if _, ok, err := Save(t.Context(), SaveDialogOptions{}); ok || !errors.Is(err, gone) {
 		t.Errorf("save: %v, %v", ok, err)
 	}
 }

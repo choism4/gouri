@@ -1,16 +1,16 @@
 //go:build windows
 
-package windows
+package windialog
 
 import (
 	"fmt"
+	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"unicode/utf16"
 	"unsafe"
-	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
 const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-select paths
@@ -70,12 +70,12 @@ func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, 
 	}
 
 	filterBuf := BuildDialogFilterUTF16(opts.Filters)
-	flags := uint32(OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST)
+	flags := uint32(syswin32.OFN_EXPLORER | syswin32.OFN_NOCHANGEDIR | syswin32.OFN_PATHMUSTEXIST | syswin32.OFN_FILEMUSTEXIST)
 	if opts.Multiple {
-		flags |= OFN_ALLOWMULTISELECT
+		flags |= syswin32.OFN_ALLOWMULTISELECT
 	}
 
-	var ofn OPENFILENAMEW
+	var ofn syswin32.OPENFILENAMEW
 	ofn.LStructSize = uint32(unsafe.Sizeof(ofn))
 	ofn.HwndOwner = ownerHWND
 	ofn.LpstrFilter = &filterBuf[0]
@@ -143,9 +143,9 @@ func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, er
 	}
 
 	filterBuf := BuildDialogFilterUTF16(opts.Filters)
-	flags := uint32(OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST)
+	flags := uint32(syswin32.OFN_EXPLORER | syswin32.OFN_NOCHANGEDIR | syswin32.OFN_OVERWRITEPROMPT | syswin32.OFN_PATHMUSTEXIST)
 
-	var ofn OPENFILENAMEW
+	var ofn syswin32.OPENFILENAMEW
 	ofn.LStructSize = uint32(unsafe.Sizeof(ofn))
 	ofn.HwndOwner = ownerHWND
 	ofn.LpstrFilter = &filterBuf[0]
@@ -177,13 +177,13 @@ func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, er
 
 // AskDialog presents a native Win32 OK/Cancel confirmation dialog via user32.dll (MessageBoxW).
 func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
-	flags := uint32(MB_OKCANCEL) | MessageBoxFlagsForKind(opts.Kind)
+	flags := uint32(syswin32.MB_OKCANCEL) | MessageBoxFlagsForKind(opts.Kind)
 	title := opts.Title
 	if title == "" {
 		title = "Confirm"
 	}
 	button, err := messageBox(ownerHWND, opts.Message, title, flags)
-	return button == IDOK, err
+	return button == syswin32.IDOK, err
 }
 
 // MessageDialog presents a native Win32 modal alert dialog via user32.dll (MessageBoxW).
