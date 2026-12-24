@@ -297,6 +297,11 @@ func (a *App) finish(w *NativeWindow, made *tauri.WebviewWindow) {
 		a.free(w)
 	}
 	window := w.window
+	if window != nil {
+		// A window that reached the port will trigger RunEventExitRequested(nil) if it was the
+		// last one, so note it the same way forget does.
+		a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
+	}
 	a.mu.Unlock()
 	w.cancel()
 	if window != nil {
