@@ -818,6 +818,25 @@ func TestDifferencesCountTheRunsThatShowThem(t *testing.T) {
 	}
 }
 
+func TestTheReportNamesWhoseRunsItCounts(t *testing.T) {
+	runs := func(runtime string, values ...float64) []*Trace {
+		var out []*Trace
+		for i, v := range values {
+			out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"value": v})))
+		}
+		return out
+	}
+	md := report(t, `[]`, `[]`, runs("tauri", 1, 1, 2), runs("gouri", 3, 1, 1)).Markdown()
+	for _, table := range []string{
+		"### Differences not yet tracked\n\n| Scenario | Step | What | Tauri | Gouri | Gouri runs that show it |\n| --- | --- | --- | --- | --- | --- |\n| s | launch | `value` | `1` | `3` | 1/3 |\n",
+		"### Values that vary between Tauri runs\n\n| Scenario | Step | What | Other Tauri runs | Deviating Tauri run | Tauri runs that show it |\n| --- | --- | --- | --- | --- | --- |\n| s | launch | `value` | `1` | `2 (tauri run",
+	} {
+		if !strings.Contains(md, table) {
+			t.Errorf("no table %q in\n%s", table, md)
+		}
+	}
+}
+
 // ---- allowed differences ----------------------------------------------------
 
 func TestToleranceIsBoundedAndPairIsExact(t *testing.T) {

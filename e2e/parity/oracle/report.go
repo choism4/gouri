@@ -258,7 +258,7 @@ func (r *Report) Markdown() string {
 	groups("Compatibility differences (by design, but an app can notice them)", true)
 	groups("Known differences", false)
 
-	section := func(title string, pick func(Result) []Diff) {
+	section := func(title, sides string, pick func(Result) []Diff) {
 		var lines []string
 		for _, res := range r.Results {
 			for _, d := range pick(res) {
@@ -268,7 +268,7 @@ func (r *Report) Markdown() string {
 		if len(lines) == 0 {
 			return
 		}
-		fmt.Fprintf(&b, "\n### %s\n\n| Scenario | Step | What | Tauri | Gouri | Runs |\n| --- | --- | --- | --- | --- | --- |\n", title)
+		fmt.Fprintf(&b, "\n### %s\n\n| Scenario | Step | What | %s |\n| --- | --- | --- | --- | --- | --- |\n", title, sides)
 		const limit = 200 // the job summary is size-limited; report.json has everything
 		for i, l := range lines {
 			if i == limit {
@@ -278,7 +278,8 @@ func (r *Report) Markdown() string {
 			b.WriteString(l + "\n")
 		}
 	}
-	section("Differences not yet tracked", func(res Result) []Diff {
+	const subject = "Tauri | Gouri | Gouri runs that show it"
+	section("Differences not yet tracked", subject, func(res Result) []Diff {
 		var out []Diff
 		for _, d := range res.Diffs {
 			if d.Known == "" {
@@ -287,8 +288,8 @@ func (r *Report) Markdown() string {
 		}
 		return out
 	})
-	section("Values that match only a mix of Tauri runs", func(res Result) []Diff { return res.Mixed })
-	section("Values that vary between Tauri runs", func(res Result) []Diff { return res.Variance })
+	section("Values that match only a mix of Tauri runs", subject, func(res Result) []Diff { return res.Mixed })
+	section("Values that vary between Tauri runs", "Other Tauri runs | Deviating Tauri run | Tauri runs that show it", func(res Result) []Diff { return res.Variance })
 	if len(r.Stale) > 0 {
 		fmt.Fprintf(&b, "\n### Stale known differences\n\n- %s\n", strings.Join(r.Stale, "\n- "))
 	}
