@@ -237,7 +237,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				reqOrigin = ipc.RequestHeader(headers, "Origin")
 			}
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
-			h["Access-Control-Allow-Headers"] = "*"
+			h["Access-Control-Allow-Headers"] = "Tauri-Invoke-Key, X-Gouri-Response-Method, X-Gouri-Args, " + h["Access-Control-Allow-Headers"]
 			reply(schemeResponse(status, h, data))
 			return
 		}

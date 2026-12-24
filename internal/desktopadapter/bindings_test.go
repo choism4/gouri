@@ -661,6 +661,20 @@ func TestAdapterReceiptExpiresWhileIdle(t *testing.T) {
 }
 func TestAdapterDirectErrors(t *testing.T) {
 	f := fixture8(t, BindingOptions{})
+	// OPTIONS preflight must list only the headers the injected script sends, never "*".
+	opt := f.request(t, "OPTIONS", "__ipc__/read")
+	if opt.Status.Uint16() != 204 {
+		t.Fatalf("OPTIONS: status %d want 204", opt.Status.Uint16())
+	}
+	allowHdr, ok := opt.Headers.GetStr("access-control-allow-headers")
+	if !ok || strings.Contains(string(allowHdr.Bytes()), "*") {
+		t.Fatalf("OPTIONS Access-Control-Allow-Headers=%q (present=%v), must not be empty or wildcard", string(allowHdr.Bytes()), ok)
+	}
+	for _, want := range []string{"Tauri-Invoke-Key", "X-Gouri-Response-Method", "X-Gouri-Args", "X-Gouri-Req-Id", "Content-Type"} {
+		if !strings.Contains(string(allowHdr.Bytes()), want) {
+			t.Errorf("OPTIONS Access-Control-Allow-Headers=%q missing %q", string(allowHdr.Bytes()), want)
+		}
+	}
 	// Non-POST methods (including GET and DELETE) are refused with 405 and no wildcard CORS.
 	for _, method := range []string{"GET", "HEAD", "DELETE"} {
 		r := f.request(t, method, "__ipc__/read?a=1")
