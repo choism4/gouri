@@ -950,7 +950,7 @@ func TestAdapterCallbacksDoAnything(t *testing.T) {
 						t.Errorf("made %q, reported %q", made, gone)
 					}
 					for i, p := range g.panes {
-						if !p.closed {
+						if p.leaked() {
 							t.Error("native window", i, "is open")
 						}
 					}

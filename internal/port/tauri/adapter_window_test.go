@@ -639,7 +639,7 @@ func TestAdapterCloseInCallbacks(t *testing.T) {
 				t.Error(stage, "never came")
 			}
 			for i, p := range g.panes {
-				if !p.closed {
+				if p.leaked() {
 					t.Error(stage, "native window", i, "is open")
 				}
 			}
@@ -663,7 +663,7 @@ func TestAdapterCloseInCallbacks(t *testing.T) {
 		}
 		d.run(nil)
 		d.want("destroyed a", "returned")
-		if !g.panes[0].closed {
+		if g.panes[0].leaked() {
 			t.Error("the native window is open")
 		}
 	})

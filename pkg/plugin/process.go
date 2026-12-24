@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -119,11 +120,17 @@ func (p *ProcessPlugin) handleRelaunch(ctx context.Context, payload json.RawMess
 type defaultProcessBackend struct{}
 
 func (b *defaultProcessBackend) Exit(_ context.Context, code int) error {
+	if svc := desktopowner.ProcessService(); svc != nil {
+		return svc.Exit(code)
+	}
 	os.Exit(code)
 	return nil
 }
 
 func (b *defaultProcessBackend) Relaunch(_ context.Context) error {
+	if svc := desktopowner.ProcessService(); svc != nil {
+		return svc.Restart()
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return codedErrf(ErrCodeInternal, "resolve executable: %v", err)
