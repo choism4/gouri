@@ -48,12 +48,7 @@ func messageBox(ownerHWND uintptr, message, title string, flags uint32) (button 
 // OpenFileDialog presents a native Win32 Open File dialog via comdlg32.dll (GetOpenFileNameW).
 // Directory selection is delegated to the Common Item Dialog (OpenFolderDialog); a
 // failed dialog (CommDlgExtendedError != 0) is returned as an error, not a cancel.
-func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) (paths []string, ok bool, err error) {
-	onDialogThread(func() { paths, ok, err = openFileDialog(ownerHWND, opts) })
-	return paths, ok, err
-}
-
-func openFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, error) {
+func OpenFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, error) {
 	if opts.Directory {
 		return OpenFolderDialog(ownerHWND, opts)
 	}
@@ -110,12 +105,7 @@ func openFileDialog(ownerHWND uintptr, opts OpenDialogOptions) ([]string, bool, 
 }
 
 // SaveFileDialog presents a native Win32 Save File dialog via comdlg32.dll (GetSaveFileNameW).
-func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (path string, ok bool, err error) {
-	onDialogThread(func() { path, ok, err = saveFileDialog(ownerHWND, opts) })
-	return path, ok, err
-}
-
-func saveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, error) {
+func SaveFileDialog(ownerHWND uintptr, opts SaveDialogOptions) (string, bool, error) {
 	fileBuf := make([]uint16, dialogFileBufferLen)
 	var initialDir string
 	var defExt string
@@ -198,11 +188,18 @@ func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
 
 // MessageDialog presents a native Win32 modal alert dialog via user32.dll (MessageBoxW).
 func MessageDialog(ownerHWND uintptr, opts MessageDialogOptions) error {
-	flags := uint32(MB_OK) | MessageBoxFlagsForKind(opts.Kind)
+	_, err := MessageDialogWithButtons(ownerHWND, opts, nil)
+	return err
+}
+
+// MessageDialogWithButtons is MessageDialog with one to three buttons. It returns the label of the one that was
+// pressed. MessageBoxW has no labels of its own, so the buttons show OK, Yes, No or Cancel instead.
+func MessageDialogWithButtons(ownerHWND uintptr, opts MessageDialogOptions, labels []string) (string, error) {
 	title := opts.Title
 	if title == "" {
 		title = "Notice"
 	}
-	_, err := messageBox(ownerHWND, opts.Message, title, flags)
-	return err
+	style, label := messageBoxButtons(labels)
+	button, err := messageBox(ownerHWND, opts.Message, title, style|MessageBoxFlagsForKind(opts.Kind))
+	return label(button), err
 }

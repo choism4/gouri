@@ -5,18 +5,14 @@ package plugin
 import (
 	"context"
 
-	"github.com/choism4/gouri/internal/port/rfd"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
 type linuxDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &desktopDialogBackend{native: &linuxDialogBackend{}}
+	return portDialogs(&linuxDialogBackend{})
 }
-
-// rfdParent is nothing: rfd has no use for a window with GTK.
-func rfdParent(uintptr) *rfd.RawWindowHandle { return nil }
 
 func (b *linuxDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
 	filters := make([]linuxrt.FileFilter, 0, len(opts.Filters))
@@ -72,8 +68,24 @@ func (b *linuxDialogBackend) Message(ctx context.Context, opts MessageDialogOpti
 	})
 }
 
-// MessageWithButtons asks rfd, as a dialog of the default runtime has one button.
-func (b *linuxDialogBackend) MessageWithButtons(_ context.Context, opts MessageDialogOptions) (string, error) {
-	buttons := dialogButtons(opts.ResolveButtons())
-	return dialogLabel(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons).Show()(), buttons), nil
+// MessageWithButtons shows two buttons as a question. A dialog of the default runtime has no third button: with
+// three labels it still shows one, which answers with the first label.
+func (b *linuxDialogBackend) MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
+	labels := opts.ResolveButtons()
+	if len(labels) == 2 {
+		yes, err := b.Ask(ctx, AskDialogOptions{
+			Message: opts.Message, Title: opts.Title, Kind: opts.Kind, OKLabel: labels[0], CancelLabel: labels[1],
+		})
+		if err != nil || yes {
+			return labels[0], err
+		}
+		return labels[1], nil
+	}
+	if err := b.Message(ctx, opts); err != nil {
+		return "", err
+	}
+	if len(labels) == 0 {
+		return "Ok", nil
+	}
+	return labels[0], nil
 }

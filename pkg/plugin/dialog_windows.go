@@ -5,21 +5,13 @@ package plugin
 import (
 	"context"
 
-	"github.com/choism4/gouri/internal/port/rfd"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
 type windowsDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &desktopDialogBackend{native: &windowsDialogBackend{}}
-}
-
-func rfdParent(window uintptr) *rfd.RawWindowHandle {
-	if window == 0 {
-		window = winrt.DialogOwnerWindow()
-	}
-	return &rfd.RawWindowHandle{HWND: window}
+	return portDialogs(&windowsDialogBackend{})
 }
 
 func (b *windowsDialogBackend) Open(_ context.Context, opts OpenDialogOptions) ([]string, bool, error) {
@@ -54,21 +46,28 @@ func (b *windowsDialogBackend) Save(_ context.Context, opts SaveDialogOptions) (
 	})
 }
 
-// The default runtime shows messages with rfd too: a message box has no button with a label of its own.
-
 func (b *windowsDialogBackend) Ask(_ context.Context, opts AskDialogOptions) (bool, error) {
-	dialog, labels := rfdAskDialog(opts)
-	answer := withParent(dialog, rfdParent(0)).Show()()
-	return dialogLabel(answer, dialogButtons(labels)) == labels[0], nil
+	return winrt.AskDialog(winrt.DialogOwnerWindow(), winrt.AskDialogOptions{
+		Title:   opts.Title,
+		Message: opts.Message,
+		Kind:    opts.Kind,
+	})
 }
 
-func (b *windowsDialogBackend) Message(ctx context.Context, opts MessageDialogOptions) error {
-	_, err := b.MessageWithButtons(ctx, opts)
-	return err
+func (b *windowsDialogBackend) Message(_ context.Context, opts MessageDialogOptions) error {
+	return winrt.MessageDialog(winrt.DialogOwnerWindow(), winrt.MessageDialogOptions{
+		Title:   opts.Title,
+		Message: opts.Message,
+		Kind:    opts.Kind,
+	})
 }
 
+// MessageWithButtons shows the buttons of a message box. Those have the words of the system, not labels of their
+// own, but each answers with its label.
 func (b *windowsDialogBackend) MessageWithButtons(_ context.Context, opts MessageDialogOptions) (string, error) {
-	buttons := dialogButtons(opts.ResolveButtons())
-	answer := withParent(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons), rfdParent(0)).Show()()
-	return dialogLabel(answer, buttons), nil
+	return winrt.MessageDialogWithButtons(winrt.DialogOwnerWindow(), winrt.MessageDialogOptions{
+		Title:   opts.Title,
+		Message: opts.Message,
+		Kind:    opts.Kind,
+	}, opts.ResolveButtons())
 }

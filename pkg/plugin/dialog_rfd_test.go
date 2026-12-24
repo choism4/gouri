@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || windows || (linux && !android)
+//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
 
 package plugin
 

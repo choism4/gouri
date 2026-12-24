@@ -21,6 +21,10 @@ var (
 	testUser32   = syscall.NewLazyDLL("user32.dll")
 )
 
+// Go keeps the main thread of the process when a goroutine that is locked to it ends. The goroutine that runs the
+// tests holds it here, so no dialog gets it, as in a program whose event loop holds it.
+func init() { runtime.LockOSThread() }
+
 func testCall(dll *syscall.LazyDLL, name string, args ...uintptr) uintptr {
 	r, _, _ := dll.NewProc(name).Call(args...)
 	return r

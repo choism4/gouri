@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || windows || (linux && !android)
+//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
 
 package plugin
 
@@ -25,6 +25,8 @@ type desktopDialogs interface {
 	AlertDialogBackend
 	ButtonsDialogBackend
 }
+
+func portDialogs(native desktopDialogs) DialogBackend { return &desktopDialogBackend{native} }
 
 // showDialog runs show on the owner thread with the window that asked, and waits for the answer outside of it.
 func showDialog[T any](ctx context.Context, svc desktopowner.Dialog, show func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[T]) (T, error) {
