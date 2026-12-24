@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	impl	<Entry as Deserialize>	0d59d2c8553d	translated	read		internal/port/tauripluginshell/scope_entry.go#Entry.UnmarshalJSON	Translated Entry, ShellAllowedArgs, ShellAllowedArg JSON decoding.
+32	macos,windows,linux,ios,android	method	<Entry as Deserialize>::deserialize	412977789738	translated	read		internal/port/tauripluginshell/scope_entry.go#Entry.UnmarshalJSON	Translated Entry, ShellAllowedArgs, ShellAllowedArg JSON decoding.
+61	macos,windows,linux,ios,android	impl	<ShellAllowedArgs as Default>	e74ba046574b	translated	read		internal/port/tauripluginshell/scope_entry.go#Entry.UnmarshalJSON	Translated Entry, ShellAllowedArgs, ShellAllowedArg JSON decoding.
+62	macos,windows,linux,ios,android	method	<ShellAllowedArgs as Default>::default	fa8ef18b19ba	translated	read		internal/port/tauripluginshell/scope_entry.go#Entry.UnmarshalJSON	Translated Entry, ShellAllowedArgs, ShellAllowedArg JSON decoding.

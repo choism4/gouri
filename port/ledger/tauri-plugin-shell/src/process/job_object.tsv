@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+26	windows	impl	<JobObject as Send>	3e95a108cc31	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+27	windows	impl	<JobObject as Sync>	73ceb6c91f4b	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+31	windows	method	JobObject::assign	893497ffb734	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+44	windows	method	JobObject::terminate	5b17461921bf	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+52	windows	impl	<JobObject as Drop>	e08ecd2a07ce	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+53	windows	method	<JobObject as Drop>::drop	2142afdfe276	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+60	windows	fn	resume_threads	52d9e9d5bfcf	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.
+70	windows	fn	resume_snapshot_threads	15bcf7ee8dcb	not-applicable	read			Go os/exec does not expose CREATE_SUSPENDED JobObject assignment; falls back to direct child Kill in process_windows.go.

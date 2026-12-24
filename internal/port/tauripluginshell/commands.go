@@ -1,0 +1,451 @@
+// Copyright 2019-2023 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri-plugin-shell 2.6.0, src/commands.rs.
+
+package tauripluginshell
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+)
+
+// Buffer mirrors commands::Buffer.
+type Buffer struct {
+	IsRaw bool
+	Text  string
+	Raw   []byte
+}
+
+func (b Buffer) MarshalJSON() ([]byte, error) {
+	if b.IsRaw {
+		return json.Marshal(b.Raw)
+	}
+	return json.Marshal(b.Text)
+}
+
+func (b *Buffer) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err == nil {
+		*b = Buffer{IsRaw: false, Text: s}
+		return nil
+	}
+	var raw []byte
+	if err := json.Unmarshal(trimmed, &raw); err == nil {
+		*b = Buffer{IsRaw: true, Raw: raw}
+		return nil
+	}
+	var nums []uint8
+	if err := json.Unmarshal(trimmed, &nums); err == nil {
+		*b = Buffer{IsRaw: true, Raw: nums}
+		return nil
+	}
+	return fmt.Errorf("invalid buffer: %s", string(trimmed))
+}
+
+// JSCommandEvent mirrors commands::JSCommandEvent.
+type JSCommandEvent struct {
+	Event   string `json:"event"`
+	Payload any    `json:"payload"`
+}
+
+type encodingWrapper struct {
+	raw bool
+}
+
+func decodeEventBuffer(line []byte, enc encodingWrapper) (Buffer, error) {
+	if enc.raw {
+		return Buffer{IsRaw: true, Raw: line}, nil
+	}
+	if !utf8.Valid(line) {
+		return Buffer{}, fmt.Errorf("invalid utf-8 sequence")
+	}
+	return Buffer{IsRaw: false, Text: string(line)}, nil
+}
+
+func newJSCommandEvent(ev CommandEvent, enc encodingWrapper) JSCommandEvent {
+	switch ev.Kind {
+	case EventTerminated:
+		return JSCommandEvent{Event: "Terminated", Payload: ev.Terminated}
+	case EventError:
+		return JSCommandEvent{Event: "Error", Payload: ev.Error}
+	case EventStderr:
+		buf, err := decodeEventBuffer(ev.Data, enc)
+		if err != nil {
+			return JSCommandEvent{Event: "Error", Payload: err.Error()}
+		}
+		return JSCommandEvent{Event: "Stderr", Payload: buf}
+	case EventStdout:
+		buf, err := decodeEventBuffer(ev.Data, enc)
+		if err != nil {
+			return JSCommandEvent{Event: "Error", Payload: err.Error()}
+		}
+		return JSCommandEvent{Event: "Stdout", Payload: buf}
+	default:
+		return JSCommandEvent{Event: "Error", Payload: "unknown command event"}
+	}
+}
+
+// CommandOptions mirrors commands::CommandOptions.
+type CommandOptions struct {
+	Sidecar      bool              `json:"sidecar"`
+	Cwd          *string           `json:"cwd"`
+	Env          map[string]string `json:"env"`
+	hasEnv       bool
+	envIsNull    bool
+	Encoding     *string `json:"encoding"`
+	ProcessGroup bool    `json:"processGroup"`
+}
+
+func (o *CommandOptions) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if v, ok := raw["sidecar"]; ok {
+		if err := json.Unmarshal(v, &o.Sidecar); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["cwd"]; ok && string(bytes.TrimSpace(v)) != "null" {
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return err
+		}
+		o.Cwd = &s
+	}
+	if v, ok := raw["env"]; ok {
+		o.hasEnv = true
+		if bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			o.envIsNull = true
+		} else {
+			if err := json.Unmarshal(v, &o.Env); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["encoding"]; ok && string(bytes.TrimSpace(v)) != "null" {
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return err
+		}
+		o.Encoding = &s
+	}
+	if v, ok := raw["processGroup"]; ok {
+		if err := json.Unmarshal(v, &o.ProcessGroup); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ChildProcessReturn mirrors commands::ChildProcessReturn.
+type ChildProcessReturn struct {
+	Code   *int32 `json:"code"`
+	Signal *int32 `json:"signal"`
+	Stdout any    `json:"stdout"`
+	Stderr any    `json:"stderr"`
+}
+
+func resolveShellScope(app *tauri.AppHandle, i ipc.Invoke) (ShellScope, error) {
+	if app == nil || app.Authority() == nil {
+		return ShellScope{}, nil
+	}
+	pluginName := "shell"
+	decode := DecodeScopeAllowedCommand(app)
+	cmdScope, err := ipc.ResolveCommandScope(app.Authority(), i.ACL, decode)
+	if err != nil {
+		return ShellScope{}, err
+	}
+	globScope, err := ipc.ResolveGlobalScope(app.Authority(), &pluginName, decode)
+	if err != nil {
+		return ShellScope{}, err
+	}
+	scopes := make([]ScopeAllowedCommand, 0, len(cmdScope.Allows())+len(globScope.Allows()))
+	for _, s := range cmdScope.Allows() {
+		if s != nil {
+			scopes = append(scopes, *s)
+		}
+	}
+	for _, s := range globScope.Allows() {
+		if s != nil {
+			scopes = append(scopes, *s)
+		}
+	}
+	return ShellScope{Scopes: scopes}, nil
+}
+
+func prepareCmd(
+	app *tauri.AppHandle,
+	program string,
+	args ExecuteArgs,
+	options CommandOptions,
+	scope ShellScope,
+) (*Command, encodingWrapper, error) {
+	var command *Command
+	if options.Sidecar {
+		progNoExt := program
+		if strings.EqualFold(filepath.Ext(program), ".exe") {
+			progNoExt = strings.TrimSuffix(program, filepath.Ext(program))
+		}
+		var configuredSidecar *string
+		if app != nil && app.Config().Bundle.ExternalBin != nil {
+			for _, b := range *app.Config().Bundle.ExternalBin {
+				if b == program || b == progNoExt {
+					s := b
+					configuredSidecar = &s
+					break
+				}
+			}
+		}
+		if configuredSidecar == nil {
+			return nil, encodingWrapper{}, errSidecarNotAllowed(program)
+		}
+		var err error
+		command, err = scope.PrepareSidecar(program, *configuredSidecar, args)
+		if err != nil {
+			return nil, encodingWrapper{}, err
+		}
+	} else {
+		var err error
+		command, err = scope.Prepare(program, args)
+		if err != nil {
+			return nil, encodingWrapper{}, errProgramNotAllowed(program)
+		}
+	}
+	if options.Cwd != nil {
+		command = command.CurrentDir(*options.Cwd)
+	}
+	if options.hasEnv && options.envIsNull {
+		command = command.EnvClear()
+	} else if len(options.Env) > 0 {
+		command = command.Envs(options.Env)
+	}
+	if options.ProcessGroup {
+		command = command.SetProcessGroup(true)
+	}
+	enc := encodingWrapper{}
+	if options.Encoding != nil {
+		switch strings.ToLower(*options.Encoding) {
+		case "raw":
+			command = command.SetRawOut(true)
+			enc.raw = true
+		case "utf-8", "utf8":
+			// Supported directly as UTF-8.
+		default:
+			return nil, encodingWrapper{}, errUnknownEncoding(*options.Encoding)
+		}
+	}
+	return command, enc, nil
+}
+
+func (s *Shell) extendAPI() tauri.InvokeHandler {
+	return func(i ipc.Invoke) bool {
+		cmd := i.Message.Command()
+		switch cmd {
+		case "execute", "kill", "open":
+			i.Resolver.RespondAsyncSerialized(func() (ipc.InvokeResponseBody, *ipc.InvokeError) {
+				return s.dispatch(cmd, i)
+			})
+			return true
+		case "spawn", "stdin_write":
+			body, err := s.dispatch(cmd, i)
+			if err != nil {
+				_ = i.Resolver.InvokeError(*err)
+			} else {
+				_ = i.Resolver.Resolve(body)
+			}
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc.InvokeError) {
+	var app *tauri.AppHandle
+	if w, ok := i.Message.Webview().(*tauri.Webview); ok && w != nil {
+		app = w.AppHandle()
+	}
+	item := ipc.CommandItem{Name: cmd, Message: &i.Message}
+	arg := func(key string, dst any) *ipc.InvokeError {
+		item.Key = key
+		return ipc.CommandArgFromJSON(item, dst)
+	}
+	fail := func(err error) (ipc.InvokeResponseBody, *ipc.InvokeError) {
+		e := ipc.InvokeErrorFromString(err.Error())
+		return ipc.InvokeResponseBody{}, &e
+	}
+	okBody := func(v any) (ipc.InvokeResponseBody, *ipc.InvokeError) {
+		b, err := ipc.MarshalIpcResponse(v)
+		if err != nil {
+			return fail(err)
+		}
+		return b, nil
+	}
+
+	switch cmd {
+	case "execute":
+		var program string
+		if err := arg("program", &program); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		var args ExecuteArgs
+		if err := arg("args", &args); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		var options CommandOptions
+		if err := arg("options", &options); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		scope, err := resolveShellScope(app, i)
+		if err != nil {
+			return fail(err)
+		}
+		command, enc, err := prepareCmd(app, program, args, options, scope)
+		if err != nil {
+			return fail(err)
+		}
+		stdoutBytes, stderrBytes, code, signal, err := command.Output()
+		if err != nil {
+			return fail(err)
+		}
+		var stdout, stderr any
+		if enc.raw {
+			stdout = stdoutBytes
+			stderr = stderrBytes
+		} else {
+			if !utf8.Valid(stdoutBytes) {
+				return fail(fmt.Errorf("invalid utf-8 sequence"))
+			}
+			if !utf8.Valid(stderrBytes) {
+				return fail(fmt.Errorf("invalid utf-8 sequence"))
+			}
+			stdout = string(stdoutBytes)
+			stderr = string(stderrBytes)
+		}
+		return okBody(ChildProcessReturn{Code: code, Signal: signal, Stdout: stdout, Stderr: stderr})
+
+	case "spawn":
+		var program string
+		if err := arg("program", &program); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		var args ExecuteArgs
+		if err := arg("args", &args); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		item.Key = "onEvent"
+		onEvent, cerr := ipc.ChannelFromCommand(item)
+		if cerr != nil {
+			return ipc.InvokeResponseBody{}, cerr
+		}
+		var options CommandOptions
+		if err := arg("options", &options); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		scope, err := resolveShellScope(app, i)
+		if err != nil {
+			return fail(err)
+		}
+		command, enc, err := prepareCmd(app, program, args, options, scope)
+		if err != nil {
+			return fail(err)
+		}
+		rx, child, err := command.Spawn()
+		if err != nil {
+			return fail(err)
+		}
+		pid := child.PID()
+		s.mu.Lock()
+		s.children[pid] = child
+		s.mu.Unlock()
+		go func() {
+			for ev := range rx {
+				if ev.Kind == EventTerminated {
+					s.mu.Lock()
+					delete(s.children, pid)
+					s.mu.Unlock()
+				}
+				jsEv := newJSCommandEvent(ev, enc)
+				for onEvent.SendValue(jsEv) != nil {
+					time.Sleep(15 * time.Millisecond)
+				}
+			}
+		}()
+		return okBody(pid)
+
+	case "stdin_write":
+		var pid uint32
+		if err := arg("pid", &pid); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		var buf Buffer
+		if err := arg("buffer", &buf); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		s.mu.Lock()
+		child := s.children[pid]
+		s.mu.Unlock()
+		if child != nil {
+			data := buf.Raw
+			if !buf.IsRaw {
+				data = []byte(buf.Text)
+			}
+			if err := child.Write(data); err != nil {
+				return fail(err)
+			}
+		}
+		return okBody(nil)
+
+	case "kill":
+		var pid uint32
+		if err := arg("pid", &pid); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		s.mu.Lock()
+		child := s.children[pid]
+		delete(s.children, pid)
+		s.mu.Unlock()
+		if child != nil {
+			if err := child.Kill(); err != nil {
+				return fail(err)
+			}
+		}
+		return okBody(nil)
+
+	case "open":
+		var pathStr string
+		if err := arg("path", &pathStr); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		item.Key = "with"
+		var withStr *string
+		if err := ipc.CommandArgFromJSON(item, &withStr); err != nil {
+			return ipc.InvokeResponseBody{}, err
+		}
+		var withProg *Program
+		if withStr != nil {
+			p, err := ParseProgram(*withStr)
+			if err != nil {
+				return fail(err)
+			}
+			withProg = &p
+		}
+		if err := Open(s.openScope, pathStr, withProg); err != nil {
+			return fail(err)
+		}
+		return okBody(nil)
+	}
+	return ipc.InvokeResponseBody{}, nil
+}

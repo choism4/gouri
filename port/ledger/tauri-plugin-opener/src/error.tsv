@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+75	macos,windows,linux,ios,android	impl	<Error as Serialize>	905282c7c38e	translated	read		internal/port/tauripluginopener/error.go#Error.Error	Exact upstream Display strings.
+76	macos,windows,linux,ios,android	method	<Error as Serialize>::serialize	6d840971c81b	translated	read		internal/port/tauripluginopener/error.go#Error.Error	Exact upstream Display strings.
