@@ -509,6 +509,13 @@ func origin(u *neturl.URL) string {
 // computer. reqwest reads the settings of macOS and Windows after that, and Go does not.
 func (r request) send(ctx context.Context) (response *http.Response, done func(), err error) {
 	address := r.url.String()
+	headers := r.headers.Clone()
+	if u, err := neturl.Parse(address); err == nil && u.User != nil { // extract_authority of reqwest
+		password, _ := u.User.Password()
+		setDefault(headers, "Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(u.User.Username()+":"+password)))
+		u.User = nil
+		address = u.String()
+	}
 	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, DisableCompression: true, DisableKeepAlives: true}
 	if r.proxy != nil {
 		proxy, err := neturl.Parse(r.proxy.String())
@@ -529,6 +536,7 @@ func (r request) send(ctx context.Context) (response *http.Response, done func()
 			return tooManyRedirects{next.URL.String()}
 		}
 		// Go copies the headers of the first request to every hop, so all hops count, not only the last one.
+		// reqwest looks at the last hop only and sends them again on the next one; here they stay away.
 		if slices.ContainsFunc(append(via[1:len(via):len(via)], next), func(hop *http.Request) bool { return origin(hop.URL) != origin(via[0].URL) }) {
 			for _, name := range []string{"Authorization", "Cookie", "Cookie2", "Proxy-Authorization", "Www-Authenticate"} {
 				next.Header.Del(name)
@@ -549,7 +557,7 @@ func (r request) send(ctx context.Context) (response *http.Response, done func()
 		cancel()
 		return nil, nil, requestError{"builder error", address, err}
 	}
-	req.Header = r.headers.Clone()
+	req.Header = headers
 	setDefault(req.Header, "User-Agent", updaterUserAgent)
 	if host := req.Header.Get("Host"); host != "" {
 		req.Host = host
