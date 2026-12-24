@@ -326,10 +326,10 @@ func TestProtocolAuthorityBoundary(t *testing.T) {
 	if send("x", "https://example.org.evil") != "\"Command x not allowed by ACL\"" || v.calls != 1 {
 		t.Fatal("wrong origin")
 	}
-	if send(fetchChannelCommand, "tauri://localhost") != "true" || v.calls != 2 {
+	if send(FetchChannelCommand, "tauri://localhost") != "true" || v.calls != 2 {
 		t.Fatal("channel fetch exemption")
 	}
-	if send(fetchChannelCommand+"Extra", "tauri://localhost") != `"Command plugin:__TAURI_CHANNEL__|fetchExtra not allowed by ACL"` || v.calls != 2 {
+	if send(FetchChannelCommand+"Extra", "tauri://localhost") != `"Command plugin:__TAURI_CHANNEL__|fetchExtra not allowed by ACL"` || v.calls != 2 {
 		t.Fatal("fetch exception widened")
 	}
 	r, err := http.BuildRequest(http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).URI("tauri://localhost"), `["plugin:__TAURI_CHANNEL__|fetch",1,2,null,null,"1234ahdsjkl123"]`)

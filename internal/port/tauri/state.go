@@ -26,6 +26,8 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
 type stateCell[T any] struct {
@@ -131,4 +133,26 @@ func GetState[T any](sm *StateManager) State[T] {
 // state for a command argument is not managed (src/state.rs:64).
 func StateFromCommandError(key, commandName string) error {
 	return fmt.Errorf("state not managed for field `%s` on command `%s`. You must call `.manage()` before using this command", key, commandName)
+}
+
+// StateFromCommand mirrors <State<'r, T> as CommandArg<'de, R>>::from_command
+// (src/state.rs:59-67). It looks up T in the invoking webview's StateManager
+// and returns the exact InvokeError message when absent.
+func StateFromCommand[T any](command ipc.CommandItem) (State[T], *ipc.InvokeError) {
+	if command.Message != nil {
+		wv := command.Message.Webview()
+		if m, ok := wv.(Manager); ok {
+			if s, ok := TryState[T](m); ok {
+				return s, nil
+			}
+		} else if p, ok := wv.(interface{ StateManager() any }); ok {
+			if sm, ok := p.StateManager().(*StateManager); ok && sm != nil {
+				if s, ok := TryGetState[T](sm); ok {
+					return s, nil
+				}
+			}
+		}
+	}
+	invErr := ipc.InvokeErrorFromString(StateFromCommandError(command.Key, command.Name).Error())
+	return State[T]{}, &invErr
 }

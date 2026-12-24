@@ -9,6 +9,7 @@ package ipc
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/subtle"
@@ -36,7 +37,7 @@ const (
 	responseOK          = "ok"
 	jsonType            = "application/json"
 	rawType             = "application/octet-stream"
-	fetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
+	FetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
 )
 
 // ProtocolBody is either JSON text or uninterpreted bytes, including empty raw data.
@@ -49,6 +50,7 @@ type ProtocolBody struct {
 type CommittedSender = rt.CommittedSender
 
 type InvokeRequest struct {
+	Context         context.Context `json:"-"`
 	Sender          CommittedSender `json:"-"`
 	document        string          // from the key script, see Documents
 	Command         string
@@ -78,9 +80,17 @@ type ProtocolView interface {
 	Eval(string) error
 }
 
+// DocumentPolicy adds a host policy after sender validation. Authorize
+// returns the request context and the canonical spelling to check as well.
+type DocumentPolicy interface {
+	Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript
+	Authorize(window, view, document, command string) (context.Context, string, error)
+}
+
 // Protocol is installed for one manager. Lookup must acquire a live view or
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
+	Policy       DocumentPolicy
 	Lookup       func(label string) ProtocolView
 	Authority    *RuntimeAuthority
 	InvokeKey    string
@@ -181,6 +191,12 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 	var once sync.Once
 	if !view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
+			if p.Policy != nil {
+				if !authorized.Current(view) {
+					gone()
+					return
+				}
+			}
 			if req.DocumentCurrent() {
 				respond(reply)
 			} else {
@@ -198,10 +214,18 @@ type AuthorizedInvoke struct {
 	view    ProtocolView
 	req     InvokeRequest
 	entries []acl.ResolvedCommand
+	window  string
 }
 
+// Current says whether the answer can still go to the page that asked. Whether the view is in another
+// window by now does not matter: the command has run, and Tauri does not look again either.
+func (a AuthorizedInvoke) Current(view ProtocolView) bool {
+	return a.view != nil && a.view == view && view.IsRegistered() && a.req.DocumentCurrent() && (a.req.Context == nil || a.req.Context.Err() == nil)
+}
+
+// For gives the request to the view that may run it now.
 func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
-	if a.view == nil || a.view != view || !view.IsRegistered() || !a.req.DocumentCurrent() {
+	if !a.Current(view) || a.window != view.WindowLabel() {
 		return InvokeRequest{}, nil, false
 	}
 	return a.req, a.entries, true
@@ -247,6 +271,27 @@ func (p Protocol) senderURL(req InvokeRequest) *url.URL {
 	return u
 }
 
+// AuthorizeScheme checks native metadata for a host transport without
+// requiring Tauri's callback numbers. The host parses the command once.
+func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Request[[]byte], sender CommittedSender) (AuthorizedInvoke, string) {
+	if p.Policy == nil || view == nil {
+		return AuthorizedInvoke{}, ""
+	}
+	origin, err := readHeader(r.Headers, "Origin", "Origin")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	key, err := readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	return p.Authorize(view, InvokeRequest{Command: command, Sender: sender, URL: u, InvokeKey: key})
+}
+
 // Authorize is shared by direct invocation, postMessage and the IPC scheme.
 // Empty denial means drop without responding. A transport Origin only
 // corroborates the native sender. Use the committed document for ACL lookup.
@@ -264,6 +309,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		return AuthorizedInvoke{}, denied
 	}
 	req.URL = u
+	req.Context = nil
 	o := RemoteOrigin(u.String())
 	if view.IsLocalURL(u) {
 		o = LocalOrigin()
@@ -272,9 +318,22 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		return AuthorizedInvoke{}, denied
 	}
 	window := view.WindowLabel()
+	if p.Policy != nil {
+		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
+		if err != nil {
+			return AuthorizedInvoke{}, err.Error()
+		}
+		if ctx == nil || ctx.Err() != nil {
+			return AuthorizedInvoke{}, ""
+		}
+		if canonical != req.Command && p.Authority.ResolveAccess(canonical, window, label, o) == nil {
+			return AuthorizedInvoke{}, denied
+		}
+		req.Context = ctx
+	}
 	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
 	plugin := strings.HasPrefix(req.Command, "plugin:")
-	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != fetchChannelCommand && entries == nil {
+	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"
 		if p.Debug {
 			key, name := acl.AppACLKey, req.Command
@@ -290,7 +349,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		}
 		return AuthorizedInvoke{}, msg
 	}
-	return AuthorizedInvoke{view, req, entries}, ""
+	return AuthorizedInvoke{view, req, entries, window}, ""
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer
@@ -529,7 +588,7 @@ func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool)
 			return
 		}
 		compound := len(data) > 0 && (data[0] == '{' || data[0] == '[')
-		if !p.Apple && cmd != fetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
+		if !p.Apple && cmd != FetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
 			_ = view.SendChannel(callback, reply.Body)
 			return
 		}

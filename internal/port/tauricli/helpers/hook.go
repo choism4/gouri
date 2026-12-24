@@ -10,8 +10,12 @@ import (
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
 )
 
+// HostVersion returns the host OS version string, or empty if unavailable.
+func HostVersion() string { return hostVersion() }
+
 // HookCommand preserves the script as one shell argument. The caller resolves
-// the working directory and owns output forwarding and secret filtering.
+// the working directory and owns secret filtering. Output inherits the parent
+// streams to match tauri-cli 2.12.6 helpers/mod.rs::run_hook (.piped()).
 func HookCommand(host, script, cwd, triple, platformVersion string, debug bool) util.Command {
 	if platformVersion == "" {
 		platformVersion = hostVersion()
@@ -31,7 +35,7 @@ func HookCommand(host, script, cwd, triple, platformVersion string, debug bool) 
 			env["TAURI_ENV_FAMILY"] = "windows"
 		}
 	}
-	cmd := util.Command{Program: "sh", Args: []string{"-c", script}, Dir: cwd, Env: env, Stdout: util.Capture, Stderr: util.Capture}
+	cmd := util.Command{Program: "sh", Args: []string{"-c", script}, Dir: cwd, Env: env, Stdout: util.Inherit, Stderr: util.Inherit}
 	if host == "windows" {
 		cmd.Program = "cmd"
 		cmd.Args = []string{"/S", "/C", script}
