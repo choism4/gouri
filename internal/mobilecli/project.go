@@ -6,14 +6,16 @@
 package mobilecli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
@@ -39,19 +41,64 @@ var errHelp = errors.New("help requested")
 
 type project struct {
 	root                    string
+	target                  string
 	app                     *app.App
 	raw                     []byte
+	beforeBuildScript       string
+	beforeBuildCWD          string
+	beforeDevScript         string
+	beforeDevCWD            string
+	beforeDevWait           bool
+	resources               *bundleResources
 	Identifier, ProductName string
 	Version                 *string
 	Bundle                  struct {
-		Android android.AndroidBundleConfig
-		IOS     ios.IOSBundleConfig
+		Android   android.AndroidBundleConfig
+		IOS       ios.IOSBundleConfig
+		Resources json.RawMessage
 	}
 	Build struct {
-		Features     []string
-		FrontendDist string
-		DevURL       string
+		Features           []string
+		FrontendDist       string
+		DevURL             string
+		BeforeBuildCommand json.RawMessage
+		BeforeDevCommand   json.RawMessage
 	}
+}
+
+// resolveOverlays converts -c overlay arguments (inline JSON or paths to JSON,
+// JSON5, or TOML files) into JSON strings once, resolving relative paths
+// against baseDir (the invoking process's cwd, matching ConfigValue::from_str
+// in tauri-cli 2.12.6 src/lib.rs:53-60).
+func resolveOverlays(baseDir string, configs []string) ([]string, error) {
+	if len(configs) == 0 {
+		return nil, nil
+	}
+	out := make([]string, len(configs))
+	for i, s := range configs {
+		trimmed := strings.TrimSpace(s)
+		if strings.HasPrefix(trimmed, "{") {
+			if _, err := tauriutils.ParseJSONValue(trimmed, "inline"); err != nil {
+				return nil, fmt.Errorf("failed to parse config %q as JSON: %w", s, err)
+			}
+			out[i] = trimmed
+			continue
+		}
+		path := s
+		if !filepath.IsAbs(path) && baseDir != "" {
+			path = filepath.Join(baseDir, path)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read configuration file %s: %w", path, err)
+		}
+		b, err := extraConfig(path, raw)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse config at %s: %w", path, err)
+		}
+		out[i] = string(b)
+	}
+	return out, nil
 }
 
 func extraConfig(path string, b []byte) ([]byte, error) {
@@ -61,6 +108,11 @@ func extraConfig(path string, b []byte) ([]byte, error) {
 		value, err = tauriutils.ParseTOMLValue(string(b), path)
 	} else {
 		value, err = tauriutils.ParseJSON5Value(string(b), path)
+		if err != nil && filepath.Ext(path) != ".json5" {
+			if v, jerr := tauriutils.ParseJSONValue(string(b), path); jerr == nil {
+				value, err = v, nil
+			}
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -83,6 +135,12 @@ func parseConfigFile(path string, b []byte) ([]byte, error) {
 		}
 		return json.Marshal(v)
 	default:
+		// tauri-cli 2.12.6 enables tauri-utils config-json5 (Cargo.toml:273-278),
+		// and tauri-utils 2.10.4 parse.rs:292-302 tries JSON5 for .json files first,
+		// falling back to strict JSON errors when JSON5 fails.
+		if v, err := tauriutils.ParseJSON5Value(string(b), path); err == nil {
+			return json.Marshal(v)
+		}
 		return b, nil
 	}
 }
@@ -119,7 +177,15 @@ func findFirstExisting(root string, names []string) (string, []byte, error) {
 }
 
 func load(root, target string, configs []string) (*project, error) {
-	overlays := append([]string(nil), configs...)
+	resolved, err := resolveOverlays(root, configs)
+	if err != nil {
+		return nil, err
+	}
+	return loadResolved(root, target, resolved)
+}
+
+func loadResolved(root, target string, resolvedOverlays []string) (*project, error) {
+	overlays := append([]string(nil), resolvedOverlays...)
 	var base []byte
 	var basePath string
 	var err error
@@ -145,21 +211,51 @@ func load(root, target string, configs []string) (*project, error) {
 	if base == nil {
 		return nil, errors.New("run in a project containing gouri.conf.json, gouri.conf.json5, Gouri.toml, tauri.conf.json, tauri.conf.json5, or Tauri.toml")
 	}
-	for n, s := range overlays {
-		if s == "" {
-			return nil, errors.New("config overlay path cannot be empty")
-		}
-		if !strings.HasPrefix(strings.TrimSpace(s), "{") && !filepath.IsAbs(s) {
-			overlays[n] = filepath.Join(root, s)
-		}
-	}
 	data, err := android.MergeAndroidConfig(base, overlays, nil, extraConfig)
 	if err != nil {
 		return nil, err
 	}
-	p := &project{root: root, raw: data}
+	p := &project{root: root, target: target, raw: data}
 	p.Bundle.Android.MinSDKVersion = 24
 	if err = json.Unmarshal(data, p); err != nil {
+		return nil, err
+	}
+	if len(p.Build.BeforeBuildCommand) > 0 && strings.TrimSpace(string(p.Build.BeforeBuildCommand)) != "null" {
+		var s string
+		if json.Unmarshal(p.Build.BeforeBuildCommand, &s) == nil {
+			p.beforeBuildScript = s
+		} else {
+			var obj struct {
+				Script string `json:"script"`
+				Cwd    string `json:"cwd"`
+			}
+			if err := json.Unmarshal(p.Build.BeforeBuildCommand, &obj); err != nil {
+				return nil, fmt.Errorf("invalid build.beforeBuildCommand: %w", err)
+			}
+			p.beforeBuildScript = obj.Script
+			p.beforeBuildCWD = obj.Cwd
+		}
+	}
+	if len(p.Build.BeforeDevCommand) > 0 && strings.TrimSpace(string(p.Build.BeforeDevCommand)) != "null" {
+		var s string
+		if json.Unmarshal(p.Build.BeforeDevCommand, &s) == nil {
+			p.beforeDevScript = s
+		} else {
+			var obj struct {
+				Script string `json:"script"`
+				Cwd    string `json:"cwd"`
+				Wait   bool   `json:"wait"`
+			}
+			if err := json.Unmarshal(p.Build.BeforeDevCommand, &obj); err != nil {
+				return nil, fmt.Errorf("invalid build.beforeDevCommand: %w", err)
+			}
+			p.beforeDevScript = obj.Script
+			p.beforeDevCWD = obj.Cwd
+			p.beforeDevWait = obj.Wait
+		}
+	}
+	p.resources, err = parseBundleResources(p.Bundle.Resources)
+	if err != nil {
 		return nil, err
 	}
 	if p.ProductName == "" || p.Identifier == "" {
@@ -167,6 +263,105 @@ func load(root, target string, configs []string) (*project, error) {
 	}
 	p.app, err = mobile.AppFromProductName(root, p.ProductName, p.Identifier)
 	return p, err
+}
+
+func invokingDir(fallback string) string {
+	if wd, err := os.Getwd(); err == nil && wd != "" {
+		return wd
+	}
+	return fallback
+}
+
+type openOptions struct {
+	ci      bool
+	configs []string
+	help    bool
+}
+
+// openArgs parses arguments for the Gouri-only `open` subcommand (departure from
+// upstream tauri-cli 2.12.6, which exposes --open on dev/build/run instead).
+func openArgs(target string, args []string, lookupEnv func(string) (string, bool)) (openOptions, error) {
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
+	var opts openOptions
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
+		switch {
+		case arg == "--help" || arg == "-h":
+			opts.help = true
+			return opts, nil
+		case arg == "--ci":
+			opts.ci = true
+		case arg == "--config" || arg == "-c":
+			if len(args) == 0 || args[0] == "" {
+				return opts, usageErrorf("missing --config value")
+			}
+			opts.configs = append(opts.configs, args[0])
+			args = args[1:]
+		case strings.HasPrefix(arg, "--config=") && arg != "--config=":
+			opts.configs = append(opts.configs, strings.TrimPrefix(arg, "--config="))
+		default:
+			return opts, usageErrorf("unexpected %s open option %q", target, arg)
+		}
+	}
+	if !opts.ci {
+		if v, ok := lookupEnv("CI"); ok {
+			switch v {
+			case "true":
+				opts.ci = true
+			case "false", "":
+			default:
+				return opts, usageErrorf("invalid CI value: expected true or false")
+			}
+		}
+	}
+	return opts, nil
+}
+
+func hasHelpFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "--help" || a == "-h" {
+			return true
+		}
+	}
+	return false
+}
+
+func printSubcommandHelp(target, subcmd string, out io.Writer) error {
+	var usage string
+	switch subcmd {
+	case "init":
+		if target == "ios" {
+			usage = "gouri ios init [--ci] [-r|--reinstall-deps] [--skip-targets-install] [-c|--config <config>...]"
+		} else {
+			usage = "gouri android init [--ci] [--skip-targets-install] [-c|--config <config>...]"
+		}
+	case "dev":
+		usage = fmt.Sprintf("gouri %s dev [-f|--features <features>...] [-e|--exit-on-panic] [-c|--config <config>...] [--release] [--no-dev-server-wait] [--no-watch] [--additional-watch-folders <path>...] [-o|--open] [--force-ip-prompt] [--host [<host>]] [--no-dev-server] [--port <port>] [--root-certificate-path <path>] [device] [-- <args>...]", target)
+	case "build":
+		if target == "ios" {
+			usage = "gouri ios build [-d|--debug] [-t|--target <target>...] [-f|--features <features>...] [-c|--config <config>...] [--build-number <n>] [-o|--open] [--ci] [--export-method <method>] [--ignore-version-mismatches] [--no-sign] [--archive-only] [-- <args>...]"
+		} else {
+			usage = "gouri android build [-d|--debug] [-t|--target <target>...] [-f|--features <features>...] [-c|--config <config>...] [--split-per-abi] [--apk] [--aab] [-o|--open] [--ci] [--ignore-version-mismatches] [-- <args>...]"
+		}
+	case "run":
+		usage = fmt.Sprintf("gouri %s run [-r|--release] [-f|--features <features>...] [-c|--config <config>...] [--no-watch] [--additional-watch-folders <path>...] [-o|--open] [--ignore-version-mismatches] [device] [-- <args>...]", target)
+	case "open":
+		usage = fmt.Sprintf("gouri %s open [--ci] [-c|--config <config>...]", target)
+	case "android-studio-script":
+		usage = "gouri android android-studio-script [-t|--target <target>...] [-r|--release]"
+	case "xcode-script":
+		usage = "gouri ios xcode-script --platform <platform> --sdk-root <dir> --configuration <cfg> [--framework-search-paths <p>...] [--header-search-paths <p>...] [--gcc-preprocessor-definitions <d>...] [--force-color] <arches>..."
+	default:
+		usage = fmt.Sprintf("gouri %s <init|dev|build|run|open> [options]", target)
+	}
+	_, err := fmt.Fprintln(out, usage)
+	return err
 }
 
 type initOptions struct {
@@ -246,76 +441,29 @@ func initArgs(target string, args []string) (initOptions, error) {
 	return opts, nil
 }
 
-func hasHelpFlag(args []string) bool {
-	for _, arg := range args {
-		if arg == "--" {
-			return false
-		}
-		if arg == "-h" || arg == "--help" {
-			return true
-		}
-	}
-	return false
-}
-
-func printHelp(out io.Writer, target, subcmd string) error {
-	if subcmd == "init" {
-		if target == "ios" {
-			_, err := fmt.Fprintln(out, "gouri ios init [--ci] [-r|--reinstall-deps] [-c|--config <JSON or path>]")
-			return err
-		}
-		_, err := fmt.Fprintln(out, "gouri android init [--ci] [-c|--config <JSON or path>]")
-		return err
-	}
-	_, err := fmt.Fprintf(out, "gouri %s init [--ci] [--config <JSON or path>]\n", target)
-	return err
-}
-
 func Run(target string, args []string, root string, out, diagnostics io.Writer) error {
 	if target != "android" && target != "ios" {
 		return usageErrorf("unknown mobile target %q", target)
 	}
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		return printHelp(out, target, "")
-	}
-	if args[0] != "init" {
-		if hasHelpFlag(args[1:]) {
-			return printHelp(out, target, args[0])
-		}
-		return usageErrorf("unknown %s command %q", target, args[0])
-	}
-	opts, err := initArgs(target, args[1:])
-	if errors.Is(err, errHelp) {
-		return printHelp(out, target, "init")
-	}
-	if err != nil {
+	verbosity, rest := parseVerbosity(args)
+	noise := cm.NoiseLevelFromOccurrences(verbosity)
+	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
+		_, err := fmt.Fprintf(out, "gouri %s <init|dev|build|run|open> [options]\n", target)
 		return err
 	}
-	p, err := load(root, target, opts.configs)
-	if err != nil {
-		return err
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if target == "android" {
-		base, err := cm.NewEnv()
-		if err != nil {
-			return err
-		}
-		if _, _, err = android.ValidateEnv(opts.ci, base, android.EnvOpts{}); err != nil {
-			return err
-		}
-		return p.initAndroid(out, diagnostics)
+		return runAndroid(ctx, rest[0], rest[1:], root, noise, out, diagnostics, androidHooks{})
 	}
-	if runtime.GOOS != "darwin" {
-		return errors.New("iOS project generation requires macOS and Xcode")
-	}
-	return ios.Init(ios.InitCommandOptions{App: p.app, TauriConfig: p.appleConfig(), Features: p.Build.Features, TauriDir: root, Runner: util.Host{}, Wrapper: util.DefaultTextWrapper(), EnvLookup: os.LookupEnv, Out: out, ErrOut: diagnostics, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, CI: opts.ci, ReinstallDeps: opts.reinstall, SkipTargetsInstall: true, BuildPhaseMode: ios.BuildPhaseGoCArchive})
+	return runIOS(ctx, rest[0], rest[1:], root, noise, out, diagnostics, iosHooks{})
 }
 
 func (p *project) appleConfig() ios.TauriConfig {
-	return ios.TauriConfig{Version: p.Version, Bundle: ios.BundleConfig{IOS: p.Bundle.IOS}}
+	return ios.TauriConfig{Version: p.Version, Bundle: ios.BundleConfig{IOS: p.Bundle.IOS, Resources: p.resources.toIOS()}}
 }
 func (p *project) androidConfig() android.TauriConfig {
-	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: p.Bundle.Android}}
+	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: p.Bundle.Android, Resources: p.resources.toAndroid()}}
 }
 
 func (p *project) initAndroid(out, diagnostics io.Writer) error {
