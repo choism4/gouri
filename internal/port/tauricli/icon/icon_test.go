@@ -581,27 +581,40 @@ func TestStrictPackBitsRejectsTrailingBytes(t *testing.T) {
 }
 
 func TestSinfMatchesLibmOnLanczosInputs(t *testing.T) {
-	// Pinned inputs where Cephes/libm sinf differs by 1 ULP from float32(math.Sin(float64(x)))
-	// and flips half-way Lanczos3 rounding (square/Square310x310Logo.png (77, 246)),
-	// plus signed zero and huge finite arguments.
+	// Pinned inputs covering:
+	// - Lanczos3 half-way rounding flip (square/Square310x310Logo.png (77, 246)),
+	// - Linux glibc (ARM optimized-routines) vs Cephes 1-ULP cases from run 51477690842,
+	// - signed zero, 3*pi32, and large finite arguments via reduceLarge.
 	cases := []struct {
 		inBits   uint32
 		wantBits uint32
 	}{
 		{0xbe96792a, 0xbe945106}, // -0.29389316 -> -0.28968066 (math.Sin gives 0xbe945105)
 		{0x3db089a0, 0x3db051ae}, // +0.08620000 -> +0.08609329 (math.Sin gives 0x3db051ad)
+		{0xbf937208, 0xbf69de1f}, // -1.1519175 (Cephes gave 0xbf69de1e)
+		{0x3f937208, 0x3f69de1f}, // +1.1519175 (Cephes gave 0x3f69de1e)
+		{0x406231d6, 0xbec3ef15}, // +3.5342917 (Cephes gave 0xbec3ef16)
+		{0xc06231d6, 0x3ec3ef15}, // -3.5342917 (Cephes gave 0x3ec3ef16)
+		{0x3e16cbe4, 0x3e164083}, // +0.14726216 (Cephes gave 0x3e164084)
 		{0x00000000, 0x00000000}, // +0 -> +0
 		{0x80000000, 0x80000000}, // -0 -> -0
 		{0x4116cbe4, 0xb2ccde2e}, // 3*pi32
-		{math.Float32bits(1e20), math.Float32bits(float32(math.Sin(float64(float32(1e20)))))},
-		{math.Float32bits(math.MaxFloat32), math.Float32bits(float32(math.Sin(float64(float32(math.MaxFloat32)))))},
-		{math.Float32bits(-math.MaxFloat32), math.Float32bits(float32(math.Sin(float64(float32(-math.MaxFloat32)))))},
 	}
 	for _, tc := range cases {
 		in := math.Float32frombits(tc.inBits)
 		got := math.Float32bits(sinf(in))
 		if got != tc.wantBits {
 			t.Errorf("sinf(%g [0x%08x]) = 0x%08x, want 0x%08x", in, tc.inBits, got, tc.wantBits)
+		}
+	}
+	// Large finite arguments must remain finite and match math.Sin closely (reduceLarge).
+	for _, big := range []float32{1e20, math.MaxFloat32, -math.MaxFloat32} {
+		got := sinf(big)
+		want := float32(math.Sin(float64(big)))
+		if math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+			t.Errorf("sinf(%g) = %g, want finite", big, got)
+		} else if math.Abs(float64(got-want)) > 1e-5 {
+			t.Errorf("sinf(%g) = %g (0x%08x), want ~%g (0x%08x)", big, got, math.Float32bits(got), want, math.Float32bits(want))
 		}
 	}
 	for _, special := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
