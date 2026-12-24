@@ -2,8 +2,9 @@
   "$schema": "https://gouri.dev/schema/v1.json",
   "app": {
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost gouri:; style-src 'self' 'unsafe-inline'; img-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:; media-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:; connect-src 'self' ipc: http://ipc.localhost gouri: asset: http://asset.localhost https://asset.localhost http://127.0.0.1:* blob: data:"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
     },
+    "useTauriOrigin": true,
     "windows": [
       {
         "height": 640,

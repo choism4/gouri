@@ -83,6 +83,13 @@ In particular:
 * the order of events between two observers (page and OS, or the `tauri://` and
   DOM events of one page) is not compared. `order` in the trace keeps the order
   each page itself saw;
+* on Windows, when a scenario leaves the window position unset (`launch/launch`,
+  rule `W01`, kind `cascade`), different outer positions are accepted only when
+  every relative offset inside the window (`client`, `frame`, `innerPosition`,
+  `outerPosition`, `location-change`) matches exactly and both outer x values
+  are non-negative multiples of the 26px `CW_USEDEFAULT` cascade step (evidence:
+  Tauri run 1 `78,78` -> run 2 `104,89`, y clamped by work area). App-set
+  positions and non-cascade placements (such as centered `54,24`) stay flagged;
 * the WebView's profile (storage, cookies, cache) is shared by all runs of an
   app on one runner;
 * the two hosts report the end of the app differently. Tauri passes on its
