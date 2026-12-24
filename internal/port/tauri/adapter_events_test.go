@@ -678,6 +678,55 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 			)
 		})
 	})
+
+	// Closes M4: cancelled count must decrement when the cancelled end arrives so a later
+	// genuine failure of an allowed download of the same URL is still reported.
+	t.Run("cancelled_end_decrements_before_later_failure", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			if d.system.os == wryrt.OSMacOS {
+				return
+			}
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/cancel.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			end(u, nil, false)
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/fail.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			end(u, nil, false)
+			d.want(
+				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/fail.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/fail.zip" ok=false "download failed"`,
+			)
+		})
+	})
+
+	// Closes M5: a pending cancelled download must never absorb a successful end even with a nil path.
+	t.Run("pending_cancel_does_not_absorb_success_nil_path", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			if d.system.os == wryrt.OSMacOS {
+				return
+			}
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/cancel.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/ok.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			end(u, nil, true)
+			end(u, nil, false)
+			d.want(
+				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
+			)
+		})
+	})
 }
 
 // The scene that desktopcontract.TestLifecycle plays on the current backends, with their engines. Here

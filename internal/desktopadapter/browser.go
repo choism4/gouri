@@ -3,6 +3,7 @@ package desktopadapter
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -33,6 +34,8 @@ func (a *App) entryBeingMade(label string) *NativeWindow {
 	return nil
 }
 
+const maxPendingCancelledDownloads = 128
+
 // browser is one webview. Its fields are for the owner thread, where all its events come.
 type browser struct {
 	app    *App
@@ -40,10 +43,11 @@ type browser struct {
 	label  string        // of the webview
 	making *NativeWindow // nil if a page or a command makes the window
 
-	attached  bool            // view has given a webview
-	next      *wry.Navigation // what the engine says about the next question
-	downloads []*download     // allowed downloads awaiting DownloadEventFinished
-	cancelled map[string]int  // cancelled downloads per URL on engines that report their end
+	attached       bool           // view has given a webview
+	next           *wry.Navigation // what the engine says about the next question
+	downloads      []*download    // allowed downloads awaiting DownloadEventFinished
+	cancelled      map[string]int // bounded cancelled downloads per URL on engines that report their end
+	cancelledCount int            // sum of counts in cancelled (capped at maxPendingCancelledDownloads)
 }
 
 type download struct {
@@ -227,7 +231,11 @@ func (v *browser) download(e tauriruntime.DownloadEvent) bool {
 // (failed + finished signals), and WebView2 attaches StateChanged before SetCancel(true)
 // (INTERRUPTED state). WKWebView calls completion_handler(nil), which sends no end delegate call.
 func (v *browser) reportsCancelled() bool {
-	switch v.app.opts.Settings.GOOS {
+	goos := v.app.opts.Settings.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	switch goos {
 	case "darwin", "ios":
 		return false
 	default:
@@ -260,11 +268,12 @@ func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 		}
 	}
 	if d.cancelled {
-		if v.reportsCancelled() {
+		if v.reportsCancelled() && v.cancelledCount < maxPendingCancelledDownloads {
 			if v.cancelled == nil {
 				v.cancelled = make(map[string]int)
 			}
 			v.cancelled[d.url]++
+			v.cancelledCount++
 		}
 		return false
 	}
@@ -282,6 +291,7 @@ func (v *browser) finished(e tauriruntime.DownloadEventFinished) {
 	addr := e.URL.String()
 	if !e.Success && (e.Path == nil || *e.Path == "") && v.cancelled[addr] > 0 {
 		v.cancelled[addr]--
+		v.cancelledCount--
 		if v.cancelled[addr] == 0 {
 			delete(v.cancelled, addr)
 		}
