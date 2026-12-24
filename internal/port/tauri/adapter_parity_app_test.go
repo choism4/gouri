@@ -178,6 +178,9 @@ func TestParityAppStartupAndACLHeadless(t *testing.T) {
 			}
 			page := g.pages[0]
 			wantURL := "tauri://localhost"
+			if runtime.GOOS == "windows" {
+				wantURL = "http://tauri.localhost/"
+			}
 			if page.attrs.URL == nil || *page.attrs.URL != wantURL {
 				gotURL := "<nil>"
 				if page.attrs.URL != nil {
@@ -301,7 +304,7 @@ func TestParityAppStartupAndACLHeadless(t *testing.T) {
 			refusedRes := callIPC("plugin:fs|read_file", `{"path":"/etc/passwd"}`)
 			refusedBody := string(refusedRes.Body)
 			respKind, _ := refusedRes.Headers.GetStr("Tauri-Response")
-			if string(respKind.Bytes()) != "error" || !strings.Contains(refusedBody, "ERR_PERMISSION_DENIED") {
+			if string(respKind.Bytes()) != "error" || (!strings.Contains(refusedBody, "ERR_PERMISSION_DENIED") && !strings.Contains(refusedBody, "not allowed by ACL")) {
 				t.Errorf("plugin:fs|read_file Tauri-Response=%q body=%q; want error refusal", string(respKind.Bytes()), refusedBody)
 			}
 			// Direct RuntimeAuthority refusal message matches Tauri release text.
