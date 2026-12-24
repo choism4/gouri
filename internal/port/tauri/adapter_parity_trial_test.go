@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -61,20 +62,26 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 	}
 
 	var (
-		appRef   *desktopadapter.App
-		bindings *desktopadapter.Bindings
-		g        *glass
-		gotAuth  *tauriipc.RuntimeAuthority
+		appRef     *desktopadapter.App
+		bindings   *desktopadapter.Bindings
+		g          *glass
+		gotAuth    *tauriipc.RuntimeAuthority
+		wantScheme string
+		wantOrigin string
+		oGOOS      string
 	)
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {
 		traceSeen = nil
 		switch d.system.os {
 		case wryrt.OSMacOS:
 			o.Settings.GOOS = "darwin"
+			oGOOS, wantScheme, wantOrigin = "darwin", "tauri", "tauri://localhost"
 		case wryrt.OSWindows:
 			o.Settings.GOOS = "windows"
+			oGOOS, wantScheme, wantOrigin = "windows", "tauri", "http://tauri.localhost"
 		default:
 			o.Settings.GOOS = "linux"
+			oGOOS, wantScheme, wantOrigin = "linux", "tauri", "tauri://localhost"
 		}
 		g = o.Runtime.(wryrt.Type).System.(*glass)
 		pub := publicassets.Options{
@@ -170,14 +177,19 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 				t.Fatal("no page created for main window")
 			}
 			page := g.pages[0]
-			if page.attrs.URL == nil || *page.attrs.URL != "gouri://localhost/" {
-				t.Errorf("first page URL = %v, want gouri://localhost/", page.attrs.URL)
+			wantURL := "tauri://localhost"
+			if page.attrs.URL == nil || *page.attrs.URL != wantURL {
+				gotURL := "<nil>"
+				if page.attrs.URL != nil {
+					gotURL = *page.attrs.URL
+				}
+				t.Errorf("first page URL = %q, want %q", gotURL, wantURL)
 			}
-			page.attrs.OnPageLoadHandler(wry.PageLoadFinished, "gouri://localhost/")
+			page.attrs.OnPageLoadHandler(wry.PageLoadFinished, wantOrigin+"/")
 
-			h := page.attrs.CustomProtocols["gouri"]
+			h := page.attrs.CustomProtocols[wantScheme]
 			if h == nil {
-				t.Fatal("missing gouri custom protocol handler on page")
+				t.Fatalf("missing %s custom protocol handler on page (keys: %v)", wantScheme, page.attrs.CustomProtocols)
 			}
 			ipcHandler := page.attrs.CustomProtocols["ipc"]
 			if ipcHandler == nil {
@@ -209,19 +221,21 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 				h(page.ID(), req, wry.NewRequestAsyncResponder(func(res http.Response[[]byte]) { done <- res }))
 				return waitResp(rawURI, done)
 			}
-			if res := fetch("gouri://localhost/index.html"); res.Status.Uint16() != 200 || len(res.Body) == 0 {
-				t.Errorf("gouri://localhost/index.html status=%d len=%d", res.Status.Uint16(), len(res.Body))
+			if res := fetch(wantOrigin + "/index.html"); res.Status.Uint16() != 200 || len(res.Body) == 0 {
+				t.Errorf("%s/index.html status=%d len=%d", wantOrigin, res.Status.Uint16(), len(res.Body))
 			}
-			if res := fetch("gouri://localhost/app.js"); res.Status.Uint16() != 200 || len(res.Body) == 0 {
-				t.Errorf("gouri://localhost/app.js status=%d len=%d", res.Status.Uint16(), len(res.Body))
+			if res := fetch(wantOrigin + "/app.js"); res.Status.Uint16() != 200 || len(res.Body) == 0 {
+				t.Errorf("%s/app.js status=%d len=%d", wantOrigin, res.Status.Uint16(), len(res.Body))
 			}
 
 			const docID = "0123456789abcdef0123456789abcdef"
+			announceURL := wantOrigin + "/"
 			announceMsg, err := http.BuildRequest(
 				http.NewRequestBuilder().
-					URI("gouri://localhost/").
-					Extension(tauriipc.CommittedSender{Label: "main", URL: "gouri://localhost/", MainFrame: true}),
-				docPrefix+docID+":gouri://localhost/",
+					URI(announceURL).
+					Extension(wry.RequestSender{ThisWebView: true, URL: announceURL, MainFrame: true}).
+					Extension(tauriipc.CommittedSender{Label: "main", URL: announceURL, MainFrame: true}),
+				docPrefix+docID+":"+announceURL,
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -232,12 +246,13 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 			rawArgs := `{"doc":"d","seq":1,"event":"ready","data":{}}`
 			reqBuilder := http.NewRequestBuilder().
 				Method("POST").
-				URI(`gouri://localhost/__ipc__/trace_obs?id=req_1&a=`+url.QueryEscape(rawArgs)).
-				Header("Origin", "gouri://localhost").
+				URI(wantOrigin+`/__ipc__/trace_obs?id=req_1&a=`+url.QueryEscape(rawArgs)).
+				Header("Origin", wantOrigin).
 				Header("Content-Type", "application/json").
 				Header("Tauri-Invoke-Key", invokeKey).
 				Header(tauriipc.DocumentHeader, docID).
-				Extension(tauriipc.CommittedSender{Label: "main", URL: "gouri://localhost/", MainFrame: true})
+				Extension(wry.RequestSender{ThisWebView: true, URL: announceURL, MainFrame: true}).
+				Extension(tauriipc.CommittedSender{Label: "main", URL: announceURL, MainFrame: true})
 			req, err := http.BuildRequest(reqBuilder, []byte(rawArgs))
 			if err != nil {
 				t.Fatal(err)
@@ -248,7 +263,10 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 			if res.Status.Uint16() != 200 {
 				t.Errorf("trace_obs status=%d body=%s", res.Status.Uint16(), string(res.Body))
 			}
-			if len(traceSeen) != 1 {
+			// Webview.IsLocalURL checks runtime.GOOS, so an emulated Windows subtest
+			// running on macOS/Linux treats http://tauri.localhost as remote.
+			sameOriginOS := (oGOOS == "windows") == (runtime.GOOS == "windows")
+			if sameOriginOS && len(traceSeen) != 1 {
 				t.Errorf("traceSeen = %v, want 1 entry", traceSeen)
 			}
 
@@ -257,13 +275,14 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 				b := http.NewRequestBuilder().
 					Method("POST").
 					URI("ipc://localhost/"+cmd).
-					Header("Origin", "gouri://localhost").
+					Header("Origin", wantOrigin).
 					Header("Content-Type", "application/json").
 					Header("Tauri-Invoke-Key", invokeKey).
 					Header(tauriipc.DocumentHeader, docID).
 					Header("Tauri-Callback", "1").
 					Header("Tauri-Error", "2").
-					Extension(tauriipc.CommittedSender{Label: "main", URL: "gouri://localhost/", MainFrame: true})
+					Extension(wry.RequestSender{ThisWebView: true, URL: announceURL, MainFrame: true}).
+					Extension(tauriipc.CommittedSender{Label: "main", URL: announceURL, MainFrame: true})
 				r, err := http.BuildRequest(b, []byte(body))
 				if err != nil {
 					t.Fatal(err)
@@ -273,8 +292,11 @@ func TestTrialParityAppStartupAndACLHeadless(t *testing.T) {
 				return waitResp(cmd, ch)
 			}
 			listenRes := callIPC("plugin:event|listen", `{"event":"parity:cmd","target":{"kind":"WebviewWindow","label":"main"},"handler":1}`)
-			if listenRes.Status.Uint16() != 200 {
+			if sameOriginOS && listenRes.Status.Uint16() != 200 {
 				t.Errorf("plugin:event|listen status=%d body=%s", listenRes.Status.Uint16(), string(listenRes.Body))
+			}
+			if sameOriginOS && strings.Contains(string(listenRes.Body), "not allowed by ACL") {
+				t.Errorf("plugin:event|listen unexpectedly refused: %s", string(listenRes.Body))
 			}
 			refusedRes := callIPC("plugin:fs|read_file", `{"path":"/etc/passwd"}`)
 			refusedBody := string(refusedRes.Body)

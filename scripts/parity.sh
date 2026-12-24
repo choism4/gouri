@@ -15,7 +15,10 @@
 # are built from, default HEAD), PARITY_OS (report: OS of the traces),
 # PARITY_SHARDS (report: number of shards that were recorded). For the broken
 # build of e2e/parity/ci/build-mutant.sh: PARITY_SUBJECT=mutant, PARITY_TRACES
-# (trace directory name), PARITY_EXPECT (keys that must be reported as new).
+# (trace directory name), PARITY_EXPECT (keys that must be reported as new),
+# PARITY_KNOWN (known-differences file inside e2e/parity; defaults to
+# known_differences_port.json when PARITY_GOFLAGS contains gouri_port, else
+# known_differences.json).
 #
 # WARNING: record moves the real pointer, types on the real keyboard and changes
 # the clipboard and the display scale. Outside a GitHub-hosted runner it refuses
@@ -90,7 +93,14 @@ case "$CMD" in
     RUNNER="$OUT/runner$EXE"
     # Not `go run`, which turns every exit code into 1.
     [ -x "$RUNNER" ] || { RUNNER="$OUT/report$EXE"; go build -o "$RUNNER" ./e2e/parity/runner; }
-    "$RUNNER" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
+    KNOWN="${PARITY_KNOWN:-}"
+    if [ -z "$KNOWN" ]; then
+      case "${PARITY_GOFLAGS:-}" in
+        *gouri_port*) KNOWN="known_differences_port.json" ;;
+        *) KNOWN="known_differences.json" ;;
+      esac
+    fi
+    "$RUNNER" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -known "$KNOWN" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
       -builds "$OUT/builds.json" -commit "$COMMIT" -subject "${PARITY_SUBJECT:-gouri}" -shards "${PARITY_SHARDS:-1}" \
       ${PARITY_OS:+-os "$PARITY_OS"} ${PARITY_EXPECT:+-expect "$PARITY_EXPECT"}
     ;;

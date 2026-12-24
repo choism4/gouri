@@ -102,7 +102,8 @@ func readManifest(path, commit, goos, subject string) (map[string]string, error)
 func report(args []string) (int, error) {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
 	dir := fs.String("in", "", "directory written by record")
-	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, known_differences.json, required.json and essential.json")
+	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, known_differences*.json, required.json and essential.json")
+	knownFile := fs.String("known", "known_differences.json", "known-differences file inside -lists (use known_differences_port.json for gouri_port)")
 	builds := fs.String("builds", "", "manifest of the job that built the apps")
 	commit := fs.String("commit", "", "commit the apps must be built from")
 	subject := fs.String("subject", "gouri", "build in the manifest that was compared with Tauri")
@@ -129,7 +130,7 @@ func report(args []string) (int, error) {
 	if ex.Builds, err = readManifest(*builds, *commit, *goos, *subject); err != nil {
 		return noReport, err
 	}
-	rep, err := compare(ex, *dir, *lists, *only)
+	rep, err := compare(ex, *dir, *lists, *knownFile, *only)
 	if err != nil {
 		return noReport, err
 	}
@@ -152,7 +153,7 @@ func report(args []string) (int, error) {
 	return verdict(rep, findings)
 }
 
-func compare(ex *oracle.Expected, dir, lists, only string) (*oracle.Report, error) {
+func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.Report, error) {
 	selected, err := regexp.Compile(only)
 	if err != nil {
 		return nil, err
@@ -162,7 +163,7 @@ func compare(ex *oracle.Expected, dir, lists, only string) (*oracle.Report, erro
 		err = errors.Join(err, e)
 		return data
 	}
-	allowed, tracked, required, essential := read("allowed.json"), read("known_differences.json"), read("required.json"), read("essential.json")
+	allowed, tracked, required, essential := read("allowed.json"), read(knownFile), read("required.json"), read("essential.json")
 	if err != nil {
 		return nil, err
 	}

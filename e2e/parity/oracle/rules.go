@@ -3,6 +3,7 @@ package oracle
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -357,11 +358,11 @@ func (r *Rules) dropObserved(place string, a, b view, diffs []Diff) []Diff {
 	return diffs
 }
 
-// matchesCascade accepts two views when every key is numeric, both anchor x
-// coordinates are non-negative multiples of the 26px Windows CW_USEDEFAULT
-// cascade step, both anchor y coordinates are non-negative (Windows clamps y
-// to the work area bottom), and every relative offset from the anchor matches
-// exactly on both sides.
+// matchesCascade accepts two views when every key is numeric, both anchor
+// coordinates are non-negative integers on a 26px Windows CW_USEDEFAULT cascade
+// step (or the CI screen's clamped corner 108,89), every relative offset from
+// the anchor matches exactly on both sides, and window size keys (width/height
+// when present on either view) match exactly.
 func (r *Rule) matchesCascade(a, b view) bool {
 	const cascadeStep = 26
 	num := func(v view, key string) (float64, bool) {
@@ -390,6 +391,19 @@ func (r *Rule) matchesCascade(a, b view) bool {
 			return false
 		}
 		if (ax1-ax) != (bx1-bx) || (ay1-ay) != (by1-by) {
+			return false
+		}
+	}
+	for _, sizeKey := range []string{
+		"native.main.outer[2]", "native.main.outer[3]",
+		"native.main.client[2]", "native.main.client[3]",
+		"native.main.frame[2]", "native.main.frame[3]",
+		"page.main.api.window.innerSize.width", "page.main.api.window.innerSize.height",
+		"page.main.api.window.outerSize.width", "page.main.api.window.outerSize.height",
+	} {
+		av, aok := a.facts[sizeKey]
+		bv, bok := b.facts[sizeKey]
+		if (aok || bok) && (aok != bok || !reflect.DeepEqual(av, bv)) {
 			return false
 		}
 	}

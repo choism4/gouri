@@ -1329,4 +1329,32 @@ func TestCascadeRule(t *testing.T) {
 	if got := rules.dropObserved("positioned/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(104, 89, 112, 120, 111, 89), allDiffs()); len(got) != 6 {
 		t.Fatalf("expected app-set position scenario to stay exact, got %d diffs", len(got))
 	}
+	// Exact window size requirement: matching sizes pass, differing width/height stays flagged.
+	sizedA := makeStep(78, 78, 86, 109, 85, 78)
+	sizedA.facts["native.main.outer[2]"], sizedA.facts["native.main.outer[3]"] = float64(916), float64(679)
+	sizedB := makeStep(104, 89, 112, 120, 111, 89)
+	sizedB.facts["native.main.outer[2]"], sizedB.facts["native.main.outer[3]"] = float64(916), float64(679)
+	if got := rules.dropObserved("launch/launch", sizedA, sizedB, allDiffs()); len(got) != 0 {
+		t.Fatalf("expected cascade step with equal window size to match, got %d diffs", len(got))
+	}
+	sizedB.facts["native.main.outer[2]"] = float64(917)
+	if got := rules.dropObserved("launch/launch", sizedA, sizedB, allDiffs()); len(got) != 6 {
+		t.Fatalf("expected cascade step with mismatched window size to stay flagged, got %d diffs", len(got))
+	}
+}
+
+func TestKnownDifferencesPortIsEmptyAndValid(t *testing.T) {
+	data, err := os.ReadFile("../known_differences_port.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range []string{"darwin", "windows"} {
+		list, err := ParseKnown(data, goos)
+		if err != nil {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		if len(list) != 0 {
+			t.Fatalf("%s: expected empty gouri_port known differences list, got %d", goos, len(list))
+		}
+	}
 }

@@ -150,6 +150,8 @@ jobs:
           PARITY_SHARDS: ${{ inputs.only != '' && '1' || '3' }}
           PARITY_ONLY: ${{ inputs.only }}
           PARITY_RUNS: ${{ inputs.runs }}
+          PARITY_GOFLAGS: ${{ inputs.gouri_goflags }}
+          PARITY_KNOWN: ${{ contains(inputs.gouri_goflags, 'gouri_port') && 'known_differences_port.json' || 'known_differences.json' }}
         # Also red if a scenario could not be compared, for example because a macOS
         # runner has one display: see "Reading a result" in e2e/parity/README.md.
         run: |

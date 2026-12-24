@@ -132,6 +132,10 @@ func registerClass(name, super string, protocols []string, methods ...pureobjc.M
 	return pureobjc.RegisterClass(name, superclass, adopted, nil, methods)
 }
 
+// wryVersion is the pinned upstream wry crate version (port/upstream.json).
+// objc2's define_class! appends the crate version to each registered class name.
+const wryVersion = "0.57.4"
+
 // classes are registered once, with the first object.
 var classes = sync.OnceValue(func() (c struct {
 	webview, parent, message, title, scheme pureobjc.Class
@@ -147,29 +151,31 @@ var classes = sync.OnceValue(func() (c struct {
 		return cls
 	}
 
-	c.webview = register("WryWebView", "WKWebView", nil, append([]pureobjc.MethodDef{
+	c.webview = register("wry::wkwebview::class::wry_web_view::WryWebView"+wryVersion, "WKWebView", nil, append([]pureobjc.MethodDef{
 		method("performKeyEquivalent:", func(self objcID, _ selector, event objcID) bool {
 			return webviewPerformKeyEquivalent(ID(self), ID(event))
 		}),
 	}, webviewMethods()...)...)
-	c.parent = register("WryWebViewParent", parentSuperclass, nil, parentMethods()...)
-	c.message = register("WryWebViewDelegate", "NSObject", []string{"WKScriptMessageHandler"},
+	c.parent = register("wry::wkwebview::class::wry_web_view_parent::WryWebViewParent"+wryVersion, parentSuperclass, nil, parentMethods()...)
+	c.message = register("wry::wkwebview::class::wry_web_view_delegate::WryWebViewDelegate"+wryVersion, "NSObject", []string{"WKScriptMessageHandler"},
 		method("userContentController:didReceiveScriptMessage:", func(self objcID, _ selector, _, message objcID) {
 			messageDidReceive(ID(self), ID(message))
 		}),
 	)
-	c.title = register("WryDocumentTitleChangedObserver", "NSObject", nil,
+	c.title = register("wry::wkwebview::class::document_title_changed_observer::DocumentTitleChangedObserver"+wryVersion, "NSObject", nil,
 		method("observeValueForKeyPath:ofObject:change:context:", func(self objcID, _ selector, keyPath, of, _ objcID, _ uintptr) {
 			titleObserveValue(ID(self), text(keyPath), ID(of))
 		}),
 	)
+	// url_scheme_handler.rs uses ClassBuilder with "{name}URLSchemeHandler_{unique_id:x}"
+	// rather than define_class!.
 	c.scheme = register("WryURLSchemeHandler", "NSObject", []string{"WKURLSchemeHandler"},
 		method("webView:startURLSchemeTask:", func(self objcID, _ selector, webview, task objcID) {
 			startTask(ID(self), ID(webview), ID(task))
 		}),
 		method("webView:stopURLSchemeTask:", func(self objcID, _ selector, _, task objcID) { stopTask(ID(self), ID(task)) }),
 	)
-	c.navigation = register("WryNavigationDelegate", "NSObject", []string{"WKNavigationDelegate"},
+	c.navigation = register("wry::wkwebview::class::wry_navigation_delegate::WryNavigationDelegate"+wryVersion, "NSObject", []string{"WKNavigationDelegate"},
 		method("webView:decidePolicyForNavigationAction:decisionHandler:", func(self objcID, _ selector, _, action, handler objcID) {
 			navigationDecidePolicy(ID(self), ID(action), ID(handler))
 		}),
@@ -186,7 +192,7 @@ var classes = sync.OnceValue(func() (c struct {
 		}),
 		method("webViewWebContentProcessDidTerminate:", func(self objcID, _ selector, _ objcID) { navigationProcessDidTerminate(ID(self)) }),
 	)
-	c.download = register("WryDownloadDelegate", "NSObject", []string{"WKDownloadDelegate"},
+	c.download = register("wry::wkwebview::class::wry_download_delegate::WryDownloadDelegate"+wryVersion, "NSObject", []string{"WKDownloadDelegate"},
 		method("download:decideDestinationUsingResponse:suggestedFilename:completionHandler:",
 			func(self objcID, _ selector, download, _, name, handler objcID) {
 				downloadDecideDestination(ID(self), ID(download), text(name), ID(handler))
@@ -196,7 +202,7 @@ var classes = sync.OnceValue(func() (c struct {
 			downloadFailed(ID(self), ID(download), text(send(ID(err), "localizedDescription")))
 		}),
 	)
-	c.ui = register("WryWebViewUIDelegate", "NSObject", []string{"WKUIDelegate"}, append([]pureobjc.MethodDef{
+	c.ui = register("wry::wkwebview::class::wry_web_view_ui_delegate::WryWebViewUIDelegate"+wryVersion, "NSObject", []string{"WKUIDelegate"}, append([]pureobjc.MethodDef{
 		method("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
 			func(self objcID, _ selector, _, _, _ objcID, captureType int, handler objcID) {
 				uiRequestMediaCapturePermission(ID(self), captureType, ID(handler))

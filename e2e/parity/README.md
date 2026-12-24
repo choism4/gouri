@@ -86,10 +86,12 @@ In particular:
 * on Windows, when a scenario leaves the window position unset (`launch/launch`,
   rule `W01`, kind `cascade`), different outer positions are accepted only when
   every relative offset inside the window (`client`, `frame`, `innerPosition`,
-  `outerPosition`, `location-change`) matches exactly and both outer x values
-  are non-negative multiples of the 26px `CW_USEDEFAULT` cascade step (evidence:
-  Tauri run 1 `78,78` -> run 2 `104,89`, y clamped by work area). App-set
-  positions and non-cascade placements (such as centered `54,24`) stay flagged;
+  `outerPosition`, `location-change`) and the window size (`outer`, `client`,
+  `frame` width/height, `innerSize`, `outerSize`) match exactly, and both outer
+  positions are non-negative integers on a 26px `CW_USEDEFAULT` cascade step or
+  at `(108,89)`, which is the clamped corner of the CI runner screen (evidence:
+  Tauri run 1 `78,78` -> run 2 `104,89`, and clamped `108,89`). App-set positions
+  and non-cascade placements (such as centered `54,24`) stay flagged;
 * the WebView's profile (storage, cookies, cache) is shared by all runs of an
   app on one runner;
 * the two hosts report the end of the app differently. Tauri passes on its
@@ -128,7 +130,8 @@ them:
 | `runner/` | Launches an app per scenario and run, performs the gestures through Gate 4's `osinput`, and records the trace. |
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
-| `known_differences.json` | Real differences already found. |
+| `known_differences.json` | Real differences already found on the legacy backend. |
+| `known_differences_port.json` | Real differences found on the `-tags gouri_port` backend (separate from legacy; starts empty). |
 | `required.json` | What a recording of Tauri always contains, and of which type, per system. |
 | `essential.json` | The steps of every scenario and what each does to Tauri, written by hand beside `runner/scenarios.go`. |
 

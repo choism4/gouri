@@ -278,7 +278,10 @@ func (a *App) build() error {
 	context := &tauri.Context{
 		Dev:         buildmode.DevMode(a.opts.Settings.DevMode),
 		DefaultMenu: tauri.DefaultMenu,
-		AllowDrop:   func(string, bool, bool) {},
+		// Upstream crates/tauri/src/scope/mod.rs:53-72: when protocol-asset is
+		// disabled, Scopes::allow_file and Scopes::allow_directory are Ok(())
+		// no-ops. configureFiles wraps this hook when assetProtocol.enable is true.
+		AllowDrop: func(string, bool, bool) {},
 		MainThread: func() bool {
 			id, _ := a.opts.Thread()
 			return id == a.owner
