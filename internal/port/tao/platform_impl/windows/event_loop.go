@@ -802,7 +802,7 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 			if w.hooks.SetSkipTaskbar != nil {
 				_ = w.hooks.SetSkipTaskbar(window, true)
 			} else {
-				_ = nativeSetSkipTaskbar(window, true)
+				_ = defaultSkipTaskbar().applySkipTaskbarHWND(window, true, w.isClosed)
 			}
 		}
 	}

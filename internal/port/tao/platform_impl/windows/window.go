@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -1004,7 +1005,8 @@ func (w *Window) SetEnable(enabled bool) {
 }
 
 // SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set,
-// otherwise calls native ITaskbarList (DeleteTab/AddTab, Release).
+// otherwise calls defaultSkipTaskbar (Taskbar.applySkipTaskbarHWND), which
+// matches tao 0.37.3 src/platform_impl/windows/window.rs:1555-1564.
 // State is recorded before the COM call so a later TaskbarCreated message
 // replays skip_taskbar=true even if the taskbar did not exist yet.
 func (w *Window) SetSkipTaskbar(skip bool) error {
@@ -1020,13 +1022,12 @@ func (w *Window) SetSkipTaskbar(skip bool) error {
 		if err := w.hooks.SetSkipTaskbar(w.hwnd, skip); err != nil {
 			return err
 		}
-	} else if err := nativeSetSkipTaskbar(w.hwnd, skip); err != nil {
-		return err
+		if w.isClosed() {
+			return ErrWindowClosed
+		}
+		return nil
 	}
-	if w.isClosed() {
-		return ErrWindowClosed
-	}
-	return nil
+	return defaultSkipTaskbar().applySkipTaskbar(w, skip)
 }
 
 // SetBackgroundColor stores background_color and forces a repaint.
@@ -1368,7 +1369,15 @@ type taskbarList interface {
 	overlay(HWND, HICON)
 	release()
 }
-type Taskbar struct{ open func() (taskbarList, error) }
+// Taskbar wraps ITaskbarList creation and optional per-call STA COM init/uninit.
+// Unlike tao's thread_local! COM_INITIALIZED guard (window.rs:1464-1488), Go
+// balances each successful CoInitializeSTA with CoUninitialize after releasing
+// the COM object and before unlocking the OS thread.
+type Taskbar struct {
+	open      func() (taskbarList, error)
+	initCOM   func() (bool, error)
+	uninitCOM func()
+}
 
 // SetSkipTaskbar stores skip_taskbar, calls ITaskbarList::DeleteTab (skip=true)
 // or AddTab (skip=false), and releases the COM object before returning,
@@ -1387,23 +1396,46 @@ func (t Taskbar) SetSkipTaskbar(w *Window, skip bool) error {
 }
 
 func (t Taskbar) applySkipTaskbar(w *Window, skip bool) error {
+	return t.applySkipTaskbarHWND(w.hwnd, skip, w.isClosed)
+}
+
+func (t Taskbar) applySkipTaskbarHWND(hwnd HWND, skip bool, closed func() bool) error {
+	if t.open == nil {
+		return nil
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if t.initCOM != nil {
+		initialized, err := t.initCOM()
+		if err != nil {
+			return err
+		}
+		if initialized && t.uninitCOM != nil {
+			defer t.uninitCOM()
+		}
+	}
 	list, err := t.open()
 	if err != nil {
 		return err
 	}
 	defer list.release()
-	if w.isClosed() {
+	if closed != nil && closed() {
 		return ErrWindowClosed
 	}
+	if hi, ok := list.(interface{ hrInit() error }); ok {
+		if err := hi.hrInit(); err != nil {
+			return err
+		}
+	}
 	if skip {
-		err = list.deleteTab(w.hwnd)
+		err = list.deleteTab(hwnd)
 	} else {
-		err = list.addTab(w.hwnd)
+		err = list.addTab(hwnd)
 	}
 	if err != nil {
 		return err
 	}
-	if w.isClosed() {
+	if closed != nil && closed() {
 		return ErrWindowClosed
 	}
 	return nil

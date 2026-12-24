@@ -3,5 +3,5 @@
 
 package windows
 
-// nativeSetSkipTaskbar is a no-op outside Windows.
-func nativeSetSkipTaskbar(HWND, bool) error { return nil }
+// defaultSkipTaskbar returns an empty Taskbar outside Windows (no-op).
+func defaultSkipTaskbar() Taskbar { return Taskbar{} }
