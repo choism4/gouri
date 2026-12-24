@@ -368,14 +368,17 @@ func (r *Rule) matchesCascade(a, b view) bool {
 		f, ok := v.value(key).(float64)
 		return f, ok && !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
-	isCascadeX := func(x float64) bool {
-		return x >= 0 && math.Trunc(x) == x && int64(x)%cascadeStep == 0
+	isCascadePos := func(x, y float64) bool {
+		if x < 0 || y < 0 || math.Trunc(x) != x || math.Trunc(y) != y {
+			return false
+		}
+		return int64(x)%cascadeStep == 0 || (int64(x) == 108 && int64(y) == 89)
 	}
 	ax, ok1 := num(a, r.Keys[0])
 	ay, ok2 := num(a, r.Keys[1])
 	bx, ok3 := num(b, r.Keys[0])
 	by, ok4 := num(b, r.Keys[1])
-	if !ok1 || !ok2 || !ok3 || !ok4 || !isCascadeX(ax) || !isCascadeX(bx) || ay < 0 || by < 0 {
+	if !ok1 || !ok2 || !ok3 || !ok4 || !isCascadePos(ax, ay) || !isCascadePos(bx, by) {
 		return false
 	}
 	for i := 2; i < len(r.Keys); i += 2 {

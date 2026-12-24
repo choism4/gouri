@@ -1310,9 +1310,12 @@ func TestCascadeRule(t *testing.T) {
 		}
 	}
 
-	// Valid cascade step: 78,78 -> 104,89 with identical relative offsets (+8,+31 and +7,0).
+	// Valid cascade steps: 78,78 -> 104,89 and clamped 108,89 with identical relative offsets (+8,+31 and +7,0).
 	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(104, 89, 112, 120, 111, 89), allDiffs()); len(got) != 0 {
 		t.Fatalf("expected cascade step to match, got %d remaining diffs: %+v", len(got), got)
+	}
+	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(108, 89, 116, 120, 115, 89), allDiffs()); len(got) != 0 {
+		t.Fatalf("expected clamped cascade step 108,89 to match, got %d remaining diffs: %+v", len(got), got)
 	}
 	// Centered position (54,24): 54 is not a multiple of 26 -> must NOT match.
 	if got := rules.dropObserved("launch/launch", makeStep(78, 78, 86, 109, 85, 78), makeStep(54, 24, 62, 55, 61, 24), allDiffs()); len(got) != 6 {
