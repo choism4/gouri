@@ -39,10 +39,17 @@ func TestDevServer(t *testing.T) {
 			URI: "tauri://localhost/a%20b?q=1", Headers: []protocol.Header{{Name: "X-Asked", Value: "yes"}},
 		})
 	}
-	origin := "https://localhost"
+	origin := "tauri://localhost"
 	r := ask(origin)
 	allowed, _ := r.GetHeader("Access-Control-Allow-Origin")
 	hook, _ := r.GetHeader("X-Hook")
+	if r.Status != 200 || string(r.Body) != "/a%20b?q=1 yes" || allowed != origin || hook != "ran" {
+		t.Errorf("tauri origin: %d %q %v", r.Status, r.Body, r.Headers)
+	}
+	origin = "https://localhost"
+	r = ask(origin)
+	allowed, _ = r.GetHeader("Access-Control-Allow-Origin")
+	hook, _ = r.GetHeader("X-Hook")
 	if r.Status != 200 || string(r.Body) != "/a%20b?q=1 yes" || allowed != origin || hook != "ran" {
 		t.Errorf("%d %q %v", r.Status, r.Body, r.Headers)
 	}
@@ -54,7 +61,9 @@ func TestDevServer(t *testing.T) {
 	if _, err := newDevServer(m, origin); err == nil {
 		t.Error("a broken certificate is accepted")
 	}
-	if _, err := newDevServer(m, "http://localhost"); err != nil {
-		t.Error("http needs no certificate:", err)
+	httpAddress := "http://127.0.0.1:1234/"
+	m.context.Config.Build.DevURL = &httpAddress
+	if _, err := newDevServer(m, "tauri://localhost"); err != nil {
+		t.Error("http dev server needs no certificate:", err)
 	}
 }

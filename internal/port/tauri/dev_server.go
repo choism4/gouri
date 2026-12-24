@@ -28,13 +28,12 @@ type devServer struct {
 }
 
 func newDevServer(m *AppManager, origin string) (devServer, error) {
-	https := strings.HasPrefix(origin, "https")
-	address, err := m.AppURL(https)
+	address, err := m.AppURL(strings.HasPrefix(origin, "https"))
 	if err != nil {
 		return devServer{}, err
 	}
 	client := &http.Client{}
-	if https {
+	if address.Scheme() == "https" {
 		if pem := m.context.DevRootCertificate; len(pem) > 0 {
 			slog.Info("adding dev server root certificate")
 			roots, err := x509.SystemCertPool()
