@@ -13,10 +13,12 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -511,6 +513,55 @@ func TestInvalidCertificates(t *testing.T) {
 		p := newPage(t, map[string]any{"pubkey": "", "endpoints": []any{s.URL}, option: true})
 		if got := p.invoke("check", `{}`); (got == "null") != want {
 			t.Errorf("%q: %s", option, got)
+		}
+	}
+}
+
+func TestRedirectsKeepSecretsAtTheirOrigin(t *testing.T) {
+	var asked []string
+	note := func(at string, r *http.Request) {
+		asked = append(asked, strings.TrimSpace(at+r.URL.Path+" "+r.Header.Get("Authorization")+" "+r.Header.Get("Cookie")+" "+r.Header.Get("X-Own")))
+	}
+	var home *httptest.Server
+	away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note("away", r)
+		if to := map[string]string{"/1": "/2", "/2": home.URL + "/end"}[r.URL.Path]; to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+		}
+	}))
+	t.Cleanup(away.Close)
+	home = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note("home", r)
+		if to := map[string]string{"/": "/again", "/again": away.URL + "/1"}[r.URL.Path]; to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	t.Cleanup(home.Close)
+	p := newPage(t, map[string]any{"pubkey": "", "endpoints": []any{home.URL + "/"}, "dangerousAcceptInvalidCerts": true})
+	p.invoke("check", `{"headers":[["Authorization","secret"],["Cookie","a=b"],["X-Own","own"]]}`)
+	want := []string{"home/ secret a=b own", "home/again secret a=b own", "away/1   own", "away/2   own", "home/end   own"}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"https://a.test/x", "https://A.test:443/y", true},
+		{"http://a.test", "http://a.test:80", true},
+		{"http://a.test", "https://a.test", false},
+		{"https://a.test", "https://a.test:8443", false},
+		{"https://a.test", "https://b.a.test", false},
+	} {
+		a, _ := neturl.Parse(c.a)
+		b, _ := neturl.Parse(c.b)
+		if (origin(a) == origin(b)) != c.same {
+			t.Errorf("%s and %s: same %v", c.a, c.b, !c.same)
 		}
 	}
 }
