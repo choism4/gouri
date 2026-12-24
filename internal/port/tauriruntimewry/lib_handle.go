@@ -678,12 +678,6 @@ func (c *Context) handleWebviewMessage(windowID tauriruntime.WindowID, window *s
 		if release != nil {
 			defer release()
 		}
-		// A refused iOS borrow only reaches the wrapper, not the caller's closure.
-		if _, refused := platform.(invalidIOSBorrow); !refused && m.dropSignal != nil {
-			if !m.dropSignal.take() {
-				return
-			}
-		}
 		m.F(platform)
 
 	// Devtools.

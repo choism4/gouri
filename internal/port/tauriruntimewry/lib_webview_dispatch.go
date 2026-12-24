@@ -54,20 +54,24 @@ func (d WryWebviewDispatcher) WithWebview(f func(webview any), dropped ...func()
 		signal.drop()
 		return errNil("function")
 	}
+	run := func(webview any) {
+		if signal.take() {
+			f(webview)
+		}
+	}
 	if d.context.system.OS() == OSIOS {
-		run := f
-		f = func(v any) {
+		if len(dropped) == 0 {
+			return d.waitForBorrow(run)
+		}
+		return d.send(WebviewMessageWithWebview{dropSignal: signal, F: func(v any) {
 			if _, refused := v.(invalidIOSBorrow); refused {
 				signal.drop()
 				return
 			}
 			run(v)
-		}
-		if len(dropped) == 0 {
-			return d.waitForBorrow(run)
-		}
+		}})
 	}
-	return d.send(WebviewMessageWithWebview{F: f, dropSignal: signal})
+	return d.send(WebviewMessageWithWebview{F: run, dropSignal: signal})
 }
 
 // waitForBorrow is WithWebview on iOS for a caller without a dropped function.
