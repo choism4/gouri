@@ -72,3 +72,34 @@ func TestLinuxAppLifecycleHookSettersAndNilWindowAccessors(t *testing.T) {
 		t.Fatal("ReloadWindow(missing) should return error")
 	}
 }
+
+func TestLinuxCleanupGTKWindowWhileLoopRuns(t *testing.T) {
+	prev := gtkLoopRunning.Swap(true)
+	defer gtkLoopRunning.Store(prev)
+
+	for _, tc := range []struct {
+		name        string
+		gdkWin      uintptr
+		visible     int32
+		wantClose   bool
+		wantDestroy bool
+	}{
+		{"unrealized", 0, 0, false, true},
+		{"realized hidden", 2, 0, false, true},
+		{"realized visible", 2, 1, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var closed, destroyed bool
+			l := &nativeLibs{
+				gtkWidgetGetWindow:  func(uintptr) uintptr { return tc.gdkWin },
+				gtkWidgetGetVisible: func(uintptr) int32 { return tc.visible },
+				gtkWindowClose:      func(uintptr) { closed = true },
+				gtkWidgetDestroy:    func(uintptr) { destroyed = true },
+			}
+			cleanupGTKWindow(l, 1, 0, 0, 0, 0, nil, nil, true)
+			if closed != tc.wantClose || destroyed != tc.wantDestroy {
+				t.Fatalf("closed=%t destroyed=%t, want closed=%t destroyed=%t", closed, destroyed, tc.wantClose, tc.wantDestroy)
+			}
+		})
+	}
+}

@@ -52,6 +52,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
 	case "close_requested":
 		os.Exit(linuxrt.RunCloseRequestedChild())
+	case "close_destroys":
+		os.Exit(linuxrt.RunCloseDestroysChild())
 	case "scheme_body":
 		os.Exit(linuxrt.RunSchemeBodyStreamChild())
 	case "media_loopback":
@@ -241,6 +243,16 @@ func TestLinuxCloseEmitsCloseRequested(t *testing.T) {
 	out, err := runLinuxChild(t, "close_requested")
 	if err != nil || !strings.Contains(out, "CLOSE_REQUESTED_OK") {
 		t.Fatalf("close/destroy do not follow Tauri close-requested semantics (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxCloseDestroysHiddenAndShownWindows checks that Close() frees both
+// unrealized (hidden) and realized (shown) GtkWindows while gtk_main runs.
+func TestLinuxCloseDestroysHiddenAndShownWindows(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "close_destroys")
+	if err != nil || !strings.Contains(out, "CLOSE_DESTROYS_OK") {
+		t.Fatalf("Close() did not destroy hidden/shown GtkWindows while loop ran (err=%v):\n%s", err, out)
 	}
 }
 
