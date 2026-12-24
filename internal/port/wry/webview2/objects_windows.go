@@ -77,6 +77,10 @@ type comObject struct{ pointer unsafe.Pointer }
 func (o comObject) AddRef()  { win32.ComAddRef(o.pointer) }
 func (o comObject) Release() { win32.ComRelease(o.pointer) }
 
+// Pointer is the interface pointer, borrowed. Upstream gives the users of the crate the object with all
+// methods of WebView2; here they call what is missing themselves.
+func (o comObject) Pointer() unsafe.Pointer { return o.pointer }
+
 // call calls the method in the slot. The memory the arguments point to is moved to the
 // heap: the stack can move while a message or a handler runs inside the call.
 //

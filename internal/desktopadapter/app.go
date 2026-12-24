@@ -68,6 +68,11 @@ type Options struct {
 	Policy *ipc.IPCPolicy
 	// IPC connects what enforces Policy and WindowOptions.DisableIPC, after Connect.
 	IPC IPCGate
+	// Menus is the backend of the menu plugin. It serves this application only.
+	Menus *Menus
+	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
+	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
+	MenuKeysFromPage bool
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -144,7 +149,13 @@ func New(collect func() (Options, error)) (*App, error) {
 		if o.Builder == nil {
 			o.Builder = tauri.NewBuilder
 		}
-		return &App{opts: o}, nil
+		a := &App{opts: o}
+		if o.Menus != nil {
+			o.Menus.init(a)
+			a.opts.Connect = append(slices.Clip(o.Connect), o.Menus.connect)
+			desktopowner.SetMenus(o.Menus)
+		}
+		return a, nil
 	})
 }
 

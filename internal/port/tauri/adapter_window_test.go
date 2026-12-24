@@ -194,6 +194,7 @@ func (a contractApp) CurrentMonitor(string) (*core.MonitorInfo, error) { panic("
 func (a contractApp) WindowInnerSize(label string) (int, int, error) {
 	return a.port.WindowInnerSize(label)
 }
+
 func (a contractApp) WindowScaleFactor(label string) (float64, error) {
 	return a.port.WindowScaleFactor(label)
 }

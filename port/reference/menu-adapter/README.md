@@ -1,0 +1,20 @@
+# The public menus on the port, with real windows
+
+One program, built twice. Without a tag `pkg/plugin/menu` uses the backend of today, with `gouri_port` it uses
+`internal/desktopadapter.Menus` and through it the port of Tauri. The program opens windows, clicks menu items,
+presses real keys, and checks after each step which events came and in which order. The expected events are the
+same for both builds.
+
+The steps: a click on an item, a click on a check item, the key of an item with the focus in the page and
+outside of it, a menu for one window, a click after the other window is closed, a choice in a context menu, a
+new menu bar while a context menu is open, and the end of the application with an open context menu.
+
+`-menu-keys=false` turns off `desktopadapter.Options.MenuKeysFromPage`. Then the page gets the key on Windows
+and the item is not reported, as in Tauri. Without the flag it is the other way round.
+
+Not covered: Linux, because the web view of the port is not connected there yet; keys of the predefined items;
+what a menu looks like. On macOS a click is `performActionForItemAtIndex:`, on Windows the `WM_COMMAND` that a
+click sends, so no mouse opens the bar.
+
+**It opens windows and sends input. Run it on a hosted runner, never on someone's own machine.** It refuses to
+start without `GOURI_GUI_TESTS=1`. `.github/workflows/menu-adapter.yml` runs it.

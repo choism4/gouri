@@ -117,3 +117,11 @@ func (a *App) drop(tasks []*task, err error) {
 		a.opts.Logger.Error("main_thread_work_dropped", "count", lost, "error", err)
 	}
 }
+
+// onOwner says whether the caller is on the owner thread of an application that was built.
+func (a *App) onOwner() bool {
+	id, _ := a.opts.Thread()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.phase != collecting && id == a.owner
+}
