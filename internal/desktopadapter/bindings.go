@@ -283,6 +283,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		if !envelope {
+			entry = openEnvelope(entry)
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
 			} else if entry.IsBinary {
@@ -318,6 +319,32 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
 	})
 	return true
+}
+
+// openEnvelope returns the answer that is in an envelope. A function of WithRouter that calls ipc.FormatResolveJS makes
+// one, and only the bridge of Gouri opens it. @tauri-apps/api gets what is inside.
+func openEnvelope(e ipc.ResponseEntry) ipc.ResponseEntry {
+	if !e.IsEnvelope {
+		return e
+	}
+	var r struct {
+		OK    bool            `json:"ok"`
+		Data  json.RawMessage `json:"data"`
+		Error string          `json:"error"`
+	}
+	if err := json.Unmarshal(e.Data, &r); err != nil {
+		return entryError(ipc.ErrCodeInternal + ": invalid IPC envelope")
+	}
+	response := core.InvokeResponse{OK: r.OK, Error: r.Error, Data: r.Data}
+	var binary map[string]string
+	if json.Unmarshal(r.Data, &binary) == nil && len(binary) == 1 && binary[ipc.BinaryResponseKey] != "" {
+		response.Data = binary
+	}
+	entry, err := ipc.EncodeDirectResponseEntry(response)
+	if err != nil {
+		return entryError(err.Error())
+	}
+	return entry
 }
 
 func envelopeBytes(id string, e ipc.ResponseEntry) ([]byte, error) {

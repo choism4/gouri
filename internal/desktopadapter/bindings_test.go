@@ -836,3 +836,37 @@ func TestAdapterTwoPoliciesIntersect(t *testing.T) {
 		t.Fatalf("expected empty intersected scope (ok=%v), got %+v", gotOK, gotScope)
 	}
 }
+
+func TestOpenEnvelope(t *testing.T) {
+	for _, c := range []struct {
+		in   core.InvokeResponse
+		want string
+		ok   bool
+		raw  bool
+	}{
+		{core.NewInvokeResponse("1", "pong"), `"pong"`, true, false},
+		{core.NewInvokeResponse("1", json.RawMessage(`{"n":12345678901234567890}`)), `{"n":12345678901234567890}`, true, false},
+		{core.NewInvokeResponse("1", nil), "null", true, false},
+		{core.NewInvokeResponse("1", ipc.BinaryResponse([]byte{1, 2})), "\x01\x02", true, true},
+		{core.InvokeResponse{ID: "1", Error: "no"}, "no", false, false},
+	} {
+		js, err := ipc.FormatResolveJS(c.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, ok := ipc.DecodeEvalJSResponse(js, nil)
+		if !ok || !entry.IsEnvelope {
+			t.Fatalf("%q is no envelope", js)
+		}
+		if got := openEnvelope(entry); string(got.Data) != c.want || got.OK != c.ok || got.IsBinary != c.raw || got.IsEnvelope {
+			t.Errorf("%s becomes %+v %q", entry.Data, got, got.Data)
+		}
+	}
+	if got := openEnvelope(ipc.ResponseEntry{IsEnvelope: true, OK: true, Data: []byte("{")}); got.OK {
+		t.Error("a broken envelope is an answer")
+	}
+	plain := ipc.ResponseEntry{OK: true, Data: []byte(`{"ok":false}`)}
+	if got := openEnvelope(plain); string(got.Data) != string(plain.Data) || !got.OK {
+		t.Error("an answer that is no envelope was opened")
+	}
+}
