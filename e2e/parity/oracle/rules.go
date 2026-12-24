@@ -541,6 +541,17 @@ type Known struct {
 	Title string `json:"title"`
 	// Compatibility marks a difference by design that an app can still notice.
 	Compatibility bool `json:"compatibility,omitempty"`
+	// Scenarios lists the scenario names where this difference appeared in the baseline report.
+	Scenarios []string `json:"scenarios,omitempty"`
+	// Upstream names the crate, version, file and function that produces Tauri's value.
+	Upstream string `json:"upstream,omitempty"`
+	// Ledger cites the port-ledger TSV row, status and Go function, or says HOLE/none.
+	Ledger string `json:"ledger,omitempty"`
+	// Adoption names the port/ADOPTION.md step delivering this behavior, or says HOLE/none.
+	Adoption string `json:"adoption,omitempty"`
+	// Decision marks a difference kept on purpose under the public Gouri contract,
+	// naming the hook; it is never counted as equal.
+	Decision string `json:"decision,omitempty"`
 	// Match are the parts of the difference. At each step it only counts if all
 	// parts that belong there show at once: a part alone is another difference.
 	Match []*KnownMatch `json:"match"`

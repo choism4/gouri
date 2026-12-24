@@ -1272,5 +1272,8 @@ func TestFlattenedMenuKeysMatchLists(t *testing.T) {
 				t.Errorf("known_differences.json %s has unquoted colon key %q", kd.ID, m.Key)
 			}
 		}
+		if len(kd.Scenarios) == 0 || kd.Upstream == "" || kd.Ledger == "" || kd.Adoption == "" {
+			t.Errorf("known_differences.json %s is missing scenarios/upstream/ledger/adoption metadata", kd.ID)
+		}
 	}
 }
