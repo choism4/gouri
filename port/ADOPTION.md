@@ -260,6 +260,12 @@ user scripts, in their original order and frame scope.
 * Only the exact channel transport command `plugin:__TAURI_CHANNEL__|fetch`
   skips the command list. The sender, key, origin, window, view and document
   checks still apply. Command dispatch must preserve exact handler names.
+* Direct requests and stored replies take their sender from the value of the
+  document, as described in [ARCHITECTURE.md](ARCHITECTURE.md). An extension on
+  the request does not count. A request whose document is not known gets the
+  status 412 before anything runs or is consumed, and the key script sends it
+  once more with a new value. A sender that is known but no longer live gets
+  403. The stored replies of a document are removed when it ends.
 * On a runtime without a document generation check (`IsCurrent`), the captured
   page address identifies the caller but a context looked up later by label
   can belong to a subsequent page. Mobile engines need that check before the
@@ -268,8 +274,10 @@ user scripts, in their original order and frame scope.
   plugin call, both the transmitted name and the canonical command must
   have Tauri access. Explicit denials remain binding. Scoped calls carry
   independent copies of command and global scope data. An approved call
-  belongs to one view in one window. Cancellation, reparenting or loss of
-  registration invalidates its outstanding reply.
+  belongs to one view in one window and does not run if the view is in another
+  window by then. Once it has run, its reply goes to the page that asked, also
+  if the view has moved, as in Tauri. The end of the document or the view, and
+  cancellation, invalidate the reply. A scheme request then gets 403.
 * Step 7 installs the gates and registers no application commands. Step 8
   must use the same gates before dispatching direct requests or returning
   stored responses. A direct request requires both Origin and the invoke key.
@@ -304,7 +312,9 @@ surface. Record an explicit decision and a regression test before changing any o
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
-| Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. |
+| Command execution | Public Bind and BindStruct run synchronously on the owner thread unless registered as async by the host. An async handler runs on a goroutine. Request options cannot change this choice. A public router returns a captured reply or a recognized JSON envelope. The adapter never evaluates arbitrary router JavaScript. |
+| Response lifetime | The adapter reserves both IPC paths ahead of assets. Each read repeats authorization for the original command and requires the same live view, window, origin and document. Without a document generation it replies inline. GET and HEAD consume once. The SDK uses POST with an explicit read header so the engine supplies Origin. Document context cancellation releases its receipts. A timer expires unread replies even when the queue is idle. |
+| Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace on transports with abort handoff, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. The port has no per-load abort signal yet. A rejected direct fetch falls back to the Tauri transport. As with the public bridge, a network failure after dispatch can repeat a command. A received error response is final. The handoff timer waits for the abort signal. |
 | Asset ranges | Public RangeConfig defaults to MaxChunkBytes 2 MiB, ReadBufferBytes 256 KiB and MaxFullBodyBytes 0 (disabled). Keep public streaming and media behavior. Use port asset semantics for the Tauri scheme. Test seeking, partial reads and empty files. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
 

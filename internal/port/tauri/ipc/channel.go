@@ -171,6 +171,17 @@ func (q *ChannelDataIpcQueue) RemoveWebviewEntries(webviewLabel string) {
 	delete(q.queues, webviewLabel)
 }
 
+// DropWebviewEntries removes the entries of a document that has ended. Unlike RemoveWebviewEntries it
+// goes on counting, so what is still told to the old document never names an entry of the next one. Not
+// in upstream, which keeps them until the webview closes.
+func (q *ChannelDataIpcQueue) DropWebviewEntries(webviewLabel string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if wv := q.queues[webviewLabel]; wv != nil {
+		clear(wv.entries)
+	}
+}
+
 // Len returns the number of pending entries currently stored for webviewLabel.
 func (q *ChannelDataIpcQueue) Len(webviewLabel string) int {
 	q.mu.Lock()

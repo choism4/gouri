@@ -53,6 +53,9 @@ func scriptOS() string {
 	return templateValue(osName)
 }
 
+// documentMarker is where the key script gets the prefix of the webview, see ipc.Documents.
+const documentMarker = "__GOURI_DOCUMENT_PREFIX__"
+
 func defaultInvokeScript(key string) string {
 	return script("ipc-protocol",
 		"__RAW_process_ipc_message_fn__", script("process-ipc-message-fn"),
@@ -62,7 +65,7 @@ func defaultInvokeScript(key string) string {
 	)
 }
 
-func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) error {
+func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, documents *ipc.Documents) error {
 	a := &p.WebviewAttributes
 	osValue := scriptOS()
 	scheme := "http"
@@ -88,8 +91,14 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	keyScript := mainScript(m.hooks.script)
+	keyScript := mainScript(strings.Replace(m.hooks.script, documentMarker, documents.Prefix(), 1))
 	keyScript.InvokeKeyScript = true
+	if host := m.context.DesktopIPC; host != nil {
+		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
+		if e != nil {
+			return e
+		}
+	}
 	out := []rt.InitializationScript{mainScript(marker), keyScript, mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
@@ -153,7 +162,24 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 
 // A pending callback knows its generation before a dispatcher exists.
 // Keep only this token, not the native view, in long-lived handlers.
-type viewIdentity struct{ marker byte }
+type viewIdentity struct {
+	documents *ipc.Documents // nil for a view that was not prepared
+	_         byte           // so that two of them never share an address
+}
+
+func viewDocuments(v ipc.ProtocolView) *ipc.Documents {
+	if w, ok := v.(*Webview); ok {
+		return w.identity.known()
+	}
+	return nil
+}
+
+func (id *viewIdentity) known() *ipc.Documents {
+	if id == nil {
+		return nil
+	}
+	return id.documents
+}
 
 func (m *AppManager) viewLookup(label string, id *viewIdentity) func() *Webview {
 	return func() *Webview {
@@ -167,9 +193,13 @@ func (m *AppManager) viewLookup(label string, id *viewIdentity) func() *Webview 
 
 func (m *AppManager) cancelView(label string, id *viewIdentity) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.preparing[label] == id {
+	abandoned := m.preparing[label] == id
+	if abandoned {
 		delete(m.preparing, label)
+	}
+	m.mu.Unlock()
+	if d := id.known(); abandoned && d != nil {
+		d.Close()
 	}
 }
 
@@ -195,7 +225,15 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		}
 		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
 	}
-	if e = m.initializationScripts(p, windowLabel); e != nil {
+	id.documents = ipc.NewDocuments(p.Label)
+	id.documents.WebKitGTK = runtime.GOOS == "linux"
+	label, lookup := p.Label, m.viewLookup(p.Label, id)
+	id.documents.OnEnd(func() {
+		if lookup() != nil {
+			m.channels.DropWebviewEntries(label)
+		}
+	})
+	if e = m.initializationScripts(p, windowLabel, id.documents); e != nil {
 		return e
 	}
 	if e = m.prepareBoundProtocols(p, u, id); e != nil {
@@ -266,6 +304,9 @@ func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
 		return true
 	}
 	p.OnPageLoadHandler = func(u *url.URL, e rt.PageLoadEvent) {
+		if d := id.known(); d != nil && e == rt.PageLoadEventStarted {
+			d.Commit(u) // the systems report it with the commit
+		}
 		if w := lookup(); w != nil {
 			payload := PageLoadPayload{u, e}
 			if f := m.hooks.page; f != nil {
@@ -347,7 +388,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	}
 	https := p.WebviewAttributes.UseHTTPSScheme
 	origin := windowOrigin(u, https)
-	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil
@@ -359,6 +400,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return v
 	}}
+	// On Linux the webviews of a context share the handlers of the first one, so this one finds the
+	// view when it is asked. The value of the document proves that it is that very view.
+	shared := transport
+	shared.Lookup = func(label string) ipc.ProtocolView {
+		if w := m.GetWebview(label); w != nil {
+			return w
+		}
+		return nil
+	}
+	if host := m.context.DesktopIPC; host != nil {
+		p.RegisterUriSchemeProtocol("gouri", host.Scheme(shared, custom["gouri"]))
+	}
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
@@ -398,10 +451,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		})
 	}
 	if _, ok := custom["ipc"]; !ok {
-		p.RegisterUriSchemeProtocol("ipc", transport.Get())
+		p.RegisterUriSchemeProtocol("ipc", shared.Get())
 	}
 	receive := transport.MessageHandler()
-	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) { receive(d.Label, r) }
+	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) {
+		if d := id.known(); d != nil {
+			sender, _ := http.GetExtension[rt.CommittedSender](r.Extensions)
+			if d.Announce(sender, r.Body) {
+				return
+			}
+		}
+		receive(d.Label, r)
+	}
 	return nil
 }
 
@@ -447,6 +508,9 @@ func (m *AppManager) publishWebview(w *Webview) error {
 	if id := m.preparing[w.Label()]; id != nil {
 		w.identity = id
 		delete(m.preparing, w.Label())
+	}
+	if host := m.context.DesktopIPC; host != nil {
+		w.OnDocumentEnd(func() { host.DocumentEnd(w) })
 	}
 	m.webviews[w.Label()] = w
 	m.mu.Unlock()
