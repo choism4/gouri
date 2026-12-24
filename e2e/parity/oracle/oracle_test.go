@@ -783,24 +783,26 @@ func TestStreamsOfOneRunStayTogether(t *testing.T) {
 	}
 }
 
-func TestOneOutlierIsReportedAndTwoAreUnstable(t *testing.T) {
-	runs := func(values ...float64) []*Trace {
-		var out []*Trace
-		for i, v := range values {
-			out = append(out, traceOf("tauri", i+1, step(LaunchStep, facts{"value": v})))
-		}
-		return out
+// runsOf are runs of one step that recorded these values.
+func runsOf(runtime string, values ...float64) []*Trace {
+	var out []*Trace
+	for i, v := range values {
+		out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"value": v})))
 	}
+	return out
+}
+
+func TestOneOutlierIsReportedAndTwoAreUnstable(t *testing.T) {
 	for _, c := range []struct {
 		values           []float64
 		variance, unstab int
 	}{{[]float64{1, 1, 1}, 0, 0}, {[]float64{1, 1, 2}, 1, 0}, {[]float64{1, 2, 3}, 3, 3}, {[]float64{1, 2}, 2, 2}} {
-		v := Variance(rules(t, `[]`), runs(c.values...))
+		v := Variance(rules(t, `[]`), runsOf("tauri", c.values...))
 		if len(v) != c.variance || len(Unstable(v)) != c.unstab {
 			t.Errorf("%v: variance %d, unstable %d", c.values, len(v), len(Unstable(v)))
 		}
 	}
-	tauri := runs(1, 2, 3)
+	tauri := runsOf("tauri", 1, 2, 3)
 	var gouri []*Trace
 	for _, r := range tauri {
 		gouri = append(gouri, clone(t, r, "gouri"))
@@ -821,34 +823,20 @@ func TestDifferencesCountTheRunsThatShowThem(t *testing.T) {
 // TestVariantsThatRepeatAreNotStable: every run has an equal one, so none is an
 // outlier, but Tauri still does two things.
 func TestVariantsThatRepeatAreNotStable(t *testing.T) {
-	runs := func(runtime string, values ...float64) []*Trace {
-		var out []*Trace
-		for i, v := range values {
-			out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"value": v})))
-		}
-		return out
-	}
 	for want, values := range map[string][]float64{
 		"stable over 4 runs":                 {1, 1, 1, 1},
 		"2 variants in 4 runs, at launch":    {1, 2, 2, 1},
 		"1 value(s) differ in one of 4 runs": {1, 1, 2, 1},
 		"**4 value(s) vary**":                {1, 2, 3, 4},
 	} {
-		if md := report(t, `[]`, `[]`, runs("tauri", values...), runs("gouri", 1, 1, 1, 1)).Markdown(); !strings.Contains(md, "| "+want+" |") {
+		if md := report(t, `[]`, `[]`, runsOf("tauri", values...), runsOf("gouri", 1, 1, 1, 1)).Markdown(); !strings.Contains(md, "| "+want+" |") {
 			t.Errorf("%v: no %q in\n%s", values, want, md)
 		}
 	}
 }
 
 func TestTheReportNamesWhoseRunsItCounts(t *testing.T) {
-	runs := func(runtime string, values ...float64) []*Trace {
-		var out []*Trace
-		for i, v := range values {
-			out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"value": v})))
-		}
-		return out
-	}
-	md := report(t, `[]`, `[]`, runs("tauri", 1, 1, 2), runs("gouri", 3, 1, 1)).Markdown()
+	md := report(t, `[]`, `[]`, runsOf("tauri", 1, 1, 2), runsOf("gouri", 3, 1, 1)).Markdown()
 	for _, table := range []string{
 		"### Differences not yet tracked\n\n| Scenario | Step | What | Tauri | Gouri | Gouri runs that show it |\n| --- | --- | --- | --- | --- | --- |\n| s | launch | `value` | `1` | `3` | 1/3 |\n",
 		"### Values that vary between Tauri runs\n\n| Scenario | Step | What | Other Tauri runs | Deviating Tauri run | Tauri runs that show it |\n| --- | --- | --- | --- | --- | --- |\n| s | launch | `value` | `1` | `2 (tauri run",
