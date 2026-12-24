@@ -28,6 +28,8 @@ type Native struct {
 	ClearIcon func(window uintptr) error
 	// SetDockIcon changes the icon of the application, nil for that of its bundle.
 	SetDockIcon func(image []byte) error
+	// LoadHTML shows a document, which has the address base, or about:blank if that is empty.
+	LoadHTML func(view tauri.PlatformWebview, html, base string) error
 	// ActivationPolicy is NSApplicationActivationPolicy.
 	ActivationPolicy func() int
 }

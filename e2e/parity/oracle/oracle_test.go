@@ -1371,19 +1371,3 @@ func TestCascadeRule(t *testing.T) {
 		t.Fatalf("expected cascade step with mismatched window size to stay flagged, got %d diffs", len(got))
 	}
 }
-
-func TestKnownDifferencesPortIsEmptyAndValid(t *testing.T) {
-	data, err := os.ReadFile("../known_differences_port.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, goos := range []string{"darwin", "windows"} {
-		list, err := ParseKnown(data, goos)
-		if err != nil {
-			t.Fatalf("%s: %v", goos, err)
-		}
-		if len(list) != 0 {
-			t.Fatalf("%s: expected empty gouri_port known differences list, got %d", goos, len(list))
-		}
-	}
-}

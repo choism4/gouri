@@ -1,0 +1,103 @@
+//go:build linux && !android
+
+package desktopapp
+
+import (
+	"context"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/desktopdialog"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+type platform = desktopadapter.LinuxApp
+
+// SchemeTask is one request for a custom URL scheme. The first answer counts.
+type SchemeTask interface {
+	URL() string
+	Method() string
+	Headers() map[string]string
+	Body() []byte
+	WindowLabel() string
+	Respond(statusCode int, headers map[string]string, body []byte) error
+	Fail(err error)
+	// Raw is 0. It was the WebKitURISchemeRequest, which the runtime keeps to itself.
+	Raw() uintptr
+}
+
+func (t *schemeTask) Raw() uintptr { return 0 }
+
+// WithBinaryRegistry serves the handlers of binaries at gouri://localhost/binary/<name>.
+func WithBinaryRegistry(binaries *ipc.BinaryRegistry) Option {
+	return func(a *App) {
+		if binaries != nil {
+			a.set.binaries = binaries
+		}
+	}
+}
+
+// WithLocalFileRoot lets pages read the files under these directories with the URLs of convertFileSrc.
+func WithLocalFileRoot(roots ...string) Option {
+	return func(a *App) {
+		for _, root := range roots {
+			if root != "" {
+				a.set.localRoots = append(a.set.localRoots, root)
+			}
+		}
+	}
+}
+
+func (a *App) factory() (desktopadapter.Factory, error) { return desktopadapter.Factory{}, nil }
+
+// WithIcon sets the icon of every window, from a PNG or an ICO file.
+func WithIcon(pngBytes []byte) Option {
+	data := append([]byte(nil), pngBytes...)
+	return func(a *App) { a.set.icon = data }
+}
+
+// dress runs when the application is built.
+func (a *App) dress() {
+	if len(a.set.icon) > 0 {
+		if err := a.SetAppIcon(a.set.icon); err != nil {
+			a.Logger().Error("set_app_icon_failed", "error", err)
+		}
+	}
+}
+
+// DispatchOpenURLs gives URLs to the function of WithOnOpenURLs and to the pages, as "gouri://open-urls".
+func (a *App) DispatchOpenURLs(urls []string) { a.openURLs(urls) }
+
+// HandleReopen does what follows when the user opens the running application again.
+func (a *App) HandleReopen(hasVisibleWindows bool) bool { return a.reopen(hasVisibleWindows) }
+
+// OpenDialog lets the user choose files or directories. ok is false if the user did not.
+func (a *App) OpenDialog(ctx context.Context, opts desktopdialog.OpenDialogOptions) (paths []string, ok bool, err error) {
+	return desktopdialog.Open(ctx, opts)
+}
+
+// SaveDialog lets the user choose where to save a file. ok is false if the user did not.
+func (a *App) SaveDialog(ctx context.Context, opts desktopdialog.SaveDialogOptions) (path string, ok bool, err error) {
+	return desktopdialog.Save(ctx, opts)
+}
+
+// XID returns the X11 window, or 0 with Wayland and for a closed window.
+func (w *Window) XID() uintptr { return w.app.WindowXID(w.ID()) }
+
+// WebViewHandle returns the WebKitWebView, or 0 if the window is closed.
+func (w *Window) WebViewHandle() uintptr { return w.WebviewHandle() }
+
+// WebViewOffset returns where the page begins below the menu bar, in logical pixels, and the scale factor.
+func (w *Window) WebViewOffset() (x, y int, scale float64) {
+	return w.app.WindowWebViewOffset(w.ID())
+}
+
+// SetIcon sets the icon from rows of red, green, blue and alpha. Nothing at all takes the icon away.
+func (w *Window) SetIcon(rgba []byte, width, height int) error {
+	return w.app.SetWindowIcon(w.ID(), rgba, width, height)
+}
+
+// SetIconBytes sets the icon from a PNG or an ICO file.
+func (w *Window) SetIconBytes(data []byte) error { return w.app.SetWindowIconBytes(w.ID(), data) }
+
+// WebKitABI returns the ABI of the WebKitGTK that the runtime uses, which is always 4.1.
+func (a *App) WebKitABI() WebKitABI { return WebKitABI41 }

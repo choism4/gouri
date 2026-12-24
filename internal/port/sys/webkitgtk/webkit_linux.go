@@ -272,10 +272,17 @@ func (a *API) ViewSetBackgroundColor(view ID, red, green, blue, alpha float64) {
 	a.viewBackground(view, &gdkRGBA{red, green, blue, alpha})
 }
 
-func (a *API) ViewURI(view ID) (string, bool)      { return str(a.viewURI(view)) }
-func (a *API) ViewTitle(view ID) (string, bool)    { return str(a.viewTitle(view)) }
-func (a *API) ViewLoadURI(view ID, uri string)     { a.viewLoadURI(view, uri) }
-func (a *API) ViewLoadHTML(view ID, html string)   { a.viewLoadHTML(view, html, 0) }
+func (a *API) ViewURI(view ID) (string, bool)    { return str(a.viewURI(view)) }
+func (a *API) ViewTitle(view ID) (string, bool)  { return str(a.viewTitle(view)) }
+func (a *API) ViewLoadURI(view ID, uri string)   { a.viewLoadURI(view, uri) }
+func (a *API) ViewLoadHTML(view ID, html string) { a.viewLoadHTML(view, html, 0) }
+
+// ViewLoadHTMLAt gives the document an address. wry has no use for it.
+func (a *API) ViewLoadHTMLAt(view ID, html, base string) {
+	b := append([]byte(base), 0)
+	a.viewLoadHTML(view, html, uintptr(unsafe.Pointer(&b[0])))
+	runtime.KeepAlive(b)
+}
 func (a *API) ViewReload(view ID)                  { a.viewReload(view) }
 func (a *API) ViewGoBack(view ID)                  { a.viewBack(view) }
 func (a *API) ViewGoForward(view ID)               { a.viewForward(view) }

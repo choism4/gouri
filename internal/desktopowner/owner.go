@@ -1,4 +1,4 @@
-// Package desktopowner owns the process-wide desktop runtime selection.
+// Package desktopowner knows the one desktop application of the process.
 package desktopowner
 
 import (
@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	ErrUnavailable = errors.New("runtime: gouri_port requires the Tauri application and tauriruntimewry adapter")
-	ErrOwnerExists = errors.New("runtime: a gouri_port application already owns this process")
+	ErrUnavailable = errors.New("runtime: not available")
+	ErrOwnerExists = errors.New("runtime: this process already has an application")
 	process        owner
 )
 
@@ -39,7 +39,7 @@ func construct[T any](o *owner, build func() (T, error)) (T, error) {
 	return value, nil
 }
 
-// Unavailable uses the same reservation as the future native factory.
+// Unavailable refuses under the same reservation as Construct.
 func Unavailable[T any]() (T, error) {
 	return Construct(func() (T, error) { var zero T; return zero, ErrUnavailable })
 }

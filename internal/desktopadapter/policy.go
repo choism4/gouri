@@ -109,6 +109,27 @@ func (a *App) isAppHTMLDocument(viewLabel string) bool {
 	return t != nil && t.Current()
 }
 
+// askLoad notes that the application has asked for a page (on) or that the engine has begun with it. In between, the
+// address that the engine gives need not be the one of the document that it shows.
+func (a *App) askLoad(viewLabel string, on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !on {
+		delete(a.asked, viewLabel)
+		return
+	}
+	if a.asked == nil {
+		a.asked = map[string]bool{}
+	}
+	a.asked[viewLabel] = true
+}
+
+func (a *App) loadAsked(viewLabel string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked[viewLabel]
+}
+
 // setShownPage records the committed page of a webview (nil clears it).
 func (a *App) setShownPage(viewLabel string, page *ipc.PageCall) {
 	a.mu.Lock()

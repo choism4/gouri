@@ -1,4 +1,4 @@
-//go:build gouri_port && ((darwin && !ios) || windows || linux)
+//go:build (darwin && !ios) || windows || (linux && !android)
 
 package desktopowner_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 func TestPortPortable(t *testing.T) {
-	guitest.Headless(t, "The tagged factory owns the process while initializing and returns the port app")
+	guitest.Headless(t, "The factory owns the process while it initializes and after it")
 	calls := 0
 	app, err := runtime.NewApp(func(*runtime.AppOptions) {
 		calls++

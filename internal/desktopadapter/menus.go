@@ -504,6 +504,12 @@ func (m *Menus) key(item menu.Item) (*string, error) {
 	return &text, nil
 }
 
+// CheckAccelerator says why no menu item can have this key. On macOS such an item is made without it.
+func (m *Menus) CheckAccelerator(key string) error {
+	_, err := m.key(menu.NewMenuItem(menu.MenuItemOptions{Accelerator: key}))
+	return err
+}
+
 func lenientKey(mods menu.Modifiers, name string) string {
 	text := ""
 	for _, x := range []struct {

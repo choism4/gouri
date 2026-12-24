@@ -1,0 +1,134 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package desktopapp
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+func made(opts ...Option) *App {
+	a := &App{hooks: desktopadapter.NewHooks(desktopadapter.Callbacks{}), schemes: map[string]scheme{}}
+	for _, o := range opts {
+		o(a)
+	}
+	return a
+}
+
+type nothing struct{}
+
+func (nothing) ServeAsset(string) ([]byte, string, error) { return nil, "", nil }
+
+func TestOptions(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := func(context.Context, []byte) (string, error) { return "", nil }
+	for name, tc := range map[string]struct {
+		option Option
+		set    func(*App) bool
+	}{
+		"WithLogger":                       {WithLogger(logger), func(a *App) bool { return a.Logger() == logger }},
+		"WithInitScript":                   {WithInitScript("a"), func(a *App) bool { return slices.Equal(a.set.initScripts, []string{"a"}) }},
+		"WithRouter":                       {WithRouter(router), func(a *App) bool { return a.set.router != nil }},
+		"WithDirectIPCHandler":             {WithDirectIPCHandler(func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} }), func(a *App) bool { return a.set.direct != nil }},
+		"WithAssetProvider":                {WithAssetProvider(" Custom ", nothing{}), func(a *App) bool { return a.schemes["custom"].provider != nil && !a.answersApp() }},
+		"WithSchemeHandler":                {WithSchemeHandler("gouri", SchemeHandlerFunc(func(SchemeTask) {})), func(a *App) bool { return a.schemes["gouri"].handler != nil && a.answersApp() }},
+		"WithSmokeTest":                    {WithSmokeTest(0), func(a *App) bool { return a.set.settings.SmokeTest && a.set.smoke.SmokeTimeout == 10*time.Second }},
+		"WithDevMode":                      {WithDevMode(true), func(a *App) bool { return a.set.settings.DevMode }},
+		"WithMenu":                         {WithMenu([]core.MenuItem{{ID: "a"}}), func(a *App) bool { return len(a.menuItems) == 1 }},
+		"WithMenuHandler":                  {WithMenuHandler(func(string) {}), func(a *App) bool { return a.menuHandler != nil }},
+		"WithUserAgent":                    {WithUserAgent("x"), func(a *App) bool { return a.set.settings.UserAgent == "x" }},
+		"WithLocalOrigins":                 {WithLocalOrigins("http://127.0.0.1:8080"), func(a *App) bool { return slices.Equal(a.set.origins, []string{"http://127.0.0.1:8080"}) }},
+		"WithLocalOrigins, a pattern":      {WithLocalOrigins("http://*"), func(a *App) bool { return a.set.err != nil && a.set.origins == nil }},
+		"WithIPCPolicy":                    {WithIPCPolicy(&ipc.IPCPolicy{DefaultDeny: true}), func(a *App) bool { return a.policy != nil && a.policy.DefaultDeny }},
+		"WithOnWindowCloseRequested":       {WithOnWindowCloseRequested(func(string) bool { return true }), hook("OnCloseRequested")},
+		"WithOnExitRequested":              {WithOnExitRequested(func() bool { return true }), hook("OnExitRequested")},
+		"WithOnReopen":                     {WithOnReopen(func(bool) bool { return true }), hook("OnReopen")},
+		"WithOnOpenURLs":                   {WithOnOpenURLs(func([]string) {}), hook("OnOpenURLs")},
+		"WithOnNavigation":                 {WithOnNavigation(func(core.NavigationRequest) bool { return true }), hook("OnNavigation")},
+		"WithOnPageLoad":                   {WithOnPageLoad(func(core.PageLoadEvent) {}), hook("OnPageLoad")},
+		"WithOnDownload":                   {WithOnDownload(func(core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} }), hook("OnDownload")},
+		"WithOnWindowFocusChanged":         {WithOnWindowFocusChanged(func(string, bool) {}), hook("OnFocused")},
+		"WithOnWindowResized":              {WithOnWindowResized(func(string, int, int) {}), hook("OnResized")},
+		"WithOnWindowDestroyed":            {WithOnWindowDestroyed(func(string) {}), hook("OnDestroyed")},
+		"WithOnWindowLiveResize":           {WithOnWindowLiveResize(func(string, bool) {}), hook("OnLiveResize")},
+		"WithOnWindowDPIChanged":           {WithOnWindowDPIChanged(func(string, float64) {}), hook("OnDPIChanged")},
+		"WithOnWebContentProcessTerminate": {WithOnWebContentProcessTerminate(func(string) {}), hook("OnWebContentProcessTerminate")},
+	} {
+		if tc.set(made(WithLogger(nil), WithLocalOrigins(), WithSchemeHandler("", nil), WithAssetProvider("x", nil))) {
+			t.Errorf("%s: set without the option", name)
+		}
+		if !tc.set(made(tc.option)) {
+			t.Errorf("%s has no effect", name)
+		}
+	}
+}
+
+func hook(name string) func(*App) bool {
+	return func(a *App) bool { return !reflect.ValueOf(a.hooks.Get()).FieldByName(name).IsNil() }
+}
+
+// SetWindowLifecycleHooks changes the hooks that it has and leaves the others.
+func TestLifecycleHooks(t *testing.T) {
+	a := made(WithOnReopen(func(bool) bool { return true }),
+		WithWindowLifecycleHooks(core.WindowLifecycleHooks{OnResized: func(string, int, int) {}}))
+	if !hook("OnReopen")(a) || !hook("OnResized")(a) || hook("OnFocused")(a) {
+		t.Fatalf("%+v", a.hooks.Get())
+	}
+}
+
+func TestSmokeTestOptionsFromEnv(t *testing.T) {
+	t.Setenv("GOURI_SMOKE_TEST", "")
+	if o := SmokeTestOptionsFromEnv(); len(o) != 0 {
+		t.Fatal("a smoke test that nobody asked for")
+	}
+	t.Setenv("GOURI_SMOKE_TEST", "Yes")
+	t.Setenv("GOURI_SMOKE_TIMEOUT", "30s")
+	if a := made(SmokeTestOptionsFromEnv()...); !a.set.settings.SmokeTest || a.set.smoke.SmokeTimeout != 30*time.Second {
+		t.Fatalf("%+v", a.set)
+	}
+}
+
+// A task ends once: by an answer, a failure or a stop.
+func TestSchemeTask(t *testing.T) {
+	log := &strings.Builder{}
+	a := made(WithLogger(slog.New(slog.NewTextHandler(log, nil))))
+	var tasks []SchemeTask
+	handle := a.tasks(SchemeHandlerFunc(func(task SchemeTask) { tasks = append(tasks, task) }))
+	ctx := ipc.WithNativeWindowLabel(context.Background(), "main")
+	var got []int
+	ask := func() SchemeTask {
+		handle(ctx, "POST", "x://localhost/a", map[string]string{"A": "b"}, []byte("body"), func(status int, _ map[string]string, _ []byte) { got = append(got, status) })
+		return tasks[len(tasks)-1]
+	}
+	first := ask()
+	if first.Method() != "POST" || first.URL() != "x://localhost/a" || first.Headers()["A"] != "b" || string(first.Body()) != "body" || first.WindowLabel() != "main" {
+		t.Fatalf("%+v", first)
+	}
+	first.Headers()["A"] = "changed"
+	if first.Headers()["A"] != "b" {
+		t.Error("the headers of a task can be changed from outside")
+	}
+	if SchemeTaskContext(first) != ctx {
+		t.Error("the context is another one")
+	}
+	if err := first.Respond(0, nil, nil); err != nil { // no status is 200
+		t.Fatal(err)
+	}
+	if first.Respond(200, nil, nil) == nil {
+		t.Error("a second answer")
+	}
+	ask().Fail(errTaskDone)
+	if !slices.Equal(got, []int{200, 500}) || !strings.Contains(log.String(), "scheme_task_failed") {
+		t.Fatalf("%v\n%s", got, log)
+	}
+}

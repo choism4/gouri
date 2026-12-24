@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/draw"
 	_ "image/png"
-	"log/slog"
 	"math"
 	"strings"
 
@@ -24,6 +23,11 @@ type DragDropPosition struct {
 // DragDropPayload is the standardized event payload emitted for tauri://drag-drop events.
 type DragDropPayload struct {
 	Paths    []string         `json:"paths"`
+	Position DragDropPosition `json:"position"`
+}
+
+// DragOverPayload is what a page gets with tauri://drag-over.
+type DragOverPayload struct {
 	Position DragDropPosition `json:"position"`
 }
 
@@ -47,7 +51,6 @@ func ParseWMMove(lParam uintptr) (x, y int) {
 	y = int(int16(uint16((lParam >> 16) & 0xFFFF)))
 	return x, y
 }
-
 
 // AdjustMaximizedUndecoratedRect clamps a maximized undecorated window's client
 // rectangle to workArea (preventing overlap with the taskbar) and reserves a
@@ -235,19 +238,6 @@ func ScaleFactorFromDPI(dpi uint32) float64 {
 	return float64(dpi) / 96.0
 }
 
-func callBoolCallbackSafe(logger *slog.Logger, event string, fallback bool, fn func() bool) (res bool) {
-	res = fallback
-	defer func() {
-		if r := recover(); r != nil {
-			if logger != nil {
-				logger.Error(event, "panic", fmt.Sprintf("%v", r))
-			}
-			res = fallback
-		}
-	}()
-	return fn()
-}
-
 // LogicalToPhysical converts a logical (96-DPI) length into physical pixels at dpi,
 // rounding to the nearest pixel. Creation-time WindowOptions sizes are logical and
 // are scaled with this; runtime getters, setters and events are physical pixels.
@@ -276,7 +266,6 @@ func ParseWMDPIChanged(wParam uintptr) uint32 {
 func MakePointsLParam(x, y int32) uintptr {
 	return uintptr(uint32(uint16(int16(x))) | uint32(uint16(int16(y)))<<16)
 }
-
 
 // DecodeIconRGBA decodes PNG (or PNG-payload ICO) bytes into tightly-packed
 // top-down straight-alpha RGBA bytes and pixel dimensions.
@@ -344,7 +333,6 @@ func extractLargestPNGFromICO(data []byte) ([]byte, bool) {
 	return best, len(best) > 0
 }
 
-
 // WebView2ColorFromHex parses a CSS hex color (#RGB/#RGBA/#RRGGBB/#RRGGBBAA)
 // into a COREWEBVIEW2_COLOR.
 func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
@@ -354,7 +342,6 @@ func WebView2ColorFromHex(raw string) (COREWEBVIEW2_COLOR, bool) {
 	}
 	return COREWEBVIEW2_COLOR{A: a, R: r, G: g, B: b}, true
 }
-
 
 // ComputeCreateWindowParams computes Win32 extended style and initial top-left
 // coordinates for CreateWindowExW. Both normal and smoke-test modes use a real

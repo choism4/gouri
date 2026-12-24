@@ -14,7 +14,8 @@ set -euo pipefail
 #     .github/workflows/mobile*.yml, standalone .github/workflows/*-compare.yml
 #     workflows not referenced by ci.yml or bundles.yml, mobile/** (when not
 #     imported), and internal/port/** packages not imported by ./pkg/... or ./cmd/...,
-#     neither in the default build nor in the opt-in one (-tags gouri_port)
+#     neither in the default build nor in that of the mobile commands
+#     (-tags gouri_mobile)
 #   - determining the changed files or imported packages fails
 #
 # Outputs (key=value lines on stdout, and appended to $GITHUB_OUTPUT if set):
@@ -203,8 +204,7 @@ fi
 
 # Gather internal/port packages transitively imported by ./pkg/... or ./cmd/...
 # across all desktop OSes (darwin, linux, windows) and architectures (amd64, arm64). The
-# opt-in build counts: with -tags gouri_port, pkg/runtime runs on wry and tauri, and
-# only the full suite opens their windows.
+# tag of the mobile commands counts too.
 TMP_IMPORTS="${TMP_DIR}/imports.txt"
 if [ -n "$IMPORTS_FILE" ]; then
   if [ ! -f "$IMPORTS_FILE" ]; then
@@ -222,7 +222,7 @@ else
   for spec in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
     os="${spec%/*}"
     arch="${spec#*/}"
-    for tags in "" gouri_port; do
+    for tags in "" gouri_mobile; do
       CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
         go list -tags "$tags" -deps -test -f '{{.ImportPath}}' ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
     done

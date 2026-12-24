@@ -1,0 +1,278 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package desktopapp
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// RouterFunc takes a raw IPC message of a page and returns the JavaScript that answers it.
+type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
+
+// WithLogger sets the logger. The default writes JSON to stderr.
+func WithLogger(l *slog.Logger) Option {
+	return func(a *App) {
+		if l != nil {
+			a.set.logger = l
+		}
+	}
+}
+
+// WithInitScript adds a script that runs at the start of every document, before the page's own.
+func WithInitScript(js string) Option {
+	return func(a *App) {
+		if js != "" {
+			a.set.initScripts = append(a.set.initScripts, js)
+		}
+	}
+}
+
+// WithRouter sets the function that answers the commands of the pages, instead of the handlers of Bind.
+func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err error)) Option {
+	return func(a *App) { a.set.router = fn }
+}
+
+// WithDirectIPCHandler is WithRouter without the envelope of JSON.
+func WithDirectIPCHandler(fn ipc.DirectIPCHandler) Option {
+	return func(a *App) { a.set.direct = fn }
+}
+
+// WithRawIPCHandler is WithDirectIPCHandler for a handler that takes and returns bytes.
+func WithRawIPCHandler(fn ipc.RawIPCHandler) Option {
+	return func(a *App) { a.set.direct = ipc.NewDirectIPCHandlerFromRaw(fn) }
+}
+
+// WithAssetProvider serves the files of provider at a URL scheme, for example "gouri".
+func WithAssetProvider(name string, provider core.AssetProvider) Option {
+	return func(a *App) {
+		if name != "" && provider != nil {
+			a.register(name, scheme{provider: provider})
+		}
+	}
+}
+
+// WithSchemeHandler sets the handler of a URL scheme.
+func WithSchemeHandler(name string, handler SchemeHandler) Option {
+	return func(a *App) { a.RegisterSchemeHandler(name, handler) }
+}
+
+// WithSmokeTest makes Run return an error if the application does not quit before the timeout, which is ten seconds if
+// it is not positive. The development server is not used then.
+func WithSmokeTest(timeout time.Duration) Option {
+	return func(a *App) {
+		if timeout <= 0 {
+			timeout = 10 * time.Second
+		}
+		a.set.settings.SmokeTest, a.set.smoke.SmokeTimeout = true, timeout
+	}
+}
+
+// WithDevMode opens the server of build.devUrl instead of the files of the application.
+func WithDevMode(enabled bool) Option {
+	return func(a *App) { a.set.settings.DevMode = enabled }
+}
+
+// WithMenu sets the menu bar, see App.SetMenu. Without it an application has the menu bar that Tauri gives it: a
+// standard one on macOS and none elsewhere.
+func WithMenu(items []core.MenuItem) Option {
+	return func(a *App) { a.menuItems = cloneMenu(items) }
+}
+
+// WithMenuHandler sets the function that gets the ID of a clicked menu item. It does not run on the main thread.
+func WithMenuHandler(fn func(id string)) Option {
+	return func(a *App) { a.menuHandler = fn }
+}
+
+// WithUserAgent sets the user agent of windows without WindowOptions.UserAgent.
+func WithUserAgent(userAgent string) Option {
+	return func(a *App) { a.set.settings.UserAgent = userAgent }
+}
+
+// WithLocalOrigins names servers whose pages belong to the application besides its gouri:// protocol, for example a
+// local HTTP server that delivers the user interface. Each origin is exact, such as "http://127.0.0.1:8080".
+func WithLocalOrigins(origins ...string) Option {
+	return func(a *App) {
+		for _, raw := range origins {
+			origin, err := ipc.ExactOrigin(raw)
+			if err != nil {
+				a.set.fail(err)
+				continue
+			}
+			a.set.origins = append(a.set.origins, origin)
+		}
+	}
+}
+
+// WithIPCPolicy sets what the pages of each window and origin may do.
+func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
+	return func(a *App) { a.policy = policy.Clone() }
+}
+
+// WithOnWindowCloseRequested sets the function that decides whether a window may close when the user asks for it.
+func WithOnWindowCloseRequested(fn func(label string) bool) Option {
+	return func(a *App) { a.SetOnWindowCloseRequested(fn) }
+}
+
+// SetOnWindowCloseRequested is WithOnWindowCloseRequested at any time.
+func (a *App) SetOnWindowCloseRequested(fn func(label string) bool) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnCloseRequested = fn })
+}
+
+// WithOnExitRequested sets the function that decides whether the application may end when the user asks for it.
+func WithOnExitRequested(fn func() bool) Option {
+	return func(a *App) { a.SetOnExitRequested(fn) }
+}
+
+// SetOnExitRequested is WithOnExitRequested at any time.
+func (a *App) SetOnExitRequested(fn func() bool) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnExitRequested = fn })
+}
+
+// WithOnReopen sets the function that runs when the user opens the running application again, on macOS with a click on
+// its icon in the Dock. If it returns false the system does nothing more.
+func WithOnReopen(fn func(hasVisibleWindows bool) bool) Option {
+	return func(a *App) { a.SetOnReopen(fn) }
+}
+
+// SetOnReopen is WithOnReopen at any time.
+func (a *App) SetOnReopen(fn func(hasVisibleWindows bool) bool) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnReopen = fn })
+}
+
+// WithOnOpenURLs sets the function that gets the URLs and files that the system opens with the application.
+func WithOnOpenURLs(fn func(urls []string)) Option {
+	return func(a *App) { a.SetOnOpenURLs(fn) }
+}
+
+// SetOnOpenURLs is WithOnOpenURLs at any time.
+func (a *App) SetOnOpenURLs(fn func(urls []string)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnOpenURLs = fn })
+}
+
+// WithOnNavigation sets the function that decides about each navigation of a page.
+func WithOnNavigation(fn core.NavigationHandler) Option {
+	return func(a *App) { a.SetOnNavigation(fn) }
+}
+
+// SetOnNavigation is WithOnNavigation at any time.
+func (a *App) SetOnNavigation(fn core.NavigationHandler) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnNavigation = fn })
+}
+
+// WithOnPageLoad sets the function that hears of the start and the end of each page load.
+func WithOnPageLoad(fn core.PageLoadHandler) Option {
+	return func(a *App) { a.SetOnPageLoad(fn) }
+}
+
+// SetOnPageLoad is WithOnPageLoad at any time.
+func (a *App) SetOnPageLoad(fn core.PageLoadHandler) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnPageLoad = fn })
+}
+
+// WithOnDownload sets the function that decides about downloads and hears of their end.
+func WithOnDownload(fn core.DownloadHandler) Option {
+	return func(a *App) { a.SetOnDownload(fn) }
+}
+
+// SetOnDownload is WithOnDownload for the windows that are made after it. If the application had a function when a
+// window was made, that window finds the new one.
+func (a *App) SetOnDownload(fn core.DownloadHandler) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnDownload = fn })
+}
+
+// WithOnWindowFocusChanged sets the function that hears when a window gets or loses the focus.
+func WithOnWindowFocusChanged(fn func(label string, focused bool)) Option {
+	return func(a *App) { a.SetOnWindowFocusChanged(fn) }
+}
+
+// SetOnWindowFocusChanged is WithOnWindowFocusChanged at any time.
+func (a *App) SetOnWindowFocusChanged(fn func(label string, focused bool)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnFocused = fn })
+}
+
+// WithOnWindowResized sets the function that gets the new size of a window's content.
+func WithOnWindowResized(fn func(label string, width, height int)) Option {
+	return func(a *App) { a.SetOnWindowResized(fn) }
+}
+
+// SetOnWindowResized is WithOnWindowResized at any time.
+func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnResized = fn })
+}
+
+// WithOnWindowDestroyed sets the function that hears once of the end of each window.
+func WithOnWindowDestroyed(fn func(label string)) Option {
+	return func(a *App) { a.SetOnWindowDestroyed(fn) }
+}
+
+// SetOnWindowDestroyed is WithOnWindowDestroyed at any time.
+func (a *App) SetOnWindowDestroyed(fn func(label string)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnDestroyed = fn })
+}
+
+// WithOnWindowLiveResize sets the function that hears when the user begins and ends to resize a window.
+func WithOnWindowLiveResize(fn func(label string, resizing bool)) Option {
+	return func(a *App) { a.SetOnWindowLiveResize(fn) }
+}
+
+// SetOnWindowLiveResize is WithOnWindowLiveResize at any time.
+func (a *App) SetOnWindowLiveResize(fn func(label string, resizing bool)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnLiveResize = fn })
+}
+
+// WithOnWindowDPIChanged sets the function that gets the new scale factor of a window.
+func WithOnWindowDPIChanged(fn func(label string, scaleFactor float64)) Option {
+	return func(a *App) { a.SetOnWindowDPIChanged(fn) }
+}
+
+// SetOnWindowDPIChanged is WithOnWindowDPIChanged at any time.
+func (a *App) SetOnWindowDPIChanged(fn func(label string, scaleFactor float64)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnDPIChanged = fn })
+}
+
+// WithOnWebContentProcessTerminate sets the function that hears when the process of a page crashed.
+func WithOnWebContentProcessTerminate(fn func(label string)) Option {
+	return func(a *App) { a.SetOnWebContentProcessTerminate(fn) }
+}
+
+// SetOnWebContentProcessTerminate is WithOnWebContentProcessTerminate for the windows that are made after it.
+func (a *App) SetOnWebContentProcessTerminate(fn func(label string)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnWebContentProcessTerminate = fn })
+}
+
+// WithWindowLifecycleHooks sets those callbacks of hooks that are not nil.
+func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) Option {
+	return func(a *App) { a.SetWindowLifecycleHooks(hooks) }
+}
+
+// SetWindowLifecycleHooks replaces those callbacks that are not nil in hooks.
+func (a *App) SetWindowLifecycleHooks(hooks core.WindowLifecycleHooks) {
+	a.hooks.SetWindowLifecycleHooks(hooks)
+}
+
+// SmokeTestOptionsFromEnv returns WithSmokeTest if the program has the argument --smoke-test or GOURI_SMOKE_TEST is
+// 1, true, yes or on. GOURI_SMOKE_TIMEOUT is the timeout, for example "30s".
+func SmokeTestOptionsFromEnv() []Option {
+	enabled := truthy(os.Getenv("GOURI_SMOKE_TEST")) || slices.ContainsFunc(os.Args[1:], func(arg string) bool {
+		value, ok := strings.CutPrefix(arg, "--smoke-test=")
+		return arg == "--smoke-test" || ok && truthy(value)
+	})
+	if !enabled {
+		return nil
+	}
+	timeout, _ := time.ParseDuration(strings.TrimSpace(os.Getenv("GOURI_SMOKE_TIMEOUT")))
+	return []Option{WithSmokeTest(timeout)}
+}
+
+func truthy(v string) bool {
+	return slices.Contains([]string{"1", "true", "yes", "on"}, strings.ToLower(strings.TrimSpace(v)))
+}

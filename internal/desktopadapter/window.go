@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -48,6 +49,7 @@ type NativeWindow struct {
 	gone       chan struct{} // closed when the port has forgotten the window
 
 	closeListener atomic.Bool // see SetCloseListener
+	facade        func() any  // see Facade
 
 	// Under the lock of app.
 	window   *tauri.Window // nil until the window exists
@@ -142,7 +144,47 @@ func (w *NativeWindow) LoadURL(rawURL string) error {
 		return ErrWindowClosed
 	}
 	w.app.cancelHTMLDocument(w.label)
+	w.app.askLoad(w.label, true)
 	return view.Navigate(address)
+}
+
+// LoadHTML shows html as a document of the application. Without a base it is about:blank, and then it may call commands
+// as the pages of the application do. A base gives it that address and its rights. Windows ignores the base.
+func (w *NativeWindow) LoadHTML(html, base string) error {
+	load := w.app.opts.Native.LoadHTML
+	if load == nil {
+		return missing("LoadHTML")
+	}
+	return w.do(func(*tauri.Window) error {
+		view := w.view()
+		if view == nil {
+			return ErrWindowClosed
+		}
+		var err error
+		own := base == "" || w.app.effectiveGOOS() == "windows"
+		if own {
+			w.app.expectHTMLDocument(w.label)
+		}
+		w.app.askLoad(w.label, true)
+		if e := view.WithWebview(func(p tauri.PlatformWebview) { err = load(p, html, base) }); e != nil {
+			err = e
+		}
+		if err != nil && own {
+			w.app.failHTMLDocument(w.label)
+		}
+		return err
+	})
+}
+
+// Facade is what wrap makes of the window the first time, and the same thing ever after.
+func (w *NativeWindow) Facade(wrap func() any) any {
+	w.app.mu.Lock()
+	if w.facade == nil {
+		w.facade = sync.OnceValue(wrap)
+	}
+	facade := w.facade
+	w.app.mu.Unlock()
+	return facade()
 }
 
 // Close destroys the window without asking, from any goroutine and any number of times.

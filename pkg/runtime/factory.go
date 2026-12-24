@@ -51,6 +51,12 @@ const (
 	NativeZOrderBelow = core.NativeZOrderBelow
 )
 
+// NewApp makes the application of this process on macOS, Windows or Linux. Its first CreateWindow or Run starts the
+// native part, on the main goroutine. A second application in the same process is refused with ErrPortOwnerExists.
+func NewApp(opts ...AppOption) (core.App, error) {
+	return newPlatformApp(func() AppOptions { return collectOptions(opts...) })
+}
+
 // ErrUnsupportedPlatform is returned by NewApp on operating systems without a native runtime backend.
 var ErrUnsupportedPlatform = errors.New("runtime: unsupported platform")
 

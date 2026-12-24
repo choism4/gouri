@@ -685,20 +685,20 @@ type WindowOptions struct {
 	Width  int    `json:"width"`  // logical inner width
 	Height int    `json:"height"` // logical inner height
 	// MinWidth/MinHeight are the logical minimum inner size.
-	MinWidth             int       `json:"minWidth,omitempty"`
-	MinHeight            int       `json:"minHeight,omitempty"`
-	Resizable            bool      `json:"resizable"`
-	Visible              *bool     `json:"visible,omitempty"`
-	TitleBarStyle        string    `json:"titleBarStyle,omitempty"`
-	HiddenTitle          bool      `json:"hiddenTitle,omitempty"`
-	Transparent          bool      `json:"transparent,omitempty"`
+	MinWidth      int    `json:"minWidth,omitempty"`
+	MinHeight     int    `json:"minHeight,omitempty"`
+	Resizable     bool   `json:"resizable"`
+	Visible       *bool  `json:"visible,omitempty"`
+	TitleBarStyle string `json:"titleBarStyle,omitempty"`
+	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
+	Transparent   bool   `json:"transparent,omitempty"`
 	// BackgroundColor sets an optional hex RGBA window/webview backdrop color
 	// (e.g. "#111111" or "#111111ff"). When combined with Transparent=true on macOS,
 	// the window stays non-opaque with a transparent webview while painting this
 	// solid backdrop behind hosted native child views.
-	BackgroundColor      string    `json:"backgroundColor,omitempty"`
-	Fullscreen           bool      `json:"fullscreen,omitempty"`
-	AcceptFirstMouse     bool      `json:"acceptFirstMouse,omitempty"`
+	BackgroundColor  string `json:"backgroundColor,omitempty"`
+	Fullscreen       bool   `json:"fullscreen,omitempty"`
+	AcceptFirstMouse bool   `json:"acceptFirstMouse,omitempty"`
 	// BackgroundThrottling mirrors Tauri's backgroundThrottling policy:
 	// "disabled", "suspend", or "throttle".
 	BackgroundThrottling string    `json:"backgroundThrottling,omitempty"`
@@ -773,34 +773,6 @@ func (w WindowOptions) IsMinimizable() bool {
 		return true
 	}
 	return *w.Minimizable
-}
-
-// ValidateLegacyOriginConfig rejects app.useTauriOrigin and per-window
-// useHttpsScheme on the legacy runtime backends, which always serve
-// gouri://localhost (or http://gouri.localhost) and must never silently
-// substitute another origin.
-func (c Config) ValidateLegacyOriginConfig() error {
-	if c.App.UseTauriOrigin {
-		return errors.New("app.useTauriOrigin is not supported by the legacy runtime backend; build with -tags gouri_port or set app.useTauriOrigin to false")
-	}
-	for _, w := range c.App.Windows {
-		if err := w.ValidateLegacyOrigin(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// ValidateLegacyOrigin rejects useHttpsScheme on the legacy runtime backends.
-func (w WindowOptions) ValidateLegacyOrigin() error {
-	if w.UseHTTPSScheme {
-		label := strings.TrimSpace(w.Label)
-		if label == "" {
-			label = DefaultWindowLabel
-		}
-		return fmt.Errorf("window %q useHttpsScheme is not supported by the legacy runtime backend; build with -tags gouri_port or set useHttpsScheme to false", label)
-	}
-	return nil
 }
 
 // LoadConfig reads gouri.conf.json from disk and applies the platform overlay

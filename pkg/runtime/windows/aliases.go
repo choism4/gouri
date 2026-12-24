@@ -208,10 +208,14 @@ const (
 )
 
 // Re-exported Win32 helpers moved to internal/port/sys/win32.
-func MustParseGUID(s string) GUID { return syswin32.MustParseGUID(s) }
+func MustParseGUID(s string) GUID      { return syswin32.MustParseGUID(s) }
 func SucceededHRESULT(hr uintptr) bool { return syswin32.SucceededHRESULT(hr) }
-func NormalizeAppUserModelID(identifier string) string { return syswin32.NormalizeAppUserModelID(identifier) }
-func ValidateIconRGBA(rgba []byte, width, height int) error { return syswin32.ValidateIconRGBA(rgba, width, height) }
+func NormalizeAppUserModelID(identifier string) string {
+	return syswin32.NormalizeAppUserModelID(identifier)
+}
+func ValidateIconRGBA(rgba []byte, width, height int) error {
+	return syswin32.ValidateIconRGBA(rgba, width, height)
+}
 func BuildWin32IconBuffers(rgba []byte, width, height int) (colorBits []byte, andMask []byte, err error) {
 	return syswin32.BuildWin32IconBuffers(rgba, width, height)
 }
@@ -219,63 +223,63 @@ func WMSetIconArgs(hIcon uintptr) [2][2]uintptr { return syswin32.WMSetIconArgs(
 
 // Re-exported WebView2 and DirectComposition types moved to internal/port/sys/webview2.
 type (
-	EventRegistrationToken                             = syswv2.EventRegistrationToken
-	COREWEBVIEW2_COLOR                                 = syswv2.COREWEBVIEW2_COLOR
-	COMHandlerVtbl                                     = syswv2.COMHandlerVtbl
-	ICoreWebView2EnvironmentVtbl                       = syswv2.ICoreWebView2EnvironmentVtbl
-	ICoreWebView2Environment3Vtbl                      = syswv2.ICoreWebView2Environment3Vtbl
-	ICoreWebView2EnvironmentOptionsVtbl                = syswv2.ICoreWebView2EnvironmentOptionsVtbl
-	ICoreWebView2EnvironmentOptions4Vtbl               = syswv2.ICoreWebView2EnvironmentOptions4Vtbl
-	ICoreWebView2CustomSchemeRegistrationVtbl          = syswv2.ICoreWebView2CustomSchemeRegistrationVtbl
-	ICoreWebView2ControllerVtbl                        = syswv2.ICoreWebView2ControllerVtbl
-	ICoreWebView2Controller2Vtbl                       = syswv2.ICoreWebView2Controller2Vtbl
-	ICoreWebView2CompositionControllerVtbl             = syswv2.ICoreWebView2CompositionControllerVtbl
-	IDCompositionDeviceVtbl                            = syswv2.IDCompositionDeviceVtbl
-	IDCompositionTargetVtbl                            = syswv2.IDCompositionTargetVtbl
-	IDCompositionVisualVtbl                            = syswv2.IDCompositionVisualVtbl
-	ICoreWebView2Vtbl                                 = syswv2.ICoreWebView2Vtbl
-	ICoreWebView2_4Vtbl                               = syswv2.ICoreWebView2_4Vtbl
-	ICoreWebView2SettingsVtbl                         = syswv2.ICoreWebView2SettingsVtbl
-	ICoreWebView2Settings2Vtbl                        = syswv2.ICoreWebView2Settings2Vtbl
-	ICoreWebView2WebMessageReceivedEventArgsVtbl      = syswv2.ICoreWebView2WebMessageReceivedEventArgsVtbl
-	ICoreWebView2WebResourceRequestedEventArgsVtbl    = syswv2.ICoreWebView2WebResourceRequestedEventArgsVtbl
-	ICoreWebView2WebResourceRequestVtbl                = syswv2.ICoreWebView2WebResourceRequestVtbl
-	ICoreWebView2WebResourceResponseVtbl               = syswv2.ICoreWebView2WebResourceResponseVtbl
-	ICoreWebView2HttpRequestHeadersVtbl                = syswv2.ICoreWebView2HttpRequestHeadersVtbl
-	ICoreWebView2HttpHeadersCollectionIteratorVtbl    = syswv2.ICoreWebView2HttpHeadersCollectionIteratorVtbl
-	ICoreWebView2NavigationStartingEventArgsVtbl      = syswv2.ICoreWebView2NavigationStartingEventArgsVtbl
-	ICoreWebView2ContentLoadingEventArgsVtbl          = syswv2.ICoreWebView2ContentLoadingEventArgsVtbl
-	ICoreWebView2NavigationCompletedEventArgsVtbl     = syswv2.ICoreWebView2NavigationCompletedEventArgsVtbl
-	ICoreWebView2NewWindowRequestedEventArgsVtbl       = syswv2.ICoreWebView2NewWindowRequestedEventArgsVtbl
-	ICoreWebView2DownloadStartingEventArgsVtbl        = syswv2.ICoreWebView2DownloadStartingEventArgsVtbl
-	ICoreWebView2DownloadOperationVtbl                = syswv2.ICoreWebView2DownloadOperationVtbl
-	ICoreWebView2DeferralVtbl                         = syswv2.ICoreWebView2DeferralVtbl
-	ICoreWebView2Environment                           = syswv2.ICoreWebView2Environment
-	ICoreWebView2Environment3                          = syswv2.ICoreWebView2Environment3
-	ICoreWebView2Controller                            = syswv2.ICoreWebView2Controller
-	ICoreWebView2Controller2                           = syswv2.ICoreWebView2Controller2
-	ICoreWebView2CompositionController                 = syswv2.ICoreWebView2CompositionController
-	IDCompositionDevice                                = syswv2.IDCompositionDevice
-	IDCompositionTarget                                = syswv2.IDCompositionTarget
-	IDCompositionVisual                                = syswv2.IDCompositionVisual
-	ICoreWebView2                                     = syswv2.ICoreWebView2
-	ICoreWebView2_4                                   = syswv2.ICoreWebView2_4
-	ICoreWebView2Settings                             = syswv2.ICoreWebView2Settings
-	ICoreWebView2Settings2                            = syswv2.ICoreWebView2Settings2
-	ICoreWebView2WebMessageReceivedEventArgs          = syswv2.ICoreWebView2WebMessageReceivedEventArgs
-	ICoreWebView2WebResourceRequestedEventArgs        = syswv2.ICoreWebView2WebResourceRequestedEventArgs
-	ICoreWebView2WebResourceRequest                    = syswv2.ICoreWebView2WebResourceRequest
-	ICoreWebView2WebResourceResponse                   = syswv2.ICoreWebView2WebResourceResponse
-	ICoreWebView2HttpRequestHeaders                    = syswv2.ICoreWebView2HttpRequestHeaders
-	ICoreWebView2HttpHeadersCollectionIterator        = syswv2.ICoreWebView2HttpHeadersCollectionIterator
-	ICoreWebView2NavigationStartingEventArgs          = syswv2.ICoreWebView2NavigationStartingEventArgs
-	ICoreWebView2ContentLoadingEventArgs              = syswv2.ICoreWebView2ContentLoadingEventArgs
-	ICoreWebView2NavigationCompletedEventArgs         = syswv2.ICoreWebView2NavigationCompletedEventArgs
-	ICoreWebView2NewWindowRequestedEventArgs           = syswv2.ICoreWebView2NewWindowRequestedEventArgs
-	ICoreWebView2DownloadStartingEventArgs            = syswv2.ICoreWebView2DownloadStartingEventArgs
-	ICoreWebView2DownloadOperation                    = syswv2.ICoreWebView2DownloadOperation
-	ICoreWebView2Deferral                             = syswv2.ICoreWebView2Deferral
-	MouseInputEvent                                    = syswv2.MouseInputEvent
+	EventRegistrationToken                         = syswv2.EventRegistrationToken
+	COREWEBVIEW2_COLOR                             = syswv2.COREWEBVIEW2_COLOR
+	COMHandlerVtbl                                 = syswv2.COMHandlerVtbl
+	ICoreWebView2EnvironmentVtbl                   = syswv2.ICoreWebView2EnvironmentVtbl
+	ICoreWebView2Environment3Vtbl                  = syswv2.ICoreWebView2Environment3Vtbl
+	ICoreWebView2EnvironmentOptionsVtbl            = syswv2.ICoreWebView2EnvironmentOptionsVtbl
+	ICoreWebView2EnvironmentOptions4Vtbl           = syswv2.ICoreWebView2EnvironmentOptions4Vtbl
+	ICoreWebView2CustomSchemeRegistrationVtbl      = syswv2.ICoreWebView2CustomSchemeRegistrationVtbl
+	ICoreWebView2ControllerVtbl                    = syswv2.ICoreWebView2ControllerVtbl
+	ICoreWebView2Controller2Vtbl                   = syswv2.ICoreWebView2Controller2Vtbl
+	ICoreWebView2CompositionControllerVtbl         = syswv2.ICoreWebView2CompositionControllerVtbl
+	IDCompositionDeviceVtbl                        = syswv2.IDCompositionDeviceVtbl
+	IDCompositionTargetVtbl                        = syswv2.IDCompositionTargetVtbl
+	IDCompositionVisualVtbl                        = syswv2.IDCompositionVisualVtbl
+	ICoreWebView2Vtbl                              = syswv2.ICoreWebView2Vtbl
+	ICoreWebView2_4Vtbl                            = syswv2.ICoreWebView2_4Vtbl
+	ICoreWebView2SettingsVtbl                      = syswv2.ICoreWebView2SettingsVtbl
+	ICoreWebView2Settings2Vtbl                     = syswv2.ICoreWebView2Settings2Vtbl
+	ICoreWebView2WebMessageReceivedEventArgsVtbl   = syswv2.ICoreWebView2WebMessageReceivedEventArgsVtbl
+	ICoreWebView2WebResourceRequestedEventArgsVtbl = syswv2.ICoreWebView2WebResourceRequestedEventArgsVtbl
+	ICoreWebView2WebResourceRequestVtbl            = syswv2.ICoreWebView2WebResourceRequestVtbl
+	ICoreWebView2WebResourceResponseVtbl           = syswv2.ICoreWebView2WebResourceResponseVtbl
+	ICoreWebView2HttpRequestHeadersVtbl            = syswv2.ICoreWebView2HttpRequestHeadersVtbl
+	ICoreWebView2HttpHeadersCollectionIteratorVtbl = syswv2.ICoreWebView2HttpHeadersCollectionIteratorVtbl
+	ICoreWebView2NavigationStartingEventArgsVtbl   = syswv2.ICoreWebView2NavigationStartingEventArgsVtbl
+	ICoreWebView2ContentLoadingEventArgsVtbl       = syswv2.ICoreWebView2ContentLoadingEventArgsVtbl
+	ICoreWebView2NavigationCompletedEventArgsVtbl  = syswv2.ICoreWebView2NavigationCompletedEventArgsVtbl
+	ICoreWebView2NewWindowRequestedEventArgsVtbl   = syswv2.ICoreWebView2NewWindowRequestedEventArgsVtbl
+	ICoreWebView2DownloadStartingEventArgsVtbl     = syswv2.ICoreWebView2DownloadStartingEventArgsVtbl
+	ICoreWebView2DownloadOperationVtbl             = syswv2.ICoreWebView2DownloadOperationVtbl
+	ICoreWebView2DeferralVtbl                      = syswv2.ICoreWebView2DeferralVtbl
+	ICoreWebView2Environment                       = syswv2.ICoreWebView2Environment
+	ICoreWebView2Environment3                      = syswv2.ICoreWebView2Environment3
+	ICoreWebView2Controller                        = syswv2.ICoreWebView2Controller
+	ICoreWebView2Controller2                       = syswv2.ICoreWebView2Controller2
+	ICoreWebView2CompositionController             = syswv2.ICoreWebView2CompositionController
+	IDCompositionDevice                            = syswv2.IDCompositionDevice
+	IDCompositionTarget                            = syswv2.IDCompositionTarget
+	IDCompositionVisual                            = syswv2.IDCompositionVisual
+	ICoreWebView2                                  = syswv2.ICoreWebView2
+	ICoreWebView2_4                                = syswv2.ICoreWebView2_4
+	ICoreWebView2Settings                          = syswv2.ICoreWebView2Settings
+	ICoreWebView2Settings2                         = syswv2.ICoreWebView2Settings2
+	ICoreWebView2WebMessageReceivedEventArgs       = syswv2.ICoreWebView2WebMessageReceivedEventArgs
+	ICoreWebView2WebResourceRequestedEventArgs     = syswv2.ICoreWebView2WebResourceRequestedEventArgs
+	ICoreWebView2WebResourceRequest                = syswv2.ICoreWebView2WebResourceRequest
+	ICoreWebView2WebResourceResponse               = syswv2.ICoreWebView2WebResourceResponse
+	ICoreWebView2HttpRequestHeaders                = syswv2.ICoreWebView2HttpRequestHeaders
+	ICoreWebView2HttpHeadersCollectionIterator     = syswv2.ICoreWebView2HttpHeadersCollectionIterator
+	ICoreWebView2NavigationStartingEventArgs       = syswv2.ICoreWebView2NavigationStartingEventArgs
+	ICoreWebView2ContentLoadingEventArgs           = syswv2.ICoreWebView2ContentLoadingEventArgs
+	ICoreWebView2NavigationCompletedEventArgs      = syswv2.ICoreWebView2NavigationCompletedEventArgs
+	ICoreWebView2NewWindowRequestedEventArgs       = syswv2.ICoreWebView2NewWindowRequestedEventArgs
+	ICoreWebView2DownloadStartingEventArgs         = syswv2.ICoreWebView2DownloadStartingEventArgs
+	ICoreWebView2DownloadOperation                 = syswv2.ICoreWebView2DownloadOperation
+	ICoreWebView2Deferral                          = syswv2.ICoreWebView2Deferral
+	MouseInputEvent                                = syswv2.MouseInputEvent
 )
 
 // Re-exported WebView2 and DirectComposition IID variables moved to internal/port/sys/webview2.
@@ -359,8 +363,8 @@ const (
 	DefaultWebView2BrowserArguments       = syswv2.DefaultWebView2BrowserArguments
 	DefaultTargetCompatibleBrowserVersion = syswv2.DefaultTargetCompatibleBrowserVersion
 	WebView2InternalCheckRunningInstance  = syswv2.WebView2InternalCheckRunningInstance
-	WebView2RuntimeTypeInstalled         = syswv2.WebView2RuntimeTypeInstalled
-	WebView2RuntimeTypeEmbedded          = syswv2.WebView2RuntimeTypeEmbedded
+	WebView2RuntimeTypeInstalled          = syswv2.WebView2RuntimeTypeInstalled
+	WebView2RuntimeTypeEmbedded           = syswv2.WebView2RuntimeTypeEmbedded
 )
 
 // Re-exported WebView2 helpers moved to internal/port/sys/webview2.

@@ -8,6 +8,7 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -52,6 +53,20 @@ func SystemNative() Native {
 				app.Send(objc.Sel("setApplicationIconImage:"), image)
 			})
 			return err
+		},
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) error {
+			webview := pureobjc.ID(address(view.Inner))
+			if webview == 0 {
+				return ErrWindowClosed
+			}
+			objc.AutoreleasePool(func() {
+				var url pureobjc.ID
+				if base != "" {
+					url = objc.NSURL(base)
+				}
+				webview.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), url)
+			})
+			return nil
 		},
 		ActivationPolicy: func() int {
 			app := sharedApplication()

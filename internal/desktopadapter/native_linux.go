@@ -8,6 +8,9 @@ import (
 	"sync"
 
 	"github.com/ebitengine/purego"
+
+	"github.com/choism4/gouri/internal/port/sys/webkitgtk"
+	"github.com/choism4/gouri/internal/port/tauri"
 )
 
 // gtk has the functions that the port does not bind. One that is missing stays nil, as in the
@@ -138,5 +141,21 @@ func SystemNative() Native {
 			return loadGTK().setButtons(window, maximize, minimize, closable)
 		},
 		ClearIcon: func(window uintptr) error { return loadGTK().clearIcon(window) },
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) error {
+			api, err := webkitgtk.Load()
+			if err != nil {
+				return err
+			}
+			webview := webkitgtk.ID(address(view.Inner))
+			if webview == 0 {
+				return ErrWindowClosed
+			}
+			if base == "" {
+				api.ViewLoadHTML(webview, html)
+			} else {
+				api.ViewLoadHTMLAt(webview, html, base)
+			}
+			return nil
+		},
 	}
 }

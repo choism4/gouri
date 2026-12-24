@@ -55,10 +55,9 @@ func CheckWindowDefaults(app interface {
 }
 
 // CheckConfiguredDisableIPC makes a window whose configuration has DisableIPC, with that option left
-// out of the call. The backends of today go by the call alone. The port keeps the restriction of the
-// configuration: sticks is true for it. blocked says whether a window has no IPC. The caller supplies
+// out of the call: the restriction of the configuration stays. blocked says whether a window has no IPC. The caller supplies
 // an application that may still be configured.
-func CheckConfiguredDisableIPC(app core.App, blocked func(core.Window) bool, sticks bool) error {
+func CheckConfiguredDisableIPC(app core.App, blocked func(core.Window) bool) error {
 	hidden := false
 	configured := core.WindowOptions{Label: "contract-quiet", DisableIPC: true}
 	if err := app.Configure(core.Config{App: core.AppConfig{Windows: []core.WindowOptions{configured}}}); err != nil {
@@ -68,7 +67,7 @@ func CheckConfiguredDisableIPC(app core.App, blocked func(core.Window) bool, sti
 		label         string
 		disable, want bool
 	}{
-		{configured.Label, false, sticks},
+		{configured.Label, false, true},
 		{"contract-open", false, false},
 		{"contract-option", true, true},
 	} {
@@ -88,14 +87,13 @@ func CheckConfiguredDisableIPC(app core.App, blocked func(core.Window) bool, sti
 }
 
 // CheckLabelReuse destroys a window and makes one with the same label at once, on the main thread.
-// The backends of today give the label free in DestroyWindow. The port keeps it, as Tauri does, until
-// the event loop has handled the end of the window: kept is true for it. Its error must still start
-// like the one for a label in use, because applications know that one only by its text.
+// The label stays taken, as in Tauri, until the event loop has handled the end of the window. The error
+// must start like the one for a label in use, because applications know that one only by its text.
 func CheckLabelReuse(app interface {
 	core.App
 	core.MainThreadDispatcher
 	DestroyWindow(string) error
-}, kept bool) error {
+}) error {
 	const label = "contract-reuse"
 	hidden := false
 	opts := core.WindowOptions{Label: label, URL: "about:blank", Visible: &hidden}
@@ -108,11 +106,8 @@ func CheckLabelReuse(app interface {
 			return
 		}
 		again, e := app.CreateWindow(opts)
-		switch {
-		case kept && (e == nil || !strings.HasPrefix(e.Error(), `window "`+label+`" already exists`)):
+		if e == nil || !strings.HasPrefix(e.Error(), `window "`+label+`" already exists`) {
 			err = fmt.Errorf("label right after DestroyWindow: %v", e)
-		case !kept && e != nil:
-			err = fmt.Errorf("label right after DestroyWindow: %w", e)
 		}
 		if e == nil {
 			err = errors.Join(err, again.Close())

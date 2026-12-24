@@ -6,6 +6,9 @@ import (
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/win32"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/wry/webview2"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -37,6 +40,22 @@ func SystemNative() Native {
 				return findChild(container, "Chrome_WidgetWin_0")
 			}
 			return 0
+		},
+		LoadHTML: func(view tauri.PlatformWebview, html, _ string) error {
+			h, ok := view.Inner.(tauriruntimewry.WebviewWindows)
+			if !ok {
+				return ErrWindowClosed
+			}
+			controller, ok := h.Controller.(webview2.Controller)
+			if !ok {
+				return ErrWindowClosed
+			}
+			webview, err := controller.CoreWebView2()
+			if err != nil {
+				return err
+			}
+			defer webview.Release()
+			return webview.NavigateToString(html)
 		},
 		ClearIcon: func(window uintptr) error {
 			win32.SetWindowIconHandlesOnMain(window, 0)

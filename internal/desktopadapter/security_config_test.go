@@ -18,6 +18,7 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -35,7 +36,6 @@ func newSecurityTestApp(t *testing.T, pol *ipc.IPCPolicy, s Settings) (*App, *by
 	return app, &buf
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go: TestConfigurationWithAnUnusedCapabilityList.
 func TestAdapterConfigurationWithAnUnusedCapabilityList(t *testing.T) {
 	files := fstest.MapFS{
 		"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["fs:allow-remove"]}`)},
@@ -115,8 +115,6 @@ func TestAdapterCapabilitiesAndDeclaredCommandsConverted(t *testing.T) {
 	}
 }
 
-// Mirrors the production-mark checks of pkg/runtime/darwin/policy_routes_test.go:
-// TestDevelopmentServerIsOwnOnlyDuringDevelopment.
 func TestAdapterProductionMarkIgnoresDevSignals(t *testing.T) {
 	cfg := core.Config{Build: core.BuildConfig{DevURL: "http://192.168.0.10:1420"}}
 	devSettings := Settings{GOOS: "darwin", DevMode: true, EnvDev: "1", EnvDevURL: "http://localhost:5173"}
@@ -149,8 +147,6 @@ func TestAdapterProductionMarkIgnoresDevSignals(t *testing.T) {
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go:
-// TestDevelopmentServerIsOwnOnlyDuringDevelopment.
 func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 	const devPage = "http://192.168.0.10:1420/"
 	const removeCmd = "plugin:fs|remove"
@@ -233,10 +229,6 @@ func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go:
-// TestCustomProtocolRequestsCarryTheRuntimeSettings,
-// TestThePageShownDecidesAboutEventsAndContent, and
-// TestThePageShownIsTheCommittedOne.
 func TestAdapterSchemeContextAndEvents(t *testing.T) {
 	files := fstest.MapFS{
 		"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)},
@@ -514,7 +506,6 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go: TestOwnHTMLDocument.
 func TestAdapterOwnHTMLDocument(t *testing.T) {
 	const removeCmd = "plugin:fs|remove"
 	files := fstest.MapFS{"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)}}
@@ -614,5 +605,52 @@ func TestAdapterOwnHTMLDocument(t *testing.T) {
 	app.noteNavigationCommitted("main", nextTok)
 	if app.isAppHTMLDocument("main") {
 		t.Error("AppDocument survived navigation to another page")
+	}
+}
+
+// A page gets events and resources as soon as it is there, not when its last image is.
+func TestPageIsShownFromItsCommit(t *testing.T) {
+	app, _ := newSecurityTestApp(t, nil, Settings{GOOS: "linux"})
+	v := &browser{app: app, label: "main", view: func() *tauri.Webview { return nil }}
+	var p rt.PendingWebview
+	v.connect(&p)
+	load := func(address string, e rt.PageLoadEvent) {
+		u, err := url.Parse(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.OnPageLoadHandler(u, e)
+	}
+	receives := func() bool { return app.ipcGuard("main").MayReceiveEvents(app.shownPage("main")) }
+
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("the page of the application gets no events while it loads")
+	}
+	load("https://elsewhere.example/", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("another page gets events")
+	}
+	// WebKitGTK reports the address that the application asked for when the other page comes in after that.
+	app.askLoad("main", true)
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("a page gets events under the address of the next one")
+	}
+	u, _ := url.Parse("gouri://localhost/")
+	p.NavigationHandler(u)
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("the page that the application asked for gets no events")
+	}
+
+	app.expectHTMLDocument("main")
+	load("about:blank", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("a document of LoadHTML gets no events")
+	}
+	load("about:blank", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("another blank document counts as the application's")
 	}
 }

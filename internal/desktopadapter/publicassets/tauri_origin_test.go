@@ -17,7 +17,7 @@ func TestUseTauriOriginSkipsGouriHandlerAndKeepsStaticAssets(t *testing.T) {
 			return 200, nil, []byte("legacy")
 		},
 	}
-	s, err := o.schemes(desktopadapter.Application{
+	s, _, err := o.schemes(desktopadapter.Application{
 		Assets:         assets,
 		UseTauriOrigin: true,
 		GOOS:           "darwin",

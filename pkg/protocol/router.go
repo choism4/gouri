@@ -544,6 +544,17 @@ func attachCSPHeader(resp *SchemeResponse, csp string) {
 	resp.Headers["Content-Security-Policy"] = csp
 }
 
+// LocalFile finds the file under a WithLocalFileRoot directory that a URL stands for, for a server that streams it.
+// handled is false if the URL is for something else, such as an asset or a binary route. The error of a URL that is
+// handled says why there is no file.
+func (r *Router) LocalFile(rawURL string) (path string, handled bool, err error) {
+	if _, _, isBinary, parseErr := r.binaryRoute(rawURL); isBinary || parseErr != nil {
+		return "", false, nil
+	}
+	path, _, handled, err = r.resolveLocalAssetFile(rawURL)
+	return path, handled, err
+}
+
 func (r *Router) resolveLocalAsset(rawURL string) ([]byte, string, bool, error) {
 	realPath, _, handled, err := r.resolveLocalAssetFile(rawURL)
 	if !handled || err != nil {

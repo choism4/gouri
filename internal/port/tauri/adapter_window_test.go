@@ -79,10 +79,10 @@ func (g *glass) NewWindow(target tao.PlatformEventLoopWindowTarget, a tao.Window
 
 type pane struct {
 	*memoryWindow
-	scale   float64
-	size    dpi.PhysicalSize
-	title   string
-	visible bool
+	scale      float64
+	size       dpi.PhysicalSize
+	title      string
+	visible    bool
 	g          *glass
 	x, y       int32
 	focused    bool
@@ -254,7 +254,7 @@ func TestAdapterWindowContract(t *testing.T) {
 			d.create("other")
 			for _, when := range []string{"before Run", "in the loop"} {
 				check := func() {
-					if err := desktopcontract.CheckLabelReuse(contractApp{port: d.App}, true); err != nil {
+					if err := desktopcontract.CheckLabelReuse(contractApp{port: d.App}); err != nil {
 						t.Error(when, err)
 					}
 				}
@@ -1282,7 +1282,7 @@ func TestAdapterWindowPolicy(t *testing.T) {
 				t.Error(err)
 			}
 			return got.Blocked
-		}, true); err != nil {
+		}); err != nil {
 			t.Error(err)
 		}
 		d.create("open")

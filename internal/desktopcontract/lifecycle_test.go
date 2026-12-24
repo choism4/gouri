@@ -22,9 +22,7 @@ const lifecycleEnv = "GOURI_LIFECYCLE_SCENE"
 func TestMain(m *testing.M) {
 	if os.Getenv(lifecycleEnv) != "" {
 		result := "ok"
-		if err := playLifecycle(os.Getenv(lifecycleEnv)); awaitingAdapter(err) {
-			result = "awaiting the adapter"
-		} else if err != nil {
+		if err := playLifecycle(os.Getenv(lifecycleEnv)); err != nil {
 			result = err.Error()
 		}
 		fmt.Println("\nlifecycle: " + result)
@@ -107,7 +105,7 @@ func TestLifecycle(t *testing.T) {
 			cmd := exec.CommandContext(ctx, exe, "-test.run=^$")
 			cmd.Env = append(os.Environ(), lifecycleEnv+"="+name)
 			out, err := cmd.CombinedOutput()
-			if err != nil || !(strings.Contains(string(out), "\nlifecycle: ok") || strings.Contains(string(out), "\nlifecycle: awaiting the adapter")) {
+			if err != nil || !strings.Contains(string(out), "\nlifecycle: ok") {
 				t.Fatalf("%v\n%s", err, out)
 			}
 		})

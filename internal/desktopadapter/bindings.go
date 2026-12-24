@@ -51,6 +51,12 @@ func NewBindings(o BindingOptions) *Bindings {
 		inflight:  ipc.NewDirectInflightTracker(0),
 	}
 }
+
+// SetHandlers replaces Router and Direct of the options before the application is built.
+func (b *Bindings) SetHandlers(router func(context.Context, []byte) (string, error), direct ipc.DirectIPCHandler) {
+	b.options.Router, b.options.Direct = router, direct
+}
+
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
 func (b *Bindings) BindStruct(v any) error                 { return b.commands.BindStruct(v) }
 

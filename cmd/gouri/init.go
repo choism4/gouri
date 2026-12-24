@@ -164,6 +164,9 @@ func scaffoldProject(dir, appName, identifier, gouriReplace string) ([]string, e
 	return written, nil
 }
 
+// gouriRequires is what go.mod of Gouri requires. An application lists it too, or go build asks for go mod tidy.
+var gouriRequires = []string{"github.com/ebitengine/purego v0.11.3", "golang.org/x/net v0.58.0"}
+
 func renderInitGoMod(moduleName, gouriReplace string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "module %s\n\n", moduleName)
@@ -172,7 +175,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.DefaultGouriModuleVersion)
 	indirects := readIndirectRequires(gouriReplace)
 	if len(indirects) == 0 {
-		indirects = []string{"github.com/ebitengine/purego v0.11.3"}
+		indirects = gouriRequires
 	}
 	for _, dep := range indirects {
 		fmt.Fprintf(&b, "\t%s // indirect\n", dep)

@@ -5,7 +5,7 @@ package protocol
 import (
 	"errors"
 
-	winrt "github.com/choism4/gouri/pkg/runtime/windows"
+	winrt "github.com/choism4/gouri/internal/desktopapp" // pkg/runtime/windows has its types, and imports this package
 )
 
 // AttachWindows registers r as the "gouri" custom scheme handler on app.

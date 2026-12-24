@@ -83,6 +83,8 @@ type Options struct {
 	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
 	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
 	MenuKeysFromPage bool
+	// Built runs on the owner thread when the application is built, before its first window.
+	Built func()
 	// Native is what the port has no function for.
 	Native Native
 	// OnRunEvent observes raw tauri.RunEvent values in Tauri's order before
@@ -140,6 +142,7 @@ type App struct {
 	leaving       []*NativeWindow // closed, but the port still has them and their labels
 	shown         map[string]*ipc.PageCall
 	warnedPage    map[string]*ipc.PageCall
+	asked         map[string]bool // see askLoad
 	htmlDocs      map[string]*htmldoc.Tracker
 	htmlSeq       uint64
 	icon          *image.Image // of every new window
@@ -348,6 +351,9 @@ func (a *App) build() error {
 	}
 	if quitting {
 		_ = handle.RequestExit(0)
+	}
+	if a.opts.Built != nil {
+		a.opts.Built()
 	}
 	return nil
 }

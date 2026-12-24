@@ -1,0 +1,1324 @@
+const ABE_BOTTOM untyped int = 3
+const ABE_LEFT untyped int = 0
+const ABE_RIGHT untyped int = 2
+const ABE_TOP untyped int = 1
+const ABM_GETAUTOHIDEBAR untyped int = 7
+type APPBARDATA struct
+field APPBARDATA.CbSize uint32
+field APPBARDATA.HWnd uintptr
+field APPBARDATA.UCallbackMessage uint32
+field APPBARDATA.UEdge uint32
+field APPBARDATA.Rc RECT
+field APPBARDATA.LParam uintptr
+func AddMenuCommandHandler(MenuCommandHandler) func()
+func AddWindowCreatedHandler(WindowLifecycleHandler) func()
+func AddWindowDestroyedHandler(WindowLifecycleHandler) func()
+func AdjustMaximizedUndecoratedRect(RECT, AutoHideTaskbarEdges) RECT
+type App struct
+method App.AppIdentifier() string
+method App.AttachCompositionVisual(string, uintptr, github.com/choism4/gouri/pkg/core.NativeZOrder) error
+method App.AttachNativeChildView(string, uintptr, github.com/choism4/gouri/pkg/core.NativeZOrder) error
+method App.AvailableMonitors() ([]github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.Bind(string, github.com/choism4/gouri/pkg/core.InvokeHandler)
+method App.BindStruct(any) error
+method App.CenterWindow(string) error
+method App.CloseWindow(string) error
+method App.CommitComposition(string) error
+method App.Configure(github.com/choism4/gouri/pkg/core.Config) error
+method App.CreateWindow(github.com/choism4/gouri/pkg/core.WindowOptions) (github.com/choism4/gouri/pkg/core.Window, error)
+method App.CurrentMonitor(string) (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.CursorPosition() (float64, float64, error)
+method App.DestroyWindow(string) error
+method App.DetachNativeChildView(string, uintptr) error
+method App.DispatchMainAsync(func())
+method App.DispatchMainSync(func())
+method App.DispatchOpenURLs([]string)
+method App.Emit(string, any) error
+method App.EmitTo(string, string, any) error
+method App.FocusWindow(string) error
+method App.GetWindow(string) (*Window, bool)
+method App.HandleReopen(bool) bool
+method App.HideWindow(string) error
+method App.IsWindowFocused(string) (bool, error)
+method App.IsWindowFullscreen(string) (bool, error)
+method App.IsWindowMaximized(string) (bool, error)
+method App.IsWindowMinimized(string) (bool, error)
+method App.IsWindowVisible(string) (bool, error)
+method App.ListWindows() []string
+method App.Logger() *log/slog.Logger
+method App.MaximizeWindow(string) error
+method App.MinimizeWindow(string) error
+method App.MonitorFromPoint(float64, float64) (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.NewWindow(github.com/choism4/gouri/pkg/core.WindowOptions) (github.com/choism4/gouri/pkg/core.Window, error)
+method App.PrimaryHWND() uintptr
+method App.PrimaryMonitor() (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.Quit()
+method App.RegisterSchemeHandler(string, SchemeHandler)
+method App.ReloadWindow(string) error
+method App.RequestExit() bool
+method App.Run() error
+method App.SetAppIcon([]byte) error
+method App.SetCloseRequestedListener(string, bool) error
+method App.SetIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy)
+method App.SetMenu([]github.com/choism4/gouri/pkg/core.MenuItem) error
+method App.SetOnExitRequested(func() bool)
+method App.SetOnOpenURLs(func([]string))
+method App.SetOnReopen(func(bool) bool)
+method App.SetOnWebContentProcessTerminate(func(string))
+method App.SetOnWindowCloseRequested(func(string) bool)
+method App.SetOnWindowDPIChanged(func(string, float64))
+method App.SetOnWindowDestroyed(func(string))
+method App.SetOnWindowFocusChanged(func(string, bool))
+method App.SetOnWindowLiveResize(func(string, bool))
+method App.SetOnWindowResized(func(string, int, int))
+method App.SetWindowAlwaysOnTop(string, bool) error
+method App.SetWindowBackgroundColor(string, float64, float64, float64, float64) error
+method App.SetWindowDecorations(string, bool) error
+method App.SetWindowFlag(string, string, bool) error
+method App.SetWindowFullscreen(string, bool) error
+method App.SetWindowIcon(string, []byte, int, int) error
+method App.SetWindowIconBytes(string, []byte) error
+method App.SetWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks)
+method App.SetWindowMinSize(string, int, int) error
+method App.SetWindowPosition(string, int, int) error
+method App.SetWindowResizable(string, bool) error
+method App.SetWindowSize(string, int, int) error
+method App.SetWindowTheme(string, string) error
+method App.SetWindowTitle(string, string) error
+method App.ShowWindow(string) error
+method App.StartDragging(string) error
+method App.ToggleMaximize(string) error
+method App.UnmaximizeWindow(string) error
+method App.UnminimizeWindow(string) error
+method App.WindowBackingScale(string) float64
+method App.WindowByLabel(string) (*Window, bool)
+method App.WindowCompositionDevice(string) uintptr
+method App.WindowCompositionRootVisual(string) uintptr
+method App.WindowCompositionWebViewVisual(string) uintptr
+method App.WindowDPIScale(string) float64
+method App.WindowExists(string) bool
+method App.WindowFlag(string, string) (bool, error)
+method App.WindowHWND(string) uintptr
+method App.WindowInnerPosition(string) (int, int, error)
+method App.WindowInnerSize(string) (int, int, error)
+method App.WindowIsVisible(string) bool
+method App.WindowNativeHandle(string) uintptr
+method App.WindowOuterPosition(string) (int, int, error)
+method App.WindowOuterSize(string) (int, int, error)
+method App.WindowScaleFactor(string) (float64, error)
+method App.WindowTitle(string) (string, error)
+method App.WindowToplevelHandle(string) uintptr
+method App.WindowWebViewHWND(string) uintptr
+method App.WindowWebViewHandle(string) uintptr
+method App.Windows() []*Window
+func AskDialog(uintptr, AskDialogOptions) (bool, error)
+type AskDialogOptions struct
+field AskDialogOptions.Title string
+field AskDialogOptions.Message string
+field AskDialogOptions.Kind string
+type AssetProviderSchemeHandler struct
+field AssetProviderSchemeHandler.Provider github.com/choism4/gouri/pkg/core.AssetProvider
+field AssetProviderSchemeHandler.CSP string
+method AssetProviderSchemeHandler.StartURLSchemeTask(SchemeTask)
+method AssetProviderSchemeHandler.StopURLSchemeTask(SchemeTask)
+func AttachedMenuBar(uintptr) uintptr
+type AutoHideTaskbarEdges struct
+field AutoHideTaskbarEdges.Left bool
+field AutoHideTaskbarEdges.Top bool
+field AutoHideTaskbarEdges.Right bool
+field AutoHideTaskbarEdges.Bottom bool
+type BITMAPINFO struct
+field BITMAPINFO.BmiHeader BITMAPINFOHEADER
+field BITMAPINFO.BmiColors [1]uint32
+type BITMAPINFOHEADER struct
+field BITMAPINFOHEADER.BiSize uint32
+field BITMAPINFOHEADER.BiWidth int32
+field BITMAPINFOHEADER.BiHeight int32
+field BITMAPINFOHEADER.BiPlanes uint16
+field BITMAPINFOHEADER.BiBitCount uint16
+field BITMAPINFOHEADER.BiCompression uint32
+field BITMAPINFOHEADER.BiSizeImage uint32
+field BITMAPINFOHEADER.BiXPelsPerMeter int32
+field BITMAPINFOHEADER.BiYPelsPerMeter int32
+field BITMAPINFOHEADER.BiClrUsed uint32
+field BITMAPINFOHEADER.BiClrImportant uint32
+const BI_RGB untyped int = 0
+func BindStructMethods(any, func(string, github.com/choism4/gouri/pkg/core.InvokeHandler)) error
+func BuildAssetResponse(github.com/choism4/gouri/pkg/core.AssetProvider, string, string, map[string]string) SchemeResponseData
+func BuildAssetResponseWithCSP(github.com/choism4/gouri/pkg/core.AssetProvider, string, string, map[string]string, string) SchemeResponseData
+func BuildDialogFilterUTF16([]DialogFilter) []uint16
+func BuildEmbeddedWebViewRoots(func(string) string) []string
+func BuildEmitJS(string, any) (string, error)
+func BuildInitScripts(string, []string) []string
+func BuildResolveJS(github.com/choism4/gouri/pkg/core.InvokeResponse) (string, error)
+func BuildResolveJSWithStore(github.com/choism4/gouri/pkg/core.InvokeResponse, *github.com/choism4/gouri/pkg/ipc.ResponseStore) (string, error)
+func BuildWebView2LoaderCandidates(string, string, string, func(string) string) []string
+func BuildWin32IconBuffers([]byte, int, int) ([]byte, []byte, error)
+func BuildWindowLabelScript(string) string
+const CLSCTX_INPROC_SERVER uintptr = 1
+var CLSIDTaskbarList GUID
+const COINIT_APARTMENTTHREADED uintptr = 2
+const COLOR_WINDOW untyped int = 5
+type COMHandlerVtbl struct
+field COMHandlerVtbl.Invoke uintptr
+type COREWEBVIEW2_COLOR struct
+field COREWEBVIEW2_COLOR.A uint8
+field COREWEBVIEW2_COLOR.R uint8
+field COREWEBVIEW2_COLOR.G uint8
+field COREWEBVIEW2_COLOR.B uint8
+method COREWEBVIEW2_COLOR.Pack() uintptr
+const COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED uint32 = 2
+const COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED uint32 = 1
+const COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS uint32 = 0
+const COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL uint32 = 526
+const COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE uint32 = 675
+const COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK uint32 = 515
+const COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN uint32 = 513
+const COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP uint32 = 514
+const COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOUBLE_CLICK uint32 = 521
+const COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN uint32 = 519
+const COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP uint32 = 520
+const COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE uint32 = 512
+const COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOUBLE_CLICK uint32 = 518
+const COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN uint32 = 516
+const COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP uint32 = 517
+const COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL uint32 = 522
+const COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOUBLE_CLICK uint32 = 525
+const COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN uint32 = 523
+const COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP uint32 = 524
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL uint32 = 8
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON uint32 = 1
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON uint32 = 16
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE uint32 = 0
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON uint32 = 2
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT uint32 = 4
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1 uint32 = 32
+const COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2 uint32 = 64
+const COREWEBVIEW2_MOVE_FOCUS_PROG uintptr = 0
+const COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC untyped int = 0
+const COREWEBVIEW2_POINTER_EVENT_KIND_ACTIVATE uint32 = 587
+const COREWEBVIEW2_POINTER_EVENT_KIND_DOWN uint32 = 582
+const COREWEBVIEW2_POINTER_EVENT_KIND_ENTER uint32 = 585
+const COREWEBVIEW2_POINTER_EVENT_KIND_LEAVE uint32 = 586
+const COREWEBVIEW2_POINTER_EVENT_KIND_UP uint32 = 583
+const COREWEBVIEW2_POINTER_EVENT_KIND_UPDATE uint32 = 581
+const COREWEBVIEW2_RESOURCE_ALL uintptr = 0
+const CS_DBLCLKS untyped int = 8
+const CS_HREDRAW untyped int = 2
+const CS_VREDRAW untyped int = 1
+const CW_USEDEFAULT uintptr = 18446744071562067968
+func ColorRefFromRGB(uint8, uint8, uint8) uint32
+func CommonDialogErrorName(uint32) string
+func ComputeCenteredPosition(int32, int32, int32, int32, int32, int32) (int32, int32)
+func ComputeChromeStyle(uint32, WindowChrome) uint32
+func ComputeCreateWindowParams(bool, int, int, int, int) (uint32, int32, int32)
+func ComputeFullscreenStyle(uint32) uint32
+func ComputeWindowStyle(struct{Resizable bool; HiddenTitle bool}) uint32
+func CoreMenuLabel(github.com/choism4/gouri/pkg/core.MenuItem) string
+const DIB_RGB_COLORS untyped int = 0
+const DWMWA_USE_IMMERSIVE_DARK_MODE untyped int = 20
+const DWMWA_USE_IMMERSIVE_DARK_MODE_PRE20H1 untyped int = 19
+const DWMWA_WINDOW_CORNER_PREFERENCE untyped int = 33
+const DWMWCP_DEFAULT untyped int = 0
+const DWMWCP_DONOTROUND untyped int = 1
+const DWMWCP_ROUND untyped int = 2
+const DWMWCP_ROUNDSMALL untyped int = 3
+func DecodeIconRGBA([]byte) ([]byte, int, int, error)
+func DefaultAllowedOriginsForScheme(string, ...string) []string
+func DefaultInternalsScript() string
+const DefaultMaxRequestBodyBytes untyped int = 67108864
+const DefaultTargetCompatibleBrowserVersion untyped string = "111.0.1661.34"
+const DefaultWebView2BrowserArguments untyped string = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --aut...
+func DetectSchemeMIME(string, string) string
+type DialogFilter struct
+field DialogFilter.Name string
+field DialogFilter.Extensions []string
+func DialogOwnerWindow() uintptr
+type DownloadDecision = github.com/choism4/gouri/pkg/core.DownloadDecision
+type DownloadEvent = github.com/choism4/gouri/pkg/core.DownloadEvent
+const DownloadFinished github.com/choism4/gouri/pkg/core.DownloadKind = "finished"
+type DownloadHandler = github.com/choism4/gouri/pkg/core.DownloadHandler
+type DownloadKind = github.com/choism4/gouri/pkg/core.DownloadKind
+const DownloadRequested github.com/choism4/gouri/pkg/core.DownloadKind = "requested"
+type DragDropPayload struct
+field DragDropPayload.Paths []string
+field DragDropPayload.Position DragDropPosition
+type DragDropPosition struct
+field DragDropPosition.X float64
+field DragDropPosition.Y float64
+type DragOverPayload struct
+field DragOverPayload.Position DragDropPosition
+func EditRoleShortcut(string) ([]uint16, bool)
+var ErrNotGouriWindow error
+var ErrStreamTooLarge error
+var ErrWindowClosed error
+type EventRegistrationToken struct
+field EventRegistrationToken.Value int64
+func ExtractIPCWindowLabel([]byte, string) string
+func ExtractWebView2RuntimeVersion(string) string
+func FindRangeHeader(map[string]string) (string, bool)
+func FormatWebView2Headers(map[string]string) string
+type GUID struct
+field GUID.Data1 uint32
+field GUID.Data2 uint16
+field GUID.Data3 uint16
+field GUID.Data4 [8]byte
+method GUID.Equal(GUID) bool
+method GUID.String() string
+const GWL_STYLE uintptr = 18446744073709551600
+const HRESULT_CO_E_ALREADYINIT uintptr = 2147746288
+const HRESULT_E_ABORT uintptr = 2147500036
+const HRESULT_E_FAIL uintptr = 2147500037
+const HRESULT_E_INVALIDARG uintptr = 2147942487
+const HRESULT_E_NOINTERFACE uintptr = 2147500034
+const HRESULT_E_POINTER uintptr = 2147500035
+const HRESULT_RPC_E_CHANGED_MODE uintptr = 2147549446
+const HRESULT_S_FALSE uintptr = 1
+const HRESULT_S_OK uintptr = 0
+const HTBOTTOM untyped int = 15
+const HTBOTTOMLEFT untyped int = 16
+const HTBOTTOMRIGHT untyped int = 17
+const HTCAPTION untyped int = 2
+const HTCLIENT untyped int = 1
+const HTLEFT untyped int = 10
+const HTRIGHT untyped int = 11
+const HTTOP untyped int = 12
+const HTTOPLEFT untyped int = 13
+const HTTOPRIGHT untyped int = 14
+const HWND_BOTTOM uintptr = 1
+const HWND_MESSAGE uintptr = 18446744073709551613
+const HWND_NOTOPMOST uintptr = 18446744073709551614
+const HWND_TOP uintptr = 0
+const HWND_TOPMOST uintptr = 18446744073709551615
+func HitTestUndecoratedBorder(RECT, int32, int32, int32, int32) (uintptr, bool)
+type ICONINFO struct
+field ICONINFO.FIcon int32
+field ICONINFO.XHotspot uint32
+field ICONINFO.YHotspot uint32
+field ICONINFO.HbmMask uintptr
+field ICONINFO.HbmColor uintptr
+const ICON_BIG untyped int = 1
+const ICON_SMALL untyped int = 0
+type ICoreWebView2 struct
+field ICoreWebView2.Vtbl *ICoreWebView2Vtbl
+method ICoreWebView2.AddContainsFullScreenElementChanged(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddContentLoading(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddNavigationCompleted(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddNavigationStarting(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddNewWindowRequested(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddProcessFailed(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddRef() uint32
+method ICoreWebView2.AddScriptToExecuteOnDocumentCreated(string, func(error)) error
+method ICoreWebView2.AddWebMessageReceived(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddWebResourceRequested(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.AddWebResourceRequestedFilter(string, uintptr) error
+method ICoreWebView2.AddWindowCloseRequested(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2.ExecuteScript(string) error
+method ICoreWebView2.GetContainsFullScreenElement() (bool, error)
+method ICoreWebView2.GetSettings() (*ICoreWebView2Settings, error)
+method ICoreWebView2.GetSource() string
+method ICoreWebView2.Navigate(string) error
+method ICoreWebView2.NavigateToString(string) error
+method ICoreWebView2.QueryInterface4() (*ICoreWebView2_4, error)
+method ICoreWebView2.Release() uint32
+method ICoreWebView2.Reload() error
+method ICoreWebView2.RemoveContainsFullScreenElementChanged(EventRegistrationToken)
+method ICoreWebView2.RemoveContentLoading(EventRegistrationToken)
+method ICoreWebView2.RemoveNavigationCompleted(EventRegistrationToken)
+method ICoreWebView2.RemoveNavigationStarting(EventRegistrationToken)
+method ICoreWebView2.RemoveNewWindowRequested(EventRegistrationToken)
+method ICoreWebView2.RemoveProcessFailed(EventRegistrationToken)
+method ICoreWebView2.RemoveWebMessageReceived(EventRegistrationToken)
+method ICoreWebView2.RemoveWebResourceRequested(EventRegistrationToken)
+method ICoreWebView2.RemoveWindowCloseRequested(EventRegistrationToken)
+type ICoreWebView2CompositionController struct
+field ICoreWebView2CompositionController.Vtbl *ICoreWebView2CompositionControllerVtbl
+method ICoreWebView2CompositionController.AddCursorChanged(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2CompositionController.AddRef() uint32
+method ICoreWebView2CompositionController.GetCursor() (uintptr, error)
+method ICoreWebView2CompositionController.GetSystemCursorId() (uint32, error)
+method ICoreWebView2CompositionController.PutRootVisualTarget(uintptr) error
+method ICoreWebView2CompositionController.QueryController() (*ICoreWebView2Controller, error)
+method ICoreWebView2CompositionController.Release() uint32
+method ICoreWebView2CompositionController.RemoveCursorChanged(EventRegistrationToken)
+method ICoreWebView2CompositionController.SendMouseInput(uint32, uint32, uint32, POINT) error
+method ICoreWebView2CompositionController.SendPointerInput(uint32, uintptr) error
+type ICoreWebView2CompositionControllerVtbl struct
+field ICoreWebView2CompositionControllerVtbl.GetRootVisualTarget uintptr
+field ICoreWebView2CompositionControllerVtbl.PutRootVisualTarget uintptr
+field ICoreWebView2CompositionControllerVtbl.SendMouseInput uintptr
+field ICoreWebView2CompositionControllerVtbl.SendPointerInput uintptr
+field ICoreWebView2CompositionControllerVtbl.GetCursor uintptr
+field ICoreWebView2CompositionControllerVtbl.GetSystemCursorId uintptr
+field ICoreWebView2CompositionControllerVtbl.AddCursorChanged uintptr
+field ICoreWebView2CompositionControllerVtbl.RemoveCursorChanged uintptr
+type ICoreWebView2ContentLoadingEventArgs struct
+field ICoreWebView2ContentLoadingEventArgs.Vtbl *ICoreWebView2ContentLoadingEventArgsVtbl
+method ICoreWebView2ContentLoadingEventArgs.GetNavigationId() uint64
+type ICoreWebView2ContentLoadingEventArgsVtbl struct
+field ICoreWebView2ContentLoadingEventArgsVtbl.GetIsErrorPage uintptr
+field ICoreWebView2ContentLoadingEventArgsVtbl.GetNavigationId uintptr
+type ICoreWebView2Controller struct
+field ICoreWebView2Controller.Vtbl *ICoreWebView2ControllerVtbl
+method ICoreWebView2Controller.AddRef() uint32
+method ICoreWebView2Controller.Close() error
+method ICoreWebView2Controller.GetCoreWebView2() (*ICoreWebView2, error)
+method ICoreWebView2Controller.MoveFocus(uint32) error
+method ICoreWebView2Controller.NotifyParentWindowPositionChanged()
+method ICoreWebView2Controller.PutBounds(RECT) error
+method ICoreWebView2Controller.PutIsVisible(bool) error
+method ICoreWebView2Controller.QueryInterface2() (*ICoreWebView2Controller2, error)
+method ICoreWebView2Controller.Release() uint32
+type ICoreWebView2Controller2 struct
+field ICoreWebView2Controller2.Vtbl *ICoreWebView2Controller2Vtbl
+method ICoreWebView2Controller2.GetDefaultBackgroundColor() (COREWEBVIEW2_COLOR, error)
+method ICoreWebView2Controller2.PutDefaultBackgroundColor(COREWEBVIEW2_COLOR) error
+method ICoreWebView2Controller2.Release() uint32
+type ICoreWebView2Controller2Vtbl struct
+field ICoreWebView2Controller2Vtbl.GetDefaultBackgroundColor uintptr
+field ICoreWebView2Controller2Vtbl.PutDefaultBackgroundColor uintptr
+type ICoreWebView2ControllerVtbl struct
+field ICoreWebView2ControllerVtbl.GetIsVisible uintptr
+field ICoreWebView2ControllerVtbl.PutIsVisible uintptr
+field ICoreWebView2ControllerVtbl.GetBounds uintptr
+field ICoreWebView2ControllerVtbl.PutBounds uintptr
+field ICoreWebView2ControllerVtbl.GetZoomFactor uintptr
+field ICoreWebView2ControllerVtbl.PutZoomFactor uintptr
+field ICoreWebView2ControllerVtbl.AddZoomFactorChanged uintptr
+field ICoreWebView2ControllerVtbl.RemoveZoomFactorChanged uintptr
+field ICoreWebView2ControllerVtbl.SetBoundsAndZoomFactor uintptr
+field ICoreWebView2ControllerVtbl.MoveFocus uintptr
+field ICoreWebView2ControllerVtbl.AddMoveFocusRequested uintptr
+field ICoreWebView2ControllerVtbl.RemoveMoveFocusRequested uintptr
+field ICoreWebView2ControllerVtbl.AddGotFocus uintptr
+field ICoreWebView2ControllerVtbl.RemoveGotFocus uintptr
+field ICoreWebView2ControllerVtbl.AddLostFocus uintptr
+field ICoreWebView2ControllerVtbl.RemoveLostFocus uintptr
+field ICoreWebView2ControllerVtbl.AddAcceleratorKeyPressed uintptr
+field ICoreWebView2ControllerVtbl.RemoveAcceleratorKeyPressed uintptr
+field ICoreWebView2ControllerVtbl.GetParentWindow uintptr
+field ICoreWebView2ControllerVtbl.PutParentWindow uintptr
+field ICoreWebView2ControllerVtbl.NotifyParentWindowPositionChanged uintptr
+field ICoreWebView2ControllerVtbl.Close uintptr
+field ICoreWebView2ControllerVtbl.GetCoreWebView2 uintptr
+type ICoreWebView2CustomSchemeRegistrationVtbl struct
+field ICoreWebView2CustomSchemeRegistrationVtbl.GetSchemeName uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.GetTreatAsSecure uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.PutTreatAsSecure uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.GetAllowedOrigins uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.SetAllowedOrigins uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.GetHasAuthorityComponent uintptr
+field ICoreWebView2CustomSchemeRegistrationVtbl.PutHasAuthorityComponent uintptr
+type ICoreWebView2Deferral struct
+field ICoreWebView2Deferral.Vtbl *ICoreWebView2DeferralVtbl
+method ICoreWebView2Deferral.Complete() error
+method ICoreWebView2Deferral.Release() uint32
+type ICoreWebView2DeferralVtbl struct
+field ICoreWebView2DeferralVtbl.Complete uintptr
+type ICoreWebView2DownloadOperation struct
+field ICoreWebView2DownloadOperation.Vtbl *ICoreWebView2DownloadOperationVtbl
+method ICoreWebView2DownloadOperation.AddRef() uint32
+method ICoreWebView2DownloadOperation.AddStateChanged(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2DownloadOperation.GetInterruptReason() uint32
+method ICoreWebView2DownloadOperation.GetResultFilePath() string
+method ICoreWebView2DownloadOperation.GetState() uint32
+method ICoreWebView2DownloadOperation.GetUri() string
+method ICoreWebView2DownloadOperation.Release() uint32
+method ICoreWebView2DownloadOperation.RemoveStateChanged(EventRegistrationToken)
+type ICoreWebView2DownloadOperationVtbl struct
+field ICoreWebView2DownloadOperationVtbl.AddBytesReceivedChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.RemoveBytesReceivedChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.AddEstimatedEndTimeChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.RemoveEstimatedEndTimeChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.AddStateChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.RemoveStateChanged uintptr
+field ICoreWebView2DownloadOperationVtbl.GetUri uintptr
+field ICoreWebView2DownloadOperationVtbl.GetContentDisposition uintptr
+field ICoreWebView2DownloadOperationVtbl.GetMimeType uintptr
+field ICoreWebView2DownloadOperationVtbl.GetTotalBytesToReceive uintptr
+field ICoreWebView2DownloadOperationVtbl.GetBytesReceived uintptr
+field ICoreWebView2DownloadOperationVtbl.GetEstimatedEndTime uintptr
+field ICoreWebView2DownloadOperationVtbl.GetResultFilePath uintptr
+field ICoreWebView2DownloadOperationVtbl.GetState uintptr
+field ICoreWebView2DownloadOperationVtbl.GetInterruptReason uintptr
+field ICoreWebView2DownloadOperationVtbl.Cancel uintptr
+field ICoreWebView2DownloadOperationVtbl.Pause uintptr
+field ICoreWebView2DownloadOperationVtbl.Resume uintptr
+field ICoreWebView2DownloadOperationVtbl.GetCanResume uintptr
+type ICoreWebView2DownloadStartingEventArgs struct
+field ICoreWebView2DownloadStartingEventArgs.Vtbl *ICoreWebView2DownloadStartingEventArgsVtbl
+method ICoreWebView2DownloadStartingEventArgs.GetDownloadOperation() (*ICoreWebView2DownloadOperation, error)
+method ICoreWebView2DownloadStartingEventArgs.GetResultFilePath() string
+method ICoreWebView2DownloadStartingEventArgs.PutCancel(bool)
+method ICoreWebView2DownloadStartingEventArgs.PutHandled(bool)
+method ICoreWebView2DownloadStartingEventArgs.PutResultFilePath(string) error
+type ICoreWebView2DownloadStartingEventArgsVtbl struct
+field ICoreWebView2DownloadStartingEventArgsVtbl.GetDownloadOperation uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.GetCancel uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.PutCancel uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.GetResultFilePath uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.PutResultFilePath uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.GetHandled uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.PutHandled uintptr
+field ICoreWebView2DownloadStartingEventArgsVtbl.GetDeferral uintptr
+type ICoreWebView2Environment struct
+field ICoreWebView2Environment.Vtbl *ICoreWebView2EnvironmentVtbl
+method ICoreWebView2Environment.AddRef() uint32
+method ICoreWebView2Environment.CreateCoreWebView2Controller(uintptr, uintptr) error
+method ICoreWebView2Environment.CreateWebResourceResponse(*IStream, int, string, string) (*ICoreWebView2WebResourceResponse, error)
+method ICoreWebView2Environment.QueryInterface3() (*ICoreWebView2Environment3, error)
+method ICoreWebView2Environment.Release() uint32
+type ICoreWebView2Environment3 struct
+field ICoreWebView2Environment3.Vtbl *ICoreWebView2Environment3Vtbl
+method ICoreWebView2Environment3.CreateCoreWebView2CompositionController(uintptr, uintptr) error
+method ICoreWebView2Environment3.Release() uint32
+type ICoreWebView2Environment3Vtbl struct
+field ICoreWebView2Environment3Vtbl.CreateWebResourceRequest uintptr
+field ICoreWebView2Environment3Vtbl.CreateCoreWebView2CompositionController uintptr
+field ICoreWebView2Environment3Vtbl.CreateCoreWebView2PointerInfo uintptr
+type ICoreWebView2EnvironmentOptions4Vtbl struct
+field ICoreWebView2EnvironmentOptions4Vtbl.GetCustomSchemeRegistrations uintptr
+field ICoreWebView2EnvironmentOptions4Vtbl.SetCustomSchemeRegistrations uintptr
+type ICoreWebView2EnvironmentOptionsVtbl struct
+field ICoreWebView2EnvironmentOptionsVtbl.GetAdditionalBrowserArguments uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.PutAdditionalBrowserArguments uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.GetLanguage uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.PutLanguage uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.GetTargetCompatibleBrowserVersion uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.PutTargetCompatibleBrowserVersion uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.GetAllowSingleSignOnUsingOSPrimaryAccount uintptr
+field ICoreWebView2EnvironmentOptionsVtbl.PutAllowSingleSignOnUsingOSPrimaryAccount uintptr
+type ICoreWebView2EnvironmentVtbl struct
+field ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller uintptr
+field ICoreWebView2EnvironmentVtbl.CreateWebResourceResponse uintptr
+field ICoreWebView2EnvironmentVtbl.GetBrowserVersionInfo uintptr
+field ICoreWebView2EnvironmentVtbl.AddNewBrowserVersionAvailable uintptr
+field ICoreWebView2EnvironmentVtbl.RemoveNewBrowserVersionAvailable uintptr
+type ICoreWebView2HttpHeadersCollectionIterator struct
+field ICoreWebView2HttpHeadersCollectionIterator.Vtbl *ICoreWebView2HttpHeadersCollectionIteratorVtbl
+method ICoreWebView2HttpHeadersCollectionIterator.Release() uint32
+type ICoreWebView2HttpHeadersCollectionIteratorVtbl struct
+field ICoreWebView2HttpHeadersCollectionIteratorVtbl.GetCurrentHeader uintptr
+field ICoreWebView2HttpHeadersCollectionIteratorVtbl.GetHasCurrentHeader uintptr
+field ICoreWebView2HttpHeadersCollectionIteratorVtbl.MoveNext uintptr
+type ICoreWebView2HttpRequestHeaders struct
+field ICoreWebView2HttpRequestHeaders.Vtbl *ICoreWebView2HttpRequestHeadersVtbl
+method ICoreWebView2HttpRequestHeaders.Release() uint32
+method ICoreWebView2HttpRequestHeaders.ToMap() map[string]string
+type ICoreWebView2HttpRequestHeadersVtbl struct
+field ICoreWebView2HttpRequestHeadersVtbl.GetHeader uintptr
+field ICoreWebView2HttpRequestHeadersVtbl.GetHeaders uintptr
+field ICoreWebView2HttpRequestHeadersVtbl.Contains uintptr
+field ICoreWebView2HttpRequestHeadersVtbl.SetHeader uintptr
+field ICoreWebView2HttpRequestHeadersVtbl.RemoveHeader uintptr
+field ICoreWebView2HttpRequestHeadersVtbl.GetIterator uintptr
+type ICoreWebView2NavigationCompletedEventArgs struct
+field ICoreWebView2NavigationCompletedEventArgs.Vtbl *ICoreWebView2NavigationCompletedEventArgsVtbl
+method ICoreWebView2NavigationCompletedEventArgs.GetIsSuccess() bool
+method ICoreWebView2NavigationCompletedEventArgs.GetNavigationId() uint64
+method ICoreWebView2NavigationCompletedEventArgs.GetWebErrorStatus() uint32
+type ICoreWebView2NavigationCompletedEventArgsVtbl struct
+field ICoreWebView2NavigationCompletedEventArgsVtbl.GetIsSuccess uintptr
+field ICoreWebView2NavigationCompletedEventArgsVtbl.GetWebErrorStatus uintptr
+field ICoreWebView2NavigationCompletedEventArgsVtbl.GetNavigationId uintptr
+type ICoreWebView2NavigationStartingEventArgs struct
+field ICoreWebView2NavigationStartingEventArgs.Vtbl *ICoreWebView2NavigationStartingEventArgsVtbl
+method ICoreWebView2NavigationStartingEventArgs.GetIsRedirected() bool
+method ICoreWebView2NavigationStartingEventArgs.GetNavigationId() uint64
+method ICoreWebView2NavigationStartingEventArgs.GetUri() string
+method ICoreWebView2NavigationStartingEventArgs.PutCancel(bool)
+type ICoreWebView2NavigationStartingEventArgsVtbl struct
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetUri uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetIsUserInitiated uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetIsRedirected uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetRequestHeaders uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetCancel uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.PutCancel uintptr
+field ICoreWebView2NavigationStartingEventArgsVtbl.GetNavigationId uintptr
+type ICoreWebView2NewWindowRequestedEventArgs struct
+field ICoreWebView2NewWindowRequestedEventArgs.Vtbl *ICoreWebView2NewWindowRequestedEventArgsVtbl
+method ICoreWebView2NewWindowRequestedEventArgs.GetUri() string
+method ICoreWebView2NewWindowRequestedEventArgs.PutHandled(bool)
+type ICoreWebView2NewWindowRequestedEventArgsVtbl struct
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.GetUri uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.PutNewWindow uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.GetNewWindow uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.PutHandled uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.GetHandled uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.GetIsUserInitiated uintptr
+field ICoreWebView2NewWindowRequestedEventArgsVtbl.GetDeferral uintptr
+type ICoreWebView2Settings struct
+field ICoreWebView2Settings.Vtbl *ICoreWebView2SettingsVtbl
+method ICoreWebView2Settings.GetIsStatusBarEnabled() (bool, error)
+method ICoreWebView2Settings.PutAreDefaultScriptDialogsEnabled(bool)
+method ICoreWebView2Settings.PutAreDevToolsEnabled(bool)
+method ICoreWebView2Settings.PutIsScriptEnabled(bool)
+method ICoreWebView2Settings.PutIsStatusBarEnabled(bool)
+method ICoreWebView2Settings.PutIsWebMessageEnabled(bool)
+method ICoreWebView2Settings.QuerySettings2() (*ICoreWebView2Settings2, error)
+method ICoreWebView2Settings.Release() uint32
+type ICoreWebView2Settings2 struct
+field ICoreWebView2Settings2.Vtbl *ICoreWebView2Settings2Vtbl
+method ICoreWebView2Settings2.PutUserAgent(string) error
+method ICoreWebView2Settings2.Release() uint32
+type ICoreWebView2Settings2Vtbl struct
+field ICoreWebView2Settings2Vtbl.GetUserAgent uintptr
+field ICoreWebView2Settings2Vtbl.PutUserAgent uintptr
+type ICoreWebView2SettingsVtbl struct
+field ICoreWebView2SettingsVtbl.GetIsScriptEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutIsScriptEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetIsWebMessageEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutIsWebMessageEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetAreDefaultScriptDialogsEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutAreDefaultScriptDialogsEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetIsStatusBarEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutIsStatusBarEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetAreDevToolsEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutAreDevToolsEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetAreDefaultContextMenusEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutAreDefaultContextMenusEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetAreHostObjectsAllowed uintptr
+field ICoreWebView2SettingsVtbl.PutAreHostObjectsAllowed uintptr
+field ICoreWebView2SettingsVtbl.GetIsZoomControlEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutIsZoomControlEnabled uintptr
+field ICoreWebView2SettingsVtbl.GetIsBuiltInErrorPageEnabled uintptr
+field ICoreWebView2SettingsVtbl.PutIsBuiltInErrorPageEnabled uintptr
+type ICoreWebView2Vtbl struct
+field ICoreWebView2Vtbl.GetSettings uintptr
+field ICoreWebView2Vtbl.GetSource uintptr
+field ICoreWebView2Vtbl.Navigate uintptr
+field ICoreWebView2Vtbl.NavigateToString uintptr
+field ICoreWebView2Vtbl.AddNavigationStarting uintptr
+field ICoreWebView2Vtbl.RemoveNavigationStarting uintptr
+field ICoreWebView2Vtbl.AddContentLoading uintptr
+field ICoreWebView2Vtbl.RemoveContentLoading uintptr
+field ICoreWebView2Vtbl.AddSourceChanged uintptr
+field ICoreWebView2Vtbl.RemoveSourceChanged uintptr
+field ICoreWebView2Vtbl.AddHistoryChanged uintptr
+field ICoreWebView2Vtbl.RemoveHistoryChanged uintptr
+field ICoreWebView2Vtbl.AddNavigationCompleted uintptr
+field ICoreWebView2Vtbl.RemoveNavigationCompleted uintptr
+field ICoreWebView2Vtbl.AddFrameNavigationStarting uintptr
+field ICoreWebView2Vtbl.RemoveFrameNavigationStarting uintptr
+field ICoreWebView2Vtbl.AddFrameNavigationCompleted uintptr
+field ICoreWebView2Vtbl.RemoveFrameNavigationCompleted uintptr
+field ICoreWebView2Vtbl.AddScriptDialogOpening uintptr
+field ICoreWebView2Vtbl.RemoveScriptDialogOpening uintptr
+field ICoreWebView2Vtbl.AddPermissionRequested uintptr
+field ICoreWebView2Vtbl.RemovePermissionRequested uintptr
+field ICoreWebView2Vtbl.AddProcessFailed uintptr
+field ICoreWebView2Vtbl.RemoveProcessFailed uintptr
+field ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated uintptr
+field ICoreWebView2Vtbl.RemoveScriptToExecuteOnDocumentCreated uintptr
+field ICoreWebView2Vtbl.ExecuteScript uintptr
+field ICoreWebView2Vtbl.CapturePreview uintptr
+field ICoreWebView2Vtbl.Reload uintptr
+field ICoreWebView2Vtbl.PostWebMessageAsJson uintptr
+field ICoreWebView2Vtbl.PostWebMessageAsString uintptr
+field ICoreWebView2Vtbl.AddWebMessageReceived uintptr
+field ICoreWebView2Vtbl.RemoveWebMessageReceived uintptr
+field ICoreWebView2Vtbl.CallDevToolsProtocolMethod uintptr
+field ICoreWebView2Vtbl.GetBrowserProcessId uintptr
+field ICoreWebView2Vtbl.GetCanGoBack uintptr
+field ICoreWebView2Vtbl.GetCanGoForward uintptr
+field ICoreWebView2Vtbl.GoBack uintptr
+field ICoreWebView2Vtbl.GoForward uintptr
+field ICoreWebView2Vtbl.GetDevToolsProtocolEventReceiver uintptr
+field ICoreWebView2Vtbl.Stop uintptr
+field ICoreWebView2Vtbl.AddNewWindowRequested uintptr
+field ICoreWebView2Vtbl.RemoveNewWindowRequested uintptr
+field ICoreWebView2Vtbl.AddDocumentTitleChanged uintptr
+field ICoreWebView2Vtbl.RemoveDocumentTitleChanged uintptr
+field ICoreWebView2Vtbl.GetDocumentTitle uintptr
+field ICoreWebView2Vtbl.AddHostObjectToScript uintptr
+field ICoreWebView2Vtbl.RemoveHostObjectFromScript uintptr
+field ICoreWebView2Vtbl.OpenDevToolsWindow uintptr
+field ICoreWebView2Vtbl.AddContainsFullScreenElementChanged uintptr
+field ICoreWebView2Vtbl.RemoveContainsFullScreenElementChanged uintptr
+field ICoreWebView2Vtbl.GetContainsFullScreenElement uintptr
+field ICoreWebView2Vtbl.AddWebResourceRequested uintptr
+field ICoreWebView2Vtbl.RemoveWebResourceRequested uintptr
+field ICoreWebView2Vtbl.AddWebResourceRequestedFilter uintptr
+field ICoreWebView2Vtbl.RemoveWebResourceRequestedFilter uintptr
+field ICoreWebView2Vtbl.AddWindowCloseRequested uintptr
+field ICoreWebView2Vtbl.RemoveWindowCloseRequested uintptr
+type ICoreWebView2WebMessageReceivedEventArgs struct
+field ICoreWebView2WebMessageReceivedEventArgs.Vtbl *ICoreWebView2WebMessageReceivedEventArgsVtbl
+method ICoreWebView2WebMessageReceivedEventArgs.GetSource() string
+method ICoreWebView2WebMessageReceivedEventArgs.GetWebMessageAsJson() (string, bool)
+method ICoreWebView2WebMessageReceivedEventArgs.TryGetWebMessageAsString() (string, bool)
+type ICoreWebView2WebMessageReceivedEventArgsVtbl struct
+field ICoreWebView2WebMessageReceivedEventArgsVtbl.GetSource uintptr
+field ICoreWebView2WebMessageReceivedEventArgsVtbl.GetWebMessageAsJson uintptr
+field ICoreWebView2WebMessageReceivedEventArgsVtbl.TryGetWebMessageAsString uintptr
+type ICoreWebView2WebResourceRequest struct
+field ICoreWebView2WebResourceRequest.Vtbl *ICoreWebView2WebResourceRequestVtbl
+method ICoreWebView2WebResourceRequest.GetContent() *IStream
+method ICoreWebView2WebResourceRequest.GetHeaders() *ICoreWebView2HttpRequestHeaders
+method ICoreWebView2WebResourceRequest.GetMethod() string
+method ICoreWebView2WebResourceRequest.GetUri() string
+method ICoreWebView2WebResourceRequest.Release() uint32
+type ICoreWebView2WebResourceRequestVtbl struct
+field ICoreWebView2WebResourceRequestVtbl.GetUri uintptr
+field ICoreWebView2WebResourceRequestVtbl.PutUri uintptr
+field ICoreWebView2WebResourceRequestVtbl.GetMethod uintptr
+field ICoreWebView2WebResourceRequestVtbl.PutMethod uintptr
+field ICoreWebView2WebResourceRequestVtbl.GetContent uintptr
+field ICoreWebView2WebResourceRequestVtbl.PutContent uintptr
+field ICoreWebView2WebResourceRequestVtbl.GetHeaders uintptr
+type ICoreWebView2WebResourceRequestedEventArgs struct
+field ICoreWebView2WebResourceRequestedEventArgs.Vtbl *ICoreWebView2WebResourceRequestedEventArgsVtbl
+method ICoreWebView2WebResourceRequestedEventArgs.AddRef() uint32
+method ICoreWebView2WebResourceRequestedEventArgs.GetDeferral() (*ICoreWebView2Deferral, error)
+method ICoreWebView2WebResourceRequestedEventArgs.GetRequest() (*ICoreWebView2WebResourceRequest, error)
+method ICoreWebView2WebResourceRequestedEventArgs.PutResponse(*ICoreWebView2WebResourceResponse) error
+method ICoreWebView2WebResourceRequestedEventArgs.Release() uint32
+type ICoreWebView2WebResourceRequestedEventArgsVtbl struct
+field ICoreWebView2WebResourceRequestedEventArgsVtbl.GetRequest uintptr
+field ICoreWebView2WebResourceRequestedEventArgsVtbl.GetResponse uintptr
+field ICoreWebView2WebResourceRequestedEventArgsVtbl.PutResponse uintptr
+field ICoreWebView2WebResourceRequestedEventArgsVtbl.GetDeferral uintptr
+field ICoreWebView2WebResourceRequestedEventArgsVtbl.GetResourceContext uintptr
+type ICoreWebView2WebResourceResponse struct
+field ICoreWebView2WebResourceResponse.Vtbl *ICoreWebView2WebResourceResponseVtbl
+method ICoreWebView2WebResourceResponse.Release() uint32
+type ICoreWebView2WebResourceResponseVtbl struct
+field ICoreWebView2WebResourceResponseVtbl.GetContent uintptr
+field ICoreWebView2WebResourceResponseVtbl.PutContent uintptr
+field ICoreWebView2WebResourceResponseVtbl.GetHeaders uintptr
+field ICoreWebView2WebResourceResponseVtbl.GetStatusCode uintptr
+field ICoreWebView2WebResourceResponseVtbl.PutStatusCode uintptr
+field ICoreWebView2WebResourceResponseVtbl.GetReasonPhrase uintptr
+field ICoreWebView2WebResourceResponseVtbl.PutReasonPhrase uintptr
+type ICoreWebView2_4 struct
+field ICoreWebView2_4.Vtbl *ICoreWebView2_4Vtbl
+method ICoreWebView2_4.AddDownloadStarting(uintptr) (EventRegistrationToken, error)
+method ICoreWebView2_4.Release() uint32
+method ICoreWebView2_4.RemoveDownloadStarting(EventRegistrationToken)
+type ICoreWebView2_4Vtbl struct
+field ICoreWebView2_4Vtbl.AddWebResourceResponseReceived uintptr
+field ICoreWebView2_4Vtbl.RemoveWebResourceResponseReceived uintptr
+field ICoreWebView2_4Vtbl.NavigateWithWebResourceRequest uintptr
+field ICoreWebView2_4Vtbl.AddDOMContentLoaded uintptr
+field ICoreWebView2_4Vtbl.RemoveDOMContentLoaded uintptr
+field ICoreWebView2_4Vtbl.GetCookieManager uintptr
+field ICoreWebView2_4Vtbl.GetEnvironment uintptr
+field ICoreWebView2_4Vtbl.TrySuspend uintptr
+field ICoreWebView2_4Vtbl.Resume uintptr
+field ICoreWebView2_4Vtbl.GetIsSuspended uintptr
+field ICoreWebView2_4Vtbl.SetVirtualHostNameToFolderMapping uintptr
+field ICoreWebView2_4Vtbl.ClearVirtualHostNameToFolderMapping uintptr
+field ICoreWebView2_4Vtbl.AddFrameCreated uintptr
+field ICoreWebView2_4Vtbl.RemoveFrameCreated uintptr
+field ICoreWebView2_4Vtbl.AddDownloadStarting uintptr
+field ICoreWebView2_4Vtbl.RemoveDownloadStarting uintptr
+const IDC_ARROW untyped int = 32512
+type IDCompositionDevice struct
+field IDCompositionDevice.Vtbl *IDCompositionDeviceVtbl
+method IDCompositionDevice.AddRef() uint32
+method IDCompositionDevice.Commit() error
+method IDCompositionDevice.CreateTargetForHwnd(uintptr, bool) (*IDCompositionTarget, error)
+method IDCompositionDevice.CreateVisual() (*IDCompositionVisual, error)
+method IDCompositionDevice.Release() uint32
+type IDCompositionDeviceVtbl struct
+field IDCompositionDeviceVtbl.Commit uintptr
+field IDCompositionDeviceVtbl.WaitForCommitCompletion uintptr
+field IDCompositionDeviceVtbl.GetFrameStatistics uintptr
+field IDCompositionDeviceVtbl.CreateTargetForHwnd uintptr
+field IDCompositionDeviceVtbl.CreateVisual uintptr
+type IDCompositionTarget struct
+field IDCompositionTarget.Vtbl *IDCompositionTargetVtbl
+method IDCompositionTarget.AddRef() uint32
+method IDCompositionTarget.Release() uint32
+method IDCompositionTarget.SetRoot(*IDCompositionVisual) error
+type IDCompositionTargetVtbl struct
+field IDCompositionTargetVtbl.SetRoot uintptr
+type IDCompositionVisual struct
+field IDCompositionVisual.Vtbl *IDCompositionVisualVtbl
+method IDCompositionVisual.AddRef() uint32
+method IDCompositionVisual.AddVisual(uintptr, bool, uintptr) error
+method IDCompositionVisual.Release() uint32
+method IDCompositionVisual.RemoveAllVisuals() error
+method IDCompositionVisual.RemoveVisual(uintptr) error
+method IDCompositionVisual.SetContent(uintptr) error
+type IDCompositionVisualVtbl struct
+field IDCompositionVisualVtbl.SetOffsetX1 uintptr
+field IDCompositionVisualVtbl.SetOffsetX2 uintptr
+field IDCompositionVisualVtbl.SetOffsetY1 uintptr
+field IDCompositionVisualVtbl.SetOffsetY2 uintptr
+field IDCompositionVisualVtbl.SetTransform1 uintptr
+field IDCompositionVisualVtbl.SetTransform2 uintptr
+field IDCompositionVisualVtbl.SetTransformParent uintptr
+field IDCompositionVisualVtbl.SetEffect uintptr
+field IDCompositionVisualVtbl.SetBitmapInterpolationMode uintptr
+field IDCompositionVisualVtbl.SetBorderMode uintptr
+field IDCompositionVisualVtbl.SetClip1 uintptr
+field IDCompositionVisualVtbl.SetClip2 uintptr
+field IDCompositionVisualVtbl.SetContent uintptr
+field IDCompositionVisualVtbl.AddVisual uintptr
+field IDCompositionVisualVtbl.RemoveVisual uintptr
+field IDCompositionVisualVtbl.RemoveAllVisuals uintptr
+field IDCompositionVisualVtbl.SetCompositeMode uintptr
+const IDOK untyped int = 1
+var IIDCoreWebView2 GUID
+var IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler GUID
+var IIDCoreWebView2CompositionController GUID
+var IIDCoreWebView2ContainsFullScreenElementChangedEventHandler GUID
+var IIDCoreWebView2ContentLoadingEventHandler GUID
+var IIDCoreWebView2Controller GUID
+var IIDCoreWebView2Controller2 GUID
+var IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler GUID
+var IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler GUID
+var IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler GUID
+var IIDCoreWebView2CursorChangedEventHandler GUID
+var IIDCoreWebView2CustomSchemeRegistration GUID
+var IIDCoreWebView2DownloadStartingEventHandler GUID
+var IIDCoreWebView2Environment GUID
+var IIDCoreWebView2Environment3 GUID
+var IIDCoreWebView2EnvironmentOptions GUID
+var IIDCoreWebView2EnvironmentOptions4 GUID
+var IIDCoreWebView2NavigationCompletedEventHandler GUID
+var IIDCoreWebView2NavigationStartingEventHandler GUID
+var IIDCoreWebView2NewWindowRequestedEventHandler GUID
+var IIDCoreWebView2ProcessFailedEventHandler GUID
+var IIDCoreWebView2Settings2 GUID
+var IIDCoreWebView2StateChangedEventHandler GUID
+var IIDCoreWebView2WebMessageReceivedEventHandler GUID
+var IIDCoreWebView2WebResourceRequestedEventHandler GUID
+var IIDCoreWebView2WindowCloseRequestedEventHandler GUID
+var IIDCoreWebView2_4 GUID
+var IIDDCompositionDevice GUID
+var IIDDCompositionTarget GUID
+var IIDDCompositionVisual GUID
+var IIDTaskbarList2 GUID
+var IIDUnknown GUID
+type IStream struct
+field IStream.Vtbl *IStreamVtbl
+method IStream.ReadAll(int) ([]byte, error)
+method IStream.Release() uint32
+type IStreamVtbl struct
+field IStreamVtbl.Read uintptr
+field IStreamVtbl.Write uintptr
+field IStreamVtbl.Seek uintptr
+field IStreamVtbl.SetSize uintptr
+field IStreamVtbl.CopyTo uintptr
+field IStreamVtbl.Commit uintptr
+field IStreamVtbl.Revert uintptr
+field IStreamVtbl.LockRegion uintptr
+field IStreamVtbl.UnlockRegion uintptr
+field IStreamVtbl.Stat uintptr
+field IStreamVtbl.Clone uintptr
+type ITaskbarList2 struct
+field ITaskbarList2.Vtbl *ITaskbarList2Vtbl
+method ITaskbarList2.HrInit() uintptr
+method ITaskbarList2.MarkFullscreenWindow(uintptr, bool) uintptr
+method ITaskbarList2.Release()
+type ITaskbarList2Vtbl struct
+field ITaskbarList2Vtbl.HrInit uintptr
+field ITaskbarList2Vtbl.AddTab uintptr
+field ITaskbarList2Vtbl.DeleteTab uintptr
+field ITaskbarList2Vtbl.ActivateTab uintptr
+field ITaskbarList2Vtbl.SetActiveAlt uintptr
+field ITaskbarList2Vtbl.MarkFullscreenWindow uintptr
+type IUnknownVtbl struct
+field IUnknownVtbl.QueryInterface uintptr
+field IUnknownVtbl.AddRef uintptr
+field IUnknownVtbl.Release uintptr
+func IsHarmlessControllerAbort(uintptr, bool) bool
+func IsThemeSettingChange(string) bool
+func LogicalToPhysical(int, uint32) int
+type MARGINS struct
+field MARGINS.CxLeftWidth int32
+field MARGINS.CxRightWidth int32
+field MARGINS.CyTopHeight int32
+field MARGINS.CyBottomHeight int32
+const MB_ICONERROR untyped int = 16
+const MB_ICONINFO untyped int = 64
+const MB_ICONWARNING untyped int = 48
+const MB_OK untyped int = 0
+const MB_OKCANCEL untyped int = 1
+const MDT_EFFECTIVE_DPI untyped int = 0
+type MINMAXINFO struct
+field MINMAXINFO.Reserved POINT
+field MINMAXINFO.MaxSize POINT
+field MINMAXINFO.MaxPosition POINT
+field MINMAXINFO.MinTrackSize POINT
+field MINMAXINFO.MaxTrackSize POINT
+type MONITORINFO struct
+field MONITORINFO.CbSize uint32
+field MONITORINFO.RcMonitor RECT
+field MONITORINFO.RcWork RECT
+field MONITORINFO.DwFlags uint32
+type MONITORINFOEXW struct
+field MONITORINFOEXW.SzDevice [32]uint16
+const MONITORINFOF_PRIMARY untyped int = 1
+const MONITOR_DEFAULTTONEAREST untyped int = 2
+const MONITOR_DEFAULTTONULL untyped int = 0
+type MSG struct
+field MSG.HWnd uintptr
+field MSG.Message uint32
+field MSG.WParam uintptr
+field MSG.LParam uintptr
+field MSG.Time uint32
+field MSG.Pt POINT
+func MakePointsLParam(int32, int32) uintptr
+type MenuAccelerator struct
+field MenuAccelerator.Ctrl bool
+field MenuAccelerator.Shift bool
+field MenuAccelerator.Alt bool
+field MenuAccelerator.VK uint16
+method MenuAccelerator.FVirt() byte
+type MenuCommandHandler func(uintptr, uint16) bool
+func MessageBoxFlagsForKind(string) uint32
+func MessageDialog(uintptr, MessageDialogOptions) error
+type MessageDialogOptions struct
+field MessageDialogOptions.Title string
+field MessageDialogOptions.Message string
+field MessageDialogOptions.Kind string
+type MouseInputEvent struct
+field MouseInputEvent.Kind uint32
+field MouseInputEvent.VirtualKeys uint32
+field MouseInputEvent.MouseData uint32
+field MouseInputEvent.Point POINT
+field MouseInputEvent.IsScreenCoords bool
+field MouseInputEvent.IsButtonDown bool
+field MouseInputEvent.IsButtonUp bool
+field MouseInputEvent.IsMouseMove bool
+field MouseInputEvent.IsMouseLeave bool
+field MouseInputEvent.RetVal uintptr
+func MustParseGUID(string) GUID
+type NCCALCSIZE_PARAMS struct
+field NCCALCSIZE_PARAMS.Rgrc [3]RECT
+field NCCALCSIZE_PARAMS.Lppos uintptr
+const NavigationBackForward github.com/choism4/gouri/pkg/core.NavigationType = "back_forward"
+const NavigationFormResubmit github.com/choism4/gouri/pkg/core.NavigationType = "form_resubmitted"
+const NavigationFormSubmitted github.com/choism4/gouri/pkg/core.NavigationType = "form_submitted"
+type NavigationHandler = github.com/choism4/gouri/pkg/core.NavigationHandler
+const NavigationLinkClicked github.com/choism4/gouri/pkg/core.NavigationType = "link_clicked"
+const NavigationOther github.com/choism4/gouri/pkg/core.NavigationType = "other"
+const NavigationReload github.com/choism4/gouri/pkg/core.NavigationType = "reload"
+type NavigationRequest = github.com/choism4/gouri/pkg/core.NavigationRequest
+type NavigationType = github.com/choism4/gouri/pkg/core.NavigationType
+func NewApp(...Option) (*App, error)
+func NormalizeAppUserModelID(string) string
+func NormalizeMenuRole(string) string
+func NormalizeWebMessagePayload(string, bool) ([]byte, bool)
+func NormalizeWindowTheme(string) (uint32, string, error)
+const OFN_ALLOWMULTISELECT untyped int = 512
+const OFN_EXPLORER untyped int = 524288
+const OFN_FILEMUSTEXIST untyped int = 4096
+const OFN_NOCHANGEDIR untyped int = 8
+const OFN_OVERWRITEPROMPT untyped int = 2
+const OFN_PATHMUSTEXIST untyped int = 2048
+type OPENFILENAMEW struct
+field OPENFILENAMEW.LStructSize uint32
+field OPENFILENAMEW.HwndOwner uintptr
+field OPENFILENAMEW.HInstance uintptr
+field OPENFILENAMEW.LpstrFilter *uint16
+field OPENFILENAMEW.LpstrCustomFilter *uint16
+field OPENFILENAMEW.NMaxCustFilter uint32
+field OPENFILENAMEW.NFilterIndex uint32
+field OPENFILENAMEW.LpstrFile *uint16
+field OPENFILENAMEW.NMaxFile uint32
+field OPENFILENAMEW.LpstrFileTitle *uint16
+field OPENFILENAMEW.NMaxFileTitle uint32
+field OPENFILENAMEW.LpstrInitialDir *uint16
+field OPENFILENAMEW.LpstrTitle *uint16
+field OPENFILENAMEW.Flags uint32
+field OPENFILENAMEW.NFileOffset uint16
+field OPENFILENAMEW.NFileExtension uint16
+field OPENFILENAMEW.LpstrDefExt *uint16
+field OPENFILENAMEW.LCustData uintptr
+field OPENFILENAMEW.LpfnHook uintptr
+field OPENFILENAMEW.LpTemplateName *uint16
+field OPENFILENAMEW.PvReserved uintptr
+field OPENFILENAMEW.DwReserved uint32
+field OPENFILENAMEW.FlagsEx uint32
+type OpenDialogOptions struct
+field OpenDialogOptions.Title string
+field OpenDialogOptions.DefaultPath string
+field OpenDialogOptions.Directory bool
+field OpenDialogOptions.Multiple bool
+field OpenDialogOptions.Filters []DialogFilter
+func OpenFileDialog(uintptr, OpenDialogOptions) ([]string, bool, error)
+func OpenFolderDialog(uintptr, OpenDialogOptions) ([]string, bool, error)
+type Option func(*App)
+type POINT struct
+field POINT.X int32
+field POINT.Y int32
+method POINT.Pack64() uint64
+func PackCreateEnvironmentArgs(bool, uintptr, uintptr, uintptr, uintptr) []uintptr
+type PageLoadEvent = github.com/choism4/gouri/pkg/core.PageLoadEvent
+type PageLoadEventType = github.com/choism4/gouri/pkg/core.PageLoadEventType
+const PageLoadFailed github.com/choism4/gouri/pkg/core.PageLoadEventType = "failed"
+const PageLoadFinished github.com/choism4/gouri/pkg/core.PageLoadEventType = "finished"
+type PageLoadHandler = github.com/choism4/gouri/pkg/core.PageLoadHandler
+const PageLoadStarted github.com/choism4/gouri/pkg/core.PageLoadEventType = "started"
+func ParseByteRange(string, int64) (int64, int64, bool)
+func ParseMenuAccelerator(string) (MenuAccelerator, error)
+func ParseOpenFileNameResult([]uint16, bool) []string
+func ParseWMDPIChanged(uintptr) uint32
+func ParseWMMove(uintptr) (int, int)
+func ParseWMSize(uintptr, uintptr) (int, int, bool)
+func PhysicalToLogical(int, uint32) int
+type RECT struct
+field RECT.Left int32
+field RECT.Top int32
+field RECT.Right int32
+field RECT.Bottom int32
+func RGBAFloatToUint8(float64) uint8
+const RRF_RT_REG_DWORD untyped int = 16
+func ReasonPhraseForStatus(int) string
+func ResolveCustomScheme(string, func(string) bool) (string, bool)
+func ResolveEraseBackground(bool, bool, COREWEBVIEW2_COLOR, bool) (uint32, bool)
+func ResolveInitialURL(github.com/choism4/gouri/pkg/core.WindowOptions, github.com/choism4/gouri/pkg/core.Config, bool, bool, bool, bool, string, string) string
+func ResolveWindowTheme(string, func() bool) (uint32, string, error)
+func RestoreStyleAfterFullscreen(uint32, bool) uint32
+type RouterFunc func(context.Context, []byte) (string, error)
+func RunOnWindowThread(uintptr, func()) error
+const SIZE_MINIMIZED untyped int = 1
+const SM_CXFRAME untyped int = 32
+const SM_CXPADDEDBORDER untyped int = 92
+const SM_CXSCREEN untyped int = 0
+const SM_CYFRAME untyped int = 33
+const SM_CYSCREEN untyped int = 1
+const SWP_FRAMECHANGED untyped int = 32
+const SWP_NOACTIVATE untyped int = 16
+const SWP_NOMOVE untyped int = 2
+const SWP_NOSIZE untyped int = 1
+const SWP_NOZORDER untyped int = 4
+const SWP_SHOWWINDOW untyped int = 64
+const SW_HIDE untyped int = 0
+const SW_MINIMIZE untyped int = 6
+const SW_RESTORE untyped int = 9
+const SW_SHOW untyped int = 5
+const SW_SHOWMAXIMIZED untyped int = 3
+const SW_SHOWNOACTIVATE untyped int = 4
+const SW_SHOWNORMAL untyped int = 1
+func SafeMarshalJSON(any) ([]byte, error)
+func SanitizeJSONValue(any) any
+type SaveDialogOptions struct
+field SaveDialogOptions.Title string
+field SaveDialogOptions.DefaultPath string
+field SaveDialogOptions.Filters []DialogFilter
+func SaveFileDialog(uintptr, SaveDialogOptions) (string, bool, error)
+func ScaleFactorFromDPI(uint32) float64
+type SchemeHandler interface
+method SchemeHandler.StartURLSchemeTask(SchemeTask)
+method SchemeHandler.StopURLSchemeTask(SchemeTask)
+type SchemeHandlerFunc func(SchemeTask)
+method SchemeHandlerFunc.StartURLSchemeTask(SchemeTask)
+method SchemeHandlerFunc.StopURLSchemeTask(SchemeTask)
+type SchemeResponseData struct
+field SchemeResponseData.StatusCode int
+field SchemeResponseData.ReasonPhrase string
+field SchemeResponseData.Headers map[string]string
+field SchemeResponseData.Body []byte
+type SchemeTask interface
+method SchemeTask.Body() []byte
+method SchemeTask.Fail(error)
+method SchemeTask.Headers() map[string]string
+method SchemeTask.Method() string
+method SchemeTask.Respond(int, map[string]string, []byte) error
+method SchemeTask.URL() string
+method SchemeTask.WindowLabel() string
+func SchemeTaskContext(SchemeTask) context.Context
+func SetWindowAccelerators(uintptr, string, []WindowAccelerator) error
+func SetWindowMenuBar(uintptr, uintptr) error
+func SmokeTestOptionsFromEnv() []Option
+func SucceededHRESULT(uintptr) bool
+const TME_LEAVE untyped int = 2
+type TRACKMOUSEEVENT struct
+field TRACKMOUSEEVENT.CbSize uint32
+field TRACKMOUSEEVENT.DwFlags uint32
+field TRACKMOUSEEVENT.HwndTrack uintptr
+field TRACKMOUSEEVENT.DwHoverTime uint32
+func TranslateWin32MouseMessage(uintptr, uintptr, uintptr) (MouseInputEvent, bool)
+func ValidateIconRGBA([]byte, int, int) error
+const WA_INACTIVE untyped int = 0
+type WINDOWPLACEMENT struct
+field WINDOWPLACEMENT.Length uint32
+field WINDOWPLACEMENT.Flags uint32
+field WINDOWPLACEMENT.ShowCmd uint32
+field WINDOWPLACEMENT.PtMinPosition POINT
+field WINDOWPLACEMENT.PtMaxPosition POINT
+field WINDOWPLACEMENT.RcNormalPosition RECT
+func WMSetIconArgs(uintptr) [2][2]uintptr
+const WM_ACTIVATE untyped int = 6
+const WM_APP untyped int = 32768
+const WM_APP_DISPATCH untyped int = 32769
+const WM_CLOSE untyped int = 16
+const WM_COMMAND untyped int = 273
+const WM_DESTROY untyped int = 2
+const WM_DPICHANGED untyped int = 736
+const WM_DROPFILES untyped int = 563
+const WM_ENTERSIZEMOVE untyped int = 561
+const WM_ERASEBKGND untyped int = 20
+const WM_EXITSIZEMOVE untyped int = 562
+const WM_GETMINMAXINFO untyped int = 36
+const WM_KILLFOCUS untyped int = 8
+const WM_LBUTTONDBLCLK untyped int = 515
+const WM_LBUTTONDOWN untyped int = 513
+const WM_LBUTTONUP untyped int = 514
+const WM_MBUTTONDBLCLK untyped int = 521
+const WM_MBUTTONDOWN untyped int = 519
+const WM_MBUTTONUP untyped int = 520
+const WM_MOUSEHWHEEL untyped int = 526
+const WM_MOUSELEAVE untyped int = 675
+const WM_MOUSEMOVE untyped int = 512
+const WM_MOUSEWHEEL untyped int = 522
+const WM_MOVE untyped int = 3
+const WM_NCCALCSIZE untyped int = 131
+const WM_NCHITTEST untyped int = 132
+const WM_NCLBUTTONDOWN untyped int = 161
+const WM_QUIT untyped int = 18
+const WM_RBUTTONDBLCLK untyped int = 518
+const WM_RBUTTONDOWN untyped int = 516
+const WM_RBUTTONUP untyped int = 517
+const WM_SETCURSOR untyped int = 32
+const WM_SETFOCUS untyped int = 7
+const WM_SETICON untyped int = 128
+const WM_SETTINGCHANGE untyped int = 26
+const WM_SIZE untyped int = 5
+const WM_XBUTTONDBLCLK untyped int = 525
+const WM_XBUTTONDOWN untyped int = 523
+const WM_XBUTTONUP untyped int = 524
+type WNDCLASSEXW struct
+field WNDCLASSEXW.CbSize uint32
+field WNDCLASSEXW.Style uint32
+field WNDCLASSEXW.LpfnWndProc uintptr
+field WNDCLASSEXW.CbClsExtra int32
+field WNDCLASSEXW.CbWndExtra int32
+field WNDCLASSEXW.HInstance uintptr
+field WNDCLASSEXW.HIcon uintptr
+field WNDCLASSEXW.HCursor uintptr
+field WNDCLASSEXW.HbrBackground uintptr
+field WNDCLASSEXW.LpszMenuName *uint16
+field WNDCLASSEXW.LpszClassName *uint16
+field WNDCLASSEXW.HIconSm uintptr
+const WS_CAPTION untyped int = 12582912
+const WS_CHILD untyped int = 1073741824
+const WS_CLIPCHILDREN untyped int = 33554432
+const WS_CLIPSIBLINGS untyped int = 67108864
+const WS_EX_NOACTIVATE untyped int = 134217728
+const WS_EX_NOREDIRECTIONBITMAP untyped int = 2097152
+const WS_EX_TOOLWINDOW untyped int = 128
+const WS_MAXIMIZE untyped int = 16777216
+const WS_MAXIMIZEBOX untyped int = 65536
+const WS_MINIMIZEBOX untyped int = 131072
+const WS_OVERLAPPED untyped int = 0
+const WS_OVERLAPPEDWINDOW untyped int = 13565952
+const WS_POPUP untyped int = 2147483648
+const WS_SYSMENU untyped int = 524288
+const WS_THICKFRAME untyped int = 262144
+const WS_VISIBLE untyped int = 268435456
+func WebView2ColorFromHex(string) (COREWEBVIEW2_COLOR, bool)
+func WebView2ColorFromRGBA(float64, float64, float64, float64) (COREWEBVIEW2_COLOR, error)
+const WebView2InternalCheckRunningInstance uintptr = 1
+const WebView2RuntimeTypeEmbedded uintptr = 1
+const WebView2RuntimeTypeInstalled uintptr = 0
+type Window struct
+method Window.AttachChildView(uintptr, github.com/choism4/gouri/pkg/core.NativeZOrder) error
+method Window.AttachCompositionVisual(uintptr, github.com/choism4/gouri/pkg/core.NativeZOrder) error
+method Window.Center() error
+method Window.Close() error
+method Window.CommitComposition() error
+method Window.CompositionDevice() uintptr
+method Window.CompositionRootVisual() uintptr
+method Window.CompositionWebViewVisual() uintptr
+method Window.DetachChildView(uintptr) error
+method Window.Eval(string) error
+method Window.Flag(string) (bool, error)
+method Window.Focus() error
+method Window.HWND() uintptr
+method Window.Hide() error
+method Window.ID() string
+method Window.InnerPosition() (int, int)
+method Window.InnerSize() (int, int)
+method Window.IsFocused() bool
+method Window.IsFullscreen() bool
+method Window.IsMaximized() bool
+method Window.IsMinimized() bool
+method Window.IsVisible() bool
+method Window.LoadHTML(string, string) error
+method Window.LoadURL(string) error
+method Window.Maximize() error
+method Window.Minimize() error
+method Window.NativeHandle() uintptr
+method Window.OuterPosition() (int, int)
+method Window.OuterSize() (int, int)
+method Window.Reload() error
+method Window.ScaleFactor() float64
+method Window.SetAlwaysOnTop(bool) error
+method Window.SetBackgroundColor(float64, float64, float64, float64) error
+method Window.SetDecorations(bool) error
+method Window.SetFlag(string, bool) error
+method Window.SetFullscreen(bool) error
+method Window.SetIcon([]byte, int, int) error
+method Window.SetIconBytes([]byte) error
+method Window.SetMinSize(int, int) error
+method Window.SetPosition(int, int) error
+method Window.SetResizable(bool) error
+method Window.SetSize(int, int)
+method Window.SetTheme(string) error
+method Window.SetTitle(string)
+method Window.Show() error
+method Window.StartDragging() error
+method Window.Title() (string, error)
+method Window.ToggleMaximize() error
+method Window.Unmaximize() error
+method Window.Unminimize() error
+method Window.WebViewHWND() uintptr
+type WindowAccelerator struct
+field WindowAccelerator.Accel MenuAccelerator
+field WindowAccelerator.Cmd uint16
+func WindowAcceleratorCount(uintptr) int
+type WindowChrome struct
+field WindowChrome.Decorated bool
+field WindowChrome.Resizable bool
+field WindowChrome.Maximizable bool
+field WindowChrome.Minimizable bool
+func WindowHWNDs() map[string]uintptr
+type WindowLifecycleHandler func(uintptr, string)
+func WithAssetProvider(string, github.com/choism4/gouri/pkg/core.AssetProvider) Option
+func WithBrowserExecutableFolder(string) Option
+func WithDevMode(bool) Option
+func WithDirectComposition(bool) Option
+func WithDirectIPCHandler(github.com/choism4/gouri/pkg/ipc.DirectIPCHandler) Option
+func WithIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy) Option
+func WithIcon([]byte) Option
+func WithInitScript(string) Option
+func WithLocalOrigins(...string) Option
+func WithLogger(*log/slog.Logger) Option
+func WithMenu([]github.com/choism4/gouri/pkg/core.MenuItem) Option
+func WithMenuHandler(func(string)) Option
+func WithOnDownload(github.com/choism4/gouri/pkg/core.DownloadHandler) Option
+func WithOnExitRequested(func() bool) Option
+func WithOnNavigation(github.com/choism4/gouri/pkg/core.NavigationHandler) Option
+func WithOnOpenURLs(func([]string)) Option
+func WithOnPageLoad(github.com/choism4/gouri/pkg/core.PageLoadHandler) Option
+func WithOnReopen(func(bool) bool) Option
+func WithOnWebContentProcessTerminate(func(string)) Option
+func WithOnWindowCloseRequested(func(string) bool) Option
+func WithOnWindowDPIChanged(func(string, float64)) Option
+func WithOnWindowDestroyed(func(string)) Option
+func WithOnWindowFocusChanged(func(string, bool)) Option
+func WithOnWindowLiveResize(func(string, bool)) Option
+func WithOnWindowResized(func(string, int, int)) Option
+func WithRawIPCHandler(github.com/choism4/gouri/pkg/ipc.RawIPCHandler) Option
+func WithRouter(func(context.Context, []byte) (string, error)) Option
+func WithSchemeHandler(string, SchemeHandler) Option
+func WithSmokeTest(time.Duration) Option
+func WithUserAgent(string) Option
+func WithUserDataFolder(string) Option
+func WithWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks) Option
+type AppOption func(*AppOptions)
+type AppOptions struct
+field AppOptions.Logger *log/slog.Logger
+field AppOptions.InitScripts []string
+field AppOptions.Router func(context.Context, []byte) (string, error)
+field AppOptions.DirectIPCHandler github.com/choism4/gouri/pkg/ipc.DirectIPCHandler
+field AppOptions.Scheme string
+field AppOptions.AssetProvider github.com/choism4/gouri/pkg/core.AssetProvider
+field AppOptions.ProtocolHandler ProtocolHandlerFunc
+field AppOptions.ExtraProtocolHandlers map[string]ProtocolHandlerFunc
+field AppOptions.SmokeTest bool
+field AppOptions.SmokeTimeout time.Duration
+field AppOptions.DevMode bool
+field AppOptions.MenuItems []github.com/choism4/gouri/pkg/core.MenuItem
+field AppOptions.MenuHandler func(string)
+field AppOptions.OnWindowCloseRequested func(string) bool
+field AppOptions.OnExitRequested func() bool
+field AppOptions.OnOpenURLs func([]string)
+field AppOptions.OnReopen func(bool) bool
+field AppOptions.UserAgent string
+field AppOptions.OnNavigation github.com/choism4/gouri/pkg/core.NavigationHandler
+field AppOptions.OnPageLoad github.com/choism4/gouri/pkg/core.PageLoadHandler
+field AppOptions.OnDownload github.com/choism4/gouri/pkg/core.DownloadHandler
+field AppOptions.OnWindowFocusChanged func(string, bool)
+field AppOptions.OnWindowResized func(string, int, int)
+field AppOptions.OnWindowDestroyed func(string)
+field AppOptions.OnWindowLiveResize func(string, bool)
+field AppOptions.OnWindowDPIChanged func(string, float64)
+field AppOptions.OnWebContentProcessTerminate func(string)
+field AppOptions.DirectComposition bool
+field AppOptions.IPCPolicy *github.com/choism4/gouri/pkg/ipc.IPCPolicy
+field AppOptions.LocalOrigins []string
+func DefaultDispatcher() *MainThreadDispatcher
+type DownloadDecision = github.com/choism4/gouri/pkg/core.DownloadDecision
+type DownloadEvent = github.com/choism4/gouri/pkg/core.DownloadEvent
+const DownloadFinished github.com/choism4/gouri/pkg/core.DownloadKind = "finished"
+type DownloadHandler = github.com/choism4/gouri/pkg/core.DownloadHandler
+type DownloadKind = github.com/choism4/gouri/pkg/core.DownloadKind
+const DownloadRequested github.com/choism4/gouri/pkg/core.DownloadKind = "requested"
+var ErrUnsupportedPlatform error
+func IsDevelopment() bool
+func LockMainThread()
+func MainThreadDispatch(func())
+func MainThreadDispatchSync(func())
+type MainThreadDispatcher struct
+method MainThreadDispatcher.Close()
+method MainThreadDispatcher.Dispatch(func())
+method MainThreadDispatcher.DispatchSync(func())
+method MainThreadDispatcher.Drain() int
+method MainThreadDispatcher.Pending() int
+method MainThreadDispatcher.Run(context.Context) error
+method MainThreadDispatcher.SetWakeup(WakeupFunc)
+type MonitorInfo = github.com/choism4/gouri/pkg/core.MonitorInfo
+type MonitorPosition = github.com/choism4/gouri/pkg/core.MonitorPosition
+type MonitorSize = github.com/choism4/gouri/pkg/core.MonitorSize
+type MonitorWorkArea = github.com/choism4/gouri/pkg/core.MonitorWorkArea
+type NativeZOrder = github.com/choism4/gouri/pkg/core.NativeZOrder
+const NativeZOrderAbove github.com/choism4/gouri/pkg/core.NativeZOrder = 0
+const NativeZOrderBelow github.com/choism4/gouri/pkg/core.NativeZOrder = 1
+const NavigationBackForward github.com/choism4/gouri/pkg/core.NavigationType = "back_forward"
+const NavigationFormResubmit github.com/choism4/gouri/pkg/core.NavigationType = "form_resubmitted"
+const NavigationFormSubmitted github.com/choism4/gouri/pkg/core.NavigationType = "form_submitted"
+type NavigationHandler = github.com/choism4/gouri/pkg/core.NavigationHandler
+const NavigationLinkClicked github.com/choism4/gouri/pkg/core.NavigationType = "link_clicked"
+const NavigationOther github.com/choism4/gouri/pkg/core.NavigationType = "other"
+const NavigationReload github.com/choism4/gouri/pkg/core.NavigationType = "reload"
+type NavigationRequest = github.com/choism4/gouri/pkg/core.NavigationRequest
+type NavigationType = github.com/choism4/gouri/pkg/core.NavigationType
+func NewApp(...AppOption) (github.com/choism4/gouri/pkg/core.App, error)
+func NewMainThreadDispatcher(WakeupFunc) *MainThreadDispatcher
+type PageLoadEvent = github.com/choism4/gouri/pkg/core.PageLoadEvent
+type PageLoadEventType = github.com/choism4/gouri/pkg/core.PageLoadEventType
+const PageLoadFailed github.com/choism4/gouri/pkg/core.PageLoadEventType = "failed"
+const PageLoadFinished github.com/choism4/gouri/pkg/core.PageLoadEventType = "finished"
+type PageLoadHandler = github.com/choism4/gouri/pkg/core.PageLoadHandler
+const PageLoadStarted github.com/choism4/gouri/pkg/core.PageLoadEventType = "started"
+type ProtocolHandlerFunc func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte)
+func RaiseFileDescriptorLimit(uint64) error
+func SetDefaultDispatcher(*MainThreadDispatcher)
+type WakeupFunc func()
+type WindowLifecycleHooks = github.com/choism4/gouri/pkg/core.WindowLifecycleHooks
+func WithAssetProvider(string, github.com/choism4/gouri/pkg/core.AssetProvider) AppOption
+func WithDevMode(bool) AppOption
+func WithDirectComposition(bool) AppOption
+func WithDirectIPCHandler(github.com/choism4/gouri/pkg/ipc.DirectIPCHandler) AppOption
+func WithIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy) AppOption
+func WithInitScript(string) AppOption
+func WithLocalOrigins(...string) AppOption
+func WithLogger(*log/slog.Logger) AppOption
+func WithMenu([]github.com/choism4/gouri/pkg/core.MenuItem) AppOption
+func WithMenuHandler(func(string)) AppOption
+func WithOnDownload(github.com/choism4/gouri/pkg/core.DownloadHandler) AppOption
+func WithOnExitRequested(func() bool) AppOption
+func WithOnNavigation(github.com/choism4/gouri/pkg/core.NavigationHandler) AppOption
+func WithOnOpenURLs(func([]string)) AppOption
+func WithOnPageLoad(github.com/choism4/gouri/pkg/core.PageLoadHandler) AppOption
+func WithOnReopen(func(bool) bool) AppOption
+func WithOnWebContentProcessTerminate(func(string)) AppOption
+func WithOnWindowCloseRequested(func(string) bool) AppOption
+func WithOnWindowDPIChanged(func(string, float64)) AppOption
+func WithOnWindowDestroyed(func(string)) AppOption
+func WithOnWindowFocusChanged(func(string, bool)) AppOption
+func WithOnWindowLiveResize(func(string, bool)) AppOption
+func WithOnWindowResized(func(string, int, int)) AppOption
+func WithProtocolHandler(string, ProtocolHandlerFunc) AppOption
+func WithRawIPCHandler(github.com/choism4/gouri/pkg/ipc.RawIPCHandler) AppOption
+func WithRouter(func(context.Context, []byte) (string, error)) AppOption
+func WithSmokeTest(time.Duration) AppOption
+func WithUserAgent(string) AppOption
+func WithWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks) AppOption

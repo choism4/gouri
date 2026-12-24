@@ -18,7 +18,7 @@ func TestBuildCrossCompileWindowsExeAndDLLBundling(t *testing.T) {
 	projectDir := filepath.Join(tmpRoot, "win-smoke")
 	copyDirTree(t, smokeDir, projectDir)
 
-	goMod := "module win-smoke\n\ngo 1.25.0\n\nrequire github.com/choism4/gouri v0.1.0\n\nreplace github.com/choism4/gouri => " + repoRoot + "\n"
+	goMod := renderInitGoMod("win-smoke", repoRoot)
 	if err := os.WriteFile(filepath.Join(projectDir, "go.mod"), []byte(goMod), 0o644); err != nil {
 		t.Fatal(err)
 	}

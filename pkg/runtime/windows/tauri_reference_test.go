@@ -1,4 +1,4 @@
-package windows
+package windows_test
 
 import (
 	"fmt"
@@ -12,18 +12,26 @@ import (
 // referenceDir holds the scenarios and what Tauri did with them.
 const referenceDir = "../../../port/reference/windows-window"
 
-func referenceLines(t *testing.T, file string) (lines []string) {
+func referenceLines(t *testing.T, file string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(referenceDir, file))
+	lines, err := readReference(file)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return lines
+}
+
+func readReference(file string) (lines []string, err error) {
+	b, err := os.ReadFile(filepath.Join(referenceDir, file))
+	if err != nil {
+		return nil, err
 	}
 	for _, l := range strings.Split(string(b), "\n") {
 		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
 			lines = append(lines, l)
 		}
 	}
-	return lines
+	return lines, nil
 }
 
 // refScenario is one line of scenarios.txt with the lines Tauri produced for it, one

@@ -41,10 +41,9 @@ type browser struct {
 	label  string        // of the webview
 	making *NativeWindow // nil if a page or a command makes the window
 
-	attached        bool            // view has given a webview
-	pendingNavToken uint64          // htmldoc navigation token for the current load
-	next            *wry.Navigation // what the engine says about the next question
-	downloads       []*download     // allowed downloads awaiting DownloadEventFinished
+	attached  bool            // view has given a webview
+	next      *wry.Navigation // what the engine says about the next question
+	downloads []*download     // allowed downloads awaiting DownloadEventFinished
 }
 
 type download struct {
@@ -79,6 +78,7 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 
 	navigation := p.NavigationHandler
 	p.NavigationHandler = func(u *url.URL) bool {
+		v.app.askLoad(v.label, false)
 		n := v.details()
 		if n.NewWindow { // NewWindowHandler asks about it
 			return navigation == nil || navigation(u)
@@ -111,19 +111,19 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		}
 		if label, ok := v.window(); ok && u != nil {
 			addr := u.String()
-			if e == tauriruntime.PageLoadEventFinished {
-				v.app.noteNavigationCommitted(v.label, v.pendingNavToken)
-				v.app.setShownPage(v.label, &ipc.PageCall{
-					Window:      label,
-					Origin:      ipc.OriginFromURL(addr),
-					PageURL:     addr,
-					AppDocument: v.app.isAppHTMLDocument(v.label),
-				})
-			} else {
+			// Started comes when the engine has replaced the old document: didCommit, ContentLoading, LOAD_COMMITTED.
+			// From here on the page runs, asks for resources and listens to events.
+			if e != tauriruntime.PageLoadEventFinished {
 				// Only about:blank can match an announced LoadHTML without base.
-				v.pendingNavToken = v.app.noteNavigationStarted(v.label, strings.EqualFold(addr, "about:blank"))
-				// A page that is still loading is not yet committed (fail-closed).
-				v.app.setShownPage(v.label, &ipc.PageCall{Window: label})
+				token := v.app.noteNavigationStarted(v.label, strings.EqualFold(addr, "about:blank"))
+				v.app.noteNavigationCommitted(v.label, token)
+			}
+			if page := (&ipc.PageCall{Window: label}); v.app.loadAsked(v.label) {
+				// The application wants another page already, and WebKitGTK gives us the address of that one.
+				v.app.setShownPage(v.label, page)
+			} else {
+				page.Origin, page.PageURL, page.AppDocument = ipc.OriginFromURL(addr), addr, v.app.isAppHTMLDocument(v.label)
+				v.app.setShownPage(v.label, page)
 			}
 		}
 		kind := core.PageLoadStarted
