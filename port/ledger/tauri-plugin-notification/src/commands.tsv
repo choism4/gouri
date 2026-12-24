@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	fn	is_permission_granted	ca67335bc3f9	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleAsyncCommand	not compared by anybody other than its translator yet
+23	macos,windows,linux,ios,android	fn	request_permission	0455103e970f	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleAsyncCommand	not compared by anybody other than its translator yet
+31	macos,windows,linux,ios,android	fn	notify	a65f0a963a17	translated	read		internal/port/tauripluginnotification/commands.go#Notification.handleAsyncCommand	tests run it with options that are rejected; the parity recording shows a notification; not compared by anybody other than its translator yet
+45	macos,windows,linux	fn	register_action_types	29295baf2e2f	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleAsyncCommand	not compared by anybody other than its translator yet
+62	macos,windows,linux	fn	remove_active	75dec3596d44	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleAsyncCommand	not compared by anybody other than its translator yet
+77	macos,windows,linux	fn	register_listener	4180bcad438e	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleSyncCommand	not compared by anybody other than its translator yet
+88	macos,windows,linux	fn	remove_listener	7ba7e9797300	translated	unit		internal/port/tauripluginnotification/commands.go#Notification.handleSyncCommand	not compared by anybody other than its translator yet

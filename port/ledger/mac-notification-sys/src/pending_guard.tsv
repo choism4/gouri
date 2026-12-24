@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	macos	static	PENDING	637272d686d2	translated	unit		internal/port/macnotificationsys/pending_guard.go#getPending	not compared by anybody other than its translator yet
+26	macos	fn	pending	2d68c13bf12a	translated	unit		internal/port/macnotificationsys/pending_guard.go#getPending	not compared by anybody other than its translator yet
+37	macos	impl	<PendingGuard as Drop>	7760e37f2b65	translated	unit		internal/port/macnotificationsys/pending_guard.go#removePending	deferred by SendNotification; not compared by anybody other than its translator yet
+38	macos	method	<PendingGuard as Drop>::drop	30765f3b6a35	translated	unit		internal/port/macnotificationsys/pending_guard.go#removePending	deferred by SendNotification; not compared by anybody other than its translator yet

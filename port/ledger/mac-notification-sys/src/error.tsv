@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos	impl	application::<ApplicationError as fmt::Display>	cb7f4fe072f0	translated	unit		internal/port/macnotificationsys/error.go#ApplicationError.Error	not compared by anybody other than its translator yet
+22	macos	method	application::<ApplicationError as fmt::Display>::fmt	283645968899	translated	unit		internal/port/macnotificationsys/error.go#ApplicationError.Error	not compared by anybody other than its translator yet
+35	macos	impl	application::<ApplicationError as error::Error>	5236a77bd117	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+53	macos	impl	notification::<NotificationError as fmt::Display>	55e3f16ebba9	translated	unit		internal/port/macnotificationsys/error.go#NotificationError.Error	not compared by anybody other than its translator yet
+54	macos	method	notification::<NotificationError as fmt::Display>::fmt	e6da6677dd84	translated	unit		internal/port/macnotificationsys/error.go#NotificationError.Error	not compared by anybody other than its translator yet
+65	macos	impl	notification::<NotificationError as error::Error>	87ca8e364b41	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+80	macos	impl	<Error as fmt::Display>	8cbe5656b2ab	translated	unit		internal/port/macnotificationsys/error.go#Error.Error	not compared by anybody other than its translator yet
+81	macos	method	<Error as fmt::Display>::fmt	f44a459c2c7d	translated	unit		internal/port/macnotificationsys/error.go#Error.Error	not compared by anybody other than its translator yet
+89	macos	impl	<Error as error::Error>	c4615432c9eb	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+91	macos	impl	<Error as From<ApplicationError>>	a18c0bfca76b	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+92	macos	method	<Error as From<ApplicationError>>::from	3c9692cb1cec	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+97	macos	impl	<Error as From<NotificationError>>	674dea7cb8a3	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+98	macos	method	<Error as From<NotificationError>>::from	1ec4ad440534	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+106	macos	macro	bail!	743f7cd9ad84	not-applicable	read			a marker trait, a conversion for the ? operator or a macro
+122	macos	macro	ensure!	2caea044abda	not-applicable	read			a marker trait, a conversion for the ? operator or a macro

@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos	method	NotificationHandle::new	52e3239a24d2	translated	read		internal/port/notifyrust/platform_darwin.go#NewNotificationHandle	not compared by anybody other than its translator yet
+32	macos	method	NotificationHandle::wait_for_action	d8fed8fb4900	translated	read		internal/port/notifyrust/platform_darwin.go#NotificationHandle.WaitForAction	not compared by anybody other than its translator yet
+73	macos	method	NotificationHandle::wait_for_response	a232d8aecb9b	translated	read		internal/port/notifyrust/platform_darwin.go#NotificationHandle.WaitForResponse	not compared by anybody other than its translator yet
+113	macos	method	NotificationHandle::on_close	fdd6422d1ace	translated	read		internal/port/notifyrust/platform_darwin.go#NotificationHandle.OnClose	not compared by anybody other than its translator yet
+142	macos	impl	<NotificationHandle as Drop>	d4c7d1d87640	translated	read		internal/port/notifyrust/platform_darwin.go#NotificationHandle.Close	the owner calls Close where Rust drops the handle; not compared by anybody other than its translator yet
+143	macos	method	<NotificationHandle as Drop>::drop	7d898e928bbe	translated	read		internal/port/notifyrust/platform_darwin.go#NotificationHandle.Close	the owner calls Close where Rust drops the handle; not compared by anybody other than its translator yet
+170	macos	fn	send_mac_notification	4ef14dce1e22	translated	read		internal/port/notifyrust/platform_darwin.go#sendMacNotification	does not log that actions are ignored next to a reply; not compared by anybody other than its translator yet
+268	macos	fn	show_notification	78edd9d540f6	translated	read		internal/port/notifyrust/platform_darwin.go#showNotification	not compared by anybody other than its translator yet
+275	macos	fn	schedule_notification	7df004c780ac	translated	read		internal/port/notifyrust/platform_darwin.go#scheduleNotification	not compared by anybody other than its translator yet
