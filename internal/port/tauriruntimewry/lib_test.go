@@ -20,6 +20,14 @@ func onEverySystem(t *testing.T, f func(t *testing.T, s *fakeSystem)) {
 	}
 }
 
+// closes is how often each window and webview has to be closed when the runtime has ended.
+func (s *fakeSystem) closes() int {
+	if s.stay && s.os == OSMacOS {
+		return 0
+	}
+	return 1
+}
+
 // newRuntime makes a runtime. When the test is over, it has closed every window and webview once.
 func newRuntime(t *testing.T, s *fakeSystem) *Wry {
 	t.Helper()
@@ -30,12 +38,12 @@ func newRuntime(t *testing.T, s *fakeSystem) *Wry {
 	t.Cleanup(func() {
 		r.Close()
 		for _, w := range s.windows {
-			if w.closes != 1 {
+			if w.closes != s.closes() {
 				t.Errorf("window %d is closed %d times", w.id, w.closes)
 			}
 		}
 		for _, v := range s.webviews {
-			if v.closes != 1 {
+			if v.closes != s.closes() {
 				t.Errorf("webview %s is closed %d times", v.id, v.closes)
 			}
 		}

@@ -12,6 +12,8 @@
 //
 // Departures:
 //   - WindowID says whether it knows the window, where upstream panics.
+//   - Except on macOS, the windows are closed when a run is over. Upstream they stay until the process ends;
+//     see end.
 
 package tauriruntimewry
 
@@ -287,13 +289,16 @@ func (w *Wry) RunReturn(callback func(tauriruntime.RunEvent)) (int32, error) {
 	return w.run(callback)
 }
 
-func (w *Wry) run(callback func(tauriruntime.RunEvent)) (int32, error) {
+func (w *Wry) run(callback func(tauriruntime.RunEvent)) (code int32, err error) {
 	if err := w.start(callback); err != nil {
 		return 0, err
 	}
 	w.used = true
-	defer w.context.whenIdle(w.end)
-	return w.context.system.RunReturn(w.eventLoop, w.context.eventHandler(callback, false))
+	exited := false // not if a callback panics, for example because the setup failed
+	defer func() { w.context.whenIdle(func() { w.end(exited) }) }()
+	code, err = w.context.system.RunReturn(w.eventLoop, w.context.eventHandler(callback, false))
+	exited = err == nil
+	return code, err
 }
 
 // Close drops a runtime that was not run. Rust does not let anybody drop it inside one of its own calls. In
@@ -303,13 +308,23 @@ func (w *Wry) Close() {
 		return
 	}
 	w.used = true
-	w.context.whenIdle(w.end)
+	w.context.whenIdle(func() { w.end(false) })
 }
 
 // end drops the fields of a runtime: the context and the event loop.
-func (w *Wry) end() {
+//
+// After an exit the windows of macOS stay as they are until the process ends, as upstream on every system.
+// There tao's run_return, which run calls too, drops the event handler and with it the runtime's reference to
+// the windows. But the IPC handler of each webview has a Context (create_ipc_handler), which has another one,
+// so nothing closes them. On macOS an application would see the difference, as AppKit tells it that the
+// window closes and is not key and main any more.
+func (w *Wry) end(exited bool) {
 	w.context.close()
-	w.context.drop()
+	if exited && w.context.system.OS() == OSMacOS {
+		w.context.forget()
+	} else {
+		w.context.drop()
+	}
 	w.eventLoop.Close()
 	w.running = false
 	runtime.UnlockOSThread()
