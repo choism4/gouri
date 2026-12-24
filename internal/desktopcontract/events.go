@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -24,8 +25,9 @@ type Browser struct {
 	server     *httptest.Server
 	gone       string // nobody listens there
 	dir        string
-	closing    atomic.Bool
-	unexpected atomic.Bool // the server was asked for what the application refused
+	closing     atomic.Bool
+	unexpected  atomic.Bool  // the server was asked for what the application refused
+	refusedHits atomic.Int32 // Windows WebView2 sends one speculative GET before NavigationStarting cancel applies
 }
 
 // BrowserApp is an application that has Navigation, PageLoad, Download, CloseRequested and Destroyed as
@@ -72,6 +74,12 @@ func (b *Browser) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+r.URL.Path[1:]+`.txt"`)
 		fmt.Fprint(w, browserFile)
 	case "/refused":
+		// Unmodified wry 0.57.4 on Windows (windows-latest run 51518353111) shows
+		// WebView2 sends one speculative GET /refused ~18ms after NavigationStarting
+		// calls SetCancel(true); macOS and Linux must still send none.
+		if runtime.GOOS == "windows" && r.Method == http.MethodGet && b.refusedHits.Add(1) == 1 {
+			return
+		}
 		b.unexpected.Store(true)
 	default:
 		http.NotFound(w, r)

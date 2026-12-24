@@ -86,6 +86,12 @@ func reparseMode(mode os.FileMode, tag, attrs uint32, mounted bool) os.FileMode 
 	return mode
 }
 
+// watchEntryInfo reuses the directory listing metadata (WIN32_FIND_DATA on
+// Windows) so scanning a network share does not reopen every file via parentRoot.
+func watchEntryInfo(_ string, entry os.DirEntry) (os.FileInfo, error) {
+	return entry.Info()
+}
+
 // FindFirstFile returns the long directory entry name even for an 8.3 lookup.
 func diskPath(path string) (string, error) {
 	data, err := findEntry(path)

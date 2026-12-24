@@ -94,7 +94,6 @@ type Window struct {
 	cursorHandlerPtr     uintptr
 	trackingMouse        bool
 	lastNavURL        string
-	preApprovedNavURL string
 	// shown is the page of the last commit, nil before the first one. It is
 	// written on the UI thread.
 	shown      atomic.Pointer[ipc.PageCall]

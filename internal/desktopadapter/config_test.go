@@ -176,7 +176,6 @@ var deliberate = []struct{ path, reason string }{
 	{`app\.windows\[\d+\]\.title`, "the default title is the product name"},
 	{`app\.windows\[\d+\]\.label`, "labels are trimmed, and the second window is window-1"},
 	{`app\.windows\[\d+\]\.resizable`, "a configured window without the key is not resizable"},
-	{`app\.windows\[\d+\]\.center`, "every window opens centered"},
 	{`app\.windows\[\d+\]\.theme`, "a theme that is not known means the system theme, for Tauri light"},
 	{`app\.windows\[\d+\]\.decorations`, "on Linux the title bar goes with hiddenTitle or a titleBarStyle"},
 	{`app\.windows\[\d+\]\.backgroundColor`, "on Linux a transparent window has no background color"},
@@ -334,7 +333,6 @@ var notConverted = []string{
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
 	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.NSIS.InstallMode",
 	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
-	"App.Windows[].Center",          // see ConvertWindow
 }
 
 // TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails

@@ -5,7 +5,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -27,7 +26,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -49,7 +47,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -81,7 +78,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -111,7 +107,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -141,7 +136,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -179,7 +173,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -216,7 +209,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -253,7 +245,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -289,7 +280,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -318,7 +308,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -347,7 +336,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -378,7 +366,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -408,7 +395,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -438,7 +424,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -470,7 +455,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -510,7 +494,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -550,7 +533,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -592,7 +574,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -620,7 +601,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -648,7 +628,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -684,7 +663,6 @@
                 239,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -713,7 +691,6 @@
                 239,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -742,7 +719,6 @@
                 239,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -767,7 +743,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "label": "main",
               "theme": "light",
               "title": "T",
@@ -788,7 +763,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "label": "main",
               "theme": "light",
               "title": "T",
@@ -809,7 +783,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "label": "main",
               "theme": "light",
               "title": "T",
@@ -981,7 +954,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -990,7 +962,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "about",
               "resizable": false,
@@ -1013,7 +984,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1022,7 +992,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "about",
               "resizable": false,
@@ -1045,7 +1014,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1054,7 +1022,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "about",
               "resizable": false,
@@ -1079,7 +1046,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1108,7 +1074,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1131,7 +1096,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1206,7 +1170,6 @@
                 51,
                 68
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1235,7 +1198,6 @@
                 51,
                 68
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1264,7 +1226,6 @@
                 51,
                 68
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1289,7 +1250,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1298,7 +1258,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -1307,7 +1266,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "side",
               "resizable": false,
@@ -1330,7 +1288,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1339,7 +1296,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -1348,7 +1304,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "side",
               "resizable": false,
@@ -1371,7 +1326,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1380,7 +1334,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -1389,7 +1342,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "side",
               "resizable": false,
@@ -1447,7 +1399,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "minHeight": 200.0,
@@ -1471,7 +1422,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "minHeight": 200.0,
@@ -1495,7 +1445,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "minHeight": 200.0,
@@ -1521,7 +1470,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1546,7 +1494,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1573,7 +1520,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1595,7 +1541,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1619,7 +1564,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1641,7 +1585,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1668,7 +1611,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1690,7 +1632,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -1713,7 +1654,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1741,7 +1681,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "mac",
               "title": "Mac",
@@ -1768,7 +1707,6 @@
           },
           "windows": [
             {
-              "center": true,
               "height": 500.0,
               "label": "main",
               "title": "Base",
@@ -1776,7 +1714,6 @@
               "width": 700.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "second",
               "resizable": false,
@@ -1808,7 +1745,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 500.0,
               "label": "main",
               "title": "Base",
@@ -1816,7 +1752,6 @@
               "width": 700.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "second",
               "resizable": false,
@@ -1841,7 +1776,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1885,7 +1819,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1929,7 +1862,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -1981,7 +1913,6 @@
                 204,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2010,7 +1941,6 @@
                 204,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2039,7 +1969,6 @@
                 204,
                 255
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2070,7 +1999,6 @@
                 51,
                 136
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2099,7 +2027,6 @@
                 51,
                 136
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2128,7 +2055,6 @@
                 51,
                 136
               ],
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2153,7 +2079,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2175,7 +2100,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2197,7 +2121,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2221,7 +2144,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2243,7 +2165,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2265,7 +2186,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2289,7 +2209,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2313,7 +2232,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "decorations": false,
               "height": 768.0,
               "label": "main",
@@ -2338,7 +2256,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2364,7 +2281,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2373,7 +2289,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -2396,7 +2311,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2405,7 +2319,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -2428,7 +2341,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2437,7 +2349,6 @@
               "width": 1024.0
             },
             {
-              "center": true,
               "height": 768.0,
               "label": "window-1",
               "resizable": false,
@@ -2473,7 +2384,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2496,7 +2406,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2519,7 +2428,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2555,7 +2463,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2578,7 +2485,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2601,7 +2507,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2626,7 +2531,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "창-ä٣",
               "title": "T",
@@ -2648,7 +2552,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "창-ä٣",
               "title": "T",
@@ -2670,7 +2573,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "창-ä٣",
               "title": "T",
@@ -2727,7 +2629,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2749,7 +2650,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2771,7 +2671,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "title": "Demo",
@@ -2806,7 +2705,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2829,7 +2727,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,
@@ -2852,7 +2749,6 @@
         "app": {
           "windows": [
             {
-              "center": true,
               "height": 768.0,
               "label": "main",
               "resizable": false,

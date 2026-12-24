@@ -1338,27 +1338,6 @@ func (w *Window) LoadURL(rawURL string) error {
 	w.mu.Unlock()
 
 	return w.app.dispatchMainAsync(func() {
-		if onNav := w.app.getOnNavigation(); onNav != nil {
-			req := core.NavigationRequest{
-				WindowLabel:    w.id,
-				URL:            rawURL,
-				IsMainFrame:    true,
-				IsNewWindow:    false,
-				NavigationType: core.NavigationOther,
-			}
-			allow := callBoolCallbackSafe(w.app.Logger(), "on_navigation_panic", true, func() bool {
-				return onNav(req)
-			})
-			if !allow {
-				w.mu.Lock()
-				w.preApprovedNavURL = ""
-				w.mu.Unlock()
-				return
-			}
-			w.mu.Lock()
-			w.preApprovedNavURL = rawURL
-			w.mu.Unlock()
-		}
 		w.withWebView(func(wv *ICoreWebView2) {
 			w.htmlDoc.Cancel()
 			if err := wv.Navigate(rawURL); err != nil {
