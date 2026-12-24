@@ -22,13 +22,47 @@ func noFMA(x float32) float32 {
 	return x
 }
 
+// sinf matches the single-precision sinf(3) polynomial (Cephes / libm) used by
+// Rust's f32::sin in image 0.25.10::imageops::sample::sinc, which differs by
+// 1 ULP from float32(math.Sin(float64(x))) on inputs such as -0.29389316 and
+// flips half-way Lanczos3 pixels during rounding. Called only with |x| < 3*pi.
+func sinf(x float32) float32 {
+	xf := float64(x)
+	sign := 1.0
+	if xf < 0 {
+		sign = -1.0
+		xf = -xf
+	}
+	const fopi = 1.2732395447351628 // 4 / pi
+	j := int(xf * fopi)
+	if j&1 != 0 {
+		j++
+	}
+	y := float64(j)
+	j &= 7
+	if j > 3 {
+		sign = -sign
+		j -= 4
+	}
+	const pio4 = 0.785398163397448309615660845819875721
+	z := xf - y*pio4
+	z2 := z * z
+	var r float64
+	if j == 1 || j == 2 {
+		r = ((2.443315711809948e-5*z2-1.388731625493765e-3)*z2+4.166664568298827e-2)*z2*z2 - 0.5*z2 + 1.0
+	} else {
+		r = ((-1.9515295891e-4*z2+8.3321608736e-3)*z2-1.6666654611e-1)*z2*z + z
+	}
+	return float32(sign * r)
+}
+
 func sinc(t float32) float32 {
 	const pi32 float32 = math.Pi
 	a := noFMA(t * pi32)
 	if t == 0 {
 		return 1
 	}
-	return float32(math.Sin(float64(a))) / a
+	return sinf(a) / a
 }
 
 // lanczos3Kernel matches image::imageops::sample::lanczos3_kernel (support 3.0).

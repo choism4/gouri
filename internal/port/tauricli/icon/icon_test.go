@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -576,5 +577,28 @@ func TestStrictPackBitsRejectsTrailingBytes(t *testing.T) {
 	}
 	if _, err := decodePackBitsStream(make([]byte, 3*16*16), 3*16*16); err == nil {
 		t.Fatal("expected raw uncompressed bytes to be rejected by strict PackBits decoder")
+	}
+}
+
+func TestSinfMatchesLibmOnLanczosInputs(t *testing.T) {
+	// Pinned inputs where Cephes/libm sinf differs by 1 ULP from float32(math.Sin(float64(x)))
+	// and flips half-way Lanczos3 rounding (square/Square310x310Logo.png (77, 246)).
+	cases := []struct {
+		inBits   uint32
+		wantBits uint32
+	}{
+		{0xbe96792a, 0xbe945106}, // -0.29389316 -> -0.28968066 (math.Sin gives 0xbe945105)
+		{0x3db089a0, 0x3db051ae}, // +0.08620000 -> +0.08609329 (math.Sin gives 0x3db051ad)
+		{0x00000000, 0x00000000},
+	}
+	for _, tc := range cases {
+		in := math.Float32frombits(tc.inBits)
+		got := math.Float32bits(sinf(in))
+		if got != tc.wantBits {
+			t.Errorf("sinf(%g [0x%08x]) = 0x%08x, want 0x%08x", in, tc.inBits, got, tc.wantBits)
+		}
+	}
+	if got := sinc(0); got != 1 {
+		t.Errorf("sinc(0) = %g, want 1", got)
 	}
 }
