@@ -180,6 +180,7 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 		if _, ok := e.(tauriruntime.WindowEventDestroyed); ok {
 			a.destroyed(window)
 		}
+		a.tellPage(window, e)
 	})
 	if err != nil {
 		return nil, err
@@ -424,8 +425,9 @@ func (a *App) forget(w *NativeWindow) bool {
 	w.cancel()
 
 	a.reportDestroyed(w.label)
-
 	a.adoptAll()
+	_, _ = a.tellPages("", "tauri://destroyed", map[string]string{"label": w.label})
+
 	a.mu.Lock()
 	a.remove(w)
 	if a.phase >= stopping {

@@ -39,8 +39,9 @@ func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", 
 
 // Options is what an application is made of.
 type Options struct {
-	Settings Settings
-	Logger   *slog.Logger // nil for slog.Default
+	WindowEvents *WindowEvents // optional public plugin bindings
+	Settings     Settings
+	Logger       *slog.Logger // nil for slog.Default
 
 	// SmokeTimeout ends a smoke test, after ten seconds if it is not positive.
 	SmokeTimeout time.Duration
@@ -147,7 +148,12 @@ func New(collect func() (Options, error)) (*App, error) {
 		if o.Builder == nil {
 			o.Builder = tauri.NewBuilder
 		}
-		return &App{opts: o}, nil
+		a := &App{opts: o}
+		if o.WindowEvents != nil {
+			p := pluginApp{App: a, options: *o.WindowEvents}
+			a.opts.Connect = append(o.Connect[:len(o.Connect):len(o.Connect)], p.connect)
+		}
+		return a, nil
 	})
 }
 

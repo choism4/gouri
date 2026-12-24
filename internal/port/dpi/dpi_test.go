@@ -22,9 +22,27 @@
 package dpi
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
+
+// Upstream derives serde with the names of the fields.
+func TestJSON(t *testing.T) {
+	for _, tc := range []struct {
+		v    any
+		want string
+	}{
+		{[]any{LogicalPosition{1.5, -2}, LogicalPositionF32{1, 2}, LogicalPositionI32{1, 2}, LogicalPositionU32{1, 2}}, `[{"x":1.5,"y":-2},{"x":1,"y":2},{"x":1,"y":2},{"x":1,"y":2}]`},
+		{[]any{PhysicalPosition{1, -2}, PhysicalPositionU32{1, 2}, PhysicalPositionF32{1, 2}, PhysicalPositionF64{1.5, 2}}, `[{"x":1,"y":-2},{"x":1,"y":2},{"x":1,"y":2},{"x":1.5,"y":2}]`},
+		{[]any{LogicalSize{1.5, 2}, LogicalSizeF32{1, 2}, LogicalSizeI32{1, 2}, LogicalSizeU32{1, 2}}, `[{"width":1.5,"height":2},{"width":1,"height":2},{"width":1,"height":2},{"width":1,"height":2}]`},
+		{[]any{PhysicalSize{1, 2}, PhysicalSizeI32{1, 2}, PhysicalSizeF32{1, 2}, PhysicalSizeF64{1.5, 2}}, `[{"width":1,"height":2},{"width":1,"height":2},{"width":1,"height":2},{"width":1.5,"height":2}]`},
+	} {
+		if got, err := json.Marshal(tc.v); err != nil || string(got) != tc.want {
+			t.Errorf("%s, %v, want %s", got, err, tc.want)
+		}
+	}
+}
 
 func assertApproxEq(t *testing.T, a, b float64) {
 	t.Helper()

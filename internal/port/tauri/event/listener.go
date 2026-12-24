@@ -278,7 +278,8 @@ func (l *Listeners) UnlistenJS(event EventName, id EventId) {
 	}
 }
 
-func (l *Listeners) removeWebviewJSListeners(webviewLabel string) {
+// RemoveWebviewJSListeners drops page subscriptions without removing native listeners.
+func (l *Listeners) RemoveWebviewJSListeners(webviewLabel string) {
 	l.jsMu.Lock()
 	delete(l.jsListeners, webviewLabel)
 	l.jsMu.Unlock()
@@ -286,7 +287,7 @@ func (l *Listeners) removeWebviewJSListeners(webviewLabel string) {
 
 // RemoveWebviewListeners mirrors Listeners::remove_webview_listeners.
 func (l *Listeners) RemoveWebviewListeners(label string) {
-	l.removeWebviewJSListeners(label)
+	l.RemoveWebviewJSListeners(label)
 	l.removeListenersForTarget(TargetOfWebview(label))
 }
 
