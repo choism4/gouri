@@ -2,6 +2,7 @@ package tauripluginshell
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -285,6 +286,52 @@ func TestWriteAndDrop(t *testing.T) {
 	}
 	child.Drop()
 	payloads(t, drain(t, rx), EventStdout)
+}
+
+// CommandChild::kill takes the child by value, so its standard input is closed after it.
+func TestKillClosesTheInput(t *testing.T) {
+	guitest.Headless(t, "the test program starts itself for this test only, which sleeps")
+	rx, child, err := helper(t, "sleep").Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("Write after Kill: %v", err)
+	}
+	payloads(t, drain(t, rx), EventStdout)
+}
+
+// commands::spawn removes the child from its list when it has ended, which drops it, and
+// sends an event again that the page did not take.
+func TestTheEndOfAChildDropsIt(t *testing.T) {
+	guitest.Headless(t, "the test program starts itself for this test only, which writes to its streams")
+	rx, child, err := helper(t, "write:a\\n").Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Shell{children: map[uint32]*CommandChild{child.PID(): child}}
+	var events []CommandEvent
+	refused := false
+	s.forward(rx, child.PID(), func(ev CommandEvent) error {
+		if !refused {
+			refused = true
+			return errors.New("the page is busy")
+		}
+		if held := len(s.children) == 1; held != (ev.Kind != EventTerminated) {
+			t.Errorf("child in the list: %v at %s", held, show([]CommandEvent{ev}))
+		}
+		events = append(events, ev)
+		return nil
+	})
+	if got := payloads(t, events, EventStdout); !slices.Equal(got, []string{"a\n"}) {
+		t.Errorf("got %q", got)
+	}
+	if err := child.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("Write after the end: %v", err)
+	}
 }
 
 // Vec<u8> is an array of numbers in JSON, not base64.

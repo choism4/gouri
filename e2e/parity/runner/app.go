@@ -253,9 +253,17 @@ func (a *app) receive(line []byte) {
 	}
 }
 
+// relaunchMarker is the variable that tells an app where to note its process ID. Only
+// runs in which the app relaunches itself have it.
+const relaunchMarker = "PARITY_RELAUNCH_MARKER="
+
 // fromSuccessor says whether m is from an app that this one has started in its place,
-// with its own output, before it ended itself.
+// with its own output, before it ended itself. In a run without a relaunch a second
+// process is a finding and stays in the record.
 func (a *app) fromSuccessor(m message) bool {
+	if !slices.ContainsFunc(a.opts.extraEnv, func(v string) bool { return strings.HasPrefix(v, relaunchMarker) }) {
+		return false
+	}
 	var p struct {
 		PID int `json:"pid"`
 	}

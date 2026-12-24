@@ -39,8 +39,16 @@ func startCmd(cmd *exec.Cmd, processGroup bool) (*jobObject, error) {
 	return job, nil
 }
 
-// pipe is os_pipe 1.2.4, src/windows.rs: CreatePipe, whose handles block, as os.Pipe does.
-func pipe() (r, w *os.File, err error) { return os.Pipe() }
+// pipe translates os_pipe 1.2.4, src/windows.rs: CreatePipe without security attributes.
+// The ends of os.Pipe can be inherited, so any program that something else in this
+// process starts at that time would keep them open. The child gets copies of its own.
+func pipe() (r, w *os.File, err error) {
+	var rh, wh syscall.Handle
+	if err := syscall.CreatePipe(&rh, &wh, nil, 0); err != nil {
+		return nil, nil, os.NewSyscallError("CreatePipe", err)
+	}
+	return os.NewFile(uintptr(rh), "|0"), os.NewFile(uintptr(wh), "|1"), nil
+}
 
 // killProcess mirrors std::process::Child::kill: TerminateProcess returns
 // ERROR_ACCESS_DENIED if the process has already ended, which is no error.

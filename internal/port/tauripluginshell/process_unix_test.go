@@ -3,6 +3,8 @@
 package tauripluginshell
 
 import (
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -57,5 +59,36 @@ func TestSpawnReadsTheFirstStreamFirst(t *testing.T) {
 	t.Logf("standard output came first in %d of %d runs", first, runs)
 	if first < runs/2 {
 		t.Errorf("standard output came first in only %d of %d runs", first, runs)
+	}
+}
+
+// commands::execute runs std::process::Command, for which Command.process_group is
+// nothing; only Command::spawn makes a group.
+func TestOnlySpawnMakesAProcessGroup(t *testing.T) {
+	guitest.Headless(t, "it runs sh and ps, which print a number")
+	command := func() *Command {
+		return NewCommand("sh").Args("-c", "ps -o pgid= -p $$").SetProcessGroup(true)
+	}
+	group := func(text string) int {
+		n, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	out, _, _, _, err := command().Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := group(string(out)); got != syscall.Getpgrp() {
+		t.Errorf("Output put the child into group %d, not into ours, %d", got, syscall.Getpgrp())
+	}
+	rx, child, err := command().Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Drop()
+	if got := group(strings.Join(payloads(t, drain(t, rx), EventStdout), "")); got != int(child.PID()) {
+		t.Errorf("Spawn put the child %d into group %d", child.PID(), got)
 	}
 }

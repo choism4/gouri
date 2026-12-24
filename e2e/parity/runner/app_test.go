@@ -12,7 +12,7 @@ import (
 
 // launchScript lets a shell script stand in for the app: it speaks the protocol of the
 // app on its output and opens nothing. It returns when the end of the script was seen.
-func launchScript(t *testing.T, unix, windows string) *app {
+func launchScript(t *testing.T, o options, unix, windows string) *app {
 	t.Helper()
 	name, text, shell := "app.sh", unix, []string{"sh"}
 	if runtime.GOOS == "windows" {
@@ -22,7 +22,7 @@ func launchScript(t *testing.T, unix, windows string) *app {
 	if err := os.WriteFile(file, []byte(text), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	a := &app{cmd: exec.Command(shell[0], append(shell[1:], file)...), exited: make(chan struct{})}
+	a := &app{opts: o, cmd: exec.Command(shell[0], append(shell[1:], file)...), exited: make(chan struct{})}
 	if err := a.launch(); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestExitIsSeenAlthoughASuccessorHasThePipes(t *testing.T) {
 			unix += "sleep 1\n"
 			windows += "ping -n 3 127.0.0.1 >nul\n"
 		}
-		a := launchScript(t, unix+"exit 3\n", windows+"exit 3\n")
+		a := launchScript(t, options{extraEnv: []string{relaunchMarker + "unused"}}, unix+"exit 3\n", windows+"exit 3\n")
 
 		streams, _, problem := a.cut(false)
 		var events []string
@@ -78,10 +78,31 @@ func TestExitIsSeenAlthoughASuccessorHasThePipes(t *testing.T) {
 	}
 }
 
+// Only a relaunch explains a second process. Anywhere else it must reach the comparison.
+func TestASecondAppIsRecordedWithoutARelaunch(t *testing.T) {
+	const first, second, last = `{"kind":"host","event":"started","data":{}}`, `{"kind":"host","event":"started","data":{"pid":1}}`, `{"kind":"host","event":"exit","data":{}}`
+	unix := "echo '" + first + "'\nsh -c \"echo '" + strings.ReplaceAll(second, `"`, `\"`) + "'\"\necho '" + last + "'\n"
+	windows := "echo " + first + "\ncmd /d /c \"echo " + second + "\"\necho " + last + "\n"
+	for _, relaunch := range []bool{false, true} {
+		o, want := options{}, "started started exit"
+		if relaunch {
+			o, want = options{extraEnv: []string{relaunchMarker + "unused"}}, "started exit"
+		}
+		a := launchScript(t, o, unix, windows)
+		var events []string
+		for _, m := range a.messages {
+			events = append(events, m.Event)
+		}
+		if got := strings.Join(events, " "); got != want || len(a.damaged) != 0 {
+			t.Errorf("relaunch %v: %q, want %q; damaged %q", relaunch, got, want, a.damaged)
+		}
+	}
+}
+
 // Whatever the app wrote just before it ended is there when its end is.
 func TestExitComesAfterTheLastMessage(t *testing.T) {
 	// More than a pipe holds, so that the reader has to catch up at the end.
-	a := launchScript(t,
+	a := launchScript(t, options{},
 		"awk 'BEGIN { for (i = 1; i <= 5000; i++) printf \"{\\\"kind\\\":\\\"host\\\",\\\"event\\\":\\\"line\\\",\\\"data\\\":%d}\\n\", i }'\n",
 		"for /L %%i in (1,1,5000) do @echo {\"kind\":\"host\",\"event\":\"line\",\"data\":%%i}\n")
 	if n := len(a.messages); n != 5000 || string(a.messages[n-1].Data) != "5000" {
@@ -90,7 +111,7 @@ func TestExitComesAfterTheLastMessage(t *testing.T) {
 	if len(a.damaged) != 0 || a.stderr.String() != "" {
 		t.Fatalf("damaged %q, stderr %q", a.damaged, a.stderr.String())
 	}
-	a = launchScript(t, `printf '{"kind":"host","event":'`+"\n", `<nul set /p x={"kind":"host","event":`+"\n")
+	a = launchScript(t, options{}, `printf '{"kind":"host","event":'`+"\n", `<nul set /p x={"kind":"host","event":`+"\n")
 	if len(a.messages) != 0 || len(a.damaged) != 1 || !strings.Contains(a.damaged[0], "unreadable") {
 		t.Fatalf("messages %v, damaged %q", a.messages, a.damaged)
 	}

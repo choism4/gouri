@@ -281,6 +281,25 @@ func (s *Shell) extendAPI() tauri.InvokeHandler {
 	}
 }
 
+// forward is the task of commands::spawn: it sends the events of the child pid to the
+// page, again and again until the page takes them, and lets go of the child at its end.
+func (s *Shell) forward(rx <-chan CommandEvent, pid uint32, send func(CommandEvent) error) {
+	for ev := range rx {
+		if ev.Kind == EventTerminated {
+			s.mu.Lock()
+			child := s.children[pid]
+			delete(s.children, pid)
+			s.mu.Unlock()
+			if child != nil {
+				child.Drop()
+			}
+		}
+		for send(ev) != nil {
+			time.Sleep(15 * time.Millisecond)
+		}
+	}
+}
+
 func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc.InvokeError) {
 	var app *tauri.AppHandle
 	if w, ok := i.Message.Webview().(*tauri.Webview); ok && w != nil {
@@ -379,23 +398,7 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		s.mu.Lock()
 		s.children[pid] = child
 		s.mu.Unlock()
-		go func() {
-			for ev := range rx {
-				if ev.Kind == EventTerminated {
-					s.mu.Lock()
-					child := s.children[pid]
-					delete(s.children, pid)
-					s.mu.Unlock()
-					if child != nil {
-						child.Drop()
-					}
-				}
-				jsEv := newJSCommandEvent(ev, enc)
-				for onEvent.SendValue(jsEv) != nil {
-					time.Sleep(15 * time.Millisecond)
-				}
-			}
-		}()
+		go s.forward(rx, pid, func(ev CommandEvent) error { return onEvent.SendValue(newJSCommandEvent(ev, enc)) })
 		return okBody(pid)
 
 	case "stdin_write":
