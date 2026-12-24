@@ -3,7 +3,6 @@ package desktopadapter
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -34,8 +33,6 @@ func (a *App) entryBeingMade(label string) *NativeWindow {
 	return nil
 }
 
-const maxPendingCancelledDownloads = 128
-
 // browser is one webview. Its fields are for the owner thread, where all its events come.
 type browser struct {
 	app    *App
@@ -43,17 +40,14 @@ type browser struct {
 	label  string        // of the webview
 	making *NativeWindow // nil if a page or a command makes the window
 
-	attached       bool           // view has given a webview
-	next           *wry.Navigation // what the engine says about the next question
-	downloads      []*download    // allowed downloads awaiting DownloadEventFinished
-	cancelled      map[string]int // bounded cancelled downloads per URL on engines that report their end
-	cancelledCount int            // sum of counts in cancelled (capped at maxPendingCancelledDownloads)
+	attached  bool            // view has given a webview
+	next      *wry.Navigation // what the engine says about the next question
+	downloads []*download     // allowed downloads awaiting DownloadEventFinished
 }
 
 type download struct {
 	url, suggested, path string
 	message              string // why it failed
-	cancelled            bool
 }
 
 // window is the label for the callbacks. It is false once the window or the webview is gone. Before the
@@ -202,8 +196,8 @@ func (v *browser) terminated() {
 	}
 }
 
-// find is the oldest download of an address that is not done, or nil. Two at once can have the same
-// address.
+// find is the oldest allowed download of an address that is not done, or nil.
+// With two downloads of one address and no identity from the engine, they are taken in the order in which they started.
 func (v *browser) find(url string, remove bool) *download {
 	for i, d := range v.downloads {
 		if d.url == url {
@@ -216,6 +210,30 @@ func (v *browser) find(url string, remove bool) *download {
 	return nil
 }
 
+// takeDownload removes and returns the oldest allowed download that the given end event can belong to,
+// or nil when no allowed download matches. When the engine gives a path, an exact path match is taken
+// first, then an allowed download with no recorded path; an end for a different non-empty path leaves
+// the allowed download's bookkeeping untouched. With two downloads of one address and no identity from
+// the engine (no path, or the same path), they are taken in the order in which they started.
+func (v *browser) takeDownload(url, path string) *download {
+	if path != "" {
+		for i, d := range v.downloads {
+			if d.url == url && d.path == path {
+				v.downloads = append(v.downloads[:i:i], v.downloads[i+1:]...)
+				return d
+			}
+		}
+		for i, d := range v.downloads {
+			if d.url == url && d.path == "" {
+				v.downloads = append(v.downloads[:i:i], v.downloads[i+1:]...)
+				return d
+			}
+		}
+		return nil
+	}
+	return v.find(url, true)
+}
+
 func (v *browser) download(e tauriruntime.DownloadEvent) bool {
 	switch e := e.(type) {
 	case tauriruntime.DownloadEventRequested:
@@ -224,23 +242,6 @@ func (v *browser) download(e tauriruntime.DownloadEvent) bool {
 		v.finished(e)
 	}
 	return true
-}
-
-// reportsCancelled reports whether wry 0.57.4 emits DownloadEventFinished (url, nil, false)
-// when a download is cancelled in DownloadStartedHandler. WebKitGTK calls download.cancel()
-// (failed + finished signals), and WebView2 attaches StateChanged before SetCancel(true)
-// (INTERRUPTED state). WKWebView calls completion_handler(nil), which sends no end delegate call.
-func (v *browser) reportsCancelled() bool {
-	goos := v.app.opts.Settings.GOOS
-	if goos == "" {
-		goos = runtime.GOOS
-	}
-	switch goos {
-	case "darwin", "ios":
-		return false
-	default:
-		return true
-	}
 }
 
 func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
@@ -252,64 +253,65 @@ func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 	if e.Destination != nil && *e.Destination != "" { // what the engine or wry proposes
 		d.path, d.suggested = *e.Destination, filepath.Base(*e.Destination)
 	}
+	cancelled := false
 	if f := v.app.opts.Hooks.get().OnDownload; f != nil {
 		var answer core.DownloadDecision
 		v.app.tell("on_download_panic", func() {
 			answer = f(core.DownloadEvent{Kind: core.DownloadRequested, WindowLabel: label, URL: d.url, SuggestedFilename: d.suggested, DestinationPath: d.path})
 		})
-		d.cancelled = answer.Cancel
-		if path := strings.TrimSpace(answer.DestinationPath); path != "" && !d.cancelled {
+		cancelled = answer.Cancel
+		if path := strings.TrimSpace(answer.DestinationPath); path != "" && !cancelled {
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				v.app.opts.Logger.Error("download_mkdir_failed", "path", path, "error", err)
-				d.cancelled = true
+				cancelled = true
 			} else if e.Destination != nil {
 				d.path, *e.Destination = path, path
 			}
 		}
 	}
-	if d.cancelled {
-		if v.reportsCancelled() && v.cancelledCount < maxPendingCancelledDownloads {
-			if v.cancelled == nil {
-				v.cancelled = make(map[string]int)
-			}
-			v.cancelled[d.url]++
-			v.cancelledCount++
-		}
+	if cancelled {
 		return false
 	}
 	v.downloads = append(v.downloads, d)
 	return true
 }
 
-// finished tells about an allowed download that this webview has asked about. Cancelled downloads
-// never enter v.downloads, so engines that skip their end (WKWebView) cannot poison a later
-// download of the same URL. On engines that do report cancelled ends (WebKitGTK, WebView2),
-// v.cancelled absorbs the matching (nil path, success=false) end so it cannot pop a concurrent
-// allowed download of the same URL. WebKitGTK tells every webview of a data directory about each
-// download, so unknown URLs are ignored.
+// finished forwards every DownloadEventFinished reported by the engine while the window is open,
+// matching Tauri 2.12.7. On Windows (WebView2) and Linux (WebKitGTK) a refused download still emits
+// a finished event with success=false and no path; on macOS and iOS (WKWebView) none arrives.
+// Nothing is swallowed. Bookkeeping in v.downloads is changed only by an end that can belong to an
+// allowed download; with two downloads of one address and no identity from the engine, they are
+// taken in the order in which they started.
 func (v *browser) finished(e tauriruntime.DownloadEventFinished) {
 	addr := e.URL.String()
-	if !e.Success && (e.Path == nil || *e.Path == "") && v.cancelled[addr] > 0 {
-		v.cancelled[addr]--
-		v.cancelledCount--
-		if v.cancelled[addr] == 0 {
-			delete(v.cancelled, addr)
-		}
-		return
+	path := ""
+	if e.Path != nil {
+		path = *e.Path
 	}
-	d := v.find(addr, true)
+	d := v.takeDownload(addr, path)
 	f := v.app.opts.Hooks.get().OnDownload
 	label, ok := v.window()
-	if d == nil || f == nil || !ok {
+	if f == nil || !ok {
 		return
 	}
-	if e.Path != nil && *e.Path != "" {
-		d.path = *e.Path
+	event := core.DownloadEvent{
+		Kind:            core.DownloadFinished,
+		WindowLabel:     label,
+		URL:             addr,
+		DestinationPath: path,
+		Success:         e.Success,
 	}
-	if !e.Success && d.message == "" {
-		d.message = "download failed"
+	if d != nil {
+		event.SuggestedFilename = d.suggested
+		if event.DestinationPath == "" {
+			event.DestinationPath = d.path
+		}
+		event.Error = d.message
+	}
+	if !e.Success && event.Error == "" {
+		event.Error = "download failed"
 	}
 	v.app.tell("on_download_panic", func() {
-		f(core.DownloadEvent{Kind: core.DownloadFinished, WindowLabel: label, URL: d.url, SuggestedFilename: d.suggested, DestinationPath: d.path, Success: e.Success, Error: d.message})
+		f(event)
 	})
 }

@@ -592,6 +592,7 @@ the pinned source only.
 | Windows: the result of a script that throws is an empty string, and there is no answer at all when the script could not be run | source | `TestEval`, `TestNativeEval` |
 | Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
 | Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
+| Windows and Linux: refusing a download in the download handler still emits `DownloadEventFinished` with success false and no path (WebKitGTK calls `download.cancel()`; WebView2 calls `SetCancel(true)` after attaching `StateChanged`). macOS and iOS send no finished event (WKWebView calls the completion handler with `nil`). As in Tauri 2.12.7, the adapter forwards what the engine reports without swallowing it | source | `TestAdapterDownloadsCancelled` |
 | Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |

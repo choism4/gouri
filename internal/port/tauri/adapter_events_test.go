@@ -471,7 +471,7 @@ func TestAdapterDownloads(t *testing.T) {
 				d.want(`a requested `+u+` as "f.zip" to "/tmp/f.zip" ok=false ""`,
 					`a finished `+u+` as "f.zip" to "/tmp/f.zip" ok=true ""`,
 					`a finished `+u+` as "f.zip" to "`+filepath.ToSlash(to)+`" ok=false "disk full"`)
-				// A refused one, one that nobody asked about, and one without a folder say nothing at the end.
+				// A refused one, one that nobody asked about, and one without a folder are forwarded as the engine reports them.
 				answer = core.DownloadDecision{Cancel: true}
 				if _, ok := start(u, "/tmp/f.zip"); ok {
 					t.Error("not cancelled")
@@ -487,7 +487,13 @@ func TestAdapterDownloads(t *testing.T) {
 					t.Error("saved without a folder")
 				}
 				p.DownloadCompletedHandler(u, nil, false)
-				d.want(`a requested `+u+` as "f.zip" to "/tmp/f.zip" ok=false ""`, `a requested `+u+` as "f.zip" to "/tmp/f.zip" ok=false ""`)
+				d.want(
+					`a requested `+u+` as "f.zip" to "/tmp/f.zip" ok=false ""`,
+					`a finished `+u+` as "" to "" ok=false "download failed"`,
+					`a finished https://example.org/other as "" to "" ok=true ""`,
+					`a requested `+u+` as "f.zip" to "/tmp/f.zip" ok=false ""`,
+					`a finished `+u+` as "" to "" ok=false "download failed"`,
+				)
 				// Without a reason, with a path from the engine.
 				answer = core.DownloadDecision{}
 				start(u, "")
@@ -516,8 +522,9 @@ func TestAdapterDownloads(t *testing.T) {
 	})
 }
 
-// Cancelled downloads must not poison later or concurrent downloads of the same URL, whether the
-// engine skips their end callback (macOS WKWebView) or reports (url, nil, false) (WebKitGTK, WebView2).
+// As in Tauri 2.12.7 the adapter forwards every DownloadEventFinished reported by the engine
+// without swallowing it. On Windows (WebView2) and Linux (WebKitGTK) a refused download emits
+// (url, nil, false); on macOS and iOS (WKWebView) none arrives.
 func TestAdapterDownloadsCancelled(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	const u = "https://example.org/same.zip"
@@ -611,6 +618,7 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 			}
 			if d.system.os != wryrt.OSMacOS {
 				// Concurrent cancelled download whose end arrives before either allowed one finishes.
+				// With no identity from the engine, the adapter forwards it and pops the oldest matching allowed entry (FIFO).
 				setAnswer(core.DownloadDecision{Cancel: true})
 				if _, ok := start(u, "/tmp/cancel.zip"); ok {
 					t.Fatal("cancelled download allowed")
@@ -624,7 +632,10 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 				`a requested ` + u + ` to "/tmp/two.zip" ok=false ""`,
 			}
 			if d.system.os != wryrt.OSMacOS {
-				want = append(want, `a requested `+u+` to "/tmp/cancel.zip" ok=false ""`)
+				want = append(want,
+					`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+					`a finished `+u+` to "`+filepath.ToSlash(first)+`" ok=false "download failed"`,
+				)
 			}
 			want = append(want,
 				`a finished `+u+` to "`+filepath.ToSlash(first)+`" ok=true ""`,
@@ -649,6 +660,7 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 			end(u, &okPath, true)
 			d.want(
 				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a finished `+u+` to "" ok=false "download failed"`,
 				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
 				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
 			)
@@ -674,14 +686,13 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 			d.want(
 				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
 				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/ok.zip" ok=false "download failed"`,
 				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
 			)
 		})
 	})
 
-	// Closes M4: cancelled count must decrement when the cancelled end arrives so a later
-	// genuine failure of an allowed download of the same URL is still reported.
-	t.Run("cancelled_end_decrements_before_later_failure", func(t *testing.T) {
+	t.Run("cancelled_end_and_later_failure_both_forwarded", func(t *testing.T) {
 		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
 			if d.system.os == wryrt.OSMacOS {
 				return
@@ -698,14 +709,14 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 			end(u, nil, false)
 			d.want(
 				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a finished `+u+` to "" ok=false "download failed"`,
 				`a requested `+u+` to "/tmp/fail.zip" ok=false ""`,
 				`a finished `+u+` to "/tmp/fail.zip" ok=false "download failed"`,
 			)
 		})
 	})
 
-	// Closes M5: a pending cancelled download must never absorb a successful end even with a nil path.
-	t.Run("pending_cancel_does_not_absorb_success_nil_path", func(t *testing.T) {
+	t.Run("success_nil_path_and_failure_both_forwarded", func(t *testing.T) {
 		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
 			if d.system.os == wryrt.OSMacOS {
 				return
@@ -724,6 +735,7 @@ func TestAdapterDownloadsCancelled(t *testing.T) {
 				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
 				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
 				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
+				`a finished `+u+` to "" ok=false "download failed"`,
 			)
 		})
 	})
