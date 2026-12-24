@@ -21,8 +21,6 @@ var absent = map[string]string{
 	"App.Bind":                      "step 8",
 	"App.BindStruct":                "step 8",
 
-	"App.SetCloseRequestedListener":       "step 9",
-	"App.SetWindowLifecycleHooks":         "step 9",
 	"App.SetOnDownload":                   "step 9",
 	"App.SetOnExitRequested":              "step 9",
 	"App.SetOnNavigation":                 "step 9",
@@ -45,7 +43,6 @@ var absent = map[string]string{
 	"App.WebKitABI":  "missing: the port does not say which WebKitGTK it loaded",
 
 	// The facade gives these another name or calls the method of the application.
-	"App.AppIdentifier":               "facade: the configuration",
 	"App.Logger":                      "facade: Options.Logger",
 	"App.GetWindow":                   "facade: WindowByLabel",
 	"App.NewWindow":                   "facade: CreateWindow",

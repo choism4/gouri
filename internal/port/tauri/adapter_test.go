@@ -1289,6 +1289,13 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 			Runtime: wryrt.Type{System: newMemorySystem(wryrt.OSLinux)},
 			Thread:  func() (uint64, bool) { return 1, true },
 			Windows: func(*tauri.AppHandle, desktopadapter.Window) (*tauri.WebviewWindow, error) { return nil, nil },
+			Builder: func(rt tauriruntime.RuntimeType) *tauri.Builder {
+				b, err := tauri.NewBuilder(rt).EnableMacOSDefaultMenu(false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return b
+			},
 		}, nil
 	}
 	if _, err := desktopadapter.New(func() (desktopadapter.Options, error) {
@@ -1320,11 +1327,9 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 	if _, err := desktopadapter.New(complete); !errors.Is(err, desktopowner.ErrOwnerExists) {
 		t.Error("two applications:", err)
 	}
-	// Without a logger and a builder of its own. The builder of the port still lacks the default menu
-	// of macOS. Elsewhere it is complete, and the application ends as soon as its loop turns.
+	// Without a logger of its own, the application ends as soon as its loop turns.
 	app.Quit()
-	var missing tauri.MissingSliceError
-	if err := app.Run(); runtime.GOOS == "darwin" && !errors.As(err, &missing) || runtime.GOOS != "darwin" && err != nil {
+	if err := app.Run(); err != nil {
 		t.Error("the builder of the port:", err)
 	}
 	app.DispatchMainAsync(func() { t.Error("late work ran") })
