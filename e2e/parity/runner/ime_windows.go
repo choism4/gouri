@@ -269,20 +269,26 @@ func candidateKey(in *hands) error { return pressVK(in, "Hanja", vkHanja) }
 
 // pressVK presses a key that only a Korean keyboard has. The page sees the scan
 // code, so that comes from the layout of the focused window: the threads of the
-// runner can have others, without the key.
+// runner can have others, without the key. On a Korean keyboard with 101 keys,
+// Hangul is the right Alt and Hanja the right Ctrl key, whose codes are extended:
+// https://github.com/microsoft/win32metadata/blob/d6d7983138d82991cdaf76f855dc0ab3b70bb8a5/generation/WinSDK/RecompiledIdlHeaders/um/kbd.h#L1362-L1373
 func pressVK(in *hands, name string, vk uintptr) error {
-	const up, toScanCode = 2, 0
+	const extended, up, toExtendedScanCode = 1, 2, 4
 	_, layout, err := koreanFocus()
 	if err != nil {
 		return findingf("%v", err)
 	}
-	scan := call(pMapVirtualKeyEx, vk, toScanCode, layout)
+	scan := call(pMapVirtualKeyEx, vk, toExtendedScanCode, layout)
 	if scan == 0 {
 		return fmt.Errorf("the keyboard layout 0x%X has no %s key", layout, name)
 	}
-	call(pKeybdEvent, vk, scan, 0, 0)
+	var flags uintptr
+	if scan>>8 == 0xE0 {
+		flags = extended
+	}
+	call(pKeybdEvent, vk, scan&0xFF, flags, 0)
 	time.Sleep(30 * time.Millisecond)
-	call(pKeybdEvent, vk, scan, up, 0)
+	call(pKeybdEvent, vk, scan&0xFF, flags|up, 0)
 	return in.did(nil, "press %s", name)
 }
 
