@@ -2,6 +2,7 @@ package desktopadapter
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -407,5 +408,64 @@ func TestAdapterAssetFilesUseScopedFile(t *testing.T) {
 	if f, err := ctx.AssetProtocol.FS.Open(linkOut); err == nil {
 		f.Close()
 		t.Error("assetFiles.Open allowed symlink escaping scope")
+	}
+}
+
+// Mirrors CheckDirectIPCCaller checks (Origin header, null origin, invalid
+// origin, empty JSON body, non-POST, and non-wildcard OPTIONS headers) when
+// useTauriOrigin is off.
+func TestAdapterCheckDirectOriginAndCORS(t *testing.T) {
+	f := fixture8(t, BindingOptions{Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse {
+		return core.InvokeResponse{OK: true, Data: json.RawMessage(`"ok"`)}
+	}})
+	send := func(method, rawURL string, hdrs map[string]string, body []byte) http.Response[[]byte] {
+		t.Helper()
+		b := http.NewRequestBuilder().Method(method).URI(rawURL).Extension(f.req.Sender)
+		if f.value != "" {
+			b.Header(port.DocumentHeader, f.value)
+		}
+		if f.req.InvokeKey != "" {
+			b.Header("Tauri-Invoke-Key", f.req.InvokeKey)
+		}
+		for k, v := range hdrs {
+			b.Header(k, v)
+		}
+		r, err := http.BuildRequest(b, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out http.Response[[]byte]
+		f.Scheme(f.p, func(string, http.Request[[]byte], func(http.Response[[]byte])) { t.Error("reached assets") })(f.v.label, r, func(res http.Response[[]byte]) { out = res })
+		return out
+	}
+
+	opt := send("OPTIONS", appBaseURL+"__ipc__/read", map[string]string{"Origin": "gouri://localhost"}, nil)
+	if opt.Status.Uint16() != 204 {
+		t.Fatalf("OPTIONS status = %d, want 204", opt.Status.Uint16())
+	}
+	if v, ok := opt.Headers.GetStr("access-control-allow-headers"); !ok || string(v.Bytes()) == "*" {
+		t.Fatalf("OPTIONS Access-Control-Allow-Headers must not be wildcard: ok=%v val=%q", ok, string(v.Bytes()))
+	}
+
+	for _, tc := range []struct {
+		name string
+		hdrs map[string]string
+		body []byte
+	}{
+		{"null origin", map[string]string{"Origin": "null"}, []byte(`{}`)},
+		{"invalid origin", map[string]string{"Origin": "not-an-origin"}, []byte(`{}`)},
+		{"foreign referer without origin", map[string]string{"Referer": "https://evil.example/"}, []byte(`{}`)},
+		{"empty json body", map[string]string{"Origin": "gouri://localhost", "Content-Type": "application/json"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := send("POST", appBaseURL+"__ipc__/read", tc.hdrs, tc.body)
+			if res.Status.Uint16() != 403 {
+				t.Errorf("%s: status = %d, want 403 (body=%q)", tc.name, res.Status.Uint16(), res.Body)
+			}
+		})
+	}
+
+	if res := send("GET", appBaseURL+"__ipc__/read?a=1", map[string]string{"Origin": "gouri://localhost"}, nil); res.Status.Uint16() != 405 {
+		t.Errorf("GET direct IPC status = %d, want 405", res.Status.Uint16())
 	}
 }

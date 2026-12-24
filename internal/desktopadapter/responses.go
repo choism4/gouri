@@ -1,6 +1,7 @@
 package desktopadapter
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	stdhttp "net/http"
@@ -286,6 +287,40 @@ func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bo
 
 // Scheme reserves both IPC paths before the public router sees the URL.
 // OPTIONS describes the transport only and never executes or consumes.
+const directIPCAllowHeaders = "Content-Type, Tauri-Invoke-Key, X-Gouri-Req-Id, X-Gouri-Response-Method, X-Gouri-Document"
+
+// checkDirectOrigin mirrors pkg/ipc.CheckDirectIPCCaller's Origin and body
+// checks for both default (gouri://) and app.useTauriOrigin modes.
+func checkDirectOrigin(useTauriOrigin bool, rawURL string, headers map[string]string, body []byte, isJSONCheck bool) (origin string, status int, msg string) {
+	raw := strings.TrimSpace(ipc.RequestHeader(headers, "Origin"))
+	if raw == "" && !useTauriOrigin {
+		if u, err := url.Parse(rawURL); err == nil && strings.EqualFold(u.Scheme, "gouri") && strings.EqualFold(u.Host, "localhost") {
+			if referer := strings.TrimSpace(ipc.RequestHeader(headers, "Referer")); referer == "" || ipc.OriginFromURL(referer) == "gouri://localhost" {
+				raw = "gouri://localhost"
+			}
+		}
+	}
+	if raw == "" {
+		return "", 403, ipc.ErrCodePermissionDenied + ": the request has no Origin header"
+	}
+	if strings.EqualFold(raw, "null") {
+		return "", 403, ipc.ErrCodePermissionDenied + ": a page without an origin of its own cannot use direct requests"
+	}
+	origin = ipc.OriginFromURL(raw)
+	if origin == "" {
+		return "", 403, ipc.ErrCodePermissionDenied + ": the Origin header is not an address"
+	}
+	if useTauriOrigin {
+		if _, err := parseStrictOrigin(raw); err != nil {
+			return "", 403, ipc.ErrCodePermissionDenied + ": " + err.Error()
+		}
+	}
+	if isJSONCheck && len(bytes.TrimSpace(body)) == 0 && strings.HasPrefix(strings.ToLower(ipc.RequestHeader(headers, "Content-Type")), "application/json") {
+		return "", 403, ipc.ErrCodePermissionDenied + ": the webview did not pass on the body of the request"
+	}
+	return origin, 0, ""
+}
+
 func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler {
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 		uri, method := r.URI.String(), strings.ToUpper(r.Method.String())
@@ -323,12 +358,8 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				reqOrigin = ipc.RequestHeader(headers, "Origin")
 			}
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
-			if !b.useTauriOrigin {
-				h["Access-Control-Allow-Headers"] = "*"
-			} else {
-				h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
-				h["Access-Control-Allow-Headers"] = "Content-Type, Tauri-Invoke-Key, X-Gouri-Req-Id, X-Gouri-Response-Method, X-Gouri-Document"
-			}
+			h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
+			h["Access-Control-Allow-Headers"] = directIPCAllowHeaders
 			reply(schemeResponse(status, h, data))
 			return
 		}
@@ -407,11 +438,14 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				}
 				cmd = parsed.Cmd
 			}
-			if b.useTauriOrigin {
-				if _, err := parseStrictOrigin(headers["Origin"]); err != nil {
-					reply(fail(403))
-					return
-				}
+			if checkedOrigin, refuseStatus, refuseMsg := checkDirectOrigin(b.useTauriOrigin, uri, headers, r.Body, !stored); refuseStatus != 0 {
+				_, h, data := ipc.FormatDirectIPCError(method, origin, refuseMsg)
+				res := schemeResponse(refuseStatus, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data)
+				res.Status, _ = http.StatusCodeFromUint16(uint16(refuseStatus))
+				reply(res)
+				return
+			} else if origin == "" {
+				origin = checkedOrigin
 			}
 			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
 			req, _, ok := authorized.For(v)
