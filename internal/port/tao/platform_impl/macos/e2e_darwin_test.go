@@ -12,8 +12,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/ebitengine/purego"
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -71,10 +74,8 @@ func runApplication(fn func() error) {
 		onMainThread(func() { sys.AppActivateIgnoringOtherApps(true) })
 		time.Sleep(1500 * time.Millisecond)
 		if err = fn(); err == nil {
+			err = waitForDeallocation()
 			onMainThread(func() {
-				if n := len(windows) + len(views) + len(delegates); n != 0 {
-					err = fmt.Errorf("%d objects are not deallocated", n)
-				}
 				err = errors.Join(err, appState.(*eventLog).err)
 			})
 		}
@@ -85,6 +86,249 @@ func runApplication(fn func() error) {
 		os.Exit(0)
 	}()
 	send(app(), "run")
+}
+
+// objectLabels records which test step created each native object. Main thread only.
+var objectLabels = map[ID]string{}
+
+var loadCFGetRetainCount = sync.OnceValue(func() func(ID) int64 {
+	lib, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_LAZY)
+	if err != nil {
+		panic(err)
+	}
+	var fn func(ID) int64
+	purego.RegisterLibFunc(&fn, lib, "CFGetRetainCount")
+	return fn
+})
+
+func cfRetainCount(id ID) int64 {
+	if id == 0 {
+		return 0
+	}
+	return loadCFGetRetainCount()(id)
+}
+
+func isInAppWindows(windowID ID) (found bool) {
+	if windowID == 0 {
+		return false
+	}
+	sys.AutoreleasePool(func() {
+		arr := ID(send(app(), "windows"))
+		if arr == 0 {
+			return
+		}
+		count := get[uint](arr, "count")
+		for i := uint(0); i < count; i++ {
+			if ID(send(arr, "objectAtIndex:", i)) == windowID {
+				found = true
+				return
+			}
+		}
+	})
+	return found
+}
+
+type trackedObject struct {
+	kind          string
+	id            ID
+	label         string
+	windowID      ID
+	windowState   *WindowState
+	viewState     *ViewState
+	delegateState *WindowDelegate
+	gone          bool
+	lastRC        int64
+	lastInApp     bool
+	lastViewWin   ID
+}
+
+func (o *trackedObject) alive() bool {
+	switch o.kind {
+	case "window":
+		return windows[o.id] == o.windowState
+	case "view":
+		return views[o.id] == o.viewState
+	case "delegate":
+		return delegates[o.id] == o.delegateState
+	default:
+		return false
+	}
+}
+
+func (o *trackedObject) viewWindow() (win ID) {
+	if o.kind != "view" {
+		return 0
+	}
+	sys.AutoreleasePool(func() {
+		win = ID(send(o.id, "window"))
+	})
+	return win
+}
+
+func (o *trackedObject) labelOrUnknown() string {
+	if o.label == "" {
+		return "unknown"
+	}
+	return o.label
+}
+
+func snapshotLiveObjects() []*trackedObject {
+	var tracked []*trackedObject
+	for id, w := range windows {
+		tracked = append(tracked, &trackedObject{
+			kind:        "window",
+			id:          id,
+			label:       objectLabels[id],
+			windowID:    id,
+			windowState: w,
+		})
+	}
+	for id, v := range views {
+		var winID ID
+		if v.nsWindow.state != nil {
+			winID = v.nsWindow.state.self
+		}
+		tracked = append(tracked, &trackedObject{
+			kind:      "view",
+			id:        id,
+			label:     objectLabels[id],
+			windowID:  winID,
+			viewState: v,
+		})
+	}
+	for id, d := range delegates {
+		tracked = append(tracked, &trackedObject{
+			kind:          "delegate",
+			id:            id,
+			label:         objectLabels[id],
+			windowID:      d.nsWindow,
+			delegateState: d,
+		})
+	}
+	slices.SortFunc(tracked, func(a, b *trackedObject) int {
+		if a.label != b.label {
+			return strings.Compare(a.label, b.label)
+		}
+		if a.kind != b.kind {
+			return strings.Compare(a.kind, b.kind)
+		}
+		if a.id < b.id {
+			return -1
+		}
+		if a.id > b.id {
+			return 1
+		}
+		return 0
+	})
+	return tracked
+}
+
+// waitForDeallocation checks whether all tracked native objects are deallocated.
+// When any remain, it prints their kind, pointer, retain count, and NSApp.windows
+// membership, waits in steps while the AppKit run loop turns, and logs when each
+// object disappears. Any object still live at the end fails the test.
+func waitForDeallocation() error {
+	var tracked []*trackedObject
+	onMainThread(func() {
+		tracked = snapshotLiveObjects()
+		if len(tracked) == 0 {
+			return
+		}
+		fmt.Printf("still live at 0ms (%d objects):\n", len(tracked))
+		for _, o := range tracked {
+			o.lastRC = cfRetainCount(o.id)
+			o.lastInApp = isInAppWindows(o.windowID)
+			o.lastViewWin = o.viewWindow()
+			if o.kind == "view" {
+				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v viewWindow=%#x\n",
+					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp, uintptr(o.lastViewWin))
+			} else {
+				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v\n",
+					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp)
+			}
+		}
+	})
+	if len(tracked) == 0 {
+		return nil
+	}
+
+	stepTargets := []time.Duration{
+		50 * time.Millisecond,
+		100 * time.Millisecond,
+		200 * time.Millisecond,
+		500 * time.Millisecond,
+		1 * time.Second,
+		2 * time.Second,
+		3 * time.Second,
+		5 * time.Second,
+		10 * time.Second,
+		15 * time.Second,
+		20 * time.Second,
+		30 * time.Second,
+	}
+	start := time.Now()
+	remaining := len(tracked)
+	for _, target := range stepTargets {
+		if remaining == 0 {
+			break
+		}
+		if wait := target - time.Since(start); wait > 0 {
+			time.Sleep(wait)
+		}
+		elapsed := time.Since(start).Milliseconds()
+		onMainThread(func() {
+			for _, o := range tracked {
+				if o.gone {
+					continue
+				}
+				if !o.alive() {
+					o.gone = true
+					remaining--
+					fmt.Printf("gone after %dms: kind=%s id=%#x (%d) label=%s\n",
+						elapsed, o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown())
+					continue
+				}
+				rc := cfRetainCount(o.id)
+				inApp := isInAppWindows(o.windowID)
+				viewWin := o.viewWindow()
+				if rc != o.lastRC || inApp != o.lastInApp || viewWin != o.lastViewWin {
+					if o.kind == "view" {
+						fmt.Printf("update at %dms: kind=%s id=%#x (%d) label=%s retainCount=%d (was %d) inNSAppWindows=%v (was %v) viewWindow=%#x (was %#x)\n",
+							elapsed, o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, o.lastRC, inApp, o.lastInApp, uintptr(viewWin), uintptr(o.lastViewWin))
+					} else {
+						fmt.Printf("update at %dms: kind=%s id=%#x (%d) label=%s retainCount=%d (was %d) inNSAppWindows=%v (was %v)\n",
+							elapsed, o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, o.lastRC, inApp, o.lastInApp)
+					}
+					o.lastRC = rc
+					o.lastInApp = inApp
+					o.lastViewWin = viewWin
+				}
+			}
+		})
+	}
+	if remaining == 0 {
+		fmt.Printf("all %d delayed objects deallocated within %dms\n", len(tracked), time.Since(start).Milliseconds())
+		return nil
+	}
+	elapsed := time.Since(start).Milliseconds()
+	fmt.Printf("still live after %dms (%d objects):\n", elapsed, remaining)
+	onMainThread(func() {
+		for _, o := range tracked {
+			if o.gone {
+				continue
+			}
+			rc := cfRetainCount(o.id)
+			inApp := isInAppWindows(o.windowID)
+			if o.kind == "view" {
+				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v viewWindow=%#x\n",
+					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, uintptr(o.windowID), inApp, uintptr(o.viewWindow()))
+			} else {
+				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v\n",
+					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, uintptr(o.windowID), inApp)
+			}
+		}
+	})
+	return fmt.Errorf("%d objects are not deallocated", remaining)
 }
 
 func onMainThread(fn func()) {
@@ -125,7 +369,11 @@ func TestE2ENativeWindow(t *testing.T) {
 	t.Logf("%s%s", out, errs)
 }
 
-func newNativeWindow(change ...func(*tao.WindowAttributes, *PlatformSpecificWindowBuilderAttributes)) (w *Window, err error) {
+func newNativeWindow(change ...func(*tao.WindowAttributes, *PlatformSpecificWindowBuilderAttributes)) (*Window, error) {
+	return newLabeledNativeWindow("", change...)
+}
+
+func newLabeledNativeWindow(label string, change ...func(*tao.WindowAttributes, *PlatformSpecificWindowBuilderAttributes)) (w *Window, err error) {
 	a, p := tao.DefaultWindowAttributes(), DefaultPlatformSpecificWindowBuilderAttributes()
 	a.InnerSize = dpi.LogicalSize{Width: 480, Height: 360}
 	for _, fn := range change {
@@ -134,13 +382,22 @@ func newNativeWindow(change ...func(*tao.WindowAttributes, *PlatformSpecificWind
 	onMainThread(func() {
 		appState.(*eventLog).events = nil
 		w, err = NewWindow(a, p)
+		if err == nil && label != "" {
+			if self := w.delegate.get(); self != 0 {
+				objectLabels[self] = label
+				if d := delegates[self]; d != nil {
+					objectLabels[d.nsWindow] = label
+					objectLabels[d.nsView] = label
+				}
+			}
+		}
 	})
 	return w, err
 }
 
 func windowChild() error {
 	settle := func() { time.Sleep(500 * time.Millisecond) }
-	w, err := newNativeWindow(func(a *tao.WindowAttributes, p *PlatformSpecificWindowBuilderAttributes) {
+	w, err := newLabeledNativeWindow("initial", func(a *tao.WindowAttributes, p *PlatformSpecificWindowBuilderAttributes) {
 		a.Title = "native"
 		p.TrafficLightInset = dpi.LogicalPosition{X: 20, Y: 30}
 	})
@@ -181,21 +438,24 @@ func windowChild() error {
 	w.Close()
 
 	// Closed with a zoom in the queue, and inside a callback that AppKit makes.
-	for _, op := range []func(*Window){
-		func(w *Window) { w.SetMaximized(true) },
-		func(w *Window) { w.SetMinInnerSize(dpi.LogicalSize{Width: 600, Height: 500}) },
-		func(w *Window) { w.SetDecorations(false) },
-		func(w *Window) { w.SetSimpleFullscreen(true) },
-		func(w *Window) { w.SetVisible(false) },
+	for _, tc := range []struct {
+		label string
+		op    func(*Window)
+	}{
+		{"SetMaximized(true)", func(w *Window) { w.SetMaximized(true) }},
+		{"SetMinInnerSize", func(w *Window) { w.SetMinInnerSize(dpi.LogicalSize{Width: 600, Height: 500}) }},
+		{"SetDecorations(false)", func(w *Window) { w.SetDecorations(false) }},
+		{"SetSimpleFullscreen(true)", func(w *Window) { w.SetSimpleFullscreen(true) }},
+		{"SetVisible(false)", func(w *Window) { w.SetVisible(false) }},
 	} {
-		w, e := newNativeWindow()
+		w, e := newLabeledNativeWindow(tc.label)
 		if e != nil {
 			return e
 		}
 		settle()
 		onMainThread(func() {
 			appState = &closeInEvent{eventLog: appState.(*eventLog), window: w}
-			op(w)
+			tc.op(w)
 			appState = appState.(*closeInEvent).eventLog
 			w.Close()
 			sys.AppSetPresentationOptions(0)
