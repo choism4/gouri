@@ -27,12 +27,20 @@ func onPlugins(t *testing.T, test func(*desk, *glass, *ipc.Router)) {
 	var r *ipc.Router
 	onGlass(t, func(_ *desk, o *desktopadapter.Options) {
 		r = ipc.NewRouter()
+		r.SetPolicy(ipc.AllowAll())
 		o.WindowEvents = &desktopadapter.WindowEvents{Commands: r}
 	}, func(d *desk, g *glass) { d.create("first"); test(d, g, r) })
 }
 
+func showOwn(pages ...*page) {
+	for _, p := range pages {
+		p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "gouri://localhost/")
+	}
+}
+
 func invokePlugin(r *ipc.Router, name, args string) core.InvokeResponse {
-	return r.Handle(ipc.WithNativeWindowLabel(context.Background(), "first"), core.InvokeRequest{ID: "17", Cmd: name, Args: json.RawMessage(args)})
+	ctx := ipc.WithOrigin(ipc.WithNativeWindowLabel(context.Background(), "first"), "gouri://localhost")
+	return r.Handle(ctx, core.InvokeRequest{ID: "17", Cmd: name, Args: json.RawMessage(args)})
 }
 
 // dom takes the DOM events that a page got since the last call, each as its name and payload.
@@ -60,6 +68,7 @@ func TestAdapterPageEvents(t *testing.T) {
 	}, func(d *desk, g *glass) {
 		d.create("first")
 		d.create("other")
+		showOwn(g.pages[0], g.pages[1])
 		size := dpi.PhysicalSize{Width: 30, Height: 20}
 		drop := []string{"/nowhere/a b"}
 		focus := func(on bool) {
@@ -139,6 +148,7 @@ func TestAdapterEmitAnywhere(t *testing.T) {
 			d.t.Error("sent a function")
 		}
 		d.create("first")
+		showOwn(g.pages[0])
 		heard := 0
 		if _, err := d.handle.ListenAny("tick", func(event.Event) { heard++ }); err != nil {
 			d.t.Fatal(err)
@@ -209,6 +219,7 @@ func TestAdapterPluginCommands(t *testing.T) {
 		}
 		g.scale = 2
 		check(plugin.CmdWindowCreate, `{"label":"other","title":"second","width":90,"height":50}`, `{"label":"other"}`)
+		showOwn(g.pages[0], g.pages[1])
 		check(plugin.CmdWindowList, "{}", `["first","other"]`)
 		check(plugin.CmdWindowGetAllWindows, "{}", `["first","other"]`)
 		check(plugin.CmdWindowInnerSize, `{"label":"other"}`, `{"width":180,"height":100}`)
@@ -239,6 +250,7 @@ func TestAdapterPluginSubscriptions(t *testing.T) {
 	guitest.Headless(t, "page callbacks and a manager backed by the memory system")
 	onPlugins(t, func(d *desk, g *glass, r *ipc.Router) {
 		d.create("other")
+		showOwn(g.pages[0], g.pages[1])
 		v := d.handle.GetWebview("first")
 		name := event.EventNameFromStatic("tick")
 		id, err := v.ListenJS(name, event.TargetOfAny(), 13)
@@ -273,10 +285,11 @@ func TestAdapterPluginSubscriptions(t *testing.T) {
 		if e := d.Emit("tick", 1); e != nil {
 			d.t.Error(e)
 		}
-		if len(p.log) != 1 || !strings.Contains(p.log[0], "gouri://tick") || !slices.Equal(seen, []string{"[]", "1"}) {
-			d.t.Errorf("after navigation: %q, %q", p.log, seen)
+		if len(p.log) != 0 || !slices.Equal(seen, []string{"[]", "1"}) {
+			d.t.Errorf("after navigation started: %q, %q", p.log, seen)
 		}
-		if e := d.EmitTo("first", "name with spaces", nil); e != nil || len(p.log) != 2 || !strings.Contains(p.log[1], "gouri://name with spaces") {
+		showOwn(p)
+		if e := d.EmitTo("first", "name with spaces", nil); e != nil || len(p.log) != 1 || !strings.Contains(p.log[0], "gouri://name with spaces") {
 			d.t.Error(e, p.log)
 		}
 		go func() {
@@ -306,6 +319,7 @@ func TestAdapterEmitTarget(t *testing.T) {
 	}, func(d *desk, g *glass) {
 		d.create("first")
 		other := d.create("other")
+		showOwn(g.pages[0], g.pages[1])
 		if _, err := d.handle.GetWebview("other").ListenJS(event.EventNameFromStatic("tick"), event.TargetOfWindow("other"), 7); err != nil {
 			d.t.Fatal(err)
 		}
@@ -354,6 +368,7 @@ func TestAdapterPluginReopen(t *testing.T) {
 			if res := r.Handle(ctx, core.InvokeRequest{Cmd: plugin.CmdWindowSetTitle, Args: json.RawMessage(`{"value":"late"}`)}); res.OK {
 				d.t.Error("accepted a canceled request")
 			}
+			_ = d.Call(func() { showOwn(g.pages[2]) })
 			if err := d.EmitTo("other", "progress", 1); err != nil {
 				d.t.Error(err)
 			}
@@ -481,6 +496,7 @@ func TestAdapterPluginInjection(t *testing.T) {
 	var window injectedWindow
 	onGlass(t, func(_ *desk, o *desktopadapter.Options) {
 		r = ipc.NewRouter()
+		r.SetPolicy(ipc.AllowAll())
 		events.calls = nil
 		window.label = ""
 		o.WindowEvents = &desktopadapter.WindowEvents{Commands: r, Window: []plugin.WindowOption{plugin.WithWindowPluginController(&window)}, Event: []plugin.EventOption{plugin.WithEventPluginEmitter(&events)}}
@@ -512,6 +528,7 @@ func TestAdapterPluginCloseDuringEmit(t *testing.T) {
 	guitest.Headless(t, "the memory window closes inside a manager callback")
 	onPlugins(t, func(d *desk, g *glass, r *ipc.Router) {
 		doomed := d.create("other")
+		showOwn(g.pages[0], g.pages[1])
 		_, err := d.handle.ListenAny("finish", func(e event.Event) {
 			if err := doomed.Close(); err != nil {
 				d.t.Error(err)
