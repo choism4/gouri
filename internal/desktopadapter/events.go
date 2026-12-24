@@ -17,7 +17,7 @@ func (a *App) connectEvents(b *tauri.Builder) (*tauri.Builder, error) {
 }
 
 // open is the entry of a window that has not been reported as destroyed, or nil.
-func (a *App) open(window *tauri.Window) *NativeWindow {
+func (a *App) openWindow(window *tauri.Window) *NativeWindow {
 	w := a.adopt(window)
 	if w == nil {
 		return nil
@@ -39,11 +39,11 @@ func (w *NativeWindow) HasCloseListener() bool { return w.closeListener.Load() }
 // closeRequested is for the close button and for a page that asks. NativeWindow.Close does not ask. A
 // window that is closed already is not asked about; what the event does then has no effect.
 func (a *App) closeRequested(window *tauri.Window) tauri.CloseDecision {
-	w := a.open(window)
+	w := a.openWindow(window)
 	if w == nil {
 		return tauri.CloseAllowed
 	}
-	if f := a.opts.Hooks.get().OnCloseRequested; f != nil && !a.ask("on_window_close_requested_panic", func() bool { return f(w.label) }) {
+	if f := a.opts.Hooks.get().OnCloseRequested; f != nil && !a.askBool("on_window_close_requested_panic", func() bool { return f(w.label) }) {
 		return tauri.CloseRefused
 	}
 	if w.HasCloseListener() {
@@ -73,7 +73,7 @@ func (a *App) windowEvent(window *tauri.Window, e tauri.WindowEvent) {
 	if f == nil {
 		return
 	}
-	if w := a.open(window); w != nil {
+	if w := a.openWindow(window); w != nil {
 		a.tell(name, func() { f(w.label) })
 	}
 }

@@ -441,7 +441,7 @@ func (a *App) RequestExit() bool {
 
 func (a *App) exitAllowed() bool {
 	f := a.opts.Hooks.get().OnExitRequested
-	return f == nil || a.ask("on_exit_requested_panic", f)
+	return f == nil || a.askBool("on_exit_requested_panic", f)
 }
 
 // guard keeps a panic of a hook away from the event loop, as the current backends do.

@@ -72,7 +72,7 @@ func (a *App) tell(message string, f func()) {
 
 // ask runs a callback that decides. If it panics the answer is yes, as in the current backends: a
 // broken callback must not make a window or an application that nobody can close.
-func (a *App) ask(message string, f func() bool) (yes bool) {
+func (a *App) askBool(message string, f func() bool) (yes bool) {
 	defer a.guard(message, func() { yes = true })
 	return f()
 }
