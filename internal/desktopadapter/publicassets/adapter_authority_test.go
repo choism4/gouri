@@ -2,6 +2,8 @@ package publicassets_test
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"runtime"
 	"strings"
 	"testing"
@@ -19,6 +21,30 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// announce tells the app what the key script of a new document says, and returns its value.
+func announce(t *testing.T, p *rt.PendingWebview, sender rt.CommittedSender) string {
+	t.Helper()
+	var prefix string
+	for _, s := range p.WebviewAttributes.InitializationScripts {
+		if s.InvokeKeyScript {
+			prefix = s.Script[strings.LastIndex(s.Script, "})('")+4:]
+			prefix, _, _ = strings.Cut(prefix, "'")
+		}
+	}
+	if len(prefix) != 32 {
+		t.Fatal("no prefix")
+	}
+	raw := make([]byte, 16)
+	_, _ = rand.Read(raw)
+	value := hex.EncodeToString(raw)
+	r, err := http.BuildRequest(http.NewRequestBuilder().URI(sender.URL).Extension(sender), prefix+value+":"+sender.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.IpcHandler(rt.DetachedWebview{Label: sender.Label}, r)
+	return value
+}
 
 func TestAdapterManagerPolicy(t *testing.T) {
 
@@ -90,15 +116,17 @@ func TestAdapterManagerPolicy(t *testing.T) {
 	u, _ := url.Parse(origin)
 	sender := rt.CommittedSender{MainFrame: true, Label: "view", URL: origin + "/page", IsCurrent: func() bool { return true }}
 	r := port.InvokeRequest{Sender: sender, URL: u, InvokeKey: key, Command: "read", Headers: http.NewHeaderMap()}
+	document := announce(t, pending, sender)
 	replies := 0
 	reply := func(_ port.Webview, _ string, _ port.InvokeResponse, _, _ port.CallbackFn) { replies++ }
+	var last http.Response[[]byte]
 	send := func() {
 		w.OnMessage(r, reply)
-		req, err := http.BuildRequest(http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(sender).Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header("Tauri-Callback", "1").Header("Tauri-Error", "2"), []byte(nil))
+		req, err := http.BuildRequest(http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(sender).Header(port.DocumentHeader, document).Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header("Tauri-Callback", "1").Header("Tauri-Error", "2"), []byte(nil))
 		if err != nil {
 			t.Fatal(err)
 		}
-		pending.UriSchemeProtocols["ipc"]("view", req, func(http.Response[[]byte]) { replies++ })
+		pending.UriSchemeProtocols["ipc"]("view", req, func(r http.Response[[]byte]) { last = r; replies++ })
 	}
 	send()
 	if len(calls) != 2 || calls[0].Context == nil || ipc.PageURLFromContext(calls[0].Context) != sender.URL {
@@ -115,7 +143,8 @@ func TestAdapterManagerPolicy(t *testing.T) {
 	for _, call := range calls {
 		_ = call.Resolver.ResolveAny(true)
 	}
-	if replies != 2 {
+	// Only the request of the system gets an answer, and not the one of the command.
+	if replies != 3 || last.Status.Uint16() != 403 {
 		t.Fatal("cancelled document received a reply")
 	}
 }

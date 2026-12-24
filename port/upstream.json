@@ -48,7 +48,12 @@
   {"name": "tauri-cli", "version": "2.12.6", "sha256": "f3d46d3a7c79ed2dd199dc691eed0f7d1ae7d8d7516ea2ba74fe7d9ede286a7b",
    "paths": [
      "src/build.rs",
+     "src/dev.rs",
+     "src/dev/builtin_dev_server.rs",
+     "src/helpers/flock.rs",
      "src/helpers/plist.rs",
+     "src/info/plugins.rs",
+     "src/interface/mod.rs",
      "src/mobile/android/android_studio_script.rs",
      "src/mobile/android/build.rs",
      "src/mobile/android/dev.rs",

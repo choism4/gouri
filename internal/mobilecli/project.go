@@ -261,7 +261,11 @@ func loadResolved(root, target string, resolvedOverlays []string) (*project, err
 	if p.ProductName == "" || p.Identifier == "" {
 		return nil, errors.New("productName and identifier are required")
 	}
-	p.app, err = mobile.AppFromProductName(root, p.ProductName, p.Identifier)
+	mobileTarget := mobile.TargetAndroid
+	if target == "ios" {
+		mobileTarget = mobile.TargetIos
+	}
+	p.app, err = mobile.AppFromProductNameForTarget(mobileTarget, root, p.ProductName, p.Identifier)
 	return p, err
 }
 

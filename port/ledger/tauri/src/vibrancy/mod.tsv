@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-16	macos,windows,linux,ios,android	fn	set_window_effects	8bd7d293a384	translated	unit		internal/port/tauri/vibrancy/mod.go#SetWindowEffectsMacOS,internal/port/tauri/vibrancy/mod.go#SetWindowEffectsWindows	Not wired into the runtime or checked by another reviewer yet.
+16	macos,windows,linux,ios,android	fn	set_window_effects	8bd7d293a384	translated	unit		internal/port/tauri/vibrancy/mod.go#SetWindowEffectsMacOS,internal/port/tauri/vibrancy/mod.go#SetWindowEffectsWindows,internal/port/tauri/window_effects.go#setWindowEffects	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.

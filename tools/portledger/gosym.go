@@ -17,11 +17,14 @@ type goSymbols struct {
 	errs  map[string]error
 }
 
+type coverSpan struct{ from, to coverPos }
+
 type symbol struct {
-	from, to coverPos
-	isFunc   bool                // with a body
-	isTest   bool                // that go test runs
-	tokens   map[string]coverPos // identifiers and string literals inside, where they are first
+	from, to   coverPos
+	isFunc     bool                   // with a body
+	isTest     bool                   // that go test runs
+	tokens     map[string]coverPos    // identifiers and string literals inside, where they are first
+	tokenFuncs map[string][]coverSpan // function literal bodies inside a KeyValueExpr value keyed by token
 }
 
 func newGoSymbols(root string) *goSymbols {
@@ -79,20 +82,37 @@ func parseSymbols(path string) (map[string]symbol, error) {
 		return coverPos{at.Line, at.Column}
 	}
 	add := func(name string, n ast.Node) {
-		s := symbol{from: pos(n.Pos()), to: pos(n.End()), tokens: map[string]coverPos{}}
+		s := symbol{
+			from:       pos(n.Pos()),
+			to:         pos(n.End()),
+			tokens:     map[string]coverPos{},
+			tokenFuncs: map[string][]coverSpan{},
+		}
 		if f, ok := n.(*ast.FuncDecl); ok {
 			s.isFunc = f.Body != nil
 			s.isTest = s.isFunc && f.Recv == nil && strings.HasPrefix(name, "Test")
 		}
-		ast.Inspect(n, func(n ast.Node) bool {
-			var t string
+		tokenName := func(n ast.Node) string {
 			switch x := n.(type) {
 			case *ast.Ident:
-				t = x.Name
+				return x.Name
 			case *ast.BasicLit:
-				t = strings.Trim(x.Value, "\"`")
+				return strings.Trim(x.Value, "\"`")
 			}
-			if t != "" {
+			return ""
+		}
+		ast.Inspect(n, func(n ast.Node) bool {
+			if kv, ok := n.(*ast.KeyValueExpr); ok {
+				if key := tokenName(kv.Key); key != "" {
+					ast.Inspect(kv.Value, func(v ast.Node) bool {
+						if lit, ok := v.(*ast.FuncLit); ok && lit.Body != nil {
+							s.tokenFuncs[key] = append(s.tokenFuncs[key], coverSpan{pos(lit.Body.Pos()), pos(lit.Body.End())})
+						}
+						return true
+					})
+				}
+			}
+			if t := tokenName(n); t != "" {
 				if _, ok := s.tokens[t]; !ok {
 					s.tokens[t] = pos(n.Pos())
 				}

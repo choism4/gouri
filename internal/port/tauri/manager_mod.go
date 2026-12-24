@@ -165,6 +165,9 @@ func (m *AppManager) closeWebview(v *Webview) {
 	}
 	m.listeners.RemoveWebviewListeners(label)
 	m.channels.RemoveWebviewEntries(label)
+	if d := v.identity.known(); d != nil {
+		d.Close()
+	}
 	v.table.CloseAll()
 }
 

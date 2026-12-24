@@ -37,7 +37,7 @@ type network interface {
 	DataStoreSetProxyConfiguration(store, config ID) bool
 }
 
-// nw is nil where Network is not called yet, which is iOS.
+// nw is nil on a system without WebKit.
 var nw = nativeNetwork()
 
 // newEndpoint is TryFrom<ProxyEndpoint> for nw_endpoint_t. The caller owns the endpoint.

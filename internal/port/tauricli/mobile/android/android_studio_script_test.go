@@ -453,3 +453,36 @@ func TestReverseStreams(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAndroidStudioScriptArgsWithEnv(t *testing.T) {
+	envOf := func(m map[string]string) func(string) (string, bool) {
+		return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+	}
+	// Env vars supply target (key or triple), ABI fallback, and release when flags are omitted.
+	opts, err := ParseAndroidStudioScriptArgsWithEnv(nil, envOf(map[string]string{
+		"GOURI_ANDROID_TARGET":  "x86_64-linux-android",
+		"GOURI_ANDROID_RELEASE": "true",
+	}))
+	if err != nil || len(opts.Targets) != 1 || opts.Targets[0] != "x86_64" || !opts.Release {
+		t.Fatalf("env target+release: opts=%+v err=%v", opts, err)
+	}
+	opts, err = ParseAndroidStudioScriptArgsWithEnv(nil, envOf(map[string]string{
+		"GOURI_ANDROID_ABI":     "x86_64",
+		"GOURI_ANDROID_RELEASE": "false",
+	}))
+	if err != nil || len(opts.Targets) != 1 || opts.Targets[0] != "x86_64" || opts.Release {
+		t.Fatalf("env abi+release: opts=%+v err=%v", opts, err)
+	}
+	// Explicit CLI flags override env vars, and -v/-vv after subcommand are accepted.
+	opts, err = ParseAndroidStudioScriptArgsWithEnv([]string{"-vv", "--target", "aarch64"}, envOf(map[string]string{
+		"GOURI_ANDROID_TARGET":  "x86_64",
+		"GOURI_ANDROID_RELEASE": "false",
+	}))
+	if err != nil || len(opts.Targets) != 1 || opts.Targets[0] != "aarch64" || opts.Release {
+		t.Fatalf("flags override env: opts=%+v err=%v", opts, err)
+	}
+	// Invalid GOURI_ANDROID_RELEASE fails clearly.
+	if _, err := ParseAndroidStudioScriptArgsWithEnv(nil, envOf(map[string]string{"GOURI_ANDROID_RELEASE": "maybe"})); err == nil {
+		t.Fatal("expected error for invalid GOURI_ANDROID_RELEASE")
+	}
+}

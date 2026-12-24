@@ -33,12 +33,14 @@ func (v *policyView) IsRegistered() bool                       { return !v.close
 func (v *policyView) IsLocalURL(*url.URL) bool                 { return !v.remote }
 func (v *policyView) Eval(string) error                        { return nil }
 func (v *policyView) FormatRaw(uint32, string) (string, error) { return "", nil }
-func (v *policyView) Dispatch(a port.AuthorizedInvoke, reply func(port.ProtocolReply)) {
-	if r, _, ok := a.For(v); ok {
+func (v *policyView) Dispatch(a port.AuthorizedInvoke, reply func(port.ProtocolReply)) bool {
+	r, _, ok := a.For(v)
+	if ok {
 		v.calls++
 		v.last = r
 		v.respond = reply
 	}
+	return ok
 }
 func allowPolicy(commands ...string) *ipc.IPCPolicy {
 	return &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Windows: []string{"*"}, Local: true, AllowedCommands: commands}}}
@@ -199,13 +201,10 @@ func TestAdapterTransport(t *testing.T) {
 					s.TopFrameOnly = false
 				case "conflict":
 					s.MainFrame = true
-				case "other engine":
-					p.WebKitGTK = false
 				case "origin only":
 					s.URL = ""
-					want = true
 				}
-				responses := 0
+				responses, status := 0, uint16(0)
 				if route == "message" {
 					req, err := http.BuildRequest(http.NewRequestBuilder().URI(origin+"/").Extension(s), fmt.Sprintf(`["read",1,2,{},null,%q]`, key))
 					if err != nil {
@@ -213,7 +212,9 @@ func TestAdapterTransport(t *testing.T) {
 					}
 					p.MessageHandler()(v.label, req)
 				} else {
-					b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(s).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
+					docs, value := openDocument(s, gtk && name != "other engine")
+					p.Documents = func(port.ProtocolView) *port.Documents { return docs }
+					b := http.NewRequestBuilder().Method("POST").URI("ipc://localhost/read").Extension(s).Header(port.DocumentHeader, value).Header("Tauri-Callback", "1").Header("Tauri-Error", "2")
 					if origin != "" {
 						b.Header("Origin", origin)
 					}
@@ -224,23 +225,27 @@ func TestAdapterTransport(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					p.Get()(v.label, req, func(http.Response[[]byte]) { responses++ })
+					p.Get()(v.label, req, func(r http.Response[[]byte]) { responses++; status = r.Status.Uint16() })
+					if !want {
+						docs.Close() // it can wait for its document
+						if (responses == 1) == (name == "bad key") {
+							t.Fatalf("%d answers", responses)
+						}
+					}
 				}
 				if (v.calls == 1) != want {
 					t.Fatalf("dispatch count %d, want grant %v", v.calls, want)
 				}
 				if want {
 					doc := s.URL
-					if gtk {
-						doc = origin
-					}
 					if v.last.Context == nil || ipc.PageURLFromContext(v.last.Context) != doc {
 						t.Fatal("wrong policy address")
 					}
 					cancel()
 					v.respond(port.ProtocolReply{Body: port.ProtocolBody{Data: []byte("null")}})
-					if responses != 0 {
-						t.Fatal("late reply")
+					// The system gets an answer for its request, but not this one.
+					if responses != map[bool]int{false: 1}[route == "message"] || responses == 1 && status != 403 {
+						t.Fatal("late reply", responses, status)
 					}
 				}
 			})

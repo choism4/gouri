@@ -1,0 +1,307 @@
+package desktopadapter
+
+import (
+	"container/list"
+	"context"
+	stdhttp "net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/tauri"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// Only this queue owns its ResponseStore. The store does all byte accounting,
+// expiry and eviction. Metadata follows the same FIFO order and is removed
+// on consumption or whenever the store drops its oldest entries.
+type responseQueue struct {
+	ttl   time.Duration
+	mu    sync.Mutex
+	store *ipc.ResponseStore
+	fifo  list.List
+	index map[string]*list.Element
+}
+type receipt struct {
+	stop  func()
+	token string
+	doc   document
+}
+
+func newResponseQueue(cfg ipc.ResponseStoreConfig) *responseQueue {
+	ttl := cfg.TTL
+	if ttl <= 0 {
+		ttl = ipc.DefaultResponseStoreTTL
+	}
+	// A supplied clock is advanced explicitly by the caller.
+	if cfg.Now != nil {
+		ttl = 0
+	}
+	return &responseQueue{ttl: ttl, store: ipc.NewResponseStore(cfg), index: make(map[string]*list.Element)}
+}
+func (q *responseQueue) remove(el *list.Element) {
+	el.Value.(receipt).stop()
+	delete(q.index, el.Value.(receipt).token)
+	q.fifo.Remove(el)
+}
+func (q *responseQueue) prune() {
+	for q.fifo.Len() > q.store.Len() {
+		q.remove(q.fifo.Front())
+	}
+}
+func (q *responseQueue) discard(el *list.Element) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	token := el.Value.(receipt).token
+	if q.index[token] != el {
+		return
+	}
+	q.store.Take(token)
+	q.remove(el)
+	q.prune()
+}
+
+// A host may expose a generation check without a cancellable context.
+// Reclaim those dead documents before they can displace a live response.
+// No native callback may run under the queue lock.
+func (q *responseQueue) discardDead() {
+	q.mu.Lock()
+	entries := make([]*list.Element, 0, len(q.index))
+	for _, el := range q.index {
+		entries = append(entries, el)
+	}
+	q.mu.Unlock()
+	for _, el := range entries {
+		if !el.Value.(receipt).doc.live() {
+			q.discard(el)
+		}
+	}
+}
+func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
+	if d.current == nil || !d.live() || !ipc.CanUseIPCResponseScheme(d.origin, "") || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
+		return "", false
+	}
+	q.discardDead()
+	d.window = d.view.WindowLabel() // where the page is now, and where it asks for the reply
+	e.Data = slices.Clone(e.Data)
+	q.mu.Lock()
+	token, ok := q.store.Put(e)
+	if !ok {
+		q.mu.Unlock()
+		return "", false
+	}
+	// Both callbacks are disarmed on consumption or eviction. Identity of
+	// the list element keeps a delayed callback from deleting a later receipt.
+	var timer *time.Timer
+	var stop func() bool
+	el := q.fifo.PushBack(receipt{token: token, doc: d, stop: func() {
+		stop()
+		if timer != nil {
+			timer.Stop()
+		}
+	}})
+	discard := func() { q.discard(el) }
+	stop = context.AfterFunc(d.ctx, discard)
+	if q.ttl > 0 {
+		timer = time.AfterFunc(q.ttl, discard)
+	}
+	q.index[token] = el
+	q.prune()
+	q.mu.Unlock()
+	// A commit can race the first liveness check and insertion.
+	if !d.live() {
+		q.discard(el)
+		return "", false
+	}
+	return token, true
+}
+
+// DocumentEnd runs before the next document can issue requests.
+// Compare view identity so a new view reusing the label keeps its replies.
+func (b *Bindings) DocumentEnd(view *tauri.Webview) {
+	q := b.responses
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, el := range q.index {
+		r := el.Value.(receipt)
+		if r.doc.view == view {
+			q.store.Take(r.token)
+			q.remove(el)
+		}
+	}
+	q.prune()
+}
+func (q *responseQueue) lookup(token string) *list.Element {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.store.EvictExpired()
+	q.prune()
+	return q.index[token]
+}
+
+// Use an empty store for the public miss response. No unverified token
+// is ever passed to the live store.
+func missingReceipt(method string) http.Response[[]byte] {
+	status, h, data, _ := ipc.NewResponseStore(ipc.ResponseStoreConfig{}).ServeHTTPResponse(method, ipc.IPCResponsePathPrefix+"missing")
+	return schemeResponse(status, h, data)
+}
+func (q *responseQueue) read(el *list.Element, now document, method string) http.Response[[]byte] {
+	saved := el.Value.(receipt)
+	old := saved.doc
+	// Live generation callbacks are native code. Never call them under mu.
+	if old.view != now.view || old.window != now.window || old.origin != now.origin || now.current == nil || !old.live() || !now.live() {
+		return ipcFailure(403)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.index[saved.token] != el {
+		return missingReceipt(method)
+	}
+	status, h, data, _ := q.store.ServeHTTPResponse(method, ipc.IPCResponsePathPrefix+saved.token)
+	if method == "GET" || method == "HEAD" {
+		q.remove(el)
+	}
+	q.prune()
+	return schemeResponse(status, h, data)
+}
+
+func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
+	result := map[string]string{}
+	for _, kv := range h.Iter() {
+		k := stdhttp.CanonicalHeaderKey(kv.Name.String())
+		if _, exists := result[k]; exists {
+			return nil, false
+		}
+		result[k] = string(kv.Value.Bytes())
+	}
+	delete(result, "Tauri-Invoke-Key")
+	delete(result, port.DocumentHeader)
+	return result, true
+}
+
+func schemeResponse(status int, h map[string]string, data []byte) http.Response[[]byte] {
+	b := http.NewResponseBuilder().Status(uint16(status))
+	for name, value := range h {
+		b.Header(name, value)
+	}
+	out, err := http.BuildResponse(b, slices.Clone(data))
+	if err != nil {
+		return failure(500)
+	}
+	return out
+}
+
+func ipcFailure(status int) http.Response[[]byte] {
+	return schemeResponse(status, map[string]string{"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}, nil)
+}
+
+func endpoint(uri string) (direct, stored bool) {
+	u, e := url.Parse(uri)
+	if e != nil {
+		return false, false
+	}
+	return strings.EqualFold(u.Hostname(), ipc.DirectIPCHost) || strings.HasPrefix(u.Path, ipc.DirectIPCPathPrefix),
+		strings.EqualFold(u.Hostname(), ipc.IPCResponseHost) || strings.HasPrefix(u.Path, ipc.IPCResponsePathPrefix)
+}
+
+// Scheme reserves both IPC paths before the public router sees the URL.
+// OPTIONS describes the transport only and never executes or consumes.
+func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler {
+	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+		uri, method := r.URI.String(), strings.ToUpper(r.Method.String())
+		direct, stored := endpoint(uri)
+		if !direct && !stored {
+			if next == nil {
+				reply(failure(404))
+			} else {
+				next(label, r, reply)
+			}
+			return
+		}
+		if method == "OPTIONS" {
+			status, h, data := ipc.FormatDirectIPCOptions()
+			h["Access-Control-Allow-Headers"] = "*"
+			reply(schemeResponse(status, h, data))
+			return
+		}
+		headers, ok := publicHeaders(r.Headers)
+		if !ok {
+			reply(ipcFailure(400))
+			return
+		}
+		v, ok := p.Lookup(label).(commandView)
+		if !ok || v.Label() != label {
+			reply(ipcFailure(403))
+			return
+		}
+		p.SchemeSender(v, r, func(sender port.CommittedSender) {
+			if sender.Label == "" { // nothing has run, so the key script sends it once more
+				reply(ipcFailure(int(port.DocumentRefused.Uint16())))
+				return
+			}
+			var parsed ipc.DirectIPCRequest
+			var el *list.Element
+			var cmd string
+			if stored {
+				// Same-origin fetch sends Origin on POST. GET and HEAD remain
+				// available to clients supplying the same credentials.
+				if method == "POST" && headers["X-Gouri-Response-Method"] == "GET" {
+					method = "GET"
+				}
+				token, ok := ipc.ParseIPCResponseToken(uri)
+				if !ok || direct {
+					reply(ipcFailure(400))
+					return
+				}
+				el = b.responses.lookup(token)
+				if el == nil {
+					reply(missingReceipt(method))
+					return
+				}
+				cmd = el.Value.(receipt).doc.command
+			} else {
+				var err error
+				parsed, ok, err = ipc.ParseDirectIPCRequest(method, uri, headers, r.Body)
+				if err != nil {
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, err.Error())))
+					return
+				}
+				if !ok {
+					reply(ipcFailure(400))
+					return
+				}
+				cmd = parsed.Cmd
+			}
+			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
+			req, _, ok := authorized.For(v)
+			if !ok {
+				if !stored && denial != "" {
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, denial)))
+				} else {
+					reply(ipcFailure(403))
+				}
+				return
+			}
+			d := bindingDocument(v, req)
+			if stored {
+				reply(b.responses.read(el, d, method))
+				return
+			}
+			if method != "GET" && method != "HEAD" && method != "POST" {
+				status, h, data, _ := ipc.ServeDirectIPCHTTP(d.ctx, nil, method, uri, headers, r.Body)
+				reply(schemeResponse(status, h, data))
+				return
+			}
+			d.ctx = ipc.WithHeaders(d.ctx, headers)
+			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
+				reply(schemeResponse(ipc.FormatDirectIPCResponse(method, entry)))
+			}, func() { reply(ipcFailure(403)) })
+		})
+	}
+}
