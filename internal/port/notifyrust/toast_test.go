@@ -134,3 +134,48 @@ func TestBuildToast(t *testing.T) {
 		t.Errorf("buttons: %+v, want %+v", got, want)
 	}
 }
+
+func TestParseTexts(t *testing.T) {
+	for s, want := range map[string]Timeout{
+		"default":    {Kind: TimeoutDefault},
+		"never":      {Kind: TimeoutNever},
+		"0":          {Kind: TimeoutMilliseconds},
+		"+5":         {Kind: TimeoutMilliseconds, MS: 5},
+		"4294967295": {Kind: TimeoutMilliseconds, MS: 4294967295},
+	} {
+		if got, err := ParseTimeout(s); err != nil || got != want {
+			t.Errorf("ParseTimeout(%q) = %+v, %v", s, got, err)
+		}
+	}
+	for s, want := range map[string]string{
+		"":           "cannot parse integer from empty string",
+		"+":          "invalid digit found in string",
+		"-1":         "invalid digit found in string",
+		"1_0":        "invalid digit found in string",
+		"4294967296": "number too large to fit in target type",
+	} {
+		if _, err := ParseTimeout(s); err == nil || err.Error() != want {
+			t.Errorf("ParseTimeout(%q) error = %v, want %s", s, err, want)
+		}
+	}
+	zero, two := uint64(0), uint64(2)
+	if UrgencyFromOption(nil) != UrgencyNormal || UrgencyFromOption(&zero) != UrgencyLow || UrgencyFromOption(&two) != UrgencyCritical {
+		t.Error("UrgencyFromOption")
+	}
+}
+
+func TestBuilderSetsEveryField(t *testing.T) {
+	n := New().AppName("a").Icon("i").Reply("r").ID(3).SetActions([]string{"x", "X"}).Action("y", "Y").ImagePath("p").SoundName("s")
+	if n.Appname != "a" || n.IconName != "i" || *n.ReplyPlaceholder != "r" || *n.IDVal != 3 || *n.PathToImage != "p" || *n.SoundNameVal != "s" ||
+		!reflect.DeepEqual(n.Actions, []string{"x", "X", "y", "Y"}) {
+		t.Errorf("%+v", n)
+	}
+	copied := n.Finalize()
+	n.Actions[0] = "changed"
+	if copied.Actions[0] != "x" {
+		t.Error("Finalize shares the actions")
+	}
+	if New().Appname != exeName() || New().AutoIcon().IconName != exeName() || exeName() == "" {
+		t.Error("the name of the executable")
+	}
+}
