@@ -171,6 +171,8 @@ inconclusive; correct the entry to what Tauri shows.
 the app window apart from the row of the field, follows it to where it ends
 outside the app window, and records its box relative to the field. The input
 method asks the app where the caret is, so a wrong answer shows as another place.
+A change smaller than any candidate window does not count. Anything larger does,
+whatever it is: compare the box and look at the screenshot.
 
 ## Native views
 

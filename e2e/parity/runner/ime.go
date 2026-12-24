@@ -227,9 +227,10 @@ func (r *run) findCandidates(before image.Image, opening bool) error {
 
 // covering is the box around what differs between two screens within the window,
 // and as far as it reaches out of it. The row of the field is left out: the text
-// in it changes as well. The smallest candidate window has a single row.
+// in it changes as well. The smallest candidate window has a single row, 143 by 32
+// pixels on Windows; the narrowest is 52 wide and 270 high, on macOS.
 func covering(before, now image.Image, window, field image.Rectangle) image.Rectangle {
-	const threshold, narrowest, lowest = 24, 40, 20
+	const threshold, narrowest, lowest, smallest = 24, 40, 20, 4000
 	screen := before.Bounds().Intersect(now.Bounds())
 	field = field.Inset(-4)
 	changed := func(area image.Rectangle) (box image.Rectangle) {
@@ -259,10 +260,14 @@ func covering(before, now image.Image, window, field image.Rectangle) image.Rect
 			}
 		}
 		if wider == box {
-			return box
+			break
 		}
 		box = wider
 	}
+	if box.Dx()*box.Dy() < smallest {
+		return image.Rectangle{}
+	}
+	return box
 }
 
 func rgb8(img image.Image, p image.Point) [3]int {
