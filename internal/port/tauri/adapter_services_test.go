@@ -66,7 +66,14 @@ func TestAdapterProcessAndDialogServices(t *testing.T) {
 	t.Run("restart_via_process_plugin", func(t *testing.T) {
 		var restarted bool
 		onGlass(t, func(d *desk, o *desktopadapter.Options) {
-			o.Restart = func(tauriutils.Env) error { restarted = true; return nil }
+			restarted = false // for every system
+			o.Restart = func(tauriutils.Env) error {
+				if restarted || d.system.closed {
+					t.Error("not once in the last event")
+				}
+				restarted = true
+				return nil
+			}
 		}, func(d *desk, _ *glass) {
 			svc := desktopowner.ProcessService()
 			if err := svc.Restart(); !errors.Is(err, desktopadapter.ErrNoApplication) {

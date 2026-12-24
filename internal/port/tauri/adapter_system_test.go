@@ -223,6 +223,10 @@ func (w *memoryWindow) Close() {
 	w.closed = true
 	w.event(tao.WindowEventDestroyed{})
 }
+
+// leaked is a window that is open after the end.
+func (w *memoryWindow) leaked() bool { return !w.closed }
+
 func (w *memoryWindow) Id() tao.PlatformWindowId    { return w.id }
 func (w *memoryWindow) ScaleFactor() float64        { return 1 }
 func (w *memoryWindow) Fullscreen() *tao.Fullscreen { return nil }
