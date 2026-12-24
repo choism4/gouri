@@ -7,6 +7,7 @@ import (
 	"github.com/choism4/gouri/internal/port/http"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 type allowAllPolicy struct{}
@@ -14,6 +15,9 @@ type allowAllPolicy struct{}
 func (allowAllPolicy) Scripts(_, _ string, g, u []rt.InitializationScript) []rt.InitializationScript {
 	return append(g, u...)
 }
+func (allowAllPolicy) Refused(_, _, _, _, _ string) {}
+func (allowAllPolicy) OwnDocument(string) bool      { return false }
+
 func (allowAllPolicy) Authorize(_, _, _, cmd string) (context.Context, string, error) {
 	return context.Background(), cmd, nil
 }
@@ -84,6 +88,46 @@ func TestAuthorizeSchemeAbsentOriginOnWebKit(t *testing.T) {
 					t.Errorf("ok=%v, want %v", ok, tc.wantOK)
 				}
 			})
+		}
+	}
+}
+
+// ownBlank allows everything and counts about:blank as the document of the application.
+type ownBlank struct {
+	allowAllPolicy
+	own     bool
+	refused *[]string
+}
+
+func (p ownBlank) OwnDocument(string) bool { return p.own }
+func (p ownBlank) Refused(_, _, document, cmd, _ string) {
+	*p.refused = append(*p.refused, cmd+" of "+document)
+}
+
+// about:blank is a foreign document unless the application made it, and only the main frame counts. Every refusal is told.
+func TestAuthorizeBlankDocument(t *testing.T) {
+	a, err := NewRuntimeAuthority(nil, &acl.Resolved{}, acl.TargetMacOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &protocolTestView{}
+	blank, _ := url.Parse("about:blank")
+	for _, tc := range []struct {
+		name       string
+		own, frame bool
+		address    string
+		want       bool
+	}{
+		{"of the application", true, false, "about:blank", true},
+		{"of another page", false, false, "about:blank", false},
+		{"in a frame", true, true, "about:blank", false},
+		{"another document without an origin", true, false, "data:text/html,x", false},
+	} {
+		var refused []string
+		p := Protocol{Policy: ownBlank{own: tc.own, refused: &refused}, Authority: a, InvokeKey: "key"}
+		auth, denied := p.Authorize(v, InvokeRequest{Command: "echo", InvokeKey: "key", URL: blank, Sender: CommittedSender{Label: "main", URL: tc.address, MainFrame: !tc.frame}})
+		if _, _, ok := auth.For(v); ok != tc.want || (denied == "") != tc.want || (len(refused) == 0) != tc.want {
+			t.Errorf("%s: allowed %v, answer %q, told %q", tc.name, ok, denied, refused)
 		}
 	}
 }

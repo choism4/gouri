@@ -246,7 +246,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 	}
 	if entries := a.entries(a.rules.AllowedCommands, cmd); len(entries) > 0 {
 		for _, c := range entries {
-			if o.matches(c.Context) && matchesLabels(c, window, webview) {
+			if a.applies(c.Context, o) && matchesLabels(c, window, webview) {
 				return "allowed"
 			}
 		}
@@ -294,7 +294,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 func (a *RuntimeAuthority) deniedOn(cmd string, o Origin) []acl.ResolvedCommand {
 	var out []acl.ResolvedCommand
 	for _, c := range a.entries(a.rules.DeniedCommands, cmd) {
-		if o.matches(c.Context) {
+		if a.applies(c.Context, o) {
 			out = append(out, c)
 		}
 	}
@@ -322,7 +322,7 @@ func (a *RuntimeAuthority) ResolveAccess(cmd, window, webview string, o Origin) 
 	}
 	var out []acl.ResolvedCommand
 	for _, c := range a.entries(a.rules.AllowedCommands, cmd) {
-		if o.matches(c.Context) && matchesLabels(c, window, webview) {
+		if a.applies(c.Context, o) && matchesLabels(c, window, webview) {
 			out = append(out, c)
 		}
 	}

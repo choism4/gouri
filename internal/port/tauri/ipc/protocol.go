@@ -85,6 +85,11 @@ type ProtocolView interface {
 type DocumentPolicy interface {
 	Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript
 	Authorize(window, view, document, command string) (context.Context, string, error)
+	// OwnDocument says whether the application made the document that the webview shows. It is asked about a document
+	// without an origin of its own, about:blank, which is a foreign one otherwise.
+	OwnDocument(view string) bool
+	// Refused hears of every command that a page may not call, with the reason the page gets.
+	Refused(window, view, document, command, reason string)
 }
 
 // Protocol is installed for one manager. Lookup must acquire a live view or
@@ -243,6 +248,13 @@ func sameSenderOrigin(a, b *url.URL) bool {
 	return a.Scheme() == b.Scheme() && a.HostStr() == b.HostStr() && ap == bp && explicitA == explicitB
 }
 
+// sameDocument is sameSenderOrigin, and true for about:blank twice, which has no origin.
+func sameDocument(a, b *url.URL) bool {
+	return sameSenderOrigin(a, b) || blankDocument(a) && blankDocument(b)
+}
+
+func blankDocument(u *url.URL) bool { return u != nil && u.String() == "about:blank" }
+
 type currentURLView interface {
 	URL() (*url.URL, error)
 }
@@ -263,7 +275,7 @@ func SameCurrentOrigin(view ProtocolView, sender *url.URL) bool {
 	if err != nil {
 		return false
 	}
-	return sameSenderOrigin(cur, sender)
+	return sameDocument(cur, sender)
 }
 
 // DocumentCurrent checks the captured generation, including the interval
@@ -288,7 +300,7 @@ func (p Protocol) senderURL(req InvokeRequest) *url.URL {
 		return nil
 	}
 	u, err := url.Parse(s.URL)
-	if err != nil || !sameSenderOrigin(u, req.URL) {
+	if err != nil || !sameDocument(u, req.URL) {
 		return nil
 	}
 	return u
@@ -340,6 +352,14 @@ func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Requ
 // Empty denial means drop without responding. A transport Origin only
 // corroborates the native sender. Use the committed document for ACL lookup.
 func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
+	allowed, denied := p.authorize(view, req)
+	if denied != "" && p.Policy != nil {
+		p.Policy.Refused(view.WindowLabel(), view.Label(), req.Sender.URL, req.Command, denied)
+	}
+	return allowed, denied
+}
+
+func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
 	if !validInvokeKey(p.InvokeKey, req.InvokeKey) || !view.IsRegistered() {
 		return AuthorizedInvoke{}, ""
 	}
@@ -355,7 +375,7 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	req.URL = u
 	req.Context = nil
 	o := RemoteOrigin(u.String())
-	if view.IsLocalURL(u) {
+	if view.IsLocalURL(u) || blankDocument(u) && p.Policy != nil && p.Policy.OwnDocument(label) {
 		o = LocalOrigin()
 	}
 	if p.Authority == nil || o == (Origin{}) {
@@ -371,7 +391,9 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		if ctx == nil || ctx.Err() != nil {
 			return AuthorizedInvoke{}, ""
 		}
-		access = p.Authority.hostAccess
+		access = func(cmd, window, webview string, o Origin) []acl.ResolvedCommand {
+			return p.Authority.hostAccess(cmd, window, webview, o, u.String())
+		}
 		if canonical != req.Command && access(canonical, window, label, o) == nil {
 			return AuthorizedInvoke{}, denied
 		}

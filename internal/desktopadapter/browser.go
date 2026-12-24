@@ -42,6 +42,7 @@ type browser struct {
 	making *NativeWindow // nil if a page or a command makes the window
 
 	attached  bool            // view has given a webview
+	loading   bool            // a page has started and did not end
 	next      *wry.Navigation // what the engine says about the next question
 	downloads []*download     // allowed downloads awaiting DownloadEventFinished
 }
@@ -130,6 +131,15 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		if e == tauriruntime.PageLoadEventFinished {
 			kind = core.PageLoadFinished
 		}
+		// The engines also end what has not started: a refused navigation, what became a download, and a load that
+		// failed, which has been told.
+		if started := v.loading; e == tauriruntime.PageLoadEventFinished {
+			if v.loading = false; !started {
+				return
+			}
+		} else {
+			v.loading = true
+		}
 		v.loaded(core.PageLoadEvent{URL: u.String(), Event: kind})
 	}
 
@@ -147,6 +157,7 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		Navigating: func(n wry.Navigation) { v.next = &n },
 		Unreadable: func(address string) bool { return v.navigate(address, v.details()) },
 		PageLoadFailed: func(f wry.PageLoadFailure) {
+			v.loading = false
 			v.loaded(core.PageLoadEvent{URL: f.URL, Event: core.PageLoadFailed, Error: f.Message, ErrorCode: f.Code})
 		},
 		DownloadFailed: func(url, message string) {
@@ -154,6 +165,7 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 				d.message = message
 			}
 		},
+		OwnDownloads:      true,
 		ProcessTerminated: v.terminated,
 	}
 }

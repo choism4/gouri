@@ -1,10 +1,12 @@
 package desktopadapter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -30,6 +32,7 @@ type IPCOptions struct {
 	InitScripts     []string
 	WindowHTTPS     func(label string) bool
 	Disabled        func(label string) bool
+	Logger          *slog.Logger // nil is slog.Default
 	DocumentContext func(window, view string) context.Context
 }
 
@@ -168,11 +171,14 @@ func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScr
 	return s.current.Load().Scripts(w, v, generated, user)
 }
 func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
-	appDoc := false
-	if owner := s.owner.Load(); owner != nil {
-		appDoc = owner.isAppHTMLDocument(v)
-	}
-	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, appDoc)
+	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v))
+}
+func (s *policySlot) OwnDocument(v string) bool {
+	owner := s.owner.Load()
+	return owner != nil && owner.isAppHTMLDocument(v)
+}
+func (s *policySlot) Refused(w, v, doc, cmd, reason string) {
+	s.current.Load().Refused(w, v, doc, cmd, reason)
 }
 
 // SetIPCPolicy replaces the policy for new calls and future script installations.
@@ -232,6 +238,12 @@ func (d *documentPolicy) blocked(label string) bool {
 
 func (d *documentPolicy) Authorize(window, view, document, command string) (context.Context, string, error) {
 	return d.authorizeWithDoc(window, view, document, command, false)
+}
+
+// Refused writes the line that a developer looks for when a command does nothing. Without the arguments, which may be
+// private.
+func (d *documentPolicy) Refused(window, view, document, command, reason string) {
+	cmp.Or(d.Logger, slog.Default()).Warn("ipc_permission_denied", "window", window, "webview", view, "origin", ipc.OriginFromURL(document), "cmd", command, "error", reason)
 }
 
 func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {

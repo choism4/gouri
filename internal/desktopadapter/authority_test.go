@@ -491,6 +491,9 @@ type invalidPolicy struct {
 	ctx context.Context
 }
 
+func (invalidPolicy) Refused(_, _, _, _, _ string) {}
+func (invalidPolicy) OwnDocument(string) bool      { return false }
+
 func (p invalidPolicy) Authorize(string, string, string, string) (context.Context, string, error) {
 	return p.ctx, "read", nil
 }

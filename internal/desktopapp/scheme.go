@@ -206,3 +206,6 @@ func SchemeTaskContext(task SchemeTask) context.Context {
 	}
 	return context.Background()
 }
+
+// InvokeKey is what the script of the application adds to its messages. For tests of pages that got hold of it.
+func InvokeKey(a *App) string { return desktopadapter.InvokeKey(a.platform.App) }

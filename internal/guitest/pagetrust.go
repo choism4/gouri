@@ -13,8 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/choism4/gouri/internal/invokekey"
 )
 
 // PageWindow is a window of the runtime under test.
@@ -28,11 +26,10 @@ type PageWindow interface {
 // own. The application under test has no policy, so its own commands run for
 // its own pages and are refused for all others.
 type PageTrust struct {
-	// FramesReport is set when the webview delivers messages of frames.
+	// Key returns the invoke key of the application.
+	Key func() string
+	// FramesReport is set when messages of frames arrive.
 	FramesReport bool
-	// SkipFrames leaves the frame out, for a webview whose messages do not
-	// name their frame.
-	SkipFrames bool
 
 	mu      sync.Mutex
 	ran     map[string]int
@@ -94,18 +91,6 @@ func (p *PageTrust) refused(cmd string) bool {
 	return false
 }
 
-// refusedRequest reports whether a request for cmd arrived and was refused.
-func (p *PageTrust) refusedRequest(cmd string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for _, line := range strings.Split(p.log.String(), "\n") {
-		if strings.Contains(line, "ipc_request_refused") && strings.Contains(line, cmd) {
-			return true
-		}
-	}
-	return false
-}
-
 // ownOrigin is the origin of the application's pages.
 func ownOrigin() string {
 	if runtime.GOOS == "windows" {
@@ -114,33 +99,53 @@ func ownOrigin() string {
 	return "gouri://localhost"
 }
 
-// post is JavaScript that sends cmd past the bridge. It knows the invoke key, so
-// that only the page decides.
-func post(cmd string) string {
+// own is JavaScript that sends cmd as a page of the application does.
+func own(cmd string) string {
+	return `window.__TAURI_INTERNALS__.invoke("` + cmd + `").catch(function () {});`
+}
+
+// post is JavaScript that sends cmd past the script of the application, which other pages may not have. It knows the
+// invoke key, so that only the page decides. If the script is there, it sends cmd too.
+func (p *PageTrust) post(cmd string) string {
+	key, _ := json.Marshal(p.Key())
 	return `(function () {
-  var m = JSON.stringify({ id: "` + cmd + `", cmd: "` + cmd + `", args: {}, ` + invokekey.Field + `: "` + invokekey.Value() + `" });
-  var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;
-  if (h) { h.postMessage(m); } else { window.chrome.webview.postMessage(m); }
+  var w = window.webkit && window.webkit.messageHandlers;
+  var h = w ? w.ipc : window.chrome.webview;
+  h.postMessage(JSON.stringify({ cmd: "` + cmd + `", callback: 1, error: 2, payload: {}, options: {}, __TAURI_INVOKE_KEY__: ` + string(key) + ` }));
+  if (window.__TAURI_INTERNALS__) { ` + own(cmd) + ` }
 })();`
+}
+
+// refuses waits for the answer to cmd, which must be a refusal.
+func (p *PageTrust) refuses(cmd string) (refused bool, err error) {
+	if !until(func() bool { return p.refused(cmd) || p.runs(cmd) != 0 }) {
+		return false, fmt.Errorf("%s was not sent", cmd)
+	}
+	return p.runs(cmd) == 0, nil
 }
 
 // Check drives w, a window without a page, through the pages.
 func (p *PageTrust) Check(w PageWindow) error {
-	own := ownOrigin()
+	scheme := "ipc://localhost/"
+	if runtime.GOOS == "windows" {
+		scheme = "http://ipc.localhost/"
+	}
 	site := map[string]string{
-		"/": post(fromSite),
+		"/": p.post(fromSite),
 		// Goes on sending while another page is on its way.
-		"/stays": `setInterval(function () { ` + post(fromLeaving) + ` }, 5);`,
+		"/stays": `setInterval(function () { ` + p.post(fromLeaving) + ` }, 5);`,
 		// Goes to a page of the application itself and sends at once.
-		"/leaves": `location.href = "` + own + `/"; for (var i = 0; i < 50; i++) { ` + post(fromLeaving) + ` }`,
+		"/leaves": `location.href = "` + ownOrigin() + `/"; for (var i = 0; i < 50; i++) { ` + p.post(fromLeaving) + ` }`,
 		// Requests that name no sender.
 		"/requests": `document.addEventListener("DOMContentLoaded", function () {
-  var url = "` + own + `/__ipc__/` + byRequest + `?id=1&w=main&a=%7B%7D";
-  new Image().src = url;
-  var f = document.createElement("iframe");
-  f.src = url;
-  document.body.appendChild(f);
-  setTimeout(function () { ` + post(fromRequests) + ` }, 500);
+  ["` + scheme + byRequest + `", "` + ownOrigin() + `/__ipc__/` + byRequest + `?id=1&w=main&a=%7B%7D"].forEach(function (url) {
+    new Image().src = url;
+    var f = document.createElement("iframe");
+    f.src = url;
+    document.body.appendChild(f);
+    fetch(url, { method: "POST", body: "{}" }).catch(function () {});
+  });
+  setTimeout(function () { ` + p.post(fromRequests) + ` }, 500);
 });`,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -151,14 +156,14 @@ func (p *PageTrust) Check(w PageWindow) error {
 
 	// A document the application loads itself, with a blank frame in it. The
 	// mark in window tells later scripts that this document is still shown.
-	inFrame, _ := json.Marshal(post(fromFrame))
+	inFrame, _ := json.Marshal(p.post(fromFrame))
 	document := `<!doctype html><body><script>
 window.ownDocument = true;
-` + post(fromDocument) + `
+` + own(fromDocument) + `
 var f = document.createElement("iframe");
 document.body.appendChild(f);
 try { f.contentWindow.eval(` + string(inFrame) + `); } catch (e) {}
-setTimeout(function () { ` + post(frameFinished) + ` }, 300);
+setTimeout(function () { ` + own(frameFinished) + ` }, 300);
 </script></body>`
 	// Another document right before it: the webview may announce the first load
 	// only after the application asked for the second.
@@ -174,7 +179,7 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 	if p.FramesReport && !until(func() bool { return p.refused(fromFrame) }) {
 		return errors.New("the message of the blank frame was not refused")
 	}
-	if !p.SkipFrames && p.runs(fromFrame) != 0 {
+	if p.runs(fromFrame) != 0 {
 		return errors.New("a blank frame counts as the document of the application")
 	}
 
@@ -183,7 +188,7 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 		return err
 	}
 	if !until(func() bool {
-		_ = w.Eval("if (!window.ownDocument) { " + post(fromBlank) + " }")
+		_ = w.Eval("if (!window.ownDocument) { " + p.post(fromBlank) + " }")
 		return p.refused(fromBlank) || p.runs(fromBlank) != 0
 	}) {
 		return errors.New("about:blank did not send its message")
@@ -196,11 +201,8 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 	if err := w.LoadURL(srv.URL + "/"); err != nil {
 		return err
 	}
-	if !until(func() bool { return p.refused(fromSite) || p.runs(fromSite) != 0 }) {
-		return errors.New("the page of another site did not send its message")
-	}
-	if p.runs(fromSite) != 0 {
-		return errors.New("a page of another site may call the application")
+	if ok, err := p.refuses(fromSite); err != nil || !ok {
+		return errors.Join(errors.New("a page of another site may call the application, or did not try"), err)
 	}
 
 	// Such a page starts a navigation to the application and goes on sending, or
@@ -209,10 +211,10 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 	if err := w.LoadURL(srv.URL + "/stays"); err != nil {
 		return err
 	}
-	if !until(func() bool { return p.refused(fromLeaving) || p.runs(fromLeaving) != 0 }) {
-		return errors.New("the page that goes on sending did not send its message")
+	if _, err := p.refuses(fromLeaving); err != nil {
+		return err
 	}
-	if err := w.LoadURL(own + "/"); err != nil {
+	if err := w.LoadURL(ownOrigin() + "/"); err != nil {
 		return err
 	}
 	time.Sleep(time.Second)
@@ -224,18 +226,18 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 		return errors.New("a page of another site may call the application while another page is loading")
 	}
 
-	// Images, frames and navigations name no sender.
+	// Images, frames, navigations and requests of another site name no sender.
 	if err := w.LoadURL(srv.URL + "/requests"); err != nil {
 		return err
 	}
-	if !until(func() bool { return p.refused(fromRequests) || p.runs(fromRequests) != 0 }) {
-		return errors.New("the page with the requests did not finish")
-	}
-	if err := w.LoadURL(own + "/__ipc__/" + byNavigation + "?id=2&w=main&a=%7B%7D"); err != nil {
+	if _, err := p.refuses(fromRequests); err != nil {
 		return err
 	}
-	if !until(func() bool { return p.refusedRequest(byNavigation) || p.runs(byNavigation) != 0 }) {
-		return errors.New("the navigation to a command did not arrive")
+	for _, url := range []string{scheme + byNavigation, ownOrigin() + "/__ipc__/" + byNavigation + "?id=2&w=main&a=%7B%7D"} {
+		if err := w.LoadURL(url); err != nil {
+			return err
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 	if p.runs(byRequest) != 0 || p.runs(byNavigation) != 0 {
 		return errors.New("a request without a sender ran a command")
@@ -246,7 +248,7 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 	}
 
 	// The next document of the application is its own again.
-	if err := w.LoadHTML("<!doctype html><script>"+post(fromSecond)+"</script>", ""); err != nil {
+	if err := w.LoadHTML("<!doctype html><script>"+own(fromSecond)+"</script>", ""); err != nil {
 		return err
 	}
 	if !until(func() bool { return p.runs(fromSecond) == 1 }) {
@@ -255,11 +257,12 @@ setTimeout(function () { ` + post(frameFinished) + ` }, 300);
 	return nil
 }
 
-// Log returns the log of the application, for the message of a failed test.
+// Log returns the end of the log of the application, for the message of a failed test.
 func (p *PageTrust) Log() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.log.String()
+	lines := strings.Split(p.log.String(), "\n")
+	return strings.Join(lines[max(0, len(lines)-20):], "\n")
 }
 
 func until(cond func() bool) bool {

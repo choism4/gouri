@@ -308,7 +308,9 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
 	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
 	if err == nil {
-		a.ReadLikeHost(ipc.CommandCovers, decides)
+		a.ReadLikeHost(ipc.CommandCovers, func(origin, page string) bool {
+			return ipc.MatchOrigin(origin, ipc.OriginFromURL(page), page)
+		}, decides)
 	}
 	return a, err
 }

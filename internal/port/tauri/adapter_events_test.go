@@ -410,11 +410,13 @@ func TestAdapterPageLoad(t *testing.T) {
 				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.org/")
 				p.attrs.OnPageLoadHandler(wry.PageLoadStarted, "https://example.net/")
 				p.attrs.Extension.PageLoadFailed(wry.PageLoadFailure{URL: "https://example.net/", Message: "no host", Code: -1003})
+				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.net/")
+				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.org/") // a download, or a refused address
 				p.attrs.Extension.ProcessTerminated()
 			})
 			d.want(`a started https://example.org/ "" 0`, `a finished https://example.org/ "" 0`, `a started https://example.net/ "" 0`,
 				`a failed https://example.net/ "no host" -1003`, "a process")
-			if !slices.Equal(port, []string{"a", "a"}) {
+			if !slices.Equal(port, []string{"a", "a", "a", "a"}) {
 				t.Errorf("the port heard of %q", port)
 			}
 			a.Close()

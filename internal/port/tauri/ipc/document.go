@@ -172,7 +172,7 @@ func (d *Documents) Announce(sender CommittedSender, body string) bool {
 		}
 	}
 	page, err := url.Parse(href)
-	if err != nil || !sender.FrameUnknown && (!sender.MainFrame || !sameSenderOrigin(page, address)) {
+	if err != nil || !sender.FrameUnknown && (!sender.MainFrame || !sameDocument(page, address)) {
 		return true
 	}
 

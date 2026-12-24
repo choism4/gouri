@@ -88,7 +88,7 @@ type mediaProbe struct {
 }
 
 // media is a scene. A page served from gouri:// loads <audio> elements from
-// convertFileSrc(<file>) (Tauri's asset:// protocol, served in scope), from an asset:// src, from a gouri:// src
+// convertFileSrc(<file>), from an asset:// src, from a gouri:// src
 // under a local root, and from gouri:// markup, and reports whether each
 // loaded. WebKitGTK cannot play any of these custom-scheme URLs by itself;
 // the loopback is what makes them work.
@@ -172,7 +172,7 @@ try {
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(r.URL, "http://127.0.0.1:") || !strings.Contains(r.URL, "/asset/") {
+	if !strings.HasPrefix(r.URL, "asset://localhost/") { // as in Tauri; the element gets the loopback address
 		return fmt.Errorf("convertFileSrc returned %q", r.URL)
 	}
 	if r.OutScope.OK {

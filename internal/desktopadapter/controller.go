@@ -258,8 +258,13 @@ func (a *App) WindowInnerSize(label string) (width, height int, err error) {
 	return pairFrom(a, label, (*NativeWindow).InnerSize)
 }
 
+// OuterSize is the size with the frame. GTK knows the frame when the window has been shown, and until then tao says
+// 0x0, so this is the size without one.
 func (w *NativeWindow) OuterSize() (width, height int, err error) {
 	size, err := read(w, (*tauri.Window).OuterSize)
+	if err == nil && size.Width == 0 && size.Height == 0 {
+		return w.InnerSize()
+	}
 	return int(size.Width), int(size.Height), err
 }
 func (a *App) WindowOuterSize(label string) (width, height int, err error) {

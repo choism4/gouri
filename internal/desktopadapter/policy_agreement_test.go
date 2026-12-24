@@ -57,6 +57,8 @@ func TestAuthorityAgreesWithThePolicy(t *testing.T) {
 		{"the other spelling", own, "plugin:fs|readFile", rules([]string{"plugin:fs|read_file"}, nil), true},
 		{"a page elsewhere", foreign, "plugin:process|relaunch", remote, true},
 		{"a page elsewhere without a rule", foreign, "plugin:process|relaunch", rules([]string{"*"}, nil), false},
+		{"its own address is named", own, "greet", &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, AllowedOrigins: []string{"gouri://localhost"}, AllowedCommands: []string{"greet"}}}}, true},
+		{"another address is named", own, "greet", &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, AllowedOrigins: []string{"https://elsewhere.example"}, AllowedCommands: []string{"greet"}}}}, false},
 		{"AllowAll", own, "plugin:shell|execute", ipc.AllowAll(), true},
 		{"AllowAll is not for other pages", foreign, "plugin:shell|execute", ipc.AllowAll(), false},
 		{"no policy: a command of the application", own, "greet", nil, true},

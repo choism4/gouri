@@ -165,6 +165,8 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 				Router:       a.set.router,
 				LocalOrigins: a.set.origins,
 				InitScripts:  scripts,
+				Disabled:     func(label string) bool { return a.platform.IPCDisabled(label) },
+				Logger:       a.set.logger,
 				DocumentContext: func(_, view string) context.Context {
 					ctx, err := a.platform.RequestContext(view)
 					if err != nil {

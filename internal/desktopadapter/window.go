@@ -70,6 +70,20 @@ func (a *App) entry(label string, disableIPC bool) *NativeWindow {
 	return w
 }
 
+// IPCDisabled says whether a window that is there was made without the bridge.
+func (a *App) IPCDisabled(label string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, list := range [][]*NativeWindow{a.windows, a.leaving} {
+		for _, w := range list {
+			if w.label == label && w.disableIPC {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ID is the label, also after the window is closed.
 func (w *NativeWindow) ID() string { return w.label }
 

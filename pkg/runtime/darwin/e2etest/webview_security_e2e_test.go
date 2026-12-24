@@ -98,7 +98,7 @@ func runE2EWebViewSecurityChild() int {
 const report = {
   hasTauri: typeof window.__TAURI_INTERNALS__ !== "undefined",
   hasGouri: typeof window.__GOURI_INTERNALS__ !== "undefined",
-  hasHandler: Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri)
+  hasHandler: Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc)
 };
 fetch("/isolated-report?ok=" + encodeURIComponent(JSON.stringify(report)));
 </script></body></html>`))
@@ -114,9 +114,10 @@ fetch("/isolated-report?ok=" + encodeURIComponent(JSON.stringify(report)));
 const hasTauri = typeof window.__TAURI_INTERNALS__ !== "undefined";
 const hasGouri = typeof window.__GOURI_INTERNALS__ !== "undefined";
 let rawPosted = false;
-if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri) {
-  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_1", cmd: "ping", args: {}, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__"}));
-  window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({id: "raw_2", cmd: "secretCmd", args: {}, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__"}));
+if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) {
+  for (const cmd of ["ping", "secretCmd"]) {
+    window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd, callback: 1, error: 2, payload: {}, options: {}, __TAURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__" }));
+  }
   rawPosted = true;
 }
 setTimeout(function() {

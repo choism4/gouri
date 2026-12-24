@@ -51,8 +51,9 @@ var all = map[string]func() error{
 }
 
 func pages() error {
-	pages := &guitest.PageTrust{FramesReport: runtime.GOOS == "darwin", SkipFrames: runtime.GOOS == "linux"}
+	pages := &guitest.PageTrust{FramesReport: runtime.GOOS == "darwin"}
 	return Play(func(app *desktopapp.App) error {
+		pages.Key = func() string { return desktopapp.InvokeKey(app) }
 		pages.Bind(func(cmd string, h func(context.Context, json.RawMessage) (any, error)) { app.Bind(cmd, h) })
 		return nil
 	}, func(app *desktopapp.App) error {

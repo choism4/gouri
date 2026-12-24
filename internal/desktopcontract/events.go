@@ -22,9 +22,9 @@ import (
 // engines tell differently, which is the loading of what turns out to be a file or was refused.
 type Browser struct {
 	Lifecycle
-	server     *httptest.Server
-	gone       string // nobody listens there
-	dir        string
+	server      *httptest.Server
+	gone        string // nobody listens there
+	dir         string
 	closing     atomic.Bool
 	unexpected  atomic.Bool  // the server was asked for what the application refused
 	refusedHits atomic.Int32 // Windows WebView2 sends one speculative GET before NavigationStarting cancel applies
@@ -119,6 +119,9 @@ func (b *Browser) Download(e core.DownloadEvent) core.DownloadDecision {
 	if e.Kind == core.DownloadRequested {
 		b.note("download %s %s as %s", e.WindowLabel, path, e.SuggestedFilename)
 		return core.DownloadDecision{Cancel: path == "/unwanted", DestinationPath: b.saved()}
+	}
+	if path == "/unwanted" && !e.Success {
+		return core.DownloadDecision{} // the engines of Windows and Linux end a refused one too, as in Tauri
 	}
 	contents, err := os.ReadFile(b.saved())
 	if err != nil || !e.Success {

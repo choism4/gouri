@@ -128,6 +128,7 @@ type App struct {
 	handle        tauriruntime.RuntimeHandle
 	proxy         tauriruntime.EventLoopProxy
 	making        int  // calls of createWindow, which can be nested
+	quitEarly     bool // Quit came before the application was built
 	quits         int  // requests of Quit that the loop has not answered
 	turned        bool // the loop has the application now, and Close of it does nothing
 	gone          bool // a window went while the loop turned
@@ -224,6 +225,16 @@ func (a *App) checkSecurityConfig(cfg core.Config) error {
 		return nil
 	}
 	return err
+}
+
+// InvokeKey is the secret of the scripts, once the application is built.
+func InvokeKey(a *App) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.native == nil {
+		return ""
+	}
+	return a.native.InvokeKey()
 }
 
 func (a *App) Configure(cfg core.Config) error {
@@ -343,14 +354,12 @@ func (a *App) build() error {
 	proxy := handle.CreateProxy()
 	a.mu.Lock()
 	a.native, a.handle, a.proxy, a.phase = native, handle, proxy, built
-	queued, quitting := len(a.tasks), a.quits > 0
+	queued := len(a.tasks)
 	a.quits = min(a.quits, 1)
+	a.quitEarly = a.quits > 0
 	a.mu.Unlock()
 	for range queued {
 		_ = proxy.SendEvent(wake{})
-	}
-	if quitting {
-		_ = handle.RequestExit(0)
 	}
 	if a.opts.Built != nil {
 		a.opts.Built()
@@ -407,7 +416,16 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			}
 		}
 		if prevSetupAssets != nil {
-			return prevSetupAssets(app)
+			if err := prevSetupAssets(app); err != nil {
+				return err
+			}
+		}
+		// Not before: GTK gives the loop what waits in the queue before it says that it is ready.
+		a.mu.Lock()
+		handle, quitting := a.handle, a.quitEarly
+		a.mu.Unlock()
+		if quitting {
+			_ = handle.RequestExit(0)
 		}
 		return nil
 	}
