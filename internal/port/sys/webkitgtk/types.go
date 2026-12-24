@@ -9,6 +9,8 @@
 // "not handled".
 package webkitgtk
 
+import "unsafe"
+
 // ID is a native object; 0 is none.
 type ID = uintptr
 
@@ -22,6 +24,26 @@ const (
 
 // PolicyNavigationAction is WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION.
 const PolicyNavigationAction = 0
+
+// PolicyResponse is WEBKIT_POLICY_DECISION_TYPE_RESPONSE.
+const PolicyResponse = 2
+
+// Codes of an Error of a load that somebody has ended: WEBKIT_NETWORK_ERROR_CANCELLED, and
+// WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE after a refused navigation or for a download.
+const (
+	LoadCancelled   = 302
+	LoadInterrupted = 102
+)
+
+// Values of WebKitNavigationType.
+const (
+	NavigationLinkClicked = iota
+	NavigationFormSubmitted
+	NavigationBackForward
+	NavigationReload
+	NavigationFormResubmitted
+	NavigationOther
+)
 
 // Values of SoupSameSitePolicy.
 const (
@@ -89,6 +111,32 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Message }
+
+type gError struct {
+	domain  uint32
+	code    int32
+	message *byte
+}
+
+func readError(e *gError) *Error {
+	if e == nil {
+		return &Error{}
+	}
+	message, _ := str(e.message)
+	return &Error{Domain: e.domain, Code: e.code, Message: message}
+}
+
+// str copies a string that native code keeps. It is false for NULL.
+func str(p *byte) (string, bool) {
+	if p == nil {
+		return "", false
+	}
+	n := 0
+	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
+		n++
+	}
+	return string(unsafe.Slice(p, n)), true
+}
 
 // WindowGeometry is what is read of XWindowAttributes.
 type WindowGeometry struct {

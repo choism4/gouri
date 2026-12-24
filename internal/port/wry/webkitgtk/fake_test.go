@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -358,10 +359,11 @@ func (f *fake) OnDownloadStarted(c ID, fn func(ID)) { f.connect(c, "download-sta
 func (f *fake) OnDecideDestination(d ID, fn func(string) bool) {
 	f.connect(d, "decide-destination", fn)
 }
-func (f *fake) OnDownloadFailed(d ID, fn func())   { f.connect(d, "failed", fn) }
-func (f *fake) OnDownloadFinished(d ID, fn func()) { f.connect(d, "finished", fn) }
-func (f *fake) DownloadURI(d ID) (string, bool)    { return f.prop(d, "uri") }
-func (f *fake) DownloadCancel(d ID)                { f.use("cancel", d) }
+func (f *fake) OnDownloadFailed(d ID, fn func(*native.Error)) { f.connect(d, "failed", fn) }
+func (f *fake) DownloadWebView(d ID) ID                       { return f.get("DownloadWebView", d).named["view"] }
+func (f *fake) OnDownloadFinished(d ID, fn func())            { f.connect(d, "finished", fn) }
+func (f *fake) DownloadURI(d ID) (string, bool)               { return f.prop(d, "uri") }
+func (f *fake) DownloadCancel(d ID)                           { f.use("cancel", d) }
 func (f *fake) DownloadSetDestination(d ID, path string) {
 	f.use("destination", d, path).props["destination"] = path
 }
@@ -455,16 +457,27 @@ func (f *fake) ViewRunJavaScript(v ID, js string, done func(string)) {
 		}
 	})
 }
-func (f *fake) ViewPrint(v ID)                   { f.use("print", v); f.loop() }
-func (f *fake) OnClose(v ID, fn func())          { f.connect(v, "close", fn) }
-func (f *fake) OnTitle(v ID, fn func())          { f.connect(v, "title", fn) }
-func (f *fake) OnLoadChanged(v ID, fn func(int)) { f.connect(v, "load-changed", fn) }
-func (f *fake) OnCreate(v ID, fn func(ID) ID)    { f.connect(v, "create", fn) }
-func (f *fake) ActionURI(a ID) (string, bool)    { return f.prop(a, "uri") }
+func (f *fake) ViewPrint(v ID)                                    { f.use("print", v); f.loop() }
+func (f *fake) OnClose(v ID, fn func())                           { f.connect(v, "close", fn) }
+func (f *fake) OnTitle(v ID, fn func())                           { f.connect(v, "title", fn) }
+func (f *fake) OnLoadChanged(v ID, fn func(int))                  { f.connect(v, "load-changed", fn) }
+func (f *fake) OnLoadFailed(v ID, fn func(string, *native.Error)) { f.connect(v, "load-failed", fn) }
+func (f *fake) OnWebProcessTerminated(v ID, fn func(int))         { f.connect(v, "web-process-terminated", fn) }
+func (f *fake) OnCreate(v ID, fn func(ID) ID)                     { f.connect(v, "create", fn) }
+func (f *fake) ActionURI(a ID) (string, bool)                     { return f.prop(a, "uri") }
+func (f *fake) ActionType(a ID) int {
+	n, _ := strconv.Atoi(f.get("ActionType", a).props["type"])
+	return n
+}
 func (f *fake) OnDecidePolicy(v ID, fn func(ID, int) bool) {
 	f.connect(v, "decide-policy", fn)
 }
-func (f *fake) NavigationDecisionURI(d ID) (string, bool)  { return f.prop(d, "uri") }
+func (f *fake) NavigationDecisionURI(d ID) (string, bool) { return f.prop(d, "uri") }
+func (f *fake) NavigationDecisionType(d ID) int           { return f.ActionType(d) }
+func (f *fake) ResponseDecisionSupported(d ID) bool {
+	return f.get("ResponseDecisionSupported", d).props["supported"] != "no"
+}
+func (f *fake) DecisionDownload(d ID)                      { f.use("download", d) }
 func (f *fake) DecisionUse(d ID)                           { f.use("use", d) }
 func (f *fake) DecisionIgnore(d ID)                        { f.use("ignore", d) }
 func (f *fake) OnPermissionRequest(v ID, fn func(ID) bool) { f.connect(v, "permission-request", fn) }

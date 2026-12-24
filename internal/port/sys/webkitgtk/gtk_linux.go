@@ -15,18 +15,6 @@ import (
 	"github.com/choism4/gouri/internal/port/sys/gobject"
 )
 
-// str copies a string that native code keeps. It is false for NULL.
-func str(p *byte) (string, bool) {
-	if p == nil {
-		return "", false
-	}
-	n := 0
-	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
-		n++
-	}
-	return string(unsafe.Slice(p, n)), true
-}
-
 func strPtr(p *byte) *string {
 	if s, ok := str(p); ok {
 		return &s

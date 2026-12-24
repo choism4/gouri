@@ -72,6 +72,7 @@ func gboolean(b bool) int32 {
 
 type (
 	loadChangedFunc  func(event int)
+	loadFailedFunc   func(uri string, e *Error)
 	createFunc       func(action ID) ID
 	decidePolicyFunc func(decision ID, kind int) bool
 	createViewFunc   func() ID
@@ -90,6 +91,16 @@ func onLoadChanged(_ uintptr, event int32, key uintptr) {
 	if fn, ok := slots.get(key).(loadChangedFunc); ok {
 		fn(int(event))
 	}
+}
+
+// onLoadFailed is never "handled", so WebKitGTK shows its own page about the error, as in Tauri.
+func onLoadFailed(_ uintptr, _ int32, uri *byte, e *gError, key uintptr) int32 {
+	defer guard("load-failed")
+	if fn, ok := slots.get(key).(loadFailedFunc); ok {
+		address, _ := str(uri)
+		fn(address, readError(e))
+	}
+	return 0
 }
 
 func onCreate(_, action, key uintptr) (view uintptr) {

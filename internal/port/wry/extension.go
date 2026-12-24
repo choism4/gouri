@@ -18,6 +18,10 @@ type Extension struct {
 	PageLoadFailed func(PageLoadFailure)
 	// DownloadFailed has the reason, before DownloadCompletedHandler is called without success.
 	DownloadFailed func(url, message string)
+	// OwnDownloads gives the handlers of downloads those of this web view only, and saves what it cannot
+	// show, as on the other systems. On Linux wry gives them the downloads of every web view of the
+	// context, and drops what WebKitGTK cannot show.
+	OwnDownloads bool
 	// ProcessTerminated says that the web process is gone, where wry does not tell: on Windows and Linux.
 	ProcessTerminated func()
 }

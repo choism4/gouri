@@ -14,6 +14,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	native "github.com/choism4/gouri/internal/port/sys/webkitgtk"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/wry"
 )
@@ -352,10 +353,13 @@ func (c *WebContextImpl) registerAutomation(webview ID) {
 //
 // Upstream quirks: the handlers belong to the context, so they get the downloads of every web view of it, also
 // after their own web view was closed. The first web view decides where a file goes, all are told that it is
-// done.
-func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool)) {
+// done. own and reason are of the Extension, and nil without it.
+func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool), own func(download ID) bool, reason func(uri, message string)) {
 	sys.OnDownloadStarted(c.context, func(download ID) {
 		defer recoverCallback("download-started")
+		if own != nil && !own(download) {
+			return
+		}
 		// Failure belongs to this download, not every download in the context.
 		failed := false
 		sys.OnDecideDestination(download, func(suggested string) (handled bool) {
@@ -377,7 +381,13 @@ func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) b
 			// TODO: check if we may also need `false`
 			return true
 		})
-		sys.OnDownloadFailed(download, func() { failed = true })
+		sys.OnDownloadFailed(download, func(e *native.Error) {
+			defer recoverCallback("failed")
+			failed = true
+			if uri, ok := sys.DownloadURI(download); ok && reason != nil {
+				reason(uri, e.Message)
+			}
+		})
 		if completed != nil {
 			sys.OnDownloadFinished(download, func() {
 				defer recoverCallback("finished")

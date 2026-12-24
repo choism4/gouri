@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
+	native "github.com/choism4/gouri/internal/port/sys/webkitgtk"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -272,11 +273,11 @@ func TestAutomation(t *testing.T) {
 
 func (f *fake) download(v ID, uri, suggested string, fail bool) ID {
 	d := f.make("download")
-	f.objects[d].props["uri"] = uri
+	f.objects[d].props["uri"], f.objects[d].named["view"] = uri, v
 	emit(f, f.ViewContext(v), "download-started", func(h func(ID)) bool { h(d); return false })
 	emit(f, d, "decide-destination", func(h func(string) bool) bool { return h(suggested) })
 	if fail || f.count("cancel") > 0 {
-		emit(f, d, "failed", func(h func()) bool { h(); return false })
+		emit(f, d, "failed", func(h func(*native.Error)) bool { h(&native.Error{Message: "no more"}); return false })
 	}
 	emit(f, d, "finished", func(h func()) bool { h(); return false })
 	return d

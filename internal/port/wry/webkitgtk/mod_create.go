@@ -393,6 +393,7 @@ func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebV
 		related := map[uint32]*InnerWebView{}
 		sys.OnCreate(webview, func(action ID) ID {
 			defer recoverCallback("create")
+			tellNavigation(attributes, wry.Navigation{NewWindow: true, Type: navigationType(sys.ActionType(action))})
 			return openWindow(webview, action, handler, related)
 		})
 	}
@@ -407,6 +408,7 @@ func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebV
 			if !ok {
 				return false
 			}
+			tellNavigation(attributes, wry.Navigation{Type: navigationType(sys.NavigationDecisionType(decision))})
 			if ask("decide-policy", false, func() bool { return handler(uri) }) {
 				sys.DecisionUse(decision)
 			} else {
@@ -436,8 +438,10 @@ func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebV
 
 	// Download handler
 	if attributes.DownloadStartedHandler != nil || attributes.DownloadCompletedHandler != nil {
-		webContext.registerDownloadHandler(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler)
+		webContext.registerDownloadHandler(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler, ownDownloads(webview, attributes), attributes.Extension.DownloadFailed)
 	}
+
+	attachExtension(webview, attributes)
 }
 
 // ask is a question to the application. If its handler panics, which aborts upstream, the answer is the one that
