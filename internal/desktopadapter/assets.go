@@ -1,8 +1,10 @@
 package desktopadapter
 
 import (
+	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -63,7 +66,37 @@ func (fileScope) SafePath(name string) (string, error) {
 	return p.String(), err
 }
 
-type assetFiles struct{}
+// ResolveAllowedPath resolves symlinks and verifies both the requested path and
+// its resolved target against the scope, so pkg/protocol.AssetHandler opens
+// the file through internal/scopedfile without following swapped symlinks.
+func (s fileScope) ResolveAllowedPath(name string) (string, bool) {
+	if s.Scope == nil || !filepath.IsAbs(name) {
+		return "", false
+	}
+	if !s.IsAllowed(name) {
+		return "", false
+	}
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			// Preserve 404 for missing files inside an allowed directory.
+			if parent, perr := filepath.EvalSymlinks(filepath.Dir(name)); perr == nil {
+				candidate := filepath.Join(parent, filepath.Base(name))
+				if s.IsAllowed(candidate) {
+					return candidate, true
+				}
+			}
+		}
+		return "", false
+	}
+	abs, err := filepath.Abs(resolved)
+	if err != nil || !s.IsAllowed(abs) {
+		return "", false
+	}
+	return abs, true
+}
+
+type assetFiles struct{ scope *scope.Scope }
 type assetFile struct{ *os.File }
 
 func (f assetFile) Size() (uint64, error) {
@@ -73,8 +106,15 @@ func (f assetFile) Size() (uint64, error) {
 	}
 	return uint64(info.Size()), nil
 }
-func (assetFiles) Open(name string) (protocol.AssetFile, error) {
-	f, err := os.Open(name)
+func (a assetFiles) Open(name string) (protocol.AssetFile, error) {
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return nil, err
+	}
+	if a.scope != nil && !a.scope.IsAllowed(resolved) {
+		return nil, fs.ErrPermission
+	}
+	f, err := scopedfile.Open(resolved, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +144,8 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 	if err != nil {
 		return err
 	}
-	ctx.AssetProtocol = &protocol.AssetOptions{Scope: fileScope{s}, Mime: assetFiles{}, FS: assetFiles{}}
+	files := assetFiles{scope: s}
+	ctx.AssetProtocol = &protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
 	previous := ctx.AllowDrop
 	ctx.AllowDrop = func(name string, directory, recursive bool) {
 		if directory {

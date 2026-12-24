@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -354,5 +355,57 @@ func TestAdapterSchemeContextAndEvents(t *testing.T) {
 	}
 	if ipc.CheckBinaryRequest(disCtx, map[string]string{"Origin": "gouri://localhost"}) == nil {
 		t.Error("window with IPC disabled was allowed to call binary handlers")
+	}
+}
+
+// Mirrors pkg/protocol/asset_test.go: TestAssetUsesResolvedFile and
+// internal/scopedfile/parent_test.go: TestOpenRequiresResolvedName.
+func TestAdapterAssetFilesUseScopedFile(t *testing.T) {
+	allowedDir := t.TempDir()
+	outsideDir := t.TempDir()
+	secretPath := outsideDir + "/secret.txt"
+	okPath := allowedDir + "/ok.txt"
+	linkOut := allowedDir + "/escape.txt"
+	if err := os.WriteFile(secretPath, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(okPath, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secretPath, linkOut); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	cfg := core.Config{}
+	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{
+		Enable: true,
+		Scope:  core.FsScopeConfig{Allow: []string{allowedDir + "/**"}},
+	}
+	app, err := ConvertConfig(cfg, Settings{GOOS: "darwin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &tauri.Context{Config: app.Config, PackageInfo: app.Package}
+	if err := configureFiles(ctx, app, nil); err != nil {
+		t.Fatal(err)
+	}
+	fsScope := ctx.AssetProtocol.Scope.(fileScope)
+	if _, ok := fsScope.ResolveAllowedPath(linkOut); ok {
+		t.Error("ResolveAllowedPath allowed symlink escaping scope")
+	}
+	if _, ok := fsScope.ResolveAllowedPath(allowedDir + "/missing.txt"); !ok {
+		t.Error("ResolveAllowedPath did not preserve 404 for missing file inside allowed dir")
+	}
+	resolved, ok := fsScope.ResolveAllowedPath(okPath)
+	if !ok {
+		t.Fatal("ResolveAllowedPath refused valid file inside allowed dir")
+	}
+	f, err := ctx.AssetProtocol.FS.Open(resolved)
+	if err != nil {
+		t.Fatalf("Open(valid) failed: %v", err)
+	}
+	f.Close()
+	if f, err := ctx.AssetProtocol.FS.Open(linkOut); err == nil {
+		f.Close()
+		t.Error("assetFiles.Open allowed symlink escaping scope")
 	}
 }
