@@ -14,6 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 var (
@@ -63,6 +64,10 @@ type Options struct {
 	// Connect is how the later steps bring in their parts. The functions run in order on the owner
 	// thread, once, before tauri.Builder.Build. An error ends the setup.
 	Connect []func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error)
+	// Policy is WithIPCPolicy, for every window of the application. It needs IPC.
+	Policy *ipc.IPCPolicy
+	// IPC connects what enforces Policy and WindowOptions.DisableIPC, after Connect.
+	IPC IPCGate
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -110,6 +115,7 @@ type App struct {
 	tasks      []*task
 	waiting    bool // the log says that work waits for Run
 	windows    []*NativeWindow
+	leaving    []*NativeWindow // closed, but the port still has them and their labels
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -128,6 +134,10 @@ func New(collect func() (Options, error)) (*App, error) {
 				return nil, fmt.Errorf("%w: no %s", desktopowner.ErrUnavailable, part.name)
 			}
 		}
+		if o.Policy != nil && o.IPC == nil {
+			return nil, errNoIPCGate
+		}
+		o.Policy = o.Policy.Clone()
 		if o.Logger == nil {
 			o.Logger = slog.Default()
 		}
@@ -146,6 +156,9 @@ func (a *App) Configure(cfg core.Config) error {
 	converted, err := ConvertConfig(cfg, a.opts.Settings)
 	if err != nil {
 		return err
+	}
+	if len(converted.DisableIPC) > 0 && a.opts.IPC == nil {
+		return errNoIPCGate
 	}
 	cfg.App.Windows = slices.Clone(cfg.App.Windows)
 	var ignored []string
@@ -259,6 +272,13 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		if b, err = part(b, context, converted); err != nil {
 			return nil, err
 		}
+	}
+	b, err := a.connectWindows(b)
+	if err == nil && a.opts.IPC != nil {
+		b, err = a.opts.IPC(b, context, a.IPCAccess)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return b.Build(context)
 }
@@ -420,10 +440,6 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 		if _, ok := v.Event.(wake); ok {
 			a.runTask()
 		}
-	case tauriruntime.RunEventWindowEvent:
-		if _, ok := v.Event.(tauriruntime.WindowEventDestroyed); ok {
-			a.destroyed(v.Label)
-		}
 	case tauriruntime.RunEventExitRequested:
 		a.mu.Lock()
 		quitting, gone := a.quits > 0, a.gone
@@ -463,6 +479,7 @@ func (a *App) stop() {
 	}
 	left, err := a.tasks, a.stopped()
 	a.tasks = nil
+	a.releaseLabels()
 	a.mu.Unlock()
 	a.drop(left, err)
 }
