@@ -33,7 +33,7 @@ type Result struct {
 	Reasons  []string `json:"reasons,omitempty"`
 	Variance []Diff   `json:"variance,omitempty"`
 	Diffs    []Diff   `json:"diffs,omitempty"`
-	// Rates are those of events that single runs may leave out.
+	// Rates say how often events came that single runs may leave out.
 	Rates []Rate `json:"rates,omitempty"`
 	// Mixed values match only a combination of several Tauri runs.
 	Mixed []Diff `json:"mixed,omitempty"`
@@ -67,6 +67,11 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 	}
 	if len(traces) == 0 {
 		return nil, fmt.Errorf("there are no traces")
+	}
+	for _, rule := range rules.skipped {
+		if rule.recorded == nil {
+			return nil, fmt.Errorf("there are no recorded runs for %s", rule.ID)
+		}
 	}
 	rep := &Report{OS: ex.OS, known: known, Counts: map[string]int{}}
 	shown := map[string]bool{}
@@ -107,11 +112,16 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	res.Variance = Variance(rules, tauri)
 	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
 	res.Rates = rates(rules, tauri, gouri)
+	var often []Diff
 	for _, r := range res.Rates {
-		if r.Chance < unlikely {
-			res.Diffs = append(res.Diffs, r.diff(res.Name, len(gouri)))
+		if why := r.outdated(); why != "" {
+			res.Reasons = append(res.Reasons, why)
+		} else if r.GouriChance < unlikely {
+			often = append(often, r.diff(res.Name, len(gouri)))
 		}
 	}
+	known.mark(often)
+	res.Diffs = append(res.Diffs, often...)
 	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
 	for _, d := range res.Diffs {
 		if d.Known == "" {
@@ -307,15 +317,24 @@ func (r *Report) Markdown() string {
 	})
 	section("Values that match only a mix of Tauri runs", subject, func(res Result) []Diff { return res.Mixed })
 	section("Values that vary between Tauri runs", "Other Tauri runs | Deviating Tauri run | Tauri runs that show it", func(res Result) []Diff { return res.Variance })
-	var rates []string
+	var rates, machines []string
 	for _, res := range r.Results {
 		for _, e := range res.Rates {
-			rates = append(rates, fmt.Sprintf("| %s | %s | `%s` | %d of %d | %d of %d | %.3f |\n", res.Name, cell(e.Step), cell(e.Event), e.Tauri, e.TauriOf, e.Gouri, e.GouriOf, e.Chance))
+			var sent []string
+			for _, step := range e.Steps {
+				sent = append(sent, fmt.Sprintf("%s: %d", step, e.Recorded.Sent[step]))
+			}
+			rates = append(rates, fmt.Sprintf("| %s | %s | `%s` | %d runs, %s | %s | %.4f | %s | %.4f |\n", res.Name, e.Rule, cell(e.Event),
+				e.Recorded.Runs, strings.Join(sent, ", "), strings.Join(e.Tauri, " "), e.TauriChance, strings.Join(e.Gouri, " "), e.GouriChance))
+			machines = append(machines, fmt.Sprintf("- %s was recorded on %s, WebView2 %s. This job ran on %s, WebView2 %s.\n",
+				e.Rule, e.Recorded.Image, e.Recorded.WebView, e.Image, e.WebView))
 		}
 	}
 	if len(rates) > 0 {
-		fmt.Fprintf(&b, "\n### Events that a run may leave out\n\nA chance below %g that two equal apps differ this much counts as a difference.\n\n"+
-			"| Scenario | Step | Event | Tauri sent it | Gouri sent it | Chance |\n| --- | --- | --- | --- | --- | --- |\n%s", unlikely, strings.Join(rates, ""))
+		fmt.Fprintf(&b, "\n### Events that a run may leave out\n\nEach run has a digit per step: 1 if it sent the event, 0 if not. The chance is that of equal apps "+
+			"to stand out this much from the recorded Tauri runs. Below %g, Gouri is different, or the record no longer fits Tauri.\n\n"+
+			"| Scenario | Rule | Event | Recorded Tauri runs that sent it | Tauri runs here | Chance | Gouri runs here | Chance |\n| --- | --- | --- | --- | --- | ---: | --- | ---: |\n%s\n%s",
+			unlikely, strings.Join(rates, ""), strings.Join(machines, ""))
 	}
 	if len(r.Stale) > 0 {
 		fmt.Fprintf(&b, "\n### Stale known differences\n\n- %s\n", strings.Join(r.Stale, "\n- "))

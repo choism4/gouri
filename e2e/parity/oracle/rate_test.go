@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -8,14 +9,21 @@ import (
 	"testing"
 )
 
-func committedRules(t *testing.T, goos string) *Rules {
+// committedRules are allowed.json and recorded.json.
+func committedRules(t *testing.T) *Rules {
 	t.Helper()
-	data, err := os.ReadFile("../allowed.json")
+	read := func(name string) []byte {
+		data, err := os.ReadFile("../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	r, err := ParseRules(read("allowed.json"), "windows")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := ParseRules(data, goos)
-	if err != nil {
+	if err := r.Record(read("recorded.json")); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -25,126 +33,196 @@ func resized(w, h float64) Event {
 	return Event{Name: "resize", Data: facts{"w": w, "h": h, "trusted": true}}
 }
 
-// scaled is a run of native-view-dpi that saw these events when the scale rose.
-func scaled(runtime string, n int, events ...Event) *Trace {
-	s := step("scale-up", facts{"native.main.nativeViews.own.rect[0]": 75.0})
+// threeResizes are those of a change of the scale. The middle one may be missing.
+var threeResizes = map[string][3]Event{
+	"native-view-dpi/scale-up":   {resized(952, 669), resized(952, 670), resized(762, 536)},
+	"native-view-dpi/scale-back": {resized(608, 448), resized(608, 448), resized(760, 560)},
+	"dpi/scale-up":               {resized(1004, 659), resized(1004, 659), resized(804, 528)},
+	"dpi/scale-back":             {resized(720, 512), resized(720, 512), resized(900, 640)},
+}
+
+// scaled is a run that saw these events in one step.
+func scaled(runtime, place string, events ...Event) *Trace {
+	scenario, name, _ := strings.Cut(place, "/")
+	s := step(name, facts{"native.main.nativeViews.own.rect[0]": 75.0})
 	s.Streams["dom:main"] = events
-	t := traceOf(runtime, n, s)
-	t.Scenario = "native-view-dpi"
+	t := traceOf(runtime, 1, s)
+	t.Scenario = scenario
 	return t
 }
 
 // TestOnlyTheMiddleResizeMayBeMissing plants everything but that beside each of
 // the two forms that Tauri has.
 func TestOnlyTheMiddleResizeMayBeMissing(t *testing.T) {
-	first, middle, last := resized(952, 669), resized(952, 670), resized(762, 536)
 	focus := Event{Name: "window-focus", Data: facts{"trusted": true}}
-	forms := [][]Event{{first, middle, last}, {first, last}}
-	r := committedRules(t, "windows")
-	for _, tauri := range forms {
-		ref := scaled("tauri", 1, tauri...)
-		for _, gouri := range forms {
-			if d := diffs(r, ref, scaled("gouri", 1, gouri...)); len(d) != 0 {
-				t.Errorf("tauri %v, gouri %v: %v", tauri, gouri, d)
+	r := committedRules(t)
+	for place, three := range threeResizes {
+		first, middle, last := three[0], three[1], three[2]
+		sized := func(e Event, w, h float64) Event {
+			return Event{Name: "resize", Data: facts{"w": e.Data["w"].(float64) + w, "h": e.Data["h"].(float64) + h, "trusted": true}}
+		}
+		forms := [][]Event{{first, middle, last}, {first, last}}
+		for _, tauri := range forms {
+			ref := scaled("tauri", place, tauri...)
+			for _, gouri := range forms {
+				if d := diffs(r, ref, scaled("gouri", place, gouri...)); len(d) != 0 {
+					t.Errorf("%s: tauri %v, gouri %v: %v", place, tauri, gouri, d)
+				}
+			}
+			for name, gouri := range map[string][]Event{
+				"twice":                     {first, middle, middle, last},
+				"another height":            {first, sized(middle, 0, 2), last},
+				"another width":             {first, sized(middle, -1, 0), last},
+				"not trusted":               {first, {Name: "resize", Data: facts{"w": middle.Data["w"], "h": middle.Data["h"], "trusted": false}}, last},
+				"the middle one at the end": {first, last, middle},
+				"another first one":         {sized(first, 0, -1), middle, last},
+				"no first one":              {sized(middle, 0, 1), last},
+				"no last one":               {first, middle},
+				"only the last one":         {last},
+				"another last one":          {first, middle, sized(last, 0, -1)},
+				"another last one alone":    {first, sized(last, 0, -1)},
+				"the last one twice":        {first, middle, last, last},
+				"a focus in between":        {first, middle, focus, last},
+				"none":                      {},
+			} {
+				if d := diffs(r, ref, scaled("gouri", place, gouri...)); len(d) == 0 {
+					t.Errorf("%s: %s was accepted beside %v", place, name, tauri)
+				}
+			}
+			if d := diffs(r, scaled("tauri", place, forms[0]...), scaled("gouri", place, first, sized(middle, 0, 2), last)); len(d) != 1 || d[0].Key != "events.dom:main.resize#2:h" {
+				t.Errorf("%s: another height is more than one difference: %v", place, d)
+			}
+			moved := scaled("gouri", place, forms[1]...)
+			moved.Steps[0].Facts["native.main.nativeViews.own.rect[0]"] = 76.0
+			if d := diffs(r, ref, moved); len(d) != 1 || d[0].Key != "native.main.nativeViews.own.rect[0]" {
+				t.Errorf("%s: a native view at another place: %v", place, d)
 			}
 		}
-		for name, gouri := range map[string][]Event{
-			"twice":                     {first, middle, middle, last},
-			"another height":            {first, resized(952, 671), last},
-			"another width":             {first, resized(951, 670), last},
-			"the first one twice":       {first, first, last},
-			"not trusted":               {first, {Name: "resize", Data: facts{"w": 952.0, "h": 670.0, "trusted": false}}, last},
-			"the middle one too early":  {middle, first, last},
-			"the middle one at the end": {first, last, middle},
-			"no first one":              {middle, last},
-			"no last one":               {first, middle},
-			"another last one":          {first, middle, resized(762, 535)},
-			"another last one alone":    {first, resized(762, 535)},
-			"the last one twice":        {first, middle, last, last},
-			"a focus in between":        {first, middle, focus, last},
-			"none":                      {},
-		} {
-			if d := diffs(r, ref, scaled("gouri", 1, gouri...)); len(d) == 0 {
-				t.Errorf("%s was accepted beside %v", name, tauri)
-			}
+		// The place among other events is compared as well.
+		if d := diffs(r, scaled("tauri", place, first, middle, last, focus), scaled("gouri", place, focus, first, last)); len(d) == 0 {
+			t.Errorf("%s: another event before the resizes instead of after them was accepted", place)
 		}
-		moved := scaled("gouri", 1, forms[1]...)
-		moved.Steps[0].Facts["native.main.nativeViews.own.rect[0]"] = 76.0
-		if d := diffs(r, ref, moved); len(d) != 1 || d[0].Key != "native.main.nativeViews.own.rect[0]" {
-			t.Errorf("a native view at another place: %v", d)
+		elsewhere := strings.Replace(place, "scale", "click", 1)
+		if d := diffs(r, scaled("tauri", elsewhere, forms[0]...), scaled("gouri", elsewhere, forms[1]...)); len(d) == 0 {
+			t.Errorf("%s: a missing resize was accepted", elsewhere)
 		}
 	}
-	// The place among other events is compared as well.
-	if d := diffs(r, scaled("tauri", 1, first, middle, last, focus), scaled("gouri", 1, focus, first, last)); len(d) == 0 {
-		t.Error("another event before the resizes instead of after them was accepted")
+	up, back := threeResizes["dpi/scale-up"], threeResizes["dpi/scale-back"]
+	if d := diffs(r, scaled("tauri", "dpi/scale-back", up[:]...), scaled("gouri", "dpi/scale-back", up[0], up[2])); len(d) == 0 {
+		t.Error("the resizes of scale-up were accepted in scale-back")
 	}
-	elsewhere := scaled("tauri", 1, forms[0]...)
-	elsewhere.Steps[0].Name = "click-own"
-	other := scaled("gouri", 1, forms[1]...)
-	other.Steps[0].Name = "click-own"
-	if d := diffs(r, elsewhere, other); len(d) == 0 {
-		t.Error("a missing resize in another step was accepted")
+	if d := diffs(r, scaled("tauri", "dpi/scale-up", back[:]...), scaled("gouri", "dpi/scale-up", back[0], back[2])); len(d) == 0 {
+		t.Error("the resizes of scale-back were accepted in scale-up")
 	}
 }
 
-// TestAnEventThatNeverComesIsNoticed: run by run it may be missing, but Gouri has
-// to send it about as often as Tauri.
-func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
-	up := []Event{resized(952, 669), resized(952, 670), resized(762, 536)}
-	back := []Event{resized(608, 448), resized(608, 448), resized(760, 560)}
-	// Each letter is a run: "b" sent the event in both steps, "u" when the scale
-	// rose, "d" when it fell, "-" never.
-	runs := func(runtime, sent string) []*Trace {
-		var out []*Trace
-		events := func(three []Event, there bool) []Event {
-			if there {
-				return three
+// sending makes a run for each word: "10" sent the middle resize when the scale
+// rose and not when it fell.
+func sending(runtime, scenario, words string) []*Trace {
+	var out []*Trace
+	for n, word := range strings.Fields(words) {
+		var steps []Step
+		for i, name := range []string{"scale-up", "scale-back"} {
+			three := threeResizes[scenario+"/"+name]
+			s := step(name, nil)
+			s.Streams["dom:main"] = three[:]
+			if word[i] == '0' {
+				s.Streams["dom:main"] = []Event{three[0], three[2]}
 			}
-			return []Event{three[0], three[2]}
+			steps = append(steps, s)
 		}
-		for i, c := range sent {
-			s1, s2 := step("scale-up", nil), step("scale-back", nil)
-			s1.Streams["dom:main"] = events(up, c == 'b' || c == 'u')
-			s2.Streams["dom:main"] = events(back, c == 'b' || c == 'd')
-			r := traceOf(runtime, i+1, s1, s2)
-			r.Scenario = "native-view-dpi"
-			out = append(out, r)
-		}
-		return out
+		t := traceOf(runtime, n+1, steps...)
+		t.Scenario = scenario
+		out = append(out, t)
 	}
-	for _, c := range []struct {
-		tauri, gouri string
-		steps        []string // that differ
-	}{
-		{"bbb", "---", nil},
-		{"bbbbb", "-----", []string{"scale-up", "scale-back", "scale-up + scale-back"}},
-		{"bbuuudddd--", "-----------", []string{"scale-up + scale-back"}},
-		{"bbbbbbbbud", "dddddddddd", []string{"scale-up", "scale-up + scale-back"}},
-		{"bbbbbbbbud", "bbbbbbbbud", nil},
-		{"bbbbbuuddd", "bbbbbbuu--", nil},
-		{"----------", "bbbbbbbbbb", []string{"scale-up", "scale-back", "scale-up + scale-back"}},
+	return out
+}
+
+func times(n int, word string) string { return strings.Repeat(word+" ", n) }
+
+// TestAnEventThatNeverComesIsNoticed: run by run it may be missing, but Gouri has
+// to send it about as often as Tauri did in the recorded runs.
+func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
+	const asEver = "11 10 01 11 10 01 11 10 01 00"
+	for _, c := range []struct{ scenario, tauri, gouri, often string }{
+		{"native-view-dpi", "11 10 01", "00 00 00", "less often"},
+		{"native-view-dpi", "00 00 11", "00 00 00", "less often"},
+		{"native-view-dpi", "11 10 01", "00 00 01", ""}, // three runs cannot show this
+		{"native-view-dpi", "11 10 01", "11 11 11", ""},
+		{"native-view-dpi", asEver, asEver, ""},
+		{"native-view-dpi", asEver, times(10, "00"), "less often"},
+		{"native-view-dpi", asEver, times(5, "01 00"), "less often"},
+		{"native-view-dpi", asEver, times(10, "01"), "less often"},
+		{"native-view-dpi", asEver, times(10, "10"), "less often"},
+		{"native-view-dpi", asEver, times(10, "11"), "more often"},
+		{"dpi", "10 10 00", "00 00 00", ""}, // nor this, which a fourth of the recorded runs do
+		{"dpi", "10 10 00", times(5, "00"), "less often"},
+		{"dpi", asEver, times(5, "11"), "more often"},
 	} {
-		res := Result{}
-		res.compare(committedRules(t, "windows"), nil, runs("tauri", c.tauri), runs("gouri", c.gouri), map[string]bool{})
-		var steps []string
-		for _, d := range res.Diffs {
-			steps = append(steps, d.Step)
+		res := Result{Name: c.scenario}
+		res.compare(committedRules(t), nil, sending("tauri", c.scenario, c.tauri), sending("gouri", c.scenario, c.gouri), map[string]bool{})
+		ok := res.Status == Same && len(res.Diffs) == 0
+		if c.often != "" {
+			ok = res.Status == Different && len(res.Diffs) == 1 && res.Diffs[0].Gouri == c.often
 		}
-		want := Same
-		if len(c.steps) > 0 {
-			want = Different
-		}
-		if res.Status != want || !slices.Equal(steps, c.steps) {
-			t.Errorf("%s against %s is %s: %v", c.tauri, c.gouri, res.Status, res.Diffs)
+		if !ok {
+			t.Errorf("%s, %s against %s is %s: %v", c.scenario, c.tauri, c.gouri, res.Status, res.Diffs)
 		}
 	}
+}
+
+// TestARateCanBeTracked like any other difference, whatever runs show it.
+func TestARateCanBeTracked(t *testing.T) {
+	const known = `{"differences":[{"id":"K1","os":"windows","title":"A resize is missing","match":[{"at":["native-view-dpi/scale-up + scale-back"],` +
+		`"key":"events.dom:main.resize:~sent","values":[["as recorded","less often"]]}]}]}`
+	for gouri, want := range map[string]struct{ known, stale int }{
+		times(3, "00"): {1, 0}, times(10, "01"): {1, 0}, times(10, "11"): {0, 1}, "11 01 10": {0, 1},
+	} {
+		list, err := ParseKnown([]byte(known), "windows")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := Result{Name: "native-view-dpi"}
+		res.compare(committedRules(t), list, sending("tauri", res.Name, "11 10 01"), sending("gouri", res.Name, gouri), map[string]bool{})
+		if got := len(res.Diffs) - res.New; got != want.known || len(list.stale(map[string]bool{res.Name: true})) != want.stale {
+			t.Errorf("%s: %d known, stale %v", gouri, got, list.stale(map[string]bool{res.Name: true}))
+		}
+	}
+}
+
+// TestTauriMustFitItsRecord: Gouri is not judged by an old one.
+func TestTauriMustFitItsRecord(t *testing.T) {
+	const scenario = "native-view-dpi"
+	odd := sending("tauri", scenario, "11 11 11 11")
+	odd[2].Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	for name, c := range map[string]struct {
+		tauri []*Trace
+		gouri string
+		why   string
+	}{
+		"Tauri and Gouri stopped sending it": {sending("tauri", scenario, "00 00 00"), "00 00 00", "how often Tauri sent dom:main.resize does not fit the 33 recorded runs of V17 (windows-"},
+		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "Record it anew, see the README"},
+		"Tauri has a third form":             {odd, "11 11 11 11", "1 Tauri run(s) have another sequence of dom:main.resize than the 33 recorded runs of V17"},
+	} {
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), nil, c.tauri, sending("gouri", scenario, c.gouri), map[string]bool{})
+		if res.Status != Inconclusive || !strings.Contains(strings.Join(res.Reasons, "\n"), c.why) {
+			t.Errorf("%s: %s, %v, %v", name, res.Status, res.Reasons, res.Diffs)
+		}
+	}
+}
+
+func TestTheReportShowsEveryRun(t *testing.T) {
 	res := Result{Name: "native-view-dpi"}
-	res.compare(committedRules(t, "windows"), nil, runs("tauri", "bbuuudddd-"), runs("gouri", "bbbbbbu---"), map[string]bool{})
+	tauri := sending("tauri", res.Name, "11 10 01")
+	tauri[0].Image = "win 2"
+	tauri[0].Steps[1].Facts["page.main.dom.userAgent"] = "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 Edg/159.0.1.0"
+	res.compare(committedRules(t), nil, tauri, sending("gouri", res.Name, "00 00 00"), map[string]bool{})
 	md := (&Report{OS: "windows", Results: []Result{res}}).Markdown()
 	for _, row := range []string{
-		"| native-view-dpi | scale-up | `dom:main.resize` | 5 of 10 | 7 of 10 | 0.650 |",
-		"| native-view-dpi | scale-back | `dom:main.resize` | 6 of 10 | 6 of 10 | 1.000 |",
-		"| native-view-dpi | scale-up + scale-back | `dom:main.resize` | 11 of 20 | 13 of 20 | ",
+		"| native-view-dpi | V17 | `dom:main.resize` | 33 runs, scale-up: 22, scale-back: 23 | 11 10 01 | 1.0000 | 00 00 00 | 0.0014 |\n",
+		", WebView2 158.0.0.0. This job ran on win 2, WebView2 159.0.1.0.\n",
+		"| native-view-dpi | scale-up + scale-back | `events.dom:main.resize:~sent` | `as recorded` | `less often` | 3/3 |",
 	} {
 		if !strings.Contains(md, row) {
 			t.Errorf("no row %q in\n%s", row, md)
@@ -153,28 +231,206 @@ func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
 }
 
 func TestChanceIsExact(t *testing.T) {
-	runs := func(ones, n int) []int { return append(slices.Repeat([]int{1}, ones), make([]int, n-ones)...) }
 	for _, c := range []struct {
-		a, b []int
-		want float64
+		recorded, runs string
+		want           float64
 	}{
 		// Fisher's exact test.
-		{runs(3, 3), runs(0, 3), 0.1}, {runs(7, 10), runs(0, 10), 0.003096}, {runs(6, 10), runs(0, 10), 0.010836},
-		{runs(5, 10), runs(10, 10), 0.032508}, {runs(8, 10), runs(6, 10), 0.628483}, {runs(4, 9), runs(4, 9), 1}, {runs(0, 4), runs(0, 4), 1},
-		// Eight runs with something and twelve without: 2 * C(12,2) / C(20,10).
-		{[]int{2, 2, 1, 1, 1, 1, 1, 1, 0, 0}, runs(0, 10), 132.0 / 184756},
+		{times(3, "1"), times(3, "0"), 0.1}, {times(7, "1") + times(3, "0"), times(10, "0"), 0.003096},
+		{times(5, "1") + times(5, "0"), times(10, "1"), 0.032508}, {times(8, "1") + times(2, "0"), times(6, "1") + times(4, "0"), 0.628483},
+		{times(4, "0"), times(4, "0"), 1}, {"1 0", "", 1},
+		// Three of the five runs without any event, of 36.
+		{times(2, "00") + times(9, "01") + times(8, "10") + times(14, "11"), "00 00 00", 10.0 / 7140},
 	} {
-		if got := chance(c.a, c.b); math.Abs(got-c.want) > 1e-5 {
-			t.Errorf("%v against %v: %f, want %f", c.a, c.b, got, c.want)
+		if got, _ := chance(strings.Fields(c.recorded), strings.Fields(c.runs)); math.Abs(got-c.want) > 1e-6 {
+			t.Errorf("%s against %s: %f, want %f", c.recorded, c.runs, got, c.want)
 		}
+	}
+	// The same by trying every choice of runs.
+	recorded := strings.Fields("11 10 01 11 10 00 11 01 10 11")
+	for _, runs := range []string{"00 00 00", "00 01 00", "11 11 11", "01 01 01 01", "10 10 11 10", "11 11 11 11 11"} {
+		got, _ := chance(recorded, strings.Fields(runs))
+		if want := chanceOfEveryChoice(recorded, strings.Fields(runs)); math.Abs(got-want) > 1e-9 {
+			t.Errorf("%s: %f, want %f", runs, got, want)
+		}
+	}
+}
+
+func chanceOfEveryChoice(recorded, runs []string) float64 {
+	all := slices.Concat(recorded, runs)
+	var choices [][3]int // events in the first step, in the second one, in both
+	for set := range 1 << len(all) {
+		var sent [3]int
+		n := 0
+		for i, word := range all {
+			if set>>i&1 == 1 {
+				n++
+				a, b := int(word[0]-'0'), int(word[1]-'0')
+				sent[0], sent[1], sent[2] = sent[0]+a, sent[1]+b, sent[2]+a+b
+			}
+		}
+		if n == len(runs) {
+			choices = append(choices, sent)
+		}
+	}
+	own := choices[len(choices)-1] // the highest set holds the runs
+	var mean [3]float64
+	for _, c := range choices {
+		for i := range c {
+			mean[i] += float64(c[i]) / float64(len(choices))
+		}
+	}
+	rarest := func(sent [3]int) int {
+		least := len(choices)
+		for i := range sent {
+			far := 0
+			for _, c := range choices {
+				if math.Abs(float64(c[i])-mean[i]) > math.Abs(float64(sent[i])-mean[i])-1e-9 {
+					far++
+				}
+			}
+			least = min(least, far)
+		}
+		return least
+	}
+	limit, count := rarest(own), 0
+	seen := map[[3]int]int{}
+	for _, c := range choices {
+		seen[c]++
+	}
+	for c, n := range seen {
+		if rarest(c) <= limit {
+			count += n
+		}
+	}
+	return float64(count) / float64(len(choices))
+}
+
+// TestTheReadmeSaysWhatRunsCanShow computes the table in the README from the
+// recorded runs. A broken Gouri is one that sends the event as Tauri does but for
+// the fault.
+func TestTheReadmeSaysWhatRunsCanShow(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := committedRules(t)
+	for _, c := range []struct{ name, fault string }{
+		{"never sends it", "00"}, {"never sends it in `scale-up`", "0."}, {"never sends it in `scale-back`", ".0"},
+		{"always sends it", "11"}, {"always sends it in `scale-up`", "1."}, {"always sends it in `scale-back`", ".1"},
+		{"sends it as Tauri does", ".."},
+	} {
+		row := "| " + c.name + " |"
+		for _, id := range []string{"V17", "V14"} {
+			at := slices.IndexFunc(r.List, func(r *Rule) bool { return r.ID == id })
+			for _, runs := range []int{3, 5, 10} {
+				row += fmt.Sprintf(" %.1f |", 100*detected(r.List[at].recorded.words, c.fault, runs))
+			}
+		}
+		if !strings.Contains(string(readme), row+"\n") {
+			t.Errorf("the README has no row\n%s", row)
+		}
+	}
+}
+
+// detected is the chance that so many runs with a fault do not fit the record. A
+// digit in fault replaces that of the run.
+func detected(recorded []string, fault string, runs int) (p float64) {
+	pool := map[string]int{}
+	for _, word := range recorded {
+		made := []byte(word)
+		for i := range made {
+			if fault[i] != '.' {
+				made[i] = fault[i]
+			}
+		}
+		pool[string(made)]++
+	}
+	words := keys(pool, nil)
+	var try func(from int, drawn []string, chanceOf float64)
+	try = func(from int, drawn []string, chanceOf float64) {
+		if from == len(words) {
+			if c, _ := chance(recorded, drawn); len(drawn) == runs && c < unlikely {
+				p += chanceOf
+			}
+			return
+		}
+		share := float64(pool[words[from]]) / float64(len(recorded))
+		for n := 1; len(drawn) <= runs; n++ {
+			try(from+1, drawn, chanceOf)
+			drawn = append(slices.Clone(drawn), words[from])
+			// The new one can take any place among those drawn so far.
+			chanceOf *= share * float64(len(drawn)) / float64(n)
+		}
+	}
+	try(0, nil, 1)
+	return p
+}
+
+func TestRecordsAreWhole(t *testing.T) {
+	const rule = `[{"id":"X","os":"windows","at":["s/a","s/b"],"keys":["page.resize"],"kind":"skipped",` + reason + `,"sequences":[` +
+		`[{"name":"resize"},{"name":"resize"},{"name":"resize","data":{"w":1}}],[{"name":"resize"},{"name":"resize"},{"name":"resize","data":{"w":1}}]]}]`
+	const good = `[{"rule":"X","image":"i 1","webview":"1.0","runs":30,"sent":{"a":20,"b":10},"jobs":[` +
+		`{"run":"https://github.com/o/r/actions/runs/1","commit":"0123456789012345678901234567890123456789","tauri":"11 10 00 11 10 00 11 10 00 11 10 00 11 10 00"},` +
+		`{"run":"https://github.com/o/r/actions/runs/2","commit":"0123456789012345678901234567890123456789","tauri":"11 10 00 11 10 00 11 10 00 11 10 00 11 10 00"}]}]`
+	for _, goos := range []string{"windows", "darwin"} {
+		r, err := ParseRules([]byte(rule), goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Build(expected(1), []Info{{Name: "s"}}, map[string]map[string][]*Trace{"s": nil}, r, nil); err == nil {
+			t.Error("a skipped rule without recorded runs was accepted")
+		}
+		if err := r.Record([]byte(good)); err != nil {
+			t.Error(err)
+		}
+	}
+	for name, change := range map[string][2]string{
+		"another rule":           {`"X"`, `"Y"`},
+		"no image":               {`"i 1"`, `""`},
+		"no webview":             {`"1.0"`, `""`},
+		"a run is gone":          {`"11 10 00 11 `, `"10 00 11 `},
+		"a run was changed":      {`"11 10 00 11 `, `"10 10 00 11 `},
+		"a job is gone":          {`{"run":"https://github.com/o/r/actions/runs/1","commit":"0123456789012345678901234567890123456789","tauri":"11 10 00 11 10 00 11 10 00 11 10 00 11 10 00"},`, ``},
+		"a job is there twice":   {`runs/2`, `runs/1`},
+		"a link to no job":       {`runs/2`, `runs/`},
+		"no commit":              {`"commit":"0123456789012345678901234567890123456789","tauri":"11`, `"commit":"main","tauri":"11`},
+		"a digit too few":        {`"11 10 00 11 `, `"1 10 00 11 `},
+		"another digit":          {`"11 10 00 11 `, `"12 10 00 11 `},
+		"another number of runs": {`"runs":30`, `"runs":31`},
+		"another step":           {`"b":10`, `"c":10`},
+		"a step without sum":     {`,"b":10`, ``},
+		"an unknown field":       {`"runs":30`, `"runs":30,"gouri":"11"`},
+	} {
+		r, err := ParseRules([]byte(rule), "windows")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := strings.Replace(good, change[0], change[1], 1)
+		if data == good {
+			t.Fatalf("%s changes nothing", name)
+		}
+		if r.Record([]byte(data)) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	few := strings.NewReplacer(`11 10 00"},`, `11"},`, `"runs":30`, `"runs":28`, `"a":20`, `"a":19`).Replace(good)
+	r, _ := ParseRules([]byte(rule), "windows")
+	if err := r.Record([]byte(few)); err == nil || !strings.Contains(err.Error(), "have 28 runs, runs says 28") {
+		t.Errorf("a record of few runs: %v", err)
+	}
+	r, _ = ParseRules([]byte(rule), "windows")
+	if r.Record([]byte(strings.TrimSuffix(good, "]")+","+good[1:])) == nil {
+		t.Error("two records of one rule were accepted")
 	}
 }
 
 // TestSkippedRulesNameThreeEvents: the rule needs a neighbour on both sides.
 func TestSkippedRulesNameThreeEvents(t *testing.T) {
 	event := func(w string) string { return `{"name":"resize","data":{"w":` + w + `}}` }
+	at := `["s/a"]`
 	parse := func(keys, sequences string) error {
-		_, err := ParseRules([]byte(`[{"id":"X","os":"*","at":["s/a"],"keys":`+keys+`,"kind":"skipped","sequences":`+sequences+`,`+reason+`}]`), "darwin")
+		_, err := ParseRules([]byte(`[{"id":"X","os":"*","at":`+at+`,"keys":`+keys+`,"kind":"skipped","sequences":`+sequences+`,`+reason+`}]`), "darwin")
 		return err
 	}
 	if err := parse(`["page.resize"]`, `[[`+event("1")+`,`+event("1")+`,`+event("2")+`]]`); err != nil {
@@ -192,5 +448,19 @@ func TestSkippedRulesNameThreeEvents(t *testing.T) {
 		if parse(c[0], c[1]) == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	row := `[` + event("1") + `,` + event("1") + `,` + event("2") + `]`
+	for at = range map[string]bool{`["s/a","s/a"]`: true, `["s/a","r/b"]`: true, `["s/a*","s/b"]`: true} {
+		if parse(`["page.resize"]`, `[`+row+`,`+row+`]`) == nil {
+			t.Errorf("at %s: accepted", at)
+		}
+	}
+	at = `["s/a","s/b","s/c"]`
+	if parse(`["page.resize"]`, `[`+row+`,`+row+`,`+row+`]`) == nil {
+		t.Error("three steps were accepted")
+	}
+	at = `["s/a","s/b"]`
+	if err := parse(`["page.resize"]`, `[`+row+`,`+row+`]`); err != nil {
+		t.Error(err)
 	}
 }

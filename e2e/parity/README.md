@@ -133,6 +133,7 @@ them:
 | `runner/` | Launches an app per scenario and run, performs the gestures through Gate 4's `osinput`, and records the trace. |
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
+| `recorded.json` | Tauri runs of earlier jobs, for events that a run may leave out. |
 | `known_differences.json` | Real differences already found on the legacy backend. |
 | `known_differences_port.json` | Real differences found on the `-tags gouri_port` backend (separate from legacy; starts empty). |
 | `required.json` | What a recording of Tauri always contains, and of which type, per system. |
@@ -241,13 +242,8 @@ event or a value altogether:
 
 An event rule is only used where the streams are not equal as recorded. A burst
 keeps its first and its last payload (the first as fields that begin with
-`~first.`). A `skipped` event is one that Tauri itself sends in some runs only. The
-report counts how often each app sent it, for each step and for all such steps of
-the scenario together. That becomes a difference when two equal apps would differ
-so much in less than 1 % of all cases (an exact permutation test over the runs).
-Three runs cannot show that Gouri never sends such an event; in `native-view-dpi`
-ten almost always do. A `*` in a key stands for one name and does not reach into the
-members of that name.
+`~first.`). A `*` in a key stands for one name and does not reach into the members
+of that name.
 
 `known_differences.json` is for real differences. CI fails on a difference that
 is not listed, and on a listed one that no longer shows, so the change that
@@ -262,6 +258,61 @@ missing does not cover one that gives no answer. `flaky` marks a line that does
 not show in every run and may be missing from the whole. Entries with
 `compatibility` are differences by design that an app can still notice, such as
 the origin of the page; the report lists them in a section of their own.
+
+## Events that a run may leave out
+
+A `skipped` event is one that Tauri itself sends in some runs only. Run by run it
+may be missing, so an app that never sends it would pass. The report therefore
+compares how often the event came with the Tauri runs of earlier jobs, which
+`recorded.json` keeps for each such rule: a link to each job, its commit, and for
+each of its runs a digit per step, 1 if the run sent the event and 0 if not.
+
+If the runs of this job were like the recorded ones, how often would they stand out
+this much? The report draws as many runs out of all of them, in every possible way,
+and counts those that stand out at least as much in one step or in both together,
+whichever is less likely. Below 1 % it is a difference. That is one difference
+for the rule, whatever steps show it, at a place such as `native-view-dpi/scale-up +
+scale-back`, with the key `events.dom:main.resize:~sent` and the values `as recorded`
+and `less often` or `more often`. They do not depend on the numbers of a job, so
+`known_differences.json` can list them.
+
+What a number of runs can show follows from the recorded runs. This is the
+percentage of jobs that would report a Gouri which
+
+| | `native-view-dpi`, 3 runs | 5 runs | 10 runs | `dpi`, 3 runs | 5 runs | 10 runs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| never sends it | 100.0 | 100.0 | 100.0 | 0.0 | 100.0 | 100.0 |
+| never sends it in `scale-up` | 2.8 | 16.7 | 100.0 | 0.0 | 11.2 | 100.0 |
+| never sends it in `scale-back` | 3.7 | 34.2 | 100.0 | 0.0 | 0.8 | 3.9 |
+| always sends it | 0.0 | 0.0 | 100.0 | 0.0 | 100.0 | 100.0 |
+| always sends it in `scale-up` | 0.0 | 0.3 | 2.7 | 0.0 | 0.6 | 2.8 |
+| always sends it in `scale-back` | 0.0 | 0.0 | 1.8 | 0.0 | 15.7 | 100.0 |
+| sends it as Tauri does | 0.0 | 0.1 | 0.1 | 0.0 | 0.2 | 0.3 |
+
+So the three runs of a pull request or of the weekly job show one thing: that Gouri
+never sends the event in `native-view-dpi` at all. They do not show that it is missing
+in one of the two steps only, or that it always comes. In `dpi` they show nothing of
+the kind, because a fourth of the Tauri runs has the event in neither step. Ten runs
+show all of it but an event that is missing in `scale-back` of `dpi`, where two thirds
+of the Tauri runs leave it out, or that always comes in one of the steps where most
+of them send it.
+
+The Tauri runs of the job are compared with the recorded ones in the same way. If
+they do not fit, or have a sequence that the rule does not describe, the scenario is
+inconclusive and Gouri is not judged by the record. The table says as well how
+seldom a few runs notice that. The report therefore also names the runner image and
+the WebView2 version (what the user agent tells) of the record and of the job.
+
+To record Tauri anew, when it no longer fits or WebView2 has another version:
+
+1. Run the workflow for the scenarios of the rule with 10 runs until there are at
+   least 30 Tauri runs on one image.
+2. Replace the whole entry in `recorded.json`: a line per job with the column "Tauri
+   runs here" of its report. Take every job on that image, also one that looks odd,
+   with all its runs, and nothing of Gouri. Correct the image, the version and the
+   sums.
+3. `go test ./e2e/parity/oracle` checks the sums and prints the rows of the table above
+   that have changed.
 
 ## Commands
 

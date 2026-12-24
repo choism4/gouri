@@ -1,0 +1,41 @@
+[
+ {"rule": "V14", "image": "windows-2025-vs2026 20261213.340.1", "webview": "158.0.0.0", "runs": 93, "sent": {"scale-up": 58, "scale-back": 33}, "jobs": [
+   {"run": "https://github.com/choism4/gouri/actions/runs/51281529898", "commit": "5ea56959855ba218ac3c699bc28404fb52f03e46", "tauri": "11 00 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51293589231", "commit": "8cb2a27f6edc3d096492d6609fa0e3b1b0d14da5", "tauri": "11 01 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51295526774", "commit": "818ac9beac430250b9afc906be9836e163087319", "tauri": "11 11 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51302996621", "commit": "e2e69e94410f50a0d5a12c7ac2f0766b83460e5b", "tauri": "00 00 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51313651542", "commit": "f6ae83da37867b63d774b55ca12bbdb52749a78a", "tauri": "10 11 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51319284900", "commit": "1059c05a58882a3e7a9dbc2b5f7337f3f45f4abf", "tauri": "01 00 01"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51339075975", "commit": "fc4cd9146c4ccbd386bdbbb224b4d97ccc372ee9", "tauri": "01 10 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51348462792", "commit": "a2b173f414f53f3cc2330f7d9469857b90760dc6", "tauri": "01 10 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51404688139", "commit": "ec4da537ab543bf0af7e2c8d2e79627bc6ff1538", "tauri": "11 11 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51471708181", "commit": "81de273f3d2170385edfdf2c3afa98a0f73d62bb", "tauri": "10 01 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51538484646", "commit": "897099452abfd193283df77c8b137bf22ddb5f22", "tauri": "00 11 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51538500525", "commit": "897099452abfd193283df77c8b137bf22ddb5f22", "tauri": "11 10 01"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51545594698", "commit": "af4ba30d228fd0155bb45523b7630f933a25eace", "tauri": "11 10 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51546493981", "commit": "c60d06b288d2331da7fde95b2a25655553657d9c", "tauri": "11 10 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51546508341", "commit": "c60d06b288d2331da7fde95b2a25655553657d9c", "tauri": "00 10 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51546690096", "commit": "c2bd2c19da6b5d951996892703cc826f9c4d6c5d", "tauri": "10 11 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51554534574", "commit": "ce4f494201de69a3e2f0299c01ccebf597cc45cb", "tauri": "00 00 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51554538583", "commit": "f5226439f08902fd925523b230ae8fb5b2a0e591", "tauri": "10 10 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51556593104", "commit": "0e813d29565d126d2b11ee5a48b6f247e96f91c6", "tauri": "11 00 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51556596079", "commit": "0e813d29565d126d2b11ee5a48b6f247e96f91c6", "tauri": "10 10 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51559074276", "commit": "f5226439f08902fd925523b230ae8fb5b2a0e591", "tauri": "10 10 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51560508773", "commit": "7272470086dee766f709013de19d0facc5bef72d", "tauri": "00 10 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51566653977", "commit": "f8e94f93b81b52473ffa98d5e0660e0bac5cf87c", "tauri": "00 11 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51578007082", "commit": "334929fffbb4565cc82d079fe4aba5121ae0cf19", "tauri": "10 00 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51578015356", "commit": "334929fffbb4565cc82d079fe4aba5121ae0cf19", "tauri": "10 01 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51579332703", "commit": "295538f8dc8ec7fe812cfe011273a2e5aabd6166", "tauri": "10 10 01"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51590158495", "commit": "295538f8dc8ec7fe812cfe011273a2e5aabd6166", "tauri": "10 00 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51591498435", "commit": "16d58e25f71eb5b017e8b03ac0dc469d7866ccf4", "tauri": "00 01 10"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51592289995", "commit": "5dd359712c6240fea751b84b0e57efdb603b7136", "tauri": "11 10 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51593686635", "commit": "92ad22f5d2f37e80c12d93f36643b69f5859f29e", "tauri": "01 10 00"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51628125554", "commit": "7dddd2231dc392a8075b914f7dfb53ff604b6a31", "tauri": "00 10 00"}
+ ]},
+ {"rule": "V17", "image": "windows-2025-vs2026 20261213.340.1", "webview": "158.0.0.0", "runs": 33, "sent": {"scale-up": 22, "scale-back": 23}, "jobs": [
+   {"run": "https://github.com/choism4/gouri/actions/runs/51624444171", "commit": "060658f5573f2341be80daad7e3ecd3826469272", "tauri": "11 11 11"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51630776084", "commit": "ae6803a756cd0ce8814bbd1e287cceab4288fda6", "tauri": "01 11 11 11 10 11 01 10 11 01"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51635746469", "commit": "d4392a98d43dccdaab8ccaa321c2479a020219cd", "tauri": "10 10 01 11 10 01 00 00 11 01"},
+   {"run": "https://github.com/choism4/gouri/actions/runs/51640378366", "commit": "d43975b6136a8c36a8600c5c4bc4f5679fd94f24", "tauri": "01 10 01 10 11 10 11 01 11 11"}
+ ]}
+]
