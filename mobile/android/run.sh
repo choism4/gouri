@@ -22,6 +22,16 @@ rotate_and_capture() {
   # Still collect the lifecycle trace. compare.py fails missing transitions.
 }
 
+# Capture a diagnostic full logcat dump after the scenario recording is finished.
+# Disconnects during recording itself stay fatal; assertions below judge by the
+# finished recording file.
+dump_system_log() {
+  local out=$1
+  if ! adb logcat -d > "$out"; then
+    echo "warning: adb logcat -d failed for $out after recording completed" >&2
+  fi
+}
+
 for name in probe baseline; do
   adb logcat -c
   adb shell am start -W org.example.$name/.MainActivity
@@ -32,7 +42,6 @@ for name in probe baseline; do
   adb shell am start -W org.example.$name/.MainActivity
   sleep 7
   adb exec-out screencap -p > results/$name-returned.png
-  adb logcat -d > results/$name-system.log
   adb logcat -d -v raw Probe:I '*:S' > results/$name-raw.log
   grep -x eval-42 results/$name-raw.log | sort -u > results/$name-eval.log
   grep -vx eval-42 results/$name-raw.log > results/$name.log
@@ -42,6 +51,7 @@ for name in probe baseline; do
     adb logcat -d -v raw SignalProbe:I '*:S' > results/entry.log
     test "$(grep -cx signal-ok results/entry.log)" = 1
   fi
+  dump_system_log results/$name-system.log
   adb shell am force-stop org.example.$name
 done
 
@@ -63,7 +73,7 @@ for attempt in {1..90}; do
   if grep -qx released-ok results/recreation.log && [[ $(grep -cx destroy results/recreation.log) == 2 ]]; then break; fi
   sleep 1
 done
-adb logcat -d > results/recreation-system.log
+dump_system_log results/recreation-system.log
 cat results/recreation.log
 grep -qx released-ok results/recreation.log
 test "$(grep -cx thread-ok results/recreation.log)" = 6
@@ -88,7 +98,7 @@ for attempt in {1..60}; do
   if grep -qx globals-1 results/webview.log; then break; fi
   sleep 1
 done
-adb logcat -d > results/webview-system.log
+dump_system_log results/webview-system.log
 cat results/webview.log
 for marker in kotlin-view created ui-ok; do
   test "$(grep -cx "$marker" results/webview.log)" = 3
@@ -166,7 +176,7 @@ done
 sleep 4
 adb logcat -d -v raw EchoPlugin:I '*:S' > results/baseline-recreate.log
 adb shell settings put system font_scale "${orig_font_scale:-1.0}" || true
-adb logcat -d > results/baseline-recreate-system.log
+dump_system_log results/baseline-recreate-system.log
 cat results/baseline-recreate.log
 grep -qx 'RECREATE pending' results/baseline-recreate.log
 grep -qE '^(RECREATE (resolved=after-recreate/true|error=)|WINDOW destroyed)' results/baseline-recreate.log

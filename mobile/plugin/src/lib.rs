@@ -12,9 +12,9 @@ tauri::ios_plugin_binding!(init_plugin_echo);
 pub struct Echo<R: Runtime>(PluginHandle<R>);
 
 #[derive(Deserialize)]
-struct Config {
+pub struct Config {
     #[allow(dead_code)]
-    greeting: String,
+    pub greeting: String,
 }
 
 #[tauri::command]
