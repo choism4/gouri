@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -34,8 +35,20 @@ type Settings struct {
 	EnvDev    string // GOURI_DEV
 }
 
+// effective clears development signals when the binary carries the production
+// mark from internal/buildmode.
+func (s Settings) effective() Settings {
+	if buildmode.Production() {
+		s.DevMode = false
+		s.EnvDev = ""
+		s.EnvDevURL = ""
+	}
+	return s
+}
+
 // readsDevURL says whether build.devUrl has an effect.
 func (s Settings) readsDevURL() bool {
+	s = s.effective()
 	return strings.TrimSpace(s.EnvDevURL) == "" && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev))
 }
 
@@ -58,6 +71,8 @@ type Application struct {
 	DevURL string
 	// WindowHTTPS records per-window UseHTTPSScheme values for configured windows.
 	WindowHTTPS map[string]bool
+	// DeclaredCommands mirrors core.SecurityConfig.DeclaredCommands.
+	DeclaredCommands []string
 }
 
 func (a Application) effectiveGOOS() string {
@@ -82,6 +97,7 @@ func TauriOrigin(goos string, https bool) string {
 }
 
 func activeDevURL(cfg *core.Config, s Settings) string {
+	s = s.effective()
 	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
 		return dev
 	}
@@ -122,12 +138,13 @@ func (e InvalidLabelError) Error() string {
 // createUpdaterArtifacts, macOS, windows and linux. notConverted in the tests is the exact list.
 func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	app := Application{
-		Assets:         cfg.Assets,
-		DisableIPC:     map[string]bool{},
-		UseTauriOrigin: cfg.App.UseTauriOrigin,
-		GOOS:           s.GOOS,
-		DevURL:         activeDevURL(&cfg, s),
-		WindowHTTPS:    map[string]bool{},
+		Assets:           cfg.Assets,
+		DisableIPC:       map[string]bool{},
+		UseTauriOrigin:   cfg.App.UseTauriOrigin,
+		GOOS:             s.GOOS,
+		DevURL:           activeDevURL(&cfg, s),
+		WindowHTTPS:      map[string]bool{},
+		DeclaredCommands: clone(cfg.App.Security.DeclaredCommands),
 	}
 	c := tauriutils.DefaultConfig()
 	c.Schema = optional(cfg.Schema)
@@ -142,12 +159,14 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	c.Version = &version
 	c.Identifier = strings.TrimSpace(cfg.Identifier)
 	c.Build = convertBuild(cfg.Build)
-	c.App.Security = convertSecurity(cfg.App.Security)
+	var err error
+	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
+		return Application{}, err
+	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
 
-	var err error
 	if c.Plugins, err = convertPlugins(cfg.Plugins); err != nil {
 		return Application{}, err
 	}
@@ -401,7 +420,7 @@ func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 	return out
 }
 
-func convertSecurity(c core.SecurityConfig) tauriutils.SecurityConfig {
+func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: csp}
@@ -418,7 +437,18 @@ func convertSecurity(c core.SecurityConfig) tauriutils.SecurityConfig {
 			out.AssetProtocol.Scope = scope
 		}
 	}
-	return out
+	if len(c.Capabilities) > 0 {
+		data, err := json.Marshal(c.Capabilities)
+		if err != nil {
+			return out, fmt.Errorf("config: app.security.capabilities: %w", err)
+		}
+		parsed, err := tauriutils.UnmarshalConfigJSON(`{"identifier":"","app":{"security":{"capabilities":` + string(data) + `}}}`)
+		if err != nil {
+			return out, fmt.Errorf("config: app.security.capabilities: %w", err)
+		}
+		out.Capabilities = parsed.App.Security.Capabilities
+	}
+	return out, nil
 }
 
 func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {

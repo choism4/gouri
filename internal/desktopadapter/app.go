@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -180,7 +181,22 @@ func New(collect func() (Options, error)) (*App, error) {
 // works at any time until the application ends. After the first CreateWindow or Run it is for the
 // windows that are made later, and for the configured ones if Run has not begun. A setting that the port has
 // used by then gives a LateConfigureError if it changes, and the log names one that has no effect.
+func (a *App) checkSecurityConfig(cfg core.Config) error {
+	a.mu.Lock()
+	policy, logger := a.opts.Policy, a.opts.Logger
+	a.mu.Unlock()
+	err := ipc.CheckSecurityConfig(policy, cfg.App.Security)
+	if err != nil && policy == nil {
+		logger.Warn("security_config_not_applied", "error", err.Error())
+		return nil
+	}
+	return err
+}
+
 func (a *App) Configure(cfg core.Config) error {
+	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
 	converted, err := ConvertConfig(cfg, a.opts.Settings)
 	if err != nil {
 		return err
@@ -237,8 +253,11 @@ func (a *App) build() error {
 	}
 	a.mu.Unlock()
 
+	if ignored := buildmode.Ignored(a.opts.Settings.DevMode); len(ignored) > 0 {
+		a.opts.Logger.Warn("production_build_ignores_dev_settings", "ignored", ignored)
+	}
 	context := &tauri.Context{
-		Dev: a.opts.Settings.DevMode,
+		Dev: buildmode.DevMode(a.opts.Settings.DevMode),
 		MainThread: func() bool {
 			id, _ := a.opts.Thread()
 			return id == a.owner

@@ -3,6 +3,7 @@ package desktopadapter
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -52,7 +53,11 @@ var lateSettings = []struct {
 // lateRefusals are the settings that keep Configure from replacing built with next.
 func lateRefusals(built, next Application, s Settings) (fields []string) {
 	for _, l := range lateSettings {
-		if l.use == lateRefused && !reflect.DeepEqual(l.value(built), l.value(next)) {
+		if l.use != lateRefused {
+			continue
+		}
+		if !reflect.DeepEqual(l.value(built), l.value(next)) ||
+			(l.field == "app.security" && !slices.Equal(built.DeclaredCommands, next.DeclaredCommands)) {
 			fields = append(fields, l.field)
 		}
 	}

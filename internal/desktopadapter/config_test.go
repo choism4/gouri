@@ -335,8 +335,6 @@ var notConverted = []string{
 	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.NSIS.InstallMode",
 	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
 	"App.Windows[].Center",          // see ConvertWindow
-	"App.Security.Capabilities",     // read by ipc.LoadCapabilities; not converted to tauriutils yet
-	"App.Security.DeclaredCommands", // Gouri-only, read by ipc.LoadCapabilities
 }
 
 // TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails
@@ -371,7 +369,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %v %v", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil)
+		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands)
 	}
 	before := result(base())
 
