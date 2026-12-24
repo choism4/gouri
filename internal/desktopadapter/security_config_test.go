@@ -469,3 +469,40 @@ func TestAdapterCheckDirectOriginAndCORS(t *testing.T) {
 		t.Errorf("GET direct IPC status = %d, want 405", res.Status.Uint16())
 	}
 }
+
+// Mirrors DirectInflightTracker deduplication in darwin/policy_routes_test.go:
+// TestOnlyTheInjectedScriptMakesCalls (a stopped direct request falling back to
+// message transport must return the first answer without running twice).
+func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
+	runs := 0
+	f := fixture8(t, BindingOptions{Direct: func(_ context.Context, req core.InvokeRequest) core.InvokeResponse {
+		runs++
+		return core.InvokeResponse{ID: req.ID, OK: true, Data: json.RawMessage(`"once"`)}
+	}})
+	res := f.requestBody(t, "POST", "__ipc__/read?id=req_dup", []byte(`{}`))
+	if res.Status.Uint16() != 200 || string(res.Body) != `"once"` || runs != 1 {
+		t.Fatalf("direct call: status=%d body=%q runs=%d", res.Status.Uint16(), res.Body, runs)
+	}
+
+	// Same window, id, cmd, origin claims the finished answer without re-running.
+	call, claimed := f.inflight.Claim("main", "req_dup", "read", "gouri://localhost")
+	if !claimed {
+		t.Fatal("same-origin fallback did not claim finished direct IPC call")
+	}
+	entry, ok := call.Wait(context.Background())
+	if !ok || !entry.OK || string(entry.Data) != `"once"` || runs != 1 {
+		t.Fatalf("claimed answer mismatch: ok=%v entry=%+v runs=%d", ok, entry, runs)
+	}
+
+	// A foreign origin or different command cannot claim an active entry.
+	res2 := f.requestBody(t, "POST", "__ipc__/read?id=req_dup", []byte(`{}`))
+	if res2.Status.Uint16() != 200 || runs != 2 {
+		t.Fatalf("second direct call: status=%d runs=%d", res2.Status.Uint16(), runs)
+	}
+	if _, claimed := f.inflight.Claim("main", "req_dup", "read", "https://evil.example"); claimed {
+		t.Error("foreign origin claimed another origin's direct IPC answer")
+	}
+	if _, claimed := f.inflight.Claim("main", "req_dup", "other", "gouri://localhost"); claimed {
+		t.Error("different command claimed direct IPC answer")
+	}
+}

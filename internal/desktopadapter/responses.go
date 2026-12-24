@@ -468,10 +468,27 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				return
 			}
 			d.ctx = ipc.WithHeaders(d.ctx, headers)
+			ctx, cancel := context.WithCancel(d.ctx)
+			d.ctx = ctx
+			var inflightCall *ipc.DirectInflightCall
+			if b.inflight != nil && parsed.ID != "" {
+				inflightCall = b.inflight.Begin(d.window, parsed.ID, cmd, d.origin, cancel)
+			}
 			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
+				defer cancel()
+				if inflightCall != nil && !b.inflight.Complete(inflightCall, entry) {
+					reply(fail(403))
+					return
+				}
 				status, h, data := ipc.FormatDirectIPCResponse(method, origin, entry)
 				reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
-			}, func() { reply(fail(403)) })
+			}, func() {
+				defer cancel()
+				if inflightCall != nil {
+					b.inflight.Complete(inflightCall, entryError("the page that sent the request is gone, or it moved before the command ran"))
+				}
+				reply(fail(403))
+			})
 		})
 	}
 }

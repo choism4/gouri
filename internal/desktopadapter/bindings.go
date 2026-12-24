@@ -31,6 +31,7 @@ type Bindings struct {
 	options        BindingOptions
 	commands       *ipc.Router
 	responses      *responseQueue
+	inflight       *ipc.DirectInflightTracker
 	useTauriOrigin bool
 	goos           string
 }
@@ -43,7 +44,12 @@ func NewBindings(o BindingOptions) *Bindings {
 		}
 	}
 	o.Async = async
-	return &Bindings{options: o, commands: ipc.NewRouter(), responses: newResponseQueue(o.Store)}
+	return &Bindings{
+		options:   o,
+		commands:  ipc.NewRouter(),
+		responses: newResponseQueue(o.Store),
+		inflight:  ipc.NewDirectInflightTracker(0),
+	}
 }
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
 func (b *Bindings) BindStruct(v any) error                 { return b.commands.BindStruct(v) }
@@ -258,7 +264,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	} else if r.Body.Raw {
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
 	}
-	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, func(entry ipc.ResponseEntry) {
+	sendReply := func(entry ipc.ResponseEntry) {
 		if !envelope {
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
@@ -279,7 +285,18 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
-	}, func() {
+	}
+	if envelope && b.inflight.HasActive() {
+		if call, claimed := b.inflight.Claim(d.window, id, r.Command, d.origin); claimed {
+			if entry, ok := call.Wait(d.ctx); ok {
+				sendReply(entry)
+			} else {
+				_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
+			}
+			return true
+		}
+	}
+	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, func() {
 		// The next document does not see it, but the system waits for an answer to its request.
 		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
 	})
