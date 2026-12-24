@@ -27,3 +27,10 @@ func TestBundleIdentifier(t *testing.T) {
 		}
 	}
 }
+
+// stubApplication keeps the process its own bundle identifier.
+func stubApplication(t *testing.T) {
+	real := setApplication
+	t.Cleanup(func() { setApplication = real })
+	setApplication = func(string) error { return nil }
+}

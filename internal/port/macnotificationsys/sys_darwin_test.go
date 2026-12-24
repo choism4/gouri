@@ -60,6 +60,7 @@ var (
 	fakeNoteCls    pureobjc.Class
 	fakeDelivered  atomic.Pointer[[]string]
 	fakeQueries    atomic.Int32
+	fakeNames      sync.Map // the identifier of each object
 )
 
 func fakeCenter(t *testing.T) pureobjc.ID {
@@ -70,7 +71,8 @@ func fakeCenter(t *testing.T) pureobjc.ID {
 			nil, []pureobjc.MethodDef{{
 				Cmd: objc.Sel("identifier"),
 				Fn: func(self pureobjc.ID, _ pureobjc.SEL) pureobjc.ID {
-					return objc.NSString((*fakeDelivered.Load())[0])
+					name, _ := fakeNames.Load(self)
+					return objc.NSString(name.(string))
 				},
 			}})
 		if err != nil {
@@ -79,9 +81,14 @@ func fakeCenter(t *testing.T) pureobjc.ID {
 		fakeCenterCls, err = pureobjc.RegisterClass("GouriTestNotificationCenter", objc.Class("NSObject"), nil, nil, []pureobjc.MethodDef{{
 			Cmd: objc.Sel("deliveredNotifications"),
 			Fn: func(pureobjc.ID, pureobjc.SEL) pureobjc.ID {
+				var notes []pureobjc.ID
+				for _, name := range *fakeDelivered.Load() {
+					note := pureobjc.ID(fakeNoteCls).Send(objc.Sel("new")).Send(objc.Sel("autorelease"))
+					fakeNames.Store(note, name)
+					notes = append(notes, note)
+				}
 				fakeQueries.Add(1)
-				note := pureobjc.ID(fakeNoteCls).Send(objc.Sel("new")).Send(objc.Sel("autorelease"))
-				return objc.NSArray(note)
+				return objc.NSArray(notes...)
 			},
 		}})
 		if err != nil {
@@ -110,7 +117,8 @@ func TestWatchDismissal(t *testing.T) {
 	center := fakeCenter(t)
 	defer objc.Release(center)
 	shown, gone, lost := [16]byte{0x71, 15: 1}, [16]byte{0x71, 15: 2}, [16]byte{0x71, 15: 3}
-	fakeDelivered.Store(&[]string{uuidStringFromBytes(shown)})
+	fakeDelivered.Store(&[]string{uuidStringFromBytes(shown), uuidStringFromBytes(gone)})
+	fakeQueries.Store(0)
 	entries := map[[16]byte]*pendingEntry{}
 	for _, id := range [][16]byte{shown, gone, lost} {
 		entries[id] = newPendingEntry(false)
@@ -124,6 +132,17 @@ func TestWatchDismissal(t *testing.T) {
 	for id := range entries {
 		watchDismissal(center, id)
 	}
+	// The centre is asked again and again: the notification goes only after the first answer.
+	for fakeQueries.Load() == 0 {
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("the notification center was never asked")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if notificationIsDone(gone) {
+		t.Fatal("dismissed while it was still delivered")
+	}
+	fakeDelivered.Store(&[]string{uuidStringFromBytes(shown)})
 	if r := waitDone(t, entries[gone], 3*time.Second, "the removed notification"); r.Kind != ResponseNone {
 		t.Fatalf("removed notification = %+v, want none", r)
 	}
@@ -135,9 +154,6 @@ func TestWatchDismissal(t *testing.T) {
 	}
 	if notificationIsDone(shown) {
 		t.Fatal("the notification that is still delivered was dismissed")
-	}
-	if fakeQueries.Load() == 0 {
-		t.Fatal("the notification center was never asked")
 	}
 
 	notificationActivated(shown, 2, "", -1)
@@ -302,7 +318,8 @@ func TestDelegateReportsTheResponse(t *testing.T) {
 	}
 }
 
-// The real notification centre: a wait ends when the notification goes away, without a click.
+// The real notification centre: a wait ends when the notification goes away, without a click. One
+// that the centre never delivers ends as well, after the delivery timeout, and proves nothing.
 func TestNativeWaitEndsWhenRemoved(t *testing.T) {
 	guitest.Require(t)
 	_ = SetApplication("com.apple.Terminal")
@@ -314,37 +331,53 @@ func TestNativeWaitEndsWhenRemoved(t *testing.T) {
 		}
 		result <- r
 	}()
-	center := pureobjc.ID(objc.Class("NSUserNotificationCenter")).Send(objc.Sel("defaultUserNotificationCenter"))
-	hasDelegate := false
-	deadline := time.After(30 * time.Second)
-	for {
-		select {
-		case r := <-result:
-			if r.Kind != ResponseNone {
-				t.Fatalf("response = %+v, want none", r)
-			}
-			if !hasDelegate {
-				t.Fatal("the notification centre has no delegate")
-			}
-			pendingMu.Lock()
-			left := len(pendingMap)
-			pendingMu.Unlock()
-			if left != 0 {
-				t.Fatalf("%d notifications are still pending", left)
-			}
-			return
-		case <-time.After(time.Second):
-			objc.AutoreleasePool(func() {
-				hasDelegate = center.Send(objc.Sel("delegate")) == sharedDelegate && sharedDelegate != 0
-				center.Send(objc.Sel("removeAllDeliveredNotifications"))
-			})
-		case <-deadline:
-			t.Fatal("the wait did not end")
+
+	var entry *pendingEntry
+	for deadline := time.Now().Add(10 * time.Second); entry == nil; time.Sleep(time.Millisecond) {
+		pendingMu.Lock()
+		for _, e := range pendingMap {
+			entry = e
 		}
+		pendingMu.Unlock()
+		if entry == nil && time.Now().After(deadline) {
+			t.Fatal("nothing waits for a response")
+		}
+	}
+	select {
+	case <-entry.deliveredCh:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the notification centre did not deliver the notification")
+	}
+	select {
+	case r := <-result:
+		t.Fatalf("the wait ended with %+v before the notification was removed", r)
+	default:
+	}
+
+	center := pureobjc.ID(objc.Class("NSUserNotificationCenter")).Send(objc.Sel("defaultUserNotificationCenter"))
+	objc.AutoreleasePool(func() {
+		if delegate := center.Send(objc.Sel("delegate")); delegate == 0 || delegate != sharedDelegate {
+			t.Errorf("the delegate of the notification centre is %v, want %v", delegate, sharedDelegate)
+		}
+		center.Send(objc.Sel("removeAllDeliveredNotifications"))
+	})
+	select {
+	case r := <-result:
+		if r.Kind != ResponseNone {
+			t.Fatalf("response = %+v, want none", r)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the wait did not end")
+	}
+	pendingMu.Lock()
+	defer pendingMu.Unlock()
+	if len(pendingMap) != 0 {
+		t.Fatalf("%d notifications are still pending", len(pendingMap))
 	}
 }
 
-// Fire and forget returns within the delivery timeout, on and off the main thread.
+// Fire and forget returns with the delivery, on and off the main thread. Taking the whole delivery
+// timeout means that the centre did not deliver it.
 func TestNativeSendWithoutWaiting(t *testing.T) {
 	guitest.Require(t)
 	_ = SetApplication("com.apple.Terminal")
@@ -355,14 +388,14 @@ func TestNativeSendWithoutWaiting(t *testing.T) {
 		}
 		return time.Since(start)
 	}
-	limit := (deliveryTimeoutSecs + 3) * time.Second
-	if took := send(); took > limit {
-		t.Errorf("off the main thread: %v", took)
+	const limit = deliveryTimeoutSecs * time.Second
+	if took := send(); took >= limit {
+		t.Errorf("off the main thread: not delivered within %v", took)
 	}
 	var took time.Duration
 	onMain(t, func() { took = send() })
-	if took > limit {
-		t.Errorf("on the main thread: %v", took)
+	if took >= limit {
+		t.Errorf("on the main thread: not delivered within %v", took)
 	}
 	objc.AutoreleasePool(func() {
 		pureobjc.ID(objc.Class("NSUserNotificationCenter")).Send(objc.Sel("defaultUserNotificationCenter")).

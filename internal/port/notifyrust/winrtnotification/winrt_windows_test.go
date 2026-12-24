@@ -194,12 +194,16 @@ func TestHandlerObject(t *testing.T) {
 }
 
 // Real toasts, one after the other. Each is hidden by the application, which ends it: Windows then
-// lets go of the toast, and with it of the handlers.
+// lets go of the toast, and with it of the handlers. Windows has to call a handler with the reason.
 func TestNativeToasts(t *testing.T) {
 	guitest.Require(t)
 	before := owned.Load()
 	var dropped, hidden, other atomic.Int32
-	const rounds = 20
+	const (
+		rounds      = 20
+		slotSetting = slotHide + 1 // NotificationSetting: 0 is Enabled
+	)
+	setting := new(int32)
 	for i := range rounds {
 		toast := New(PowershellAppID).Title(fmt.Sprintf("Gouri test %d", i)).Text1("").Text2("body").
 			Duration(DurationShort).Sound(nil).AddButton("Yes", "yes").
@@ -215,8 +219,16 @@ func TestNativeToasts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("toast %d: %v", i, err)
 		}
+		if i%2 == 1 {
+			time.Sleep(500 * time.Millisecond) // every other toast has time to appear
+		}
 		if err := notifier.call("Hide", slotHide, uintptr(shown.p)); err != nil {
-			t.Logf("hide toast %d: %v", i, err)
+			t.Errorf("hide toast %d: %v", i, err)
+		}
+		if i == rounds-1 {
+			if err := notifier.call("Setting", slotSetting, uintptr(unsafe.Pointer(setting))); err != nil {
+				t.Errorf("setting: %v", err)
+			}
 		}
 		shown.release()
 		notifier.release()
@@ -226,6 +238,9 @@ func TestNativeToasts(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Logf("%d toasts: %d reported hidden by the application, %d other events", rounds, hidden.Load(), other.Load())
+	if hidden.Load() == 0 {
+		t.Errorf("no toast was reported as hidden by the application; %d other events; the notification setting is %d", other.Load(), *setting)
+	}
 	if n := liveHandlers(); n != 0 {
 		t.Errorf("%d handlers are still held", n)
 	}

@@ -12,6 +12,15 @@ import "github.com/choism4/gouri/internal/port/notifyrust"
 
 type platformTracker struct{}
 
+// shownNotification is what this file uses of a NotificationHandle.
+type shownNotification interface {
+	WaitForResponse(func(notifyrust.NotificationResponse)) error
+	Close()
+}
+
+// showNotification is replaced by tests, which must not show anything.
+var showNotification = func(n *notifyrust.Notification) (shownNotification, error) { return n.Show() }
+
 // showOrTrack is show, or show_tracked if somebody listens to actions.
 func (imp impNotification) showOrTrack(s *shared, _ func()) error {
 	n, err := imp.build()
@@ -19,7 +28,7 @@ func (imp impNotification) showOrTrack(s *shared, _ func()) error {
 		return err
 	}
 	go func() {
-		h, err := n.Show()
+		h, err := showNotification(n)
 		if err != nil {
 			return
 		}
