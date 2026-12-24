@@ -209,6 +209,75 @@ a service means it has no direct replacement in the app runtime.
 | upload | WithChannelSenderResolver, WithHTTPClient, WithWindowEval | Keep upload service and bind progress to the invoking view. |
 | window_state | WithAppIdentifier, WithDefaultFlags, WithDenylist, WithDir, WithFilename, WithWindowController | Use manager snapshots and physical monitor geometry. |
 
+#### What each plugin takes from the native layer
+
+This is the state of the default build. The groups are: **0** nothing, **1** only the public
+interfaces of `pkg/core` and `pkg/plugin`, **2** a native window handle, **3** the event loop or its
+thread, **4** a hook of its own in the old backend. A plugin has the highest group that it needs on
+any desktop system.
+
+| Plugin or service | Takes today | Group | Connected by |
+| --- | --- | --- | --- |
+| app, basedirs, path, os, opener, shell | Bind. Files, environment and processes of the system. | 0 | 8 |
+| autostart, http, sql | Bind. | 0 | 8 |
+| `pkg/ipc`, `protocol.Router` | The routers have no native part. | 0 | 6, 8 |
+| fs, log, store | Bind and Emit. The fs channel sender is the Eval of a window. | 1 | 8, 9 |
+| upload | Bind and the Eval of the window that the application resolves. | 1 | 5, 8 |
+| updater | Bind, Emit and a channel sender. On Windows and Linux it ends the process itself after it has started the installer or the new version. | 1 | 8, 9, exit in 12 |
+| process | Bind. Without a backend of the application it calls `os.Exit` and starts the program itself. | 1 | 8, exit in 12 |
+| deep_link | Bind and Emit. The application passes the addresses of `OnOpenURLs` on. | 1 | 8, 9 |
+| single_instance | Emit. It has its own socket or pipe. | 1 | 9 |
+| window, event | The optional window interfaces of `pkg/plugin`, Emit and EmitTo. | 1 | 11 |
+| window_state | The same window interfaces. It saves only when it is told to. | 1 | 10, 12 |
+| clipboard | Linux: its own X11 connection or tools. Windows: `OpenClipboard` without a window. macOS: the main thread. | 3 | 12 |
+| notification | Linux and Windows: tools of the system, and `AppIdentifier` if the application has it. macOS: the main thread. | 3 | 12 |
+| global_shortcut | Linux: only a hook of the application. Windows: the thread of `winui`, which belongs to no application. macOS: the main thread, whose loop delivers the keys. | 3 | 12 |
+| dialog | Linux: GTK on the main thread, which it finds through the loop of the old backend. Windows: the foreground window of the process as the owner. macOS: the main thread. | 2, 3 on Linux and macOS | 12 |
+| menu | macOS: the main thread. Windows: `winui` and the window hooks of the old backend. Linux: only a hook of the application. | 4 | 11 |
+| tray | macOS: the main thread. Windows: the thread of `winui`. Linux: only a hook of the application. | 3 | 11 |
+| protocol `AttachDarwin`, `AttachWindows`, `AttachLinux` | They take the App type of a platform package. | 4 | 6, constructors |
+
+On macOS the main thread is reached through the main queue of the process. That needs a running main
+loop and not the one of the old backend, so the plugins of group 3 need no change there. The
+thread of `winui` is as independent on Windows.
+
+On Linux the dialogs do need a change. `linux.DispatchMainSync` runs a function on the goroutine of the
+caller as long as the loop of the old backend does not run, which is always so with the port. A dialog
+would call GTK beside the thread that owns it.
+
+`window_state` also asks for `IsWindowDecorated` and `SetWindowDecorated`. No backend has methods with
+these names, so `FlagDecorated` has no effect on the default build either.
+
+The packages `winui`, `pkg/runtime/windows` and `pkg/runtime/linux` contain the native dialogs and the
+Windows menu and tray thread. Step 14 removes the old window code and has to keep these.
+
+#### What the existing tests show
+
+`go test -tags gouri_port ./pkg/plugin/... ./pkg/ipc` runs the public plugin tests unchanged in the
+opt-in build, on every system in CI. The tests register the commands on an `ipc.Router` or on an application of
+their own. The adapter of step 8 answers through the same `ipc.Router`, so they cover the handlers but not the
+way from a document to them, nor Emit. Step 12 needs one test for that on the finished adapter: every
+command of every plugin arrives with its arguments as a message and as a direct request, and a policy
+that does not list it refuses both.
+
+#### Accessors for step 12
+
+This list is a proposal. Nothing of it is built. A plugin can be made before there is an application, so it finds the
+adapter as the menus do, through a value in `internal/desktopowner`.
+
+| Accessor | Needed by | The official plugin uses | Smallest form |
+| --- | --- | --- | --- |
+| Run on the owner thread | dialog on Linux | `run_on_main_thread` | `Call(func()) error`, which the adapter has. The dialog runs in it as a whole, and its own dispatch is then inline on the right thread. An error if the application has ended, never a call on another thread. |
+| Parent window | dialog, optional | `set_parent(&window)` for the window that sent the command. Not for the open dialog on Linux. | `Parent(label string) uintptr`, borrowed, only inside `Call`, 0 if the window is gone. Without it a dialog keeps what it has today: the foreground window on Windows and no parent elsewhere. |
+| Exit | process | `app.exit(code)` | `Exit(code int) error` |
+| Restart | process | `app.request_restart()` | `Restart() error` |
+| Clean up before the process ends | updater on Windows and Linux | `cleanup_before_exit()`, then the process ends itself | `Cleanup()`. The updater keeps its own exit. |
+| Something to do at the end | single_instance, so that the new process of a restart does not find the old one | an entry in `resources_table`, dropped by `cleanup_before_exit` | `OnCleanup(func())`, once, on the owner thread, before a restart starts the new process |
+
+clipboard, notification and global_shortcut need none of these. The official versions of store, window_state,
+shell and clipboard also save or clean up at `RunEvent::Exit`. The public ones leave that to the
+application today. `OnCleanup` would allow it later, as a separate decision.
+
 ## Origin, policy and response lifetime
 
 The public baseline is [IPC policy](../pkg/ipc/policy.go), [document start](../pkg/ipc/init_scripts.go)
