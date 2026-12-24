@@ -146,7 +146,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 		hwnd:                 hwnd,
 	}
 
-	taowin.NewWindow(hwnd, flags, extraStyle, taowin.Hooks{
+	taowin.NewWindow(hwnd, flags, taowin.Hooks{
 		ExecuteInThread:       a.dispatchMainSync,
 		ForceWindowActive:     forceWindowActive,
 		TaskbarMarkFullscreen: syswin32.MarkTaskbarFullscreenWindow,

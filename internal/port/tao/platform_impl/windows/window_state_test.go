@@ -262,7 +262,7 @@ func newTestWindow(t *testing.T, flags WindowFlags) (*Window, *fakeUser32) {
 		ForceWindowActive:     func(HWND) { f.log("ForceActive") },
 		TaskbarMarkFullscreen: func(_ HWND, on bool) { f.log("Taskbar(%v)", on) },
 	}
-	w := NewWindow(testWindow, flags, WS_CLIPCHILDREN, hooks, func(w *Window) { f.win = w })
+	w := NewWindow(testWindow, flags, hooks, func(w *Window) { f.win = w })
 	return w, f
 }
 
@@ -273,7 +273,7 @@ func wantCalls(t *testing.T, what string, got []string, want ...string) {
 	}
 }
 
-func style(s uint32) string { return fmt.Sprintf("Style(%#x)", s|WS_CLIPCHILDREN) }
+func style(s uint32) string { return fmt.Sprintf("Style(%#x)", s) }
 func ex(s uint32) string    { return fmt.Sprintf("ExStyle(%#x)", s) }
 
 func TestToWindowStyles(t *testing.T) {

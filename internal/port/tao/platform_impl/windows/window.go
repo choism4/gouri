@@ -151,10 +151,8 @@ func newWindow(hwnd HWND, hooks Hooks) *Window {
 // part of InitData::create_window: hwnd must already have been created with
 // flags.ToWindowStyles() and the owner must already route messages to the Window
 // for it, so attach runs between construction and the first native call.
-// extraStyle holds style bits to keep that no flag describes.
-func NewWindow(hwnd HWND, flags WindowFlags, extraStyle uint32, hooks Hooks, attach func(*Window)) *Window {
+func NewWindow(hwnd HWND, flags WindowFlags, hooks Hooks, attach func(*Window)) *Window {
 	w := newWindow(hwnd, hooks)
-	w.state.extraStyle = extraStyle
 	if attach != nil {
 		attach(w)
 	}
