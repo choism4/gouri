@@ -257,6 +257,123 @@ func TestNativeMessageSources(t *testing.T) {
 	s.finish(w)
 }
 
+// TestNativeWebMessageSenderProof proves on real WebView2 that
+// ICoreWebView2.add_WebMessageReceived delivers only top-level document
+// messages (same-origin and cross-origin iframe messages via their own
+// window.chrome.webview or window.ipc do not reach it, and cross-origin access
+// to window.parent.chrome.webview is blocked by the browser). It also records
+// whether a same-origin iframe calling window.parent.chrome.webview reports the
+// parent URL as get_Source, and verifies PageLoadStarted fires on reload and
+// cross-origin navigation.
+func TestNativeWebMessageSenderProof(t *testing.T) {
+	guitest.Require(t)
+	sameFrame := `<script>
+		try { window.chrome.webview.postMessage('same-own'); } catch (e) {}
+		try { window.ipc.postMessage('same-ipc'); } catch (e) {}
+		try { window.parent.chrome.webview.postMessage('same-parent'); } catch (e) {}
+		try { window.parent.ipc.postMessage('same-parent-ipc'); } catch (e) {}
+	</script>`
+	crossFrame := `<script>
+		try { window.chrome.webview.postMessage('cross-own'); } catch (e) {}
+		try { window.ipc.postMessage('cross-ipc'); } catch (e) {}
+		let blocked = false;
+		try { window.parent.chrome.webview.postMessage('cross-parent'); } catch (e) { blocked = true; }
+		try { window.parent.ipc.postMessage('cross-parent-ipc'); } catch (e) { blocked = true; }
+		window.chrome.webview.postMessage('cross-done:' + blocked);
+	</script>`
+	var crossURL string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/top2" {
+			_, _ = io.WriteString(w, `<script>window.chrome.webview.postMessage('top2')</script>`)
+			return
+		}
+		_, _ = io.WriteString(w, crossFrame)
+	}))
+	defer server.Close()
+	crossURL = server.URL
+
+	s := newPage(t, `<body><script>
+		window.chrome.webview.postMessage('top-webview');
+		for (const src of ['/frame', '`+crossURL+`/x']) {
+			const f = document.createElement('iframe');
+			f.src = src;
+			document.body.append(f);
+		}
+	</script></body>`)
+	s.other = func(_ string, r *wry.RequestAsyncResponder) {
+		r.Respond(response(200, sameFrame, "Content-Type", "text/html"))
+	}
+	var loads []string
+	s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, u string) {
+		if e == wry.PageLoadStarted {
+			loads = append(loads, u)
+		}
+	}
+	w := s.mustOpen(true)
+	s.message(1)
+	s.pump(3 * time.Second)
+
+	var topMsgs []string
+	for _, m := range s.messages {
+		if strings.HasPrefix(m.Body, "cross-") {
+			t.Errorf("cross-origin iframe message reached ICoreWebView2.add_WebMessageReceived: %q from %s", m.Body, m.URI.String())
+		}
+		if m.Body == "same-own" || m.Body == "same-ipc" {
+			t.Errorf("same-origin iframe own-window message reached ICoreWebView2.add_WebMessageReceived: %q from %s", m.Body, m.URI.String())
+		}
+		if (m.Body == "same-parent" || m.Body == "same-parent-ipc") && m.URI.String() != "http://app.localhost/" {
+			t.Errorf("same-origin parent message had unexpected Source: %q from %s", m.Body, m.URI.String())
+		}
+		topMsgs = append(topMsgs, m.Body+" from "+m.URI.String())
+	}
+	t.Logf("initial messages: %v", topMsgs)
+	if !strings.Contains(strings.Join(topMsgs, ","), "top-webview from http://app.localhost/") {
+		t.Errorf("missing top-webview message: %v", topMsgs)
+	}
+	if _, ok := s.requests["/frame"]; !ok {
+		t.Error("same-origin /frame was never requested")
+	}
+
+	// Verify reload emits PageLoadStarted and preserves Source.
+	beforeReload := len(loads)
+	beforeMsgs := len(s.messages)
+	if err := w.Reload(); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	s.message(beforeMsgs + 1)
+	s.pump(2 * time.Second)
+	if len(loads) <= beforeReload {
+		t.Errorf("reload did not emit PageLoadStarted; loads=%v", loads)
+	}
+
+	// Verify cross-origin top-level navigation emits PageLoadStarted and updates get_Source.
+	beforeNav := len(loads)
+	beforeMsgs = len(s.messages)
+	if err := w.LoadURL(crossURL + "/top2"); err != nil {
+		t.Fatalf("navigate to cross origin: %v", err)
+	}
+	s.message(beforeMsgs + 1)
+	s.pump(2 * time.Second)
+	var sawTop2 bool
+	for _, m := range s.messages[beforeMsgs:] {
+		if m.Body == "top2" {
+			sawTop2 = true
+			if m.URI.String() != crossURL+"/top2" {
+				t.Errorf("top2 Source = %q, want %q", m.URI.String(), crossURL+"/top2")
+			}
+		}
+	}
+	if !sawTop2 {
+		t.Errorf("did not receive top2 message after navigation; messages=%v", s.messages[beforeMsgs:])
+	}
+	if len(loads) <= beforeNav || !strings.HasPrefix(loads[len(loads)-1], crossURL+"/top2") {
+		t.Errorf("navigation did not emit PageLoadStarted for %s/top2; loads=%v", crossURL, loads)
+	}
+	t.Logf("PageLoadStarted events: %v", loads)
+	s.finish(w)
+}
+
 func TestNativePermission(t *testing.T) {
 	guitest.Require(t)
 	for _, answer := range []wry.PermissionResponse{wry.PermissionResponseDeny, wry.PermissionResponseAllow} {
