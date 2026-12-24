@@ -52,6 +52,7 @@
      "src/dev/builtin_dev_server.rs",
      "src/helpers/flock.rs",
      "src/helpers/plist.rs",
+     "src/icon.rs",
      "src/info/plugins.rs",
      "src/interface/mod.rs",
      "src/mobile/android/android_studio_script.rs",

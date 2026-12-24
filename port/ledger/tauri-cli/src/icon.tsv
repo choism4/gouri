@@ -1,0 +1,32 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+132	macos,windows,linux	method	Source::resize_exact	3d4b6479c76c	translated	unit		internal/port/tauricli/icon/icon.go#RasterSource.resizeExact	SVGSource returns ErrSVGUnsupported (needs a port of resvg/usvg); not reviewed by a second checker yet
+145	macos,windows,linux	fn	resize_image	e6e6197a6dd5	translated	unit		internal/port/tauricli/icon/resize.go#resizeImage	Targets Linux (glibc) sinf(3) on all OSes (ARM optimized-routines translation in sinf.go, LICENSE-ARM-OPTIMIZED-ROUTINES); macOS/Windows can differ by 1 ULP from upstream platform sinf (departure in port/ARCHITECTURE.md); not reviewed by a second checker yet
+170	macos,windows,linux	fn	read_source	798a9a31d7f9	translated	unit		internal/port/tauricli/icon/icon.go#readSource	SVG branch returns ErrSVGUnsupported (needs a port of resvg/usvg); not reviewed by a second checker yet
+212	macos,windows,linux	fn	parse_bg_color	c8c747e66f0f	translated	unit		internal/port/tauricli/icon/color.go#parseBGColor	Not reviewed by a second checker yet
+237	macos,windows,linux	fn	rasterize_svg	35033fae19cd	missing	read			needs a port of resvg/usvg
+279	macos,windows,linux	fn	fit_to_square	8110afbda39f	translated	unit		internal/port/tauricli/icon/icon.go#fitToSquare	SVGSource branch stores Fit only (needs a port of resvg/usvg); not reviewed by a second checker yet
+312	macos,windows,linux	fn	command	21b398677001	translated	unit		internal/port/tauricli/icon/icon.go#Run	Wired via internal/mobilecli/icon.go#RunIcon (gouri_port); SVG returns ErrSVGUnsupported; not reviewed by a second checker yet
+389	macos,windows,linux	fn	parse_manifest	5b01b7d24e7d	translated	unit		internal/port/tauricli/icon/icon.go#parseManifest	Not reviewed by a second checker yet
+402	macos,windows,linux	fn	appx	1630c4155cf7	translated	unit		internal/port/tauricli/icon/icon.go#appx	Not reviewed by a second checker yet
+417	macos,windows,linux	fn	icns	b98ef64c5d89	translated	unit		internal/port/tauricli/icon/icon.go#icns	Not reviewed by a second checker yet
+458	macos,windows,linux	fn	ico	919467b17f8b	translated	unit		internal/port/tauricli/icon/icon.go#ico	Not reviewed by a second checker yet
+497	macos,windows,linux	fn	android	13a8c6e270e8	translated	unit		internal/port/tauricli/icon/icon.go#androidIcons	Not reviewed by a second checker yet
+504	macos,windows,linux	fn	android::android_entries	766ccb1ac5c9	translated	unit		internal/port/tauricli/icon/icon.go#androidIcons	Inlined in androidIcons; not reviewed by a second checker yet
+594	macos,windows,linux	fn	android::create_color_file	e483f22f978c	translated	unit		internal/port/tauricli/icon/icon.go#androidIcons	Inlined in androidIcons; not reviewed by a second checker yet
+755	macos,windows,linux	fn	android_color	bbd62af3a47c	translated	unit		internal/port/tauricli/icon/color.go#androidColor	Not reviewed by a second checker yet
+766	macos,windows,linux	fn	png	89750f724ae1	translated	unit		internal/port/tauricli/icon/icon.go#pngIcons	Not reviewed by a second checker yet
+767	macos,windows,linux	fn	png::desktop_entries	9ccbec451c9f	translated	unit		internal/port/tauricli/icon/icon.go#pngIcons	Inlined in pngIcons; not reviewed by a second checker yet
+787	macos,windows,linux	fn	png::ios_entries	5d814f5c86a7	translated	unit		internal/port/tauricli/icon/icon.go#pngIcons	Inlined in pngIcons; not reviewed by a second checker yet
+900	macos,windows,linux	fn	resize_png	eb8ec7cac082	translated	unit		internal/port/tauricli/icon/icon.go#resizePNG	Not reviewed by a second checker yet
+936	macos,windows,linux	fn	resize_and_save_png	cfbf6b83d54b	translated	unit		internal/port/tauricli/icon/icon.go#resizeAndSavePNG	Not reviewed by a second checker yet
+953	macos,windows,linux	fn	write_png	9ca429157d67	translated	unit		internal/port/tauricli/icon/containers.go#writePNG	Not reviewed by a second checker yet
+960	macos,windows,linux	fn	content_bounds	94b13341a0f4	translated	unit		internal/port/tauricli/icon/resize.go#contentBounds	Not reviewed by a second checker yet
+998	macos,windows,linux	fn	resize_asset	51fd8fb8e39f	translated	unit		internal/port/tauricli/icon/resize.go#resizeAsset	Not reviewed by a second checker yet
+1034	macos,windows,linux	fn	apply_round_mask	d68241ba7e60	translated	unit		internal/port/tauricli/icon/resize.go#applyRoundMask	Not reviewed by a second checker yet
+1109	macos,windows,linux	test	tests::cover_center_crops_to_square	dec6eca98160	translated	unit		internal/port/tauricli/icon/icon_test.go#TestCoverAndContainSquareFitting	Not reviewed by a second checker yet
+1120	macos,windows,linux	test	tests::contain_pads_shorter_side_with_transparency	6f6cbf03b714	translated	unit		internal/port/tauricli/icon/icon_test.go#TestCoverAndContainSquareFitting	Not reviewed by a second checker yet
+1132	macos,windows,linux	test	tests::svg_cover_renders_square_from_vector	3fce52ba2088	missing	read			needs a port of resvg/usvg
+1145	macos,windows,linux	test	tests::svg_contain_pads_shorter_side_with_transparency	8b829b40090e	missing	read			needs a port of resvg/usvg
+1158	macos,windows,linux	test	tests::svg_zero_size_is_an_error	2bd6bd9c2e4d	missing	read			needs a port of resvg/usvg
+1167	macos,windows,linux	test	tests::android_color_uses_argb_notation	38599c996dc4	translated	unit		internal/port/tauricli/icon/icon_test.go#TestAndroidColorAndBGColorParsing	Not reviewed by a second checker yet
+1176	macos,windows,linux	test	tests::ico_stores_entries_smallest_first	6c405ed84f5b	translated	unit		internal/port/tauricli/icon/icon_test.go#TestICOStoresEntriesSmallestFirst	Not reviewed by a second checker yet

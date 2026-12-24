@@ -1,0 +1,352 @@
+name: Icon comparison
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'internal/port/tauricli/icon/**'
+      - 'internal/mobilecli/icon.go'
+      - '.github/workflows/icon-compare.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    name: Compare gouri icon with tauri-cli 2.12.6 (Linux)
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Install cached tauri-cli 2.12.6
+        uses: actions/cache@v4
+        id: cargo-cache
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-2.12.6-${{ runner.os }}-${{ runner.arch }}
+      - name: Build tauri-cli 2.12.6 if not cached
+        id: build_tauri
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version 2.12.6 --locked
+      - name: Build gouri (gouri_port)
+        id: build_gouri
+        run: go build -tags gouri_port -o "$RUNNER_TEMP/gouri" ./cmd/gouri
+      - name: Compare Go sinf against Linux glibc sinf on all resize arguments (edges 16..1024)
+        id: sinf_check
+        run: |
+          set -euo pipefail
+          ARGS="$RUNNER_TEMP/sinf-args.bin"
+          PAIRS="$RUNNER_TEMP/sinf-pairs.bin"
+          BIN="$RUNNER_TEMP/sinf_ref"
+          TAURI_ICON_DUMP_SINF_ARGS="$ARGS" go test -v -run '^TestDumpLanczosSinfArgs$' ./internal/port/tauricli/icon
+          cc -O2 -x c - -lm -o "$BIN" <<'C'
+          #include <math.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <string.h>
+
+          int main(int argc, char **argv) {
+              if (argc != 3) return 2;
+              FILE *in = fopen(argv[1], "rb");
+              FILE *out = fopen(argv[2], "wb");
+              if (!in || !out) return 3;
+              uint32_t abits[4096], rec[8192];
+              size_t n;
+              while ((n = fread(abits, sizeof(uint32_t), 4096, in)) > 0) {
+                  for (size_t i = 0; i < n; i++) {
+                      float a, r;
+                      uint32_t rbits;
+                      memcpy(&a, &abits[i], sizeof(a));
+                      r = sinf(a);
+                      memcpy(&rbits, &r, sizeof(rbits));
+                      rec[i * 2] = abits[i];
+                      rec[i * 2 + 1] = rbits;
+                  }
+                  if (fwrite(rec, sizeof(uint32_t) * 2, n, out) != n) return 4;
+              }
+              if (ferror(in) || fclose(out) != 0) return 5;
+              fclose(in);
+              return 0;
+          }
+          C
+          "$BIN" "$ARGS" "$PAIRS"
+          TAURI_ICON_CHECK_SINF_PAIRS="$PAIRS" go test -v -run '^TestCheckSinfAgainstRefFile$' ./internal/port/tauricli/icon
+          rm -f "$ARGS" "$PAIRS" "$BIN"
+      - name: Generate fixtures and compare outputs
+        if: ${{ !cancelled() && steps.build_gouri.outcome == 'success' && (steps.build_tauri.outcome == 'success' || steps.cargo-cache.outputs.cache-hit == 'true') }}
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/icon-cmp"
+          mkdir -p "$WORK/fixtures"
+          python3 - "$WORK/fixtures" <<'PY'
+          import pathlib, struct, sys, zlib
+
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+
+          def write_png(path, w, h, fn, bit_depth=8, color_type=6, extra_chunks=None, interlace=0):
+              if interlace == 0:
+                  rows = []
+                  for y in range(h):
+                      row = bytearray([0])
+                      for x in range(w):
+                          vals = fn(x, y)
+                          if bit_depth == 8:
+                              row.extend(vals)
+                          elif bit_depth == 16:
+                              for v in vals:
+                                  row.extend(struct.pack(">H", v))
+                      rows.append(bytes(row))
+                  raw = b"".join(rows)
+              else:
+                  passes = [
+                      (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8),
+                      (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
+                  ]
+                  parts = []
+                  for x0, y0, dx, dy in passes:
+                      if x0 >= w or y0 >= h:
+                          continue
+                      for y in range(y0, h, dy):
+                          row = bytearray([0])
+                          for x in range(x0, w, dx):
+                              vals = fn(x, y)
+                              if bit_depth == 8:
+                                  row.extend(vals)
+                              elif bit_depth == 16:
+                                  for v in vals:
+                                      row.extend(struct.pack(">H", v))
+                          parts.append(bytes(row))
+                  raw = b"".join(parts)
+              ihdr = struct.pack(">IIBBBBB", w, h, bit_depth, color_type, 0, 0, interlace)
+              body = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+              if extra_chunks:
+                  for t, d in extra_chunks:
+                      body += chunk(t, d)
+              body += chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+              pathlib.Path(path).write_bytes(body)
+
+          out = pathlib.Path(sys.argv[1])
+          # Square PNG with transparency (128x128).
+          write_png(out / "square.png", 128, 128, lambda x, y: (
+              (x * 2) % 256,
+              (y * 2) % 256,
+              180 if (x - 64)**2 + (y - 64)**2 < 45**2 else 40,
+              255 if (x - 64)**2 + (y - 64)**2 < 45**2 else (120 if 20 < x < 108 and 20 < y < 108 else 0),
+          ))
+          # Odd size above 512 (1000x1000) with transparency.
+          write_png(out / "odd1000.png", 1000, 1000, lambda x, y: (
+              (x * 255) // 999,
+              (y * 255) // 999,
+              160 if (x - 500)**2 + (y - 500)**2 < 350**2 else 32,
+              255 if (x - 500)**2 + (y - 500)**2 < 350**2 else (96 if 100 < x < 900 and 100 < y < 900 else 0),
+          ))
+          # Small PNG below 512 (256x256) with transparency.
+          write_png(out / "small256.png", 256, 256, lambda x, y: (
+              x % 256,
+              y % 256,
+              200 if (x - 128)**2 + (y - 128)**2 < 90**2 else 20,
+              255 if (x - 128)**2 + (y - 128)**2 < 90**2 else (140 if 30 < x < 226 and 30 < y < 226 else 0),
+          ))
+          # 16-bit RGBA PNG (128x128, color_type=6).
+          write_png(out / "png16.png", 128, 128, lambda x, y: (
+              x * 516,
+              y * 516,
+              ((x + y) * 256) % 65536,
+              65535 if (x - 64)**2 + (y - 64)**2 < 45**2 else (32768 if 20 < x < 108 and 20 < y < 108 else 0),
+          ), bit_depth=16, color_type=6)
+          # Greyscale 8-bit PNG (128x128, color_type=0).
+          write_png(out / "grey.png", 128, 128, lambda x, y: (((x * 2 + y * 2) // 2) % 256,), bit_depth=8, color_type=0)
+          # Greyscale+alpha 8-bit PNG (128x128, color_type=4).
+          write_png(out / "grey_alpha.png", 128, 128, lambda x, y: (
+              ((x * 2 + y * 2) // 2) % 256,
+              255 if (x - 64)**2 + (y - 64)**2 < 45**2 else 80,
+          ), bit_depth=8, color_type=4)
+          # RGB 8-bit and 16-bit PNG (color_type=2).
+          write_png(out / "rgb8.png", 128, 128, lambda x, y: ((x * 2) % 256, (y * 2) % 256, 128), bit_depth=8, color_type=2)
+          write_png(out / "rgb16.png", 128, 128, lambda x, y: (x * 512, y * 512, 32768), bit_depth=16, color_type=2)
+          # RGB 8-bit with tRNS transparent color key (0, 0, 0).
+          write_png(out / "trns_rgb.png", 128, 128, lambda x, y: (0, 0, 0) if (x < 16 or y < 16) else (200, 100, 50),
+                    bit_depth=8, color_type=2, extra_chunks=[(b"tRNS", struct.pack(">HHH", 0, 0, 0))])
+          # Indexed/palette 8-bit PNG with PLTE + tRNS.
+          plte = bytes([0, 0, 0, 220, 40, 40, 40, 180, 90, 30, 60, 220])
+          trns = bytes([0, 128, 255, 255])
+          write_png(out / "palette.png", 128, 128, lambda x, y: (0 if (x < 16 or y < 16) else (1 if x < 48 else (2 if x < 96 else 3)),),
+                    bit_depth=8, color_type=3, extra_chunks=[(b"PLTE", plte), (b"tRNS", trns)])
+          # Adam7 interlaced RGBA PNG.
+          write_png(out / "interlaced.png", 128, 128, lambda x, y: (
+              (x * 2) % 256, (y * 2) % 256, 120, 255 if (x - 64)**2 + (y - 64)**2 < 45**2 else 100,
+          ), bit_depth=8, color_type=6, interlace=1)
+
+          # Non-square PNGs: landscape, portrait, and odd dimensions.
+          write_png(out / "rect.png", 160, 80, lambda x, y: (220, 80, 40, 255 if 10 < x < 150 and 10 < y < 70 else 0))
+          write_png(out / "portrait.png", 80, 160, lambda x, y: (40, 120, 220, 255 if 10 < x < 70 and 10 < y < 150 else 0))
+          write_png(out / "odd_rect.png", 161, 81, lambda x, y: (120, 200, 60, 255 if 10 < x < 151 and 10 < y < 71 else 0))
+
+          write_png(out / "fg.png", 128, 128, lambda x, y: (255, 255, 255, 255 if 32 <= x < 96 and 32 <= y < 96 else 0))
+          write_png(out / "bg.png", 128, 128, lambda x, y: (20, 60, 120, 255))
+          write_png(out / "mc.png", 128, 128, lambda x, y: (0, 0, 0, 255 if 40 <= x < 88 and 40 <= y < 88 else 0))
+
+          # Manifests covering all upstream combinations.
+          (out / "manifest.json").write_text('{"default":"square.png","bg_color":"#11223380","android_bg":"bg.png","android_fg":"fg.png","android_monochrome":"mc.png","android_fg_scale":75}\n')
+          (out / "manifest_fit.json").write_text('{"default":"rect.png","bg_color":"rgba(34, 68, 102, 0.5)"}\n')
+          (out / "manifest_scale_over.json").write_text('{"default":"square.png","android_bg":"bg.png","android_fg":"fg.png","android_fg_scale":130}\n')
+          (out / "manifest_bg_no_fg.json").write_text('{"default":"square.png","android_bg":"bg.png"}\n')
+          (out / "manifest_scale_no_bg.json").write_text('{"default":"square.png","android_fg":"fg.png","android_fg_scale":75}\n')
+          (out / "manifest_no_bgcolor.json").write_text('{"default":"square.png","android_bg":"bg.png"}\n')
+          (out / "manifest_override_color.json").write_text('{"default":"square.png","bg_color":"#224466"}\n')
+          (out / "manifest_bad.json").write_text('{not valid json\n')
+          (out / "manifest_miss_bg.json").write_text('{"default":"square.png","android_bg":"nope.png"}\n')
+          (out / "manifest_miss_fg.json").write_text('{"default":"square.png","android_fg":"nope.png"}\n')
+          (out / "manifest_miss_mc.json").write_text('{"default":"square.png","android_monochrome":"nope.png"}\n')
+          (out / "noext").write_bytes(b"not an image")
+          (out / "bad.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>\n')
+          PY
+
+          FAILED=0
+          run_case() {
+            local name="$1"; shift
+            echo "=== CASE: $name ==="
+            mkdir -p "$WORK/ref-$name" "$WORK/got-$name"
+            cargo tauri icon -o "$WORK/ref-$name" "$@"
+            "$RUNNER_TEMP/gouri" icon -o "$WORK/got-$name" "$@"
+            if ! TAURI_ICON_COMPARE_REF="$WORK/ref-$name" TAURI_ICON_COMPARE_GOT="$WORK/got-$name" \
+              go test -v -run '^TestCompareWithTauriCLI$' ./internal/port/tauricli/icon; then
+              echo "CASE FAILED: $name" >&2
+              FAILED=1
+            fi
+          }
+          run_case square --ios-color rebeccapurple "$WORK/fixtures/square.png"
+          run_case odd1000 --ios-color '#123456' "$WORK/fixtures/odd1000.png"
+          run_case small256 "$WORK/fixtures/small256.png"
+          run_case png16 "$WORK/fixtures/png16.png"
+          run_case grey "$WORK/fixtures/grey.png"
+          run_case grey_alpha "$WORK/fixtures/grey_alpha.png"
+          run_case rgb8 "$WORK/fixtures/rgb8.png"
+          run_case rgb16 "$WORK/fixtures/rgb16.png"
+          run_case trns_rgb "$WORK/fixtures/trns_rgb.png"
+          run_case palette "$WORK/fixtures/palette.png"
+          run_case interlaced "$WORK/fixtures/interlaced.png"
+          run_case cover --fit cover "$WORK/fixtures/rect.png"
+          run_case contain --fit contain "$WORK/fixtures/rect.png"
+          run_case portrait_cover --fit cover "$WORK/fixtures/portrait.png"
+          run_case portrait_contain --fit contain "$WORK/fixtures/portrait.png"
+          run_case odd_rect_cover --fit cover "$WORK/fixtures/odd_rect.png"
+          run_case odd_rect_contain --fit contain "$WORK/fixtures/odd_rect.png"
+          run_case manifest "$WORK/fixtures/manifest.json"
+          run_case manifest_fit --fit contain "$WORK/fixtures/manifest_fit.json"
+          run_case manifest_scale_over "$WORK/fixtures/manifest_scale_over.json"
+          run_case manifest_bg_no_fg "$WORK/fixtures/manifest_bg_no_fg.json"
+          run_case manifest_scale_no_bg "$WORK/fixtures/manifest_scale_no_bg.json"
+          run_case manifest_no_bgcolor --ios-color teal "$WORK/fixtures/manifest_no_bgcolor.json"
+          run_case manifest_override_color --ios-color '#ff0000' "$WORK/fixtures/manifest_override_color.json"
+          run_case custom --png 16,64,96 "$WORK/fixtures/square.png"
+          run_case css_hex3 --ios-color '#f80' "$WORK/fixtures/square.png"
+          run_case css_hex4 --ios-color '#f808' "$WORK/fixtures/square.png"
+          run_case css_hex8 --ios-color '#11223380' "$WORK/fixtures/square.png"
+          run_case css_hsl --ios-color 'hsl(120grad 100% 50%)' "$WORK/fixtures/square.png"
+          run_case css_hsla --ios-color 'hsla(-120deg, 100%, 50%, 0.5)' "$WORK/fixtures/square.png"
+          run_case css_rad --ios-color 'hsl(3.14159rad 100% 50%)' "$WORK/fixtures/square.png"
+          run_case css_turn --ios-color 'hsl(0.25turn 100% 50%)' "$WORK/fixtures/square.png"
+          run_case css_hwb --ios-color 'hwb(240 10% 20% / 50%)' "$WORK/fixtures/square.png"
+          run_case css_rgb_pct --ios-color 'rgb(255 0 128 / 50%)' "$WORK/fixtures/square.png"
+          run_case css_none --ios-color 'hwb(none none none / none)' "$WORK/fixtures/square.png"
+
+          echo "=== CASE: existing gen/android and gen/apple ==="
+          for side in ref got; do
+            mkdir -p "$WORK/gen-$side/gen/android/app/src/main/res" "$WORK/gen-$side/gen/apple/Assets.xcassets/AppIcon.appiconset"
+            mkdir -p "$WORK/gen-$side/icons"
+          done
+          cargo tauri icon -o "$WORK/gen-ref/icons" "$WORK/fixtures/square.png"
+          "$RUNNER_TEMP/gouri" icon -o "$WORK/gen-got/icons" "$WORK/fixtures/square.png"
+          if ! TAURI_ICON_COMPARE_REF="$WORK/gen-ref" TAURI_ICON_COMPARE_GOT="$WORK/gen-got" \
+            go test -v -run '^TestCompareWithTauriCLI$' ./internal/port/tauricli/icon; then
+            echo "CASE FAILED: existing_gen" >&2
+            FAILED=1
+          fi
+
+          echo "=== CASE: default ./app-icon.png -> ./icons ==="
+          for side in ref got; do
+            mkdir -p "$WORK/def-$side"
+            cp "$WORK/fixtures/square.png" "$WORK/def-$side/app-icon.png"
+            printf '{"productName":"cmp","version":"0.1.0","identifier":"com.example.cmp"}\n' > "$WORK/def-$side/tauri.conf.json"
+          done
+          (cd "$WORK/def-ref" && cargo tauri icon)
+          (cd "$WORK/def-got" && "$RUNNER_TEMP/gouri" icon)
+          if ! TAURI_ICON_COMPARE_REF="$WORK/def-ref" TAURI_ICON_COMPARE_GOT="$WORK/def-got" \
+            go test -v -run '^TestCompareWithTauriCLI$' ./internal/port/tauricli/icon; then
+            echo "CASE FAILED: default_paths" >&2
+            FAILED=1
+          fi
+
+          run_err_case() {
+            local name="$1" expect="$2"; shift 2
+            echo "=== ERR CASE: $name ==="
+            local rerr="$WORK/ref-err-$name.txt" gerr="$WORK/got-err-$name.txt"
+            if cargo tauri icon -o "$WORK/ref-err-$name" "$@" 2>"$rerr"; then
+              echo "ERROR: expected cargo tauri icon to fail for $name" >&2
+              FAILED=1
+            fi
+            if "$RUNNER_TEMP/gouri" icon -o "$WORK/got-err-$name" "$@" 2>"$gerr"; then
+              echo "ERROR: expected gouri icon to fail for $name" >&2
+              FAILED=1
+            fi
+            echo "REF stderr: $(cat "$rerr")"
+            echo "GOT stderr: $(cat "$gerr")"
+            if ! grep -Fq "$expect" "$rerr" || ! grep -Fq "$expect" "$gerr"; then
+              echo "ERROR: expected substring $expect missing in $name" >&2
+              FAILED=1
+            fi
+          }
+          run_err_case nonsquare "Source image must be square; pass \`--fit cover\` or \`--fit contain\` to convert a non-square source" "$WORK/fixtures/rect.png"
+          # Also assert exact normalized error line (stripping CLI prefix only).
+          norm_ref="$(sed -E 's/^[[:space:]]*(Error:?[[:space:]]+|gouri:[[:space:]]+)//' "$WORK/ref-err-nonsquare.txt" | tr -d '\r' | sed '/^$/d')"
+          norm_got="$(sed -E 's/^[[:space:]]*(Error:?[[:space:]]+|gouri:[[:space:]]+)//' "$WORK/got-err-nonsquare.txt" | tr -d '\r' | sed '/^$/d')"
+          if [ "$norm_ref" != "$norm_got" ]; then
+            echo "ERROR: normalized nonsquare stderr mismatch:" >&2
+            echo "  REF: [$norm_ref]" >&2
+            echo "  GOT: [$norm_got]" >&2
+            FAILED=1
+          fi
+          run_err_case missing_file "failed to read and decode source image" "$WORK/fixtures/does-not-exist.png"
+          run_err_case no_ext "Error loading image" "$WORK/fixtures/noext"
+          run_err_case bad_manifest "failed to parse manifest file" "$WORK/fixtures/manifest_bad.json"
+          run_err_case miss_bg "failed to read and decode source image" "$WORK/fixtures/manifest_miss_bg.json"
+          run_err_case miss_fg "failed to read and decode source image" "$WORK/fixtures/manifest_miss_fg.json"
+          run_err_case miss_mc "failed to read and decode source image" "$WORK/fixtures/manifest_miss_mc.json"
+          run_err_case png_zero "PNG icon sizes must be greater than 0" --png 0 "$WORK/fixtures/square.png"
+          run_err_case bad_fit "invalid value" --fit stretch "$WORK/fixtures/square.png"
+          run_err_case empty_color "invalid RGBA color" --ios-color "" "$WORK/fixtures/square.png"
+          run_err_case space_fn "invalid RGBA color" --ios-color "rgb (0, 0, 0)" "$WORK/fixtures/square.png"
+          run_err_case mixed_comma "invalid RGBA color" --ios-color "rgb(100%, 0, 0)" "$WORK/fixtures/square.png"
+          run_err_case go_num "invalid RGBA color" --ios-color "rgb(1_00, 0, 0)" "$WORK/fixtures/square.png"
+
+          echo "=== CASE: svg error ==="
+          if "$RUNNER_TEMP/gouri" icon -o "$WORK/got-svg" "$WORK/fixtures/bad.svg" 2>"$WORK/got-svg.err"; then
+            echo "ERROR: expected .svg input to fail" >&2
+            FAILED=1
+          else
+            echo "SVG stderr: $(cat "$WORK/got-svg.err")"
+          fi
+          tar -czf "$RUNNER_TEMP/icon-compare-outputs.tar.gz" -C "$WORK" .
+          exit "$FAILED"
+      - name: Upload reference and Go outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: icon-compare-outputs
+          path: ${{ runner.temp }}/icon-compare-outputs.tar.gz
+          retention-days: 7
