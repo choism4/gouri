@@ -140,6 +140,7 @@ func rawOriginOfURL(raw string) string {
 // uses exactly one immutable snapshot even during a concurrent replacement.
 type policySlot struct {
 	current atomic.Pointer[documentPolicy]
+	owner   atomic.Pointer[App]
 }
 
 var _ port.DocumentPolicy = (*policySlot)(nil)

@@ -94,16 +94,27 @@ func (a *App) tellPages(label, name string, payload any) (found bool, err error)
 	return len(targets) > 0, err
 }
 
-// tell runs a script in every webview of the window. One that goes meanwhile is no error.
+// tell runs a script in every webview of the window whose committed page may
+// receive application events (own pages, or remote pages with
+// core:event:allow-listen). One that goes meanwhile is no error.
 func (w *NativeWindow) tell(script string) (err error) {
 	window := w.live()
 	if window == nil {
 		return nil
 	}
+	guard := w.app.ipcGuard(w.label)
 	views := window.Webviews() // of the application
 	for _, label := range slices.Sorted(maps.Keys(views)) {
 		v := views[label]
 		if v.Window() != window {
+			continue
+		}
+		page := w.app.shownPage(label)
+		if !guard.MayReceiveEvents(page) {
+			if w.app.shouldWarnEvents(label, page) {
+				w.app.opts.Logger.Warn("events_not_sent", "window", w.label, "webview", label, "origin", page.Origin,
+					"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")
+			}
 			continue
 		}
 		if e := v.Eval(script); e != nil && err == nil && v.IsRegistered() && w.live() != nil {

@@ -9,8 +9,10 @@ import (
 	"testing/fstest"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/core"
@@ -225,5 +227,132 @@ func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 	}
 	if err := authorize(t, cfg, prodSettings, []string{"http://127.0.0.1:8080"}, "http://127.0.0.1:8080/ui"); err != nil {
 		t.Errorf("production: WithLocalOrigins refused: %v", err)
+	}
+}
+
+// Mirrors pkg/runtime/darwin/policy_routes_test.go:
+// TestCustomProtocolRequestsCarryTheRuntimeSettings,
+// TestThePageShownDecidesAboutEventsAndContent, and
+// TestThePageShownIsTheCommittedOne.
+func TestAdapterSchemeContextAndEvents(t *testing.T) {
+	files := fstest.MapFS{
+		"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)},
+	}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, logBuf := newSecurityTestApp(t, pol, Settings{GOOS: "darwin"})
+	app.opts.LocalOrigins = []string{"http://127.0.0.1:8080"}
+	slot := new(policySlot)
+	slot.current.Store(&documentPolicy{
+		IPCOptions: IPCOptions{Policy: pol, LocalOrigins: app.opts.LocalOrigins},
+		goos:       "darwin",
+	})
+	slot.owner.Store(app)
+
+	reqWithSender := func(s rt.CommittedSender) http.Request[[]byte] {
+		r, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/data").Extension(s), []byte(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	// LocalOrigins and policy are attached by the adapter without caller RequestContext.
+	ctx, err := app.schemeRequestContext(nil, "main", http.NewRequest([]byte(nil)), slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ipc.IsAppOrigin(ctx, "http://127.0.0.1:8080") || ipc.IsAppOrigin(ctx, "http://127.0.0.1:8081") {
+		t.Error("adapter scheme context did not carry LocalOrigins")
+	}
+
+	// CommittedSender drives page identity; mismatched view label fails closed.
+	foreignReq := reqWithSender(rt.CommittedSender{Label: "main", URL: "https://evil.example/", MainFrame: true})
+	foreignCtx, err := app.schemeRequestContext(nil, "main", foreignReq, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckAppResource(foreignCtx, nil) == nil {
+		t.Error("foreign CommittedSender was allowed to read app resource")
+	}
+
+	mismatchReq := reqWithSender(rt.CommittedSender{Label: "other", URL: "gouri://localhost/", MainFrame: true})
+	mismatchCtx, err := app.schemeRequestContext(nil, "main", mismatchReq, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckAppResource(mismatchCtx, nil) == nil {
+		t.Error("mismatched CommittedSender label was allowed to read app resource")
+	}
+
+	// Subframe with foreign origin header is refused even on an own top-level page.
+	subReq := reqWithSender(rt.CommittedSender{Label: "main", URL: "https://evil.example/frame", MainFrame: false})
+	subCtx, err := app.schemeRequestContext(nil, "main", subReq, slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckAppResource(subCtx, nil) == nil {
+		t.Error("foreign subframe was allowed to read app resource")
+	}
+
+	// Tracked shown page gates both content and events.
+	guard := app.ipcGuard("main")
+	if guard.MayReceiveEvents(app.shownPage("main")) {
+		t.Error("events allowed before first page")
+	}
+	app.setShownPage("main", &ipc.PageCall{Window: "main", Origin: "gouri://localhost", PageURL: "gouri://localhost/"})
+	if !guard.MayReceiveEvents(app.shownPage("main")) {
+		t.Error("events refused on own page")
+	}
+	// Provisional page (still loading) clears trust.
+	app.setShownPage("main", &ipc.PageCall{Window: "main"})
+	if guard.MayReceiveEvents(app.shownPage("main")) {
+		t.Error("events allowed while page is still loading")
+	}
+	// Foreign page refuses content and events, warning once per page.
+	evil := &ipc.PageCall{Window: "main", Origin: "https://evil.example", PageURL: "https://evil.example/"}
+	app.setShownPage("main", evil)
+	if guard.MayReceiveEvents(app.shownPage("main")) {
+		t.Error("events allowed on foreign page")
+	}
+	if !app.shouldWarnEvents("main", evil) || app.shouldWarnEvents("main", evil) {
+		t.Error("expected events_not_sent warning exactly once per page")
+	}
+	_ = logBuf
+	evilCtx, err := app.schemeRequestContext(nil, "main", http.NewRequest([]byte(nil)), slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckAppResource(evilCtx, nil) == nil {
+		t.Error("foreign shown page was allowed to read app resource")
+	}
+
+	// Foreign page with remote + core:event:allow-listen may receive events, still not app resources.
+	listenFS := fstest.MapFS{
+		"r.json": {Data: []byte(`{"identifier":"r","windows":["main"],"remote":{"urls":["https://evil.example"]},"permissions":["core:event:allow-listen"]}`)},
+	}
+	listenPol, err := ipc.ParseTauriCapabilitiesFS(listenFS, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.opts.Policy = listenPol
+	if !app.ipcGuard("main").MayReceiveEvents(evil) {
+		t.Error("remote page with core:event:allow-listen was denied events")
+	}
+	if ipc.CheckAppResource(evilCtx, nil) == nil {
+		t.Error("remote page with event permission was allowed app resources")
+	}
+
+	// Disabled window may not call binary handlers.
+	app.opts.Policy = &ipc.IPCPolicy{DisableIPCWindows: []string{"main"}}
+	slot.current.Store(&documentPolicy{IPCOptions: IPCOptions{Policy: app.opts.Policy}, goos: "darwin"})
+	disCtx, err := app.schemeRequestContext(nil, "main", http.NewRequest([]byte(nil)), slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipc.CheckBinaryRequest(disCtx, map[string]string{"Origin": "gouri://localhost"}) == nil {
+		t.Error("window with IPC disabled was allowed to call binary handlers")
 	}
 }

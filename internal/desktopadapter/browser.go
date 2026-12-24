@@ -10,6 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 // connectBrowser brings what happens in the pages to the callbacks, for every webview of the
@@ -106,6 +107,15 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 	p.OnPageLoadHandler = func(u *url.URL, e tauriruntime.PageLoadEvent) {
 		if load != nil {
 			load(u, e)
+		}
+		if label, ok := v.window(); ok && u != nil {
+			if e == tauriruntime.PageLoadEventFinished {
+				addr := u.String()
+				v.app.setShownPage(v.label, &ipc.PageCall{Window: label, Origin: ipc.OriginFromURL(addr), PageURL: addr})
+			} else {
+				// A page that is still loading is not yet committed (fail-closed).
+				v.app.setShownPage(v.label, &ipc.PageCall{Window: label})
+			}
 		}
 		kind := core.PageLoadStarted
 		if e == tauriruntime.PageLoadEventFinished {

@@ -61,11 +61,20 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 	for _, name := range slices.Sorted(maps.Keys(handlers)) {
 		var err error
 		handler := handlers[name]
+		enrich := func(label string, r http.Request[[]byte], base context.Context) (context.Context, error) {
+			slot, _ := c.DocumentPolicy.(*policySlot)
+			if slot != nil {
+				if owner := slot.owner.Load(); owner != nil {
+					return owner.schemeRequestContext(base, label, r, slot)
+				}
+			}
+			return standaloneSchemeContext(base, label, r, slot, app), nil
+		}
 		if s.DevMode {
-			b, err = b.RegisterURISchemeProtocol(name, AdaptScheme(handler, s.RequestContext))
+			b, err = b.RegisterURISchemeProtocol(name, adaptSchemeWithRequest(handler, s.RequestContext, enrich, func(f func()) error { go f(); return nil }))
 		} else {
 			b, err = b.RegisterAsynchronousURISchemeProtocol(name, func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
-				dispatch := adaptScheme(handler, s.RequestContext, owner.AppHandle().RunOnMainThread)
+				dispatch := adaptSchemeWithRequest(handler, s.RequestContext, enrich, owner.AppHandle().RunOnMainThread)
 				dispatch(owner.WebviewLabel(), r, func(res http.Response[[]byte]) { _ = reply.Respond(res) })
 			})
 		}
@@ -100,11 +109,33 @@ func AdaptScheme(h SchemeHandler, lookup func(string) (context.Context, error)) 
 
 // Bind before scheduling, and check again when the owner receives the task.
 func adaptScheme(h SchemeHandler, lookup func(string) (context.Context, error), schedule func(func()) error) rt.UriSchemeProtocolHandler {
+	return adaptSchemeWithRequest(h, lookup, nil, schedule)
+}
+
+func adaptSchemeWithRequest(
+	h SchemeHandler,
+	lookup func(string) (context.Context, error),
+	enrich func(string, http.Request[[]byte], context.Context) (context.Context, error),
+	schedule func(func()) error,
+) rt.UriSchemeProtocolHandler {
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
-		ctx := requestContext(label, lookup)
-		if ctx == nil || ctx.Err() != nil {
-			reply(failure(403))
-			return
+		var ctx context.Context
+		if lookup != nil {
+			ctx = requestContext(label, lookup)
+			if ctx == nil || ctx.Err() != nil {
+				reply(failure(403))
+				return
+			}
+		} else if enrich == nil {
+			ctx = requestContext(label, nil)
+		}
+		if enrich != nil {
+			var err error
+			ctx, err = enrich(label, r, ctx)
+			if err != nil || ctx == nil || ctx.Err() != nil {
+				reply(failure(403))
+				return
+			}
 		}
 		headers := map[string]string{}
 		for _, v := range r.Headers.Iter() {

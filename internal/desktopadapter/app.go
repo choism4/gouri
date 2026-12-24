@@ -130,7 +130,9 @@ type App struct {
 	waiting    bool // the log says that work waits for Run
 	windows    []*NativeWindow
 	leaving    []*NativeWindow // closed, but the port still has them and their labels
-	icon       *image.Image    // of every new window
+	shown      map[string]*ipc.PageCall
+	warnedPage map[string]*ipc.PageCall
+	icon       *image.Image // of every new window
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -346,6 +348,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 	}
 	if err == nil && a.opts.IPC != nil {
 		b, err = a.opts.IPC(b, context, a.IPCAccess)
+	}
+	if slot, ok := context.DocumentPolicy.(*policySlot); ok {
+		slot.owner.Store(a)
 	}
 	if err != nil {
 		return nil, err

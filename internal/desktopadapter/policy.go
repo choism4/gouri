@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -45,6 +47,159 @@ func (a *App) holder(webview string) *NativeWindow {
 		}
 	}
 	return nil
+}
+
+// setShownPage records the committed page of a webview (nil clears it).
+func (a *App) setShownPage(viewLabel string, page *ipc.PageCall) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.shown == nil {
+		a.shown = map[string]*ipc.PageCall{}
+	}
+	if page == nil {
+		delete(a.shown, viewLabel)
+		return
+	}
+	a.shown[viewLabel] = page
+}
+
+// shownPage returns the last committed page for a webview, or nil.
+func (a *App) shownPage(viewLabel string) *ipc.PageCall {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.shown[viewLabel]
+}
+
+// shouldWarnEvents reports whether events_not_sent should be logged for page.
+func (a *App) shouldWarnEvents(viewLabel string, page *ipc.PageCall) bool {
+	if page == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.warnedPage == nil {
+		a.warnedPage = map[string]*ipc.PageCall{}
+	}
+	if a.warnedPage[viewLabel] == page {
+		return false
+	}
+	a.warnedPage[viewLabel] = page
+	return true
+}
+
+// ipcGuard builds the RuntimeGuard for windowLabel from the App's current
+// configuration, policy, devUrl (obeying buildmode), and LocalOrigins.
+func (a *App) ipcGuard(windowLabel string) ipc.RuntimeGuard {
+	a.mu.Lock()
+	cfg := a.built
+	a.mu.Unlock()
+	dp := &documentPolicy{
+		IPCOptions:     IPCOptions{Policy: a.opts.Policy, LocalOrigins: a.opts.LocalOrigins},
+		useTauriOrigin: cfg.UseTauriOrigin,
+		goos:           cfg.effectiveGOOS(),
+		devURL:         cfg.DevURL,
+		windowHTTPS:    cfg.WindowHTTPS,
+	}
+	return dp.guard(windowLabel)
+}
+
+// schemeRequestContext attaches the adapter's RuntimeGuard.SchemeContext and
+// WithSchemeWindow (window, committed page, main-frame status, DisableIPC) to
+// ctx for a custom protocol request from webviewLabel.
+func (a *App) schemeRequestContext(ctx context.Context, viewLabel string, r http.Request[[]byte], slot *policySlot) (context.Context, error) {
+	w := a.holder(viewLabel)
+	winLabel := viewLabel
+	var blocked bool
+	if w != nil {
+		winLabel = w.label
+		if ctx == nil {
+			ctx = w.ctx
+		}
+		if ctx.Err() != nil {
+			return nil, ErrWindowClosed
+		}
+		a.mu.Lock()
+		configured := a.converted.DisableIPC
+		a.mu.Unlock()
+		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !a.opts.Policy.ShouldInjectBridge(w.label) || a.opts.Policy.IsWindowDisabled(viewLabel)
+	}
+	if ctx == nil {
+		ctx = ipc.WithWindowLabel(context.Background(), winLabel)
+	}
+	var guard ipc.RuntimeGuard
+	if slot != nil {
+		if dp := slot.current.Load(); dp != nil {
+			guard = dp.guard(winLabel)
+			blocked = blocked || dp.blocked(winLabel) || dp.blocked(viewLabel)
+		}
+	} else {
+		guard = a.ipcGuard(winLabel)
+	}
+	page := a.schemePage(winLabel, viewLabel, r)
+	ctx = guard.SchemeContext(ctx)
+	return ipc.WithSchemeWindow(ctx, page, blocked), nil
+}
+
+// schemePage resolves the page metadata for a scheme request from native state:
+// CommittedSender in r.Extensions first, otherwise the webview's tracked shown
+// page. Untrusted headers are never consulted.
+func (a *App) schemePage(winLabel, viewLabel string, r http.Request[[]byte]) *ipc.PageCall {
+	if sender, ok := http.GetExtension[rt.CommittedSender](r.Extensions); ok {
+		if sender.Label != "" && sender.Label != viewLabel {
+			// Mismatched view identity: fail closed with empty origin.
+			return &ipc.PageCall{Window: winLabel}
+		}
+		if sender.URL != "" {
+			return &ipc.PageCall{
+				Window:  winLabel,
+				Origin:  ipc.OriginFromURL(sender.URL),
+				PageURL: sender.URL,
+			}
+		}
+	}
+	if a != nil {
+		return a.shownPage(viewLabel)
+	}
+	return nil
+}
+
+// standaloneSchemeContext attaches SchemeContext and WithSchemeWindow when
+// Schemes is used without a running desktopadapter.App (e.g. unit tests).
+func standaloneSchemeContext(ctx context.Context, viewLabel string, r http.Request[[]byte], slot *policySlot, app Application) context.Context {
+	if ctx == nil {
+		if viewLabel != "" {
+			ctx = ipc.WithWindowLabel(context.Background(), viewLabel)
+		} else {
+			ctx = context.Background()
+		}
+	}
+	var dp *documentPolicy
+	if slot != nil {
+		dp = slot.current.Load()
+	}
+	if dp == nil {
+		dp = &documentPolicy{
+			useTauriOrigin: app.UseTauriOrigin,
+			goos:           app.effectiveGOOS(),
+			devURL:         app.DevURL,
+			windowHTTPS:    app.WindowHTTPS,
+		}
+	}
+	blocked := dp.blocked(viewLabel)
+	var page *ipc.PageCall
+	if sender, ok := http.GetExtension[rt.CommittedSender](r.Extensions); ok {
+		if sender.Label != "" && sender.Label != viewLabel {
+			page = &ipc.PageCall{Window: viewLabel}
+		} else if sender.URL != "" {
+			page = &ipc.PageCall{
+				Window:  viewLabel,
+				Origin:  ipc.OriginFromURL(sender.URL),
+				PageURL: sender.URL,
+			}
+		}
+	}
+	ctx = dp.guard(viewLabel).SchemeContext(ctx)
+	return ipc.WithSchemeWindow(ctx, page, blocked)
 }
 
 // RequestContext is the context for a request of a webview, from any goroutine: it has the label of
