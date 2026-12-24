@@ -149,6 +149,7 @@ func (macOS) inject(c *creation, w *InnerWebView) error {
 		// Tell the webview receive keyboard events in the window.
 		// See https://github.com/tauri-apps/wry/issues/739
 		mac.WindowSetContentView(window, w.parentView)
+		c.replacedView = w.parentView
 		if focused {
 			if err := c.open(); err != nil {
 				return err

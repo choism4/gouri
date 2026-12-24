@@ -79,7 +79,8 @@ func TestFSWatchSeesRenameWhenAVolumeDoesNotAnswer(t *testing.T) {
 				dir := t.TempDir()
 				p := NewFSPlugin(WithFSAllowedDirs(dir))
 				defer p.Close()
-				a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+				root := resolveWatchDir(t, p, dir)
+				a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 				if err := os.WriteFile(a, []byte("1"), 0o600); err != nil {
 					t.Fatal(err)
 				}
@@ -92,7 +93,7 @@ func TestFSWatchSeesRenameWhenAVolumeDoesNotAnswer(t *testing.T) {
 						}
 						return real(h)
 					}
-					snap := p.takeWatchSnapshot([]string{dir}, recursive, prev)
+					snap := p.takeWatchSnapshot([]string{root}, recursive, prev)
 					if missing != 0 {
 						t.Errorf("%d answers were not asked for", missing)
 					}
@@ -198,6 +199,7 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	}
 	p := NewFSPlugin()
 	defer p.Close()
+	resolvedShare := resolveWatchDir(t, p, share)
 	if _, ok := serverOpens(t); !ok {
 		t.Skip("this computer does not count the opened files")
 	}
@@ -207,8 +209,8 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	}
 	for _, recursive := range []bool{true, false} {
 		before := opens()
-		snap := p.takeWatchSnapshot([]string{share}, recursive, nil)
-		snap = p.takeWatchSnapshot([]string{share}, recursive, snap)
+		snap := p.takeWatchSnapshot([]string{resolvedShare}, recursive, nil)
+		snap = p.takeWatchSnapshot([]string{resolvedShare}, recursive, snap)
 		opened := opens() - before
 		t.Logf("recursive=%v: two scans of %d files made the server open %d", recursive, files, opened)
 		if len(snap) != files || opened >= files/2 {
@@ -228,7 +230,7 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	}
 
 	// Without identities, size and time decide.
-	snap := p.takeWatchSnapshot([]string{share}, false, nil)
+	snap := p.takeWatchSnapshot([]string{resolvedShare}, false, nil)
 	rename := func(from, to string) {
 		t.Helper()
 		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
@@ -256,7 +258,7 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 		}, []string{"modify data [file-004]"}},
 	} {
 		step.do()
-		next := p.takeWatchSnapshot([]string{share}, false, snap)
+		next := p.takeWatchSnapshot([]string{resolvedShare}, false, snap)
 		if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
 			t.Errorf("%s: events = %q, want %q", step.name, got, step.want)
 		}

@@ -83,7 +83,8 @@ export class Window {
 
   // Like @tauri-apps/api, IPC errors (including capability denials) reject.
   static async getByLabel(label) {
-    const exists = await invoke('plugin:window|exists', { label });
+    const all = await invoke('plugin:window|get_all_windows', {});
+    const exists = Array.isArray(all) && all.some((entry) => (typeof entry === 'string' ? entry : entry?.label) === label);
     if (!exists) {
       windowRegistry.delete(label);
       return null;
@@ -92,14 +93,14 @@ export class Window {
   }
 
   static async getAll() {
-    const res = await invoke('plugin:window|list', {});
+    const res = await invoke('plugin:window|get_all_windows', {});
     if (!Array.isArray(res)) {
-      throw new Error(`plugin:window|list returned ${typeof res}, expected an array`);
+      throw new Error(`plugin:window|get_all_windows returned ${typeof res}, expected an array`);
     }
     return res.map((entry) => {
       const label = typeof entry === 'string' ? entry : entry?.label;
       if (!label) {
-        throw new Error('plugin:window|list returned an entry without a label');
+        throw new Error('plugin:window|get_all_windows returned an entry without a label');
       }
       return windowRegistry.get(label) ?? new Window(label);
     });
@@ -300,6 +301,10 @@ export class Window {
     return Number(
       await invoke('plugin:window|scale_factor', { label: this.label })
     );
+  }
+
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
   }
 
   async setTheme(theme) {

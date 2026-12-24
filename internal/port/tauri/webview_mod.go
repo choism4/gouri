@@ -534,13 +534,21 @@ func ResolveWebviewCommandScope[T any](w *Webview, plugin, command string, decod
 func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponder) {
 	m := w.manager()
 	protocol := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.InvokeKey(), Debug: m.context.Dev}
-	if req.Sender.IsCurrent != nil {
-		deliver := reply
-		reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
-			if req.DocumentCurrent() {
-				deliver(v, cmd, response, success, failure)
-			}
+	senderURL := req.URL
+	if req.Sender.URL != "" {
+		if parsed, err := url.Parse(req.Sender.URL); err == nil {
+			senderURL = parsed
 		}
+	}
+	deliverBase := reply
+	reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
+		if !req.DocumentCurrent() {
+			return
+		}
+		if req.Sender.IsCurrent == nil && !ipc.SameCurrentOrigin(w, senderURL) {
+			return
+		}
+		deliverBase(v, cmd, response, success, failure)
 	}
 	checked, denial := protocol.Authorize(w, req)
 	if denial != "" {

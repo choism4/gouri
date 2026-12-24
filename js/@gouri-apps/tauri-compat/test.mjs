@@ -405,9 +405,9 @@ test('plugin-dialog, plugin-fs, and plugin-clipboard invoke exact plugin:* IPC c
           return '/tmp/picked.txt';
         case 'plugin:dialog|save':
           return '/tmp/saved.txt';
-        case 'plugin:fs|readTextFile':
+        case 'plugin:fs|read_text_file':
           return 'file content';
-        case 'plugin:fs|writeTextFile':
+        case 'plugin:fs|write_text_file':
           return null;
         case 'plugin:fs|exists':
           return true;
@@ -415,11 +415,11 @@ test('plugin-dialog, plugin-fs, and plugin-clipboard invoke exact plugin:* IPC c
           return null;
         case 'plugin:fs|remove':
           return null;
-        case 'plugin:fs|readDir':
+        case 'plugin:fs|read_dir':
           return [{ name: 'notes.txt', isDirectory: false, isFile: true, isSymlink: false }];
-        case 'plugin:clipboard|writeText':
+        case 'plugin:clipboard-manager|write_text':
           return null;
-        case 'plugin:clipboard|readText':
+        case 'plugin:clipboard-manager|read_text':
           return 'copied text';
         default:
           throw new Error(`unexpected cmd: ${cmd}`);
@@ -447,19 +447,19 @@ test('plugin-dialog, plugin-fs, and plugin-clipboard invoke exact plugin:* IPC c
     { cmd: 'plugin:dialog|open', args: { multiple: false, directory: false } },
     { cmd: 'plugin:dialog|save', args: { defaultPath: 'out.txt' } },
     {
-      cmd: 'plugin:fs|readTextFile',
+      cmd: 'plugin:fs|read_text_file',
       args: { path: 'notes.txt', baseDir: BaseDirectory.AppData },
     },
     {
-      cmd: 'plugin:fs|writeTextFile',
+      cmd: 'plugin:fs|write_text_file',
       args: { path: 'notes.txt', contents: 'hello', append: false },
     },
     { cmd: 'plugin:fs|exists', args: { path: 'notes.txt' } },
     { cmd: 'plugin:fs|mkdir', args: { path: 'sub/dir', recursive: true } },
-    { cmd: 'plugin:fs|readDir', args: { path: 'sub' } },
+    { cmd: 'plugin:fs|read_dir', args: { path: 'sub' } },
     { cmd: 'plugin:fs|remove', args: { path: 'notes.txt' } },
-    { cmd: 'plugin:clipboard|writeText', args: { text: 'hello clipboard' } },
-    { cmd: 'plugin:clipboard|readText', args: {} },
+    { cmd: 'plugin:clipboard-manager|write_text', args: { text: 'hello clipboard' } },
+    { cmd: 'plugin:clipboard-manager|read_text', args: {} },
   ]);
 });
 
@@ -558,9 +558,7 @@ test('window subpath provides geometry types, Window IPC calls, events, and grac
         case 'plugin:event|emit':
           win.dispatchEvent(new CustomEvent(`gouri://${args.event}`, { detail: args.payload }));
           return null;
-        case 'plugin:window|exists':
-          return args.label === 'inspector';
-        case 'plugin:window|list':
+        case 'plugin:window|get_all_windows':
           return ['main', 'inspector'];
         case 'plugin:window|is_visible':
           return true;
@@ -709,8 +707,7 @@ test('webviewWindow and webview subpaths expose classes, singletons, and Physica
   installMockWindow({
     windowLabel: 'main',
     async invoke(cmd, args) {
-      if (cmd === 'plugin:window|exists') return args.label === 'main';
-      if (cmd === 'plugin:window|list') return ['main'];
+      if (cmd === 'plugin:window|get_all_windows') return ['main'];
       return null;
     },
   });
@@ -892,10 +889,8 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     async invoke(cmd, args) {
       calls.push({ cmd, args });
       switch (cmd) {
-        case 'plugin:window|list':
+        case 'plugin:window|get_all_windows':
           return ['project-manager', 'hub'];
-        case 'plugin:window|exists':
-          return args.label === 'project-manager' || args.label === 'hub';
         case 'plugin:window|create':
         case 'plugin:event|emit_to':
           return null;
@@ -915,7 +910,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   assert.equal(curWebviewWin.label, 'project-manager');
   assert.ok(curWebviewWin instanceof WebviewWindow);
 
-  // getAllWindows / getAllWebviewWindows invoke plugin:window|list (not plugin:window|create)
+  // getAllWindows / getAllWebviewWindows invoke plugin:window|get_all_windows (not plugin:window|create)
   const allWins = await getAllWindows();
   assert.deepEqual(
     allWins.map((w) => w.label),
@@ -926,17 +921,17 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
     allWebviewWins.map((w) => w.label),
     ['project-manager', 'hub']
   );
-  assert.ok(calls.some((c) => c.cmd === 'plugin:window|list'));
+  assert.ok(calls.some((c) => c.cmd === 'plugin:window|get_all_windows'));
   assert.equal(
     calls.some((c) => c.cmd === 'plugin:window|create'),
     false
   );
 
-  // WebviewWindow.getByLabel delegates to plugin:window|exists
+  // WebviewWindow.getByLabel delegates to plugin:window|get_all_windows
   const missing = await WebviewWindow.getByLabel('does-not-exist');
   assert.equal(missing, null);
   assert.ok(
-    calls.some((c) => c.cmd === 'plugin:window|exists' && c.args.label === 'does-not-exist')
+    calls.some((c) => c.cmd === 'plugin:window|get_all_windows')
   );
 
   // new WebviewWindow invokes plugin:window|create and emits tauri://created
@@ -1015,7 +1010,7 @@ test('multi-window labels, WebviewWindow creation, getAllWindows list, and emit/
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(errPayload, 'duplicate label');
 
-  await assert.rejects(getAllWindows(), /ERR_UNAUTHORIZED: denied plugin:window\|list/);
+  await assert.rejects(getAllWindows(), /ERR_UNAUTHORIZED: denied plugin:window\|get_all_windows/);
 
   // Without __GOURI_INTERNALS__, emit() and emitTo() fall back cleanly to local DOM CustomEvent
   installMockWindow(undefined);
@@ -1584,7 +1579,7 @@ test('dpi, binary invoke headers, extended fs, runtimeDir, writeHtml, and notifi
       if (cmd === 'plugin:fs|open') return 42;
       if (cmd === 'plugin:fs|seek') return 2;
       if (cmd === 'plugin:fs|read') return { bytesBase64: Buffer.from('abc').toString('base64'), n: 3, eof: false };
-      if (cmd === 'plugin:fs|readFile') return new Uint8Array([9, 8, 7]).buffer;
+      if (cmd === 'plugin:fs|read_file') return new Uint8Array([9, 8, 7]).buffer;
       if (cmd === 'bin_cmd') return new Uint8Array([1, 2]).buffer;
       return null;
     },

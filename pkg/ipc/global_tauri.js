@@ -1493,7 +1493,8 @@ class Window {
 
   // Like @tauri-apps/api, IPC errors (including capability denials) reject.
   static async getByLabel(label) {
-    const exists = await invoke('plugin:window|exists', { label });
+    const all = await invoke('plugin:window|get_all_windows', {});
+    const exists = Array.isArray(all) && all.some((entry) => (typeof entry === 'string' ? entry : entry?.label) === label);
     if (!exists) {
       windowRegistry.delete(label);
       return null;
@@ -1502,14 +1503,14 @@ class Window {
   }
 
   static async getAll() {
-    const res = await invoke('plugin:window|list', {});
+    const res = await invoke('plugin:window|get_all_windows', {});
     if (!Array.isArray(res)) {
-      throw new Error(`plugin:window|list returned ${typeof res}, expected an array`);
+      throw new Error(`plugin:window|get_all_windows returned ${typeof res}, expected an array`);
     }
     return res.map((entry) => {
       const label = typeof entry === 'string' ? entry : entry?.label;
       if (!label) {
-        throw new Error('plugin:window|list returned an entry without a label');
+        throw new Error('plugin:window|get_all_windows returned an entry without a label');
       }
       return windowRegistry.get(label) ?? new Window(label);
     });
@@ -1710,6 +1711,10 @@ class Window {
     return Number(
       await invoke('plugin:window|scale_factor', { label: this.label })
     );
+  }
+
+  async theme() {
+    return invoke('plugin:window|theme', { label: this.label });
   }
 
   async setTheme(theme) {
@@ -2239,7 +2244,7 @@ const { invoke } = __m["core.js"];
  * @returns {Promise<void>}
  */
 async function writeText(text) {
-  return invoke('plugin:clipboard|writeText', { text });
+  return invoke('plugin:clipboard-manager|write_text', { text });
 }
 
 /**
@@ -2248,7 +2253,7 @@ async function writeText(text) {
  * @returns {Promise<string>}
  */
 async function readText() {
-  return invoke('plugin:clipboard|readText', {});
+  return invoke('plugin:clipboard-manager|read_text', {});
 }
 
 /**
@@ -2259,7 +2264,7 @@ async function readText() {
  * @returns {Promise<void>}
  */
 async function writeHtml(html, altText) {
-  return invoke('plugin:clipboard|writeHtml', { html, altText: altText ?? '' });
+  return invoke('plugin:clipboard-manager|write_html', { html, altText: altText ?? '' });
 }
 
 /**
@@ -2506,7 +2511,7 @@ function normalizeFileInfo(raw) {
  * @returns {Promise<Uint8Array>}
  */
 async function readFile(path, options) {
-  const res = await invoke('plugin:fs|readFile', { path, ...(options ?? {}) });
+  const res = await invoke('plugin:fs|read_file', { path, ...(options ?? {}) });
   if (res instanceof ArrayBuffer) return new Uint8Array(res);
   if (res instanceof Uint8Array) return res;
   if (ArrayBuffer.isView(res)) return new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
@@ -2526,7 +2531,7 @@ async function readFile(path, options) {
  * @returns {Promise<void>}
  */
 async function writeFile(path, data, options) {
-  return invoke('plugin:fs|writeFile', {
+  return invoke('plugin:fs|write_file', {
     path,
     dataBase64: bytesToBase64(data),
     ...(options ?? {}),
@@ -2615,7 +2620,7 @@ async function open(path, options) {
  * @returns {Promise<string>}
  */
 async function readTextFile(path, options) {
-  return invoke('plugin:fs|readTextFile', { path, ...(options ?? {}) });
+  return invoke('plugin:fs|read_text_file', { path, ...(options ?? {}) });
 }
 
 /**
@@ -2627,7 +2632,7 @@ async function readTextFile(path, options) {
  * @returns {Promise<void>}
  */
 async function writeTextFile(path, contents, options) {
-  return invoke('plugin:fs|writeTextFile', { path, contents, ...(options ?? {}) });
+  return invoke('plugin:fs|write_text_file', { path, contents, ...(options ?? {}) });
 }
 
 /**
@@ -2671,7 +2676,7 @@ async function remove(path, options) {
  * @returns {Promise<Array<{ name: string, isDirectory: boolean, isFile: boolean, isSymlink: boolean }>>}
  */
 async function readDir(path, options) {
-  return invoke('plugin:fs|readDir', { path, ...(options ?? {}) });
+  return invoke('plugin:fs|read_dir', { path, ...(options ?? {}) });
 }
 
 /**
@@ -2683,7 +2688,7 @@ async function readDir(path, options) {
  * @returns {Promise<void>}
  */
 async function copyFile(fromPath, toPath, options) {
-  return invoke('plugin:fs|copyFile', { fromPath, toPath, ...(options ?? {}) });
+  return invoke('plugin:fs|copy_file', { fromPath, toPath, ...(options ?? {}) });
 }
 
 async function startWatch(cmd, paths, cb, options = {}) {

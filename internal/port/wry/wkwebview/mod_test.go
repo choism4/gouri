@@ -523,6 +523,38 @@ func TestWindowClosesDuringCreation(t *testing.T) {
 	}
 }
 
+type liveContentWindow struct{ *window }
+
+func (w liveContentWindow) WindowHandle() (any, error) {
+	if w.closed {
+		return nil, errors.New("the window is closed")
+	}
+	return AppKitWindowHandle{NSView: w.o().content}, nil
+}
+
+// Regression: on macOS, tao's Window.NSView returns the live contentView, which
+// inject replaces with WryWebViewParent. Creation must still accept the window
+// after WindowSetContentView and still reject once it closes.
+func TestInjectReplacedContentViewStaysOpen(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.close()
+	o := attributes(everything)
+	v, err := New(liveContentWindow{w}, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes)
+	if err != nil {
+		t.Fatalf("New with live contentView failed: %v", err)
+	}
+	if w.o().content != v.parentView {
+		v.Close()
+		t.Fatalf("contentView = %v, want parentView %v", w.o().content, v.parentView)
+	}
+	v.Close()
+	w.close()
+	for _, e := range f.end() {
+		t.Errorf("%s", e)
+	}
+}
+
 // platforms begin a test as macOS and as iOS.
 var platforms = []func(testing.TB) *fake{startFake, startPhone}
 

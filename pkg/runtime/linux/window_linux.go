@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -109,6 +110,7 @@ type linuxDownloadState struct {
 	suggested string
 	destPath  string
 	errMsg    string
+	cancelled bool
 	finished  bool
 }
 
@@ -208,6 +210,7 @@ func ensureDecidePolicyTrampoline() uintptr {
 			case webkitPolicyDecisionTypeResponse:
 				if win.app.getOnDownload() != nil && l.webkitResponsePolicyDecisionIsMimeTypeSupported != nil && l.webkitPolicyDecisionDownload != nil {
 					if l.webkitResponsePolicyDecisionIsMimeTypeSupported(decision) == 0 {
+						win.loadDiverted = true
 						l.webkitPolicyDecisionDownload(decision)
 						return 1
 					}
@@ -239,8 +242,13 @@ func ensureLoadChangedTrampoline() uintptr {
 			var evType core.PageLoadEventType
 			switch loadEvent {
 			case webkitLoadStarted:
+				win.loadDiverted = false
 				evType = core.PageLoadStarted
 			case webkitLoadFinished:
+				if win.loadDiverted {
+					win.loadDiverted = false
+					return
+				}
 				evType = core.PageLoadFinished
 			default:
 				return
@@ -374,12 +382,25 @@ func ensureWebContextDownloads(l *nativeLibs) {
 				})
 			})
 			if decision.Cancel {
+				dlRegistryMu.Lock()
+				st.cancelled = true
+				dlRegistryMu.Unlock()
 				if st.libs.webkitDownloadCancel != nil {
 					st.libs.webkitDownloadCancel(dl)
 				}
 				return 1
 			}
 			if dest := strings.TrimSpace(decision.DestinationPath); dest != "" && st.libs.webkitDownloadSetDestination != nil {
+				if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+					st.win.app.Logger().Error("download_mkdir_failed", "path", dest, "error", err.Error())
+					dlRegistryMu.Lock()
+					st.errMsg = err.Error()
+					dlRegistryMu.Unlock()
+					if st.libs.webkitDownloadCancel != nil {
+						st.libs.webkitDownloadCancel(dl)
+					}
+					return 1
+				}
 				fileURI := pathToFileURI(dest)
 				if st.libs.webkitDownloadSetAllowOverwrite != nil {
 					st.libs.webkitDownloadSetAllowOverwrite(dl, 1)
@@ -418,7 +439,7 @@ func ensureWebContextDownloads(l *nativeLibs) {
 				return
 			}
 			defer st.libs.gObjectUnref(dl)
-			if st.finished || st.win == nil || st.win.app == nil {
+			if st.finished || st.cancelled || st.win == nil || st.win.app == nil {
 				return
 			}
 			st.finished = true
@@ -835,6 +856,7 @@ type Window struct {
 	// used on the GTK main thread only.
 	committedURI  string
 	loadRequested bool
+	loadDiverted  bool
 	// shown is the page of the last commit, nil before the first one. It is
 	// written on the GTK main thread.
 	shown      atomic.Pointer[ipc.PageCall]

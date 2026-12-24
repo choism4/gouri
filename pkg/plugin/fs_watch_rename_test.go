@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +11,16 @@ import (
 	"testing"
 	"time"
 )
+
+// resolveWatchDir resolves dir the same way Watch does before scanning.
+func resolveWatchDir(t testing.TB, p *FSPlugin, dir string) string {
+	t.Helper()
+	resolved, err := p.resolveAndValidatePath(context.Background(), dir, nil)
+	if err != nil {
+		t.Fatalf("resolveWatchDir(%q): %v", dir, err)
+	}
+	return resolved
+}
 
 // Everything that happens between two scans is seen as one step. The first case is the
 // one that made TestFSWatchImmediateLifecycleEvents fail now and then: a scan right
@@ -66,9 +78,10 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 				dir := t.TempDir()
 				p := NewFSPlugin(WithFSAllowedDirs(dir))
 				defer p.Close()
-				a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+				root := resolveWatchDir(t, p, dir)
+				a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 				put(t, a, "")
-				before := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+				before := p.takeWatchSnapshot([]string{root}, recursive, nil)
 				if !before[a].id.known() && len(c.want) == 2 && c.name != "replaced by another file" {
 					if before[a].id.file == 0 && supportsFileIdentity() {
 						t.Fatalf("directory watch did not read file identity for %s", a)
@@ -76,7 +89,7 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 					t.Skip("this file system does not identify files")
 				}
 				c.step(t, a, b)
-				got := describeEvents(diffWatchSnapshots(before, p.takeWatchSnapshot([]string{dir}, recursive, before)))
+				got := describeEvents(diffWatchSnapshots(before, p.takeWatchSnapshot([]string{root}, recursive, before)))
 				if !reflect.DeepEqual(got, c.want) {
 					t.Errorf("events = %q, want %q", got, c.want)
 				}
@@ -89,13 +102,14 @@ func TestFSWatchSeesRenamesBetweenScans(t *testing.T) {
 func TestFSWatchSeesRenameDuringAScan(t *testing.T) {
 	for _, recursive := range []bool{true, false} {
 		dir := t.TempDir()
-		a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+		p := NewFSPlugin(WithFSAllowedDirs(dir))
+		defer p.Close()
+		root := resolveWatchDir(t, p, dir)
+		a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 		if err := os.WriteFile(a, []byte("hello"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		p := NewFSPlugin(WithFSAllowedDirs(dir))
-		defer p.Close()
-		first := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		first := p.takeWatchSnapshot([]string{root}, recursive, nil)
 		renamed := false
 		p.beforeWatchStat = func(path string) {
 			if !renamed {
@@ -107,7 +121,7 @@ func TestFSWatchSeesRenameDuringAScan(t *testing.T) {
 		}
 		var got []FSWatchEvent
 		for range 2 { // one is enough, unless the scan was done before the rename
-			next := p.takeWatchSnapshot([]string{dir}, recursive, first)
+			next := p.takeWatchSnapshot([]string{root}, recursive, first)
 			got = append(got, diffWatchSnapshots(first, next)...)
 			first = next
 		}
@@ -136,7 +150,10 @@ func TestFSWatchSeesChangeBeforeIdentity(t *testing.T) {
 		for _, recursive := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/recursive=%v", c.name, recursive), func(t *testing.T) {
 				dir, outside := t.TempDir(), t.TempDir()
-				a, b, other := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(outside, "other")
+				p := NewFSPlugin(WithFSAllowedDirs(dir))
+				defer p.Close()
+				root := resolveWatchDir(t, p, dir)
+				a, b, other := filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(outside, "other")
 				at := time.Now().Add(-time.Hour).Truncate(time.Second)
 				for _, path := range []string{a, other} {
 					if err := os.WriteFile(path, nil, 0o600); err != nil {
@@ -146,9 +163,7 @@ func TestFSWatchSeesChangeBeforeIdentity(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				p := NewFSPlugin(WithFSAllowedDirs(dir))
-				defer p.Close()
-				if !p.takeWatchSnapshot([]string{dir}, recursive, nil)[a].id.known() {
+				if !p.takeWatchSnapshot([]string{root}, recursive, nil)[a].id.known() {
 					t.Skip("this file system does not identify files")
 				}
 				done := false
@@ -160,7 +175,7 @@ func TestFSWatchSeesChangeBeforeIdentity(t *testing.T) {
 						}
 					}
 				}
-				snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+				snap := p.takeWatchSnapshot([]string{root}, recursive, nil)
 				if got := describeEvents(diffWatchSnapshots(nil, snap)); !reflect.DeepEqual(got, c.want) {
 					t.Errorf("events = %q, want %q", got, c.want)
 				}
@@ -169,7 +184,7 @@ func TestFSWatchSeesChangeBeforeIdentity(t *testing.T) {
 						t.Errorf("%s: size and time are those of another file (%v)", filepath.Base(path), err)
 					}
 				}
-				again := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+				again := p.takeWatchSnapshot([]string{root}, recursive, snap)
 				if got := describeEvents(diffWatchSnapshots(snap, again)); got != nil {
 					t.Errorf("events without a change: %q", got)
 				}
@@ -272,9 +287,10 @@ func TestFSWatchPairsRenamesByIdentity(t *testing.T) {
 func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 	for _, recursive := range []bool{true, false} {
 		dir, other := t.TempDir(), t.TempDir()
-		a, b, saved := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(other, "saved")
 		p := NewFSPlugin(WithFSAllowedDirs(dir))
 		defer p.Close()
+		root := resolveWatchDir(t, p, dir)
+		a, b, saved := filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(other, "saved")
 		at := time.Now().Add(-time.Hour).Truncate(time.Second)
 		for path, text := range map[string]string{a: "1", saved: "2"} {
 			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
@@ -284,7 +300,7 @@ func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		snap := p.takeWatchSnapshot([]string{root}, recursive, nil)
 		if !snap[a].id.known() {
 			if snap[a].id.file == 0 && supportsFileIdentity() {
 				t.Fatalf("directory watch did not read file identity for %s", a)
@@ -301,7 +317,7 @@ func TestFSWatchSeesRenameAfterReplacement(t *testing.T) {
 			if err := os.Rename(step.from, step.to); err != nil {
 				t.Fatal(err)
 			}
-			next := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+			next := p.takeWatchSnapshot([]string{root}, recursive, snap)
 			if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
 				t.Errorf("recursive=%v, %s to %s: events = %q, want %q", recursive, filepath.Base(step.from), filepath.Base(step.to), got, step.want)
 			}
@@ -319,16 +335,17 @@ func supportsFileIdentity() bool {
 func TestFSWatchSeesRenameToAFreedName(t *testing.T) {
 	for _, recursive := range []bool{true, false} {
 		dir := t.TempDir()
-		a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 		p := NewFSPlugin(WithFSAllowedDirs(dir))
 		defer p.Close()
+		root := resolveWatchDir(t, p, dir)
+		a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 		for _, path := range []string{a, b} {
 			if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(50 * time.Millisecond) // two creation times
 		}
-		snap := p.takeWatchSnapshot([]string{dir}, recursive, nil)
+		snap := p.takeWatchSnapshot([]string{root}, recursive, nil)
 		for _, step := range []struct {
 			name string
 			do   func() error
@@ -340,7 +357,7 @@ func TestFSWatchSeesRenameToAFreedName(t *testing.T) {
 			if err := step.do(); err != nil {
 				t.Fatal(err)
 			}
-			next := p.takeWatchSnapshot([]string{dir}, recursive, snap)
+			next := p.takeWatchSnapshot([]string{root}, recursive, snap)
 			if got := describeEvents(diffWatchSnapshots(snap, next)); !reflect.DeepEqual(got, step.want) {
 				t.Errorf("recursive=%v, %s: events = %q, want %q (identities before: %v, after: %v)", recursive, step.name, got, step.want, snap[b].id, next[a].id)
 			}
@@ -365,12 +382,69 @@ func BenchmarkFSWatchScan(b *testing.B) {
 				p = NewFSPlugin(WithFSAllowedDirs(dir))
 			}
 			defer p.Close()
-			snap := p.takeWatchSnapshot([]string{dir}, false, nil)
+			root := resolveWatchDir(b, p, dir)
+			snap := p.takeWatchSnapshot([]string{root}, false, nil)
 			for b.Loop() {
-				if snap = p.takeWatchSnapshot([]string{dir}, false, snap); len(snap) != files {
+				if snap = p.takeWatchSnapshot([]string{root}, false, snap); len(snap) != files {
 					b.Fatalf("%d files", len(snap))
 				}
 			}
 		})
+	}
+}
+
+// TestFSWatchPublicCommandLinkedFolder verifies that the public watch command
+// resolves a linked folder to its final path and delivers events for mutations.
+func TestFSWatchPublicCommandLinkedFolder(t *testing.T) {
+	realDir := t.TempDir()
+	linkParent := t.TempDir()
+	linkDir := filepath.Join(linkParent, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	events := make(chan FSWatchEvent, 16)
+	p := NewFSPlugin(
+		WithFSAllowedDirs(realDir),
+		WithFSWatchPollInterval(15*time.Millisecond),
+		WithFSEventEmitter(func(event string, payload any) error {
+			if event == EventFSWatch {
+				if ev, ok := payload.(FSWatchEvent); ok {
+					events <- ev
+				}
+			}
+			return nil
+		}),
+	)
+	defer p.Close()
+
+	payload, _ := json.Marshal(map[string]any{
+		"paths":   []string{linkDir},
+		"delayMs": 0,
+	})
+	id, err := p.handleWatchImmediate(context.Background(), payload)
+	if err != nil {
+		t.Fatalf("handleWatchImmediate(linked folder): %v", err)
+	}
+	defer func() {
+		u, _ := json.Marshal(map[string]any{"id": id})
+		_, _ = p.handleUnwatch(context.Background(), u)
+	}()
+
+	target := filepath.Join(realDir, "hello.txt")
+	if err := os.WriteFile(target, []byte("hi"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case ev := <-events:
+			for _, path := range ev.Paths {
+				if filepath.Base(path) == "hello.txt" {
+					return
+				}
+			}
+		case <-deadline:
+			t.Fatal("watcher did not deliver event for hello.txt through linked folder")
+		}
 	}
 }

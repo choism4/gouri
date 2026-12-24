@@ -58,7 +58,7 @@ function normalizeFileInfo(raw) {
  * @returns {Promise<Uint8Array>}
  */
 export async function readFile(path, options) {
-  const res = await invoke('plugin:fs|readFile', { path, ...(options ?? {}) });
+  const res = await invoke('plugin:fs|read_file', { path, ...(options ?? {}) });
   if (res instanceof ArrayBuffer) return new Uint8Array(res);
   if (res instanceof Uint8Array) return res;
   if (ArrayBuffer.isView(res)) return new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
@@ -78,7 +78,7 @@ export async function readFile(path, options) {
  * @returns {Promise<void>}
  */
 export async function writeFile(path, data, options) {
-  return invoke('plugin:fs|writeFile', {
+  return invoke('plugin:fs|write_file', {
     path,
     dataBase64: bytesToBase64(data),
     ...(options ?? {}),
@@ -167,7 +167,7 @@ export async function open(path, options) {
  * @returns {Promise<string>}
  */
 export async function readTextFile(path, options) {
-  return invoke('plugin:fs|readTextFile', { path, ...(options ?? {}) });
+  return invoke('plugin:fs|read_text_file', { path, ...(options ?? {}) });
 }
 
 /**
@@ -179,7 +179,7 @@ export async function readTextFile(path, options) {
  * @returns {Promise<void>}
  */
 export async function writeTextFile(path, contents, options) {
-  return invoke('plugin:fs|writeTextFile', { path, contents, ...(options ?? {}) });
+  return invoke('plugin:fs|write_text_file', { path, contents, ...(options ?? {}) });
 }
 
 /**
@@ -223,7 +223,7 @@ export async function remove(path, options) {
  * @returns {Promise<Array<{ name: string, isDirectory: boolean, isFile: boolean, isSymlink: boolean }>>}
  */
 export async function readDir(path, options) {
-  return invoke('plugin:fs|readDir', { path, ...(options ?? {}) });
+  return invoke('plugin:fs|read_dir', { path, ...(options ?? {}) });
 }
 
 /**
@@ -235,7 +235,7 @@ export async function readDir(path, options) {
  * @returns {Promise<void>}
  */
 export async function copyFile(fromPath, toPath, options) {
-  return invoke('plugin:fs|copyFile', { fromPath, toPath, ...(options ?? {}) });
+  return invoke('plugin:fs|copy_file', { fromPath, toPath, ...(options ?? {}) });
 }
 
 async function startWatch(cmd, paths, cb, options = {}) {

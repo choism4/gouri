@@ -76,22 +76,23 @@ var (
 
 // creation is the state of new_ns_view that its parts share.
 type creation struct {
-	window     wry.HasWindowHandle
-	nsView     ID // retained while the web view is made
-	attributes *wry.WebViewAttributes
-	platform   *wry.PlatformSpecificWebViewAttributes
-	isChild    bool
-	config     ID
-	webview    ID // allocated, and not initialized before newWebView; owned until then
-	osMajor    int
-	osMinor    int
+	window       wry.HasWindowHandle
+	nsView       ID // retained while the web view is made
+	replacedView ID // parentView once inject replaces the window's contentView
+	attributes   *wry.WebViewAttributes
+	platform     *wry.PlatformSpecificWebViewAttributes
+	isChild      bool
+	config       ID
+	webview      ID // allocated, and not initialized before newWebView; owned until then
+	osMajor      int
+	osMinor      int
 }
 
 // open returns ErrWindowClosed if the window went away since the creation began. The application
 // can close it from inside several of the native calls.
 func (c *creation) open() error {
 	view, err := nsViewOf(c.window)
-	if err != nil || view != c.nsView {
+	if err != nil || (view != c.nsView && (c.replacedView == 0 || view != c.replacedView)) {
 		return ErrWindowClosed
 	}
 	return nil

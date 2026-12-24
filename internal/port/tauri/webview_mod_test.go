@@ -27,11 +27,13 @@ type viewDispatch struct {
 	calls    []string
 	fail     error
 	parent   rt.WindowID
+	url      string
 	callback func(string)
 }
 
 func (d *viewDispatch) Close() error                  { d.calls = append(d.calls, "close"); return d.fail }
 func (d *viewDispatch) Reparent(id rt.WindowID) error { d.parent = id; return d.fail }
+func (d *viewDispatch) URL() (string, error)          { return d.url, nil }
 func (d *viewDispatch) EvalScript(s string) error     { d.calls = append(d.calls, s); return d.fail }
 func (d *viewDispatch) EvalScriptWithCallback(s string, cb func(string)) error {
 	d.callback = cb
@@ -211,7 +213,7 @@ func TestWebviewCallbacks(t *testing.T) {
 }
 func TestWebviewInvokeLifetime(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
-	v, _ := testView(t)
+	v, d := testView(t)
 	var resolver ipc.InvokeResolver
 	calls, replies := 0, 0
 	v.manager().invoke = func(i ipc.Invoke) bool { calls++; resolver = i.Resolver; return true }
@@ -225,6 +227,7 @@ func TestWebviewInvokeLifetime(t *testing.T) {
 		}
 	}
 	req := ipc.InvokeRequest{URL: viewURL(t, "https://example.org"), Command: "hello", Callback: 5, Error: 6}
+	d.url = req.URL.String()
 	v.OnMessage(req, reply)
 	if calls != 0 || replies != 0 {
 		t.Fatal("wrong key")
@@ -237,6 +240,7 @@ func TestWebviewInvokeLifetime(t *testing.T) {
 	}
 	req.URL, _ = v.manager().AppURL(false)
 	req.Sender.URL = req.URL.String()
+	d.url = req.URL.String()
 	v.OnMessage(req, reply)
 	if calls != 1 || replies != 1 {
 		t.Fatal(calls, replies)
@@ -611,11 +615,12 @@ func TestWebviewChild(t *testing.T) {
 func TestWebviewHandlerPanic(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	for _, answered := range []bool{false, true} {
-		v, _ := testView(t)
+		v, d := testView(t)
 		u, err := v.manager().AppURL(false)
 		if err != nil {
 			t.Fatal(err)
 		}
+		d.url = u.String()
 		v.manager().invoke = func(i ipc.Invoke) bool {
 			if answered {
 				_ = i.Resolver.ResolveAny("first")
@@ -641,11 +646,12 @@ func TestWebviewHandlerPanic(t *testing.T) {
 }
 func TestWebviewCommittedDelivery(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
-	v, _ := testView(t)
+	v, d := testView(t)
 	u, err := v.manager().AppURL(false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.url = u.String()
 	m := v.manager()
 	m.context.Dev = true
 	calls := 0
@@ -654,12 +660,19 @@ func TestWebviewCommittedDelivery(t *testing.T) {
 	var result ipc.InvokeResponse
 	reply := func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { result = r }
 	for _, sender := range []ipc.CommittedSender{{}, {Label: v.Label(), URL: u.String()}, {Label: v.Label(), URL: "https://example.org", MainFrame: true}} {
+		if sender.URL != "" {
+			d.url = sender.URL
+		} else {
+			d.url = u.String()
+		}
+		result = ipc.InvokeResponse{}
 		req.Sender = sender
 		v.OnMessage(req, reply)
 		if calls != 0 || !result.IsErr {
 			t.Fatal(calls, result)
 		}
 	}
+	d.url = u.String()
 	req.Sender = ipc.CommittedSender{Label: v.Label(), URL: u.String(), MainFrame: true}
 	v.OnMessage(req, reply)
 	if calls != 1 || result.IsErr {

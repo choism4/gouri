@@ -243,6 +243,29 @@ func sameSenderOrigin(a, b *url.URL) bool {
 	return a.Scheme() == b.Scheme() && a.HostStr() == b.HostStr() && ap == bp && explicitA == explicitB
 }
 
+type currentURLView interface {
+	URL() (*url.URL, error)
+}
+
+// SameCurrentOrigin reports whether view still displays the same origin as
+// sender. Minimal test fakes that do not expose URL() fall back to
+// DocumentCurrent. When URL() fails or returns a different origin, it returns
+// false so a late reply from an old document cannot reach a new origin.
+func SameCurrentOrigin(view ProtocolView, sender *url.URL) bool {
+	if view == nil {
+		return false
+	}
+	uv, ok := view.(currentURLView)
+	if !ok {
+		return true
+	}
+	cur, err := uv.URL()
+	if err != nil {
+		return false
+	}
+	return sameSenderOrigin(cur, sender)
+}
+
 // DocumentCurrent checks the captured generation, including the interval
 // between a new commit and the installation of the invoke-key script.
 func (r InvokeRequest) DocumentCurrent() bool {
@@ -577,9 +600,16 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 
 func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool) {
 	callback, failure, cmd := req.Callback, req.Error, req.Command
+	senderURL := req.URL
+	if req.Sender.URL != "" {
+		if parsed, err := url.Parse(req.Sender.URL); err == nil {
+			senderURL = parsed
+		}
+	}
 	p.onMessage(view, req, func(reply ProtocolReply) {
-		// A delayed response must not reach a replacement with the same label.
-		if !view.IsRegistered() || !req.DocumentCurrent() {
+		// A delayed response must not reach a replacement with the same label
+		// or a newly navigated document on a different origin when IsCurrent is nil.
+		if !view.IsRegistered() || !req.DocumentCurrent() || (req.Sender.IsCurrent == nil && !SameCurrentOrigin(view, senderURL)) {
 			return
 		}
 		data := reply.Body.Data

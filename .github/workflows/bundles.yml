@@ -8,7 +8,11 @@ on:
     paths:
       - 'cmd/gouri/**'
       - 'pkg/**'
+      - 'internal/buildmode/**'
       - 'internal/desktopowner/**'
+      - 'internal/htmldoc/**'
+      - 'internal/invokekey/**'
+      - 'internal/json5/**'
       - 'internal/port/dpi/**'
       - 'internal/port/sys/objc/**'
       - 'internal/port/sys/webview2/**'
@@ -18,6 +22,7 @@ on:
       - 'internal/port/unicodeseg/**'
       - 'internal/port/url/**'
       - 'internal/proctree/**'
+      - 'internal/scopedfile/**'
       - 'go.mod'
       - 'go.sum'
       - 'scripts/updater_interop.sh'
@@ -74,7 +79,7 @@ jobs:
       - name: Check public internal/port allowlist
         run: |
           set -euo pipefail
-          allowed=$'internal/desktopowner\ninternal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree'
+          allowed=$'internal/buildmode\ninternal/desktopowner\ninternal/htmldoc\ninternal/invokekey\ninternal/json5\ninternal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree\ninternal/scopedfile'
           module="$(CGO_ENABLED=0 go list -m)"
           tmp="$(mktemp)"
           trap 'rm -f "$tmp"' EXIT

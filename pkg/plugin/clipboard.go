@@ -115,9 +115,12 @@ func (p *ClipboardPlugin) registerOn(b CommandBinder) error {
 		return codedErr(ErrCodeInternal, "clipboard backend is nil")
 	}
 	b.Bind(CmdClipboardWriteText, p.handleWriteText)
+	b.Bind("plugin:clipboard-manager|write_text", p.handleWriteText)
 	b.Bind(CmdClipboardReadText, p.handleReadText)
+	b.Bind("plugin:clipboard-manager|read_text", p.handleReadText)
 	b.Bind(CmdClipboardWriteHTML, p.handleWriteHTML)
 	b.Bind("plugin:clipboard|write_html", p.handleWriteHTML)
+	b.Bind("plugin:clipboard-manager|write_html", p.handleWriteHTML)
 	b.Bind(CmdClipboardClear, p.handleClear)
 	b.Bind(CmdClipboardWriteSecret, p.handleWriteSecret)
 	return nil

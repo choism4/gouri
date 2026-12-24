@@ -7,7 +7,7 @@ import { invoke } from './core.js';
  * @returns {Promise<void>}
  */
 export async function writeText(text) {
-  return invoke('plugin:clipboard|writeText', { text });
+  return invoke('plugin:clipboard-manager|write_text', { text });
 }
 
 /**
@@ -16,7 +16,7 @@ export async function writeText(text) {
  * @returns {Promise<string>}
  */
 export async function readText() {
-  return invoke('plugin:clipboard|readText', {});
+  return invoke('plugin:clipboard-manager|read_text', {});
 }
 
 /**
@@ -27,7 +27,7 @@ export async function readText() {
  * @returns {Promise<void>}
  */
 export async function writeHtml(html, altText) {
-  return invoke('plugin:clipboard|writeHtml', { html, altText: altText ?? '' });
+  return invoke('plugin:clipboard-manager|write_html', { html, altText: altText ?? '' });
 }
 
 /**
