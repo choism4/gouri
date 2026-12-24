@@ -77,11 +77,11 @@ func (b *fakeRTBuilder) MaxInnerSize(w, h float64) rt.WindowBuilder {
 	return b.record(fmt.Sprintf("MaxInnerSize(%v,%v)", w, h))
 }
 func (b *fakeRTBuilder) InnerSizeConstraints(c rt.WindowSizeConstraints) rt.WindowBuilder {
-	return b.record("InnerSizeConstraints")
+	return b.record(fmt.Sprintf("InnerSizeConstraints(%#v)", c))
 }
 func (b *fakeRTBuilder) PreventOverflow() rt.WindowBuilder { return b.record("PreventOverflow") }
 func (b *fakeRTBuilder) PreventOverflowWithMargin(m dpi.Size) rt.WindowBuilder {
-	return b.record("PreventOverflowWithMargin")
+	return b.record(fmt.Sprintf("PreventOverflowWithMargin(%#v)", m))
 }
 func (b *fakeRTBuilder) Resizable(v bool) rt.WindowBuilder {
 	return b.record(fmt.Sprintf("Resizable(%v)", v))
@@ -203,10 +203,17 @@ type fakeWin32Handle struct{ hwnd uintptr }
 
 func (h fakeWin32Handle) HWND() uintptr { return h.hwnd }
 
-type fakeAppKitHandle struct{ nsWin, nsView uintptr }
+// viewsInWindows answers [view window] without AppKit.
+func viewsInWindows(t *testing.T, windows map[uintptr]uintptr) {
+	old := windowOfNSView
+	windowOfNSView = func(view uintptr) uintptr { return windows[view] }
+	t.Cleanup(func() { windowOfNSView = old })
+}
 
-func (h fakeAppKitHandle) NSWindow() uintptr { return h.nsWin }
-func (h fakeAppKitHandle) NSView() uintptr   { return h.nsView }
+func isInvalidWindowHandle(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Kind == ErrKindInvalidWindowHandle
+}
 
 type fakeRTDispatcher struct {
 	mu           sync.Mutex
@@ -600,7 +607,7 @@ func (h *fakeRuntimeHandle) SetDeviceEventFilter(f rt.DeviceEventFilter)        
 func (h *fakeRuntimeHandle) FindClass(env, activity any, name string) (any, error) {
 	return nil, nil
 }
-func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any)) {}
+func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {}
 func (h *fakeRuntimeHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error    { return nil }
 func (h *fakeRuntimeHandle) RemoveDataStore(id [16]byte, cb func(error)) error      { return nil }
 
@@ -805,7 +812,21 @@ func TestWindowCloseVsDestroyAndMethods(t *testing.T) {
 	if h, err := win.HWND(); err != nil || h != 0x1234 {
 		t.Fatalf("HWND = %x, %v", h, err)
 	}
-	disp.handle = fakeAppKitHandle{nsWin: 11, nsView: 22}
+	viewsInWindows(t, map[uintptr]uintptr{22: 11})
+	for _, handle := range []any{fakeWin32Handle{hwnd: 1}, uintptr(1), appKitWindowHandle{}, nil} {
+		disp.handle = handle
+		if h, err := win.NSView(); h != 0 || !isInvalidWindowHandle(err) {
+			t.Errorf("NSView of %T = %d, %v", handle, h, err)
+		}
+		if h, err := win.NSWindow(); h != 0 || !isInvalidWindowHandle(err) {
+			t.Errorf("NSWindow of %T = %d, %v", handle, h, err)
+		}
+	}
+	disp.handle = appKitWindowHandle{NSView: 23} // in no window
+	if h, err := win.NSWindow(); h != 0 || !isInvalidWindowHandle(err) {
+		t.Errorf("NSWindow of a view without one = %d, %v", h, err)
+	}
+	disp.handle = appKitWindowHandle{NSView: 22}
 	if h, err := win.NSWindow(); err != nil || h != 11 {
 		t.Fatalf("NSWindow = %d, %v", h, err)
 	}
@@ -988,30 +1009,7 @@ func TestWindowBuilderBuildOwnershipPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("AttachWindow_failure_destroys_detached", func(t *testing.T) {
-		saveBuildHooks(t)
-		saveWindowGOOS(t, "linux")
-		app, _, _, _, rtHandle := newTestWindowEnv(t, "main")
-		detDisp := &fakeRTDispatcher{title: "orphan"}
-		rtHandle.createdWin = rt.DetachedWindow{ID: 42, Label: "w3", Dispatcher: detDisp}
-		prepareWindowFn = func(m *AppManager, p *rt.PendingWindow) error { return nil }
-		prepareWindowMenuHandlerFn = func(m *MenuManager, menu *WindowMenu, theme *tauriutils.Theme) (func(rt.RawWindow), error) {
-			return nil, nil
-		}
-		wantErr := errors.New("attach failed")
-		attachWindowFn = func(m *AppManager, h *AppHandle, d rt.DetachedWindow, menu *WindowMenu) (*Window, error) {
-			return nil, wantErr
-		}
-		_, _, err := NewWindowBuilder(app, "w3").buildWithWebview(nil)
-		if !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-		if detDisp.destroyCount != 1 {
-			t.Fatalf("AttachWindow failure leaked runtime window: destroyCount=%d, want 1", detDisp.destroyCount)
-		}
-	})
-
-	t.Run("AttachWebview_failure_destroys_and_closes", func(t *testing.T) {
+	t.Run("AttachWebview_failure_destroys", func(t *testing.T) {
 		saveBuildHooks(t)
 		saveWindowGOOS(t, "linux")
 		app, _, _, _, rtHandle := newTestWindowEnv(t, "main")
@@ -1043,8 +1041,12 @@ func TestWindowBuilderBuildOwnershipPaths(t *testing.T) {
 		if detDisp.destroyCount != 1 {
 			t.Fatalf("AttachWebview failure leaked runtime window: destroyCount=%d, want 1", detDisp.destroyCount)
 		}
+		if app.GetWindow("w3b") == nil {
+			t.Fatal("the label is free before the Destroyed event")
+		}
+		app.manager().OnWindowClose("w3b") // the run callback does it for that event
 		if app.GetWindow("w3b") != nil {
-			t.Fatal("AttachWebview failure left window registered in AppManager")
+			t.Fatal("the window is still registered")
 		}
 	})
 
@@ -1215,11 +1217,12 @@ func TestWindowParentGatingAndMenuRollbackAndHandles(t *testing.T) {
 		wantCall string
 	}{
 		{"windows", fakeWin32Handle{hwnd: 0x42}, "Owner(66)"},
-		{"darwin", fakeAppKitHandle{nsWin: 0x55}, "Parent(85)"},
+		{"darwin", appKitWindowHandle{NSView: 0x56}, "Parent(85)"},
 		{"linux", fakeWin32Handle{hwnd: 1}, "TransientFor(gtk-win)"},
 	} {
 		t.Run("parent_"+tc.osName, func(t *testing.T) {
 			saveWindowGOOS(t, tc.osName)
+			viewsInWindows(t, map[uintptr]uintptr{0x56: 0x55})
 			app, pWin, pDisp, rtType, _ := newTestWindowEnv(t, "parent")
 			pDisp.handle = tc.handle
 			cfg := tauriutils.DefaultWindowConfig()

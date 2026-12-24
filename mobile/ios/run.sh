@@ -65,8 +65,8 @@ if ! find "$out/screens" -type f -name '*.png' -size +0c 2>/dev/null | grep -q .
   echo "FAIL: missing exported screenshots in $out/screens" >&2
   exit 1
 fi
-printf 'main-thread\nsignal-ok\n' | diff -u - "$out/entry.log"
-printf 'connected\nmain-thread\nsignal-ok\n' | diff -u - "$out/scene-entry.log"
+printf 'main-thread\nsignal-ok\nrefused\nreleased\n' | diff -u - "$out/entry.log"
+printf 'connected\nmain-thread\nsignal-ok\nrefused\nreleased\n' | diff -u - "$out/scene-entry.log"
 cd ../..
 python3 - <<'PYTEST'
 from pathlib import Path

@@ -1,0 +1,24 @@
+# cookies
+cookies: empty: 0
+cookies: all: 3
+cookies: a=1 domain=Some("example.com") path=Some("/") secure=Some(false) http=Some(false) site=lax 2100
+cookies: b=2 domain=Some("example.com") path=Some("/x") secure=Some(true) http=Some(true) site=strict soon
+cookies: c=3 domain=Some("other.example") path=Some("/") secure=Some(false) http=Some(false) site=lax session
+cookies: http: 1
+cookies: a=1 domain=Some("example.com") path=Some("/") secure=Some(false) http=Some(false) site=lax 2100
+cookies: https: 2
+cookies: a=1 domain=Some("example.com") path=Some("/") secure=Some(false) http=Some(false) site=lax 2100
+cookies: b=2 domain=Some("example.com") path=Some("/x") secure=Some(true) http=Some(true) site=strict soon
+cookies: nowhere: 0
+cookies: deleted: 2
+cookies: b=2 domain=Some("example.com") path=Some("/x") secure=Some(true) http=Some(true) site=strict soon
+cookies: c=3 domain=Some("other.example") path=Some("/") secure=Some(false) http=Some(false) site=lax session
+cookies: cleared: 0
+delete: Ok(())
+load: main started app://localhost/one
+load: main finished app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+set: Ok(())
+set: Ok(())
+set: Ok(())
+title: main "one"

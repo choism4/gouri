@@ -657,7 +657,9 @@ func (w *WebviewWindow) SetFocus() error                           { return w.Wi
 func (w *WebviewWindow) SetFocusable(focusable bool) error         { return w.Window.SetFocusable(focusable) }
 func (w *WebviewWindow) SetTheme(theme *tauriutils.Theme) error    { return w.Window.SetTheme(theme) }
 func (w *WebviewWindow) Print() error                              { return w.Webview.Print() }
-func (w *WebviewWindow) WithWebview(f func(PlatformWebview)) error { return w.Webview.WithWebview(f) }
+func (w *WebviewWindow) WithWebview(f func(PlatformWebview), dropped ...func()) error {
+	return w.Webview.WithWebview(f, dropped...)
+}
 func (w *WebviewWindow) URL() (*url.URL, error)                    { return w.Webview.URL() }
 func (w *WebviewWindow) Navigate(url *url.URL) error               { return w.Webview.Navigate(url) }
 func (w *WebviewWindow) Reload() error                             { return w.Webview.Reload() }

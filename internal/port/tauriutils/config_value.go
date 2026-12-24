@@ -354,6 +354,11 @@ func parseAbsoluteURL(raw string) (string, error) {
 	return u.AsStr(), nil
 }
 
+// ParseSemver validates and normalizes a version string matching semver 1.0.28 Version::from_str.
+func ParseSemver(s string) (string, error) {
+	return parseSemver(s)
+}
+
 // parseSemver validates and normalizes a version string matching semver 1.0.28 Version::from_str.
 func parseSemver(s string) (string, error) {
 	if s == "" {

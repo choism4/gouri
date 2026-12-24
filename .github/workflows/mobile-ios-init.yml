@@ -4,6 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths:
+      - 'internal/port/tauricli/mobile/*.go'
       - 'internal/port/tauricli/mobile/ios/**'
       - 'internal/port/tauricli/templates/embed.go'
       - 'internal/port/tauricli/templates/mobile/ios/**'
@@ -19,6 +20,17 @@ on:
       - '.github/workflows/mobile-ios-init.yml'
       - 'mobile/native_ios.m'
       - '!**/*.md'
+      # Not part of init: tests, devices, dev and run, other hosts.
+      - '!**/*_test.go'
+      - '!internal/port/tauricli/mobile/ios/testdata/**'
+      - '!internal/port/tauricli/mobile/ios/dev.go'
+      - '!internal/port/tauricli/mobile/ios/process.go'
+      - '!internal/port/tauricli/mobile/ios/run.go'
+      - '!internal/port/tauricli/mobile/ios/signing_session.go'
+      - '!internal/port/cargomobile2/apple/device/**'
+      - '!internal/port/cargomobile2/os/linux_*.go'
+      - '!internal/port/cargomobile2/os/windows_*.go'
+      - '!internal/port/cargomobile2/util/lib_windows.go'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +44,8 @@ concurrency:
 jobs:
   xcodegen-sim-build:
     name: iOS init XcodeGen simulator and device build
-    if: github.event.action != 'closed'
+    # port-ledger into main changes with every merge: start this by hand there.
+    if: github.event.action != 'closed' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:

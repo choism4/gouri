@@ -1,0 +1,26 @@
+# allow
+ipc: app://localhost/one "notification granted"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+permission: notifications
+permission: geolocation
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# deny
+ipc: app://localhost/one "notification denied"
+ipc: app://localhost/one "position 1"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+permission: notifications
+permission: geolocation
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# default
+ipc: app://localhost/one "notification denied"
+ipc: app://localhost/one "position 1"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+permission: notifications
+permission: geolocation
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"

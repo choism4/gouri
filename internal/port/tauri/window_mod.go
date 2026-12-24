@@ -10,7 +10,8 @@
 //   - A pending window and its webview are closed unless the runtime took them, and what fails after
 //     the window exists destroys it.
 //   - A window owns its menu until OnWindowClose. From then on it takes no other one. Upstream drops
-//     the menu and the listener with the last handle of the window, which Go cannot see.
+//     the menu with the last handle of the window, which Go cannot see. The listener for menu events
+//     belongs to the label and stays, as upstream: the next window with the label has it.
 //   - Work for the main thread that owns a menu goes through AppManager.jobs, which releases it also
 //     if the event loop ends first.
 //   - No lock is held while the runtime, a menu's drop or a function of the user runs.
@@ -22,6 +23,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -30,6 +32,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/wry/wkwebview"
 )
 
 // Type aliases matching src/window/mod.rs re-exports.
@@ -105,8 +108,7 @@ type WindowMenu struct {
 	IsAppWide bool
 }
 
-// windowMenuHooks is the optional interface implemented by Menu once the menu
-// slice fills menu_mod.go, avoiding edits to menu_mod.go in this slice.
+// windowMenuHooks is what Menu does with the native menu of a window, on the main thread.
 type windowMenuHooks interface {
 	initForWindowNative(w *Window, theme *tauriutils.Theme)
 	removeForWindowNative(w *Window)
@@ -119,14 +121,8 @@ type windowMenuHooks interface {
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
-func isDesktopWindowOS(osName string) bool {
-	switch osName {
-	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
-		return true
-	default:
-		return false
-	}
-}
+// windowOfNSView is [view window], or 0. A test replaces it, since only macOS has one.
+var windowOfNSView = nsViewWindow
 
 // Package-level indirections over AppManager methods so unit tests can exercise
 // ownership cleanup on every buildWithWebview path without editing manager_*.go.
@@ -149,14 +145,12 @@ var (
 // When nil (vibrancy not yet wired), applying effects is a documented no-op.
 var windowEffectsHook func(w *Window, effects *tauriutils.WindowEffectsConfig) error
 
-// rawWindowHandleProvider is an optional interface on rt.WindowDispatch values
-// that return a structured raw handle wrapper.
+// appKitWindowHandle is what the runtime gives on macOS: raw_window_handle::AppKitWindowHandle.
+type appKitWindowHandle = wkwebview.AppKitWindowHandle
+
+// windowRawHandleWin32 is one form of the handle that the runtime gives on Windows. The other is a uintptr.
 type windowRawHandleWin32 interface {
 	HWND() uintptr
-}
-type windowRawHandleAppKit interface {
-	NSWindow() uintptr
-	NSView() uintptr
 }
 
 func wrapRuntimeErr(err error) error {
@@ -242,6 +236,42 @@ func (w *Window) OnWindowEvent(f func(WindowEvent)) rt.WindowEventID {
 	})
 }
 
+// AddChild adds a webview as a child of this window (src/window/mod.rs:1226-1243).
+// It runs WebviewBuilder.Build on the main thread and waits for the result.
+// Using AppManager.jobs guarantees webviewBuilder is closed and the caller
+// unblocks if posting fails, the closure panics, or the event loop ends first.
+func (w *Window) AddChild(webviewBuilder *WebviewBuilder, position dpi.Position, size dpi.Size) (*Webview, error) {
+	if w == nil || w.detached.Dispatcher == nil {
+		webviewBuilder.Close()
+		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "window dispatcher is nil"})
+	}
+	type result struct {
+		webview *Webview
+		err     error
+	}
+	ch := make(chan result, 1)
+	var sent atomic.Bool
+	postErr := w.manager().jobs.run(
+		w.detached.Dispatcher.RunOnMainThread,
+		func() {
+			v, err := webviewBuilder.Build(w, position, size)
+			sent.Store(true)
+			ch <- result{webview: v, err: err}
+		},
+		func() {
+			webviewBuilder.Close()
+			if !sent.Load() {
+				ch <- result{err: wrapRuntimeErr(rt.FailedToSendMessageError{})}
+			}
+		},
+	)
+	if postErr != nil {
+		return nil, wrapRuntimeErr(postErr)
+	}
+	res := <-ch
+	return res.webview, res.err
+}
+
 // WindowWebviews returns all webviews associated with this window (src/window/mod.rs:1221-1229).
 // Named WindowWebviews so managerRef.Webviews() map[string]*Webview remains intact for Manager.
 func (w *Window) WindowWebviews() []*Webview {
@@ -268,14 +298,10 @@ func (w *Window) isWebviewWindow() bool {
 
 // --- Menu APIs (src/window/mod.rs:1260-1565) ---
 
-// OnMenuEvent registers a global menu event listener keyed by this window's label. A window that is
-// closed registers nothing: its label may belong to another one by now.
+// OnMenuEvent registers a global menu event listener keyed by this window's label, in place of the one
+// before. As upstream it stays when the window is closed, and a closed window can register one too: it
+// runs for the window that has the label at the time of the event.
 func (w *Window) OnMenuEvent(f func(*Window, MenuEvent)) {
-	w.menuMu.Lock()
-	defer w.menuMu.Unlock()
-	if w.closed {
-		return
-	}
 	m := &w.manager().Menu
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -285,7 +311,7 @@ func (w *Window) OnMenuEvent(f func(*Window, MenuEvent)) {
 	m.windows[w.Label()] = f
 }
 
-// releaseMenu is the drop of the menu and of the listener, when the window is closed.
+// releaseMenu is the drop of the menu, when the window is closed.
 func (w *Window) releaseMenu() {
 	w.menuMu.Lock()
 	if w.closed {
@@ -295,10 +321,6 @@ func (w *Window) releaseMenu() {
 	w.closed = true
 	old := w.menu
 	w.menu = nil
-	m := &w.manager().Menu
-	m.mu.Lock()
-	delete(m.windows, w.Label())
-	m.mu.Unlock()
 	w.menuMu.Unlock()
 	if old != nil {
 		closeMenu(old.Menu)
@@ -468,12 +490,6 @@ func (w *Window) IsMenuVisible() (bool, error) {
 	return visible, nil
 }
 
-// ContextMenu is implemented by Menu / Submenu once the menu slice provides popup.
-type ContextMenu interface {
-	Popup(w *Window) error
-	PopupAt(w *Window, pos dpi.Position) error
-}
-
 // PopupMenu shows menu as a context menu at the cursor position.
 func (w *Window) PopupMenu(menu ContextMenu) error {
 	if menu == nil {
@@ -625,23 +641,28 @@ func (w *Window) HWND() (uintptr, error) {
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSWindow is ns_window. The window is borrowed. A view that is in no window is ErrKindInvalidWindowHandle, where
+// upstream panics.
 func (w *Window) NSWindow() (uintptr, error) {
-	h, err := w.detached.Dispatcher.WindowHandle()
+	view, err := w.NSView()
 	if err != nil {
-		return 0, wrapRuntimeErr(err)
+		return 0, err
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
-		return wh.NSWindow(), nil
+	if window := windowOfNSView(view); window != 0 {
+		return window, nil
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSView is ns_view. The view is borrowed.
 func (w *Window) NSView() (uintptr, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
 		return 0, wrapRuntimeErr(err)
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
-		return wh.NSView(), nil
+	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
+		return uintptr(h.NSView), nil
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
@@ -936,7 +957,7 @@ func WindowBuilderFromConfig(manager Manager, config *tauriutils.WindowConfig) (
 		createdByActivityNameSet: config.CreatedByActivityName != nil,
 		requestedBySceneIDSet:    config.RequestedBySceneIdentifier != nil,
 	})}
-	if isDesktopWindowOS(windowGOOS) && config.Parent != nil {
+	if isDesktopOS(windowGOOS) && config.Parent != nil {
 		parent := manager.GetWindow(*config.Parent)
 		if parent == nil {
 			b.Close()
@@ -1172,6 +1193,9 @@ func (b *WindowBuilder) Parent(parent *Window) (*WindowBuilder, error) {
 			if err != nil {
 				return err
 			}
+			if r, ok := gtkWin.(interface{ Release() }); ok { // the reference is ours, and TransientFor borrows it
+				defer func() { _ = parent.AppHandle().RuntimeHandle().ReleaseOnMainThread(r.Release) }()
+			}
 			s.rtBuilder = s.rtBuilder.TransientFor(gtkWin)
 		}
 		return nil
@@ -1224,7 +1248,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	}
 
 	var theme *tauriutils.Theme
-	if isDesktopWindowOS(windowGOOS) {
+	if isDesktopOS(windowGOOS) {
 		theme = s.rtBuilder.GetTheme()
 	}
 	if windowGOOS == "android" && !s.createdByActivityNameSet {
@@ -1261,7 +1285,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 
 	var windowMenu *WindowMenu // owned until the window has it
 	var handler func(rt.RawWindow)
-	if isDesktopWindowOS(windowGOOS) {
+	if isDesktopOS(windowGOOS) {
 		if s.menu != nil {
 			windowMenu = &WindowMenu{Menu: s.menu}
 			s.menu = nil
@@ -1287,7 +1311,8 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	}
 	win, err := attachWindowFn(appManager, s.manager.AppHandle(), detached, windowMenu)
 	if err != nil {
-		_ = detached.Dispatcher.Destroy()
+		// Upstream cannot fail here. AttachWindow does if the runtime gave no dispatcher, so there is
+		// nothing to destroy.
 		return nil, nil, err
 	}
 	windowMenu = nil
@@ -1295,9 +1320,11 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 	if detached.Webview != nil {
 		wv, err := attachWebviewFn(appManager, win, detached.Webview.Webview, detached.Webview.UseHTTPSScheme)
 		if err != nil {
-			_ = detached.Dispatcher.Destroy()
-			appManager.closeWindow(win)
-			win.table.CloseAll() // the Destroyed event does it too, if it still comes
+			// The window keeps its label until its Destroyed event, which would else remove the next one.
+			if win.Destroy() != nil {
+				appManager.closeWindow(win)
+				win.table.CloseAll()
+			}
 			return nil, nil, err
 		}
 		// A callback may have destroyed the window before it had its webview.
@@ -1306,7 +1333,7 @@ func (b *WindowBuilder) buildWithWebview(webview *rt.PendingWebview) (*Window, *
 		}
 	}
 
-	if isDesktopWindowOS(windowGOOS) && s.onMenuEvent != nil {
+	if isDesktopOS(windowGOOS) && s.onMenuEvent != nil {
 		win.OnMenuEvent(s.onMenuEvent)
 	}
 
