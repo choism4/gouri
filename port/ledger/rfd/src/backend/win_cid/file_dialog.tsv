@@ -1,0 +1,24 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	windows	fn	async_thread	b57beb48ba72	translated	read		internal/port/rfd/backend.go#onThread	Not checked by anyone but its translator yet.
+23	windows	handler	async_thread::spawn	737a93bf15c1	translated	read		internal/port/rfd/backend.go#onThread	Not checked by anyone but its translator yet.
+36	windows	impl	<FileDialog as FilePickerDialogImpl>	8702b2524637	unreviewed				
+37	windows	method	<FileDialog as FilePickerDialogImpl>::pick_file	d2a740e9c528	unreviewed				
+38	windows	fn	<FileDialog as FilePickerDialogImpl>::pick_file::run	7a6738ef745e	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog,internal/port/rfd/win_cid_windows.go#winPickOne	Not checked by anyone but its translator yet.
+48	windows	method	<FileDialog as FilePickerDialogImpl>::pick_files	c935071119ae	unreviewed				
+49	windows	fn	<FileDialog as FilePickerDialogImpl>::pick_files::run	4236ea6aa6a8	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog,internal/port/rfd/win_cid_windows.go#winPickMany	Not checked by anyone but its translator yet.
+61	windows	impl	<FileDialog as AsyncFilePickerDialogImpl>	9b526b189fd4	unreviewed				
+62	windows	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_file_async	0b1f929ea5df	translated	read		internal/port/rfd/win_cid_windows.go#pickFileAsync	Not checked by anyone but its translator yet.
+66	windows	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_files_async	f7b9aaaafdd7	translated	read		internal/port/rfd/win_cid_windows.go#pickFilesAsync	Not checked by anyone but its translator yet.
+78	windows	impl	<FileDialog as FolderPickerDialogImpl>	b31cc62349c6	unreviewed				
+79	windows	method	<FileDialog as FolderPickerDialogImpl>::pick_folder	c4eb2ce197c2	unreviewed				
+80	windows	fn	<FileDialog as FolderPickerDialogImpl>::pick_folder::run	d4094780a30a	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog,internal/port/rfd/win_cid_windows.go#winPickOne	Not checked by anyone but its translator yet.
+91	windows	method	<FileDialog as FolderPickerDialogImpl>::pick_folders	14d7aeb7a6bf	unreviewed				
+92	windows	fn	<FileDialog as FolderPickerDialogImpl>::pick_folders::run	a02405169cce	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog,internal/port/rfd/win_cid_windows.go#winPickMany	Not checked by anyone but its translator yet.
+104	windows	impl	<FileDialog as AsyncFolderPickerDialogImpl>	ee21ee0c6ab2	unreviewed				
+105	windows	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folder_async	245c88c5c0bb	translated	read		internal/port/rfd/win_cid_windows.go#pickFolderAsync	Not checked by anyone but its translator yet.
+109	windows	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folders_async	ae0777d5a18d	translated	read		internal/port/rfd/win_cid_windows.go#pickFoldersAsync	Not checked by anyone but its translator yet.
+121	windows	impl	<FileDialog as FileSaveDialogImpl>	37e41247ed21	unreviewed				
+122	windows	method	<FileDialog as FileSaveDialogImpl>::save_file	3a60ab940c2b	unreviewed				
+123	windows	fn	<FileDialog as FileSaveDialogImpl>::save_file::run	36f559483b7a	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog,internal/port/rfd/win_cid_windows.go#winPickOne	Not checked by anyone but its translator yet.
+136	windows	impl	<FileDialog as AsyncFileSaveDialogImpl>	38d12069e173	unreviewed				
+137	windows	method	<FileDialog as AsyncFileSaveDialogImpl>::save_file_async	af53647be4f6	translated	read		internal/port/rfd/win_cid_windows.go#saveFileAsync	Not checked by anyone but its translator yet.

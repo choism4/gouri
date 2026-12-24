@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+19	linux	method	GtkGlobalThread::instance	07d9604f183b	unreviewed				
+23	linux	method	GtkGlobalThread::new	8da616c9d03a	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
+29	linux	handler	GtkGlobalThread::new::spawn	19c902d064d0	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
+53	linux	method	GtkGlobalThread::run_blocking	10784d1c1cc9	unreviewed				
+86	linux	method	GtkGlobalThread::run	71ea2ad4b994	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
+97	linux	impl	<GtkGlobalThread as Drop>	77aaf1859ed9	unreviewed				
+98	linux	method	<GtkGlobalThread as Drop>::drop	152f05181f00	unreviewed				
+104	linux	fn	connect_idle	b57a715be702	unreviewed				
+105	linux	fn	connect_idle::response_trampoline	191cf82bfb86	unreviewed				
+114	linux	fn	connect_idle::destroy_closure	376366dff27a	unreviewed				

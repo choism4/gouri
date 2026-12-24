@@ -1,0 +1,28 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	windows	method	DialogInner::new	221e6680c436	unreviewed				
+61	windows	method	DialogInner::open	ad18c4ed1754	unreviewed				
+66	windows	method	DialogInner::save	fb721e744b05	unreviewed				
+71	windows	method	DialogInner::fd	13622b9b7869	unreviewed				
+79	windows	method	DialogInner::set_options	51c2a8489786	unreviewed				
+85	windows	method	DialogInner::set_title	71a02f907c6f	unreviewed				
+91	windows	method	DialogInner::set_default_extension	9818c7cbbe7f	unreviewed				
+97	windows	method	DialogInner::set_file_types	33bfd112b0f5	unreviewed				
+103	windows	method	DialogInner::set_filename	d4bc2f51cbf7	unreviewed				
+109	windows	method	DialogInner::set_folder	f485dc533863	unreviewed				
+115	windows	method	DialogInner::show	331aea6c8c66	unreviewed				
+121	windows	method	DialogInner::get_result	049008facc7c	unreviewed				
+130	windows	method	DialogInner::get_results	7d278a7aadd1	unreviewed				
+151	windows	method	IDialog::new_open_dialog	dae174f74d25	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Not checked by anyone but its translator yet.
+163	windows	method	IDialog::new_save_dialog	e53a9e7b278e	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Not checked by anyone but its translator yet.
+175	windows	method	IDialog::add_filters	ba771971fcc9	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.addFilters	Not checked by anyone but its translator yet.
+223	windows	method	IDialog::set_path	46cd2f2399a2	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setPath	Not checked by anyone but its translator yet.
+254	windows	method	IDialog::set_file_name	f250b7d88736	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setOptional	Not checked by anyone but its translator yet.
+265	windows	method	IDialog::set_title	3867228b82e7	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setOptional	Not checked by anyone but its translator yet.
+276	windows	method	IDialog::get_results	2e51f7f2f09c	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResults	Not checked by anyone but its translator yet.
+280	windows	method	IDialog::get_result	5b8a92f24ec4	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResult	Not checked by anyone but its translator yet.
+284	windows	method	IDialog::show	d1ac52c46ddb	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog	Not checked by anyone but its translator yet.
+290	windows	method	IDialog::build_pick_file	b3e0ca5f06f2	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Not checked by anyone but its translator yet.
+301	windows	method	IDialog::build_save_file	8d5956b0d225	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Not checked by anyone but its translator yet.
+312	windows	method	IDialog::build_pick_folder	e2f91f86c75e	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Not checked by anyone but its translator yet.
+325	windows	method	IDialog::build_pick_folders	0dd0f62c90a3	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Not checked by anyone but its translator yet.
+339	windows	method	IDialog::build_pick_files	7db1aeb591b4	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Not checked by anyone but its translator yet.

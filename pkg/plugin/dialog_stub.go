@@ -1,4 +1,4 @@
-//go:build (!darwin || ios) && !windows && !linux
+//go:build (!darwin || ios) && !windows && (!linux || android)
 
 package plugin
 

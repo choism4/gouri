@@ -1,0 +1,40 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+85	macos,windows,linux,ios,android	macro	blocking_fn!	bbb94885c768	translated	unit		internal/port/tauriplugindialog/desktop.go#blocking	Not checked by anyone but its translator yet.
+99	macos,windows,linux,ios,android	trait-fn	trait DialogExt::dialog	755a825b6aeb	unreviewed				
+102	macos,windows,linux,ios,android	impl	<T as crate::DialogExt<R>>	d9ada75cb9b1	unreviewed				
+103	macos,windows,linux,ios,android	method	<T as crate::DialogExt<R>>::dialog	cc6b8c4b5972	unreviewed				
+188	macos,windows,linux,ios,android	method	Dialog::message	67507c232554	unreviewed				
+197	macos,windows,linux,ios,android	method	Dialog::file	63ee04123528	unreviewed				
+203	macos,windows,linux,ios,android	fn	init	96fdedcdc44b	translated	unit		internal/port/tauriplugindialog/lib.go#Init	Not checked by anyone but its translator yet.
+256	macos,windows,linux,ios,android	impl	<MessageDialogBuilder as Send>	35413ef6296d	unreviewed				
+260	macos,windows,linux,ios,android	method	MessageDialogBuilder::new	dad3a873138b	unreviewed				
+273	ios,android	method	MessageDialogBuilder::payload	9112ffa64e29	unreviewed				
+298	macos,windows,linux,ios,android	method	MessageDialogBuilder::title	e29523f59f15	unreviewed				
+305	macos,windows,linux	method	MessageDialogBuilder::parent	059ddf7e3037	unreviewed				
+321	macos,windows,linux,ios,android	method	MessageDialogBuilder::buttons	454821b31a41	unreviewed				
+330	macos,windows,linux,ios,android	method	MessageDialogBuilder::kind	5af3b21f1302	unreviewed				
+338	macos,windows,linux,ios,android	method	MessageDialogBuilder::show	d44cd96cfcf6	unreviewed				
+362	macos,windows,linux,ios,android	method	MessageDialogBuilder::show_with_result	23609f8aea8f	unreviewed				
+372	macos,windows,linux,ios,android	method	MessageDialogBuilder::blocking_show	403ca8eed4c2	unreviewed				
+382	macos,windows,linux,ios,android	method	MessageDialogBuilder::blocking_show_with_result	5288f68ff80d	unreviewed				
+422	macos,windows,linux,ios,android	impl	<FileDialogBuilder as Send>	5d3af2b70d7f	unreviewed				
+426	macos,windows,linux,ios,android	method	FileDialogBuilder::new	af8d6003f211	unreviewed				
+442	ios,android	method	FileDialogBuilder::payload	ef446d24a1b9	unreviewed				
+454	macos,windows,linux,ios,android	method	FileDialogBuilder::add_filter	4b0d7591aea1	unreviewed				
+464	macos,windows,linux,ios,android	method	FileDialogBuilder::set_directory	de37c0c1d42d	unreviewed				
+471	macos,windows,linux,ios,android	method	FileDialogBuilder::set_file_name	8bf122d3293e	unreviewed				
+479	macos,windows,linux	method	FileDialogBuilder::set_parent	4e3b0793080b	unreviewed				
+498	macos,windows,linux,ios,android	method	FileDialogBuilder::set_title	056548473293	unreviewed				
+504	macos,windows,linux,ios,android	method	FileDialogBuilder::set_can_create_directories	609c4718a2a5	unreviewed				
+513	macos,windows,linux,ios,android	method	FileDialogBuilder::set_picker_mode	f20f28a4ad1d	unreviewed				
+521	macos,windows,linux,ios,android	method	FileDialogBuilder::set_file_access_mode	dc50fde3ecb0	unreviewed				
+546	macos,windows,linux,ios,android	method	FileDialogBuilder::pick_file	bb6dfbba814e	unreviewed				
+594	macos,windows,linux,ios,android	method	FileDialogBuilder::pick_files	4ce7390d0b5d	unreviewed				
+619	macos,windows,linux	method	FileDialogBuilder::pick_folder	95bd378cb6ff	unreviewed				
+644	macos,windows,linux	method	FileDialogBuilder::pick_folders	df4c0e7b8bc5	unreviewed				
+668	macos,windows,linux,ios,android	method	FileDialogBuilder::save_file	f70e28e2cf25	unreviewed				
+693	macos,windows,linux,ios,android	method	FileDialogBuilder::blocking_pick_file	c1e32db3ffd8	unreviewed				
+715	macos,windows,linux,ios,android	method	FileDialogBuilder::blocking_pick_files	1a90e5d2ad0f	unreviewed				
+738	macos,windows,linux	method	FileDialogBuilder::blocking_pick_folder	4fb27549492a	unreviewed				
+761	macos,windows,linux	method	FileDialogBuilder::blocking_pick_folders	fc18b90217f8	unreviewed				
+783	macos,windows,linux,ios,android	method	FileDialogBuilder::blocking_save_file	41a1a5067889	unreviewed				

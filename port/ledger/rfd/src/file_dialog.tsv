@@ -1,0 +1,31 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+32	macos,windows,linux,ios,android	impl	<FileDialog as Send>	89c95258ba41	unreviewed				
+33	macos,windows,linux,ios,android	impl	<FileDialog as Sync>	8bfd28b2f2e1	unreviewed				
+38	macos,windows,linux,ios,android	method	FileDialog::new	a881fb487a57	unreviewed				
+51	macos,windows,linux,ios,android	method	FileDialog::add_filter	446089639633	unreviewed				
+63	macos,windows,linux,ios,android	method	FileDialog::set_directory	e1a26faa79f6	unreviewed				
+77	macos,windows,linux,ios,android	method	FileDialog::set_file_name	a6ecb21ca867	unreviewed				
+86	macos,windows,linux,ios,android	method	FileDialog::set_title	20a42ea3de9a	unreviewed				
+96	macos,windows,linux,ios,android	method	FileDialog::set_parent	d9813798b29d	unreviewed				
+107	macos,windows,linux,ios,android	method	FileDialog::set_can_create_directories	609c4718a2a5	unreviewed				
+122	macos,windows,linux,ios,android	method	FileDialog::pick_file	caee22e77711	unreviewed				
+127	macos,windows,linux,ios,android	method	FileDialog::pick_files	5976e4762a43	unreviewed				
+132	macos,windows,linux,ios,android	method	FileDialog::pick_folder	477672cfedb6	unreviewed				
+137	macos,windows,linux,ios,android	method	FileDialog::pick_folders	b6656bd95fc4	unreviewed				
+145	macos	method	FileDialog::pick_file_or_folder	e4de8529247c	unreviewed				
+153	macos	method	FileDialog::pick_files_or_folders	d0ac4dc66cda	unreviewed				
+172	macos,windows,linux,ios,android	method	FileDialog::save_file	a662c827f80c	unreviewed				
+189	macos,windows,linux,ios,android	method	AsyncFileDialog::new	7fd71778d9d2	unreviewed				
+202	macos,windows,linux,ios,android	method	AsyncFileDialog::add_filter	15d393d1537e	unreviewed				
+211	macos,windows,linux,ios,android	method	AsyncFileDialog::set_directory	4cd46bc6bbde	unreviewed				
+221	macos,windows,linux,ios,android	method	AsyncFileDialog::set_file_name	db4a6369821e	unreviewed				
+231	macos,windows,linux,ios,android	method	AsyncFileDialog::set_title	43588c6a0048	unreviewed				
+241	macos,windows,linux,ios,android	method	AsyncFileDialog::set_parent	b92a17adfc0a	unreviewed				
+251	macos,windows,linux,ios,android	method	AsyncFileDialog::set_can_create_directories	d1c118047b72	unreviewed				
+268	macos,windows,linux,ios,android	method	AsyncFileDialog::pick_file	5b0e2b3ddd45	unreviewed				
+273	macos,windows,linux,ios,android	method	AsyncFileDialog::pick_files	07832b1d59bb	unreviewed				
+281	macos,windows,linux,ios,android	method	AsyncFileDialog::pick_folder	8fc82b482414	unreviewed				
+289	macos,windows,linux,ios,android	method	AsyncFileDialog::pick_folders	6add9b04d0f9	unreviewed				
+297	macos	method	AsyncFileDialog::pick_file_or_folder	b126a39c02ef	unreviewed				
+305	macos	method	AsyncFileDialog::pick_files_or_folders	23f32c32ee47	unreviewed				
+328	macos,windows,linux,ios,android	method	AsyncFileDialog::save_file	8ff0c7b31c49	unreviewed				

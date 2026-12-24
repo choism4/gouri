@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos,windows,linux,ios,android	impl	<MessageDialogKind as Deserialize>	270cd5427f8b	unreviewed				
+21	macos,windows,linux,ios,android	method	<MessageDialogKind as Deserialize>::deserialize	605ff8d3d3a2	translated	unit		internal/port/tauriplugindialog/models.go#MessageDialogKind.UnmarshalJSON	Not checked by anyone but its translator yet.
+35	macos,windows,linux,ios,android	impl	<MessageDialogKind as Serialize>	ba67c43e4b3a	unreviewed				
+36	macos,windows,linux,ios,android	method	<MessageDialogKind as Serialize>::serialize	0ff292c0c1fb	unreviewed				
+87	macos,windows,linux	impl	<MessageDialogResult as From<rfd::MessageDialogResult>>	3ed4f83cf9b0	unreviewed				
+88	macos,windows,linux	method	<MessageDialogResult as From<rfd::MessageDialogResult>>::from	76d241f23505	translated	unit		internal/port/tauriplugindialog/models.go#messageDialogResult	Not checked by anyone but its translator yet.
+99	macos,windows,linux,ios,android	impl	<MessageDialogResult as From<String>>	30d5581f8d2c	unreviewed				
+100	macos,windows,linux,ios,android	method	<MessageDialogResult as From<String>>::from	be90afb8441b	unreviewed				

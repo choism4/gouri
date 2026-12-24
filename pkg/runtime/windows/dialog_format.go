@@ -153,6 +153,28 @@ func MessageBoxFlagsForKind(kind string) uint32 {
 	}
 }
 
+// messageBoxButtons picks the buttons of MessageBoxW for labels, and tells the label of the button it returns.
+func messageBoxButtons(labels []string) (style uint32, label func(button uintptr) string) {
+	const (
+		mbYesNoCancel, mbYesNo = 0x3, 0x4
+		idCancel, idYes, idNo  = 2, 6, 7
+	)
+	answers := map[uintptr]string{}
+	switch {
+	case len(labels) == 0:
+		style, answers[IDOK] = MB_OK, "Ok"
+	case len(labels) == 1:
+		style, answers[IDOK] = MB_OK, labels[0]
+	case len(labels) > 2:
+		style, answers[idYes], answers[idNo], answers[idCancel] = mbYesNoCancel, labels[0], labels[1], labels[2]
+	case labels[0] == "Yes" && labels[1] == "No":
+		style, answers[idYes], answers[idNo] = mbYesNo, labels[0], labels[1]
+	default:
+		style, answers[IDOK], answers[idCancel] = MB_OKCANCEL, labels[0], labels[1]
+	}
+	return style, func(button uintptr) string { return answers[button] }
+}
+
 // CommonDialogErrorName names a CommDlgExtendedError code (cderr.h) so failures of
 // GetOpenFileNameW/GetSaveFileNameW are reported instead of being mistaken for a cancel.
 func CommonDialogErrorName(code uint32) string {

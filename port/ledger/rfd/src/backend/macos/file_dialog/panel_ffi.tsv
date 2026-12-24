@@ -1,0 +1,28 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos	impl	<Panel as AsModal>	732c6ee2becd	unreviewed				
+32	macos	method	<Panel as AsModal>::inner_modal	cadabc94e938	unreviewed				
+37	macos	impl	<NSSavePanel as InnerModal>	8be2e535f9a1	unreviewed				
+38	macos	method	<NSSavePanel as InnerModal>::begin_modal	5da838041065	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
+42	macos	method	<NSSavePanel as InnerModal>::run_modal	a6545b844a62	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
+48	macos	method	Panel::as_open_panel	07167dfe7ed0	unreviewed				
+52	macos	method	Panel::new	97e660342322	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+66	macos	method	Panel::run_modal	071941bd4a1f	unreviewed				
+79	macos	method	Panel::get_result	14a8fdc6bcf9	translated	read		internal/port/rfd/macos_darwin.go#modal.getResult	Not checked by anyone but its translator yet.
+86	macos	method	Panel::get_results	9cc4a4769d11	translated	read		internal/port/rfd/macos_darwin.go#modal.getResults	Not checked by anyone but its translator yet.
+101	macos	trait-fn	trait PanelExt::panel	ca340dfadf19	unreviewed				
+103	macos	trait-fn	trait PanelExt::set_can_create_directories	38736561a64a	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+107	macos	trait-fn	trait PanelExt::add_filters	c2fe4225773e	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+123	macos	trait-fn	trait PanelExt::set_path	96e3dc046217	translated	read		internal/port/rfd/macos_darwin.go#panelPath	Not checked by anyone but its translator yet.
+142	macos	trait-fn	trait PanelExt::set_file_name	0122c5bb240d	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+149	macos	trait-fn	trait PanelExt::set_title	10933aba00b8	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+154	macos	impl	<Retained as PanelExt>	b961c4aa7ced	unreviewed				
+155	macos	method	<Retained as PanelExt>::panel	19dbed55798d	unreviewed				
+160	macos	impl	<Retained as PanelExt>#2	0ab7d28cd726	unreviewed				
+161	macos	method	<Retained as PanelExt>::panel#2	19dbed55798d	unreviewed				
+167	macos	method	Panel::build_pick_file	188851641447	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+196	macos	method	Panel::build_save_file	871dcd095009	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+222	macos	method	Panel::build_pick_folder	4cb561b7bdc0	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+242	macos	method	Panel::build_pick_folders	2408fca4ec59	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+263	macos	method	Panel::build_pick_files	e07c0777da05	translated	read		internal/port/rfd/macos_darwin.go#newPanel	Not checked by anyone but its translator yet.
+289	macos	method	Panel::build_pick_file_or_folder	2b536fdbab45	unreviewed				
+314	macos	method	Panel::build_pick_files_or_folders	f12c5d9b0aad	unreviewed				
