@@ -323,12 +323,13 @@ func (w *InnerWebView) FocusParent() error {
 }
 
 // Close is Drop for InnerWebView. Only the first call does anything, also if a later one comes
-// from inside it.
+// from inside it. Upstream drop has no autorelease pool of its own, so temporary objects live
+// until the caller's pool drains.
 func (w *InnerWebView) Close() error {
 	if !sys.IsMainThread() {
 		return wry.NotMainThreadError{}
 	}
-	sys.AutoreleasePool(w.close)
+	w.close()
 	return nil
 }
 
@@ -338,25 +339,35 @@ func (w *InnerWebView) close() {
 	}
 	w.closed = true
 
-	// The handler can outlive its web view on a shared controller. A later web view may get the address.
-	if d := messageDelegates[w.ipcHandlerDelegate]; d != nil {
-		d.webview = 0
-	}
+	// Step order follows upstream wry 0.57.4 Drop for InnerWebView (src/wkwebview/mod.rs:1507-1528):
+	// 1. WEBVIEW_STATE.remove(&self.id)
 	if w.state != nil {
 		delete(webviewStates, w.id)
 		forgetSchemeTasks(w.webview, w.id)
 	}
-	// This prevents a segfault on the did_receive hook,
+	// 2. release_controller(&self.manager)
+	lastWebview := w.countsController && releaseController(w.manager)
+	// 3. This prevents a segfault on the did_receive hook,
 	// see https://github.com/tauri-apps/wry/pull/700
-	if w.countsController && releaseController(w.manager) && w.ipcHandlerDelegate != 0 {
+	if lastWebview && w.ipcHandlerDelegate != 0 {
+		ipcHandler := take(&w.ipcHandlerDelegate)
+		// The handler can outlive its web view on a shared controller. A later web view may get the address.
+		if d := messageDelegates[ipcHandler]; d != nil {
+			d.webview = 0
+		}
 		// this will decrease the retain count of the ipc handler and trigger the drop
 		removeIPCHandler(w.manager)
-		sys.Release(take(&w.ipcHandlerDelegate))
+		sys.Release(ipcHandler)
+	} else if d := messageDelegates[w.ipcHandlerDelegate]; d != nil {
+		// On a shared controller the handler stays registered after this web view closes.
+		d.webview = 0
 	}
+	// 4. Remove webview from window's NSView before dropping.
 	if w.webview != 0 {
-		// Remove webview from window's NSView before dropping.
 		sys.ViewRemoveFromSuperview(w.webview)
 	}
+	// 5. Release fields in Rust struct declaration order (src/wkwebview/mod.rs:175-202).
+	// Upstream's webview.retain() / manager.retain() are balanced immediately so nothing leaks.
 	for _, field := range []*ID{
 		&w.webview, &w.manager, &w.dataStore, &w.nsView, &w.ipcHandlerDelegate, &w.documentTitleChangedObserver,
 		&w.navigationPolicyDelegate, &w.downloadDelegate, &w.uiDelegate, &w.parentView,
