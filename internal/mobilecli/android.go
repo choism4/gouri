@@ -321,7 +321,7 @@ func runAndroidDev(ctx context.Context, args []string, root string, noise cm.Noi
 		ResourceResolver:  tauriResourceResolver{},
 		OpenAndroidStudio: hooks.openStudio,
 		EnsureInit: func() error {
-			return p.initAndroid(out, diagnostics)
+			return mobile.EnsureInit(p.Identifier, p.app, res.Config.ProjectDir(), mobile.TargetAndroid, false, nil)
 		},
 		ReloadConfig: func(overlays []string) (*android.TauriConfig, []byte, error) {
 			reloaded, err := loadResolved(p.root, "android", overlays)
@@ -575,8 +575,8 @@ func runAndroidStudioScript(ctx context.Context, args []string, root string, out
 			p = reloaded
 			return nil
 		},
-		EnsureInit: func(_ string, _ *app.App, _ string) error {
-			return p.initAndroid(out, diagnostics)
+		EnsureInit: func(identifier string, a *app.App, projectDir string) error {
+			return mobile.EnsureInit(identifier, a, projectDir, mobile.TargetAndroid, ciVal == "true", nil)
 		},
 		BuildTarget: func(target cmandroid.Target, profile cm.Profile, cliOpts mobile.CliOptions) error {
 			if aenv == nil || aenv.NDK == nil {

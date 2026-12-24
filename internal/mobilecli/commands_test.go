@@ -158,6 +158,14 @@ func TestAndroidCommandDispatch(t *testing.T) {
 			if deps.EnsureInit == nil {
 				t.Fatal("android-studio-script must wire EnsureInit")
 			}
+			// Calling EnsureInit on a missing projectDir must fail (not regenerate the project).
+			missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+			if err := deps.EnsureInit(deps.Identifier, deps.App, missingDir); err == nil {
+				t.Fatal("expected EnsureInit to fail when projectDir does not exist")
+			}
+			if _, statErr := os.Stat(missingDir); !os.IsNotExist(statErr) {
+				t.Fatalf("EnsureInit must not create/regenerate missing projectDir %s", missingDir)
+			}
 			if deps.TargetLibPath == nil {
 				t.Fatal("android-studio-script must wire TargetLibPath")
 			}

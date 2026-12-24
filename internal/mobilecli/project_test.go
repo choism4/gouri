@@ -254,14 +254,32 @@ func TestAndroidInitGeneratesProjectAndPluginSources(t *testing.T) {
 			t.Fatalf("expected generated %s: %v", rel, err)
 		}
 	}
-	// Assert generated BuildTask.kt invokes "gouri" (kills mutation #15).
+	// Assert generated BuildTask.kt embeds the running gouri absolute path (matching tauri-cli 2.12.6 init.rs:125-134).
 	buildTaskPath := filepath.Join(projDir, "buildSrc/src/main/java/com/example/sample/kotlin/BuildTask.kt")
 	bt, err := os.ReadFile(buildTaskPath)
 	if err != nil {
 		t.Fatalf("read BuildTask.kt: %v", err)
 	}
-	if !strings.Contains(string(bt), `val executable = "gouri"`) {
-		t.Fatalf("expected BuildTask.kt to invoke gouri:\n%s", string(bt))
+	wantBin := currentGouriBinary()
+	if !filepath.IsAbs(wantBin) {
+		t.Fatalf("currentGouriBinary() = %q, want absolute path", wantBin)
+	}
+	wantEsc := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(wantBin, `\`, `\\`), `"`, `\"`), `$`, `\$`)
+	if !strings.Contains(string(bt), `val executable = "`+wantEsc+`"`) {
+		t.Fatalf("expected BuildTask.kt to invoke %q:\n%s", wantEsc, string(bt))
+	}
+	if strings.Contains(string(bt), `val executable = "gouri"`) {
+		t.Fatalf("BuildTask.kt must not use bare gouri from PATH:\n%s", string(bt))
+	}
+	for _, tc := range []struct{ in, want string }{
+		{`C:\bin\gouri.exe`, `C:\bin\gouri`},
+		{`C:\bin\gouri.cmd`, `C:\bin\gouri`},
+		{`C:\bin\gouri.bat`, `C:\bin\gouri`},
+		{`/usr/local/bin/gouri`, `/usr/local/bin/gouri`},
+	} {
+		if got := trimWindowsExecExt(tc.in); got != tc.want {
+			t.Fatalf("trimWindowsExecExt(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 	settings, err := os.ReadFile(filepath.Join(projDir, "tauri.settings.gradle"))
 	if err != nil {
