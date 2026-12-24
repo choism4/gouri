@@ -172,17 +172,29 @@ func keychainPaths(raw []byte) ([]string, error) {
 }
 
 // checkKeychainJournal checks only the external keychain paths written to the
-// recovery journal, never our generated random keychain name, fixed suffix, or
-// JSON field names.
+// recovery journal (both raw and JSON-encoded forms), never our generated
+// random keychain name, fixed suffix, or JSON field names.
 func checkKeychainJournal(policy *signingPolicy, state keychainState, session *signingSession) error {
 	target := &state
 	if session != nil && session.original != nil {
 		target = session.original
 	}
-	if err := policy.check("keychain recovery journal", target.List...); err != nil {
-		return err
+	checkPath := func(path string) error {
+		if err := policy.check("keychain recovery journal", path); err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(path)
+		if err != nil {
+			return err
+		}
+		return policy.check("keychain recovery journal", string(encoded[1:len(encoded)-1]))
 	}
-	return policy.check("keychain recovery journal", target.Default)
+	for _, path := range target.List {
+		if err := checkPath(path); err != nil {
+			return err
+		}
+	}
+	return checkPath(target.Default)
 }
 
 func snapshotKeychains(d SigningDeps) (keychainState, error) {

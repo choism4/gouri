@@ -1,0 +1,12 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+18	macos,windows,linux	trait-fn	trait DevProcess::kill	31858e017a07	translated	read		internal/port/tauricli/interface.go#DevProcess	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+20	macos,windows,linux	trait-fn	trait DevProcess::wait	ecd2ef1e07c2	translated	read		internal/port/tauricli/interface.go#DevProcess	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+22	macos,windows,linux	trait-fn	trait DevProcess::manually_killed_process	dfa00bf0c087	translated	read		internal/port/tauricli/interface.go#DevProcess	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+26	macos,windows,linux	trait-fn	trait AppSettings::get_package_settings	6bff7aed155d	missing	read			Bundler settings omitted from mobile interface shape slice
+27	macos,windows,linux	trait-fn	trait AppSettings::get_bundle_settings	391169375878	missing	read			Bundler settings omitted from mobile interface shape slice
+34	macos,windows,linux	trait-fn	trait AppSettings::app_binary_path	ad28f9716b20	translated	read		internal/port/tauricli/interface.go#AppSettings	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+35	macos,windows,linux	trait-fn	trait AppSettings::get_binaries	d04feebaa8d3	missing	read			Bundler settings omitted from mobile interface shape slice
+40	macos,windows,linux	trait-fn	trait AppSettings::app_name	1d908f54f2ec	translated	read		internal/port/tauricli/interface.go#AppSettings	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+41	macos,windows,linux	trait-fn	trait AppSettings::lib_name	c328cca9c9ee	translated	read		internal/port/tauricli/interface.go#AppSettings	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+43	macos,windows,linux	trait-fn	trait AppSettings::target_triple	b2ffcf085e0c	translated	read		internal/port/tauricli/interface.go#AppSettings	Interface shape only; Go implementation deferred to interface/rust.rs follow-up
+45	macos,windows,linux	trait-fn	trait AppSettings::get_bundler_settings	536afefcbf2f	missing	read			Bundler settings omitted from mobile interface shape slice

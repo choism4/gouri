@@ -614,6 +614,14 @@ func NotRun() { a() }
 type T struct{}
 
 var computed = func() int { return 1 }
+
+var table = map[string]func() int{
+	"hit":    func() int { return 1 },
+	"miss":   func() int { return 2 },
+	"helper": helperFn,
+}
+
+func helperFn() int { return 3 }
 `)
 	write(t, root, "internal/port/w_test.go", "package port\n\nfunc TestUpstream(t *testing.T) {}\n\nfunc helper() {}\n")
 	write(t, root, "pkg/user.go", "package pkg\n\nfunc Use() {}\n")
@@ -624,6 +632,9 @@ example.com/m/internal/port/w.go:5.15,6.6 1 1
 example.com/m/internal/port/w.go:7.16,8.6 1 0
 example.com/m/internal/port/w.go:12.15,12.20 1 0
 example.com/m/internal/port/w.go:16.28,16.38 1 1
+example.com/m/internal/port/w.go:19.23,19.35 1 1
+example.com/m/internal/port/w.go:20.23,20.35 1 0
+example.com/m/internal/port/w.go:24.21,24.33 1 1
 example.com/m/internal/port/w.go:5.15,6.6 1 0
 `
 	c, err := readCoverage(strings.NewReader(profile), "example.com/m")
@@ -640,6 +651,10 @@ example.com/m/internal/port/w.go:5.15,6.6 1 0
 		{"unit:windows", p + "NotRun", "no test runs"},
 		{"unit", p + "Ran," + p + "NotRun", "no test runs " + p + "NotRun"},
 		{"unit", p + "T", "no test runs"},
+		{"unit", p + "table", "no test runs " + p + "table"},
+		{"unit", p + "table@hit", ""},
+		{"unit", p + "table@miss", "no test runs " + p + "table@miss"},
+		{"unit", p + "table@helper", "no test runs " + p + "table@helper"},
 		{"unit", "internal/port/w_test.go#TestUpstream", ""},
 		{"unit", "internal/port/w_test.go#helper", "needs a function"},
 		{"unit", "pkg/user.go#Use", "needs a function"},

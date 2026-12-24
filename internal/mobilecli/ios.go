@@ -20,7 +20,9 @@ import (
 	cmapplecfg "github.com/choism4/gouri/internal/port/cargomobile2/apple/config"
 	"github.com/choism4/gouri/internal/port/cargomobile2/config/app"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/tauricli"
 	"github.com/choism4/gouri/internal/port/tauricli/helpers"
+	"github.com/choism4/gouri/internal/port/tauricli/info"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/ios"
@@ -165,6 +167,56 @@ func (p *project) iosBuildDeps(out, diagnostics io.Writer, env *cm.Env, hooks io
 			Cwd:             p.beforeBuildCWD,
 			FrontendDir:     p.root,
 			PlatformVersion: platformVersion,
+		},
+		SetupRunsBeforeBuild: true,
+		SetupBuild: func(buildOpts *ios.RootBuildOptions, _ ios.TauriConfig, dirs ios.BuildDirs) error {
+			triple := ""
+			if buildOpts != nil && buildOpts.Target != nil {
+				triple = *buildOpts.Target
+			}
+			if triple == "" {
+				triple = ios.DefaultIOSTargetTriple
+			}
+			setupOpts := tauricli.BuildSetupOptions{
+				Target: triple,
+			}
+			if buildOpts != nil {
+				setupOpts.Debug = buildOpts.Debug
+				setupOpts.Features = append([]string(nil), buildOpts.Features...)
+				setupOpts.Args = append([]string(nil), buildOpts.Args...)
+				setupOpts.IgnoreVersionMismatches = buildOpts.IgnoreVersionMismatches
+			}
+			setupCfg := tauricli.BuildSetupConfig{
+				Identifier:        p.Identifier,
+				ProductName:       p.ProductName,
+				BeforeBuildScript: p.beforeBuildScript,
+				BeforeBuildCWD:    p.beforeBuildCWD,
+				FrontendDistDir:   p.Build.FrontendDist,
+				BuildFeatures:     p.Build.Features,
+			}
+			setupDirs := tauricli.Dirs{Frontend: p.root, Tauri: dirs.Tauri}
+			if err := tauricli.SetupBuild(&setupOpts, setupCfg, setupDirs, true, tauricli.BuildSetupDeps{
+				Runner:          hooks.runner,
+				HostGOOS:        hooks.goos,
+				PlatformVersion: platformVersion,
+				TargetTriple:    triple,
+				CheckMismatchedPackages: func(frontendDir, _ string) error {
+					return info.CheckMismatchedPackages(frontendDir, info.CheckOptions{
+						IgnoreVersionMismatches: setupOpts.IgnoreVersionMismatches,
+						Warn:                    func(msg string) { fmt.Fprintln(diagnostics, msg) },
+					})
+				},
+				Info:  func(msg string) { fmt.Fprintln(out, msg) },
+				Warn:  func(msg string) { fmt.Fprintln(diagnostics, msg) },
+				Error: func(msg string) { fmt.Fprintln(diagnostics, msg) },
+			}); err != nil {
+				return err
+			}
+			if buildOpts != nil {
+				buildOpts.Features = setupOpts.Features
+				buildOpts.Args = setupOpts.Args
+			}
+			return nil
 		},
 		Runner:         hooks.runner,
 		Env:            env,

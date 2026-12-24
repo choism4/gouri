@@ -285,6 +285,11 @@ jobs:
         shell: bash
         run: go test -p 2 -count=1 -run '^(TestAdapter|TestScheme)' ./internal/desktopadapter/... ./internal/port/tauri
 
+      # The only test of the script that the adapter puts into the page. It fails without node.
+      - name: Run the desktop transport script with simulated replies
+        shell: bash
+        run: node internal/desktopadapter/testdata/bindings/transport.mjs
+
       - name: Go vet (macOS — full repo)
         if: runner.os == 'macOS'
         shell: bash

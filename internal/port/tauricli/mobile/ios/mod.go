@@ -1807,6 +1807,9 @@ func NewKeychainWithCertificateFile(certPath, certPassword string, deps SigningD
 			}
 			randName = next
 		}
+		if d.policy.contains(randName) {
+			return nil, errors.New("could not generate a temporary keychain name without private material")
+		}
 	}
 	if filepath.Base(randName) != randName || randName == "" {
 		return nil, errors.New("invalid temporary keychain name")

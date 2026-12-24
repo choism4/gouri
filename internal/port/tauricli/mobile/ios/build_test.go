@@ -597,6 +597,68 @@ func TestKeychainJournalPolicyShortPassword(t *testing.T) {
 		t.Fatalf("password \"pw\" in random keychain name falsely refused: %v", err)
 	}
 	_ = kc.Close()
+
+	// JSON-escaped form of a path element must also be checked without tripping on
+	// JSON field names ("List", "Default").
+	for _, tc := range []struct {
+		name string
+		pw   string
+		path string
+	}{
+		{"quote_escape", `\"`, `/tmp/a"b.kc`},
+		{"newline_escape", `\n`, "/tmp/a\nb.kc"},
+		{"html_escape", `\u003c`, `/tmp/a<b.kc`},
+	} {
+		t.Run("json_escape_"+tc.name, func(t *testing.T) {
+			p := &signingPolicy{names: map[string]string{}}
+			p.add("IOS_CERTIFICATE_PASSWORD", tc.pw)
+			err := checkKeychainJournal(p, keychainState{List: []string{tc.path}, Default: "/tmp/ok.kc"}, nil)
+			if err == nil || !strings.HasPrefix(err.Error(), "refusing private material from IOS_CERTIFICATE_PASSWORD in ") {
+				t.Fatalf("expected refusal for %s (%q in %q), got %v", tc.name, tc.pw, tc.path, err)
+			}
+		})
+	}
+
+	// If every generated random keychain name still contains the password, refuse
+	// before creating the recovery journal or invoking security commands.
+	home2 := t.TempDir()
+	certPath2 := filepath.Join(home2, "cert.p12")
+	if err := os.WriteFile(certPath2, []byte("cert"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sessionDir := filepath.Join(home2, "session")
+	if err := os.MkdirAll(sessionDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var securityCalls int
+	runner2 := &fakeIOSRunner{fn: func(c cmutil.Command) (cmutil.CommandOutput, error) {
+		if c.Program == "security" {
+			securityCalls++
+		}
+		return cmutil.CommandOutput{}, nil
+	}}
+	calls := 0
+	_, err = NewKeychainWithCertificateFile(certPath2, "pw", SigningDeps{
+		Runner:  runner2,
+		HomeDir: func() (string, error) { return home2, nil },
+		session: &signingSession{dir: sessionDir},
+		RandomID: func(int) (string, error) {
+			calls++
+			return fmt.Sprintf("pw_name_%02d_abcdef", calls), nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "temporary keychain name") {
+		t.Fatalf("expected refusal when all random names contain password, got %v", err)
+	}
+	if calls != 18 {
+		t.Fatalf("expected 1 initial randName + 1 keychainPassword + 16 retries (18 calls), got %d", calls)
+	}
+	if securityCalls != 0 {
+		t.Fatalf("expected no security commands before refusing colliding name, got %d", securityCalls)
+	}
+	if entries, rerr := os.ReadDir(sessionDir); rerr != nil || len(entries) != 0 {
+		t.Fatalf("expected no journal or keychain created in session dir, got entries=%v err=%v", entries, rerr)
+	}
 }
 
 func TestRunBuildFlowsAndCleanup(t *testing.T) {

@@ -175,7 +175,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 2109	macos,windows,linux	method	Window::unminimize	428f6ba6e606	translated	unit		internal/port/tauri/window_mod.go#Window.Unminimize	translated against tauriruntime fake; not yet independently reviewed
 2116	macos,windows,linux	method	Window::set_decorations	37cc8b9b1a4b	translated	unit		internal/port/tauri/window_mod.go#Window.SetDecorations	translated against tauriruntime fake; not yet independently reviewed
 2133	macos,windows,linux	method	Window::set_shadow	6caee514a0ba	translated	unit		internal/port/tauri/window_mod.go#Window.SetShadow	translated against tauriruntime fake; not yet independently reviewed
-2173	macos,windows,linux	method	Window::set_effects	5c3e97818e30	translated	unit		internal/port/tauri/window_mod.go#Window.SetEffects	uses optional windowEffectsHook until vibrancy slice lands
+2173	macos,windows,linux	method	Window::set_effects	5c3e97818e30	translated	unit		internal/port/tauri/window_mod.go#Window.SetEffects	The hook is window_effects.go#setWindowEffects; not yet independently reviewed
 2176	macos,windows,linux	handler	Window::set_effects::run_on_main_thread	43c95028898e	translated	unit		internal/port/tauri/window_mod.go#Window.SetEffects	translated against tauriruntime fake; not yet independently reviewed
 2182	macos,windows,linux	method	Window::set_always_on_bottom	06d4fcf112eb	translated	unit		internal/port/tauri/window_mod.go#Window.SetAlwaysOnBottom	translated against tauriruntime fake; not yet independently reviewed
 2191	macos,windows,linux	method	Window::set_always_on_top	0a7ca96f5b61	translated	unit		internal/port/tauri/window_mod.go#Window.SetAlwaysOnTop	translated against tauriruntime fake; not yet independently reviewed
