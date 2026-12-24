@@ -156,6 +156,8 @@ func New(collect func() (Options, error)) (*App, error) {
 			o.Builder = tauri.NewBuilder
 		}
 		a := &App{opts: o}
+		desktopowner.SetProcess(a)
+		desktopowner.SetDialog(a)
 		if o.Trays != nil && o.Menus == nil {
 			return nil, fmt.Errorf("%w: tray icons without menus", desktopowner.ErrUnavailable)
 		}
@@ -445,6 +447,79 @@ func (a *App) Quit() {
 	}
 }
 
+// Exit ends the application with code without asking OnExitRequested, from any goroutine.
+// It returns ErrStopped after the application has ended or ErrNoApplication before Run builds it.
+func (a *App) Exit(code int) error {
+	a.mu.Lock()
+	if a.phase >= stopping {
+		err := a.stopped()
+		a.mu.Unlock()
+		return err
+	}
+	handle := a.handle
+	if handle == nil {
+		a.mu.Unlock()
+		return ErrNoApplication
+	}
+	a.quits++
+	a.mu.Unlock()
+	if err := handle.RequestExit(int32(code)); err != nil {
+		a.mu.Lock()
+		if a.quits > 0 {
+			a.quits--
+		}
+		a.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// Restart asks the application to exit and run Options.Restart once cleanup completes.
+func (a *App) Restart() error {
+	a.mu.Lock()
+	if a.phase >= stopping {
+		err := a.stopped()
+		a.mu.Unlock()
+		return err
+	}
+	handle := a.handle
+	if handle == nil {
+		a.mu.Unlock()
+		return ErrNoApplication
+	}
+	a.restart = true
+	a.mu.Unlock()
+	if err := handle.RequestExit(tauri.RestartExitCode); err != nil {
+		a.mu.Lock()
+		a.restart = false
+		a.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// Cleanup releases the port's native resources before an external installer or updater exits
+// the process itself. Safe to call after the application has already ended.
+func (a *App) Cleanup() {
+	_ = a.Call(func() {
+		a.mu.Lock()
+		native := a.native
+		a.mu.Unlock()
+		if native != nil {
+			native.CleanupBeforeExit()
+		}
+	})
+}
+
+// Parent returns the borrowed top-level native window handle for label (NSWindow, HWND, or
+// GtkWindow), or 0 if the window is gone. Intended for dialogs running inside Call.
+func (a *App) Parent(label string) uintptr {
+	if label == "" {
+		return 0
+	}
+	return a.WindowToplevelHandle(label)
+}
+
 // RequestExit asks OnExitRequested and quits if that agrees, as the quit entry of a menu does.
 func (a *App) RequestExit() bool {
 	if !a.exitAllowed() {
@@ -481,7 +556,7 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 	case tauriruntime.RunEventExitRequested:
 		a.mu.Lock()
 		quitting, gone := a.quits > 0, a.gone
-		if quitting && v.Code != nil && *v.Code == 0 {
+		if quitting && v.Code != nil && *v.Code != tauri.RestartExitCode {
 			a.quits--
 		}
 		a.mu.Unlock()
