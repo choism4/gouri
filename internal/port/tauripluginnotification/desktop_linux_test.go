@@ -14,9 +14,12 @@ import (
 )
 
 func TestSignalsOfTrackedNotificationAreReportedUntilItCloses(t *testing.T) {
-	s := newShared()
+	n := initDesktop(nil)
 	var seen []string
-	s.handlers = append(s.handlers, func(p *ActionPerformed) { seen = append(seen, p.ActionID) })
+	if err := n.OnAction(func(p *ActionPerformed) { seen = append(seen, p.ActionID) }); err != nil {
+		t.Fatal(err)
+	}
+	s := n.shared
 	s.tracker.ensure()
 	s.tracker.shown[41] = shownEntry{7, map[string]any{"id": 7}}
 

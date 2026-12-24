@@ -101,10 +101,10 @@ func TestCreateTemplateOnWindows(t *testing.T) {
 	}
 }
 
-// Nothing is left of a toast: no string, no object, and no handler, which only the end of the
-// ToastNotification itself releases. Goroutines move between threads meanwhile.
+// Nothing is left of a toast: no string, no object, and no handler. Windows holds the toast for each of
+// its handlers, so those go only when they are removed. Goroutines move between threads meanwhile.
 func TestTemplateIsReleased(t *testing.T) {
-	before := owned.Load()
+	before, live := owned.Load(), liveHandlers()
 	var dropped atomic.Int32
 	const workers, rounds = 4, 100
 	errs := make(chan error, workers)
@@ -124,8 +124,12 @@ func TestTemplateIsReleased(t *testing.T) {
 					{slotDismissed, &handler{iid: iidDismissedHandler, dismissed: func(*ToastDismissalReason) {}, dropped: func() { dropped.Add(1) }}},
 				} {
 					o := h.newObject()
-					err := toast.call("add", h.slot, uintptr(o.p), uintptr(unsafe.Pointer(new(int64))))
+					token := new(int64)
+					err := toast.call("add", h.slot, uintptr(o.p), uintptr(unsafe.Pointer(token)))
 					o.release()
+					if err == nil {
+						err = toast.call("remove", h.slot+1, uintptr(*token))
+					}
 					if err != nil {
 						errs <- err
 						return
@@ -147,8 +151,8 @@ func TestTemplateIsReleased(t *testing.T) {
 	if n := dropped.Load(); n != 2*workers*rounds {
 		t.Errorf("%d handlers were dropped, want %d", n, 2*workers*rounds)
 	}
-	if n := liveHandlers(); n != 0 {
-		t.Errorf("%d handlers are alive", n)
+	if n := liveHandlers(); n != live {
+		t.Errorf("%d handlers are alive, %d before", n, live)
 	}
 }
 
@@ -193,12 +197,13 @@ func TestHandlerObject(t *testing.T) {
 	}
 }
 
-// Real toasts, one after the other. Each is hidden by the application, which ends it: Windows then
-// lets go of the toast, and with it of the handlers. Windows has to call a handler with the reason.
+// Real toasts, one after the other. Each is hidden by the application, and Windows has to call its handler
+// with that reason. The handlers stay, as those of tauri-winrt-notification 0.8.1 do: see
+// TestTemplateIsReleased.
 func TestNativeToasts(t *testing.T) {
 	guitest.Require(t)
 	before := owned.Load()
-	var dropped, hidden, other atomic.Int32
+	var hidden, other atomic.Int32
 	const (
 		rounds      = 20
 		slotSetting = slotHide + 1 // NotificationSetting: 0 is Enabled
@@ -207,14 +212,14 @@ func TestNativeToasts(t *testing.T) {
 	for i := range rounds {
 		toast := New(PowershellAppID).Title(fmt.Sprintf("Gouri test %d", i)).Text1("").Text2("body").
 			Duration(DurationShort).Sound(nil).AddButton("Yes", "yes").
-			OnActivated(func(*string) { other.Add(1) }, func() { dropped.Add(1) }).
+			OnActivated(func(*string) { other.Add(1) }, nil).
 			OnDismissed(func(reason *ToastDismissalReason) {
 				if reason != nil && *reason == ToastDismissalReasonApplicationHidden {
 					hidden.Add(1)
 				} else {
 					other.Add(1)
 				}
-			}, func() { dropped.Add(1) })
+			}, nil)
 		shown, notifier, err := toast.show()
 		if err != nil {
 			t.Fatalf("toast %d: %v", i, err)
@@ -234,18 +239,12 @@ func TestNativeToasts(t *testing.T) {
 		notifier.release()
 	}
 	deadline := time.Now().Add(60 * time.Second)
-	for liveHandlers() != 0 && time.Now().Before(deadline) {
+	for hidden.Load() < rounds && time.Now().Before(deadline) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Logf("%d toasts: %d reported hidden by the application, %d other events", rounds, hidden.Load(), other.Load())
-	if hidden.Load() == 0 {
-		t.Errorf("no toast was reported as hidden by the application; %d other events; the notification setting is %d", other.Load(), *setting)
-	}
-	if n := liveHandlers(); n != 0 {
-		t.Errorf("%d handlers are still held", n)
-	}
-	if n := dropped.Load(); n != 2*rounds {
-		t.Errorf("%d handlers were dropped, want %d", n, 2*rounds)
+	if n := hidden.Load(); n != rounds {
+		t.Errorf("%d of %d toasts were reported as hidden by the application; the notification setting is %d", n, rounds, *setting)
 	}
 	if n := owned.Load(); n != before {
 		t.Errorf("%d strings or objects were not released", n-before)
