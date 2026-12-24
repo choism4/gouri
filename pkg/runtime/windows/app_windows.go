@@ -122,6 +122,9 @@ func (a *App) Logger() *slog.Logger {
 
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
+	if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	a.cfg = cfg
 	a.hasCfg = true
@@ -266,6 +269,15 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	cfg := a.cfg
 	hasCfg := a.hasCfg
 	a.mu.RUnlock()
+
+	if err := opts.ValidateLegacyOrigin(); err != nil {
+		return nil, err
+	}
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return nil, err
+		}
+	}
 
 	opts.Label = strings.TrimSpace(opts.Label)
 	if opts.Label == "" {

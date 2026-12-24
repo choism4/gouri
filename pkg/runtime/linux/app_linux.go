@@ -135,6 +135,9 @@ func (a *App) WebKitABI() WebKitABI {
 
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
+	if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	a.cfg = cfg
 	a.hasCfg = true
@@ -325,6 +328,15 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	hasCfg := a.hasCfg
 	a.mu.RUnlock()
 
+	if err := opts.ValidateLegacyOrigin(); err != nil {
+		return nil, err
+	}
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return nil, err
+		}
+	}
+
 	opts.Label = strings.TrimSpace(opts.Label)
 	if opts.Label == "" {
 		opts.Label = core.DefaultWindowLabel
@@ -415,6 +427,16 @@ func ensureGTKInitialized(l *nativeLibs) error {
 // Run pins the calling goroutine to the OS main thread, initializes GTK3,
 // opens configured windows if none have been created yet, and enters gtk_main().
 func (a *App) Run() error {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return err
+		}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
