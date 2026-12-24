@@ -28,9 +28,11 @@ type BindingOptions struct {
 }
 
 type Bindings struct {
-	options   BindingOptions
-	commands  *ipc.Router
-	responses *responseQueue
+	options        BindingOptions
+	commands       *ipc.Router
+	responses      *responseQueue
+	useTauriOrigin bool
+	goos           string
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -41,14 +43,14 @@ func NewBindings(o BindingOptions) *Bindings {
 		}
 	}
 	o.Async = async
-	return &Bindings{o, ipc.NewRouter(), newResponseQueue(o.Store)}
+	return &Bindings{options: o, commands: ipc.NewRouter(), responses: newResponseQueue(o.Store)}
 }
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
 func (b *Bindings) BindStruct(v any) error                 { return b.commands.BindStruct(v) }
 
 // Connect follows ConnectIPC in the owner's connection list. Scheme
 // wrapping happens per view, after all custom schemes have been registered.
-func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, _ Application) (*tauri.Builder, error) {
+func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Application) (*tauri.Builder, error) {
 	if c == nil || c.Authority == nil {
 		return nil, errors.New("bindings require an IPC authority")
 	}
@@ -56,9 +58,23 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, _ Applicati
 	if !ok || c.DesktopIPC != nil {
 		return nil, errors.New("bindings require a single desktop IPC policy")
 	}
+	b.useTauriOrigin = app.UseTauriOrigin
+	b.goos = app.effectiveGOOS()
+	b.responses.useTauriOrigin = app.UseTauriOrigin
+	b.responses.goos = b.goos
 	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
 	c.DesktopIPC = b
 	return builder, nil
+}
+
+// UseTauriOrigin reports whether Connect bound this adapter in Tauri origin mode.
+func (b *Bindings) UseTauriOrigin() bool { return b != nil && b.useTauriOrigin }
+
+func (b *Bindings) effectiveGOOS() string {
+	if b != nil && b.goos != "" {
+		return b.goos
+	}
+	return runtime.GOOS
 }
 
 //go:embed bindings.js
@@ -71,11 +87,16 @@ func (b *Bindings) KeyScript(script string, https bool) (string, error) {
 	if strings.Count(script, anchor) != 1 {
 		return "", errors.New("desktop IPC requires the standard invoke script")
 	}
-	base := "gouri://localhost"
-	if runtime.GOOS == "windows" || runtime.GOOS == "android" {
-		base = "http://gouri.localhost"
-		if https {
-			base = "https://gouri.localhost"
+	var base string
+	if b.useTauriOrigin {
+		base = TauriOrigin(b.effectiveGOOS(), https)
+	} else {
+		base = "gouri://localhost"
+		if isWindowsOrAndroid(b.effectiveGOOS()) {
+			base = "http://gouri.localhost"
+			if https {
+				base = "https://gouri.localhost"
+			}
 		}
 	}
 	const directIPCMaxURLLength = 4096

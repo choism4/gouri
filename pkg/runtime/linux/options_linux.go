@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && (!android || !gouri_port)
 
 package linux
 

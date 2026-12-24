@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	porturl "github.com/choism4/gouri/internal/port/url"
@@ -32,6 +34,11 @@ type Settings struct {
 	EnvDev    string // GOURI_DEV
 }
 
+// readsDevURL says whether build.devUrl has an effect.
+func (s Settings) readsDevURL() bool {
+	return strings.TrimSpace(s.EnvDevURL) == "" && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev))
+}
+
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
@@ -42,6 +49,48 @@ type Application struct {
 	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
 	// setting for a window.
 	DisableIPC map[string]bool
+
+	// UseTauriOrigin mirrors core.AppConfig.UseTauriOrigin.
+	UseTauriOrigin bool
+	// GOOS is the target OS used during conversion (empty defaults to runtime.GOOS).
+	GOOS string
+	// DevURL is the active dev server URL, when development mode selects one.
+	DevURL string
+	// WindowHTTPS records per-window UseHTTPSScheme values for configured windows.
+	WindowHTTPS map[string]bool
+}
+
+func (a Application) effectiveGOOS() string {
+	if a.GOOS != "" {
+		return a.GOOS
+	}
+	return runtime.GOOS
+}
+
+func isWindowsOrAndroid(goos string) bool {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	return goos == "windows" || goos == "android"
+}
+
+// TauriOrigin returns Tauri's single page origin for goos and the per-window
+// useHttpsScheme flag (tauri://localhost on macOS/iOS/Linux;
+// http(s)://tauri.localhost on Windows/Android).
+func TauriOrigin(goos string, https bool) string {
+	return protocol.Origin("tauri", https, isWindowsOrAndroid(goos))
+}
+
+func activeDevURL(cfg *core.Config, s Settings) string {
+	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
+		return dev
+	}
+	if cfg != nil && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev)) {
+		if dev := strings.TrimSpace(cfg.Build.DevURL); dev != "" {
+			return dev
+		}
+	}
+	return ""
 }
 
 // Window is one window in the types of the port.
@@ -52,6 +101,10 @@ type Window struct {
 	// NoFirstPage says that the window must not load anything on its own, as nothing can answer
 	// yet. Config.URL is about:blank then. The application loads a page itself later.
 	NoFirstPage bool
+
+	// What the configuration says at the time the window is made, for whoever makes it.
+	GlobalTauri     bool // app.withGlobalTauri
+	MacOSPrivateAPI bool // app.macOSPrivateApi
 }
 
 // InvalidLabelError is the refusal of a window label that the port does not know. The current
@@ -68,7 +121,14 @@ func (e InvalidLabelError) Error() string {
 // Settings that only the gouri command reads are not translated: bundle.frameworks, targets,
 // createUpdaterArtifacts, macOS, windows and linux. notConverted in the tests is the exact list.
 func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
-	app := Application{Assets: cfg.Assets, DisableIPC: map[string]bool{}}
+	app := Application{
+		Assets:         cfg.Assets,
+		DisableIPC:     map[string]bool{},
+		UseTauriOrigin: cfg.App.UseTauriOrigin,
+		GOOS:           s.GOOS,
+		DevURL:         activeDevURL(&cfg, s),
+		WindowHTTPS:    map[string]bool{},
+	}
 	c := tauriutils.DefaultConfig()
 	c.Schema = optional(cfg.Schema)
 	c.ProductName = optional(cfg.ProductName)
@@ -104,6 +164,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		c.App.Windows = append(c.App.Windows, w.Config)
 		if w.DisableIPC {
 			app.DisableIPC[w.Config.Label] = true
+		}
+		if options.UseHTTPSScheme {
+			app.WindowHTTPS[w.Config.Label] = true
 		}
 	}
 	app.Config = c
@@ -145,11 +208,12 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		}
 	}
 
-	address, page, err := windowURL(cfg, o.URL, s)
+	address, page, err := windowURL(cfg, o.URL, s, o.UseHTTPSScheme)
 	if err != nil {
 		return Window{}, fmt.Errorf("window %q: %w", w.Label, err)
 	}
 	w.URL = address
+	w.UseHTTPSScheme = o.UseHTTPSScheme
 
 	w.Width, w.Height = core.DefaultWindowWidth, core.DefaultWindowHeight
 	if o.Width > 0 {
@@ -211,7 +275,11 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		agent = strings.TrimSpace(s.UserAgent)
 	}
 	w.UserAgent = optional(agent)
-	return Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}, nil
+	made := Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}
+	if cfg != nil {
+		made.GlobalTauri, made.MacOSPrivateAPI = cfg.App.WithGlobalTauri, cfg.App.MacOSPrivateApi
+	}
+	return made, nil
 }
 
 // vibrancy translates WindowOptions.Vibrancy, which only macOS has. The current backend shows the
@@ -240,24 +308,32 @@ var macOSMaterials = []tauriutils.WindowEffect{
 	tauriutils.WindowEffectUnderWindowBackground, tauriutils.WindowEffectUnderPageBackground,
 }
 
-// windowURL finds the first page of a window by the rules of the current backends. The result is
-// always a complete address, never WebviewUrlApp, for which the port would use tauri://localhost/.
-// page is false if the window has nothing to load.
-func windowURL(cfg *core.Config, own string, s Settings) (address tauriutils.WebviewUrl, page bool, err error) {
+// windowURL finds the first page of a window. When app.useTauriOrigin is false,
+// the result is always a complete address rooted at gouri://localhost/ so
+// existing applications keep their origin byte for byte. When true (and not
+// running against a dev server), it uses Tauri's WebviewUrlApp or resolves
+// relative URLs against Tauri's OS-specific origin.
+func windowURL(cfg *core.Config, own string, s Settings, useHTTPSScheme bool) (address tauriutils.WebviewUrl, page bool, err error) {
+	useTauri := cfg != nil && cfg.App.UseTauriOrigin
 	base, page := appBaseURL, cfg != nil || s.AppScheme
-	if dev := strings.TrimSpace(s.EnvDevURL); dev != "" {
-		base, page = dev, true
-	} else if cfg != nil && !s.SmokeTest && (s.DevMode || isTruthy(s.EnvDev)) {
-		if dev := strings.TrimSpace(cfg.Build.DevURL); dev != "" {
-			base = dev
+	dev := activeDevURL(cfg, s)
+	switch {
+	case dev != "":
+		base = dev
+		if strings.TrimSpace(s.EnvDevURL) != "" {
+			page = true
 		}
+	case useTauri:
+		base = TauriOrigin(s.GOOS, useHTTPSScheme) + "/"
 	}
 
 	target := strings.TrimSpace(own)
 	switch {
 	case target == "" && !page:
 		target = "about:blank"
-	case target == "" && strings.EqualFold(base, appBaseURL):
+	case target == "" && useTauri && dev == "":
+		return tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlApp, Value: "index.html"}, true, nil
+	case target == "" && !useTauri && strings.EqualFold(base, appBaseURL):
 		target = appBaseURL // the port keeps the case of a host it does not know
 	case target == "":
 		target = base

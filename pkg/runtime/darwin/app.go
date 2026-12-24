@@ -100,8 +100,7 @@ type App struct {
 	menuItemEnabled map[pureobjc.ID]bool
 }
 
-// NewApp creates a new macOS Gouri runtime App and loads required Cocoa/WebKit frameworks.
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	if err := objc.LoadFrameworks(); err != nil {
 		return nil, fmt.Errorf("darwin: load frameworks: %w", err)
 	}
@@ -140,6 +139,9 @@ func (a *App) Logger() *slog.Logger {
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
 	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
+	if err := cfg.ValidateLegacyOriginConfig(); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -286,6 +288,15 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	hasCfg := a.hasCfg
 	a.mu.RUnlock()
 
+	if err := opts.ValidateLegacyOrigin(); err != nil {
+		return nil, err
+	}
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return nil, err
+		}
+	}
+
 	opts.Label = strings.TrimSpace(opts.Label)
 	if opts.Label == "" {
 		opts.Label = core.DefaultWindowLabel
@@ -418,6 +429,16 @@ func resolveRelativeURL(baseURL, rel string) string {
 // Run pins the calling goroutine to the OS main thread, initializes NSApplication,
 // opens configured windows if none have been created yet, and enters [NSApp run].
 func (a *App) Run() error {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return err
+		}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 

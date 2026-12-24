@@ -240,6 +240,9 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return e
 	}
 	m.prepareBoundHooks(p, id)
+	if f := m.hooks.prepare; f != nil {
+		f(p, m.viewLookup(p.Label, id))
+	}
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
@@ -409,13 +412,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return nil
 	}
+	tauriMode := false
 	if host := m.context.DesktopIPC; host != nil {
-		p.RegisterUriSchemeProtocol("gouri", host.Scheme(shared, custom["gouri"]))
+		if t, ok := host.(interface{ UseTauriOrigin() bool }); ok && t.UseTauriOrigin() {
+			tauriMode = true
+		} else {
+			p.RegisterUriSchemeProtocol("gouri", host.Scheme(shared, custom["gouri"]))
+		}
 	}
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
-		p.RegisterUriSchemeProtocol("tauri", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+		tauriHandler := func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 			go func() {
 				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
 				out := runtimeResponse(res)
@@ -424,7 +432,11 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 				}
 				reply(out)
 			}()
-		})
+		}
+		if tauriMode {
+			tauriHandler = m.context.DesktopIPC.Scheme(shared, tauriHandler)
+		}
+		p.RegisterUriSchemeProtocol("tauri", tauriHandler)
 	}
 	if m.context.Config.App.Security.AssetProtocol.Enable && m.context.AssetProtocol == nil && custom["asset"] == nil {
 		return MissingSliceError{"enabled asset protocol"}

@@ -285,6 +285,9 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	if handler := pending.NavigationHandler; handler != nil {
 		builder.WithNavigationHandler(func(raw string) bool {
 			u, err := url.Parse(raw)
+			if ask := pending.Extension.Unreadable; err != nil && ask != nil { // not in Tauri
+				return ask(raw)
+			}
 			return err != nil || handler(u)
 		})
 	}
@@ -296,6 +299,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	if handler := pending.DocumentTitleChangedHandler; handler != nil {
 		builder.WithDocumentTitleChangedHandler(handler)
 	}
+	builder.WithExtension(pending.Extension)
 	if handler := pending.PermissionRequestHandler; handler != nil {
 		builder.WithPermissionHandler(func(kind wry.PermissionKind) wry.PermissionResponse {
 			return ToWryPermissionResponse(handler(FromWryPermissionKind(kind)))

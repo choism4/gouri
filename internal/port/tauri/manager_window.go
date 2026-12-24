@@ -81,6 +81,15 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 		data = v.Position
 	case rt.WindowEventCloseRequested:
 		name = "close-requested"
+		if f := m.hooks.closing; f != nil {
+			decision := f(w)
+			if decision != CloseAllowed {
+				_ = v.SignalTx.Send(true)
+			}
+			if decision == CloseRefused {
+				data = map[string]any{"blocked": true}
+			}
+		}
 		if m.listeners.HasJSListener(event.EventNameFromStatic("tauri://close-requested"), filter) {
 			_ = v.SignalTx.Send(true)
 		}

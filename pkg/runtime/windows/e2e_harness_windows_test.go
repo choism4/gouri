@@ -4,6 +4,7 @@ package windows
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"os"
 	"sync"
@@ -149,6 +150,15 @@ document.title = "listening"
 		t.Fatal(got)
 	}
 	if err := desktopcontract.CheckWindowDefaults(h.app); err != nil {
+		t.Fatal(err)
+	}
+	if err := desktopcontract.CheckLabelReuse(h.app, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := desktopcontract.CheckConfiguredDisableIPC(h.app, func(w core.Window) bool { return w.(*Window).disableIPC }, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(desktopcontract.CheckWindowControls(h.app, "windows"), desktopcontract.CheckChildView(h.app, "windows")); err != nil {
 		t.Fatal(err)
 	}
 }

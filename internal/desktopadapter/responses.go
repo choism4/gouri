@@ -22,11 +22,13 @@ import (
 // expiry and eviction. Metadata follows the same FIFO order and is removed
 // on consumption or whenever the store drops its oldest entries.
 type responseQueue struct {
-	ttl   time.Duration
-	mu    sync.Mutex
-	store *ipc.ResponseStore
-	fifo  list.List
-	index map[string]*list.Element
+	ttl            time.Duration
+	useTauriOrigin bool
+	goos           string
+	mu             sync.Mutex
+	store          *ipc.ResponseStore
+	fifo           list.List
+	index          map[string]*list.Element
 }
 type receipt struct {
 	stop  func()
@@ -83,8 +85,18 @@ func (q *responseQueue) discardDead() {
 		}
 	}
 }
+func (q *responseQueue) canUseResponseScheme(origin string, https bool) bool {
+	if !q.useTauriOrigin {
+		return ipc.CanUseIPCResponseScheme(origin, "")
+	}
+	if _, err := parseStrictOrigin(origin); err != nil {
+		return false
+	}
+	return origin == TauriOrigin(q.goos, https)
+}
+
 func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
-	if d.current == nil || !d.live() || !ipc.CanUseIPCResponseScheme(d.origin, "") || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
+	if d.current == nil || !d.live() || !q.canUseResponseScheme(d.origin, viewHTTPS(d.view)) || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
 		return "", false
 	}
 	q.discardDead()
@@ -208,6 +220,33 @@ func ipcFailure(status int) http.Response[[]byte] {
 	return schemeResponse(status, map[string]string{"Vary": "Origin", "Cache-Control": "no-store"}, nil)
 }
 
+func ipcFailureOrigin(status int, allowOrigin string) http.Response[[]byte] {
+	h := map[string]string{"Cache-Control": "no-store"}
+	if allowOrigin != "" {
+		h["Access-Control-Allow-Origin"] = allowOrigin
+	}
+	return schemeResponse(status, h, nil)
+}
+
+func withAllowOrigin(h map[string]string, useTauriOrigin bool, allowOrigin string) map[string]string {
+	if !useTauriOrigin {
+		return h
+	}
+	out := make(map[string]string, len(h)+1)
+	for k, v := range h {
+		out[k] = v
+	}
+	out["Access-Control-Allow-Origin"] = allowOrigin
+	return out
+}
+
+func viewHTTPS(v commandView) bool {
+	if h, ok := v.(interface{ UseHTTPSScheme() bool }); ok {
+		return h.UseHTTPSScheme()
+	}
+	return false
+}
+
 func endpoint(uri string) (direct, stored bool) {
 	u, e := url.Parse(uri)
 	if e != nil {
@@ -217,12 +256,49 @@ func endpoint(uri string) (direct, stored bool) {
 		strings.EqualFold(u.Hostname(), ipc.IPCResponseHost) || strings.HasPrefix(u.Path, ipc.IPCResponsePathPrefix)
 }
 
+func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bool, token string, ok bool) {
+	var pathPart string
+	switch {
+	case !isWindowsOrAndroid(goos) && strings.HasPrefix(uri, "tauri://localhost/"):
+		pathPart = strings.TrimPrefix(uri, "tauri://localhost")
+	case isWindowsOrAndroid(goos):
+		expected := TauriOrigin(goos, https)
+		if !strings.HasPrefix(uri, expected+"/") {
+			return false, false, "", false
+		}
+		pathPart = strings.TrimPrefix(uri, expected)
+	default:
+		return false, false, "", false
+	}
+	if idx := strings.IndexAny(pathPart, "?#"); idx >= 0 {
+		pathPart = pathPart[:idx]
+	}
+	switch {
+	case strings.HasPrefix(pathPart, ipc.DirectIPCPathPrefix):
+		return true, false, "", true
+	case strings.HasPrefix(pathPart, ipc.IPCResponsePathPrefix):
+		tok := strings.TrimPrefix(pathPart, ipc.IPCResponsePathPrefix)
+		return false, true, tok, tok != "" && !strings.ContainsAny(tok, "/\\?#")
+	default:
+		return false, false, "", false
+	}
+}
+
 // Scheme reserves both IPC paths before the public router sees the URL.
 // OPTIONS describes the transport only and never executes or consumes.
 func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler {
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 		uri, method := r.URI.String(), strings.ToUpper(r.Method.String())
-		direct, stored := endpoint(uri)
+		v, hasView := p.Lookup(label).(commandView)
+		https := viewHTTPS(v)
+		var direct, stored bool
+		var tauriToken string
+		var tauriTokenOK bool
+		if b.useTauriOrigin {
+			direct, stored, tauriToken, tauriTokenOK = parseTauriDirectOrResponse(uri, b.effectiveGOOS(), https)
+		} else {
+			direct, stored = endpoint(uri)
+		}
 		if !direct && !stored {
 			if next == nil {
 				reply(failure(404))
@@ -231,37 +307,51 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			return
 		}
+		allowOrigin := "*"
+		if b.useTauriOrigin {
+			allowOrigin = TauriOrigin(b.effectiveGOOS(), https)
+		}
+		fail := func(status int) http.Response[[]byte] {
+			if b.useTauriOrigin {
+				return ipcFailureOrigin(status, allowOrigin)
+			}
+			return ipcFailure(status)
+		}
 		if method == "OPTIONS" {
 			reqOrigin := ""
 			if headers, ok := publicHeaders(r.Headers); ok {
 				reqOrigin = ipc.RequestHeader(headers, "Origin")
 			}
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
-			h["Access-Control-Allow-Headers"] = "*"
+			if !b.useTauriOrigin {
+				h["Access-Control-Allow-Headers"] = "*"
+			} else {
+				h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
+				h["Access-Control-Allow-Headers"] = "Content-Type, Tauri-Invoke-Key, X-Gouri-Req-Id, X-Gouri-Response-Method, X-Gouri-Document"
+			}
 			reply(schemeResponse(status, h, data))
 			return
 		}
 		headers, ok := publicHeaders(r.Headers)
 		if !ok {
-			reply(ipcFailure(400))
+			reply(fail(400))
 			return
 		}
 		origin := ipc.RequestHeader(headers, "Origin")
 		if (!stored && method != "POST") || (stored && method != "GET" && method != "HEAD" && !(method == "POST" && headers["X-Gouri-Response-Method"] == "GET")) {
 			_, h, data := ipc.FormatDirectIPCError(method, origin, ipc.ErrCodePermissionDenied+": only POST and OPTIONS are allowed, not "+method)
-			res := schemeResponse(405, h, data)
+			res := schemeResponse(405, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data)
 			res.Status, _ = http.StatusCodeFromUint16(405)
 			reply(res)
 			return
 		}
-		v, ok := p.Lookup(label).(commandView)
-		if !ok || v.Label() != label {
-			reply(ipcFailure(403))
+		if !hasView || v.Label() != label {
+			reply(fail(403))
 			return
 		}
 		p.SchemeSender(v, r, func(sender port.CommittedSender) {
 			if sender.Label == "" { // nothing has run, so the key script sends it once more
-				reply(ipcFailure(int(port.DocumentRefused.Uint16())))
+				reply(fail(int(port.DocumentRefused.Uint16())))
 				return
 			}
 			var parsed ipc.DirectIPCRequest
@@ -273,49 +363,81 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				if method == "POST" && headers["X-Gouri-Response-Method"] == "GET" {
 					method = "GET"
 				}
-				token, ok := ipc.ParseIPCResponseToken(uri)
-				if !ok || direct {
-					reply(ipcFailure(400))
+				var token string
+				var tokOK bool
+				if b.useTauriOrigin {
+					token, tokOK = tauriToken, tauriTokenOK
+				} else {
+					token, tokOK = ipc.ParseIPCResponseToken(uri)
+				}
+				if !tokOK || direct {
+					reply(fail(400))
 					return
 				}
 				el = b.responses.lookup(token)
 				if el == nil {
-					reply(missingReceipt(method, headers))
+					res := missingReceipt(method, headers)
+					if b.useTauriOrigin {
+						res.Headers.Insert(http.MustParseHeaderName("Access-Control-Allow-Origin"), http.MustHeaderValue(allowOrigin))
+					}
+					reply(res)
 					return
 				}
 				cmd = el.Value.(receipt).doc.command
 			} else {
 				var err error
-				parsed, ok, err = ipc.ParseDirectIPCRequest(uri, headers, r.Body)
+				parseURI := uri
+				if b.useTauriOrigin {
+					if u, pe := url.Parse(uri); pe == nil {
+						parseURI = u.EscapedPath()
+						if u.RawQuery != "" {
+							parseURI += "?" + u.RawQuery
+						}
+					}
+				}
+				parsed, ok, err = ipc.ParseDirectIPCRequest(parseURI, headers, r.Body)
 				if err != nil {
-					reply(schemeResponse(ipc.FormatDirectIPCError(method, origin, err.Error())))
+					status, h, data := ipc.FormatDirectIPCError(method, origin, err.Error())
+					reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
 					return
 				}
 				if !ok {
-					reply(ipcFailure(400))
+					reply(fail(400))
 					return
 				}
 				cmd = parsed.Cmd
+			}
+			if b.useTauriOrigin {
+				if _, err := parseStrictOrigin(headers["Origin"]); err != nil {
+					reply(fail(403))
+					return
+				}
 			}
 			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
 			req, _, ok := authorized.For(v)
 			if !ok {
 				if !stored && denial != "" {
-					reply(schemeResponse(ipc.FormatDirectIPCError(method, origin, denial)))
+					status, h, data := ipc.FormatDirectIPCError(method, origin, denial)
+					reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
 				} else {
-					reply(ipcFailure(403))
+					reply(fail(403))
 				}
 				return
 			}
 			d := bindingDocument(v, req)
 			if stored {
-				reply(b.responses.read(el, d, method, headers))
+				res := b.responses.read(el, d, method, headers)
+				if b.useTauriOrigin {
+					res.Headers.Insert(http.MustParseHeaderName("Access-Control-Allow-Origin"), http.MustHeaderValue(allowOrigin))
+				}
+				reply(res)
 				return
 			}
 			d.ctx = ipc.WithHeaders(d.ctx, headers)
 			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
-				reply(schemeResponse(ipc.FormatDirectIPCResponse(method, origin, entry)))
-			}, func() { reply(ipcFailure(403)) })
+				status, h, data := ipc.FormatDirectIPCResponse(method, origin, entry)
+				reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
+			}, func() { reply(fail(403)) })
 		})
 	}
 }

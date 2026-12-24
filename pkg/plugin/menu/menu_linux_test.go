@@ -1,4 +1,4 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && (!gouri_port || !linux || android)
 
 package menu
 

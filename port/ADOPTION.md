@@ -36,7 +36,8 @@ materialize the app once at first CreateWindow or Run, whichever comes first. A 
 window must already support setters and return creation errors. Preserve the existing
 rule that Run creates the configured windows in order only when none were created. Disable
 automatic duplication in the port setup list. Keep Bind live through the router. Specify
-late Configure behavior with a public test before freezing settings that cannot be changed.
+late Configure behavior with a public test before freezing settings that cannot be changed;
+the decision is in the table of differences.
 
 A public window points to one managed WebviewWindow and its generation. Take a snapshot
 before dispatch, drop locks before calling user code and check identity again on return.
@@ -55,7 +56,7 @@ A reused label must never redirect a stale handle or reply.
 | App.Emit(event, payload) | Deliver once per eligible view through the manager. Preserve the DOM CustomEvent named `gouri://<event>` with JSON detail, including nil as null and nil-slice normalization. Tauri listener IDs and event names are a separate subscription API. |
 | App.CreateWindow(opts) | WebviewWindowBuilder and Build, one label for both halves. Return the wrapper only after successful attachment. Clean up both halves on failure. |
 | App.Run() | Build and use the returning event loop (RunReturn), propagate setup and runtime errors, then clean up. Never exit the host process from the adapter. |
-| App.Quit() | Request app exit through AppHandle. Honor exit prevention, distinguish restart and drain teardown once. |
+| App.Quit() | Request app exit through AppHandle. Do not ask OnExitRequested, as today; only RequestExit asks. Distinguish restart and drain teardown once. |
 | Window.ID() | Label, stable even after close. Native identifiers are separate. |
 | Window.SetTitle(title) | Window.SetTitle. Preserve the void signature and report dispatch failures through the logger. |
 | Window.SetSize(width,height) | SetSize with physical inner pixels at current scale. Test nonpositive input and rounding. Creation dimensions are logical. |
@@ -208,6 +209,75 @@ a service means it has no direct replacement in the app runtime.
 | upload | WithChannelSenderResolver, WithHTTPClient, WithWindowEval | Keep upload service and bind progress to the invoking view. |
 | window_state | WithAppIdentifier, WithDefaultFlags, WithDenylist, WithDir, WithFilename, WithWindowController | Use manager snapshots and physical monitor geometry. |
 
+#### What each plugin takes from the native layer
+
+This is the state of the default build. The groups are: **0** nothing, **1** only the public
+interfaces of `pkg/core` and `pkg/plugin`, **2** a native window handle, **3** the event loop or its
+thread, **4** a hook of its own in the old backend. A plugin has the highest group that it needs on
+any desktop system.
+
+| Plugin or service | Takes today | Group | Connected by |
+| --- | --- | --- | --- |
+| app, basedirs, path, os, opener, shell | Bind. Files, environment and processes of the system. | 0 | 8 |
+| autostart, http, sql | Bind. | 0 | 8 |
+| `pkg/ipc`, `protocol.Router` | The routers have no native part. | 0 | 6, 8 |
+| fs, log, store | Bind and Emit. The fs channel sender is the Eval of a window. | 1 | 8, 9 |
+| upload | Bind and the Eval of the window that the application resolves. | 1 | 5, 8 |
+| updater | Bind, Emit and a channel sender. On Windows and Linux it ends the process itself after it has started the installer or the new version. | 1 | 8, 9, exit in 12 |
+| process | Bind. Without a backend of the application it calls `os.Exit` and starts the program itself. | 1 | 8, exit in 12 |
+| deep_link | Bind and Emit. The application passes the addresses of `OnOpenURLs` on. | 1 | 8, 9 |
+| single_instance | Emit. It has its own socket or pipe. | 1 | 9 |
+| window, event | The optional window interfaces of `pkg/plugin`, Emit and EmitTo. | 1 | 11 |
+| window_state | The same window interfaces. It saves only when it is told to. | 1 | 10, 12 |
+| clipboard | Linux: its own X11 connection or tools. Windows: `OpenClipboard` without a window. macOS: the main thread. | 3 | 12 |
+| notification | Linux and Windows: tools of the system, and `AppIdentifier` if the application has it. macOS: the main thread. | 3 | 12 |
+| global_shortcut | Linux: only a hook of the application. Windows: the thread of `winui`, which belongs to no application. macOS: the main thread, whose loop delivers the keys. | 3 | 12 |
+| dialog | Linux: GTK on the main thread, which it finds through the loop of the old backend. Windows: the foreground window of the process as the owner. macOS: the main thread. | 2, 3 on Linux and macOS | 12 |
+| menu | macOS: the main thread. Windows: `winui` and the window hooks of the old backend. Linux: only a hook of the application. | 4 | 11 |
+| tray | macOS: the main thread. Windows: the thread of `winui`. Linux: only a hook of the application. | 3 | 11 |
+| protocol `AttachDarwin`, `AttachWindows`, `AttachLinux` | They take the App type of a platform package. | 4 | 6, constructors |
+
+On macOS the main thread is reached through the main queue of the process. That needs a running main
+loop and not the one of the old backend, so the plugins of group 3 need no change there. The
+thread of `winui` is as independent on Windows.
+
+On Linux the dialogs do need a change. `linux.DispatchMainSync` runs a function on the goroutine of the
+caller as long as the loop of the old backend does not run, which is always so with the port. A dialog
+would call GTK beside the thread that owns it.
+
+`window_state` also asks for `IsWindowDecorated` and `SetWindowDecorated`. No backend has methods with
+these names, so `FlagDecorated` has no effect on the default build either.
+
+The packages `winui`, `pkg/runtime/windows` and `pkg/runtime/linux` contain the native dialogs and the
+Windows menu and tray thread. Step 14 removes the old window code and has to keep these.
+
+#### What the existing tests show
+
+`go test -tags gouri_port ./pkg/plugin/... ./pkg/ipc` runs the public plugin tests unchanged in the
+opt-in build, on every system in CI. The tests register the commands on an `ipc.Router` or on an application of
+their own. The adapter of step 8 answers through the same `ipc.Router`, so they cover the handlers but not the
+way from a document to them, nor Emit. Step 12 needs one test for that on the finished adapter: every
+command of every plugin arrives with its arguments as a message and as a direct request, and a policy
+that does not list it refuses both.
+
+#### Accessors for step 12
+
+This list is a proposal. Nothing of it is built. A plugin can be made before there is an application, so it finds the
+adapter as the menus do, through a value in `internal/desktopowner`.
+
+| Accessor | Needed by | The official plugin uses | Smallest form |
+| --- | --- | --- | --- |
+| Run on the owner thread | dialog on Linux | `run_on_main_thread` | `Call(func()) error`, which the adapter has. The dialog runs in it as a whole, and its own dispatch is then inline on the right thread. An error if the application has ended, never a call on another thread. |
+| Parent window | dialog, optional | `set_parent(&window)` for the window that sent the command. Not for the open dialog on Linux. | `Parent(label string) uintptr`, borrowed, only inside `Call`, 0 if the window is gone. Without it a dialog keeps what it has today: the foreground window on Windows and no parent elsewhere. |
+| Exit | process | `app.exit(code)` | `Exit(code int) error` |
+| Restart | process | `app.request_restart()` | `Restart() error` |
+| Clean up before the process ends | updater on Windows and Linux | `cleanup_before_exit()`, then the process ends itself | `Cleanup()`. The updater keeps its own exit. |
+| Something to do at the end | single_instance, so that the new process of a restart does not find the old one | an entry in `resources_table`, dropped by `cleanup_before_exit` | `OnCleanup(func())`, once, on the owner thread, before a restart starts the new process |
+
+clipboard, notification and global_shortcut need none of these. The official versions of store, window_state,
+shell and clipboard also save or clean up at `RunEvent::Exit`. The public ones leave that to the
+application today. `OnCleanup` would allow it later, as a separate decision.
+
 ## Origin, policy and response lifetime
 
 The public baseline is [IPC policy](../pkg/ipc/policy.go), [document start](../pkg/ipc/init_scripts.go)
@@ -310,12 +380,45 @@ surface. Record an explicit decision and a regression test before changing any o
 | Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
 | Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Applications may opt into Tauri's address via `app.useTauriOrigin` (design below). |
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
+| Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. A plugin of the port decides as in Tauri: at the end of the last window it gets one request without a code, after the window is destroyed, and if it prevents that the application stays. `TestAdapterLastWindow`. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
+| Late `Configure` | Works after the first `CreateWindow` or during `Run`, as today, for the windows that are made later. A setting that the port has used by then gives an error with its name if it changes: `identifier`, `version`, `mainBinaryName`, `app.security`, `plugins`, `build.devUrl` in development, and the first `assets`. The log names a change without effect. `TestAdapterConfigureLate`, `TestLateChanges`. |
+| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. As in Tauri it uses the arguments and the AppImage of the time when the application was built. Meanwhile an exit gives an error and does not end the process. `TestAdapterRestart`, `TestAdapterRestartEnvironment`, `TestRestartStartsTheProgram`. |
+| Smoke test and a plugin that prevents the exit | Open until the native loops are connected. A plugin of the port can prevent `Quit`, as in Tauri. The limit of a smoke test must end the loop in any case and report that a plugin prevented the exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
 | Command execution | Public Bind and BindStruct run synchronously on the owner thread unless registered as async by the host. An async handler runs on a goroutine. Request options cannot change this choice. A public router returns a captured reply or a recognized JSON envelope. The adapter never evaluates arbitrary router JavaScript. |
 | Response lifetime | The adapter reserves both IPC paths ahead of assets. Each read repeats authorization for the original command and requires the same live view, window, origin and document. Without a document generation it replies inline. GET and HEAD consume once. The SDK uses POST with an explicit read header so the engine supplies Origin. Document context cancellation releases its receipts. A timer expires unread replies even when the queue is idle. |
 | Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace on transports with abort handoff, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. The port has no per-load abort signal yet. A rejected direct fetch falls back to the Tauri transport. As with the public bridge, a network failure after dispatch can repeat a command. A received error response is final. The handoff timer waits for the abort signal. |
 | Asset ranges | Public RangeConfig defaults to MaxChunkBytes 2 MiB, ReadBufferBytes 256 KiB and MaxFullBodyBytes 0 (disabled). Keep public streaming and media behavior. Use port asset semantics for the Tauri scheme. Test seeking, partial reads and empty files. |
+| Reuse of a window label | Decided: as in Tauri. `DestroyWindow` followed by `CreateWindow` with the same label on the main thread works with the current backends, which give the label free at once. The port keeps it until its loop has handled the end of the window. `CreateWindow` waits for that away from the owner thread. On the owner thread nobody else can turn the loop, so it returns `LabelBusyError`. It returns the same without waiting, on every thread, while `OnWindowDestroyed` reports the window that had the label. This also concerns a configured window whose label an application used and closed before `Run`: `Run` fails. The wait ends with an error when the loop ends or the window cannot be destroyed. The public packages have no error value for a label in use, only the text `window "x" already exists`, and every error here starts with it. `CheckLabelReuse` in `internal/desktopcontract` runs on both backends, `TestAdapterLabelAgain` on the port. |
+| A closed window and refused addresses | One error for `Eval` and `LoadURL` on every system: `runtime: window is closed`. `SetTitle` and `SetSize` do nothing. `LoadURL` returns the parse error of the port for an address that is relative or malformed. The current backends partly accept or only log it. `TestAdapterWindowPage`. |
+| Windows that a page makes | Tauri has one registry, so these windows count for the end of the application, `OnWindowDestroyed` reports them, and `CreateWindow` refuses their label. `TestAdapterPageWindows`. |
+| IPC policy | Looked up for each request, by the webview and its present window, never copied into a window. A window has it when it was made before `Run`, by a page or again under an old label. An unknown webview gets an error. A policy or `DisableIPC` without a connected gate is refused at construction, in `Configure` or at creation until step 7 connects one. `DisableIPC` given only to `CreateWindow` ends with that window. `TestAdapterWindowPolicy`. |
+| `DisableIPC` in the configuration | Decided: the restriction belongs to the label. A window with the label of a configured window that has `DisableIPC` is blocked, whether a page or `CreateWindow` makes it. The options of a call can add the restriction and never take it away. The current backends go by the options of the call alone, so a `CreateWindow` that leaves the option out gets access there and loses it here. An application that wants the access back removes `disableIpc` from that window in its configuration. A late `Configure` can exclude the label of an open window at once. A window that was made without IPC stays without it. `CheckConfiguredDisableIPC` in `internal/desktopcontract` runs on both backends. |
+| Menu keys on Windows | Open until the owner has seen it. Tauri: with the focus in the page, the page gets the key of a menu item and the item is not reported. Gouri: the item is reported once, and the page gets the modifiers and all keyup events but no keydown of the key itself, so a page that handles the same key itself does not see it. The public package keeps what works today through `Options.MenuKeysFromPage`; without the option the behavior is that of Tauri. `attachMenuKeys` in `internal/desktopadapter/menukeys_windows.go` is the only place, and the translated layers stay as they are. `port/reference/menu-adapter` runs both positions. |
+| Predefined menu items | As in Tauri, on every system: the item does its action natively and sends no event. The current Windows backend reports an event with the ID of the item and does nothing else. A disabled one becomes an ordinary disabled item with the same text. `TestAdapterMenuItems`. |
+| Menu bars | A bar on screen changes when its menu changes. On Windows each window has a native menu of its own, because Windows destroys a bar with its window. `SetAsAppMenu` replaces the bars of all windows, also those with a menu of their own, as today. Linux shows menus, where the current backend has none. `TestAdapterMenuPerWindow`. |
+| Context menus | A popup needs a window (`ErrNoWindow`). A menu that is open as a context menu changes, is replaced or is destroyed only after it is closed, because the port refuses changes meanwhile. The call that asks for the change returns at once then. `TestAdapterMenuOpen`. |
+| Tray icons | The events keep their names, fields and order. On Windows they have the place of the mouse and of the icon now, which the current backend leaves out, and come in the order in which they happened. Each icon has a native menu of its own that follows the public one, also after `Menu.Destroy`. A hidden icon is made and then hidden, because Tauri has no option for it. On Linux an icon with a hook from `SetLinuxHook` belongs to the hook, and without one the port shows it, where the current backend has none; the indicator keeps its first menu, so `SetMenu(nil)` empties it. `TestAdapterTray*`, `TestPortTray*`. |
+| Images of tray icons | As today: PNG, JPEG and GIF, on macOS also what AppKit reads (as pixels, so a PDF loses its sharpness), and on Windows the stock icon of an application if there is none, which Tauri does not have. An image that cannot be read is an error on every system; the current macOS backend ignores it. `TestAdapterTray`, `TestStockTrayImage`, `TestTrayImageOfAppKit`. |
+| Controls and queries of a window | `internal/desktopadapter/controller.go`. A method with a label finds the window that has it now, and an operation belongs to that window. It is done when the call returns, from any goroutine. Unknown labels, sizes, themes and flags have the error texts of the current backends. `CheckWindowControls` in `internal/desktopcontract` runs on both backends. |
+| Queries before the first window | Monitors, the cursor and the activation policy need the event loop. The first such call on the main thread builds the application, so what `Configure` can still change after it is as after a first window. |
+| `CloseWindow` | It asks as a click does, and the event loop handles it. The current backends ask at once on the main thread. A window is still there when the call returns. |
+| Errors of a window that is closed | The methods with a label return `window "x" not found`. The methods of a window that is closed return `runtime: window is closed`. The current getters of a window have no error and return zero, and the facade keeps that. |
+| Icons | PNG and ICO, as in Tauri. The current backends read what the library of their system reads. |
+| `SetMinSize` | tao enlarges a window that is smaller than its new minimum. The current backends leave that to the next resize. |
+| DirectComposition | The port does not host WebView2 in it. `WindowComposition…` returns 0 and `CommitComposition` the error that a window without it has today. Step 13 needs a decision about `WithDirectComposition`, which must be refused until then. |
+| Quit from the system | Open. On macOS the current backend asks `OnExitRequested` for the Quit item of the menu and Cmd+Q. Tauri does not: AppKit ends the process through `terminate:`, `RunEventExitRequested` does not come and nobody can refuse. The port reports the windows that are left and ends. Keeping today's question needs an answer to `applicationShouldTerminate:`, which tao does not give. Inside a callback `terminate:` gives not even `RunEventExit`, so cleanup there is not promised. |
+| `Run` after one turn | `Run` ends after its first turn if the loop was already told to exit in `RunIteration`, because tao keeps the exit code. Tauri does the same. No public method of `core.App` reaches it. |
+| Answer of `OnReopen` | The callback runs, its answer has no effect. The event of Tauri comes when AppKit already has its answer. Without a callback the first window comes back, as today. `TestAdapterOpenAndReopen`. |
+| Opened addresses | `OnOpenURLs` works on macOS, where Tauri has the event. The current backends for Windows and Linux do not call it either. The event `gouri://open-urls` for the pages comes with the event service in step 11. |
+| Refusing to close | The application is asked before the page, once for each request, and the page hears `{"blocked": true}` if it refused. This is today's order; Tauri asks the page first. A page with a close listener keeps the window open and destroys it itself. `NativeWindow.Close` asks nobody. `TestAdapterCloseVeto`. |
+| A callback that panics | The panic goes to the log under the name it has today, and the answer is to allow. In Tauri the panic ends the process. `TestAdapterCallbacksDoAnything`. |
+| Details of a navigation | wry says only the address. Subframe, new window and the kind of navigation, a failed load, the reason of a failed download and the end of a web process on Windows and Linux wait for `wry.Extension`, which the engines fill in step 10. The same holds for `OnWindowLiveResize`. Until then these callbacks stay silent and `NavigationType` is `other`. On macOS a link to a new window is asked about twice until then. |
+| Addresses that the port cannot read | Tauri lets such a navigation through without a question. The callback gets the text of the address and may refuse. `TestAdapterNavigation`. |
+| New windows of a page | `OnNavigation` is asked. If it agrees, macOS and Linux open nothing and Windows opens the window of WebView2, all as today. Tauri refuses on every system without a handler. |
+| Download and process handlers | They are connected only if the callback is set when the webview is made, because with a handler WebKit also saves files that it shows today. A callback set later through the lifecycle setter does not concern these two. |
+| Downloads in a shared context | Open. In WebKitGTK the first webview of a data directory decides about the downloads of all, also after it has closed. The current backend for Linux finds the webview of each download. The port needs `webkit_download_get_web_view` in step 10, or it loses that. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
 
 At step 3, validate each normalized label in `internal/desktopadapter/config.go` for both
@@ -324,6 +427,45 @@ label and the allowed characters (alphanumerics plus `-`, `/`, `:` and `_`). Kee
 port's Unicode rules. `TestWindowLabel` in `internal/desktopadapter/config_test.go` must
 cover generated labels, Unicode, allowed punctuation and a rejected embedded space or dot.
 Check the error before allocating a native object. Leave legacy validation unchanged.
+
+## Optional interfaces and native accessors at step 10
+
+"Connected" means that `internal/desktopadapter` has it on the systems where the current
+backend has it. An application finds that out by a type assertion, so `DarwinApp`,
+`WindowsApp` and `LinuxApp` each have exactly the methods of their backend. `TestSurface`
+reads the sources of the three packages. It fails for a public method of `App` or `Window`
+that is neither connected nor listed there with its step or its reason.
+
+| Interface or accessor | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| core.NativeWindowProvider, NativeWindowController | connected | connected | connected, the XID on X11 |
+| core.WindowReloader, MonitorProvider | connected | connected | connected |
+| core.MainThreadDispatcher | connected in step 4 | connected in step 4 | connected in step 4 |
+| core.NativeChildHost | connected | connected | not available, as today |
+| core.WindowLifecycleHookSetter | step 9 | step 9 | step 9 |
+| core.AssetProvider, FSAssetProvider | step 6 | step 6 | step 6 |
+| plugin.WindowController and the controllers for drag, list, focus, visibility, geometry, title, cursor, state, metrics, outer position, theme, chrome and flags | connected | connected | connected |
+| plugin.WindowEventController | EmitTo in step 9 | EmitTo in step 9 | EmitTo in step 9 |
+| plugin.WebviewZoomController | connected | not available, as today | not available, as today |
+| Flag `visibleOnAllWorkspaces` | connected | `errors.ErrUnsupported`, as today | connected |
+| Flag `contentProtected` | connected | connected | `errors.ErrUnsupported`, as today |
+| Flags `maximizable`, `minimizable` | connected | connected | connected on X11, `errors.ErrUnsupported` on Wayland, as today |
+| NSView, NSWindow, WKWebView, HWND, WebView HWND, XID, webview offset | connected | connected | connected |
+| Background color | connected | connected | no public name, as today |
+| Title bar style, traffic lights, activation policy | connected | | |
+| Icon of the application, icon of a window | application | connected | connected |
+| DirectComposition | | missing | |
+| WithObjCSchemeHandler, WithHighRefreshRate | missing | | |
+| WebKitABI | | | missing |
+| Vibrancy | translated, the half below it that calls AppKit is missing, the log says so | not available, as today | not available, as today |
+| Taskbar progress, badge, overlay icon | translated, no public name | translated, no public name | translated, no public name |
+| Liquid glass, proxy of a webview, handed-over configuration | translated in [PR 260](https://github.com/choism4/gouri/pull/260), no public name | proxy translated, no public name | proxy translated, no public name |
+| SetMenu, dialogs, IPC policy, bindings, schemes, `LoadHTML` | steps 6, 7, 8, 11 and 12 | same | same |
+
+`TestAdapter…` in `internal/port/tauri` tries the connected ones for three systems in
+memory. `TestPortRealWindows` in `internal/desktopadapter` opens real windows on the macOS
+and Windows machines of the desktop jobs. Linux follows when `tauriruntimewry` has its
+webview.
 
 ### Page URL and storage
 
@@ -364,6 +506,19 @@ changes.
 - Note: matching the origin alone does not recover an existing Tauri profile unless the
   data store matches too (macOS bundle identifier, Windows user data folder; see
   `internal/port/wry/wkwebview/ORIGIN.md`).
+
+> **Storage warning when enabling `app.useTauriOrigin` on an existing Gouri app:**
+> Browser storage (`localStorage`, `sessionStorage`, IndexedDB, Cache API, cookies, service
+> workers, and origin-scoped permissions) is partitioned by page origin. Turning
+> `app.useTauriOrigin: true` on moves the app from `gouri://localhost` (or
+> `http(s)://gouri.localhost`) to `tauri://localhost` (or `http(s)://tauri.localhost`), so
+> the app opens with a new, empty origin. Existing data stored under the old origin is not
+> deleted and not migrated automatically, and is not readable from the new origin. Turning
+> the switch back off restores access to the old origin's data, not data written while it
+> was enabled. On Windows and Android, changing a window's `useHttpsScheme` similarly
+> switches between two separate origins (`http://tauri.localhost` and
+> `https://tauri.localhost`). Existing Gouri apps with user data should leave
+> `useTauriOrigin` off or migrate origin-scoped storage explicitly before enabling it.
 
 **Already implemented in the translated layer**
 

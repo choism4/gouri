@@ -150,6 +150,7 @@ func TestPendingWebviewTakesEverything(t *testing.T) {
 			f.Set(reflect.MakeFunc(f.Type(), nil))
 		}
 	}
+	p.Extension.ProcessTerminated = func() {}
 	taken := reflect.ValueOf(must(p.Take())).Elem()
 	for i := range taken.NumField() {
 		if taken.Type().Field(i).IsExported() && taken.Field(i).IsZero() {

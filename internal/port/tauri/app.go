@@ -46,6 +46,7 @@ type appLoop struct {
 	ranSetup, finishing     bool
 	iterating, closePending bool
 	setupHook               func(*App) error
+	setupErr                error
 	configured              func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error)
 }
 
@@ -89,6 +90,7 @@ type applicationOptions struct {
 }
 
 type appHooks struct {
+	extensionHooks
 	async       map[string]AsyncProtocol
 	invokeKey   string
 	menu        []func(*AppHandle, MenuEvent)
@@ -398,6 +400,9 @@ func (h *AppHandle) Plugin(p *Plugin) error {
 
 func (h *AppHandle) Exit(code int32) error {
 	if e := h.handle.RequestExit(code); e != nil {
+		if h.core.context.ExitReturns {
+			return e
+		}
 		slog.Error("failed to exit", "error", e)
 		h.CleanupBeforeExit()
 		os.Exit(int(code))
@@ -416,12 +421,18 @@ func (h *AppHandle) restartNow() error {
 func (h *AppHandle) RequestRestart() error {
 	h.core.restart.Store(true)
 	if e := h.handle.RequestExit(RestartExitCode); e != nil {
+		if h.core.context.ExitReturns {
+			return e
+		}
 		return h.restartNow()
 	}
 	return nil
 }
 
 func (h *AppHandle) Restart() error {
+	if h.core.context.ExitReturns {
+		return h.RequestRestart()
+	}
 	if h.core.context.MainThread == nil {
 		return MissingSliceError{"runtime main thread probe"}
 	}
@@ -492,6 +503,9 @@ func (a *App) setup() error {
 	return nil
 }
 
+// SetupError is why RunReturn panicked, if the setup failed in it.
+func (a *App) SetupError() error { return a.setupErr }
+
 func (a *App) dispatch(x rt.RunEvent, cb RunCallback) {
 	m := a.manager()
 	switch v := x.(type) {
@@ -535,6 +549,7 @@ func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 		switch v := x.(type) {
 		case rt.RunEventReady:
 			if e := a.setup(); e != nil {
+				a.setupErr = e
 				panic("Failed to setup app: " + e.Error())
 			}
 		case rt.RunEventExitRequested:

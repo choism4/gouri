@@ -395,16 +395,28 @@ func PixelUnitZero() PixelUnit { return LogicalPixelUnit{Unit: LogicalUnitZero()
 // ---------------------------------------------------------------------------
 
 // LogicalPosition is dpi::LogicalPosition<f64>.
-type LogicalPosition struct{ X, Y float64 }
+type LogicalPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
 
 // LogicalPositionF32 is dpi::LogicalPosition<f32>.
-type LogicalPositionF32 struct{ X, Y float32 }
+type LogicalPositionF32 struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
+}
 
 // LogicalPositionI32 is dpi::LogicalPosition<i32>.
-type LogicalPositionI32 struct{ X, Y int32 }
+type LogicalPositionI32 struct {
+	X int32 `json:"x"`
+	Y int32 `json:"y"`
+}
 
 // LogicalPositionU32 is dpi::LogicalPosition<u32>.
-type LogicalPositionU32 struct{ X, Y uint32 }
+type LogicalPositionU32 struct {
+	X uint32 `json:"x"`
+	Y uint32 `json:"y"`
+}
 
 // ToPhysicalI32 is LogicalPosition<f64>::to_physical::<i32>.
 func (p LogicalPosition) ToPhysicalI32(scaleFactor float64) (PhysicalPosition, error) {
@@ -475,16 +487,28 @@ func LogicalPositionFromPhysicalF64(physical PhysicalPositionF64, scaleFactor fl
 }
 
 // PhysicalPosition is dpi::PhysicalPosition<i32>.
-type PhysicalPosition struct{ X, Y int32 }
+type PhysicalPosition struct {
+	X int32 `json:"x"`
+	Y int32 `json:"y"`
+}
 
 // PhysicalPositionU32 is dpi::PhysicalPosition<u32>.
-type PhysicalPositionU32 struct{ X, Y uint32 }
+type PhysicalPositionU32 struct {
+	X uint32 `json:"x"`
+	Y uint32 `json:"y"`
+}
 
 // PhysicalPositionF32 is dpi::PhysicalPosition<f32>.
-type PhysicalPositionF32 struct{ X, Y float32 }
+type PhysicalPositionF32 struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
+}
 
 // PhysicalPositionF64 is dpi::PhysicalPosition<f64>.
-type PhysicalPositionF64 struct{ X, Y float64 }
+type PhysicalPositionF64 struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
 
 // ToLogicalF64 is PhysicalPosition<i32>::to_logical::<f64>.
 func (p PhysicalPosition) ToLogicalF64(scaleFactor float64) (LogicalPosition, error) {
@@ -610,16 +634,28 @@ type Position interface {
 // ---------------------------------------------------------------------------
 
 // LogicalSize is dpi::LogicalSize<f64>.
-type LogicalSize struct{ Width, Height float64 }
+type LogicalSize struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
 
 // LogicalSizeF32 is dpi::LogicalSize<f32>.
-type LogicalSizeF32 struct{ Width, Height float32 }
+type LogicalSizeF32 struct {
+	Width  float32 `json:"width"`
+	Height float32 `json:"height"`
+}
 
 // LogicalSizeI32 is dpi::LogicalSize<i32>.
-type LogicalSizeI32 struct{ Width, Height int32 }
+type LogicalSizeI32 struct {
+	Width  int32 `json:"width"`
+	Height int32 `json:"height"`
+}
 
 // LogicalSizeU32 is dpi::LogicalSize<u32>.
-type LogicalSizeU32 struct{ Width, Height uint32 }
+type LogicalSizeU32 struct {
+	Width  uint32 `json:"width"`
+	Height uint32 `json:"height"`
+}
 
 // ToPhysicalU32 is LogicalSize<f64>::to_physical::<u32>.
 func (s LogicalSize) ToPhysicalU32(scaleFactor float64) (PhysicalSize, error) {
@@ -702,10 +738,16 @@ func LogicalSizeFromPhysicalF64(physical PhysicalSizeF64, scaleFactor float64) (
 }
 
 // PhysicalSize is dpi::PhysicalSize<u32>.
-type PhysicalSize struct{ Width, Height uint32 }
+type PhysicalSize struct {
+	Width  uint32 `json:"width"`
+	Height uint32 `json:"height"`
+}
 
 // PhysicalSizeI32 is dpi::PhysicalSize<i32>.
-type PhysicalSizeI32 struct{ Width, Height int32 }
+type PhysicalSizeI32 struct {
+	Width  int32 `json:"width"`
+	Height int32 `json:"height"`
+}
 
 // CastU32 is PhysicalSize<i32>::cast::<u32> (also matching From<PhysicalSize<i32>>
 // for Size, used at wry webview2/mod.rs:1657).
@@ -714,10 +756,16 @@ func (s PhysicalSizeI32) CastU32() PhysicalSize {
 }
 
 // PhysicalSizeF32 is dpi::PhysicalSize<f32>.
-type PhysicalSizeF32 struct{ Width, Height float32 }
+type PhysicalSizeF32 struct {
+	Width  float32 `json:"width"`
+	Height float32 `json:"height"`
+}
 
 // PhysicalSizeF64 is dpi::PhysicalSize<f64>.
-type PhysicalSizeF64 struct{ Width, Height float64 }
+type PhysicalSizeF64 struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
 
 // ToLogicalF64 is PhysicalSize<u32>::to_logical::<f64>.
 func (s PhysicalSize) ToLogicalF64(scaleFactor float64) (LogicalSize, error) {

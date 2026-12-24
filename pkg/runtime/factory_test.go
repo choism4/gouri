@@ -1,3 +1,5 @@
+//go:build !gouri_port
+
 package runtime
 
 import (

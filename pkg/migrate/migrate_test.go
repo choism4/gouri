@@ -59,8 +59,11 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 	if win.Label != "main" || win.Title != "Tauri Legacy Fixture" || win.Width != 960 || win.Height != 640 || !win.Resizable {
 		t.Errorf("unexpected window options: %+v", win)
 	}
-	if !strings.Contains(cfg.App.Security.CSP, "gouri:") {
-		t.Errorf("expected CSP to include gouri:, got %q", cfg.App.Security.CSP)
+	if !cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=true, got false")
+	}
+	if strings.Contains(cfg.App.Security.CSP, "gouri:") {
+		t.Errorf("expected migrated CSP not to inject gouri:, got %q", cfg.App.Security.CSP)
 	}
 
 	// Verify extracted struct ProjectSummary.
@@ -211,8 +214,11 @@ func TestTranslateConfigV1Fallback(t *testing.T) {
 	if len(cfg.App.Windows) != 1 || cfg.App.Windows[0].Resizable {
 		t.Errorf("unexpected v1 window config: %+v", cfg.App.Windows)
 	}
-	if !strings.Contains(cfg.App.Security.CSP, "gouri:") {
-		t.Errorf("expected gouri: in CSP, got %q", cfg.App.Security.CSP)
+	if !cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=true, got false")
+	}
+	if strings.Contains(cfg.App.Security.CSP, "gouri:") {
+		t.Errorf("expected migrated CSP not to inject gouri:, got %q", cfg.App.Security.CSP)
 	}
 }
 
@@ -830,29 +836,23 @@ func TestTranslateConfigPreservesFullWindowOptionsAndRewritesCSP(t *testing.T) {
 		t.Errorf("win min size = (%d, %d), want (1024, 720)", win.MinWidth, win.MinHeight)
 	}
 
+	if !cfg.App.UseTauriOrigin {
+		t.Errorf("expected app.useTauriOrigin=true, got false")
+	}
 	csp := cfg.App.Security.CSP
 	for _, wantToken := range []string{
 		"default-src 'self'",
 		"ipc:", "asset:", "tauri:",
 		"http://ipc.localhost", "https://asset.localhost", "http://asset.localhost",
 		"http://tauri.localhost", "https://tauri.localhost", "https://ipc.localhost",
-		"gouri:", "http://127.0.0.1:*", "blob:", "data:",
+		"data:",
 	} {
 		if !strings.Contains(csp, wantToken) {
 			t.Errorf("migrated CSP missing %q: %q", wantToken, csp)
 		}
 	}
-	directives := parseCSPDirectivesForTest(csp)
-	for _, dirName := range []string{"img-src", "media-src", "connect-src"} {
-		tokens := directives[dirName]
-		for _, compat := range []string{
-			"gouri:", "asset:", "http://asset.localhost", "https://asset.localhost",
-			"http://127.0.0.1:*", "blob:", "data:",
-		} {
-			if !containsString(tokens, compat) {
-				t.Errorf("%s missing compat token %q in CSP %q", dirName, compat, csp)
-			}
-		}
+	if strings.Contains(csp, "gouri:") {
+		t.Errorf("expected migrated CSP not to inject gouri:, got %q", csp)
 	}
 
 	// Verify serialized gouri.conf.json round-trips cleanly through core.ParseConfig.
@@ -1542,36 +1542,22 @@ func TestTranslateConfigImgSrcPreservationAndLocalSchemes(t *testing.T) {
 	}
 
 	t.Run("preserves all existing origins without duplicates and merges compat tokens", func(t *testing.T) {
-		tauriConf := []byte(`{
-  "productName": "ImgCSPApp",
-  "version": "1.0.0",
-  "identifier": "com.example.imgcsp",
-  "app": {
-    "windows": [{"title": "ImgCSPApp"}],
-    "security": {
-      "csp": "default-src 'self' ipc:; img-src 'self' asset: https://asset.localhost http://asset.localhost tauri: ipc: data: blob: data: blob: https://cdn.example.com http://localhost:8080 https:"
-    }
-  }
-}`)
-
-		cfg, _, warnings, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
-		if err != nil {
-			t.Fatalf("TranslateConfigBytesWithJSON failed: %v", err)
-		}
+		rawCSP := json.RawMessage(`"default-src 'self' ipc:; img-src 'self' asset: https://asset.localhost http://asset.localhost tauri: ipc: data: blob: data: blob: https://cdn.example.com http://localhost:8080 https:"`)
+		csp, warnings := normalizeCSP(rawCSP, false)
 		if len(warnings) != 0 {
 			t.Errorf("unexpected warnings: %v", warnings)
 		}
 
-		dirs := parseCSPDirectivesForTest(cfg.App.Security.CSP)
+		dirs := parseCSPDirectivesForTest(csp)
 		for _, preserved := range []string{"'self'", "asset:", "https://asset.localhost", "http://asset.localhost", "tauri:", "ipc:", "https://cdn.example.com", "http://localhost:8080", "https:"} {
 			if !containsString(dirs["img-src"], preserved) {
-				t.Fatalf("img-src lost existing origin %q: %q", preserved, cfg.App.Security.CSP)
+				t.Fatalf("img-src lost existing origin %q: %q", preserved, csp)
 			}
 		}
 		for _, dirName := range []string{"img-src", "media-src", "connect-src"} {
 			for _, tok := range compatTokens {
 				if !containsString(dirs[dirName], tok) {
-					t.Fatalf("%s missing compat token %q in %q", dirName, tok, cfg.App.Security.CSP)
+					t.Fatalf("%s missing compat token %q in %q", dirName, tok, csp)
 				}
 			}
 		}
@@ -1591,102 +1577,63 @@ func TestTranslateConfigImgSrcPreservationAndLocalSchemes(t *testing.T) {
 	})
 
 	t.Run("default-src restriction materializes img-src, media-src, and connect-src compat tokens", func(t *testing.T) {
-		tauriConf := []byte(`{
-  "productName": "ImgInjectApp",
-  "version": "1.0.0",
-  "identifier": "com.example.imginject",
-  "app": {
-    "security": {
-      "csp": "default-src 'self' https://api.example.com; img-src 'self' data: blob: https://cdn.example.com"
-    }
-  }
-}`)
+		rawCSP := json.RawMessage(`"default-src 'self' https://api.example.com; img-src 'self' data: blob: https://cdn.example.com"`)
+		csp, _ := normalizeCSP(rawCSP, false)
 
-		cfg, _, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
-		if err != nil {
-			t.Fatalf("TranslateConfigBytesWithJSON failed: %v", err)
-		}
-
-		dirs := parseCSPDirectivesForTest(cfg.App.Security.CSP)
+		dirs := parseCSPDirectivesForTest(csp)
 		for _, dirName := range []string{"img-src", "media-src", "connect-src"} {
 			for _, tok := range compatTokens {
 				if !containsString(dirs[dirName], tok) {
-					t.Fatalf("%s missing compat token %q in %q", dirName, tok, cfg.App.Security.CSP)
+					t.Fatalf("%s missing compat token %q in %q", dirName, tok, csp)
 				}
 			}
 		}
 		if !containsString(dirs["media-src"], "https://api.example.com") || !containsString(dirs["connect-src"], "https://api.example.com") {
-			t.Fatalf("expected media-src and connect-src to preserve default-src origins: %q", cfg.App.Security.CSP)
+			t.Fatalf("expected media-src and connect-src to preserve default-src origins: %q", csp)
 		}
 		if !containsString(dirs["img-src"], "https://cdn.example.com") {
-			t.Fatalf("expected img-src to preserve existing origin: %q", cfg.App.Security.CSP)
+			t.Fatalf("expected img-src to preserve existing origin: %q", csp)
 		}
 	})
 
 	t.Run("handles object-shaped CSP with img-src array and unrestricted media/connect when default-src absent", func(t *testing.T) {
-		tauriConf := []byte(`{
-  "productName": "ObjCSPApp",
-  "version": "1.0.0",
-  "identifier": "com.example.objcsp",
-  "app": {
-    "security": {
-      "csp": {
+		rawCSP := json.RawMessage(`{
         "script-src": ["'self'"],
         "img-src": ["'self'", "asset:", "https://asset.localhost", "data:", "blob:", "https://cdn.example.com", "https:"]
-      }
-    }
-  }
-}`)
+      }`)
+		csp, _ := normalizeCSP(rawCSP, false)
 
-		cfg, _, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
-		if err != nil {
-			t.Fatalf("TranslateConfigBytesWithJSON failed: %v", err)
-		}
-
-		dirs := parseCSPDirectivesForTest(cfg.App.Security.CSP)
+		dirs := parseCSPDirectivesForTest(csp)
 		for _, tok := range compatTokens {
 			if !containsString(dirs["img-src"], tok) {
-				t.Fatalf("img-src missing compat token %q in %q", tok, cfg.App.Security.CSP)
+				t.Fatalf("img-src missing compat token %q in %q", tok, csp)
 			}
 		}
 		if _, restricted := dirs["media-src"]; restricted {
-			t.Fatalf("did not expect media-src to be added when default-src is absent: %q", cfg.App.Security.CSP)
+			t.Fatalf("did not expect media-src to be added when default-src is absent: %q", csp)
 		}
 		if _, restricted := dirs["connect-src"]; restricted {
-			t.Fatalf("did not expect connect-src to be added when default-src is absent: %q", cfg.App.Security.CSP)
+			t.Fatalf("did not expect connect-src to be added when default-src is absent: %q", csp)
 		}
 	})
 
 	t.Run("preserves explicit 'none' directives without overriding", func(t *testing.T) {
-		tauriConf := []byte(`{
-  "productName": "NoneImgApp",
-  "version": "1.0.0",
-  "identifier": "com.example.noneimg",
-  "app": {
-    "security": {
-      "csp": "default-src 'self'; img-src 'none'; media-src 'self' https://media.example.com"
-    }
-  }
-}`)
+		rawCSP := json.RawMessage(`"default-src 'self'; img-src 'none'; media-src 'self' https://media.example.com"`)
+		csp, _ := normalizeCSP(rawCSP, false)
 
-		cfg, _, _, err := TranslateConfigBytesWithJSON(tauriConf, "fallback")
-		if err != nil {
-			t.Fatalf("TranslateConfigBytesWithJSON failed: %v", err)
-		}
-
-		dirs := parseCSPDirectivesForTest(cfg.App.Security.CSP)
+		dirs := parseCSPDirectivesForTest(csp)
 		if len(dirs["img-src"]) != 1 || dirs["img-src"][0] != "'none'" {
-			t.Fatalf("expected img-src 'none' preserved, got %v (%q)", dirs["img-src"], cfg.App.Security.CSP)
+			t.Fatalf("expected img-src 'none' preserved, got %v (%q)", dirs["img-src"], csp)
 		}
 		for _, dirName := range []string{"media-src", "connect-src"} {
 			for _, tok := range compatTokens {
 				if !containsString(dirs[dirName], tok) {
-					t.Fatalf("%s missing compat token %q in %q", dirName, tok, cfg.App.Security.CSP)
+					t.Fatalf("%s missing compat token %q in %q", dirName, tok, csp)
 				}
 			}
 		}
 		if !containsString(dirs["media-src"], "https://media.example.com") {
-			t.Fatalf("expected media-src to preserve https://media.example.com: %q", cfg.App.Security.CSP)
+			t.Fatalf("expected media-src to preserve https://media.example.com: %q", csp)
 		}
 	})
 }

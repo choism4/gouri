@@ -22,6 +22,7 @@ import (
 type IPCOptions struct {
 	Policy          *ipc.IPCPolicy
 	InitScripts     []string
+	WindowHTTPS     func(label string) bool
 	Disabled        func(label string) bool
 	DocumentContext func(window, view string) context.Context
 }
@@ -39,7 +40,15 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			return nil, errors.New("desktop IPC policy already installed")
 		}
 		slot := new(policySlot)
-		slot.current.Store(&documentPolicy{o, maps.Clone(app.DisableIPC), app.Config.App.WithGlobalTauri})
+		slot.current.Store(&documentPolicy{
+			IPCOptions:     o,
+			disabled:       maps.Clone(app.DisableIPC),
+			global:         app.Config.App.WithGlobalTauri,
+			useTauriOrigin: app.UseTauriOrigin,
+			goos:           app.effectiveGOOS(),
+			devURL:         app.DevURL,
+			windowHTTPS:    maps.Clone(app.WindowHTTPS),
+		})
 		c.DocumentPolicy = slot
 		return b, nil
 	}
@@ -47,8 +56,54 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 
 type documentPolicy struct {
 	IPCOptions
-	disabled map[string]bool
-	global   bool
+	disabled       map[string]bool
+	global         bool
+	useTauriOrigin bool
+	goos           string
+	devURL         string
+	windowHTTPS    map[string]bool
+}
+
+func (d *documentPolicy) usesHTTPS(window string) bool {
+	if d.WindowHTTPS != nil {
+		return d.WindowHTTPS(window)
+	}
+	return d.windowHTTPS[window]
+}
+
+func (d *documentPolicy) tauriLocalOrigins(window string) []string {
+	origins := []string{TauriOrigin(d.goos, d.usesHTTPS(window))}
+	if d.devURL != "" {
+		if devOrigin := ipc.OriginFromURL(d.devURL); devOrigin != "" {
+			origins = append(origins, devOrigin)
+		}
+	}
+	return origins
+}
+
+func (d *documentPolicy) effectivePolicy(window string) *ipc.IPCPolicy {
+	if !d.useTauriOrigin {
+		return d.Policy
+	}
+	var eff ipc.IPCPolicy
+	if d.Policy != nil {
+		eff = *copyPolicy(d.Policy)
+	}
+	if len(eff.LocalOrigins) == 0 {
+		eff.LocalOrigins = d.tauriLocalOrigins(window)
+	}
+	return &eff
+}
+
+func rawOriginOfURL(raw string) string {
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return raw
+	}
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return scheme + "://" + rest
 }
 
 // The context and the built manager share the same slot. Each operation
@@ -124,10 +179,19 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	if origin == "" || window == "" || view == "" || command == "" {
 		return deny(errors.New("ipc permission denied: missing native request identity"))
 	}
+	if d.useTauriOrigin {
+		// Validate the raw scheme and authority of document before URL
+		// normalization so uppercase scheme/host, userinfo, trailing dots,
+		// default ports (:80/:443), and opaque origins are always refused.
+		if _, err := parseStrictOrigin(rawOriginOfURL(document)); err != nil {
+			return deny(fmt.Errorf("ipc permission denied: invalid origin %q", document))
+		}
+	}
 	if d.blocked(window) || d.blocked(view) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
-	if err := d.Policy.AuthorizeOrigin(window, origin, document, command); err != nil {
+	policy := d.effectivePolicy(window)
+	if err := policy.AuthorizeOrigin(window, origin, document, command); err != nil {
 		return deny(err)
 	}
 	// Tauri uses this internal command to collect a channel delivery.
@@ -135,12 +199,12 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	var scope *ipc.CommandScope
 	if command != port.FetchChannelCommand {
 		var err error
-		scope, err = d.Policy.AuthorizeScoped(window, origin, document, command)
+		scope, err = policy.AuthorizeScoped(window, origin, document, command)
 		if err != nil {
 			return deny(err)
 		}
 	}
-	if !d.Policy.ShouldInjectBridge(window) {
+	if !policy.ShouldInjectBridge(window) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
 	ctx := context.Background()

@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && (!android || !gouri_port)
 
 package linux
 
@@ -87,9 +87,7 @@ type App struct {
 	directInflight               *ipc.DirectInflightTracker
 }
 
-// NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
-// and WebKitGTK shared libraries (preferring WebKit2GTK 4.1 with 4.0 fallback).
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	libs, err := loadNativeLibs()
 	if err != nil {
 		return nil, err
@@ -145,6 +143,9 @@ func (a *App) WebKitABI() WebKitABI {
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
 	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
+	if err := cfg.ValidateLegacyOriginConfig(); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -339,6 +340,15 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	hasCfg := a.hasCfg
 	a.mu.RUnlock()
 
+	if err := opts.ValidateLegacyOrigin(); err != nil {
+		return nil, err
+	}
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return nil, err
+		}
+	}
+
 	opts.Label = strings.TrimSpace(opts.Label)
 	if opts.Label == "" {
 		opts.Label = core.DefaultWindowLabel
@@ -429,6 +439,16 @@ func ensureGTKInitialized(l *nativeLibs) error {
 // Run pins the calling goroutine to the OS main thread, initializes GTK3,
 // opens configured windows if none have been created yet, and enters gtk_main().
 func (a *App) Run() error {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return err
+		}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -1335,7 +1355,7 @@ func (a *App) ReloadWindow(label string) error {
 }
 
 // CloseWindow asks the window matching label to close, like Tauri's close():
-// GTK delivers the same delete-event as the native close button, so
+// it runs the same close-requested flow as the native close button, so
 // tauri://close-requested is emitted and the OnWindowCloseRequested hook or a
 // JS onCloseRequested listener can keep the window open.
 func (a *App) CloseWindow(label string) error {

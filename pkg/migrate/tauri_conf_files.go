@@ -159,7 +159,7 @@ var tauriWindowSpec = &tauriKeySpec{Children: keys(
 	"label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
-	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled",
+	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled", "useHttpsScheme",
 	"backgroundColor", "fullscreen", "acceptFirstMouse", "backgroundThrottling",
 )}
 

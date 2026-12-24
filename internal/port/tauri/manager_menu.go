@@ -8,7 +8,6 @@ package tauri
 
 import (
 	"maps"
-	"runtime"
 	"slices"
 	"sync"
 
@@ -29,7 +28,7 @@ func (m *MenuManager) PrepareWindowMenuCreationHandler(menu *WindowMenu, theme *
 		return nil, nil
 	}
 	m.insert(menu.Menu)
-	if runtime.GOOS == "darwin" {
+	if windowGOOS == "darwin" {
 		return nil, nil
 	}
 	native := menu.Menu
@@ -187,7 +186,7 @@ func (h *AppHandle) SetMenu(v *Menu) (*Menu, error) {
 	m.menu = owned
 	m.mu.Unlock()
 	closeMenu(replaced)
-	if runtime.GOOS == "darwin" {
+	if windowGOOS == "darwin" {
 		return old, h.nativeAppMenu(v, true)
 	}
 	for _, w := range h.Windows() {
@@ -216,7 +215,7 @@ func (h *AppHandle) RemoveMenu() (*Menu, error) {
 		return nil, nil
 	}
 	defer closeMenu(menu)
-	if runtime.GOOS == "darwin" {
+	if windowGOOS == "darwin" {
 		if e := h.nativeAppMenu(menu, false); e != nil {
 			return nil, e
 		}
@@ -247,7 +246,7 @@ func (h *AppHandle) RemoveMenu() (*Menu, error) {
 }
 
 func (r managerRef) setMenuVisibility(show bool) error {
-	if runtime.GOOS == "darwin" {
+	if windowGOOS == "darwin" {
 		return nil
 	}
 	menu := r.Menu()

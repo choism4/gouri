@@ -374,10 +374,6 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	}
 }
 
-// NewApp constructs the native OS runtime implementing core.App for the active GOOS.
-func NewApp(opts ...AppOption) (core.App, error) {
-	return newPlatformApp(collectOptions(opts...))
-}
 func collectOptions(opts ...AppOption) AppOptions {
 	cfg := AppOptions{
 		Scheme: "gouri",

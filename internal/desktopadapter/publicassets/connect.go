@@ -121,17 +121,21 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 		}
 		r = protocol.NewRouter(append(base, o.RouterOptions...)...)
 	}
-	if o.Handler != nil {
-		s.Handlers[name] = o.Handler
-	} else if o.hasPrimary() || (name == "gouri" && configured != nil) {
-		if len(o.RouterOptions) == 0 {
-			s.Handlers[name] = routerHandler(r)
-		} else {
-			s.Handlers[name] = adapt(r.Handle)
+	if !app.UseTauriOrigin {
+		if o.Handler != nil {
+			s.Handlers[name] = o.Handler
+		} else if o.hasPrimary() || (name == "gouri" && configured != nil) {
+			if len(o.RouterOptions) == 0 {
+				s.Handlers[name] = routerHandler(r)
+			} else {
+				s.Handlers[name] = adapt(r.Handle)
+			}
 		}
-	}
-	if name != "gouri" && configured != nil {
-		s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured), protocol.WithBinaryAssetFallback())...))
+		if name != "gouri" && configured != nil {
+			s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured), protocol.WithBinaryAssetFallback())...))
+		}
+	} else if o.Handler != nil && name != "gouri" && name != "tauri" {
+		s.Handlers[name] = o.Handler
 	}
 	if provider, ok := r.Assets().(core.FSAssetProvider); ok {
 		s.Static = provider

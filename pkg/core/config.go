@@ -594,6 +594,11 @@ type AppConfig struct {
 	// private AppKit/WebKit runtime hooks (such as webview background suppression
 	// and display refresh-rate preferences) when available.
 	MacOSPrivateApi bool `json:"macOSPrivateApi,omitempty"`
+	// UseTauriOrigin opts into Tauri's page origin on each OS (tauri://localhost
+	// on macOS, iOS and Linux; http://tauri.localhost or https://tauri.localhost
+	// with useHttpsScheme on Windows and Android). Default false keeps existing
+	// Gouri applications on gouri://localhost.
+	UseTauriOrigin bool `json:"useTauriOrigin,omitempty"`
 }
 
 // SecurityConfig defines webview content security settings.
@@ -714,6 +719,10 @@ type WindowOptions struct {
 	// handles OS file drops and emits tauri://drag-* events. On Windows this
 	// disables HTML5 drag and drop inside the page; set it to false to use that.
 	DragDropEnabled *bool `json:"dragDropEnabled,omitempty"`
+	// UseHTTPSScheme mirrors Tauri's per-window useHttpsScheme (default false).
+	// On Windows and Android with app.useTauriOrigin enabled, true serves the
+	// window from https://tauri.localhost instead of http://tauri.localhost.
+	UseHTTPSScheme bool `json:"useHttpsScheme,omitempty"`
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.
@@ -764,6 +773,34 @@ func (w WindowOptions) IsMinimizable() bool {
 		return true
 	}
 	return *w.Minimizable
+}
+
+// ValidateLegacyOriginConfig rejects app.useTauriOrigin and per-window
+// useHttpsScheme on the legacy runtime backends, which always serve
+// gouri://localhost (or http://gouri.localhost) and must never silently
+// substitute another origin.
+func (c Config) ValidateLegacyOriginConfig() error {
+	if c.App.UseTauriOrigin {
+		return errors.New("app.useTauriOrigin is not supported by the legacy runtime backend; build with -tags gouri_port or set app.useTauriOrigin to false")
+	}
+	for _, w := range c.App.Windows {
+		if err := w.ValidateLegacyOrigin(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateLegacyOrigin rejects useHttpsScheme on the legacy runtime backends.
+func (w WindowOptions) ValidateLegacyOrigin() error {
+	if w.UseHTTPSScheme {
+		label := strings.TrimSpace(w.Label)
+		if label == "" {
+			label = DefaultWindowLabel
+		}
+		return fmt.Errorf("window %q useHttpsScheme is not supported by the legacy runtime backend; build with -tags gouri_port or set useHttpsScheme to false", label)
+	}
+	return nil
 }
 
 // LoadConfig reads gouri.conf.json from disk and applies the platform overlay

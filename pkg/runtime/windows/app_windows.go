@@ -96,8 +96,7 @@ type App struct {
 	envWaiters  []func(*ICoreWebView2Environment, error)
 }
 
-// NewApp creates a new Windows Gouri runtime App.
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	a := &App{
 		logger:         slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		handlers:       make(map[string]core.InvokeHandler),
@@ -132,6 +131,9 @@ func (a *App) Logger() *slog.Logger {
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
 	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
+	if err := cfg.ValidateLegacyOriginConfig(); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -280,6 +282,15 @@ func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	cfg := a.cfg
 	hasCfg := a.hasCfg
 	a.mu.RUnlock()
+
+	if err := opts.ValidateLegacyOrigin(); err != nil {
+		return nil, err
+	}
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return nil, err
+		}
+	}
 
 	opts.Label = strings.TrimSpace(opts.Label)
 	if opts.Label == "" {
