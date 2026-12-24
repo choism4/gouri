@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	macos	static	PENDING	637272d686d2	unreviewed				
+26	macos	fn	pending	2d68c13bf12a	unreviewed				
+37	macos	impl	<PendingGuard as Drop>	7760e37f2b65	unreviewed				
+38	macos	method	<PendingGuard as Drop>::drop	30765f3b6a35	unreviewed				

@@ -1,0 +1,35 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+63	linux	impl	<OnClose as fmt::Debug>	a2ca9a9f8b13	unreviewed				
+64	linux	method	<OnClose as fmt::Debug>::fmt	6817927018a5	unreviewed				
+71	macos,windows,linux	method	NotificationBuilder::new	06b3b0ca4849	unreviewed				
+81	ios,android	method	NotificationBuilder::new#2	9a0908a60a29	unreviewed				
+89	macos,windows,linux,ios,android	method	NotificationBuilder::id	bfd3f472b0d9	unreviewed				
+101	macos,windows,linux,ios,android	method	NotificationBuilder::channel_id	870b3247a63e	unreviewed				
+107	macos,windows,linux,ios,android	method	NotificationBuilder::title	bb925f116bb2	unreviewed				
+113	macos,windows,linux,ios,android	method	NotificationBuilder::body	033b435b6775	unreviewed				
+119	macos,windows,linux,ios,android	method	NotificationBuilder::schedule	5990d976baaa	unreviewed				
+127	macos,windows,linux,ios,android	method	NotificationBuilder::large_body	47362cf27d36	unreviewed				
+133	macos,windows,linux,ios,android	method	NotificationBuilder::summary	d1449c4c9e38	unreviewed				
+139	macos,windows,linux,ios,android	method	NotificationBuilder::action_type_id	743cbb0eb8eb	unreviewed				
+147	macos,windows,linux,ios,android	method	NotificationBuilder::group	57c8b7f3c575	unreviewed				
+153	macos,windows,linux,ios,android	method	NotificationBuilder::group_summary	5a5ad6ccee38	unreviewed				
+159	macos,windows,linux,ios,android	method	NotificationBuilder::sound	afc15c6cac40	unreviewed				
+169	macos,windows,linux,ios,android	method	NotificationBuilder::inbox_line	697cfee7a6a8	unreviewed				
+177	macos,windows,linux,ios,android	method	NotificationBuilder::icon	736562105ff5	unreviewed				
+185	macos,windows,linux,ios,android	method	NotificationBuilder::large_icon	7c22da3ce79f	unreviewed				
+191	macos,windows,linux,ios,android	method	NotificationBuilder::icon_color	b7a91d62571d	unreviewed				
+197	macos,windows,linux,ios,android	method	NotificationBuilder::attachment	47f3eca7b8c9	unreviewed				
+203	macos,windows,linux,ios,android	method	NotificationBuilder::extra	dc25c4544e80	unreviewed				
+215	macos,windows,linux,ios,android	method	NotificationBuilder::ongoing	55f845c72da7	unreviewed				
+221	macos,windows,linux,ios,android	method	NotificationBuilder::auto_cancel	b53ca9468816	unreviewed				
+227	macos,windows,linux,ios,android	method	NotificationBuilder::silent	f0d103fc4f97	unreviewed				
+242	linux	method	NotificationBuilder::on_close	bef1fca603aa	unreviewed				
+252	macos,windows,linux,ios,android	method	NotificationBuilder::when	25cf5a91532e	unreviewed				
+262	macos,windows,linux,ios,android	method	NotificationBuilder::uses_chronometer	41327bb4dabe	unreviewed				
+272	macos,windows,linux,ios,android	method	NotificationBuilder::chronometer_count_down	0e05c7b0cd4b	unreviewed				
+296	macos,windows,linux,ios,android	trait-fn	trait NotificationExt::notification	72efe5d8ad9d	unreviewed				
+299	macos,windows,linux,ios,android	impl	<T as crate::NotificationExt<R>>	96fdb7bbb869	unreviewed				
+300	macos,windows,linux,ios,android	method	<T as crate::NotificationExt<R>>::notification	ea8de2336762	unreviewed				
+306	macos,windows,linux,ios,android	fn	init	c20ded0696ed	unreviewed				
+327	macos,windows,linux	handler	init::on_page_load	0add8d0ac34d	unreviewed				
+334	macos,windows,linux	handler	init::on_event	6c237e514dfc	unreviewed				

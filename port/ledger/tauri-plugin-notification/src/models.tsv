@@ -1,0 +1,81 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos,windows,linux,ios,android	method	Attachment::new	ded0ae5025e6	unreviewed				
+84	macos,windows,linux,ios,android	impl	<ScheduleEvery as Display>	22fd28474290	unreviewed				
+85	macos,windows,linux,ios,android	method	<ScheduleEvery as Display>::fmt	a930a4cf51c3	unreviewed				
+103	macos,windows,linux,ios,android	impl	<ScheduleEvery as Serialize>	c0825fd81c20	unreviewed				
+104	macos,windows,linux,ios,android	method	<ScheduleEvery as Serialize>::serialize	6d840971c81b	unreviewed				
+112	macos,windows,linux,ios,android	impl	<ScheduleEvery as Deserialize>	7df0221fb7d7	unreviewed				
+113	macos,windows,linux,ios,android	method	<ScheduleEvery as Deserialize>::deserialize	9c78a7493ef0	unreviewed				
+200	macos,windows,linux,ios,android	fn	iso8601::serialize	bb32b3019c61	unreviewed				
+261	macos,windows,linux,ios,android	fn	default_id	034ea0da6899	unreviewed				
+265	macos,windows,linux,ios,android	impl	<NotificationData as Default>	ddba9684fa81	unreviewed				
+266	macos,windows,linux,ios,android	method	<NotificationData as Default>::default	08d655365d8b	unreviewed				
+309	macos,windows,linux,ios,android	method	PendingNotification::id	ec04c5cf5e40	unreviewed				
+314	macos,windows,linux,ios,android	method	PendingNotification::title	c8a02cdb644d	unreviewed				
+319	macos,windows,linux,ios,android	method	PendingNotification::body	11d023326fea	unreviewed				
+324	macos,windows,linux,ios,android	method	PendingNotification::schedule	bd0a9dd0be92	unreviewed				
+357	macos,windows,linux,ios,android	method	ActiveNotification::id	ec04c5cf5e40	unreviewed				
+364	macos,windows,linux,ios,android	method	ActiveNotification::tag	3fac786f730c	unreviewed				
+369	macos,windows,linux,ios,android	method	ActiveNotification::title	c8a02cdb644d	unreviewed				
+374	macos,windows,linux,ios,android	method	ActiveNotification::body	11d023326fea	unreviewed				
+381	macos,windows,linux,ios,android	method	ActiveNotification::group	0f173d14793c	unreviewed				
+388	macos,windows,linux,ios,android	method	ActiveNotification::group_summary	142da55d1657	unreviewed				
+395	macos,windows,linux,ios,android	method	ActiveNotification::data	3665d0a10c9b	unreviewed				
+400	macos,windows,linux,ios,android	method	ActiveNotification::extra	b2d6ebb8f9db	unreviewed				
+407	macos,windows,linux,ios,android	method	ActiveNotification::attachments	953e1652ba49	unreviewed				
+414	macos,windows,linux,ios,android	method	ActiveNotification::action_type_id	7134cbaecb85	unreviewed				
+419	macos,windows,linux,ios,android	method	ActiveNotification::schedule	6f914fda3dda	unreviewed				
+426	macos,windows,linux,ios,android	method	ActiveNotification::sound	05fea2b8e7f9	unreviewed				
+465	macos,windows,linux,ios,android	method	ActionType::builder	cb4b8dfac9a0	unreviewed				
+478	macos,windows,linux,ios,android	method	ActionType::id	0297806397b5	unreviewed				
+483	macos,windows,linux,ios,android	method	ActionType::actions	68082b87fc69	unreviewed				
+490	macos,windows,linux,ios,android	method	ActionType::hidden_previews_body_placeholder	15e5fabe8c73	unreviewed				
+497	macos,windows,linux,ios,android	method	ActionType::custom_dismiss_action	8e7907bbe9c8	unreviewed				
+504	macos,windows,linux,ios,android	method	ActionType::allow_in_car_play	24947a084e8a	unreviewed				
+511	macos,windows,linux,ios,android	method	ActionType::hidden_previews_show_title	a8fe6f3c9436	unreviewed				
+518	macos,windows,linux,ios,android	method	ActionType::hidden_previews_show_subtitle	77bd1c62ac5a	unreviewed				
+525	macos,windows,linux,ios,android	method	ActionTypeBuilder::actions	2f2a2b7b8f3b	unreviewed				
+533	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_body_placeholder	8fcfac03d7b0	unreviewed				
+546	macos,windows,linux,ios,android	method	ActionTypeBuilder::custom_dismiss_action	4355e4e19950	unreviewed				
+554	macos,windows,linux,ios,android	method	ActionTypeBuilder::allow_in_car_play	f1c70aa44813	unreviewed				
+562	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_show_title	abf19a343955	unreviewed				
+570	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_show_subtitle	bb4d8f8756c9	unreviewed				
+576	macos,windows,linux,ios,android	method	ActionTypeBuilder::build	81d4fe80bfb3	unreviewed				
+613	macos,windows,linux,ios,android	method	Action::builder	2858b8cda225	unreviewed				
+627	macos,windows,linux,ios,android	method	Action::id	0297806397b5	unreviewed				
+632	macos,windows,linux,ios,android	method	Action::title	bb80eaffa6be	unreviewed				
+639	macos,windows,linux,ios,android	method	Action::requires_authentication	dbfc26bbd30d	unreviewed				
+646	macos,windows,linux,ios,android	method	Action::foreground	5c7a3d9d80ff	unreviewed				
+653	macos,windows,linux,ios,android	method	Action::destructive	fbaf65bb3bbc	unreviewed				
+658	macos,windows,linux,ios,android	method	Action::input	4aa6738008a6	unreviewed				
+665	macos,windows,linux,ios,android	method	Action::input_button_title	fba45e06c9ef	unreviewed				
+672	macos,windows,linux,ios,android	method	Action::input_placeholder	2593bf13a83d	unreviewed				
+681	macos,windows,linux,ios,android	method	ActionBuilder::requires_authentication	e87571f7b4c7	unreviewed				
+689	macos,windows,linux,ios,android	method	ActionBuilder::foreground	18b209b75d64	unreviewed				
+697	macos,windows,linux,ios,android	method	ActionBuilder::destructive	dd88ff8abfa8	unreviewed				
+703	macos,windows,linux,ios,android	method	ActionBuilder::input	5eb6d3b4da71	unreviewed				
+711	macos,windows,linux,ios,android	method	ActionBuilder::input_button_title	53d0a8160e5a	unreviewed				
+719	macos,windows,linux,ios,android	method	ActionBuilder::input_placeholder	83dcf374a0c2	unreviewed				
+725	macos,windows,linux,ios,android	method	ActionBuilder::build	bf99f5305f4d	unreviewed				
+746	macos,windows,linux,ios,android	fn	lenient_notification	0ad46233d8df	unreviewed				
+756	macos,windows,linux,ios,android	method	ActionPerformed::action_id	45ee5f3fa6b4	unreviewed				
+761	macos,windows,linux,ios,android	method	ActionPerformed::input_value	1346107c32b2	unreviewed				
+766	macos,windows,linux,ios,android	method	ActionPerformed::notification	6f2d2c8bc471	unreviewed				
+850	android	method	android::Channel::builder	04730fcc48ff	unreviewed				
+865	android	method	android::Channel::id	bb78d770f011	unreviewed				
+870	android	method	android::Channel::name	d730a78a4a57	unreviewed				
+875	android	method	android::Channel::description	af7eed54f0a3	unreviewed				
+882	android	method	android::Channel::sound	2411ffaff9c1	unreviewed				
+887	android	method	android::Channel::lights	ee5174b1e0f8	unreviewed				
+892	android	method	android::Channel::light_color	0ec894616063	unreviewed				
+897	android	method	android::Channel::vibration	87d1de7f2ab8	unreviewed				
+902	android	method	android::Channel::importance	0d75301d08ab	unreviewed				
+909	android	method	android::Channel::visibility	a5ad8d16cf0e	unreviewed				
+916	android	method	android::ChannelBuilder::description	1ee7b330fdf1	unreviewed				
+924	android	method	android::ChannelBuilder::sound	a8b62fad0679	unreviewed				
+930	android	method	android::ChannelBuilder::lights	ec4f8f7dc828	unreviewed				
+936	android	method	android::ChannelBuilder::light_color	30c7ca6bf64b	unreviewed				
+942	android	method	android::ChannelBuilder::vibration	381bea515a12	unreviewed				
+948	android	method	android::ChannelBuilder::importance	dd54b776063a	unreviewed				
+954	android	method	android::ChannelBuilder::visibility	340dd3462fb2	unreviewed				
+960	android	method	android::ChannelBuilder::build	68fab522593a	unreviewed				

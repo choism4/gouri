@@ -8,6 +8,7 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
@@ -68,6 +69,9 @@ func attachPortPlugins(app core.App) (bool, error) {
 		return false, err
 	}
 	if err := reg.RegisterPortPlugin(tauripluginopener.Init()); err != nil {
+		return false, err
+	}
+	if err := reg.RegisterPortPlugin(tauripluginnotification.Init()); err != nil {
 		return false, err
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {

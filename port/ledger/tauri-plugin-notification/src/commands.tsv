@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	fn	is_permission_granted	ca67335bc3f9	unreviewed				
+23	macos,windows,linux,ios,android	fn	request_permission	0455103e970f	unreviewed				
+31	macos,windows,linux,ios,android	fn	notify	a65f0a963a17	unreviewed				
+45	macos,windows,linux	fn	register_action_types	29295baf2e2f	unreviewed				
+62	macos,windows,linux	fn	remove_active	75dec3596d44	unreviewed				
+77	macos,windows,linux	fn	register_listener	4180bcad438e	unreviewed				
+88	macos,windows,linux	fn	remove_listener	7ba7e9797300	unreviewed				

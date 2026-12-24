@@ -1,0 +1,22 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	windows	fn	show_notification	67aada6c9f88	unreviewed				
+27	windows	handler	show_notification::on_activated	9c0238d8e695	unreviewed				
+35	windows	handler	show_notification::on_dismissed	e03a78db93e1	unreviewed				
+50	windows	fn	build_toast	86490dad0cec	unreviewed				
+111	windows	method	NotificationHandle::wait_for_action	ade608890ed8	unreviewed				
+123	windows	method	NotificationHandle::wait_for_response	e71179c6a8ca	unreviewed				
+136	windows	method	NotificationHandle::on_close	e99c41e37fa7	unreviewed				
+146	windows	impl	<NotificationHandle as Deref>	1e9a0a7afef0	unreviewed				
+149	windows	method	<NotificationHandle as Deref>::deref	f71197eeac09	unreviewed				
+154	windows	impl	<NotificationHandle as DerefMut>	2d4cd935cf5a	unreviewed				
+155	windows	method	<NotificationHandle as DerefMut>::deref_mut	b0ab637cc04c	unreviewed				
+160	windows	impl	<CloseReason as From<Option<ToastDismissalReason>>>	c39ccec13d42	unreviewed				
+161	windows	method	<CloseReason as From<Option<ToastDismissalReason>>>::from	3b71cef310ba	unreviewed				
+174	windows	trait-fn	trait CloseHandler::call	19db8ae036ef	unreviewed				
+177	windows	impl	<F as CloseHandler<CloseReason>>	f06c5398d55b	unreviewed				
+181	windows	method	<F as CloseHandler<CloseReason>>::call	5006e07b2699	unreviewed				
+186	windows	impl	<F as CloseHandler<()>>	42b0be6f8810	unreviewed				
+190	windows	method	<F as CloseHandler<()>>::call	d83173390679	unreviewed				
+209	windows	test	tests::wait_for_action_returns_custom_action	53013b279109	unreviewed				
+221	windows	test	tests::wait_for_action_keeps_closed_compatibility_keyword	15b532629144	unreviewed				
+233	windows	test	tests::wait_for_response_preserves_close_reason	dc043f4d8588	unreviewed				
