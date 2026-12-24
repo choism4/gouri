@@ -24,6 +24,8 @@ type portApp struct {
 
 var _ core.App = (*portApp)(nil)
 
+var endProcess = os.Exit // a test replaces it
+
 func (p *portApp) Bind(command string, handler core.InvokeHandler) {
 	p.bindings.Bind(command, handler)
 }
@@ -40,7 +42,7 @@ func (p *portApp) Run() error {
 	err := p.platformApp.Run()
 	var exit desktopadapter.ExitError
 	if errors.As(err, &exit) {
-		os.Exit(int(exit.Code))
+		endProcess(int(exit.Code))
 	}
 	return err
 }

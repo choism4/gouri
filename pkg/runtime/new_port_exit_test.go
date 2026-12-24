@@ -3,92 +3,77 @@
 package runtime
 
 import (
-	"errors"
-	"fmt"
 	"os"
-	"os/exec"
+	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/desktopowner"
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
-const portExitEnv = "GOURI_PORT_EXIT_TEST"
+type closed func()
+
+func (c *closed) Close() error { (*c)(); return nil }
 
 // The port owns the process, so its Run ends it with the code that plugin:process|exit has asked for. The
 // main of an application knows no such error and would end with 1. CI selects this test by its name.
 func TestPortOwner(t *testing.T) {
-	guitest.Headless(t, "the test program starts itself for this test only, with a runtime in memory")
-	if code := os.Getenv(portExitEnv); code != "" {
-		runAndExit(t, code)
-		return
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for ask, want := range map[string]struct {
+	for _, tc := range []struct {
+		name string
 		code int
-		out  string
+		want []any
 	}{
-		"42": {42, "cleaned up\n"}, // and nothing after Run
-		"0":  {0, "cleaned up\nreturned <nil>\n"},
+		{"another code ends the process", 42, []any{"cleaned up", 42}},
+		{"zero returns", 0, []any{"cleaned up", "returned"}},
 	} {
-		cmd := exec.Command(exe, "-test.run=^TestPortOwner$")
-		cmd.Env = append(os.Environ(), portExitEnv+"="+ask)
-		out, err := cmd.Output()
-		var exit *exec.ExitError
-		if err != nil && !errors.As(err, &exit) {
-			t.Fatal(err)
-		}
-		if code := cmd.ProcessState.ExitCode(); code != want.code || string(out) != want.out {
-			t.Errorf("exit(%s): code %d with %q, want %d with %q\n%s", ask, code, out, want.code, want.out, stderrOf(exit))
-		}
-	}
-}
+		t.Run(tc.name, func(t *testing.T) {
+			desktopowner.ReleaseForTest(t)
+			var got []any
+			type ended struct{}
+			endProcess = func(code int) { got = append(got, code); panic(ended{}) } // os.Exit does not return
+			t.Cleanup(func() { endProcess = os.Exit })
 
-func stderrOf(e *exec.ExitError) []byte {
-	if e == nil {
-		return nil
-	}
-	return e.Stderr
-}
-
-type printed struct{}
-
-func (printed) Close() error { fmt.Println("cleaned up"); return nil }
-
-func runAndExit(t *testing.T, ask string) {
-	fake := &runtimetest.Fake{}
-	inner, err := desktopadapter.New(func() (desktopadapter.Options, error) {
-		return desktopadapter.Options{
-			Runtime: fake,
-			Builder: func(tauriruntime.RuntimeType) *tauri.Builder { return tauri.AdapterBuilderForTest(fake) },
-			Thread:  func() (uint64, bool) { return 1, true },
-			Windows: desktopadapter.Factory{}.Build,
-			Hooks:   desktopadapter.NewHooks(desktopadapter.Callbacks{}),
-		}, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	desktopowner.OnCleanup(printed{})
-	var app core.App = &portApp{platformApp: wrapPlatformApp(inner)}
-	inner.SetRunEventObserver(func(e tauri.RunEvent) {
-		if _, ok := e.Runtime.(tauriruntime.RunEventReady); ok {
-			code := 0
-			_, _ = fmt.Sscan(ask, &code)
-			if err := desktopowner.ProcessService().Exit(code); err != nil {
-				panic(err)
+			fake := &runtimetest.Fake{}
+			inner, err := desktopadapter.New(func() (desktopadapter.Options, error) {
+				return desktopadapter.Options{
+					Runtime: fake,
+					Builder: func(tauriruntime.RuntimeType) *tauri.Builder { return tauri.AdapterBuilderForTest(fake) },
+					Thread:  func() (uint64, bool) { return 1, true },
+					Windows: desktopadapter.Factory{}.Build,
+					Hooks:   desktopadapter.NewHooks(desktopadapter.Callbacks{}),
+				}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
-	err = app.Run()
-	fmt.Println("returned", err)
-	os.Exit(0) // without the lines of the testing package
+			c := closed(func() { got = append(got, "cleaned up") })
+			desktopowner.OnCleanup(&c)
+			inner.SetRunEventObserver(func(e tauri.RunEvent) {
+				if _, ok := e.Runtime.(tauriruntime.RunEventReady); ok {
+					if err := desktopowner.ProcessService().Exit(tc.code); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			var app core.App = &portApp{platformApp: wrapPlatformApp(inner)}
+			func() {
+				defer func() {
+					if r := recover(); r != nil && r != any(ended{}) {
+						panic(r)
+					}
+				}()
+				if err := app.Run(); err != nil {
+					t.Errorf("Run: %v", err)
+				}
+				got = append(got, "returned")
+			}()
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
