@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/choism4/gouri/internal/desktopowner"
 )
 
 const (
@@ -76,6 +78,7 @@ func (g *Guard) Close() error {
 	}
 	var firstErr error
 	g.closeOnce.Do(func() {
+		desktopowner.Forget(g)
 		g.closed.Store(true)
 		// Wake the listener blocked in ConnectNamedPipe. A single dial is not
 		// enough: while a second instance is being served every pipe instance is

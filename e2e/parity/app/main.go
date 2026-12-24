@@ -64,9 +64,6 @@ func main() {
 	defer runtime.UnlockOSThread()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(logger); err != nil {
-		if code, ok := exitCodeFromErr(err); ok {
-			os.Exit(code)
-		}
 		logger.Error("parity_app_failed", "error", err.Error())
 		os.Exit(1)
 	}

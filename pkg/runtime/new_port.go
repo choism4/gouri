@@ -4,7 +4,9 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	goruntime "runtime"
 	"slices"
 
@@ -28,6 +30,19 @@ func (p *portApp) Bind(command string, handler core.InvokeHandler) {
 
 func (p *portApp) BindStruct(receiver any) error {
 	return p.bindings.BindStruct(receiver)
+}
+
+// Run ends the process, as run of tao does with every code, if the application asked for one other than
+// zero (plugin:process|exit). Everything is cleaned up by then, but deferred functions of the caller do
+// not run. It returns in all other cases. An application that has to go on after an exit of its page
+// gives the process plugin a backend of its own.
+func (p *portApp) Run() error {
+	err := p.platformApp.Run()
+	var exit desktopadapter.ExitError
+	if errors.As(err, &exit) {
+		os.Exit(int(exit.Code))
+	}
+	return err
 }
 
 func (p *portApp) CreateWindow(opts core.WindowOptions) (core.Window, error) {

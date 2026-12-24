@@ -3,10 +3,8 @@
 package main
 
 import (
-	"errors"
 	"os"
 
-	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
@@ -76,12 +74,4 @@ func attachPortPlugins(app core.App) (bool, error) {
 		}
 	}
 	return true, nil
-}
-
-func exitCodeFromErr(err error) (int, bool) {
-	var exitErr desktopadapter.ExitError
-	if errors.As(err, &exitErr) {
-		return int(exitErr.Code), true
-	}
-	return 0, false
 }
