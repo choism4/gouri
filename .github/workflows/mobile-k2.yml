@@ -2,7 +2,19 @@ name: Mobile K2 (tauri Android Kotlin + K1 combined build)
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    paths: ['internal/port/tauri/**', 'internal/port/wry/**', 'mobile/K1.md', 'mobile/K2.md', '.gitattributes', '.github/workflows/mobile-k2.yml']
+    paths:
+      - 'internal/port/tauri/mobile/android/**'
+      - 'internal/port/tauri/mobile/android-codegen/**'
+      - 'internal/port/tauri/mobile/proguard-tauri.pro'
+      - 'internal/port/tauri/build*.go'
+      - 'internal/port/tauri/LICENSE-*'
+      - 'internal/port/wry/src/android/**'
+      - 'internal/port/wry/secure/**'
+      - 'internal/port/wry/build*.go'
+      - 'internal/port/wry/LICENSE*'
+      - 'mobile/K1.md'
+      - 'mobile/K2.md'
+      - '.github/workflows/mobile-k2.yml'
   workflow_dispatch:
 permissions:
   contents: read

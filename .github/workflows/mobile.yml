@@ -10,16 +10,50 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # A port request that changes only Android files does not wait for a Mac. Nor does the
+  # request of port-ledger into main: start this by hand there.
+  platforms:
+    name: Platforms
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_LABEL: ${{ github.event.pull_request.head.label }}
+        run: |
+          set -euo pipefail
+          ios=true
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_LABEL" = "choism4:choism4/port-ledger" ]; then ios=false; fi
+          elif [ "$EVENT" = "pull_request" ]; then
+            # If git fails, iOS runs.
+            if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- \
+              mobile .github/workflows/mobile.yml ':!mobile/android' ':!*_android.*' ':!*_test.go' ':!*.md' \
+              ':!mobile/ownership.py' ':!mobile/owners.tsv' ':!mobile/test-gate.sh' ':!mobile/test_compare.py')"; then
+              if [ -z "$files" ]; then ios=false; fi
+            fi
+          fi
+          include='{"os":"ubuntu-latest","platform":"android"}'
+          if [ "$ios" = "true" ]; then include="$include,{\"os\":\"macos-15\",\"platform\":\"ios\"}"; fi
+          echo "include=[$include]" | tee -a "$GITHUB_OUTPUT"
+
   sample:
+    needs: platforms
     if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: android
-          - os: macos-15
-            platform: ios
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:

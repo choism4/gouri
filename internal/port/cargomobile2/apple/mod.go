@@ -103,6 +103,12 @@ func LookupTargetInfo(arch string) (device.TargetInfo, bool) {
 	return t.TargetInfo(), true
 }
 
+// NewTargetOps returns a device.TargetOps backed by package apple's
+// Target build/archive/export implementation for the given host GOARCH.
+func NewTargetOps(goarch string) device.TargetOps {
+	return targetOpsAdapter{target: DefaultTarget(), goarch: goarch}
+}
+
 // targetOpsAdapter adapts package apple's Target build/archive/export to device.TargetOps.
 // Binds the entire Build/Archive/Export operation to the selected target.
 type targetOpsAdapter struct {

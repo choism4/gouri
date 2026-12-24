@@ -222,7 +222,9 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 * Apply AuthorizeOrigin even without an explicit policy. Preserve LocalOrigins overrides.
   DefaultLocalOrigins includes `gouri://localhost`, HTTP and HTTPS on `gouri.localhost`,
   localhost and 127.0.0.1 development ports, HTTP IPv6 loopback ports and the application
-  HTML case for `about:blank`. Adding another URL scheme requires a deliberate mapping.
+  HTML case for `about:blank`. Tauri treats a page of an application-registered scheme as local.
+  The public policy still requires the application to list its origin in
+  `LocalOrigins` for local access. Registering a handler alone gives no grant.
 * Preserve CapabilityRule.ID, Windows, AllowedOrigins, Local, AllowedCommands,
   DeniedCommands and their matching rules. Apply DefaultDeny and AllowLocalAppCommands
   to the same cases as today. With ScopedACL, carry Scopes and GlobalScopes to the handler.
@@ -235,11 +237,56 @@ and DisableGlobalBridge. Test the document-start decision again on navigation.
 
 ## Compatibility decisions and open questions
 
+Step 7 installs `desktopadapter.ConnectIPC` before building the application.
+The owner supplies the resolved runtime authority, configured disabled labels,
+a live lookup for programmatic views and a cancellable document context.
+`SetIPCPolicy` replaces the policy atomically for subsequent calls and new
+script installations. Already evaluated JavaScript stays in the document.
+The marked transport script remains separate, in the top frame. The public
+SDK delegates to that transport. A disabled view receives only unrelated
+user scripts, in their original order and frame scope.
+
+* The native sender, Tauri authority and public policy must all agree. The
+  public local defaults still apply. They cannot grant a native call from
+  an opaque document such as `about:blank` when the port needs a host.
+  Missing or mismatched credentials follow Tauri's transport decision.
+  Public policy errors retain `ERR_PERMISSION_DENIED` and the policy text.
+* A known child frame is refused. An unknown frame is a separate state
+  reserved for WebKitGTK with a top-frame key and a live document. A scheme
+  POST requires Origin and checks it against any committed address supplied
+  by the engine. Script messages depend on the runtime's committed sender
+  and document identity. The adapter never infers identity from a navigation
+  target. Live engine coverage of Linux message delivery remains pending.
+* Only the exact channel transport command `plugin:__TAURI_CHANNEL__|fetch`
+  skips the command list. The sender, key, origin, window, view and document
+  checks still apply. Command dispatch must preserve exact handler names.
+* Direct requests and stored replies take their sender from the value of the
+  document, as described in [ARCHITECTURE.md](ARCHITECTURE.md). An extension on
+  the request does not count. A request whose document is not known gets the
+  status 412 before anything runs or is consumed, and the key script sends it
+  once more with a new value. A sender that is known but no longer live gets
+  403. The stored replies of a document are removed when it ends.
+* On a runtime without a document generation check (`IsCurrent`), the captured
+  page address identifies the caller but a context looked up later by label
+  can belong to a subsequent page. Mobile engines need that check before the
+  public response path can rely on document identity.
+* The public policy matches aliases with its normal rules. For a renamed
+  plugin call, both the transmitted name and the canonical command must
+  have Tauri access. Explicit denials remain binding. Scoped calls carry
+  independent copies of command and global scope data. An approved call
+  belongs to one view in one window and does not run if the view is in another
+  window by then. Once it has run, its reply goes to the page that asked, also
+  if the view has moved, as in Tauri. The end of the document or the view, and
+  cancellation, invalidate the reply. A scheme request then gets 403.
+* Step 7 installs the gates and registers no application commands. Step 8
+  must use the same gates before dispatching direct requests or returning
+  stored responses. A direct request requires both Origin and the invoke key.
+
 For implicit `Config.Assets`, keep the macOS extensionless route fallback on
 all three desktops. Windows and Linux previously returned a missing-file
 response on these routes. A directory with its own index uses that index,
 as in Tauri. The public router still rejects invalid path components before
-lookup. Explicit handlers override implicit assets. Keep desktop binary MIME
+lookup. Explicit handlers override implicit assets. For configured files, /binary/ falls back to the file when the name has no registered resource. A registered handler keeps its own error and the binary host stays reserved. Keep desktop binary MIME
 defaults for unknown dot files and extensionless files, and desktop headers
 on full and partial responses. Explicit providers retain their own metadata.
 
@@ -261,11 +308,13 @@ surface. Record an explicit decision and a regression test before changing any o
 | Observable difference | Proposed winner and decision |
 | --- | --- |
 | Default empty configuration | Public config supplies main, product title, 1024 × 768 and resizable. Tauri defaults to 800 × 600 and Tauri App. Keep the public defaults at conversion. Reject labels outside the port alphabet in the opt-in build. |
-| Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Tauri normally serves `tauri://localhost/` or HTTP(S) on `tauri.localhost`. Changing origin affects storage, cookies, CSP, relative links and permissions. An application moving from Tauri loses access to its stored page data when the address changes, whichever backend it runs. Profile migration remains an open choice for the application owner and does not gate opt-in. Test development URLs and custom schemes separately. |
+| Page URL and storage | Keep `gouri://localhost/` and platform HTTP(S) origin mappings for existing applications. Applications may opt into Tauri's address via `app.useTauriOrigin` (design below). |
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
-| Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. |
+| Command execution | Public Bind and BindStruct run synchronously on the owner thread unless registered as async by the host. An async handler runs on a goroutine. Request options cannot change this choice. A public router returns a captured reply or a recognized JSON envelope. The adapter never evaluates arbitrary router JavaScript. |
+| Response lifetime | The adapter reserves both IPC paths ahead of assets. Each read repeats authorization for the original command and requires the same live view, window, origin and document. Without a document generation it replies inline. GET and HEAD consume once. The SDK uses POST with an explicit read header so the engine supplies Origin. Document context cancellation releases its receipts. A timer expires unread replies even when the queue is idle. |
+| Transport limits | Preserve the public direct URL default of 4096, 500 ms in-flight grace on transports with abort handoff, response offload above 16 KiB, 30 s TTL, 512 entries and 256 MiB store. Tauri channels use direct execution for JSON below 8192 bytes and raw below 1024 bytes. Keep these independent and test one below, at and above every boundary. The port has no per-load abort signal yet. A rejected direct fetch falls back to the Tauri transport. As with the public bridge, a network failure after dispatch can repeat a command. A received error response is final. The handoff timer waits for the abort signal. |
 | Asset ranges | Public RangeConfig defaults to MaxChunkBytes 2 MiB, ReadBufferBytes 256 KiB and MaxFullBodyBytes 0 (disabled). Keep public streaming and media behavior. Use port asset semantics for the Tauri scheme. Test seeking, partial reads and empty files. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
 
@@ -275,6 +324,129 @@ label and the allowed characters (alphanumerics plus `-`, `/`, `:` and `_`). Kee
 port's Unicode rules. `TestWindowLabel` in `internal/desktopadapter/config_test.go` must
 cover generated labels, Unicode, allowed punctuation and a rejected embedded space or dot.
 Check the error before allocating a native object. Leave legacy validation unchanged.
+
+### Page URL and storage
+
+Existing Gouri applications keep `gouri://localhost/` (and `http(s)://gouri.localhost`) so
+storage, cookies, CSP, CORS, and permissions do not move unexpectedly. An application can
+opt into Tauri's address so pages get what Tauri serves on each OS (`tauri://localhost` on
+macOS, iOS and Linux; `http://tauri.localhost` or `https://tauri.localhost` with
+`useHttpsScheme` on Windows and Android), together with storage, cookies, CORS, CSP,
+policy origin rules, and the `tauri` custom scheme. Nothing in `pkg/core/interfaces.go`
+changes.
+
+**Setting (name and place)**
+
+- `app.useTauriOrigin` (`bool`, JSON `"useTauriOrigin,omitempty"`, default `false`) on
+  `core.AppConfig` (`pkg/core/config.go:586`), next to `withGlobalTauri` and
+  `macOSPrivateApi`.
+- `useHttpsScheme` (`bool`, JSON `"useHttpsScheme,omitempty"`, default `false`) on
+  `core.WindowOptions` (`pkg/core/config.go:668`), matching Tauri's per-window field
+  (already aliased in `pkg/migrate/tauri_aliases.go:135` and present on
+  `tauriutils.WindowConfig`).
+- Both config parsers call `DisallowUnknownFields()` (`pkg/core/config.go:486, 563`), so
+  both fields live directly on `core.AppConfig` / `core.WindowOptions`.
+- The comparison app (`e2e/parity/app/gouri.conf.json`) sets `"useTauriOrigin": true`,
+  turning `M28` and `W10` into ordinary differences that must disappear.
+
+**What `gouri migrate` writes**
+
+- Sets `"app": { "useTauriOrigin": true }` so migrated Tauri applications keep their
+  existing origin and stored page data (WebKit/WebView2 `localStorage`, IndexedDB, cookies
+  on `tauri.localhost`, CSP, CORS, and relative links).
+- Preserves each window's `useHttpsScheme` boolean rather than dropping it.
+- Keeps Tauri origins (`tauri:`, `http://tauri.localhost`, `https://tauri.localhost`) in
+  `app.security.csp` (`pkg/migrate/config.go:1063`) and skips `ensureGouriSchemeInCSP`
+  (`pkg/migrate/config.go:887, 937`) when `useTauriOrigin` is `true`, so `gouri:` is not
+  injected into migrated policies.
+- Emits a warning only if the migrated configuration or CSP explicitly references
+  `gouri://` or `gouri.localhost`.
+- Note: matching the origin alone does not recover an existing Tauri profile unless the
+  data store matches too (macOS bundle identifier, Windows user data folder; see
+  `internal/port/wry/wkwebview/ORIGIN.md`).
+
+**Already implemented in the translated layer**
+
+- `internal/port/tauri/protocol/mod.go:121` — `Origin(scheme, useHTTPS, isWindowsOrAndroid)`
+  computes `http(s)://<scheme>.localhost` or `<scheme>://localhost`.
+- `internal/port/tauri/manager_mod.go:104-113` — `AppManager.AppURL(https)` returns
+  `devUrl` in dev, `frontendDist` when it is a URL, or `protocol.Origin("tauri", https, ...)`.
+- `internal/port/tauri/manager_mod.go:198-315` — `ConfiguredSecurityHeaders`, `GetAsset`,
+  and `setCSP` attach security headers, CSP nonces/hashes, and isolation `default-src`
+  via `FormatRealSchema` (`internal/port/tauri/pattern.go:143-156`).
+- `internal/port/tauri/manager_webview.go:65-151, 348-401` — `initializationScripts`,
+  `windowOrigin`, and `resolveURL` resolve `WebviewUrlApp` against `m.AppURL`, set
+  `__TEMPLATE_protocol_scheme__`, and register `tauri` (`protocol.GetTauriResponse`,
+  `internal/port/tauri/protocol/tauri.go:39`), `asset` (`protocol.GetAssetResponse`,
+  `internal/port/tauri/protocol/asset.go:114`), isolation (`protocol.GetIsolationResponse`,
+  `internal/port/tauri/protocol/isolation.go:64`), and `ipc` (`transport.Get()`) with the
+  single computed `windowOrigin`.
+- `internal/port/tauri/webview_mod.go:170, 330, 365, 414, 429-472` — `UseHTTPSScheme`,
+  `IsLocalURL`, `localURL`, and `origin` map the active Tauri origin (plus `m.AppURL` and
+  `<protocol>.localhost`) to `ipc.LocalOrigin()`.
+- `internal/port/tauriruntimewry/lib_create.go:254` — passes
+  `builder.WithHTTPSScheme(attributes.UseHTTPSScheme)` on Windows and Android.
+- `internal/port/wry/webview2/mod.go:675-720` and `handlers.go:354-501` — select
+  `httpOrHTTPS` from `platformAttributes.UseHTTPS`, register `<httpOrHTTPS>://<name>.localhost/*`
+  filters, and translate URLs via `wry.ApplyURIWorkAround` / `IsWorkAroundURI` /
+  `RevertURIWorkAround`. On macOS, iOS and Linux, WKWebView and WebKitGTK pass the scheme
+  through without rewriting (`internal/port/wry/wkwebview/ORIGIN.md`).
+- `internal/port/tauri/ipc/protocol.go:205-295` — `hasSenderOrigin`, `sameSenderOrigin`,
+  `senderURL`, and `Authorize` corroborate the transport `Origin` against the committed
+  main-frame native sender URL before calling `view.IsLocalURL` and `IPCPolicy.Authorize`.
+
+**Places in `pkg/` and `internal/desktopadapter/` that fix `gouri://localhost` today**
+
+- `internal/desktopadapter/config.go:18, 27-29, 244-275` (`appBaseURL`,
+  `Settings.AppScheme`, `windowURL` — never emits `WebviewUrlApp` or `UseHTTPSScheme`).
+- `internal/desktopadapter/assets.go:17` (`staticAssets` already backs `tauri://` with
+  exact static lookup and no SPA shadowing).
+- `internal/desktopadapter/publicassets/connect.go:49-51` (`Options.AppScheme()`).
+- `pkg/ipc/policy.go:70-87` (`DefaultLocalOrigins` lists only `gouri://localhost` and
+  `http(s)://gouri.localhost`).
+- `pkg/ipc/direct_ipc.go:19, 177-207` (`extractDirectIPCPathSegment`) and
+  `pkg/ipc/response_store.go:39, 444-478` (`ParseIPCResponseToken`).
+- `pkg/ipc/bridge.js:8, 109-126, 264-275, 291` and
+  `pkg/ipc/transport_codec.go:89-97, 222-232` (IPC, response-store, and binary base URLs;
+  note that `gouri://` in `bridge.js:427`, `global_tauri.js:474`, `router.go:262`, and
+  `tauri_internals.js:110, 120` is the JS `CustomEvent` channel prefix, not the page
+  origin).
+- `pkg/ipc/binary.go:21, 28, 152` and `pkg/protocol/router.go:165-287, 788-789`.
+- `pkg/runtime/darwin/app.go:333-390` (`defaultGouriBaseURL`, `resolveBaseURL`).
+- `pkg/runtime/linux/scheme_helpers.go:24-25, 293-311, 729-764`,
+  `pkg/runtime/linux/media_loopback.go:23, 33, 428`, and
+  `pkg/runtime/linux/scheme_linux.go:515`.
+- `pkg/runtime/windows/bridge.go:21-22, 475-502` and
+  `pkg/runtime/windows/webview_windows.go:651`.
+- `pkg/migrate/config.go:887, 937-985` (`ensureGouriSchemeInCSP`).
+
+**What origin checks must refuse**
+
+1. **Dual-origin union**: when `useTauriOrigin` is `true`, only the selected Tauri origin
+   is local (refuse `gouri://localhost` and `http(s)://gouri.localhost`); when `false`,
+   only the Gouri origin is local (refuse `tauri://localhost` and `http(s)://tauri.localhost`).
+2. **Wrong OS scheme or HTTP downgrade**: on macOS, iOS and Linux, refuse
+   `http(s)://tauri.localhost`. On Windows and Android, refuse `tauri://localhost` and
+   refuse the unselected HTTP scheme (`https://tauri.localhost` when `useHttpsScheme` is
+   `false`; `http://tauri.localhost` when `useHttpsScheme` is `true`).
+3. **Ports and lookalike hosts**: refuse non-default ports (`tauri://localhost:1234`,
+   `http://tauri.localhost:8080`), subdomains (`http://evil.tauri.localhost`), and
+   suffix lookalikes (`http://tauri.localhost.evil.com`). Require exact host and port.
+4. **Sender mismatch and opaque origins**: require `sameSenderOrigin` between native
+   main-frame URL and transport `Origin`; refuse subframes, unattested unknown frames,
+   `data:`, `blob:`, `about:srcdoc`, and `null`. Do not carry `about:blank` from
+   `DefaultLocalOrigins` (`pkg/ipc/policy.go:84`) into `useTauriOrigin` mode for IPC
+   authorization.
+5. **Cross-scheme IPC/response/asset fallback**: refuse `gouri://__ipc__`,
+   `gouri://__ipc_res__`, and `http(s)://gouri.localhost` when `useTauriOrigin` is `true`,
+   and refuse `tauri://` / `http(s)://tauri.localhost` when `false`.
+6. **Non-static backing or CORS reflection**: `tauri://` and `http(s)://tauri.localhost`
+   serve only `staticAssets`, never a dev proxy or arbitrary file handler.
+   `Access-Control-Allow-Origin` emits the single configured `windowOrigin` (never `*`,
+   never echoing an untrusted `Origin` header).
+7. **Silent scheme privilege leak**: custom schemes (`<name>://localhost` or
+   `http(s)://<name>.localhost`) do not gain `tauri` asset or IPC access unless
+   explicitly permitted by `RuntimeAuthority` and `IPCPolicy`.
 
 ## Pull request sequence and exit criteria
 

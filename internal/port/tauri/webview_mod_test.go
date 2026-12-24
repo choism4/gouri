@@ -916,6 +916,18 @@ func TestInstalledWebviewSender(t *testing.T) {
 	send(local, true, 1)
 }
 
+func TestLocalParts(t *testing.T) {
+	v, _ := testView(t)
+	dev := "https://example.org:8443/a"
+	v.manager().context.Dev = true
+	v.Config().Build.DevURL = &dev
+	for _, s := range []string{"https://localhost/", "ftp://tauri.localhost/", "ftp://notes.localhost/", "https://example.org:9443/"} {
+		if u := viewURL(t, s); v.localURL(u, false) || v.localURL(u, true) {
+			t.Error(s)
+		}
+	}
+}
+
 type countingWindow struct {
 	rt.WindowDispatch
 	destroyed int
