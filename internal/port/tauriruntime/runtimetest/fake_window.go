@@ -607,11 +607,25 @@ func (d webviewDispatch) SetPosition(position dpi.Position) error {
 	return d.command(func(v *webview) { v.bounds.Position = position })
 }
 
-func (d webviewDispatch) WithWebview(f func(webview any)) error {
+func (d webviewDispatch) WithWebview(f func(webview any), dropped ...func()) error {
 	if f == nil {
+		drop(dropped)
 		return rt.InvalidArgumentError{What: "the function is nil"}
 	}
-	return d.command(func(*webview) { f("webview") })
+	err := d.c.send(message{
+		run: func() {
+			if d.get() == nil {
+				drop(dropped)
+				return
+			}
+			f("webview")
+		},
+		drop: func() { drop(dropped) },
+	})
+	if err != nil {
+		drop(dropped)
+	}
+	return err
 }
 
 func (d webviewDispatch) OpenDevtools()                  { _ = d.command(func(v *webview) { v.devtools = true }) }

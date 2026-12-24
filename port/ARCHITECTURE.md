@@ -214,6 +214,11 @@ So no lock may be held by a caller on the main thread that a handler takes too, 
 not wait for a goroutine that calls a getter. A command on a window or webview that is gone does nothing
 and returns nil; a getter fails with `FailedToReceiveMessageError`.
 
+Go does not tell when a closure is dropped, and upstream relies on it: whoever waits for a sender in the
+closure gets an error. So `WithWebview` and `RunOnAndroidContext` take a second function, `dropped`. Exactly one
+of the two is called, `dropped` also when the call returns an error. It runs on whichever goroutine gives the
+closure up, perhaps before the call returns, and must not wait for another one.
+
 **Closing and moving.** A webview is closed when `Close` returns on the main thread. A window is gone from
 the moment its close is approved or `Destroy` has its turn: from then on commands do nothing and getters
 fail, also in the handlers of `WindowEventDestroyed`, the last event, which comes in a later turn. Its

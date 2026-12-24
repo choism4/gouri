@@ -57,6 +57,31 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
+// dropSignal makes sure that of a closure and the functions for its drop only the first counts, whatever
+// a System or a plugin does with them. Nil tells nobody.
+type dropSignal struct {
+	once    sync.Once
+	dropped []func()
+}
+
+// take says whether the closure may run now.
+func (s *dropSignal) take() (first bool) {
+	s.once.Do(func() { first = true })
+	return first
+}
+
+func (s *dropSignal) drop() {
+	if s != nil {
+		s.once.Do(func() {
+			for _, f := range s.dropped {
+				if f != nil {
+					f()
+				}
+			}
+		})
+	}
+}
+
 // result is the Result<T> that some getters answer with.
 type result[T any] struct {
 	value T
@@ -700,6 +725,7 @@ type (
 	WebviewMessageWithWebview struct {
 		isWebviewMessage
 		F func(webview any)
+		*dropSignal
 	}
 
 	// Devtools.
