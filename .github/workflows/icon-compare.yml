@@ -38,13 +38,55 @@ jobs:
             ~/.cargo/bin/cargo-tauri
           key: tauri-cli-2.12.6-${{ runner.os }}-${{ runner.arch }}
       - name: Build tauri-cli 2.12.6 if not cached
+        id: build_tauri
         if: steps.cargo-cache.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version 2.12.6 --locked
       - name: Build gouri (gouri_port)
+        id: build_gouri
         run: go build -tags gouri_port -o "$RUNNER_TEMP/gouri" ./cmd/gouri
       - name: Compare Go sinf against Linux glibc sinf on all resize arguments (edges 16..1024)
-        run: CGO_ENABLED=1 go test -v -tags sinf_glibc_check -run '^TestSinfMatchesGlibcOnAllResizeArgs$' ./internal/port/tauricli/icon
+        id: sinf_check
+        run: |
+          set -euo pipefail
+          ARGS="$RUNNER_TEMP/sinf-args.bin"
+          PAIRS="$RUNNER_TEMP/sinf-pairs.bin"
+          BIN="$RUNNER_TEMP/sinf_ref"
+          TAURI_ICON_DUMP_SINF_ARGS="$ARGS" go test -v -run '^TestDumpLanczosSinfArgs$' ./internal/port/tauricli/icon
+          cc -O2 -x c - -lm -o "$BIN" <<'C'
+          #include <math.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <string.h>
+
+          int main(int argc, char **argv) {
+              if (argc != 3) return 2;
+              FILE *in = fopen(argv[1], "rb");
+              FILE *out = fopen(argv[2], "wb");
+              if (!in || !out) return 3;
+              uint32_t abits[4096], rec[8192];
+              size_t n;
+              while ((n = fread(abits, sizeof(uint32_t), 4096, in)) > 0) {
+                  for (size_t i = 0; i < n; i++) {
+                      float a, r;
+                      uint32_t rbits;
+                      memcpy(&a, &abits[i], sizeof(a));
+                      r = sinf(a);
+                      memcpy(&rbits, &r, sizeof(rbits));
+                      rec[i * 2] = abits[i];
+                      rec[i * 2 + 1] = rbits;
+                  }
+                  if (fwrite(rec, sizeof(uint32_t) * 2, n, out) != n) return 4;
+              }
+              if (ferror(in) || fclose(out) != 0) return 5;
+              fclose(in);
+              return 0;
+          }
+          C
+          "$BIN" "$ARGS" "$PAIRS"
+          TAURI_ICON_CHECK_SINF_PAIRS="$PAIRS" go test -v -run '^TestCheckSinfAgainstRefFile$' ./internal/port/tauricli/icon
+          rm -f "$ARGS" "$PAIRS" "$BIN"
       - name: Generate fixtures and compare outputs
+        if: ${{ !cancelled() && steps.build_gouri.outcome == 'success' && (steps.build_tauri.outcome == 'success' || steps.cargo-cache.outputs.cache-hit == 'true') }}
         run: |
           set -euo pipefail
           WORK="$RUNNER_TEMP/icon-cmp"
