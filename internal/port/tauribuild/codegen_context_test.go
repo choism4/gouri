@@ -587,6 +587,12 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	// os.Getwd resolves symlinks (e.g. /var -> /private/var on macOS), so compare
+	// against the cwd reported right after chdir rather than the raw t.TempDir path.
+	wantWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	verEnv := newFakeEnv(otherWD, map[string]string{})
 	verCfg, _, err := (defaultCodegenRunner{deps: Deps{Env: verEnv, HostOS: "linux"}}).GetConfig(filepath.Join(verProj, "tauri.conf.json"))
@@ -596,8 +602,8 @@ func TestCodegenReview254FixesAndMutations(t *testing.T) {
 	if verCfg.Version == nil || *verCfg.Version != "2.3.4" {
 		t.Fatalf("version = %v, want 2.3.4", verCfg.Version)
 	}
-	if afterWD, _ := os.Getwd(); afterWD != otherWD {
-		t.Fatalf("process cwd mutated from %s to %s", otherWD, afterWD)
+	if afterWD, err := os.Getwd(); err != nil || afterWD != wantWD {
+		t.Fatalf("process cwd mutated from %s to %s (err=%v)", wantWD, afterWD, err)
 	}
 	// Missing parent/package.json must NOT read otherWD/package.json.
 	missVerProj := t.TempDir()
