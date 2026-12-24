@@ -58,6 +58,7 @@ var (
 	settlePoll  = 200 * time.Millisecond
 	settleLimit = 15 * time.Second
 	gapLimit    = 2 * time.Second // for page messages that were overtaken
+	exitLimit   = 2 * time.Second // for a process that is ending
 )
 
 // plan lists the steps of a scenario on the OS that mac and win select. The
@@ -246,14 +247,9 @@ func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
 	}
 	const cols, rows = 6, 4
 	b := img.Bounds()
-	scale := 1.0
-	if runtime.GOOS == "darwin" { // pixels per point
-		if screens, ok := state.Facts["screens"].([]any); ok && len(screens) > 0 {
-			frame, _ := screens[0].(map[string]any)["frame"].([]any)
-			if len(frame) == 4 && num(frame[2]) > 0 {
-				scale = float64(b.Dx()) / num(frame[2])
-			}
-		}
+	scale := pixelScale(img, state)
+	for name, at := range w.Views {
+		s.Facts["screen.main.view."+name] = viewColor(img, at.center(), scale)
 	}
 	for row := 0; row < rows; row++ {
 		for col := 0; col < cols; col++ {
@@ -276,16 +272,41 @@ func (r *run) screenshot(s *oracle.Step, state *nativeState) string {
 	return ""
 }
 
+// pixelScale is the number of screenshot pixels in a unit of OS input.
+func pixelScale(img image.Image, state *nativeState) float64 {
+	if runtime.GOOS == "darwin" { // pixels per point
+		if screens, ok := state.Facts["screens"].([]any); ok && len(screens) > 0 {
+			frame, _ := screens[0].(map[string]any)["frame"].([]any)
+			if len(frame) == 4 && num(frame[2]) > 0 {
+				return float64(img.Bounds().Dx()) / num(frame[2])
+			}
+		}
+	}
+	return 1
+}
+
 func num(v any) float64 { f, _ := v.(float64); return f }
 
 // ---- gestures ----------------------------------------------------------------
 
-func (r *run) window(label string) (*nativeWindow, error) {
+// state reads the native state for a gesture. A dying app takes the macOS probe
+// with it a moment before its process has ended, so a failure waits for that.
+func (r *run) state() (*nativeState, error) {
 	st, err := r.app.state()
+	if err == nil {
+		return st, nil
+	}
+	select {
+	case <-r.app.exited:
+		return nil, findingf("the app has exited")
+	case <-time.After(exitLimit):
+		return nil, err
+	}
+}
+
+func (r *run) window(label string) (*nativeWindow, error) {
+	st, err := r.state()
 	if err != nil {
-		if !r.app.alive() {
-			return nil, findingf("the app has exited")
-		}
 		return nil, err
 	}
 	r.windows = st.Windows

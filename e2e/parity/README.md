@@ -27,7 +27,7 @@ The job summary has one row per scenario:
 * **blocked**: the machine cannot perform the gesture (decided by asking the
   Tauri app, never the Gouri app). It says nothing about Gouri, and the job
   fails, also where that was to be expected. On the hosted macOS runners this is
-  always so for `dpi`, because they have one display.
+  always so for `dpi` and `native-view-dpi`, because they have one display.
 
 The exit code of `report` adds up: 1 if there are differences that are not
 tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
@@ -116,7 +116,9 @@ them:
 * downloads;
 * page zoom;
 * printing;
-* text input through an input method (IME);
+* text input through an input method other than the Korean two-set layout, and
+  typing Korean in anything but a text field;
+* a native view that draws frames. The views of the scenarios show one colour;
 * a scale change on macOS: the hosted runners have one display at 1x.
 
 ## Layout
@@ -137,6 +139,56 @@ them:
 
 Reused from Gate 4: `osinput`, `dragsource`, `ci/macos-grant-input.sh` and the
 `GOURI_GUI_TESTS` guard.
+
+## Typing Korean
+
+The `ime-` scenarios press the keys of the two-set layout and leave composing to
+the input method of the system. The page records `beforeinput`, `input`, the
+composition events and the caret, for these scenarios only. The runner chooses
+the input method before the app starts and puts the old one back afterwards:
+
+* macOS: the input source `com.apple.inputmethod.Korean.2SetKorean`, through Text
+  Input Sources in a process of its own (`runner input-source list` shows what
+  there is and changes nothing);
+* Windows: the Microsoft Korean input method, through
+  `ITfInputProcessorProfileMgr`. If it is not registered, a GitHub-hosted runner
+  installs the language feature `Language.Basic~~~ko-KR` once per job; no other
+  machine does. The runner presses the Hangul key if the method starts in its
+  Latin mode.
+
+Then it types g, k, s into the Tauri app. If that does not give 한, or the input
+method could not be chosen, the scenario is **blocked**, never "same". Once Tauri
+has composed, a Gouri window that the input method does not work in is a
+difference.
+
+What `essential.json` says of these scenarios was written before a runner had
+recorded them. If Tauri does something else there, the report says so and is
+inconclusive; correct the entry to what Tauri shows.
+
+`ime-candidate` finds the candidate window on the screen, by what changed inside
+the app window apart from the row of the field, and records its box relative to
+the field. The input method asks the app where the caret is, so a wrong answer
+shows as another place.
+
+## Native views
+
+In the `native-view` scenarios the page asks the host for a view of its own that
+lies with the webview, as the picture of a video player does: above it with clicks
+going through, above it and taking them, below a transparent page, and beside a
+narrower webview. The page says where, and says it again when its layout changes.
+On macOS the view is an `NSView` with a `CAMetalLayer`, on Windows a child window.
+`app/nativeview.go` uses what a Gouri app gets (`core.NativeWindowController`,
+`core.NativeChildHost`), `app/src-tauri/src/native_view.rs` what a Tauri app gets
+(`ns_view`, `with_webview`, `hwnd`); the views themselves are the same.
+
+Recorded for each view: its place, whether it is above or below the webview, what
+the system finds under its middle (`hit`), what colour the screen shows there, the
+presses it got (`native-view-down`) and when it left its window
+(`native-view-gone`).
+
+On Windows a layered child window needs Windows 8 or later in the manifest of the
+app. Tauri's default manifest names no system, so `src-tauri/build.rs` adds them,
+as `gouri build` does.
 
 ## The trace
 

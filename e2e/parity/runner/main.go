@@ -60,6 +60,8 @@ func main() {
 		code, err = report(os.Args[2:])
 	case "manifest":
 		err = writeManifest(os.Args[2:])
+	case inputSourceCommand:
+		err = inputSource(os.Args[2:])
 	case "summary":
 		err = writeSummary(os.Args[2:])
 	default:
@@ -205,18 +207,34 @@ func checkBlocked(o options, in *hands, s scenario) (err error) {
 	if s.blocked == nil {
 		return nil
 	}
-	a, err := startApp(o, o.tauri, s.config(), "")
+	u := &undo{}
+	defer u.onInterrupt()()
+	a, err := prepare(o, in, s, u, o.tauri, "")
 	if err != nil {
 		return err
 	}
 	defer a.stop()
-	u := &undo{}
-	defer u.onInterrupt()()
 	defer restoreAll(in, u, &err)
 	if err := a.waitPage("main", "ready", 40*time.Second); err != nil {
 		return err
 	}
 	return s.blocked(&run{app: a, in: in, undo: u})
+}
+
+// prepare changes what the scenario needs changed on the machine and starts the
+// app. If that fails it puts the machine back itself.
+func prepare(o options, in *hands, s scenario, u *undo, bin, sentinel string) (a *app, err error) {
+	defer func() {
+		if err != nil {
+			restoreAll(in, u, &err)
+		}
+	}()
+	if s.setup != nil {
+		if err := s.setup(in, u); err != nil {
+			return nil, err
+		}
+	}
+	return startApp(o, bin, s.config(), sentinel)
 }
 
 // record returns the trace also when it failed, as far as it got.
@@ -246,13 +264,14 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 		return nil, err
 	}
 	defer cleanupStage6()
-	a, err := startApp(o, startBin, s.config(), sentinel)
+	u := &undo{}
+	defer u.onInterrupt()()
+	a, err := prepare(o, in, s, u, startBin, sentinel)
 	if err != nil {
 		return nil, err
 	}
-	r := &run{opts: o, readerBin: readerBin, sentinel: sentinel, storageToken: o.storageToken, storage: stDirs, updater: upd, relaunchMarker: marker, app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
+	r := &run{opts: o, readerBin: readerBin, sentinel: sentinel, storageToken: o.storageToken, storage: stDirs, updater: upd, relaunchMarker: marker, app: a, in: in, trace: t, dir: o.out, undo: u}
 	defer func() { r.app.stop() }()
-	defer r.undo.onInterrupt()()
 	defer restoreAll(in, r.undo, &err)
 	r.step(oracle.LaunchStep, func() error {
 		if err := a.waitPage("main", "ready", 40*time.Second); err != nil {
