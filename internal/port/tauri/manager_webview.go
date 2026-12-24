@@ -202,6 +202,9 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return e
 	}
 	m.prepareBoundHooks(p, id)
+	if f := m.hooks.prepare; f != nil {
+		f(p, m.viewLookup(p.Label, id))
+	}
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {

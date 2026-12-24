@@ -90,6 +90,7 @@ type applicationOptions struct {
 }
 
 type appHooks struct {
+	extensionHooks
 	async       map[string]AsyncProtocol
 	invokeKey   string
 	menu        []func(*AppHandle, MenuEvent)
