@@ -365,6 +365,19 @@ changes.
   data store matches too (macOS bundle identifier, Windows user data folder; see
   `internal/port/wry/wkwebview/ORIGIN.md`).
 
+> **Storage warning when enabling `app.useTauriOrigin` on an existing Gouri app:**
+> Browser storage (`localStorage`, `sessionStorage`, IndexedDB, Cache API, cookies, service
+> workers, and origin-scoped permissions) is partitioned by page origin. Turning
+> `app.useTauriOrigin: true` on moves the app from `gouri://localhost` (or
+> `http(s)://gouri.localhost`) to `tauri://localhost` (or `http(s)://tauri.localhost`), so
+> the app opens with a new, empty origin. Existing data stored under the old origin is not
+> deleted and not migrated automatically, and is not readable from the new origin. Turning
+> the switch back off restores access to the old origin's data, not data written while it
+> was enabled. On Windows and Android, changing a window's `useHttpsScheme` similarly
+> switches between two separate origins (`http://tauri.localhost` and
+> `https://tauri.localhost`). Existing Gouri apps with user data should leave
+> `useTauriOrigin` off or migrate origin-scoped storage explicitly before enabling it.
+
 **Already implemented in the translated layer**
 
 - `internal/port/tauri/protocol/mod.go:121` — `Origin(scheme, useHTTPS, isWindowsOrAndroid)`
