@@ -151,4 +151,10 @@ document.title = "listening"
 	if err := desktopcontract.CheckWindowDefaults(h.app); err != nil {
 		t.Fatal(err)
 	}
+	if err := desktopcontract.CheckLabelReuse(h.app, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := desktopcontract.CheckConfiguredDisableIPC(h.app, func(w core.Window) bool { return w.(*Window).disableIPC }, false); err != nil {
+		t.Fatal(err)
+	}
 }
