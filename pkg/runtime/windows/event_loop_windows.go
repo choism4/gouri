@@ -42,6 +42,16 @@ func init() {
 // windowing, opens configured windows if none have been created yet, and pumps the
 // Win32 message loop until Quit() is called or all windows close.
 func (a *App) Run() error {
+	a.mu.RLock()
+	cfg := a.cfg
+	hasCfg := a.hasCfg
+	a.mu.RUnlock()
+	if hasCfg {
+		if err := cfg.ValidateLegacyOriginConfig(); err != nil {
+			return err
+		}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
