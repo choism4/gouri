@@ -388,23 +388,6 @@ func TestQuirkFocusParentOfAFullWebView(t *testing.T) {
 	}
 }
 
-// iosLike has the step that macOS lacks.
-type iosLike struct {
-	platformHalf
-	f *fake
-}
-
-func (h iosLike) afterJavaScript(*creation) { h.f.log = append(h.f.log, "afterJavaScript") }
-
-func TestPlatformStepAfterJavaScript(t *testing.T) {
-	f := newFake(t)
-	saved := half
-	t.Cleanup(func() { half = saved })
-	half = iosLike{half, f}
-	f.webview(func(o *options) { o.JavaScriptDisabled, o.Autoplay = true, true })
-	checkOrder(t, f.log, "ConfigurationDisallowContentJavaScript", "afterJavaScript", "ConfigurationSetMediaTypes")
-}
-
 func TestErrors(t *testing.T) {
 	f := newFake(t)
 	w := f.window()
@@ -507,11 +490,12 @@ func TestFailureOfEachObject(t *testing.T) {
 // result is an error or a web view that can be closed, nothing is attached to the closed window, and
 // nothing is left over.
 func TestWindowClosesDuringCreation(t *testing.T) {
-	for _, child := range []bool{false, true} {
+	for i := range 4 {
+		child, start := i%2 == 1, platforms[i/2]
 		// n is 0 for a run that is left alone, which counts the calls.
 		total := 0
 		for n := 0; n <= total; n++ {
-			f := startFake(t)
+			f := start(t)
 			w := f.window()
 			f.onCall = func(call int, _ string) {
 				if n == 0 {
@@ -523,14 +507,14 @@ func TestWindowClosesDuringCreation(t *testing.T) {
 			v, err := f.make(w, child, everything)
 			f.onCall = nil
 			if n == 0 && err != nil || n > 0 && !errors.Is(err, ErrWindowClosed) {
-				t.Errorf("child %v, closed in call %d: %v", child, n, err)
+				t.Errorf("iOS %v, child %v, closed in call %d: %v", f.phone, child, n, err)
 			}
 			if v != nil {
 				v.Close()
 			}
 			w.close()
 			for _, e := range f.end() {
-				t.Errorf("child %v, closed in call %d: %s", child, n, e)
+				t.Errorf("iOS %v, child %v, closed in call %d: %s", f.phone, child, n, e)
 			}
 		}
 		if total < 30 {
@@ -538,6 +522,9 @@ func TestWindowClosesDuringCreation(t *testing.T) {
 		}
 	}
 }
+
+// platforms begin a test as macOS and as iOS.
+var platforms = []func(testing.TB) *fake{startFake, startPhone}
 
 // methods are all of InnerWebView that need the main thread.
 var methods = map[string]func(*InnerWebView) error{
@@ -578,10 +565,11 @@ var getters = map[string]func(*InnerWebView) any{
 // call of each method.
 func TestWebViewClosesInsideEachMethod(t *testing.T) {
 	for name, method := range methods {
-		for _, child := range []bool{false, true} {
+		for i := range 4 {
+			child, start := i%2 == 1, platforms[i/2]
 			for _, what := range []string{"web view", "window", "both"} {
 				for n := 1; n < 20; n++ {
-					f := startFake(t)
+					f := start(t)
 					w := f.window()
 					v, err := f.make(w, child, everything)
 					if err != nil {
@@ -606,7 +594,7 @@ func TestWebViewClosesInsideEachMethod(t *testing.T) {
 					v.Close()
 					w.close()
 					for _, e := range f.end() {
-						t.Errorf("%s, child %v, %s closed in call %d: %s", name, child, what, n, e)
+						t.Errorf("%s, iOS %v, child %v, %s closed in call %d: %s", name, f.phone, child, what, n, e)
 					}
 					if !reached {
 						break
@@ -753,8 +741,9 @@ func TestCopies(t *testing.T) {
 }
 
 // TestAddressesUsedAgain makes and closes web views whose objects all get the addresses of those before.
-func TestAddressesUsedAgain(t *testing.T) {
-	f := newFake(t)
+func TestAddressesUsedAgain(t *testing.T) { addressesUsedAgain(t, newFake(t)) }
+
+func addressesUsedAgain(t *testing.T, f *fake) {
 	f.recycle = true
 	var last request
 	for i := range 4 {
@@ -793,7 +782,7 @@ func TestForeignMessageHandler(t *testing.T) {
 	controller := f.ConfigurationUserContentController(config)
 	defer f.drop(controller)
 	var got []string
-	foreign := newWryWebViewDelegate(controller, func(r wry.Request[string]) { got = append(got, r.Body) })
+	foreign := newWryWebViewDelegate(controller, 0, func(r wry.Request[string]) { got = append(got, r.Body) })
 	defer f.drop(foreign)
 	v, _ := f.webview(func(o *options) {
 		o.WebViewConfiguration = NewOwned(config)
@@ -918,7 +907,7 @@ func TestSecondMessageHandler(t *testing.T) {
 	v, _ := f.webview(func(o *options) {
 		o.IPCHandler = func(r wry.Request[string]) { got = append(got, "first "+r.Body) }
 	})
-	d := newWryWebViewDelegate(v.manager, func(r wry.Request[string]) { got = append(got, "second "+r.Body) })
+	d := newWryWebViewDelegate(v.manager, v.webview, func(r wry.Request[string]) { got = append(got, "second "+r.Body) })
 	if d == 0 {
 		t.Fatal("no delegate")
 	}

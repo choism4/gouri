@@ -58,6 +58,13 @@ func (w *NativeWindow) toplevel(window *tauri.Window) (uintptr, error) {
 		return window.HWND()
 	}
 	v, err := window.GTKWindow()
+	if r, ok := v.(interface {
+		Get() uintptr
+		Release()
+	}); ok {
+		defer r.Release()
+		return r.Get(), err
+	}
 	return address(v), err
 }
 

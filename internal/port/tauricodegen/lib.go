@@ -7,8 +7,8 @@
 // Parts with no meaning without Rust / Cargo:
 //   - proc_macro2::TokenStream / quote! / ToTokens impl on Cached: replaced by
 //     Go source emission referencing //go:embed paths.
-//   - OUT_DIR env var fallback: callers pass outDir explicitly (GetOutDir still
-//     checks OUT_DIR when outDir is empty).
+//   - OUT_DIR env var fallback: callers pass outDir explicitly; functions in
+//     this package do not fall back to reading the process OUT_DIR env var.
 //   - backdate() rationale for Cargo incremental rebuild fingerprinting: the
 //     2000-01-01 UTC mtime is still applied to written cache files to match
 //     upstream file metadata, while generated Go source contains no dates.
@@ -118,7 +118,7 @@ func GetConfig(path string, loader ConfigLoader) (Config, string, error) {
 	}
 
 	target := currentTarget()
-	if triple := os.Getenv("TAURI_ENV_TARGET_TRIPLE"); triple != "" {
+	if triple, ok := os.LookupEnv("TAURI_ENV_TARGET_TRIPLE"); ok {
 		target = acl.TargetFromTriple(triple)
 	}
 
@@ -224,13 +224,17 @@ func NewCachedString(outDir, value string) (Cached, error) {
 
 // NewCached writes content to outDir/<blake3hex> if changed and backdates it.
 func NewCached(outDir string, content []byte) (Cached, error) {
+	return newCachedWithRoot(outDir, "", content)
+}
+
+func newCachedWithRoot(outDir, writeRoot string, content []byte) (Cached, error) {
 	sum := Checksum(content)
-	dir, err := ensureOutDir(outDir)
+	dir, err := ensureOutDirWithRoot(outDir, writeRoot)
 	if err != nil {
 		return Cached{}, err
 	}
 	path := hostRustSystem().Join(dir, sum)
-	if err := writeIfChanged(path, content); err != nil {
+	if err := writeIfChangedUnderRoot(writeRoot, path, content); err != nil {
 		return Cached{}, &EmbeddedAssetsError{
 			Kind: ErrAssetWrite,
 			Path: path,

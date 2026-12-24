@@ -69,6 +69,8 @@ func (h BuildHook) run(r u.Runner, triple string, debug bool) error {
 	cwd := h.Cwd
 	if cwd == "" {
 		cwd = h.FrontendDir
+	} else if !filepath.IsAbs(cwd) && h.FrontendDir != "" {
+		cwd = filepath.Join(h.FrontendDir, cwd)
 	}
 	if cwd == "" {
 		return errors.New("beforeBuildCommand needs a working directory")

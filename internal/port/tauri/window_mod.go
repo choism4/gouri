@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -31,6 +32,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/wry/wkwebview"
 )
 
 // Type aliases matching src/window/mod.rs re-exports.
@@ -106,8 +108,7 @@ type WindowMenu struct {
 	IsAppWide bool
 }
 
-// windowMenuHooks is the optional interface implemented by Menu once the menu
-// slice fills menu_mod.go, avoiding edits to menu_mod.go in this slice.
+// windowMenuHooks is what Menu does with the native menu of a window, on the main thread.
 type windowMenuHooks interface {
 	initForWindowNative(w *Window, theme *tauriutils.Theme)
 	removeForWindowNative(w *Window)
@@ -120,14 +121,8 @@ type windowMenuHooks interface {
 // windowGOOS mirrors cfg(target_os) checks; tests may temporarily override it.
 var windowGOOS = runtime.GOOS
 
-func isDesktopOS(osName string) bool {
-	switch osName {
-	case "windows", "darwin", "linux", "dragonfly", "freebsd", "netbsd", "openbsd":
-		return true
-	default:
-		return false
-	}
-}
+// windowOfNSView is [view window], or 0. A test replaces it, since only macOS has one.
+var windowOfNSView = nsViewWindow
 
 // Package-level indirections over AppManager methods so unit tests can exercise
 // ownership cleanup on every buildWithWebview path without editing manager_*.go.
@@ -150,14 +145,12 @@ var (
 // When nil (vibrancy not yet wired), applying effects is a documented no-op.
 var windowEffectsHook func(w *Window, effects *tauriutils.WindowEffectsConfig) error
 
-// rawWindowHandleProvider is an optional interface on rt.WindowDispatch values
-// that return a structured raw handle wrapper.
+// appKitWindowHandle is what the runtime gives on macOS: raw_window_handle::AppKitWindowHandle.
+type appKitWindowHandle = wkwebview.AppKitWindowHandle
+
+// windowRawHandleWin32 is one form of the handle that the runtime gives on Windows. The other is a uintptr.
 type windowRawHandleWin32 interface {
 	HWND() uintptr
-}
-type windowRawHandleAppKit interface {
-	NSWindow() uintptr
-	NSView() uintptr
 }
 
 func wrapRuntimeErr(err error) error {
@@ -241,6 +234,42 @@ func (w *Window) OnWindowEvent(f func(WindowEvent)) rt.WindowEventID {
 			f(ev)
 		}
 	})
+}
+
+// AddChild adds a webview as a child of this window (src/window/mod.rs:1226-1243).
+// It runs WebviewBuilder.Build on the main thread and waits for the result.
+// Using AppManager.jobs guarantees webviewBuilder is closed and the caller
+// unblocks if posting fails, the closure panics, or the event loop ends first.
+func (w *Window) AddChild(webviewBuilder *WebviewBuilder, position dpi.Position, size dpi.Size) (*Webview, error) {
+	if w == nil || w.detached.Dispatcher == nil {
+		webviewBuilder.Close()
+		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "window dispatcher is nil"})
+	}
+	type result struct {
+		webview *Webview
+		err     error
+	}
+	ch := make(chan result, 1)
+	var sent atomic.Bool
+	postErr := w.manager().jobs.run(
+		w.detached.Dispatcher.RunOnMainThread,
+		func() {
+			v, err := webviewBuilder.Build(w, position, size)
+			sent.Store(true)
+			ch <- result{webview: v, err: err}
+		},
+		func() {
+			webviewBuilder.Close()
+			if !sent.Load() {
+				ch <- result{err: wrapRuntimeErr(rt.FailedToSendMessageError{})}
+			}
+		},
+	)
+	if postErr != nil {
+		return nil, wrapRuntimeErr(postErr)
+	}
+	res := <-ch
+	return res.webview, res.err
 }
 
 // WindowWebviews returns all webviews associated with this window (src/window/mod.rs:1221-1229).
@@ -461,12 +490,6 @@ func (w *Window) IsMenuVisible() (bool, error) {
 	return visible, nil
 }
 
-// ContextMenu is implemented by Menu / Submenu once the menu slice provides popup.
-type ContextMenu interface {
-	Popup(w *Window) error
-	PopupAt(w *Window, pos dpi.Position) error
-}
-
 // PopupMenu shows menu as a context menu at the cursor position.
 func (w *Window) PopupMenu(menu ContextMenu) error {
 	if menu == nil {
@@ -618,23 +641,36 @@ func (w *Window) HWND() (uintptr, error) {
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSWindow is ns_window. The window is borrowed. A view that is in no window is ErrKindInvalidWindowHandle, where
+// upstream panics.
 func (w *Window) NSWindow() (uintptr, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
 		return 0, wrapRuntimeErr(err)
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
+	if wh, ok := h.(interface{ NSWindow() uintptr }); ok && wh.NSWindow() != 0 {
 		return wh.NSWindow(), nil
+	}
+	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
+		if window := windowOfNSView(uintptr(h.NSView)); window != 0 {
+			return window, nil
+		}
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }
+
+// NSView is ns_view. The view is borrowed.
 func (w *Window) NSView() (uintptr, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	if err != nil {
 		return 0, wrapRuntimeErr(err)
 	}
-	if wh, ok := h.(windowRawHandleAppKit); ok {
+	if wh, ok := h.(interface{ NSView() uintptr }); ok && wh.NSView() != 0 {
 		return wh.NSView(), nil
+	}
+	if h, ok := h.(appKitWindowHandle); ok && h.NSView != 0 {
+		return uintptr(h.NSView), nil
 	}
 	return 0, &Error{Kind: ErrKindInvalidWindowHandle}
 }

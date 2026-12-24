@@ -639,24 +639,31 @@ func TestCloseAfterTheThreadEnded(t *testing.T) {
 		{"a window of another thread with the same data", &fakeWindow{thread: 9, userData: 1}},
 		{"a window of a new thread with the old number", &fakeWindow{}},
 	} {
-		t.Run(test.what, func(t *testing.T) {
-			b := newFullBench(t)
-			number := b.windows[b.hwnd].userData
-			delete(b.windows, b.hwnd)
-			b.threadEnded = true
-			if w := test.other; w != nil {
-				w.hwnd = b.hwnd
-				w.other = func(msg uint32, _ uintptr) { t.Errorf("message %d to another window", msg) }
-				w.userData *= number
-				b.windows[b.hwnd] = w
-			}
-			closeElsewhere(b)
-			b.expect("shell delete  uid flags=2 icon=0")
-			equal(t, "calls", b.take(), nil)
-			b.checkNothingLeft()
-			delete(b.windows, b.hwnd)
-		})
+		closeAfterTheThreadEnded(t, test.what, test.other, closeElsewhere)
+		closeAfterTheThreadEnded(t, test.what+", closed on a new thread with the number of the old one", test.other, func(b *bench) { b.do("drop a") })
 	}
+}
+
+func closeAfterTheThreadEnded(t *testing.T, what string, other *fakeWindow, closeIcon func(*bench)) {
+	t.Run(what, func(t *testing.T) {
+		b := newFullBench(t)
+		number := b.windows[b.hwnd].userData
+		delete(b.windows, b.hwnd)
+		b.threadEnded = true
+		if other != nil {
+			w := new(fakeWindow)
+			*w = *other
+			w.hwnd = b.hwnd
+			w.other = func(msg uint32, _ uintptr) { t.Errorf("message %d to another window", msg) }
+			w.userData *= number
+			b.windows[b.hwnd] = w
+		}
+		closeIcon(b)
+		b.expect("shell delete  uid flags=2 icon=0")
+		equal(t, "calls", b.take(), nil)
+		b.checkNothingLeft()
+		delete(b.windows, b.hwnd)
+	})
 }
 
 // The thread ends between the first look of Close and the message.

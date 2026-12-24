@@ -245,7 +245,28 @@ func (g *glass) WindowHandle(w *tao.Window) (any, error) {
 	}
 	return nil, errors.New("not used")
 }
-func (g *glass) GTKWindow(w *tao.Window) any { return g.handle(w, 2) }
+type ownedGTK struct {
+	ptr   uintptr
+	unref func(uintptr)
+}
+
+func (r *ownedGTK) Get() uintptr { return r.ptr }
+func (r *ownedGTK) Release() {
+	if r.ptr != 0 {
+		p := r.ptr
+		r.ptr = 0
+		r.unref(p)
+	}
+}
+
+func (g *glass) GTKWindow(w *tao.Window) any {
+	g.onOwner("GTKWindow")
+	g.gtkRefs++
+	return &ownedGTK{ptr: g.handle(w, 2), unref: func(uintptr) {
+		g.onOwner("GTKWindow.Release")
+		g.gtkUnrefs++
+	}}
+}
 func (g *glass) Webview(w *tao.Window, _ *wry.WebView) (any, func()) {
 	if g.os == wryrt.OSMacOS {
 		return wryrt.WebviewMacOS{Webview: g.handle(w, 3), Manager: 7, NSWindow: g.handle(w, 2)}, nil
@@ -307,6 +328,9 @@ func controls(t *testing.T, change func(*desktopadapter.Options), test func(d *d
 	}, func(d *desk, g *glass) {
 		g.monitors = []screen{{name: "one", scale: 1}, {x: -1000, y: -20, scale: 1.5}}
 		test(d, g, goos)
+		if goos == "linux" && g.gtkRefs != g.gtkUnrefs {
+			t.Errorf("GTKWindow ref leak: refs=%d unrefs=%d", g.gtkRefs, g.gtkUnrefs)
+		}
 	})
 }
 
@@ -591,7 +615,7 @@ func TestAdapterFlagsOfLinux(t *testing.T) {
 
 func TestAdapterHandles(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
-	controls(t, nil, func(d *desk, _ *glass, goos string) {
+	controls(t, nil, func(d *desk, g *glass, goos string) {
 		d.create("a")
 		b := d.create("b")
 		got := map[string]uintptr{}
@@ -655,6 +679,9 @@ func TestAdapterHandles(t *testing.T) {
 				t.Error(x, y, s)
 			}
 			d.want("xid of 102", "xid of 202", "offset 102 103")
+			if g.gtkRefs == 0 || g.gtkRefs != g.gtkUnrefs {
+				t.Errorf("GTKWindow refs=%d unrefs=%d, want equal and > 0", g.gtkRefs, g.gtkUnrefs)
+			}
 		}
 		d.run(nil)
 	})

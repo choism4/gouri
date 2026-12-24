@@ -13,6 +13,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -45,14 +46,15 @@ type Options struct {
 	SmokeTimeout time.Duration
 
 	// OnExitRequested can refuse an exit that the user or the page asks for. Quit and the end of
-	// the last window do not ask, as in the current backends.
+	// the last window do not ask, as in the current backends. A plugin of the port can prevent both.
 	OnExitRequested func() bool
 	// OnWindowDestroyed gets each window once.
 	OnWindowDestroyed func(label string)
 
-	// Restart starts the program again. Run calls it when a restart was asked for and everything is
-	// let go, and then returns, without an error if that worked. The adapter never ends the process.
-	Restart func() error
+	// Restart starts the program again with the Env that the application was built with. Run calls it
+	// when a restart was asked for and everything is let go, and then returns, without an error if that
+	// worked. The adapter never ends the process.
+	Restart func(tauriutils.Env) error
 
 	// Runtime makes the event loop.
 	Runtime tauriruntime.RuntimeType
@@ -108,15 +110,16 @@ type App struct {
 	making     int  // calls of createWindow, which can be nested
 	quits      int  // requests of Quit that the loop has not answered
 	turned     bool // the loop has the application now, and Close of it does nothing
+	gone       bool // a window went while the loop turned
 	restart    bool
-	watchdog   error // the smoke test ran out of time
-	cause      error // why the application ended before Run
+	env        tauriutils.Env // of the time when the application was built
+	watchdog   error          // the smoke test ran out of time
+	cause      error          // why the application ended before Run
 	tasks      []*task
 	waiting    bool // the log says that work waits for Run
 	windows    []*NativeWindow
 	leaving    []*NativeWindow // closed, but the port still has them and their labels
 	icon       *image.Image    // of every new window
-	emptied    bool            // the last finished window went while others were being made
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -216,7 +219,7 @@ func (a *App) build() error {
 			id, _ := a.opts.Thread()
 			return id == a.owner
 		},
-		RestartReturns: true,
+		ExitReturns: true,
 		RestartProcess: func() error { // with the last event of the loop
 			a.mu.Lock()
 			defer a.mu.Unlock()
@@ -253,7 +256,9 @@ func (a *App) build() error {
 
 	handle := native.Handle().RuntimeHandle()
 	proxy := handle.CreateProxy()
+	env := *native.Handle().Env()
 	a.mu.Lock()
+	a.env = env
 	a.native, a.handle, a.proxy, a.phase = native, handle, proxy, built
 	queued, quitting := len(a.tasks), a.quits > 0
 	a.quits = min(a.quits, 1)
@@ -293,7 +298,7 @@ func (a *App) Run() error {
 	if err != ErrRestart || a.opts.Restart == nil {
 		return err
 	}
-	if err := a.opts.Restart(); err != nil {
+	if err := a.opts.Restart(a.env); err != nil {
 		return fmt.Errorf("runtime: restart: %w", err)
 	}
 	return nil
@@ -405,7 +410,7 @@ func (a *App) Quit() {
 	handle := a.handle
 	a.mu.Unlock()
 	if handle != nil {
-		// Fails only if the loop is already over. AppHandle.Exit would then end the process.
+		// Fails only if the loop is already over.
 		_ = handle.RequestExit(0)
 	}
 }
@@ -444,7 +449,7 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 		}
 	case tauriruntime.RunEventExitRequested:
 		a.mu.Lock()
-		quitting := a.quits > 0
+		quitting, gone := a.quits > 0, a.gone
 		if quitting && v.Code != nil && *v.Code == 0 {
 			a.quits--
 		}
@@ -452,9 +457,11 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 		switch {
 		case quitting:
 		case v.Code == nil:
-			// Tauri ends with its last window. Here that is decided when a window goes: one that
-			// was closed before Run does not end the application.
-			a.prevent(e)
+			// The runtime has no window left. That ends the application, as in Tauri and without
+			// asking, unless the only windows that went were closed before Run.
+			if !gone {
+				a.prevent(e)
+			}
 		case *v.Code != tauri.RestartExitCode && !a.exitAllowed():
 			a.prevent(e)
 		}

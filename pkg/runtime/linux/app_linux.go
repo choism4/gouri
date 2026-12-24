@@ -1290,7 +1290,7 @@ func (a *App) ReloadWindow(label string) error {
 }
 
 // CloseWindow asks the window matching label to close, like Tauri's close():
-// GTK delivers the same delete-event as the native close button, so
+// it runs the same close-requested flow as the native close button, so
 // tauri://close-requested is emitted and the OnWindowCloseRequested hook or a
 // JS onCloseRequested listener can keep the window open.
 func (a *App) CloseWindow(label string) error {
