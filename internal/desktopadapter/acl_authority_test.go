@@ -1,0 +1,317 @@
+package desktopadapter
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+type stubProtocolView struct {
+	port.ProtocolView
+	window string
+	label  string
+	local  bool
+}
+
+func (v stubProtocolView) WindowLabel() string      { return v.window }
+func (v stubProtocolView) Label() string            { return v.label }
+func (v stubProtocolView) IsRegistered() bool       { return true }
+func (v stubProtocolView) IsLocalURL(*url.URL) bool { return v.local }
+
+func TestBuildRuntimeAuthorityFromCapabilities(t *testing.T) {
+	files := fstest.MapFS{
+		"default.json": {Data: []byte(`{
+			"identifier": "default",
+			"windows": ["main"],
+			"permissions": [
+				"core:default",
+				"core:window:allow-toggle-maximize",
+				"core:window:deny-hide"
+			]
+		}`)},
+	}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := BuildRuntimeAuthority(pol, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auth.HasAppManifest() {
+		t.Fatal("expected HasAppManifest() == false when no app ACL is declared")
+	}
+
+	view := stubProtocolView{window: "main", label: "main", local: true}
+	proto := port.Protocol{
+		Authority: auth,
+		InvokeKey: "test-key",
+		Lookup:    func(string) port.ProtocolView { return view },
+	}
+	originURL, err := url.Parse("http://tauri.localhost/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mkReq := func(cmd string) port.InvokeRequest {
+		return port.InvokeRequest{
+			Command:   cmd,
+			URL:       originURL,
+			InvokeKey: "test-key",
+			Sender: port.CommittedSender{
+				Label:     "main",
+				URL:       originURL.String(),
+				MainFrame: true,
+			},
+		}
+	}
+	if _, msg := proto.Authorize(view, mkReq("plugin:event|listen")); msg != "" {
+		t.Fatalf("plugin:event|listen refused: %s", msg)
+	}
+
+	// Explicitly allowed window command.
+	if _, msg := proto.Authorize(view, mkReq("plugin:window|toggle_maximize")); msg != "" {
+		t.Fatalf("plugin:window|toggle_maximize refused: %s", msg)
+	}
+
+	// Undeclared plugin command refused with exact Tauri release message.
+	if _, msg := proto.Authorize(view, mkReq("plugin:fs|read_file")); msg != "Command plugin:fs|read_file not allowed by ACL" {
+		t.Fatalf("release refusal = %q, want %q", msg, "Command plugin:fs|read_file not allowed by ACL")
+	}
+
+	// Debug mode returns manifest-backed ResolveAccessMessage.
+	proto.Debug = true
+	if _, msg := proto.Authorize(view, mkReq("plugin:fs|read_file")); !strings.Contains(msg, "fs.read_file not allowed.") || !strings.Contains(msg, "fs:allow-read-file") {
+		t.Fatalf("debug refusal = %q, want fs.read_file permission hint", msg)
+	}
+
+	// Explicit deny overrides allow across windows.
+	if got := auth.ResolveAccess("plugin:window|hide", "other", "other", port.LocalOrigin()); got != nil {
+		t.Fatalf("denied command allowed on other window: %+v", got)
+	}
+
+	// Wrong window is refused for an allowed command.
+	if got := auth.ResolveAccess("plugin:event|listen", "other", "other", port.LocalOrigin()); got != nil {
+		t.Fatalf("main-only command allowed on other window: %+v", got)
+	}
+
+	// Foreign origin is refused even for allowed commands.
+	if got := auth.ResolveAccess("plugin:event|listen", "main", "main", port.RemoteOrigin("https://evil.example/")); got != nil {
+		t.Fatalf("foreign origin allowed: %+v", got)
+	}
+}
+
+func TestBuildRuntimeAuthorityFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pol  *ipc.IPCPolicy
+	}{
+		{"nil", nil},
+		{"allow-all", ipc.AllowAll()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auth, err := BuildRuntimeAuthority(tc.pol, "darwin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if auth.HasAppManifest() {
+				t.Fatal("expected HasAppManifest() == false")
+			}
+			if got := auth.ResolveAccess("plugin:event|listen", "main", "main", port.LocalOrigin()); got != nil {
+				t.Fatalf("expected fail-closed refusal for plugin command, got %+v", got)
+			}
+			if got := auth.ResolveAccess("app_cmd", "main", "main", port.RemoteOrigin("https://evil.example/")); got != nil {
+				t.Fatalf("expected fail-closed refusal for remote origin, got %+v", got)
+			}
+		})
+	}
+}
+
+func TestBuildRuntimeAuthorityAppACLAndScopes(t *testing.T) {
+	files := fstest.MapFS{
+		"scoped.json": {Data: []byte(`{
+			"identifier": "scoped",
+			"windows": ["main"],
+			"permissions": [
+				"allow-greet",
+				{
+					"identifier": "fs:allow-read-file",
+					"allow": [{"path": "$APPDATA/*"}],
+					"deny": [{"path": "$APPDATA/secret"}]
+				},
+				{
+					"identifier": "fs:scope",
+					"allow": [{"path": "$APPDATA/shared/*"}]
+				}
+			]
+		}`)},
+	}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := BuildRuntimeAuthority(pol, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !auth.HasAppManifest() {
+		t.Fatal("expected HasAppManifest() == true when app permission is declared")
+	}
+	if auth.ResolveAccess("greet", "main", "main", port.LocalOrigin()) == nil {
+		t.Fatal("declared app command greet refused")
+	}
+	if auth.ResolveAccess("undeclared", "main", "main", port.LocalOrigin()) != nil {
+		t.Fatal("undeclared app command allowed with HasAppManifest")
+	}
+
+	entries := auth.ResolveAccess("plugin:fs|read_file", "main", "main", port.LocalOrigin())
+	if len(entries) == 0 {
+		t.Fatal("fs:allow-read-file refused")
+	}
+	decodePath := func(v acl.Value) (string, error) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return "", err
+		}
+		var obj struct {
+			Path string `json:"path"`
+		}
+		return obj.Path, json.Unmarshal(b, &obj)
+	}
+	cs, err := port.ResolveCommandScope(auth, entries, decodePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs.Allows()) != 1 || *cs.Allows()[0] != "$APPDATA/*" {
+		t.Fatalf("command scope allows = %v", cs.Allows())
+	}
+	if len(cs.Denies()) != 1 || *cs.Denies()[0] != "$APPDATA/secret" {
+		t.Fatalf("command scope denies = %v", cs.Denies())
+	}
+	pluginName := "fs"
+	gs, err := port.ResolveGlobalScope(auth, &pluginName, decodePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gs.Allows()) != 1 || *gs.Allows()[0] != "$APPDATA/shared/*" {
+		t.Fatalf("global scope allows = %v", gs.Allows())
+	}
+}
+
+func TestBuildRuntimeAuthorityRemoteOriginAndWindowScopedDeny(t *testing.T) {
+	pol := &ipc.IPCPolicy{
+		DefaultDeny: true,
+		Rules: []ipc.CapabilityRule{
+			{
+				ID:              "remote",
+				Windows:         []string{"main"},
+				AllowedOrigins:  []string{"https://app.example"},
+				AllowedCommands: []string{"plugin:event|listen"},
+			},
+			{
+				ID:             "deny-main-only",
+				Windows:        []string{"secret"},
+				Local:          true,
+				DenyAllWindows: false,
+				DeniedCommands: []string{"plugin:event|listen"},
+			},
+			{
+				ID:              "allow-local",
+				Windows:         []string{"main"},
+				Local:           true,
+				AllowedCommands: []string{"plugin:event|listen"},
+			},
+		},
+	}
+	auth, err := BuildRuntimeAuthority(pol, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auth.ResolveAccess("plugin:event|listen", "main", "main", port.RemoteOrigin("https://app.example/page")) == nil {
+		t.Fatal("allowed remote origin refused")
+	}
+	if auth.ResolveAccess("plugin:event|listen", "main", "main", port.RemoteOrigin("https://other.example/page")) != nil {
+		t.Fatal("unlisted remote origin allowed")
+	}
+	if auth.ResolveAccess("plugin:event|listen", "main", "main", port.LocalOrigin()) == nil {
+		t.Fatal("window-scoped deny leaked to main window")
+	}
+}
+
+func TestAppBuildPopulatesAuthorityAndDefaultIcon(t *testing.T) {
+	prev := defaultWindowIconFromResource
+	t.Cleanup(func() { defaultWindowIconFromResource = prev })
+	wantRGBA := []byte{10, 20, 30, 255}
+	defaultWindowIconFromResource = func() (image.Image, bool) {
+		return image.NewOwned(wantRGBA, 1, 1), true
+	}
+
+	files := fstest.MapFS{
+		"default.json": {Data: []byte(`{"identifier":"default","windows":["main"],"permissions":["core:event:allow-listen"]}`)},
+	}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopErr := errors.New("stop after connect")
+	var gotAuth *port.RuntimeAuthority
+	var gotIcon *rt.Icon
+	app := &App{
+		opts: Options{
+			Settings: Settings{GOOS: "windows"},
+			Logger:   slog.Default(),
+			Policy:   pol,
+			Thread:   func() (uint64, bool) { return 1, true },
+			Builder:  func(rt.RuntimeType) *tauri.Builder { return nil },
+			Connect: []func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error){
+				func(b *tauri.Builder, c *tauri.Context, _ Application) (*tauri.Builder, error) {
+					gotAuth = c.Authority
+					gotIcon = c.DefaultIcon
+					return nil, stopErr
+				},
+			},
+		},
+	}
+	if err := app.build(); !errors.Is(err, stopErr) {
+		t.Fatalf("app.build() err = %v, want %v", err, stopErr)
+	}
+	if gotAuth == nil {
+		t.Fatal("expected context.Authority populated by app.build()")
+	}
+	if gotAuth.ResolveAccess("plugin:event|listen", "main", "main", port.LocalOrigin()) == nil {
+		t.Fatal("expected listen allowed")
+	}
+	if gotAuth.ResolveAccess("plugin:fs|read_file", "main", "main", port.LocalOrigin()) != nil {
+		t.Fatal("expected read_file denied")
+	}
+	if gotIcon == nil || gotIcon.Width != 1 || gotIcon.Height != 1 || !bytes.Equal(gotIcon.RGBA, wantRGBA) {
+		t.Fatalf("expected context.DefaultIcon populated by app.build(), got %+v", gotIcon)
+	}
+}
+
+func TestBundledACLManifestsValid(t *testing.T) {
+	manifests, err := bundledACLManifests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := manifests["core:event"]; !ok {
+		t.Fatal("missing core:event manifest")
+	}
+	if _, ok := manifests["fs"]; !ok {
+		t.Fatal("missing fs manifest")
+	}
+	if _, ok := manifests["core:window"]; !ok {
+		t.Fatal("missing core:window manifest")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -430,4 +431,32 @@ func TauriPermissionIdentifiers() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// TauriPermissionDef is a read-only copy of an entry in the bundled upstream
+// permission table (see tauri_acl_gen.go).
+type TauriPermissionDef struct {
+	Allow      []string
+	Deny       []string
+	ScopeAllow []string
+	ScopeDeny  []string
+	Platforms  []string
+	Set        []string
+}
+
+// TauriPermission returns a cloned entry from the bundled upstream permission
+// table, or ok=false if id is not present.
+func TauriPermission(id string) (TauriPermissionDef, bool) {
+	def, ok := tauriPermissionTable[id]
+	if !ok {
+		return TauriPermissionDef{}, false
+	}
+	return TauriPermissionDef{
+		Allow:      slices.Clone(def.Allow),
+		Deny:       slices.Clone(def.Deny),
+		ScopeAllow: slices.Clone(def.ScopeAllow),
+		ScopeDeny:  slices.Clone(def.ScopeDeny),
+		Platforms:  slices.Clone(def.Platforms),
+		Set:        slices.Clone(def.Set),
+	}, true
 }
