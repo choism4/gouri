@@ -174,6 +174,13 @@ method asks the app where the caret is, so a wrong answer shows as another place
 A change smaller than any candidate window does not count. Anything larger does,
 whatever it is: compare the box and look at the screenshot.
 
+On Windows the font of the Korean text can change during a job, for both apps at
+once. In [this one](https://github.com/choism4/gouri/actions/runs/51648590058) it did
+so 25 minutes after Korean first came into the language list, and from then on the
+candidate window was 1 pixel lower and, after two syllables, 2 pixels further left.
+Why is not known. If all Tauri runs of a job come before that moment and a Gouri run
+after it, or the other way round, `ime-candidate` is different for that reason alone.
+
 ## Native views
 
 In the `native-view` scenarios the page asks the host for a view of its own that
@@ -304,7 +311,9 @@ that. Without a fault none of the recorded jobs was: neither Tauri in 35 jobs no
 Gouri in 20, each compared with the record without that job. The table takes all runs
 for independent, but those of one job are somewhat alike. Three or five runs out of
 one of the jobs with ten did not fit the other jobs in 1.7 % and 2.6 % of all choices
-for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row.
+for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row. In the
+[first job after the record](https://github.com/choism4/gouri/actions/runs/51648590058)
+both apps sent the event in `dpi` less often than recorded, each with a chance of 4 %.
 
 The Tauri runs of the job are compared with the recorded ones in the same way. If
 they do not fit, or have a sequence that the rule does not describe, the scenario is
@@ -312,7 +321,8 @@ inconclusive and Gouri is not judged by the record. The table says as well how
 seldom a few runs notice that. The report therefore also names the runner image and
 the WebView2 version (what the user agent tells) of the record and of the job.
 
-To record Tauri anew, when it no longer fits or WebView2 has another version:
+A record stays as it is until then: the jobs it has judged do not enter it. To record
+Tauri anew, when it no longer fits or WebView2 has another version:
 
 1. Run the workflow for the scenarios of the rule with 10 runs until there are at
    least 30 Tauri runs on one image.
