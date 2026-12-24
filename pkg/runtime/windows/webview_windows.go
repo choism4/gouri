@@ -795,6 +795,16 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			)
 		}
 		if onLoad := w.app.getOnPageLoad(); onLoad != nil {
+			// Skip OPERATION_CANCELED (14, refused by OnNavigation) and
+			// CONNECTION_ABORTED (9, aborted/diverted to a download) so we do
+			// not report the previous committed page as failed.
+			const (
+				webErrConnectionAborted = 9
+				webErrOperationCanceled = 14
+			)
+			if !isSuccess && (errStatus == webErrConnectionAborted || errStatus == webErrOperationCanceled) {
+				return
+			}
 			curURL := wv.GetSource()
 			if curURL == "" {
 				w.mu.Lock()

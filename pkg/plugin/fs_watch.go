@@ -476,9 +476,7 @@ func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, put func(path s
 			}
 			continue
 		}
-		// Reuse the directory listing metadata (WIN32_FIND_DATA on Windows) so
-		// scanning a network share does not reopen every file via parentRoot.
-		info, err := entry.Info()
+		info, err := watchEntryInfo(child, entry)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				complete = false

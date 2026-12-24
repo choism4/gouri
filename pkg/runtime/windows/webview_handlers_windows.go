@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -157,6 +158,9 @@ func (w *Window) onDownloadStarting(args *ICoreWebView2DownloadStartingEventArgs
 	}
 	finalDest := defaultPath
 	if dest := strings.TrimSpace(decision.DestinationPath); dest != "" {
+		if mErr := os.MkdirAll(filepath.Dir(dest), 0o755); mErr != nil {
+			w.app.logger.Error("download_mkdir_failed", "window", w.id, "path", dest, "error", mErr.Error())
+		}
 		if pErr := args.PutResultFilePath(dest); pErr == nil {
 			finalDest = dest
 			args.PutHandled(true)

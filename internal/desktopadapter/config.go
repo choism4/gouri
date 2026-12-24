@@ -247,8 +247,9 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	if o.MinHeight > 0 {
 		w.MinHeight = pointer(float64(o.MinHeight))
 	}
-	// Every current backend centers a new window, whatever o.Center says.
-	w.Center = true
+	// Pass center through so the new backend follows Tauri's placement; the old
+	// backends keep centering every window. core.WindowOptions has no X or Y.
+	w.Center = o.Center
 
 	w.Resizable = o.Resizable
 	w.Maximizable = o.IsMaximizable()

@@ -136,7 +136,7 @@ Use typed conversions so absent pointers, explicit false and empty arrays stay d
 | Bundle.Windows.Wix.UpgradeCode, NSIS.InstallMode, Bundle.Linux.Deb.Depends, Recommends, Section, Priority | Installer and package inputs only. |
 | Plugins.Other, Updater.PubKey, Endpoints, RequireSignedVersion, AllowDowngrades, Windows.InstallMode and InstallerArgs | Keep raw per-plugin config and typed updater checks. Transfer to registered plugins at initialization. |
 | WindowOptions.Label, Title | Use the label for window and webview. Preserve trimmed labels, main then window-N, duplicate rejection and product title fallback. Reject invalid labels at conversion in the opt-in build, before allocating a window. |
-| Width, Height, MinWidth, MinHeight, Center | Logical inner size, constraints and placement via the window builder. Test partial minima and multi-monitor centering. |
+| Width, Height, MinWidth, MinHeight, Center | Logical inner size, constraints and placement via the window builder. Test partial minima and multi-monitor centering. Visible change: the old backends center every window regardless of `center`, while the new backend follows `center` (so apps that omit `center` get the OS/Tauri default placement instead of centered). |
 | Resizable, Visible, Decorations, Shadow, Maximizable, Minimizable | Corresponding window builder switches. A synthesized default is resizable. A supplied zero Resizable remains false. Nil pointer flags here mean true. |
 | Fullscreen, AlwaysOnTop, SkipTaskbar | Corresponding window attributes, subject to native support. |
 | TitleBarStyle, HiddenTitle, TrafficLightPosition.X/Y, AcceptFirstMouse | macOS title bar and logical controls on Window, first-mouse behavior on Webview. |

@@ -119,15 +119,15 @@
     if (!loc) {
       return null;
     }
-    if (loc.protocol === "gouri:" && loc.host) {
-      return "gouri://" + loc.host + "/__ipc__";
+    if ((loc.protocol === "gouri:" || loc.protocol === "tauri:") && loc.host) {
+      return loc.protocol + "//" + loc.host + "/__ipc__";
     }
     if (
       (loc.protocol === "http:" || loc.protocol === "https:") &&
       typeof loc.hostname === "string"
     ) {
       var host = loc.hostname.toLowerCase();
-      if (host === "gouri.localhost") {
+      if (host === "gouri.localhost" || host === "tauri.localhost") {
         return loc.origin + "/__ipc__";
       }
       if (
@@ -282,13 +282,13 @@
     }
     var loc = global.location;
     if (loc) {
-      if (loc.protocol === "gouri:" && loc.host) {
-        return "gouri://" + loc.host + "/__ipc_res__/" + encodeURIComponent(token);
+      if ((loc.protocol === "gouri:" || loc.protocol === "tauri:") && loc.host) {
+        return loc.protocol + "//" + loc.host + "/__ipc_res__/" + encodeURIComponent(token);
       }
       if (
         (loc.protocol === "http:" || loc.protocol === "https:") &&
         typeof loc.hostname === "string" &&
-        loc.hostname.toLowerCase() === "gouri.localhost"
+        (loc.hostname.toLowerCase() === "gouri.localhost" || loc.hostname.toLowerCase() === "tauri.localhost")
       ) {
         return loc.origin + "/__ipc_res__/" + encodeURIComponent(token);
       }

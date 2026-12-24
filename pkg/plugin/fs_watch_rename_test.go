@@ -448,3 +448,54 @@ func TestFSWatchPublicCommandLinkedFolder(t *testing.T) {
 		}
 	}
 }
+
+// Exchanging a watched subfolder for a symlink to an outside directory between
+// listing and stat must not expose metadata from outside the watched root.
+func TestFSWatchDoesNotFollowExchangedSubdir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("entry.Info() reuses listing metadata on Windows")
+	}
+	dir, outside := t.TempDir(), t.TempDir()
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "sub")
+	backup := filepath.Join(root, "sub-old")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(sub, "item.txt")
+	if err := os.WriteFile(inside, []byte("in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outsideContent := make([]byte, 999)
+	if err := os.WriteFile(filepath.Join(outside, "item.txt"), outsideContent, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty allowed dirs isolates watchEntryInfo itself from isWithinAllowedDirs.
+	p := NewFSPlugin()
+	defer p.Close()
+	swapped := false
+	p.beforeWatchStat = func(path string) {
+		if swapped || path != inside {
+			return
+		}
+		swapped = true
+		if err := os.Rename(sub, backup); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := os.Symlink(outside, sub); err != nil {
+			t.Error(err)
+		}
+	}
+	snap, _ := p.scanWatchRoots([]string{root}, true, nil)
+	if !swapped {
+		t.Fatal("beforeWatchStat did not fire for watched file")
+	}
+	if entry, ok := snap[inside]; ok && entry.size == int64(len(outsideContent)) {
+		t.Fatalf("snapshot leaked outside metadata for %s: size=%d", inside, entry.size)
+	}
+}
