@@ -1,10 +1,8 @@
-//go:build !darwin && !linux
+//go:build (!darwin || ios) && !linux
 
 package scopedfile
 
 import "os"
-
-const searchFlag = directoryFlag
 
 func searchParent(f *os.File, err error) (parent, error) {
 	f.Close()
