@@ -74,8 +74,10 @@ func macTarget(t tao.EventLoopWindowTarget) *macos.EventLoopWindowTarget {
 func macWebview(w *wry.WebView) wry.WebViewExtMacOS { return w.Inner().(wry.WebViewExtMacOS) }
 
 func (systemMacOS) WindowHandle(w *tao.Window) (any, error) {
-	return wkwebview.AppKitWindowHandle{NSView: wkwebview.ID(macWindow(w).NSView())}, nil
+	return appKitHandle(uintptr(macWindow(w).NSView())), nil
 }
+
+func appKitHandle(view uintptr) any { return wkwebview.AppKitWindowHandle{NSView: wkwebview.ID(view)} }
 
 func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) {
 	return macTarget(target).RawDisplayHandleRWH06()
@@ -255,3 +257,32 @@ func (cocoaWindow) EndSheet(nsWindow, sheet uintptr) {
 }
 
 func (cocoaWindow) Center(nsWindow uintptr) { o.ID(nsWindow).Send(objc.Sel("center")) }
+
+func (systemMacOS) LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener {
+	if configuration, ok := opener.TargetConfiguration.(wkwebview.Owned); ok {
+		opener.TargetConfiguration = lentConfiguration{configuration, lending}
+	}
+	return opener
+}
+
+// lentConfiguration is the WKWebViewConfiguration for a new window. wkwebview takes it back after the handler.
+type lentConfiguration struct {
+	wkwebview.Owned
+	lending *Lending
+}
+
+// CloneNativeRef is Retained::clone.
+func (c lentConfiguration) CloneNativeRef() tauriruntime.NativeRef {
+	return c.lending.Clone(func() (any, func()) {
+		if c.Get() == 0 {
+			return nil, nil
+		}
+		clone := c.Clone()
+		return clone, clone.Release
+	})
+}
+
+// The test needs these without the package of the real web views.
+type nativeObject = wkwebview.Owned
+
+func newNativeObject(id uintptr) nativeObject { return wkwebview.NewOwned(wkwebview.ID(id)) }

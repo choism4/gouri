@@ -91,7 +91,11 @@ func winWebview(w *wry.WebView) webview2.InnerWebView {
 	return w.Inner().(webview2Webview).InnerWebView
 }
 
-func (systemWindows) WindowHandle(w *tao.Window) (any, error) { return winWindow(w).HWND(), nil }
+func (systemWindows) WindowHandle(w *tao.Window) (any, error) {
+	return win32Handle(winWindow(w).HWND()), nil
+}
+
+func win32Handle(hwnd windows.HWND) any { return hwnd }
 
 func (systemWindows) DisplayHandle(tao.EventLoopWindowTarget) (any, error) {
 	return WindowsDisplayHandle{}, nil
@@ -451,3 +455,30 @@ func (w webview2Webview) Controller() any                 { return w.InnerWebVie
 func (w webview2Webview) Environment() any                { return w.InnerWebView.Environment() }
 func (w webview2Webview) RawWebView() any                 { return w.InnerWebView.WebView() }
 func (w webview2Webview) ReparentHWND(hwnd uintptr) error { return w.InnerWebView.Reparent(hwnd) }
+
+func (systemWindows) LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener {
+	if environment, ok := opener.Environment.(webview2.Environment); ok {
+		opener.Environment = lentEnvironment{environment, lending}
+	}
+	return opener
+}
+
+// lentEnvironment is the environment of the opener. Its web view owns it.
+type lentEnvironment struct {
+	webview2.Environment
+	lending *Lending
+}
+
+// CloneNativeRef is ICoreWebView2Environment::clone.
+func (e lentEnvironment) CloneNativeRef() tauriruntime.NativeRef {
+	return e.lending.Clone(func() (any, func()) {
+		clone := webview2.Retain(e.Environment)
+		return clone, clone.Release
+	})
+}
+
+// The test needs these without the package of the real web views.
+type (
+	nativeEnvironment = webview2.Environment
+	ownedEnvironment  = webview2.Owned[webview2.Environment]
+)

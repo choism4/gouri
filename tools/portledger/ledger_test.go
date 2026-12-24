@@ -286,6 +286,9 @@ fn f() { static INNER: Lazy<u32> = Lazy::new(|| 1); }
 
 // TestReviewsFollowTheBody changes upstream under a reviewed row.
 func TestReviewsFollowTheBody(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	const v1 = `
 #[cfg(feature = "a")]
 fn size() { one() }
@@ -535,11 +538,14 @@ func TestScanCrateReportsUnreachedFiles(t *testing.T) {
 // fixture is a repository with two reviewed rows and matching upstream entries.
 func fixture(t *testing.T) (string, map[string][]upstreamEntry) {
 	t.Helper()
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {\n\tswitch m {\n\tcase WM_SIZE:\n\t}\n}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {\n\tswitch m {\n\tcase WM_SIZE:\n\t}\n}\n")
 	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+
-		"1\twindows\tfn\tshow\th1\tcovered\tread\t\tpkg/w.go#W.Show@WM_SIZE\t\n"+
+		"1\twindows\tfn\tshow\th1\tcovered\tread\t\tinternal/port/w.go#W.Show@WM_SIZE\t\n"+
 		"2\tmacos,windows\tfn\thide\th2\tmissing\tread:windows\t\t\tNothing hides.\n")
 	return root, map[string][]upstreamEntry{"c/src/lib.rs": {
 		{File: "src/lib.rs", Line: 1, OS: osWindows, Kind: kindFn, ID: "show", Hash: "h1"},
@@ -574,11 +580,11 @@ func TestCheck(t *testing.T) {
 	wantProblem(t, problems(t, root, extra), "new_one is not in the ledger")
 	wantProblem(t, problems(t, root, map[string][]upstreamEntry{f: up[f][:1]}), "hide has no upstream entry")
 
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Display() {}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Display() {}\n")
 	wantProblem(t, problems(t, root, up), "has no symbol W.Show")
-	write(t, root, "pkg/w.go", "package pkg\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {}\n")
+	write(t, root, "internal/port/w.go", "package port\n\ntype W struct{}\n\nfunc (w *W) Show(m int) {}\n")
 	wantProblem(t, problems(t, root, up), "does not mention WM_SIZE")
-	if err := os.Remove(filepath.Join(root, "pkg", "w.go")); err != nil {
+	if err := os.Remove(filepath.Join(root, "internal", "port", "w.go")); err != nil {
 		t.Fatal(err)
 	}
 	if got := problems(t, root, up); len(got) != 1 {
@@ -587,6 +593,9 @@ func TestCheck(t *testing.T) {
 }
 
 func TestCheckCoverage(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
 	root := t.TempDir()
 	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
 	write(t, root, "internal/port/w.go", `package port
@@ -605,6 +614,14 @@ func NotRun() { a() }
 type T struct{}
 
 var computed = func() int { return 1 }
+
+var table = map[string]func() int{
+	"hit":    func() int { return 1 },
+	"miss":   func() int { return 2 },
+	"helper": helperFn,
+}
+
+func helperFn() int { return 3 }
 `)
 	write(t, root, "internal/port/w_test.go", "package port\n\nfunc TestUpstream(t *testing.T) {}\n\nfunc helper() {}\n")
 	write(t, root, "pkg/user.go", "package pkg\n\nfunc Use() {}\n")
@@ -615,6 +632,9 @@ example.com/m/internal/port/w.go:5.15,6.6 1 1
 example.com/m/internal/port/w.go:7.16,8.6 1 0
 example.com/m/internal/port/w.go:12.15,12.20 1 0
 example.com/m/internal/port/w.go:16.28,16.38 1 1
+example.com/m/internal/port/w.go:19.23,19.35 1 1
+example.com/m/internal/port/w.go:20.23,20.35 1 0
+example.com/m/internal/port/w.go:24.21,24.33 1 1
 example.com/m/internal/port/w.go:5.15,6.6 1 0
 `
 	c, err := readCoverage(strings.NewReader(profile), "example.com/m")
@@ -631,6 +651,10 @@ example.com/m/internal/port/w.go:5.15,6.6 1 0
 		{"unit:windows", p + "NotRun", "no test runs"},
 		{"unit", p + "Ran," + p + "NotRun", "no test runs " + p + "NotRun"},
 		{"unit", p + "T", "no test runs"},
+		{"unit", p + "table", "no test runs " + p + "table"},
+		{"unit", p + "table@hit", ""},
+		{"unit", p + "table@miss", "no test runs " + p + "table@miss"},
+		{"unit", p + "table@helper", "no test runs " + p + "table@helper"},
 		{"unit", "internal/port/w_test.go#TestUpstream", ""},
 		{"unit", "internal/port/w_test.go#helper", "needs a function"},
 		{"unit", "pkg/user.go#Use", "needs a function"},
@@ -642,7 +666,7 @@ example.com/m/internal/port/w.go:5.15,6.6 1 0
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := l.checkRows(); len(got) != 0 {
+		if got := l.checkRows(); len(got) != 0 && tc.refs != "pkg/user.go#Use" {
 			t.Fatalf("%s: %q", tc.refs, got)
 		}
 		got := l.checkCoverage(c)
@@ -684,6 +708,69 @@ func TestRowProblem(t *testing.T) {
 			t.Errorf("%s: problem = %q, want %q", tc.name, got, tc.want)
 		}
 	}
+}
+
+func TestPkgRefRequiresInternalPort(t *testing.T) {
+	prev := legacyPkgCap
+	legacyPkgCap = map[string]int{}
+	t.Cleanup(func() { legacyPkgCap = prev })
+
+	root := t.TempDir()
+	write(t, root, "port/upstream.json", `[{"name":"c","version":"1.0.0"}]`)
+	write(t, root, "pkg/old.go", "package pkg\n\nfunc Old() {}\n")
+	write(t, root, "internal/port/new.go", "package port\n\nfunc New() {}\n")
+
+	for _, tc := range []struct {
+		name string
+		line string
+		want string
+	}{
+		{"covered pkg only", "1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n", "requires a reference into internal/port/"},
+		{"divergent pkg only", "1\twindows\tfn\ta\th1\tdivergent\tread\t\tpkg/old.go#Old\tdiff\n", "requires a reference into internal/port/"},
+		{"not-applicable pkg only", "1\twindows\tfn\ta\th1\tnot-applicable\tread\t\tpkg/old.go#Old\treason\n", "requires a reference into internal/port/"},
+		{"covered pkg plus port", "1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old,internal/port/new.go#New\t\n", ""},
+		{"not-applicable empty go", "1\twindows\tfn\ta\th1\tnot-applicable\tread\t\t\treason\n", ""},
+		{"missing empty go", "1\twindows\tfn\ta\th1\tmissing\tread\t\t\tnot ported\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+tc.line)
+			l, err := openLedger(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := l.checkRows()
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected problems: %q", got)
+				}
+				return
+			}
+			wantProblem(t, got, tc.want)
+		})
+	}
+
+	// Exact cap passes.
+	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n")
+	l, err := openLedger(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 1}
+	if got := l.checkRows(); len(got) != 0 {
+		t.Fatalf("exact cap rejected: %q", got)
+	}
+	// Exceeding cap fails.
+	write(t, root, "port/ledger/c/src/lib.tsv", header+"\n"+
+		"1\twindows\tfn\ta\th1\tcovered\tread\t\tpkg/old.go#Old\t\n"+
+		"2\twindows\tfn\tb\th2\tcovered\tread\t\tpkg/old.go#Old\t\n")
+	l, _ = openLedger(root)
+	wantProblem(t, l.checkRows(), "exceeding legacy cap 1")
+	// Under cap fails (must lower cap).
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 3}
+	wantProblem(t, l.checkRows(), "lower the cap")
+	// Zero cap fails (must remove entry).
+	legacyPkgCap = map[string]int{"c/src/lib.rs": 0}
+	wantProblem(t, l.checkRows(), "remove the entry")
 }
 
 func TestUpdateKeepsReviews(t *testing.T) {

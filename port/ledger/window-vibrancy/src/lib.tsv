@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-53	macos,windows,linux,ios,android	fn	apply_blur	2facc2a9a973	translated	unit		internal/port/windowvibrancy/lib.go#ApplyBlur	Not wired into the runtime or checked by another reviewer yet.
-73	macos,windows,linux,ios,android	fn	clear_blur	d1ac680df569	translated	unit		internal/port/windowvibrancy/lib.go#ClearBlur	Not wired into the runtime or checked by another reviewer yet.
-98	macos,windows,linux,ios,android	fn	apply_acrylic	f9ac711cc794	translated	unit		internal/port/windowvibrancy/lib.go#ApplyAcrylic	Not wired into the runtime or checked by another reviewer yet.
-118	macos,windows,linux,ios,android	fn	clear_acrylic	02de3988b9e1	translated	unit		internal/port/windowvibrancy/lib.go#ClearAcrylic	Not wired into the runtime or checked by another reviewer yet.
-139	macos,windows,linux,ios,android	fn	apply_mica	0465092fe8e0	translated	unit		internal/port/windowvibrancy/lib.go#ApplyMica	Not wired into the runtime or checked by another reviewer yet.
-161	macos,windows,linux,ios,android	fn	clear_mica	20ee071dd6b6	translated	unit		internal/port/windowvibrancy/lib.go#ClearMica	Not wired into the runtime or checked by another reviewer yet.
-182	macos,windows,linux,ios,android	fn	apply_tabbed	7947d90b8589	translated	unit		internal/port/windowvibrancy/lib.go#ApplyTabbed	Not wired into the runtime or checked by another reviewer yet.
-204	macos,windows,linux,ios,android	fn	clear_tabbed	e76eb5b4089a	translated	unit		internal/port/windowvibrancy/lib.go#ClearTabbed	Not wired into the runtime or checked by another reviewer yet.
-221	macos,windows,linux,ios,android	fn	apply_vibrancy	2f88b0339c53	translated	unit		internal/port/windowvibrancy/lib.go#ApplyVibrancy	Not wired into the runtime or checked by another reviewer yet.
-248	macos,windows,linux,ios,android	fn	clear_vibrancy	4b8d268d9583	translated	unit		internal/port/windowvibrancy/lib.go#ClearVibrancy	Not wired into the runtime or checked by another reviewer yet.
-266	macos	fn	apply_liquid_glass	6ca25f49b1c5	translated	unit		internal/port/windowvibrancy/lib.go#ApplyLiquidGlass	Not wired into the runtime or checked by another reviewer yet.
-294	macos	fn	clear_liquid_glass	ed23db124e4d	translated	unit		internal/port/windowvibrancy/lib.go#ClearLiquidGlass	Not wired into the runtime or checked by another reviewer yet.
+53	macos,windows,linux,ios,android	fn	apply_blur	2facc2a9a973	translated	unit		internal/port/windowvibrancy/lib.go#ApplyBlur	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+73	macos,windows,linux,ios,android	fn	clear_blur	d1ac680df569	translated	unit		internal/port/windowvibrancy/lib.go#ClearBlur	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+98	macos,windows,linux,ios,android	fn	apply_acrylic	f9ac711cc794	translated	unit		internal/port/windowvibrancy/lib.go#ApplyAcrylic	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+118	macos,windows,linux,ios,android	fn	clear_acrylic	02de3988b9e1	translated	unit		internal/port/windowvibrancy/lib.go#ClearAcrylic	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+139	macos,windows,linux,ios,android	fn	apply_mica	0465092fe8e0	translated	unit		internal/port/windowvibrancy/lib.go#ApplyMica	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+161	macos,windows,linux,ios,android	fn	clear_mica	20ee071dd6b6	translated	unit		internal/port/windowvibrancy/lib.go#ClearMica	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+182	macos,windows,linux,ios,android	fn	apply_tabbed	7947d90b8589	translated	unit		internal/port/windowvibrancy/lib.go#ApplyTabbed	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+204	macos,windows,linux,ios,android	fn	clear_tabbed	e76eb5b4089a	translated	unit		internal/port/windowvibrancy/lib.go#ClearTabbed	Not checked by another reviewer yet. Tauri does not call it either.
+221	macos,windows,linux,ios,android	fn	apply_vibrancy	2f88b0339c53	translated	unit		internal/port/windowvibrancy/lib.go#ApplyVibrancy	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+248	macos,windows,linux,ios,android	fn	clear_vibrancy	4b8d268d9583	translated	unit		internal/port/windowvibrancy/lib.go#ClearVibrancy	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+266	macos	fn	apply_liquid_glass	6ca25f49b1c5	translated	unit		internal/port/windowvibrancy/lib.go#ApplyLiquidGlass	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+294	macos	fn	clear_liquid_glass	ed23db124e4d	translated	unit		internal/port/windowvibrancy/lib.go#ClearLiquidGlass	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
 321	macos,windows,linux,ios,android	impl	<Error as std::fmt::Display>	6ee0b9a8af3c	not-applicable	read			Impl header.
-322	macos,windows,linux,ios,android	method	<Error as std::fmt::Display>::fmt	4ac9f13a034e	translated	unit		internal/port/windowvibrancy/lib.go#Error.Error	Not wired into the runtime or checked by another reviewer yet.
+322	macos,windows,linux,ios,android	method	<Error as std::fmt::Display>::fmt	4ac9f13a034e	translated	unit		internal/port/windowvibrancy/lib.go#Error.Error	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
 344	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	2867febfbed0	not-applicable	read			Marker trait impl; Go Error implements Unwrap.
 346	macos,windows,linux,ios,android	impl	<Error as From<raw_window_handle::HandleError>>	519c139fec06	not-applicable	read			Impl header.
 347	macos,windows,linux,ios,android	method	<Error as From<raw_window_handle::HandleError>>::from	8fdda1c364a4	not-applicable	read			Handled directly via Error.Cause / ErrNoWindowHandle in Go.

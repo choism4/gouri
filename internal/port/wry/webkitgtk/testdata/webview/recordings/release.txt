@@ -1,0 +1,12 @@
+# released
+ipc: app://localhost/one "never AbortError"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+references: popup 2
+references: web view 1
+references: context 3
+references: context at the end 2
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+scheme: id=main GET app://localhost/never origin=- x-test=- type=- body=""
+scheme: id=address GET app://localhost/popup origin=- x-test=- type=- body=""
+title: main "one"

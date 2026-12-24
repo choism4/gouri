@@ -463,6 +463,7 @@ func (a *App) Close() {
 		r := a.runtime
 		a.runtime = nil
 		a.CleanupBeforeExit()
+		defer a.manager().jobs.end()
 		r.Close()
 	}
 }
@@ -602,6 +603,7 @@ func (a *App) RunReturn(cb RunCallback) (int32, error) {
 	}
 	r := a.runtime
 	a.runtime = nil
+	defer a.manager().jobs.end()
 	return r.RunReturn(a.runCallback(cb))
 }
 
@@ -611,6 +613,7 @@ func (a *App) Run(cb RunCallback) error {
 	}
 	r := a.runtime
 	a.runtime = nil
+	defer a.manager().jobs.end()
 	return r.Run(a.runCallback(cb))
 }
 

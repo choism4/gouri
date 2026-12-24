@@ -1,0 +1,80 @@
+name: macOS liquid glass and proxy compare
+
+on:
+  pull_request:
+    paths:
+      - 'internal/port/windowvibrancy/**'
+      - 'internal/port/tauri/vibrancy/**'
+      - 'internal/port/wry/lib.go'
+      - 'internal/port/wry/wkwebview/**'
+      - 'internal/port/sys/objc/**'
+      - '.github/workflows/macos-native-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('ci-{0}-{1}-{2}', github.workflow, github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UPSTREAM: internal/port/wry/wkwebview/testdata/upstream
+
+jobs:
+  compare:
+    name: Compare unmodified window-vibrancy 0.8.1 and wry 0.57.4 with Go
+    # NSGlassEffectView needs macOS 26.
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash # with pipefail
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Check that the crates are the pinned ones
+        run: |
+          for crate in wry window-vibrancy; do
+            want=$(jq -r --arg n "$crate" '.[] | select(.name == $n) | .version + " " + .sha256' port/upstream.json)
+            got=$(awk -F'"' -v n="$crate" '/^name = /{name=$2} /^version = /{version=$2} /^checksum = /&&name==n{print version " " $2}' "$UPSTREAM/Cargo.lock")
+            echo "$crate $got"
+            test "$got" = "$want"
+          done
+
+      - name: Build the program with the unmodified crates
+        run: cargo build --locked --manifest-path "$UPSTREAM/Cargo.toml" --target-dir "$RUNNER_TEMP/rust"
+
+      - name: Run it twice
+        run: |
+          for n in 1 2; do
+            mkdir -p "$RUNNER_TEMP/out/upstream-$n"
+            for what in glass vibrancy proxy; do
+              "$RUNNER_TEMP/rust/debug/macos-native-reference" "$what" > "$RUNNER_TEMP/out/upstream-$n/$what.txt"
+            done
+          done
+          cat "$RUNNER_TEMP"/out/upstream-1/*.txt
+          diff -r "$RUNNER_TEMP/out/upstream-1" "$RUNNER_TEMP/out/upstream-2"
+
+      - name: Compare the Go translation, and run the native tests
+        env:
+          GOURI_GUI_TESTS: '1'
+          CGO_ENABLED: '0'
+        run: |
+          export GOURI_NATIVE_REFERENCE="$RUNNER_TEMP/out/upstream-1"
+          for tags in '' macos_proxy; do
+            go test -tags "$tags" -count=1 -v -run 'NativeViews|NativeLiquidGlass|NativeVibrancy|NativeAssociation|NativeEffects|Proxy' ./internal/port/windowvibrancy ./internal/port/tauri/vibrancy ./internal/port/wry/wkwebview | tee "$RUNNER_TEMP/out/go-$tags.txt"
+          done
+          for name in TestNativeViews TestNativeLiquidGlassMatchesUpstream TestNativeVibrancyMatchesUpstream TestNativeEffects TestNativeProxyOfAStore TestE2EProxyMatchesUpstream; do
+            grep -q -- "--- PASS: $name" "$RUNNER_TEMP/out/go-.txt"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-native-compare
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn

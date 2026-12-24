@@ -57,7 +57,13 @@ func (f *fakeMG) IsMainThread() bool                                   { return 
 func (f *fakeMG) AppKitVersion() float64                               { return f.ver }
 func (f *fakeMG) Bounds(uintptr) windowvibrancy.NSRect                 { return windowvibrancy.NSRect{} }
 func (f *fakeMG) ColorRGBA(float64, float64, float64, float64) uintptr { return 0 }
-func (f *fakeMG) CreateBackgroundBox(windowvibrancy.NSRect) uintptr    { return 0 }
+func (f *fakeMG) InitBox(windowvibrancy.NSRect) uintptr                { return 0 }
+func (f *fakeMG) SetBoxType(uintptr, uint64)                           {}
+func (f *fakeMG) SetTransparent(uintptr, bool)                         {}
+func (f *fakeMG) SetBorderWidth(uintptr, float64)                      {}
+func (f *fakeMG) WindowBackgroundColor() uintptr                       { return 0x66 }
+func (f *fakeMG) SetFillColor(uintptr, uintptr)                        {}
+func (f *fakeMG) Retain(uintptr)                                       {}
 func (f *fakeMG) InitGlassEffectView(windowvibrancy.NSRect, int64) uintptr {
 	f.calls = append(f.calls, "glass")
 	return 2
