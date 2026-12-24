@@ -40,6 +40,13 @@ type glass struct {
 	pages []*page
 
 	pageErr error
+
+	monitors []screen
+	lost     bool // the system does not name the monitor of a window, nor the main one
+	policy    int
+	launch    int // the policy that the start of the loop sets
+	gtkRefs   int
+	gtkUnrefs int
 }
 
 func (g *glass) Windows() tao.PlatformWindowBackend { return g }
@@ -50,7 +57,7 @@ func (g *glass) NewWindow(target tao.PlatformEventLoopWindowTarget, a tao.Window
 	if err != nil {
 		return nil, err
 	}
-	w := &pane{memoryWindow: made.(*memoryWindow), scale: g.scale, title: a.Title, visible: a.Visible}
+	w := &pane{g: g, memoryWindow: made.(*memoryWindow), scale: g.scale, title: a.Title, visible: a.Visible}
 	if a.InnerSize != nil {
 		w.SetInnerSize(a.InnerSize)
 	}
@@ -64,6 +71,13 @@ type pane struct {
 	size    dpi.PhysicalSize
 	title   string
 	visible bool
+
+	g          *glass
+	x, y       int32
+	focused    bool
+	fullscreen *tao.Fullscreen
+	flags      map[string]bool // see on
+	log        []string
 }
 
 func (w *pane) ScaleFactor() float64        { return w.scale }
@@ -144,6 +158,7 @@ func onGlass(t *testing.T, change func(*desk, *desktopadapter.Options), test fun
 	var g *glass
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
 		g = &glass{memorySystem: d.system, scale: 1}
+		d.system.target = g
 		o.Runtime = wryrt.Type{System: g}
 		build := desktopadapter.Factory{DataDirectory: d.t.TempDir()}.Build
 		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
@@ -169,7 +184,8 @@ func pageWindow(d *desk, label string) *tauri.WebviewWindow {
 // contractApp is what CheckWindowDefaults needs of a core.App. The rest comes with later steps.
 type contractApp struct {
 	core.App
-	port *desktopadapter.App
+	port  *desktopadapter.App
+	plain bool // its windows have no handle, which the check would give to the real system
 }
 
 func (a contractApp) Configure(c core.Config) error { return a.port.Configure(c) }
@@ -180,6 +196,9 @@ func (a contractApp) CreateWindow(o core.WindowOptions) (core.Window, error) {
 	if err != nil {
 		return nil, err // and not a nil *NativeWindow in the interface
 	}
+	if a.plain {
+		return struct{ core.Window }{w}, nil
+	}
 	return w, nil
 }
 
@@ -188,9 +207,12 @@ func (a contractApp) DispatchMainSync(f func())                { a.port.Dispatch
 func (a contractApp) DestroyWindow(label string) error         { return a.port.DestroyWindow(label) }
 func (a contractApp) WindowTitle(label string) (string, error) { return a.port.WindowTitle(label) }
 
-// The check asks for these two and does not call them. They come with step 10.
-func (a contractApp) WindowOuterSize(string) (int, int, error)         { panic("step 10") }
-func (a contractApp) CurrentMonitor(string) (*core.MonitorInfo, error) { panic("step 10") }
+func (a contractApp) WindowOuterSize(label string) (int, int, error) {
+	return a.port.WindowOuterSize(label)
+}
+func (a contractApp) CurrentMonitor(label string) (*core.MonitorInfo, error) {
+	return a.port.CurrentMonitor(label)
+}
 func (a contractApp) WindowInnerSize(label string) (int, int, error) {
 	return a.port.WindowInnerSize(label)
 }
@@ -204,7 +226,7 @@ func TestAdapterWindowContract(t *testing.T) {
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
 		onGlass(t, nil, func(d *desk, g *glass) {
 			g.scale = scale
-			if err := desktopcontract.CheckWindowDefaults(contractApp{port: d.App}); err != nil {
+			if err := desktopcontract.CheckWindowDefaults(contractApp{port: d.App, plain: true}); err != nil {
 				t.Errorf("scale %g: %v", scale, err)
 			}
 			d.want("destroyed main")
@@ -461,6 +483,7 @@ func TestAdapterLabelAgain(t *testing.T) {
 	}
 	// The loop ends before it has handled the end of the window that had the label.
 	onGlass(t, nil, func(d *desk, _ *glass) {
+		d.system.hasty = true
 		d.create("other")
 		w := d.create("a")
 		result := errs()

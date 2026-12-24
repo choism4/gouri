@@ -11,6 +11,7 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -68,6 +69,8 @@ type Options struct {
 	Policy *ipc.IPCPolicy
 	// IPC connects what enforces Policy and WindowOptions.DisableIPC, after Connect.
 	IPC IPCGate
+	// Native is what the port has no function for.
+	Native Native
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -116,6 +119,7 @@ type App struct {
 	waiting    bool // the log says that work waits for Run
 	windows    []*NativeWindow
 	leaving    []*NativeWindow // closed, but the port still has them and their labels
+	icon       *image.Image    // of every new window
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -246,6 +250,9 @@ func (a *App) build() error {
 		return err
 	}
 	done = true
+	if a.opts.Settings.SmokeTest && a.opts.Settings.GOOS == "darwin" {
+		native.SetActivationPolicy(tauriruntime.ActivationPolicyAccessory) // not in the Dock
+	}
 
 	handle := native.Handle().RuntimeHandle()
 	proxy := handle.CreateProxy()

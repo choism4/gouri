@@ -316,6 +316,13 @@ surface. Record an explicit decision and a regression test before changing any o
 | Windows that a page makes | Tauri has one registry, so these windows count for the end of the application, `OnWindowDestroyed` reports them, and `CreateWindow` refuses their label. `TestAdapterPageWindows`. |
 | IPC policy | Looked up for each request, by the webview and its present window, never copied into a window. A window has it when it was made before `Run`, by a page or again under an old label. An unknown webview gets an error. A policy or `DisableIPC` without a connected gate is refused at construction, in `Configure` or at creation until step 7 connects one. `DisableIPC` given only to `CreateWindow` ends with that window. `TestAdapterWindowPolicy`. |
 | `DisableIPC` in the configuration | Decided: the restriction belongs to the label. A window with the label of a configured window that has `DisableIPC` is blocked, whether a page or `CreateWindow` makes it. The options of a call can add the restriction and never take it away. The current backends go by the options of the call alone, so a `CreateWindow` that leaves the option out gets access there and loses it here. An application that wants the access back removes `disableIpc` from that window in its configuration. A late `Configure` can exclude the label of an open window at once. A window that was made without IPC stays without it. `CheckConfiguredDisableIPC` in `internal/desktopcontract` runs on both backends. |
+| Controls and queries of a window | `internal/desktopadapter/controller.go`. A method with a label finds the window that has it now, and an operation belongs to that window. It is done when the call returns, from any goroutine. Unknown labels, sizes, themes and flags have the error texts of the current backends. `CheckWindowControls` in `internal/desktopcontract` runs on both backends. |
+| Queries before the first window | Monitors, the cursor and the activation policy need the event loop. The first such call on the main thread builds the application, so what `Configure` can still change after it is as after a first window. |
+| `CloseWindow` | It asks as a click does, and the event loop handles it. The current backends ask at once on the main thread. A window is still there when the call returns. |
+| Errors of a window that is closed | The methods with a label return `window "x" not found`. The methods of a window that is closed return `runtime: window is closed`. The current getters of a window have no error and return zero, and the facade keeps that. |
+| Icons | PNG and ICO, as in Tauri. The current backends read what the library of their system reads. |
+| `SetMinSize` | tao enlarges a window that is smaller than its new minimum. The current backends leave that to the next resize. |
+| DirectComposition | The port does not host WebView2 in it. `WindowComposition…` returns 0 and `CommitComposition` the error that a window without it has today. Step 13 needs a decision about `WithDirectComposition`, which must be refused until then. |
 | Build and compatibility | Keep CGO_ENABLED=0 and platform constructor imports. Decide any loss of optional platform interfaces before changing the default. |
 
 At step 3, validate each normalized label in `internal/desktopadapter/config.go` for both
@@ -324,6 +331,45 @@ label and the allowed characters (alphanumerics plus `-`, `/`, `:` and `_`). Kee
 port's Unicode rules. `TestWindowLabel` in `internal/desktopadapter/config_test.go` must
 cover generated labels, Unicode, allowed punctuation and a rejected embedded space or dot.
 Check the error before allocating a native object. Leave legacy validation unchanged.
+
+## Optional interfaces and native accessors at step 10
+
+"Connected" means that `internal/desktopadapter` has it on the systems where the current
+backend has it. An application finds that out by a type assertion, so `DarwinApp`,
+`WindowsApp` and `LinuxApp` each have exactly the methods of their backend. `TestSurface`
+reads the sources of the three packages. It fails for a public method of `App` or `Window`
+that is neither connected nor listed there with its step or its reason.
+
+| Interface or accessor | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| core.NativeWindowProvider, NativeWindowController | connected | connected | connected, the XID on X11 |
+| core.WindowReloader, MonitorProvider | connected | connected | connected |
+| core.MainThreadDispatcher | connected in step 4 | connected in step 4 | connected in step 4 |
+| core.NativeChildHost | connected | connected | not available, as today |
+| core.WindowLifecycleHookSetter | step 9 | step 9 | step 9 |
+| core.AssetProvider, FSAssetProvider | step 6 | step 6 | step 6 |
+| plugin.WindowController and the controllers for drag, list, focus, visibility, geometry, title, cursor, state, metrics, outer position, theme, chrome and flags | connected | connected | connected |
+| plugin.WindowEventController | EmitTo in step 9 | EmitTo in step 9 | EmitTo in step 9 |
+| plugin.WebviewZoomController | connected | not available, as today | not available, as today |
+| Flag `visibleOnAllWorkspaces` | connected | `errors.ErrUnsupported`, as today | connected |
+| Flag `contentProtected` | connected | connected | `errors.ErrUnsupported`, as today |
+| Flags `maximizable`, `minimizable` | connected | connected | connected on X11, `errors.ErrUnsupported` on Wayland, as today |
+| NSView, NSWindow, WKWebView, HWND, WebView HWND, XID, webview offset | connected | connected | connected |
+| Background color | connected | connected | no public name, as today |
+| Title bar style, traffic lights, activation policy | connected | | |
+| Icon of the application, icon of a window | application | connected | connected |
+| DirectComposition | | missing | |
+| WithObjCSchemeHandler, WithHighRefreshRate | missing | | |
+| WebKitABI | | | missing |
+| Vibrancy | translated, the half below it that calls AppKit is missing, the log says so | not available, as today | not available, as today |
+| Taskbar progress, badge, overlay icon | translated, no public name | translated, no public name | translated, no public name |
+| Liquid glass, proxy of a webview, handed-over configuration | translated in [PR 260](https://github.com/choism4/gouri/pull/260), no public name | proxy translated, no public name | proxy translated, no public name |
+| SetMenu, dialogs, IPC policy, bindings, schemes, `LoadHTML` | steps 6, 7, 8, 11 and 12 | same | same |
+
+`TestAdapter…` in `internal/port/tauri` tries the connected ones for three systems in
+memory. `TestPortRealWindows` in `internal/desktopadapter` opens real windows on the macOS
+and Windows machines of the desktop jobs. Linux follows when `tauriruntimewry` has its
+webview.
 
 ### Page URL and storage
 
