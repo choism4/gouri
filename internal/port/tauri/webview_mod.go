@@ -340,6 +340,7 @@ func (b *WebviewBuilder) Build(w *Window, position dpi.Position, size dpi.Size) 
 }
 
 type Webview struct {
+	document uint64 // guarded by AppManager.mu, changes when page callbacks expire
 	identity *viewIdentity
 	managerRef
 	detached rt.DetachedWebview
@@ -607,7 +608,15 @@ func (w *Webview) FormatRaw(id uint32, s string) (string, error) {
 	return ipc.FormatRaw(ipc.CallbackFn(id), s)
 }
 func (w *Webview) ListenJS(name event.EventName, target event.EventTarget, handler event.CallbackFn) (event.EventId, error) {
-	l := w.manager().listeners
+	m := w.manager()
+	m.mu.RLock()
+	document := w.document
+	registered := m.webviews[w.Label()] == w
+	m.mu.RUnlock()
+	if !registered {
+		return 0, errors.New("webview closed before listener registration")
+	}
+	l := m.listeners
 	id := l.NextEventID()
 	data, e := json.Marshal(target)
 	if e != nil {
@@ -615,6 +624,13 @@ func (w *Webview) ListenJS(name event.EventName, target event.EventTarget, handl
 	}
 	if e = w.Eval(event.ListenJSScript(l.ListenersObjectName(), string(data), name, id, handler)); e != nil {
 		return 0, e
+	}
+	// Eval can reenter the application. Do not publish an old callback
+	// into the new page or a replacement view with the same label.
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.webviews[w.Label()] != w || document != w.document {
+		return 0, errors.New("document changed during listener registration")
 	}
 	l.ListenJS(name, w.Label(), target, id)
 	return id, nil
@@ -703,3 +719,17 @@ func (w *Webview) ClearAllBrowsingData() error {
 }
 func (w *Webview) ActivityName() (string, error)    { return w.Window().ActivityName() }
 func (w *Webview) SceneIdentifier() (string, error) { return w.Window().SceneIdentifier() }
+
+// ClearDocumentListeners is the desktop adapter's navigation boundary. Native
+// listeners are owned by the view. JS callbacks belong to just one document.
+func (w *Webview) ClearDocumentListeners() bool {
+	m := w.manager()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.webviews[w.Label()] != w {
+		return false
+	}
+	w.document++
+	m.listeners.RemoveWebviewJSListeners(w.Label())
+	return true
+}
