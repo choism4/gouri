@@ -184,7 +184,7 @@ func TestRunHelpAndErrors(t *testing.T) {
 	} else {
 		assertExitCode(t, err, 2)
 	}
-	if err := Run("android", []string{"--help"}, t.TempDir(), &out, &diag); err != nil || !strings.Contains(out.String(), "gouri android init") {
+	if err := Run("android", []string{"--help"}, t.TempDir(), &out, &diag); err != nil || !strings.Contains(out.String(), "gouri android <init|dev|build|run|open>") {
 		t.Fatalf("unexpected help: %q, %v", out.String(), err)
 	}
 	out.Reset()

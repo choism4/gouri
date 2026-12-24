@@ -16,6 +16,7 @@ on:
       - 'internal/port/tao/platform_impl/windows/**'
       - 'internal/port/unicodeseg/**'
       - 'internal/port/url/**'
+      - 'internal/proctree/**'
       - 'go.mod'
       - 'go.sum'
       - 'scripts/updater_interop.sh'
@@ -72,7 +73,7 @@ jobs:
       - name: Check public internal/port allowlist
         run: |
           set -euo pipefail
-          allowed=$'internal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url'
+          allowed=$'internal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree'
           module="$(CGO_ENABLED=0 go list -m)"
           tmp="$(mktemp)"
           trap 'rm -f "$tmp"' EXIT
