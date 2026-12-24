@@ -36,5 +36,7 @@ probe.frame = (route, key) => report(new Promise((resolve) => {
     error: transformCallback((v) => resolve(['error', v]), true)
   }, '*')
   frame.src = 'frame.html'
+  // Android drops the message before the application sees it.
+  setTimeout(() => resolve('no answer'), 5000)
   document.body.append(frame)
 }))

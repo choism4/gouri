@@ -7,6 +7,7 @@ package android
 
 import (
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,7 +64,10 @@ type binding struct {
 	done chan struct{}
 }
 
+// A logical activity survives configuration changes, never a final destroy.
+type activityLifetime struct{ queued int }
 type proxy struct {
+	lifetime                   *activityLifetime
 	rotating, rebuilding       bool
 	pending                    *InnerWebView
 	installed                  string
@@ -116,7 +120,7 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 		e.DeleteGlobal(activity)
 		return nil, err
 	}
-	next := &proxy{activity: activity, manager: manager}
+	next := &proxy{lifetime: new(activityLifetime), activity: activity, manager: manager}
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -127,9 +131,10 @@ func (p *MainPipe) register(e Env, id ActivityID, a, m Ref) (*proxy, error) {
 	old := p.proxies[id]
 	if old != nil {
 		if !old.retiring {
+			next.lifetime = old.lifetime
 			next.webview, next.view, next.pending = old.webview, old.view, old.pending
 			// Rebuild joins the FIFO. Only this view waits for it.
-			if next.view != nil || next.pending != nil {
+			if next.view != nil || next.pending != nil || next.lifetime.queued > 0 {
 				var err error
 				if next.view != nil && !next.view.closed {
 					next.rebuilding = true
@@ -203,6 +208,9 @@ func (p *MainPipe) activityForManager(e Env, m Ref) (ActivityID, *proxy, error) 
 func (p *MainPipe) first() (ActivityID, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.firstLocked()
+}
+func (p *MainPipe) firstLocked() (ActivityID, bool) {
 	var first ActivityID
 	ok := false
 	for id := range p.proxies {
@@ -240,6 +248,9 @@ func (p *MainPipe) enqueueLocked(m message) error {
 		return err
 	}
 	p.queue = append(p.queue, m)
+	if m.plugin != nil {
+		m.plugin.queued++
+	}
 	if m.charged() {
 		m.view.unfinished++
 	}
@@ -270,6 +281,9 @@ func (m message) waits(r *proxy) bool {
 	if r == nil || r.retiring || (!r.rotating && !r.rebuilding) || m.kind == destroy || m.kind == remove {
 		return false
 	}
+	if m.plugin != nil {
+		return m.plugin == r.lifetime
+	}
 	// General dispatch has no view. Rebuild and receiver-specific
 	// callbacks already identify a physical activity.
 	if m.owner != nil || m.view == nil {
@@ -291,6 +305,11 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 		if m.owner != nil && (r != m.owner || r.rotating || r.retiring) {
 			return ErrGone
 		}
+		if m.plugin != nil {
+			if r == nil || r.lifetime != m.plugin || r.retiring {
+				return ErrGone
+			}
+		}
 		if m.kind == remove {
 			if m.view.closed || r == nil || (r.view != m.view && r.pending != m.view) {
 				return nil
@@ -308,12 +327,16 @@ func (p *MainPipe) admit(m message, timeout <-chan time.Time) error {
 		if m.charged() && m.view.unfinished >= 8 {
 			return ErrQueueFull
 		}
-		if m.waits(r) {
-			m.parked = true
-			return p.enqueueLocked(m)
-		}
-		if p.normal < 8 {
-			return p.enqueueLocked(m)
+		// A worker waiting for a plugin slot must retry on the same
+		// logical activity, including when all eight calls are parked.
+		if m.plugin == nil || m.plugin.queued < 8 {
+			if m.waits(r) {
+				m.parked = true
+				return p.enqueueLocked(m)
+			}
+			if p.normal < 8 {
+				return p.enqueueLocked(m)
+			}
 		}
 		if ui {
 			return ErrQueueFull
@@ -341,6 +364,12 @@ func (p *MainPipe) take() (message, bool) {
 			continue
 		}
 		p.queue = slices.Delete(p.queue, i, i+1)
+		if m.plugin != nil {
+			m.plugin.queued--
+			if m.parked {
+				p.notifyLocked()
+			}
+		}
 		if !m.lifecycle() && !m.parked {
 			p.normal--
 			p.notifyLocked()
@@ -375,6 +404,9 @@ func (p *MainPipe) Recv() error {
 			p.mu.Lock()
 			m.view.unfinished--
 			p.mu.Unlock()
+		}
+		if err != nil && m.failed != nil {
+			m.failed()
 		}
 		if m.reply != nil {
 			m.reply <- result{reply, err}
@@ -434,6 +466,22 @@ func (p *MainPipe) handle(e Env, m message) (Value, error) {
 			}
 		}
 		return Value{}, nil
+	}
+	// Inline UI registration cannot wait for rebuild. The incoming
+	// activity is usable before its new view, but the outgoing one is not.
+	if m.plugin != nil {
+		if r == nil || r.lifetime != m.plugin || r.rotating || r.retiring {
+			p.mu.Unlock()
+			return Value{}, ErrGone
+		}
+		if r.rebuilding || r.instance == nil {
+			a, err := e.Local(r.activity)
+			p.mu.Unlock()
+			if err == nil {
+				m.run(Context{Env: e, Activity: a})
+			}
+			return Value{}, err
+		}
 	}
 	// General dispatch is process work. Keep it eligible without
 	// exposing a stale context during a gap or a terminal teardown.
@@ -555,7 +603,7 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return err
 	}
 	class := func(name string) (Ref, error) {
-		return e.AppClass(a, strings.ReplaceAll(p.packageName+"/"+name, "/", "."))
+		return FindClass(e, a, p.packageName+"/"+name)
 	}
 	webClass, err := class("RustWebView")
 	if err != nil {
@@ -651,7 +699,9 @@ func (p *MainPipe) create(e Env, a Ref, r *proxy, v *InnerWebView) error {
 		return err
 	}
 	if hook := v.platform.OnWebViewCreated; hook != nil {
-		_ = hook(Context{e, a, w})
+		if err := hook(Context{e, a, w}); err != nil {
+			slog.Warn("wry: failed to run webview created hook", "error", err)
+		}
 	}
 	global, err := e.Global(w)
 	if err != nil {
@@ -732,6 +782,7 @@ const (
 )
 
 type message struct {
+	plugin   *activityLifetime
 	parked   bool
 	after    func()
 	kind     string
@@ -744,6 +795,7 @@ type message struct {
 	changing bool
 	callback func(string)
 	run      func(Context)
+	failed   func()
 	reply    chan result
 }
 type result struct {

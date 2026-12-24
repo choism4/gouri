@@ -725,7 +725,7 @@ type (
 	WebviewMessageWithWebview struct {
 		isWebviewMessage
 		F     func(webview any)
-		ready *Reply[error] // iOS needs to know if the borrow was granted.
+		ready *Reply[error] // set on iOS for a caller without a dropped function
 		*dropSignal
 	}
 

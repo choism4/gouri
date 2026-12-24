@@ -93,6 +93,14 @@ func (hooks) First() {
 		os.Exit(int(code))
 	}}
 	err := b.StartMain(redirectLogs, func(_ int32, tag, line string) { logLine(tag, line) }, func(l *a.EventLoop) {
+		switch <-runtimeFixture {
+		case "page":
+			protectFor("tauri-runtime-wry", func() error { return runPage(b, l) })
+			return
+		case "document":
+			protectFor("tauri", func() error { return runDocument(b, l) })
+			return
+		}
 		// Fixture only. Exercise the foreign wake path and the shared tao target.
 		proxy := l.CreateProxy().Clone()
 		go proxy.SendEvent("proxy-ok")

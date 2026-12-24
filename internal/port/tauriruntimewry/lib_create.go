@@ -24,6 +24,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
+	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 // createWindow is create_window. It owns pending.
@@ -394,6 +395,9 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		if (system == OSIOS || system == OSMacOS) && !webKitMessageSender(label, request.Extensions) {
 			return
 		}
+		if system == OSAndroid && !androidMessageSender(label, request.Extensions) {
+			return
+		}
 		if handler == nil {
 			return
 		}
@@ -600,6 +604,18 @@ func (c *Context) addFocusChangeListeners(webview *wry.WebView, windowID *window
 	} else if lostErr != nil {
 		slog.Error("Failed to attach WebView2 `add_LostFocus` handler, `WindowEvent::Focused` will not be sent", "err", lostErr)
 	}
+}
+
+// Android supplies the sender independently of the script, headers and request URI. Do not dispatch when that
+// evidence is missing.
+func androidMessageSender(label string, ext *http.Extensions) bool {
+	doc, ok := http.GetExtension[jni.CommittedDocument](ext)
+	if !ok || !doc.MainFrame || doc.URL == "" {
+		slog.Warn("tauri-runtime-wry: missing Android main-frame document")
+		return false
+	}
+	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: doc.URL, MainFrame: true})
+	return true
 }
 
 // Only WebKit's message frame can attest the sender. A protocol load

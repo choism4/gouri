@@ -6,7 +6,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 322	android	fn	handleRequest	76afd5ac46b4	translated	unit		internal/port/wry/android/binding.go#MainPipe.HandleRequest	Android sample only. Runtime integration pending.
 345	android	fn	shouldOverride	a5c1739544a1	divergent	unit		internal/port/wry/android/binding.go#MainPipe.ShouldOverride	Block on navigation panic instead of unwinding through JNI.
 381	android	fn	onEval	1e27eaa0c7aa	divergent	unit		internal/port/wry/android/binding.go#MainPipe.OnEval	Only the originating view instance can complete an evaluation.
-400	android	fn	ipc	96a3ef6805f1	divergent	unit		internal/port/wry/android/binding.go#MainPipe.IPC	Android requires verified main-frame IPC and an allowed sender. No legacy bridge. See mobile/A4.md.
+400	android	fn	ipc	96a3ef6805f1	divergent	unit		internal/port/wry/android/binding.go#MainPipe.IPC	Require a main frame, allowed origin and matching committed document. No legacy bridge. See mobile/A4.md.
 431	android	fn	handleReceivedTitle	ab7223073848	translated	unit		internal/port/wry/android/binding.go#MainPipe.HandleReceivedTitle	Android sample only. Runtime integration pending.
 448	android	fn	assetLoaderDomain	3d9543d0e616	translated	unit		internal/port/wry/android/binding.go#MainPipe.AssetLoaderDomain	Android sample only. Runtime integration pending.
 449	android	fn	assetLoaderDomain::asset_loader_domain_inner	be9dec07b26f	translated	unit		internal/port/wry/android/binding.go#MainPipe.AssetLoaderDomain	Android sample only. Runtime integration pending.

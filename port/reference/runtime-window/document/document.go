@@ -40,12 +40,18 @@ type Step struct {
 	Loads        bool // another page, instead of a report
 	Value        any  // what the page reports
 	Refused      any  // what it reports in the port, if that refuses the request
+	Android      any  // the same there, if it differs
 }
 
 // Steps are those of steps.json.
 func Steps() (out []Step) {
 	if err := json.Unmarshal(must(files.ReadFile("steps.json")), &out); err != nil {
 		panic(err)
+	}
+	for i := range out {
+		if s := &out[i]; s.Android != nil && runtime.GOOS == "android" {
+			s.Refused = s.Android
+		}
 	}
 	return
 }

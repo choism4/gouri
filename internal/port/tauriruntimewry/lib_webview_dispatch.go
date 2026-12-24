@@ -55,33 +55,40 @@ func (d WryWebviewDispatcher) WithWebview(f func(webview any), dropped ...func()
 		return errNil("function")
 	}
 	if d.context.system.OS() == OSIOS {
-		// A plugin waits for its callback. Upstream dropping the closure
-		// disconnects that receiver. Report a failed borrow instead of hanging.
-		// Acknowledge before f so the worker can participate in the callback.
-		failure, err := webviewGetter(d, func(tx Reply[error]) WebviewMessage {
-			return WebviewMessageWithWebview{dropSignal: signal, ready: &tx, F: func(v any) {
-				if invalid, ok := v.(invalidIOSBorrow); ok {
-					tx.Send(invalid)
-					signal.drop()
-					return
-				}
-				tx.Send(nil)
-				if signal.take() {
-					f(v)
-				}
-			}}
-		})
-		if err != nil {
-			signal.drop()
-			return err
+		run := f
+		f = func(v any) {
+			if _, refused := v.(invalidIOSBorrow); refused {
+				signal.drop()
+				return
+			}
+			run(v)
 		}
-		return failure
+		if len(dropped) == 0 {
+			return d.waitForBorrow(run)
+		}
 	}
-	return d.send(WebviewMessageWithWebview{dropSignal: signal, F: func(webview any) {
-		if signal.take() {
-			f(webview)
-		}
-	}})
+	return d.send(WebviewMessageWithWebview{F: f, dropSignal: signal})
+}
+
+// waitForBorrow is WithWebview on iOS for a caller without a dropped function.
+// A plugin waits for its callback. Upstream dropping the closure disconnects
+// that receiver. Report a failed borrow instead of hanging. Acknowledge before
+// f so the worker can participate in the callback.
+func (d WryWebviewDispatcher) waitForBorrow(f func(webview any)) error {
+	failure, err := webviewGetter(d, func(tx Reply[error]) WebviewMessage {
+		return WebviewMessageWithWebview{ready: &tx, F: func(v any) {
+			if invalid, ok := v.(invalidIOSBorrow); ok {
+				tx.Send(invalid)
+				return
+			}
+			tx.Send(nil)
+			f(v)
+		}}
+	})
+	if err != nil {
+		return err
+	}
+	return failure
 }
 
 func (d WryWebviewDispatcher) OpenDevtools() {

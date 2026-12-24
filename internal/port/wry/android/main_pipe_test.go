@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
@@ -535,5 +536,145 @@ func TestAndroidUnsupportedOperations(t *testing.T) {
 	must(t, v.FocusParent())
 	if len(f.trace) != before || len(p.queue) != 0 {
 		t.Fatal("unsupported operation reached native code")
+	}
+}
+
+func TestRegistrationDispatch(t *testing.T) {
+	f, p := newFake(t)
+	must(t, p.AndroidSetup(f, 102))
+	must(t, p.AndroidSetup(f, 101))
+	var calls []Context
+	run := func(c Context) { calls = append(calls, c) }
+	p.DispatchContext(run)
+	if len(calls) != 1 || calls[0].Env != f || calls[0].Activity != 101 || calls[0].WebView != 0 {
+		t.Fatal("registration before creation must run inline", calls)
+	}
+	f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+	f.ui = false
+	p.DispatchContext(run)
+	if len(calls) != 1 {
+		t.Fatal("worker borrowed an activity")
+	}
+	f.ui = true
+	must(t, p.Recv())
+	if len(calls) != 2 || calls[1].Activity != 101 || calls[1].WebView == 0 {
+		t.Fatal(calls)
+	}
+	must(t, p.Destroy(1, "", true))
+	p.DispatchContext(run)
+	if len(calls) != 3 || calls[2].Activity != 0 || calls[2].WebView != 0 {
+		t.Fatal("stale during rotation", calls)
+	}
+	must(t, p.AndroidSetup(f, 201))
+	must(t, p.Recv())
+	p.DispatchContext(run)
+	if len(calls) != 4 || calls[3].Activity != 201 || calls[3].WebView == 0 || calls[3].WebView == calls[1].WebView {
+		t.Fatal(calls)
+	}
+	f.ui = false
+	p.DispatchContext(func(c Context) { run(c); p.first() })
+	p.Shutdown(f)
+	p.DispatchContext(run)
+	if len(calls) != 6 || calls[4] != (Context{}) || calls[5] != (Context{}) {
+		t.Fatal("registration lost on shutdown", calls)
+	}
+}
+
+func TestPluginContextAcrossRotation(t *testing.T) {
+	for _, withView := range []bool{false, true} {
+		f, p := newFake(t)
+		if withView {
+			f.create(t, p, 101, wry.WebViewAttributes{}, wry.PlatformSpecificWebViewAttributes{})
+		} else {
+			must(t, p.AndroidSetup(f, 101))
+		}
+		var calls []Context
+		run := func(c Context) { calls = append(calls, c) }
+		worker := func() { f.ui = false; p.DispatchContext(run); f.ui = true }
+		worker()
+		must(t, p.Destroy(1, "", true))
+		worker()
+		must(t, p.Recv())
+		if len(calls) != 0 {
+			t.Fatal("lost registration during rotation", calls)
+		}
+		must(t, p.AndroidSetup(f, 201))
+		if !p.awake {
+			t.Fatal("replacement did not wake waiting plugin")
+		}
+		p.DispatchContext(run)
+		if len(calls) != 1 || calls[0].Activity != 201 || calls[0].WebView != 0 {
+			t.Fatal("inline registration got old view", calls)
+		}
+		must(t, p.Recv())
+		if len(calls) != 3 {
+			t.Fatal(calls)
+		}
+		for _, c := range calls[1:] {
+			if c.Activity != 201 || (c.WebView != 0) != withView {
+				t.Fatal(calls)
+			}
+		}
+		worker()
+		must(t, p.Destroy(1, "", false))
+		must(t, p.AndroidSetup(f, 301))
+		must(t, p.Recv())
+		if len(calls) != 4 || calls[3] != (Context{}) {
+			t.Fatal("recycled activity reached an old call", calls)
+		}
+		p.Shutdown(f)
+	}
+}
+
+func TestBusyPluginQueue(t *testing.T) {
+	for _, scenario := range []string{"busy", "rotate", "reuse", "shutdown"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f, p := newFake(t)
+				defer p.Shutdown(f)
+				must(t, p.AndroidSetup(f, 101))
+				if scenario == "rotate" {
+					must(t, p.Destroy(1, "", true))
+					must(t, p.Recv())
+				}
+				f.ui = false
+				answers := make(chan Ref, 20)
+				for range 20 {
+					go p.DispatchContext(func(c Context) { answers <- c.Activity })
+				}
+				synctest.Wait()
+				if len(answers) != 0 || len(p.queue) != 8 {
+					t.Fatalf("answers=%d queued=%d", len(answers), len(p.queue))
+				}
+				f.ui = true
+				want := Ref(101)
+				switch scenario {
+				case "rotate":
+					must(t, p.AndroidSetup(f, 201))
+					want = 201
+				case "reuse":
+					must(t, p.Destroy(1, "", false))
+					must(t, p.AndroidSetup(f, 201))
+					want = 0
+				case "shutdown":
+					p.Shutdown(f)
+					want = 0
+				}
+				for i := 0; i < 3; i++ {
+					if scenario != "shutdown" {
+						must(t, p.Recv())
+					}
+					synctest.Wait()
+				}
+				if len(answers) != 20 {
+					t.Fatal("unanswered plugin calls", len(answers))
+				}
+				for range 20 {
+					if got := <-answers; got != want {
+						t.Fatal(got, want)
+					}
+				}
+			})
+		})
 	}
 }

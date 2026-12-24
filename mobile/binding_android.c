@@ -32,9 +32,3 @@ JNIEXPORT jint JNICALL Java_org_example_probe_a3_RustWebChromeClient_onPermissio
 JNIEXPORT jboolean JNICALL Java_org_example_probe_a3_RustWebChromeClient_onGeolocationPermissionRequestNative(JNIEnv *e,jobject self,jstring key,jstring origin){
     return CALL(geolocation,origin,0,0,0);
 }
-JNIEXPORT void JNICALL Java_org_example_probe_MainActivity_buildPage(JNIEnv *e,jobject activity){
-    if(Dispatch(e,"buildPage",(uintptr_t)activity,0) && !(*e)->ExceptionCheck(e)){
-        jclass error=(*e)->FindClass(e,"java/lang/IllegalStateException");
-        if(error)(*e)->ThrowNew(e,error,"page creation failed");
-    }
-}

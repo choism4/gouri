@@ -190,6 +190,9 @@ func TestSenderAndLateCallbacks(t *testing.T) {
 	count := 0
 	v := localView(t, f, p, nil, func(req wry.Request[string]) {
 		count++
+		if doc, ok := h.GetExtension[CommittedDocument](req.Extensions); !ok || !doc.MainFrame || doc.URL != "https://demo.localhost/path?q=1#part" {
+			t.Error(doc)
+		}
 		if req.Body != "hello" {
 			t.Error(req)
 		}
@@ -207,7 +210,7 @@ func TestSenderAndLateCallbacks(t *testing.T) {
 	if p.IPC(key, origin+"/", "hello", origin, false) || p.IPC("unknown", origin+"/", "hello", origin, true) || count != 0 {
 		t.Fatal("untrusted sender")
 	}
-	if !p.IPC(key, origin+"/path", "hello", origin, true) || count != 1 {
+	if !p.IPC(key, origin+"/path?q=1#part", "hello", origin, true) || count != 1 {
 		t.Fatal(count)
 	}
 	must(t, v.Eval("old", func(string) { t.Error("old evaluation") }))
