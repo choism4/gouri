@@ -45,6 +45,7 @@ var (
 	pGetWindowDpiCtx    = user32.NewProc("GetWindowDpiAwarenessContext")
 	pAreDpiCtxEqual     = user32.NewProc("AreDpiAwarenessContextsEqual")
 	pWindowFromPoint    = user32.NewProc("WindowFromPoint")
+	pIsChild            = user32.NewProc("IsChild")
 	pGetAncestor        = user32.NewProc("GetAncestor")
 	pGetForeground      = user32.NewProc("GetForegroundWindow")
 	pSendMessageTimeout = user32.NewProc("SendMessageTimeoutW")
@@ -465,7 +466,11 @@ func (a *app) nativeState() (*nativeState, error) {
 			}
 		}
 		st.Windows[key] = w
-		st.Facts[key] = windowFacts(hwnd, pid)
+		facts := windowFacts(hwnd, pid)
+		if views := nativeViews(hwnd, w); len(views) > 0 {
+			facts["nativeViews"] = views
+		}
+		st.Facts[key] = facts
 	}
 	sort.Strings(helpers)
 	if len(others) > 0 {
@@ -482,6 +487,66 @@ func (a *app) nativeState() (*nativeState, error) {
 	st.Facts["cursor"] = cursorName(pid)
 	st.Facts["foregroundIsApp"] = windowPID(call(pGetForeground)) == pid
 	return st, nil
+}
+
+// nativeViews reads the child windows that the app itself put with the webview.
+// Where there are any, the page is aimed at through the window of the webview:
+// it need not fill the client area.
+func nativeViews(hwnd uintptr, w *nativeWindow) map[string]any {
+	pid := windowPID(hwnd)
+	var webview uintptr
+	var own []uintptr
+	order := map[uintptr]string{}
+	for _, c := range enumerate(hwnd) { // front to back
+		if windowPID(c) != pid {
+			continue
+		}
+		switch windowText(pGetClassNameW, c) {
+		case "WRY_WEBVIEW":
+			if webview == 0 {
+				webview = c
+			}
+		case "ParityNativeView":
+			own = append(own, c)
+			order[c] = "above"
+			if webview != 0 {
+				order[c] = "below"
+			}
+		}
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	client := w.Content
+	if webview != 0 {
+		r := rectOf(pGetWindowRect, webview)
+		w.Content = rect{float64(r.L), float64(r.T), float64(r.R - r.L), float64(r.B - r.T)}
+	}
+	w.Views = map[string]rect{}
+	facts := map[string]any{}
+	for _, c := range own {
+		r := rectOf(pGetWindowRect, c)
+		at := rect{float64(r.L), float64(r.T), float64(r.R - r.L), float64(r.B - r.T)}
+		name := windowText(pGetWindowTextW, c)
+		w.Views[name] = at
+		hit := "other"
+		middle := at.center()
+		switch under := call(pWindowFromPoint, uintptr(uint32(int32(middle.X)))|uintptr(uint32(int32(middle.Y)))<<32); {
+		case under == c:
+			hit = "view"
+		case webview != 0 && (under == webview || call(pIsChild, webview, under) != 0):
+			hit = "webview"
+		}
+		if webview == 0 {
+			order[c] = "elsewhere"
+		}
+		facts[name] = map[string]any{
+			"rectInClient": []any{at.X - client.X, at.Y - client.Y, at.W, at.H},
+			"order":        order[c], "hit": hit, "visible": call(pIsWindowVisible, c) != 0,
+			"exStyle": flags(uint32(call(pGetWindowLongPtrW, c, intArg(-20))), exStyleFlags),
+		}
+	}
+	return facts
 }
 
 // ---- WinEvents ---------------------------------------------------------------
