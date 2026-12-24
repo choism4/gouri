@@ -216,12 +216,62 @@ func parseFit(s string) (Fit, error) {
 	}
 }
 
+// u16ToU8 matches image 0.25.10 FromPrimitive<u16> for u8 (src/color.rs:549):
+// rounded division (c16 + 128) / 257 instead of Go's truncating c16 >> 8.
+func u16ToU8(c uint16) uint8 {
+	return uint8((uint32(c) + 128) / 257)
+}
+
 func toNRGBA(img image.Image) *image.NRGBA {
-	if n, ok := img.(*image.NRGBA); ok {
+	switch n := img.(type) {
+	case *image.NRGBA:
 		b := n.Bounds()
 		if b.Min.X == 0 && b.Min.Y == 0 {
 			return n
 		}
+	case *image.NRGBA64:
+		b := n.Bounds()
+		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		for y := 0; y < b.Dy(); y++ {
+			for x := 0; x < b.Dx(); x++ {
+				c := n.NRGBA64At(b.Min.X+x, b.Min.Y+y)
+				o := y*dst.Stride + x*4
+				dst.Pix[o+0] = u16ToU8(c.R)
+				dst.Pix[o+1] = u16ToU8(c.G)
+				dst.Pix[o+2] = u16ToU8(c.B)
+				dst.Pix[o+3] = u16ToU8(c.A)
+			}
+		}
+		return dst
+	case *image.RGBA64:
+		// image/png returns *image.RGBA64 for opaque 16-bit RGB (cbTC16).
+		b := n.Bounds()
+		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		for y := 0; y < b.Dy(); y++ {
+			for x := 0; x < b.Dx(); x++ {
+				c := n.RGBA64At(b.Min.X+x, b.Min.Y+y)
+				o := y*dst.Stride + x*4
+				dst.Pix[o+0] = u16ToU8(c.R)
+				dst.Pix[o+1] = u16ToU8(c.G)
+				dst.Pix[o+2] = u16ToU8(c.B)
+				dst.Pix[o+3] = u16ToU8(c.A)
+			}
+		}
+		return dst
+	case *image.Gray16:
+		b := n.Bounds()
+		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		for y := 0; y < b.Dy(); y++ {
+			for x := 0; x < b.Dx(); x++ {
+				v := u16ToU8(n.Gray16At(b.Min.X+x, b.Min.Y+y).Y)
+				o := y*dst.Stride + x*4
+				dst.Pix[o+0] = v
+				dst.Pix[o+1] = v
+				dst.Pix[o+2] = v
+				dst.Pix[o+3] = 255
+			}
+		}
+		return dst
 	}
 	b := img.Bounds()
 	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))

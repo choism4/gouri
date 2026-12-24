@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri-cli 2.12.6, src/icon.rs (resize_image, content_bounds,
-// resize_asset, apply_round_mask) and image::imageops::sample Lanczos3 filter.
+// resize_asset, apply_round_mask) and image 0.25.10 src/imageops/sample.rs +
+// src/color.rs (Lanczos3 vertical->horizontal with f32 intermediate, Rgba::blend).
 
 package icon
 
@@ -13,12 +14,21 @@ import (
 	"math"
 )
 
+// noFMA forces an IEEE-754 float32 rounding boundary so the Go compiler cannot
+// fuse multiply-add across separate operations (Rust's f32 `*` and `+` do not fuse).
+//
+//go:noinline
+func noFMA(x float32) float32 {
+	return x
+}
+
 func sinc(t float32) float32 {
-	a := t * math.Pi
+	const pi32 float32 = math.Pi
+	a := noFMA(t * pi32)
 	if t == 0 {
 		return 1
 	}
-	return float32(math.Sin(float64(a)) / float64(a))
+	return float32(math.Sin(float64(a))) / a
 }
 
 // lanczos3Kernel matches image::imageops::sample::lanczos3_kernel (support 3.0).
@@ -29,15 +39,14 @@ func lanczos3Kernel(x float32) float32 {
 	return 0
 }
 
-func clampToByte(v float32) uint8 {
-	r := math.Round(float64(v))
-	if r < 0 {
-		return 0
+// clampRoundByte matches image 0.25.10 FloatNearest(clamp(v, 0.0, 255.0)).to_u8().
+func clampRoundByte(v float32) uint8 {
+	if v < 0 {
+		v = 0
+	} else if v > 255 {
+		v = 255
 	}
-	if r > 255 {
-		return 255
-	}
-	return uint8(r)
+	return uint8(math.Round(float64(v)))
 }
 
 func floatToUint8Trunc(v float32) uint8 {
@@ -51,7 +60,9 @@ func floatToUint8Trunc(v float32) uint8 {
 }
 
 // resizeImageRaw applies separable Lanczos3 resampling matching
-// image::imageops::resize(..., FilterType::Lanczos3) without premultiplication.
+// image 0.25.10 image::imageops::resize(..., FilterType::Lanczos3):
+// identity short-circuit, vertical_sample into an unclamped float32 buffer
+// (Rgba32FImage), then horizontal_sample clamping to [0, 255] with FloatNearest.
 func resizeImageRaw(src *image.NRGBA, newWidth, newHeight int) *image.NRGBA {
 	if newWidth <= 0 || newHeight <= 0 {
 		return image.NewNRGBA(image.Rect(0, 0, max(newWidth, 0), max(newHeight, 0)))
@@ -60,15 +71,82 @@ func resizeImageRaw(src *image.NRGBA, newWidth, newHeight int) *image.NRGBA {
 	if sw == 0 || sh == 0 {
 		return image.NewNRGBA(image.Rect(0, 0, newWidth, newHeight))
 	}
-	tmp := horizontalSample(src, newWidth)
-	return verticalSample(tmp, newHeight)
+	// Identity short-circuit matches image 0.25.10 src/imageops/sample.rs:984-988.
+	if newWidth == sw && newHeight == sh {
+		return cropNRGBA(src, 0, 0, sw, sh)
+	}
+	tmp := verticalSampleF32(src, newHeight)
+	return horizontalSampleFromF32(tmp, sw, newHeight, newWidth)
 }
 
-// horizontalSample matches image::imageops::sample::horizontal_sample using
-// Lanczos3 (support 3.0) with normalized weights.
-func horizontalSample(src *image.NRGBA, newWidth int) *image.NRGBA {
+// verticalSampleF32 matches image 0.25.10 src/imageops/sample.rs::vertical_sample,
+// keeping full unclamped float32 precision in the intermediate Rgba32FImage.
+func verticalSampleF32(src *image.NRGBA, newHeight int) []float32 {
 	bounds := src.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
+	out := make([]float32, w*newHeight*4)
+
+	ratio := float32(h) / float32(newHeight)
+	sratio := ratio
+	if sratio < 1 {
+		sratio = 1
+	}
+	const baseSupport float32 = 3.0
+	support := baseSupport * sratio
+	weights := make([]float32, 0, int(math.Ceil(float64(support*2)))+2)
+
+	for outy := 0; outy < newHeight; outy++ {
+		inputy := noFMA((float32(outy) + 0.5) * ratio)
+
+		left := int(math.Floor(float64(noFMA(inputy - support))))
+		if left < 0 {
+			left = 0
+		} else if left > h-1 {
+			left = h - 1
+		}
+		right := int(math.Ceil(float64(noFMA(inputy + support))))
+		if right < left+1 {
+			right = left + 1
+		} else if right > h {
+			right = h
+		}
+		inputy = noFMA(inputy - 0.5)
+
+		weights = weights[:0]
+		var sum float32
+		for i := left; i < right; i++ {
+			wt := lanczos3Kernel((float32(i) - inputy) / sratio)
+			weights = append(weights, wt)
+			sum = noFMA(sum + wt)
+		}
+		for i := range weights {
+			weights[i] /= sum
+		}
+
+		dstRow := outy * w * 4
+		for x := 0; x < w; x++ {
+			var t0, t1, t2, t3 float32
+			srcX := (bounds.Min.X + x) * 4
+			for j, wt := range weights {
+				off := (left+j)*src.Stride + srcX
+				t0 = noFMA(t0 + noFMA(float32(src.Pix[off+0])*wt))
+				t1 = noFMA(t1 + noFMA(float32(src.Pix[off+1])*wt))
+				t2 = noFMA(t2 + noFMA(float32(src.Pix[off+2])*wt))
+				t3 = noFMA(t3 + noFMA(float32(src.Pix[off+3])*wt))
+			}
+			dstOff := dstRow + x*4
+			out[dstOff+0] = t0
+			out[dstOff+1] = t1
+			out[dstOff+2] = t2
+			out[dstOff+3] = t3
+		}
+	}
+	return out
+}
+
+// horizontalSampleFromF32 matches image 0.25.10 src/imageops/sample.rs::horizontal_sample,
+// clamping each channel to [0.0, 255.0] and rounding with FloatNearest only at output.
+func horizontalSampleFromF32(src []float32, w, h, newWidth int) *image.NRGBA {
 	out := image.NewNRGBA(image.Rect(0, 0, newWidth, h))
 
 	ratio := float32(w) / float32(newWidth)
@@ -81,103 +159,55 @@ func horizontalSample(src *image.NRGBA, newWidth int) *image.NRGBA {
 	weights := make([]float32, 0, int(math.Ceil(float64(support*2)))+2)
 
 	for outx := 0; outx < newWidth; outx++ {
-		inputx := (float32(outx) + 0.5) * ratio
-		left := int(math.Floor(float64(inputx - support)))
+		inputx := noFMA((float32(outx) + 0.5) * ratio)
+
+		left := int(math.Floor(float64(noFMA(inputx - support))))
 		if left < 0 {
 			left = 0
+		} else if left > w-1 {
+			left = w - 1
 		}
-		right := int(math.Ceil(float64(inputx + support)))
-		if right > w {
+		right := int(math.Ceil(float64(noFMA(inputx + support))))
+		if right < left+1 {
+			right = left + 1
+		} else if right > w {
 			right = w
 		}
+		inputx = noFMA(inputx - 0.5)
+
 		weights = weights[:0]
 		var sum float32
 		for i := left; i < right; i++ {
-			wt := lanczos3Kernel((float32(i) - inputx + 0.5) / sratio)
+			wt := lanczos3Kernel((float32(i) - inputx) / sratio)
 			weights = append(weights, wt)
-			sum += wt
+			sum = noFMA(sum + wt)
 		}
 		for i := range weights {
 			weights[i] /= sum
 		}
+
 		for y := 0; y < h; y++ {
 			var t0, t1, t2, t3 float32
-			srcRow := (y)*src.Stride + bounds.Min.X*4
+			srcRow := y * w * 4
 			for j, wt := range weights {
 				off := srcRow + (left+j)*4
-				t0 += float32(src.Pix[off+0]) * wt
-				t1 += float32(src.Pix[off+1]) * wt
-				t2 += float32(src.Pix[off+2]) * wt
-				t3 += float32(src.Pix[off+3]) * wt
+				t0 = noFMA(t0 + noFMA(src[off+0]*wt))
+				t1 = noFMA(t1 + noFMA(src[off+1]*wt))
+				t2 = noFMA(t2 + noFMA(src[off+2]*wt))
+				t3 = noFMA(t3 + noFMA(src[off+3]*wt))
 			}
 			dstOff := y*out.Stride + outx*4
-			out.Pix[dstOff+0] = clampToByte(t0)
-			out.Pix[dstOff+1] = clampToByte(t1)
-			out.Pix[dstOff+2] = clampToByte(t2)
-			out.Pix[dstOff+3] = clampToByte(t3)
-		}
-	}
-	return out
-}
-
-// verticalSample matches image::imageops::sample::vertical_sample using
-// Lanczos3 (support 3.0) with normalized weights.
-func verticalSample(src *image.NRGBA, newHeight int) *image.NRGBA {
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
-	out := image.NewNRGBA(image.Rect(0, 0, w, newHeight))
-
-	ratio := float32(h) / float32(newHeight)
-	sratio := ratio
-	if sratio < 1 {
-		sratio = 1
-	}
-	const baseSupport float32 = 3.0
-	support := baseSupport * sratio
-	weights := make([]float32, 0, int(math.Ceil(float64(support*2)))+2)
-
-	for outy := 0; outy < newHeight; outy++ {
-		inputy := (float32(outy) + 0.5) * ratio
-		left := int(math.Floor(float64(inputy - support)))
-		if left < 0 {
-			left = 0
-		}
-		right := int(math.Ceil(float64(inputy + support)))
-		if right > h {
-			right = h
-		}
-		weights = weights[:0]
-		var sum float32
-		for i := left; i < right; i++ {
-			wt := lanczos3Kernel((float32(i) - inputy + 0.5) / sratio)
-			weights = append(weights, wt)
-			sum += wt
-		}
-		for i := range weights {
-			weights[i] /= sum
-		}
-		dstRow := outy * out.Stride
-		for x := 0; x < w; x++ {
-			var t0, t1, t2, t3 float32
-			xOff := x * 4
-			for j, wt := range weights {
-				off := (left+j)*src.Stride + xOff
-				t0 += float32(src.Pix[off+0]) * wt
-				t1 += float32(src.Pix[off+1]) * wt
-				t2 += float32(src.Pix[off+2]) * wt
-				t3 += float32(src.Pix[off+3]) * wt
-			}
-			dstOff := dstRow + xOff
-			out.Pix[dstOff+0] = clampToByte(t0)
-			out.Pix[dstOff+1] = clampToByte(t1)
-			out.Pix[dstOff+2] = clampToByte(t2)
-			out.Pix[dstOff+3] = clampToByte(t3)
+			out.Pix[dstOff+0] = clampRoundByte(t0)
+			out.Pix[dstOff+1] = clampRoundByte(t1)
+			out.Pix[dstOff+2] = clampRoundByte(t2)
+			out.Pix[dstOff+3] = clampRoundByte(t3)
 		}
 	}
 	return out
 }
 
 // resizeImage mirrors src/icon.rs::resize_image: premultiply alpha (truncating
-// to uint8), resize with Lanczos3, then demultiply alpha (NaN/zero -> 0,
+// to uint8), resize with Lanczos3, then demultiply alpha (NaN -> 0, +Inf -> 255,
 // truncating to uint8).
 func resizeImage(src *image.NRGBA, newWidth, newHeight int) *image.NRGBA {
 	b := src.Bounds()
@@ -208,8 +238,9 @@ func resizeImage(src *image.NRGBA, newWidth, newHeight int) *image.NRGBA {
 	return resized
 }
 
-// overlay composites top over bottom at (ox, oy) using standard Porter-Duff
-// source-over straight-alpha blending (matching image::imageops::overlay).
+// overlay composites top over bottom at (ox, oy) matching image 0.25.10
+// image::imageops::overlay + Rgba::blend (src/color.rs:868-928): float32
+// straight-alpha Porter-Duff source-over, truncating `255.0 * out` to uint8.
 func overlay(bottom, top *image.NRGBA, ox, oy int) {
 	bw, bh := bottom.Bounds().Dx(), bottom.Bounds().Dy()
 	tw, th := top.Bounds().Dx(), top.Bounds().Dy()
@@ -225,30 +256,45 @@ func overlay(bottom, top *image.NRGBA, ox, oy int) {
 			}
 			so := y*top.Stride + x*4
 			do := dy*bottom.Stride + dx*4
-			sa := float64(top.Pix[so+3]) / 255.0
-			if sa <= 0 {
+			if top.Pix[so+3] == 0 {
 				continue
 			}
-			if sa >= 1 {
+			if top.Pix[so+3] == 255 {
 				bottom.Pix[do+0] = top.Pix[so+0]
 				bottom.Pix[do+1] = top.Pix[so+1]
 				bottom.Pix[do+2] = top.Pix[so+2]
 				bottom.Pix[do+3] = top.Pix[so+3]
 				continue
 			}
-			da := float64(bottom.Pix[do+3]) / 255.0
-			outA := sa + da*(1-sa)
-			if outA <= 0 {
-				bottom.Pix[do+0], bottom.Pix[do+1], bottom.Pix[do+2], bottom.Pix[do+3] = 0, 0, 0, 0
+			const maxT float32 = 255.0
+			bgR := float32(bottom.Pix[do+0]) / maxT
+			bgG := float32(bottom.Pix[do+1]) / maxT
+			bgB := float32(bottom.Pix[do+2]) / maxT
+			bgA := float32(bottom.Pix[do+3]) / maxT
+			fgR := float32(top.Pix[so+0]) / maxT
+			fgG := float32(top.Pix[so+1]) / maxT
+			fgB := float32(top.Pix[so+2]) / maxT
+			fgA := float32(top.Pix[so+3]) / maxT
+
+			alphaFinal := noFMA(noFMA(bgA+fgA) - noFMA(bgA*fgA))
+			if alphaFinal == 0 {
 				continue
 			}
-			for c := 0; c < 3; c++ {
-				sc := float64(top.Pix[so+c]) / 255.0
-				dc := float64(bottom.Pix[do+c]) / 255.0
-				outC := (sc*sa + dc*da*(1-sa)) / outA
-				bottom.Pix[do+c] = unitToByte(outC)
-			}
-			bottom.Pix[do+3] = unitToByte(outA)
+			bgRA := noFMA(bgR * bgA)
+			bgGA := noFMA(bgG * bgA)
+			bgBA := noFMA(bgB * bgA)
+			fgRA := noFMA(fgR * fgA)
+			fgGA := noFMA(fgG * fgA)
+			fgBA := noFMA(fgB * fgA)
+			invFgA := noFMA(1.0 - fgA)
+			outR := noFMA(fgRA+noFMA(bgRA*invFgA)) / alphaFinal
+			outG := noFMA(fgGA+noFMA(bgGA*invFgA)) / alphaFinal
+			outB := noFMA(fgBA+noFMA(bgBA*invFgA)) / alphaFinal
+
+			bottom.Pix[do+0] = floatToUint8Trunc(maxT * outR)
+			bottom.Pix[do+1] = floatToUint8Trunc(maxT * outG)
+			bottom.Pix[do+2] = floatToUint8Trunc(maxT * outB)
+			bottom.Pix[do+3] = floatToUint8Trunc(maxT * alphaFinal)
 		}
 	}
 }

@@ -5,6 +5,7 @@
 package icon
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -189,11 +190,12 @@ func TestFullGenerationAndManifestAndCustomPNG(t *testing.T) {
 		t.Fatalf("unexpected manifest launcher XML:\n%s", xmlBytes)
 	}
 	// Verify manifest.bg_color (#445566) overrode --ios-color (#ff0000) (M09) and alpha was composited out (M12).
-	// app-icon.png is {20, 120, 220, 200} over #445566 -> {30, 112, 194, 255} (over #ff0000 would be R=70).
+	// image 0.25.10 Rgba::blend uses float32 and truncates `255.0 * out`, so
+	// {20, 120, 220, 200} over #445566 yields exact {29, 111, 193, 254} (over #ff0000 would be R=70).
 	iosIcon := decodeNRGBA(t, "manifest-ios-20", mustReadFile(t, filepath.Join(mOut, "ios", "AppIcon-20x20@1x.png")))
 	gotCorner := iosIcon.NRGBAAt(0, 0)
-	if gotCorner.A != 255 || absDiff(gotCorner.R, 30) > 2 || absDiff(gotCorner.G, 112) > 2 || absDiff(gotCorner.B, 194) > 2 {
-		t.Fatalf("expected iOS icon composited over manifest #445566 -> {30,112,194,255} (not #ff0000), got %+v", gotCorner)
+	if gotCorner != (color.NRGBA{29, 111, 193, 254}) {
+		t.Fatalf("expected iOS icon composited over manifest #445566 -> {29,111,193,254} (not #ff0000), got %+v", gotCorner)
 	}
 	// Verify android_fg_scale: 50 leaves android_bg blue visible at (6, 24) on mdpi (M20).
 	mdpiLauncher := decodeNRGBA(t, "manifest-mdpi", mustReadFile(t, filepath.Join(mOut, "android", "mipmap-mdpi", "ic_launcher.png")))
@@ -345,21 +347,29 @@ func TestResizeLanczosPremulContentBoundsAndRoundMask(t *testing.T) {
 		t.Fatalf("floatToUint8Trunc(10.9) = %d, want 10", got)
 	}
 
-	// Verify horizontalSample -> verticalSample axis order (M08).
+	// Verify verticalSampleF32 -> horizontalSampleFromF32 axis order (M08) matching image 0.25.10.
 	asym := image.NewNRGBA(image.Rect(0, 0, 8, 4))
 	for y := 0; y < 4; y++ {
 		for x := 0; x < 8; x++ {
 			asym.SetNRGBA(x, y, color.NRGBA{uint8(x * 32), uint8(y * 64), uint8((x ^ y) * 20), 255})
 		}
 	}
-	hv := resizeImageRaw(asym, 4, 8)
-	vh := horizontalSample(verticalSample(asym, 8), 4)
-	if slices.Equal(hv.Pix, vh.Pix) {
-		t.Fatal("expected asymmetric resize to distinguish H->V vs V->H axis order")
+	vh := resizeImageRaw(asym, 4, 8)
+	wantVH := horizontalSampleFromF32(verticalSampleF32(asym, 8), 8, 8, 4)
+	if !slices.Equal(vh.Pix, wantVH.Pix) {
+		t.Fatal("resizeImageRaw did not apply verticalSampleF32 then horizontalSampleFromF32")
 	}
-	wantHV := verticalSample(horizontalSample(asym, 4), 8)
-	if !slices.Equal(hv.Pix, wantHV.Pix) {
-		t.Fatal("resizeImageRaw did not apply horizontalSample then verticalSample")
+	// Swapped order with an 8x4 -> 4x8 image gives different pixels.
+	swapped := verticalSampleF32(horizontalSampleFromF32(toF32(asym), 8, 4, 4), 8)
+	var differs bool
+	for i, v := range vh.Pix {
+		if clampRoundByte(swapped[i]) != v {
+			differs = true
+			break
+		}
+	}
+	if !differs {
+		t.Fatal("expected asymmetric resize to distinguish V->H vs H->V axis order")
 	}
 
 	// applyRoundMask zeroes out corners outside radius, keeps exact boundary pixel inside corner branch (M05).
@@ -390,7 +400,23 @@ func absDiff(a, b uint8) int {
 	return d
 }
 
-func TestICOBMPChannelsAndANDMask(t *testing.T) {
+func toF32(img *image.NRGBA) []float32 {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	out := make([]float32, w*h*4)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			so := y*img.Stride + x*4
+			do := (y*w + x) * 4
+			out[do+0] = float32(img.Pix[so+0])
+			out[do+1] = float32(img.Pix[so+1])
+			out[do+2] = float32(img.Pix[so+2])
+			out[do+3] = float32(img.Pix[so+3])
+		}
+	}
+	return out
+}
+
+func TestICOPNGEntriesAndHeaders(t *testing.T) {
 	// Top half opaque red, bottom half transparent blue.
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
 	for y := 0; y < 16; y++ {
@@ -402,25 +428,35 @@ func TestICOBMPChannelsAndANDMask(t *testing.T) {
 			}
 		}
 	}
-	bmp := encodeICOBMP(img)
-	decoded, andMask, hdr := decodeICOBMP(t, "test16", bmp, 16, 16)
-	if hdr.sizeImage != uint32(16*16*4+len(andMask)) {
-		t.Fatalf("BMP biSizeImage = %d, want %d", hdr.sizeImage, 16*16*4+len(andMask))
+	var buf bytes.Buffer
+	if err := encodeICO(&buf, []*image.NRGBA{img, solidRect(256, 256, color.NRGBA{10, 20, 30, 255})}); err != nil {
+		t.Fatal(err)
 	}
-	top := decoded.NRGBAAt(2, 2)
+	entries := parseICOEntries(t, "test-ico", buf.Bytes())
+	if len(entries) != 2 {
+		t.Fatalf("ICO entries = %d, want 2", len(entries))
+	}
+	for i, e := range entries {
+		if e.kind != "png" || e.planes != 0 || e.bitCount != 32 || e.colorCount != 0 || e.reserved != 0 {
+			t.Fatalf("ICO entry %d header = %+v, want kind=png planes=0 bitCount=32", i, e)
+		}
+	}
+	top := entries[0].img.NRGBAAt(2, 2)
 	if top.R != 255 || top.G != 0 || top.B != 0 || top.A != 255 {
-		t.Fatalf("BMP top pixel = %+v, want {255,0,0,255}", top)
+		t.Fatalf("ICO[0] top pixel = %+v, want {255,0,0,255}", top)
 	}
-	bot := decoded.NRGBAAt(2, 14)
+	bot := entries[0].img.NRGBAAt(2, 14)
 	if bot.A != 0 {
-		t.Fatalf("BMP bottom pixel alpha = %d, want 0", bot.A)
+		t.Fatalf("ICO[0] bottom pixel alpha = %d, want 0", bot.A)
 	}
-	// Check 1-bpp AND mask (stored bottom-up: y=15 transparent -> 0xff, y=0 opaque -> 0x00).
-	if andMask[0] != 0xff {
-		t.Fatalf("expected transparent bottom row AND mask 0xff, got 0x%02x", andMask[0])
+	if u16ToU8(32768) != 128 || u16ToU8(516) != 2 || u16ToU8(0) != 0 || u16ToU8(65535) != 255 {
+		t.Fatalf("u16ToU8 mismatch")
 	}
-	if andMask[15*4] != 0x00 {
-		t.Fatalf("expected opaque top row AND mask 0x00, got 0x%02x", andMask[15*4])
+	// Verify toNRGBA applies rounded u16ToU8 to *image.RGBA64 (opaque 16-bit RGB).
+	rgb16 := image.NewRGBA64(image.Rect(0, 0, 1, 1))
+	rgb16.SetRGBA64(0, 0, color.RGBA64{R: 32768, G: 516, B: 65535, A: 65535})
+	if got := toNRGBA(rgb16).NRGBAAt(0, 0); got != (color.NRGBA{128, 2, 255, 255}) {
+		t.Fatalf("toNRGBA(RGBA64) = %+v, want {128,2,255,255}", got)
 	}
 }
 

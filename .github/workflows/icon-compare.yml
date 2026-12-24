@@ -297,4 +297,12 @@ jobs:
           else
             echo "SVG stderr: $(cat "$WORK/got-svg.err")"
           fi
+          tar -czf "$RUNNER_TEMP/icon-compare-outputs.tar.gz" -C "$WORK" .
           exit "$FAILED"
+      - name: Upload reference and Go outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: icon-compare-outputs
+          path: ${{ runner.temp }}/icon-compare-outputs.tar.gz
+          retention-days: 7

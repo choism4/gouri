@@ -121,26 +121,49 @@ func diffNRGBA(t *testing.T, label string, ref, got *image.NRGBA) int {
 	}
 	var maxDiff, diffPixels int
 	var sumDiff uint64
+	type pxDiffRec struct {
+		x, y int
+		ref  color.NRGBA
+		got  color.NRGBA
+		md   int
+	}
+	var worst []pxDiffRec
 	for y := 0; y < rh; y++ {
 		for x := 0; x < rw; x++ {
 			o := y*ref.Stride + x*4
 			goff := y*got.Stride + x*4
-			pxDiff := false
+			pxMax := 0
 			for c := 0; c < 4; c++ {
 				d := int(ref.Pix[o+c]) - int(got.Pix[goff+c])
 				if d < 0 {
 					d = -d
 				}
 				if d > 0 {
-					pxDiff = true
 					sumDiff += uint64(d)
+					if d > pxMax {
+						pxMax = d
+					}
 					if d > maxDiff {
 						maxDiff = d
 					}
 				}
 			}
-			if pxDiff {
+			if pxMax > 0 {
 				diffPixels++
+				if len(worst) < 10 || pxMax > worst[len(worst)-1].md {
+					rec := pxDiffRec{
+						x:   x,
+						y:   y,
+						ref: color.NRGBA{ref.Pix[o+0], ref.Pix[o+1], ref.Pix[o+2], ref.Pix[o+3]},
+						got: color.NRGBA{got.Pix[goff+0], got.Pix[goff+1], got.Pix[goff+2], got.Pix[goff+3]},
+						md:  pxMax,
+					}
+					worst = append(worst, rec)
+					sort.Slice(worst, func(i, j int) bool { return worst[i].md > worst[j].md })
+					if len(worst) > 10 {
+						worst = worst[:10]
+					}
+				}
 			}
 		}
 	}
@@ -148,6 +171,10 @@ func diffNRGBA(t *testing.T, label string, ref, got *image.NRGBA) int {
 	if diffPixels > 0 {
 		mean := float64(sumDiff) / float64(total*4)
 		t.Errorf("DIFF %s (%dx%d): diffPixels=%d/%d maxChannelDiff=%d meanChannelDiff=%.4f", label, rw, rh, diffPixels, total, maxDiff, mean)
+		for _, w := range worst {
+			t.Logf("  WORST (%d,%d) md=%d ref=RGBA(%d,%d,%d,%d) got=RGBA(%d,%d,%d,%d)",
+				w.x, w.y, w.md, w.ref.R, w.ref.G, w.ref.B, w.ref.A, w.got.R, w.got.G, w.got.B, w.got.A)
+		}
 	} else {
 		t.Logf("EXACT %s (%dx%d)", label, rw, rh)
 	}

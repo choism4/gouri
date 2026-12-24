@@ -29,9 +29,9 @@ func encodePNGBytes(img *image.NRGBA) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// encodeICO writes a Windows .ico containing frames for [16, 24, 32, 48, 64, 256].
-// Per src/icon.rs::ico and the ICO specification, 256x256 is PNG-compressed and
-// smaller layers are stored as 32-bit BGRA BMP DIBs with a 1-bpp AND mask.
+// encodeICO writes a Windows .ico containing PNG-encoded frames for
+// [16, 24, 32, 48, 64, 256], matching tauri-cli 2.12.6 src/icon.rs::ico and
+// image 0.25.10 src/codecs/ico/encoder.rs (IcoFrame::as_png + wPlanes = 0).
 func encodeICO(w io.Writer, frames []*image.NRGBA) error {
 	type icoPayload struct {
 		size int
@@ -40,15 +40,11 @@ func encodeICO(w io.Writer, frames []*image.NRGBA) error {
 	payloads := make([]icoPayload, len(frames))
 	for i, img := range frames {
 		size := img.Bounds().Dx()
-		if size >= 256 {
-			data, err := encodePNGBytes(img)
-			if err != nil {
-				return err
-			}
-			payloads[i] = icoPayload{size: size, data: data}
-		} else {
-			payloads[i] = icoPayload{size: size, data: encodeICOBMP(img)}
+		data, err := encodePNGBytes(img)
+		if err != nil {
+			return err
 		}
+		payloads[i] = icoPayload{size: size, data: data}
 	}
 
 	var buf bytes.Buffer
@@ -67,7 +63,7 @@ func encodeICO(w io.Writer, frames []*image.NRGBA) error {
 		buf.WriteByte(dim)                                               // bHeight
 		buf.WriteByte(0)                                                 // bColorCount
 		buf.WriteByte(0)                                                 // bReserved
-		_ = binary.Write(&buf, binary.LittleEndian, uint16(1))           // wPlanes
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(0))           // wPlanes (0 in image 0.25.10)
 		_ = binary.Write(&buf, binary.LittleEndian, uint16(32))          // wBitCount
 		_ = binary.Write(&buf, binary.LittleEndian, uint32(len(p.data))) // dwBytesInRes
 		_ = binary.Write(&buf, binary.LittleEndian, offset)              // dwImageOffset
@@ -78,52 +74,6 @@ func encodeICO(w io.Writer, frames []*image.NRGBA) error {
 	}
 	_, err := w.Write(buf.Bytes())
 	return err
-}
-
-func encodeICOBMP(img *image.NRGBA) []byte {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
-	andRowBytes := ((w + 31) / 32) * 4
-	xorSize := w * h * 4
-	andSize := andRowBytes * h
-	var buf bytes.Buffer
-	buf.Grow(40 + xorSize + andSize)
-	// BITMAPINFOHEADER (40 bytes)
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(40))
-	_ = binary.Write(&buf, binary.LittleEndian, int32(w))
-	_ = binary.Write(&buf, binary.LittleEndian, int32(h*2))
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(32))
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(0)) // BI_RGB
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(xorSize+andSize))
-	_ = binary.Write(&buf, binary.LittleEndian, int32(0))
-	_ = binary.Write(&buf, binary.LittleEndian, int32(0))
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(0))
-
-	// Bottom-up BGRA pixels.
-	for y := h - 1; y >= 0; y-- {
-		row := y * img.Stride
-		for x := 0; x < w; x++ {
-			o := row + x*4
-			buf.WriteByte(img.Pix[o+2]) // B
-			buf.WriteByte(img.Pix[o+1]) // G
-			buf.WriteByte(img.Pix[o+0]) // R
-			buf.WriteByte(img.Pix[o+3]) // A
-		}
-	}
-	// Bottom-up 1-bpp AND mask (1 = transparent pixel).
-	andRow := make([]byte, andRowBytes)
-	for y := h - 1; y >= 0; y-- {
-		clear(andRow)
-		row := y * img.Stride
-		for x := 0; x < w; x++ {
-			if img.Pix[row+x*4+3] == 0 {
-				andRow[x/8] |= 0x80 >> (uint(x) % 8)
-			}
-		}
-		buf.Write(andRow)
-	}
-	return buf.Bytes()
 }
 
 type icnsChunk struct {
