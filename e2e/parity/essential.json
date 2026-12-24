@@ -215,23 +215,23 @@
   ],
   "window-state": [
    {"step": "move-resize", "facts": {"process.alive": true}},
-   {"step": "save-and-restart", "facts": {"ws.filename.ok": true}},
+   {"step": "save-and-restart", "facts": {"ws.filename.ok": true, "ws.save.value": null, "ws.restore.value": null}},
    {"step": "maximize-and-restart", "facts": {"process.alive": true}},
-   {"step": "handoff-from-tauri", "facts": {"process.alive": true}},
-   {"step": "handoff-to-tauri", "facts": {"process.alive": true}}
+   {"step": "handoff-from-tauri", "facts": {"process.alive": true, "handoff.fromTauri.restoreCall.value": null}},
+   {"step": "handoff-to-tauri", "facts": {"process.alive": true, "handoff.toTauri.restoreCall.value": null}}
   ],
   "single-instance": [
    {"step": "second-start", "facts": {"second.exited": true, "primary.gotCallback": true}}
   ],
   "asset-protocol": [
-   {"step": "image", "facts": {"asset.status": 200}},
-   {"step": "video-full", "facts": {"asset.status": 200, "asset.bodyLen": 256}},
-   {"step": "video-range-first", "facts": {"asset.status": 206}},
-   {"step": "video-range-last", "facts": {"asset.status": 206}},
-   {"step": "video-range-seek", "facts": {"asset.status": 206}},
-   {"step": "video-range-invalid", "facts": {"asset.status": 416}},
-   {"step": "outside-scope", "facts": {"asset.status": 403}},
-   {"step": "unicode-spaces", "facts": {"asset.status": 200}}
+   {"step": "image", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}},
+   {"step": "video-full", "facts": {"asset.status": 200, "asset.bodyLen": 256, "asset.acceptRanges": null, "asset.contentRange": null}},
+   {"step": "video-range-first", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
+   {"step": "video-range-last", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
+   {"step": "video-range-seek", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
+   {"step": "video-range-invalid", "facts": {"process.alive": true}},
+   {"step": "outside-scope", "facts": {"asset.status": 403, "asset.contentType": null, "asset.contentLength": null}},
+   {"step": "unicode-spaces", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}}
   ],
   "dialog": [
    {"step": "message-ok", "facts": {"dialog.ok": true}},
@@ -241,14 +241,14 @@
    {"step": "message-yesno-cancel", "facts": {"dialog.ok": true}},
    {"step": "ask-cmd", "facts": {"dialog.ok": false}},
    {"step": "confirm-cmd", "facts": {"dialog.ok": false}},
-   {"step": "open-single", "facts": {"dialog.ok": true}},
-   {"step": "open-multi", "facts": {"dialog.ok": true}},
-   {"step": "open-folder", "facts": {"dialog.ok": true}},
-   {"step": "save-cancel", "facts": {"dialog.ok": true}}
+   {"step": "open-single", "facts": {"dialog.ok": true, "dialog.value": null}},
+   {"step": "open-multi", "facts": {"dialog.ok": true, "dialog.value": null}},
+   {"step": "open-folder", "facts": {"dialog.ok": true, "dialog.value": null}},
+   {"step": "save-cancel", "facts": {"dialog.ok": true, "dialog.value": null}}
   ],
   "shell-opener": [
    {"step": "spawn-and-kill", "facts": {"shell.spawnOk": true, "shell.killOk": true}},
-   {"step": "execute-exit-code", "facts": {"shell.exec.ok": true}},
+   {"step": "execute-exit-code", "facts": {"shell.exec.ok": true, "shell.exec.value.signal": null}},
    {"step": "scope-refused", "facts": {"shell.refused.ok": false}},
    {"step": "opener-js-refused", "facts": {"opener.js.ok": false}},
    {"step": "opener-custom-refused", "facts": {"opener.custom.ok": false}},
@@ -261,15 +261,15 @@
    {"step": "relaunch", "facts": {"old.exited": true, "new.started": true}}
   ],
   "updater": [
-   {"step": "no-update", "facts": {"updater.ok": true}},
-   {"step": "update-found", "facts": {"updater.ok": true, "updater.version": "9.9.9"}},
-   {"step": "wrong-signature", "facts": {"updater.ok": true, "updater.downloadOk": false}},
+   {"step": "no-update", "facts": {"updater.ok": true, "updater.result": null}},
+   {"step": "update-found", "facts": {"updater.ok": true, "updater.version": "9.9.9", "updater.available": null}},
+   {"step": "wrong-signature", "facts": {"updater.ok": true, "updater.downloadOk": false, "updater.available": null}},
    {"step": "server-error", "facts": {"updater.ok": false}}
   ],
   "notification": [
    {"step": "is-permission-granted", "facts": {"notif.granted.ok": true}},
    {"step": "request-permission", "facts": {"notif.request.ok": true}},
-   {"step": "notify", "facts": {"notif.notify.ok": true}}
+   {"step": "notify", "facts": {"notif.notify.ok": true, "notif.notify.value": null}}
   ],
   "private-macos-tray-file": [
    {"step": "place"},

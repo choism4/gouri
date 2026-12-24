@@ -154,6 +154,9 @@ func (a *app) receive(line []byte) {
 		}
 		return
 	}
+	if m.Kind == "host" && m.Event == "single-instance" {
+		m.Data = normalizeSingleInstanceData(m.Data)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !a.closed {
