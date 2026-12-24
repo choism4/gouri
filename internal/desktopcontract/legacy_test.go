@@ -2,4 +2,4 @@
 
 package desktopcontract_test
 
-const portBuild = false
+func awaitingAdapter(error) bool { return false }

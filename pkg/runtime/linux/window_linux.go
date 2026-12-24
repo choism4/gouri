@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && (!android || !gouri_port)
 
 package linux
 
@@ -525,21 +525,8 @@ func ensureDeleteEventTrampoline() uintptr {
 			if win == nil {
 				return 0
 			}
-			allow := true
-			if win.app != nil {
-				if cb := win.app.getOnWindowCloseRequested(); cb != nil {
-					allow = callBoolCallbackSafe(win.app.Logger(), "on_window_close_requested_panic", true, func() bool {
-						return cb(win.id)
-					})
-				}
-			}
-			if !allow {
-				win.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
-				return 1 // GDK_EVENT_STOP / TRUE prevents window destruction
-			}
-			win.emitEvent("tauri://close-requested", nil)
-			if win.jsCloseListener.Load() {
-				return 1 // Defer destruction to JS onCloseRequested -> plugin:window|destroy
+			if !win.closeRequested() {
+				return 1 // GDK_EVENT_STOP / TRUE prevents window destruction or defers to JS
 			}
 			return 0 // GDK_EVENT_PROPAGATE / FALSE allows normal close
 		})
@@ -2047,9 +2034,34 @@ func (w *Window) Close() error {
 	return nil
 }
 
-// RequestClose asks the window to close through gtk_window_close, which sends
-// the same delete-event as the window manager's close button: close-requested
-// is emitted and can be prevented. Use Close to destroy without asking.
+// closeRequested runs the close-requested flow shared by delete-event (the
+// window manager's close button) and RequestClose (App.CloseWindow): the Go
+// OnWindowCloseRequested hook may block the close, tauri://close-requested is
+// emitted, and an active JS onCloseRequested listener takes over (it calls
+// destroy unless preventDefault was used). It reports whether the window may
+// close now.
+func (w *Window) closeRequested() bool {
+	allow := true
+	if w.app != nil {
+		if cb := w.app.getOnWindowCloseRequested(); cb != nil {
+			allow = callBoolCallbackSafe(w.app.Logger(), "on_window_close_requested_panic", true, func() bool {
+				return cb(w.id)
+			})
+		}
+	}
+	if !allow {
+		w.emitEvent("tauri://close-requested", map[string]any{"blocked": true})
+		return false
+	}
+	w.emitEvent("tauri://close-requested", nil)
+	return !w.jsCloseListener.Load()
+}
+
+// RequestClose asks the window to close with the same close-requested flow as
+// the window manager's close button: close-requested is emitted and can be
+// prevented. It runs closeRequested directly instead of calling gtk_window_close
+// because GTK 3 silently drops gtk_window_close on an unrealized (never-shown)
+// window without emitting delete-event. Use Close to destroy without asking.
 func (w *Window) RequestClose() error {
 	w.mu.Lock()
 	closed := w.closed || w.gtkWin == 0
@@ -2058,11 +2070,13 @@ func (w *Window) RequestClose() error {
 		return ErrWindowClosed
 	}
 	w.runOnMain(func() {
-		gtkWin, _, ok := w.liveHandles()
-		if !ok {
+		if _, _, ok := w.liveHandles(); !ok {
 			return
 		}
-		w.libs.gtkWindowClose(gtkWin)
+		if !w.closeRequested() {
+			return
+		}
+		_ = w.Close()
 	})
 	return nil
 }

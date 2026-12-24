@@ -44,7 +44,7 @@ import (
 // CreateWindow of a fake and re-execute the test binary. It must not reach anything else
 // from the list, nor guitest.Require, also not behind guitest.Enabled. In a package of
 // windowPackages, or with a test file that imports one, the mark is refused. The exception is
-// fakePackage, where it must not reach the real system either.
+// fakePackage and the packages whose tests import it, where it must not reach the real system either.
 //
 // TestMain is checked too, except inside an if/switch whose condition calls
 // os.Getenv or guitest.Enabled: that is the re-executed child dispatch, which
@@ -96,7 +96,12 @@ func TestGUITestsAreGuarded(t *testing.T) {
 			t.Fatal(err)
 		}
 		rel = filepath.ToSlash(rel)
-		for _, v := range checkPackage(rel, files, sources[rel]) {
+		if rel != fakePackage && importsFake(files) {
+			if sources[rel], err = parseSources(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, v := range checkPackage(rel, files, sources) {
 			violations = append(violations, path.Join(rel, filepath.Base(fset.Position(v.fn.Pos()).Filename))+": "+v.fn.Name.Name+" "+v.what)
 		}
 	}
@@ -112,12 +117,18 @@ type violation struct {
 	what string
 }
 
-// checkPackage checks the test files of the package in dir, relative to the module. The other files
-// of the package are only needed for fakePackage.
-func checkPackage(dir string, files []*ast.File, sources []source) (found []violation) {
+// checkPackage checks the test files of the package in dir, relative to the module. The sources
+// are the other files of fakePackage, and those of dir if its tests import that.
+func checkPackage(dir string, files []*ast.File, sources map[string][]source) (found []violation) {
 	c, marked := newChecker(files), newChecker(files)
 	marked.headless = true
-	names := newRealNames(sources, files)
+	imports := dir != fakePackage && importsFake(files)
+	var names *realNames
+	if imports {
+		names = importedNames(sources[fakePackage], sources[dir], files)
+	} else {
+		names = newRealNames(sources[dir], files)
+	}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -143,11 +154,11 @@ func checkPackage(dir string, files []*ast.File, sources []source) (found []viol
 					add("calls guitest.Headless in a package that can open real windows: " + real)
 				} else if why := marked.reach(fn.Body, false); why != "" {
 					add("reaches " + why + " after guitest.Headless")
-				} else if dir != fakePackage {
+				} else if dir != fakePackage && !imports {
 					continue
-				} else if len(sources) == 0 {
+				} else if len(sources[fakePackage]) == 0 {
 					add("calls guitest.Headless in a package whose files the guard has not read")
-				} else if why := realFile("", file); why != "" {
+				} else if why := realFile("", file); why != "" && !imports {
 					add("calls guitest.Headless in a file that " + why)
 				} else if why := names.reach(fn.Body); why != "" {
 					add("reaches the real system after guitest.Headless: " + why)
@@ -177,14 +188,15 @@ var windowPackages = []string{
 // test files imports, or "".
 func realWindows(dir string, files []*ast.File) string {
 	pkgs := []string{dir}
+	closer := dir == fakePackage || importsFake(files) // checkPackage looks closer
 	if dir == fakePackage {
-		pkgs = nil // checkPackage looks closer
+		pkgs = nil
 	}
 	for _, file := range files {
 		for _, spec := range file.Imports {
 			if p, err := strconv.Unquote(spec.Path.Value); err == nil {
 				p, ok := strings.CutPrefix(p, "github.com/choism4/gouri/")
-				if ok && !(dir == fakePackage && slices.Contains(harmless, p)) {
+				if ok && !(closer && slices.Contains(harmless, p)) && !(dir != fakePackage && p == fakePackage) {
 					pkgs = append(pkgs, p)
 				}
 			}

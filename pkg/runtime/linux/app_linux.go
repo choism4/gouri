@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && (!android || !gouri_port)
 
 package linux
 
@@ -84,9 +84,7 @@ type App struct {
 	directInflight               *ipc.DirectInflightTracker
 }
 
-// NewApp creates a new Linux Gouri runtime App and dynamically loads the GTK3
-// and WebKitGTK shared libraries (preferring WebKit2GTK 4.1 with 4.0 fallback).
-func NewApp(opts ...Option) (*App, error) {
+func newNativeApp(opts ...Option) (*App, error) {
 	libs, err := loadNativeLibs()
 	if err != nil {
 		return nil, err
@@ -1292,7 +1290,7 @@ func (a *App) ReloadWindow(label string) error {
 }
 
 // CloseWindow asks the window matching label to close, like Tauri's close():
-// GTK delivers the same delete-event as the native close button, so
+// it runs the same close-requested flow as the native close button, so
 // tauri://close-requested is emitted and the OnWindowCloseRequested hook or a
 // JS onCloseRequested listener can keep the window open.
 func (a *App) CloseWindow(label string) error {

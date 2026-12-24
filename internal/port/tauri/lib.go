@@ -68,6 +68,10 @@ type Context struct {
 	DefaultIcon            *rt.Icon
 	GlobalScripts          []string
 	SetupAssets            func(*App) error
+	// ExitReturns is for an application whose process goes on after its event loop, and that also
+	// restarts only then. Restart is then RequestRestart on every thread and returns, and after the end
+	// of the loop both and Exit give an error and leave the process alone.
+	ExitReturns bool
 }
 
 type Manager interface {
