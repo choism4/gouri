@@ -301,13 +301,17 @@ func (d *InitData) createLoopWindowData(target *EventLoopWindowTarget, win *Wind
 	if d.PlAttribs.DragAndDrop {
 		// It is ok if the initialize result is S_FALSE because it might happen that
 		// multiple windows are created on the same thread.
-		switch sys.OleInitialize() {
+		switch hr := sys.OleInitialize(); hr {
 		case OLE_E_WRONGCOMPOBJ:
 			return errors.New("OleInitialize failed! Result was: `OLE_E_WRONGCOMPOBJ`")
 		case RPC_E_CHANGED_MODE:
 			return errors.New("OleInitialize failed! Result was: `RPC_E_CHANGED_MODE`. " +
 				"Make sure other crates are not using multithreaded COM library " +
 				"on the same thread or disable drag and drop support.")
+		default:
+			if int32(hr) >= 0 {
+				target.oleInitialized++
+			}
 		}
 		// Both of these let Windows send messages, in which the window can end.
 		if win.life.isDestroyed() {

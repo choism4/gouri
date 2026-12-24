@@ -54,7 +54,7 @@ jobs:
         run: |
           go build -o runtime-window.exe .
           cargo build --locked --manifest-path probe/Cargo.toml
-          mkdir tauri gouri
+          mkdir -p tauri gouri states/tauri states/gouri
       - name: Tests of the comparison itself
         run: go test -count=1 .
       - name: Read both Win32 icon slots and activate the taskbar
@@ -71,6 +71,20 @@ jobs:
             ./runtime-window.exe gouri/$run.json $run || { echo "Gouri, run $run: exit $?"; failed=1; }
           done
           exit $failed
+      - name: Record the scenario of the window states three times
+        if: always()
+        env:
+          GOURI_GUI_TESTS: "1"
+        run: |
+          failed=0
+          for run in 1 2 3; do
+            probe/target/debug/runtime-window-probe.exe states/tauri/$run.json $run states || { echo "Tauri, run $run: exit $?"; failed=1; }
+            ./runtime-window.exe states/gouri/$run.json $run states || { echo "Gouri, run $run: exit $?"; failed=1; }
+          done
+          exit $failed
+      - name: Compare the window states
+        if: always()
+        run: ./runtime-window.exe compare states/tauri states/gouri states
       - name: Compare
         if: always()
         run: |
@@ -94,3 +108,4 @@ jobs:
           path: |
             port/reference/runtime-window/tauri
             port/reference/runtime-window/gouri
+            port/reference/runtime-window/states

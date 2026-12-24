@@ -122,6 +122,7 @@ type EventLoopWindowTarget struct {
 	thread         *threadTarget
 	preferredTheme *atomic.Pointer[tao.Theme] // shared with every window
 	runner         *eventLoopRunner
+	oleInitialized int // the calls of OleInitialize that Close undoes. For the thread of the loop
 }
 
 // EventLoopBackend implements tao.PlatformEventLoopBackend. The attributes must be a
@@ -160,6 +161,12 @@ func NewEventLoop(attributes PlatformSpecificEventLoopAttributes) (*EventLoop, e
 	if !attributes.AnyThread && threadID != sys.MainThreadId() {
 		return nil, ErrNotMainThread
 	}
+
+	// Windows raises the priority of a thread for a moment when a message or an event
+	// wakes it. The Go runtime switches that off for the whole process, also for the
+	// threads of WebView2, and on a busy computer every message is then late. A Rust
+	// program has it on, so the event loop restores it. See Departures in ARCHITECTURE.md.
+	sys.SetProcessPriorityBoost(false)
 
 	if attributes.DpiAware {
 		BecomeDpiAware()
@@ -290,6 +297,10 @@ func (l *EventLoop) Close() {
 	// waiting to be raised again.
 	l.target.thread.close()
 	removeEventTargetWindowData(l.target.thread)
+	// Not at the end of each window: a web view in another one can rely on OLE too.
+	for ; l.target.oleInitialized > 0; l.target.oleInitialized-- {
+		sys.OleUninitialize()
+	}
 }
 
 // Executor is create_thread_executor. It is safe to use from any thread.

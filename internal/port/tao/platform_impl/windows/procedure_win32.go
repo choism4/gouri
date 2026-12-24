@@ -238,6 +238,8 @@ type procedureWin32 interface {
 
 	// Drop target. These return an HRESULT.
 	OleInitialize() uint32
+	// OleUninitialize undoes one OleInitialize that succeeded, on the same thread.
+	OleUninitialize()
 	RegisterDragDrop(hwnd HWND, handler *FileDropHandler) uint32
 	RevokeDragDrop(hwnd HWND) uint32
 	// ReleaseDropTarget drops the reference RegisterDragDrop's caller has.

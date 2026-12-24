@@ -9,6 +9,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -364,6 +365,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
+<<<<<<< HEAD
 // The scenario "macos", which run_macos.go has.
 var (
 	macosFirstWindow func(rt.WindowBuilder) rt.WindowBuilder
@@ -373,11 +375,25 @@ var (
 // recordDocument is the scenario "document", which run_document_macos.go has.
 var recordDocument func(rec *recorder) int32
 
+// mainHWND is the first window on Windows, set before the loop runs.
+var mainHWND uintptr
+
+// scripts are the scenarios by the names of the command line.
+var scripts = map[string]func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow){"common": script}
+
 // record opens the first window and runs the event loop.
 func record(file string, run int, scenario string) {
+	macos := scenario == "macos" && macosScript != nil
+	steps := scripts[scenario]
+	if macos {
+		steps = macosScript
+	}
+	if scenario != "document" && steps == nil {
+		fmt.Fprintf(os.Stderr, "there is no scenario %q\n", scenario)
+		os.Exit(2)
+	}
 	rec := newRecorder()
 	rec.scenario = resolvedScenarioName(scenario)
-	macos := scenario == "macos" && macosScript != nil
 	time.AfterFunc(wholeRun, func() {
 		rec.cut(tooLong)
 		rec.save(file, run, false)
@@ -409,6 +425,7 @@ func record(file string, run int, scenario string) {
 		pending.SetWebview(pendingWebview(rec, "main", "first.html"))
 	}
 	window := must(r.CreateWindow(pending, func(raw rt.RawWindow) {
+		mainHWND = raw.HWND
 		if runtime.GOOS == "linux" {
 			rec.fact("GTK window", raw.GTKWindow != nil && raw.GTKWindow != uintptr(0), nil)
 			rec.fact("default box", raw.DefaultVBox != nil, nil)
@@ -423,13 +440,7 @@ func record(file string, run int, scenario string) {
 		switch e := e.(type) {
 		case rt.RunEventReady:
 			rec.event("Ready", nil)
-			start.Do(func() {
-				if macos {
-					go macosScript(rec, runtimeType, handle, window)
-					return
-				}
-				go script(rec, runtimeType, handle, window)
-			})
+			start.Do(func() { go steps(rec, runtimeType, handle, window) })
 		case rt.RunEventWindowEvent:
 			name, value := windowEvent(e.Event)
 			rec.event("WindowEvent", object{"label": e.Label, "event": name, "value": value})

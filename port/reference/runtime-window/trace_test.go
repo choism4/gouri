@@ -194,14 +194,15 @@ func TestCompareRefusesEqualFaults(t *testing.T) {
 		if err := all.check(scenario); err != nil {
 			t.Fatal(err)
 		}
+		want := scenarios[scenario](system)
 		for i, s := range all.Steps {
 			for name, value := range s.Facts {
 				delete(s.Facts, name)
-				if all.check(scenario) == nil {
+				if s.check(want[i]) == nil {
 					t.Errorf("step %q is accepted without the fact %q", s.Name, name)
 				}
 				s.Facts[name] = "(error)"
-				if all.check(scenario) == nil && value != "(error)" {
+				if s.check(want[i]) == nil && value != "(error)" {
 					t.Errorf("step %q is accepted with an error as %q", s.Name, name)
 				}
 				s.Facts[name] = value
@@ -321,6 +322,34 @@ func TestStepsOfTheMacOSPrograms(t *testing.T) {
 	}
 }
 
+// The scenario "states" is a table on both sides.
+func TestStatesOfThePrograms(t *testing.T) {
+	want := slices.Concat(stateNames, systemStateNames)
+	for expression, files := range map[string][]string{
+		`\{("[^"]+"), func\(\) error`: {"states.go", "states_windows.go"},
+		`\(("[^"]+"), Box::new\(`:     {"probe/src/states.rs"},
+	} {
+		var got []string
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range regexp.MustCompile(expression).FindAllStringSubmatch(string(data), -1) {
+				got = append(got, strings.Trim(m[1], `"`))
+			}
+			for _, name := range []string{"two windows", "close is refused", "close is accepted", "exit"} {
+				if file != "states_windows.go" && strings.Count(string(data), `rec.cut("`+name+`")`) != 1 {
+					t.Errorf("%s: %q", file, name)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q", files, got)
+		}
+	}
+}
+
 // A departure is accepted only in its direction: a port that answers what it must refuse is no whole run, and
 // neither is a Tauri that refuses.
 func TestDepartures(t *testing.T) {
@@ -341,7 +370,6 @@ func TestDepartures(t *testing.T) {
 		t.Errorf("%d departures", count)
 	}
 }
-
 func TestDifferences(t *testing.T) {
 	made := func(first, second event, code int) trace {
 		return trace{Steps: []step{
@@ -367,7 +395,12 @@ func TestOrdered(t *testing.T) {
 	lost := event{"WindowEvent", map[string]any{"event": "Focused", "value": false}}
 	resized := event{"WindowEvent", map[string]any{"event": "Resized"}}
 	protocol, ipc, result := event{"protocol", 1}, event{"ipc", 2}, event{"result", 3}
+	of := func(kind, label string, value any) event {
+		return event{"WindowEvent", map[string]any{"event": kind, "label": label, "value": value}}
+	}
 	for _, c := range []struct{ in, want []event }{
+		{[]event{of("Focused", "b", false), of("Focused", "a", true)}, []event{of("Focused", "a", true), of("Focused", "b", false)}},
+		{[]event{of("ThemeChanged", "b", "dark"), of("ThemeChanged", "a", "dark")}, []event{of("ThemeChanged", "a", "dark"), of("ThemeChanged", "b", "dark")}},
 		{[]event{protocol, focused}, []event{focused, protocol}},
 		{[]event{focused, protocol}, []event{focused, protocol}},
 		{[]event{protocol, ipc, focused, lost}, []event{focused, lost, protocol, ipc}},
@@ -376,6 +409,9 @@ func TestOrdered(t *testing.T) {
 		// These orders count.
 		{[]event{lost, focused}, []event{lost, focused}},
 		{[]event{resized, focused}, []event{resized, focused}},
+		{[]event{of("Focused", "a", true), of("Focused", "a", false)}, []event{of("Focused", "a", true), of("Focused", "a", false)}},
+		{[]event{of("Resized", "b", 1), of("Resized", "a", 1)}, []event{of("Resized", "b", 1), of("Resized", "a", 1)}},
+		{[]event{of("ThemeChanged", "b", "dark"), of("Focused", "a", true)}, []event{of("ThemeChanged", "b", "dark"), of("Focused", "a", true)}},
 		{[]event{protocol, resized, focused}, []event{protocol, resized, focused}},
 		{[]event{ipc, protocol}, []event{ipc, protocol}},
 		{[]event{protocol, result}, []event{protocol, result}},

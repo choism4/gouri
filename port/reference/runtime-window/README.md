@@ -44,6 +44,15 @@ the invoke key is written to the trace. The number of values is: one for each do
 programs also check that the address of the last commit is the one that the document had when it began, because
 the port pairs a document with its commit by that address.
 
+The scenario `states` (`states.go`, `probe/src/states.rs`) has two windows with pages and what an application
+does with them first: limits of the size; minimizing, maximizing and fullscreen, also out of each other; a
+window without decorations; the focus; the theme of a window and of the application; and a child web view that
+is moved, resized and given to the other window and back. After each step both windows are asked for everything.
+On Windows, Win32 is asked too (styles, placement, limits for dragging, foreground), and the steps end with
+what a user or the system does: the buttons of the title bar, a change of the scale to 150 % and back, and
+closing, which the application refuses once. These come as the messages that Windows sends then.
+Linux does not have this scenario yet, as its windows have no web view.
+
 ## Running it
 
 **It opens windows and takes the focus. Run it on a hosted runner, never on someone's own machine.** Both
@@ -63,8 +72,9 @@ done
 ```
 
 `.github/workflows/runtime-window-compare.yml` does that three times each on Windows, and
-`runtime-window-compare-macos.yml` all three scenarios on macOS. A last argument names the scenario, `common`,
-`macos` or `document` (with the program of `probe-document/`), for a run and for `compare`; each needs folders of its own for the traces.
+`runtime-window-compare-macos.yml` all three scenarios on macOS. A last argument names the scenario, `common`
+(the default), `states`, `macos` or `document` (with the program of `probe-document/`), for a run and for
+`compare`; each needs folders of its own for the traces.
 
 ## Reading the result
 
@@ -83,12 +93,15 @@ also needs all that AppKit was asked for, and the badge and the activation polic
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.
 
-Two kinds of neighbouring events have no order, and `compare` puts them into one: `Focused` against what a page
+Some neighbouring events have no order, and `compare` puts them into one: `Focused` against what a page
 does (its requests, load events, title and messages), and the result of a script against a message of a page.
 They come from different processes of WebView2. Of 96 recordings of Tauri on Windows Server 2022 and 2025, 47 had
 `Focused` before the first request and 49 after it, and 5 had the result of the first script before the message
 of the second. How often each order occurs differs between Tauri and Gouri when the processor is busy; `compare`
 does not show that.
+
+`Focused` of two windows and `ThemeChanged` of two windows have no order either: three recordings of `states` with
+Tauri on one runner had both orders of each. The order of the events of one window counts.
 
 ## What it does not show
 
@@ -97,7 +110,8 @@ does not show that.
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
   views see a user.
 * What a window looks like, and what is on the screen.
-* Several monitors, a change of the scale or theme, sleep.
+* Several monitors, a real change of the scale (`states` sends the message for it), a change of the theme of the
+  system, sleep.
 * Explorer's rendering of progress and overlays. The Windows step compares the results of dispatch.
   ITaskbarList4 has no getter for the displayed state. The step also queries both WM_GETICON slots,
   replaces the small icon and reads a client pixel after resizing a transparent window without a web view.

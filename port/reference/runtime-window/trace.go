@@ -170,24 +170,33 @@ func loadTraces(dir, runtimeName, scenario string) ([]trace, error) {
 }
 
 // ordered brings neighbouring events that have no order of their own into one: Focused, which the system or
-// the focus listener of a web view reports, comes before what a page does, and the result of a script before a
-// message of a page. Tauri itself has both orders; see the README. Any other order counts.
+// the focus listener of a web view reports, comes before what a page does, the result of a script before a
+// message of a page, and Focused or ThemeChanged of two windows go by their labels. Tauri itself has both
+// orders; see the README. Any other order counts.
 func ordered(events []event) []event {
 	page := func(e event) bool {
 		return e.Name == "protocol" || e.Name == "page load" || e.Name == "title" || e.Name == "ipc"
 	}
-	focused := func(e event) bool {
-		data, _ := e.Data.(map[string]any)
-		return e.Name == "WindowEvent" && data["event"] == "Focused"
+	window := func(e event) (kind, label string) {
+		if data, _ := e.Data.(map[string]any); e.Name == "WindowEvent" {
+			kind, _ = data["event"].(string)
+			label, _ = data["label"].(string)
+		}
+		return kind, label
+	}
+	before := func(b, a event) bool {
+		kindA, labelA := window(a)
+		kindB, labelB := window(b)
+		return kindB == "Focused" && page(a) || b.Name == "result" && a.Name == "ipc" ||
+			kindA == kindB && (kindB == "Focused" || kindB == "ThemeChanged") && labelB < labelA
 	}
 	out := slices.Clone(events)
 	for i := range out {
 		for j := i; j > 0; j-- {
-			a, b := out[j-1], out[j]
-			if !(focused(b) && page(a) || b.Name == "result" && a.Name == "ipc") {
+			if !before(out[j], out[j-1]) {
 				break
 			}
-			out[j-1], out[j] = b, a
+			out[j-1], out[j] = out[j], out[j-1]
 		}
 	}
 	return out

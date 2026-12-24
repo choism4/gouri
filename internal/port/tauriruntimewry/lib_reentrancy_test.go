@@ -370,3 +370,30 @@ func TestCloseInsideOtherCalls(t *testing.T) {
 		s.allClosed(t, 1, 1, true)
 	})
 }
+
+// The hook runs the loop, which ends before the window belongs to the runtime. It is closed after the call.
+func TestRunWhileAWindowIsCreated(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r := newRuntime(t, s)
+		_, err := r.Handle().CreateWindow(pendingWindow(t, s, "a", true), func(tauriruntime.RawWindow) {
+			if err := r.Handle().RequestExit(0); err != nil {
+				t.Error(err)
+			}
+			if s.os != OSIOS { // it has no RunReturn that comes back
+				if _, err := r.RunReturn(func(tauriruntime.RunEvent) {}); err != nil {
+					t.Error(err)
+				}
+			}
+			if slices.Contains(s.take(), "close event loop") {
+				t.Error("the loop is closed under the call")
+			}
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		if s.os != OSIOS {
+			s.allClosed(t, 1, 1, true)
+		}
+	})
+}

@@ -31,14 +31,26 @@ use recorder::*;
 
 #[cfg(windows)]
 mod graphics;
+mod states;
 
 type Rt = Wry<String>;
 type Window = DetachedWindow<String, Rt>;
 type Webview = DetachedWebview<String, Rt>;
 
+<<<<<<< HEAD
 /// The third argument asks for the steps of macos.rs.
 fn macos_scenario() -> bool {
   cfg!(target_os = "macos") && std::env::args().nth(3).as_deref() == Some("macos")
+=======
+/// How long nothing may happen before a step is over, and how long to wait at most.
+const QUIET: Duration = Duration::from_millis(500);
+const PATIENCE: Duration = Duration::from_secs(20);
+const WHOLE_RUN: Duration = Duration::from_secs(180);
+
+/// The third argument names the scenario.
+fn scenario() -> String {
+  std::env::args().nth(3).unwrap_or_else(|| "common".into())
+>>>>>>> 4297386fc4e027b83f73ed6af1e1922643197702
 }
 
 fn page(path: &str) -> String {
@@ -56,6 +68,78 @@ fn address(file: &str) -> String {
   }
 }
 
+<<<<<<< HEAD
+=======
+struct Trace {
+  steps: Vec<Value>,
+  name: String,
+  events: Vec<Value>,
+  last: Instant,
+  facts: BTreeMap<String, Value>,
+  complete: bool,
+}
+
+#[derive(Clone)]
+struct Recorder(Arc<Mutex<Trace>>);
+
+impl Recorder {
+  fn event(&self, name: &str, data: Value) {
+    let mut t = self.0.lock().unwrap();
+    t.last = Instant::now();
+    let mut event = Map::new();
+    event.insert("name".into(), name.into());
+    if !data.is_null() {
+      event.insert("data".into(), data);
+    }
+    t.events.push(event.into());
+  }
+
+  fn fact<T: Into<Value>>(&self, name: &str, value: Result<T>) {
+    let value = value.map_or_else(|_| "(error)".into(), Into::into);
+    self.0.lock().unwrap().facts.insert(name.into(), value);
+  }
+
+  /// Ends the step and begins the next.
+  fn cut(&self, next: &str) {
+    let mut t = self.0.lock().unwrap();
+    let (events, facts) = (std::mem::take(&mut t.events), std::mem::take(&mut t.facts));
+    let name = std::mem::replace(&mut t.name, next.into());
+    let step = json!({"name": name, "streams": {"host": events}, "facts": facts, "millis": 0});
+    t.steps.push(step);
+    t.last = Instant::now();
+  }
+
+  /// Waits for the event, and then until nothing more happens.
+  fn settle(&self, event: Option<(&str, Value)>) {
+    let begin = Instant::now();
+    while begin.elapsed() < PATIENCE {
+      sleep(Duration::from_millis(20));
+      let t = self.0.lock().unwrap();
+      let seen = event.as_ref().is_none_or(|(name, data)| {
+        t.events.iter().any(|e| e["name"] == *name && (data.is_null() || e["data"] == *data))
+      });
+      if seen && t.last.elapsed() > QUIET {
+        return;
+      }
+    }
+    self.event("the probe gave up waiting", Value::Null);
+  }
+
+  fn save(&self) {
+    let t = self.0.lock().unwrap();
+    let run = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(1);
+    let id = format!("tauri-{}-{run}", std::process::id());
+    let trace = json!({
+      "format": 2, "runtime": "tauri", "os": std::env::consts::OS.replace("macos", "darwin"),
+      "scenario": if scenario() == "common" { "runtime-window".into() } else { format!("runtime-window-{}", scenario()) }, "run": run, "runId": id, "recording": id, "build": "tauri",
+      "steps": t.steps, "complete": t.complete,
+    });
+    let file = std::env::args().nth(1).expect("the file to write");
+    std::fs::write(file, serde_json::to_string_pretty(&trace).unwrap() + "\n").unwrap();
+  }
+}
+
+>>>>>>> 4297386fc4e027b83f73ed6af1e1922643197702
 fn pair(a: impl Into<Value>, b: impl Into<Value>) -> Value {
   json!([a.into(), b.into()])
 }
@@ -328,8 +412,19 @@ fn main() {
     eprintln!("this opens windows: set GOURI_GUI_TESTS=1 on a machine that is made for it");
     std::process::exit(2);
   }
+  let steps = match scenario().as_str() {
+    "common" | "macos" => script,
+    // On Linux the windows have no web view so far.
+    "states" if !cfg!(target_os = "linux") => states::script,
+    other => {
+      eprintln!("there is no scenario {other:?}");
+      std::process::exit(2);
+    }
+  };
   let rec = Recorder::new(if macos_scenario() {
     "runtime-window-macos"
+  } else if scenario() == "states" {
+    "runtime-window-states"
   } else if with_webkitgtk() {
     "runtime-window-webkitgtk"
   } else {
@@ -355,6 +450,8 @@ fn main() {
   let r = rec.clone();
   let window = runtime
     .create_window(pending, Some(move |_raw: RawWindow| {
+      #[cfg(windows)]
+      states::MAIN.store(_raw.hwnd, std::sync::atomic::Ordering::SeqCst);
       #[cfg(target_os = "linux")]
       {
         // gtk_window is a non-null reference in RawWindow.
@@ -367,6 +464,7 @@ fn main() {
   listen(&rec, &window);
 
   let (r, handle) = (rec.clone(), runtime.handle());
+<<<<<<< HEAD
   let mut start = Some(move || std::thread::spawn(move || {
     #[cfg(target_os = "macos")]
     if macos_scenario() {
@@ -374,6 +472,9 @@ fn main() {
     }
     script(r, handle, window)
   }));
+=======
+  let mut start = Some(move || std::thread::spawn(move || steps(r, handle, window)));
+>>>>>>> 4297386fc4e027b83f73ed6af1e1922643197702
   let r = rec.clone();
   let mut refused = false;
   let code = runtime.run_return(move |event| match event {
