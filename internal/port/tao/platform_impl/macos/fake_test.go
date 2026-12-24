@@ -68,7 +68,10 @@ type fake struct {
 	fail map[string]bool // functions that fail
 	// animate is false for a system that never finishes a change to fullscreen.
 	animate bool
-	files   []string // on the dragging pasteboard
+	// reuse gives the address of the last deallocated window to the next one, as malloc does.
+	reuse bool
+	freed []ID
+	files []string // on the dragging pasteboard
 }
 
 type object struct {
@@ -248,6 +251,12 @@ func goroutine() uint64 {
 }
 
 func (f *fake) object(kind string) ID {
+	if n := len(f.freed); n > 0 && kind == "window" {
+		id := f.freed[n-1]
+		f.freed = f.freed[:n-1]
+		f.objects[id] = &object{kind: kind, refs: 1}
+		return id
+	}
 	f.next += 0x10
 	f.objects[f.next] = &object{kind: kind, refs: 1}
 	return f.next
@@ -460,6 +469,9 @@ func (f *fake) dealloc(id ID, o *object) {
 			f.errorf("a window is deallocated with a message that waits for it")
 		}
 		deallocWindow(id)
+		if f.reuse {
+			f.freed = append(f.freed, id)
+		}
 		f.Release(o.content)
 		f.Release(o.color)
 		for _, button := range o.buttons {

@@ -431,3 +431,25 @@ func TestSettle(t *testing.T) {
 		t.Errorf("after %v: %v", waited, r.events)
 	}
 }
+
+// The time of an event, and that of an answer that until waited for, are written down and printed but not compared.
+func TestTimes(t *testing.T) {
+	record := func(asks int) trace {
+		r := newRecorder()
+		r.event("a", 1)
+		r.until("ready", func() (bool, error) { asks--; return asks < 0, nil })
+		r.event("b", 2)
+		r.cut("next")
+		return trace{Runtime: "tauri", Run: 1, Steps: r.steps}
+	}
+	fast, slow := record(0), record(3)
+	if s := slow.Steps[0]; s.Waited["ready"] < 60 || len(s.At) != 2 || s.At[1] < s.Waited["ready"] || s.Millis < s.At[1] {
+		t.Errorf("%+v", s)
+	}
+	if d := differences(fast, slow); len(d) != 0 {
+		t.Error(d)
+	}
+	if all := times([]trace{slow}); len(all) != 1 || !strings.HasPrefix(all[0], "times of tauri 1, 00 launch: map[ready:") || !strings.HasSuffix(all[0], " ms b 2") {
+		t.Errorf("%q", all)
+	}
+}

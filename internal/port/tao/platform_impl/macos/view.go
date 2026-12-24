@@ -288,7 +288,7 @@ func (v *ViewState) emit(event tao.WindowEvent) bool {
 	if !v.live() {
 		return false
 	}
-	appState.QueueEvent(StaticEvent{tao.EventWindow{WindowId: id, Event: event}})
+	appState.QueueEvent(StaticEvent{Event: tao.EventWindow{WindowId: id, Event: event}})
 	return v.live()
 }
 
@@ -538,7 +538,7 @@ func (v *ViewState) scrollWheel(event ID) {
 		return
 	}
 	wheel := tao.WindowEventMouseWheel{DeviceId: viewDevice, Delta: delta, Phase: phase, Modifiers: EventMods(e)}
-	appState.QueueEvent(StaticEvent{tao.EventDevice{DeviceId: viewDevice, Event: tao.DeviceEventMouseWheel{Delta: delta}}})
+	appState.QueueEvent(StaticEvent{Event: tao.EventDevice{DeviceId: viewDevice, Event: tao.DeviceEventMouseWheel{Delta: delta}}})
 	v.emit(wheel)
 }
 
