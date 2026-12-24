@@ -1,36 +1,36 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-45	ios	impl	<NSOperatingSystemVersion as Encode>	f482dbcc3a55	unreviewed				
-63	ios	impl	<CGPoint as Encode>	efae473cc01d	unreviewed				
-75	ios	method	CGSize::new	9469ed68f1a1	unreviewed				
-83	ios	impl	<CGSize as Encode>	818c28979541	unreviewed				
-95	ios	method	CGRect::new	7ce81592fbb3	unreviewed				
-100	ios	impl	<CGRect as Encode>	1b4bbf1fd114	unreviewed				
-115	ios	impl	<UITouchPhase as Encode>	c982aded7c7b	unreviewed				
-128	ios	impl	<UIForceTouchCapability as Encode>	d1a9ebdceabf	unreviewed				
-141	ios	impl	<UITouchType as Encode>	b712df5860ae	unreviewed				
-154	ios	impl	<UIEdgeInsets as Encode>	f1147db71bc1	unreviewed				
-170	ios	impl	<UIUserInterfaceIdiom as Encode>	904349c7f034	unreviewed				
-182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	9e3bab948a42	unreviewed				
-183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	623964fd7939	unreviewed				
-194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	e4c4770da3fc	unreviewed				
-195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	e7eb67a98e5f	unreviewed				
-211	ios	impl	<UIInterfaceOrientationMask as Encode>	1102b1006810	unreviewed				
-228	ios	impl	<UIInterfaceOrientationMask as BitOr>	0e7329dc3cc4	unreviewed				
-231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	0add873907ed	unreviewed				
-237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	588554c871c4	unreviewed				
-259	ios	impl	<UIRectEdge as Encode>	93162a43c8d5	unreviewed				
-263	ios	impl	<UIRectEdge as From<ScreenEdge>>	08348a8007c8	unreviewed				
-264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	09065b67f632	unreviewed				
-274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	87d0250b2fc3	unreviewed				
-275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	f72c2cbe9b5d	unreviewed				
-285	ios	impl	<UIScreenOverscanCompensation as Encode>	66a1b13b1ed8	unreviewed				
-409	ios	trait-fn	trait NSStringRust::alloc	5965ae5c271f	unreviewed				
-413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	8e2f43706db5	unreviewed				
-414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	3092344408ce	unreviewed				
-415	ios	trait-fn	trait NSStringRust::init_str	3b68f7fd6afc	unreviewed				
-416	ios	trait-fn	trait NSStringRust::UTF8String	5a0359283d96	unreviewed				
-419	ios	impl	<id as NSStringRust>	bd594be30ebf	unreviewed				
-420	ios	method	<id as NSStringRust>::initWithUTF8String_	cee0c0898384	unreviewed				
-424	ios	method	<id as NSStringRust>::stringByAppendingString_	ca96e0c03ab3	unreviewed				
-428	ios	method	<id as NSStringRust>::init_str	116fb4b20186	unreviewed				
-433	ios	method	<id as NSStringRust>::UTF8String	b3495216aeb0	unreviewed				
+45	ios	impl	<NSOperatingSystemVersion as Encode>	f482dbcc3a55	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+63	ios	impl	<CGPoint as Encode>	efae473cc01d	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+75	ios	method	CGSize::new	9469ed68f1a1	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#NewCGSize	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+83	ios	impl	<CGSize as Encode>	818c28979541	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+95	ios	method	CGRect::new	7ce81592fbb3	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#NewCGRect	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+100	ios	impl	<CGRect as Encode>	1b4bbf1fd114	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+115	ios	impl	<UITouchPhase as Encode>	c982aded7c7b	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+128	ios	impl	<UIForceTouchCapability as Encode>	d1a9ebdceabf	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+141	ios	impl	<UITouchType as Encode>	b712df5860ae	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+154	ios	impl	<UIEdgeInsets as Encode>	f1147db71bc1	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+170	ios	impl	<UIUserInterfaceIdiom as Encode>	904349c7f034	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+182	ios	impl	<UIUserInterfaceIdiom as From<Idiom>>	9e3bab948a42	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+183	ios	method	<UIUserInterfaceIdiom as From<Idiom>>::from	623964fd7939	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#FromIdiom	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+194	ios	impl	<UIUserInterfaceIdiom as Into<Idiom>>	e4c4770da3fc	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+195	ios	method	<UIUserInterfaceIdiom as Into<Idiom>>::into	e7eb67a98e5f	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#UIUserInterfaceIdiom.Idiom	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+211	ios	impl	<UIInterfaceOrientationMask as Encode>	1102b1006810	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+228	ios	impl	<UIInterfaceOrientationMask as BitOr>	0e7329dc3cc4	not-applicable	read			Rust BitOr trait; Go uses built-in | operator on UIInterfaceOrientationMask
+231	ios	method	<UIInterfaceOrientationMask as BitOr>::bitor	0add873907ed	not-applicable	read			Rust BitOr trait; Go uses built-in | operator on UIInterfaceOrientationMask
+237	ios	method	UIInterfaceOrientationMask::from_valid_orientations_idiom	588554c871c4	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#FromValidOrientationsIdiom	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+259	ios	impl	<UIRectEdge as Encode>	93162a43c8d5	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+263	ios	impl	<UIRectEdge as From<ScreenEdge>>	08348a8007c8	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+264	ios	method	<UIRectEdge as From<ScreenEdge>>::from	09065b67f632	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#FromScreenEdge	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+274	ios	impl	<UIRectEdge as Into<ScreenEdge>>	87d0250b2fc3	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+275	ios	method	<UIRectEdge as Into<ScreenEdge>>::into	f72c2cbe9b5d	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#UIRectEdge.ScreenEdge	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+285	ios	impl	<UIScreenOverscanCompensation as Encode>	66a1b13b1ed8	not-applicable	read			Rust objc2::Encode compile-time trait; Go defines explicit 64-bit encoding constants in ffi.go (checked by TestABI)
+409	ios	trait-fn	trait NSStringRust::alloc	5965ae5c271f	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+413	ios	trait-fn	trait NSStringRust::initWithUTF8String_	8e2f43706db5	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+414	ios	trait-fn	trait NSStringRust::stringByAppendingString_	3092344408ce	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+415	ios	trait-fn	trait NSStringRust::init_str	3b68f7fd6afc	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+416	ios	trait-fn	trait NSStringRust::UTF8String	5a0359283d96	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+419	ios	impl	<id as NSStringRust>	bd594be30ebf	not-applicable	read			Rust trait/impl header; Go uses functions, methods, and NSStringRust struct fields in ffi.go
+420	ios	method	<id as NSStringRust>::initWithUTF8String_	cee0c0898384	translated	read		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust	Host-supplied closure field on NSStringRust struct (ffi.go)
+424	ios	method	<id as NSStringRust>::stringByAppendingString_	ca96e0c03ab3	not-applicable	read			Host-supplied ObjC selector closure field NSStringRust.StringByAppendingString; no Go method body to translate.
+428	ios	method	<id as NSStringRust>::init_str	116fb4b20186	translated	unit		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust.InitStr	Verified against tao 0.37.3 src/platform_impl/ios/ffi.rs; exercised by ios_test.go
+433	ios	method	<id as NSStringRust>::UTF8String	b3495216aeb0	translated	read		internal/port/tao/platform_impl/ios/ffi.go#NSStringRust	Host-supplied closure field on NSStringRust struct (ffi.go)

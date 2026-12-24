@@ -358,7 +358,9 @@ func newInHWND(
 }
 
 // defaultWindowProc is default_window_proc (208).
-var defaultWindowProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
+var defaultWindowProc = &WndProc{Fn: defaultWindowProcFunc}
+
+func defaultWindowProcFunc(sys Sys, hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 	switch msg {
 	case WM_SETFOCUS:
 		// Fix https://github.com/DioxusLabs/dioxus/issues/2900
@@ -373,7 +375,7 @@ var defaultWindowProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam
 		windowDestroyed(sys, hwnd)
 	}
 	return sys.DefWindowProcW(hwnd, msg, wparam, lparam)
-}}
+}
 
 // createContainerHWND is create_container_hwnd (203).
 func createContainerHWND(sys Sys, parentWindow *windowLife, attributes *wry.WebViewAttributes, isChild bool, isClosed func() bool) (*windowLife, error) {

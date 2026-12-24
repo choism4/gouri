@@ -347,6 +347,18 @@ func (t *TrayIcon) Rect() (rect Rect, ok bool, err error) {
 	return rect, ok, err
 }
 
+// AppIndicator mirrors TrayIcon::app_indicator (Linux/BSD AppIndicator backend
+// only). ok is false when the active backend is not AppIndicator.
+func (t *TrayIcon) AppIndicator() (ptr uintptr, ok bool, err error) {
+	err = t.WithPlatform(func(p PlatformTrayIcon) {
+		if ai, has := p.(interface{ AppIndicator() uintptr }); has {
+			ptr = ai.AppIndicator()
+			ok = true
+		}
+	})
+	return ptr, ok, err
+}
+
 // MouseButtonState mirrors tray_icon::MouseButtonState.
 type MouseButtonState int
 

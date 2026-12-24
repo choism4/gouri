@@ -17,10 +17,11 @@
 // one (SendNotifyMessageW). But whatever comes first does it: any message for the window, or its end. If
 // Windows takes neither, the next message for any tray icon of that thread does it, or the next icon that
 // is made there. While that thread lives and handles no message, nothing can, as no other may destroy the
-// window. If the thread has ended before Close, its window is gone and Close does the rest where it is called.
-// The menu does not know that and asks Windows to take its subclass from the number, which finds none there.
-// If it ends after Close but before it handles a message, the icon stays in the taskbar until the mouse passes
-// over it, and the HICON and the menu until the process ends; upstream has no Close on another thread.
+// window. If the thread has ended before Close, its window is gone and Close does the rest where it is
+// called, also when that is a new thread with the number of the old one. The menu does not know that and
+// asks Windows to take its subclass from the number, which finds none there. If the thread ends after Close
+// but before it handles a message, the icon stays in the taskbar until the mouse passes over it, and the
+// HICON and the menu until the process ends; upstream has no Close on another thread.
 //
 //	Object                       Owner upstream                     Owner here, and what releases it
 //	---------------------------  ---------------------------------  ---------------------------------------

@@ -7,8 +7,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 111	macos,windows,linux,ios,android	fn	format_result	a69b096b5997	translated	unit		internal/port/tauri/ipc/format_callback.go#FormatResult	covered by TestFormatResultAndRaw
 132	macos,windows,linux,ios,android	fn	format_result_raw	a20dcc4b6347	translated	unit		internal/port/tauri/ipc/format_callback.go#FormatResultRaw	covered by TestFormatResultAndRaw
 183	macos,windows,linux,ios,android	test	test::test_serialize_js	43ab38dd688d	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestSerializeJSUpstream	ported upstream unit test
-232	macos,windows,linux,ios,android	test	test::qc_formatting	27c2908cfd52	unreviewed				covered by 300-row fixture replay rather than quickcheck crate
-248	macos,windows,linux,ios,android	test	test::qc_format_res	135f00e8ee8a	unreviewed				covered by TestFormatResultAndRaw rather than quickcheck crate
+232	macos,windows,linux,ios,android	test	test::qc_formatting	27c2908cfd52	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestFormatCallbackMatchesUpstreamFixture	covered by 300-row fixture replay rather than quickcheck crate
+248	macos,windows,linux,ios,android	test	test::qc_format_res	135f00e8ee8a	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestFormatResultAndRaw	covered by TestFormatResultAndRaw rather than quickcheck crate
 263	macos,windows,linux,ios,android	test	test::test_serialize_js_raw	7e63bc0a86a2	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestSerializeJSUpstream	ported upstream unit test
-316	macos,windows,linux,ios,android	test	test::qc_formatting_raw	ed59ebb904b0	unreviewed				covered by 45-row format_raw fixture replay rather than quickcheck crate
-331	macos,windows,linux,ios,android	test	test::qc_format_raw_res	0eb27f166cd9	unreviewed				covered by TestFormatResultAndRaw rather than quickcheck crate
+316	macos,windows,linux,ios,android	test	test::qc_formatting_raw	ed59ebb904b0	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestFormatCallbackMatchesUpstreamFixture	covered by 45-row format_raw fixture replay rather than quickcheck crate
+331	macos,windows,linux,ios,android	test	test::qc_format_raw_res	0eb27f166cd9	translated	unit		internal/port/tauri/ipc/format_callback_test.go#TestFormatResultAndRaw	covered by TestFormatResultAndRaw rather than quickcheck crate

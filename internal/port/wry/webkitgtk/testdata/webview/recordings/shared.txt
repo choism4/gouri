@@ -1,0 +1,26 @@
+# two web views
+error: Duplicate custom protocol 'app' registered on the WebViewBuilder
+load: first started app://localhost/one
+load: first finished app://localhost/one
+load: second started app://localhost/two
+load: second finished app://localhost/two
+scheme: id=first GET app://localhost/one origin=- x-test=- type=- body=""
+scheme: id=second GET app://localhost/two origin=- x-test=- type=- body=""
+title: first "one"
+title: second "two"
+# the first has gone
+ipc: app://localhost/three "get|200|text/html||||<!DOCTYPE html><html><head><title>get</title></head><body>get<script>window.say = x => window.ipc && window.ipc.postMessage(x)</script></body></html>"
+load: second started app://localhost/three
+load: second finished app://localhost/three
+scheme: id=second GET app://localhost/three origin=- x-test=- type=- body=""
+scheme: id=second GET app://localhost/get origin=- x-test=- type=- body=""
+title: second ""
+title: second "three"
+# the context has gone
+ipc: app://localhost/three "get|200|text/html||||<!DOCTYPE html><html><head><title>get</title></head><body>get<script>window.say = x => window.ipc && window.ipc.postMessage(x)</script></body></html>"
+load: second started app://localhost/four
+load: second finished app://localhost/four
+scheme: id=second GET app://localhost/get origin=- x-test=- type=- body=""
+scheme: id=second GET app://localhost/four origin=- x-test=- type=- body=""
+title: second ""
+title: second "four"

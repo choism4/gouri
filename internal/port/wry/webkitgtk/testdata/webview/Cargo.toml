@@ -1,0 +1,15 @@
+[package]
+name = "webkitgtk-reference"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The features that tauri-runtime-wry 2.12.5 enables on Linux, and devtools.
+[dependencies]
+wry = { version = "=0.57.4", default-features = false, features = ["os-webview", "linux-body", "x11", "devtools"] }
+gtk = { version = "0.18", features = ["v3_24"] }
+gdkx11 = "0.18"
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
+raw-window-handle = "0.6"
+
+[workspace]
