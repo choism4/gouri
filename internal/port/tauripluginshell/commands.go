@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,9 +27,17 @@ type Buffer struct {
 	Raw   []byte
 }
 
+// MarshalJSON writes raw bytes as serde does a Vec<u8>: an array of numbers.
 func (b Buffer) MarshalJSON() ([]byte, error) {
 	if b.IsRaw {
-		return json.Marshal(b.Raw)
+		out := []byte{'['}
+		for i, v := range b.Raw {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			out = strconv.AppendUint(out, uint64(v), 10)
+		}
+		return append(out, ']'), nil
 	}
 	return json.Marshal(b.Text)
 }
@@ -322,8 +331,8 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		}
 		var stdout, stderr any
 		if enc.raw {
-			stdout = stdoutBytes
-			stderr = stderrBytes
+			stdout = Buffer{IsRaw: true, Raw: stdoutBytes}
+			stderr = Buffer{IsRaw: true, Raw: stderrBytes}
 		} else {
 			if !utf8.Valid(stdoutBytes) {
 				return fail(fmt.Errorf("invalid utf-8 sequence"))
@@ -374,8 +383,12 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 			for ev := range rx {
 				if ev.Kind == EventTerminated {
 					s.mu.Lock()
+					child := s.children[pid]
 					delete(s.children, pid)
 					s.mu.Unlock()
+					if child != nil {
+						child.Drop()
+					}
 				}
 				jsEv := newJSCommandEvent(ev, enc)
 				for onEvent.SendValue(jsEv) != nil {
