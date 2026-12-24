@@ -311,11 +311,15 @@ func TestNativeWebMessageSenderProof(t *testing.T) {
 		}
 	}
 	w := s.mustOpen(true)
-	s.message(1)
+	s.message(0)
 	s.pump(3 * time.Second)
 
 	var topMsgs []string
 	for _, m := range s.messages {
+		sender, ok := porthttp.GetExtension[wry.RequestSender](m.Extensions)
+		if !ok || !sender.ThisWebView || !sender.MainFrame || sender.URL != m.URI.String() {
+			t.Errorf("message %q missing valid RequestSender: ok=%v sender=%+v uri=%s", m.Body, ok, sender, m.URI.String())
+		}
 		if strings.HasPrefix(m.Body, "cross-") {
 			t.Errorf("cross-origin iframe message reached ICoreWebView2.add_WebMessageReceived: %q from %s", m.Body, m.URI.String())
 		}
@@ -341,7 +345,7 @@ func TestNativeWebMessageSenderProof(t *testing.T) {
 	if err := w.Reload(); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	s.message(beforeMsgs + 1)
+	s.message(beforeMsgs)
 	s.pump(2 * time.Second)
 	if len(loads) <= beforeReload {
 		t.Errorf("reload did not emit PageLoadStarted; loads=%v", loads)
@@ -353,7 +357,7 @@ func TestNativeWebMessageSenderProof(t *testing.T) {
 	if err := w.LoadURL(crossURL + "/top2"); err != nil {
 		t.Fatalf("navigate to cross origin: %v", err)
 	}
-	s.message(beforeMsgs + 1)
+	s.message(beforeMsgs)
 	s.pump(2 * time.Second)
 	var sawTop2 bool
 	for _, m := range s.messages[beforeMsgs:] {
@@ -361,6 +365,10 @@ func TestNativeWebMessageSenderProof(t *testing.T) {
 			sawTop2 = true
 			if m.URI.String() != crossURL+"/top2" {
 				t.Errorf("top2 Source = %q, want %q", m.URI.String(), crossURL+"/top2")
+			}
+			sender, ok := porthttp.GetExtension[wry.RequestSender](m.Extensions)
+			if !ok || !sender.ThisWebView || !sender.MainFrame || sender.URL != crossURL+"/top2" {
+				t.Errorf("top2 RequestSender: ok=%v sender=%+v", ok, sender)
 			}
 		}
 	}

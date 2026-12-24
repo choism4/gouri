@@ -304,8 +304,12 @@ func downloadStateChanged(operation DownloadOperation, completed func(string, *s
 
 // --- IPC (993) ---
 
-// AttachIPCHandler is attach_ipc_handler. The address in the request is the Source of the
-// message. That is all WebView2 is asked: neither the frame nor the origin is reported.
+// AttachIPCHandler is attach_ipc_handler. ICoreWebView2.add_WebMessageReceived
+// delivers messages from the top-level document only (iframe messages go to
+// ICoreWebView2Frame2.add_WebMessageReceived), as documented by Microsoft Learn
+// and verified on real WebView2 by TestNativeMessageSources and
+// TestNativeWebMessageSenderProof. The Source of the event is the loaded
+// document address. Messages with an empty or unreadable Source are dropped.
 func (h handlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[string]), stopped func() bool) error {
 	if err := h.AddScriptToExecuteOnDocumentCreated(webview, ipcScript, stopped); err != nil {
 		return err
@@ -319,11 +323,15 @@ func (h handlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[st
 		if err != nil {
 			return err
 		}
+		if url == "" {
+			return nil
+		}
 		js, err := args.TryGetWebMessageAsString()
 		if err != nil {
 			return err
 		}
 		if request, err := porthttp.BuildRequest(porthttp.NewRequestBuilder().URI(url), js); err == nil {
+			request.Extensions.Insert(wry.RequestSender{URL: url, ThisWebView: true, MainFrame: true})
 			handler(request)
 		}
 		return nil

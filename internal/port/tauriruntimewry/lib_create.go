@@ -399,6 +399,9 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		if (system == OSIOS || system == OSMacOS) && !webKitMessageSender(label, request.Extensions) {
 			return
 		}
+		if system == OSWindows && !windowsMessageSender(label, request.Extensions) {
+			return
+		}
 		if system == OSAndroid && !androidMessageSender(label, request.Extensions) {
 			return
 		}
@@ -631,5 +634,19 @@ func webKitMessageSender(label string, ext *http.Extensions) bool {
 		return false
 	}
 	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: sender.URL, MainFrame: sender.MainFrame})
+	return true
+}
+
+// WebView2's ICoreWebView2.add_WebMessageReceived fires only for the top-level
+// document (iframes go to ICoreWebView2Frame2.add_WebMessageReceived), as
+// proven by TestNativeMessageSources and TestNativeWebMessageSenderProof. Drop
+// any message without a verified non-empty main-frame sender.
+func windowsMessageSender(label string, ext *http.Extensions) bool {
+	sender, ok := http.GetExtension[wry.RequestSender](ext)
+	if !ok || !sender.ThisWebView || !sender.MainFrame || sender.URL == "" {
+		slog.Warn("tauri-runtime-wry: missing or invalid WebView2 sender")
+		return false
+	}
+	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: sender.URL, MainFrame: true})
 	return true
 }
