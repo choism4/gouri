@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/runtime"
 )
 
@@ -32,7 +33,43 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// browserScene is desktopcontract.Browser among the names of the scenes.
+const browserScene = "a page"
+
+func playBrowser() error {
+	dir, err := os.MkdirTemp("", "gouri-contract")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	b, err := desktopcontract.NewBrowser(dir)
+	if err != nil {
+		return err
+	}
+	app, err := runtime.NewApp(runtime.WithOnWindowDestroyed(b.Destroyed), runtime.WithOnWindowCloseRequested(b.CloseRequested),
+		runtime.WithOnNavigation(b.Navigation), runtime.WithOnPageLoad(b.PageLoad), runtime.WithOnDownload(b.Download))
+	if err != nil {
+		return err
+	}
+	return b.Play(desktopcontract.BrowserApp{
+		Create: func(o core.WindowOptions) (func(string) error, error) {
+			w, err := app.CreateWindow(o)
+			if err != nil {
+				return nil, err
+			}
+			return w.LoadURL, nil
+		},
+		Ask:  app.(plugin.WindowController).CloseWindow,
+		Sync: app.(core.MainThreadDispatcher).DispatchMainSync,
+		Quit: app.Quit,
+		Run:  app.Run,
+	})
+}
+
 func playLifecycle(name string) error {
+	if name == browserScene {
+		return playBrowser()
+	}
 	var l desktopcontract.Lifecycle
 	app, err := runtime.NewApp(runtime.WithOnWindowDestroyed(l.Destroyed), runtime.WithOnExitRequested(l.ExitRequested),
 		runtime.WithOnWindowCloseRequested(l.CloseRequested))
@@ -63,7 +100,7 @@ func TestLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range desktopcontract.LifecycleScenes() {
+	for _, name := range append(desktopcontract.LifecycleScenes(), browserScene) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()

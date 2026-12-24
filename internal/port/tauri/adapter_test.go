@@ -39,6 +39,7 @@ import (
 type desk struct {
 	t      *testing.T
 	system *memorySystem
+	hooks  desktopadapter.Callbacks // changed before the application is made
 	*desktopadapter.App
 
 	mu     sync.Mutex
@@ -101,10 +102,13 @@ func onEach(t *testing.T, change func(*desk, *desktopadapter.Options), test func
 						}
 						return made, err
 					},
-					OnWindowDestroyed: func(label string) { d.note("destroyed %s", label) },
 				}
+				d.hooks.OnDestroyed = func(label string) { d.note("destroyed %s", label) }
 				if change != nil {
 					change(d, &o)
+				}
+				if o.Hooks == nil {
+					o.Hooks = desktopadapter.NewHooks(d.hooks)
 				}
 				return o, nil
 			})
@@ -212,19 +216,9 @@ func TestAdapterLikeTheBackends(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	for _, name := range desktopcontract.LifecycleScenes() {
 		var l desktopcontract.Lifecycle
-		onEach(t, func(_ *desk, o *desktopadapter.Options) {
+		onEach(t, func(d *desk, _ *desktopadapter.Options) {
 			l = desktopcontract.Lifecycle{}
-			o.OnWindowDestroyed, o.OnExitRequested = l.Destroyed, l.ExitRequested
-			// Stands in for the hook of step 9 of port/ADOPTION.md.
-			o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
-				return b.Plugin(&tauri.Plugin{Name: "close", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
-					if v, ok := e.Runtime.(tauriruntime.RunEventWindowEvent); ok {
-						if _, ok := v.Event.(tauriruntime.WindowEventCloseRequested); ok && !l.CloseRequested(v.Label) {
-							_ = e.PreventClose()
-						}
-					}
-				}})
-			})
+			d.hooks.OnDestroyed, d.hooks.OnCloseRequested, d.hooks.OnExitRequested = l.Destroyed, l.CloseRequested, l.ExitRequested
 		}, func(d *desk) {
 			if err := l.Play(name, desktopcontract.LifecycleApp{
 				Configure: d.Configure,
@@ -509,7 +503,7 @@ func TestAdapterClose(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	var a, b, c, last *desktopadapter.NativeWindow
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(label string) {
+		d.hooks.OnDestroyed = func(label string) {
 			d.note("destroyed %s", label)
 			if label == "b" {
 				a.Close() // the window that is just being closed
@@ -752,7 +746,7 @@ func TestAdapterLastWindow(t *testing.T) {
 	} {
 		for _, tray := range []bool{false, true} {
 			onEach(t, func(d *desk, o *desktopadapter.Options) {
-				o.OnExitRequested = func() bool { d.note("asked"); return false }
+				d.hooks.OnExitRequested = func() bool { d.note("asked"); return false }
 				o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
 					return b.Plugin(&tauri.Plugin{Name: "tray", OnEvent: func(h *tauri.AppHandle, e tauri.RunEvent) {
 						switch v := e.Runtime.(type) {
@@ -817,7 +811,7 @@ func errs() chan error { return make(chan error) }
 func TestAdapterWork(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(string) { // the loop is over
+		d.hooks.OnDestroyed = func(string) { // the loop is over
 			ran := false
 			if err := d.Call(func() { ran = true }); err != nil || !ran {
 				t.Error("Call on the owner thread:", err)
@@ -935,7 +929,7 @@ func TestAdapterExitRequests(t *testing.T) {
 	var allow atomic.Bool
 	ask := func(d *desk, o *desktopadapter.Options) {
 		allow.Store(false)
-		o.OnExitRequested = func() bool { d.note("asked"); return allow.Load() }
+		d.hooks.OnExitRequested = func() bool { d.note("asked"); return allow.Load() }
 	}
 	// From the page or a plugin, with a code.
 	onEach(t, ask, func(d *desk) {
@@ -1103,8 +1097,8 @@ func TestAdapterPanics(t *testing.T) {
 		return nil
 	}
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(string) { panic("in a hook") }
-		o.OnExitRequested = func() bool { panic("in a hook") }
+		d.hooks.OnDestroyed = func(string) { panic("in a hook") }
+		d.hooks.OnExitRequested = func() bool { panic("in a hook") }
 	}, func(d *desk) {
 		d.create("main")
 		go func() {
@@ -1241,7 +1235,7 @@ func TestAdapterRequestContext(t *testing.T) {
 			}
 			return factory(h, w)
 		}
-		o.OnWindowDestroyed = func(label string) {
+		d.hooks.OnDestroyed = func(label string) {
 			if ctx, err := d.RequestContext(label); err != nil || ctx.Err() == nil {
 				t.Error("requests go on while the window is reported:", err)
 			}

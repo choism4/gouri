@@ -223,6 +223,8 @@ type PendingWebview struct {
 	PermissionRequestHandler PermissionRequestHandler
 	// OnWebContentProcessTerminateHandler is told about the end of the process (macOS and iOS).
 	OnWebContentProcessTerminateHandler OnWebContentProcessTerminateHandler
+	// Extension is not part of tauri-runtime.
+	Extension wry.Extension
 
 	used atomic.Bool
 }
@@ -273,6 +275,7 @@ func (p *PendingWebview) Take() (*PendingWebview, error) {
 		NavigationHandler:                   p.NavigationHandler,
 		NewWindowHandler:                    p.NewWindowHandler,
 		DocumentTitleChangedHandler:         p.DocumentTitleChangedHandler,
+		Extension:                           p.Extension,
 		URL:                                 p.URL,
 		OnWebviewCreated:                    p.OnWebviewCreated,
 		WebResourceRequestHandler:           p.WebResourceRequestHandler,

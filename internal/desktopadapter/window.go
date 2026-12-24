@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -45,6 +46,8 @@ type NativeWindow struct {
 	ctx        context.Context // of its requests, see RequestContext
 	cancel     context.CancelFunc
 	gone       chan struct{} // closed when the port has forgotten the window
+
+	closeListener atomic.Bool // see SetCloseListener
 
 	// Under the lock of app.
 	window   *tauri.Window // nil until the window exists
@@ -443,11 +446,9 @@ func (a *App) forget(w *NativeWindow) bool {
 }
 
 func (a *App) reportDestroyed(label string) {
-	if a.opts.OnWindowDestroyed == nil {
-		return
+	if f := a.opts.Hooks.get().OnDestroyed; f != nil {
+		a.tell("on_window_destroyed_panic", func() { f(label) })
 	}
-	defer a.guard("on_window_destroyed_panic", func() {})
-	a.opts.OnWindowDestroyed(label)
 }
 
 // byLabel returns the port window with this label now. Used by menu and window plugins.
