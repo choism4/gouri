@@ -130,7 +130,7 @@ func testDialogs(t *testing.T, press func(dialog uintptr, id int32)) {
 				t.Errorf("dialog %d answers %s, want %s", i, got, tc.want)
 			}
 		case <-time.After(15 * time.Second):
-			t.Fatalf("dialog %d never answered", i)
+			t.Fatalf("dialog %d never answered, still open: %t", i, testCall(testUser32, "IsWindow", dialog) != 0)
 		}
 		if !answersMessages(owner) {
 			t.Fatalf("the owner hangs after dialog %d", i)
@@ -144,7 +144,17 @@ func TestDialogsAfterEachOther(t *testing.T) {
 		t.Fatal("a test has no manifest, so it should have no version 6 of comctl32.dll")
 	}
 	testDialogs(t, func(dialog uintptr, id int32) {
-		testCall(testUser32, "PostMessageW", dialog, 0x0111 /* WM_COMMAND */, uintptr(id), 0)
+		button := testCall(testUser32, "GetDlgItem", dialog, uintptr(id))
+		if button == 0 && id == idOk {
+			// An OK button that stands alone has the number of Cancel, so that Escape presses it too.
+			// MessageBoxW answers IDOK all the same.
+			id = idCancel
+			button = testCall(testUser32, "GetDlgItem", dialog, uintptr(id))
+		}
+		if button == 0 {
+			t.Fatalf("no button %d", id)
+		}
+		testCall(testUser32, "PostMessageW", dialog, 0x0111 /* WM_COMMAND */, uintptr(id), button)
 	})
 }
 
