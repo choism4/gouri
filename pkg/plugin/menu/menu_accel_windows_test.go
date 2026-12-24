@@ -76,8 +76,7 @@ const (
 )
 
 const pageFocusHTML = `<!doctype html><html><body><input id=t autofocus><script>
-const tell = () => window.chrome.webview.postMessage(JSON.stringify(
-	{id: 'focus', cmd: document.hasFocus() ? 'page-focused' : 'page-loaded'}))
+const tell = () => window.__GOURI_INTERNALS__.invoke(document.hasFocus() ? 'page-focused' : 'page-loaded').catch(() => {})
 addEventListener('load', () => { tell(); addEventListener('focus', tell); addEventListener('blur', tell) })
 </script></body></html>`
 

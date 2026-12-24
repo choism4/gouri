@@ -300,12 +300,33 @@ func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Requ
 	if p.Policy == nil || view == nil {
 		return AuthorizedInvoke{}, ""
 	}
-	origin, err := readHeader(r.Headers, "Origin", "Origin")
-	if err != nil {
-		return AuthorizedInvoke{}, ""
-	}
-	u, err := url.Parse(origin)
-	if err != nil {
+	originVals := r.Headers.GetAllStr("Origin")
+	var u *url.URL
+	var err error
+	switch len(originVals) {
+	case 1:
+		origin, oerr := originVals[0].ToStr()
+		if oerr != nil || origin == "" {
+			return AuthorizedInvoke{}, ""
+		}
+		u, err = url.Parse(origin)
+		if err != nil {
+			return AuthorizedInvoke{}, ""
+		}
+	case 0:
+		// WebKit omits Origin on same-origin fetches to a custom scheme. Allow
+		// an absent Origin only for a live main-frame document whose attested
+		// address has the same custom-scheme origin as the request URI.
+		if !p.Apple || sender.Label != view.Label() || !sender.MainFrame || sender.FrameUnknown {
+			return AuthorizedInvoke{}, ""
+		}
+		su, serr := url.Parse(sender.URL)
+		ru, rerr := url.Parse(r.URI.String())
+		if serr != nil || rerr != nil || su.Scheme() == "http" || su.Scheme() == "https" || !sameSenderOrigin(su, ru) {
+			return AuthorizedInvoke{}, ""
+		}
+		u = su
+	default:
 		return AuthorizedInvoke{}, ""
 	}
 	key, err := readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")

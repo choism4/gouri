@@ -261,7 +261,11 @@ func endpoint(uri string) (direct, stored bool) {
 func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bool, token string, ok bool) {
 	var pathPart string
 	switch {
-	case !isWindowsOrAndroid(goos) && strings.HasPrefix(uri, "tauri://localhost/"):
+	case strings.HasPrefix(uri, "tauri://localhost/"):
+		// On Windows and Android, wry.RevertURIWorkAround rewrites
+		// http(s)://tauri.localhost/... back to tauri://localhost/... before
+		// calling the scheme handler. Reject any other scheme, host, port, or
+		// userinfo.
 		pathPart = strings.TrimPrefix(uri, "tauri://localhost")
 	case isWindowsOrAndroid(goos):
 		expected := TauriOrigin(goos, https)
@@ -286,19 +290,49 @@ func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bo
 	}
 }
 
+func canonicalTauriURIOrigin(rawURL, goos string, https bool) string {
+	origin := rawOriginOfURL(rawURL)
+	if isWindowsOrAndroid(goos) && origin == "tauri://localhost" {
+		return TauriOrigin(goos, https)
+	}
+	return origin
+}
+
 // Scheme reserves both IPC paths before the public router sees the URL.
 // OPTIONS describes the transport only and never executes or consumes.
 
 // checkDirectOrigin mirrors pkg/ipc.CheckDirectIPCCaller's Origin and body
 // checks for both default (gouri://) and app.useTauriOrigin modes.
 func checkDirectOrigin(useTauriOrigin bool, rawURL string, headers map[string]string, body []byte, isJSONCheck bool) (origin string, status int, msg string) {
-	raw := strings.TrimSpace(ipc.RequestHeader(headers, "Origin"))
-	if raw == "" && !useTauriOrigin {
-		if u, err := url.Parse(rawURL); err == nil && strings.EqualFold(u.Scheme, "gouri") && strings.EqualFold(u.Host, "localhost") {
-			if referer := strings.TrimSpace(ipc.RequestHeader(headers, "Referer")); referer == "" || ipc.OriginFromURL(referer) == "gouri://localhost" {
-				raw = "gouri://localhost"
+	return checkDirectOriginForRequest(useTauriOrigin, "", false, "", rawURL, headers, body, isJSONCheck, port.CommittedSender{})
+}
+
+func checkDirectOriginForRequest(useTauriOrigin bool, goos string, https bool, label, rawURL string, headers map[string]string, body []byte, isJSONCheck bool, sender port.CommittedSender) (origin string, status int, msg string) {
+	rawVal, hasOrigin := headers["Origin"]
+	raw := strings.TrimSpace(rawVal)
+	if !hasOrigin {
+		if !useTauriOrigin {
+			if u, err := url.Parse(rawURL); err == nil && strings.EqualFold(u.Scheme, "gouri") && strings.EqualFold(u.Host, "localhost") {
+				if referer := strings.TrimSpace(ipc.RequestHeader(headers, "Referer")); referer == "" || ipc.OriginFromURL(referer) == "gouri://localhost" {
+					raw = "gouri://localhost"
+				}
+			}
+		} else if !isWindowsOrAndroid(goos) && sender.Label != "" && sender.Label == label && sender.MainFrame && !sender.FrameUnknown && sender.URL != "" {
+			// WebKit omits Origin on same-origin fetches to a custom scheme.
+			// Accept an absent Origin only when the live main-frame document's
+			// attested URL shares the exact origin of the request URI; never
+			// consult Referer.
+			senderOrigin := rawOriginOfURL(sender.URL)
+			reqOrigin := canonicalTauriURIOrigin(rawURL, goos, https)
+			if _, serr := parseStrictOrigin(senderOrigin); serr == nil {
+				if _, rerr := parseStrictOrigin(reqOrigin); rerr == nil && senderOrigin == reqOrigin && reqOrigin == TauriOrigin(goos, https) {
+					raw = senderOrigin
+				}
 			}
 		}
+	}
+	if hasOrigin && raw == "" {
+		return "", 403, ipc.ErrCodePermissionDenied + ": the request has no Origin header"
 	}
 	if raw == "" {
 		return "", 403, ipc.ErrCodePermissionDenied + ": the request has no Origin header"
@@ -313,6 +347,12 @@ func checkDirectOrigin(useTauriOrigin bool, rawURL string, headers map[string]st
 	if useTauriOrigin {
 		if _, err := parseStrictOrigin(raw); err != nil {
 			return "", 403, ipc.ErrCodePermissionDenied + ": " + err.Error()
+		}
+		if raw != TauriOrigin(goos, https) && goos != "" {
+			return "", 403, ipc.ErrCodePermissionDenied + ": Origin does not match the application origin"
+		}
+		if sender.URL != "" && canonicalTauriURIOrigin(sender.URL, goos, https) != raw {
+			return "", 403, ipc.ErrCodePermissionDenied + ": Origin does not match the document origin"
 		}
 	}
 	if isJSONCheck && len(bytes.TrimSpace(body)) == 0 && strings.HasPrefix(strings.ToLower(ipc.RequestHeader(headers, "Content-Type")), "application/json") {
@@ -445,8 +485,8 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				}
 				cmd = parsed.Cmd
 			}
-			if checkedOrigin, refuseStatus, refuseMsg := checkDirectOrigin(b.useTauriOrigin, uri, headers, r.Body, !stored); refuseStatus != 0 {
-				slog.Warn("trial_ipc_refused", "stage", "check_origin", "uri", uri, "origin", origin, "referer", ipc.RequestHeader(headers, "Referer"), "status", refuseStatus, "msg", refuseMsg, "sender", sender.Label, "senderURL", sender.URL)
+			if checkedOrigin, refuseStatus, refuseMsg := checkDirectOriginForRequest(b.useTauriOrigin, b.effectiveGOOS(), https, label, uri, headers, r.Body, !stored, sender); refuseStatus != 0 {
+				slog.Warn("trial_ipc_refused", "stage", "check_origin", "uri", uri, "origin", origin, "status", refuseStatus, "msg", refuseMsg, "sender", sender.Label, "senderURL", sender.URL)
 				_, h, data := ipc.FormatDirectIPCError(method, origin, refuseMsg)
 				res := schemeResponse(refuseStatus, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data)
 				res.Status, _ = http.StatusCodeFromUint16(uint16(refuseStatus))
