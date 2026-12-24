@@ -56,7 +56,7 @@ type download struct {
 func (v *browser) window() (label string, ok bool) {
 	if view := v.view(); view != nil {
 		v.attached = true
-		if w := v.app.open(view.Window()); w != nil {
+		if w := v.app.openWindow(view.Window()); w != nil {
 			return w.label, true
 		}
 		return "", false
@@ -170,7 +170,7 @@ func (v *browser) navigate(address string, n wry.Navigation) bool {
 	if !known {
 		kind = core.NavigationOther
 	}
-	return v.app.ask("on_navigation_panic", func() bool {
+	return v.app.askBool("on_navigation_panic", func() bool {
 		return f(core.NavigationRequest{WindowLabel: label, URL: address, IsMainFrame: !n.SubFrame, IsNewWindow: n.NewWindow, NavigationType: kind})
 	})
 }

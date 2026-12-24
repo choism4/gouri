@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,16 +36,20 @@ type menuDesk struct {
 // withMenus runs test on every desktop system. Nothing native may be left at its end, when the
 // application has ended.
 func withMenus(t *testing.T, test func(*menuDesk)) {
-	var d menuDesk
+	var mu sync.Mutex
+	desks := map[*desk]*menuDesk{}
 	systems := map[string]muda.TargetOS{"macOS": muda.TargetOSMacOS, "Windows": muda.TargetOSWindows, "Linux": muda.TargetOSLinux}
 	goos := map[string]string{"macOS": "darwin", "Windows": "windows", "Linux": "linux"}
 	onEach(t, func(k *desk, o *desktopadapter.Options) {
 		name := k.t.Name()[strings.LastIndex(k.t.Name(), "/")+1:]
-		d = menuDesk{desk: k, menus: &desktopadapter.Menus{}, trays: &desktopadapter.Trays{}, macOS: name == "macOS"}
+		d := &menuDesk{desk: k, menus: &desktopadapter.Menus{}, trays: &desktopadapter.Trays{}, macOS: name == "macOS"}
 		d.native = &tauri.MemoryMenus{T: k.t, Os: systems[name], Thread: func() bool { return goroutine() == k.system.owner }}
+		mu.Lock()
+		desks[k] = d
+		mu.Unlock()
 		o.Settings.GOOS = goos[name]
 		o.Menus, o.Trays = d.menus, d.trays
-		o.OnWindowDestroyed = nil // only the menus write down events
+		k.hooks.OnDestroyed = nil // only the menus write down events
 		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			k.handle = h
 			return tauri.HeadlessWindow(h, w.Config)
@@ -57,7 +62,10 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 			return b
 		}
 	}, func(k *desk) {
-		test(&d)
+		mu.Lock()
+		d := desks[k]
+		mu.Unlock()
+		test(d)
 		if n := d.native.Left(); n != 0 {
 			k.t.Errorf("%d native objects are left", n)
 		}
