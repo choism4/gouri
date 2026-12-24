@@ -276,6 +276,7 @@ func ensureNavDelegateClass() (pureobjc.Class, error) {
 							if win == nil || win.app == nil {
 								return
 							}
+							win.loadRequested = false
 							cb := win.app.getOnPageLoad()
 							if cb == nil {
 								return
@@ -290,6 +291,22 @@ func ensureNavDelegateClass() (pureobjc.Class, error) {
 								Event:       core.PageLoadStarted,
 							})
 						})
+					},
+				},
+				{
+					Cmd: objc.Sel("webView:didCommitNavigation:"),
+					Fn: func(self pureobjc.ID, _cmd pureobjc.SEL, wv pureobjc.ID, nav pureobjc.ID) {
+						navDelegateMu.RLock()
+						win := navDelegateWindows[self]
+						navDelegateMu.RUnlock()
+						if win != nil {
+							win.htmlDoc.Committed(uint64(nav))
+							objc.AutoreleasePool(func() { win.pageCommitted(extractWebViewURL(wv)) })
+							if nav != 0 && nav == win.htmlNav {
+								win.htmlNav = 0
+								objc.Release(nav)
+							}
+						}
 					},
 				},
 				{
@@ -785,4 +802,13 @@ func extractScriptMessageCallerInfo(message pureobjc.ID) (origin string, pageURL
 		origin = ipc.OriginFromURL(pageURL)
 	}
 	return origin, pageURL
+}
+
+func isMainFrameMessage(message pureobjc.ID) bool {
+	frameSel := objc.Sel("frameInfo")
+	if message == 0 || !objc.RespondsToSelector(message, frameSel) {
+		return false
+	}
+	frame := message.Send(frameSel)
+	return frame != 0 && objc.SendBool(frame, objc.Sel("isMainFrame"))
 }

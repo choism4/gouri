@@ -9,7 +9,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/choism4/gouri/internal/htmldoc"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
@@ -28,6 +30,9 @@ type Window struct {
 	id         string
 	app        *App
 	disableIPC bool
+	// htmlDoc and htmlNav (retained) are used on the main thread only.
+	htmlDoc htmldoc.Tracker
+	htmlNav pureobjc.ID
 	// dragDropEnabled mirrors Tauri's dragDropEnabled: when false the web view
 	// keeps WebKit's own drag-and-drop and no tauri://drag-* events are emitted.
 	dragDropEnabled      bool
@@ -47,6 +52,13 @@ type Window struct {
 	uiDelegate       pureobjc.ID
 	bgActivityToken  pureobjc.ID
 	lastNavURL       string
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the main thread.
+	shown atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
+	// loadRequested is set while a load the application asked for has not
+	// started. Used on the main thread only.
+	loadRequested bool
 	trafficLightPos  *objc.NSPoint
 	hasCustomBG      bool
 	bgColor          [4]float64
@@ -639,7 +651,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) emitDestroyed() {

@@ -181,12 +181,11 @@ func rangeUnsatisfiableResponse(total int64) *SchemeResponse {
 		MimeType:   "text/plain; charset=utf-8",
 		StatusCode: http.StatusRequestedRangeNotSatisfiable,
 		Headers: map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes */%d", total),
-			"Content-Length":              "0",
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-store",
+			"Content-Type":   "text/plain; charset=utf-8",
+			"Accept-Ranges":  "bytes",
+			"Content-Range":  fmt.Sprintf("bytes */%d", total),
+			"Content-Length": "0",
+			"Cache-Control":  "no-store",
 		},
 	}
 }
@@ -216,9 +215,6 @@ func applyMethodAndRangeToResponse(resp *SchemeResponse, method string, reqHeade
 	}
 	if _, exists := resp.Headers["Content-Length"]; !exists {
 		resp.Headers["Content-Length"] = strconv.FormatInt(total, 10)
-	}
-	if _, exists := resp.Headers["Access-Control-Allow-Origin"]; !exists {
-		resp.Headers["Access-Control-Allow-Origin"] = "*"
 	}
 
 	rangeHeader, hasRange := findRangeHeader(reqHeaders)
@@ -259,7 +255,6 @@ func applyMethodAndRangeToResponse(resp *SchemeResponse, method string, reqHeade
 	headers["Accept-Ranges"] = "bytes"
 	headers["Content-Range"] = fmt.Sprintf("bytes %d-%d/%d", start, end, total)
 	headers["Content-Length"] = strconv.FormatInt(chunkLen, 10)
-	headers["Access-Control-Allow-Origin"] = "*"
 
 	return &SchemeResponse{
 		Data:       chunk,
@@ -280,16 +275,10 @@ func cloneHeaderMap(in map[string]string) map[string]string {
 	return out
 }
 
-func readLocalFileRangeBuffered(realPath string, start, length int64, bufSize int) ([]byte, error) {
+func readLocalFileRangeBuffered(f *os.File, start, length int64, bufSize int) ([]byte, error) {
 	if length <= 0 {
 		return []byte{}, nil
 	}
-	f, err := os.Open(realPath)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -327,8 +316,17 @@ func readLocalFileRangeBuffered(realPath string, start, length int64, bufSize in
 // support, bounded chunk allocation, and automatic 206 partial-content
 // fallback when a non-ranged GET exceeds cfg.MaxFullBodyBytes.
 func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHeaders map[string]string, cfg RangeConfig) *SchemeResponse {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return errorResponse(err)
+	}
+	defer f.Close()
+	return serveOpenFileRange(f, totalSize, method, reqHeaders, cfg)
+}
+
+func serveOpenFileRange(f *os.File, totalSize int64, method string, reqHeaders map[string]string, cfg RangeConfig) *SchemeResponse {
 	n := cfg.normalized()
-	mimeType := detectLocalFileMIME(filePath)
+	mimeType := detectLocalFileMIME(f)
 	isHead := strings.EqualFold(method, http.MethodHead)
 
 	if rangeHeader, hasRange := findRangeHeader(reqHeaders); hasRange {
@@ -337,18 +335,18 @@ func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHea
 			return rangeUnsatisfiableResponse(totalSize)
 		}
 		start, end = ApplyRangeWindow(start, end, totalSize, n)
-		return buildLocalPartialResponse(filePath, mimeType, start, end, totalSize, isHead, n.ReadBufferBytes)
+		return buildLocalPartialResponse(f, mimeType, start, end, totalSize, isHead, n.ReadBufferBytes)
 	}
 
 	if !isHead && n.MaxFullBodyBytes > 0 && totalSize > n.MaxFullBodyBytes {
 		start, end := ApplyRangeWindow(0, totalSize-1, totalSize, n)
-		return buildLocalPartialResponse(filePath, mimeType, start, end, totalSize, false, n.ReadBufferBytes)
+		return buildLocalPartialResponse(f, mimeType, start, end, totalSize, false, n.ReadBufferBytes)
 	}
 
 	var data []byte
 	if !isHead {
 		var err error
-		data, err = os.ReadFile(filePath)
+		data, err = io.ReadAll(f)
 		if err != nil {
 			return errorResponse(err)
 		}
@@ -360,22 +358,21 @@ func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHea
 		MimeType:   mimeType,
 		StatusCode: http.StatusOK,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Length":              strconv.FormatInt(totalSize, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               defaultCacheControl,
-			"X-Content-Type-Options":      "nosniff",
+			"Content-Type":           mimeType,
+			"Accept-Ranges":          "bytes",
+			"Content-Length":         strconv.FormatInt(totalSize, 10),
+			"Cache-Control":          defaultCacheControl,
+			"X-Content-Type-Options": "nosniff",
 		},
 	}
 }
 
-func buildLocalPartialResponse(filePath, mimeType string, start, end, totalSize int64, isHead bool, readBuf int) *SchemeResponse {
+func buildLocalPartialResponse(f *os.File, mimeType string, start, end, totalSize int64, isHead bool, readBuf int) *SchemeResponse {
 	chunkLen := end - start + 1
 	var data []byte
 	if !isHead {
 		var err error
-		data, err = readLocalFileRangeBuffered(filePath, start, chunkLen, readBuf)
+		data, err = readLocalFileRangeBuffered(f, start, chunkLen, readBuf)
 		if err != nil {
 			return errorResponse(err)
 		}
@@ -387,13 +384,12 @@ func buildLocalPartialResponse(filePath, mimeType string, start, end, totalSize 
 		MimeType:   mimeType,
 		StatusCode: http.StatusPartialContent,
 		Headers: map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
-			"Content-Length":              strconv.FormatInt(chunkLen, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               defaultCacheControl,
-			"X-Content-Type-Options":      "nosniff",
+			"Content-Type":           mimeType,
+			"Accept-Ranges":          "bytes",
+			"Content-Range":          fmt.Sprintf("bytes %d-%d/%d", start, end, totalSize),
+			"Content-Length":         strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":          defaultCacheControl,
+			"X-Content-Type-Options": "nosniff",
 		},
 	}
 }

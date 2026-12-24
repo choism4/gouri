@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
@@ -69,6 +70,8 @@ type App struct {
 	defaultIcon                  []byte
 	appliedAUMID                 string
 	ipcPolicy                    *ipc.IPCPolicy
+	localOrigins                 []string // set by WithLocalOrigins
+	optionErr                    error
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
 
@@ -109,6 +112,12 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
+	if a.optionErr != nil {
+		return nil, fmt.Errorf("windows: %w", a.optionErr)
+	}
+	if ignored := buildmode.Ignored(a.devMode); len(ignored) > 0 {
+		a.logger.Warn("development_settings_ignored", "reason", "this program was built with gouri build for production", "ignored", ignored)
+	}
 	return a, nil
 }
 
@@ -122,6 +131,9 @@ func (a *App) Logger() *slog.Logger {
 
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
+	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	a.cfg = cfg
 	a.hasCfg = true
@@ -216,7 +228,9 @@ func (a *App) Emit(event string, payload any) error {
 }
 
 // EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
-// If label is empty or "*", the event is broadcast to all open windows.
+// If label is empty or "*", the event is broadcast to all open windows. A window
+// that shows a page of another site gets it only if a capability allows that page
+// to listen (core:event:allow-listen).
 func (a *App) EmitTo(label string, event string, payload any) error {
 	js, err := BuildEmitJS(event, payload)
 	if err != nil {
@@ -229,7 +243,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 		if !ok {
 			return fmt.Errorf("window %q not found", target)
 		}
-		return w.Eval(js)
+		return w.evalEvent(js)
 	}
 
 	a.mu.RLock()
@@ -238,7 +252,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 
 	var firstErr error
 	for _, w := range wins {
-		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+		if err := w.evalEvent(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -312,7 +326,7 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 	cfg := a.cfg
 	hasCfg := a.hasCfg
 	smokeTest := a.smokeTest
-	devMode := a.devMode
+	devMode := buildmode.DevMode(a.devMode)
 	_, hasGouri := a.schemeHandlers["gouri"]
 	a.mu.RUnlock()
 
@@ -323,8 +337,8 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 		smokeTest,
 		devMode,
 		hasGouri,
-		os.Getenv("GOURI_DEV_URL"),
-		os.Getenv("GOURI_DEV"),
+		buildmode.EnvDevURL(),
+		buildmode.EnvDev(),
 	)
 }
 
@@ -677,6 +691,35 @@ func (a *App) getIPCPolicy() *ipc.IPCPolicy {
 	pol := a.ipcPolicy
 	a.mu.RUnlock()
 	return pol
+}
+
+// checkSecurityConfig refuses a capability list in the configuration that the
+// installed policy was not built from.
+func (a *App) checkSecurityConfig(cfg core.Config) error {
+	a.mu.RLock()
+	policy, logger := a.ipcPolicy, a.logger
+	a.mu.RUnlock()
+	err := ipc.CheckSecurityConfig(policy, cfg.App.Security)
+	if err != nil && policy == nil {
+		// The policy may be on the router, or follow with SetIPCPolicy.
+		logger.Warn("security_config_not_applied", "error", err.Error())
+		return nil
+	}
+	return err
+}
+
+// ipcGuard returns the current settings that decide about calls from pages.
+func (a *App) ipcGuard() ipc.RuntimeGuard {
+	if a == nil {
+		return ipc.RuntimeGuard{}
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	origins := append([]string(nil), a.localOrigins...)
+	if dev := buildmode.DevURL(a.devMode, a.smokeTest, a.cfg.Build.DevURL); dev != "" {
+		origins = append(origins, dev)
+	}
+	return ipc.RuntimeGuard{Policy: a.ipcPolicy, Origins: origins, Direct: a.directIPC, Raw: a.router}
 }
 
 // RequestExit invokes the OnExitRequested hook (if configured) and calls Quit() when allowed.

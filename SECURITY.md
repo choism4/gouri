@@ -4,17 +4,19 @@
 
 | Version | Supported |
 | --- | --- |
-| `v0.2.x` (`main`) | Yes |
-| `v0.1.x` | Security fixes backported for critical issues only |
+| `v0.5.x` (`main`) | Yes |
+| `v0.4.x` and earlier | No. Update to `v0.5.0`: these versions have known security problems |
+
+`go.mod` of your project names the Gouri version your application contains. To
+raise it, run `go get github.com/choism4/gouri@v0.5.0` in the project folder
+and build again. `go version -m <program>` shows the version in a finished program.
+See [CHANGELOG.md](CHANGELOG.md) for what an application has to change.
 
 ## Reporting a Vulnerability
 
 Please **do not** disclose security vulnerabilities in public GitHub issues or pull requests.
 
-Report vulnerabilities privately through one of these channels:
-
-1. **GitHub Security Advisories (preferred):** Open a private advisory at `https://github.com/choism4/gouri/security/advisories/new`.
-2. **Email:** Send details to `jkya02@gmail.com` with `[Gouri Security]` in the subject line.
+Report vulnerabilities privately by email to `jkya02@gmail.com`, with `[Gouri Security]` in the subject line.
 
 Please include:
 - Gouri version or commit SHA (`gouri version`)

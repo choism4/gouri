@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -200,11 +199,11 @@ func (p *OpenerPlugin) handleOpenPath(ctx context.Context, payload json.RawMessa
 		return nil, codedErrf(ErrCodeInvalidArgs, "opener open_path payload: %v", err)
 	}
 	openWith := firstNonEmptyOpener(args.OpenWith, args.With)
-	cleanPath, err := p.validatePath(args.Path, openWith)
+	cleanPath, err := p.validatePath(ctx, args.Path, openWith)
 	if err != nil {
 		return nil, err
 	}
-	if err := enforceOpenerPathScope(ctx, p.baseDirResolver, args.Path, openWith); err != nil {
+	if err := enforceOpenerPathScope(ctx, p.baseDirResolver, strings.TrimSpace(args.Path), cleanPath, openWith); err != nil {
 		return nil, err
 	}
 	if err := p.backend.OpenPath(ctx, cleanPath, openWith); err != nil {
@@ -246,7 +245,7 @@ func (p *OpenerPlugin) handleRevealItemInDir(ctx context.Context, payload json.R
 	}
 	cleaned := make([]string, 0, len(targets))
 	for _, raw := range targets {
-		c, err := p.validatePath(raw, "")
+		c, err := p.validatePath(ctx, raw, "")
 		if err != nil {
 			return nil, err
 		}
@@ -291,7 +290,7 @@ func (p *OpenerPlugin) validateURL(rawURL, openWith string) error {
 	return nil
 }
 
-func (p *OpenerPlugin) validatePath(rawPath, openWith string) (string, error) {
+func (p *OpenerPlugin) validatePath(ctx context.Context, rawPath, openWith string) (string, error) {
 	if err := validateCommonOpenerTokens(rawPath, openWith, "path"); err != nil {
 		return "", err
 	}
@@ -300,17 +299,22 @@ func (p *OpenerPlugin) validatePath(rawPath, openWith string) (string, error) {
 		return "", codedErrf(ErrCodeInvalidArgs, "opener path commands expect filesystem paths, not URL scheme %q (use openUrl)", u.Scheme)
 	}
 	clean := filepath.Clean(trimmed)
-	if len(p.allowedDirs) > 0 {
+	_, scoped := ipc.CommandScopeFromContext(ctx)
+	if len(p.allowedDirs) > 0 || scoped {
+		if !validFSPath(trimmed) {
+			return "", codedErr(ErrCodeInvalidArgs, "invalid path")
+		}
 		abs, err := filepath.Abs(clean)
 		if err != nil {
 			return "", codedErrf(ErrCodeInvalidArgs, "opener resolve path %q: %v", rawPath, err)
 		}
-		if resolved, evalErr := filepath.EvalSymlinks(abs); evalErr == nil {
-			abs = resolved
+		clean, err = resolvePathWithSymlinks(abs)
+		if err != nil {
+			return "", codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", rawPath, err)
 		}
-		allowed := false
+		allowed := len(p.allowedDirs) == 0
 		for _, root := range p.allowedDirs {
-			if abs == root || strings.HasPrefix(abs, root+string(os.PathSeparator)) {
+			if isPathWithinRoot(clean, root) {
 				allowed = true
 				break
 			}
@@ -352,7 +356,7 @@ func cleanAbsDir(dir string) string {
 	if err != nil {
 		return ""
 	}
-	if resolved, evalErr := filepath.EvalSymlinks(abs); evalErr == nil {
+	if resolved, evalErr := resolvePathWithSymlinks(abs); evalErr == nil {
 		return filepath.Clean(resolved)
 	}
 	return filepath.Clean(abs)

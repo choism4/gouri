@@ -124,6 +124,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnWindowDPIChanged:           func(string, float64) {},
 		OnWebContentProcessTerminate: func(string) {},
 		DirectComposition:            true,
+		LocalOrigins:                 []string{"http://127.0.0.1:8080"},
 		IPCPolicy:                    &ipc.IPCPolicy{DefaultDeny: true},
 	}
 
@@ -175,6 +176,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		"OnWindowDPIChanged":           func() bool { return !v.FieldByName("onWindowDPIChanged").IsNil() },
 		"OnWebContentProcessTerminate": func() bool { return !v.FieldByName("onWebContentProcessTerminate").IsNil() },
 		"DirectComposition":            func() bool { return v.FieldByName("useDirectComposition").Bool() },
+		"LocalOrigins":                 func() bool { return v.FieldByName("localOrigins").Len() == 1 },
 		"IPCPolicy":                    func() bool { return !v.FieldByName("ipcPolicy").IsNil() },
 	}
 

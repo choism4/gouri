@@ -82,7 +82,20 @@
     return hasAny ? out : null;
   }
 
-  var DIRECT_IPC_MAX_URL = 4096;
+  // The invoke key is only in this closure. WebView2 also runs init scripts in
+  // frames; a frame of another site gets no key.
+  var invokeKey = (function () {
+    try {
+      if (global.top && global.top !== global) {
+        void global.top.location.href;
+      }
+      return "__GOURI_INVOKE_KEY_VALUE__";
+    } catch (_) {
+      return "";
+    }
+  })();
+  var DIRECT_IPC_MAX_BODY = 4 * 1024 * 1024;
+  var directRefused = false;
 
   function isMainThreadOnlyCmd(cmd) {
     return (
@@ -129,7 +142,7 @@
     return null;
   }
 
-  function buildDirectIPCURL(cmd, args, options, id, windowLabel) {
+  function buildDirectIPCRequest(cmd, args, options, id, windowLabel) {
     if (typeof cmd !== "string" || cmd.length === 0) {
       return null;
     }
@@ -146,6 +159,7 @@
     if (!base) {
       return null;
     }
+    var init = { method: "POST", headers: { "X-Gouri-Invoke-Key": invokeKey } };
     var url = base + "/" + encodeURIComponent(cmd);
     var sep = "?";
     if (id) {
@@ -164,13 +178,14 @@
         return null;
       }
       if (jsonArgs !== undefined) {
-        url += sep + "a=" + encodeURIComponent(jsonArgs);
+        if (jsonArgs.length > DIRECT_IPC_MAX_BODY) {
+          return null;
+        }
+        init.headers["Content-Type"] = "application/json";
+        init.body = jsonArgs;
       }
     }
-    if (url.length > DIRECT_IPC_MAX_URL) {
-      return null;
-    }
-    return url;
+    return { url: url, init: init };
   }
 
   function parseIPCResponse(res) {
@@ -206,8 +221,8 @@
   }
 
   function invokeDirectFetch(cmd, args, options, id, windowLabel, fallbackFn) {
-    var url = buildDirectIPCURL(cmd, args, options, id, windowLabel);
-    if (!url) {
+    var request = directRefused ? null : buildDirectIPCRequest(cmd, args, options, id, windowLabel);
+    if (!request) {
       return fallbackFn();
     }
     var fetchFn = typeof global.fetch === "function"
@@ -218,7 +233,7 @@
     }
     var fetchPromise;
     try {
-      fetchPromise = fetchFn(url);
+      fetchPromise = fetchFn(request.url, request.init);
     } catch (_) {
       return fallbackFn();
     }
@@ -226,6 +241,12 @@
       var getHdr = res && res.headers && typeof res.headers.get === "function"
         ? function (name) { return res.headers.get(name); }
         : function () { return null; };
+      if (res && (res.status === 403 || res.status === 405)) {
+        // The request itself was refused and nothing ran: this webview does
+        // not send all of it. Messages do not depend on that.
+        directRefused = true;
+        return { __gouriFallback__: true };
+      }
       if (!getHdr("X-Gouri-IPC-Status")) {
         return { __gouriFallback__: true };
       }
@@ -273,6 +294,24 @@
       }
     }
     return "gouri://__ipc_res__/" + encodeURIComponent(token);
+  }
+
+  function settleIPCResponse(entry, id, parsed) {
+    return parsed.then(function (val) {
+      var resolved = val === undefined ? null : val;
+      entry.resolve(resolved);
+      var cur = global.__GOURI_INTERNALS__;
+      if (cur && typeof cur.onResolve === "function") {
+        cur.onResolve({ id: id, ok: true, data: resolved });
+      }
+    }, function (err) {
+      var e = err instanceof Error ? err : new Error(String(err));
+      entry.reject(e);
+      var cur = global.__GOURI_INTERNALS__;
+      if (cur && typeof cur.onResolve === "function") {
+        cur.onResolve({ id: id, ok: false, error: e.message });
+      }
+    });
   }
 
   function decodeResult(data) {
@@ -331,6 +370,7 @@
               id: id,
               cmd: cmd,
               windowLabel: windowLabel,
+              __GOURI_INVOKE_KEY__: invokeKey,
             };
             if (args instanceof ArrayBuffer) {
               message.args = { __gouri_raw_b64__: encodeBytesBase64(new Uint8Array(args)) };
@@ -384,32 +424,36 @@
       if (!entry) {
         return;
       }
-      pending.delete(id);
+      // If the page cannot fetch the response, ask for it in a message; the
+      // token is still good.
+      var askInMessage = function () {
+        try {
+          global.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+            id: id,
+            __GOURI_RESPONSE__: token,
+            __GOURI_INVOKE_KEY__: invokeKey,
+          }));
+        } catch (err) {
+          pending.delete(id);
+          entry.reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      };
       var fetchFn = typeof global.fetch === "function"
         ? global.fetch.bind(global)
         : (typeof fetch === "function" ? fetch : null);
       if (!fetchFn) {
-        entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+        askInMessage();
         return;
       }
       var url = buildIPCResURL(token);
-      fetchFn(url).then(function (res) {
-        return parseIPCResponse(res);
-      }).then(function (val) {
-        var resolved = val === undefined ? null : val;
-        entry.resolve(resolved);
-        var cur = global.__GOURI_INTERNALS__;
-        if (cur && typeof cur.onResolve === "function") {
-          cur.onResolve({ id: id, ok: true, data: resolved });
+      fetchFn(url, { method: "POST", headers: { "X-Gouri-Invoke-Key": invokeKey } }).then(function (res) {
+        if (!res || res.status === 403 || res.status === 405 || !res.headers || !res.headers.get("X-Gouri-IPC-Status")) {
+          askInMessage();
+          return;
         }
-      }, function (err) {
-        var e = err instanceof Error ? err : new Error(String(err));
-        entry.reject(e);
-        var cur = global.__GOURI_INTERNALS__;
-        if (cur && typeof cur.onResolve === "function") {
-          cur.onResolve({ id: id, ok: false, error: e.message });
-        }
-      });
+        pending.delete(id);
+        return settleIPCResponse(entry, id, Promise.resolve(res).then(parseIPCResponse));
+      }, askInMessage);
     },
 
     listen: function listen(event, handler) {

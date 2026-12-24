@@ -168,7 +168,7 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	caps, capWarnings, err := ScanCapabilities(srcTauriDir)
+	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security)
 	if err != nil {
 		return Report{}, err
 	}
@@ -224,6 +224,7 @@ func Run(opts Options) (Report, error) {
 	}
 	filesWritten = append(filesWritten, testOutPath)
 
+	var filesKept []string
 	var compatDir string
 	if !opts.NoCompat {
 		if strings.TrimSpace(opts.CompatDir) != "" {
@@ -257,6 +258,9 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("init go.mod: %w", err)
 		}
 		filesWritten = append(filesWritten, modWritten...)
+		if len(modWritten) == 0 {
+			filesKept = append(filesKept, goModPath)
+		}
 	}
 
 	var mainGoPath string
@@ -267,6 +271,9 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		if len(mainWritten) == 0 {
+			filesKept = append(filesKept, mainGoPath)
+		}
 
 		distWritten, distErr := EnsurePlaceholderDist(outDir, cfg.ProductName)
 		if distErr != nil {
@@ -274,7 +281,11 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, distWritten...)
 
-		capWritten, capSyncWarnings, capErr := SyncCapabilities(srcTauriDir, outDir)
+		security, secErr := securityByPlatform(confRes)
+		if secErr != nil {
+			return Report{}, fmt.Errorf("read translated configuration: %w", secErr)
+		}
+		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, security)
 		if capErr != nil {
 			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)
 		}
@@ -322,6 +333,7 @@ func Run(opts Options) (Report, error) {
 		Menus:               scanRes.Menus,
 		NativeSignals:       nativeSignals,
 		FilesWritten:        filesWritten,
+		FilesKept:           filesKept,
 		Warnings:            warnings,
 		SkillInstalled:      len(installedSkillPaths) > 0,
 		SkillInstalledPaths: installedSkillPaths,

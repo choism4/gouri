@@ -3,17 +3,16 @@ package ipc_test
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -21,12 +20,9 @@ import (
 func TestParseDirectIPCRequest(t *testing.T) {
 	t.Run("valid URL forms and argument sources", func(t *testing.T) {
 		argsJSON := `{"count":42,"label":"alpha"}`
-		qArgs := url.QueryEscape(argsJSON)
-		b64Args := base64.StdEncoding.EncodeToString([]byte(argsJSON))
 
 		cases := []struct {
 			name    string
-			method  string
 			rawURL  string
 			headers map[string]string
 			body    []byte
@@ -36,9 +32,9 @@ func TestParseDirectIPCRequest(t *testing.T) {
 			wantArg string
 		}{
 			{
-				name:    "gouri host query args",
-				method:  http.MethodGet,
-				rawURL:  "gouri://__ipc__/get_status?id=gouri_7&w=inspector&a=" + qArgs,
+				name:    "gouri host",
+				rawURL:  "gouri://__ipc__/get_status?id=gouri_7&w=inspector",
+				body:    []byte(argsJSON),
 				wantCmd: "get_status",
 				wantID:  "gouri_7",
 				wantWin: "inspector",
@@ -46,7 +42,6 @@ func TestParseDirectIPCRequest(t *testing.T) {
 			},
 			{
 				name:    "gouri localhost path encoded plugin cmd",
-				method:  http.MethodGet,
 				rawURL:  "gouri://localhost/__ipc__/plugin%3Awindow%7Cis_fullscreen?id=req_2&w=main",
 				wantCmd: "plugin:window|is_fullscreen",
 				wantID:  "req_2",
@@ -55,52 +50,37 @@ func TestParseDirectIPCRequest(t *testing.T) {
 			},
 			{
 				name:    "windows virtual host http",
-				method:  http.MethodGet,
-				rawURL:  "http://gouri.localhost/__ipc__/compute?a=%5B1%2C2%5D",
+				rawURL:  "http://gouri.localhost/__ipc__/compute",
+				body:    []byte("[1,2]"),
 				wantCmd: "compute",
 				wantID:  "direct",
 				wantWin: "",
 				wantArg: "[1,2]",
 			},
 			{
-				name:   "windows virtual host https with header args",
-				method: http.MethodGet,
+				name:   "identifiers in headers",
 				rawURL: "https://gouri.localhost/__ipc__/from_header",
 				headers: map[string]string{
-					ipc.HeaderIPCArgs:   url.PathEscape(argsJSON),
 					ipc.HeaderIPCWindow: "settings",
 					ipc.HeaderIPCReqID:  "hdr_9",
 				},
+				body:    []byte(argsJSON),
 				wantCmd: "from_header",
 				wantID:  "hdr_9",
 				wantWin: "settings",
 				wantArg: argsJSON,
 			},
 			{
-				name:   "relative path with base64 header args",
-				method: http.MethodGet,
-				rawURL: "/__ipc__/from_b64",
-				headers: map[string]string{
-					"x-gouri-args-b64": b64Args,
-				},
-				wantCmd: "from_b64",
-				wantID:  "direct",
-				wantArg: argsJSON,
-			},
-			{
-				name:    "post body fallback",
-				method:  http.MethodPost,
-				rawURL:  "gouri://localhost/__ipc__/from_body",
-				body:    []byte(argsJSON),
+				name:    "arguments in the address are not read",
+				rawURL:  "/__ipc__/from_body?a=%7B%7D",
 				wantCmd: "from_body",
 				wantID:  "direct",
-				wantArg: argsJSON,
 			},
 		}
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				req, matched, err := ipc.ParseDirectIPCRequest(tc.method, tc.rawURL, tc.headers, tc.body)
+				req, matched, err := ipc.ParseDirectIPCRequest(tc.rawURL, tc.headers, tc.body)
 				if err != nil || !matched {
 					t.Fatalf("ParseDirectIPCRequest(%q) = (%+v, matched=%v, err=%v)", tc.rawURL, req, matched, err)
 				}
@@ -127,7 +107,7 @@ func TestParseDirectIPCRequest(t *testing.T) {
 			if ipc.IsDirectIPCURL(raw) {
 				t.Errorf("IsDirectIPCURL(%q) = true, want false", raw)
 			}
-			if _, matched, err := ipc.ParseDirectIPCRequest(http.MethodGet, raw, nil, nil); matched || err != nil {
+			if _, matched, err := ipc.ParseDirectIPCRequest(raw, nil, nil); matched || err != nil {
 				t.Errorf("ParseDirectIPCRequest(%q) = (matched=%v, err=%v), want (false, nil)", raw, matched, err)
 			}
 		}
@@ -135,18 +115,17 @@ func TestParseDirectIPCRequest(t *testing.T) {
 
 	t.Run("malformed direct IPC URLs match and return error", func(t *testing.T) {
 		malformed := []struct {
-			raw     string
-			headers map[string]string
+			raw  string
+			body string
 		}{
 			{raw: "gouri://__ipc__/"},
 			{raw: "gouri://localhost/__ipc__/"},
 			{raw: "gouri://__ipc__/a/b"},
 			{raw: "gouri://__ipc__/.."},
-			{raw: "gouri://__ipc__/cmd?a=%7Bbroken"},
-			{raw: "gouri://__ipc__/cmd", headers: map[string]string{ipc.HeaderIPCArgsB64: "%%%not-b64%%%"}},
+			{raw: "gouri://__ipc__/cmd", body: "{broken"},
 		}
 		for _, tc := range malformed {
-			_, matched, err := ipc.ParseDirectIPCRequest(http.MethodGet, tc.raw, tc.headers, nil)
+			_, matched, err := ipc.ParseDirectIPCRequest(tc.raw, nil, []byte(tc.body))
 			if !matched || err == nil {
 				t.Errorf("ParseDirectIPCRequest(%q) = (matched=%v, err=%v), want (true, non-nil)", tc.raw, matched, err)
 			}
@@ -154,58 +133,9 @@ func TestParseDirectIPCRequest(t *testing.T) {
 	})
 }
 
-func TestResolveSchemeCallerOrigin(t *testing.T) {
-	cases := []struct {
-		name         string
-		headers      map[string]string
-		fallbackPage string
-		wantOrigin   string
-		wantPage     string
-	}{
-		{
-			name:         "same-origin GET uses fallback page URL",
-			fallbackPage: "gouri://localhost/index.html",
-			wantOrigin:   "gouri://localhost",
-			wantPage:     "gouri://localhost/index.html",
-		},
-		{
-			name:         "dev server cross-origin GET uses Origin header",
-			headers:      map[string]string{"Origin": "http://localhost:5173"},
-			fallbackPage: "http://localhost:5173/dashboard",
-			wantOrigin:   "http://localhost:5173",
-			wantPage:     "http://localhost:5173/dashboard",
-		},
-		{
-			name:         "sandboxed iframe Origin null never inherits local fallback page",
-			headers:      map[string]string{"Origin": "null"},
-			fallbackPage: "gouri://localhost/index.html",
-			wantOrigin:   "null",
-			wantPage:     "null",
-		},
-		{
-			name:         "remote iframe Origin overrides local main-frame fallback",
-			headers:      map[string]string{"Origin": "https://untrusted.example", "Referer": "https://untrusted.example/embed"},
-			fallbackPage: "gouri://localhost/index.html",
-			wantOrigin:   "https://untrusted.example",
-			wantPage:     "https://untrusted.example/embed",
-		},
-		{
-			name:         "Referer used when Origin absent",
-			headers:      map[string]string{"Referer": "http://gouri.localhost/sub/page"},
-			fallbackPage: "http://gouri.localhost/",
-			wantOrigin:   "http://gouri.localhost",
-			wantPage:     "http://gouri.localhost/sub/page",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			gotOrigin, gotPage := ipc.ResolveSchemeCallerOrigin(tc.headers, tc.fallbackPage)
-			if gotOrigin != tc.wantOrigin || gotPage != tc.wantPage {
-				t.Fatalf("ResolveSchemeCallerOrigin = (%q, %q), want (%q, %q)", gotOrigin, gotPage, tc.wantOrigin, tc.wantPage)
-			}
-		})
-	}
+// fromPage returns the headers of a request the injected script sends.
+func fromPage(origin string) map[string]string {
+	return map[string]string{"Origin": origin, ipc.HeaderIPCInvokeKey: invokekey.Value()}
 }
 
 func TestRouterServeDirectHTTP(t *testing.T) {
@@ -265,16 +195,16 @@ func TestRouterServeDirectHTTP(t *testing.T) {
 	baseCtx = ipc.WithPageURL(baseCtx, "gouri://localhost/index.html")
 
 	// 1. json.RawMessage zero-copy passthrough
-	status, hdrs, body, handled := router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://localhost/__ipc__/echo_raw?id=r1&w=main", nil, nil)
+	status, hdrs, body, handled := router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://localhost/__ipc__/echo_raw?id=r1&w=main", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || !bytes.Equal(body, rawPayload) {
 		t.Fatalf("echo_raw = (%d, %q, handled=%v)", status, string(body), handled)
 	}
-	if hdrs[ipc.HeaderIPCStatus] != "ok" || hdrs["Cache-Control"] != "no-store" || hdrs["Access-Control-Allow-Origin"] != "*" {
+	if hdrs[ipc.HeaderIPCStatus] != "ok" || hdrs["Cache-Control"] != "no-store" || hdrs["Access-Control-Allow-Origin"] != "gouri://localhost" {
 		t.Fatalf("unexpected echo_raw headers: %+v", hdrs)
 	}
 
 	// 2. Struct with query JSON args
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "http://gouri.localhost/__ipc__/echo_struct?a=%7B%22name%22%3A%22world%22%7D", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "http://gouri.localhost/__ipc__/echo_struct", fromPage("http://gouri.localhost"), []byte(`{"name":"world"}`))
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "ok" {
 		t.Fatalf("echo_struct failed: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
@@ -284,35 +214,35 @@ func TestRouterServeDirectHTTP(t *testing.T) {
 	}
 
 	// 3. RawBinary -> zero base64 + X-Gouri-IPC-Binary: 1
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://__ipc__/get_bin", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://__ipc__/get_bin", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "ok" || hdrs[ipc.HeaderIPCBinary] != "1" || !bytes.Equal(body, binPayload) {
 		t.Fatalf("get_bin mismatch: status=%d hdrs=%+v body=%x", status, hdrs, body)
 	}
 
 	// 4. Legacy BinaryResponse decoded once to raw bytes
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://__ipc__/legacy_bin", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://__ipc__/legacy_bin", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCBinary] != "1" || !bytes.Equal(body, binPayload) {
 		t.Fatalf("legacy_bin mismatch: status=%d hdrs=%+v body=%x", status, hdrs, body)
 	}
 
 	// 5. Handler error and panic -> X-Gouri-IPC-Status: err
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://localhost/__ipc__/fail_cmd", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://localhost/__ipc__/fail_cmd", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), "ERR_NOT_FOUND") {
 		t.Fatalf("fail_cmd mismatch: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://localhost/__ipc__/panic_cmd", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://localhost/__ipc__/panic_cmd", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), ipc.ErrCodeHandlerPanic) {
 		t.Fatalf("panic_cmd mismatch: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
 
 	// 6. IPCPolicy denied command
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://localhost/__ipc__/secret_cmd", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://localhost/__ipc__/secret_cmd", fromPage("gouri://localhost"), nil)
 	if !handled || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), ipc.ErrCodePermissionDenied) {
 		t.Fatalf("secret_cmd expected ERR_PERMISSION_DENIED, got status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
 
 	// 7. Native window label cannot be spoofed by ?w=other
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodGet, "gouri://localhost/__ipc__/whoami?w=spoofed", nil, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodPost, "gouri://localhost/__ipc__/whoami?w=spoofed", fromPage("gouri://localhost"), nil)
 	if !handled || hdrs[ipc.HeaderIPCStatus] != "ok" {
 		t.Fatalf("whoami failed: %q", string(body))
 	}
@@ -323,24 +253,17 @@ func TestRouterServeDirectHTTP(t *testing.T) {
 
 	// 8. Untrusted remote origin rejected even if ?w=main
 	remoteCtx := ipc.WithNativeWindowLabel(context.Background(), "main")
-	status, hdrs, body, handled = router.ServeDirectHTTP(remoteCtx, http.MethodGet, "gouri://__ipc__/whoami?w=main", map[string]string{
-		"Origin": "https://untrusted.example",
-	}, nil)
+	status, hdrs, body, handled = router.ServeDirectHTTP(remoteCtx, http.MethodPost, "gouri://__ipc__/whoami?w=main", fromPage("https://untrusted.example"), nil)
 	if !handled || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), ipc.ErrCodePermissionDenied) {
 		t.Fatalf("remote origin expected ERR_PERMISSION_DENIED, got status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
 
 	// 9. OPTIONS preflight returns 204 with CORS headers
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodOptions, "gouri://__ipc__/echo_raw", nil, nil)
-	if !handled || status != http.StatusNoContent || len(body) != 0 || hdrs["Access-Control-Allow-Origin"] != "*" {
+	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodOptions, "gouri://__ipc__/echo_raw", map[string]string{"Origin": "gouri://localhost"}, nil)
+	if !handled || status != http.StatusNoContent || len(body) != 0 || hdrs["Access-Control-Allow-Origin"] != "gouri://localhost" {
 		t.Fatalf("OPTIONS mismatch: status=%d hdrs=%+v len=%d", status, hdrs, len(body))
 	}
 
-	// 10. HEAD omits response body while keeping Content-Length
-	status, hdrs, body, handled = router.ServeDirectHTTP(baseCtx, http.MethodHead, "gouri://localhost/__ipc__/echo_raw", nil, nil)
-	if !handled || status != http.StatusOK || len(body) != 0 || hdrs["Content-Length"] != fmt.Sprintf("%d", len(rawPayload)) {
-		t.Fatalf("HEAD mismatch: status=%d hdrs=%+v len=%d", status, hdrs, len(body))
-	}
 }
 
 func TestRawIPCHandlerDirect(t *testing.T) {
@@ -357,22 +280,22 @@ func TestRawIPCHandlerDirect(t *testing.T) {
 		}
 	})
 
-	status, hdrs, body, handled := ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodGet, "gouri://__ipc__/status", nil, nil)
+	status, hdrs, body, handled := ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodPost, "gouri://__ipc__/status", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "ok" || string(body) != `{"state":"ready","ticks":120}` {
 		t.Fatalf("raw status mismatch: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
 
-	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodGet, "gouri://__ipc__/bytes", nil, nil)
+	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodPost, "gouri://__ipc__/bytes", fromPage("gouri://localhost"), nil)
 	if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCBinary] != "1" || !bytes.Equal(body, []byte{9, 8, 7}) {
 		t.Fatalf("raw bytes mismatch: status=%d hdrs=%+v body=%x", status, hdrs, body)
 	}
 
-	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodGet, "gouri://__ipc__/boom", nil, nil)
+	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodPost, "gouri://__ipc__/boom", fromPage("gouri://localhost"), nil)
 	if !handled || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), ipc.ErrCodeHandlerPanic) {
 		t.Fatalf("raw panic mismatch: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
 
-	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodGet, "gouri://__ipc__/nope", nil, nil)
+	status, hdrs, body, handled = ipc.ServeDirectIPCHTTP(context.Background(), rawHandler, http.MethodPost, "gouri://__ipc__/nope", fromPage("gouri://localhost"), nil)
 	if !handled || hdrs[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(body), "ERR_UNKNOWN_COMMAND") {
 		t.Fatalf("raw error mismatch: status=%d hdrs=%+v body=%q", status, hdrs, string(body))
 	}
@@ -441,8 +364,8 @@ func TestDirectIPCConcurrent(t *testing.T) {
 			defer wg.Done()
 			for i := 0; i < 64; i++ {
 				val := worker*100 + i
-				u := fmt.Sprintf("gouri://localhost/__ipc__/double?id=w%d_%d&w=main&a=%d", worker, i, val)
-				status, hdrs, body, handled := router.ServeDirectHTTP(context.Background(), http.MethodGet, u, nil, nil)
+				u := fmt.Sprintf("gouri://localhost/__ipc__/double?id=w%d_%d&w=main", worker, i)
+				status, hdrs, body, handled := router.ServeDirectHTTP(context.Background(), http.MethodPost, u, fromPage("gouri://localhost"), []byte(fmt.Sprint(val)))
 				if !handled || status != http.StatusOK || hdrs[ipc.HeaderIPCStatus] != "ok" {
 					t.Errorf("concurrent direct IPC failed: status=%d hdrs=%+v", status, hdrs)
 					return
@@ -492,7 +415,7 @@ const windowObj = {
     }
     if (url.includes("/__ipc__/get_status")) {
       const u = new URL(url);
-      const args = u.searchParams.get("a");
+      const args = init.body;
       return {
         ok: true,
         status: 200,
@@ -502,6 +425,9 @@ const windowObj = {
         }),
         async json() { return { origin: u.origin, args: args ? JSON.parse(args) : null, w: u.searchParams.get("w"), id: u.searchParams.get("id") }; },
       };
+    }
+    if (url.includes("/__ipc__/refused")) {
+      return { ok: false, status: 403, headers: new Headers({ "X-Gouri-IPC-Status": "err" }), async text() { return "refused"; } };
     }
     if (url.includes("/__ipc__/get_bin")) {
       return {
@@ -533,11 +459,15 @@ const windowObj = {
 globalThis.window = windowObj;
 vm.runInThisContext(process.env.BRIDGE_SCRIPT);
 
-// 1. Same-origin gouri://localhost single-hop GET with zero custom headers.
+// 1. Same-origin gouri://localhost single-hop POST with the invoke key and the arguments in the body.
 const r1 = await window.__GOURI_INTERNALS__.invoke("get_status", { page: 1 });
 assert.equal(posted.length, 0);
 assert.equal(fetched.length, 1);
-assert.equal(fetched[0].init, undefined, "simple GET must not pass fetch init options");
+assert.equal(fetched[0].init.method, "POST");
+assert.equal(fetched[0].init.headers["X-Gouri-Invoke-Key"], process.env.INVOKE_KEY);
+assert.equal(fetched[0].init.headers["Content-Type"], "application/json");
+assert.ok(!fetched[0].url.includes("page"), "the arguments are not in the address");
+assert.ok(!Object.values(window.__GOURI_INTERNALS__).some((f) => String(f).includes(process.env.INVOKE_KEY)), "the key is readable");
 assert.ok(fetched[0].url.startsWith("gouri://localhost/__ipc__/get_status?"));
 assert.deepEqual(r1.args, { page: 1 });
 assert.equal(r1.w, "main");
@@ -551,11 +481,11 @@ assert.ok(fetched[1].url.startsWith("http://gouri.localhost/__ipc__/get_bin?"));
 assert.ok(r2 instanceof ArrayBuffer);
 assert.deepEqual([...new Uint8Array(r2)], [42, 43, 44]);
 
-// 3. Vite dev server http://localhost:5173 -> gouri://__ipc__/... with zero custom headers (zero OPTIONS preflight).
+// 3. Vite dev server http://localhost:5173 -> gouri://__ipc__/... (cross-origin).
 window.location = { protocol: "http:", host: "localhost:5173", hostname: "localhost", origin: "http://localhost:5173" };
 const r3 = await window.__GOURI_INTERNALS__.invoke("get_status", { dev: true });
 assert.equal(posted.length, 0);
-assert.equal(fetched[2].init, undefined);
+assert.equal(fetched[2].init.headers["X-Gouri-Invoke-Key"], process.env.INVOKE_KEY);
 assert.ok(fetched[2].url.startsWith("gouri://__ipc__/get_status?"));
 assert.deepEqual(r3.args, { dev: true });
 
@@ -563,11 +493,12 @@ assert.deepEqual(r3.args, { dev: true });
 await assert.rejects(window.__GOURI_INTERNALS__.invoke("denied_cmd"), /ERR_PERMISSION_DENIED: blocked/);
 assert.equal(posted.length, 0);
 
-// 5. Large args (> 4 KiB) automatically fall back to postMessage.
-const bigStr = "x".repeat(5000);
+// 5. Large args (> 4 MiB) automatically fall back to postMessage.
+const bigStr = "x".repeat(4 * 1024 * 1024);
 const pBig = window.__GOURI_INTERNALS__.invoke("large_args", { blob: bigStr });
 assert.equal(posted.length, 1);
 assert.equal(posted[0].cmd, "large_args");
+assert.equal(posted[0].__GOURI_INVOKE_KEY__, process.env.INVOKE_KEY, "messages carry the key");
 window.__GOURI_INTERNALS__.resolve({ id: posted[0].id, ok: true, data: "posted_ok" });
 assert.equal(await pBig, "posted_ok");
 
@@ -612,9 +543,33 @@ const pOpaque = window.__GOURI_INTERNALS__.invoke("opaque_cmd");
 assert.equal(posted.length, 7);
 window.__GOURI_INTERNALS__.resolve({ id: posted[6].id, ok: true, data: "opaque_ok" });
 assert.equal(await pOpaque, "opaque_ok");
+
+// 10. A refused request (this webview loses part of it) moves all later calls to messages.
+window.location = { protocol: "gouri:", host: "localhost", hostname: "localhost", origin: "gouri://localhost" };
+for (const status of [1, 2]) {
+  const before = fetched.length;
+  const p = window.__GOURI_INTERNALS__.invoke("refused", { status });
+  await new Promise((r) => setTimeout(r, 10));
+  const sent = posted[posted.length - 1];
+  assert.equal(sent.cmd, "refused");
+  assert.equal(fetched.length - before, status === 1 ? 1 : 0);
+  window.__GOURI_INTERNALS__.resolve({ id: sent.id, ok: true, data: status });
+  assert.equal(await p, status);
+}
+
+// 11. A frame of another site (WebView2 runs the script there too) gets no key.
+const frame = {
+  location: { protocol: "https:", host: "example.com", hostname: "example.com", origin: "https://example.com" },
+  webkit: { messageHandlers: { gouri: { postMessage(msg) { posted.push(JSON.parse(msg)); } } } },
+  top: { get location() { throw new Error("SecurityError"); } },
+};
+globalThis.window = frame;
+vm.runInThisContext(process.env.BRIDGE_SCRIPT);
+frame.__GOURI_INTERNALS__.invoke("from_frame");
+assert.equal(posted[posted.length - 1].__GOURI_INVOKE_KEY__, "");
 `
 	cmd := exec.Command(nodeBin, "--input-type=module", "-e", runner)
-	cmd.Env = append(cmd.Environ(), "BRIDGE_SCRIPT="+ipc.BridgeScript())
+	cmd.Env = append(cmd.Environ(), "BRIDGE_SCRIPT="+ipc.BridgeScript(), "INVOKE_KEY="+invokekey.Value())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Node direct IPC end-to-end test failed: %v\n%s", err, string(out))
 	}
@@ -667,7 +622,7 @@ func BenchmarkDirectSchemeIPC_1MiB(b *testing.B) {
 				b.Fatal(err)
 			}
 			parts := strings.Split(js, `"`)
-			_, _, body, ok := store.ServeHTTPResponse(http.MethodGet, "gouri://__ipc_res__/"+parts[3])
+			_, _, body, ok := store.ServeHTTPResponse(http.MethodPost, "gouri://__ipc_res__/"+parts[3], fromPage("gouri://localhost"))
 			if !ok || len(body) == 0 {
 				b.Fatal("ServeHTTPResponse failed")
 			}
@@ -678,7 +633,7 @@ func BenchmarkDirectSchemeIPC_1MiB(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			status, _, body, handled := router.ServeDirectHTTP(ctx, http.MethodGet, "gouri://localhost/__ipc__/get_raw?id=gouri_1&w=main", nil, nil)
+			status, _, body, handled := router.ServeDirectHTTP(ctx, http.MethodPost, "gouri://localhost/__ipc__/get_raw?id=gouri_1&w=main", fromPage("gouri://localhost"), nil)
 			if !handled || status != http.StatusOK || len(body) == 0 {
 				b.Fatalf("ServeDirectHTTP failed: status=%d handled=%v", status, handled)
 			}
@@ -689,7 +644,7 @@ func BenchmarkDirectSchemeIPC_1MiB(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			status, _, body, handled := router.ServeDirectHTTP(ctx, http.MethodGet, "gouri://localhost/__ipc__/get_bin?id=gouri_1&w=main", nil, nil)
+			status, _, body, handled := router.ServeDirectHTTP(ctx, http.MethodPost, "gouri://localhost/__ipc__/get_bin?id=gouri_1&w=main", fromPage("gouri://localhost"), nil)
 			if !handled || status != http.StatusOK || len(body) != payloadSize {
 				b.Fatalf("ServeDirectHTTP binary failed: status=%d len=%d", status, len(body))
 			}
@@ -710,7 +665,7 @@ func BenchmarkDirectSchemeIPC_1MiB(b *testing.B) {
 			if !ok || len(entry.Data) == 0 {
 				b.Fatal("capture failed")
 			}
-			status, _, body := ipc.FormatDirectIPCResponse(http.MethodGet, entry)
+			status, _, body := ipc.FormatDirectIPCResponse(http.MethodPost, "gouri://localhost", entry)
 			if status != http.StatusOK || len(body) == 0 {
 				b.Fatal("format failed")
 			}
@@ -721,7 +676,7 @@ func BenchmarkDirectSchemeIPC_1MiB(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			status, _, body, handled := ipc.ServeDirectIPCHTTP(ctx, rawBridge, http.MethodGet, "gouri://localhost/__ipc__/get_raw?id=gouri_1&w=main", nil, nil)
+			status, _, body, handled := ipc.ServeDirectIPCHTTP(ctx, rawBridge, http.MethodPost, "gouri://localhost/__ipc__/get_raw?id=gouri_1&w=main", fromPage("gouri://localhost"), nil)
 			if !handled || status != http.StatusOK || len(body) == 0 {
 				b.Fatalf("ServeDirectIPCHTTP raw failed: status=%d", status)
 			}

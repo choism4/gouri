@@ -3,10 +3,8 @@
 package protocol
 
 import (
-	"context"
 	"errors"
 
-	"github.com/choism4/gouri/pkg/ipc"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
@@ -54,10 +52,7 @@ func (a *windowsSchemeAdapter) StartURLSchemeTask(task winrt.SchemeTask) {
 	method := task.Method()
 	headers := task.Headers()
 	body := task.Body()
-	baseCtx := context.Background()
-	if label := task.WindowLabel(); label != "" {
-		baseCtx = ipc.WithWindowLabel(baseCtx, label)
-	}
+	baseCtx := winrt.SchemeTaskContext(task)
 
 	if !a.router.isAsyncAsset(rawURL) {
 		resp := a.router.Handle(baseCtx, method, rawURL, headers, body)

@@ -74,6 +74,9 @@ func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
 }
 
 func (f *bindingFixture) request(t *testing.T, method, path string) http.Response[[]byte] {
+	return f.requestBody(t, method, path, nil)
+}
+func (f *bindingFixture) requestBody(t *testing.T, method, path string, body []byte) http.Response[[]byte] {
 	t.Helper()
 	builder := http.NewRequestBuilder().Method(method).URI(appBaseURL + path).Extension(f.req.Sender) // the extension does not count
 	if f.value != "" {
@@ -85,7 +88,7 @@ func (f *bindingFixture) request(t *testing.T, method, path string) http.Respons
 	if f.req.InvokeKey != "" {
 		builder.Header("Tauri-Invoke-Key", f.req.InvokeKey)
 	}
-	r, e := http.BuildRequest(builder, []byte(nil))
+	r, e := http.BuildRequest(builder, body)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -294,7 +297,7 @@ func TestAdapterSingleConsumer(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if q.read(el, f.d, "GET").Status.Uint16() == 200 {
+			if q.read(el, f.d, "GET", nil).Status.Uint16() == 200 {
 				count.Add(1)
 			}
 		})
@@ -320,7 +323,7 @@ func TestAdapterBindings(t *testing.T) {
 		t.Fatal(string(first.Data))
 	}
 	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { panic("probe") })
-	got := f.request(t, "GET", "__ipc__/read")
+	got := f.request(t, "POST", "__ipc__/read")
 	if !strings.Contains(string(got.Body), ipc.ErrCodeHandlerPanic) {
 		t.Fatal("panic lost")
 	}
@@ -336,7 +339,7 @@ func TestAdapterBindings(t *testing.T) {
 		}
 		return ipc.NewRawBinary([]byte{1, 2, 3}, ""), nil
 	})
-	got = f.request(t, "GET", "__ipc__/read?w=foreign&a=123")
+	got = f.requestBody(t, "POST", "__ipc__/read?w=foreign&a=999", []byte("123"))
 	if string(got.Body) != "\x01\x02\x03" {
 		t.Fatal("binary")
 	}
@@ -356,7 +359,7 @@ func TestAdapterBindings(t *testing.T) {
 		case "policy":
 			f.p.Policy.(*policySlot).current.Load().Policy = &ipc.IPCPolicy{DefaultDeny: true}
 		}
-		got = f.request(t, "GET", "__ipc__/read")
+		got = f.request(t, "POST", "__ipc__/read")
 		if name == "policy" {
 			if got.Status.Uint16() != 200 || !strings.HasPrefix(string(got.Body), ipc.ErrCodePermissionDenied+": ") {
 				t.Fatal("policy text")
@@ -433,7 +436,7 @@ func TestAdapterLegacyRouter(t *testing.T) {
 			}
 			return ipc.FormatResolveJSContext(c, core.NewInvokeResponse(r.ID, r.Args))
 		}})
-		got := f.request(t, "GET", "__ipc__/read?id=5&a=123")
+		got := f.requestBody(t, "POST", "__ipc__/read?id=5", []byte("123"))
 		if capture && string(got.Body) != "123" || !capture && string(got.Body) != `{"id":"5","ok":true,"data":123}` {
 			t.Fatal(string(got.Body))
 		}
@@ -465,11 +468,11 @@ func TestAdapterReceiptAtTake(t *testing.T) {
 			case "generation":
 				now.current = func() bool { return false }
 			case "stale receipt":
-				if q.read(el, now, "GET").Status.Uint16() != 200 {
+				if q.read(el, now, "GET", nil).Status.Uint16() != 200 {
 					t.Fatal("first read")
 				}
 			}
-			got := q.read(el, now, "GET")
+			got := q.read(el, now, "GET", nil)
 			if name == "stale receipt" {
 				if got.Status.Uint16() != 404 || string(got.Body) != "ipc response not found" {
 					t.Fatal("stale receipt")
@@ -529,7 +532,7 @@ func TestAdapterDirectRaw(t *testing.T) {
 		return ipc.RawIPCResponse{Data: []byte{1, 0, 2}, OK: true, IsBinary: true}
 	})})
 	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { t.Fatal("wrong precedence"); return nil, nil })
-	got := f.request(t, "GET", "__ipc__/read?a=1")
+	got := f.requestBody(t, "POST", "__ipc__/read", []byte("1"))
 	if string(got.Body) != "\x01\x00\x02" {
 		t.Fatal("raw response")
 	}
@@ -542,7 +545,7 @@ func TestAdapterOutOfOrder(t *testing.T) {
 		e := ipc.ResponseEntry{IsBinary: true, OK: true, Data: []byte{1}}
 		first, _ := q.put(f.d, e)
 		last, _ := q.put(f.d, e)
-		if q.read(q.lookup(last), f.d, method).Status.Uint16() != 200 || q.lookup(first) == nil || q.lookup(last) != nil {
+		if q.read(q.lookup(last), f.d, method, nil).Status.Uint16() != 200 || q.lookup(first) == nil || q.lookup(last) != nil {
 			t.Fatal(method)
 		}
 		// The command began in one window and ends in another: the page there reads its reply.
@@ -550,10 +553,10 @@ func TestAdapterOutOfOrder(t *testing.T) {
 		moved, ok := q.put(f.d, e)
 		now := f.d
 		now.window = "two"
-		if !ok || q.read(q.lookup(moved), f.d, method).Status.Uint16() != 403 || q.read(q.lookup(moved), now, method).Status.Uint16() != 200 {
+		if !ok || q.read(q.lookup(moved), f.d, method, nil).Status.Uint16() != 403 || q.read(q.lookup(moved), now, method, nil).Status.Uint16() != 200 {
 			t.Fatal("moved view")
 		}
-		if q.read(q.lookup(first), now, method).Status.Uint16() != 403 {
+		if q.read(q.lookup(first), now, method, nil).Status.Uint16() != 403 {
 			t.Fatal("a reply of the window before")
 		}
 	}
@@ -615,7 +618,7 @@ func TestAdapterReceiptReparentBetweenChecks(t *testing.T) {
 	move = true
 	now := f.d
 	now.window = "next"
-	if q.read(q.lookup(token), now, "GET").Status.Uint16() != 403 || q.lookup(token) == nil {
+	if q.read(q.lookup(token), now, "GET", nil).Status.Uint16() != 403 || q.lookup(token) == nil {
 		t.Fatal("mixed window snapshots")
 	}
 }
@@ -629,7 +632,7 @@ func TestAdapterReceiptIndexReplacement(t *testing.T) {
 	old := q.lookup(token)
 	q.remove(old)
 	q.index[token] = q.fifo.PushBack(old.Value)
-	if q.read(old, f.d, "GET").Status.Uint16() != 404 || q.lookup(token) == nil || q.store.Len() != 1 {
+	if q.read(old, f.d, "GET", nil).Status.Uint16() != 404 || q.lookup(token) == nil || q.store.Len() != 1 {
 		t.Fatal("replaced receipt")
 	}
 }
@@ -658,26 +661,34 @@ func TestAdapterReceiptExpiresWhileIdle(t *testing.T) {
 }
 func TestAdapterDirectErrors(t *testing.T) {
 	f := fixture8(t, BindingOptions{})
-	for _, tc := range []struct{ method, path string }{{"GET", "__ipc__/read?a=%7B"}, {"GET", "__ipc__/a%2Fb"}, {"DELETE", "__ipc__/read"}} {
-		r := f.request(t, tc.method, tc.path)
-		status, h, body, ok := ipc.ServeDirectIPCHTTP(f.d.ctx, nil, tc.method, appBaseURL+tc.path, nil, nil)
-		if !ok || int(r.Status.Uint16()) != status || string(r.Body) != string(body) {
-			t.Errorf("%s: %d %s want %d %s", tc.path, r.Status.Uint16(), r.Body, status, body)
+	// Non-POST methods (including GET and DELETE) are refused with 405 and no wildcard CORS.
+	for _, method := range []string{"GET", "HEAD", "DELETE"} {
+		r := f.request(t, method, "__ipc__/read?a=1")
+		if r.Status.Uint16() != 405 {
+			t.Errorf("%s: status %d want 405", method, r.Status.Uint16())
 		}
-		for k, want := range h {
-			if v, ok := r.Headers.GetStr(k); !ok || string(v.Bytes()) != want {
-				t.Errorf("%s: %s", tc.path, k)
-			}
+		if v, ok := r.Headers.GetStr("access-control-allow-origin"); ok && string(v.Bytes()) == "*" {
+			t.Errorf("%s: unexpected wildcard CORS header", method)
 		}
+	}
+	r := f.request(t, "POST", "__ipc__/a%2Fb")
+	if r.Status.Uint16() != 200 || !strings.Contains(string(r.Body), ipc.ErrCodeInvalidArgs) {
+		t.Errorf("encoded slash: status %d body %q", r.Status.Uint16(), r.Body)
 	}
 	f.p.Authority = nil
 	if got := f.request(t, "POST", "__ipc__/read"); string(got.Body) != "Command read not allowed by ACL" {
 		t.Fatal("missing denial")
 	}
 	f.req.InvokeKey = ""
-	got := f.request(t, "GET", "__ipc__/read")
-	if v, ok := got.Headers.GetStr("access-control-allow-origin"); !ok || string(v.Bytes()) != "*" || got.Status.Uint16() != 412 {
-		t.Fatal("unreadable refusal")
+	got := f.request(t, "POST", "__ipc__/read")
+	if got.Status.Uint16() != 412 {
+		t.Fatalf("status %d want 412", got.Status.Uint16())
+	}
+	if v, ok := got.Headers.GetStr("access-control-allow-origin"); ok && string(v.Bytes()) == "*" {
+		t.Fatal("refusal must not emit wildcard CORS")
+	}
+	if v, ok := got.Headers.GetStr("vary"); !ok || string(v.Bytes()) != "Origin" {
+		t.Fatal("refusal must carry Vary: Origin")
 	}
 }
 func TestAdapterAsyncAlias(t *testing.T) {
@@ -758,7 +769,56 @@ func TestAdapterMovedBeforeTheCommand(t *testing.T) {
 		return core.InvokeResponse{OK: true}
 	}})
 	f.v.run = func(command func()) error { f.v.window = "two"; command(); return nil }
-	if got := f.request(t, "GET", "__ipc__/read"); got.Status.Uint16() != 403 || calls != 0 {
+	if got := f.request(t, "POST", "__ipc__/read"); got.Status.Uint16() != 403 || calls != 0 {
 		t.Fatalf("status %d, %d calls", got.Status.Uint16(), calls)
+	}
+}
+
+// When the runtime policy and a user-supplied router policy are both installed,
+// the scope handed to the command handler is the intersection of both.
+func TestAdapterTwoPoliciesIntersect(t *testing.T) {
+	runtimePol := &ipc.IPCPolicy{
+		DefaultDeny: true,
+		ScopedACL:   true,
+		Rules: []ipc.CapabilityRule{{
+			ID:              "rt",
+			Windows:         []string{"main"},
+			AllowedCommands: []string{"read"},
+			Scopes: []ipc.ScopedCommands{{
+				Commands: []string{"read"},
+				Scope:    ipc.CommandScope{Allow: []json.RawMessage{json.RawMessage(`{"path":"$HOME/**"}`)}},
+			}},
+		}},
+	}
+	router := ipc.NewRouter()
+	router.SetPolicy(&ipc.IPCPolicy{
+		DefaultDeny: true,
+		ScopedACL:   true,
+		Rules: []ipc.CapabilityRule{{
+			ID:              "router",
+			Windows:         []string{"main"},
+			AllowedCommands: []string{"read"},
+			Scopes: []ipc.ScopedCommands{{
+				Commands: []string{"read"},
+				Scope:    ipc.CommandScope{Allow: []json.RawMessage{json.RawMessage(`{"path":"$APPDATA/**"}`)}},
+			}},
+		}},
+	})
+	var gotScope *ipc.CommandScope
+	var gotOK bool
+	router.Bind("read", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		gotScope, gotOK = ipc.CommandScopeFromContext(ctx)
+		return "ok", nil
+	})
+	f := fixture8(t, BindingOptions{Router: func(ctx context.Context, raw []byte) (string, error) {
+		return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
+	}})
+	f.p.Policy.(*policySlot).current.Load().Policy = runtimePol
+	got := f.requestBody(t, "POST", "__ipc__/read", []byte(`{}`))
+	if got.Status.Uint16() != 200 || string(got.Body) != `"ok"` {
+		t.Fatalf("status %d body %s", got.Status.Uint16(), got.Body)
+	}
+	if !gotOK || gotScope == nil || len(gotScope.Allow) != 0 {
+		t.Fatalf("expected empty intersected scope (ok=%v), got %+v", gotOK, gotScope)
 	}
 }

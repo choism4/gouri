@@ -244,6 +244,7 @@ type (
 	ICoreWebView2HttpRequestHeadersVtbl                = syswv2.ICoreWebView2HttpRequestHeadersVtbl
 	ICoreWebView2HttpHeadersCollectionIteratorVtbl    = syswv2.ICoreWebView2HttpHeadersCollectionIteratorVtbl
 	ICoreWebView2NavigationStartingEventArgsVtbl      = syswv2.ICoreWebView2NavigationStartingEventArgsVtbl
+	ICoreWebView2ContentLoadingEventArgsVtbl          = syswv2.ICoreWebView2ContentLoadingEventArgsVtbl
 	ICoreWebView2NavigationCompletedEventArgsVtbl     = syswv2.ICoreWebView2NavigationCompletedEventArgsVtbl
 	ICoreWebView2NewWindowRequestedEventArgsVtbl       = syswv2.ICoreWebView2NewWindowRequestedEventArgsVtbl
 	ICoreWebView2DownloadStartingEventArgsVtbl        = syswv2.ICoreWebView2DownloadStartingEventArgsVtbl
@@ -268,6 +269,7 @@ type (
 	ICoreWebView2HttpRequestHeaders                    = syswv2.ICoreWebView2HttpRequestHeaders
 	ICoreWebView2HttpHeadersCollectionIterator        = syswv2.ICoreWebView2HttpHeadersCollectionIterator
 	ICoreWebView2NavigationStartingEventArgs          = syswv2.ICoreWebView2NavigationStartingEventArgs
+	ICoreWebView2ContentLoadingEventArgs              = syswv2.ICoreWebView2ContentLoadingEventArgs
 	ICoreWebView2NavigationCompletedEventArgs         = syswv2.ICoreWebView2NavigationCompletedEventArgs
 	ICoreWebView2NewWindowRequestedEventArgs           = syswv2.ICoreWebView2NewWindowRequestedEventArgs
 	ICoreWebView2DownloadStartingEventArgs            = syswv2.ICoreWebView2DownloadStartingEventArgs
@@ -296,9 +298,11 @@ var (
 	IIDCoreWebView2Settings2                                               = syswv2.IIDCoreWebView2Settings2
 	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler           = syswv2.IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
 	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler            = syswv2.IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler
+	IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler     = syswv2.IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler
 	IIDCoreWebView2WebMessageReceivedEventHandler                          = syswv2.IIDCoreWebView2WebMessageReceivedEventHandler
 	IIDCoreWebView2WebResourceRequestedEventHandler                        = syswv2.IIDCoreWebView2WebResourceRequestedEventHandler
 	IIDCoreWebView2NavigationStartingEventHandler                          = syswv2.IIDCoreWebView2NavigationStartingEventHandler
+	IIDCoreWebView2ContentLoadingEventHandler                              = syswv2.IIDCoreWebView2ContentLoadingEventHandler
 	IIDCoreWebView2NavigationCompletedEventHandler                         = syswv2.IIDCoreWebView2NavigationCompletedEventHandler
 	IIDCoreWebView2WindowCloseRequestedEventHandler                        = syswv2.IIDCoreWebView2WindowCloseRequestedEventHandler
 	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler            = syswv2.IIDCoreWebView2ContainsFullScreenElementChangedEventHandler

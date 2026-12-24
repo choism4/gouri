@@ -12,8 +12,9 @@ const (
 	defaultGoVersion = "1.25.0"
 )
 
-// DefaultGouriModuleVersion is the cross-platform runtime revision used in new projects.
-const DefaultGouriModuleVersion = "v0.1.2-0.20261207100312-78976f0166ed"
+// DefaultGouriModuleVersion is the Gouri version new projects require. The main.go
+// they get needs it, so raise it with every release, before the tag.
+const DefaultGouriModuleVersion = "v0.5.0"
 
 // ResolveGouriRepoReplace returns an absolute path if candidate points to an
 // existing directory on disk, or empty string otherwise.

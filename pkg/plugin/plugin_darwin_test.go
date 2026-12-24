@@ -118,6 +118,7 @@ func verifyDarwinPluginsFromBackground() error {
 	defer cleanup()
 
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := RegisterAllOnRouter(r, WithClipboardBackend(pbBackend)); err != nil {
 		return fmt.Errorf("RegisterAllOnRouter: %w", err)
 	}

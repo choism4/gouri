@@ -150,9 +150,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 			return deny(errors.New("ipc permission denied: inactive document"))
 		}
 	}
-	ctx = ipc.WithNativeWindowLabel(ctx, window)
-	ctx = ipc.WithPageURL(ctx, document)
-	ctx = ipc.WithOrigin(ctx, origin)
+	ctx = (ipc.RuntimeGuard{Policy: d.Policy}).Context(ctx, ipc.PageCall{Window: window, Origin: origin, PageURL: document})
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)

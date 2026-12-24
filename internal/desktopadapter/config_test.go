@@ -335,6 +335,8 @@ var notConverted = []string{
 	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.NSIS.InstallMode",
 	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
 	"App.Windows[].Center",          // see ConvertWindow
+	"App.Security.Capabilities",     // read by ipc.LoadCapabilities; not converted to tauriutils yet
+	"App.Security.DeclaredCommands", // Gouri-only, read by ipc.LoadCapabilities
 }
 
 // TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails
@@ -435,7 +437,11 @@ func change(t *testing.T, path string, v reflect.Value) {
 		}
 		v.Set(reflect.ValueOf(&b))
 	case reflect.Slice:
-		v.Set(reflect.Append(v, reflect.ValueOf("other")))
+		if v.Type().Elem() == reflect.TypeOf(json.RawMessage(nil)) {
+			v.Set(reflect.Append(v, reflect.ValueOf(json.RawMessage(`"other"`))))
+		} else {
+			v.Set(reflect.Append(v, reflect.ValueOf("other")))
+		}
 	case reflect.Map:
 		if v.Type().Elem().Kind() == reflect.Interface {
 			v.Set(reflect.ValueOf(map[string]any{"other": 1}))

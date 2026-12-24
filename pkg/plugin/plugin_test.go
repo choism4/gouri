@@ -1323,6 +1323,7 @@ func TestTauriCompatWireEndToEnd(t *testing.T) {
 	}
 
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.RegisterAllOnRouter(
 		r,
 		plugin.WithAllowedDirs(sandbox),
@@ -1430,6 +1431,7 @@ func TestFSMkdirReadDirRemoveAndExtraPaths(t *testing.T) {
 	}
 
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.RegisterAllOnRouter(r,
 		plugin.WithAllowedDirs(root),
 		plugin.WithAppConfig(core.Config{
@@ -1511,6 +1513,7 @@ func TestFSPluginCopyFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	fsPlugin := plugin.NewFSPlugin(plugin.WithFSAllowedDirs(dir))
 	if err := fsPlugin.RegisterOnRouter(r); err != nil {
 		t.Fatalf("RegisterOnRouter: %v", err)

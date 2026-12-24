@@ -309,6 +309,11 @@ func TestAdapterConfiguredFiles(t *testing.T) {
 			for _, h := range []map[string]string{nil, {"Range": "bytes=0-2"}} {
 				u := "gouri://localhost/" + name
 				want := windows.BuildAssetResponseWithCSP(desktopFiles{files}, m, u, h, cfg.App.Security.CSP)
+				if want.Headers == nil {
+					want.Headers = map[string]string{}
+				}
+				// Router.Handle passes every response through ipc.AllowAppReader, which adds Vary: Origin.
+				want.Headers["Vary"] = "Origin"
 				got := request(t, handlers["gouri"], m, u, h)
 				sameResponse(t, got, &protocol.SchemeResponse{StatusCode: want.StatusCode, Data: want.Body, Headers: want.Headers})
 			}

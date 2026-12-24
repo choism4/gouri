@@ -6,10 +6,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
 )
 
@@ -94,14 +97,60 @@ func TestLocalFileResponsesAreNotWorldReadable(t *testing.T) {
 	}
 	u := "gouri://localhost/asset/x.txt"
 	resp := router.Handle(context.Background(), http.MethodGet, u, map[string]string{"Origin": "https://evil.example"}, nil)
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 	if v, ok := resp.Headers["Access-Control-Allow-Origin"]; ok {
 		t.Fatalf("remote origin got ACAO %q", v)
 	}
-	resp = router.Handle(context.Background(), http.MethodGet, u, map[string]string{"origin": "http://localhost:5173"}, nil)
-	if resp.Headers["Access-Control-Allow-Origin"] != "http://localhost:5173" {
+	// The development server is trusted only where the runtime names it.
+	dev := map[string]string{"origin": "http://localhost:5173"}
+	if resp := router.Handle(context.Background(), http.MethodGet, u, dev, nil); resp.Headers["Access-Control-Allow-Origin"] != "" {
+		t.Fatalf("a server on this machine got ACAO %q", resp.Headers["Access-Control-Allow-Origin"])
+	}
+	ctx := ipc.RuntimeGuard{Origins: []string{"http://localhost:5173/"}}.SchemeContext(context.Background())
+	if resp := router.Handle(ctx, http.MethodGet, u, dev, nil); resp.Headers["Access-Control-Allow-Origin"] != "http://localhost:5173" {
 		t.Fatalf("dev origin ACAO = %q", resp.Headers["Access-Control-Allow-Origin"])
+	}
+}
+
+func TestAssetScopeFileName(t *testing.T) {
+	root := t.TempDir()
+	scope := plugin.NewFSScope(core.FsScopeConfig{Allow: []string{filepath.Join(root, "*.txt")}}, nil)
+	handler := protocol.NewAssetHandler(scope)
+	file := filepath.Join(root, "Report.TXT")
+	if err := os.WriteFile(file, []byte("abcdef"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	resp := handler.Handle(context.Background(), http.MethodGet, tauriConvertFileSrc(file), map[string]string{"Range": "bytes=1-3"}, nil)
+	if runtime.GOOS == "linux" {
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("Linux case-sensitive allow: %d", resp.StatusCode)
+		}
+		return
+	}
+	if resp.StatusCode != http.StatusPartialContent || string(resp.Data) != "bcd" {
+		t.Fatalf("range = %d %q", resp.StatusCode, resp.Data)
+	}
+}
+
+type resolvedAsset struct{ path string }
+
+func (s resolvedAsset) IsAllowed(string) bool                    { return true }
+func (s resolvedAsset) ResolveAllowedPath(string) (string, bool) { return s.path, true }
+
+func TestAssetUsesResolvedFile(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(file, []byte("checked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handler := protocol.NewAssetHandler(resolvedAsset{file})
+	resp := handler.Handle(context.Background(), http.MethodGet, tauriConvertFileSrc(filepath.Join(root, "alias.txt")), nil, nil)
+	if resp.StatusCode != http.StatusOK || string(resp.Data) != "checked" {
+		t.Fatalf("response %d %q", resp.StatusCode, resp.Data)
 	}
 }

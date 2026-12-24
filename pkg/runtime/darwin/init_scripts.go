@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -21,7 +22,7 @@ func buildWindowInitScripts(label string, initScripts []string) []string {
 	scripts := make([]string, 0, 3+len(initScripts))
 	scripts = append(scripts,
 		fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON)),
-		defaultInternalsScript,
+		invokekey.Script(defaultInternalsScript),
 		ipc.TauriInternalsScript(),
 	)
 	return append(scripts, initScripts...)
@@ -51,7 +52,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         if (typeof cmd !== "string" || cmd.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
         }
-        const id = "gouri_" + (nextId++);
+        const id = gouriPageID + (nextId++);
         const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
         const postFallback = function() {
           return new Promise(function(resolve, reject) {
@@ -61,6 +62,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
                 id: id,
                 cmd: cmd,
                 windowLabel: windowLabel,
+                __GOURI_INVOKE_KEY__: gouriInvokeKey,
                 args: gouriEncodeArgs(args)
               };
               if (options && typeof options === "object" && options.headers) {
@@ -92,7 +94,7 @@ const defaultInternalsScript = "(function() {\n" + ipc.TransportCodecJS + `
         }
       },
       fetchResponse: function(id, token) {
-        gouriFetchIPCResponse(pending, id, token);
+        gouriFetchIPCResponse(pending, id, token, function(raw) { window.webkit.messageHandlers.gouri.postMessage(raw); });
       },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {

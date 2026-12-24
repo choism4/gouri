@@ -1,6 +1,6 @@
 # Support Matrix
 
-> Last reviewed against gouri `v0.4.1` (2026-12-16). "Not yet verified"
+> Last complete review: gouri `v0.4.1` (2026-12-16). "Not yet verified"
 > below means exactly that — it is a known unknown, not a support promise.
 
 Gouri is a standalone Pure Go desktop runtime. It calls the operating

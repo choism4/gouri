@@ -3,10 +3,7 @@
 package runtime
 
 import (
-	"context"
-
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin"
 )
 
@@ -92,6 +89,9 @@ func platformOptions(opts AppOptions) []darwin.Option {
 		dOpts = append(dOpts, darwin.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
 	}
 	_ = opts.DirectComposition // Windows-only; no-op on darwin.
+	if len(opts.LocalOrigins) > 0 {
+		dOpts = append(dOpts, darwin.WithLocalOrigins(opts.LocalOrigins...))
+	}
 	if opts.IPCPolicy != nil {
 		dOpts = append(dOpts, darwin.WithIPCPolicy(opts.IPCPolicy))
 	}
@@ -104,10 +104,7 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) darwin.SchemeH
 			return
 		}
 		run := func() {
-			ctx := context.Background()
-			if label := task.WindowLabel(); label != "" {
-				ctx = ipc.WithWindowLabel(ctx, label)
-			}
+			ctx := darwin.SchemeTaskContext(task)
 			status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
 			_ = task.Respond(status, headers, body)
 		}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -105,7 +106,7 @@ func runSmokeIPCChild() int {
 		return 1
 	}
 
-	const html = `<!doctype html>
+	html := invokekey.Script(`<!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Smoke</title></head>
 <body>
@@ -113,6 +114,7 @@ func runSmokeIPCChild() int {
 window.__GOURI_INTERNALS__.onResolve = function(resp) {
   if (resp && resp.id === "req_1") {
     window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+      __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__",
       id: "req_2",
       cmd: "done",
       args: { received: resp.ok ? resp.data : ("ERR:" + resp.error) }
@@ -120,13 +122,14 @@ window.__GOURI_INTERNALS__.onResolve = function(resp) {
   }
 };
 window.webkit.messageHandlers.gouri.postMessage(JSON.stringify({
+  __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__",
   id: "req_1",
   cmd: "ping",
   args: { msg: "hello" }
 }));
 </script>
 </body>
-</html>`
+</html>`)
 	if err := win.(*Window).LoadHTML(html, ""); err != nil {
 		logger.Error("load_html_failed", "error", err.Error())
 		return 1

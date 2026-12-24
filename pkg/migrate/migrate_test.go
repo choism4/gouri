@@ -1766,7 +1766,7 @@ async function runWithProtocol(proto) {
     __GOURI__: {
       invoke(cmd, args) {
         calls.push({ cmd, args });
-        if (cmd === "plugin:app|version") return Promise.resolve("1.2.3");
+        if (cmd === "__gouri_smoke_version") return Promise.resolve("1.2.3");
         return Promise.resolve({ recorded: true });
       },
     },
@@ -1790,7 +1790,7 @@ for (const proto of ["gouri:", "http:", "https:"]) {
   const ok = await runWithProtocol(proto);
   assert.equal(ok.win.__GOURI_SMOKE_PROBE_INSTALLED__, true);
   assert.equal(ok.calls.length, 2, "expected 2 IPC calls for " + proto);
-  assert.equal(ok.calls[0].cmd, "plugin:app|version");
+  assert.equal(ok.calls[0].cmd, "__gouri_smoke_version");
   assert.equal(ok.calls[1].cmd, "__gouri_smoke_done");
   assert.equal(ok.calls[1].args.ok, true);
 }

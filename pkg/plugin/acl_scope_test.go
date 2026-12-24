@@ -139,13 +139,14 @@ func TestFSPluginEnforcesCapabilityScope(t *testing.T) {
 	}
 }
 
-// Without a capability policy the fs plugin keeps its configured behaviour.
+// Without capability scopes the fs plugin keeps its configured behaviour.
 func TestFSPluginWithoutACLUsesConfiguredDirs(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.RegisterOnRouter(r, plugin.NewFSPlugin(plugin.WithFSAllowedDirs(dir))); err != nil {
 		t.Fatal(err)
 	}
@@ -264,5 +265,56 @@ func TestOpenerScopePairsPathWithAppAndNormalizesURLs(t *testing.T) {
 	}
 	if len(backend.urls) != 1 || len(backend.paths) != 2 {
 		t.Fatalf("backend saw urls=%v paths=%v", backend.urls, backend.paths)
+	}
+}
+
+func TestScopedFileConsumers(t *testing.T) {
+	root := t.TempDir()
+	name := "Report.TXT"
+	if runtime.GOOS == "linux" {
+		name = "Report.txt"
+	}
+	file := filepath.Join(root, name)
+	if err := os.WriteFile(file, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	backend := &recordingOpener{}
+	op := plugin.NewOpenerPlugin(plugin.WithOpenerPluginBackend(backend))
+	pattern, _ := json.Marshal(filepath.ToSlash(filepath.Join(root, "*.txt")))
+	r := aclRouter(t, `{"identifier":"default","windows":["main"],"permissions":[
+ {"identifier":"opener:allow-open-path","allow":[{"path":`+string(pattern)+`}]},
+ {"identifier":"fs:allow-read-text-file","allow":[{"path":`+string(pattern)+`}]}
+ ]}`, plugin.NewFSPlugin(), op)
+	for _, cmd := range []string{"plugin:opener|open_path", "plugin:fs|read_text_file"} {
+		if resp, ok := invokeOK(t, r, cmd, map[string]string{"path": file}); !ok {
+			t.Errorf("%s: %+v", cmd, resp)
+		}
+	}
+	if len(backend.paths) != 1 || filepath.Base(backend.paths[0]) != name {
+		t.Fatalf("opened %q", backend.paths)
+	}
+}
+
+func TestOpenerPassesResolvedName(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "note.txt")
+	link := filepath.Join(root, "shortcut")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	backend := &recordingOpener{}
+	pattern, _ := json.Marshal(filepath.ToSlash(file))
+	r := aclRouter(t, `{"identifier":"default","windows":["main"],"permissions":[{"identifier":"opener:allow-open-path","allow":[{"path":`+string(pattern)+`}]}]}`, plugin.NewOpenerPlugin(plugin.WithOpenerPluginBackend(backend)))
+	if resp, ok := invokeOK(t, r, "plugin:opener|open_path", map[string]string{"path": link}); !ok {
+		t.Fatal(resp)
+	}
+	if len(backend.paths) != 1 || backend.paths[0] != file {
+		t.Fatalf("opened %q", backend.paths)
 	}
 }

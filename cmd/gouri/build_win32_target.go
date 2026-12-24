@@ -37,7 +37,7 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 	var winResources string
 	if err := withWindowsResources(absDir, cfg, resolveTargetArch(), func(summary string) error {
 		winResources = summary
-		return runGoBuild(absDir, binaryPath, true)
+		return runGoBuild(absDir, binaryPath, true, stderr)
 	}); err != nil {
 		return err
 	}

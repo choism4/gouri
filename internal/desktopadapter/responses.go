@@ -147,11 +147,13 @@ func (q *responseQueue) lookup(token string) *list.Element {
 
 // Use an empty store for the public miss response. No unverified token
 // is ever passed to the live store.
-func missingReceipt(method string) http.Response[[]byte] {
-	status, h, data, _ := ipc.NewResponseStore(ipc.ResponseStoreConfig{}).ServeHTTPResponse(method, ipc.IPCResponsePathPrefix+"missing")
-	return schemeResponse(status, h, data)
+func missingReceipt(method string, headers map[string]string) http.Response[[]byte] {
+	_, h, data := ipc.FormatDirectIPCError(method, ipc.RequestHeader(headers, "Origin"), "ipc response not found")
+	res := schemeResponse(404, h, data)
+	res.Status, _ = http.StatusCodeFromUint16(404)
+	return res
 }
-func (q *responseQueue) read(el *list.Element, now document, method string) http.Response[[]byte] {
+func (q *responseQueue) read(el *list.Element, now document, method string, headers map[string]string) http.Response[[]byte] {
 	saved := el.Value.(receipt)
 	old := saved.doc
 	// Live generation callbacks are native code. Never call them under mu.
@@ -161,14 +163,19 @@ func (q *responseQueue) read(el *list.Element, now document, method string) http
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.index[saved.token] != el {
-		return missingReceipt(method)
+		return missingReceipt(method, headers)
 	}
-	status, h, data, _ := q.store.ServeHTTPResponse(method, ipc.IPCResponsePathPrefix+saved.token)
+	entry, found := q.store.Take(saved.token)
+	if !found {
+		q.remove(el)
+		q.prune()
+		return missingReceipt(method, headers)
+	}
 	if method == "GET" || method == "HEAD" {
 		q.remove(el)
 	}
 	q.prune()
-	return schemeResponse(status, h, data)
+	return schemeResponse(ipc.FormatDirectIPCResponse(method, ipc.RequestHeader(headers, "Origin"), entry))
 }
 
 func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
@@ -198,7 +205,7 @@ func schemeResponse(status int, h map[string]string, data []byte) http.Response[
 }
 
 func ipcFailure(status int) http.Response[[]byte] {
-	return schemeResponse(status, map[string]string{"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}, nil)
+	return schemeResponse(status, map[string]string{"Vary": "Origin", "Cache-Control": "no-store"}, nil)
 }
 
 func endpoint(uri string) (direct, stored bool) {
@@ -225,7 +232,11 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		if method == "OPTIONS" {
-			status, h, data := ipc.FormatDirectIPCOptions()
+			reqOrigin := ""
+			if headers, ok := publicHeaders(r.Headers); ok {
+				reqOrigin = ipc.RequestHeader(headers, "Origin")
+			}
+			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
 			h["Access-Control-Allow-Headers"] = "*"
 			reply(schemeResponse(status, h, data))
 			return
@@ -233,6 +244,14 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 		headers, ok := publicHeaders(r.Headers)
 		if !ok {
 			reply(ipcFailure(400))
+			return
+		}
+		origin := ipc.RequestHeader(headers, "Origin")
+		if (!stored && method != "POST") || (stored && method != "GET" && method != "HEAD" && !(method == "POST" && headers["X-Gouri-Response-Method"] == "GET")) {
+			_, h, data := ipc.FormatDirectIPCError(method, origin, ipc.ErrCodePermissionDenied+": only POST and OPTIONS are allowed, not "+method)
+			res := schemeResponse(405, h, data)
+			res.Status, _ = http.StatusCodeFromUint16(405)
+			reply(res)
 			return
 		}
 		v, ok := p.Lookup(label).(commandView)
@@ -261,15 +280,15 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				}
 				el = b.responses.lookup(token)
 				if el == nil {
-					reply(missingReceipt(method))
+					reply(missingReceipt(method, headers))
 					return
 				}
 				cmd = el.Value.(receipt).doc.command
 			} else {
 				var err error
-				parsed, ok, err = ipc.ParseDirectIPCRequest(method, uri, headers, r.Body)
+				parsed, ok, err = ipc.ParseDirectIPCRequest(uri, headers, r.Body)
 				if err != nil {
-					reply(schemeResponse(ipc.FormatDirectIPCError(method, err.Error())))
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, origin, err.Error())))
 					return
 				}
 				if !ok {
@@ -282,7 +301,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			req, _, ok := authorized.For(v)
 			if !ok {
 				if !stored && denial != "" {
-					reply(schemeResponse(ipc.FormatDirectIPCError(method, denial)))
+					reply(schemeResponse(ipc.FormatDirectIPCError(method, origin, denial)))
 				} else {
 					reply(ipcFailure(403))
 				}
@@ -290,17 +309,12 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			d := bindingDocument(v, req)
 			if stored {
-				reply(b.responses.read(el, d, method))
-				return
-			}
-			if method != "GET" && method != "HEAD" && method != "POST" {
-				status, h, data, _ := ipc.ServeDirectIPCHTTP(d.ctx, nil, method, uri, headers, r.Body)
-				reply(schemeResponse(status, h, data))
+				reply(b.responses.read(el, d, method, headers))
 				return
 			}
 			d.ctx = ipc.WithHeaders(d.ctx, headers)
 			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
-				reply(schemeResponse(ipc.FormatDirectIPCResponse(method, entry)))
+				reply(schemeResponse(ipc.FormatDirectIPCResponse(method, origin, entry)))
 			}, func() { reply(ipcFailure(403)) })
 		})
 	}

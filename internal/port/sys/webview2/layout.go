@@ -9,34 +9,36 @@ import (
 
 // Standard COM and Microsoft Edge WebView2 interface identifiers (IIDs) from WebView2.h.
 var (
-	IIDCoreWebView2Environment                                                = syswin32.MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
-	IIDCoreWebView2Environment3                                               = syswin32.MustParseGUID("{80A22AE3-BE7C-4CE2-AFE1-5A50056CDEEB}")
-	IIDCoreWebView2EnvironmentOptions                                         = syswin32.MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
-	IIDCoreWebView2EnvironmentOptions4                                        = syswin32.MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
-	IIDCoreWebView2CustomSchemeRegistration                                   = syswin32.MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
-	IIDCoreWebView2Controller                                                 = syswin32.MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
-	IIDCoreWebView2Controller2                                                = syswin32.MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
-	IIDCoreWebView2CompositionController                                      = syswin32.MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
-	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler    = syswin32.MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
-	IIDCoreWebView2CursorChangedEventHandler                                  = syswin32.MustParseGUID("{9DA43CCC-26E1-4DAD-B56C-D8961C94C571}")
-	IIDDCompositionDevice                                                     = syswin32.MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
-	IIDDCompositionTarget                                                     = syswin32.MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
-	IIDDCompositionVisual                                                     = syswin32.MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
-	IIDCoreWebView2                                              = syswin32.MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
-	IIDCoreWebView2_4                                            = syswin32.MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
-	IIDCoreWebView2Settings2                                     = syswin32.MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
-	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler = syswin32.MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
-	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler  = syswin32.MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
-	IIDCoreWebView2WebMessageReceivedEventHandler                = syswin32.MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
-	IIDCoreWebView2WebResourceRequestedEventHandler              = syswin32.MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
-	IIDCoreWebView2NavigationStartingEventHandler                = syswin32.MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
-	IIDCoreWebView2NavigationCompletedEventHandler               = syswin32.MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
-	IIDCoreWebView2WindowCloseRequestedEventHandler              = syswin32.MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
-	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler  = syswin32.MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
-	IIDCoreWebView2ProcessFailedEventHandler                     = syswin32.MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
-	IIDCoreWebView2NewWindowRequestedEventHandler                = syswin32.MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
-	IIDCoreWebView2DownloadStartingEventHandler                  = syswin32.MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
-	IIDCoreWebView2StateChangedEventHandler                      = syswin32.MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
+	IIDCoreWebView2Environment                                         = syswin32.MustParseGUID("{B96D755E-0319-4E92-A296-23436F46A1FC}")
+	IIDCoreWebView2Environment3                                        = syswin32.MustParseGUID("{80A22AE3-BE7C-4CE2-AFE1-5A50056CDEEB}")
+	IIDCoreWebView2EnvironmentOptions                                  = syswin32.MustParseGUID("{2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5}")
+	IIDCoreWebView2EnvironmentOptions4                                 = syswin32.MustParseGUID("{AC52D13F-0D38-475A-9DCA-876580D6793E}")
+	IIDCoreWebView2CustomSchemeRegistration                            = syswin32.MustParseGUID("{D60AC92C-37A6-4B26-A39E-95CFE59047BB}")
+	IIDCoreWebView2Controller                                          = syswin32.MustParseGUID("{4D00C0D1-9434-4EB6-8078-8697A560334F}")
+	IIDCoreWebView2Controller2                                         = syswin32.MustParseGUID("{C979903E-D4CA-4228-92EB-47EE3FA96EAB}")
+	IIDCoreWebView2CompositionController                               = syswin32.MustParseGUID("{3DF9B733-B9AE-4A15-86B4-EB9EE9826469}")
+	IIDCoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler = syswin32.MustParseGUID("{02FAB84B-1428-4FB7-AD45-1B2E64736184}")
+	IIDCoreWebView2CursorChangedEventHandler                           = syswin32.MustParseGUID("{9DA43CCC-26E1-4DAD-B56C-D8961C94C571}")
+	IIDDCompositionDevice                                              = syswin32.MustParseGUID("{C37EA93A-E7AA-450D-B16F-9746CB0407F3}")
+	IIDDCompositionTarget                                              = syswin32.MustParseGUID("{EACDD04C-117E-4E17-88F4-D1B12B0E3D89}")
+	IIDDCompositionVisual                                              = syswin32.MustParseGUID("{4D93059D-097B-4651-9A60-F0F25116E2F3}")
+	IIDCoreWebView2                                                    = syswin32.MustParseGUID("{76ECEACB-0462-4D94-AC83-423A6793775E}")
+	IIDCoreWebView2_4                                                  = syswin32.MustParseGUID("{20D02D59-6DF2-42DC-BD06-F98A694B1302}")
+	IIDCoreWebView2Settings2                                           = syswin32.MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
+	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler       = syswin32.MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
+	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler        = syswin32.MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
+	IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler = syswin32.MustParseGUID("{B99369F3-9B11-47B5-BC6F-8E7895FCEA17}")
+	IIDCoreWebView2WebMessageReceivedEventHandler                      = syswin32.MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
+	IIDCoreWebView2WebResourceRequestedEventHandler                    = syswin32.MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
+	IIDCoreWebView2NavigationStartingEventHandler                      = syswin32.MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
+	IIDCoreWebView2ContentLoadingEventHandler                          = syswin32.MustParseGUID("{364471E7-F2BE-4910-BDBA-D72077D51C4B}")
+	IIDCoreWebView2NavigationCompletedEventHandler                     = syswin32.MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
+	IIDCoreWebView2WindowCloseRequestedEventHandler                    = syswin32.MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
+	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler        = syswin32.MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
+	IIDCoreWebView2ProcessFailedEventHandler                           = syswin32.MustParseGUID("{79E0AEA4-990B-42D9-AA1D-0FCC2E5BC7F1}")
+	IIDCoreWebView2NewWindowRequestedEventHandler                      = syswin32.MustParseGUID("{D4C185FE-C81C-4989-97AF-2D3FA7AB5651}")
+	IIDCoreWebView2DownloadStartingEventHandler                        = syswin32.MustParseGUID("{EFEDC989-C396-41CA-83F7-07F845A55724}")
+	IIDCoreWebView2StateChangedEventHandler                            = syswin32.MustParseGUID("{81336594-7EDE-4BA9-BF71-ACF0A95B58DD}")
 )
 
 // Common COM HRESULT codes.
@@ -446,6 +448,13 @@ type ICoreWebView2NavigationStartingEventArgsVtbl struct {
 	GetNavigationId    uintptr // 9
 }
 
+// ICoreWebView2ContentLoadingEventArgsVtbl matches ICoreWebView2ContentLoadingEventArgs in WebView2.h (5 slots).
+type ICoreWebView2ContentLoadingEventArgsVtbl struct {
+	syswin32.IUnknownVtbl
+	GetIsErrorPage  uintptr // 3
+	GetNavigationId uintptr // 4
+}
+
 // ICoreWebView2NavigationCompletedEventArgsVtbl matches ICoreWebView2NavigationCompletedEventArgs in WebView2.h (6 slots).
 type ICoreWebView2NavigationCompletedEventArgsVtbl struct {
 	syswin32.IUnknownVtbl
@@ -543,6 +552,9 @@ type (
 	}
 	ICoreWebView2NavigationStartingEventArgs struct {
 		Vtbl *ICoreWebView2NavigationStartingEventArgsVtbl
+	}
+	ICoreWebView2ContentLoadingEventArgs struct {
+		Vtbl *ICoreWebView2ContentLoadingEventArgsVtbl
 	}
 	ICoreWebView2NavigationCompletedEventArgs struct {
 		Vtbl *ICoreWebView2NavigationCompletedEventArgsVtbl

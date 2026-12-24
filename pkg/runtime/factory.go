@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -90,6 +91,7 @@ type AppOptions struct {
 	OnWebContentProcessTerminate func(label string)
 	DirectComposition            bool
 	IPCPolicy                    *ipc.IPCPolicy
+	LocalOrigins                 []string
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -344,6 +346,26 @@ func WithDirectComposition(enabled bool) AppOption {
 		o.DirectComposition = enabled
 	}
 }
+
+// WithLocalOrigins names servers whose pages belong to the application besides
+// its gouri:// protocol. An application that delivers its user interface from
+// an HTTP server of its own needs it, because pages of other servers, on this
+// machine too, are not trusted:
+//
+//	gourirt.WithLocalOrigins("http://127.0.0.1:8080")
+//
+// Each origin is exact; NewApp reports an error for wildcards. The devUrl does
+// not need it during development.
+func WithLocalOrigins(origins ...string) AppOption {
+	return func(o *AppOptions) {
+		o.LocalOrigins = append(o.LocalOrigins, origins...)
+	}
+}
+
+// IsDevelopment reports whether the program runs under gouri dev, or with
+// GOURI_DEV or GOURI_DEV_URL set by hand. It is false in every program made by
+// gouri build.
+func IsDevelopment() bool { return buildmode.Development() }
 
 // WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
 func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {

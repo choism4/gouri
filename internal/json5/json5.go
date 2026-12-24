@@ -1,4 +1,5 @@
-package migrate
+// Package json5 converts JSON5 documents into standard JSON.
+package json5
 
 import (
 	"encoding/json"
@@ -9,11 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// json5ToJSON converts a JSON5 document (the tauri.conf.json5 format) into standard JSON.
+// ToJSON converts a JSON5 document (the format of tauri.conf.json5 and .json5 capability files) into standard JSON.
 // It supports comments, trailing commas, unquoted identifier keys, single-quoted strings,
 // line continuations, hexadecimal numbers, and leading/trailing decimal points and plus
 // signs. Infinity and NaN are rejected because they have no JSON representation.
-func json5ToJSON(src []byte) ([]byte, error) {
+func ToJSON(src []byte) ([]byte, error) {
 	p := &json5Parser{src: string(src)}
 	p.skipSpace()
 	v, err := p.value()

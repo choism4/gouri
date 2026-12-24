@@ -61,6 +61,7 @@ func (m *flagsMock) SetWindowFlag(label, flag string, value bool) error {
 func TestWindowFlagCommandsMatchTauri(t *testing.T) {
 	ctrl := newFlagsMock("main", "second")
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.NewWindowPlugin(plugin.WithWindowPluginController(ctrl)).RegisterOnRouter(r); err != nil {
 		t.Fatalf("RegisterOnRouter() error: %v", err)
 	}
@@ -102,7 +103,7 @@ func TestWindowFlagCommandsMatchTauri(t *testing.T) {
 	}
 
 	// No label: the calling window.
-	fromSecond := ipc.WithNativeWindowLabel(bg, "second")
+	fromSecond := ipc.WithOrigin(ipc.WithNativeWindowLabel(bg, "second"), "gouri://localhost")
 	if resp := call(fromSecond, plugin.CmdWindowSetClosable, `{"value":false}`); !resp.OK || ctrl.flags["second"][plugin.WindowFlagClosable] {
 		t.Errorf("set_closable from second = %+v, flags=%v", resp, ctrl.flags["second"])
 	}

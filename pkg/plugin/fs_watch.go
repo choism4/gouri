@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -243,7 +244,7 @@ func (p *FSPlugin) startWatch(ctx context.Context, payload json.RawMessage, imme
 		if err != nil {
 			return 0, err
 		}
-		if _, statErr := os.Stat(resolved); statErr != nil {
+		if _, statErr := scopedfile.Lstat(resolved); statErr != nil {
 			return 0, mapFSError("watch", rp, statErr)
 		}
 		resolvedRoots = append(resolvedRoots, resolved)
@@ -441,27 +442,8 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[strin
 		}
 		snap[path] = e
 	}
-	// add looks at one listed entry and reports whether it is in scope.
-	add := func(path string, d fs.DirEntry) bool {
-		if p.beforeWatchStat != nil {
-			p.beforeWatchStat(path)
-		}
-		fi, err := d.Info()
-		if err != nil {
-			complete = complete && !errors.Is(err, fs.ErrNotExist)
-			return true
-		}
-		if !p.isWithinAllowedDirs(path) {
-			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-				complete = false // gone, so its scope cannot be told
-			}
-			return false
-		}
-		put(path, fi)
-		return true
-	}
 	for _, root := range roots {
-		info, err := os.Stat(root)
+		info, err := scopedfile.Lstat(root)
 		if err != nil {
 			continue
 		}
@@ -470,34 +452,52 @@ func (p *FSPlugin) scanWatchRoots(roots []string, recursive bool, prev map[strin
 			continue
 		}
 
-		if !recursive {
-			entries, err := os.ReadDir(root)
-			if err != nil {
-				continue
-			}
-			for _, entry := range entries {
-				add(filepath.Join(root, entry.Name()), entry)
+		if !p.snapshotDirectory(root, recursive, snap) {
+			complete = false
+		}
+	}
+	return snap, complete
+}
+
+func (p *FSPlugin) snapshotDirectory(dir string, recursive bool, snap map[string]fsSnapshotEntry) bool {
+	complete := true
+	entries, err := scopedfile.ReadDir(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	for _, entry := range entries {
+		child := filepath.Join(dir, entry.Name())
+		if p.beforeWatchStat != nil {
+			p.beforeWatchStat(child)
+		}
+		if !p.isWithinAllowedDirs(child) {
+			if _, lerr := scopedfile.Lstat(child); errors.Is(lerr, fs.ErrNotExist) {
+				complete = false
 			}
 			continue
 		}
-
-		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				if path != root && errors.Is(walkErr, fs.ErrNotExist) {
-					complete = false
-				}
-				return nil
+		info, err := scopedfile.Lstat(child)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				complete = false
 			}
-			if path == root {
-				return nil
+			continue
+		}
+		mode, err := entryMode(child, info.Mode())
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				complete = false
 			}
-			if !add(path, d) && d.IsDir() {
-				return filepath.SkipDir
+			continue
+		}
+		snap[child] = fsSnapshotEntry{isDir: mode.IsDir(), size: info.Size(), modTime: info.ModTime().UnixNano()}
+		if recursive && mode.IsDir() {
+			if !p.snapshotDirectory(child, true, snap) {
+				complete = false
 			}
-			return nil
-		})
+		}
 	}
-	return snap, complete
+	return complete
 }
 
 func (p *FSPlugin) isWithinAllowedDirs(absPath string) bool {

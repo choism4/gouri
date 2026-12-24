@@ -52,6 +52,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunMenuAcceleratorChild())
 	case "close_requested":
 		os.Exit(linuxrt.RunCloseRequestedChild())
+	case "page_trust":
+		os.Exit(linuxrt.RunPageTrustChild())
 	case "scheme_body":
 		os.Exit(linuxrt.RunSchemeBodyStreamChild())
 	case "media_loopback":
@@ -241,6 +243,15 @@ func TestLinuxCloseEmitsCloseRequested(t *testing.T) {
 	out, err := runLinuxChild(t, "close_requested")
 	if err != nil || !strings.Contains(out, "CLOSE_REQUESTED_OK") {
 		t.Fatalf("close/destroy do not follow Tauri close-requested semantics (err=%v):\n%s", err, out)
+	}
+}
+
+// TestLinuxOwnPagesInAWebView checks which pages may call the application.
+func TestLinuxOwnPagesInAWebView(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "page_trust")
+	if err != nil || !strings.Contains(out, "PAGE_TRUST_OK") {
+		t.Fatalf("page trust child failed: %v\n%s", err, out)
 	}
 }
 

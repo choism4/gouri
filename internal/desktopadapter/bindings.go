@@ -78,8 +78,9 @@ func (b *Bindings) KeyScript(script string, https bool) (string, error) {
 			base = "https://gouri.localhost"
 		}
 	}
+	const directIPCMaxURLLength = 4096
 	js := strings.ReplaceAll(bindingScript, "__DESKTOP_BASE__", strconv.Quote(base))
-	js = strings.ReplaceAll(js, "__DIRECT_LIMIT__", strconv.Itoa(ipc.DefaultDirectIPCMaxURLLength))
+	js = strings.ReplaceAll(js, "__DIRECT_LIMIT__", strconv.Itoa(directIPCMaxURLLength))
 	return strings.Replace(script, anchor, js+"\n"+anchor, 1), nil
 }
 

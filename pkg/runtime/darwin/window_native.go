@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -409,7 +409,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	defaultUA := a.userAgent
 	macPrivateAPI := a.cfg.App.MacOSPrivateApi
 	highRefreshRate := a.highRefreshRate
-	devtools := a.devMode || isTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
+	devtools := a.devMode || buildmode.Development()
 	a.mu.Unlock()
 
 	hasIPCResponseScheme := false
@@ -455,7 +455,7 @@ func (a *App) createWindowOnMain(opts core.WindowOptions) (*Window, error) {
 	}
 
 	// User init scripts are installed even without IPC; only the bridge depends on it.
-	docStart := ipc.DocumentStartScripts(policy, opts.Label, ipcDisabled, buildWindowInitScripts(opts.Label, initScripts), initScripts)
+	docStart := ipc.DocumentStartScripts(a.ipcGuard().BootstrapPolicy(), opts.Label, ipcDisabled, buildWindowInitScripts(opts.Label, initScripts), initScripts)
 	for _, source := range docStart {
 		script := pureobjc.ID(objc.Class("WKUserScript")).Send(objc.Sel("alloc")).Send(
 			objc.Sel("initWithSource:injectionTime:forMainFrameOnly:"),

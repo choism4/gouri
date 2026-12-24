@@ -1,6 +1,7 @@
 package windows
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 // SchemeTask represents an active custom URL scheme request intercepted via
@@ -25,6 +27,25 @@ type SchemeTask interface {
 	WindowLabel() string
 	Respond(statusCode int, headers map[string]string, body []byte) error
 	Fail(err error)
+}
+
+// SchemeTaskContext returns the context for the handler of a custom protocol
+// request: the window that sent it with the page it shows, the installed IPC
+// policy and the application's own origins.
+func SchemeTaskContext(task SchemeTask) context.Context {
+	ctx := context.Background()
+	if task == nil {
+		return ctx
+	}
+	if label := task.WindowLabel(); label != "" {
+		ctx = ipc.WithWindowLabel(ctx, label)
+	}
+	if t, ok := task.(interface {
+		windowContext(context.Context) context.Context
+	}); ok {
+		ctx = t.windowContext(ctx)
+	}
+	return ctx
 }
 
 // SchemeHandler handles custom URL scheme requests registered with a Windows App
@@ -277,9 +298,8 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 			StatusCode:   http.StatusBadRequest,
 			ReasonPhrase: ReasonPhraseForStatus(http.StatusBadRequest),
 			Headers: map[string]string{
-				"Content-Type":                "text/plain; charset=utf-8",
-				"Content-Length":              "11",
-				"Access-Control-Allow-Origin": "*",
+				"Content-Type":   "text/plain; charset=utf-8",
+				"Content-Length": "11",
 			},
 			Body: body,
 		}
@@ -294,9 +314,8 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 			StatusCode:   http.StatusNotFound,
 			ReasonPhrase: ReasonPhraseForStatus(http.StatusNotFound),
 			Headers: map[string]string{
-				"Content-Type":                "text/plain; charset=utf-8",
-				"Content-Length":              "9",
-				"Access-Control-Allow-Origin": "*",
+				"Content-Type":   "text/plain; charset=utf-8",
+				"Content-Length": "9",
 			},
 			Body: body,
 		}
@@ -318,9 +337,8 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 				StatusCode:   http.StatusNotFound,
 				ReasonPhrase: ReasonPhraseForStatus(http.StatusNotFound),
 				Headers: map[string]string{
-					"Content-Type":                "text/plain; charset=utf-8",
-					"Content-Length":              "9",
-					"Access-Control-Allow-Origin": "*",
+					"Content-Type":   "text/plain; charset=utf-8",
+					"Content-Length": "9",
 				},
 				Body: body,
 			}
@@ -334,9 +352,8 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 			StatusCode:   http.StatusInternalServerError,
 			ReasonPhrase: ReasonPhraseForStatus(http.StatusInternalServerError),
 			Headers: map[string]string{
-				"Content-Type":                "text/plain; charset=utf-8",
-				"Content-Length":              strconv.Itoa(len(errBody)),
-				"Access-Control-Allow-Origin": "*",
+				"Content-Type":   "text/plain; charset=utf-8",
+				"Content-Length": strconv.Itoa(len(errBody)),
 			},
 			Body: body,
 		}
@@ -352,12 +369,11 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 				StatusCode:   http.StatusRequestedRangeNotSatisfiable,
 				ReasonPhrase: ReasonPhraseForStatus(http.StatusRequestedRangeNotSatisfiable),
 				Headers: map[string]string{
-					"Content-Type":                "text/plain; charset=utf-8",
-					"Accept-Ranges":               "bytes",
-					"Content-Range":               fmt.Sprintf("bytes */%d", total),
-					"Content-Length":              "0",
-					"Access-Control-Allow-Origin": "*",
-					"Cache-Control":               "no-store",
+					"Content-Type":   "text/plain; charset=utf-8",
+					"Accept-Ranges":  "bytes",
+					"Content-Range":  fmt.Sprintf("bytes */%d", total),
+					"Content-Length": "0",
+					"Cache-Control":  "no-store",
 				},
 			}
 		}
@@ -370,12 +386,11 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 			StatusCode:   http.StatusPartialContent,
 			ReasonPhrase: ReasonPhraseForStatus(http.StatusPartialContent),
 			Headers: map[string]string{
-				"Content-Type":                mimeType,
-				"Accept-Ranges":               "bytes",
-				"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, total),
-				"Content-Length":              strconv.FormatInt(chunkLen, 10),
-				"Access-Control-Allow-Origin": "*",
-				"Cache-Control":               "no-cache",
+				"Content-Type":   mimeType,
+				"Accept-Ranges":  "bytes",
+				"Content-Range":  fmt.Sprintf("bytes %d-%d/%d", start, end, total),
+				"Content-Length": strconv.FormatInt(chunkLen, 10),
+				"Cache-Control":  "no-cache",
 			},
 			Body: chunk,
 		}
@@ -386,11 +401,10 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 		respBody = data
 	}
 	headers := map[string]string{
-		"Content-Type":                mimeType,
-		"Content-Length":              strconv.FormatInt(total, 10),
-		"Accept-Ranges":               "bytes",
-		"Access-Control-Allow-Origin": "*",
-		"Cache-Control":               "no-cache",
+		"Content-Type":   mimeType,
+		"Content-Length": strconv.FormatInt(total, 10),
+		"Accept-Ranges":  "bytes",
+		"Cache-Control":  "no-cache",
 	}
 	if trimmedCSP := strings.TrimSpace(csp); trimmedCSP != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
 		headers["Content-Security-Policy"] = trimmedCSP
@@ -415,7 +429,8 @@ func (h *AssetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		return
 	}
 	resp := BuildAssetResponseWithCSP(h.Provider, task.Method(), task.URL(), task.Headers(), h.CSP)
-	_ = task.Respond(resp.StatusCode, resp.Headers, resp.Body)
+	headers := task.Headers()
+	_ = task.Respond(resp.StatusCode, ipc.AllowAppReader(SchemeTaskContext(task), headers, resp.Headers), resp.Body)
 }
 
 // StopURLSchemeTask implements SchemeHandler.

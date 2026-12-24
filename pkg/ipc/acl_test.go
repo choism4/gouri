@@ -61,11 +61,16 @@ func TestRouterRejectsRemoteOriginWithoutPolicy(t *testing.T) {
 		t.Fatalf("handler ran %d times for remote origins", called)
 	}
 
-	for _, origin := range []string{"gouri://localhost", "http://localhost:5173", "about:blank", ""} {
+	for origin, want := range map[string]bool{
+		"gouri://localhost": true,
+		// Any program can listen on a local port, any page can be about:blank,
+		// and a page without an address is unknown.
+		"http://localhost:5173": false, "about:blank": false, "": false,
+	} {
 		ctx := WithNativeWindowLabel(context.Background(), "main")
 		ctx = WithOrigin(ctx, origin)
-		if resp := r.Handle(ctx, core.InvokeRequest{ID: "2", Cmd: "read_secrets"}); !resp.OK {
-			t.Errorf("local origin %q denied: %+v", origin, resp)
+		if resp := r.Handle(ctx, core.InvokeRequest{ID: "2", Cmd: "read_secrets"}); resp.OK != want {
+			t.Errorf("origin %q: %+v, want ok=%v", origin, resp, want)
 		}
 	}
 }
@@ -387,7 +392,11 @@ func TestOpaqueOriginsDoNotInheritLocalCapability(t *testing.T) {
 			t.Errorf("opaque caller origin=%q page=%q was authorized", c.origin, c.pageURL)
 		}
 	}
-	if err := pol.AuthorizeNative("main", "about:blank", "about:blank", "plugin:fs|read_text_file"); err != nil {
+	if err := pol.AuthorizeNative("main", "about:blank", "about:blank", "plugin:fs|read_text_file"); err == nil {
+		t.Error("an about:blank document nobody vouches for was authorized")
+	}
+	blank := PageCall{Window: "main", Origin: "about:blank", PageURL: "about:blank", AppDocument: true}
+	if err := (RuntimeGuard{Policy: pol}).Authorize(blank, "plugin:fs|read_text_file"); err != nil {
 		t.Errorf("app-loaded about:blank document denied: %v", err)
 	}
 	if MatchOrigin("about:blank", "about:srcdoc", "") || !MatchOrigin("about:blank", "about:blank", "") {
@@ -405,11 +414,13 @@ func TestLocalOriginsNarrowCapabilityRules(t *testing.T) {
 	pol := mustPolicyFromCapabilities(t, map[string]string{
 		"default.json": `{"identifier":"default","windows":["main"],"permissions":["fs:allow-read-text-file"]}`,
 	})
-	if err := pol.AuthorizeNative("main", "http://localhost:9999", "http://localhost:9999/", "plugin:fs|read_text_file"); err != nil {
-		t.Fatalf("default local origins should include loopback dev servers: %v", err)
+	dev := RuntimeGuard{Policy: pol, Origins: []string{"http://localhost:9999"}}
+	page := PageCall{Window: "main", Origin: "http://localhost:9999", PageURL: "http://localhost:9999/"}
+	if err := dev.Authorize(page, "plugin:fs|read_text_file"); err != nil {
+		t.Fatalf("the development server is not the application's own: %v", err)
 	}
 	pol.LocalOrigins = []string{"gouri://localhost"}
-	if err := pol.AuthorizeNative("main", "http://localhost:9999", "http://localhost:9999/", "plugin:fs|read_text_file"); err == nil {
+	if err := dev.Authorize(page, "plugin:fs|read_text_file"); err == nil {
 		t.Fatal("loopback origin authorized after LocalOrigins was narrowed")
 	}
 	if err := pol.AuthorizeNative("main", "gouri://localhost", "gouri://localhost/index.html", "plugin:fs|read_text_file"); err != nil {

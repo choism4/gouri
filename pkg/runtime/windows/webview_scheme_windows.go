@@ -16,6 +16,7 @@ import (
 // --- WebView2 WebResourceRequested -> Custom Scheme & Range Streaming ---
 
 type webView2SchemeTask struct {
+	win         *Window
 	app         *App
 	env         *ICoreWebView2Environment
 	args        *ICoreWebView2WebResourceRequestedEventArgs
@@ -29,6 +30,13 @@ type webView2SchemeTask struct {
 
 	mu   sync.Mutex
 	done bool
+}
+
+func (t *webView2SchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
 }
 
 func (t *webView2SchemeTask) URL() string         { return t.rawURL }
@@ -122,9 +130,52 @@ func (t *webView2SchemeTask) Fail(err error) {
 		msg = err.Error()
 	}
 	_ = t.Respond(500, map[string]string{
-		"Content-Type":                "text/plain; charset=utf-8",
-		"Access-Control-Allow-Origin": "*",
+		"Content-Type": "text/plain; charset=utf-8",
 	}, []byte(msg))
+}
+
+// serveDirectIPC answers a request for /__ipc__/<cmd>. The command runs on its
+// own goroutine; exactly one of respond and fail is called.
+func (w *Window) serveDirectIPC(method, rawURL string, headers map[string]string, body []byte, bodyErr error, respond func(int, map[string]string, []byte), fail func(error)) {
+	if strings.EqualFold(method, http.MethodOptions) {
+		respond(ipc.FormatDirectIPCOptions(ipc.RequestHeader(headers, "Origin")))
+		return
+	}
+	if bodyErr != nil {
+		respond(ipc.FormatDirectIPCError(method, ipc.RequestHeader(headers, "Origin"), ipc.ErrCodeInvalidArgs+": "+bodyErr.Error()))
+		return
+	}
+	from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
+	if refusal != nil {
+		w.app.logger.Warn("ipc_request_refused", "window", w.id, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
+		respond(refusal.Response(method))
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var inflightCall *ipc.DirectInflightCall
+	if w.app.directInflight != nil {
+		if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+			inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, from.Origin, cancel)
+		}
+	}
+	go func() {
+		defer cancel()
+		entry := w.handleDirectIPCEntry(ctx, rawURL, headers, body, from)
+		if inflightCall != nil && !w.app.directInflight.Complete(inflightCall, entry) {
+			fail(context.Canceled)
+			return
+		}
+		respond(ipc.FormatDirectIPCResponse(method, from.Origin, entry))
+	}()
+}
+
+func requestHeaders(req *ICoreWebView2WebResourceRequest) map[string]string {
+	hdrs := req.GetHeaders()
+	if hdrs == nil {
+		return nil
+	}
+	defer hdrs.Release()
+	return hdrs.ToMap()
 }
 
 func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICoreWebView2WebResourceRequestedEventArgs) {
@@ -140,7 +191,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	rawURL := req.GetUri()
 	if w.app != nil && w.app.ipcResponses != nil && ipc.IsIPCResponseURL(rawURL) {
 		method := req.GetMethod()
-		status, hdrs, respBody, handled := w.app.ipcResponses.ServeHTTPResponse(method, rawURL)
+		status, hdrs, respBody, handled := w.app.ipcResponses.ServeHTTPResponse(method, rawURL, requestHeaders(req))
 		if handled {
 			deferral, defErr := args.GetDeferral()
 			if defErr != nil {
@@ -149,6 +200,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			}
 			args.AddRef()
 			task := &webView2SchemeTask{
+				win:         w,
 				app:         w.app,
 				env:         env,
 				args:        args,
@@ -163,11 +215,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	}
 	if w.app != nil && ipc.IsDirectIPCURL(rawURL) {
 		method := req.GetMethod()
-		var headers map[string]string
-		if hdrs := req.GetHeaders(); hdrs != nil {
-			headers = hdrs.ToMap()
-			hdrs.Release()
-		}
+		headers := requestHeaders(req)
 		var body []byte
 		var bodyErr error
 		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) && !strings.EqualFold(method, http.MethodOptions) {
@@ -176,8 +224,6 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 				content.Release()
 			}
 		}
-		var pageURL string
-		w.withWebView(func(wv *ICoreWebView2) { pageURL = wv.GetSource() })
 
 		deferral, defErr := args.GetDeferral()
 		if defErr != nil {
@@ -186,6 +232,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		}
 		args.AddRef()
 		task := &webView2SchemeTask{
+			win:         w,
 			app:         w.app,
 			env:         env,
 			args:        args,
@@ -196,34 +243,8 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			headers:     headers,
 			body:        body,
 		}
-		if strings.EqualFold(method, http.MethodOptions) {
-			status, respHdrs, respBody := ipc.FormatDirectIPCOptions()
-			_ = task.respondOwned(status, respHdrs, respBody)
-			return
-		}
-		if bodyErr != nil {
-			status, respHdrs, respBody := ipc.FormatDirectIPCError(method, ipc.ErrCodeInvalidArgs+": "+bodyErr.Error())
-			_ = task.respondOwned(status, respHdrs, respBody)
-			return
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		var inflightCall *ipc.DirectInflightCall
-		if w.app.directInflight != nil {
-			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-				inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, cancel)
-			}
-		}
-		go func() {
-			defer cancel()
-			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
-			entry := w.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
-			if inflightCall != nil && !w.app.directInflight.Complete(inflightCall, entry) {
-				task.Fail(context.Canceled)
-				return
-			}
-			status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
-			_ = task.respondOwned(status, respHdrs, respBody)
-		}()
+		respond := func(status int, headers map[string]string, body []byte) { _ = task.respondOwned(status, headers, body) }
+		w.serveDirectIPC(method, rawURL, headers, body, bodyErr, respond, task.Fail)
 		return
 	}
 	scheme, ok := ResolveCustomScheme(rawURL, func(s string) bool {
@@ -242,11 +263,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	if w.app.traceLifecycle() {
 		w.app.logger.Info("webview2_resource_requested", "window", w.id, "method", method, "url", rawURL)
 	}
-	var headers map[string]string
-	if hdrs := req.GetHeaders(); hdrs != nil {
-		headers = hdrs.ToMap()
-		hdrs.Release()
-	}
+	headers := requestHeaders(req)
 	var body []byte
 	var bodyErr error
 	if content := req.GetContent(); content != nil {
@@ -262,6 +279,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	args.AddRef()
 
 	task := &webView2SchemeTask{
+		win:         w,
 		app:         w.app,
 		env:         env,
 		args:        args,
@@ -280,8 +298,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		}
 		w.app.logger.Error("webview2_request_body_failed", "window", w.id, "url", rawURL, "status", status, "error", bodyErr.Error())
 		_ = task.Respond(status, map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Access-Control-Allow-Origin": "*",
+			"Content-Type": "text/plain; charset=utf-8",
 		}, []byte(bodyErr.Error()))
 		return
 	}

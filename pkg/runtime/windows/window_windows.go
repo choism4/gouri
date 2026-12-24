@@ -9,8 +9,10 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/htmldoc"
 	taowin "github.com/choism4/gouri/internal/port/tao/platform_impl/windows"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -66,10 +68,12 @@ type Window struct {
 	dcompRootVisual   *IDCompositionVisual
 	dcompWebVisual    *IDCompositionVisual
 	webView           *ICoreWebView2
+	starting          *windowCOMResources // the webview until its start scripts are registered
 	msgToken          EventRegistrationToken
 	resToken          EventRegistrationToken
 	navToken          EventRegistrationToken
 	navStartToken     EventRegistrationToken
+	contentToken      EventRegistrationToken
 	newWinToken       EventRegistrationToken
 	dlStartToken       EventRegistrationToken
 	procFailedToken      EventRegistrationToken
@@ -80,6 +84,8 @@ type Window struct {
 	resHandlerPtr        uintptr
 	navHandlerPtr        uintptr
 	navStartHandlerPtr   uintptr
+	contentHandlerPtr    uintptr
+	htmlDoc              htmldoc.Tracker // used on the UI thread only
 	newWinHandlerPtr     uintptr
 	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
@@ -88,6 +94,10 @@ type Window struct {
 	cursorHandlerPtr     uintptr
 	trackingMouse        bool
 	lastNavURL        string
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the UI thread.
+	shown      atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
 	coreMenu          *coreMenuBar
 	pendingURL        string
 	pendingHTML       string
@@ -816,7 +826,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) handleFocusChanged(focused bool) {

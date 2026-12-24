@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"debug/pe"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,7 +62,7 @@ func TestWindowsResourcesLoadInTheRealLoader(t *testing.T) {
 	t.Setenv("GOOS", "windows")
 	exe := filepath.Join(dir, "out", "Probe App.exe")
 	if err := withWindowsResources(dir, cfg, resolveTargetArch(), func(string) error {
-		return runGoBuild(dir, exe, true)
+		return runGoBuild(dir, exe, true, io.Discard)
 	}); err != nil {
 		t.Fatalf("build: %v", err)
 	}

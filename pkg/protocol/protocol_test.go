@@ -18,6 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/protocol"
@@ -300,8 +301,8 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 		if resp.Headers["Cache-Control"] != "no-store" {
 			t.Fatalf("%s Cache-Control = %q, want no-store", u, resp.Headers["Cache-Control"])
 		}
-		if resp.Headers["Access-Control-Allow-Origin"] != "*" {
-			t.Fatalf("%s ACAO = %q, want *", u, resp.Headers["Access-Control-Allow-Origin"])
+		if resp.Headers["Access-Control-Allow-Origin"] != "" {
+			t.Fatalf("%s ACAO = %q, want none", u, resp.Headers["Access-Control-Allow-Origin"])
 		}
 		if resp.MimeType != "application/octet-stream" {
 			t.Fatalf("%s MimeType = %q", u, resp.MimeType)
@@ -316,8 +317,8 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 	}
 
 	// CORS preflight OPTIONS on binary route
-	optResp := router.Handle(context.Background(), http.MethodOptions, "gouri://localhost/binary/frame", nil, nil)
-	if optResp.StatusCode != http.StatusNoContent || optResp.Headers["Access-Control-Allow-Origin"] != "*" {
+	optResp := router.Handle(context.Background(), http.MethodOptions, "gouri://localhost/binary/frame", map[string]string{"Origin": "gouri://localhost"}, nil)
+	if optResp.StatusCode != http.StatusNoContent || optResp.Headers["Access-Control-Allow-Origin"] != "gouri://localhost" {
 		t.Fatalf("OPTIONS binary resp = %+v", optResp)
 	}
 
@@ -767,7 +768,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 		emb206.Headers["Content-Range"] != "bytes 4-13/37" ||
 		emb206.Headers["Content-Length"] != "10" ||
 		emb206.Headers["Accept-Ranges"] != "bytes" ||
-		emb206.Headers["Access-Control-Allow-Origin"] != "*" ||
+		emb206.Headers["Access-Control-Allow-Origin"] != "" ||
 		!bytes.Equal(emb206.Data, embeddedAudio[4:14]) {
 		t.Fatalf("embedded 206 resp = %+v (data=%q)", emb206, string(emb206.Data))
 	}
@@ -831,7 +832,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 	if headEmb200.StatusCode != http.StatusOK ||
 		headEmb200.Headers["Accept-Ranges"] != "bytes" ||
 		headEmb200.Headers["Content-Length"] != strconv.Itoa(len(embeddedAudio)) ||
-		headEmb200.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb200.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb200.Data) != 0 {
 		t.Fatalf("HEAD embedded 200 resp = %+v", headEmb200)
 	}
@@ -840,7 +841,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 		headEmb206.Headers["Content-Range"] != "bytes 4-13/37" ||
 		headEmb206.Headers["Content-Length"] != "10" ||
 		headEmb206.Headers["Accept-Ranges"] != "bytes" ||
-		headEmb206.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb206.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb206.Data) != 0 {
 		t.Fatalf("HEAD embedded 206 resp = %+v", headEmb206)
 	}
@@ -848,7 +849,7 @@ func TestRouter_HTTPRangePartialContentStreaming(t *testing.T) {
 	if headEmb416.StatusCode != http.StatusRequestedRangeNotSatisfiable ||
 		headEmb416.Headers["Content-Range"] != "bytes */37" ||
 		headEmb416.Headers["Accept-Ranges"] != "bytes" ||
-		headEmb416.Headers["Access-Control-Allow-Origin"] != "*" ||
+		headEmb416.Headers["Access-Control-Allow-Origin"] != "" ||
 		len(headEmb416.Data) != 0 {
 		t.Fatalf("HEAD embedded 416 resp = %+v", headEmb416)
 	}
@@ -913,6 +914,11 @@ func TestRouter_NewFromConfigAutoAttachesCSPWithCustomFSAssetProvider(t *testing
 	}
 }
 
+// fromOwnPage returns the headers of a request the injected script sends.
+func fromOwnPage() map[string]string {
+	return map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()}
+}
+
 func TestRouter_IPCResponseStoreOneShot(t *testing.T) {
 	t.Parallel()
 	store := ipc.NewResponseStore()
@@ -930,16 +936,16 @@ func TestRouter_IPCResponseStoreOneShot(t *testing.T) {
 		t.Fatal("store.Put failed")
 	}
 
-	resp := router.HandleURL(context.Background(), "gouri://__ipc_res__/"+tok)
+	resp := router.Handle(context.Background(), http.MethodPost, "gouri://__ipc_res__/"+tok, fromOwnPage(), nil)
 	if resp.StatusCode != http.StatusOK || string(resp.Data) != `{"items":[1,2,3]}` {
 		t.Fatalf("first HandleURL = (%d, %q), want (200, JSON)", resp.StatusCode, string(resp.Data))
 	}
-	if resp.Headers["Cache-Control"] != "no-store" || resp.Headers["Access-Control-Allow-Origin"] != "*" {
+	if resp.Headers["Cache-Control"] != "no-store" || resp.Headers["Access-Control-Allow-Origin"] != "gouri://localhost" {
 		t.Fatalf("unexpected headers: %+v", resp.Headers)
 	}
 
 	// One-shot: second fetch returns 404.
-	replay := router.HandleURL(context.Background(), "gouri://localhost/__ipc_res__/"+tok)
+	replay := router.Handle(context.Background(), http.MethodPost, "gouri://localhost/__ipc_res__/"+tok, fromOwnPage(), nil)
 	if replay.StatusCode != http.StatusNotFound {
 		t.Fatalf("replay HandleURL status = %d, want 404", replay.StatusCode)
 	}
@@ -975,17 +981,17 @@ func TestRouter_DirectIPCHandlerAndRawIPC(t *testing.T) {
 	ctx = ipc.WithOrigin(ctx, "gouri://localhost")
 	ctx = ipc.WithPageURL(ctx, "gouri://localhost/")
 
-	resp := pRouter.HandleURL(ctx, "gouri://localhost/__ipc__/echo_raw?id=r1&w=main&a=%7B%22n%22%3A7%7D")
+	resp := pRouter.Handle(ctx, http.MethodPost, "gouri://localhost/__ipc__/echo_raw?id=r1&w=main", fromOwnPage(), []byte(`{"n":7}`))
 	if resp.StatusCode != http.StatusOK || resp.Headers[ipc.HeaderIPCStatus] != "ok" || string(resp.Data) != `{"ok":true,"echo":{"n":7}}` {
 		t.Fatalf("echo_raw response mismatch: status=%d hdrs=%+v body=%q", resp.StatusCode, resp.Headers, string(resp.Data))
 	}
 
-	binResp := pRouter.HandleURL(ctx, "http://gouri.localhost/__ipc__/bin_cmd")
+	binResp := pRouter.Handle(ctx, http.MethodPost, "http://gouri.localhost/__ipc__/bin_cmd", fromOwnPage(), nil)
 	if binResp.StatusCode != http.StatusOK || binResp.Headers[ipc.HeaderIPCBinary] != "1" || !bytes.Equal(binResp.Data, []byte{1, 2, 3, 4}) {
 		t.Fatalf("bin_cmd response mismatch: status=%d hdrs=%+v body=%x", binResp.StatusCode, binResp.Headers, binResp.Data)
 	}
 
-	denied := pRouter.HandleURL(ctx, "gouri://localhost/__ipc__/blocked_cmd")
+	denied := pRouter.Handle(ctx, http.MethodPost, "gouri://localhost/__ipc__/blocked_cmd", fromOwnPage(), nil)
 	if denied.Headers[ipc.HeaderIPCStatus] != "err" || !strings.Contains(string(denied.Data), ipc.ErrCodePermissionDenied) {
 		t.Fatalf("blocked_cmd expected ERR_PERMISSION_DENIED, got hdrs=%+v body=%q", denied.Headers, string(denied.Data))
 	}
@@ -993,7 +999,7 @@ func TestRouter_DirectIPCHandlerAndRawIPC(t *testing.T) {
 	rawRouter := protocol.NewRouter(protocol.WithRawIPCHandler(func(_ context.Context, cmd string, _ json.RawMessage) ipc.RawIPCResponse {
 		return ipc.RawIPCResponse{OK: true, Data: []byte(`{"cmd":"` + cmd + `"}`)}
 	}))
-	rawResp := rawRouter.HandleURL(ctx, "gouri://__ipc__/ping")
+	rawResp := rawRouter.Handle(ctx, http.MethodPost, "gouri://__ipc__/ping", fromOwnPage(), nil)
 	if rawResp.StatusCode != http.StatusOK || rawResp.Headers[ipc.HeaderIPCStatus] != "ok" || string(rawResp.Data) != `{"cmd":"ping"}` {
 		t.Fatalf("WithRawIPCHandler mismatch: status=%d hdrs=%+v body=%q", rawResp.StatusCode, rawResp.Headers, string(rawResp.Data))
 	}

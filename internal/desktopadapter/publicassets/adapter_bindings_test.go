@@ -92,15 +92,19 @@ func TestAdapterBoundApp(t *testing.T) {
 	}
 	document := announce(t, pending, sender())
 	var none http.StatusCode // of a request that has no answer yet
-	ask := func(path, method string) http.Response[[]byte] {
+	ask := func(path, method string, body ...string) http.Response[[]byte] {
 		t.Helper()
 		result := http.NewResponse([]byte(nil))
 		result.Status = none
 		builder := http.NewRequestBuilder().URI("gouri://localhost/"+path).Method(method).Extension(sender()).Header(port.DocumentHeader, document).Header("Origin", origin).Header("Tauri-Invoke-Key", key)
-		if method == "POST" {
+		if method == "POST" && strings.HasPrefix(path, "__ipc_res__/") {
 			builder.Header("X-Gouri-Response-Method", "GET")
 		}
-		req, e := http.BuildRequest(builder, []byte(nil))
+		var payload []byte
+		if len(body) > 0 {
+			payload = []byte(body[0])
+		}
+		req, e := http.BuildRequest(builder, payload)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -131,7 +135,10 @@ func TestAdapterBoundApp(t *testing.T) {
 	if got := ask("file", "GET"); string(got.Body) != "asset" {
 		t.Fatal("asset")
 	}
-	if got := ask("__ipc__/echo?a=42", "GET"); string(got.Body) != "42" {
+	if got := ask("__ipc__/echo?a=999", "GET"); got.Status.Uint16() != 405 {
+		t.Fatalf("expected 405 for GET direct IPC, got %d", got.Status.Uint16())
+	}
+	if got := ask("__ipc__/echo?a=999", "POST", "42"); string(got.Body) != "42" {
 		t.Fatal("direct")
 	}
 	for _, data := range []string{"1234", "123456789"} {
@@ -217,7 +224,7 @@ func TestAdapterBoundApp(t *testing.T) {
 	calls := 0
 	bindings.Bind("echo", func(_ context.Context, a json.RawMessage) (any, error) { calls++; return a, nil })
 	document = announce(t, pending, frame)
-	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo?a=1", "POST"), fetch(id)} {
+	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo", "POST", "1"), fetch(id)} {
 		if got.Status != none || calls != 0 {
 			t.Fatalf("subframe: %v %.80s", got.Status, got.Body)
 		}
@@ -242,8 +249,8 @@ func TestAdapterBoundApp(t *testing.T) {
 	}
 	second := sender()
 	second.Label = "other"
-	request, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/__ipc__/echo?a=5").Method("POST").
-		Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header(port.DocumentHeader, announce(t, other, second)), []byte(nil))
+	request, err := http.BuildRequest(http.NewRequestBuilder().URI("gouri://localhost/__ipc__/echo?a=999").Method("POST").
+		Header("Origin", origin).Header("Tauri-Invoke-Key", key).Header(port.DocumentHeader, announce(t, other, second)), []byte("5"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +264,7 @@ func TestAdapterBoundApp(t *testing.T) {
 	path, id = getToken(), channel()
 	generation++
 	next := announce(t, pending, sender())
-	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo?a=1", "POST"), fetch(id)} {
+	for _, got := range []http.Response[[]byte]{ask(path, "POST"), ask("__ipc__/echo", "POST", "1"), fetch(id)} {
 		if text := string(got.Body); got.Status == none || text == "12345" || text == big || calls != 1 {
 			t.Fatalf("old document: %v %.80s, %d calls", got.Status, got.Body, calls)
 		}
@@ -312,7 +319,7 @@ func TestAdapterBoundApp(t *testing.T) {
 	}
 	document = announce(t, pending, sender())
 	bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { return nil, context.Canceled })
-	if got := ask("__ipc__/echo", "GET"); string(got.Body) != context.Canceled.Error() {
+	if got := ask("__ipc__/echo", "POST"); string(got.Body) != context.Canceled.Error() {
 		t.Fatal("error text")
 	}
 }

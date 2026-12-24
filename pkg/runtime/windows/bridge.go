@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -75,7 +76,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
         if (typeof cmd !== "string" || cmd.length === 0) {
           return Promise.reject(new Error("ERR_INVALID_ARGS: command must be a non-empty string"));
         }
-        const id = "gouri_" + (nextId++);
+        const id = gouriPageID + (nextId++);
         const windowLabel = window.__GOURI_INTERNALS__.currentWindowLabel();
         const postFallback = function() {
           return new Promise(function(resolve, reject) {
@@ -85,6 +86,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
                 id: id,
                 cmd: cmd,
                 windowLabel: windowLabel,
+                __GOURI_INVOKE_KEY__: gouriInvokeKey,
                 args: gouriEncodeArgs(args)
               };
               if (options && typeof options === "object" && options.headers) {
@@ -116,7 +118,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
         }
       },
       fetchResponse: function(id, token) {
-        gouriFetchIPCResponse(pending, id, token);
+        gouriFetchIPCResponse(pending, id, token, function(raw) { window.ipc.postMessage(raw); });
       },
       emit: function(event, payload) {
         if (typeof event !== "string" || event.length === 0) {
@@ -157,7 +159,7 @@ const defaultWindowsInternalsScript = "(function() {\n" + ipc.TransportCodecJS +
 // DefaultInternalsScript returns the WebView2 bootstrap script injected via
 // AddScriptToExecuteOnDocumentCreated before user init scripts.
 func DefaultInternalsScript() string {
-	return defaultWindowsInternalsScript + "\n" + ipc.TauriInternalsScript()
+	return invokekey.Script(defaultWindowsInternalsScript) + "\n" + ipc.TauriInternalsScript()
 }
 
 // BuildWindowLabelScript returns the JS statement assigning window.__GOURI_WINDOW_LABEL__.
@@ -657,4 +659,11 @@ func isTruthy(v string) bool {
 	default:
 		return false
 	}
+}
+
+// isHTMLStringURL reports whether a navigation can be the load of an HTML
+// string: WebView2 announces NavigateToString with a data: address.
+func isHTMLStringURL(rawURL string) bool {
+	lower := strings.ToLower(rawURL)
+	return strings.HasPrefix(lower, "data:text/html") || lower == "about:blank"
 }

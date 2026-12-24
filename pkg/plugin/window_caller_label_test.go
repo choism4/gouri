@@ -15,10 +15,11 @@ import (
 func TestWindowCommandsWithoutLabelTargetCallingWindow(t *testing.T) {
 	ctrl := newExtendedWindowMock("main", "second")
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := plugin.NewWindowPlugin(plugin.WithWindowPluginController(ctrl)).RegisterOnRouter(r); err != nil {
 		t.Fatalf("RegisterOnRouter() error: %v", err)
 	}
-	fromSecond := ipc.WithNativeWindowLabel(context.Background(), "second")
+	fromSecond := ipc.WithOrigin(ipc.WithNativeWindowLabel(context.Background(), "second"), "gouri://localhost")
 	call := func(ctx context.Context, cmd, args string) core.InvokeResponse {
 		t.Helper()
 		return r.Handle(ctx, core.InvokeRequest{ID: "req", Cmd: cmd, Args: json.RawMessage(args)})

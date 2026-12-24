@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/json5"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -35,9 +36,9 @@ func TestJSON5ToJSON(t *testing.T) {
   str: "line \
 continued",
 }`
-	out, err := json5ToJSON([]byte(src))
+	out, err := json5.ToJSON([]byte(src))
 	if err != nil {
-		t.Fatalf("json5ToJSON: %v", err)
+		t.Fatalf("json5.ToJSON: %v", err)
 	}
 	var got map[string]any
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -51,8 +52,8 @@ continued",
 		t.Fatalf("got %v", got)
 	}
 	for _, bad := range []string{`{a: Infinity}`, `{a: 1,,}`, `{a: 'x}`, `{/* x`} {
-		if _, err := json5ToJSON([]byte(bad)); err == nil {
-			t.Errorf("json5ToJSON(%q) = nil error, want error", bad)
+		if _, err := json5.ToJSON([]byte(bad)); err == nil {
+			t.Errorf("json5.ToJSON(%q) = nil error, want error", bad)
 		}
 	}
 }
@@ -137,7 +138,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	joined := strings.Join(warnings, "\n")
 	for _, want := range []string{
 		"mainBinaryName", "build.features", "app.windows[0].tabbingIdentifier",
-		"app.windows[0].create", "app.windows[0].x", "app.security.capabilities",
+		"app.windows[0].create", "app.windows[0].x",
 		"plugins.shell",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
@@ -145,8 +146,9 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 		}
 	}
 	// Keys set to Tauri's defaults change nothing and are not reported.
-	// app.withGlobalTauri is translated (window.__TAURI__ is injected).
-	for _, quiet := range []string{"app.withGlobalTauri", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
+	// app.withGlobalTauri is translated (window.__TAURI__ is injected), and so
+	// is app.security.capabilities.
+	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}

@@ -3,10 +3,7 @@
 package runtime
 
 import (
-	"context"
-
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
@@ -92,6 +89,9 @@ func platformOptions(opts AppOptions) []linuxrt.Option {
 		lOpts = append(lOpts, linuxrt.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
 	}
 	_ = opts.DirectComposition // Windows-only; no-op on linux.
+	if len(opts.LocalOrigins) > 0 {
+		lOpts = append(lOpts, linuxrt.WithLocalOrigins(opts.LocalOrigins...))
+	}
 	if opts.IPCPolicy != nil {
 		lOpts = append(lOpts, linuxrt.WithIPCPolicy(opts.IPCPolicy))
 	}
@@ -104,10 +104,7 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) linuxrt.Scheme
 			return
 		}
 		run := func() {
-			ctx := context.Background()
-			if label := task.WindowLabel(); label != "" {
-				ctx = ipc.WithWindowLabel(ctx, label)
-			}
+			ctx := linuxrt.SchemeTaskContext(task)
 			status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
 			_ = task.Respond(status, headers, body)
 		}

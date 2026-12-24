@@ -63,7 +63,21 @@ const TransportCodecJS = `
     }
     return data === undefined ? null : data;
   }
-  const GOURI_DIRECT_IPC_MAX_URL = 4096;
+  // Numbers of calls differ between pages, so that a page cannot be taken for
+  // the one before it in the same window.
+  const gouriPageID = "gouri_" + Array.from(crypto.getRandomValues(new Uint32Array(2)), function(n) { return n.toString(36); }).join("") + "_";
+  // The invoke key is only in this closure. WebView2 also runs init scripts in
+  // frames; a frame of another site gets no key.
+  const gouriInvokeKey = (function() {
+    try {
+      if (window.top && window.top !== window) void window.top.location.href;
+      return "__GOURI_INVOKE_KEY_VALUE__";
+    } catch (_) {
+      return "";
+    }
+  })();
+  const GOURI_DIRECT_IPC_MAX_BODY = 4 * 1024 * 1024;
+  let gouriDirectRefused = false;
   function gouriIsMainThreadOnlyCmd(cmd) {
     return (
       cmd === "plugin:window|start_dragging" ||
@@ -99,13 +113,14 @@ const TransportCodecJS = `
     }
     return null;
   }
-  function gouriBuildDirectIPCURL(cmd, args, options, id, windowLabel) {
+  function gouriBuildDirectIPCRequest(cmd, args, options, id, windowLabel) {
     if (typeof cmd !== "string" || cmd.length === 0) return null;
     if (gouriIsMainThreadOnlyCmd(cmd)) return null;
     if (args instanceof ArrayBuffer || ArrayBuffer.isView(args)) return null;
     if (options && typeof options === "object" && (options.headers || options.signal)) return null;
     const base = gouriResolveDirectIPCBase();
     if (!base) return null;
+    const init = { method: "POST", headers: { "X-Gouri-Invoke-Key": gouriInvokeKey } };
     let url = base + "/" + encodeURIComponent(cmd);
     let sep = "?";
     if (id) {
@@ -124,13 +139,12 @@ const TransportCodecJS = `
         return null;
       }
       if (jsonArgs !== undefined) {
-        url += sep + "a=" + encodeURIComponent(jsonArgs);
+        if (jsonArgs.length > GOURI_DIRECT_IPC_MAX_BODY) return null;
+        init.headers["Content-Type"] = "application/json";
+        init.body = jsonArgs;
       }
     }
-    if (url.length > GOURI_DIRECT_IPC_MAX_URL) {
-      return null;
-    }
-    return url;
+    return { url: url, init: init };
   }
   function gouriParseIPCResponse(res) {
     const getHdr = res && res.headers && typeof res.headers.get === "function"
@@ -165,8 +179,8 @@ const TransportCodecJS = `
     return res.arrayBuffer();
   }
   function gouriDirectInvoke(cmd, args, options, id, windowLabel, fallbackFn) {
-    const url = gouriBuildDirectIPCURL(cmd, args, options, id, windowLabel);
-    if (!url) {
+    const request = gouriDirectRefused ? null : gouriBuildDirectIPCRequest(cmd, args, options, id, windowLabel);
+    if (!request) {
       return fallbackFn();
     }
     const fetchFn = typeof window !== "undefined" && typeof window.fetch === "function"
@@ -177,7 +191,7 @@ const TransportCodecJS = `
     }
     let fetchPromise;
     try {
-      fetchPromise = fetchFn(url);
+      fetchPromise = fetchFn(request.url, request.init);
     } catch (_) {
       return fallbackFn();
     }
@@ -186,6 +200,12 @@ const TransportCodecJS = `
         ? function(name) { return res.headers.get(name); }
         : function() { return null; };
       const ipcStatus = getHdr("X-Gouri-IPC-Status");
+      if (res && (res.status === 403 || res.status === 405)) {
+        // The request itself was refused and nothing ran: this webview does
+        // not send all of it. Messages do not depend on that.
+        gouriDirectRefused = true;
+        return { __gouriFallback__: true };
+      }
       if (!ipcStatus) {
         return { __gouriFallback__: true };
       }
@@ -231,22 +251,39 @@ const TransportCodecJS = `
     }
     return "gouri://__ipc_res__/" + encodeURIComponent(token);
   }
-  function gouriFetchIPCResponse(pending, id, token) {
+  // Fetches a response that is too large for a message. If the page cannot fetch
+  // it, post asks for the same response in a message; the token is still good.
+  function gouriFetchIPCResponse(pending, id, token, post) {
     if (typeof id !== "string" || !id) return;
     const entry = pending.get(id);
     if (!entry) return;
-    pending.delete(id);
+    const askInMessage = function() {
+      try {
+        post(JSON.stringify({ id: id, __GOURI_RESPONSE__: token, __GOURI_INVOKE_KEY__: gouriInvokeKey }));
+      } catch (err) {
+        pending.delete(id);
+        entry.reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
     const fetchFn = typeof window !== "undefined" && typeof window.fetch === "function"
       ? window.fetch.bind(window)
       : (typeof fetch === "function" ? fetch : null);
     if (!fetchFn) {
-      entry.reject(new Error("ERR_IPC_UNAVAILABLE: global fetch API is not available"));
+      askInMessage();
       return;
     }
     const url = gouriBuildIPCResURL(token);
-    fetchFn(url).then(function(res) {
-      return gouriParseIPCResponse(res);
-    }).then(function(val) {
+    fetchFn(url, { method: "POST", headers: { "X-Gouri-Invoke-Key": gouriInvokeKey } }).then(function(res) {
+      if (!res || res.status === 403 || res.status === 405 || !res.headers || !res.headers.get("X-Gouri-IPC-Status")) {
+        askInMessage();
+        return;
+      }
+      pending.delete(id);
+      return gouriSettleIPCResponse(entry, id, Promise.resolve(res).then(gouriParseIPCResponse));
+    }, askInMessage);
+  }
+  function gouriSettleIPCResponse(entry, id, parsed) {
+    return parsed.then(function(val) {
       const resolved = val === undefined ? null : val;
       entry.resolve(resolved);
       if (window.__GOURI_INTERNALS__ && typeof window.__GOURI_INTERNALS__.onResolve === "function") {
