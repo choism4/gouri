@@ -62,15 +62,21 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          set -euo pipefail
-          go run ./e2e/parity/runner summary -out parity-reports/summary.txt \
-            parity-reports/darwin/report.json \
-            parity-reports/windows/report.json
-          cat parity-reports/summary.txt >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          go run ./e2e/parity/runner summary \
+            -expect darwin,windows \
+            -out parity-reports/summary.txt \
+            darwin=parity-reports/darwin/report.json \
+            windows=parity-reports/windows/report.json
+          status=$?
+          if [ -f parity-reports/summary.txt ]; then
+            cat parity-reports/summary.txt >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
           for os in darwin windows; do
             if [ -f "parity-reports/$os/report.md" ]; then
               cat "parity-reports/$os/report.md" >> "$GITHUB_STEP_SUMMARY"
               echo "" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
+          exit $status

@@ -21,7 +21,9 @@ type run struct {
 	readerBin    string
 	sentinel     string
 	storageToken string
+	storage      *storageDirs
 	extraFacts   map[string]any
+	stepProblems []string
 
 	app     *app
 	in      *hands
@@ -118,6 +120,10 @@ func (r *run) record(name string, silent bool, do func() error) {
 	var problem string
 	if s.Streams, s.Order, problem = r.app.cut(last); problem != "" {
 		problems = append(problems, problem)
+	}
+	if len(r.stepProblems) > 0 {
+		problems = append(problems, r.stepProblems...)
+		r.stepProblems = nil
 	}
 	s.Problem = strings.Join(problems, "; ")
 	for k, v := range r.extraFacts {

@@ -34,6 +34,10 @@ type Result struct {
 	// values (a wrong style flag shows in every scenario).
 	Repeated int `json:"repeated"`
 	New      int `json:"new"`
+	// DecisionOnly is true when Status is Different and every difference is
+	// explained solely by known_differences.json entries carrying a Decision.
+	// Such scenarios are never counted as equal.
+	DecisionOnly bool `json:"decisionOnly,omitempty"`
 }
 
 // Report is the whole comparison for one OS.
@@ -116,11 +120,45 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	switch {
 	case len(res.Diffs) > 0:
 		res.Status = Different
+		res.DecisionOnly = allByDecision(known, res.Diffs)
 	case len(res.Reasons) > 0:
 		res.Status = Inconclusive
 	default:
 		res.Status = Same
 	}
+}
+
+func allByDecision(known knownList, diffs []Diff) bool {
+	if len(diffs) == 0 {
+		return false
+	}
+	hasDecision := map[string]bool{}
+	for _, k := range known {
+		if k.Decision != "" {
+			hasDecision[k.ID] = true
+		}
+	}
+	for _, d := range diffs {
+		if d.Known == "" || !hasDecision[d.Known] {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Report) decisionCount() int {
+	n := 0
+	for _, res := range r.Results {
+		if res.Status == Different && res.DecisionOnly {
+			n++
+		}
+	}
+	return n
+}
+
+func summaryCounts(equal, measured, notMeasured, byDecision int) string {
+	return fmt.Sprintf("equal %d of %d measured, %d not measured, %d different by decision",
+		equal, measured, notMeasured, byDecision)
 }
 
 // Findings lists what the comparison found and the lists do not say: new
@@ -163,6 +201,10 @@ func cell(s string) string {
 func (r *Report) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Tauri versus Gouri on %s\n\n", r.OS)
+	equal := r.Counts[Same]
+	measured := r.Counts[Same] + r.Counts[Different]
+	notMeasured := r.Counts[Inconclusive] + r.Counts[Blocked]
+	fmt.Fprintf(&b, "%s\n\n", summaryCounts(equal, measured, notMeasured, r.decisionCount()))
 	fmt.Fprintf(&b, "%d same, %d different, %d inconclusive, %d blocked\n\n", r.Counts[Same], r.Counts[Different], r.Counts[Inconclusive], r.Counts[Blocked])
 	b.WriteString("| Scenario | Result | Differences | First seen here | Not yet tracked | Tauri vs Tauri |\n| --- | --- | ---: | ---: | ---: | --- |\n")
 	for _, res := range r.Results {
@@ -258,23 +300,33 @@ func (r *Report) Markdown() string {
 }
 
 // CombinedSummary renders one line summing the scenario counts across reports
-// (e.g. both darwin and windows together).
-func CombinedSummary(reports []*Report) string {
-	var same, diff, inc, blk int
+// (e.g. both darwin and windows together). Each entry in missing names an
+// expected report that was absent, unreadable, empty, or invalid and counts as
+// not measured.
+func CombinedSummary(reports []*Report, missing []string) string {
+	var equal, measured, notMeasured, byDecision int
 	var names []string
 	for _, r := range reports {
 		if r == nil {
 			continue
 		}
 		names = append(names, r.OS)
-		same += r.Counts[Same]
-		diff += r.Counts[Different]
-		inc += r.Counts[Inconclusive]
-		blk += r.Counts[Blocked]
+		equal += r.Counts[Same]
+		measured += r.Counts[Same] + r.Counts[Different]
+		notMeasured += r.Counts[Inconclusive] + r.Counts[Blocked]
+		byDecision += r.decisionCount()
 	}
-	if len(names) == 0 {
-		return "Total: no report available"
+	notMeasured += len(missing)
+	if len(names) == 0 && len(missing) == 0 {
+		return "Total: " + summaryCounts(0, 0, 0, 0) + " (no report available)"
 	}
-	return fmt.Sprintf("Total (%s): %d same, %d different, %d inconclusive, %d blocked",
-		strings.Join(names, " + "), same, diff, inc, blk)
+	line := "Total"
+	if len(names) > 0 {
+		line += " (" + strings.Join(names, " + ") + ")"
+	}
+	line += ": " + summaryCounts(equal, measured, notMeasured, byDecision)
+	if len(missing) > 0 {
+		line += " (missing: " + strings.Join(missing, "; ") + ")"
+	}
+	return line
 }

@@ -82,7 +82,8 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	a := &app{opts: opts, scratch: scratch, aliases: strings.NewReplacer(names...), exited: make(chan struct{})}
 	a.state, a.capture = a.nativeState, captureScreen
 	a.cmd = exec.Command(bin)
-	a.cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
+	env := append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
+	a.cmd.Env = append(env, opts.extraEnv...)
 	a.cmd.Stderr = &a.stderr
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
@@ -165,12 +166,14 @@ func (a *app) alive() bool {
 // stop ends the process without going through the app's own exit path; the
 // scenarios about exiting do that themselves and record it.
 func (a *app) stop() {
-	if a.alive() {
+	if a.alive() && a.cmd != nil && a.cmd.Process != nil {
 		_ = a.cmd.Process.Kill()
 	}
-	select {
-	case <-a.exited:
-	case <-time.After(10 * time.Second):
+	if a.cmd != nil {
+		select {
+		case <-a.exited:
+		case <-time.After(10 * time.Second):
+		}
 	}
 	if a.stopNative != nil {
 		a.stopNative()

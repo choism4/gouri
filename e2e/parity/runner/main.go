@@ -40,6 +40,7 @@ type options struct {
 	runs         int
 	recording    string
 	storageToken string
+	extraEnv     []string
 	builds       map[string]string // hash of the binary, by runtime
 	only         *regexp.Regexp
 	shard, of    int
@@ -236,15 +237,22 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 	}
 	startBin := bin
 	readerBin := bin
+	var stDirs *storageDirs
 	if s.name == "storage" {
 		o.storageToken = "parity-storage-" + t.RunID
+		stDirs, err = newStorageDirs(o.scratch, t.RunID)
+		if err != nil {
+			return nil, fmt.Errorf("storage dirs: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(stDirs.root) }()
+		o.extraEnv = stDirs.env()
 		startBin = o.tauri
 	}
 	a, err := startApp(o, startBin, s.config(), sentinel)
 	if err != nil {
 		return nil, err
 	}
-	r := &run{opts: o, readerBin: readerBin, sentinel: sentinel, storageToken: o.storageToken, app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
+	r := &run{opts: o, readerBin: readerBin, sentinel: sentinel, storageToken: o.storageToken, storage: stDirs, app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
 	defer func() { r.app.stop() }()
 	defer r.undo.onInterrupt()()
 	defer restoreAll(in, r.undo, &err)

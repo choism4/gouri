@@ -211,7 +211,7 @@
   ],
   "storage": [
    {"step": "write", "facts": {"storage.write.localStorage": "<storage token>", "storage.write.indexedDB": "<storage token>"}},
-   {"step": "read", "darwin": {"facts": {"storage.read.origin": "tauri://localhost"}}, "windows": {"facts": {"storage.read.origin": "http://tauri.localhost"}}}
+   {"step": "read", "facts": {"storage.read.localStorage": "<storage token>", "storage.read.indexedDB": "<storage token>"}, "darwin": {"facts": {"storage.read.origin": "tauri://localhost"}}, "windows": {"facts": {"storage.read.origin": "http://tauri.localhost"}}}
   ]
  }
 }

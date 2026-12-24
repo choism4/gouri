@@ -240,31 +240,84 @@ func verdict(rep *oracle.Report, findings []string) (code int, err error) {
 	return code, fmt.Errorf("%d finding(s), %d gap(s) in the evidence:\n  %s", len(findings), len(gaps), strings.Join(append(findings, gaps...), "\n  "))
 }
 
-// writeSummary reads one or more report.json files and prints a single combined
-// count line (optionally writing it to -out).
+// writeSummary reads every expected report.json (passed as name=path with
+// -expect listing all expected systems/parts) and writes a single combined count
+// line. Every missing, unreadable, empty, or invalid report is named, counted
+// as "not measured", and makes the command return an error.
 func writeSummary(args []string) error {
 	fs := flag.NewFlagSet("summary", flag.ExitOnError)
 	out := fs.String("out", "", "write the summary line here (default: stdout)")
+	expect := fs.String("expect", "", "comma-separated list of expected systems or parts (e.g. darwin,windows)")
 	_ = fs.Parse(args)
+
+	var expected []string
+	for _, raw := range strings.Split(*expect, ",") {
+		if name := strings.TrimSpace(raw); name != "" {
+			expected = append(expected, name)
+		}
+	}
+	if len(expected) == 0 {
+		return errors.New("summary requires -expect listing the expected systems or parts")
+	}
+
+	paths := map[string]string{}
+	for _, arg := range fs.Args() {
+		name, path, ok := strings.Cut(arg, "=")
+		if !ok || strings.TrimSpace(name) == "" || strings.TrimSpace(path) == "" {
+			return fmt.Errorf("summary argument %q must be name=path", arg)
+		}
+		paths[strings.TrimSpace(name)] = strings.TrimSpace(path)
+	}
+
 	var reps []*oracle.Report
-	for _, path := range fs.Args() {
+	var missing []string
+	for _, name := range expected {
+		path, ok := paths[name]
+		if !ok {
+			missing = append(missing, name+": missing path")
+			continue
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			if os.IsNotExist(err) {
-				continue
+				missing = append(missing, name+": missing")
+			} else {
+				missing = append(missing, fmt.Sprintf("%s: unreadable (%v)", name, err))
 			}
-			return err
+			continue
+		}
+		if len(strings.TrimSpace(string(data))) == 0 {
+			missing = append(missing, name+": empty")
+			continue
 		}
 		var rep oracle.Report
 		if err := json.Unmarshal(data, &rep); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			missing = append(missing, fmt.Sprintf("%s: invalid JSON (%v)", name, err))
+			continue
+		}
+		totalCounts := 0
+		for _, n := range rep.Counts {
+			totalCounts += n
+		}
+		if rep.OS == "" || (len(rep.Results) == 0 && totalCounts == 0) {
+			missing = append(missing, name+": empty report")
+			continue
 		}
 		reps = append(reps, &rep)
 	}
-	line := oracle.CombinedSummary(reps) + "\n"
+
+	line := oracle.CombinedSummary(reps, missing) + "\n"
+	var writeErr error
 	if *out == "" {
 		fmt.Print(line)
-		return nil
+	} else {
+		writeErr = os.WriteFile(*out, []byte(line), 0o644)
 	}
-	return os.WriteFile(*out, []byte(line), 0o644)
+	if writeErr != nil {
+		return writeErr
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("incomplete summary (%d not measured): %s", len(missing), strings.Join(missing, "; "))
+	}
+	return nil
 }
