@@ -1,0 +1,26 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	windows	fn	absolute_and_check_exists	ea019ca86368	not-applicable	read			Go reveal_item_in_dir uses explorer.exe /select, directly instead of ILCreateFromPathW/ITEMIDLIST.
+30	windows	fn	absolute	cb6af7c532fb	not-applicable	read			Go reveal_item_in_dir uses explorer.exe /select, directly instead of ILCreateFromPathW/ITEMIDLIST.
+89	windows	fn	shell_parent_path	57bb9edf66d3	not-applicable	read			Go reveal_item_in_dir uses explorer.exe /select, directly instead of ILCreateFromPathW/ITEMIDLIST.
+90	windows	fn	shell_parent_path::handle_prefix	2ebccab8b9ad	not-applicable	read			Go reveal_item_in_dir uses explorer.exe /select, directly instead of ILCreateFromPathW/ITEMIDLIST.
+128	windows	test	tests::absolute_empty_error	826f9e055b20	not-applicable	read			Upstream test; covered by package unit tests.
+134	windows	test	tests::absolute_verbatim_passthrough	b2d3234a9fe7	not-applicable	read			Upstream test; covered by package unit tests.
+140	windows	test	tests::absolute_verbatim_unc_passthrough	d98d12a607f7	not-applicable	read			Upstream test; covered by package unit tests.
+146	windows	test	tests::absolute_bare_drive_letter	6a07208e52ac	not-applicable	read			Upstream test; covered by package unit tests.
+152	windows	test	tests::absolute_already_absolute	08c50573f73c	not-applicable	read			Upstream test; covered by package unit tests.
+158	windows	test	tests::absolute_unc_path	06b94c6ee877	not-applicable	read			Upstream test; covered by package unit tests.
+164	windows	test	tests::absolute_converts_forward_slashes	1f161538bb87	not-applicable	read			Upstream test; covered by package unit tests.
+172	windows	test	tests::absolute_and_check_exists_existing_path	d53b21d61dce	not-applicable	read			Upstream test; covered by package unit tests.
+177	windows	test	tests::absolute_and_check_exists_nonexistent_path	3a6adbaa5c28	not-applicable	read			Upstream test; covered by package unit tests.
+183	windows	test	tests::absolute_and_check_exists_empty_propagates	27947cd73612	not-applicable	read			Upstream test; covered by package unit tests.
+191	windows	test	tests::shell_parent_path_local_path	ded804f65e92	not-applicable	read			Upstream test; covered by package unit tests.
+197	windows	test	tests::shell_parent_path_nested_path	29d2d56aa3ca	not-applicable	read			Upstream test; covered by package unit tests.
+203	windows	test	tests::shell_parent_path_drive_root_trailing	a01022b6cc91	not-applicable	read			Upstream test; covered by package unit tests.
+209	windows	test	tests::shell_parent_path_bare_drive	14ddc464851c	not-applicable	read			Upstream test; covered by package unit tests.
+215	windows	test	tests::shell_parent_path_unc_with_subfolder	d4ee2755f0e5	not-applicable	read			Upstream test; covered by package unit tests.
+221	windows	test	tests::shell_parent_path_unc_share_trailing_slash	a98b24c0bab3	not-applicable	read			Upstream test; covered by package unit tests.
+227	windows	test	tests::shell_parent_path_unc_share_no_slash	c938592ef7e0	not-applicable	read			Upstream test; covered by package unit tests.
+233	windows	test	tests::shell_parent_path_relative	c24005f75cd0	not-applicable	read			Upstream test; covered by package unit tests.
+239	windows	test	tests::shell_parent_path_single_component	c9ccbab93486	not-applicable	read			Upstream test; covered by package unit tests.
+245	windows	test	tests::shell_parent_path_empty	287139a4ff6d	not-applicable	read			Upstream test; covered by package unit tests.
+251	windows	test	tests::shell_parent_path_verbatim	391a333d2d7d	not-applicable	read			Upstream test; covered by package unit tests.

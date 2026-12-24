@@ -1,0 +1,52 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+83	macos,windows,linux,ios,android	method	CommandChild::write	bf172d59b83e	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+90	macos,windows,linux,ios,android	method	CommandChild::kill	06c52a65a6fa	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+99	macos,windows,linux,ios,android	method	CommandChild::send_kill	fe4746b670d6	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+128	macos,windows,linux,ios,android	method	CommandChild::pid	dd51ac95f16d	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+133	macos,windows,linux,ios,android	impl	<CommandChild as Drop>	9853451d55b0	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+135	macos,windows,linux,ios,android	method	<CommandChild as Drop>::drop	5a5a2ce2bec8	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+154	macos,windows,linux,ios,android	method	ExitStatus::code	7f806560b69a	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+159	macos,windows,linux,ios,android	method	ExitStatus::success	a2d5c75ad823	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+175	macos,windows,linux,ios,android	fn	relative_command_path	0f8f910cb083	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+210	macos,windows,linux,ios,android	impl	<StdCommand as From<Command>>	3d8ead3e0cdf	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+211	macos,windows,linux,ios,android	method	<StdCommand as From<Command>>::from	2694bbc3879b	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+217	macos,windows,linux,ios,android	method	Command::new	59996b34a9e2	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+238	macos,windows,linux,ios,android	method	Command::new_sidecar	b417d142d757	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+244	macos,windows,linux,ios,android	method	Command::arg	06704003db7a	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+251	macos,windows,linux,ios,android	method	Command::args	9e004fbd5717	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+262	macos,windows,linux,ios,android	method	Command::env_clear	d08eca75ee3f	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+269	macos,windows,linux,ios,android	method	Command::env	7a34a5912aa3	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+280	macos,windows,linux,ios,android	method	Command::envs	1626cedcabc1	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+292	macos,windows,linux,ios,android	method	Command::current_dir	0d9fd838fa1b	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+298	macos,windows,linux,ios,android	method	Command::set_raw_out	b45bd712f642	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+308	macos,windows,linux,ios,android	method	Command::set_process_group	05446504e3be	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+323	macos,windows,linux,ios,android	method	Command::kill_on_drop	5219ddcd9771	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+387	macos,windows,linux,ios,android	method	Command::spawn	c5d19794eacf	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+434	macos,windows,linux,ios,android	handler	Command::spawn::spawn	782cbebc1f1c	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+484	macos,windows,linux,ios,android	method	Command::status	0dd71827bef2	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+511	macos,windows,linux,ios,android	method	Command::output	11937f0ef1ba	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+520	macos,windows,linux,ios,android	branch	Command::output::on CommandEvent::Terminated	da4f00bb8fb4	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+523	macos,windows,linux,ios,android	branch	Command::output::on CommandEvent::Stdout	82ffb0ccb308	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+527	macos,windows,linux,ios,android	branch	Command::output::on CommandEvent::Stderr	317e0cec2125	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+531	macos,windows,linux,ios,android	branch	Command::output::on CommandEvent::Error	a9d196e703e8	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+542	macos,windows,linux,ios,android	fn	read_raw_bytes	f45e9bccc503	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+569	macos,windows,linux,ios,android	fn	read_line	adc7604b28ef	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+593	macos,windows,linux,ios,android	fn	spawn_pipe_reader	9ec0e9066c23	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+599	macos,windows,linux,ios,android	handler	spawn_pipe_reader::spawn	726697e64a74	translated	read		internal/port/tauripluginshell/process.go#Command.Spawn	Translated Command, CommandChild, Spawn, Output, and line reader.
+616	macos,windows,linux,ios,android	test	tests::relative_command_path_resolves	3530f1030ccd	not-applicable	read			Upstream test; covered by package unit tests.
+644	macos,linux,ios,android	test	tests::test_cmd_spawn_output	99f22fa695af	not-applicable	read			Upstream test; covered by package unit tests.
+665	macos,linux,ios,android	test	tests::test_cmd_spawn_raw_output	8c467ab86acb	not-applicable	read			Upstream test; covered by package unit tests.
+687	macos,linux,ios,android	test	tests::test_cmd_spawn_fail	3a3d47965ab4	not-applicable	read			Upstream test; covered by package unit tests.
+712	macos,linux,ios,android	test	tests::test_cmd_spawn_raw_fail	35b53c7373cd	not-applicable	read			Upstream test; covered by package unit tests.
+736	macos,linux,ios,android	test	tests::test_cmd_output_output	b10a01f4e687	not-applicable	read			Upstream test; covered by package unit tests.
+749	macos,linux,ios,android	test	tests::test_cmd_output_output_fail	bdf1f8aa7bb4	not-applicable	read			Upstream test; covered by package unit tests.
+762	macos,linux,ios,android	test	tests::test_cmd_spawn_process_group_output	6c872405c350	not-applicable	read			Upstream test; covered by package unit tests.
+785	macos,linux,ios,android	test	tests::test_cmd_process_group_kill	87e3afba8e6a	not-applicable	read			Upstream test; covered by package unit tests.
+830	macos,linux,ios,android	test	tests::test_cmd_kill_on_drop	c007e448f1ef	not-applicable	read			Upstream test; covered by package unit tests.
+844	macos,linux,ios,android	test	tests::test_cmd_no_kill_on_drop_by_default	752fd9024ad3	not-applicable	read			Upstream test; covered by package unit tests.
+857	macos,linux,ios,android	test	tests::test_cmd_kill_on_drop_process_group	18edb7a057e5	not-applicable	read			Upstream test; covered by package unit tests.
+874	macos,windows,linux,ios,android	test	tests::test_cmd_process_group_output	b54d02610141	not-applicable	read			Upstream test; covered by package unit tests.
+892	macos,windows,linux,ios,android	test	tests::test_cmd_kill_after_exit	8125bb59c0cc	not-applicable	read			Upstream test; covered by package unit tests.
+1000	macos,windows,linux,ios,android	test	tests::test_pyinstaller_simulation_without_process_group	0871ad0ce261	not-applicable	read			Upstream test; covered by package unit tests.
+1027	macos,windows,linux,ios,android	test	tests::test_pyinstaller_simulation_with_process_group	cc9d4df21340	not-applicable	read			Upstream test; covered by package unit tests.
+1056	macos,windows,linux,ios,android	test	tests::test_process_group_kill_after_leader_exit	702229cda1e2	not-applicable	read			Upstream test; covered by package unit tests.

@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+63	macos,windows,linux,ios,android	method	Shell::command	34dbd37c3737	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+71	macos,windows,linux,ios,android	method	Shell::sidecar	3287d9352ada	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+81	macos,windows,linux	method	Shell::open	e396998a78eb	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+91	ios,android	method	Shell::open#2	4c008442a4a0	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+113	macos,windows,linux,ios,android	trait-fn	trait ShellExt::shell	6803f4fecce5	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+116	macos,windows,linux,ios,android	impl	<T as ShellExt<R>>	501502d20c19	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+117	macos,windows,linux,ios,android	method	<T as ShellExt<R>>::shell	ce79e83cfd2b	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+134	macos,windows,linux,ios,android	fn	init	5b3c0f5dd9ea	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+163	macos,windows,linux,ios,android	handler	init::on_event	22b5bfb673f0	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.
+178	macos,windows,linux,ios,android	fn	open_scope	3f1b26619f21	translated	read		internal/port/tauripluginshell/lib.go#Init	Translated shell plugin Init and openScopeFromConfig.

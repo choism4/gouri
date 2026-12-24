@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	macos,windows,linux,ios,android	fn	open	48c486f5dda8	translated	read		internal/port/tauripluginopener/open.go#openTarget	Translated OpenURL and OpenPath without shell interpolation.
+33	macos,windows,linux,ios,android	fn	open_url	9438772fe28a	translated	read		internal/port/tauripluginopener/open.go#openTarget	Translated OpenURL and OpenPath without shell interpolation.
+54	macos,windows,linux,ios,android	fn	open_path	565dbcb6d309	translated	read		internal/port/tauripluginopener/open.go#openTarget	Translated OpenURL and OpenPath without shell interpolation.

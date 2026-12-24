@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	fn	get_event_buffer	b1f3d478c254	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+51	macos,windows,linux,ios,android	method	JSCommandEvent::new	9a605528bcd1	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+53	macos,windows,linux,ios,android	branch	JSCommandEvent::new::on CommandEvent::Terminated	b20930375a71	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+54	macos,windows,linux,ios,android	branch	JSCommandEvent::new::on CommandEvent::Error	16c3daf93070	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+55	macos,windows,linux,ios,android	branch	JSCommandEvent::new::on CommandEvent::Stderr	bc881a3d2daf	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+58	macos,windows,linux,ios,android	branch	JSCommandEvent::new::on CommandEvent::Stdout	c17c8e9448ad	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+98	macos,windows,linux,ios,android	fn	default_env	e0f4e27ccb26	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+103	macos,windows,linux,ios,android	fn	prepare_cmd	d822ae115d9b	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+202	macos,windows,linux,ios,android	fn	execute	3b7faa7ef508	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+244	macos,windows,linux,ios,android	fn	spawn	346b7058cbc9	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+263	macos,windows,linux,ios,android	handler	spawn::spawn	3838e5322bfb	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+271	macos,windows,linux,ios,android	fn	spawn::send	5da82ba1f7f3	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+291	macos,windows,linux,ios,android	fn	stdin_write	7aeeecba31ee	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+308	macos,windows,linux,ios,android	fn	kill	23da86d36bcf	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.
+323	macos,windows,linux,ios,android	fn	open	79b6870cbc70	translated	read		internal/port/tauripluginshell/commands.go#Shell.dispatch	Translated shell IPC command dispatch.

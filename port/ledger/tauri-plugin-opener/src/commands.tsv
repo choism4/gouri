@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux,ios,android	fn	open_url	175abded0c5b	translated	read		internal/port/tauripluginopener/commands.go#Opener.extendAPI	Translated opener IPC commands open_url, open_path, reveal_item_in_dir.
+44	macos,windows,linux,ios,android	fn	open_path	34dc5144d289	translated	read		internal/port/tauripluginopener/commands.go#Opener.extendAPI	Translated opener IPC commands open_url, open_path, reveal_item_in_dir.
+74	macos,windows,linux,ios,android	fn	reveal_item_in_dir	778ef94ec167	translated	read		internal/port/tauripluginopener/commands.go#Opener.extendAPI	Translated opener IPC commands open_url, open_path, reveal_item_in_dir.
+76	macos,windows,linux,ios,android	handler	reveal_item_in_dir::spawn_blocking	3e3e706437fa	translated	read		internal/port/tauripluginopener/commands.go#Opener.extendAPI	Translated opener IPC commands open_url, open_path, reveal_item_in_dir.

@@ -383,6 +383,12 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 func (h *AppHandle) RuntimeHandle() rt.RuntimeHandle { return h.handle }
 func (h *AppHandle) RuntimeType() rt.RuntimeType     { return h.core.factory }
 func (h *AppHandle) RunOnMainThread(f func()) error  { return h.handle.RunOnMainThread(f) }
+func (h *AppHandle) Authority() *ipc.RuntimeAuthority {
+	if h == nil || h.core == nil || h.core.context == nil {
+		return nil
+	}
+	return h.core.context.Authority
+}
 func (h *AppHandle) Plugin(p *Plugin) error {
 	v := copyPlugin(p)
 	if e := v.initialize(h); e != nil {

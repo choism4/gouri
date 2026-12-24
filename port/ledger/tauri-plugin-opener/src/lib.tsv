@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+74	macos,windows,linux	method	Opener::open_url	a976d1a8ca28	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+100	ios,android	method	Opener::open_url#2	e85e2c4c7de4	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+128	macos,windows,linux	method	Opener::open_path	b93066d6cb05	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+158	ios,android	method	Opener::open_path#2	e683653eaead	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+173	macos,windows,linux,ios,android	method	Opener::reveal_item_in_dir	7d6a059833c7	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+182	macos,windows,linux,ios,android	method	Opener::reveal_items_in_dir	8c51aa5e4da0	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+194	macos,windows,linux,ios,android	trait-fn	trait OpenerExt::opener	7eb4daa938f2	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+197	macos,windows,linux,ios,android	impl	<T as OpenerExt<R>>	eda4a18e9592	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+198	macos,windows,linux,ios,android	method	<T as OpenerExt<R>>::opener	f0851c2674ca	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+208	macos,windows,linux,ios,android	impl	<Builder as Default>	36c3e861bade	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+209	macos,windows,linux,ios,android	method	<Builder as Default>::default	3677ed1cfbf6	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+218	macos,windows,linux,ios,android	method	Builder::new	63c4d46fb551	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+227	macos,windows,linux,ios,android	method	Builder::open_js_links_on_click	51a386823777	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+233	macos,windows,linux,ios,android	method	Builder::build	009a977335cd	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.
+268	macos,windows,linux,ios,android	fn	init	fb8c1d69266e	translated	read		internal/port/tauripluginopener/lib.go#Init	Translated Opener, Builder, and Init.

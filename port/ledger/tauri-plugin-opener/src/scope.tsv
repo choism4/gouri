@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+29	macos,windows,linux,ios,android	impl	<Entry as ScopeObject>	9d1ab6fc7e69	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+32	macos,windows,linux,ios,android	method	<Entry as ScopeObject>::deserialize	591ca59d3a49	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+63	macos,windows,linux,ios,android	method	Application::matches	cc3ece56f7fc	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+73	macos,windows,linux,ios,android	method	Entry::path	1df84f0ed1bb	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+80	macos,windows,linux,ios,android	method	Entry::matches_url	f88075ed4454	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+87	macos,windows,linux,ios,android	method	Entry::matches_path_program	95b120543462	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+104	macos,windows,linux,ios,android	method	Scope::new	019d0df98e3e	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+117	macos,windows,linux,ios,android	method	Scope::is_url_allowed	a38f0196dd62	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
+126	macos,windows,linux,ios,android	method	Scope::is_path_allowed	66e7131121c7	translated	read		internal/port/tauripluginopener/scope.go#Scope.IsURLAllowed	Translated URL glob and path scope checks.
