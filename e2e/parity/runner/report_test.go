@@ -18,7 +18,8 @@ import (
 const testCommit = "0123456789abcdef"
 
 // recording is a directory as `record` leaves it, with complete traces of real
-// scenarios: every observation required.json names, and the screenshots.
+// scenarios: every observation required.json names, the events that recorded.json
+// counts, and the screenshots.
 type recording struct {
 	t      *testing.T
 	dir    string
@@ -34,6 +35,10 @@ func recorded(t *testing.T, goos, name string, runs int) *recording {
 		t.Fatal(err)
 	}
 	essential, err := oracle.ParseEssential(list(t, "essential.json"), goos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed, err := oracle.ParseRules(list(t, "allowed.json"), goos)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +75,12 @@ func recorded(t *testing.T, goos, name string, runs int) *recording {
 				}
 				if i > 0 && i <= len(effects) {
 					does(&step, effects[i-1])
+				}
+				for _, rule := range allowed.List {
+					if at := slices.Index(rule.At, name+"/"+p.Name); at >= 0 && rule.Kind == oracle.KindSkipped {
+						stream, _, _ := strings.Cut(rule.Keys[0], ".")
+						step.Streams[stream] = append(step.Streams[stream], rule.Sequences[at]...)
+					}
 				}
 				x.Steps = append(x.Steps, step)
 			}
@@ -132,7 +143,7 @@ func (rec *recording) report(args ...string) (int, string) {
 		}
 	}
 	lists := rec.t.TempDir()
-	for _, name := range []string{"allowed.json", "required.json", "essential.json"} {
+	for _, name := range []string{"allowed.json", "recorded.json", "required.json", "essential.json"} {
 		if err := os.WriteFile(filepath.Join(lists, name), list(rec.t, name), 0o600); err != nil {
 			rec.t.Fatal(err)
 		}

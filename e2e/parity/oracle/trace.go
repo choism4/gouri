@@ -41,6 +41,8 @@ type Trace struct {
 	// Build is the hash of the app binary: all runs of a runtime must share it,
 	// and the two runtimes must not.
 	Build string `json:"build"`
+	// Image is the version of the machine image, if the runner has one.
+	Image string `json:"image,omitempty"`
 	// Blocked says why this machine cannot perform the scenario (for example a
 	// single display). It is about the machine, never about the app.
 	Blocked string `json:"blocked,omitempty"`

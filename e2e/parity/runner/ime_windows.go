@@ -58,7 +58,7 @@ var (
 	pGetGUIThreadInfo  = user32.NewProc("GetGUIThreadInfo")
 	pGetKeyboardLayout = user32.NewProc("GetKeyboardLayout")
 	pKeybdEvent        = user32.NewProc("keybd_event")
-	pMapVirtualKey     = user32.NewProc("MapVirtualKeyW")
+	pMapVirtualKeyEx   = user32.NewProc("MapVirtualKeyExW")
 	errNoProfile       = errors.New("the Korean input method is not registered")
 	koreanInstall      bool // tried once in this process
 	koreanInstallFail  error
@@ -221,9 +221,9 @@ func (m profileManager) active() (inputProfile, error) {
 	return p, hresult("GetActiveProfile", r)
 }
 
-// focused returns the window with the keyboard focus and the language of its
-// thread. The window of a WebView2 page belongs to another process.
-func focused() (hwnd uintptr, lang uint16) {
+// koreanFocus returns the window with the keyboard focus and the keyboard layout
+// of its thread. The window of a WebView2 page belongs to another process.
+func koreanFocus() (hwnd, layout uintptr, err error) {
 	info := struct {
 		size, flags                                 uint32
 		active, focus, capture, menu, moving, caret uintptr
@@ -231,10 +231,13 @@ func focused() (hwnd uintptr, lang uint16) {
 	}{}
 	info.size = uint32(unsafe.Sizeof(info))
 	if call(pGetGUIThreadInfo, 0, uintptr(unsafe.Pointer(&info))) == 0 || info.focus == 0 {
-		return 0, 0
+		return 0, 0, errors.New("no window has the keyboard focus")
 	}
-	thread := call(pGetWindowThreadPID, info.focus, 0)
-	return info.focus, uint16(call(pGetKeyboardLayout, thread))
+	layout = call(pGetKeyboardLayout, call(pGetWindowThreadPID, info.focus, 0))
+	if lang := uint16(layout); lang != langKorean {
+		return 0, 0, fmt.Errorf("the focused window has the keyboard language 0x%04X, want 0x%04X", lang, langKorean)
+	}
+	return info.focus, layout, nil
 }
 
 // hangulOn takes the input method out of its Latin mode, in which every new
@@ -249,12 +252,9 @@ func hangulOn(in *hands) error {
 
 // hangulMode says whether the input method of the focused window composes.
 func hangulMode() (bool, error) {
-	hwnd, lang := focused()
-	if hwnd == 0 {
-		return false, errors.New("no window has the keyboard focus")
-	}
-	if lang != langKorean {
-		return false, fmt.Errorf("the focused window has the keyboard language 0x%04X, want 0x%04X", lang, langKorean)
+	hwnd, _, err := koreanFocus()
+	if err != nil {
+		return false, err
 	}
 	const control, getMode, native = 0x0283, 1, 1 // WM_IME_CONTROL, IMC_GETCONVERSIONMODE, IME_CMODE_NATIVE
 	mode, ok := sendTimeout(call(pGetDefaultIMEWnd, hwnd), control, getMode, 0)
@@ -267,13 +267,28 @@ func hangulMode() (bool, error) {
 // candidateKey asks for the Hanja of the syllable.
 func candidateKey(in *hands) error { return pressVK(in, "Hanja", vkHanja) }
 
-// pressVK presses a key that only a Korean keyboard has.
+// pressVK presses a key that only a Korean keyboard has. The page sees the scan
+// code, so that comes from the layout of the focused window: the threads of the
+// runner can have others, without the key. On a Korean keyboard with 101 keys,
+// Hangul is the right Alt and Hanja the right Ctrl key, whose codes are extended:
+// https://github.com/microsoft/win32metadata/blob/d6d7983138d82991cdaf76f855dc0ab3b70bb8a5/generation/WinSDK/RecompiledIdlHeaders/um/kbd.h#L1362-L1373
 func pressVK(in *hands, name string, vk uintptr) error {
-	const up = 2
-	scan := call(pMapVirtualKey, vk, 0)
-	call(pKeybdEvent, vk, scan, 0, 0)
+	const extended, up, toExtendedScanCode = 1, 2, 4
+	_, layout, err := koreanFocus()
+	if err != nil {
+		return findingf("%v", err)
+	}
+	scan := call(pMapVirtualKeyEx, vk, toExtendedScanCode, layout)
+	if scan == 0 {
+		return fmt.Errorf("the keyboard layout 0x%X has no %s key", layout, name)
+	}
+	var flags uintptr
+	if scan>>8 == 0xE0 {
+		flags = extended
+	}
+	call(pKeybdEvent, vk, scan&0xFF, flags, 0)
 	time.Sleep(30 * time.Millisecond)
-	call(pKeybdEvent, vk, scan, up, 0)
+	call(pKeybdEvent, vk, scan&0xFF, flags|up, 0)
 	return in.did(nil, "press %s", name)
 }
 
