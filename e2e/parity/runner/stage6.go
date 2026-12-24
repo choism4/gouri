@@ -554,8 +554,35 @@ func assetProtocolScenario(r *run) {
 	}
 }
 
+// alertButton is the left one of the two buttons in the alert that is open on macOS, from the last frame that
+// AppKit reported for it. The buttons share the width of an alert between them, and sit at its lower edge.
+func alertButton(events []nativeEvent) (point, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		frame, _ := events[i].Data["frame"].([]any)
+		if strings.HasSuffix(events[i].Name, "@_NSAlertPanel") && len(frame) == 4 {
+			return point{num(frame[0]) + 0.27*num(frame[2]), num(frame[1]) + num(frame[3]) - 30}, true
+		}
+	}
+	return point{}, false
+}
+
 func dialogScenario(r *run) {
-	dialogCall := func(name, cmd string, makeArgs func() map[string]any, key osinput.Key) {
+	// refuse says no to a question. On Windows Escape does. AppKit gives Escape to a button that is called
+	// Cancel and to no other, so in an alert with Yes and No it is nothing: Tauri stays in it too, and in every
+	// step after it. There a person clicks No.
+	refuse := func() error {
+		if !mac {
+			return r.in.Press(osinput.KeyEscape, 0)
+		}
+		r.app.mu.Lock()
+		p, ok := alertButton(r.app.native[min(r.app.cutNative, len(r.app.native)):])
+		r.app.mu.Unlock()
+		if !ok {
+			return findingf("there is no alert to say no in")
+		}
+		return r.clickAt(p, 1)
+	}
+	dialogCall := func(name, cmd string, makeArgs func() map[string]any, key osinput.Key, answers ...func() error) {
 		r.step(name, func() error {
 			args := makeArgs()
 			if _, err := r.app.ask("main", "dialogAsync", map[string]any{"tag": name, "cmd": cmd, "args": args}, 5*time.Second); err != nil {
@@ -580,7 +607,13 @@ func dialogScenario(r *run) {
 			}
 			res := findResult()
 			if res == nil {
-				_ = r.in.Press(key, 0)
+				if len(answers) > 0 {
+					if err := answers[0](); err != nil {
+						return err
+					}
+				} else {
+					_ = r.in.Press(key, 0)
+				}
 				deadline := time.Now().Add(4 * time.Second)
 				for time.Now().Before(deadline) {
 					if res = findResult(); res != nil {
@@ -617,7 +650,7 @@ func dialogScenario(r *run) {
 	}, osinput.KeyReturn)
 	dialogCall("message-yesno-cancel", "plugin:dialog|message", func() map[string]any {
 		return map[string]any{"title": "Parity", "message": "Ask?", "buttons": "YesNo"}
-	}, osinput.KeyEscape)
+	}, osinput.KeyEscape, refuse)
 	dialogCall("ask-cmd", "plugin:dialog|ask", func() map[string]any {
 		return map[string]any{"title": "Parity", "message": "Ask cmd?"}
 	}, osinput.KeyEscape)

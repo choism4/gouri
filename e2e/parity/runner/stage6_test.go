@@ -75,3 +75,23 @@ func TestNormalizeSingleInstanceData(t *testing.T) {
 		}
 	}
 }
+
+// The frame is that of real Tauri on a runner, and the screenshot of that step shows No from 846 to 956.
+func TestAlertButton(t *testing.T) {
+	frame := func(name string, f ...any) nativeEvent {
+		return nativeEvent{Name: name, Data: map[string]any{"frame": f}}
+	}
+	events := []nativeEvent{
+		frame("NSWindowDidResize@_NSAlertPanel", 290.0, 199.0, 260.0, 204.0),
+		frame("NSWindowDidMove@_NSAlertPanel", 830.0, 408.0, 260.0, 204.0),
+		frame("NSWindowDidMove@main", 10.0, 20.0, 900.0, 640.0),
+		{Name: "NSWindowDidBecomeKey@_NSAlertPanel"},
+	}
+	p, ok := alertButton(events)
+	if !ok || p.X < 890 || p.X > 912 || p.Y != 582 {
+		t.Errorf("the button is at %v, %v; want about 901,582", p, ok)
+	}
+	if p, ok := alertButton(events[2:]); ok {
+		t.Errorf("no alert, but a button at %v", p)
+	}
+}
