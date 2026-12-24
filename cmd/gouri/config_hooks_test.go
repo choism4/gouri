@@ -464,3 +464,55 @@ func TestBackgroundHookHasAnOpenInput(t *testing.T) {
 	case <-time.After(time.Second):
 	}
 }
+
+// A child that ignores SIGTERM and keeps the stdout pipe open must still be killed by
+// stop() via SIGKILL to the whole process group, without hanging Wait().
+func TestBackgroundHookStopKillsSIGTERMResistantChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX SIGTERM trap test")
+	}
+	childPID := filepath.Join(t.TempDir(), "child.pid")
+	script := `trap '' TERM; sleep 60 & echo $! > ` + shellQuoteForTest(childPID) + `; wait`
+	var out, errb bytes.Buffer
+	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: script}, &out, &errb)
+	if err != nil {
+		t.Fatalf("startBackgroundHook: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	var pid int
+	for {
+		if data, err := os.ReadFile(childPID); err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && n > 0 {
+				pid = n
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			hook.stop()
+			t.Fatal("child process did not write its PID")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	defer func() {
+		if processAlive(pid) {
+			_ = syscallKill(pid)
+		}
+	}()
+	stopped := make(chan struct{})
+	go func() { hook.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(8 * time.Second):
+		t.Fatal("stopping a SIGTERM-resistant background hook hung")
+	}
+	waitDead := time.Now().Add(2 * time.Second)
+	for processAlive(pid) {
+		if time.Now().After(waitDead) {
+			t.Fatalf("SIGTERM-resistant child %d survived stop()", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := hook.exitedWithError(); err != nil {
+		t.Fatalf("stopped hook reported an error: %v", err)
+	}
+}
