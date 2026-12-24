@@ -10,7 +10,7 @@ import (
 	"os"
 )
 
-func record(string, int) {
+func record(string, int, string) {
 	fmt.Fprintln(os.Stderr, "the runtime is for Linux, macOS and Windows so far")
 	os.Exit(2)
 }

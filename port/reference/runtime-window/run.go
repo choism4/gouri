@@ -365,14 +365,34 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
+// The scenario "macos", which run_macos.go has.
+var (
+	macosFirstWindow func(rt.WindowBuilder) rt.WindowBuilder
+	macosScript      func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow)
+)
+
+// recordDocument is the scenario "document", which run_document_macos.go has.
+var recordDocument func(rec *recorder) int32
+
 // record opens the first window and runs the event loop.
-func record(file string, run int) {
+func record(file string, run int, scenario string) {
 	rec := newRecorder()
+	rec.scenario = scenarioNames[scenario]
+	macos := scenario == "macos" && macosScript != nil
 	time.AfterFunc(wholeRun, func() {
 		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})
+	if scenario == "document" {
+		if recordDocument == nil {
+			panic("the scenario document is for macOS")
+		}
+		rec.fact("exit code", recordDocument(rec), nil)
+		rec.cut("")
+		rec.save(file, run, true)
+		return
+	}
 
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
 	args := rt.RuntimeInitArgs{}
@@ -382,6 +402,9 @@ func record(file string, run int) {
 	}
 	r := must(runtimeType.New(args))
 	builder := runtimeType.NewWindowBuilder().Title("First").InnerSize(640, 480).Position(60, 80)
+	if macos {
+		builder = macosFirstWindow(builder)
+	}
 	pending := must(rt.NewPendingWindow(builder, "main"))
 	if !bareGTK {
 		pending.SetWebview(pendingWebview(rec, "main", "first.html"))
@@ -401,7 +424,13 @@ func record(file string, run int) {
 		switch e := e.(type) {
 		case rt.RunEventReady:
 			rec.event("Ready", nil)
-			start.Do(func() { go script(rec, runtimeType, handle, window) })
+			start.Do(func() {
+				if macos {
+					go macosScript(rec, runtimeType, handle, window)
+					return
+				}
+				go script(rec, runtimeType, handle, window)
+			})
 		case rt.RunEventWindowEvent:
 			name, value := windowEvent(e.Event)
 			rec.event("WindowEvent", object{"label": e.Label, "event": name, "value": value})

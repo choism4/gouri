@@ -8,8 +8,11 @@ saw to a trace. `compare` then says whether each run of Gouri equals one whole r
 |---|---|
 | `probe/` | the original, with its `Cargo.lock` |
 | `run.go` | the translation. Nothing of Gouri's public API is used |
+| `probe/src/macos.rs`, `run_macos.go` | the scenario `macos` on both sides |
+| `probe-document/`, `run_document_macos.go` | the scenario `document`, with the whole of tauri 2.12.7 and of `internal/port/tauri` |
+| `document/` | the pages and the steps of that scenario, one copy for both sides, and the application of the port |
 | `trace.go` | the trace, and the comparison |
-| `require.go` | what a trace has to contain before it is compared |
+| `require.go`, `require_macos.go`, `require_document.go` | what a trace has to contain before it is compared |
 
 On Windows and macOS the steps are one window with a page; setters and getters called from another thread; tasks for the main
 thread, one of them given from inside another; scripts with and without an answer; a forbidden and an allowed
@@ -17,6 +20,29 @@ navigation; a second window, made on the main thread; a child web view that foll
 moves to the other window and is closed; a close that the application refuses, and one that it does not; a
 close from inside the message handler of the page that is in the window; a window that is destroyed at once;
 and an exit with the code 7.
+
+The scenario `macos` has other steps, for what only macOS has. The window begins with an overlay title bar and
+moved traffic lights. Then come the changes of the style, the title bar, both kinds of fullscreen, minimizing,
+the level, the sheet of a disabled window, the badge, the theme, the activation policy, and hiding the
+application. Eight more windows are made in different ways and destroyed, and the red button closes the first
+one. After each step the program also asks AppKit: which view has the keyboard, the style mask, the level, and
+the places of the content, the page and the three buttons.
+
+The scenario `document`, also for macOS, asks who may call a command. Here both programs are applications, with
+one page of the application's own scheme and three commands. The page gets a JSON text of 9000 characters and
+2048 bytes over a channel, which it has to fetch, and then tries to read both a second time. A subframe that was
+given the invoke key asks for the command `secret`, once with a message and once over the scheme `ipc`. The page
+itself asks over the scheme without the private value of its document, with it, and, after a navigation, with the
+value of the document before.
+
+Four of these requests have another answer on purpose: Tauri answers whoever has the invoke key, and the port
+refuses the subframe on both routes, a request without a value, and one with an old value
+(`port/ARCHITECTURE.md`). `document/steps.json` has both answers. Each side must give exactly its own, and
+whether the command ran is recorded as well; only then are the two left out of the comparison. No page can read
+the private value, so `document/document.go` takes it from the requests, in front of the port. Neither it nor
+the invoke key is written to the trace. The number of values is: one for each document. With every report both
+programs also check that the address of the last commit is the one that the document had when it began, because
+the port pairs a document with its commit by that address.
 
 ## Running it
 
@@ -36,7 +62,9 @@ done
 ./runtime-window compare tauri gouri
 ```
 
-`.github/workflows/runtime-window-compare.yml` does that three times each on Windows.
+`.github/workflows/runtime-window-compare.yml` does that three times each on Windows, and
+`runtime-window-compare-macos.yml` all three scenarios on macOS. A last argument names the scenario, `common`,
+`macos` or `document` (with the program of `probe-document/`), for a run and for `compare`; each needs folders of its own for the traces.
 
 ## Reading the result
 
@@ -49,7 +77,8 @@ Two traces can also be equal because both programs did nothing. So `compare` fir
 own, and ends with the code 2 and the reason unless there are three different runs for each side, all of the
 scenario and of one system, with exactly its steps, `Ready` in the first one and `Exit` at the end. Each step
 needs its events and values, every call has to be `ok`, and `(error)` is allowed only for a window or web view
-that is gone. A wait that ran out is never accepted, also not when both sides have it.
+that is gone. A wait that ran out is never accepted, also not when both sides have it. In the scenario `macos` each step
+also needs all that AppKit was asked for, and the badge and the activation policy must follow the calls.
 
 A step ends when nothing has happened for half a second. The events `MainEventsCleared` are left out, as their
 number depends on the time.
@@ -63,6 +92,8 @@ does not show that.
 
 ## What it does not show
 
+* In the scenario `document`: a page that finds the private value of its document, a popup, a page of another
+  origin, and a request that is on its way while the page changes. The old value is sent by the new document.
 * Input: nobody clicks, types or drags, so neither the drag and drop events nor the focus listeners of the web
   views see a user.
 * What a window looks like, and what is on the screen.

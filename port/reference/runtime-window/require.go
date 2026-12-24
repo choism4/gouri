@@ -28,6 +28,18 @@ type needed struct {
 	exact  map[string]any // facts with this value
 	errors []string       // facts that must be there and may be an error, as the window is gone
 	nulls  []string       // facts that must be there and may be null
+
+	departs map[string]departure // facts that differ on purpose. They are not compared, but each side needs its own
+}
+
+// departure is what a request that the port refuses, and Tauri does not, gives on each side.
+type departure struct{ tauri, gouri any }
+
+func (d departure) of(runtimeName string) any {
+	if runtimeName == "tauri" {
+		return d.tauri
+	}
+	return d.gouri
 }
 
 // scenarios gives the steps of a scenario on a system, by the name that the traces carry.
@@ -153,7 +165,7 @@ func (t trace) check(scenario string) error {
 		if i >= len(t.Steps) || t.Steps[i].Name != w.name {
 			return fmt.Errorf("step %d is not %q", i, w.name)
 		}
-		if err := t.Steps[i].check(w); err != nil {
+		if err := t.Steps[i].check(w, t.Runtime); err != nil {
 			return fmt.Errorf("step %q: %w", w.name, err)
 		}
 	}
@@ -167,7 +179,7 @@ func (t trace) check(scenario string) error {
 	return nil
 }
 
-func (s step) check(w needed) error {
+func (s step) check(w needed, runtimeName string) error {
 	for _, e := range w.events {
 		wanted := plain(e.Data)
 		if !slices.ContainsFunc(s.Streams["host"], func(got event) bool {
@@ -182,6 +194,9 @@ func (s step) check(w needed) error {
 	}
 	for name, value := range w.exact {
 		exact[name] = plain(value)
+	}
+	for name, d := range w.departs {
+		exact[name] = plain(d.of(runtimeName))
 	}
 	for name, value := range exact {
 		if got, there := s.Facts[name]; !there || !reflect.DeepEqual(got, value) {
