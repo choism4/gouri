@@ -155,6 +155,17 @@ func TestAndroidCommandDispatch(t *testing.T) {
 		runScript: func(opts android.AndroidStudioScriptOptions, deps android.AndroidStudioScriptDeps) error {
 			scriptCalled = true
 			gotScriptRoot = deps.TauriDir
+			if deps.EnsureInit == nil {
+				t.Fatal("android-studio-script must wire EnsureInit")
+			}
+			if deps.TargetLibPath == nil {
+				t.Fatal("android-studio-script must wire TargetLibPath")
+			}
+			x86, _ := cmandroid.ForName("x86_64")
+			gotLib := deps.TargetLibPath(x86, cm.ProfileDebug)
+			if !strings.HasSuffix(filepath.ToSlash(gotLib), "gen/android/app/src/main/jniLibs/x86_64/"+deps.Config.SoName()) {
+				t.Fatalf("TargetLibPath = %q, want jniLibs/x86_64/%s", gotLib, deps.Config.SoName())
+			}
 			return nil
 		},
 		openStudio: func(cfg *cmandroid.Config, _ *cmandroid.Env) error {
