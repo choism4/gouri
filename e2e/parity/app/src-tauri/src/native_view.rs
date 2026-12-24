@@ -55,9 +55,11 @@ pub fn gone(label: &str, name: &str) {
     host("native-view-gone", json!({ "label": label, "name": name }));
 }
 
+// Not async: a method that Gouri binds runs on the main thread, and there an answer can still reach
+// a page whose window is closing. The answer of an async command comes too late for that.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub async fn native_view(
+pub fn native_view(
     window: tauri::WebviewWindow,
     name: String,
     mode: String,
