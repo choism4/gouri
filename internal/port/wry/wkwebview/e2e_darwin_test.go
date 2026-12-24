@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"slices"
@@ -433,6 +435,23 @@ func (s *session) delegates() error {
 		return err
 	}
 
+	// What the page of an address says, and whether it is an attachment. Both servers below give the same.
+	serve := func(path string) (page, disposition string) {
+		if strings.HasPrefix(path, "/attachment") {
+			disposition = "attachment; filename=file.tar.gz"
+		}
+		return "<title>t</title>" + path, disposition
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, disposition := serve(r.URL.Path)
+		w.Header().Set("Content-Type", "text/html")
+		if disposition != "" {
+			w.Header().Set("Content-Disposition", disposition)
+		}
+		fmt.Fprint(w, page)
+	}))
+	defer server.Close()
+
 	events := make(chan string, 100)
 	next := func(want string) {
 		select {
@@ -449,10 +468,11 @@ func (s *session) delegates() error {
 	o := attributes(func(o *options) {
 		o.ID, o.URL, o.Incognito = ptr("delegates"), ptr("tauri://localhost/a"), true
 		o.CustomProtocols["tauri"] = func(_ string, r wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
-			response := wry.DefaultResponse([]byte("<title>t</title>" + r.URI.Path()))
+			page, disposition := serve(r.URI.Path())
+			response := wry.DefaultResponse([]byte(page))
 			response.Headers.Insert(wry.MustParseHeaderName("content-type"), wry.MustHeaderValue("text/html"))
-			if strings.HasPrefix(r.URI.Path(), "/attachment") {
-				response.Headers.Insert(wry.MustParseHeaderName("content-disposition"), wry.MustHeaderValue("attachment; filename=file.tar.gz"))
+			if disposition != "" {
+				response.Headers.Insert(wry.MustParseHeaderName("content-disposition"), wry.MustHeaderValue(disposition))
 			}
 			responder.Respond(response)
 		}
@@ -482,9 +502,16 @@ func (s *session) delegates() error {
 	if err != nil {
 		return err
 	}
-	next("navigate tauri://localhost/a")
-	next("load false tauri://localhost/a")
-	next("load true tauri://localhost/a")
+	shows := func(url string) {
+		next("navigate " + url)
+		next("load false " + url)
+		next("load true " + url)
+	}
+	load := func(url string) {
+		onMain(func() { err = v.LoadURL(url) })
+		s.check(err == nil, "load %s, %v", url, err)
+	}
+	shows("tauri://localhost/a")
 	eval := func(js, want string) {
 		result := make(chan string, 1)
 		onMain(func() { err = v.Eval(js, func(s string) { result <- s }) })
@@ -497,21 +524,45 @@ func (s *session) delegates() error {
 	}
 	eval("window.early", "1")
 
-	onMain(func() { err = v.LoadURL("tauri://localhost/no") })
+	load("tauri://localhost/no")
 	next("navigate tauri://localhost/no")
-	eval("location.pathname", `"/a"`)
+	// The result is what NSJSONSerialization writes, as in wry (mod.rs, evaluate_script). It escapes the slash.
+	const pathnameA = `"\/a"`
+	eval("location.pathname", pathnameA)
 
-	// An attachment, and a link that asks for a download. The second one is not a navigation.
-	onMain(func() { err = v.LoadURL("tauri://localhost/attachment") })
-	next("navigate tauri://localhost/attachment")
-	next("download tauri://localhost/attachment /Downloads/file (1).tar.gz")
-	next("downloaded tauri://localhost/attachment true true")
+	// An attachment is saved and the page stays.
+	load(server.URL + "/attachment")
+	next("navigate " + server.URL + "/attachment")
+	next("download " + server.URL + "/attachment /Downloads/file (1).tar.gz")
+	next("downloaded " + server.URL + "/attachment true true")
 	data, err := os.ReadFile(home + "/Downloads/file (1).tar.gz")
 	s.check(strings.HasSuffix(string(data), "/attachment"), "the file has %q, %v", data, err)
-	allowDownload = false
-	eval("{ const a = document.createElement('a'); a.href = '/attachment2'; a.download = ''; document.body.append(a); a.click(); 1 }", "1")
-	next("download tauri://localhost/attachment2 /Downloads/file (2).tar.gz")
+	eval("location.pathname", pathnameA)
+
+	// Upstream quirk: from a custom scheme it is shown. is_attachment of wry (navigation.rs) asks for an
+	// NSHTTPURLResponse, and WebKit has a plain NSURLResponse for every scheme but http and https, whatever the
+	// handler gave it. WebKit runs no script in that page.
+	load("tauri://localhost/attachment")
+	shows("tauri://localhost/attachment")
+	eval("1", "")
+	load("tauri://localhost/a")
+	shows("tauri://localhost/a")
+
+	// A link that asks for a download is not a navigation. Its request does not go to the handler of a custom
+	// scheme: WebKit has no such address, and the download fails before it has a file.
+	const link = "{ const a = document.createElement('a'); a.href = '/attachment2'; a.download = ''; document.body.append(a); a.click(); 1 }"
+	eval(link, "1")
 	next("downloaded tauri://localhost/attachment2 true false")
+
+	// Over HTTP it has one, and the application refuses it.
+	load(server.URL + "/page")
+	shows(server.URL + "/page")
+	allowDownload = false
+	eval(link, "1")
+	next("download " + server.URL + "/attachment2 /Downloads/file (2).tar.gz")
+	next("downloaded " + server.URL + "/attachment2 true false")
+	load("tauri://localhost/a")
+	shows("tauri://localhost/a")
 
 	// New windows: refused, made here, and made by the application.
 	inOpener := func(js string) { onMain(func() { _ = v.Eval(js, nil) }) }
