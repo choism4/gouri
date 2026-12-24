@@ -9,7 +9,7 @@
 package macnotificationsys
 
 func sysGetBundleIdentifier(string) (string, bool) { return "", false }
-func sysSetApplication(string) bool              { return false }
-func sysSetupDelegate()                          {}
+func sysSetApplication(string) bool                { return false }
+func sysSetupDelegate()                            {}
 func sysSendNotification(string, string, string, map[string]string, [16]byte, bool) {
 }

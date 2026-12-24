@@ -158,3 +158,17 @@ func TestScheduleInThePastRejected(t *testing.T) {
 		t.Fatalf("expected ScheduleInThePast, got %v", err)
 	}
 }
+
+// Upstream's Once::is_completed is false until the closure has returned.
+func TestOnceIsCompletedAfterTheClosure(t *testing.T) {
+	var o once
+	o.callOnce(func() {
+		if o.completed.Load() {
+			t.Error("completed while the closure still runs")
+		}
+	})
+	if !o.completed.Load() {
+		t.Error("not completed after the closure")
+	}
+	o.callOnce(func() { t.Error("ran twice") })
+}

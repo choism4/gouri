@@ -14,10 +14,22 @@ import (
 	"time"
 )
 
-var (
-	initAppOnce sync.Once
-	initAppDone atomic.Bool
-)
+// initApplicationSet is INIT_APPLICATION_SET. Upstream asks Once::is_completed, which is false
+// until the closure has returned: a notification must not reach the notification centre while
+// another thread is still choosing the bundle identifier.
+var initApplicationSet once
+
+type once struct {
+	once      sync.Once
+	completed atomic.Bool
+}
+
+func (o *once) callOnce(f func()) {
+	o.once.Do(func() {
+		f()
+		o.completed.Store(true)
+	})
+}
 
 // SendNotification mirrors mac_notification_sys::send_notification.
 func SendNotification(title string, subtitle *string, message string, options *Notification) (NotificationResponse, error) {
@@ -41,8 +53,10 @@ func SendNotification(title string, subtitle *string, message string, options *N
 	}
 	dict := opts.toDictionaryMap()
 
-	var id [16]byte
+	var id [16]byte // Uuid::new_v4
 	_, _ = rand.Read(id[:])
+	id[6] = id[6]&0x0f | 0x40
+	id[8] = id[8]&0x3f | 0x80
 
 	entry := newPendingEntry(!shouldWait)
 	insertPending(id, entry)
@@ -74,7 +88,7 @@ func GetBundleIdentifier(appName string) (string, bool) {
 }
 
 func ensureApplicationSet() error {
-	if initAppDone.Load() {
+	if initApplicationSet.completed.Load() {
 		return nil
 	}
 	bundle := GetBundleIdentifierOrDefault("use_default")
@@ -88,8 +102,7 @@ func ensureDelegateInitiated() {
 // SetApplication mirrors set_application.
 func SetApplication(bundleIdent string) error {
 	err := applicationError(ApplicationErrorAlreadySet, bundleIdent)
-	initAppOnce.Do(func() {
-		initAppDone.Store(true)
+	initApplicationSet.callOnce(func() {
 		if sysSetApplication(bundleIdent) {
 			err = nil
 		} else {

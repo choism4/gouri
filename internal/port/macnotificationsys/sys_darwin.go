@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -31,33 +32,32 @@ const (
 )
 
 var (
-	macNotifyMu          sync.Mutex
-	fakeBundleIdentifier string
-	bundleHookInstalled  bool
+	coreServicesOnce         sync.Once
+	coreServicesLoaded       bool
+	lsCopyAppURLsForBundleID func(bundleID uintptr, errPtr uintptr) uintptr
+	cfRelease                func(cf uintptr)
+	cfRunLoopGetMain         func() uintptr
+	cfRunLoopWakeUp          func(rl uintptr)
+	cfRunLoopPerformBlock    func(rl uintptr, mode uintptr, block pureobjc.Block)
+	cfRunLoopDefaultMode     uintptr
+	objcGetClass             func(name string) uintptr
+	classGetInstanceMethod   func(cls uintptr, sel pureobjc.SEL) uintptr
+	classAddMethod           func(cls uintptr, sel pureobjc.SEL, imp uintptr, types string) bool
+	methodExchangeImps       func(m1, m2 uintptr)
+	methodGetImplementation  func(m uintptr) uintptr
 
-	coreServicesOnce           sync.Once
-	coreServicesLoaded         bool
-	lsCopyAppURLsForBundleID   func(bundleID uintptr, errPtr uintptr) uintptr
-	cfRelease                  func(cf uintptr)
-	cfRunLoopGetMain           func() uintptr
-	cfRunLoopWakeUp            func(rl uintptr)
-	objcGetClass               func(name string) uintptr
-	classGetInstanceMethod     func(cls uintptr, sel pureobjc.SEL) uintptr
-	classAddMethod             func(cls uintptr, sel pureobjc.SEL, imp uintptr, types string) bool
-	methodExchangeImps         func(m1, m2 uintptr)
-	methodGetImplementation    func(m uintptr) uintptr
-	methodGetTypeEncoding      func(m uintptr) uintptr
-	origBundleIdentifierIMP    func(self pureobjc.ID, sel pureobjc.SEL) pureobjc.ID
-	delegateOnce               sync.Once
-	sharedDelegate             pureobjc.ID
-	nsMainBundleOnce           sync.Once
-	nsMainBundleID             pureobjc.ID
-	pendingDismissalsMu        sync.Mutex
-	pendingDismissals          = make(map[[16]byte]time.Time)
-	dismissLoopRunning         bool
-	dismissPollInFlight        bool
-	defaultSoundNameOnce       sync.Once
-	defaultSoundNameVal        pureobjc.ID
+	// fakeBundleIdentifier and defaultBundleIdentifier are NSStrings that are never released.
+	// __bundleIdentifier runs on any thread.
+	fakeBundleIdentifier    atomic.Uintptr
+	defaultBundleIdentifier atomic.Uintptr
+	bundleHookMu            sync.Mutex
+	bundleHookInstalled     bool
+	origBundleIdentifierIMP func(self pureobjc.ID, sel pureobjc.SEL) pureobjc.ID
+
+	delegateOnce         sync.Once
+	sharedDelegate       pureobjc.ID
+	defaultSoundNameOnce sync.Once
+	defaultSoundNameVal  pureobjc.ID
 )
 
 func loadCoreServicesAndRuntime() bool {
@@ -81,12 +81,17 @@ func loadCoreServicesAndRuntime() bool {
 		purego.RegisterLibFunc(&cfRelease, cf, "CFRelease")
 		purego.RegisterLibFunc(&cfRunLoopGetMain, cf, "CFRunLoopGetMain")
 		purego.RegisterLibFunc(&cfRunLoopWakeUp, cf, "CFRunLoopWakeUp")
+		purego.RegisterLibFunc(&cfRunLoopPerformBlock, cf, "CFRunLoopPerformBlock")
+		mode, err := purego.Dlsym(cf, "kCFRunLoopDefaultMode")
+		if err != nil {
+			return
+		}
+		cfRunLoopDefaultMode = **(**uintptr)(unsafe.Pointer(&mode)) // the symbol is a CFStringRef
 		purego.RegisterLibFunc(&objcGetClass, libObjc, "objc_getClass")
 		purego.RegisterLibFunc(&classGetInstanceMethod, libObjc, "class_getInstanceMethod")
 		purego.RegisterLibFunc(&classAddMethod, libObjc, "class_addMethod")
 		purego.RegisterLibFunc(&methodExchangeImps, libObjc, "method_exchangeImplementations")
 		purego.RegisterLibFunc(&methodGetImplementation, libObjc, "method_getImplementation")
-		purego.RegisterLibFunc(&methodGetTypeEncoding, libObjc, "method_getTypeEncoding")
 		coreServicesLoaded = true
 	})
 	return coreServicesLoaded
@@ -96,7 +101,7 @@ func nsUserNotificationDefaultSoundName() pureobjc.ID {
 	defaultSoundNameOnce.Do(func() {
 		if fn, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_GLOBAL|purego.RTLD_LAZY); err == nil {
 			if sym, serr := purego.Dlsym(fn, "NSUserNotificationDefaultSoundName"); serr == nil && sym != 0 {
-				defaultSoundNameVal = *(*pureobjc.ID)(unsafe.Pointer(sym))
+				defaultSoundNameVal = **(**pureobjc.ID)(unsafe.Pointer(&sym))
 			}
 		}
 	})
@@ -104,60 +109,43 @@ func nsUserNotificationDefaultSoundName() pureobjc.ID {
 }
 
 func mainBundle() pureobjc.ID {
-	nsMainBundleOnce.Do(func() {
-		cls := objc.Class("NSBundle")
-		if cls != 0 {
-			nsMainBundleID = pureobjc.ID(cls).Send(objc.Sel("mainBundle"))
-		}
-	})
-	return nsMainBundleID
+	return pureobjc.ID(objc.Class("NSBundle")).Send(objc.Sel("mainBundle"))
 }
 
-// installNSBundleHook swizzles -[NSBundle bundleIdentifier] to match notify.h.
+// bundleIdentifier is -[NSBundle __bundleIdentifier] of notify.h.
+func bundleIdentifier(self pureobjc.ID, _ pureobjc.SEL) pureobjc.ID {
+	if self == mainBundle() {
+		if fake := fakeBundleIdentifier.Load(); fake != 0 {
+			return pureobjc.ID(fake)
+		}
+		return pureobjc.ID(defaultBundleIdentifier.Load())
+	}
+	return origBundleIdentifierIMP(self, objc.Sel("bundleIdentifier"))
+}
+
+// installNSBundleHook is installNSBundleHook of notify.h. The category method is added at run
+// time, under a name of its own. A second call does nothing: upstream allows only one.
 func installNSBundleHook() bool {
-	macNotifyMu.Lock()
-	defer macNotifyMu.Unlock()
+	bundleHookMu.Lock()
+	defer bundleHookMu.Unlock()
 	if bundleHookInstalled {
 		return true
-	}
-	if !loadCoreServicesAndRuntime() {
-		return false
 	}
 	cls := objcGetClass("NSBundle")
 	if cls == 0 {
 		return false
 	}
-	origSel := objc.Sel("bundleIdentifier")
-	origMethod := classGetInstanceMethod(cls, origSel)
+	origMethod := classGetInstanceMethod(cls, objc.Sel("bundleIdentifier"))
 	if origMethod == 0 {
 		return false
 	}
-	origIMP := methodGetImplementation(origMethod)
-	if origIMP == 0 {
-		return false
-	}
-	purego.RegisterFunc(&origBundleIdentifierIMP, origIMP)
+	purego.RegisterFunc(&origBundleIdentifierIMP, methodGetImplementation(origMethod))
+	defaultBundleIdentifier.Store(uintptr(objc.Retain(objc.NSString("com.apple.Terminal"))))
 	swizzledSel := objc.Sel("__gouri_mac_notification_bundleIdentifier")
-	imp := purego.NewCallback(func(self pureobjc.ID, _ pureobjc.SEL) pureobjc.ID {
-		if self == mainBundle() {
-			macNotifyMu.Lock()
-			id := fakeBundleIdentifier
-			macNotifyMu.Unlock()
-			if id == "" {
-				id = "com.apple.Terminal"
-			}
-			return objc.NSString(id)
-		}
-		return origBundleIdentifierIMP(self, origSel)
-	})
-	if !classAddMethod(cls, swizzledSel, imp, "@@:") {
+	if !classAddMethod(cls, swizzledSel, purego.NewCallback(bundleIdentifier), "@@:") {
 		return false
 	}
-	swizzledMethod := classGetInstanceMethod(cls, swizzledSel)
-	if swizzledMethod == 0 {
-		return false
-	}
-	methodExchangeImps(origMethod, swizzledMethod)
+	methodExchangeImps(origMethod, classGetInstanceMethod(cls, swizzledSel))
 	bundleHookInstalled = true
 	return true
 }
@@ -169,7 +157,7 @@ func sysGetBundleIdentifier(appName string) (string, bool) {
 	var out string
 	var ok bool
 	objc.AutoreleasePool(func() {
-		scriptSrc := fmt.Sprintf("get id of application %q", appName)
+		scriptSrc := fmt.Sprintf("get id of application \"%s\"", appName)
 		scriptCls := objc.Class("NSAppleScript")
 		if scriptCls == 0 {
 			return
@@ -189,7 +177,7 @@ func sysGetBundleIdentifier(appName string) (string, bool) {
 			return
 		}
 		out = objc.GoString(strVal)
-		ok = out != ""
+		ok = true
 	})
 	return out, ok
 }
@@ -207,9 +195,7 @@ func sysSetApplication(newBundleID string) bool {
 		apps := lsCopyAppURLsForBundleID(uintptr(nsID), 0)
 		if apps != 0 {
 			cfRelease(apps)
-			macNotifyMu.Lock()
-			fakeBundleIdentifier = newBundleID
-			macNotifyMu.Unlock()
+			fakeBundleIdentifier.Store(uintptr(objc.Retain(nsID)))
 			ok = true
 		}
 	})
@@ -265,229 +251,240 @@ func getImageFromURL(raw string) pureobjc.ID {
 	return 0
 }
 
+// sysSetupDelegate is setupDelegate, and +[NotificationCenterDelegate sharedDelegate].
 func sysSetupDelegate() {
 	if !loadCoreServicesAndRuntime() {
 		return
 	}
 	delegateOnce.Do(func() {
 		objc.AutoreleasePool(func() {
-			cls, err := pureobjc.RegisterClass(
-				"GouriMacNotificationCenterDelegate",
-				objc.Class("NSObject"),
-				nil,
-				nil,
-				[]pureobjc.MethodDef{
-					{
-						Cmd: objc.Sel("userNotificationCenter:didDeliverNotification:"),
-						Fn: func(self pureobjc.ID, _ pureobjc.SEL, _ pureobjc.ID, notification pureobjc.ID) {
-							objc.AutoreleasePool(func() {
-								id := uuidBytesFromNotification(notification)
-								notificationDelivered(id)
-							})
-						},
-					},
-					{
-						Cmd: objc.Sel("userNotificationCenter:didActivateNotification:"),
-						Fn: func(self pureobjc.ID, _ pureobjc.SEL, center pureobjc.ID, notification pureobjc.ID) {
-							objc.AutoreleasePool(func() {
-								id := uuidBytesFromNotification(notification)
-								var activationType uint8
-								var actionValue string
-								var actionIdx int64 = -1
-								switch uintptr(notification.Send(objc.Sel("activationType"))) {
-								case nsUserNotificationActivationTypeActionButtonClicked, nsUserNotificationActivationTypeAdditionalActionClick:
-									altTitles := notification.Send(objc.Sel("valueForKey:"), objc.NSString("_alternateActionButtonTitles"))
-									count := uintptr(0)
-									if altTitles != 0 {
-										count = uintptr(altTitles.Send(objc.Sel("count")))
-									}
-									if count > 1 {
-										altIdx := notification.Send(objc.Sel("valueForKey:"), objc.NSString("_alternateActionIndex"))
-										var idx uint64
-										if altIdx != 0 {
-											idx = uint64(altIdx.Send(objc.Sel("unsignedLongLongValue")))
-										}
-										if idx == math.MaxInt64 {
-											actionValue = objc.GoString(notification.Send(objc.Sel("actionButtonTitle")))
-										} else if idx < uint64(count) {
-											actionValue = objc.GoString(altTitles.Send(objc.Sel("objectAtIndex:"), uintptr(idx)))
-											actionIdx = int64(idx)
-										}
-									} else {
-										actionValue = objc.GoString(notification.Send(objc.Sel("actionButtonTitle")))
-									}
-									activationType = 1
-								case nsUserNotificationActivationTypeContentsClicked:
-									activationType = 2
-								case nsUserNotificationActivationTypeReplied:
-									activationType = 3
-									resp := notification.Send(objc.Sel("response"))
-									if resp != 0 {
-										actionValue = objc.GoString(resp.Send(objc.Sel("string")))
-									}
-								case nsUserNotificationActivationTypeNone:
-								}
-								notificationActivated(id, activationType, actionValue, actionIdx)
-								if center != 0 {
-									center.Send(objc.Sel("removeDeliveredNotification:"), notification)
-								}
-							})
-						},
-					},
-					{
-						Cmd: objc.Sel("userNotificationCenter:didDismissAlert:"),
-						Fn: func(self pureobjc.ID, _ pureobjc.SEL, center pureobjc.ID, notification pureobjc.ID) {
-							objc.AutoreleasePool(func() {
-								id := uuidBytesFromNotification(notification)
-								title := objc.GoString(notification.Send(objc.Sel("otherButtonTitle")))
-								notificationDismissed(id, title)
-								if center != 0 {
-									center.Send(objc.Sel("removeDeliveredNotification:"), notification)
-								}
-							})
-						},
-					},
-				},
-			)
+			cls, err := registerDelegateClass()
 			if err != nil {
 				return
 			}
-			// Singleton delegate retained for the process lifetime, matching +[NotificationCenterDelegate sharedDelegate].
+			// The centre does not retain its delegate. Like the static of upstream this one is never released.
 			sharedDelegate = pureobjc.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("init"))
-			centerCls := objc.Class("NSUserNotificationCenter")
-			if centerCls != 0 && sharedDelegate != 0 {
-				center := pureobjc.ID(centerCls).Send(objc.Sel("defaultUserNotificationCenter"))
-				if center != 0 {
-					center.Send(objc.Sel("setDelegate:"), sharedDelegate)
-				}
-			}
+			center := pureobjc.ID(objc.Class("NSUserNotificationCenter")).Send(objc.Sel("defaultUserNotificationCenter"))
+			center.Send(objc.Sel("setDelegate:"), sharedDelegate)
 		})
 	})
 }
 
+// registerDelegateClass is @implementation NotificationCenterDelegate.
+var registerDelegateClass = sync.OnceValues(newDelegateClass)
+
+func newDelegateClass() (pureobjc.Class, error) {
+	// The runtime knows the protocol only if a loaded image carries it.
+	var protocols []*pureobjc.Protocol
+	if p := pureobjc.GetProtocol("NSUserNotificationCenterDelegate"); p != nil {
+		protocols = append(protocols, p)
+	}
+	return pureobjc.RegisterClass(
+		"GouriMacNotificationCenterDelegate",
+		objc.Class("NSObject"),
+		protocols,
+		nil,
+		[]pureobjc.MethodDef{
+			{
+				Cmd: objc.Sel("userNotificationCenter:didDeliverNotification:"),
+				Fn: func(self pureobjc.ID, _ pureobjc.SEL, _ pureobjc.ID, notification pureobjc.ID) {
+					objc.AutoreleasePool(func() {
+						id := uuidBytesFromNotification(notification)
+						notificationDelivered(id)
+					})
+				},
+			},
+			{
+				Cmd: objc.Sel("userNotificationCenter:didActivateNotification:"),
+				Fn: func(self pureobjc.ID, _ pureobjc.SEL, center pureobjc.ID, notification pureobjc.ID) {
+					objc.AutoreleasePool(func() {
+						id := uuidBytesFromNotification(notification)
+						var activationType uint8
+						var actionValue string
+						var actionIdx int64 = -1
+						switch uintptr(notification.Send(objc.Sel("activationType"))) {
+						case nsUserNotificationActivationTypeActionButtonClicked, nsUserNotificationActivationTypeAdditionalActionClick:
+							altTitles := notification.Send(objc.Sel("valueForKey:"), objc.NSString("_alternateActionButtonTitles"))
+							count := uintptr(0)
+							if altTitles != 0 {
+								count = uintptr(altTitles.Send(objc.Sel("count")))
+							}
+							if count > 1 {
+								altIdx := notification.Send(objc.Sel("valueForKey:"), objc.NSString("_alternateActionIndex"))
+								var idx uint64
+								if altIdx != 0 {
+									idx = uint64(altIdx.Send(objc.Sel("unsignedLongLongValue")))
+								}
+								if idx == math.MaxInt64 {
+									actionValue = objc.GoString(notification.Send(objc.Sel("actionButtonTitle")))
+								} else if idx < uint64(count) {
+									actionValue = objc.GoString(altTitles.Send(objc.Sel("objectAtIndex:"), uintptr(idx)))
+									actionIdx = int64(idx)
+								}
+							} else {
+								actionValue = objc.GoString(notification.Send(objc.Sel("actionButtonTitle")))
+							}
+							activationType = 1
+						case nsUserNotificationActivationTypeContentsClicked:
+							activationType = 2
+						case nsUserNotificationActivationTypeReplied:
+							activationType = 3
+							resp := notification.Send(objc.Sel("response"))
+							if resp != 0 {
+								actionValue = objc.GoString(resp.Send(objc.Sel("string")))
+							}
+						case nsUserNotificationActivationTypeNone:
+						}
+						notificationActivated(id, activationType, actionValue, actionIdx)
+						if center != 0 {
+							center.Send(objc.Sel("removeDeliveredNotification:"), notification)
+						}
+					})
+				},
+			},
+			{
+				Cmd: objc.Sel("userNotificationCenter:didDismissAlert:"),
+				Fn: func(self pureobjc.ID, _ pureobjc.SEL, center pureobjc.ID, notification pureobjc.ID) {
+					objc.AutoreleasePool(func() {
+						id := uuidBytesFromNotification(notification)
+						title := objc.GoString(notification.Send(objc.Sel("otherButtonTitle")))
+						notificationDismissed(id, title)
+						if center != 0 {
+							center.Send(objc.Sel("removeDeliveredNotification:"), notification)
+						}
+					})
+				},
+			},
+		},
+	)
+}
+
+// resolveAutoDismiss lets an action or a dismissal that is already queued win over a missing
+// notification. It runs on the main thread.
 func resolveAutoDismiss(id [16]byte, deliveryTimedOut bool) {
 	if notificationIsDone(id) {
 		return
 	}
-	objc.DispatchMainSync(func() {
-		objc.AutoreleasePool(func() {
-			if notificationIsDone(id) || (deliveryTimedOut && notificationIsDelivered(id)) {
+	// Drain delegate messages already queued on this run loop, then re-check.
+	spinRunLoop(0)
+	if notificationIsDone(id) || (deliveryTimedOut && notificationIsDelivered(id)) {
+		return
+	}
+	notificationAutoDismissed(id)
+}
+
+// performOnMainRunLoop is not a main queue dispatch: a synchronous send can spin a nested run loop
+// on the main thread, and a block of the run loop runs even inside a callback of the main queue.
+func performOnMainRunLoop(fn func()) {
+	loop := cfRunLoopGetMain()
+	block := pureobjc.NewBlock(func(pureobjc.Block) { objc.AutoreleasePool(fn) })
+	defer block.Release() // the run loop has its own reference
+	cfRunLoopPerformBlock(loop, cfRunLoopDefaultMode, block)
+	cfRunLoopWakeUp(loop)
+}
+
+// The timer, the delivery deadlines and the in-flight flag are owned by the main thread.
+var (
+	pendingDismissals   = make(map[[16]byte]time.Time)
+	dismissTimer        pureobjc.ID
+	dismissPollInFlight bool
+)
+
+func pollDismissals(center pureobjc.ID) {
+	var delivered, timedOut [][16]byte
+	for id, deadline := range pendingDismissals {
+		if notificationIsDone(id) {
+			delete(pendingDismissals, id)
+		} else if notificationIsDelivered(id) {
+			delivered = append(delivered, id)
+		} else if !time.Now().Before(deadline) {
+			timedOut = append(timedOut, id)
+		}
+	}
+	if len(pendingDismissals) == 0 {
+		dismissTimer.Send(objc.Sel("invalidate"))
+		objc.Release(dismissTimer)
+		dismissTimer = 0
+	}
+	if len(timedOut) > 0 {
+		performOnMainRunLoop(func() {
+			for _, id := range timedOut {
+				resolveAutoDismiss(id, true)
+			}
+		})
+	}
+	if dismissPollInFlight || len(delivered) == 0 {
+		return
+	}
+
+	// The legacy center is thread-safe. Fetch one snapshot off the main thread and apply it only
+	// to the UUIDs whose delivery was confirmed before the query.
+	dismissPollInFlight = true
+	go func() {
+		identifiers, hasSnapshot := deliveredIdentifiers(center)
+		performOnMainRunLoop(func() {
+			dismissPollInFlight = false
+			if !hasSnapshot {
 				return
 			}
-			notificationAutoDismissed(id)
+			for _, id := range delivered {
+				if !identifiers[uuidStringFromBytes(id)] {
+					resolveAutoDismiss(id, false)
+				}
+			}
 		})
+	}()
+}
+
+func deliveredIdentifiers(center pureobjc.ID) (identifiers map[string]bool, ok bool) {
+	objc.AutoreleasePool(func() {
+		notifications := center.Send(objc.Sel("deliveredNotifications"))
+		if notifications == 0 {
+			return
+		}
+		ok = true
+		identifiers = make(map[string]bool)
+		count := uintptr(notifications.Send(objc.Sel("count")))
+		for i := uintptr(0); i < count; i++ {
+			identifier := notifications.Send(objc.Sel("objectAtIndex:"), i).Send(objc.Sel("identifier"))
+			if identifier != 0 {
+				identifiers[objc.GoString(identifier)] = true
+			}
+		}
 	})
+	return identifiers, ok
 }
 
 func watchDismissal(center pureobjc.ID, id [16]byte) {
 	deadline := time.Now().Add(deliveryTimeoutSecs * time.Second)
-	pendingDismissalsMu.Lock()
-	pendingDismissals[id] = deadline
-	start := !dismissLoopRunning
-	if start {
-		dismissLoopRunning = true
-	}
-	pendingDismissalsMu.Unlock()
-	if !start {
-		return
-	}
-	go func() {
-		ticker := time.NewTicker(500 * time.Millisecond)
-		defer ticker.Stop()
-		for range ticker.C {
-			var delivered [][16]byte
-			var timedOut [][16]byte
-			now := time.Now()
-
-			pendingDismissalsMu.Lock()
-			for k, dl := range pendingDismissals {
-				if notificationIsDone(k) {
-					delete(pendingDismissals, k)
-				} else if notificationIsDelivered(k) {
-					delivered = append(delivered, k)
-				} else if !now.Before(dl) {
-					timedOut = append(timedOut, k)
-				}
-			}
-			if len(pendingDismissals) == 0 {
-				dismissLoopRunning = false
-				pendingDismissalsMu.Unlock()
-				return
-			}
-			canPoll := !dismissPollInFlight && len(delivered) > 0
-			if canPoll {
-				dismissPollInFlight = true
-			}
-			pendingDismissalsMu.Unlock()
-
-			for _, k := range timedOut {
-				resolveAutoDismiss(k, true)
-			}
-			if !canPoll {
-				continue
-			}
-
-			identifiers := make(map[string]struct{})
-			hasSnapshot := false
-			objc.AutoreleasePool(func() {
-				if center == 0 {
-					return
-				}
-				arr := center.Send(objc.Sel("deliveredNotifications"))
-				if arr == 0 {
-					return
-				}
-				hasSnapshot = true
-				count := uintptr(arr.Send(objc.Sel("count")))
-				for i := uintptr(0); i < count; i++ {
-					n := arr.Send(objc.Sel("objectAtIndex:"), i)
-					if n == 0 {
-						continue
-					}
-					ident := n.Send(objc.Sel("identifier"))
-					if ident != 0 {
-						identifiers[objc.GoString(ident)] = struct{}{}
-					}
-				}
-			})
-
-			pendingDismissalsMu.Lock()
-			dismissPollInFlight = false
-			pendingDismissalsMu.Unlock()
-
-			if !hasSnapshot {
-				continue
-			}
-			for _, k := range delivered {
-				if _, ok := identifiers[uuidStringFromBytes(k)]; !ok {
-					resolveAutoDismiss(k, false)
-				}
-			}
+	registerWait := func() {
+		pendingDismissals[id] = deadline
+		if dismissTimer != 0 {
+			return
 		}
-	}()
+		block := pureobjc.NewBlock(func(pureobjc.Block, pureobjc.ID) {
+			objc.AutoreleasePool(func() { pollDismissals(center) })
+		})
+		defer block.Release() // the timer has its own reference
+		dismissTimer = objc.Retain(pureobjc.ID(objc.Class("NSTimer")).Send(
+			objc.Sel("timerWithTimeInterval:repeats:block:"), 0.5, true, block))
+		dismissTimer.Send(objc.Sel("setTolerance:"), 0.1) // let the OS coalesce wakeups
+		loop := pureobjc.ID(objc.Class("NSRunLoop")).Send(objc.Sel("mainRunLoop"))
+		loop.Send(objc.Sel("addTimer:forMode:"), dismissTimer, pureobjc.ID(cfRunLoopDefaultMode))
+	}
+	if objc.IsMainThread() {
+		objc.AutoreleasePool(registerWait)
+	} else {
+		performOnMainRunLoop(registerWait)
+	}
 }
 
-func isMainThread() bool {
-	nsThreadCls := objc.Class("NSThread")
-	if nsThreadCls == 0 {
-		return false
-	}
-	return pureobjc.ID(nsThreadCls).Send(objc.Sel("isMainThread")) != 0
-}
-
-func spinMainRunLoopUntil(step time.Duration) {
-	nsRunLoopCls := objc.Class("NSRunLoop")
-	nsDateCls := objc.Class("NSDate")
-	if nsRunLoopCls == 0 || nsDateCls == 0 {
-		time.Sleep(step)
-		return
-	}
+// spinRunLoop is [[NSRunLoop currentRunLoop] runUntilDate:].
+func spinRunLoop(step time.Duration) {
 	objc.AutoreleasePool(func() {
-		rl := pureobjc.ID(nsRunLoopCls).Send(objc.Sel("currentRunLoop"))
-		date := pureobjc.ID(nsDateCls).Send(objc.Sel("dateWithTimeIntervalSinceNow:"), step.Seconds())
-		if rl != 0 && date != 0 {
-			rl.Send(objc.Sel("runUntilDate:"), date)
-		}
+		date := pureobjc.ID(objc.Class("NSDate")).Send(objc.Sel("dateWithTimeIntervalSinceNow:"), step.Seconds())
+		loop := pureobjc.ID(objc.Class("NSRunLoop")).Send(objc.Sel("currentRunLoop"))
+		loop.Send(objc.Sel("runUntilDate:"), date)
 	})
 }
 
@@ -610,10 +607,10 @@ func sysSendNotification(title, subtitle, message string, options map[string]str
 
 	if !shouldWait {
 		if !isScheduled {
-			if isMainThread() {
+			if objc.IsMainThread() {
 				deadline := time.Now().Add(deliveryTimeoutSecs * time.Second)
 				for !notificationIsDelivered(id) && time.Now().Before(deadline) {
-					spinMainRunLoopUntil(50 * time.Millisecond)
+					spinRunLoop(50 * time.Millisecond)
 				}
 			} else {
 				waitForDelivery(id)
@@ -623,9 +620,9 @@ func sysSendNotification(title, subtitle, message string, options map[string]str
 	}
 
 	watchDismissal(center, id)
-	if isMainThread() {
+	if objc.IsMainThread() {
 		for !notificationIsDone(id) {
-			spinMainRunLoopUntil(100 * time.Millisecond)
+			spinRunLoop(100 * time.Millisecond)
 		}
 	} else {
 		waitForNotification(id)
