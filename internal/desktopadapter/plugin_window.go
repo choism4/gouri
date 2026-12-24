@@ -4,6 +4,7 @@ package desktopadapter
 
 import (
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -25,6 +26,16 @@ var (
 	_ plugin.WindowThemeController     = pluginApp{}
 	_ plugin.WebviewZoomController     = pluginApp{}
 )
+
+func (p pluginApp) byLabel(label string) (*tauri.Window, error) {
+	p.adoptAll()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if w := p.window(label); w != nil && !w.closed && w.window != nil {
+		return w.window, nil
+	}
+	return nil, fmt.Errorf("window %q not found", label)
+}
 
 func (p pluginApp) WindowExists(label string) bool { _, e := p.byLabel(label); return e == nil }
 
