@@ -30,6 +30,9 @@ type MemoryMenus struct {
 	// Inits counts what was put on a bar.
 	Inits int
 	Fail  error // of the next Attach
+	// Trays are all tray icons that were made, also the closed ones.
+	Trays    []*MemoryTray
+	FailTray error // of the next tray icon or SetMenu of one
 
 	send rt.EventLoopProxy
 	now  string // the window that is being used
@@ -61,6 +64,9 @@ func ManageMenus(t testing.TB, b *Builder, s *MemoryMenus) (*Builder, error) {
 		system = memoryMain{s}
 	}
 	if b, err = BuilderManage(b, menuSystemState{system}); err != nil {
+		return nil, err
+	}
+	if b, err = BuilderManage(b, traySystemState{memoryTrays{s}}); err != nil {
 		return nil, err
 	}
 	return b.Plugin(&Plugin{Name: "memory-menus", Initialize: func(h *AppHandle, _ json.RawMessage) error {

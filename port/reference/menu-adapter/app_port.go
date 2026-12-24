@@ -25,6 +25,7 @@ func newApplication() (application, error) {
 			Thread:           func() (uint64, bool) { id := system.CurrentThread(); return id, id == mainThread },
 			Windows:          desktopadapter.Factory{}.Build,
 			Menus:            &desktopadapter.Menus{},
+			Trays:            &desktopadapter.Trays{},
 			MenuKeysFromPage: *menuKeys,
 		}, nil
 	})
