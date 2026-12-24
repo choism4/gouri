@@ -25,17 +25,88 @@ func onEndingThread(f func()) {
 	<-done
 }
 
+func apartmentType() (hr uint32, aptType, qualifier int32) {
+	var out [2]int32
+	r, _, _ := syswin32.Ole32DLL.NewProc("CoGetApartmentType").Call(uintptr(unsafe.Pointer(&out[0])), uintptr(unsafe.Pointer(&out[1])))
+	return uint32(r), out[0], out[1]
+}
+
+// hasApartment reports whether this thread itself initialized a COM apartment.
+// When another thread in the process is in the MTA, CoGetApartmentType returns
+// S_OK with APTTYPE_MTA and APTTYPEQUALIFIER_IMPLICIT_MTA on a thread that never
+// initialized COM itself.
 func hasApartment() bool {
-	const coENotInitialized = 0x800401F0
-	out := new([2]int32)
-	hr, _, _ := syswin32.Ole32DLL.NewProc("CoGetApartmentType").Call(uintptr(unsafe.Pointer(&out[0])), uintptr(unsafe.Pointer(&out[1])))
-	return uint32(hr) != coENotInitialized
+	const (
+		coENotInitialized            = 0x800401F0
+		aptTypeMTA                   = 1
+		aptTypeQualifierImplicitMTA  = 1
+		aptTypeQualifierNAOnImplicit = 4
+	)
+	hr, aptType, qualifier := apartmentType()
+	if hr == coENotInitialized {
+		return false
+	}
+	if hr == 0 && ((aptType == aptTypeMTA && qualifier == aptTypeQualifierImplicitMTA) || qualifier == aptTypeQualifierNAOnImplicit) {
+		return false
+	}
+	return true
+}
+
+// withProcessMTA keeps one dedicated OS thread in the multithreaded apartment for the duration of f.
+func withProcessMTA(t *testing.T, f func()) {
+	t.Helper()
+	const coinitMultithreaded = 0x0
+	ready := make(chan uint32, 1)
+	done := make(chan struct{})
+	released := make(chan struct{})
+	go func() {
+		runtime.LockOSThread() // for good: guarantee a fresh thread and destroy it on exit
+		hr, _, _ := syswin32.ProcCoInitializeEx.Call(0, coinitMultithreaded)
+		code := uint32(hr)
+		ready <- code
+		<-done
+		if code == 0 || code == 1 {
+			syswin32.CoUninitialize()
+		}
+		close(released)
+	}()
+	if hr := <-ready; hr != 0 && hr != 1 {
+		close(done)
+		<-released
+		t.Fatalf("CoInitializeEx(COINIT_MULTITHREADED) failed: HRESULT 0x%08x", hr)
+	}
+	defer func() {
+		close(done)
+		<-released
+	}()
+	f()
 }
 
 // An app leaves no COM apartment on its thread, however Run ends. Windows would close it when the thread
 // ends, and call the drop targets, which are Go, where Go cannot run any more.
 func TestAppClosesTheApartment(t *testing.T) {
 	guitest.Require(t) // the window that wakes the event loop is a real one
+	runAppClosesTheApartment(t)
+}
+
+func TestAppClosesTheApartmentWithProcessMTA(t *testing.T) {
+	guitest.Require(t) // the window that wakes the event loop is a real one
+	withProcessMTA(t, func() {
+		onEndingThread(func() {
+			hr, aptType, qualifier := apartmentType()
+			if hr != 0 || aptType != 1 || qualifier != 1 {
+				t.Errorf("fresh thread with process MTA: CoGetApartmentType = hr 0x%08x aptType %d qualifier %d; want 0, 1 (APTTYPE_MTA), 1 (APTTYPEQUALIFIER_IMPLICIT_MTA)", hr, aptType, qualifier)
+			}
+			if hasApartment() {
+				t.Errorf("fresh thread with process MTA reported an apartment (hr 0x%08x aptType %d qualifier %d)", hr, aptType, qualifier)
+			}
+		})
+		runAppClosesTheApartment(t)
+	})
+}
+
+func runAppClosesTheApartment(t *testing.T) {
+	t.Helper()
 	planted := errors.New("planted")
 	noPanic := func(t *testing.T, f func()) {
 		defer func() {
