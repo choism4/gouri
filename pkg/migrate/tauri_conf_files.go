@@ -241,7 +241,6 @@ var tauriDefaults = map[string]any{
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
 	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
-	"app.security.assetProtocol":   "the asset: protocol is not implemented; serve files through gouri:// or plugin:fs",
 	"app.security.freezePrototype": "Object.prototype is not frozen",
 	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",

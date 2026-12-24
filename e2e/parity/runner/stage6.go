@@ -1,17 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -20,20 +25,72 @@ import (
 	"github.com/choism4/gouri/e2e/gate4/osinput"
 )
 
-// minimalPNG is a valid 16x16 solid PNG for tray-from-file tests so the runner
-// does not depend on cwd locating dist/tray.png.
-var minimalPNG = []byte{
-	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-	0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
-	0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0xf3, 0xff,
-	0x61, 0x00, 0x00, 0x00, 0x19, 0x49, 0x44, 0x41,
-	0x54, 0x78, 0x9c, 0x62, 0xf8, 0xcf, 0xc0, 0x80,
-	0x07, 0x24, 0x86, 0x25, 0x60, 0x10, 0x00, 0x00,
-	0x00, 0xff, 0xff, 0x03, 0x00, 0x1d, 0x0b, 0x04,
-	0x01, 0x4c, 0x4d, 0x5a, 0x4d, 0x00, 0x00, 0x00,
-	0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
-	0x82,
+// minimalPNG is a valid 16x16 solid PNG encoded at init time for tray-from-file
+// and asset-protocol tests so the runner never depends on cwd locating dist/tray.png.
+var minimalPNG = mustEncodeMinimalPNG()
+
+func mustEncodeMinimalPNG() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	c := color.RGBA{R: 0x33, G: 0x77, B: 0xcc, A: 0xff}
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		panic(fmt.Sprintf("encode minimalPNG: %v", err))
+	}
+	return buf.Bytes()
+}
+
+var singleInstanceCwdRE = regexp.MustCompile(`^(?:/private)?.*?[/\\]storage-[a-z0-9-]+-\d+[/\\]cwd2$`)
+
+func normalizeSingleInstanceData(raw json.RawMessage) json.RawMessage {
+	var p struct {
+		Args []string `json:"args"`
+		Cwd  string   `json:"cwd"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return raw
+	}
+	changed := false
+	if len(p.Args) > 0 && p.Args[0] != "<bin>" {
+		p.Args[0] = "<bin>"
+		changed = true
+	}
+	if p.Cwd != "" && singleInstanceCwdRE.MatchString(p.Cwd) {
+		p.Cwd = "<cwd2>"
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p); err != nil {
+		return raw
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+}
+
+func corruptMinisignSignature(validB64 string) string {
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(validB64))
+	if err != nil {
+		return validB64
+	}
+	lines := strings.Split(strings.TrimSpace(string(decoded)), "\n")
+	if len(lines) != 4 {
+		return validB64
+	}
+	sigPkt, err := base64.StdEncoding.DecodeString(strings.TrimSpace(lines[1]))
+	if err != nil || len(sigPkt) < 12 {
+		return validB64
+	}
+	sigPkt[len(sigPkt)-1] ^= 0xff
+	lines[1] = base64.StdEncoding.EncodeToString(sigPkt)
+	return base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n") + "\n"))
 }
 
 type updaterFixture struct {
@@ -70,26 +127,7 @@ func newUpdaterFixture() (*updaterFixture, error) {
 	}
 	payload := []byte("parity-update-01")
 	validSig := f.sign(payload, "9.9.9")
-	badSig := strings.ReplaceAll(validSig, "version:9.9.9", "version:0.0.1")
-	if badSig == validSig {
-		badSig = "invalid-signature"
-	}
-	// Corrupt signature bytes so verification always fails even without version checks.
-	lines := strings.Split(strings.TrimSpace(validSig), "\n")
-	if len(lines) == 4 {
-		raw := []byte(lines[1])
-		for i := len(raw) - 4; i < len(raw); i++ {
-			if i >= 0 {
-				if raw[i] == 'A' {
-					raw[i] = 'B'
-				} else {
-					raw[i] = 'A'
-				}
-			}
-		}
-		lines[1] = string(raw)
-		badSig = strings.Join(lines, "\n")
-	}
+	badSig := corruptMinisignSignature(validSig)
 
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -198,8 +236,10 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 			"TMP="+tmp,
 		)
 	case "asset-protocol":
+		// Put allowed assets under $TEMP/parity-assets so Windows uses %TMP%/%TEMP%
+		// (matching std::env::temp_dir) instead of $HOME (SHGetKnownFolderPath).
 		tmp := filepath.Join(stDirs.root, "tmp")
-		assets := filepath.Join(stDirs.home, "parity-assets")
+		assets := filepath.Join(tmp, "parity-assets")
 		if err := os.MkdirAll(assets, 0o755); err != nil {
 			cleanup()
 			return nil, nil, "", nil, err
@@ -496,7 +536,7 @@ func assetProtocolScenario(r *run) {
 	for _, tc := range cases {
 		tc := tc
 		r.step(tc.step, func() error {
-			path := filepath.Join(r.storage.home, "parity-assets", tc.name)
+			path := filepath.Join(r.storage.root, "tmp", "parity-assets", tc.name)
 			if tc.outside {
 				path = filepath.Join(r.storage.root, tc.name)
 			}
@@ -523,7 +563,7 @@ func dialogScenario(r *run) {
 			}
 			// Wait briefly for the native modal to show; if it already rejected synchronously
 			// (e.g. unknown command), skip sending a stray key press.
-			time.Sleep(800 * time.Millisecond)
+			time.Sleep(1200 * time.Millisecond)
 			findResult := func() map[string]any {
 				r.app.mu.Lock()
 				defer r.app.mu.Unlock()
@@ -663,6 +703,7 @@ func processExitScenario(r *run) {
 }
 
 func processRelaunchScenario(r *run) {
+	r.ends(0)
 	r.step("relaunch", func() error {
 		firstPID := r.app.pid()
 		v, err := r.app.ask("main", "invokeRaw", map[string]any{"cmd": "plugin:process|restart"}, 5*time.Second)
