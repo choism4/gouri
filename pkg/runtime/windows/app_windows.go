@@ -83,6 +83,7 @@ type App struct {
 	initMu       sync.Mutex
 	mainInited   bool
 	comInited    bool
+	oleInited    bool
 	dispatchHWND uintptr
 	dispatcher   *winMainDispatcher
 
