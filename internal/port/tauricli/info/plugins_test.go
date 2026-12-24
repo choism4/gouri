@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -142,5 +143,48 @@ func TestYarnClassicAndBerryVersionParsing(t *testing.T) {
 	}
 	if got := detectPackageManager(dir, "yarn/4.5.0", func() string { return "yarn-berry" }); got != "yarn-berry" {
 		t.Fatalf("user agent yarn berry = %q, want yarn-berry", got)
+	}
+}
+
+func TestReadInstalledNPMVersions(t *testing.T) {
+	if got, err := ReadInstalledNPMVersions([]string{"@tauri-apps/api"}, ""); err != nil || got != nil {
+		t.Fatalf("empty dir: got=%v err=%v, want nil, nil", got, err)
+	}
+	if got, err := ReadInstalledNPMVersions(nil, t.TempDir()); err != nil || got != nil {
+		t.Fatalf("empty packages: got=%v err=%v, want nil, nil", got, err)
+	}
+	noPkg := t.TempDir()
+	if got, err := ReadInstalledNPMVersions([]string{"@tauri-apps/api"}, noPkg); err != nil || got != nil {
+		t.Fatalf("no package.json: got=%v err=%v, want nil, nil", got, err)
+	}
+
+	proj := t.TempDir()
+	if err := os.WriteFile(filepath.Join(proj, "package.json"), []byte(`{"name":"demo"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, "package-lock.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	jsonOut := `{"dependencies":{"@tauri-apps/api":{"version":"2.12.7"}}}`
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(binDir, "npm.cmd"), []byte("@echo off\r\necho "+jsonOut+"\r\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		script := "#!/bin/sh\nprintf '%s\\n' '" + jsonOut + "'\n"
+		if err := os.WriteFile(filepath.Join(binDir, "npm"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("npm_config_user_agent", "npm/10.0.0")
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	got, err := ReadInstalledNPMVersions([]string{"@tauri-apps/api"}, proj)
+	if err != nil {
+		t.Fatalf("ReadInstalledNPMVersions: %v", err)
+	}
+	if got["@tauri-apps/api"] != "2.12.7" {
+		t.Fatalf("got = %v, want @tauri-apps/api=2.12.7", got)
 	}
 }

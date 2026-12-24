@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -101,9 +102,16 @@ func TestSetupBuildCheckOrderAndSingleHook(t *testing.T) {
 	}
 }
 
+func nativeAbs(unixAbs string) string {
+	if runtime.GOOS == "windows" {
+		return `C:` + strings.ReplaceAll(unixAbs, "/", `\`)
+	}
+	return unixAbs
+}
+
 func TestSetupBuildValidationErrors(t *testing.T) {
 	opts := BuildSetupOptions{}
-	dirs := Dirs{Frontend: "/proj", Tauri: "/proj/src"}
+	dirs := Dirs{Frontend: nativeAbs("/proj"), Tauri: nativeAbs("/proj/src")}
 
 	mismatchErr := errors.New("version mismatch")
 	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok"}, dirs, true, BuildSetupDeps{
@@ -139,21 +147,24 @@ func TestSetupBuildValidationErrors(t *testing.T) {
 	}
 
 	// Missing frontendDist, src-tauri, and nested node_modules/target folders.
-	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: "/missing"}, dirs, true, BuildSetupDeps{
+	missingDist := nativeAbs("/missing")
+	srcTauriDist := nativeAbs("/proj/src-tauri")
+	nestedDist := nativeAbs("/proj/dist")
+	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: missingDist}, dirs, true, BuildSetupDeps{
 		Stat: func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
 	}); err == nil || !strings.Contains(err.Error(), "Unable to find your web assets") {
 		t.Fatalf("missing dist err = %v", err)
 	}
-	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: "/proj/src-tauri"}, dirs, true, BuildSetupDeps{
+	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: srcTauriDist}, dirs, true, BuildSetupDeps{
 		Stat:         func(string) (os.FileInfo, error) { return fakeDirInfo{dir: true}, nil },
 		EvalSymlinks: func(p string) (string, error) { return p, nil },
 	}); err == nil || !strings.Contains(err.Error(), "is the `src-tauri` folder") {
 		t.Fatalf("src-tauri dist err = %v", err)
 	}
-	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: "/proj/dist"}, dirs, true, BuildSetupDeps{
+	if err := SetupBuild(&opts, BuildSetupConfig{Identifier: "com.example.ok", FrontendDistDir: nestedDist}, dirs, true, BuildSetupDeps{
 		Stat: func(p string) (os.FileInfo, error) {
-			switch filepath.ToSlash(p) {
-			case "/proj/dist", "/proj/dist/node_modules", "/proj/dist/src-tauri":
+			switch p {
+			case nestedDist, filepath.Join(nestedDist, "node_modules"), filepath.Join(nestedDist, "src-tauri"):
 				return fakeDirInfo{dir: true}, nil
 			}
 			return nil, os.ErrNotExist

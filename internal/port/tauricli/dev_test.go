@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -58,8 +59,9 @@ func TestSetupDevHookWaitBuiltinAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetupDev: %v", err)
 	}
-	if gotWait || gotCmd.Program != "sh" || gotCmd.Dir != "/proj/src/web" {
-		t.Fatalf("unexpected hook: wait=%v cmd=%+v", gotWait, gotCmd)
+	wantHookDir := filepath.Join("/proj/src", "web")
+	if gotWait || gotCmd.Program != "sh" || gotCmd.Dir != wantHookDir {
+		t.Fatalf("unexpected hook: wait=%v program=%q args=%v dir=%q (want %q)", gotWait, gotCmd.Program, gotCmd.Args, gotCmd.Dir, wantHookDir)
 	}
 	if gotCmd.Env["TAURI_DEV_HOST"] != "192.168.1.5" || gotCmd.Env["TAURI_ENV_DEBUG"] != "true" || gotCmd.Env["TAURI_ENV_TARGET_TRIPLE"] != "aarch64-linux-android" {
 		t.Fatalf("unexpected hook env: %+v", gotCmd.Env)

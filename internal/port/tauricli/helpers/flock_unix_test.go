@@ -42,3 +42,11 @@ func TestFileLockCloseUnlocksExplicitlyWithDupFD(t *testing.T) {
 	}
 	_ = unlockFile(other)
 }
+
+func testUnsupportedLockErrors() []error {
+	return []error{syscall.ENOTSUP, syscall.EOPNOTSUPP, syscall.ENOSYS}
+}
+
+func testContendedLockError() error {
+	return syscall.EWOULDBLOCK
+}

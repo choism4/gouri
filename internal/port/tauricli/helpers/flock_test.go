@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -166,7 +165,7 @@ func TestAcquireLockFallbacksAndErrors(t *testing.T) {
 	}
 
 	// Unsupported filesystem errors return nil.
-	for _, unsup := range []error{syscall.ENOTSUP, syscall.EOPNOTSUPP, syscall.ENOSYS} {
+	for _, unsup := range testUnsupportedLockErrors() {
 		err := acquireLock("Android", "/tmp/lock", nil, func() error { return unsup }, func() error {
 			return errors.New("must not block")
 		}, nil)
@@ -185,12 +184,74 @@ func TestAcquireLockFallbacksAndErrors(t *testing.T) {
 	// Contended followed by blocking failure logs and returns error.
 	var got string
 	blockErr := errors.New("interrupted")
-	err = acquireLock("iOS", "/tmp/lock.ios", nil, func() error { return syscall.EWOULDBLOCK }, func() error { return blockErr }, func(m string) { got = m })
+	err = acquireLock("iOS", "/tmp/lock.ios", nil, func() error { return testContendedLockError() }, func() error { return blockErr }, func(m string) { got = m })
 	if got != "waiting for file lock on iOS" {
 		t.Fatalf("log = %q", got)
 	}
 	if err == nil || !strings.Contains(err.Error(), "failed to lock file /tmp/lock.ios") || !errors.Is(err, blockErr) {
 		t.Fatalf("unexpected blocking error: %v", err)
+	}
+}
+
+func TestOpenROContentionLogsAndWaitsUntilReleased(t *testing.T) {
+	lockPath := filepath.Join(t.TempDir(), "lock.shared")
+	first, err := OpenRW(lockPath, "shared")
+	if err != nil {
+		t.Fatalf("OpenRW: %v", err)
+	}
+
+	var mu sync.Mutex
+	var logs []string
+	acquired := make(chan *FileLock, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		lk, err := OpenROWithLog(lockPath, "shared-read", func(msg string) {
+			mu.Lock()
+			logs = append(logs, msg)
+			mu.Unlock()
+		})
+		if err != nil {
+			errCh <- err
+			return
+		}
+		acquired <- lk
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := len(logs)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = first.Close()
+			t.Fatal("timed out waiting for shared lock contention log")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	mu.Lock()
+	gotLog := logs[0]
+	mu.Unlock()
+	if gotLog != "waiting for file lock on shared-read" {
+		_ = first.Close()
+		t.Fatalf("contention log = %q, want %q", gotLog, "waiting for file lock on shared-read")
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	select {
+	case err := <-errCh:
+		t.Fatalf("OpenROWithLog failed: %v", err)
+	case lk := <-acquired:
+		if err := lk.Close(); err != nil {
+			t.Fatalf("shared Close: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for OpenROWithLog after release")
 	}
 }
 
