@@ -10,6 +10,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
+	portproto "github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
@@ -52,24 +53,43 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 		}
 		handlers[name] = s.Handlers[raw]
 	}
-	if next.AssetProtocol != nil && s.Asset != nil && handlers["asset"] == nil {
-		handlers["asset"] = s.Asset(next.AssetProtocol.Scope)
-		if handlers["asset"] == nil {
-			return nil, fmt.Errorf("missing asset handler")
+	enrich := func(label string, r http.Request[[]byte], base context.Context) (context.Context, error) {
+		slot, _ := c.DocumentPolicy.(*policySlot)
+		if slot != nil {
+			if owner := slot.owner.Load(); owner != nil {
+				return owner.schemeRequestContext(base, label, r, slot)
+			}
+		}
+		return standaloneSchemeContext(base, label, r, slot, app), nil
+	}
+	if next.AssetProtocol != nil && handlers["asset"] == nil {
+		if app.UseTauriOrigin {
+			// Use translated tauri 2.12.7 src/protocol/asset.rs verbatim while
+			// preserving desktopadapter's assetFiles/fileScope security border
+			// (EvalSymlinks + scope.IsAllowed + scopedfile.Open).
+			assetOpts := *next.AssetProtocol
+			var err error
+			if s.DevMode {
+				b, err = b.RegisterURISchemeProtocol("asset", adaptPortAsset(assetOpts, app, s.RequestContext, enrich))
+			} else {
+				b, err = b.RegisterAsynchronousURISchemeProtocol("asset", func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
+					dispatch := adaptPortAsset(assetOpts, app, s.RequestContext, enrich)
+					dispatch(owner.WebviewLabel(), r, func(res http.Response[[]byte]) { _ = reply.Respond(res) })
+				})
+			}
+			if err != nil {
+				return nil, err
+			}
+		} else if s.Asset != nil {
+			handlers["asset"] = s.Asset(next.AssetProtocol.Scope)
+			if handlers["asset"] == nil {
+				return nil, fmt.Errorf("missing asset handler")
+			}
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(handlers)) {
 		var err error
 		handler := handlers[name]
-		enrich := func(label string, r http.Request[[]byte], base context.Context) (context.Context, error) {
-			slot, _ := c.DocumentPolicy.(*policySlot)
-			if slot != nil {
-				if owner := slot.owner.Load(); owner != nil {
-					return owner.schemeRequestContext(base, label, r, slot)
-				}
-			}
-			return standaloneSchemeContext(base, label, r, slot, app), nil
-		}
 		if s.DevMode {
 			b, err = b.RegisterURISchemeProtocol(name, adaptSchemeWithRequest(handler, s.RequestContext, enrich, func(f func()) error { go f(); return nil }))
 		} else {
@@ -173,6 +193,74 @@ func adaptSchemeWithRequest(
 		if err := schedule(run); err != nil {
 			reply(failure(500))
 		}
+	}
+}
+
+func adaptPortAsset(
+	opts portproto.AssetOptions,
+	app Application,
+	lookup func(string) (context.Context, error),
+	enrich func(string, http.Request[[]byte], context.Context) (context.Context, error),
+) rt.UriSchemeProtocolHandler {
+	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+		var ctx context.Context
+		if lookup != nil {
+			ctx = requestContext(label, lookup)
+			if ctx == nil || ctx.Err() != nil {
+				reply(failure(403))
+				return
+			}
+		}
+		if enrich != nil {
+			var err error
+			ctx, err = enrich(label, r, ctx)
+			if err != nil || ctx == nil || ctx.Err() != nil {
+				reply(failure(403))
+				return
+			}
+		}
+		var scheme string
+		if sc, ok := r.URI.Scheme(); ok {
+			scheme = sc.String()
+		}
+		q := portproto.Request{
+			Method: r.Method.String(),
+			URI:    r.URI.String(),
+			Scheme: scheme,
+			Path:   r.URI.Path(),
+			Body:   slices.Clone(r.Body),
+		}
+		for _, v := range r.Headers.Iter() {
+			q.Headers = append(q.Headers, portproto.Header{
+				Name:  v.Name.String(),
+				Value: string(v.Value.Bytes()),
+			})
+		}
+		reqOpts := opts
+		reqOpts.WindowOrigin = portproto.Origin("tauri", app.WindowHTTPS[label], app.effectiveGOOS() == "windows")
+		go func() {
+			out := failure(500)
+			defer func() { _ = recover(); reply(out) }()
+			if ctx != nil && ctx.Err() != nil {
+				out = failure(403)
+				return
+			}
+			resp := portproto.GetAssetResponse(q, reqOpts)
+			if ctx != nil && ctx.Err() != nil {
+				out = failure(403)
+				return
+			}
+			if resp.Status < 100 || resp.Status > 999 {
+				return
+			}
+			b := http.NewResponseBuilder().Status(uint16(resp.Status))
+			for _, h := range resp.Headers {
+				b.Header(h.Name, h.Value)
+			}
+			if built, err := http.BuildResponse(b, slices.Clone(resp.Body)); err == nil {
+				out = built
+			}
+		}()
 	}
 }
 

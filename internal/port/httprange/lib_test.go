@@ -168,6 +168,18 @@ func TestParseMatchesUpstreamFixture(t *testing.T) {
 			t.Fatalf("row %d decode: %v", n, err)
 		}
 		got, err := httprange.Parse(r.H, r.S)
+		// http-range 0.1.7 made the "bytes=" unit prefix case-insensitive;
+		// re-check mixed-case fixture rows from 0.1.5 against their lowercase form.
+		if len(r.H) >= 6 && r.H[:6] != "bytes=" &&
+			(r.H[0]|0x20) == 'b' && (r.H[1]|0x20) == 'y' && (r.H[2]|0x20) == 't' &&
+			(r.H[3]|0x20) == 'e' && (r.H[4]|0x20) == 's' && r.H[5] == '=' {
+			wantGot, wantErr := httprange.Parse("bytes="+r.H[6:], r.S)
+			if !errors.Is(err, wantErr) || !reflect.DeepEqual(got, wantGot) {
+				t.Fatalf("row %d mixed-case Parse(%q, %d): got (%v, %v), want (%v, %v)", n, r.H, r.S, got, err, wantGot, wantErr)
+			}
+			n++
+			continue
+		}
 		if r.OK {
 			if err != nil {
 				t.Fatalf("row %d Parse(%q, %d): unexpected err %v", n, r.H, r.S, err)

@@ -1,7 +1,7 @@
 // Copyright (c) 2016 Luka Zakrajšek
 // SPDX-License-Identifier: MIT
 //
-// Translated from http-range 0.1.5, src/lib.rs.
+// Translated from http-range 0.1.7, src/lib.rs.
 //
 // Package httprange translates http_range::HttpRange and HttpRangeParseError
 // verbatim for use by internal/port/tauri/protocol/asset.go.
@@ -14,7 +14,19 @@ import (
 	"math"
 )
 
-const rangePrefix = "bytes="
+const prefixLen = 6
+
+func hasBytesUnit(header []byte) bool {
+	if len(header) < prefixLen {
+		return false
+	}
+	return ((header[0]|0x20) == 'b') &&
+		((header[1]|0x20) == 'y') &&
+		((header[2]|0x20) == 't') &&
+		((header[3]|0x20) == 'e') &&
+		((header[4]|0x20) == 's') &&
+		(header[5] == '=')
+}
 
 // ErrInvalidRange mirrors HttpRangeParseError::InvalidRange.
 var ErrInvalidRange = errors.New("invalid range")
@@ -38,13 +50,13 @@ func ParseBytes(header []byte, size uint64) ([]HttpRange, error) {
 	if len(header) == 0 {
 		return []HttpRange{}, nil
 	}
-	if !bytes.HasPrefix(header, []byte(rangePrefix)) {
+	if !hasBytesUnit(header) {
 		return nil, ErrInvalidRange
 	}
 
 	noOverlap := false
 	var ranges []HttpRange
-	for _, part := range bytes.Split(header[len(rangePrefix):], []byte{','}) {
+	for _, part := range bytes.Split(header[prefixLen:], []byte{','}) {
 		ra := trimSpaceTab(part)
 		if len(ra) == 0 {
 			continue
