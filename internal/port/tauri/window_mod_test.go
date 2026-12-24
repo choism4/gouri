@@ -607,7 +607,7 @@ func (h *fakeRuntimeHandle) SetDeviceEventFilter(f rt.DeviceEventFilter)        
 func (h *fakeRuntimeHandle) FindClass(env, activity any, name string) (any, error) {
 	return nil, nil
 }
-func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any)) {}
+func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {}
 func (h *fakeRuntimeHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error    { return nil }
 func (h *fakeRuntimeHandle) RemoveDataStore(id [16]byte, cb func(error)) error      { return nil }
 

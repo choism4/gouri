@@ -2257,7 +2257,13 @@ func cleanupGTKWindow(l *nativeLibs, gtkWin, webView, ucc, msgSig, destroySig ui
 			l.gSignalHandlerDisconnect(gtkWin, destroySig)
 		}
 		if closeWin {
-			if gtkLoopRunning.Load() {
+			// GTK 3 silently drops gtk_window_close on an unrealized window (and
+			// signals are already disconnected above), so keep gtk_window_close
+			// only for realized, visible windows while the loop runs and destroy
+			// the widget directly otherwise.
+			if gtkLoopRunning.Load() &&
+				l.gtkWidgetGetWindow != nil && l.gtkWidgetGetWindow(gtkWin) != 0 &&
+				(l.gtkWidgetGetVisible == nil || l.gtkWidgetGetVisible(gtkWin) != 0) {
 				l.gtkWindowClose(gtkWin)
 			} else {
 				l.gtkWidgetDestroy(gtkWin)

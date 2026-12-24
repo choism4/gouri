@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/heck"
 	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -427,14 +428,34 @@ func (w *Webview) ConvertFileSrc(file string, scheme *string) (string, error) {
 // PlatformWebview carries borrowed native handles for the duration of WithWebview.
 type PlatformWebview struct{ Inner, Controller, Environment, NSWindow, ViewController, JNIHandle any }
 
-func (w *Webview) WithWebview(f func(PlatformWebview)) error {
+func (w *Webview) WithWebview(f func(PlatformWebview), dropped ...func()) error {
+	if f == nil {
+		for _, d := range dropped {
+			if d != nil {
+				d()
+			}
+		}
+		return rt.InvalidArgumentError{What: "the function is nil"}
+	}
 	return w.Dispatcher().WithWebview(func(raw any) {
 		if v, ok := raw.(PlatformWebview); ok {
 			f(v)
 			return
 		}
+		// The runtime owns all three pointers for the duration of f.
+		if handles, ok := raw.(interface {
+			IOSWebviewHandles() (uintptr, uintptr, uintptr)
+		}); ok {
+			view, manager, controller := handles.IOSWebviewHandles()
+			f(PlatformWebview{Inner: view, Controller: manager, ViewController: controller})
+			return
+		}
+		if handle, ok := raw.(androidWebviewHandle); ok {
+			f(PlatformWebview{JNIHandle: handle})
+			return
+		}
 		f(PlatformWebview{Inner: raw})
-	})
+	}, dropped...)
 }
 func (w *Webview) IsLocalURL(u *url.URL) bool {
 	return w.localURL(u, runtime.GOOS == "windows" || runtime.GOOS == "android")
@@ -590,18 +611,7 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			return
 		}
 		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-			var args map[string]any
-			if !req.Body.Raw && json.Unmarshal(req.Body.Data, &args) == nil {
-				for _, val := range args {
-					if s, ok := val.(string); ok {
-						if id, e := ipc.ParseJavaScriptChannelID(s); e == nil {
-							ch := id.ChannelOn(w)
-							ch.Close()
-						}
-					}
-				}
-			}
-			_ = resolver.Reject(MissingSliceError{"plugin/mobile.rs run_command"}.Error())
+			w.invokeMobile(runtime.GOOS, plugin, cmd, body, resolver)
 			return
 		}
 	} else if w.manager().RunInvokeHandler(call) {
@@ -745,4 +755,39 @@ func (w *Webview) ClearDocumentListeners() bool {
 	w.document++
 	m.listeners.RemoveWebviewJSListeners(w.Label())
 	return true
+}
+
+// heck lowercases the first word and capitalizes the remaining words.
+// Use the shared word boundaries and Unicode mappings for both parts.
+func mobileCommand(s string) string {
+	first, _, more := strings.Cut(heck.ToSnakeCase(s), "_")
+	if !more {
+		return first
+	}
+	_, rest, _ := strings.Cut(heck.ToTitleCase(s), " ")
+	return first + strings.ReplaceAll(rest, " ", "")
+}
+
+func (w *Webview) invokeMobile(os, plugin, cmd string, body ipc.InvokeBody, resolver ipc.InvokeResolver) {
+	var args map[string]any
+	if body.Kind != ipc.InvokeBodyRaw && json.Unmarshal(body.JSON, &args) == nil {
+		for _, val := range args {
+			if s, ok := val.(string); ok {
+				if id, e := ipc.ParseJavaScriptChannelID(s); e == nil {
+					ch := id.ChannelOn(w)
+					ch.Close()
+				}
+			}
+		}
+	}
+	h := PluginHandle{plugin, w.AppHandle()}
+	if err := h.runCommand(os, mobileCommand(cmd), body.IntoJSON(), func(ok bool, data json.RawMessage) {
+		if ok {
+			_ = resolver.ResolveAny(data)
+		} else {
+			_ = resolver.Reject(data)
+		}
+	}); err != nil {
+		_ = resolver.Reject(err.Error())
+	}
 }

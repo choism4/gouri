@@ -220,10 +220,11 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	}
 	p.URL = u.String()
 	if runtime.GOOS == "android" {
-		if m.context.AndroidWebviewCreated == nil {
-			return MissingSliceError{"Android on_webview_created"}
+		created := m.context.AndroidWebviewCreated
+		if created == nil {
+			created = androidWebviewCreated
 		}
-		p.WithOnWebviewCreated(m.context.AndroidWebviewCreated)
+		p.WithOnWebviewCreated(created)
 	}
 	id.documents = ipc.NewDocuments(p.Label)
 	id.documents.WebKitGTK = runtime.GOOS == "linux"
@@ -423,9 +424,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
+		proxy := m.context.Dev && mobileOS
+		var provider protocol.TauriAssetProvider = m
+		if proxy {
+			server, err := newDevServer(m, origin)
+			if err != nil {
+				return err
+			}
+			provider = server
+		}
 		tauriHandler := func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 			go func() {
-				res := protocol.GetTauriResponse(m, origin, m.context.Dev && mobileOS, nil, protocolRequest(r))
+				res := protocol.GetTauriResponse(provider, origin, proxy, nil, protocolRequest(r))
 				out := runtimeResponse(res)
 				if handler != nil && out.Status.Uint16() != 500 {
 					handler(r, &out)
@@ -479,7 +489,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 }
 
 func (m *AppManager) AttachWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
-	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil {
+	if runtime.GOOS == "ios" && m.context.IOSWebviewCreated == nil && m.context.IOS == nil && defaultIOSBridge() == nil {
 		return nil, MissingSliceError{"iOS on_webview_created"}
 	}
 	v, e := newWebview(w, d, https)
@@ -544,7 +554,13 @@ func (m *AppManager) publishWebview(w *Webview) error {
 		return errors.New("window or webview closed in ready hook")
 	}
 	if runtime.GOOS == "ios" {
-		if err := w.Dispatcher().WithWebview(m.context.IOSWebviewCreated); err != nil {
+		var err error
+		if created := m.context.IOSWebviewCreated; created != nil {
+			err = w.Dispatcher().WithWebview(created)
+		} else {
+			err = iosWebviewCreated(w, w.AppHandle().iosBridge())
+		}
+		if err != nil {
 			m.closeWebview(w)
 			return err
 		}
@@ -587,4 +603,40 @@ func (m *AppManager) EvalScriptAll(s string) error {
 func isLocalNetworkURL(u *url.URL) bool {
 	host, ok := u.Host()
 	return ok && (host.Kind == url.HostIPv4 || host.Kind == url.HostIPv6 || host.Kind == url.HostDomain && host.Domain == "localhost")
+}
+
+func androidWebviewCreated(ctx rt.CreationContext) error {
+	c, err := borrowAndroid(ctx.Env, ctx.Activity, ctx.Webview)
+	if err != nil {
+		return err
+	}
+	if c.view == 0 {
+		return MissingSliceError{"Android webview at creation"}
+	}
+	return c.managerCall("onWebViewCreated", "(Landroid/webkit/WebView;)V", pluginArg{Object: c.view})
+}
+
+func iosWebviewCreated(w *Webview, bridge IOSBridge) error {
+	if bridge == nil {
+		return MissingSliceError{"iOS on_webview_created"}
+	}
+	done := make(chan error, 1)
+	if err := w.WithWebview(func(v PlatformWebview) {
+		err := bridge.OnWebviewCreated(v.Inner, v.ViewController)
+		if err != nil {
+			slog.Error("iOS on_webview_created failed", "error", err)
+		}
+		done <- err
+	}); err != nil {
+		return err
+	}
+	// WithWebview may enqueue this callback on the same UI loop. As in
+	// Rust, attaching must not wait for that queue to run. A queued native
+	// error is reported by the callback, an inline error also reaches the caller.
+	select {
+	case err := <-done:
+		return err
+	default:
+		return nil
+	}
 }

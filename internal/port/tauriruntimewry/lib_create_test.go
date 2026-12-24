@@ -105,9 +105,9 @@ func TestWebviewAttributes(t *testing.T) {
 				t.Errorf("%s is wrong", name)
 			}
 		}
-		// wry owns the reference that is for this system; the others are given back.
+		// Only the macOS and Windows backends consume their native references.
 		want := 2
-		if ios || android {
+		if ios || android || linux {
 			want = 3
 		}
 		if released != want {
@@ -508,5 +508,19 @@ func TestBackgroundThrottling(t *testing.T) {
 		if got := s.webviews[len(s.webviews)-1].attributes.BackgroundThrottling; got == nil || *got != want {
 			t.Errorf("%v: got %v", policy, got)
 		}
+	}
+}
+
+func TestGTKRelatedViewOnBuildFailure(t *testing.T) {
+	guitest.Headless(t, "The in-memory GTK backend refuses the build before creating a web view.")
+	s := newFakeSystem(OSLinux)
+	r := newRuntime(t, s)
+	defer r.Close()
+	p := pendingWindow(t, s, "main", true)
+	releases := 0
+	p.Webview.WebviewAttributes.RelatedView = tauriruntime.NewNativeRef("related", nil, func() { releases++ })
+	s.webviewErr = errors.New("refused")
+	if _, err := r.CreateWindow(p, nil); !errors.Is(err, s.webviewErr) || releases != 1 {
+		t.Fatalf("error %v, releases %d", err, releases)
 	}
 }

@@ -798,8 +798,12 @@ func (d *windowData) onMessage(window HWND, msg uint32, wparam, lparam uintptr) 
 		state.mu.Lock()
 		skipTaskbar := state.skipTaskbar
 		state.mu.Unlock()
-		if skipTaskbar && w.hooks.SetSkipTaskbar != nil {
-			_ = w.hooks.SetSkipTaskbar(window, true)
+		if skipTaskbar {
+			if w.hooks.SetSkipTaskbar != nil {
+				_ = w.hooks.SetSkipTaskbar(window, true)
+			} else {
+				_ = defaultSkipTaskbar().applySkipTaskbarHWND(window, true, w.isClosed)
+			}
 		}
 	}
 	return procUnchanged, 0

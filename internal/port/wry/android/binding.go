@@ -252,6 +252,14 @@ func (p *MainPipe) IPCOrigin(key string) string {
 	}
 	return strings.Join(b.view.origins, "\n")
 }
+
+// CommittedDocument is the provider snapshot captured at delivery. The full
+// address includes any fragment that an HTTP request URI cannot carry.
+type CommittedDocument struct {
+	URL       string
+	MainFrame bool
+}
+
 func (p *MainPipe) IPC(key, page, body, source string, main bool) bool {
 	b := p.lookup(key)
 	origin := strings.TrimSuffix(source, "/")
@@ -264,6 +272,7 @@ func (p *MainPipe) IPC(key, page, body, source string, main bool) bool {
 		slog.Warn("wry: invalid IPC request")
 		return false
 	}
+	req.Extensions.Insert(CommittedDocument{URL: page, MainFrame: main})
 	b.view.attrs.IPCHandler(req)
 	return true
 }

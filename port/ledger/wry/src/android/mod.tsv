@@ -61,5 +61,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 480	android	method	InnerWebView::focus_parent	3057a9bd1468	translated	unit		internal/port/wry/android/mod.go#InnerWebView.FocusParent	Android sample only. Runtime integration pending.
 494	android	method	JniHandle::exec	4aa83d745185	translated	unit		internal/port/wry/android/mod.go#JniHandle.Exec	Android sample only. Runtime integration pending.
 502	android	fn	platform_webview_version	e234c880efbe	translated	unit		internal/port/wry/android/mod.go#MainPipe.WebViewVersion	Android sample only. Runtime integration pending.
-517	android	fn	find_class	8cccb96d4b95	translated	unit		internal/port/wry/android/main_pipe.go#MainPipe.create@AppClass	Android sample only. Runtime integration pending.
-538	android	fn	dispatch	12f174e83eff	translated	unit		internal/port/wry/android/mod.go#MainPipe.Dispatch	Android sample only. Runtime integration pending.
+517	android	fn	find_class	8cccb96d4b95	translated	unit		internal/port/wry/android/mod.go#FindClass	Runtime and Kotlin construction share the activity class loader.
+538	android	fn	dispatch	12f174e83eff	divergent	unit		internal/port/wry/android/mod.go#MainPipe.DispatchContext	UI-thread registration enters a nested frame inline to avoid deadlock. Cancelled registrations complete once. See mobile/R1a.md.

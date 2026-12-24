@@ -7,8 +7,8 @@
 // window_create.go, Drop for Window in window_lifetime.go.
 //
 // Not translated here:
-// - set_progress_bar, set_overlay_icon, com_initialized, taskbar_mark_fullscreen,
-//   set_skip_taskbar COM implementation (COM slice; exposed via Hooks)
+// - set_progress_bar, set_overlay_icon, com_initialized, taskbar_mark_fullscreen
+//   (COM helpers; set_skip_taskbar uses ITaskbarList unless Hooks.SetSkipTaskbar is set)
 // - raw_window_handle_* / raw_display_handle_* (Rust crate interop)
 //
 // Departures from upstream:
@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -111,8 +112,8 @@ type Hooks struct {
 	// TaskbarMarkFullscreen is taskbar_mark_fullscreen (ITaskbarList2). It is a
 	// hook until the COM slice lands.
 	TaskbarMarkFullscreen func(hwnd HWND, fullscreen bool)
-	// SetSkipTaskbar is set_skip_taskbar (ITaskbarList). It is a hook until the
-	// COM slice lands.
+	// SetSkipTaskbar overrides the default ITaskbarList set_skip_taskbar call
+	// (used by tests and custom hosts).
 	SetSkipTaskbar func(hwnd HWND, skip bool) error
 	// TryWindowTheme is dark_mode::try_window_theme, for the creation.
 	// When nil, ThemeLight is returned.
@@ -151,10 +152,8 @@ func newWindow(hwnd HWND, hooks Hooks) *Window {
 // part of InitData::create_window: hwnd must already have been created with
 // flags.ToWindowStyles() and the owner must already route messages to the Window
 // for it, so attach runs between construction and the first native call.
-// extraStyle holds style bits to keep that no flag describes.
-func NewWindow(hwnd HWND, flags WindowFlags, extraStyle uint32, hooks Hooks, attach func(*Window)) *Window {
+func NewWindow(hwnd HWND, flags WindowFlags, hooks Hooks, attach func(*Window)) *Window {
 	w := newWindow(hwnd, hooks)
-	w.state.extraStyle = extraStyle
 	if attach != nil {
 		attach(w)
 	}
@@ -1003,7 +1002,11 @@ func (w *Window) SetEnable(enabled bool) {
 	sys.EnableWindow(w.hwnd, enabled)
 }
 
-// SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set.
+// SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set,
+// otherwise calls defaultSkipTaskbar (Taskbar.applySkipTaskbarHWND), which
+// matches tao 0.37.3 src/platform_impl/windows/window.rs:1555-1564.
+// State is recorded before the COM call so a later TaskbarCreated message
+// replays skip_taskbar=true even if the taskbar did not exist yet.
 func (w *Window) SetSkipTaskbar(skip bool) error {
 	if !w.begin() {
 		return ErrWindowClosed
@@ -1013,16 +1016,16 @@ func (w *Window) SetSkipTaskbar(skip bool) error {
 	w.state.mu.Lock()
 	w.state.skipTaskbar = skip
 	w.state.mu.Unlock()
-	if w.hooks.SetSkipTaskbar == nil {
+	if w.hooks.SetSkipTaskbar != nil {
+		if err := w.hooks.SetSkipTaskbar(w.hwnd, skip); err != nil {
+			return err
+		}
+		if w.isClosed() {
+			return ErrWindowClosed
+		}
 		return nil
 	}
-	if err := w.hooks.SetSkipTaskbar(w.hwnd, skip); err != nil {
-		return err
-	}
-	if w.isClosed() {
-		return ErrWindowClosed
-	}
-	return nil
+	return defaultSkipTaskbar().applySkipTaskbar(w, skip)
 }
 
 // SetBackgroundColor stores background_color and forces a repaint.
@@ -1357,12 +1360,84 @@ func (w *Window) ResetDeadKeys() {
 // button. Setter failures are ignored. Report activation errors instead of
 // unwinding through a window callback.
 type taskbarList interface {
+	addTab(HWND) error
+	deleteTab(HWND) error
 	state(HWND, uint32)
 	value(HWND, uint64, uint64)
 	overlay(HWND, HICON)
 	release()
 }
-type Taskbar struct{ open func() (taskbarList, error) }
+// Taskbar wraps ITaskbarList creation and optional per-call STA COM init/uninit.
+// Unlike tao's thread_local! COM_INITIALIZED guard (window.rs:1464-1488), Go
+// balances each successful CoInitializeSTA with CoUninitialize after releasing
+// the COM object and before unlocking the OS thread.
+type Taskbar struct {
+	open      func() (taskbarList, error)
+	initCOM   func() (bool, error)
+	uninitCOM func()
+}
+
+// SetSkipTaskbar stores skip_taskbar, calls ITaskbarList::DeleteTab (skip=true)
+// or AddTab (skip=false), and releases the COM object before returning,
+// matching tao 0.37.3 src/platform_impl/windows/window.rs:1555-1564.
+// State is saved before the COM call so TaskbarCreated can replay it if the
+// shell taskbar does not exist yet.
+func (t Taskbar) SetSkipTaskbar(w *Window, skip bool) error {
+	if !w.begin() {
+		return ErrWindowClosed
+	}
+	defer w.end()
+	w.state.mu.Lock()
+	w.state.skipTaskbar = skip
+	w.state.mu.Unlock()
+	return t.applySkipTaskbar(w, skip)
+}
+
+func (t Taskbar) applySkipTaskbar(w *Window, skip bool) error {
+	return t.applySkipTaskbarHWND(w.hwnd, skip, w.isClosed)
+}
+
+func (t Taskbar) applySkipTaskbarHWND(hwnd HWND, skip bool, closed func() bool) error {
+	if t.open == nil {
+		return nil
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if t.initCOM != nil {
+		initialized, err := t.initCOM()
+		if err != nil {
+			return err
+		}
+		if initialized && t.uninitCOM != nil {
+			defer t.uninitCOM()
+		}
+	}
+	list, err := t.open()
+	if err != nil {
+		return err
+	}
+	defer list.release()
+	if closed != nil && closed() {
+		return ErrWindowClosed
+	}
+	if hi, ok := list.(interface{ hrInit() error }); ok {
+		if err := hi.hrInit(); err != nil {
+			return err
+		}
+	}
+	if skip {
+		err = list.deleteTab(hwnd)
+	} else {
+		err = list.addTab(hwnd)
+	}
+	if err != nil {
+		return err
+	}
+	if closed != nil && closed() {
+		return ErrWindowClosed
+	}
+	return nil
+}
 
 // SetProgressBar sends state before value. Activation or a setter can pump
 // messages and destroy this HWND. Never continue with a recycled handle.

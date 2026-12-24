@@ -57,6 +57,34 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
+// Recv is the receiver of the channel, for a message that another package has made.
+func (r Reply[T]) Recv() (T, error) { return r.recv() }
+
+// dropSignal makes sure that of a closure and the functions for its drop only the first counts, whatever
+// a System or a plugin does with them. Nil tells nobody.
+type dropSignal struct {
+	once    sync.Once
+	dropped []func()
+}
+
+// take says whether the closure may run now.
+func (s *dropSignal) take() (first bool) {
+	s.once.Do(func() { first = true })
+	return first
+}
+
+func (s *dropSignal) drop() {
+	if s != nil {
+		s.once.Do(func() {
+			for _, f := range s.dropped {
+				if f != nil {
+					f()
+				}
+			}
+		})
+	}
+}
+
 // result is the Result<T> that some getters answer with.
 type result[T any] struct {
 	value T
@@ -80,6 +108,9 @@ func dropMessage(message Message) {
 		d.drop()
 	}
 }
+
+// DropMessage is the drop of a message that another package has made and does not send.
+func DropMessage(message Message) { dropMessage(message) }
 
 // getter sends the message made with a new channel and waits for the answer.
 func getter[T any](c *Context, message func(tx Reply[T]) Message) (T, error) {
@@ -699,7 +730,9 @@ type (
 	}
 	WebviewMessageWithWebview struct {
 		isWebviewMessage
-		F func(webview any)
+		F     func(webview any)
+		ready *Reply[error] // set on iOS for a caller without a dropped function
+		*dropSignal
 	}
 
 	// Devtools.
@@ -711,3 +744,11 @@ type (
 		Reply[bool]
 	}
 )
+
+// A dropped callback must wake a plugin that is waiting for registration.
+func (m WebviewMessageWithWebview) drop() {
+	m.dropSignal.drop()
+	if m.ready != nil {
+		m.ready.drop()
+	}
+}

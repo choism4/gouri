@@ -10,8 +10,8 @@ static uintptr_t makeObject(JNIEnv *e, uintptr_t cls, const char *sig, uintptr_t
  jvalue args[]={{.l=(jobject)x},{.l=(jobject)y},{.l=(jobject)z}};
  return (uintptr_t)(*e)->NewObjectA(e,(jclass)cls,m,args);
 }
-static uintptr_t invokeWeb(JNIEnv *e, uintptr_t r, jmethodID m, char kind, char arg, jint i, uintptr_t x, uintptr_t y) {
- jvalue args[]={{.l=(jobject)x},{.l=(jobject)y}};
+static uintptr_t invokeWeb(JNIEnv *e, uintptr_t r, jmethodID m, char kind, char arg, jint i, uintptr_t x, uintptr_t y, uintptr_t z, uintptr_t w) {
+ jvalue args[]={{.l=(jobject)x},{.l=(jobject)y},{.l=(jobject)z},{.l=(jobject)w}};
  if(arg=='Z') args[0].z=(jboolean)i;
  if(arg=='I') args[0].i=i;
  switch(kind){
@@ -115,7 +115,7 @@ func (e webEnv) New(cls w.Ref, sig string, args ...w.Ref) (w.Ref, error) {
 	return webRef(e.ref("NewObject", C.makeObject(e.raw, C.uintptr_t(cls), s, C.uintptr_t(x[0]), C.uintptr_t(x[1]), C.uintptr_t(x[2]))))
 }
 func (e webEnv) Call(r w.Ref, name, sig string, args ...w.Arg) (w.Value, error) {
-	var x [2]w.Arg
+	var x [4]w.Arg
 	end := strings.IndexByte(sig, ')')
 	if r == 0 || len(args) > len(x) || end < 1 || end+1 >= len(sig) {
 		return w.Value{}, errors.New("invalid JNI method call")
@@ -126,7 +126,7 @@ func (e webEnv) Call(r w.Ref, name, sig string, args ...w.Arg) (w.Value, error) 
 		return w.Value{}, err
 	}
 	kind := sig[end+1]
-	out := C.invokeWeb(e.raw, C.uintptr_t(r), m, C.char(kind), C.char(sig[1]), C.jint(x[0].Int), C.uintptr_t(x[0].Object), C.uintptr_t(x[1].Object))
+	out := C.invokeWeb(e.raw, C.uintptr_t(r), m, C.char(kind), C.char(sig[1]), C.jint(x[0].Int), C.uintptr_t(x[0].Object), C.uintptr_t(x[1].Object), C.uintptr_t(x[2].Object), C.uintptr_t(x[3].Object))
 	if err = e.check(name); err != nil {
 		return w.Value{}, err
 	}

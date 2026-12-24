@@ -155,6 +155,8 @@ const (
 type eventLoopWin32 interface {
 	// Threads and messages.
 	GetCurrentThreadId() uint32
+	// SetProcessPriorityBoost is for the current process. An error is ignored.
+	SetProcessPriorityBoost(disable bool)
 	// MainThreadId is the thread that started the process.
 	MainThreadId() uint32
 	// ThreadEventTargetProc is ThreadEventTargetCallback as a native window procedure.

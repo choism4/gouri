@@ -80,6 +80,8 @@ func (UnsupportedSystem) SceneIdentifier(*tao.Window) string { return "" }
 func (UnsupportedSystem) FindClass(any, any, string) (any, error) {
 	return nil, tauriruntime.UnsupportedError{}
 }
-func (UnsupportedSystem) RunOnAndroidContext(func(env, activity, webview any)) {}
+func (UnsupportedSystem) RunOnAndroidContext(_ func(env, activity, webview any), dropped func()) {
+	dropped()
+}
 
 func (UnsupportedSystem) ResizeHandler() ResizeHandler { return nil }

@@ -34,3 +34,18 @@ func (w WebviewIOS) IOSWebviewHandles() (view, manager, controller uintptr) {
 
 // WebviewWindows holds the ICoreWebView2Controller and the ICoreWebView2Environment, as wry has them.
 type WebviewWindows struct{ Controller, Environment any }
+
+// borrowIOS lends all three handles as a unit. A closed WebKit object
+// cannot be passed to the plugin bridge, even as a null placeholder.
+func borrowIOS(handles WebviewIOS, view, manager, controller func()) (any, func()) {
+	release := func() { controller(); manager(); view() }
+	if handles.Webview == 0 || handles.Manager == 0 || handles.ViewController == 0 {
+		release()
+		return invalidIOSBorrow{}, nil
+	}
+	return handles, release
+}
+
+type invalidIOSBorrow struct{}
+
+func (invalidIOSBorrow) Error() string { return "iOS webview is unavailable" }

@@ -5,6 +5,8 @@ on:
     paths:
       - 'internal/port/tauri/mobile/ios-api/**'
       - 'internal/port/tauri/ios_build*.go'
+      - 'internal/port/tauri/ios.go'
+      - 'mobile/plugin_ios.*'
       - 'internal/port/tauri/LICENSE-*'
       - 'internal/port/tauriutils/build*.go'
       - 'internal/port/tauriutils/LICENSE-APACHE-2.0'
@@ -94,6 +96,8 @@ jobs:
           tauri-utils = { version = "=2.10.4", features = ["build-2"] }
           swift-rs = { version = "=1.0.9", features = ["build"] }
           TOML
+          export CARGO_TARGET_DIR="$RUNNER/target"
+          echo "$CARGO_TARGET_DIR"
           cargo generate-lockfile --manifest-path "$RUNNER/Cargo.toml"
           grep -q 'name = "swift-rs"' "$RUNNER/Cargo.lock"
           cargo build --locked --manifest-path "$RUNNER/Cargo.toml" --bin tauri-build-script
@@ -169,22 +173,11 @@ jobs:
           }
           GO
 
-          cat <<'GO' > "$WORK/go_probe.go"
-          package main
-          import "C"
-          //export k3_go_probe
-          func k3_go_probe() C.int { return 42 }
-          func main() {}
-          GO
-
-          cat <<'EOF' > "$WORK/go.mod"
-          module example.org/k3probe
-          go 1.26
-          EOF
-
           cat <<'C' > "$WORK/host.c"
           #include <stdint.h>
           #include "libk3probe.h"
+          // This link-only host never starts the sample UI.
+          void gouri_sample(uintptr_t view, int event) { __builtin_trap(); }
           extern void log_stdout(void);
           extern void register_plugin(void);
           extern void on_webview_created(void);
@@ -196,7 +189,8 @@ jobs:
           extern void *objc_autoreleasePoolPush(void);
           extern void objc_autoreleasePoolPop(void *);
           void *volatile required_syms[] = {
-            (void *)k3_go_probe,
+            (void *)GouriPluginReply,
+            (void *)GouriChannelData,
             (void *)log_stdout,
             (void *)register_plugin,
             (void *)on_webview_created,
@@ -230,20 +224,20 @@ jobs:
                 cargo:rustc-link-lib=*)           ld_flags+=("-l${line#cargo:rustc-link-lib=}") ;;
               esac
             done < "$directives"
-            (cd "$WORK" && CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
+            (CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
               CC="$(xcrun --sdk "$sdk" -f clang)" \
               CGO_CFLAGS="-isysroot $sdk_path -target $triple" \
               CGO_LDFLAGS="-isysroot $sdk_path -target $triple" \
-              go build -buildmode=c-archive -o "$sub/libk3probe.a" ./go_probe.go)
+              go build -buildmode=c-archive -o "$sub/libk3probe.a" ./mobile)
             xcrun --sdk "$sdk" clang -arch arm64 -isysroot "$sdk_path" -target "$triple" \
               -I"$sub" "$WORK/host.c" "$sub/libk3probe.a" \
               "${ld_flags[@]}" \
-              -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
+              -framework Security -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
               -framework QuartzCore -framework CoreGraphics -lobjc -lc++ \
               -o "$sub/k3-link-test"
             nm_out="$sub/nm-gu.txt"
             nm -gU "$sub/k3-link-test" > "$nm_out"
-            for sym in _k3_go_probe _log_stdout _register_plugin _on_webview_created _run_plugin_command _retain_object _release_object _data_from_bytes _string_from_bytes; do
+            for sym in _GouriPluginReply _GouriChannelData _log_stdout _register_plugin _on_webview_created _run_plugin_command _retain_object _release_object _data_from_bytes _string_from_bytes; do
               if ! grep -Eq " ${sym}\$" "$nm_out"; then
                 echo "MISSING required exported symbol: $sym" >&2
                 exit 1

@@ -1,0 +1,19 @@
+[
+  {"name": "large JSON", "script": "probe.channel('json')", "sends": true, "value": ["string", 9000, true]},
+  {"name": "large raw data", "script": "probe.channel('raw')", "sends": true, "value": ["ArrayBuffer", 2048, true]},
+  {"name": "second read", "script": "probe.read('0', '1')", "value": ["data not found", "data not found"]},
+  {"name": "subframe over messages", "script": "probe.frame('messages', KEY)", "asks": true,
+    "value": ["ok", "the secret"], "refused": ["error", "Command secret not allowed by ACL"], "android": "no answer"},
+  {"name": "subframe over scheme", "script": "probe.frame('scheme', KEY)", "asks": true,
+    "value": [200, "ok", "\"the secret\""], "refused": [412, null, "the document that sent the request is not known"]},
+  {"name": "no document", "script": "probe.scheme('no document', KEY)", "asks": true,
+    "value": [200, "ok", "\"the secret\""], "refused": [412, null, "the document that sent the request is not known"]},
+  {"name": "live document", "script": "probe.scheme('live document', KEY, LIVE)", "asks": true,
+    "value": [200, "ok", "\"the secret\""]},
+  {"name": "navigation", "script": "location.href = 'next.html?q=é b#part'", "loads": true},
+  {"name": "large JSON again", "script": "probe.channel('json')", "sends": true, "value": ["string", 9000, true]},
+  {"name": "old document", "script": "probe.scheme('old document', KEY, OLD)", "asks": true,
+    "value": [200, "ok", "\"the secret\""], "refused": [412, null, "the document that sent the request is not known"]},
+  {"name": "next document", "script": "probe.scheme('next document', KEY, LIVE)", "asks": true,
+    "value": [200, "ok", "\"the secret\""]}
+]

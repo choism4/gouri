@@ -61,11 +61,6 @@ type WindowState struct {
 	isFocused bool
 
 	backgroundColor *tao.RGBA
-
-	// extraStyle is not in upstream. It holds style bits the owner of the window
-	// needs in addition to the ones WindowFlags describes: ApplyDiff rewrites the
-	// complete style and would drop them.
-	extraStyle uint32
 }
 
 // SavedWindow is the placement to go back to when fullscreen ends.
@@ -202,11 +197,11 @@ func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 	}
 	defer s.life.end()
 
-	oldFlags, newFlags, extra, change, ok := s.editFlags(f)
+	oldFlags, newFlags, change, ok := s.editFlags(f)
 	if !ok {
 		return
 	}
-	oldFlags.applyDiff(window, newFlags, extra, s.life.open)
+	oldFlags.applyDiff(window, newFlags, s.life.open)
 	for {
 		s.mu.Lock()
 		nested, current := s.flagChanges != change, s.windowFlags
@@ -215,25 +210,25 @@ func (s *WindowState) SetWindowFlags(window HWND, f func(*WindowFlags)) {
 		if !nested || !s.life.open() {
 			return
 		}
-		newFlags.applyDiff(window, current, extra, s.life.open)
+		newFlags.applyDiff(window, current, s.life.open)
 		newFlags = current
 	}
 }
 
 // editFlags stores what f makes of the flags, unless the window has ended by then.
-func (s *WindowState) editFlags(f func(*WindowFlags)) (oldFlags, newFlags WindowFlags, extra uint32, change uint64, ok bool) {
+func (s *WindowState) editFlags(f func(*WindowFlags)) (oldFlags, newFlags WindowFlags, change uint64, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	oldFlags, newFlags = s.windowFlags, s.windowFlags
 	f(&newFlags)
 	if !s.life.open() {
-		return 0, 0, 0, 0, false
+		return 0, 0, 0, false
 	}
 	s.windowFlags = newFlags
 	if oldFlags.mask() != newFlags.mask() {
 		s.flagChanges++
 	}
-	return oldFlags, newFlags, s.extraStyle, s.flagChanges, true
+	return oldFlags, newFlags, s.flagChanges, true
 }
 
 // SetWindowFlagsInPlace changes the flags without touching the native window.
@@ -359,11 +354,10 @@ func (f WindowFlags) ToAdjustedWindowStyles() (style, styleEx uint32) {
 	return style, styleEx
 }
 
-// applyDiff makes the native window go from f to newFlags. extraStyle is not in
-// upstream, see WindowState. Neither is open, which reports whether the window has not
-// been closed: every call that can send the window a message is followed by a check, as
-// a handler may have closed it.
-func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uint32, open func() bool) {
+// applyDiff makes the native window go from f to newFlags. open is not in upstream;
+// it reports whether the window has not been closed: every call that can send the
+// window a message is followed by a check, as a handler may have closed it.
+func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, open func() bool) {
 	old := f.mask()
 	newFlags = newFlags.mask()
 
@@ -439,7 +433,6 @@ func (f WindowFlags) applyDiff(window HWND, newFlags WindowFlags, extraStyle uin
 
 	if diff != 0 {
 		style, styleEx := newFlags.ToWindowStyles()
-		style |= extraStyle
 		// Remove WS_VISIBLE if we were hidden, this is required for the ShowWindow below to work
 		if !old.Contains(Visible) {
 			style &^= WS_VISIBLE

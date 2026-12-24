@@ -41,6 +41,7 @@ type Context struct {
 	DesktopIPC DesktopIPC
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
+	IOS            IOSBridge
 	AppIcon        []byte
 	SetAppIcon     func([]byte) error
 	AssetProtocol  *protocol.AssetOptions
@@ -65,9 +66,12 @@ type Context struct {
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
 	Dev                    bool
-	DefaultIcon            *rt.Icon
-	GlobalScripts          []string
-	SetupAssets            func(*App) error
+	// DevRootCertificate is the PEM text of TAURI_DEV_ROOT_CERTIFICATE. The program embeds it, because a phone
+	// does not have the variable at run time.
+	DevRootCertificate []byte
+	DefaultIcon        *rt.Icon
+	GlobalScripts      []string
+	SetupAssets        func(*App) error
 	// ExitReturns is for an application whose process goes on after its event loop, and that also
 	// restarts only then. Restart is then RequestRestart on every thread and returns, and after the end
 	// of the loop both and Exit give an error and leave the process alone.
@@ -303,6 +307,7 @@ func (r managerRef) Path() *path.PathResolver {
 			resolver.Override = &path.AppDirectoriesOverride{Root: &o.Root}
 		}
 	}
+	resolver.Android = PluginHandle{"path", r.app}
 	return resolver
 }
 
@@ -370,4 +375,15 @@ func managerSceneIdentifier(m Manager) (string, bool, error) {
 		return name, true, err
 	}
 	return "", false, nil
+}
+
+// IOSPluginBinding is the generated Swift initializer. The returned object
+// follows the initializer's ownership convention, as in ios_plugin_binding!.
+type IOSPluginBinding func() uintptr
+
+func LogStdout() error {
+	if defaultIOSBridge() == nil {
+		return MissingSliceError{"iOS log_stdout"}
+	}
+	return defaultIOSBridge().LogStdout()
 }

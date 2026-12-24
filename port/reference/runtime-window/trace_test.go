@@ -19,6 +19,7 @@ import (
 // recorded is a run that has just what the scenario needs, written by the recorder itself.
 func recorded(scenario, system string, size int) *recorder {
 	r := newRecorder()
+	r.scenario = scenario
 	steps := scenarios[scenario](system)
 	r.event("Ready", nil)
 	for i, s := range steps {
@@ -26,6 +27,9 @@ func recorded(scenario, system string, size int) *recorder {
 			r.cut(s.name)
 		}
 		for _, e := range s.events {
+			if e.Data == nil {
+				e.Data = size // any data will do
+			}
 			r.event(e.Name, e.Data)
 		}
 		for _, name := range s.values {
@@ -42,6 +46,9 @@ func recorded(scenario, system string, size int) *recorder {
 		}
 		for name, value := range s.exact {
 			r.fact(name, value, nil)
+		}
+		for name, d := range s.departs {
+			r.fact(name, d.tauri, nil)
 		}
 	}
 	r.event("Exit", nil)
@@ -63,6 +70,11 @@ func put(t *testing.T, dir, side, scenario, system string, r *recorder, run int,
 		t.Fatal(err)
 	}
 	all.Runtime, all.Scenario, all.OS = side, scenario, system
+	for i, s := range scenarios[scenario](system) {
+		for name, d := range s.departs {
+			all.Steps[i].Facts[name] = d.of(side)
+		}
+	}
 	if change != nil {
 		change(&all)
 	}
@@ -91,6 +103,9 @@ func three(t *testing.T, side, scenario, system string, size int, change func(*t
 func forEach(t *testing.T, f func(t *testing.T, scenario, system string)) {
 	for scenario := range scenarios {
 		for _, system := range []string{"windows", "darwin", "linux"} {
+			if scenario == "runtime-window-webkitgtk" && system != "linux" {
+				continue
+			}
 			if strings.HasSuffix(scenario, "-macos") && system != "darwin" {
 				continue
 			}
@@ -179,14 +194,15 @@ func TestCompareRefusesEqualFaults(t *testing.T) {
 		if err := all.check(scenario); err != nil {
 			t.Fatal(err)
 		}
+		want := scenarios[scenario](system)
 		for i, s := range all.Steps {
 			for name, value := range s.Facts {
 				delete(s.Facts, name)
-				if all.check(scenario) == nil {
+				if s.check(want[i], all.Runtime) == nil {
 					t.Errorf("step %q is accepted without the fact %q", s.Name, name)
 				}
 				s.Facts[name] = "(error)"
-				if all.check(scenario) == nil && value != "(error)" {
+				if s.check(want[i], all.Runtime) == nil && value != "(error)" {
 					t.Errorf("step %q is accepted with an error as %q", s.Name, name)
 				}
 				s.Facts[name] = value
@@ -241,6 +257,13 @@ func TestStepsOfThePrograms(t *testing.T) {
 			t.Errorf("%s has %d steps", file, n)
 		}
 	}
+	var webkit []string
+	for _, step := range scenarios["runtime-window-webkitgtk"]("linux")[1:] {
+		webkit = append(webkit, step.name)
+	}
+	if !slices.Equal(webkit, want) {
+		t.Fatalf("Linux with WebKitGTK has steps %q, want %q", webkit, want)
+	}
 	linux := slices.DeleteFunc(want, func(name string) bool {
 		return slices.Contains([]string{"scripts", "navigation", "child web view", "reparent"}, name)
 	})
@@ -251,6 +274,102 @@ func TestStepsOfThePrograms(t *testing.T) {
 	}
 }
 
+// The same for the scenario "macos", whose steps are in a list.
+func TestStepsOfTheMacOSPrograms(t *testing.T) {
+	var changes, windows []string
+	for _, s := range macosSteps("darwin")[1:] {
+		if label, ok := strings.CutPrefix(s.name, "window "); !ok {
+			changes = append(changes, s.name)
+		} else if !strings.HasSuffix(label, " ends") {
+			windows = append(windows, label)
+		}
+	}
+	native := append(append(nativeValues("a"), buttonValues("a")...), "a.badge")
+	slices.Sort(native)
+	for file, find := range map[string][3]string{
+		"run_macos.go":       {`\{"([^"]+)", \d+, func|rec\.cut\("([^"]+)"\)`, `\{"([^"]+)", \d+, builder`, `out\["([^"]+)"\]|"([a-z]+ button)"`},
+		"probe/src/macos.rs": {`\("([^"]+)", \d+, Box|rec\.cut\("([^"]+)"\)`, `\("([^"]+)", \d+, new`, `out\.push\(\("([^"]+)"|"([a-z]+ button)"`},
+	} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := func(pattern string) (out []string) {
+			for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(string(data), -1) {
+				if name := strings.Join(m[1:], ""); name != "" {
+					out = append(out, name)
+				}
+			}
+			return
+		}
+		// The red button is after the windows, and is written with its own cut.
+		if got := all(find[0]); !slices.Equal(got, changes) {
+			t.Errorf("%s has the steps %q, not %q", file, got, changes)
+		}
+		if got := all(find[1]); !slices.Equal(got, windows) {
+			t.Errorf("%s has the windows %q, not %q", file, got, windows)
+		}
+		var asked []string
+		for _, name := range all(find[2]) {
+			if !slices.Contains(asked, "a."+name) {
+				asked = append(asked, "a."+name)
+			}
+		}
+		slices.Sort(asked)
+		if !slices.Equal(asked, native) {
+			t.Errorf("%s asks AppKit for %q, not %q", file, asked, native)
+		}
+	}
+}
+
+// The scenario "states" is a table on both sides.
+func TestStatesOfThePrograms(t *testing.T) {
+	want := slices.Concat(stateNames, systemStateNames)
+	for expression, files := range map[string][]string{
+		`\{("[^"]+"), func\(\) error`: {"states.go", "states_windows.go"},
+		`\(("[^"]+"), Box::new\(`:     {"probe/src/states.rs"},
+	} {
+		var got []string
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range regexp.MustCompile(expression).FindAllStringSubmatch(string(data), -1) {
+				got = append(got, strings.Trim(m[1], `"`))
+			}
+			for _, name := range []string{"two windows", "close is refused", "close is accepted", "exit"} {
+				if file != "states_windows.go" && strings.Count(string(data), `rec.cut("`+name+`")`) != 1 {
+					t.Errorf("%s: %q", file, name)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q", files, got)
+		}
+	}
+}
+
+// A departure is accepted only in its direction: a port that answers what it must refuse is no whole run, and
+// neither is a Tauri that refuses.
+func TestDepartures(t *testing.T) {
+	const scenario = "runtime-window-document-macos"
+	count := 0
+	for i, s := range documentSteps("darwin") {
+		for name, d := range s.departs {
+			count++
+			for side, wrong := range map[string]any{"tauri": d.gouri, "gouri": d.tauri} {
+				dir := three(t, side, scenario, "darwin", 1, func(t *trace) { t.Steps[i].Facts[name] = wrong })
+				if _, err := loadTraces(dir, side, scenario); err == nil {
+					t.Errorf("%s: %q of %q can be %v", side, name, s.name, wrong)
+				}
+			}
+		}
+	}
+	if count != 9 {
+		t.Errorf("%d departures", count)
+	}
+}
 func TestDifferences(t *testing.T) {
 	made := func(first, second event, code int) trace {
 		return trace{Steps: []step{
@@ -276,7 +395,12 @@ func TestOrdered(t *testing.T) {
 	lost := event{"WindowEvent", map[string]any{"event": "Focused", "value": false}}
 	resized := event{"WindowEvent", map[string]any{"event": "Resized"}}
 	protocol, ipc, result := event{"protocol", 1}, event{"ipc", 2}, event{"result", 3}
+	of := func(kind, label string, value any) event {
+		return event{"WindowEvent", map[string]any{"event": kind, "label": label, "value": value}}
+	}
 	for _, c := range []struct{ in, want []event }{
+		{[]event{of("Focused", "b", false), of("Focused", "a", true)}, []event{of("Focused", "a", true), of("Focused", "b", false)}},
+		{[]event{of("ThemeChanged", "b", "dark"), of("ThemeChanged", "a", "dark")}, []event{of("ThemeChanged", "a", "dark"), of("ThemeChanged", "b", "dark")}},
 		{[]event{protocol, focused}, []event{focused, protocol}},
 		{[]event{focused, protocol}, []event{focused, protocol}},
 		{[]event{protocol, ipc, focused, lost}, []event{focused, lost, protocol, ipc}},
@@ -285,6 +409,9 @@ func TestOrdered(t *testing.T) {
 		// These orders count.
 		{[]event{lost, focused}, []event{lost, focused}},
 		{[]event{resized, focused}, []event{resized, focused}},
+		{[]event{of("Focused", "a", true), of("Focused", "a", false)}, []event{of("Focused", "a", true), of("Focused", "a", false)}},
+		{[]event{of("Resized", "b", 1), of("Resized", "a", 1)}, []event{of("Resized", "b", 1), of("Resized", "a", 1)}},
+		{[]event{of("ThemeChanged", "b", "dark"), of("Focused", "a", true)}, []event{of("ThemeChanged", "b", "dark"), of("Focused", "a", true)}},
 		{[]event{protocol, resized, focused}, []event{protocol, resized, focused}},
 		{[]event{ipc, protocol}, []event{ipc, protocol}},
 		{[]event{protocol, result}, []event{protocol, result}},

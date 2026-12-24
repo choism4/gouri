@@ -381,15 +381,48 @@ func commandKey() {
 			objc.SendSuperUintptrWithID(self, objc.Class("NSWindow"), cmd, event)
 		}},
 	}))
+	var w o.ID
+	var started, lastRetry time.Time
+	done := false
 	code := loop.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
-		if !isInit(e) {
+		if done {
 			return
 		}
-		frame := objc.NSRect{Size: objc.NSSize{Width: 200, Height: 100}}
-		w := o.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("initWithContentRect:styleMask:backing:defer:"), frame, uint(1), uint(2), false)
-		w.Send(objc.Sel("setReleasedWhenClosed:"), false)
-		w.Send(objc.Sel("makeKeyAndOrderFront:"), o.ID(0))
-		fmt.Println("key window:", app().Send(objc.Sel("keyWindow")) == w)
+		if _, ok := e.(tao.EventNewEvents); !ok {
+			return
+		}
+		if isInit(e) {
+			started = time.Now()
+			lastRetry = started
+			frame := objc.NSRect{Size: objc.NSSize{Width: 200, Height: 100}}
+			w = o.ID(cls).Send(objc.Sel("alloc")).Send(objc.Sel("initWithContentRect:styleMask:backing:defer:"), frame, uint(1), uint(2), false)
+			w.Send(objc.Sel("setReleasedWhenClosed:"), false)
+			app().Send(objc.Sel("activateIgnoringOtherApps:"), true)
+			w.Send(objc.Sel("makeKeyAndOrderFront:"), o.ID(0))
+		}
+		if w == 0 {
+			return
+		}
+		if app().Send(objc.Sel("keyWindow")) != w {
+			if time.Since(started) >= 5*time.Second {
+				active := o.Send[bool](app(), objc.Sel("isActive"))
+				policy := o.Send[int](app(), objc.Sel("activationPolicy"))
+				fmt.Printf("not run: window did not become key within 5s (active: %v, policy: %d, keyWindow: %#x, window: %#x)\n",
+					active, policy, uintptr(app().Send(objc.Sel("keyWindow"))), uintptr(w))
+				w.Send(objc.Sel("close"))
+				w.Send(objc.Sel("release"))
+				os.Exit(3)
+			}
+			if time.Since(lastRetry) >= 250*time.Millisecond {
+				lastRetry = time.Now()
+				app().Send(objc.Sel("activateIgnoringOtherApps:"), true)
+				w.Send(objc.Sel("makeKeyAndOrderFront:"), o.ID(0))
+			}
+			*flow = tao.ControlFlowWaitUntil{Instant: tao.InstantNow().Add(50 * time.Millisecond)}
+			return
+		}
+		done = true
+		fmt.Println("key window: true")
 		for _, flags := range []uint{1 << 20, 0} {
 			count = 0
 			event := o.ID(objc.Class("NSEvent")).Send(objc.Sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),

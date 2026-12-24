@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri 2.12.7, src/protocol/tauri.rs.
-// Mobile dev-server proxy (#[cfg(all(dev, mobile))]) is omitted.
+// The mobile dev-server proxy (#[cfg(all(dev, mobile))]) is DevServer and ProxyDevRequest.
 
 package protocol
 
@@ -26,6 +26,12 @@ type TauriAsset struct {
 type TauriAssetProvider interface {
 	ConfiguredSecurityHeaders() []Header
 	GetAsset(path string, useHTTPS bool) (TauriAsset, error)
+}
+
+// DevServer is a TauriAssetProvider whose answers come from the development server, on a phone. Request has
+// the path with the query, and base the headers so far.
+type DevServer interface {
+	Request(path string, base Response, req Request) (Response, error)
 }
 
 // WebResourceRequestHandler mirrors crate::webview::WebResourceRequestHandler.
@@ -89,6 +95,14 @@ func getTauriResponseErr(
 		return Response{}, err
 	}
 	resp.AddHeader("Access-Control-Allow-Origin", windowOrigin)
+
+	if server, ok := provider.(DevServer); ok && proxyDevServer {
+		resp, err := server.Request(path, resp, req)
+		if err == nil && handler != nil {
+			handler(req, &resp)
+		}
+		return resp, err
+	}
 
 	asset, err := provider.GetAsset(path, strings.EqualFold(req.Scheme, "https"))
 	if err != nil {

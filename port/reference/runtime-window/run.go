@@ -9,6 +9,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -23,8 +24,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-// WebKitGTK is a separate slice. Both probes exercise bare windows on Linux.
-const bareGTK = runtime.GOOS == "linux"
+var bareGTK = runtime.GOOS == "linux" && scenarioName() == "runtime-window"
 
 var graphicsStep func(*recorder, rt.RuntimeType, rt.RuntimeHandle)
 
@@ -205,7 +205,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("set title", d.SetTitle("Second"))
 	ok("set size", d.SetSize(dpi.LogicalSize{Width: 500, Height: 400}))
 	// Let GTK finish the size change before requesting a second configure event.
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		rec.settle(event{})
 	}
 	ok("set position", d.SetPosition(dpi.LogicalPosition{X: 120, Y: 90}))
@@ -218,7 +218,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	if !bareGTK {
 		webviewFacts(rec, "main page", page)
 	}
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		ok("disable", d.SetEnabled(false))
 		enabled, err := d.IsEnabled()
 		rec.fact("enabled after disable", enabled, err)
@@ -365,29 +365,67 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
+// The scenario "macos", which run_macos.go has.
+var (
+	macosFirstWindow func(rt.WindowBuilder) rt.WindowBuilder
+	macosScript      func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow)
+)
+
+// recordDocument is the scenario "document", which run_document_macos.go has.
+var recordDocument func(rec *recorder) int32
+
+// mainHWND is the first window on Windows, set before the loop runs.
+var mainHWND uintptr
+
+// scripts are the scenarios by the names of the command line.
+var scripts = map[string]func(*recorder, rt.RuntimeType, rt.RuntimeHandle, rt.DetachedWindow){"common": script}
+
 // record opens the first window and runs the event loop.
-func record(file string, run int) {
+func record(file string, run int, scenario string) {
+	macos := scenario == "macos" && macosScript != nil
+	steps := scripts[scenario]
+	if macos {
+		steps = macosScript
+	}
+	if scenario != "document" && steps == nil {
+		fmt.Fprintf(os.Stderr, "there is no scenario %q\n", scenario)
+		os.Exit(2)
+	}
 	rec := newRecorder()
+	rec.scenario = resolvedScenarioName(scenario)
 	time.AfterFunc(wholeRun, func() {
 		rec.cut(tooLong)
 		rec.save(file, run, false)
 		os.Exit(3)
 	})
+	if scenario == "document" {
+		if recordDocument == nil {
+			panic("the scenario document is for macOS")
+		}
+		rec.fact("exit code", recordDocument(rec), nil)
+		rec.cut("")
+		rec.save(file, run, true)
+		return
+	}
 
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
 	args := rt.RuntimeInitArgs{}
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		id := "org.example.RuntimeProbe"
 		args.AppID = &id
 	}
 	r := must(runtimeType.New(args))
 	builder := runtimeType.NewWindowBuilder().Title("First").InnerSize(640, 480).Position(60, 80)
+	if macos {
+		builder = macosFirstWindow(builder)
+	}
 	pending := must(rt.NewPendingWindow(builder, "main"))
 	if !bareGTK {
 		pending.SetWebview(pendingWebview(rec, "main", "first.html"))
 	}
 	window := must(r.CreateWindow(pending, func(raw rt.RawWindow) {
-		if bareGTK {
+		mainHWND = raw.HWND
+		if runtime.GOOS == "linux" {
 			rec.fact("GTK window", raw.GTKWindow != nil && raw.GTKWindow != uintptr(0), nil)
 			rec.fact("default box", raw.DefaultVBox != nil, nil)
 		}
@@ -401,7 +439,7 @@ func record(file string, run int) {
 		switch e := e.(type) {
 		case rt.RunEventReady:
 			rec.event("Ready", nil)
-			start.Do(func() { go script(rec, runtimeType, handle, window) })
+			start.Do(func() { go steps(rec, runtimeType, handle, window) })
 		case rt.RunEventWindowEvent:
 			name, value := windowEvent(e.Event)
 			rec.event("WindowEvent", object{"label": e.Label, "event": name, "value": value})

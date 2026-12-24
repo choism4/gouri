@@ -60,6 +60,20 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![echo, report])
-        .run(tauri::generate_context!())
-        .unwrap();
+        .build(tauri::generate_context!())
+        .unwrap()
+        .run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            match _event {
+                tauri::RunEvent::Opened { urls }
+                    if urls
+                        .iter()
+                        .any(|url| url.as_str() == "https://example.org/close") =>
+                {
+                    _app.exit(0)
+                }
+                tauri::RunEvent::Exit => record("closed"),
+                _ => {}
+            }
+        });
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
+	jni "github.com/choism4/gouri/internal/port/wry/android"
 )
 
 // createWindow is create_window. It owns pending.
@@ -388,21 +389,29 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.WithTrafficLightInset(positionToWry(attributes.TrafficLightPosition))
 	}
 
-	// create_ipc_handler. WebKitGTK reports the committed page on both
-	// routes. The sender is per view even when protocols share a context.
-	var sender *gtkSender
+	// create_ipc_handler. Upstream delivers the message without a sender.
+	var sender func(*http.Extensions)
 	if system == OSLinux {
-		sender = newGTKSender(c.system, label, attributes.InitializationScripts)
+		sender = gtkSender(c.system, label, attributes.InitializationScripts)
 	}
 	handler := pending.IpcHandler
 	builder.WithIPCHandler(func(request http.Request[string]) {
-		if sender.receive(request.Extensions, request.Body) || handler == nil {
+		if (system == OSIOS || system == OSMacOS) && !webKitMessageSender(label, request.Extensions) {
 			return
+		}
+		if system == OSAndroid && !androidMessageSender(label, request.Extensions) {
+			return
+		}
+		if handler == nil {
+			return
+		}
+		if sender != nil {
+			sender(request.Extensions)
 		}
 		handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
 	})
 	for _, script := range attributes.InitializationScripts {
-		builder.WithInitializationScriptForMainOnly(sender.script(script), script.ForMainFrameOnly)
+		builder.WithInitializationScriptForMainOnly(script.Script, script.ForMainFrameOnly)
 	}
 	for scheme, protocol := range pending.UriSchemeProtocols {
 		if system == OSLinux {
@@ -413,9 +422,6 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			webContext.RegisteredCustomProtocols[scheme] = struct{}{}
 		}
 		builder.WithAsynchronousCustomProtocol(scheme, func(webviewID wry.WebViewID, request http.Request[[]byte], responder *wry.RequestAsyncResponder) {
-			if system == OSLinux {
-				webContext.gtkSenders[webviewID].attach(request.Extensions)
-			}
 			protocol(webviewID, request, responder.Respond)
 		})
 	}
@@ -426,7 +432,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.OnWebViewCreated(func(context any) error { return handler(c.system.CreationContext(context)) })
 	}
 
-	// The native references go last: from here on the builder and then wry own them.
+	// Transfer the platform references last. WebKitGTK only borrows its related view.
 	switch system {
 	case OSMacOS:
 		if configuration := attributes.WebviewConfiguration.Take(); configuration != nil {
@@ -437,7 +443,8 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			builder.WithEnvironment(environment)
 		}
 	case OSLinux:
-		if relatedView := attributes.RelatedView.Take(); relatedView != nil {
+		// pending.Close releases this reference on both success and failure.
+		if relatedView := attributes.RelatedView.Get(); relatedView != nil {
 			builder.WithRelatedView(relatedView)
 		}
 	}
@@ -453,12 +460,6 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 	}()
 
-	if system == OSLinux {
-		if webContext.gtkSenders == nil {
-			webContext.gtkSenders = make(map[string]*gtkSender)
-		}
-		webContext.gtkSenders[label] = sender
-	}
 	if resize := c.system.ResizeHandler(); resize != nil && kind == webviewKindWindowContent {
 		switch {
 		case system == OSLinux:
@@ -474,15 +475,12 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		})
 	}
 
-	// Linux keeps contexts even after the last view and needs the actual key
-	// to detach the sender from the context that owns its protocol.
-	if automationEnabled && system != OSLinux {
+	if automationEnabled {
 		key = webContextKey{}
 	}
 	created = true
 	return &webviewWrapper{
 		WebView:               webview,
-		gtkSender:             sender,
 		label:                 label,
 		id:                    id,
 		refs:                  1,
@@ -610,4 +608,28 @@ func (c *Context) addFocusChangeListeners(webview *wry.WebView, windowID *window
 	} else if lostErr != nil {
 		slog.Error("Failed to attach WebView2 `add_LostFocus` handler, `WindowEvent::Focused` will not be sent", "err", lostErr)
 	}
+}
+
+// Android supplies the sender independently of the script, headers and request URI. Do not dispatch when that
+// evidence is missing.
+func androidMessageSender(label string, ext *http.Extensions) bool {
+	doc, ok := http.GetExtension[jni.CommittedDocument](ext)
+	if !ok || !doc.MainFrame || doc.URL == "" {
+		slog.Warn("tauri-runtime-wry: missing Android main-frame document")
+		return false
+	}
+	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: doc.URL, MainFrame: true})
+	return true
+}
+
+// Only WebKit's message frame can attest the sender. A protocol load
+// has no equivalent caller proof, even when its target is the main frame.
+func webKitMessageSender(label string, ext *http.Extensions) bool {
+	sender, ok := http.GetExtension[wry.RequestSender](ext)
+	if !ok || !sender.ThisWebView {
+		slog.Warn("tauri-runtime-wry: missing or foreign WebKit sender")
+		return false
+	}
+	ext.Insert(tauriruntime.CommittedSender{Label: label, URL: sender.URL, MainFrame: sender.MainFrame})
+	return true
 }

@@ -54,6 +54,8 @@ func TestMain(m *testing.M) {
 		os.Exit(linuxrt.RunCloseRequestedChild())
 	case "page_trust":
 		os.Exit(linuxrt.RunPageTrustChild())
+	case "close_destroys":
+		os.Exit(linuxrt.RunCloseDestroysChild())
 	case "scheme_body":
 		os.Exit(linuxrt.RunSchemeBodyStreamChild())
 	case "media_loopback":
@@ -252,6 +254,16 @@ func TestLinuxOwnPagesInAWebView(t *testing.T) {
 	out, err := runLinuxChild(t, "page_trust")
 	if err != nil || !strings.Contains(out, "PAGE_TRUST_OK") {
 		t.Fatalf("page trust child failed: %v\n%s", err, out)
+	}
+}
+
+// TestLinuxCloseDestroysHiddenAndShownWindows checks that Close() frees both
+// unrealized (hidden) and realized (shown) GtkWindows while gtk_main runs.
+func TestLinuxCloseDestroysHiddenAndShownWindows(t *testing.T) {
+	hasLinuxDisplayAndWebKit(t)
+	out, err := runLinuxChild(t, "close_destroys")
+	if err != nil || !strings.Contains(out, "CLOSE_DESTROYS_OK") {
+		t.Fatalf("Close() did not destroy hidden/shown GtkWindows while loop ran (err=%v):\n%s", err, out)
 	}
 }
 

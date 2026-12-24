@@ -144,8 +144,6 @@ type InitOptions struct {
 	//   - from Attach on, run the handling of every message in Window.Dispatch, with
 	//     OnDestroyMsg for DestroyMsgID and OnNCDestroy for WM_NCDESTROY.
 	WndProc uintptr
-	// ExtraStyle holds owner-required style bits kept across ApplyDiff.
-	ExtraStyle uint32
 	// Attach connects the *Window to the owner's message router before the first
 	// native call that sends it messages. The router keeps it until WM_NCDESTROY, also
 	// when InitWindow returns an error: the window may exist until then.
@@ -257,7 +255,6 @@ func (d *InitData) createWindow(hwnd HWND) (*Window, error) {
 	w.state.currentTheme = currentTheme
 	w.state.preferredTheme = preferredTheme
 	w.state.backgroundColor = d.Attributes.BackgroundColor
-	w.state.extraStyle = d.Options.ExtraStyle
 	if d.Options.Attach != nil {
 		d.Options.Attach(w)
 	}
@@ -301,13 +298,17 @@ func (d *InitData) createLoopWindowData(target *EventLoopWindowTarget, win *Wind
 	if d.PlAttribs.DragAndDrop {
 		// It is ok if the initialize result is S_FALSE because it might happen that
 		// multiple windows are created on the same thread.
-		switch sys.OleInitialize() {
+		switch hr := sys.OleInitialize(); hr {
 		case OLE_E_WRONGCOMPOBJ:
 			return errors.New("OleInitialize failed! Result was: `OLE_E_WRONGCOMPOBJ`")
 		case RPC_E_CHANGED_MODE:
 			return errors.New("OleInitialize failed! Result was: `RPC_E_CHANGED_MODE`. " +
 				"Make sure other crates are not using multithreaded COM library " +
 				"on the same thread or disable drag and drop support.")
+		default:
+			if int32(hr) >= 0 {
+				target.oleInitialized++
+			}
 		}
 		// Both of these let Windows send messages, in which the window can end.
 		if win.life.isDestroyed() {

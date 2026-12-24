@@ -28,10 +28,31 @@ type needed struct {
 	exact  map[string]any // facts with this value
 	errors []string       // facts that must be there and may be an error, as the window is gone
 	nulls  []string       // facts that must be there and may be null
+
+	departs map[string]departure // facts that differ on purpose. They are not compared, but each side needs its own
+}
+
+// departure is what a request that the port refuses, and Tauri does not, gives on each side.
+type departure struct{ tauri, gouri any }
+
+func (d departure) of(runtimeName string) any {
+	if runtimeName == "tauri" {
+		return d.tauri
+	}
+	return d.gouri
 }
 
 // scenarios gives the steps of a scenario on a system, by the name that the traces carry.
-var scenarios = map[string]func(system string) []needed{"runtime-window": commonSteps}
+var scenarios = map[string]func(system string) []needed{
+	"runtime-window": commonSteps,
+	"runtime-window-webkitgtk": func(system string) []needed {
+		if system != "linux" {
+			return nil
+		}
+		return windowSteps(system, false)
+	},
+	"runtime-window-states": stateSteps,
+}
 
 func windowValues(label string) []string {
 	var out []string
@@ -53,8 +74,10 @@ func listener(label, name string) event {
 
 func message(label, body string) event { return event{"ipc", object{"label": label, "body": body}} }
 
-// commonSteps are those of script in run.go, and of graphicsWindows. On Linux the windows have no web view so far.
-func commonSteps(system string) []needed {
+// commonSteps are those of script in run.go, and of graphicsWindows. The default Linux scenario uses bare windows.
+func commonSteps(system string) []needed { return windowSteps(system, system == "linux") }
+
+func windowSteps(system string, bare bool) []needed {
 	setters := []string{"set title", "set size", "set position", "set min size", "set maximizable", "set minimizable", "set always on top"}
 	tasks := []event{{"task 1 begins", nil}, {"task 1 ends", true}, {"task 2", nil}, {"task 3", nil}, {"UserEvent", "hello"}}
 	made := []event{{"create returned", true}}
@@ -62,7 +85,7 @@ func commonSteps(system string) []needed {
 	inside := []event{{"title inside", "Second"}, {"close returned", true}, listener("main", "Destroyed"), {"ExitRequested", nil}}
 	late := []event{listener("late", "Destroyed"), {"ExitRequested", nil}}
 	exit := needed{name: "exit", calls: []string{"exit"}, events: []event{{"ExitRequested", 7}}, exact: object{"exit code": 7}}
-	if system == "linux" {
+	if bare {
 		return []needed{
 			{name: "launch", values: windowValues("main"), exact: object{"main.title": "First", "GTK window": true, "default box": true}},
 			{name: "setters", calls: append(setters, "disable", "enable", "center"), values: append(windowValues("main"), "centered"),
@@ -92,6 +115,13 @@ func commonSteps(system string) []needed {
 			errors: []string{"main.title after", "main page.url after"}},
 		{name: "destroy a late window", calls: []string{"destroy"}, events: append(late, message("late", "loaded late")), values: []string{"late.visible"}},
 	}
+	if system == "linux" {
+		steps[0].exact["GTK window"] = true
+		steps[0].exact["default box"] = true
+		steps[1].calls = append(steps[1].calls, "disable", "enable", "center")
+		steps[1].values = append(steps[1].values, "centered")
+		steps[1].exact["enabled after disable"] = false
+	}
 	if system == "windows" {
 		steps = append(steps, needed{
 			name:   "Windows graphics",
@@ -102,6 +132,83 @@ func commonSteps(system string) []needed {
 		})
 	}
 	return append(steps, exit)
+}
+
+// The steps of the tables in states.go and states.rs, and those that only Windows has.
+var (
+	stateNames = []string{"minimum size", "below the minimum", "maximum size", "above the maximum", "other limits",
+		"between the limits", "no limits", "small size", "normal size",
+		"minimize", "unminimize", "maximize", "minimize a maximized window", "unminimize a maximized window",
+		"hide a maximized window", "show a maximized window", "fixed size while maximized", "free size while maximized",
+		"unmaximize", "maximize for a size", "size while maximized", "unmaximize after the size",
+		"fullscreen", "leave fullscreen", "maximize before fullscreen", "fullscreen from maximized", "back to maximized",
+		"back to normal", "fullscreen on a monitor", "minimize from fullscreen", "unminimize to fullscreen",
+		"leave the monitor", "undecorated", "maximize without decorations", "unmaximize without decorations", "decorated",
+		"focus the other window", "focus the main window", "focus the page", "hide the other window",
+		"show the other window", "not focusable", "focusable", "disabled", "enabled",
+		"dark window", "light window", "dark application", "window without a theme", "application without a theme",
+		"child", "move the child", "size of the child", "child to the main window", "main window gets larger",
+		"bounds of the child", "child back", "hide the child", "show the child", "script in the child", "close the child"}
+	systemStateNames = []string{"maximize button", "restore button", "minimize button", "restore from the taskbar", "scale 1.5", "scale 1"}
+)
+
+// stateSteps are those of the scenario "states".
+func stateSteps(system string) []needed {
+	values := func(labels ...string) []string {
+		var out []string
+		for _, label := range labels {
+			out = append(append(append(out, windowValues(label)...), label+".focused"), pageValues(label+" page")...)
+			if system == "windows" {
+				out = append(out, label+".native")
+			}
+		}
+		return out
+	}
+	steps := []needed{
+		{name: "launch", events: []event{message("main", "loaded first")}, values: values("main")},
+		{name: "two windows", events: []event{message("other", "loaded second")}, values: values("main", "other")},
+	}
+	child := false
+	for _, name := range stateNames {
+		s := needed{name: name, calls: []string{"call"}, values: values("main", "other"), exact: object{}}
+		switch name {
+		case "child":
+			child, s.events = true, []event{message("child", "loaded child")}
+		case "script in the child":
+			s.events = []event{message("child", "still here")}
+		case "close the child":
+			child = false
+		// The scenario is about these, so a run in which they did nothing is not one.
+		case "minimize", "minimize a maximized window", "minimize from fullscreen":
+			s.exact["main.minimized"] = true
+		case "maximize", "back to maximized":
+			s.exact["main.maximized"] = true
+		case "fullscreen", "fullscreen from maximized", "fullscreen on a monitor":
+			s.exact["main.fullscreen"] = true
+		case "undecorated":
+			s.exact["main.decorated"] = false
+		case "dark window":
+			s.exact["main.theme"] = "dark"
+		}
+		if child {
+			s.values = append(s.values, pageValues("child")...)
+		}
+		steps = append(steps, s)
+	}
+	if system == "windows" {
+		for _, name := range systemStateNames {
+			s := needed{name: name, calls: []string{"call"}, values: values("main", "other")}
+			if name == "scale 1.5" {
+				s.exact = object{"other.scale": 1.5}
+			}
+			steps = append(steps, s)
+		}
+	}
+	return append(steps,
+		needed{name: "close is refused", calls: []string{"close"}, events: []event{listener("other", "CloseRequested")}, values: values("other")},
+		needed{name: "close is accepted", calls: []string{"close"}, events: []event{listener("other", "Destroyed")},
+			values: values("main"), errors: []string{"other.title after"}},
+		needed{name: "exit", calls: []string{"exit"}, events: []event{{"ExitRequested", 7}}, exact: object{"exit code": 7}})
 }
 
 // contains says whether data has all that wanted has. Objects may have more.
@@ -149,11 +256,14 @@ func (t trace) check(scenario string) error {
 		return fmt.Errorf("it was cut off in the step %q", t.Steps[len(t.Steps)-1].Name)
 	}
 	want := steps(t.OS)
+	if len(want) == 0 {
+		return fmt.Errorf("unsupported platform %q for %q", t.OS, scenario)
+	}
 	for i, w := range want {
 		if i >= len(t.Steps) || t.Steps[i].Name != w.name {
 			return fmt.Errorf("step %d is not %q", i, w.name)
 		}
-		if err := t.Steps[i].check(w); err != nil {
+		if err := t.Steps[i].check(w, t.Runtime); err != nil {
 			return fmt.Errorf("step %q: %w", w.name, err)
 		}
 	}
@@ -167,7 +277,7 @@ func (t trace) check(scenario string) error {
 	return nil
 }
 
-func (s step) check(w needed) error {
+func (s step) check(w needed, runtimeName string) error {
 	for _, e := range w.events {
 		wanted := plain(e.Data)
 		if !slices.ContainsFunc(s.Streams["host"], func(got event) bool {
@@ -182,6 +292,9 @@ func (s step) check(w needed) error {
 	}
 	for name, value := range w.exact {
 		exact[name] = plain(value)
+	}
+	for name, d := range w.departs {
+		exact[name] = plain(d.of(runtimeName))
 	}
 	for name, value := range exact {
 		if got, there := s.Facts[name]; !there || !reflect.DeepEqual(got, value) {

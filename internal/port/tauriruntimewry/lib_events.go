@@ -4,8 +4,6 @@
 //
 // Translated from tauri-runtime-wry 2.12.5, src/lib.rs: handle_event_loop, the event handlers of run and
 // run_iteration, and the part of WindowEventWrapper that needs a window.
-//
-// Missing: Event::SceneRequested (iOS), which internal/port/tao does not have.
 
 package tauriruntimewry
 
@@ -100,6 +98,10 @@ func (c *Context) handleEventLoop(event tao.Event, eventLoop *tao.EventLoopWindo
 	case tao.EventUser:
 		if message, ok := event.Event.(Message); ok {
 			c.handleQueuedMessage(message, eventLoop, controlFlow, context)
+		}
+	case tao.EventSceneRequested:
+		if os == OSIOS {
+			callback(tauriruntime.RunEventSceneRequested{Scene: event.Scene(), Options: event.Options()})
 		}
 	case tao.EventOpened:
 		if os != OSMacOS && os != OSIOS && os != OSAndroid {

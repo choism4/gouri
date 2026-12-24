@@ -5,37 +5,23 @@
 package tauriruntimewry
 
 import (
-	"errors"
 	"sync"
 	"syscall"
 
 	"github.com/choism4/gouri/internal/port/sys/gobject"
-	"github.com/choism4/gouri/internal/port/wry"
+	"github.com/choism4/gouri/internal/port/wry/webkitgtk"
 )
 
-// NativeSystem supports bare GTK windows. Supply the WebKitGTK backend
-// and factory through linuxSystem when that slice is available.
-func NativeSystem() System { return linuxSystem(nil, nil) }
-
-// linuxSystem injects the WebKitGTK implementation without changing wry globals.
-func linuxSystem(backend wry.WebViewBackend, factory wry.WebContextFactory) System {
-	if backend == nil {
-		backend = unavailableGTK{}
+// NativeSystem loads WebKitGTK on the GTK thread when the loop is made.
+// A machine without WebKitGTK can still run windows without web views.
+func NativeSystem() System {
+	return &systemLinux{
+		thread:     func() uint64 { return uint64(syscall.Gettid()) },
+		load:       loadRuntimeGTK,
+		loadWebKit: webkitgtk.Load,
+		backend:    webkitgtk.Backend{},
+		factory:    webkitgtk.Factory{},
 	}
-	return &systemLinux{thread: func() uint64 { return uint64(syscall.Gettid()) }, load: loadRuntimeGTK, backend: backend, factory: factory}
-}
-
-type unavailableGTK struct{}
-
-func (unavailableGTK) WebViewVersion() (string, error) {
-	return "", errors.New("WebKitGTK backend not configured")
-}
-func (u unavailableGTK) New(wry.HasWindowHandle, *wry.WebViewAttributes, *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
-	_, err := u.WebViewVersion()
-	return nil, err
-}
-func (u unavailableGTK) NewAsChild(h wry.HasWindowHandle, a *wry.WebViewAttributes, p *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
-	return u.New(h, a, p)
 }
 
 var loadRuntimeGTK = sync.OnceValues(func() (*gtkRuntime, error) {

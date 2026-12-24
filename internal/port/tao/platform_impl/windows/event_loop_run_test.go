@@ -103,6 +103,9 @@ func (f *loopFake) MainThreadId() uint32 {
 	}
 	return 1
 }
+func (f *loopFake) SetProcessPriorityBoost(disable bool) {
+	f.record("SetProcessPriorityBoost(%v) on thread %d", disable, f.GetCurrentThreadId())
+}
 func (f *loopFake) ThreadEventTargetProc() uintptr { return 0x1234 }
 func (f *loopFake) GetInstanceHandle() HINSTANCE   { return 0x400000 }
 func (f *loopFake) SetProcessDpiAwarenessContext(uintptr) (bool, bool) {
@@ -322,7 +325,9 @@ func TestNewEventLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
+	// The boost comes first: before any message, and on the thread of the loop.
 	wantCalls(t, "calls", f.take(),
+		"SetProcessPriorityBoost(false) on thread 1",
 		"RegisterClassEx(Tao Thread Event Target,0x1234)",
 		"CreateWindowEx(0x80800a0,Tao Thread Event Target,0x0)",
 		"DefWindowProc(0xf)",
@@ -343,8 +348,8 @@ func TestNewEventLoop(t *testing.T) {
 		calls  int
 	}{
 		"no exit":          {func(a *PlatformSpecificEventLoopAttributes) { a.ExitProcess = nil }, nil, 0},
-		"no window":        {func(*PlatformSpecificEventLoopAttributes) { f.createErr = errFake }, errFake, 2},
-		"wait thread mute": {func(*PlatformSpecificEventLoopAttributes) { f.noAnswer = true }, nil, 10},
+		"no window":        {func(*PlatformSpecificEventLoopAttributes) { f.createErr = errFake }, errFake, 3},
+		"wait thread mute": {func(*PlatformSpecificEventLoopAttributes) { f.noAnswer = true }, nil, 11},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func(owner string) { f.owner = owner }(f.owner)
@@ -358,7 +363,7 @@ func TestNewEventLoop(t *testing.T) {
 				t.Errorf("loop %v, error %v", l, err)
 			}
 			calls := f.take()
-			if len(calls) != tc.calls || tc.calls == 10 && calls[8] != "DestroyWindow(0x900)" {
+			if len(calls) != tc.calls || tc.calls == 11 && calls[9] != "DestroyWindow(0x900)" {
 				t.Errorf("calls %q", calls)
 			}
 		})
@@ -397,6 +402,22 @@ func (f *loopFake) run(l *EventLoop, on func(e string, cf *tao.ControlFlow)) (ev
 		}
 	})
 	return events, code
+}
+
+// A loop that is run again leaves the priority boost alone: one call for each loop.
+func TestPriorityBoostOnlyOnce(t *testing.T) {
+	f := installLoopFake(t)
+	l := newLoop(t, f)
+	for range 2 {
+		if events, _ := f.run(l, func(_ string, cf *tao.ControlFlow) { *cf = tao.ControlFlowWait{} }); len(events) == 0 {
+			t.Error("the loop did not run")
+		}
+	}
+	for _, call := range f.take() {
+		if strings.HasPrefix(call, "SetProcessPriorityBoost") {
+			t.Errorf("%s while the loop runs", call)
+		}
+	}
 }
 
 func TestRunOrder(t *testing.T) {

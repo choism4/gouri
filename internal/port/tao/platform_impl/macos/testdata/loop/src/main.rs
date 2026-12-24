@@ -4,11 +4,17 @@
 
 //! Runs one scenario with tao. go/main.go does the same with the translation.
 use dispatch2::DispatchQueue;
-use objc2::{class, msg_send, rc::Retained, runtime::AnyObject, MainThreadMarker};
+use objc2::{
+    class, msg_send,
+    rc::Retained,
+    runtime::{AnyClass, AnyObject, ClassBuilder, Sel},
+    sel, MainThreadMarker,
+};
 use objc2_app_kit::NSApplication;
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
 use std::{
-    sync::atomic::{AtomicI32, Ordering},
+    ffi::CStr,
+    sync::atomic::{AtomicI32, AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -39,6 +45,7 @@ fn main() {
         Some("policy") => policy(),
         Some("terminate") => terminate(false),
         Some("terminate-panic") => terminate(true),
+        Some("command-key") => command_key(),
         other => panic!("scenario {other:?}"),
     }
 }
@@ -219,6 +226,126 @@ fn terminate(fail: bool) {
         _ => (),
     });
     println!("returned");
+}
+
+fn command_key() {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn send_event(this: *mut AnyObject, _cmd: Sel, event: *mut AnyObject) {
+        let kind: usize = unsafe { msg_send![event, type] };
+        if kind == 11 {
+            COUNT.fetch_add(1, Ordering::SeqCst);
+            return;
+        }
+        unsafe {
+            let _: () = msg_send![super(&*this, class!(NSWindow)), sendEvent: event];
+        }
+    }
+    let name = CStr::from_bytes_with_nul(b"ProbeKeyWindow\0").unwrap();
+    let cls: *const AnyClass = if let Some(existing) = AnyClass::get(name) {
+        existing
+    } else {
+        let mut builder = ClassBuilder::new(name, class!(NSWindow)).unwrap();
+        unsafe {
+            builder.add_method(
+                sel!(sendEvent:),
+                send_event as extern "C" fn(*mut AnyObject, Sel, *mut AnyObject),
+            );
+        }
+        builder.register()
+    };
+    let mut el = new_loop();
+    let mut window: *mut AnyObject = std::ptr::null_mut();
+    let mut started: Option<Instant> = None;
+    let mut last_retry: Option<Instant> = None;
+    let mut done = false;
+    let code = el.run_return(|event, _, flow| {
+        if done {
+            return;
+        }
+        let Event::NewEvents(cause) = event else {
+            return;
+        };
+        if matches!(cause, StartCause::Init) {
+            let now = Instant::now();
+            started = Some(now);
+            last_retry = Some(now);
+            let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(200.0, 100.0));
+            unsafe {
+                let obj: *mut AnyObject = msg_send![cls, alloc];
+                window = msg_send![obj, initWithContentRect: frame, styleMask: 1usize, backing: 2usize, defer: false];
+                let _: () = msg_send![window, setReleasedWhenClosed: false];
+                #[allow(deprecated)]
+                app().activateIgnoringOtherApps(true);
+                let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null::<AnyObject>()];
+            }
+        }
+        if window.is_null() {
+            return;
+        }
+        let key_win: *mut AnyObject = unsafe { msg_send![&app(), keyWindow] };
+        if key_win != window {
+            let start = started.unwrap();
+            if start.elapsed() >= Duration::from_secs(5) {
+                let active: bool = unsafe { msg_send![&app(), isActive] };
+                let policy = app().activationPolicy().0;
+                println!(
+                    "not run: window did not become key within 5s (active: {active}, policy: {policy}, keyWindow: {:#x}, window: {:#x})",
+                    key_win as usize, window as usize
+                );
+                unsafe {
+                    let _: () = msg_send![window, close];
+                    let _: () = msg_send![window, release];
+                }
+                std::process::exit(3);
+            }
+            if last_retry.unwrap().elapsed() >= Duration::from_millis(250) {
+                last_retry = Some(Instant::now());
+                unsafe {
+                    #[allow(deprecated)]
+                    app().activateIgnoringOtherApps(true);
+                    let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null::<AnyObject>()];
+                }
+            }
+            *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(50));
+            return;
+        }
+        done = true;
+        println!("key window: true");
+        for flags in [1usize << 20, 0usize] {
+            COUNT.store(0, Ordering::SeqCst);
+            let win_num: isize = unsafe { msg_send![window, windowNumber] };
+            let ch = NSString::from_str("a");
+            let event: *mut AnyObject = unsafe {
+                msg_send![
+                    class!(NSEvent),
+                    keyEventWithType: 11usize,
+                    location: NSPoint::new(0.0, 0.0),
+                    modifierFlags: flags,
+                    timestamp: 0.0f64,
+                    windowNumber: win_num,
+                    context: std::ptr::null::<AnyObject>(),
+                    characters: &*ch,
+                    charactersIgnoringModifiers: &*ch,
+                    isARepeat: false,
+                    keyCode: 0u16
+                ]
+            };
+            unsafe {
+                let _: () = msg_send![&app(), sendEvent: event];
+            }
+            println!(
+                "key up, command: {} times: {}",
+                flags != 0,
+                COUNT.load(Ordering::SeqCst)
+            );
+        }
+        unsafe {
+            let _: () = msg_send![window, close];
+            let _: () = msg_send![window, release];
+        }
+        *flow = ControlFlow::Exit;
+    });
+    println!("return {code}");
 }
 
 fn basic() {

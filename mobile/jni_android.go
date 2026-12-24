@@ -238,7 +238,25 @@ func (hooks) Setup(id a.ActivityID, activity a.Ref) {
 		if err != nil {
 			return err
 		}
-		if class := e.stringValue(name); class == "a3.ProbeActivity" || class == "MainActivity" {
+		class := e.stringValue(name)
+		fixture := ""
+		if class == "MainActivity" {
+			fixture = "page"
+			intent, err := e.object(activity, "getIntent", "()Landroid/content/Intent;", 0)
+			if err != nil {
+				return err
+			}
+			// A start from the launcher has no data: getDataString is null then.
+			data, err := intentReader{e, intent}.text(intent, "getDataString")
+			if err != nil {
+				return err
+			}
+			if data == "https://example.org/document" {
+				fixture = "document"
+			}
+		}
+		firstFixture.Do(func() { runtimeFixture <- fixture })
+		if class == "a3.ProbeActivity" || class == "MainActivity" {
 			return setupWeb(e, activity)
 		}
 		got, err := e.integer(activity, "setupForTest", "()I", 0)
@@ -261,13 +279,11 @@ var glue = a.New(packageName, hooks{})
 func (e env) dispatch(op string, r a.Ref, focus bool) error {
 	switch op {
 	case "onFirstActivityCreateWry":
-		return ui.start()
-	case "buildPage":
-		id, err := e.integer(r, "getId", "()I", 0)
-		if err == nil {
-			go buildPage(id)
+		if err := ui.start(); err != nil {
+			return err
 		}
-		return err
+		close(webRegistered)
+		return nil
 	case "buildView":
 		id, err := e.integer(r, "getId", "()I", 0)
 		if err == nil {

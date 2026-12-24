@@ -871,3 +871,82 @@ fetch("gouri://localhost/echo", { method: "POST", body: "payload-123" })
 	fmt.Println("SCHEME_BODY_OK")
 	return 0
 }
+
+// RunCloseDestroysChild verifies that Close() actually finalizes both a
+// never-shown (unrealized) window and a shown window while gtk_main is running.
+func RunCloseDestroysChild() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	l, err := loadNativeLibs()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	var weakRef func(obj uintptr, notify uintptr, data uintptr)
+	purego.RegisterLibFunc(&weakRef, l.resolved.GObject, "g_object_weak_ref")
+	var hiddenFreed, shownFreed atomic.Bool
+	notify := purego.NewCallback(func(data, _obj uintptr) {
+		switch data {
+		case 1:
+			hiddenFreed.Store(true)
+		case 2:
+			shownFreed.Store(true)
+		}
+	})
+
+	app, err := NewApp(WithSmokeTest(20 * time.Second))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "new app:", err)
+		return 2
+	}
+	hidden := false
+	visible := true
+	hiddenCW, err := app.CreateWindow(core.WindowOptions{Label: "hidden", Width: 200, Height: 120, Visible: &hidden})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create hidden:", err)
+		return 2
+	}
+	shownCW, err := app.CreateWindow(core.WindowOptions{Label: "shown", Width: 200, Height: 120, Visible: &visible})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create shown:", err)
+		return 2
+	}
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "keep", Width: 200, Height: 120, Visible: &hidden}); err != nil {
+		fmt.Fprintln(os.Stderr, "create keep:", err)
+		return 2
+	}
+	hiddenWin := hiddenCW.(*Window)
+	shownWin := shownCW.(*Window)
+	weakRef(hiddenWin.gtkWin, notify, 1)
+	weakRef(shownWin.gtkWin, notify, 2)
+
+	var hiddenWhileRunning, shownWhileRunning atomic.Bool
+	go func() {
+		defer app.Quit()
+		// Wait until gtk_main is turning.
+		turns := make(chan struct{})
+		DispatchMainAsync(func() { close(turns) })
+		<-turns
+		_ = hiddenWin.Close()
+		_ = shownWin.Close()
+		for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if hiddenFreed.Load() && shownFreed.Load() {
+				break
+			}
+		}
+		hiddenWhileRunning.Store(hiddenFreed.Load())
+		shownWhileRunning.Store(shownFreed.Load())
+	}()
+
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+		return 2
+	}
+	fmt.Printf("HIDDEN_FREED=%t SHOWN_FREED=%t\n", hiddenWhileRunning.Load(), shownWhileRunning.Load())
+	if !hiddenWhileRunning.Load() || !shownWhileRunning.Load() {
+		return 1
+	}
+	fmt.Println("CLOSE_DESTROYS_OK")
+	return 0
+}

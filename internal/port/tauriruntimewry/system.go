@@ -140,7 +140,9 @@ type System interface {
 	ActivityName(window *tao.Window) string
 	SceneIdentifier(window *tao.Window) string
 	FindClass(env, activity any, name string) (any, error)
-	RunOnAndroidContext(f func(env, activity, webview any))
+	// RunOnAndroidContext runs f in the context of the last activity (Android). If f never will run, as
+	// when the activity is gone, dropped has to be called, or whoever needs the answer waits for ever.
+	RunOnAndroidContext(f func(env, activity, webview any), dropped func())
 
 	// ResizeHandler is the module undecorated_resizing, nil as long as it is missing.
 	ResizeHandler() ResizeHandler

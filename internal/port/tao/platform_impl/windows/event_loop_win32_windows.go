@@ -16,6 +16,8 @@ var (
 	uxthemeDLL  = syscall.NewLazyDLL("uxtheme.dll")
 
 	procGetCurrentThreadId          = kernel32DLL.NewProc("GetCurrentThreadId")
+	procGetCurrentProcess           = kernel32DLL.NewProc("GetCurrentProcess")
+	procSetProcessPriorityBoost     = kernel32DLL.NewProc("SetProcessPriorityBoost")
 	procGetProcAddress              = kernel32DLL.NewProc("GetProcAddress")
 	procGetMessageW                 = user32DLL.NewProc("GetMessageW")
 	procTranslateMessage            = user32DLL.NewProc("TranslateMessage")
@@ -44,6 +46,11 @@ func (user32) MainThreadId() uint32 { return mainThreadID }
 func (user32) GetCurrentThreadId() uint32 {
 	r, _, _ := procGetCurrentThreadId.Call()
 	return uint32(r)
+}
+
+func (user32) SetProcessPriorityBoost(disable bool) {
+	process, _, _ := procGetCurrentProcess.Call()
+	_, _, _ = procSetProcessPriorityBoost.Call(process, boolArg(disable))
 }
 
 // threadEventTargetProc is made once: callbacks are never freed.

@@ -7,6 +7,8 @@ on:
       - 'internal/port/tauriruntimewry/**'
       - 'internal/port/tao/platform_impl/linux/**'
       - 'internal/port/sys/gobject/**'
+      - 'internal/port/sys/webkitgtk/**'
+      - 'internal/port/wry/**'
       - '.github/workflows/runtime-window-compare-linux.yml'
   workflow_dispatch:
 
@@ -46,7 +48,7 @@ jobs:
         env:
           GOURI_GUI_TESTS: '1'
         run: |
-          mkdir -p tauri gouri logs
+          mkdir -p tauri gouri tauri-web gouri-web logs
           failed=0
           record() {
             timeout 150s xvfb-run -a dbus-run-session -- "$1" "$2/$3.json" "$3" 2> "logs/$2-$3.txt" || {
@@ -59,11 +61,19 @@ jobs:
             record probe/target/debug/runtime-window-probe tauri "$run"
             record ./runtime-window gouri "$run"
           done
+          export GOURI_PROBE_WEBKITGTK=1
+          for run in 1 2 3; do
+            record probe/target/debug/runtime-window-probe tauri-web "$run"
+            record ./runtime-window gouri-web "$run"
+          done
           exit "$failed"
       - name: Check completeness and compare every event and fact
         if: always()
         run: |
           ./runtime-window compare tauri gouri
+      - name: Validate and compare the three WebKitGTK pairs
+        if: always()
+        run: GOURI_PROBE_WEBKITGTK=1 ./runtime-window compare tauri-web gouri-web
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -71,4 +81,6 @@ jobs:
           path: |
             port/reference/runtime-window/tauri
             port/reference/runtime-window/gouri
+            port/reference/runtime-window/tauri-web
+            port/reference/runtime-window/gouri-web
             port/reference/runtime-window/logs
