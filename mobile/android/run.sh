@@ -173,7 +173,14 @@ set_baseline_scenario() {
   adb shell am force-stop org.example.baseline
   # Matches mobile/reference/src/lib.rs: app.path().app_data_dir() returns
   # activity.dataDir.absolutePath (without /files) on Android.
-  adb shell run-as org.example.baseline sh -c "mkdir -p files && printf '%s' '$mode' > files/scenario.txt"
+  adb shell run-as org.example.baseline mkdir -p files
+  printf '%s' "$mode" | adb shell -T run-as org.example.baseline tee files/scenario.txt >/dev/null
+  local written
+  written=$(adb shell run-as org.example.baseline cat files/scenario.txt | tr -d '\r')
+  if [[ "$written" != "$mode" ]]; then
+    echo "FAIL: files/scenario.txt contains '$written', want '$mode'" >&2
+    exit 1
+  fi
 }
 
 echo "=== Tauri Android EchoPlugin scenario ==="
