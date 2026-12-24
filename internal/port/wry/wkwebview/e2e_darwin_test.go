@@ -616,8 +616,8 @@ func (s *session) delegates() error {
 		return wry.NewWindowResponseCreate{WebView: own.RawWebView()}
 	}
 	inOpener("window.p = window.open('/d'); 1")
-	next("window tauri://localhost/d <nil>")
-	s.check(err == nil && own != nil, "the application makes the window, %v", err)
+	next("window tauri://localhost/d <nil>") // comes before the answer
+	s.check(until(func() bool { return own != nil || err != nil }) && err == nil, "the application makes the window, %v", err)
 	if own != nil {
 		s.check(until(func() bool { url, _ := own.URL(); return url == "tauri://localhost/d" }), "it shows the page")
 		onMain(func() { err = own.Close(); other.close() })
