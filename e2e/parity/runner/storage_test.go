@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -62,7 +63,11 @@ func TestStorageDirsIsolationAndCleanup(t *testing.T) {
 	if d1.root == d2.root {
 		t.Fatalf("expected distinct dirs per run, both %q", d1.root)
 	}
-	for _, sub := range []string{d1.home, d1.localAppData, d1.appData, d2.home, d2.localAppData, d2.appData} {
+	checkSubs := []string{d1.home, d1.localAppData, d1.appData, d2.home, d2.localAppData, d2.appData}
+	if runtime.GOOS == "windows" {
+		checkSubs = []string{d1.localAppData, d1.appData, d2.localAppData, d2.appData}
+	}
+	for _, sub := range checkSubs {
 		if err := requireEmptyDir(sub); err != nil {
 			t.Errorf("expected empty dir %q: %v", sub, err)
 		}

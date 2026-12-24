@@ -38,11 +38,25 @@ func newStorageDirs(parent, runID string) (*storageDirs, error) {
 		localAppData: filepath.Join(root, "localappdata"),
 		appData:      filepath.Join(root, "appdata"),
 	}
+	if runtime.GOOS == "windows" {
+		// On Windows, SHGetKnownFolderPath(FOLDERID_LocalAppData) expands
+		// %USERPROFILE%\AppData\Local and fails with ERROR_PATH_NOT_FOUND
+		// (0x80070003) if that subdirectory does not exist under USERPROFILE,
+		// causing both Tauri and Gouri to fall back to <exe>.WebView2.
+		d.localAppData = filepath.Join(d.home, "AppData", "Local")
+		d.appData = filepath.Join(d.home, "AppData", "Roaming")
+	}
+	checkDirs := []string{d.home, d.localAppData, d.appData}
+	if runtime.GOOS == "windows" {
+		checkDirs = []string{d.localAppData, d.appData}
+	}
 	for _, dir := range []string{d.home, d.localAppData, d.appData} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			_ = os.RemoveAll(root)
 			return nil, err
 		}
+	}
+	for _, dir := range checkDirs {
 		if err := requireEmptyDir(dir); err != nil {
 			_ = os.RemoveAll(root)
 			return nil, err
