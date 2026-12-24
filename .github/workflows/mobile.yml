@@ -83,6 +83,8 @@ jobs:
         run: |
           echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35' 'platforms;android-37.0'
+          OUT=build-plugin GOFLAGS=-tags=mobilecheck,mobileplugin bash build.sh android arm64
+          OUT=build-plugin GOFLAGS=-tags=mobilecheck,mobileplugin bash build.sh android amd64
           GOFLAGS=-tags=mobilecheck bash build.sh android arm64
           GOFLAGS=-tags=mobilecheck bash build.sh android amd64
           gradle -p android assembleDebug
@@ -97,6 +99,7 @@ jobs:
             GOFLAGS=-tags=mobilecheck bash build.sh ios $pair
             bash ios/link.sh $pair
           done
+          OUT=build-plugin GOFLAGS=-tags=mobilecheck,mobileplugin bash build.sh ios arm64 iphonesimulator
       - run: bash reference/build.sh ${{ matrix.platform }}
       - if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@v2
@@ -107,6 +110,12 @@ jobs:
           script: cd mobile && bash android/run.sh
       - if: matrix.platform == 'ios'
         run: bash ios/run.sh
+      - if: matrix.platform == 'android'
+        run: |
+          echo "::notice title=Gouri Android EchoPlugin runtime SKIPPED::Compiled via -tags mobileplugin (RegisterAndroidPlugin), but runtime execution of plugin/back/recreate scenarios is switched off until PR #262 (tauriruntimewry Android adapter) and PR #279 (gouri android build/run CLI) merge into choism4/port-ledger."
+      - if: matrix.platform == 'ios'
+        run: |
+          echo "::notice title=Gouri iOS EchoPlugin runtime SKIPPED::Compiled via -tags mobileplugin (RegisterIOSPlugin), but runtime execution of the EchoPlugin scenario is switched off until PR #268 (tauriruntimewry iOS adapter) and PR #279 (gouri ios build/run CLI) merge into choism4/port-ledger."
       - run: python3 compare.py
       - uses: actions/upload-artifact@v4
         if: always()

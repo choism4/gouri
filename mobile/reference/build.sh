@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p dist
-cp ../index.html dist/
+cp ../index.html ../plugin.html dist/
 npm install --no-package-lock
 npm run tauri -- "$1" init --ci
 if [[ $1 == android ]]; then

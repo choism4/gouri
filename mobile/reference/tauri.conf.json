@@ -8,8 +8,17 @@
     "windows": [{ "title": "Round trip" }],
     "security": {
       "capabilities": [
-        { "identifier": "fixture", "windows": ["main"], "permissions": ["core:event:allow-listen"] }
+        {
+          "identifier": "fixture",
+          "windows": ["main"],
+          "permissions": ["core:event:allow-listen", "echo:default"]
+        }
       ]
+    }
+  },
+  "plugins": {
+    "echo": {
+      "greeting": "hello-from-config"
     }
   },
   "bundle": { "icon": [] }

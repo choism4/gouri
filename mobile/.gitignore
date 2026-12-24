@@ -7,3 +7,4 @@ Cargo.lock
 dist/
 node_modules/
 .kotlin/
+.tauri/

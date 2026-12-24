@@ -1,0 +1,14 @@
+[default]
+description = "Default permissions for the sample echo plugin"
+permissions = [
+  "allow-ping",
+  "allow-fail",
+  "allow-delayed",
+  "allow-emit-events",
+  "allow-send-large",
+  "allow-config",
+  "allow-check-permissions",
+  "allow-request-permissions",
+  "allow-register-listener",
+  "allow-remove-listener",
+]
