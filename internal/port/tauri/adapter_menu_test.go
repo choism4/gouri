@@ -28,6 +28,7 @@ type menuDesk struct {
 	*desk
 	native *tauri.MemoryMenus
 	menus  *desktopadapter.Menus
+	trays  *desktopadapter.Trays
 	macOS  bool
 }
 
@@ -39,10 +40,10 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 	goos := map[string]string{"macOS": "darwin", "Windows": "windows", "Linux": "linux"}
 	onEach(t, func(k *desk, o *desktopadapter.Options) {
 		name := k.t.Name()[strings.LastIndex(k.t.Name(), "/")+1:]
-		d = menuDesk{desk: k, menus: &desktopadapter.Menus{}, macOS: name == "macOS"}
+		d = menuDesk{desk: k, menus: &desktopadapter.Menus{}, trays: &desktopadapter.Trays{}, macOS: name == "macOS"}
 		d.native = &tauri.MemoryMenus{T: k.t, Os: systems[name], Thread: func() bool { return goroutine() == k.system.owner }}
 		o.Settings.GOOS = goos[name]
-		o.Menus = d.menus
+		o.Menus, o.Trays = d.menus, d.trays
 		o.OnWindowDestroyed = nil // only the menus write down events
 		o.Windows = func(h *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			k.handle = h
@@ -60,8 +61,13 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 		if n := d.native.Left(); n != 0 {
 			k.t.Errorf("%d native objects are left", n)
 		}
-		if err := errors.Join(d.menus.DestroyMenu(1)); err != nil {
-			k.t.Error("DestroyMenu after the end:", err)
+		for i, icon := range d.native.Trays {
+			if !icon.Closed {
+				k.t.Errorf("tray icon %d is left", i)
+			}
+		}
+		if err := errors.Join(d.menus.DestroyMenu(1), d.trays.Remove(1)); err != nil {
+			k.t.Error("a release after the end:", err)
 		}
 	})
 }
@@ -313,6 +319,16 @@ func TestAdapterMenuWrongKey(t *testing.T) {
 			}
 			d.ok(m.Remove(i))
 		}
+		if !d.macOS { // a wrong key further down leaves the rows above alone
+			sub := menu.NewSubmenu(menu.SubmenuOptions{Text: "sub"})
+			i, late := bad("Nokey"), item("late")
+			d.ok(m.Append(sub))
+			if sub.Append(i) == nil || m.Append(late) == nil {
+				t.Error("no error")
+			}
+			d.shows("main", "[a, sub]")
+			d.ok(sub.Remove(i), m.Remove(sub), m.Remove(late))
+		}
 		for key, want := range map[string]string{"Ctrl++": "Equal", "Plus": "Equal", "Ctrl+-": "Minus", "Shift+Return": "Enter", "Esc": "Escape", "Alt+Up": "ArrowUp", "F5": "F5"} {
 			i := bad(key)
 			d.ok(m.Append(i))
@@ -494,9 +510,55 @@ func TestAdapterMenuRoles(t *testing.T) {
 		} else if row := d.bar("main").Rows[1]; d.native.Roles["windows"] != row || d.native.Roles["help"] != row {
 			t.Error(d.native.Roles)
 		}
+		d.ok(m.Remove(sub), m.Append(sub)) // a new native submenu
+		if d.macOS && (d.native.Roles["windows"] != d.bar("main").Rows[1] || d.native.Roles["help"] != d.bar("main").Rows[1]) {
+			t.Error("after a change:", d.native.Roles)
+		}
 		if err := d.menus.SetSubmenuNSAppRole(m, sub, "other"); err == nil {
 			t.Error("an unknown role")
 		}
+		d.in(func() {})
+	})
+}
+
+// TestAdapterMenuSameCheckID clicks the second of two check items with one id. The public menu changes the
+// first, as today, while the port has marked the second.
+func TestAdapterMenuSameCheckID(t *testing.T) {
+	guitest.Headless(t, "menus, windows and an event loop in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		check := func(text string) *menu.CheckMenuItem {
+			return menu.NewCheckMenuItem(menu.CheckMenuItemOptions{ID: "c", Text: text})
+		}
+		first, second := check("first"), check("second")
+		d.ok(d.menu("m", first, second).SetAsAppMenu())
+		d.in(func() {
+			d.Call(func() { d.bar("main").Click("second") })
+			shown := ""
+			for end := time.Now().Add(5 * time.Second); shown != "[*first, second]" && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				d.Call(func() { shown = fmt.Sprint(d.bar("main")) })
+			}
+			if shown != "[*first, second]" || !first.IsChecked() || second.IsChecked() {
+				t.Error(shown, first.IsChecked(), second.IsChecked())
+			}
+		})
+	})
+}
+
+// TestAdapterMenuDestroyTheBar: macOS keeps an empty bar, a window elsewhere its own one.
+func TestAdapterMenuDestroyTheBar(t *testing.T) {
+	guitest.Headless(t, "menus, windows and an event loop in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		m := d.menu("m", item("a"))
+		d.ok(m.SetAsAppMenu(), m.Destroy())
+		want := "[a]"
+		if d.macOS {
+			want = "[]"
+		}
+		d.shows("main", want)
+		d.ok(m.SetAsAppMenu())
+		d.shows("main", "[a]")
 		d.in(func() {})
 	})
 }

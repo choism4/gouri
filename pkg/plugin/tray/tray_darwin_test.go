@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build darwin && !ios && !gouri_port
 
 package tray
 
@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/choism4/gouri/pkg/plugin/menu"
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/pkg/plugin/menu"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 

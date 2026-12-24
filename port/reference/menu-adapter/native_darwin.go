@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/ebitengine/purego/objc"
@@ -71,3 +72,22 @@ func (native) focusFrame(string) bool { return false }
 
 // popupOpen cannot be asked without a tap on the tracking of AppKit; the menu gets time instead.
 func (native) popupOpen() bool { time.Sleep(700 * time.Millisecond); return true }
+
+type rect struct{ x, y, width, height float64 }
+
+// trayPlace is the middle of the status item, from the top left of the screen.
+func (n native) trayPlace() (x, y float64, ok bool) {
+	n.app.main(func() {
+		screen := objc.ID(objc.GetClass("NSScreen")).Send(sel("screens")).Send(sel("objectAtIndex:"), 0)
+		height := objc.Send[rect](screen, sel("frame")).height
+		windows := sharedApplication().Send(sel("windows"))
+		for i := range objc.Send[int](windows, sel("count")) {
+			w := windows.Send(sel("objectAtIndex:"), i)
+			if strings.Contains(objc.Send[string](w.Send(sel("className")), sel("UTF8String")), "StatusBarWindow") {
+				r := objc.Send[rect](w, sel("frame"))
+				x, y, ok = r.x+r.width/2, height-r.y-r.height/2, r.width > 0
+			}
+		}
+	})
+	return x, y, ok
+}

@@ -26,6 +26,8 @@ var (
 	setForeground   = user32.NewProc("SetForegroundWindow")
 	getWindowRect   = user32.NewProc("GetWindowRect")
 	isWindowVisible = user32.NewProc("IsWindowVisible")
+	findWindowEx    = user32.NewProc("FindWindowExW")
+	notifyIconRect  = syscall.NewLazyDLL("shell32.dll").NewProc("Shell_NotifyIconGetRect")
 )
 
 type native struct{ app application }
@@ -90,4 +92,34 @@ func (n native) focusFrame(title string) bool {
 func (native) popupOpen() bool {
 	visible, _, _ := isWindowVisible.Call(window("#32768", ""))
 	return visible != 0
+}
+
+// trayPlace is the middle of the tray icon. Its window is hidden and belongs to the backend.
+func (native) trayPlace() (x, y float64, ok bool) {
+	type identifier struct {
+		size   uint32
+		window uintptr
+		id     uint32
+		guid   [16]byte
+	}
+	for _, class := range []string{"tray_icon_app", "GouriPluginUIThread"} {
+		name, _ := syscall.UTF16PtrFromString(class)
+		for _, parent := range []uintptr{0, ^uintptr(2)} { // HWND_MESSAGE is -3
+			hwnd := uintptr(0)
+			for {
+				if hwnd, _, _ = findWindowEx.Call(parent, hwnd, uintptr(unsafe.Pointer(name)), 0); hwnd == 0 {
+					break
+				}
+				for id := range uint32(64) {
+					i := identifier{window: hwnd, id: id}
+					i.size = uint32(unsafe.Sizeof(i))
+					var r [4]int32
+					if hr, _, _ := notifyIconRect.Call(uintptr(unsafe.Pointer(&i)), uintptr(unsafe.Pointer(&r))); hr == 0 && r[2] > r[0] {
+						return float64(r[0]+r[2]) / 2, float64(r[1]+r[3]) / 2, true
+					}
+				}
+			}
+		}
+	}
+	return 0, 0, false
 }
