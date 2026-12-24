@@ -33,10 +33,15 @@ func platformInstaller(*Plugin) InstallerFunc {
 // at target ($APPIMAGE when empty) is replaced, or the .deb/.rpm installed, as Install
 // does. It returns what to start again: target, else $APPIMAGE, else the running
 // executable.
-func installForRelaunch(_ swapConfig, artifactPath, target string, _ func()) (string, error) {
+func installForRelaunch(_ swapConfig, verified []byte, target string) (string, error) {
 	if target == "" {
 		target = os.Getenv("APPIMAGE")
 	}
+	artifactPath, cleanup, err := writePrivateCopy(verified)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
 	if err := installLinux(context.Background(), artifactPath, target); err != nil {
 		return "", fmt.Errorf("updater: %w", err)
 	}
