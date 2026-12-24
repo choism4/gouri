@@ -150,10 +150,11 @@ func run(logger *slog.Logger) error {
 	if err := registerTray(router, app); err != nil {
 		return err
 	}
-	if err := registerExtraPlugins(router, app, cfg, windowController); err != nil {
+	portPlugins, err := registerExtraPlugins(router, app, cfg, windowController)
+	if err != nil {
 		return err
 	}
-	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
+	if !portPlugins && os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
 		si := single_instance.NewPlugin(cfg.Identifier, single_instance.WithOnSecondInstance(func(args []string, cwd string) {
 			host("single-instance", map[string]any{"args": args, "cwd": cwd})
 		}))
@@ -278,10 +279,10 @@ func registerTray(router *ipc.Router, app core.App) error {
 }
 
 // registerExtraPlugins wires the Stage 6 plugins matching src-tauri/src/main.rs.
-func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, windowController plugin.WindowController) error {
+func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, windowController plugin.WindowController) (bool, error) {
 	notif := notification.New(notification.WithIdentifier(cfg.Identifier))
 	if err := notif.RegisterOnRouter(router); err != nil {
-		return fmt.Errorf("register notification plugin: %w", err)
+		return false, fmt.Errorf("register notification plugin: %w", err)
 	}
 	var updCfg updater.Config
 	if cfg.Plugins != nil && cfg.Plugins.Updater != nil {
@@ -299,11 +300,11 @@ func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, win
 	}
 	upd := updater.New(updater.WithConfig(updCfg), updater.WithApp(app))
 	if err := upd.RegisterOnRouter(router); err != nil {
-		return fmt.Errorf("register updater plugin: %w", err)
+		return false, fmt.Errorf("register updater plugin: %w", err)
 	}
 	portPlugins, err := attachPortPlugins(app)
 	if err != nil {
-		return fmt.Errorf("register port plugins: %w", err)
+		return false, fmt.Errorf("register port plugins: %w", err)
 	}
 	if !portPlugins && os.Getenv("PARITY_WINDOW_STATE") == "1" {
 		ws := window_state.New(
@@ -311,8 +312,8 @@ func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, win
 			window_state.WithWindowController(windowController),
 		)
 		if err := ws.RegisterOnRouter(router); err != nil {
-			return fmt.Errorf("register window-state plugin: %w", err)
+			return false, fmt.Errorf("register window-state plugin: %w", err)
 		}
 	}
-	return nil
+	return portPlugins, nil
 }

@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	linux	impl	<InstanceLock as Resource>	ea12de15d297	missing	read		internal/port/tauripluginsingleinstance/platform_linux.go#platformInit	Stubbed D-Bus unavailable fallback pending Linux D-Bus client dependency.
+23	linux	impl	<InstanceLock as Drop>	3d01b9fec6cc	missing	read		internal/port/tauripluginsingleinstance/platform_linux.go#platformInit	Stubbed D-Bus unavailable fallback pending Linux D-Bus client dependency.
+24	linux	method	<InstanceLock as Drop>::drop	49d27cce9b82	missing	read		internal/port/tauripluginsingleinstance/platform_linux.go#platformInit	Stubbed D-Bus unavailable fallback pending Linux D-Bus client dependency.
+38	linux	method	SingleInstanceDBus::execute_callback	1b7d16167b9b	missing	read		internal/port/tauripluginsingleinstance/platform_linux.go#platformInit	Stubbed D-Bus unavailable fallback pending Linux D-Bus client dependency.
+43	linux	fn	init	9f7de6d3e4ae	missing	read		internal/port/tauripluginsingleinstance/platform_linux.go#platformInit	Stubbed D-Bus unavailable fallback pending Linux D-Bus client dependency.
