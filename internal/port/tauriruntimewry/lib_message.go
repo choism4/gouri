@@ -57,6 +57,9 @@ func (r Reply[T]) recv() (T, error) {
 	return answer, nil
 }
 
+// Recv is the receiver of the channel, for a message that another package has made.
+func (r Reply[T]) Recv() (T, error) { return r.recv() }
+
 // dropSignal makes sure that of a closure and the functions for its drop only the first counts, whatever
 // a System or a plugin does with them. Nil tells nobody.
 type dropSignal struct {
@@ -105,6 +108,9 @@ func dropMessage(message Message) {
 		d.drop()
 	}
 }
+
+// DropMessage is the drop of a message that another package has made and does not send.
+func DropMessage(message Message) { dropMessage(message) }
 
 // getter sends the message made with a new channel and waits for the answer.
 func getter[T any](c *Context, message func(tx Reply[T]) Message) (T, error) {
