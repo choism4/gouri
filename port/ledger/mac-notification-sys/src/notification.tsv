@@ -1,25 +1,25 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-51	macos	impl	<Sound as From<I>>	b7cce7c3b8d6	unreviewed				
-55	macos	method	<Sound as From<I>>::from	4714b3674651	unreviewed				
-78	macos	method	Notification::new	31624ba23507	unreviewed				
-83	macos	method	Notification::title	5b919c679339	unreviewed				
-89	macos	method	Notification::subtitle	fadbbe0211c8	unreviewed				
-95	macos	method	Notification::maybe_subtitle	66bbd274eac5	unreviewed				
-101	macos	method	Notification::message	1ba840f87a25	unreviewed				
-114	macos	method	Notification::main_button	a6ded0d53f93	unreviewed				
-127	macos	method	Notification::close_button	3217e02aa42f	unreviewed				
-142	macos	method	Notification::app_icon	5bbafa7f4550	unreviewed				
-155	macos	method	Notification::content_image	13b1e960c1a8	unreviewed				
-169	macos	method	Notification::delivery_date	b60a0b3dd34e	unreviewed				
-181	macos	method	Notification::default_sound	18ab24cd602d	unreviewed				
-193	macos	method	Notification::sound	9145131972f9	unreviewed				
-209	macos	method	Notification::maybe_sound	302cf3c5c427	unreviewed				
-227	macos	method	Notification::asynchronous	9c3130727258	unreviewed				
-240	macos	method	Notification::wait_for_click	598b2b6fdf57	unreviewed				
-246	macos	method	Notification::to_dictionary	e6300d0634b9	unreviewed				
-306	macos	method	Notification::needs_response	846afef3a440	unreviewed				
-317	macos	method	Notification::send	b341fec3fde1	unreviewed				
-339	macos	method	NotificationResponse::as_action_button	52ba78803c34	unreviewed				
-347	macos	method	NotificationResponse::as_close_button	5fd2a932088f	unreviewed				
-355	macos	method	NotificationResponse::as_reply	85313ccff5f9	unreviewed				
-363	macos	method	NotificationResponse::has_content	c75c04ee7cc5	unreviewed				
+51	macos	impl	<Sound as From<I>>	b7cce7c3b8d6	not-applicable	read			CustomSound makes one
+55	macos	method	<Sound as From<I>>::from	4714b3674651	not-applicable	read			CustomSound makes one
+78	macos	method	Notification::new	31624ba23507	translated	unit		internal/port/macnotificationsys/notification.go#NewNotification	not compared by anybody other than its translator yet
+83	macos	method	Notification::title	5b919c679339	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Title	not compared by anybody other than its translator yet
+89	macos	method	Notification::subtitle	fadbbe0211c8	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Subtitle	not compared by anybody other than its translator yet
+95	macos	method	Notification::maybe_subtitle	66bbd274eac5	translated	unit		internal/port/macnotificationsys/notification.go#Notification.MaybeSubtitle	not compared by anybody other than its translator yet
+101	macos	method	Notification::message	1ba840f87a25	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Message	not compared by anybody other than its translator yet
+114	macos	method	Notification::main_button	a6ded0d53f93	translated	unit		internal/port/macnotificationsys/notification.go#Notification.MainButton	not compared by anybody other than its translator yet
+127	macos	method	Notification::close_button	3217e02aa42f	translated	unit		internal/port/macnotificationsys/notification.go#Notification.CloseButton	not compared by anybody other than its translator yet
+142	macos	method	Notification::app_icon	5bbafa7f4550	translated	unit		internal/port/macnotificationsys/notification.go#Notification.AppIconPath	not compared by anybody other than its translator yet
+155	macos	method	Notification::content_image	13b1e960c1a8	translated	unit		internal/port/macnotificationsys/notification.go#Notification.ContentImage	not compared by anybody other than its translator yet
+169	macos	method	Notification::delivery_date	b60a0b3dd34e	translated	unit		internal/port/macnotificationsys/notification.go#Notification.DeliveryDate	not compared by anybody other than its translator yet
+181	macos	method	Notification::default_sound	18ab24cd602d	translated	unit		internal/port/macnotificationsys/notification.go#Notification.DefaultSound	not compared by anybody other than its translator yet
+193	macos	method	Notification::sound	9145131972f9	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Sound	not compared by anybody other than its translator yet
+209	macos	method	Notification::maybe_sound	302cf3c5c427	translated	unit		internal/port/macnotificationsys/notification.go#Notification.MaybeSound	not compared by anybody other than its translator yet
+227	macos	method	Notification::asynchronous	9c3130727258	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Asynchronous	not compared by anybody other than its translator yet
+240	macos	method	Notification::wait_for_click	598b2b6fdf57	translated	unit		internal/port/macnotificationsys/notification.go#Notification.WaitForClick	not compared by anybody other than its translator yet
+246	macos	method	Notification::to_dictionary	e6300d0634b9	translated	unit		internal/port/macnotificationsys/notification.go#Notification.toDictionaryMap	not compared by anybody other than its translator yet
+306	macos	method	Notification::needs_response	846afef3a440	translated	unit		internal/port/macnotificationsys/notification.go#Notification.needsResponse	not compared by anybody other than its translator yet
+317	macos	method	Notification::send	b341fec3fde1	translated	unit		internal/port/macnotificationsys/notification.go#Notification.Send	not compared by anybody other than its translator yet
+339	macos	method	NotificationResponse::as_action_button	52ba78803c34	translated	unit		internal/port/macnotificationsys/notification.go#NotificationResponse.AsActionButton	not compared by anybody other than its translator yet
+347	macos	method	NotificationResponse::as_close_button	5fd2a932088f	translated	unit		internal/port/macnotificationsys/notification.go#NotificationResponse.AsCloseButton	not compared by anybody other than its translator yet
+355	macos	method	NotificationResponse::as_reply	85313ccff5f9	translated	unit		internal/port/macnotificationsys/notification.go#NotificationResponse.AsReply	not compared by anybody other than its translator yet
+363	macos	method	NotificationResponse::has_content	c75c04ee7cc5	translated	unit		internal/port/macnotificationsys/notification.go#NotificationResponse.HasContent	not compared by anybody other than its translator yet

@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-36	macos,windows,linux,ios,android	impl	<CloseReason as From<u32>>	24f80913013c	unreviewed				
-37	macos,windows,linux,ios,android	method	<CloseReason as From<u32>>::from	1790298542cb	unreviewed				
-87	macos,windows,linux,ios,android	method	NotificationResponse::is_default_action	e0c2a8b50d31	unreviewed				
-92	macos,windows,linux,ios,android	impl	<NotificationResponse as From<String>>	3ff000362c1f	unreviewed				
-93	macos,windows,linux,ios,android	method	<NotificationResponse as From<String>>::from	f6a9d594cef8	unreviewed				
-98	macos,windows,linux,ios,android	impl	<NotificationResponse as From<&str>>	b62d9a8d2029	unreviewed				
-99	macos,windows,linux,ios,android	method	<NotificationResponse as From<&str>>::from	99a6e103ffec	unreviewed				
-118	macos,windows,linux,ios,android	impl	<ActionResponse as From<&str>>	51ffe5a2080c	unreviewed				
-119	macos,windows,linux,ios,android	method	<ActionResponse as From<&str>>::from	066bc8677b8b	unreviewed				
-129	macos,windows,linux,ios,android	trait-fn	trait ResponseHandler::call	f22b5f0b3bb3	unreviewed				
-132	macos,windows,linux,ios,android	impl	<F as ResponseHandler>	cefd63df3259	unreviewed				
-136	macos,windows,linux,ios,android	method	<F as ResponseHandler>::call	f1766dd3d89c	unreviewed				
-147	macos,windows,linux,ios,android	trait-fn	trait CloseHandler::call	8284b7b0a7d3	unreviewed				
-150	macos,windows,linux,ios,android	impl	<F as CloseHandler<CloseReason>>	884b18ad2e59	unreviewed				
-154	macos,windows,linux,ios,android	method	<F as CloseHandler<CloseReason>>::call	843362f152ac	unreviewed				
-159	macos,windows,linux,ios,android	impl	<F as CloseHandler<()>>	032b94b91f02	unreviewed				
-163	macos,windows,linux,ios,android	method	<F as CloseHandler<()>>::call	742dfe076bb3	unreviewed				
+36	macos,windows,linux,ios,android	impl	<CloseReason as From<u32>>	24f80913013c	translated	unit		internal/port/notifyrust/response.go#CloseReasonFromU32	returns the number of an unknown reason next to CloseReasonOther; not compared by anybody other than its translator yet
+37	macos,windows,linux,ios,android	method	<CloseReason as From<u32>>::from	1790298542cb	translated	unit		internal/port/notifyrust/response.go#CloseReasonFromU32	returns the number of an unknown reason next to CloseReasonOther; not compared by anybody other than its translator yet
+87	macos,windows,linux,ios,android	method	NotificationResponse::is_default_action	e0c2a8b50d31	translated	unit		internal/port/notifyrust/response.go#NotificationResponse.IsDefaultAction	not compared by anybody other than its translator yet
+92	macos,windows,linux,ios,android	impl	<NotificationResponse as From<String>>	3ff000362c1f	not-applicable	read			a struct literal in Go
+93	macos,windows,linux,ios,android	method	<NotificationResponse as From<String>>::from	f6a9d594cef8	not-applicable	read			a struct literal in Go
+98	macos,windows,linux,ios,android	impl	<NotificationResponse as From<&str>>	b62d9a8d2029	not-applicable	read			a struct literal in Go
+99	macos,windows,linux,ios,android	method	<NotificationResponse as From<&str>>::from	99a6e103ffec	not-applicable	read			a struct literal in Go
+118	macos,windows,linux,ios,android	impl	<ActionResponse as From<&str>>	51ffe5a2080c	not-applicable	read			a type for the callback of the D-Bus handle, unused on macOS and Windows; the port has no D-Bus client, so nothing is shown on Linux
+119	macos,windows,linux,ios,android	method	<ActionResponse as From<&str>>::from	066bc8677b8b	not-applicable	read			a type for the callback of the D-Bus handle, unused on macOS and Windows; the port has no D-Bus client, so nothing is shown on Linux
+129	macos,windows,linux,ios,android	trait-fn	trait ResponseHandler::call	f22b5f0b3bb3	not-applicable	read			the methods take a Go function directly
+132	macos,windows,linux,ios,android	impl	<F as ResponseHandler>	cefd63df3259	not-applicable	read			the methods take a Go function directly
+136	macos,windows,linux,ios,android	method	<F as ResponseHandler>::call	f1766dd3d89c	not-applicable	read			the methods take a Go function directly
+147	macos,windows,linux,ios,android	trait-fn	trait CloseHandler::call	8284b7b0a7d3	not-applicable	read			the methods take a Go function directly
+150	macos,windows,linux,ios,android	impl	<F as CloseHandler<CloseReason>>	884b18ad2e59	not-applicable	read			the methods take a Go function directly
+154	macos,windows,linux,ios,android	method	<F as CloseHandler<CloseReason>>::call	843362f152ac	not-applicable	read			the methods take a Go function directly
+159	macos,windows,linux,ios,android	impl	<F as CloseHandler<()>>	032b94b91f02	not-applicable	read			the methods take a Go function directly
+163	macos,windows,linux,ios,android	method	<F as CloseHandler<()>>::call	742dfe076bb3	not-applicable	read			the methods take a Go function directly

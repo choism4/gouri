@@ -1,29 +1,29 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-9	macos	fn	str_from_ptr	852a01d0982e	unreviewed				
-16	macos	fn	uuid_from_ptr	6345caa3f981	unreviewed				
-25	macos	fn	complete_notification	4d19b27bd63a	unreviewed				
-46	macos	fn	rust_notification_activated	e7d9fba161b4	unreviewed				
-75	macos	fn	rust_notification_dismissed	02729ba62a52	unreviewed				
-91	macos	fn	rust_notification_auto_dismissed	b8f6b0640c2f	unreviewed				
-104	macos	fn	rust_notification_is_done	4d403f788493	unreviewed				
-123	macos	fn	rust_wait_for_notification	aa554853d94f	unreviewed				
-145	macos	fn	rust_notification_delivered	214f533abc41	unreviewed				
-162	macos	fn	rust_notification_is_delivered	d1f972d072ad	unreviewed				
-182	macos	fn	rust_wait_for_delivery	5777200505e9	unreviewed				
-232	macos	test	tests::needs_response_false_by_default	f30e03181d84	unreviewed				
-237	macos	test	tests::needs_response_true_for_main_button	7d569be15f16	unreviewed				
-246	macos	test	tests::needs_response_true_for_close_button	159355202cfe	unreviewed				
-251	macos	test	tests::needs_response_true_for_wait_for_click	1492e100af10	unreviewed				
-256	macos	test	tests::needs_response_false_for_delivery_date	c6f3a3efc0c5	unreviewed				
-263	macos	test	tests::asynchronous_overrides_needs_response	e52eec3b3211	unreviewed				
-273	macos	test	tests::bridge_reply	e5fb8f1f8d46	unreviewed				
-290	macos	test	tests::bridge_action_button	705c5f9d51a3	unreviewed				
-307	macos	test	tests::bridge_close_button	25a5a74b076a	unreviewed				
-324	macos	test	tests::bridge_auto_dismissed	d507ad3bde43	unreviewed				
-338	macos	test	tests::first_wins_guard	b04a5afde2c5	unreviewed				
-359	macos	test	tests::bridge_delivered_fires_signal	6505b3442332	unreviewed				
-376	macos	test	tests::unknown_uuid_is_delivered_returns_true	90a2d77b608c	unreviewed				
-382	macos	test	tests::unknown_uuid_wait_for_delivery_returns_immediately	40a57f959a08	unreviewed				
-390	macos	test	tests::unknown_uuid_is_done_returns_true	9d59c23cfa49	unreviewed				
-396	macos	test	tests::unknown_uuid_complete_is_noop	a50d10a0d297	unreviewed				
-402	macos	test	tests::unknown_uuid_wait_returns_immediately	d412d464ed51	unreviewed				
+9	macos	fn	str_from_ptr	852a01d0982e	not-applicable	read			the callbacks of the delegate are Go and get Go strings
+16	macos	fn	uuid_from_ptr	6345caa3f981	translated	read		internal/port/macnotificationsys/sys_darwin.go#uuidBytesFromNotification	reads the identifier of the notification itself, there is no C string between; not compared by anybody other than its translator yet
+25	macos	fn	complete_notification	4d19b27bd63a	translated	unit		internal/port/macnotificationsys/bridge.go#completeNotification	not compared by anybody other than its translator yet
+46	macos	fn	rust_notification_activated	e7d9fba161b4	translated	unit		internal/port/macnotificationsys/bridge.go#notificationActivated	not compared by anybody other than its translator yet
+75	macos	fn	rust_notification_dismissed	02729ba62a52	translated	unit		internal/port/macnotificationsys/bridge.go#notificationDismissed	not compared by anybody other than its translator yet
+91	macos	fn	rust_notification_auto_dismissed	b8f6b0640c2f	translated	unit		internal/port/macnotificationsys/bridge.go#notificationAutoDismissed	not compared by anybody other than its translator yet
+104	macos	fn	rust_notification_is_done	4d403f788493	translated	unit		internal/port/macnotificationsys/bridge.go#notificationIsDone	not compared by anybody other than its translator yet
+123	macos	fn	rust_wait_for_notification	aa554853d94f	translated	unit		internal/port/macnotificationsys/bridge.go#waitForNotification	not compared by anybody other than its translator yet
+145	macos	fn	rust_notification_delivered	214f533abc41	translated	unit		internal/port/macnotificationsys/bridge.go#notificationDelivered	not compared by anybody other than its translator yet
+162	macos	fn	rust_notification_is_delivered	d1f972d072ad	translated	unit		internal/port/macnotificationsys/bridge.go#notificationIsDelivered	not compared by anybody other than its translator yet
+182	macos	fn	rust_wait_for_delivery	5777200505e9	translated	unit		internal/port/macnotificationsys/bridge.go#waitForDelivery	not compared by anybody other than its translator yet
+232	macos	test	tests::needs_response_false_by_default	f30e03181d84	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+237	macos	test	tests::needs_response_true_for_main_button	7d569be15f16	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+246	macos	test	tests::needs_response_true_for_close_button	159355202cfe	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+251	macos	test	tests::needs_response_true_for_wait_for_click	1492e100af10	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+256	macos	test	tests::needs_response_false_for_delivery_date	c6f3a3efc0c5	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+263	macos	test	tests::asynchronous_overrides_needs_response	e52eec3b3211	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestNeedsResponseTruthTable	not compared by anybody other than its translator yet
+273	macos	test	tests::bridge_reply	e5fb8f1f8d46	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeCallbacksAndFirstWins	not compared by anybody other than its translator yet
+290	macos	test	tests::bridge_action_button	705c5f9d51a3	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeCallbacksAndFirstWins	not compared by anybody other than its translator yet
+307	macos	test	tests::bridge_close_button	25a5a74b076a	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeCallbacksAndFirstWins	not compared by anybody other than its translator yet
+324	macos	test	tests::bridge_auto_dismissed	d507ad3bde43	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeCallbacksAndFirstWins	not compared by anybody other than its translator yet
+338	macos	test	tests::first_wins_guard	b04a5afde2c5	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeCallbacksAndFirstWins	not compared by anybody other than its translator yet
+359	macos	test	tests::bridge_delivered_fires_signal	6505b3442332	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
+376	macos	test	tests::unknown_uuid_is_delivered_returns_true	90a2d77b608c	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
+382	macos	test	tests::unknown_uuid_wait_for_delivery_returns_immediately	40a57f959a08	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
+390	macos	test	tests::unknown_uuid_is_done_returns_true	9d59c23cfa49	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
+396	macos	test	tests::unknown_uuid_complete_is_noop	a50d10a0d297	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
+402	macos	test	tests::unknown_uuid_wait_returns_immediately	d412d464ed51	translated	unit		internal/port/macnotificationsys/mac_notification_sys_test.go#TestBridgeDeliveredAndUnknownUUID	not compared by anybody other than its translator yet
