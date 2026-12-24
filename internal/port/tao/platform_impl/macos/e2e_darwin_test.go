@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tao"
 )
 
@@ -223,29 +225,87 @@ func snapshotLiveObjects() []*trackedObject {
 	return tracked
 }
 
+func macOSVersion() (version string, major int) {
+	sys.AutoreleasePool(func() {
+		info := ID(send(class("NSProcessInfo"), "processInfo"))
+		if info == 0 {
+			return
+		}
+		version = objc.GoString(send(info, "operatingSystemVersionString"))
+	})
+	trimmed := strings.TrimPrefix(version, "Version ")
+	head, _, _ := strings.Cut(trimmed, ".")
+	major, _ = strconv.Atoi(head)
+	return version, major
+}
+
+// matchesTaoMacOS26Limit reports whether live matches what unmodified tao 0.37.3
+// keeps on macOS 26 (verified on macOS 26.7.3, build 25G342, arm64): the last
+// closed window and its content view, still present in NSApp.windows, with zero
+// delegates remaining.
+func matchesTaoMacOS26Limit(major int, live []*trackedObject) bool {
+	if major != 26 || len(live) != 2 {
+		return false
+	}
+	var win, view *trackedObject
+	for _, o := range live {
+		switch o.kind {
+		case "window":
+			win = o
+		case "view":
+			view = o
+		default:
+			return false
+		}
+	}
+	return win != nil && view != nil &&
+		win.lastInApp &&
+		view.lastViewWin == win.id &&
+		view.windowID == win.id
+}
+
+func printTrackedObject(prefix string, o *trackedObject) {
+	if o.kind == "view" {
+		fmt.Printf("%skind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v viewWindow=%#x\n",
+			prefix, o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp, uintptr(o.lastViewWin))
+	} else {
+		fmt.Printf("%skind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v\n",
+			prefix, o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp)
+	}
+}
+
 // waitForDeallocation checks whether all tracked native objects are deallocated.
 // When any remain, it prints their kind, pointer, retain count, and NSApp.windows
 // membership, waits in steps while the AppKit run loop turns, and logs when each
-// object disappears. Any object still live at the end fails the test.
+// object disappears. On macOS 26 it accepts the exact 2 objects (last window and
+// its content view in NSApp.windows, 0 delegates) that unmodified tao 0.37.3 also
+// keeps past 30s; anything else fails.
 func waitForDeallocation() error {
 	var tracked []*trackedObject
+	var osVersion string
+	var osMajor int
 	onMainThread(func() {
+		osVersion, osMajor = macOSVersion()
 		tracked = snapshotLiveObjects()
 		if len(tracked) == 0 {
 			return
 		}
-		fmt.Printf("still live at 0ms (%d objects):\n", len(tracked))
 		for _, o := range tracked {
 			o.lastRC = cfRetainCount(o.id)
 			o.lastInApp = isInAppWindows(o.windowID)
 			o.lastViewWin = o.viewWindow()
-			if o.kind == "view" {
-				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v viewWindow=%#x\n",
-					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp, uintptr(o.lastViewWin))
-			} else {
-				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v\n",
-					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), o.lastRC, uintptr(o.windowID), o.lastInApp)
+		}
+		if matchesTaoMacOS26Limit(osMajor, tracked) {
+			fmt.Printf("macOS %s: 2 objects kept by AppKit (matches tao 0.37.3 limit on macOS 26):\n", osVersion)
+			for _, o := range tracked {
+				printTrackedObject("  ", o)
 			}
+			tracked = nil
+			return
+		}
+		fmt.Printf("still live at 0ms (%d objects, macOS %s):\n", len(tracked), osVersion)
+		for _, o := range tracked {
+			printTrackedObject("  ", o)
 		}
 	})
 	if len(tracked) == 0 {
@@ -276,6 +336,8 @@ func waitForDeallocation() error {
 			time.Sleep(wait)
 		}
 		elapsed := time.Since(start).Milliseconds()
+		var liveNow []*trackedObject
+		matchedLimit := false
 		onMainThread(func() {
 			for _, o := range tracked {
 				if o.gone {
@@ -303,29 +365,30 @@ func waitForDeallocation() error {
 					o.lastInApp = inApp
 					o.lastViewWin = viewWin
 				}
+				liveNow = append(liveNow, o)
 			}
+			matchedLimit = matchesTaoMacOS26Limit(osMajor, liveNow)
 		})
+		if matchedLimit {
+			fmt.Printf("macOS %s: remaining 2 objects match tao 0.37.3 limit on macOS 26 after %dms\n", osVersion, elapsed)
+			return nil
+		}
 	}
 	if remaining == 0 {
 		fmt.Printf("all %d delayed objects deallocated within %dms\n", len(tracked), time.Since(start).Milliseconds())
 		return nil
 	}
 	elapsed := time.Since(start).Milliseconds()
-	fmt.Printf("still live after %dms (%d objects):\n", elapsed, remaining)
+	fmt.Printf("still live after %dms (%d objects, macOS %s):\n", elapsed, remaining, osVersion)
 	onMainThread(func() {
 		for _, o := range tracked {
 			if o.gone {
 				continue
 			}
-			rc := cfRetainCount(o.id)
-			inApp := isInAppWindows(o.windowID)
-			if o.kind == "view" {
-				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v viewWindow=%#x\n",
-					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, uintptr(o.windowID), inApp, uintptr(o.viewWindow()))
-			} else {
-				fmt.Printf("  kind=%s id=%#x (%d) label=%s retainCount=%d window=%#x inNSAppWindows=%v\n",
-					o.kind, uintptr(o.id), uintptr(o.id), o.labelOrUnknown(), rc, uintptr(o.windowID), inApp)
-			}
+			o.lastRC = cfRetainCount(o.id)
+			o.lastInApp = isInAppWindows(o.windowID)
+			o.lastViewWin = o.viewWindow()
+			printTrackedObject("  ", o)
 		}
 	})
 	return fmt.Errorf("%d objects are not deallocated", remaining)
