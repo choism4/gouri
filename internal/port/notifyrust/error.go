@@ -15,6 +15,7 @@ const (
 	ErrorKindMsg ErrorKind = iota
 	ErrorKindMacNotificationSys
 	ErrorKindParse
+	ErrorKindSpecVersion
 	ErrorKindConversion
 	ErrorKindImplementationMissing
 )

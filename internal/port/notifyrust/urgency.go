@@ -45,3 +45,11 @@ func UrgencyFromU64(v uint64) Urgency {
 		return UrgencyCritical
 	}
 }
+
+// UrgencyFromOption mirrors impl From<Option<u64>> for Urgency. A missing value is Normal.
+func UrgencyFromOption(v *uint64) Urgency {
+	if v == nil {
+		return UrgencyNormal
+	}
+	return UrgencyFromU64(*v)
+}

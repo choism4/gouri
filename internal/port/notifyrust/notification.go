@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 )
 
+// exeName is exe_name, which asks std::env::current_exe and not Tauri. Upstream panics where this
+// is empty.
 func exeName() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -113,6 +115,25 @@ func (n *Notification) Urgency(u Urgency) *Notification {
 	return n
 }
 
+// Reply mirrors Notification::reply (macOS).
+func (n *Notification) Reply(placeholder string) *Notification {
+	n.ReplyPlaceholder = &placeholder
+	return n
+}
+
+// SetActions mirrors the deprecated Notification::actions.
+func (n *Notification) SetActions(actions []string) *Notification {
+	n.Actions = actions
+	return n
+}
+
+// ID mirrors Notification::id.
+func (n *Notification) ID(id uint32) *Notification {
+	n.IDVal = &id
+	return n
+}
+
+// Finalize is a clone. The optional fields are never written through, so they are shared.
 func (n *Notification) Finalize() *Notification {
 	cp := *n
 	if n.Actions != nil {
@@ -121,7 +142,7 @@ func (n *Notification) Finalize() *Notification {
 	return &cp
 }
 
-// Show mirrors Notification::show.
+// Show mirrors Notification::show. On macOS nothing is shown before the handle is used or closed.
 func (n *Notification) Show() (*NotificationHandle, error) {
 	return showNotification(n)
 }
