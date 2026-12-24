@@ -225,13 +225,10 @@ func (p *PluginAPI[C]) mobileConfig() (string, error) {
 	return string(raw), err
 }
 
-// waitMainThreadJob runs work inside post through AppManager.jobs so that if
-// the event loop ends before work runs (or work panics before sending), the
-// caller receives an error instead of waiting forever.
-//
-// Runtime limitation: tauriruntime.RuntimeHandle.RunOnAndroidContext and
-// tauriruntime.WebviewDispatch.WithWebview do not expose a per-closure drop
-// signal if a single closure is discarded while the event loop is still running.
+// waitMainThreadJob runs work inside post through AppManager.jobs (or directly
+// when core is nil) so that if the runtime drops the closure or the event loop
+// ends before work runs (or work panics before sending), the caller receives
+// an error instead of waiting forever.
 func waitMainThreadJob(core *AppManager, post func(run, dropped func()) error, work func() error, droppedMsg string) error {
 	done := make(chan error, 1)
 	var mu sync.Mutex

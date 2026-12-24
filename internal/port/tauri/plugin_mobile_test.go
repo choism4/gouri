@@ -1177,6 +1177,24 @@ func TestRegisterPluginLoopEndAndRefusal(t *testing.T) {
 			t.Fatal("expected panic when Android SDK query is dropped")
 		}
 	})
+
+	t.Run("WaitMainThreadJobCoreNilDropped", func(t *testing.T) {
+		savedDrop := make(chan func(), 1)
+		resCh := make(chan error, 1)
+		go func() {
+			resCh <- waitMainThreadJob(nil, func(_, dropped func()) error {
+				savedDrop <- dropped
+				return nil
+			}, func() error {
+				t.Error("work must not run after drop")
+				return nil
+			}, "dropped with nil core")
+		}()
+		(<-savedDrop)()
+		if err := <-resCh; err == nil || !strings.Contains(err.Error(), "dropped with nil core") {
+			t.Fatalf("got %v, want dropped with nil core", err)
+		}
+	})
 }
 
 func waitFor(t *testing.T, cond func() bool) {
