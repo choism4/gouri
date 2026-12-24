@@ -1,0 +1,119 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+68	macos,windows,linux,ios,android	method	Installer::name	0acfa7db73da	translated	unit		internal/port/tauripluginupdater/updater.go#installerName	Not checked by anyone but its translator yet. The bundler of gouri does not write the type into the program, so it is only known on macOS.
+122	macos,windows,linux,ios,android	method	RemoteRelease::download_url	dbf837418810	translated	unit		internal/port/tauripluginupdater/updater.go#RemoteRelease.platform	Not checked by anyone but its translator yet.
+134	macos,windows,linux,ios,android	method	RemoteRelease::signature	06bb34dd2e1e	translated	unit		internal/port/tauripluginupdater/updater.go#RemoteRelease.platform	Not checked by anyone but its translator yet.
+201	macos,windows,linux,ios,android	method	UpdaterBuilder::new	136242fdf430	translated	unit		internal/port/tauripluginupdater/lib.go#updaterBuilder	Not checked by anyone but its translator yet.
+205	macos	handler	UpdaterBuilder::new::Arc::new	fd5780e698d9	unreviewed				
+246	macos,windows,linux,ios,android	method	UpdaterBuilder::version_comparator	af472e481c99	unreviewed				
+262	macos,windows,linux,ios,android	method	UpdaterBuilder::target	5e149041eb9f	unreviewed				
+277	macos,windows,linux,ios,android	method	UpdaterBuilder::endpoints	e3ba6407f87d	unreviewed				
+290	macos,windows,linux,ios,android	method	UpdaterBuilder::executable_path	754f00023364	unreviewed				
+300	macos,windows,linux,ios,android	method	UpdaterBuilder::header	99a926dde62a	translated	unit		internal/port/tauripluginupdater/updater.go#UpdaterBuilder.header	Not checked by anyone but its translator yet.
+317	macos,windows,linux,ios,android	method	UpdaterBuilder::headers	15aa6f2f5416	unreviewed				
+323	macos,windows,linux,ios,android	method	UpdaterBuilder::clear_headers	2f8a46e3dafe	unreviewed				
+330	macos,windows,linux,ios,android	method	UpdaterBuilder::timeout	15e53ab8cf24	unreviewed				
+337	macos,windows,linux,ios,android	method	UpdaterBuilder::proxy	cdde5aaa20fa	unreviewed				
+343	macos,windows,linux,ios,android	method	UpdaterBuilder::no_proxy	42d74172e8cf	unreviewed				
+350	macos,windows,linux,ios,android	method	UpdaterBuilder::pubkey	f6a559b818f5	unreviewed				
+359	macos,windows,linux,ios,android	method	UpdaterBuilder::installer_arg	6426279057cc	unreviewed				
+374	macos,windows,linux,ios,android	method	UpdaterBuilder::installer_args	9b095c187a18	unreviewed				
+395	macos,windows,linux,ios,android	method	UpdaterBuilder::clear_installer_args	0ec985ecdee7	unreviewed				
+405	macos,windows,linux,ios,android	method	UpdaterBuilder::on_before_exit	b1e370af81e3	unreviewed				
+415	macos,windows,linux,ios,android	method	UpdaterBuilder::restart_after_install	2e40460cb84d	unreviewed				
+427	macos,windows,linux,ios,android	method	UpdaterBuilder::configure_client	3e755edc019e	unreviewed				
+444	macos,windows,linux,ios,android	method	UpdaterBuilder::build	a8ac41984a03	translated	unit		internal/port/tauripluginupdater/updater.go#UpdaterBuilder.Build	Not checked by anyone but its translator yet.
+482	windows	method	UpdaterBuilder::current_exe_args	defbf716b6f0	unreviewed				
+533	macos,windows,linux,ios,android	method	Updater::check	828684116c32	translated	unit		internal/port/tauripluginupdater/updater.go#Updater.Check,internal/port/tauripluginupdater/updater.go#request.send	Not checked by anyone but its translator yet. The client is net/http: it uses the proxy of the environment, but not for the own computer, and does not read the proxy settings of macOS and Windows.
+688	macos,windows,linux,ios,android	method	Updater::restore_update	ca53a3c770df	unreviewed				
+699	macos,windows,linux,ios,android	method	Updater::current_target	4f876bac26f2	translated	unit		internal/port/tauripluginupdater/updater.go#Updater.currentTarget	Not checked by anyone but its translator yet.
+706	macos,windows,linux,ios,android	method	Updater::update_from_release	a649a6b86e52	translated	unit		internal/port/tauripluginupdater/updater.go#Updater.updateFromRelease	Not checked by anyone but its translator yet.
+743	macos,windows,linux,ios,android	method	Updater::get_urls	ea9f0253fa5e	translated	unit		internal/port/tauripluginupdater/updater.go#Updater.getURLs	Not checked by anyone but its translator yet.
+813	macos,windows,linux,ios,android	impl	<Update as Resource>	28ae6db93465	unreviewed				
+819	macos,windows,linux,ios,android	method	Update::download	5535f925a7c9	translated	unit		internal/port/tauripluginupdater/updater.go#Update.Download,internal/port/tauripluginupdater/updater.go#request.send	Not checked by anyone but its translator yet.
+901	macos,windows,linux,ios,android	method	Update::verify	945110079c4f	translated	unit		internal/port/tauripluginupdater/updater.go#Update.Verify	Not checked by anyone but its translator yet.
+921	macos,windows,linux,ios,android	method	Update::install	69ec87dc1258	translated	unit		internal/port/tauripluginupdater/updater.go#Update.Install	Not checked by anyone but its translator yet.
+933	macos,windows,linux,ios,android	method	Update::download_and_install	71f5eb0babf9	translated	unit		internal/port/tauripluginupdater/updater.go#Update.DownloadAndInstall	Not checked by anyone but its translator yet.
+945	ios,android	method	Update::install_inner	3f233de0dd7f	translated	read		internal/port/tauripluginupdater/install_other.go#Update.installInner	Not checked by anyone but its translator yet.
+951	macos,windows,linux,ios,android	method	Update::restart_after_install	2e40460cb84d	unreviewed				
+976	windows	method	WindowsUpdaterType::nsis	7e8ce5d68499	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+980	windows	method	WindowsUpdaterType::msi	ff474f4e9c0a	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+990	windows	method	Config::install_mode	8e8f18d0b0af	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+1009	windows	method	Update::install_inner#2	a2f49d6b4e0e	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.installInner,internal/port/tauripluginupdater/install_windows.go#shellExecute	Not checked by anyone but its translator yet. No test starts an installer.
+1053	windows	method	Update::updater_parameters	35273bef1296	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+1115	windows	method	Update::installer_args	044712fef261	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+1121	windows	method	Update::extract	8d40a5475bff	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.extract	Not checked by anyone but its translator yet.
+1130	windows	method	Update::make_temp_dir	e8ae4d8c8243	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.makeTempDir	Not checked by anyone but its translator yet.
+1141	windows	method	Update::extract_zip	5c0700f8a351	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.extractZip	Not checked by anyone but its translator yet.
+1162	windows	method	Update::extract_exe	3ea503cdb96a	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.extract	Not checked by anyone but its translator yet.
+1174	windows	method	Update::write_to_temp	378d7d378f0c	translated	read		internal/port/tauripluginupdater/install_windows.go#Update.extract	Not checked by anyone but its translator yet.
+1213	linux	method	Update::install_inner#3	a0033f87f0cd	divergent	read		internal/port/tauripluginupdater/install_linux.go#Update.installInner	The package says whether it is for dpkg, for rpm or an AppImage. Upstream asks the type of the running program, which the bundler of gouri does not write into it.
+1221	linux	method	Update::install_appimage	a042c4a1b88a	translated	read		internal/port/tauripluginupdater/install_linux.go#Update.installAppimage,internal/port/tauripluginupdater/install_linux.go#Update.replaceAppimage	Not checked by anyone but its translator yet.
+1321	linux	method	Update::tmp_dir_locations	0d3d62ae72b4	translated	read		internal/port/tauripluginupdater/install_linux.go#Update.tmpDirLocations	Not checked by anyone but its translator yet.
+1323	linux	handler	Update::tmp_dir_locations::Box::new	f254f77dc362	translated	read		internal/port/tauripluginupdater/install_linux.go#Update.tmpDirLocations	Not checked by anyone but its translator yet.
+1325	linux	handler	Update::tmp_dir_locations::Box::new#2	fd52ee913b47	translated	read		internal/port/tauripluginupdater/install_linux.go#Update.tmpDirLocations	Not checked by anyone but its translator yet.
+1329	linux	method	Update::install_deb	e2740b456df9	divergent	read		internal/port/tauripluginupdater/install_linux.go#Update.installInner	The package says whether it is for dpkg, for rpm or an AppImage. Upstream asks the type of the running program, which the bundler of gouri does not write into it.
+1339	linux	method	Update::install_rpm	8259aa0cb965	divergent	read		internal/port/tauripluginupdater/install_linux.go#Update.installInner	The package says whether it is for dpkg, for rpm or an AppImage. Upstream asks the type of the running program, which the bundler of gouri does not write into it.
+1347	linux	method	Update::try_tmp_locations	00240bff9884	translated	read		internal/port/tauripluginupdater/install_linux.go#Update.tryTmpLocations	Not checked by anyone but its translator yet.
+1376	linux	method	Update::try_install_with_privileges	d3871378bb79	translated	read		internal/port/tauripluginupdater/install_linux.go#tryInstallWithPrivileges	Not checked by anyone but its translator yet.
+1417	linux	method	Update::get_password_graphically	fb5f614e75ae	translated	read		internal/port/tauripluginupdater/install_linux.go#getPasswordGraphically	Not checked by anyone but its translator yet.
+1447	linux	method	Update::install_with_sudo	1dc1e4455186	translated	read		internal/port/tauripluginupdater/install_linux.go#tryInstallWithPrivileges	Not checked by anyone but its translator yet.
+1486	macos	method	Update::install_inner#4	528a720a1bc7	translated	read		internal/port/tauripluginupdater/install_darwin.go#Update.installInner,internal/port/tauripluginupdater/install_darwin.go#extractBundle,internal/port/tauripluginupdater/install_darwin.go#unpack	Not checked by anyone but its translator yet. A file with a path outside of the bundle is refused, which upstream writes.
+1594	macos	handler	Update::install_inner::Box::new	552c6dfdb99a	translated	read		internal/port/tauripluginupdater/install_darwin.go#Update.runScript,internal/port/tauripluginupdater/install_darwin.go#executeAppleScript	Not checked by anyone but its translator yet.
+1638	macos	fn	swap_bundle	ad91e889c89f	translated	read		internal/port/tauripluginupdater/install_darwin.go#swapBundle	Not checked by anyone but its translator yet.
+1658	macos	fn	replace_bundle	fc122131c3b4	translated	unit		internal/port/tauripluginupdater/install.go#replaceBundle	Not checked by anyone but its translator yet.
+1684	macos	fn	privileged_install_command	c2aa5982bcd8	translated	read		internal/port/tauripluginupdater/install.go#privilegedInstallCommand	Not checked by anyone but its translator yet.
+1696	macos	fn	sh_quote	71241b252c7c	translated	read		internal/port/tauripluginupdater/install.go#shQuote	Not checked by anyone but its translator yet.
+1702	macos	fn	applescript_string	77e6117a08c1	translated	read		internal/port/tauripluginupdater/install.go#applescriptString	Not checked by anyone but its translator yet.
+1712	macos	fn	keep_backup_if_not_restored	c59d1f7672d5	translated	unit		internal/port/tauripluginupdater/install.go#keepBackupIfNotRestored	Not checked by anyone but its translator yet.
+1748	macos,windows,linux,ios,android	fn	target	f7cf7f1c7690	unreviewed				
+1756	macos,windows,linux,ios,android	fn	updater_os	7a2b85b51dd9	translated	unit		internal/port/tauripluginupdater/updater.go#updaterOS	Not checked by anyone but its translator yet.
+1769	macos,windows,linux,ios,android	fn	updater_arch	a9bff9dec42c	translated	unit		internal/port/tauripluginupdater/updater.go#updaterArch	Not checked by anyone but its translator yet.
+1793	macos,windows,linux,ios,android	fn	extract_path_from_executable	23ac11e6f268	translated	unit		internal/port/tauripluginupdater/install.go#extractPathFromExecutable	Not checked by anyone but its translator yet.
+1823	macos,windows,linux,ios,android	impl	<RemoteRelease as Deserialize>	fd8eb3f5035a	unreviewed				
+1824	macos,windows,linux,ios,android	method	<RemoteRelease as Deserialize>::deserialize	44cad97aac8c	translated	unit		internal/port/tauripluginupdater/updater.go#decodeRemoteRelease	Not checked by anyone but its translator yet.
+1871	macos,windows,linux,ios,android	fn	installer_for_bundle_type	a06bb941695b	translated	unit		internal/port/tauripluginupdater/updater.go#installerName	Not checked by anyone but its translator yet. The bundler of gouri does not write the type into the program, so it is only known on macOS.
+1883	macos,windows,linux,ios,android	fn	parse_version	81ec5ee439fb	translated	unit		internal/port/tauripluginupdater/updater.go#decodeRemoteRelease	Not checked by anyone but its translator yet.
+1893	macos,windows,linux,ios,android	fn	verify_signature	cefbff69d04d	translated	unit		internal/port/tauripluginupdater/updater.go#verifySignature	Not checked by anyone but its translator yet.
+1925	macos,windows,linux,ios,android	fn	verify_signed_version	187f13cb763c	translated	unit		internal/port/tauripluginupdater/updater.go#verifySignedVersion	Not checked by anyone but its translator yet.
+1963	macos,windows,linux,ios,android	fn	signed_version	05f82f6ec82b	translated	unit		internal/port/tauripluginupdater/updater.go#signedVersion	Not checked by anyone but its translator yet.
+1969	macos,windows,linux,ios,android	fn	base64_to_string	6f191d30ded1	translated	unit		internal/port/tauripluginupdater/updater.go#base64ToString	Not checked by anyone but its translator yet.
+1978	windows	fn	encode_wide	ce34bdf91149	translated	read		internal/port/tauripluginupdater/install_windows.go#shellExecute	Not checked by anyone but its translator yet.
+1993	windows	fn	shell_execute_error	77eb55b18005	translated	read		internal/port/tauripluginupdater/install_windows.go#shellExecuteError	Not checked by anyone but its translator yet.
+2032	windows	trait-fn	trait PathExt::wrap_in_quotes	aae0fbb0b232	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+2036	windows	impl	<PathBuf as PathExt>	7ef753a558d3	unreviewed				
+2037	windows	method	<PathBuf as PathExt>::wrap_in_quotes	e687c1d0cfa1	translated	unit		internal/port/tauripluginupdater/install.go#updaterContext.windowsParameters	Not checked by anyone but its translator yet.
+2047	windows	fn	escape_nsis_current_exe_arg	d1af548c27fe	translated	unit		internal/port/tauripluginupdater/install.go#escapeNsisCurrentExeArg	Not checked by anyone but its translator yet.
+2087	windows	fn	escape_msi_property_arg	f5ab3647cdb2	translated	unit		internal/port/tauripluginupdater/install.go#escapeMsiPropertyArg	Not checked by anyone but its translator yet.
+2166	macos,windows,linux,ios,android	test	offline_tests::restores_release_metadata_with_runtime_context	99b6899b41b9	unreviewed				
+2192	macos,windows,linux,ios,android	test	offline_tests::restores_dynamic_manifests	c7c61f6552af	unreviewed				
+2209	macos,windows,linux,ios,android	test	offline_tests::respects_default_and_custom_version_comparators	b26953d84bc2	unreviewed				
+2225	macos,windows,linux,ios,android	test	offline_tests::stale_release_without_this_target_is_not_an_update	19d0b8464064	unreviewed				
+2233	macos,windows,linux,ios,android	test	offline_tests::rejects_malformed_and_incompatible_manifests	584e2d577b2c	unreviewed				
+2248	macos,windows,linux,ios,android	test	offline_tests::verifies_cached_bytes_and_rejects_tampering	0831de6ec5d1	unreviewed				
+2262	macos,windows,linux,ios,android	test	offline_tests::install_rejects_bytes_that_do_not_match_the_signature	620238772295	unreviewed				
+2271	macos,windows,linux,ios,android	test	offline_tests::restored_updates_require_a_signed_version	2b26da418bb8	unreviewed				
+2290	macos,windows,linux,ios,android	test	offline_tests::restored_updates_reject_a_version_the_package_was_not_signed_for	c52be7e3719a	unreviewed				
+2301	macos,windows,linux,ios,android	test	offline_tests::online_and_restored_updates_use_the_same_metadata	2226734eafa9	unreviewed				
+2390	linux	test	offline_tests::appimage_install_rejects_a_payload_that_is_not_an_appimage	59af394ba779	unreviewed				
+2401	linux	test	offline_tests::appimage_install_writes_an_appimage_payload	dd0ed623ea54	unreviewed				
+2416	linux	test	offline_tests::appimage_install_extracts_a_compressed_appimage	0cbbc27127a9	unreviewed				
+2426	linux	test	offline_tests::appimage_install_restores_the_app_when_the_archive_has_no_appimage	673fb8721351	unreviewed				
+2437	linux	test	offline_tests::appimage_install_rejects_a_compressed_appimage_without_the_zip_feature	acb6aef8f666	unreviewed				
+2458	macos,windows,linux,ios,android	test	tests::reads_the_signed_version	4abaa940f17d	unreviewed				
+2466	macos,windows,linux,ios,android	test	tests::accepts_a_matching_version	9847c95d89e9	unreviewed				
+2474	macos,windows,linux,ios,android	test	tests::rejects_a_version_the_artifact_was_not_signed_for	9e7201198a06	unreviewed				
+2489	macos,windows,linux,ios,android	test	tests::only_requires_a_signed_version_when_configured	0de1b8844bd6	unreviewed				
+2498	macos,windows,linux,ios,android	test	tests::compares_non_semver_versions_literally	62c3f9b90f47	unreviewed				
+2505	macos,windows,linux,ios,android	test	tests::replace_bundle_moves_the_staged_bundle_into_place	318ec953581d	unreviewed				
+2543	macos	test	tests::swap_bundle_exchanges_the_two_bundles_in_place	b7e341eafe59	unreviewed				
+2570	macos,windows,linux,ios,android	test	tests::replace_bundle_restores_the_current_bundle_when_the_move_fails	8e0af707d5bd	unreviewed				
+2622	macos	test	tests::privileged_install_command_quotes_every_path	68568f7acb56	unreviewed				
+2641	macos	test	tests::privileged_install_script_quotes_every_path	39a268a20441	unreviewed				
+2667	macos	test	tests::privileged_install_command_swaps_the_bundles	d5d58251abee	unreviewed				
+2695	macos,windows,linux,ios,android	test	tests::keeps_the_backup_when_the_previous_app_was_not_restored	27af35180f3e	unreviewed				
+2716	macos,windows,linux,ios,android	test	tests::moves_the_backup_to_the_fallback_dir_when_it_cannot_go_next_to_the_app	97f32e3cdebb	unreviewed				
+2738	macos,windows,linux,ios,android	test	tests::keeps_the_backup_in_place_when_it_cannot_be_moved	b270a63804a3	unreviewed				
+2764	macos,windows,linux,ios,android	test	tests::drops_the_backup_when_the_previous_app_is_in_place	5ca9f898041f	unreviewed				
+2779	windows	test	tests::it_wraps_correctly	11c3326a5020	unreviewed				
+2791	windows	test	tests::it_escapes_correctly_for_msi	06508b3b9cd6	unreviewed				
+2839	windows	test	tests::it_escapes_correctly_for_nsis	25f930467fea	unreviewed				

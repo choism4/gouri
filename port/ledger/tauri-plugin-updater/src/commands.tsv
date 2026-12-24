@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos,windows,linux,ios,android	impl	<DownloadedBytes as Resource>	52380cb5d9d0	unreviewed				
+43	macos,windows,linux,ios,android	fn	check	de49095acd06	translated	unit		internal/port/tauripluginupdater/commands.go#check	Not checked by anyone but its translator yet.
+94	macos,windows,linux,ios,android	fn	download	c9e8a26086c5	translated	unit		internal/port/tauripluginupdater/commands.go#download	Not checked by anyone but its translator yet.
+137	macos,windows,linux,ios,android	fn	install	81662ccc27c0	translated	unit		internal/port/tauripluginupdater/commands.go#install	Not checked by anyone but its translator yet.
+162	macos,windows,linux,ios,android	fn	download_and_install	6578636f2b67	translated	unit		internal/port/tauripluginupdater/commands.go#downloadAndInstall	Not checked by anyone but its translator yet.

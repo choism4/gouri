@@ -58,7 +58,7 @@
   {"name": "tauri-plugin-shell", "version": "2.6.0", "sha256": "7375b25f72f70f6168f27f1ba3a413e30eaa0a2098cff53a4046ebfe9e2f142d"},
   {"name": "tauri-plugin-opener", "version": "2.7.3", "sha256": "54592c6718b42ab198bf11bda6a428a3553ca2f2f8e506df56f6a063ec328331"},
   {"name": "tauri-plugin-process", "version": "2.4.0", "sha256": "74ae3d8549ae564c0397377373e262f340908eb23a5b9fbe03f2a00007dc0038"},
-  {"name": "tauri-plugin-updater", "version": "2.14.1", "sha256": "d957abbcb3f9f6c76d22a3a0f012f30880640d0bccb5634d2b12a9937e4c872b", "reference": true},
+  {"name": "tauri-plugin-updater", "version": "2.14.1", "sha256": "d957abbcb3f9f6c76d22a3a0f012f30880640d0bccb5634d2b12a9937e4c872b"},
   {"name": "tauri-plugin-notification", "version": "2.8.1", "sha256": "14a226bfb8189ec4ab2c1936e66330ad06c44d9f6c54a674338208491dee177f", "reference": true},
   {"name": "softbuffer", "version": "0.4.6", "sha256": "18051cdd562e792cad055119e0cdb2cfc137e44e3987532e0f9659a77931bb08", "paths": ["src/backends/win32.rs"], "dead": ["src/backends/orbital.rs", "src/backends/web.rs"]},
   {"name": "tauri-codegen", "version": "2.7.6", "sha256": "c5dc6caab4da5646f57648f39b794bae118f0dd4a4305eeb8c892966171f4852"},
