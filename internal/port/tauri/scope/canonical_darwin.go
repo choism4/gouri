@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,7 @@ const darwinPathMax = 1024 // MAXPATHLEN
 var (
 	realpathOnce sync.Once
 	realpathFn   func(path string, resolved *byte) uintptr
+	errnoFn      func() *int32
 	realpathErr  error
 )
 
@@ -40,6 +42,9 @@ func loadRealpath() {
 		}
 	}
 	purego.RegisterFunc(&realpathFn, sym)
+	if errSym, err := purego.Dlsym(lib, "__error"); err == nil {
+		purego.RegisterFunc(&errnoFn, errSym)
+	}
 }
 
 // canonicalizeUnixPath matches Rust std::fs::canonicalize on Darwin by calling
@@ -55,8 +60,16 @@ func canonicalizeUnixPath(path string) (string, error) {
 		return "", realpathErr
 	}
 	buf := make([]byte, darwinPathMax)
+	// Pin the goroutine to one OS thread so __error reads the errno set by realpath.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	ret := realpathFn(path, &buf[0])
 	if ret == 0 {
+		if errnoFn != nil {
+			if e := *errnoFn(); e != 0 {
+				return "", syscall.Errno(e)
+			}
+		}
 		return "", syscall.ENOENT
 	}
 	end := bytes.IndexByte(buf, 0)

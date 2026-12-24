@@ -1122,6 +1122,9 @@ func TestExtensions(t *testing.T) {
 	_ = os.Mkdir(filepath.Join(dir, "x"), 0o700)
 	equal(t, "one", h.LoadExtensions(s.webview(), dir+string(os.PathSeparator)), nil)
 	equal(t, "paths", s.webview().extension, []string{filepath.Join(dir, "x")})
+	s.webview().extension = nil
+	equal(t, "one no sep", h.LoadExtensions(s.webview(), dir), nil)
+	equal(t, "paths no sep", s.webview().extension, []string{filepath.Join(dir, "x")})
 	for _, op := range []string{"AsWebView13", "Profile", "AsProfile7", "AddBrowserExtension"} {
 		s.sys.fail[op] = WindowsError{Code: -1, Message: op}
 		equal(t, op, h.LoadExtensions(s.webview(), dir), error(WindowsError{Code: -1, Message: op}))

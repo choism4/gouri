@@ -5,7 +5,16 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'port/reference/macos-keyboard/**'
-      - 'internal/port/tao/platform_impl/macos/**'
+      - 'internal/port/tao/keyboard.go'
+      - 'internal/port/tao/platform_impl/macos/event_key*.go'
+      - 'internal/port/tao/platform_impl/macos/keycode.go'
+      - 'internal/port/tao/platform_impl/macos/view.go'
+      - 'internal/port/tao/platform_impl/macos/view_sys.go'
+      - 'internal/port/tao/platform_impl/macos/view_test.go'
+      - 'internal/port/tao/platform_impl/macos/real_carbon_darwin_test.go'
+      - 'internal/port/tao/platform_impl/macos/upstream_compare_test.go'
+      - 'internal/port/tao/platform_impl/macos/testdata/*'
+      - 'internal/port/tao/platform_impl/macos/testdata/view/**'
       - '.github/workflows/macos-keyboard-compare.yml'
   workflow_dispatch:
 
@@ -19,7 +28,8 @@ concurrency:
 jobs:
   compare:
     name: Compare unmodified tao 0.37.3 macOS keyboard with Go
-    if: github.event.action != 'closed'
+    # port-ledger into main changes with every merge: start this by hand there.
+    if: github.event.action != 'closed' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

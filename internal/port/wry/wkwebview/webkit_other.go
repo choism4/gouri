@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-//go:build !darwin || ios
+//go:build !darwin
 
 package wkwebview
 
-// nativeWebKit and nativeAppKit are nil where there is no backend; tests put a fake in their place.
-// Slice I4 adds the one for iOS.
+// These are nil where there is no backend; tests put a fake in their place.
 func nativeWebKit() webkit { return nil }
 func nativeAppKit() appkit { return nil }
+func nativeUIKit() uikit   { return nil }

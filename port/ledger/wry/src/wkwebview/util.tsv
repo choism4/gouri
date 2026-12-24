@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-7	macos,ios	fn	operating_system_version	094f904ba984	translated	unit:macos		internal/port/wry/wkwebview/util.go#operatingSystemVersion	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
+7	macos,ios	fn	operating_system_version	094f904ba984	translated	unit		internal/port/wry/wkwebview/util.go#operatingSystemVersion	Translated from wry 0.57.4; not compared by someone else yet, and the runtime does not use it yet.
