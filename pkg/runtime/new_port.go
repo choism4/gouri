@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	goruntime "runtime"
 	"slices"
 
@@ -37,6 +38,14 @@ func (p *portApp) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	return w, nil
 }
 
+// portRefuses names an option that the port cannot fulfil, instead of leaving it out without a word.
+func portRefuses(goos string, o AppOptions) error {
+	if goos == "windows" && o.DirectComposition { // documented to do nothing elsewhere
+		return fmt.Errorf("%w: WithDirectComposition is not supported, the port hosts WebView2 in a window", ErrPortUnavailable)
+	}
+	return nil
+}
+
 // NewApp constructs the trial desktopadapter-backed application behind -tags gouri_port.
 func NewApp(opts ...AppOption) (core.App, error) {
 	var app *desktopadapter.App
@@ -44,6 +53,9 @@ func NewApp(opts ...AppOption) (core.App, error) {
 	var err error
 	app, err = desktopadapter.New(func() (desktopadapter.Options, error) {
 		o := collectOptions(opts...)
+		if err := portRefuses(goruntime.GOOS, o); err != nil {
+			return desktopadapter.Options{}, err
+		}
 		sys := wryrt.NativeSystem()
 		mainThread := sys.CurrentThread()
 		bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
