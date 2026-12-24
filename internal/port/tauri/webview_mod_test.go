@@ -359,16 +359,29 @@ type recordingBuilder struct {
 	rt.WindowBuilder
 	focus  bool
 	closed int
+	parent uintptr
+	owner  uintptr
+	cfg    *tauriutils.WindowConfig
 }
 
 func (f recordingFactory) NewWindowBuilder() rt.WindowBuilder { return f.b }
 func (f recordingFactory) NewWindowBuilderWithConfig(c *tauriutils.WindowConfig) rt.WindowBuilder {
+	cp := *c
+	f.b.cfg = &cp
 	f.b.focus = c.Focus
 	return f.b
 }
 func (b *recordingBuilder) GetTheme() *tauriutils.Theme     { return nil }
 func (b *recordingBuilder) Focused(v bool) rt.WindowBuilder { b.focus = v; return b }
-func (b *recordingBuilder) Close()                          { b.closed++ }
+func (b *recordingBuilder) Parent(p uintptr) rt.WindowBuilder {
+	b.parent = p
+	return b
+}
+func (b *recordingBuilder) Owner(o uintptr) rt.WindowBuilder {
+	b.owner = o
+	return b
+}
+func (b *recordingBuilder) Close() { b.closed++ }
 
 // The shared fake supplies the window and view dispatchers. The recording
 // handle intercepts the pending value to check its ownership and attributes.
@@ -1150,4 +1163,114 @@ func TestWebviewChildLosesOwnerInReadyHook(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreateWebviewWindowFromConfigAndPlugin(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
+	h, b, r := recordingApp(t)
+	dir := t.TempDir()
+	h.Config().App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{Root: dir}
+	t.Setenv("XDG_DATA_HOME", dir)
+
+	// Valid creation via AppHandle.CreateWebviewWindowFromConfig passes config through.
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "first"
+	cfg.Title = "First"
+	cfg.Width = 500
+	cfg.Height = 350
+	cfg.DataDirectory = &dir
+	cfg.Focus = false
+	if err := h.CreateWebviewWindowFromConfig(cfg); err != nil {
+		t.Fatalf("CreateWebviewWindowFromConfig(first): %v", err)
+	}
+	if h.GetWindow("first") == nil || h.GetWebview("first") == nil {
+		t.Fatalf("expected window and webview 'first' to be registered")
+	}
+	if b.cfg == nil || b.cfg.Title != "First" || b.cfg.Width != 500 || b.cfg.Height != 350 || b.focus || r.attrs.Focus {
+		t.Fatalf("config not passed through: cfg=%+v focus=%v attrsFocus=%v", b.cfg, b.focus, r.attrs.Focus)
+	}
+
+	// Missing parent fails with ErrKindWindowNotFound on desktop.
+	if isDesktopOS(windowGOOS) {
+		missingParent := "nope"
+		pcfg := tauriutils.DefaultWindowConfig()
+		pcfg.Label = "child-missing"
+		pcfg.Parent = &missingParent
+		pcfg.DataDirectory = &dir
+		err := h.CreateWebviewWindowFromConfig(pcfg)
+		var te *Error
+		if !errors.As(err, &te) || te.Kind != ErrKindWindowNotFound {
+			t.Fatalf("missing parent err = %v, want ErrKindWindowNotFound", err)
+		}
+
+		// Existing parent succeeds and attaches parent handle.
+		if win := h.GetWindow("first"); win != nil {
+			win.detached.Dispatcher = parentRawDispatch{WindowDispatch: win.detached.Dispatcher, raw: 0x1234}
+		}
+		existingParent := "first"
+		pcfg.Label = "child-ok"
+		pcfg.Parent = &existingParent
+		if err := h.CreateWebviewWindowFromConfig(pcfg); err != nil {
+			t.Fatalf("existing parent err = %v", err)
+		}
+		if h.GetWindow("child-ok") == nil || h.GetWebview("child-ok") == nil || (b.parent == 0 && b.owner == 0) {
+			t.Fatalf("expected child-ok registered with parent, got win=%v wv=%v parent=%#x owner=%#x", h.GetWindow("child-ok"), h.GetWebview("child-ok"), b.parent, b.owner)
+		}
+	}
+
+	// Through plugin:webview|create_webview_window with real *AppHandle.
+	wp, err := webviewPlugin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := h.GetWebview("first")
+
+	// Rejects unknown fields from page JSON.
+	_, resp, got := dispatchPlugin(t, wp, caller, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"bad","disableIpc":true}}`))
+	if !got || !resp.IsErr || !strings.Contains(resp.Err.Error(), "unknown field `disableIpc`") {
+		t.Fatalf("unknown field resp = (%v, %+v)", got, resp)
+	}
+
+	// Rejects duplicate webview label.
+	_, resp, got = dispatchPlugin(t, wp, caller, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"first"}}`))
+	if !got || !resp.IsErr || resp.Err.Error() != "a webview with label `first` already exists" {
+		t.Fatalf("dup webview resp = (%v, %+v)", got, resp)
+	}
+
+	// Rejects duplicate window label (window without matching webview).
+	winOnly := &Window{managerRef: h.managerRef, detached: rt.DetachedWindow{Label: "winonly"}}
+	h.core.mu.Lock()
+	h.core.windows["winonly"] = winOnly
+	h.core.mu.Unlock()
+	_, resp, got = dispatchPlugin(t, wp, caller, "plugin:webview|create_webview_window", []byte(`{"options":{"label":"winonly"}}`))
+	if !got || !resp.IsErr || resp.Err.Error() != "a window with label `winonly` already exists" {
+		t.Fatalf("dup window resp = (%v, %+v)", got, resp)
+	}
+
+	// Creates second window/webview with page options via plugin command.
+	body := fmt.Sprintf(`{"options":{"label":"second","title":"Second","width":420,"height":320,"x":30,"y":60,"resizable":false,"dataDirectory":%q}}`, dir)
+	_, resp, got = dispatchPlugin(t, wp, caller, "plugin:webview|create_webview_window", []byte(body))
+	if !got || resp.IsErr {
+		t.Fatalf("create second resp = (%v, %+v)", got, resp)
+	}
+	if h.GetWindow("second") == nil || h.GetWebview("second") == nil {
+		t.Fatalf("expected 'second' window and webview registered")
+	}
+	if b.cfg == nil || b.cfg.Label != "second" || b.cfg.Title != "Second" || b.cfg.Width != 420 || b.cfg.Height != 320 || b.cfg.Resizable {
+		t.Fatalf("second config mismatch: %+v", b.cfg)
+	}
+}
+
+type parentRawDispatch struct {
+	rt.WindowDispatch
+	raw uintptr
+}
+
+type parentRawHandle uintptr
+
+func (h parentRawHandle) HWND() uintptr     { return uintptr(h) }
+func (h parentRawHandle) NSWindow() uintptr { return uintptr(h) }
+
+func (d parentRawDispatch) WindowHandle() (any, error) {
+	return parentRawHandle(d.raw), nil
 }

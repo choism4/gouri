@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
@@ -405,4 +407,26 @@ func TestTrayListenerOutlivesItsIcon(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 	s.end()
+}
+
+func TestCorePluginsIncludeTrayUnconditionally(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake has only windows in memory")
+	b, err := NewBuilder(&runtimetest.Fake{}).EnableMacOSDefaultMenu(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := b.Build(&Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	want := []string{"path", "event", "window", "webview", "app", "resources", "image"}
+	if runtime.GOOS != "ios" && runtime.GOOS != "android" {
+		want = append(want, "menu", "tray")
+	}
+	for _, name := range want {
+		if !slices.ContainsFunc(app.manager().plugins.snapshot(), func(p *Plugin) bool { return p.Name == name }) {
+			t.Errorf("core plugin %q is not registered", name)
+		}
+	}
 }

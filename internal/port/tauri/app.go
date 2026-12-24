@@ -282,16 +282,14 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if !mobileOS && o.core == nil {
 		proxy := r.CreateProxy()
 		muda.SetMenuEventHandler(func(e muda.MenuEvent) { _ = proxy.SendEvent(MenuEvent{ID: e.ID().String()}) })
-		if o.tray {
-			conv, ok := any(TrayIconEvent{}).(interface {
-				fromNative(trayicon.TrayIconEvent) TrayIconEvent
-			})
-			if !ok {
-				return nil, MissingSliceError{"tray/mod.rs native events"}
-			}
-			trayProxy := r.CreateProxy()
-			trayicon.SetTrayIconEventHandler(func(e trayicon.TrayIconEvent) { _ = trayProxy.SendEvent(conv.fromNative(e)) })
+		conv, ok := any(TrayIconEvent{}).(interface {
+			fromNative(trayicon.TrayIconEvent) TrayIconEvent
+		})
+		if !ok {
+			return nil, MissingSliceError{"tray/mod.rs native events"}
 		}
+		trayProxy := r.CreateProxy()
+		trayicon.SetTrayIconEventHandler(func(e trayicon.TrayIconEvent) { _ = trayProxy.SendEvent(conv.fromNative(e)) })
 	}
 	r.SetDeviceEventFilter(o.filter)
 	h := &AppHandle{core: m, handle: r.Handle()}
@@ -308,10 +306,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if o.core == nil {
 		o.core = []func() (*Plugin, error){pathPlugin, m.eventPlugin, windowPlugin, webviewPlugin, appPlugin, resourcesPlugin, imagePlugin}
 		if runtime.GOOS != "ios" && runtime.GOOS != "android" {
-			o.core = append(o.core, menuPlugin)
-			if o.tray {
-				o.core = append(o.core, trayPlugin)
-			}
+			o.core = append(o.core, menuPlugin, trayPlugin)
 		}
 	}
 	for _, makePlugin := range o.core {

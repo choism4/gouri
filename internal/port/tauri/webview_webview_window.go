@@ -121,6 +121,18 @@ func buildConfiguredWindow(app *App, cfg *tauriutils.WindowConfig) (*WebviewWind
 	}
 	return b.Build()
 }
+
+// CreateWebviewWindowFromConfig implements webviewWindowCreator for
+// plugin:webview|create_webview_window, matching tauri 2.12.7
+// src/webview/plugin.rs: WebviewWindowBuilder::from_config(&app, &options)?.build().
+func (h *AppHandle) CreateWebviewWindowFromConfig(cfg tauriutils.WindowConfig) error {
+	b, err := WebviewWindowBuilderFromConfig(h, &cfg)
+	if err != nil {
+		return err
+	}
+	_, err = b.Build()
+	return err
+}
 func (b *WebviewWindowBuilder) OnPageLoad(f func(*WebviewWindow, PageLoadPayload)) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) {
 		s.view = s.view.OnPageLoad(func(v *Webview, p PageLoadPayload) { f(pairWindowView(v.Window(), v), p) })
