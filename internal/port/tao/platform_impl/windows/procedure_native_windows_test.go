@@ -9,6 +9,7 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -292,12 +293,14 @@ func TestNativeNCLButtonDownLParam(t *testing.T) {
 	user32 := syscall.NewLazyDLL("user32.dll")
 	procSetWinEventHook := user32.NewProc("SetWinEventHook")
 	procUnhookWinEvent := user32.NewProc("UnhookWinEvent")
-	procSetTimer := user32.NewProc("SetTimer")
-	procKillTimer := user32.NewProc("KillTimer")
 	procGetCurrentThreadID := testKernel32.NewProc("GetCurrentThreadId")
 	const (
 		evMoveSizeStart = 0x000A
 		evMoveSizeEnd   = 0x000B
+		wmCancelMode    = 0x001F
+		wmKeyDown       = 0x0100
+		vkEscape        = 0x1B
+		wmDone          = 0x8001 // WM_APP + 1
 	)
 	var activeEvents []string
 	var activeHWND HWND
@@ -315,10 +318,14 @@ func TestNativeNCLButtonDownLParam(t *testing.T) {
 	runCase := func(name string, useAddr bool) ([]string, bool) {
 		var events []string
 		var draggingLeft bool
+		stop := make(chan struct{})
+		stopperDone := make(chan struct{})
+		startedStopper := false
 		withNativeLoop(t, func(_ *nativeSys, l *EventLoop) {
 			var w *Window
 			var hook uintptr
 			posted := false
+			finished := false
 			l.RunReturn(func(event tao.Event, _ *tao.EventLoopWindowTarget, cf *tao.ControlFlow) {
 				if e, ok := event.(tao.EventNewEvents); ok {
 					if _, init := e.Cause.(tao.StartCauseInit); !init || posted {
@@ -351,11 +358,13 @@ func TestNativeNCLButtonDownLParam(t *testing.T) {
 					w.state.mu.Unlock()
 					sys.PostMessage(w.hwnd, WM_NCLBUTTONDOWN, uintptr(HTCAPTION), lparam)
 					runtime.KeepAlive(&points)
-					// Quit shortly after WM_NCLBUTTONDOWN settles (no hang even if a loop started).
-					procSetTimer.Call(w.hwnd, 1, 200, 0)
+					hwnd := w.hwnd
 					l.msgHook = func(msg *MSG) bool {
-						if msg.Message == 0x0113 /* WM_TIMER */ && msg.Hwnd == w.hwnd {
-							procKillTimer.Call(w.hwnd, 1)
+						if msg.Message == wmDone && msg.Hwnd == hwnd {
+							if finished {
+								return true
+							}
+							finished = true
 							events = slices.Clone(activeEvents)
 							w.state.mu.Lock()
 							draggingLeft = w.state.dragging
@@ -369,16 +378,42 @@ func TestNativeNCLButtonDownLParam(t *testing.T) {
 						}
 						return false
 					}
+					// Exit any nested DefWindowProcW move/size modal loop (l.msgHook does not
+					// run inside it, so WM_TIMER in msgHook cannot break out on a real desktop).
+					startedStopper = true
+					go func() {
+						defer close(stopperDone)
+						for i := 0; i < 10; i++ {
+							wait := 200 * time.Millisecond
+							if i > 0 {
+								wait = 100 * time.Millisecond
+							}
+							select {
+							case <-stop:
+								return
+							case <-time.After(wait):
+							}
+							sys.PostMessage(hwnd, wmCancelMode, 0, 0)
+							sys.PostMessage(hwnd, WM_LBUTTONUP, 0, 0)
+							sys.PostMessage(hwnd, wmKeyDown, vkEscape, 0)
+							sys.PostMessage(hwnd, wmDone, 0, 0)
+						}
+					}()
 				} else if we, ok := event.(tao.EventWindow); ok {
 					if _, gone := we.Event.(tao.WindowEventDestroyed); gone {
 						*cf = tao.ControlFlowExit
 					}
 				}
 			})
+			close(stop)
+			if startedStopper {
+				<-stopperDone
+			}
 			if hook != 0 {
 				procUnhookWinEvent.Call(hook)
 			}
 		})
+		t.Logf("%s: events=%v draggingLeft=%v", name, events, draggingLeft)
 		return events, draggingLeft
 	}
 	coordsEvents, coordsDragging := runCase("makeLParam(pos)", false)
