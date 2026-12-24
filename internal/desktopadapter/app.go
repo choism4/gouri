@@ -220,6 +220,7 @@ func (a *App) build() error {
 
 	context := &tauri.Context{
 		Dev: a.opts.Settings.DevMode,
+		DefaultMenu: tauri.DefaultMenu,
 		MainThread: func() bool {
 			id, _ := a.opts.Thread()
 			return id == a.owner
