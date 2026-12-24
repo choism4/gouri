@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/choism4/gouri/internal/desktopowner"
 )
 
 func platformInstaller(*Plugin) InstallerFunc {
@@ -58,7 +60,12 @@ var exitProcess = os.Exit
 
 // exitForRelaunch exits so the scheduled relaunch can start the new version, as the
 // Windows installer path does and as tauri's restart() does.
-func exitForRelaunch() { exitProcess(0) }
+func exitForRelaunch() {
+	if svc := desktopowner.ProcessService(); svc != nil {
+		svc.Cleanup()
+	}
+	exitProcess(0)
+}
 
 // defaultRelaunchRunner starts targetApp with the current arguments once currentPID
 // has exited, as tauri's restart does after an update.
